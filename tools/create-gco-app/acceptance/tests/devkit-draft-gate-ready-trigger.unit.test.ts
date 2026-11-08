@@ -61,27 +61,73 @@ const WORKFLOW_REF = /^(?:galanov-and-co\/gco-devkit\/|\.\/)\.github\/workflows\
  */
 const CONTROL_LINE = /^\s*<%(?![-_]?\s*[=~])(?:(?!%>)[\s\S])*%>\s*$/;
 
-/** An inline Eta output tag, `<%= … %>`, with an optional trim marker and whitespace before `=`. */
-const OUTPUT_TAG = /<%[-_]?\s*=(?:(?!%>)[\s\S])*%>/g;
+/** An Eta output tag, `=` (output) or `~` (raw output) after an optional trim marker and whitespace, up to one `%>`. */
+const OUTPUT_TAG = /<%[-_]?\s*[=~](?:(?!%>)[\s\S])*%>/g;
+
+/** Leading indentation, then any `- ` list-item markers. */
+const ITEM_PREFIX = /^(\s*)((?:-[ \t]+)*)/;
+
+/** A plain (unquoted, tag-free) mapping key and its `: `, or a `:` that ends the line. */
+const PLAIN_KEY = /^[\w$.\/-]+(?:[ \t]+[\w$.\/-]+)*[ \t]*:(?:[ \t]+|$)/;
+
+/** A block-scalar indicator, `|` or `>` with any chomping or indent indicator, then an optional comment. */
+const BLOCK_INDICATOR = /^[|>][1-9+-]{0,2}[ \t]*(?:#.*)?$/;
+
+/**
+ * Where an output tag on a line outside a block scalar can only render a scalar or a
+ * comment: from the value after a plain key's first `: ` or after a list item's `- `, or
+ * from a leading `#` or a ` #`. Returns that index (Infinity when the line has neither) and
+ * whether the line opens a block scalar.
+ */
+function scalarRegion(line: string): { from: number; opensBlock: boolean } {
+  // Mask tags so text inside one never reads as a key, a comment or an indicator.
+  const masked = line.replace(OUTPUT_TAG, (tag) => 'x'.repeat(tag.length));
+  const [prefix, , items] = ITEM_PREFIX.exec(masked) ?? ['', '', ''];
+  const key = PLAIN_KEY.exec(masked.slice(prefix.length));
+  let value = Infinity;
+  if (key) value = prefix.length + key[0].length;
+  else if (items) value = prefix.length;
+  const comment = /(?:^|[ \t])#/.exec(masked);
+  const from = Math.min(value, comment ? comment.index : Infinity);
+  return {
+    from,
+    opensBlock: Number.isFinite(value) && BLOCK_INDICATOR.test(masked.slice(value)),
+  };
+}
+
+const indentOf = (line: string): number => /^[ \t]*/.exec(line)?.[0].length ?? 0;
 
 /**
  * Parse a workflow, Eta tags neutralised:
- * - a line that is wholly one control tag is dropped;
- * - an inline `<%= … %>` output, with any trim marker, is replaced by a placeholder;
+ * - a line that is wholly one control tag (up to one `%>`) is dropped;
+ * - an output tag is replaced by a placeholder where its text can only be a scalar or a
+ *   comment: in value position, in a comment, or on a line inside a block scalar (every
+ *   line after a `key: |` or `key: >` indented more than the key line, up to the first
+ *   non-blank line at or below it);
  * - every other tag is refused with its source line number, so the test fails loudly rather
  *   than guessing what the template renders.
  * Duplicate keys (both branches of an Eta `if`/`else`) stay in the document as separate
  * pairs under `uniqueKeys: false`.
  */
 function parseWorkflow(text: string): Document {
+  let blockIndent: number | undefined;
   const yamlText = text
     .split('\n')
     .map((line, i) => ({ line, number: i + 1 }))
     .filter(({ line }) => !CONTROL_LINE.test(line))
     .map(({ line, number }) => {
-      const out = line.replace(OUTPUT_TAG, 'eta');
+      if (blockIndent !== undefined && line.trim() !== '' && indentOf(line) <= blockIndent) {
+        blockIndent = undefined;
+      }
+      let from = 0;
+      if (blockIndent === undefined) {
+        const region = scalarRegion(line);
+        from = region.from;
+        if (region.opensBlock) blockIndent = indentOf(line);
+      }
+      const out = line.replace(OUTPUT_TAG, (tag, at: number) => (at >= from ? 'eta' : tag));
       if (out.includes('<%') || out.includes('%>')) {
-        throw new Error(`unsupported Eta tag on line ${number}: ${line.trim()}`);
+        throw new Error(`unsupported Eta tag on line ${String(number)}: ${line.trim()}`);
       }
       return out;
     })
@@ -383,7 +429,7 @@ describe('draft gates — every pull-request trigger runs them once the PR is re
     }
   });
 
-  it('drops a whole-line control tag, replaces an inline output tag, and refuses every other tag', () => {
+  it('drops a whole-line control tag (up to one `%>`), replaces a value-position output tag, and refuses every other tag', () => {
     expect(calls(`jobs:\n  e2e:\n<% if (it.a) { -%>\n    uses: ${REF}\n<% } -%>\n`)).toEqual([
       'gco-r.yml',
     ]);
@@ -391,21 +437,17 @@ describe('draft gates — every pull-request trigger runs them once the PR is re
       'gco-r.yml',
     ]);
 
-    // An inline output tag, with any trim marker or space before `=`, is a placeholder, so
-    // the line around it is still parsed and checked.
+    // A value-position output tag, with any trim marker or space before `=`, is a
+    // placeholder, so the line around it is still parsed and checked.
     const inline = readyProblems(
       parseWorkflow(
         `on:\n  pull_request:\n    types: ${ALL_TYPES}\n    paths: ['<% = it.p %>/**', '<%_= it.q %>/**', '<%-= it.r -%>/**']\n`,
       ),
     );
     expect(inline).toEqual([]);
-    // A whole-line output tag is replaced too, never dropped: the placeholder breaks the
-    // parse, which the real-tree test refuses.
-    expect(
-      parseWorkflow(`on:\n  pull_request: {}\n<% = it.types %>\n`).errors.length,
-    ).toBeGreaterThan(0);
-
+    // A whole-line output tag is never dropped or replaced: it could render structure.
     for (const text of [
+      'on:\n  pull_request: {}\n<% = it.types %>\n',
       `jobs:\n  e2e:\n<% if (it.a) { %>    uses: ${REF}\n<% } %>\n`,
       `<% const x = [\n  'a',\n] -%>\njobs:\n  e2e:\n    uses: ${REF}\n`,
       'jobs:\n  e2e:\n<%~ it.usesLine %>\n',
@@ -419,6 +461,46 @@ describe('draft gates — every pull-request trigger runs them once the PR is re
     expect(() =>
       parseWorkflow('<% if (it.a) { -%>\n<% } -%>\njobs:\n<%~ it.usesLine %>\n'),
     ).toThrow('unsupported Eta tag on line 4: <%~ it.usesLine %>');
+  });
+
+  it('replaces an output tag only where its text can only be a scalar or a comment', () => {
+    // Refused: a whole-line output tag, indented or not; an output tag in key position; and
+    // one in key position on the first line after a block scalar ends.
+    for (const [text, line] of [
+      ['jobs:\n  e2e:\n    <%= it.usesLine %>\n', '    <%= it.usesLine %>'],
+      [`jobs:\n  e2e:\n    <%= 'uses' %>: ${REF}\n`, `    <%= 'uses' %>: ${REF}`],
+      [
+        `jobs:\n  e2e:\n    if: >-\n      a &&\n      (<%= it.gate %>)\n    <%= 'uses' %>: ${REF}\n`,
+        `    <%= 'uses' %>: ${REF}`,
+      ],
+    ] as const) {
+      expect(() => parseWorkflow(text), text).toThrow(
+        `unsupported Eta tag on line ${String(text.split('\n').indexOf(line) + 1)}: ${line.trim()}`,
+      );
+    }
+
+    // Replaced: value position, after a plain key's `: ` or a list item's `- `.
+    expect(
+      calls(
+        `jobs:\n  e2e:\n    uses: <%= it.ref %>\n  f:\n    uses: ${REF}\n    with:\n      - <%~ it.x %>\n`,
+      ),
+    ).toEqual(['gco-r.yml']);
+    // Replaced: a comment, after a leading `#` or a ` #`.
+    expect(
+      calls(
+        `# www.<%= it.domain %> redirects\njobs:\n  e2e:  # <%= it.note %>\n    uses: ${REF}\n`,
+      ),
+    ).toEqual(['gco-r.yml']);
+    // Replaced: a block-scalar line, under any chomping or indent indicator, and the key
+    // after the block still parses.
+    for (const indicator of ['>-', '|', '|2-', '>+']) {
+      expect(
+        calls(
+          `jobs:\n  e2e:\n    if: ${indicator}\n      a &&\n\n      (<%= it.gate %>)\n    uses: ${REF}\n`,
+        ),
+        indicator,
+      ).toEqual(['gco-r.yml']);
+    }
   });
 
   it('flags a stranded caller, a transitive caller and a self-gated workflow, and passes fixed ones', () => {
