@@ -14,7 +14,9 @@
  * - a file is draft-gated when any scalar of its parsed document reads the draft flag;
  * - a reusable (`workflow_call` in `on`) is draft-gated when it is, or calls one that is;
  * - every file that is draft-gated or calls a draft-gated reusable must deliver
- *   `ready_for_review` on each pull-request trigger it has, alongside the default three.
+ *   `ready_for_review` on each pull-request trigger it has, alongside the default three;
+ * - every file whose raw text names a draft-gated reusable must be one the parse finds calling
+ *   it, so a caller hidden by an Eta tag fails whatever the tag renders.
  *
  * Leaf imports only (`harness/devkit-root.js`, `harness/reusable-contract.js`), never
  * `harness/index.js`: the barrel installs process signal handlers at import time.
@@ -73,25 +75,26 @@ const PLAIN_KEY = /^[\w$.\/-]+(?:[ \t]+[\w$.\/-]+)*[ \t]*:(?:[ \t]+|$)/;
 /** A block-scalar indicator, `|` or `>` with any chomping or indent indicator, then an optional comment. */
 const BLOCK_INDICATOR = /^[|>][1-9+-]{0,2}[ \t]*(?:#.*)?$/;
 
+/** Text after a tag that makes the tag end a key, in block or flow style. */
+const ENDS_KEY = /^[^\s,\]}]*:(?:\s|$|[,\]}])/;
+
 /**
- * Where an output tag on a line outside a block scalar can only render a scalar or a
- * comment: from the value after a plain key's first `: ` or after a list item's `- `, or
- * from a leading `#` or a ` #`. Returns that index (Infinity when the line has neither) and
- * whether the line opens a block scalar.
+ * Where a tag on a line outside a block scalar sits in a value or a comment: from the value
+ * after a plain key's first `: ` or after a list item's `- `, or from a leading `#` or a
+ * ` #` (Infinity when the line has neither). Also whether the line opens a block scalar,
+ * and the column of the key that opens it.
  */
-function scalarRegion(line: string): { from: number; opensBlock: boolean } {
-  // Mask tags so text inside one never reads as a key, a comment or an indicator.
-  const masked = line.replace(OUTPUT_TAG, (tag) => 'x'.repeat(tag.length));
-  const [prefix, , items] = ITEM_PREFIX.exec(masked) ?? ['', '', ''];
-  const key = PLAIN_KEY.exec(masked.slice(prefix.length));
+function scalarRegion(line: string): { from: number; opensBlock: boolean; keyCol: number } {
+  const [prefix, , items] = ITEM_PREFIX.exec(line) ?? ['', '', ''];
+  const key = PLAIN_KEY.exec(line.slice(prefix.length));
   let value = Infinity;
   if (key) value = prefix.length + key[0].length;
   else if (items) value = prefix.length;
-  const comment = /(?:^|[ \t])#/.exec(masked);
-  const from = Math.min(value, comment ? comment.index : Infinity);
+  const comment = /(?:^|[ \t])#/.exec(line);
   return {
-    from,
-    opensBlock: Number.isFinite(value) && BLOCK_INDICATOR.test(masked.slice(value)),
+    from: Math.min(value, comment ? comment.index : Infinity),
+    opensBlock: Number.isFinite(value) && BLOCK_INDICATOR.test(line.slice(value)),
+    keyCol: prefix.length,
   };
 }
 
@@ -100,10 +103,10 @@ const indentOf = (line: string): number => /^[ \t]*/.exec(line)?.[0].length ?? 0
 /**
  * Parse a workflow, Eta tags neutralised:
  * - a line that is wholly one control tag (up to one `%>`) is dropped;
- * - an output tag is replaced by a placeholder where its text can only be a scalar or a
- *   comment: in value position, in a comment, or on a line inside a block scalar (every
- *   line after a `key: |` or `key: >` indented more than the key line, up to the first
- *   non-blank line at or below it);
+ * - an output tag is replaced by a placeholder where it sits in a value, a comment or a
+ *   block scalar, never a key; its rendered text is not checked, which the backstop in
+ *   `hiddenCallers` covers. A block scalar is every line after a `key: |` or `key: >`
+ *   indented more than the key's column, up to the first non-blank line at or below it;
  * - every other tag is refused with its source line number, so the test fails loudly rather
  *   than guessing what the template renders.
  * Duplicate keys (both branches of an Eta `if`/`else`) stay in the document as separate
@@ -119,13 +122,16 @@ function parseWorkflow(text: string): Document {
       if (blockIndent !== undefined && line.trim() !== '' && indentOf(line) <= blockIndent) {
         blockIndent = undefined;
       }
+      const inBlock = blockIndent !== undefined;
       let from = 0;
-      if (blockIndent === undefined) {
+      if (!inBlock) {
         const region = scalarRegion(line);
         from = region.from;
-        if (region.opensBlock) blockIndent = indentOf(line);
+        if (region.opensBlock) blockIndent = region.keyCol;
       }
-      const out = line.replace(OUTPUT_TAG, (tag, at: number) => (at >= from ? 'eta' : tag));
+      const out = line.replace(OUTPUT_TAG, (tag, at: number) =>
+        at >= from && (inBlock || !ENDS_KEY.test(line.slice(at + tag.length))) ? 'eta' : tag,
+      );
       if (out.includes('<%') || out.includes('%>')) {
         throw new Error(`unsupported Eta tag on line ${String(number)}: ${line.trim()}`);
       }
@@ -211,6 +217,7 @@ interface Workflow {
   readonly selfGated: boolean;
   readonly calls: readonly string[];
   readonly doc: Document;
+  readonly text: string;
 }
 
 function analyze(rel: string, text: string): Workflow {
@@ -221,6 +228,7 @@ function analyze(rel: string, text: string): Workflow {
     reusable: triggers(doc).some((t) => t.event === 'workflow_call'),
     ...scan(doc),
     doc,
+    text,
   };
 }
 
@@ -246,6 +254,25 @@ function offenders(workflows: readonly Workflow[]): { gated: Set<string>; offend
     for (const p of readyProblems(w.doc)) found.push(`${w.rel}: ${p} (${reasons.join(', ')})`);
   }
   return { gated, offenders: found };
+}
+
+/**
+ * The backstop, independent of where a tag sits: every file whose raw text names a
+ * draft-gated reusable (other than that reusable itself) must be one the parse finds
+ * calling it. A caller hidden by an Eta tag the placement rule accepted, whatever the tag
+ * renders, fails here by name.
+ */
+function hiddenCallers(workflows: readonly Workflow[], gated: ReadonlySet<string>): string[] {
+  const found: string[] = [];
+  for (const w of workflows) {
+    for (const g of gated) {
+      const named = new RegExp(`(?<![\\w.-])${g.replaceAll('.', '\\.')}(?![\\w.-])`);
+      if (w.name !== g && named.test(w.text) && !w.calls.includes(g)) {
+        found.push(`${w.rel}: names ${g} but the parse finds no call to it`);
+      }
+    }
+  }
+  return found;
 }
 
 const gates = (text: string): boolean => scan(parseWorkflow(text)).selfGated;
@@ -284,6 +311,10 @@ describe('draft gates — every pull-request trigger runs them once the PR is re
       workflows.filter((w) => !w.reusable && w.calls.some((c) => result.gated.has(c))).length,
       'no caller of a draft-gated reusable found — this test would be vacuous',
     ).toBeGreaterThan(0);
+    expect(
+      hiddenCallers(workflows, result.gated),
+      'a file names a draft-gated reusable the parse does not find it calling, so an Eta tag may hide the caller',
+    ).toEqual([]);
     expect(
       result.offenders,
       'a pull-request trigger omits ready_for_review (or a default type), so these draft-skipped jobs never run once the PR leaves draft',
@@ -463,15 +494,22 @@ describe('draft gates — every pull-request trigger runs them once the PR is re
     ).toThrow('unsupported Eta tag on line 4: <%~ it.usesLine %>');
   });
 
-  it('replaces an output tag only where its text can only be a scalar or a comment', () => {
-    // Refused: a whole-line output tag, indented or not; an output tag in key position; and
-    // one in key position on the first line after a block scalar ends.
+  it('replaces an output tag where it sits in a value, a comment or a block scalar, never a key; its rendered text is not checked, which the backstop covers', () => {
+    // Refused: a whole-line output tag, indented or not; a tag that ends a key, in block or
+    // flow style, after a quoted key holding ` #` too; and a key tag on the first line after a
+    // block scalar ends, whose indent is the key's column, not a list item's dash.
     for (const [text, line] of [
       ['jobs:\n  e2e:\n    <%= it.usesLine %>\n', '    <%= it.usesLine %>'],
       [`jobs:\n  e2e:\n    <%= 'uses' %>: ${REF}\n`, `    <%= 'uses' %>: ${REF}`],
       [
         `jobs:\n  e2e:\n    if: >-\n      a &&\n      (<%= it.gate %>)\n    <%= 'uses' %>: ${REF}\n`,
         `    <%= 'uses' %>: ${REF}`,
+      ],
+      [`jobs:\n  e2e: {<%= 'uses' %>: ${REF}}\n`, `  e2e: {<%= 'uses' %>: ${REF}}`],
+      [`jobs:\n  "e #2": {<%= 'uses' %>: ${REF}}\n`, `  "e #2": {<%= 'uses' %>: ${REF}}`],
+      [
+        `jobs:\n  e2e:\n    steps:\n      - run: |\n          echo\n        <%= 'uses' %>: ${REF}\n`,
+        `        <%= 'uses' %>: ${REF}`,
       ],
     ] as const) {
       expect(() => parseWorkflow(text), text).toThrow(
@@ -501,6 +539,25 @@ describe('draft gates — every pull-request trigger runs them once the PR is re
         indicator,
       ).toEqual(['gco-r.yml']);
     }
+  });
+
+  it('flags a file that names a draft-gated reusable the parse does not find it calling', () => {
+    const reusable = GATED_REUSABLE('workflow_call', '"!github.event.pull_request.draft"');
+    const gated = new Set(['gco-r.yml']);
+    // A value-position tag is replaced whatever it renders, so it can hide a whole caller;
+    // the raw text still names the reusable.
+    const hidden = analyze(
+      'templates/x/hidden.yml.eta',
+      `jobs:\n  e2e:\n    x: <%= "\\n    uses: ./.github/workflows/gco-r.yml" %>\n`,
+    );
+    const caller = analyze('templates/x/caller.yml', `jobs:\n  e2e:\n    uses: ${REF}\n`);
+    const other = analyze(
+      'templates/x/other.yml',
+      'jobs:\n  a:\n    uses: ./.github/workflows/xgco-r.yml\n',
+    );
+    expect(hiddenCallers([reusable, hidden, caller, other], gated)).toEqual([
+      'templates/x/hidden.yml.eta: names gco-r.yml but the parse finds no call to it',
+    ]);
   });
 
   it('flags a stranded caller, a transitive caller and a self-gated workflow, and passes fixed ones', () => {
