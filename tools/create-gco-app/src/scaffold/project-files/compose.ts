@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import * as yaml from 'yaml';
 import type { Component } from '../../engine/template.js';
 import type { DatabaseResource } from '../../manifest/read.js';
-import { goRouterRule } from '../../engine/go-route-prefix.js';
+import { goRouterRule, pathSegmentRule } from '../../engine/go-route-prefix.js';
 import {
   POSTGRES_DEV_PASSWORD,
   POSTGRES_DEV_USER,
@@ -261,7 +261,7 @@ function buildWorkerService(
     }),
     labels: [
       'traefik.enable=true',
-      `traefik.http.routers.${routerKey}.rule=PathPrefix(\`/edge/${component.name}\`)`,
+      `traefik.http.routers.${routerKey}.rule=${pathSegmentRule(`/edge/${component.name}`)}`,
       `traefik.http.services.${routerKey}.loadbalancer.server.port=8787`,
     ],
     // `docker compose up --wait` only waits for a container to start unless

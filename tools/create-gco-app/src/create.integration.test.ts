@@ -20,6 +20,8 @@ import {
   expoBearingCatalogs,
 } from '../../gco-doctor/src/rules/expo-notifier.js';
 import { distConsumingScripts } from '../acceptance/harness/dist-consumers.js';
+// The workspace toolkit's selector, the code the scaffold's root `openapi:codegen` runs.
+import { selectSelfCodegenComponents } from '../../../packages/openapi-toolkit/src/run-codegen-lib.js';
 
 // Isolation: createProject seeds the wiki when a checkout is reachable, and the
 // GCO_WIKI_PATH fallback would point at the developer's REAL corpus. Unset it for
@@ -1485,6 +1487,39 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
   }, 180_000);
 });
 
+describe('createProject — root codegen covers later Go services and Workers', () => {
+  it('selects a later Go service and a later Worker, and leaves the frontend and the mobile app out', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await createProject({
+      projectName: 'later-codegen',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { frontend: ['web'], mobile: ['app'], go: ['server'], worker: ['api'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+    await addComponent('go', 'billing', { projectRoot: targetDir, skipInstall: true });
+    await addComponent('worker', 'jobs', { projectRoot: targetDir, skipInstall: true });
+
+    const config = parseYaml(await readText(path.join(targetDir, 'packages/openapi/config.yaml'))) as {
+      components: Parameters<typeof selectSelfCodegenComponents>[0];
+    };
+    expect(config.components.map((c) => c.name)).toEqual(expect.arrayContaining(['frontend-web', 'mobile-app']));
+
+    const selection = selectSelfCodegenComponents(config.components, targetDir);
+    expect(selection.errors).toEqual([]);
+    expect(selection.components.map((c) => c.name).sort()).toEqual([
+      'go-billing',
+      'go-server',
+      'worker-api',
+      'worker-jobs',
+    ]);
+  }, 180_000);
+});
+
 // ─── 5. Duplicate component prevention ───────────────────────────────────────
 
 describe('createProject — duplicate component prevention', () => {
@@ -1892,7 +1927,7 @@ describe('createProject — single compose.yaml', () => {
       "base: '/'",
     );
     expect(parsed.services['worker-api']?.labels).toContain(
-      'traefik.http.routers.worker-api.rule=PathPrefix(`/edge/api`)',
+      'traefik.http.routers.worker-api.rule=PathRegexp(`^/edge/api(/|$)`)',
     );
   });
 
@@ -1986,7 +2021,7 @@ describe('createProject — single compose.yaml', () => {
     expect(result.staleAfterRebase).toEqual([]);
   }, 180_000);
 
-  it('multi-worker: each worker has a distinct PathPrefix router', async () => {
+  it('multi-worker: each worker has a distinct path-segment router', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -2005,8 +2040,8 @@ describe('createProject — single compose.yaml', () => {
     expect(content).toContain('routers.worker-api.rule');
     expect(content).toContain('routers.worker-edge.rule');
     // Workers route under the `/edge` type-prefix, disambiguated by name (F3).
-    expect(content).toContain('PathPrefix(`/edge/api`)');
-    expect(content).toContain('PathPrefix(`/edge/edge`)');
+    expect(content).toContain('PathRegexp(`^/edge/api(/|$)`)');
+    expect(content).toContain('PathRegexp(`^/edge/edge(/|$)`)');
   });
 
   it('refuses a second Postgres database by name, before writing anything', async () => {

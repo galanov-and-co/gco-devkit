@@ -51,7 +51,7 @@ function traefikEnabled(labels: unknown): boolean {
 /** The `PathPrefix` of a Traefik router rule label. */
 const ROUTER_PATH_PREFIX = /^traefik\.http\.routers\.[^.=]+\.rule=.*PathPrefix\(`([^`]+)`\)/;
 
-/** The literal path of a segment-bounded `PathRegexp(^<path>(/|$))` router rule label (`goRouterRule`). */
+/** The literal path of a segment-bounded `PathRegexp(^<path>(/|$))` router rule label (`pathSegmentRule`). */
 const ROUTER_PATH_SEGMENT = /^traefik\.http\.routers\.[^.=]+\.rule=.*PathRegexp\(`\^((?:[^`\\()]|\\.)+)\(\/\|\$\)`\)/;
 
 /** The path the service's router rule matches, from list- or map-form labels. */

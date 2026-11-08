@@ -5,6 +5,7 @@ import {
   firstPathSegments,
   goRoutePrefix,
   goRouterRule,
+  pathSegmentRule,
 } from './go-route-prefix.js';
 
 const go = (name: string) => ({ type: 'go', name });
@@ -49,6 +50,17 @@ describe('goRouterRule', () => {
 
   it("escapes a name's regexp metacharacters", () => {
     expect(goRouterRule('a.b', [go('web'), go('a.b')])).toBe('PathRegexp(`^/server/a\\.b(/|$)`)');
+  });
+});
+
+describe('pathSegmentRule', () => {
+  const pattern = (rule: string) => new RegExp(/`(.+)`/.exec(rule)?.[1] ?? '');
+
+  it("routes a Worker only within its own /edge/<name> segment, never a longer name's", () => {
+    const rule = pathSegmentRule('/edge/api');
+    expect(rule).toBe('PathRegexp(`^/edge/api(/|$)`)');
+    expect(['/edge/api', '/edge/api/', '/edge/api/health'].every((p) => pattern(rule).test(p))).toBe(true);
+    expect(['/edge/apix', '/edge/apix/health', '/edge/ap', '/edge'].some((p) => pattern(rule).test(p))).toBe(false);
   });
 });
 

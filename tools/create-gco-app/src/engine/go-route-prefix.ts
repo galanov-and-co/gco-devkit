@@ -48,14 +48,22 @@ export function goRoutePrefix(name: string, components: readonly NamedComponent[
 }
 
 /**
- * The dev stack's Traefik router rule for a Go service: it matches only the service's own path segment.
- * Traefik's `PathPrefix` is a plain string prefix, so `PathPrefix(/server)` would also take `/servers`, and
- * `PathPrefix(/server/bill)` the first service's `/server/billing`. Traefik ranks rules by length, so a later
+ * A Traefik router rule that matches `prefix` only as whole path segments. Traefik's `PathPrefix` is a plain
+ * string prefix, so `PathPrefix(/server)` would also take `/servers`, and `PathPrefix(/edge/api)` a Worker
+ * named `apix`.
+ */
+export function pathSegmentRule(prefix: string): string {
+  const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return `PathRegexp(\`^${escaped}(/|$)\`)`;
+}
+
+/**
+ * The dev stack's Traefik router rule for a Go service: it matches only the service's own path segment, so
+ * `/server/bill` never takes the first service's `/server/billing`. Traefik ranks rules by length, so a later
  * service's longer rule wins over the first's for the paths it matches.
  */
 export function goRouterRule(name: string, components: readonly NamedComponent[]): string {
-  const escaped = goRoutePrefix(name, components).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return `PathRegexp(\`^${escaped}(/|$)\`)`;
+  return pathSegmentRule(goRoutePrefix(name, components));
 }
 
 /**

@@ -23,7 +23,7 @@ services:
   worker-api:
     labels:
       - traefik.enable=true
-      - traefik.http.routers.worker-api.rule=PathPrefix(\`/edge/api\`)
+      - traefik.http.routers.worker-api.rule=PathRegexp(\`^/edge/api(/|$)\`)
     healthcheck:
       test:
         - CMD

@@ -97,43 +97,6 @@ export function loadComponents(configPath: string, openapiDir?: string): Compone
   return config.components.filter((c) => c.api !== undefined);
 }
 
-/**
- * Select the components the root runner regenerates: every component with an
- * `api` block, plus every bare component that declares its language's
- * self-codegen target. A bare entry is a later Go service or Worker: it
- * implements its type's shared spec (`server.yaml` / `edge.yaml`) and its own
- * target generates from that spec, so a spec change must regenerate it too.
- * Bare consumers without the target (frontend, mobile) are left to client
- * codegen.
- */
-export function selectSelfCodegenComponents(
-  components: readonly ComponentConfig[],
-  repoRoot: string,
-): ComponentConfig[] {
-  return components.filter(
-    (c) => c.api !== undefined || declaresSelfCodegen(path.resolve(repoRoot, c.path)),
-  );
-}
-
-function declaresSelfCodegen(componentAbsPath: string): boolean {
-  const makefilePath = path.join(componentAbsPath, 'Makefile');
-  if (fs.existsSync(makefilePath)) {
-    const target = LANGUAGE_DEFAULTS['go']?.target ?? '';
-    if (hasMakefileTarget(fs.readFileSync(makefilePath, 'utf8'), target)) return true;
-  }
-  const pkgPath = path.join(componentAbsPath, 'package.json');
-  if (!fs.existsSync(pkgPath)) return false;
-  try {
-    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as {
-      scripts?: Record<string, string>;
-    };
-    const script = LANGUAGE_DEFAULTS['ts']?.target ?? '';
-    return Boolean(pkg.scripts?.[script]);
-  } catch {
-    return false;
-  }
-}
-
 // ---------------------------------------------------------------------------
 // Component resolution
 // ---------------------------------------------------------------------------

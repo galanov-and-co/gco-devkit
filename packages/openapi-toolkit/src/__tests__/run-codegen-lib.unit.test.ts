@@ -8,7 +8,6 @@ import {
   detectLanguage,
   loadComponents,
   resolveComponent,
-  selectSelfCodegenComponents,
   validateComponentCompliance,
 } from '../run-codegen-lib.js';
 
@@ -131,68 +130,6 @@ describe('loadComponents', () => {
     );
     const components = loadComponents(configPath, openapiDir);
     expect(components).toHaveLength(0);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// selectSelfCodegenComponents
-// ---------------------------------------------------------------------------
-
-describe('selectSelfCodegenComponents', () => {
-  // The scaffold's shape: the first Go service and the first Worker own the shared specs; a later one of each is
-  // a bare entry with its own codegen target generating from that spec; a frontend only calls.
-  const components = [
-    {
-      name: 'go-server',
-      path: 'server/server',
-      api: { openapi: 'server.yaml', prefix: '/server' },
-    },
-    { name: 'go-billing', path: 'server/billing' },
-    {
-      name: 'worker-api',
-      path: 'edge/workers/api',
-      api: { openapi: 'edge.yaml', prefix: '/edge/api' },
-    },
-    { name: 'worker-jobs', path: 'edge/workers/jobs' },
-    { name: 'frontend-web', path: 'frontend/web', calls: ['go-server', 'worker-api'] },
-  ];
-  const goMakefile = 'openapi-codegen: ## Run OpenAPI code generation\n\t@true\n';
-  const workerPackage = JSON.stringify({
-    scripts: { 'openapi:codegen': 'node scripts/orval-codegen.mjs' },
-  });
-
-  function writeScaffold(): void {
-    for (const dir of ['server/server', 'server/billing']) writeTmp(`${dir}/Makefile`, goMakefile);
-    for (const dir of ['edge/workers/api', 'edge/workers/jobs'])
-      writeTmp(`${dir}/package.json`, workerPackage);
-    writeTmp('frontend/web/package.json', JSON.stringify({ scripts: { build: 'astro build' } }));
-  }
-
-  test('regenerates a later Go service and a later Worker from their shared spec', () => {
-    writeScaffold();
-    expect(selectSelfCodegenComponents(components, tmpDir).map((c) => c.name)).toEqual([
-      'go-server',
-      'go-billing',
-      'worker-api',
-      'worker-jobs',
-    ]);
-  });
-
-  test('leaves out a bare component without a codegen target, or with no directory', () => {
-    writeScaffold();
-    writeTmp('server/billing/Makefile', 'build:\n\t@true\n');
-    fs.rmSync(path.join(tmpDir, 'edge/workers/jobs'), { recursive: true });
-    expect(selectSelfCodegenComponents(components, tmpDir).map((c) => c.name)).toEqual([
-      'go-server',
-      'worker-api',
-    ]);
-  });
-
-  test('keeps a component with an api block even before its directory exists', () => {
-    expect(selectSelfCodegenComponents(components, tmpDir).map((c) => c.name)).toEqual([
-      'go-server',
-      'worker-api',
-    ]);
   });
 });
 

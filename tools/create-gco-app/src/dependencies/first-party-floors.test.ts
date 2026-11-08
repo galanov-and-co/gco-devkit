@@ -78,6 +78,14 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
       "its goose-version rule, from 4.0.0, fails a Go service whose go.mod goose differs from postgres-migrate's pin",
     source: 'tools/gco-doctor/package.json',
   },
+  {
+    name: '@galanov-and-co/openapi-toolkit',
+    floor: '2.1.4',
+    because:
+      'root `openapi:codegen` and its check regenerate a later Go service and a later Worker from 2.1.4; below it ' +
+      'their generated code goes stale after a spec change while the check passes',
+    source: 'packages/openapi-toolkit/package.json',
+  },
 ];
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
