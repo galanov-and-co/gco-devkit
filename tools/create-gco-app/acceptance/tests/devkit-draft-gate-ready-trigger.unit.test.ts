@@ -11,7 +11,7 @@
  *
  * Everything is DERIVED, never listed by hand, from devkit's own `.github/workflows/*.yml`
  * plus every scaffold template under `templates/.github/workflows/`:
- * - a file is draft-gated when it reads the draft flag outside a comment;
+ * - a file is draft-gated when any scalar of its parsed document reads the draft flag;
  * - a reusable (`workflow_call` in `on`) is draft-gated when it is, or calls one that is;
  * - every file that is draft-gated or calls a draft-gated reusable must deliver
  *   `ready_for_review` on each pull-request trigger it has, alongside the default three.
@@ -22,10 +22,10 @@
 
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
-import { parse as parseYaml } from 'yaml';
+import { type Document, isMap, isNode, isScalar, isSeq, parseDocument, visit } from 'yaml';
 import { describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
-import { asRecord, refFilename } from '../harness/reusable-contract.js';
+import { refFilename } from '../harness/reusable-contract.js';
 
 const WORKFLOWS = path.join(DEVKIT_ROOT, '.github', 'workflows');
 const WORKFLOW_TEMPLATES = path.join(
@@ -37,63 +37,100 @@ const WORKFLOW_TEMPLATES = path.join(
   'workflows',
 );
 
-const PR_TRIGGERS = ['pull_request', 'pull_request_target'] as const;
+const PR_TRIGGERS = new Set(['pull_request', 'pull_request_target']);
 const REQUIRED_TYPES = ['opened', 'synchronize', 'reopened', 'ready_for_review'] as const;
 
-/**
- * `github.event.pull_request.draft` in any spelling GitHub evaluates: context names are
- * case-insensitive, and each property may be dot or bracket access.
- */
-const DRAFT_READ =
-  /github\s*\.\s*event\s*(?:\.\s*pull_request|\[\s*['"]pull_request['"]\s*\])\s*(?:\.\s*draft\b|\[\s*['"]draft['"]\s*\])/i;
-
-/** Whether a workflow's text reads the draft flag outside a `#` comment. */
-function readsDraft(text: string): boolean {
-  return text.split('\n').some((line) => DRAFT_READ.test(line.replace(/(^|\s)#.*$/, '$1')));
-}
-
-/** The events of `on` in each form GitHub accepts: a string, a list, or a map. */
-function onEvents(doc: unknown): Map<string, unknown> {
-  const on = asRecord(doc)?.['on'];
-  if (typeof on === 'string') return new Map([[on, undefined]]);
-  if (Array.isArray(on)) return new Map(on.map((e) => [String(e), undefined]));
-  return new Map(Object.entries(asRecord(on) ?? {}));
-}
+/** One property access, `.name` or `['name']` / `["name"]`. */
+const prop = (name: string): string => `\\s*(?:\\.\\s*${name}\\b|\\[\\s*['"]${name}['"]\\s*\\])`;
 
 /**
- * The workflow filenames a file `uses:`, devkit-qualified or local (`./.github/…`), at any
- * indent and as a plain, quoted or folded (`>-`, `|`) scalar. Read from text, not YAML: an
- * Eta `if`/`else` emits one job key twice.
+ * `github.event.pull_request.draft`, case-insensitive as GitHub's context names are, with
+ * dot or bracket access at every property.
  */
-function calledWorkflows(text: string): string[] {
-  const re =
-    /^[ \t]*(?:-[ \t]+)?uses:[ \t]*(?:[>|][-+]?[ \t]*\r?\n[ \t]*)?['"]?((?:galanov-and-co\/gco-devkit\/|\.\/)\.github\/workflows\/[^\s'"]+)/gm;
-  return [...text.matchAll(re)].map((m) => refFilename(m[1]!));
-}
+const DRAFT_READ = new RegExp(
+  `\\bgithub${prop('event')}${prop('pull_request')}${prop('draft')}`,
+  'i',
+);
+
+/** A `uses:` value naming a devkit-qualified or local reusable workflow. */
+const WORKFLOW_REF = /^(?:galanov-and-co\/gco-devkit\/|\.\/)\.github\/workflows\//;
 
 /**
  * Parse a workflow, Eta tags neutralised: a whole-line `<% … %>` is dropped and an inline
- * `<%= … %>` becomes a placeholder. Duplicate keys (from `if`/`else` branches) are allowed.
+ * `<%= … %>` becomes a placeholder. Duplicate keys (both branches of an Eta `if`/`else`)
+ * stay in the document as separate pairs.
  */
-function parseWorkflow(text: string): unknown {
+function parseWorkflow(text: string): Document {
   const yamlText = text
     .split('\n')
     .filter((line) => !/^\s*<%[^=]/.test(line))
     .join('\n')
     .replace(/<%=[\s\S]*?%>/g, 'eta');
-  return parseYaml(yamlText, { uniqueKeys: false });
+  return parseDocument(yamlText, { uniqueKeys: false });
+}
+
+/**
+ * Whether any scalar reads the draft flag, and the workflows any `uses:` pair names, from
+ * the parsed document: comments never reach it, and key quoting, flow style and folding
+ * are already resolved.
+ */
+function scan(doc: Document): { selfGated: boolean; calls: string[] } {
+  let selfGated = false;
+  const calls = new Set<string>();
+  visit(doc, {
+    Scalar(_, scalar) {
+      if (DRAFT_READ.test(String(scalar.value))) selfGated = true;
+    },
+    Pair(_, pair) {
+      if (!isScalar(pair.key) || pair.key.value !== 'uses' || !isScalar(pair.value)) return;
+      const ref = String(pair.value.value).trim();
+      if (WORKFLOW_REF.test(ref)) calls.add(refFilename(ref));
+    },
+  });
+  return { selfGated, calls: [...calls] };
+}
+
+/**
+ * Every event of every top-level `on` pair, in each form GitHub accepts (a string, a list,
+ * a map), with its configuration. Duplicate keys each yield an entry.
+ */
+function triggers(doc: Document): { event: string; config: unknown }[] {
+  const out: { event: string; config: unknown }[] = [];
+  if (!isMap(doc.contents)) return out;
+  for (const pair of doc.contents.items) {
+    if (!isScalar(pair.key) || pair.key.value !== 'on') continue;
+    const value = pair.value;
+    if (isScalar(value)) {
+      out.push({ event: String(value.value), config: undefined });
+    } else if (isSeq(value)) {
+      for (const item of value.items) {
+        if (isScalar(item)) out.push({ event: String(item.value), config: undefined });
+      }
+    } else if (isMap(value)) {
+      for (const p of value.items) {
+        if (!isScalar(p.key)) continue;
+        out.push({
+          event: String(p.key.value),
+          config: isNode(p.value) ? (p.value.toJS(doc) as unknown) : undefined,
+        });
+      }
+    }
+  }
+  return out;
 }
 
 /** Each pull-request trigger whose types omit one of `REQUIRED_TYPES`, as a message. */
-function readyProblems(doc: unknown): string[] {
-  const events = onEvents(doc);
+function readyProblems(doc: Document): string[] {
   const problems: string[] = [];
-  for (const trigger of PR_TRIGGERS) {
-    if (!events.has(trigger)) continue;
-    const types = asRecord(events.get(trigger))?.['types'];
+  for (const { event, config } of triggers(doc)) {
+    if (!PR_TRIGGERS.has(event)) continue;
+    const types =
+      config && typeof config === 'object'
+        ? (config as Record<string, unknown>)['types']
+        : undefined;
     const list: unknown[] = typeof types === 'string' ? [types] : Array.isArray(types) ? types : [];
     const missing = REQUIRED_TYPES.filter((t) => !list.includes(t));
-    if (missing.length > 0) problems.push(`${trigger} omits ${missing.join(', ')}`);
+    if (missing.length > 0) problems.push(`${event} omits ${missing.join(', ')}`);
   }
   return problems;
 }
@@ -104,7 +141,7 @@ interface Workflow {
   readonly reusable: boolean;
   readonly selfGated: boolean;
   readonly calls: readonly string[];
-  readonly doc: unknown;
+  readonly doc: Document;
 }
 
 function analyze(rel: string, text: string): Workflow {
@@ -112,9 +149,8 @@ function analyze(rel: string, text: string): Workflow {
   return {
     rel,
     name: path.basename(rel).replace(/\.eta$/, ''),
-    reusable: onEvents(doc).has('workflow_call'),
-    selfGated: readsDraft(text),
-    calls: [...new Set(calledWorkflows(text))],
+    reusable: triggers(doc).some((t) => t.event === 'workflow_call'),
+    ...scan(doc),
     doc,
   };
 }
@@ -143,33 +179,23 @@ function offenders(workflows: readonly Workflow[]): { gated: Set<string>; offend
   return { gated, offenders: found };
 }
 
-async function filesRecursively(dir: string): Promise<string[]> {
-  const entries = await readdir(dir, { withFileTypes: true });
-  const nested = await Promise.all(
-    entries.map((e) =>
-      e.isDirectory()
-        ? filesRecursively(path.join(dir, e.name))
-        : Promise.resolve([path.join(dir, e.name)]),
-    ),
-  );
-  return nested.flat();
-}
-
-const CALLER = (on: string, uses: string): string =>
-  ['on:', on, 'jobs:', '  e2e:', uses].join('\n');
+const gates = (text: string): boolean => scan(parseWorkflow(text)).selfGated;
+const calls = (text: string): string[] => scan(parseWorkflow(text)).calls;
 const GATED_REUSABLE = (on: string, gate: string): Workflow =>
   analyze(
     'gco-r.yml',
     `on: ${on}\njobs:\n  a:\n    if: ${gate}\n    runs-on: x\n    steps: [{ run: x }]\n`,
   );
-const DEVKIT_CALL = '    uses: galanov-and-co/gco-devkit/.github/workflows/gco-r.yml@v1';
+const REF = 'galanov-and-co/gco-devkit/.github/workflows/gco-r.yml@v1';
 const ALL_TYPES = `[${REQUIRED_TYPES.join(', ')}]`;
 
 describe('draft gates — every pull-request trigger runs them once the PR is ready', () => {
   it('every draft-gated workflow and every caller of one delivers ready_for_review', async () => {
     const files = [
       ...(await readdir(WORKFLOWS)).map((f) => path.join(WORKFLOWS, f)),
-      ...(await filesRecursively(WORKFLOW_TEMPLATES)),
+      ...(await readdir(WORKFLOW_TEMPLATES, { recursive: true })).map((f) =>
+        path.join(WORKFLOW_TEMPLATES, f),
+      ),
     ].filter((f) => /\.ya?ml(?:\.eta)?$/.test(f));
     const workflows = await Promise.all(
       files.map(async (f) => analyze(path.relative(DEVKIT_ROOT, f), await readFile(f, 'utf-8'))),
@@ -194,14 +220,19 @@ describe('draft gates — every pull-request trigger runs them once the PR is re
     for (const gate of [
       '"!github.event.pull_request.draft"',
       `"!github.event['pull_request']['draft']"`,
-      '"!github.event["pull_request"].draft"',
+      `"!github['event']['pull_request']['draft']"`,
+      `"!github['event'].pull_request['draft']"`,
+      `'!github.event["pull_request"].draft'`,
       '"!GitHub.Event.Pull_Request.Draft"',
       '${{ github.event.pull_request.draft == false }}',
+      '>-\n  !github.event\n  .pull_request.draft',
     ]) {
-      expect(readsDraft(`if: ${gate}`), gate).toBe(true);
+      expect(gates(`if: ${gate}`), gate).toBe(true);
     }
-    expect(readsDraft('# skipped while github.event.pull_request.draft')).toBe(false);
-    expect(readsDraft('if: github.event.pull_request.drafted')).toBe(false);
+    expect(gates('if: always() # github.event.pull_request.draft')).toBe(false);
+    expect(gates('# skipped while github.event.pull_request.draft\nif: always()')).toBe(false);
+    expect(gates('if: github.event.pull_request.drafted')).toBe(false);
+    expect(gates(`if: "github.head_ref != 'a #b' && !github.event.pull_request.draft"`)).toBe(true);
 
     for (const on of [
       'workflow_call',
@@ -213,19 +244,24 @@ describe('draft gates — every pull-request trigger runs them once the PR is re
     }
   });
 
-  it('finds a caller `uses:` at any indent and as a folded scalar', () => {
-    for (const uses of [
-      DEVKIT_CALL,
-      '      uses: galanov-and-co/gco-devkit/.github/workflows/gco-r.yml@v1',
-      "    uses: 'galanov-and-co/gco-devkit/.github/workflows/gco-r.yml@v1'",
-      '    uses: >-\n      galanov-and-co/gco-devkit/.github/workflows/gco-r.yml@v1',
-      '    uses: ./.github/workflows/gco-r.yml',
+  it('finds a caller `uses:` in every form the parsed document resolves', () => {
+    for (const jobs of [
+      `jobs:\n  e2e:\n    uses: ${REF}`,
+      `jobs:\n  e2e:\n          uses: ${REF}`,
+      `jobs:\n  e2e:\n    uses: '${REF}'`,
+      `jobs:\n  e2e:\n    "uses": ${REF}`,
+      `jobs:\n  e2e:\n    uses: >-\n      ${REF}`,
+      `jobs:\n  e2e:\n    uses: >- # a comment\n      ${REF}`,
+      `jobs: { e2e: { uses: ${REF} } }`,
+      'jobs:\n  e2e:\n    uses: ./.github/workflows/gco-r.yml',
     ]) {
-      expect(calledWorkflows(CALLER('  pull_request:', uses)), uses).toEqual(['gco-r.yml']);
+      expect(calls(`on: pull_request\n${jobs}\n`), jobs).toEqual(['gco-r.yml']);
     }
+    expect(calls(`jobs:\n  e2e:\n    runs-on: x\n    # uses: ${REF}\n`)).toEqual([]);
+    expect(calls('jobs:\n  a:\n    steps:\n      - uses: actions/checkout@v4\n')).toEqual([]);
   });
 
-  it('requires all four types on pull_request and pull_request_target', () => {
+  it('requires all four types on every pull_request and pull_request_target key', () => {
     const problems = (on: string): string[] => readyProblems(parseWorkflow(`on:\n${on}\n`));
     expect(problems('  pull_request:\n    paths: [x]')).toEqual([
       'pull_request omits opened, synchronize, reopened, ready_for_review',
@@ -242,10 +278,28 @@ describe('draft gates — every pull-request trigger runs them once the PR is re
     expect(readyProblems(parseWorkflow('on: pull_request'))).toHaveLength(1);
     expect(problems(`  pull_request:\n    types: ${ALL_TYPES}`)).toEqual([]);
     expect(problems('  push: {}')).toEqual([]);
+
+    // Both branches of an Eta if/else: the first lacks the types, the last has them.
+    const branches = [
+      'on:',
+      '<% if (it.a) { -%>',
+      '  pull_request:',
+      '    paths: [a]',
+      '<% } else { -%>',
+      '  pull_request:',
+      `    types: ${ALL_TYPES}`,
+      '<% } -%>',
+    ].join('\n');
+    expect(readyProblems(parseWorkflow(branches))).toEqual([
+      'pull_request omits opened, synchronize, reopened, ready_for_review',
+    ]);
   });
 
   it('flags a stranded caller, a transitive caller and a self-gated workflow, and passes fixed ones', () => {
-    const reusable = GATED_REUSABLE('[workflow_call]', `"!github.event['pull_request']['draft']"`);
+    const reusable = GATED_REUSABLE(
+      '[workflow_call]',
+      `"!github['event']['pull_request']['draft']"`,
+    );
     const middle = analyze(
       'gco-m.yml',
       'on: { workflow_call: {} }\njobs:\n  m:\n    uses: ./.github/workflows/gco-r.yml\n',
@@ -259,8 +313,8 @@ describe('draft gates — every pull-request trigger runs them once the PR is re
       '<% } -%>',
       'jobs:',
       '  e2e:',
-      '      uses: >-',
-      '        galanov-and-co/gco-devkit/.github/workflows/gco-m.yml@v1',
+      '    "uses": >- # the middle reusable',
+      '      galanov-and-co/gco-devkit/.github/workflows/gco-m.yml@v1',
     ].join('\n');
     const selfGated =
       'on:\n  pull_request_target: {}\njobs:\n  a:\n    if: "!GitHub.Event.Pull_Request.Draft"\n';
