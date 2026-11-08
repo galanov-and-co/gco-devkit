@@ -5,8 +5,9 @@
  * The root `ci-test-shards.mjs check` holds the map to the workspace: each package with
  * a test script is in exactly one shard. This file holds the workflow to the map: the
  * `test` job's matrix is exactly the map's shard keys, with no `include` or `exclude`, the
- * shard step runs the pinned command that selects its packages from the map, and the `ci` job, the one named `Build & Test`, needs `setup`
- * and `test`, runs whatever they returned and fails unless both succeeded. A shard key
+ * shard step runs the pinned command that selects its packages from the map, and the `ci`
+ * job, the one named `Build & Test`, needs `setup` and `test`, runs whatever they returned
+ * and fails unless both succeeded. No `defaults` reach the pinned steps. A shard key
  * missing from the matrix would drop its packages' tests without a red anywhere.
  *
  * Leaf imports only: importing the acceptance harness barrel installs process signal
@@ -33,7 +34,10 @@ const GATE_RUN = [
   '',
 ].join('\n');
 const RUN_TESTS_STEP = 'Run tests (if test scripts exist)';
-/** The shard's test command, pinned whole: `|| true`, a fixed filter or a dropped export would each pass a shard that ran the wrong tests. */
+/**
+ * The shard's test command, pinned whole: `|| true` would pass a shard whose tests failed, and a
+ * fixed filter or a dropped export would pass a shard that ran the wrong tests.
+ */
 const RUN_TESTS_RUN = [
   'SHARD_FILTER="$(node ci-test-shards.mjs filter "$SHARD")"',
   'GCO_VITEST_SHARD="$(node ci-test-shards.mjs vitest-shard "$SHARD")"',
@@ -54,6 +58,7 @@ interface Job {
   needs?: unknown;
   if?: unknown;
   'timeout-minutes'?: unknown;
+  defaults?: unknown;
   strategy?: { 'fail-fast'?: unknown; matrix?: { shard?: unknown; [key: string]: unknown } };
   steps?: {
     name?: unknown;
@@ -76,6 +81,12 @@ function jobsOf(doc: unknown): Record<string, Job> {
 function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
   const jobs = jobsOf(doc);
   const problems: string[] = [];
+  // A `defaults.run.shell` such as `bash -c true {0}` would run neither pinned step's text.
+  if ((doc as { defaults?: unknown }).defaults !== undefined)
+    problems.push('the workflow sets defaults');
+  for (const id of ['test', 'ci']) {
+    if (jobs[id]?.defaults !== undefined) problems.push(`job ${id} sets defaults`);
+  }
   const test = jobs['test'];
   const aggregate = jobs['ci'];
   if (test === undefined) return ['no `test` job'];
@@ -277,6 +288,17 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
       '--filter ./packages/i18n',
     );
     expect(shardWiringProblems(fixed, keys)).toEqual([pinned]);
+
+    // D1-D3: a defaults shell that runs neither pinned step, at each level.
+    const shell = { run: { shell: 'bash -c true {0}' } };
+    const workflowDefaults = doc() as { jobs: Record<string, Job>; defaults?: unknown };
+    workflowDefaults.defaults = shell;
+    expect(shardWiringProblems(workflowDefaults, keys)).toEqual(['the workflow sets defaults']);
+    for (const id of ['test', 'ci']) {
+      const jobDefaults = doc();
+      jobDefaults.jobs[id]!.defaults = shell;
+      expect(shardWiringProblems(jobDefaults, keys)).toEqual([`job ${id} sets defaults`]);
+    }
 
     const failFast = doc();
     delete failFast.jobs['test']!.strategy!['fail-fast'];
