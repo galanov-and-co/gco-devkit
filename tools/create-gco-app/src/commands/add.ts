@@ -14,12 +14,13 @@ const COMPONENT_TYPES: ComponentType[] = ['frontend', 'worker', 'go', 'mobile'];
 const DATABASE_TYPES: DatabaseType[] = ['d1', 'postgres'];
 
 /**
- * Printed after every `add go` and `add worker`: each adds a spec and changes `packages/openapi/config.yaml`, which is
- * the `openapi-codegen-check` hook's glob, and `add` runs neither install nor codegen.
+ * Printed after every `add` that changes `packages/openapi/config.yaml` (`AddComponentResult.openapiConfigChanged`),
+ * whatever the component: that file is the `openapi-codegen-check` hook's glob, and `add` runs neither install nor
+ * codegen.
  */
 const ADD_CODEGEN_PENDING_NOTICE =
-  "The new service's OpenAPI code is not generated yet: run `pnpm install`, then `pnpm openapi:codegen`, " +
-  'before you commit, or the `openapi-codegen-check` hook refuses it.';
+  'This add changed packages/openapi/config.yaml, and its OpenAPI code is not generated yet: run `pnpm install`, ' +
+  'then `pnpm openapi:codegen`, before you commit, or the `openapi-codegen-check` hook refuses it.';
 
 export function registerAdd(program: Command): void {
   program
@@ -141,7 +142,7 @@ export function registerAdd(program: Command): void {
             console.warn(`Review those files if you had edited any by hand.`);
           }
 
-          if (verb === 'go' || verb === 'worker') {
+          if (result.openapiConfigChanged) {
             console.warn(`\n${ADD_CODEGEN_PENDING_NOTICE}`);
           }
 

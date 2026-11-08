@@ -2744,3 +2744,26 @@ describe('issues:* block — add-mode patch', () => {
     ).toContain('issues:start');
   });
 });
+
+// ──────────────────────────────────────────────────────────────
+// openapiConfigChanged: the `add` CLI's codegen notice reads it
+// ──────────────────────────────────────────────────────────────
+
+describe('addComponent — openapiConfigChanged', () => {
+  it('is false for a frontend in a project with no Go service or Worker, and true for every later add that changes config.yaml', async () => {
+    const config = path.join(tmpDir, 'packages', 'openapi', 'config.yaml');
+    const changed = async (type: 'frontend' | 'go' | 'mobile', name: string): Promise<boolean> => {
+      const before = existsSync(config) ? readFileSync(config, 'utf-8') : null;
+      const result = await addComponent(type, name, { projectRoot: tmpDir, skipInstall: true });
+      const after = existsSync(config) ? readFileSync(config, 'utf-8') : null;
+      // The field is what the file did, not a guess from the component type.
+      expect(result.openapiConfigChanged).toBe(after !== before);
+      return result.openapiConfigChanged;
+    };
+
+    expect(await changed('frontend', 'main')).toBe(false);
+    expect(await changed('go', 'server')).toBe(true);
+    expect(await changed('mobile', 'app')).toBe(true);
+    expect(await changed('frontend', 'admin')).toBe(true);
+  }, 240_000);
+});

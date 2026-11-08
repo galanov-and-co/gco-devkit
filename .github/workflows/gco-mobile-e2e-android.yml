@@ -53,7 +53,10 @@ name: Reusable Mobile E2E (Android)
 #     reads it, and it passes vacuously for a value the app's default bundle already
 #     contains. Its control is building once without the input and seeing the value absent.
 # `api-origin` is the same channel for an app that reads `EXPO_PUBLIC_API_ORIGIN`, as a
-# create-gco-app scaffold does: an `https://` origin with no path, checked the same way.
+# create-gco-app scaffold does: an `https://` origin, checked after install by the app's own
+# `openapi-check-origin` (from `@galanov-and-co/openapi-toolkit`), which runs the check the
+# app's `configure({ origin })` runs. So the job refuses every origin the app would throw on
+# at launch, with the client's own message, and the value is looked for in the bundle as above.
 # An app reads one of the two, so passing both is refused in the job's first step.
 
 on:
@@ -92,7 +95,7 @@ on:
         type: string
         default: ''
       api-origin:
-        description: "The origin that serves the app's API, built into the APK as EXPO_PUBLIC_API_ORIGIN (https://host[:port], no path or trailing slash). Empty leaves it unset. Not together with api-base-url — see the header."
+        description: "The origin that serves the app's API, built into the APK as EXPO_PUBLIC_API_ORIGIN: an https:// origin the app's configure({ origin }) accepts, checked with the app's own openapi-check-origin. Empty leaves it unset. Not together with api-base-url — see the header."
         required: false
         type: string
         default: ''
@@ -292,9 +295,11 @@ jobs:
 
       # gco-portfolio#98 — see the header. Before prebuild, so `app.config.ts` and the
       # Gradle bundling task both see the same environment. The input reaches the script
-      # only through `env:`, and `LC_ALL=C` keeps the character ranges ASCII.
+      # only through `env:`, and `LC_ALL=C` keeps the character ranges ASCII. It runs in the
+      # component directory, after install, so `api-origin` is checked by the app's own
+      # `openapi-check-origin`.
       - name: Configure the API base URL
-        working-directory: ${{ github.workspace }}
+        working-directory: ${{ inputs.component-path }}
         env:
           API_BASE_URL: ${{ inputs.api-base-url }}
           API_ORIGIN: ${{ inputs.api-origin }}
@@ -316,10 +321,22 @@ jobs:
             echo "EXPO_PUBLIC_API_BASE_URL=$API_BASE_URL exported for the build."
           fi
           if [ -n "$API_ORIGIN" ]; then
-            pattern="${origin}\$"
-            if ! [[ "$API_ORIGIN" =~ $pattern ]]; then
-              printf 'api-origin received: %q\n' "$API_ORIGIN"
-              echo "::error::api-origin must be an https:// origin made of an ASCII host and optional port, with no path, trailing slash, query, fragment, credentials or whitespace. Nothing was exported."
+            case "$API_ORIGIN" in
+              https://*) ;;
+              *)
+                printf 'api-origin received: %q\n' "$API_ORIGIN"
+                echo "::error::api-origin must be an https:// origin. Nothing was exported."
+                exit 1
+                ;;
+            esac
+            if [ ! -x node_modules/.bin/openapi-check-origin ]; then
+              echo "::error::api-origin is checked by the app's own openapi-check-origin, which this app does not have: it comes with @galanov-and-co/openapi-toolkit 2.2.0 or later. Nothing was exported."
+              exit 1
+            fi
+            if ! refusal=$(node_modules/.bin/openapi-check-origin "$API_ORIGIN" 2>&1); then
+              refusal=${refusal//$'\r'/\\r}
+              refusal=${refusal//$'\n'/\\n}
+              echo "::error::api-origin was refused, and nothing was exported. The app's origin check says: ${refusal}"
               exit 1
             fi
             echo "EXPO_PUBLIC_API_ORIGIN=$API_ORIGIN" >> "$GITHUB_ENV"

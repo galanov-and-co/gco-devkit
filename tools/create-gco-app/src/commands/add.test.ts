@@ -91,11 +91,19 @@ describe('add --type', () => {
 });
 
 const CODEGEN_NOTICE =
-  "The new service's OpenAPI code is not generated yet: run `pnpm install`, then `pnpm openapi:codegen`, " +
-  'before you commit, or the `openapi-codegen-check` hook refuses it.';
+  'This add changed packages/openapi/config.yaml, and its OpenAPI code is not generated yet: run `pnpm install`, ' +
+  'then `pnpm openapi:codegen`, before you commit, or the `openapi-codegen-check` hook refuses it.';
 
-/** Run `add <verb> <name>` with `addComponent` resolving to a result that re-rendered `rewiredFiles`; return stderr. */
-async function warnedBy(verb: string, name: string, rewiredFiles: string[]): Promise<string> {
+/**
+ * Run `add <verb> <name>` with `addComponent` resolving to a result that re-rendered `rewiredFiles` and did or did not
+ * change `packages/openapi/config.yaml`; return stderr.
+ */
+async function warnedBy(
+  verb: string,
+  name: string,
+  rewiredFiles: string[],
+  openapiConfigChanged: boolean,
+): Promise<string> {
   vi.mocked(addComponent).mockResolvedValueOnce({
     projectRoot: '/p',
     component: { type: verb, name, path: name },
@@ -103,6 +111,7 @@ async function warnedBy(verb: string, name: string, rewiredFiles: string[]): Pro
     workflowFiles: [],
     rebasedFiles: [],
     rewiredFiles,
+    openapiConfigChanged,
     removedBuildOutput: [],
     removedFiles: [],
     staleAfterRebase: [],
@@ -117,14 +126,16 @@ async function warnedBy(verb: string, name: string, rewiredFiles: string[]): Pro
   return warned;
 }
 
-describe('add go and add worker — what stderr says', () => {
+// Whether config.yaml changed is `addComponent`'s to say (`add.integration.test.ts`, "openapiConfigChanged"); here
+// the CLI prints the notice exactly when it did, whatever the component.
+describe('add — the codegen notice on stderr', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
   it('the first Go service in a project with a mobile app: the rewritten files, the review sentence, then codegen', async () => {
     const files = ['mobile/app/src/utils/api-clients.ts', 'mobile/app/tests/api-clients.unit.test.ts'];
-    expect(await warnedBy('go', 'server', files)).toBe(
+    expect(await warnedBy('go', 'server', files, true)).toBe(
       '\nRe-rendered the mobile API clients list:\n' +
         `  ${files[0]}\n  ${files[1]}\n` +
         'Review those files if you had edited any by hand.\n' +
@@ -133,21 +144,22 @@ describe('add go and add worker — what stderr says', () => {
   });
 
   it('a Go service in a project with no mobile app: codegen alone', async () => {
-    expect(await warnedBy('go', 'server', [])).toBe(`\n${CODEGEN_NOTICE}\n`);
-  });
-
-  it('a Go service in a project that already has a Worker: the same sentence, about the new service only', async () => {
-    const files = ['mobile/app/src/utils/api-clients.ts', 'mobile/app/tests/api-clients.unit.test.ts'];
-    const warned = await warnedBy('go', 'server', files);
-    expect(warned.endsWith(`\n${CODEGEN_NOTICE}\n`)).toBe(true);
-    expect(warned).not.toContain('The OpenAPI artifacts are not generated yet');
+    expect(await warnedBy('go', 'server', [], true)).toBe(`\n${CODEGEN_NOTICE}\n`);
   });
 
   it('a Worker: codegen too', async () => {
-    expect(await warnedBy('worker', 'api', [])).toBe(`\n${CODEGEN_NOTICE}\n`);
+    expect(await warnedBy('worker', 'api', [], true)).toBe(`\n${CODEGEN_NOTICE}\n`);
   });
 
-  it('a frontend: no codegen notice', async () => {
-    expect(await warnedBy('frontend', 'admin', [])).toBe('');
+  it('a mobile app in a project with a Go service: codegen, for the new caller', async () => {
+    expect(await warnedBy('mobile', 'app', [], true)).toBe(`\n${CODEGEN_NOTICE}\n`);
+  });
+
+  it('a frontend in a project with a Go service: codegen, for the new caller', async () => {
+    expect(await warnedBy('frontend', 'admin', [], true)).toBe(`\n${CODEGEN_NOTICE}\n`);
+  });
+
+  it('a frontend in a project with no Go service or Worker: nothing', async () => {
+    expect(await warnedBy('frontend', 'admin', [], false)).toBe('');
   });
 });

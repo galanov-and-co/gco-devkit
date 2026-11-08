@@ -142,6 +142,14 @@ async function afterAdd(
   return { workflowFiles: [], releaseLabelWarning: null };
 }
 
+/** The `openapi-codegen-check` hook's manifest, relative to the project root. */
+const OPENAPI_CONFIG_PATH = path.join('packages', 'openapi', 'config.yaml');
+
+/** A file's text, or `null` when it does not exist. */
+async function readTextOrNull(file: string): Promise<string | null> {
+  return existsSync(file) ? readFile(file, 'utf-8') : null;
+}
+
 /** Resolve a component's bound DBs (manifest names → DatabaseResource entries); see `resolveBoundDatabases`. */
 export function resolveComponentDatabases(
   component: Component,
@@ -307,6 +315,11 @@ export interface AddComponentResult {
    * first Worker (`MOBILE_API_CLIENTS_ETA`). Empty in every other case.
    */
   rewiredFiles: string[];
+  /**
+   * `packages/openapi/config.yaml` differs after this add from before it, created included. It is the
+   * `openapi-codegen-check` hook's glob, and `add` runs neither install nor codegen, so the `add` CLI says to run both.
+   */
+  openapiConfigChanged: boolean;
   /**
    * Build-output directories deleted in SIBLING frontend components because the
    * same transition moved their `outDir`. Empty whenever `rebasedFiles` is.
@@ -529,6 +542,9 @@ export async function addComponent(
     manifest.spec.databases,
   );
 
+  const openapiConfigPath = path.join(projectRoot, OPENAPI_CONFIG_PATH);
+  const openapiConfigBefore = await readTextOrNull(openapiConfigPath);
+
   // 5. Scaffold component directory
   const { componentFiles } = await scaffoldComponent(
     projectRoot,
@@ -598,6 +614,8 @@ export async function addComponent(
     syncProduct(projectRoot);
   }
 
+  const openapiConfigChanged = (await readTextOrNull(openapiConfigPath)) !== openapiConfigBefore;
+
   // F15: report when this worker/go was left unbound by an ambiguous DB spec.
   const ambiguouslyUnbound =
     findAmbiguouslyUnbound([component], manifest.spec.databases)[0] ?? null;
@@ -609,6 +627,7 @@ export async function addComponent(
     workflowFiles,
     rebasedFiles,
     rewiredFiles,
+    openapiConfigChanged,
     removedBuildOutput,
     removedFiles,
     staleAfterRebase: [

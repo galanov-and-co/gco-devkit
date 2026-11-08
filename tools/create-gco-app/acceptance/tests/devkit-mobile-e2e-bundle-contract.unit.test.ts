@@ -337,9 +337,32 @@ const NO_INPUT_WARNING =
   "against the app's own default API address. Pass api-origin (or api-base-url, for an app " +
   'that reads EXPO_PUBLIC_API_BASE_URL) from the caller to point the flows at a deployed backend.';
 
-const ORIGIN_REFUSAL =
-  '::error::api-origin must be an https:// origin made of an ASCII host and optional port, with ' +
-  'no path, trailing slash, query, fragment, credentials or whitespace. Nothing was exported.';
+const ORIGIN_NOT_HTTPS = '::error::api-origin must be an https:// origin. Nothing was exported.';
+
+const ORIGIN_CHECK_MISSING =
+  "::error::api-origin is checked by the app's own openapi-check-origin, which this app does not " +
+  'have: it comes with @galanov-and-co/openapi-toolkit 2.2.0 or later. Nothing was exported.';
+
+/** The error line for an origin the client's own check refuses, with that check's whole message. */
+const originRefusal = (origin: string): string =>
+  "::error::api-origin was refused, and nothing was exported. The app's origin check says: " +
+  'configure({ origin }) takes scheme://host[:port] over http or https, with no credentials, path, ' +
+  'query, fragment or whitespace, or a form the URL parser rewrites, such as a default port, a ' +
+  `non-ASCII host or a numeric shorthand: ${origin.replaceAll('\r', '\\r').replaceAll('\n', '\\n')}`;
+
+/**
+ * A component directory whose `node_modules/.bin` holds `openapi-check-origin` as pnpm links it:
+ * a shim onto the toolkit's own bin in this repo, so the step runs the client's real check.
+ */
+async function appWithOriginCheck(): Promise<string> {
+  runCount += 1;
+  const dir = path.join(scratch, `app-${runCount}`);
+  await mkdir(path.join(dir, 'node_modules', '.bin'), { recursive: true });
+  const bin = path.join(DEVKIT_ROOT, 'packages/openapi-toolkit/bin/openapi-check-origin.mjs');
+  const shim = path.join(dir, 'node_modules', '.bin', 'openapi-check-origin');
+  await writeFile(shim, `#!/bin/sh\nexec node ${JSON.stringify(bin)} "$@"\n`, { mode: 0o755 });
+  return dir;
+}
 
 const BOTH_REFUSAL =
   '::error::api-base-url and api-origin were both passed. Pass api-origin for an app that reads ' +
@@ -486,12 +509,27 @@ describe('the Configure step, executed as GitHub runs it', () => {
     expect(commandLines(run.stdout, 'error')).toEqual([REFUSAL]);
   });
 
+  it("checks api-origin with the app's own openapi-check-origin, and has no rule of its own", () => {
+    const step = stepNamed(CONFIGURE_STEP);
+    expect(step.run).toContain('node_modules/.bin/openapi-check-origin "$API_ORIGIN"');
+    expect(step.run).not.toMatch(/API_ORIGIN" =~/);
+    expect(step['working-directory']).toBe('${{ inputs.component-path }}');
+    const names = (job.steps ?? []).map((each) => each.name);
+    expect(names.indexOf(CONFIGURE_STEP)).toBeGreaterThan(names.indexOf('Install dependencies'));
+  });
+
   it.each([
     'https://staging.example.test',
     'https://staging.example.test:8443',
     'https://10.0.2.2',
+    'https://staging.example.test/',
   ])('exports api-origin %s exactly as EXPO_PUBLIC_API_ORIGIN, and nothing else', async (value) => {
-    const run = await runStep(stepNamed(CONFIGURE_STEP), { API_BASE_URL: '', API_ORIGIN: value });
+    const run = await runStep(
+      stepNamed(CONFIGURE_STEP),
+      { API_BASE_URL: '', API_ORIGIN: value },
+      undefined,
+      await appWithOriginCheck(),
+    );
     expect(run.status).toBe(0);
     expect(run.githubEnv).toBe(`EXPO_PUBLIC_API_ORIGIN=${value}\n`);
     expect(commandLines(run.stdout, 'error')).toEqual([]);
@@ -499,20 +537,55 @@ describe('the Configure step, executed as GitHub runs it', () => {
   });
 
   it.each([
+    ['a default port', 'https://app.test:443'],
+    ['a port with a leading zero', 'https://staging.example.test:08443'],
+    ['a numeric shorthand host', 'https://127.1'],
     ['a path', 'https://staging.example.test/api'],
-    ['a trailing slash', 'https://staging.example.test/'],
-    ['cleartext', 'http://staging.example.test'],
-    ['no scheme', 'staging.example.test'],
     ['an embedded newline', 'https://staging.example.test\nNODE_OPTIONS=--inspect'],
+    ['a carriage return', 'https://staging.example.test\r::warning::x'],
     ['a query', 'https://staging.example.test?x=1'],
     ['credentials', 'https://user:pw@staging.example.test'],
     ['a non-ASCII host', 'https://bücher.example.test'],
     ['an empty port', 'https://staging.example.test:'],
-  ])('an api-origin with %s is refused, and nothing reaches GITHUB_ENV', async (_case, value) => {
-    const run = await runStep(stepNamed(CONFIGURE_STEP), { API_BASE_URL: '', API_ORIGIN: value });
+  ])(
+    "an api-origin with %s fails the job with the client's own message, and nothing reaches GITHUB_ENV",
+    async (_case, value) => {
+      const run = await runStep(
+        stepNamed(CONFIGURE_STEP),
+        { API_BASE_URL: '', API_ORIGIN: value },
+        undefined,
+        await appWithOriginCheck(),
+      );
+      expect(run.status).toBe(1);
+      expect(run.githubEnv).toBe('');
+      expect(commandLines(run.stdout, 'error')).toEqual([originRefusal(value)]);
+      expect(commandLines(run.stdout, 'warning')).toEqual([]);
+    },
+  );
+
+  it.each([
+    ['cleartext', 'http://staging.example.test'],
+    ['no scheme', 'staging.example.test'],
+  ])('an api-origin with %s is refused as not https, and nothing reaches GITHUB_ENV', async (_case, value) => {
+    const run = await runStep(
+      stepNamed(CONFIGURE_STEP),
+      { API_BASE_URL: '', API_ORIGIN: value },
+      undefined,
+      await appWithOriginCheck(),
+    );
     expect(run.status).toBe(1);
     expect(run.githubEnv).toBe('');
-    expect(commandLines(run.stdout, 'error')).toEqual([ORIGIN_REFUSAL]);
+    expect(commandLines(run.stdout, 'error')).toEqual([ORIGIN_NOT_HTTPS]);
+  });
+
+  it('fails the job, exporting nothing, for an app with no openapi-check-origin', async () => {
+    const run = await runStep(stepNamed(CONFIGURE_STEP), {
+      API_BASE_URL: '',
+      API_ORIGIN: 'https://staging.example.test',
+    });
+    expect(run.status).toBe(1);
+    expect(run.githubEnv).toBe('');
+    expect(commandLines(run.stdout, 'error')).toEqual([ORIGIN_CHECK_MISSING]);
   });
 });
 
