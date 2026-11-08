@@ -34,7 +34,7 @@ import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 /** Every location allowed to declare `continue-on-error`, sorted. */
 const PERMITTED = [
   // Gates nothing: prints a diagnosis of the tarball fetch and lets the real install decide.
-  '.github/workflows/devkit-ci.yml#ci#Preflight — can this job read a private tarball?',
+  '.github/workflows/devkit-ci.yml#test#Preflight — can this job read a private tarball?',
   // Re-asserted by `Gate on ledger firing` (devkit-osv-ledger-firing.unit.test.ts).
   '.github/workflows/gco-osv-scan.yml#osv-scan#ledger',
   // Re-asserted by the scan gate (§12; devkit-scan-gate-outcomes.unit.test.ts).

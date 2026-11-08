@@ -59,7 +59,7 @@ describe('Build & Test — the recursive test run is capped (gco-devkit#638)', (
   it('T1: the only recursive test run in devkit-ci.yml names a cap no greater than the maximum', async () => {
     const doc = parseYamlDocument(await read(CI));
     expect(recursiveTestRuns(doc)).toEqual([
-      { step: 'ci#Run tests (if test scripts exist)', concurrency: '1', parallel: false },
+      { step: 'test#Run tests (if test scripts exist)', concurrency: '1', parallel: false },
     ]);
     expect(fanOutProblems(doc, MAX_WORKSPACE_CONCURRENCY)).toEqual([]);
   });
@@ -89,7 +89,7 @@ describe('Build & Test — the recursive test run is capped (gco-devkit#638)', (
     const stripped = text.replace(/ --workspace-concurrency=\S+/g, '');
     expect(text.length - stripped.length).toBeGreaterThan(0);
     expect(fanOutProblems(parseYamlDocument(stripped), MAX_WORKSPACE_CONCURRENCY)).toEqual([
-      'ci#Run tests (if test scripts exist): names no --workspace-concurrency',
+      'test#Run tests (if test scripts exist): names no --workspace-concurrency',
     ]);
   });
 
@@ -130,9 +130,9 @@ describe('Build & Test — the recursive test run is capped (gco-devkit#638)', (
   });
 });
 
-/** The `ci` job's steps, in order, as `{ name, run }`. */
-function ciSteps(doc: unknown): { name?: string; run?: string }[] {
-  const steps = (doc as { jobs?: { ci?: { steps?: unknown } } }).jobs?.ci?.steps;
+/** The `setup` job's steps, in order, as `{ name, run }`: Build & Test builds and type-checks there (gco-devkit#1149). */
+function setupSteps(doc: unknown): { name?: string; run?: string }[] {
+  const steps = (doc as { jobs?: { setup?: { steps?: unknown } } }).jobs?.setup?.steps;
   return Array.isArray(steps) ? (steps as { name?: string; run?: string }[]) : [];
 }
 
@@ -145,7 +145,7 @@ const TYPE_CHECK_RUN = 'pnpm -r --if-present run type-check';
  */
 describe('Build & Test — every package type-check runs after the build (gco-devkit#239)', () => {
   it('T5: devkit-ci.yml runs the recursive type-check after "Build packages"', async () => {
-    const steps = ciSteps(parseYamlDocument(await read(CI)));
+    const steps = setupSteps(parseYamlDocument(await read(CI)));
     const build = steps.findIndex((s) => s.run?.trim() === 'pnpm -r --if-present run build');
     const typeCheck = steps.findIndex((s) => s.run?.trim() === TYPE_CHECK_RUN);
     // Non-vacuity: the build step this one must follow is still there.
