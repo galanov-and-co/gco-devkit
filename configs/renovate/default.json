@@ -96,7 +96,7 @@
       "allowedVersions": "~0.86"
     },
     {
-      "description": "Hold the osv-scanner image below v2.4.0 in every repo. From v2.4.0 osv-scanner reports Go stdlib advisories only when osv-scanner.toml sets top-level `ScanGoModVersion = true`, and v2.3.8 rejects that key as unknown, so a bump must add the key in the same PR, in every repo it bumps; lift this hold together with that change (gco-devkit#1143). Matched by `matchDepNames` on the docker datasource, not `matchPackageNames`: `check-stale-overrides` looks `matchPackageNames` up on the npm registry, where this image does not exist.",
+      "description": "Hold the osv-scanner image below v2.4.0 in every repo. From v2.4.0 osv-scanner reports Go stdlib advisories only when osv-scanner.toml sets top-level `ScanGoModVersion = true`, and v2.3.8 rejects that key as unknown, so a bump must add the key in the same PR, in every repo it bumps; lift this hold together with that change (gco-devkit#1148). Matched by `matchDepNames` on the docker datasource, not `matchPackageNames`: `check-stale-overrides` looks `matchPackageNames` up on the npm registry, where this image does not exist.",
       "matchDatasources": ["docker"],
       "matchDepNames": ["ghcr.io/google/osv-scanner"],
       "allowedVersions": "<2.4.0"

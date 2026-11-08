@@ -162,6 +162,43 @@ async function scaffold(
   });
 }
 
+/**
+ * From v2.4.0 osv-scanner reports Go stdlib advisories only when
+ * `osv-scanner.toml` sets a top-level `ScanGoModVersion = true`. Without it, a
+ * pin bump stays green while every stdlib advisory disappears.
+ *
+ * Reads the pin from `<root>/package.json`'s `scan:osv` and parses
+ * `<root>/osv-scanner.toml`; at v2.4.0 or later the key must be top-level `true`.
+ */
+async function expectScanGoModVersionWhereNeeded(root: string): Promise<void> {
+  const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf-8')) as {
+    scripts: Record<string, string>;
+  };
+  const pin = /ghcr\.io\/google\/osv-scanner:v(\d+)\.(\d+)\.(\d+)/.exec(
+    pkg.scripts['scan:osv'] ?? '',
+  );
+  expect(pin, 'scan:osv must pin ghcr.io/google/osv-scanner:vX.Y.Z').not.toBeNull();
+  const [major, minor] = [Number(pin?.[1]), Number(pin?.[2])];
+  const needsKey = major > 2 || (major === 2 && minor >= 4);
+
+  const ledger = parseToml(await readFile(path.join(root, 'osv-scanner.toml'), 'utf-8')) as {
+    ScanGoModVersion?: unknown;
+  };
+
+  expect(
+    !needsKey || ledger.ScanGoModVersion === true,
+    `scan:osv pins osv-scanner v${major}.${minor}.x. ` +
+      'From v2.4.0 osv-scanner skips the Go stdlib version in go.mod unless ' +
+      'ScanGoModVersion = true, so every Go stdlib advisory is silently dropped and ' +
+      'the stdlib licence override never fires. In this same PR, set ' +
+      '`ScanGoModVersion = true` at the top of templates/root/osv-scanner.toml.eta ' +
+      "and of gco-devkit's root osv-scanner.toml, above the first table. v2.3.8 " +
+      'rejects the key, so every other repo adds it in its own bump PR, never ahead ' +
+      'of it. Lifting the osv-scanner hold in configs/renovate/default.json is ' +
+      'galanov-and-co/gco-devkit#1148.',
+  ).toBe(true);
+}
+
 // ─── The generated first-party ledger ────────────────────────────────────────
 
 describe('osv-scanner.toml — generated first-party ledger', () => {
@@ -486,30 +523,7 @@ describe('scan:osv — the emitted gate', () => {
     tempDirs.push(targetDir);
     await scaffold(targetDir, { frontend: ['main'] });
 
-    const pkg = JSON.parse(
-      await readFile(path.join(targetDir, 'package.json'), 'utf-8'),
-    ) as { scripts: Record<string, string> };
-    const pin = /ghcr\.io\/google\/osv-scanner:v(\d+)\.(\d+)\.(\d+)/.exec(
-      pkg.scripts['scan:osv'] ?? '',
-    );
-    expect(pin, 'scan:osv must pin ghcr.io/google/osv-scanner:vX.Y.Z').not.toBeNull();
-    const [major, minor] = [Number(pin?.[1]), Number(pin?.[2])];
-    const needsKey = major > 2 || (major === 2 && minor >= 4);
-
-    const ledger = parseToml(
-      await readFile(path.join(targetDir, 'osv-scanner.toml'), 'utf-8'),
-    ) as { ScanGoModVersion?: unknown };
-
-    expect(
-      !needsKey || ledger.ScanGoModVersion === true,
-      `scan:osv pins osv-scanner v${major}.${minor}.x. From v2.4.0 osv-scanner skips ` +
-        'the Go stdlib version in go.mod unless ScanGoModVersion = true, so every Go ' +
-        'stdlib advisory is silently dropped and the stdlib licence override never ' +
-        'fires. In this same PR, set `ScanGoModVersion = true` at the top of ' +
-        'templates/root/osv-scanner.toml.eta, above the first table. v2.3.8 rejects ' +
-        'the key, so every other repo adds it in its own bump PR, never ahead of it; ' +
-        'see the osv-scanner hold in configs/renovate/default.json.',
-    ).toBe(true);
+    await expectScanGoModVersionWhereNeeded(targetDir);
   });
 
   /**
@@ -549,6 +563,9 @@ describe('scan:osv — the emitted gate', () => {
     expect(scanOsv).toMatch(/ghcr\.io\/google\/osv-scanner:v\d+\.\d+\.\d+/);
     expect(scanOsv).not.toContain('osv-scanner:latest');
     expect(scanOsv).toContain('docker run --rm -e GOTOOLCHAIN=auto ');
+    // devkit's root ledger is hand-maintained and carries a Go baseline entry, so
+    // it needs the key on the same terms as the template.
+    await expectScanGoModVersionWhereNeeded(repoRoot);
 
     // §2: gco-devkit does NOT chain the scan into any gate — the licence half
     // resolves over the network and every chained gate here stays offline-capable.
