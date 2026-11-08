@@ -23,6 +23,15 @@ import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 const CI = '.github/workflows/devkit-ci.yml';
 const MAP = 'ci-test-shards.json';
 const GATE_STEP = 'Require setup and every test shard to succeed';
+/** The gate's `run`, pinned whole: any edit to it, such as an early `exit 0` or `= failure`, is a contract change. */
+const GATE_RUN = [
+  'echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}"',
+  'if [ "$SETUP_RESULT" != success ] || [ "$TEST_RESULT" != success ]; then',
+  '  echo "::error title=Build & Test::setup is ${SETUP_RESULT} and the test shards are ${TEST_RESULT}; both must be success"',
+  '  exit 1',
+  'fi',
+  '',
+].join('\n');
 
 interface Job {
   name?: unknown;
@@ -30,7 +39,7 @@ interface Job {
   if?: unknown;
   'timeout-minutes'?: unknown;
   strategy?: { 'fail-fast'?: unknown; matrix?: { shard?: unknown } };
-  steps?: { name?: unknown; run?: unknown; env?: Record<string, unknown> }[];
+  steps?: { name?: unknown; if?: unknown; run?: unknown; env?: Record<string, unknown> }[];
 }
 
 async function read(file: string): Promise<string> {
@@ -53,17 +62,23 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
   const matrix = test.strategy?.matrix?.shard;
   const listed = Array.isArray(matrix) ? matrix.map(String) : [];
   for (const key of shardKeys) {
-    if (!listed.includes(key)) problems.push(`shard "${key}" is in ${MAP} but not in the test matrix`);
+    if (!listed.includes(key))
+      problems.push(`shard "${key}" is in ${MAP} but not in the test matrix`);
   }
   for (const value of listed) {
     if (!shardKeys.includes(value)) problems.push(`matrix shard "${value}" is not a key of ${MAP}`);
   }
   if (new Set(listed).size !== listed.length) problems.push('the test matrix lists a shard twice');
-  if (test.strategy?.['fail-fast'] !== false) problems.push('the test matrix does not set fail-fast: false');
+  if (test.strategy?.['fail-fast'] !== false)
+    problems.push('the test matrix does not set fail-fast: false');
 
   const run = test.steps?.find((s) => s.name === 'Run tests (if test scripts exist)');
-  if (run?.env?.['SHARD'] !== '${{ matrix.shard }}') problems.push('the test step does not take SHARD from matrix.shard');
-  if (typeof run?.run !== 'string' || !run.run.includes('node ci-test-shards.mjs filter "$SHARD"')) {
+  if (run?.env?.['SHARD'] !== '${{ matrix.shard }}')
+    problems.push('the test step does not take SHARD from matrix.shard');
+  if (
+    typeof run?.run !== 'string' ||
+    !run.run.includes('node ci-test-shards.mjs filter "$SHARD"')
+  ) {
     problems.push(`the test step does not select its packages with ${MAP}`);
   }
 
@@ -76,9 +91,9 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
     problems.push('Build & Test does not run with always(), so a failed shard would skip it');
   }
   // The gate's exact form: each result read from `needs` into the env and compared `!= success`, so a
-  // failed, cancelled or timed-out job fails it. `= failure` would pass a cancelled shard.
+  // failed, cancelled or timed-out job fails it. `= failure` would pass a cancelled shard, and an `if` on
+  // the step, or an early `exit 0`, would let any result through.
   const gate = aggregate.steps?.find((s) => s.name === GATE_STEP);
-  const gateRun = typeof gate?.run === 'string' ? gate.run : '';
   for (const [need, variable] of [
     ['setup', 'SETUP_RESULT'],
     ['test', 'TEST_RESULT'],
@@ -86,14 +101,17 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
     if (gate?.env?.[variable] !== `\${{ needs.${need}.result }}`) {
       problems.push(`Build & Test does not read needs.${need}.result into ${variable}`);
     }
-    if (!gateRun.includes(`[ "$${variable}" != success ]`)) {
-      problems.push(`Build & Test does not compare ${variable} != success`);
-    }
   }
-  if (!/^\s*exit 1\s*$/m.test(gateRun)) problems.push('Build & Test does not exit 1 on a non-success result');
+  if (gate?.run !== GATE_RUN)
+    problems.push('the Build & Test gate step does not run the pinned comparison');
+  for (const step of aggregate.steps ?? []) {
+    if (step.if !== undefined)
+      problems.push(`Build & Test step "${String(step.name)}" carries an if`);
+  }
 
   for (const id of ['setup', 'test', 'ci']) {
-    if (typeof jobs[id]?.['timeout-minutes'] !== 'number') problems.push(`job ${id} sets no timeout-minutes`);
+    if (typeof jobs[id]?.['timeout-minutes'] !== 'number')
+      problems.push(`job ${id} sets no timeout-minutes`);
   }
   return problems;
 }
@@ -155,7 +173,8 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     renamed.jobs['ci']!.name = 'Build and Test';
     expect(shardWiringProblems(renamed, keys)).toEqual(['the ci job is not named Build & Test']);
 
-    const gateOf = (d: { jobs: Record<string, Job> }) => d.jobs['ci']!.steps!.find((s) => s.name === GATE_STEP)!;
+    const gateOf = (d: { jobs: Record<string, Job> }) =>
+      d.jobs['ci']!.steps!.find((s) => s.name === GATE_STEP)!;
 
     const noTestRead = doc();
     delete gateOf(noTestRead).env!['TEST_RESULT'];
@@ -168,10 +187,34 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
       '[ "$TEST_RESULT" != success ]',
       '[ "$TEST_RESULT" = failure ]',
     );
-    expect(shardWiringProblems(failureForm, keys)).toEqual(['Build & Test does not compare TEST_RESULT != success']);
+    expect(shardWiringProblems(failureForm, keys)).toEqual([
+      'the Build & Test gate step does not run the pinned comparison',
+    ]);
+
+    // V1: the gate skipped on pull requests.
+    const pushOnly = doc();
+    gateOf(pushOnly).if = "github.event_name == 'push'";
+    expect(shardWiringProblems(pushOnly, keys)).toEqual([
+      `Build & Test step "${GATE_STEP}" carries an if`,
+    ]);
+
+    // V2: an early exit 0 before the comparisons.
+    const earlyExit = doc();
+    gateOf(earlyExit).run = `exit 0\n${String(gateOf(earlyExit).run)}`;
+    expect(shardWiringProblems(earlyExit, keys)).toEqual([
+      'the Build & Test gate step does not run the pinned comparison',
+    ]);
+
+    const jobIf = doc();
+    jobIf.jobs['ci']!.if = "${{ always() && github.event_name == 'push' }}";
+    expect(shardWiringProblems(jobIf, keys)).toEqual([
+      'Build & Test does not run with always(), so a failed shard would skip it',
+    ]);
 
     const failFast = doc();
     delete failFast.jobs['test']!.strategy!['fail-fast'];
-    expect(shardWiringProblems(failFast, keys)).toEqual(['the test matrix does not set fail-fast: false']);
+    expect(shardWiringProblems(failFast, keys)).toEqual([
+      'the test matrix does not set fail-fast: false',
+    ]);
   });
 });

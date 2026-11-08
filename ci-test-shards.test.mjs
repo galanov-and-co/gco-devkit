@@ -40,7 +40,9 @@ test('the real map assigns every testable workspace package exactly once', () =>
 });
 
 test('the real check exits 0, and a package with a test script and no shard turns it red', () => {
-  const ok = spawnSync(process.execPath, [join(ROOT, 'ci-test-shards.mjs'), 'check'], { encoding: 'utf8' });
+  const ok = spawnSync(process.execPath, [join(ROOT, 'ci-test-shards.mjs'), 'check'], {
+    encoding: 'utf8',
+  });
   assert.equal(ok.status, 0, ok.stderr);
   const withNew = [...testablePackages(ROOT), 'packages/new-one'];
   assert.deepEqual(shardProblems(withNew, MAP, testScripts(ROOT)), [
@@ -65,7 +67,9 @@ test('reads packages: dir/* and literal entries, and only packages with a test s
 
 test('names the package in no shard, in two shards, and the stale entry', () => {
   const testable = ['packages/a', 'packages/b', 'packages/c'];
-  const map = { shards: { x: ['packages/a', 'packages/b'], y: ['packages/b', 'packages/gone'], z: [] } };
+  const map = {
+    shards: { x: ['packages/a', 'packages/b'], y: ['packages/b', 'packages/gone'], z: [] },
+  };
   assert.deepEqual(shardProblems(testable, map), [
     'shard "z" lists no packages',
     'packages/b is in 2 shards: x, y',
@@ -91,8 +95,14 @@ test('a split package needs parts 1..n of one n, each alone in its shard, and a 
     assert.ok(problems[0].endsWith(split), problems[0]);
   }
   assert.deepEqual(
-    shardProblems(testable, { shards: { a1: ['packages/a@1/2', 'packages/b'], a2: ['packages/a@2/2'] } }, scripts),
-    ['shard "a1" holds the split entry packages/a@1/2 and others; a split entry is alone in its shard'],
+    shardProblems(
+      testable,
+      { shards: { a1: ['packages/a@1/2', 'packages/b'], a2: ['packages/a@2/2'] } },
+      scripts,
+    ),
+    [
+      'shard "a1" holds the split entry packages/a@1/2 and others; a split entry is alone in its shard',
+    ],
   );
   assert.deepEqual(shardProblems(testable, ok, { 'packages/a': 'vitest run' }), [
     'packages/a is split but its test script never reads GCO_VITEST_SHARD, so every part would run all of it',
@@ -103,7 +113,12 @@ test('a split package needs parts 1..n of one n, each alone in its shard, and a 
 });
 
 test('a malformed map is refused, not read as empty', () => {
-  for (const map of [{}, { shards: [] }, { shards: { x: 'packages/a' } }, { shards: { X_y: [] } }]) {
+  for (const map of [
+    {},
+    { shards: [] },
+    { shards: { x: 'packages/a' } },
+    { shards: { X_y: [] } },
+  ]) {
     assert.throws(() => shardProblems([], map));
   }
 });
@@ -113,7 +128,10 @@ test('a workspace glob this reader cannot expand is refused', () => {
     assert.throws(() => workspaceGlobs(`packages:\n  - "${glob}"\n`), /unsupported/);
   }
   assert.throws(() => workspaceGlobs('packages: ["a/*"]\n'), /block-form/);
-  assert.deepEqual(workspaceGlobs("packages:\n  # c\n  - 'a/*' # x\n  - b\nother: 1\n"), ['a/*', 'b']);
+  assert.deepEqual(workspaceGlobs("packages:\n  # c\n  - 'a/*' # x\n  - b\nother: 1\n"), [
+    'a/*',
+    'b',
+  ]);
 });
 
 test('the filter selects the shard directories, and an unknown shard is an error', () => {

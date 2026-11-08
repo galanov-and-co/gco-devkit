@@ -24,7 +24,8 @@ export class ShardError extends Error {}
 export function workspaceGlobs(source) {
   const lines = source.replace(/\r\n/g, '\n').split('\n');
   const start = lines.findIndex((line) => /^packages:\s*(#.*)?$/.test(line));
-  if (start < 0) throw new ShardError('pnpm-workspace.yaml has no block-form top-level packages key');
+  if (start < 0)
+    throw new ShardError('pnpm-workspace.yaml has no block-form top-level packages key');
   const globs = [];
   for (const line of lines.slice(start + 1)) {
     if (!line.trim() || line.trimStart().startsWith('#')) continue;
@@ -33,7 +34,9 @@ export function workspaceGlobs(source) {
     if (!item) throw new ShardError(`cannot read pnpm-workspace.yaml packages entry: ${line}`);
     const glob = item[1] ?? item[2] ?? item[3];
     if (!/^[\w.-]+(\/[\w.-]+)*(\/\*)?$/.test(glob)) {
-      throw new ShardError(`unsupported pnpm-workspace.yaml packages entry "${glob}"; teach ci-test-shards.mjs to read it`);
+      throw new ShardError(
+        `unsupported pnpm-workspace.yaml packages entry "${glob}"; teach ci-test-shards.mjs to read it`,
+      );
     }
     globs.push(glob);
   }
@@ -74,7 +77,8 @@ export function readShards(map) {
     throw new ShardError('ci-test-shards.json has no "shards" object');
   }
   for (const [name, dirs] of Object.entries(shards)) {
-    if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) throw new ShardError(`shard name "${name}" is not lowercase-kebab`);
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(name))
+      throw new ShardError(`shard name "${name}" is not lowercase-kebab`);
     if (!Array.isArray(dirs) || dirs.some((d) => typeof d !== 'string')) {
       throw new ShardError(`shard "${name}" is not a list of package directories`);
     }
@@ -102,7 +106,9 @@ export function shardProblems(testable, map, scripts = {}) {
     for (const entry of entries) {
       const parsed = parseEntry(entry);
       if (parsed.part !== undefined && entries.length > 1) {
-        problems.push(`shard "${name}" holds the split entry ${entry} and others; a split entry is alone in its shard`);
+        problems.push(
+          `shard "${name}" holds the split entry ${entry} and others; a split entry is alone in its shard`,
+        );
       }
       owners.set(parsed.dir, [...(owners.get(parsed.dir) ?? []), { name, ...parsed }]);
     }
@@ -116,20 +122,31 @@ export function shardProblems(testable, map, scripts = {}) {
     const plain = found.filter((f) => f.part === undefined);
     const parts = found.filter((f) => f.part !== undefined);
     if (parts.length === 0) {
-      if (plain.length > 1) problems.push(`${dir} is in ${plain.length} shards: ${plain.map((f) => f.name).join(', ')}`);
+      if (plain.length > 1)
+        problems.push(
+          `${dir} is in ${plain.length} shards: ${plain.map((f) => f.name).join(', ')}`,
+        );
       continue;
     }
     const of = parts[0].of;
     const want = Array.from({ length: of }, (_, i) => i + 1).join(',');
-    const have = parts.map((f) => f.part).sort((a, b) => a - b).join(',');
+    const have = parts
+      .map((f) => f.part)
+      .sort((a, b) => a - b)
+      .join(',');
     if (plain.length > 0 || parts.some((f) => f.of !== of) || have !== want) {
-      problems.push(`${dir} is in shards ${found.map((f) => f.name).join(', ')}; a split package has parts 1..n of one n, each once, and no plain entry`);
+      problems.push(
+        `${dir} is in shards ${found.map((f) => f.name).join(', ')}; a split package has parts 1..n of one n, each once, and no plain entry`,
+      );
     } else if (!(scripts[dir] ?? '').includes('GCO_VITEST_SHARD')) {
-      problems.push(`${dir} is split but its test script never reads GCO_VITEST_SHARD, so every part would run all of it`);
+      problems.push(
+        `${dir} is split but its test script never reads GCO_VITEST_SHARD, so every part would run all of it`,
+      );
     }
   }
   for (const dir of owners.keys()) {
-    if (!testable.includes(dir)) problems.push(`${dir} is in a shard but is no workspace package with a test script`);
+    if (!testable.includes(dir))
+      problems.push(`${dir} is in a shard but is no workspace package with a test script`);
   }
   return problems;
 }
@@ -159,10 +176,14 @@ function main([command, arg]) {
     const problems = shardProblems(testable, map, scripts);
     if (problems.length > 0) {
       for (const p of problems) console.error(`ci-test-shards: ${p}`);
-      console.error('ci-test-shards: assign every package with a test script to exactly one shard in ci-test-shards.json');
+      console.error(
+        'ci-test-shards: assign every package with a test script to exactly one shard in ci-test-shards.json',
+      );
       return 1;
     }
-    console.log(`ci-test-shards: ${testable.length} packages with a test script, each in exactly one of ${Object.keys(map.shards).length} shards or split across them`);
+    console.log(
+      `ci-test-shards: ${testable.length} packages with a test script, each in exactly one of ${Object.keys(map.shards).length} shards or split across them`,
+    );
     return 0;
   }
   if (command === 'filter' && arg) {

@@ -132,7 +132,8 @@ describe('Build & Test — the recursive test run is capped (gco-devkit#638)', (
 
 /** A job's steps, in order, as `{ name, run }`: Build & Test type-checks in `setup` and tests in `test` (gco-devkit#1149). */
 function jobSteps(doc: unknown, id: 'setup' | 'test'): { name?: string; run?: string }[] {
-  const steps = (doc as { jobs?: Record<string, { steps?: unknown } | undefined> }).jobs?.[id]?.steps;
+  const steps = (doc as { jobs?: Record<string, { steps?: unknown } | undefined> }).jobs?.[id]
+    ?.steps;
   return Array.isArray(steps) ? (steps as { name?: string; run?: string }[]) : [];
 }
 
