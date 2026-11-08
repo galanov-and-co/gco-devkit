@@ -26,7 +26,8 @@ function resolvePort(envKey: string, fallbackPort: number): number {
  *
  * - `/server` and `/server/*` route to the Go API on `HOST_API_PORT` (default: 8080). The key is a regular
  *   expression (it starts with `^`), so `/servers` is not proxied.
- * - `/edge/*` routes to the Workers API on `HOST_WORKERS_PORT` (default: 8787)
+ * - `/edge/*` routes to the Workers API on `HOST_WORKERS_PORT` (default: 8787). Workers serve only under
+ *   `/edge/<name>`, so the key requires the slash, and `/edges` or a frontend at `/edge-admin` is not proxied.
  *
  * In Docker Compose mode (`pnpm stack:up`), Traefik handles both prefixes and
  * this proxy is not applied.
@@ -37,7 +38,7 @@ export function resolveDevProxy(): Record<string, DevProxyEntry> {
       target: `http://localhost:${resolvePort('HOST_API_PORT', DEFAULT_API_PORT)}`,
       changeOrigin: true,
     },
-    '/edge': {
+    '^/edge/': {
       target: `http://localhost:${resolvePort('HOST_WORKERS_PORT', DEFAULT_WORKERS_PORT)}`,
       changeOrigin: true,
     },

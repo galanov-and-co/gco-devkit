@@ -111,7 +111,7 @@ services:
     expect(routedHealthPaths(compose)).toEqual(['/api/billing/health']);
   });
 
-  it("takes a later Go service's path from its segment-bounded PathRegexp rule", () => {
+  it("takes each Go service's path, the first included, from its segment-bounded PathRegexp rule", () => {
     const compose = `
 services:
   go-web:

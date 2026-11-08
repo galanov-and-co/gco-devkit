@@ -1749,7 +1749,7 @@ describe('createProject — single compose.yaml', () => {
     expect(priority('go-web')).toBeGreaterThan(priority('frontend-main'));
   });
 
-  it("routes the standalone dev proxy's /server key only within the /server path segment", async () => {
+  it("routes the standalone dev proxy's /server and /edge keys only within their path segments", async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
     await createProject({
@@ -1775,7 +1775,8 @@ describe('createProject — single compose.yaml', () => {
     for (const url of ['/server', '/server/', '/server/health', '/server?x=1']) {
       expect(keyFor(url), url).toBe('^/server([/?]|$)');
     }
-    for (const url of ['/servers', '/serverless/x', '/server-status']) {
+    expect(keyFor('/edge/api/health'), '/edge/api/health').toBe('^/edge/');
+    for (const url of ['/servers', '/serverless/x', '/server-status', '/edges', '/edge-admin/', '/edgewise']) {
       expect(keyFor(url), url).toBeUndefined();
     }
   });

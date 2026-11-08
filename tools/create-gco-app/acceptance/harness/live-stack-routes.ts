@@ -18,8 +18,9 @@
  * - a healthcheck running the image's `healthcheck` command (a Go service,
  *   whose command probes its process-only root /health): the path its router
  *   rule matches, plus `/health`, which the service serves under its API
- *   prefix. That path is the rule's `PathPrefix`, or for a later Go service
- *   the literal path of its segment-bounded `PathRegexp(^<prefix>(/|$))`.
+ *   prefix. That path is the rule's `PathPrefix`, or for a Go service, the
+ *   first included, the literal path of its segment-bounded
+ *   `PathRegexp(^<prefix>(/|$))`.
  *
  * A routed service without a healthcheck (a frontend) is not filtered by
  * Traefik, so it has no unhealthy window to wait out and no health path to

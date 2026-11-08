@@ -2,12 +2,13 @@
  * Config-driven OpenAPI codegen runner.
  *
  * Usage:
- *   pnpm openapi:codegen           — run codegen for all components with an api block
- *   pnpm openapi:codegen:check     — run codegen check for all components with an api block
+ *   pnpm openapi:codegen           — run codegen for every component that generates from a spec
+ *   pnpm openapi:codegen:check     — run codegen check for the same components
  *
  * Steps:
- *   1. Pre-build @packages/openapi (lint → bundle → merge dist/*)
- *   2. Read packages/openapi/config.yaml; filter components that have an `api` block
+ *   1. Pre-build @packages/openapi (lint → clean → bundle dist/*)
+ *   2. Read packages/openapi/config.yaml; select components with an `api` block, and bare
+ *      entries (a later Go service or Worker) that declare their language's codegen target
  *   3. Resolve components (auto-detect language, fill invocation defaults)
  *      Validate structural compliance (targets exist in Makefile / package.json)
  *   4. For each component: run the target (or check target in --check mode)
@@ -26,6 +27,7 @@ import {
   type Consumer,
   resolveComponent,
   resolveConfigPath,
+  selectSelfCodegenComponents,
   validateComponentCompliance,
 } from './run-codegen-lib.js';
 
@@ -57,7 +59,7 @@ try {
 }
 
 // ---------------------------------------------------------------------------
-// Step 2: Load config and filter components with api blocks
+// Step 2: Load config and select the self-codegen components
 // ---------------------------------------------------------------------------
 
 const configPath = resolveConfigPath(REPO_ROOT);
@@ -71,10 +73,10 @@ try {
   process.exit(1);
 }
 
-const rawComponents = fullConfig.components.filter((c) => c.api !== undefined);
+const rawComponents = selectSelfCodegenComponents(fullConfig.components, REPO_ROOT);
 
 console.log(
-  `\nFound ${rawComponents.length} component(s) with api blocks: ${rawComponents.map((c) => c.name).join(', ')}`,
+  `\nFound ${rawComponents.length} component(s) to generate: ${rawComponents.map((c) => c.name).join(', ')}`,
 );
 
 // ---------------------------------------------------------------------------
