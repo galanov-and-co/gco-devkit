@@ -451,6 +451,10 @@ describe('scan:osv — the emitted gate', () => {
     // Never `latest` — the scan must be reproducible CI <-> local.
     expect(scanOsv).toMatch(/ghcr\.io\/google\/osv-scanner:v\d+\.\d+\.\d+/);
     expect(scanOsv).not.toContain('osv-scanner:latest');
+    // The image's Go is fixed at build time and runs with GOTOOLCHAIN=local, so a
+    // go.mod declaring a newer Go makes call analysis (govulncheck) fail and the
+    // scan exit 127. `auto` fetches the toolchain go.mod declares when it is newer.
+    expect(scanOsv).toContain('docker run --rm -e GOTOOLCHAIN=auto ');
 
     // A gate nobody runs locally is found broken in CI. `quality:local` fans
     // out across workspaces recursively, and the scan is appended LAST on
@@ -497,6 +501,7 @@ describe('scan:osv — the emitted gate', () => {
     expect(scanOsv).toContain(`--licenses="${LICENSE_ALLOWLIST}"`);
     expect(scanOsv).toMatch(/ghcr\.io\/google\/osv-scanner:v\d+\.\d+\.\d+/);
     expect(scanOsv).not.toContain('osv-scanner:latest');
+    expect(scanOsv).toContain('docker run --rm -e GOTOOLCHAIN=auto ');
 
     // §2: gco-devkit does NOT chain the scan into any gate — the licence half
     // resolves over the network and every chained gate here stays offline-capable.
