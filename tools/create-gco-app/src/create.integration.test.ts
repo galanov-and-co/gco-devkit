@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { describe, it, expect, afterEach, beforeAll, afterAll } from 'vitest';
-import { createProject } from './create.js';
+import { createProject, templateFirstServiceSegments } from './create.js';
 import { addComponent, addDatabase } from './add.js';
 import { DEPENDENCY_OVERRIDES } from './dependencies/sources.js';
 import {
@@ -1735,6 +1735,17 @@ describe('createProject — single compose.yaml', () => {
       }),
     ).rejects.toThrow(/Go component "health" would serve at \/server\/health/);
     expect(await fileExists(path.join(targetDir, 'compose.yaml'))).toBe(false);
+  });
+
+  it("guards, at create time, exactly the first path segments of the server spec's template", async () => {
+    const template = await readFile(
+      fileURLToPath(new URL('../templates/root/packages/openapi/server.yaml.eta', import.meta.url)),
+      'utf-8',
+    );
+    const paths = Object.keys((parseYaml(template) as { paths: Record<string, unknown> }).paths);
+    const expected = [...new Set(paths.map((p) => p.split('/')[1]))];
+    expect(expected.length).toBeGreaterThan(0);
+    expect(await templateFirstServiceSegments('segments')).toEqual(expected);
   });
 
   it('single frontend: its Traefik router owns the root, below the /server and /edge routers', async () => {

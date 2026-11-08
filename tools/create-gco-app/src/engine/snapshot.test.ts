@@ -767,7 +767,12 @@ describe('postgres database templates', () => {
     const pin = output.indexOf(
       'RUN pin_file=server/postgres/core/node_modules/@galanov-and-co/postgres-migrate/goose-version;',
     );
-    const builder = output.indexOf('FROM golang:1.26.10-alpine AS goose-builder\nCOPY --from=base /goose-version /goose-version\n');
+    const goMod = await renderTemplate(path.join(TEMPLATES_DIR, 'components/go/go.mod.eta'), fixtureContext);
+    const goVersion = /^go (\S+)$/m.exec(goMod)?.[1];
+    expect(goVersion).toMatch(/^\d+\.\d+\.\d+$/);
+    const builder = output.indexOf(
+      `FROM golang:${goVersion}-alpine AS goose-builder\nCOPY --from=base /goose-version /goose-version\n`,
+    );
     const build = output.indexOf('RUN go install "github.com/pressly/goose/v3/cmd/goose@$(cat /goose-version)"\n');
     const final = output.indexOf('FROM base\nCOPY --from=goose-builder /go/bin/goose /usr/local/bin/goose\n');
     expect([install, pin, builder, build, final].every((i) => i > -1), JSON.stringify([install, pin, builder, build, final])).toBe(true);

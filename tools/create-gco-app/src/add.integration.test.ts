@@ -5,7 +5,7 @@
  * addComponent() directly, and asserts the expected files and config changes.
  */
 import { cp, mkdir, rm, readdir, readFile, stat, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
@@ -833,6 +833,22 @@ describe('component-to-database binding model', () => {
       /Go component "health" would serve at \/server\/health, which the first Go component "api" serves/,
     );
     expect(existsSync(path.join(tmpDir, 'server/health'))).toBe(false);
+  });
+
+  it("refuses a later go service named after a path the project's server spec gained, and accepts another name", async () => {
+    await addComponent('go', 'api', { projectRoot: tmpDir });
+    const specPath = path.join(tmpDir, 'packages/openapi/server.yaml');
+    const spec = parseYaml(await readText(specPath)) as { paths: Record<string, unknown> };
+    spec.paths['/payments/{id}'] = { get: { responses: { '200': { description: 'A payment' } } } };
+    await writeFile(specPath, stringifyYaml(spec));
+
+    await expect(addComponent('go', 'payments', { projectRoot: tmpDir })).rejects.toThrow(
+      /Go component "payments" would serve at \/server\/payments, which the first Go component "api" serves/,
+    );
+    expect(existsSync(path.join(tmpDir, 'server/payments'))).toBe(false);
+
+    await addComponent('go', 'billing', { projectRoot: tmpDir });
+    expect(existsSync(path.join(tmpDir, 'server/billing'))).toBe(true);
   });
 
   it('binds a second go service to the one Postgres database', async () => {
@@ -1937,11 +1953,16 @@ describe('addDatabase postgres core', () => {
   });
 });
 
+/** The Go version the scaffolded go.mod declares, which every rendered Go build image is pinned to. */
+const GO_VERSION = /^go\s+(\S+)$/m.exec(
+  readFileSync(path.join(import.meta.dirname, '../dependencies/go/go.mod'), 'utf-8'),
+)?.[1];
+
 /** create-gco-app 7.0.x's migration image for database `db`, rendered: it builds goose v3.24.0, which
  * postgres-migrate 3.1.0 refuses, and its node stage has no Go to run the pinned one. */
 const dockerfile70x = (db: string): string =>
   [
-    'FROM golang:1.26.10-alpine AS goose-builder',
+    `FROM golang:${GO_VERSION ?? 'missing-go-directive'}-alpine AS goose-builder`,
     'RUN go install github.com/pressly/goose/v3/cmd/goose@v3.24.0',
     'FROM node:26-slim AS base',
     'WORKDIR /app',

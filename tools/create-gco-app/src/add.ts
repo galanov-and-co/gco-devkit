@@ -2,7 +2,7 @@ import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { overridesFor } from './dependencies/sources.js';
-import { assertGoRouteNames } from './engine/go-route-prefix.js';
+import { assertGoRouteNames, firstPathSegments, SERVER_SPEC_PATH } from './engine/go-route-prefix.js';
 import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { findProjectRoot } from './manifest/find.js';
 import { readManifest } from './manifest/read.js';
@@ -412,8 +412,13 @@ export async function addComponent(
 
   // Before anything is written: the Worker names this component deploys to must fit Cloudflare.
   assertWorkerNamesFit(manifest.name, [{ type, name }]);
-  // A later Go component's `/server/<name>` must not take a route the first serves.
-  assertGoRouteNames([...manifest.spec.components, { type, name }]);
+  // A later Go component's `/server/<name>` must not take a route the first serves: the paths of the
+  // project's server spec, which the first Go component serves.
+  if (type === 'go') {
+    const specPath = path.join(projectRoot, SERVER_SPEC_PATH);
+    const segments = existsSync(specPath) ? firstPathSegments(await readFile(specPath, 'utf-8')) : [];
+    assertGoRouteNames([...manifest.spec.components, { type, name }], segments);
+  }
 
   // 4. Resolve component path
   const componentPath = resolveComponentPath(type, name);
