@@ -12,6 +12,14 @@ on:
 permissions:
   contents: read
 
+# No job here runs ffmpeg, so no install downloads it (gco-devkit#1140): this repo's install
+# and every scaffold the create-gco-app tests install bring ffmpeg-static, whose install
+# script fetches a ~25 MB binary from GitHub releases with a 30 s timeout and fails the whole
+# `pnpm install` when GitHub is slow. Pointed at an existing file through its own FFMPEG_BIN
+# setting, the script skips the download. Same setting as `setup-node-pnpm`.
+env:
+  FFMPEG_BIN: /usr/bin/false
+
 jobs:
   ci:
     name: Build & Test
@@ -44,18 +52,6 @@ jobs:
 
       - name: Check Zod 4 lockfile floor
         run: node check-zod4-lockfile.mjs
-
-      # Persist ffmpeg-static's on-disk binary cache across runs so neither this
-      # repo's install nor the scaffolder e2e install has to re-download the
-      # ffmpeg binary from GitHub releases (see the pre-warm step below). Hosted
-      # only (§11): a fleet runner's container keeps ~/.cache between jobs, so
-      # the pre-warm finds the binary there after the container's first job.
-      - name: Cache ffmpeg-static binary
-        if: runner.environment == 'github-hosted'
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/ffmpeg-static-nodejs
-          key: ffmpeg-static-nodejs-${{ runner.os }}
 
       # The create-gco-app e2e tests scaffold a project into a temp dir and run a
       # real `pnpm install` there; that project pulls @galanov-and-co/* from GitHub
@@ -170,25 +166,6 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-
-      # capture-animation → ffmpeg-static downloads an ffmpeg binary from GitHub
-      # releases in a postinstall; that download is flaky (transient CDN / rate
-      # limit) and otherwise fails the create-gco-app e2e install. Warm
-      # ffmpeg-static's shared on-disk cache here, with retries, so the
-      # scaffolder's install resolves the binary from cache instead of the
-      # network. This is reliability hardening, not a mute: the e2e test still
-      # runs a full `pnpm install` and asserts on node_modules.
-      - name: Pre-warm ffmpeg-static binary cache
-        run: |
-          js=$(find node_modules/.pnpm -maxdepth 4 -path '*/ffmpeg-static/install.js' 2>/dev/null | head -1)
-          if [ -z "$js" ]; then
-            echo "ffmpeg-static install.js not found; skipping warm"; exit 0
-          fi
-          for i in 1 2 3 4 5; do
-            if node "$js"; then echo "ffmpeg-static binary cached"; exit 0; fi
-            echo "ffmpeg-static download attempt $i failed; retrying in 5s"; sleep 5
-          done
-          echo "::warning title=ffmpeg-static::Could not pre-warm ffmpeg-static after 5 attempts"
 
       # The acceptance suite's anchored hook-declaration assertion
       # (`t3-lefthook.acceptance.test.ts`) guards a SCAFFOLDED project's lefthook.yml.

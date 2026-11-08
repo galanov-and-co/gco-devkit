@@ -130,7 +130,12 @@ jobs:
       # Branch on EMPTY (`-n`): an undelivered secret interpolates to the empty string. With
       # nothing delivered the step leaves setup-node's NODE_AUTH_TOKEN untouched — the
       # install every existing caller ran before the secret existed — and says so in the log.
+      #
+      # FFMPEG_BIN skips ffmpeg-static's GitHub download, as `setup-node-pnpm` does: nothing
+      # here runs ffmpeg (gco-devkit#1140).
       - name: Install dependencies
+        env:
+          FFMPEG_BIN: /usr/bin/false
         run: |
           if [ -n "${GH_PACKAGES_TOKEN:-}" ]; then
             echo "Authenticating the install to npm.pkg.github.com with PACKAGES_READ_TOKEN."
