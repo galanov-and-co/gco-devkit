@@ -1941,7 +1941,7 @@ describe('addDatabase postgres core', () => {
  * postgres-migrate 3.1.0 refuses, and its node stage has no Go to run the pinned one. */
 const dockerfile70x = (db: string): string =>
   [
-    'FROM golang:1.26-alpine AS goose-builder',
+    'FROM golang:1.26.10-alpine AS goose-builder',
     'RUN go install github.com/pressly/goose/v3/cmd/goose@v3.24.0',
     'FROM node:26-slim AS base',
     'WORKDIR /app',
