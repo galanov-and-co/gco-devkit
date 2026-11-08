@@ -102,6 +102,17 @@ describe('hasMakefileTarget', () => {
   test('returns false for empty content', () => {
     expect(hasMakefileTarget('', 'openapi-codegen')).toBe(false);
   });
+
+  test('finds each target of a multi-target rule', () => {
+    const content = `openapi-codegen openapi-codegen-check: deps\n\t@true\n`;
+    expect(hasMakefileTarget(content, 'openapi-codegen')).toBe(true);
+    expect(hasMakefileTarget(content, 'openapi-codegen-check')).toBe(true);
+  });
+
+  test('ignores a variable assignment and a recipe line', () => {
+    const content = `openapi-codegen := yes\nopenapi-codegen ?= no\nbuild:\n\topenapi-codegen: not a rule\n`;
+    expect(hasMakefileTarget(content, 'openapi-codegen')).toBe(false);
+  });
 });
 
 // ---------------------------------------------------------------------------

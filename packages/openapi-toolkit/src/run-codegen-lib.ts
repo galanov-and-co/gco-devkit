@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { hasMakefileTarget } from './check-manifest-coverage-lib.js';
-import { parseConfig, resolveConfigPath } from './config-parser.js';
+import { resolveConfigPath } from './config-parser.js';
 import type { ComponentConfig } from './config-types.js';
 
 export type { ComponentConfig };
@@ -77,24 +77,90 @@ export function detectLanguage(componentAbsPath: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// Component loading
+// Component selection
 // ---------------------------------------------------------------------------
 
+/** The components the root runner regenerates, and why any bare entry could not be selected. */
+export interface SelfCodegenSelection {
+  components: ComponentConfig[];
+  errors: string[];
+}
+
+/** Files that mark a directory as a Worker (wrangler's config formats). */
+const WORKER_MARKERS = ['wrangler.toml', 'wrangler.json', 'wrangler.jsonc'] as const;
+
 /**
- * Load packages/openapi/config.yaml and return only components that have an
- * `api` block (i.e. components with a self-codegen target).
+ * Select the components the root runner regenerates: every component with an
+ * `api` block, plus every bare entry that declares its language's self-codegen
+ * target. A bare entry with a target is a later Go service or Worker: it
+ * implements its type's shared spec (`server.yaml` / `edge.yaml`) and its own
+ * target generates from that spec, so a spec change must regenerate it too.
  *
- * Components without an `api` block (e.g. frontend) are consumers-only and
- * have no local self-codegen target — their client generation is handled
- * separately.
- *
- * @param configPath - Path to config.yaml (typically from resolveConfigPath()).
- * @param openapiDir - Directory containing OpenAPI spec files (defaults to
- *   directory containing configPath).
+ * A bare entry fails loudly, as an `api` component would, when its directory is
+ * missing, or when it is a Go service (a Makefile) or a Worker (a wrangler
+ * config) without its codegen target. Any other bare entry (a frontend, a
+ * mobile app) only consumes, and is left to client codegen.
  */
-export function loadComponents(configPath: string, openapiDir?: string): ComponentConfig[] {
-  const config = parseConfig(configPath, openapiDir);
-  return config.components.filter((c) => c.api !== undefined);
+export function selectSelfCodegenComponents(
+  components: readonly ComponentConfig[],
+  repoRoot: string,
+): SelfCodegenSelection {
+  const selected: ComponentConfig[] = [];
+  const errors: string[] = [];
+  for (const component of components) {
+    if (component.api !== undefined) {
+      selected.push(component);
+      continue;
+    }
+    const verdict = judgeBareEntry(path.resolve(repoRoot, component.path));
+    if (verdict.kind === 'generate') selected.push(component);
+    else if (verdict.kind === 'broken') {
+      errors.push(`Component "${component.name}" (${component.path}): ${verdict.missing}`);
+    }
+  }
+  return { components: selected, errors };
+}
+
+type BareEntryVerdict =
+  { kind: 'generate' } | { kind: 'consumer' } | { kind: 'broken'; missing: string };
+
+function judgeBareEntry(dir: string): BareEntryVerdict {
+  if (!fs.existsSync(dir)) return { kind: 'broken', missing: 'directory not found' };
+  const goTarget = LANGUAGE_DEFAULTS['go']?.target ?? 'openapi-codegen';
+  const tsTarget = LANGUAGE_DEFAULTS['ts']?.target ?? 'openapi:codegen';
+
+  const makefilePath = path.join(dir, 'Makefile');
+  if (fs.existsSync(makefilePath)) {
+    return hasMakefileTarget(fs.readFileSync(makefilePath, 'utf8'), goTarget)
+      ? { kind: 'generate' }
+      : { kind: 'broken', missing: `Makefile is missing target "${goTarget}"` };
+  }
+
+  const pkgPath = path.join(dir, 'package.json');
+  const scripts = readScripts(pkgPath);
+  if (scripts?.[tsTarget]) return { kind: 'generate' };
+  if (WORKER_MARKERS.some((marker) => fs.existsSync(path.join(dir, marker)))) {
+    return {
+      kind: 'broken',
+      missing:
+        scripts === undefined
+          ? 'package.json is missing or not valid JSON'
+          : `package.json is missing script "${tsTarget}"`,
+    };
+  }
+  return { kind: 'consumer' };
+}
+
+function readScripts(pkgPath: string): Record<string, string> | undefined {
+  if (!fs.existsSync(pkgPath)) return undefined;
+  try {
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as {
+      scripts?: Record<string, string>;
+    };
+    return pkg.scripts ?? {};
+  } catch {
+    return undefined;
+  }
 }
 
 // ---------------------------------------------------------------------------

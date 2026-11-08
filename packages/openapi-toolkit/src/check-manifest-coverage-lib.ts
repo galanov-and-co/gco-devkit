@@ -82,10 +82,12 @@ export function discoverGoServices(serverRoot: string, repoRoot: string): string
  */
 export function hasMakefileTarget(makefileContent: string, targetName: string): boolean {
   return makefileContent.split('\n').some((line) => {
-    const colonIndex = line.indexOf(':');
-    if (colonIndex === -1) return false;
-    const before = line.slice(0, colonIndex).trimEnd();
-    return before === targetName;
+    // A recipe line (tab-indented) declares nothing; `X := y` and `X ?= y` are assignments.
+    if (line.startsWith('\t')) return false;
+    const match = /^([^:=#]+):(?!=)/.exec(line);
+    if (match === null) return false;
+    // A rule line may name several targets: `openapi-codegen openapi-codegen-check:`.
+    return (match[1] ?? '').trim().split(/\s+/).includes(targetName);
   });
 }
 
