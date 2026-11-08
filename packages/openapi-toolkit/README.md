@@ -6,6 +6,7 @@ CLI tools for the OpenAPI code generation pipeline. Runs manifest-driven codegen
 
 | Command | Description |
 |---|---|
+| `openapi-check-origin <origin>` | Runs `configure({ origin })`'s own check: exits 0 on an origin the client accepts, 1 with the client's message on one it refuses |
 | `openapi-codegen` | Runs (or checks) codegen for all components declared in `packages/openapi/config.yaml` |
 | `openapi-manifest-check` | Verifies every component with a codegen target in `packages/openapi/config.yaml` is covered |
 | `openapi-workers-strict-gen` | Generates the strict contract layer (`strict-contract.ts`) for a Cloudflare Workers service |

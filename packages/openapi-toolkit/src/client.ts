@@ -34,9 +34,10 @@ export interface ClientOptions {
   baseUrl?: string;
   /**
    * Set the base URL to this origin followed by the client's own prefix. Takes `scheme://host[:port]` over http or
-   * https; trailing slashes are dropped. Refused: another scheme, credentials, a path, a query or fragment (even an
-   * empty one), surrounding whitespace, and anything the URL parser rejects or rewrites, such as a backslash path or
-   * a default port.
+   * https; trailing slashes are dropped, and an uppercase scheme or host is accepted and comes out lowercased.
+   * Refused: another scheme, credentials, a path, a query or fragment (even an empty one), surrounding whitespace,
+   * and anything else the URL parser rejects or rewrites, such as a backslash path, a default port, a non-ASCII host
+   * or a numeric shorthand. `parseOrigin` is the same check.
    */
   origin?: string;
   /** Interceptors applied in order before every fetch. */
@@ -47,12 +48,16 @@ export interface ClientOptions {
 // Factory
 // ---------------------------------------------------------------------------
 
-/** The origin `configure({ origin })` was given, as the URL parser serialises it; throws on anything else. */
-function parseOrigin(input: string): string {
+/**
+ * The check `configure({ origin })` runs: returns the origin as the URL parser serialises it, lowercased, and throws
+ * on anything `ClientOptions.origin` refuses. The `openapi-check-origin` bin runs it from a shell.
+ */
+export function parseOrigin(input: string): string {
   const refuse = (): never => {
     throw new Error(
       `configure({ origin }) takes scheme://host[:port] over http or https, with no credentials, path, query, ` +
-        `fragment or whitespace: ${input}`,
+        `fragment or whitespace, or a form the URL parser rewrites, such as a default port, a non-ASCII host or a ` +
+        `numeric shorthand: ${input}`,
     );
   };
   const trimmed = input.replace(/\/+$/, '');

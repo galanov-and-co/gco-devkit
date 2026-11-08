@@ -160,7 +160,11 @@ describe('createClient — base URL', () => {
   });
 });
 
-const REFUSED = 'configure({ origin }) takes scheme://host[:port]';
+/** The whole message `configure({ origin })` refuses an origin with. */
+const refusal = (origin: string): string =>
+  'configure({ origin }) takes scheme://host[:port] over http or https, with no credentials, path, query, fragment ' +
+  'or whitespace, or a form the URL parser rewrites, such as a default port, a non-ASCII host or a numeric ' +
+  `shorthand: ${origin}`;
 
 describe('createClient — origin', () => {
   async function requestedUrl(client: ReturnType<typeof createClient>): Promise<string> {
@@ -235,9 +239,13 @@ describe('createClient — origin', () => {
     ['a query', 'https://app.test?x=1'],
     ['a fragment', 'https://app.test#x'],
     ['a path after a port', 'https://app.test:8443/base/'],
+    ['a port with a leading zero', 'https://app.test:08443'],
+    ['a port above 65535', 'https://app.test:65536'],
+    ['a non-ASCII host', 'https://b\u00fccher.test'],
+    ['a numeric shorthand host', 'https://127.1'],
   ])('refuses an origin with %s, and keeps the base URL it had', async (_case, origin) => {
     const client = createClient('/server');
-    expect(() => client.configure({ origin })).toThrow(REFUSED);
+    expect(() => client.configure({ origin })).toThrow(new Error(refusal(origin)));
     expect(await requestedUrl(client)).toBe('/server/health');
   });
 
