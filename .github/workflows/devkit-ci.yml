@@ -108,7 +108,7 @@ jobs:
     name: Test shard (${{ matrix.shard }})
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # 2 x the longest run, rounded up to 5 (reusable-workflows.md §13): n=18 six-shard runs, 2026-11-08, max 998 s.
+    # 2 x the longest run, rounded up to 5 (reusable-workflows.md §13): n=18 shard executions across 3 runs, 2026-11-08, max 998 s.
     timeout-minutes: 35
     strategy:
       # Every shard reports, so one red shard does not hide another.

@@ -4,8 +4,8 @@
  *
  * The root `ci-test-shards.mjs check` holds the map to the workspace: each package with
  * a test script is in exactly one shard. This file holds the workflow to the map: the
- * `test` job's matrix is exactly the map's shard keys, the shard step selects its
- * packages from the map, and the `ci` job, the one named `Build & Test`, needs `setup`
+ * `test` job's matrix is exactly the map's shard keys, with no `include` or `exclude`, the
+ * shard step runs the pinned command that selects its packages from the map, and the `ci` job, the one named `Build & Test`, needs `setup`
  * and `test`, runs whatever they returned and fails unless both succeeded. A shard key
  * missing from the matrix would drop its packages' tests without a red anywhere.
  *
@@ -32,14 +32,36 @@ const GATE_RUN = [
   'fi',
   '',
 ].join('\n');
+const RUN_TESTS_STEP = 'Run tests (if test scripts exist)';
+/** The shard's test command, pinned whole: `|| true`, a fixed filter or a dropped export would each pass a shard that ran the wrong tests. */
+const RUN_TESTS_RUN = [
+  'SHARD_FILTER="$(node ci-test-shards.mjs filter "$SHARD")"',
+  'GCO_VITEST_SHARD="$(node ci-test-shards.mjs vitest-shard "$SHARD")"',
+  'export GCO_VITEST_SHARD',
+  'pnpm -r --workspace-concurrency=1 --filter "$SHARD_FILTER" --if-present run test',
+  '',
+].join('\n');
+/** The only keys the gate and test steps may carry: an `if`, `shell` or `continue-on-error` could each turn a red into a pass. */
+const STEP_KEYS = new Set(['name', 'env', 'run']);
+
+/** The keys of a step beyond `name`, `env` and `run`. */
+function extraKeys(step: object | undefined): string[] {
+  return Object.keys(step ?? {}).filter((k) => !STEP_KEYS.has(k));
+}
 
 interface Job {
   name?: unknown;
   needs?: unknown;
   if?: unknown;
   'timeout-minutes'?: unknown;
-  strategy?: { 'fail-fast'?: unknown; matrix?: { shard?: unknown } };
-  steps?: { name?: unknown; if?: unknown; run?: unknown; env?: Record<string, unknown> }[];
+  strategy?: { 'fail-fast'?: unknown; matrix?: { shard?: unknown; [key: string]: unknown } };
+  steps?: {
+    name?: unknown;
+    if?: unknown;
+    shell?: unknown;
+    run?: unknown;
+    env?: Record<string, unknown>;
+  }[];
 }
 
 async function read(file: string): Promise<string> {
@@ -69,18 +91,19 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
     if (!shardKeys.includes(value)) problems.push(`matrix shard "${value}" is not a key of ${MAP}`);
   }
   if (new Set(listed).size !== listed.length) problems.push('the test matrix lists a shard twice');
+  const matrixKeys = Object.keys(test.strategy?.matrix ?? {});
+  if (matrixKeys.join(',') !== 'shard') {
+    problems.push(`the test matrix has keys ${matrixKeys.join(', ')}, not only shard`);
+  }
   if (test.strategy?.['fail-fast'] !== false)
     problems.push('the test matrix does not set fail-fast: false');
 
-  const run = test.steps?.find((s) => s.name === 'Run tests (if test scripts exist)');
+  const run = test.steps?.find((s) => s.name === RUN_TESTS_STEP);
   if (run?.env?.['SHARD'] !== '${{ matrix.shard }}')
     problems.push('the test step does not take SHARD from matrix.shard');
-  if (
-    typeof run?.run !== 'string' ||
-    !run.run.includes('node ci-test-shards.mjs filter "$SHARD"')
-  ) {
-    problems.push(`the test step does not select its packages with ${MAP}`);
-  }
+  if (run?.run !== RUN_TESTS_RUN)
+    problems.push(`the test step does not run the pinned command over ${MAP}`);
+  for (const key of extraKeys(run)) problems.push(`the test step carries ${key}`);
 
   if (aggregate.name !== 'Build & Test') problems.push('the ci job is not named Build & Test');
   const needs = Array.isArray(aggregate.needs) ? aggregate.needs : [];
@@ -105,8 +128,8 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
   if (gate?.run !== GATE_RUN)
     problems.push('the Build & Test gate step does not run the pinned comparison');
   for (const step of aggregate.steps ?? []) {
-    if (step.if !== undefined)
-      problems.push(`Build & Test step "${String(step.name)}" carries an if`);
+    for (const key of extraKeys(step))
+      problems.push(`Build & Test step "${String(step.name)}" carries ${key}`);
   }
 
   for (const id of ['setup', 'test', 'ci']) {
@@ -195,7 +218,14 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     const pushOnly = doc();
     gateOf(pushOnly).if = "github.event_name == 'push'";
     expect(shardWiringProblems(pushOnly, keys)).toEqual([
-      `Build & Test step "${GATE_STEP}" carries an if`,
+      `Build & Test step "${GATE_STEP}" carries if`,
+    ]);
+
+    // N7: a custom shell that never runs the comparison.
+    const customShell = doc();
+    gateOf(customShell).shell = 'bash -c true {0}';
+    expect(shardWiringProblems(customShell, keys)).toEqual([
+      `Build & Test step "${GATE_STEP}" carries shell`,
     ]);
 
     // V2: an early exit 0 before the comparisons.
@@ -210,6 +240,43 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     expect(shardWiringProblems(jobIf, keys)).toEqual([
       'Build & Test does not run with always(), so a failed shard would skip it',
     ]);
+
+    // N1 and its twin: a matrix exclude drops a shard's packages, and an include adds an unmapped one.
+    const excluded = doc();
+    excluded.jobs['test']!.strategy!.matrix!['exclude'] = [{ shard: 'others' }];
+    expect(shardWiringProblems(excluded, keys)).toEqual([
+      'the test matrix has keys shard, exclude, not only shard',
+    ]);
+    const included = doc();
+    included.jobs['test']!.strategy!.matrix!['include'] = [{ shard: 'extra' }];
+    expect(shardWiringProblems(included, keys)).toEqual([
+      'the test matrix has keys shard, include, not only shard',
+    ]);
+
+    const runTestsOf = (d: { jobs: Record<string, Job> }) =>
+      d.jobs['test']!.steps!.find((s) => s.name === RUN_TESTS_STEP)!;
+    const pinned = `the test step does not run the pinned command over ${MAP}`;
+
+    // V5: the test step skipped for one shard.
+    const skipped = doc();
+    runTestsOf(skipped).if = "matrix.shard != 'others'";
+    expect(shardWiringProblems(skipped, keys)).toEqual(['the test step carries if']);
+
+    // N5: a failing test command forced green.
+    const forced = doc();
+    runTestsOf(forced).run = String(runTestsOf(forced).run).replace(
+      'run test\n',
+      'run test || true\n',
+    );
+    expect(shardWiringProblems(forced, keys)).toEqual([pinned]);
+
+    // N6: the computed filter ignored for a fixed package.
+    const fixed = doc();
+    runTestsOf(fixed).run = String(runTestsOf(fixed).run).replace(
+      '--filter "$SHARD_FILTER"',
+      '--filter ./packages/i18n',
+    );
+    expect(shardWiringProblems(fixed, keys)).toEqual([pinned]);
 
     const failFast = doc();
     delete failFast.jobs['test']!.strategy!['fail-fast'];
