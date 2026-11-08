@@ -112,7 +112,7 @@ jobs:
       fail-fast: false
       matrix:
         # The keys of ci-test-shards.json; devkit-test-shards-contract.unit.test.ts holds them equal.
-        shard: [create-gco-app, i18n, agent-pi-i18n-cli, others]
+        shard: [create-gco-app, i18n-1, i18n-2, agent-pi-i18n-cli, others]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -276,8 +276,11 @@ jobs:
       - name: Run tests (if test scripts exist)
         env:
           SHARD: ${{ matrix.shard }}
+        # GCO_VITEST_SHARD is set only for a split package's shard, whose test script hands it to vitest --shard.
         run: |
           SHARD_FILTER="$(node ci-test-shards.mjs filter "$SHARD")"
+          GCO_VITEST_SHARD="$(node ci-test-shards.mjs vitest-shard "$SHARD")"
+          export GCO_VITEST_SHARD
           pnpm -r --workspace-concurrency=1 --filter "$SHARD_FILTER" --if-present run test
 
   # The one check the ruleset requires (tools/gh-repo-config/required-checks.json). `always()` makes it

@@ -10,6 +10,8 @@ import {
   shardFilter,
   shardProblems,
   testablePackages,
+  testScripts,
+  vitestShard,
   workspaceGlobs,
 } from './ci-test-shards.mjs';
 
@@ -34,14 +36,16 @@ test('the real map assigns every testable workspace package exactly once', () =>
   assert.ok(testable.includes('tools/create-gco-app'));
   assert.ok(testable.includes('configs/eslint'));
   assert.ok(testable.length > 20);
-  assert.deepEqual(shardProblems(testable, MAP), []);
+  assert.deepEqual(shardProblems(testable, MAP, testScripts(ROOT)), []);
 });
 
 test('the real check exits 0, and a package with a test script and no shard turns it red', () => {
   const ok = spawnSync(process.execPath, [join(ROOT, 'ci-test-shards.mjs'), 'check'], { encoding: 'utf8' });
   assert.equal(ok.status, 0, ok.stderr);
   const withNew = [...testablePackages(ROOT), 'packages/new-one'];
-  assert.deepEqual(shardProblems(withNew, MAP), ['packages/new-one has a test script and is in no shard']);
+  assert.deepEqual(shardProblems(withNew, MAP, testScripts(ROOT)), [
+    'packages/new-one has a test script and is in no shard',
+  ]);
 });
 
 test('reads packages: dir/* and literal entries, and only packages with a test script count', () => {
@@ -68,6 +72,34 @@ test('names the package in no shard, in two shards, and the stale entry', () => 
     'packages/c has a test script and is in no shard',
     'packages/gone is in a shard but is no workspace package with a test script',
   ]);
+});
+
+test('a split package needs parts 1..n of one n, each alone in its shard, and a script that reads the part', () => {
+  const testable = ['packages/a', 'packages/b'];
+  const scripts = { 'packages/a': 'vitest run ${GCO_VITEST_SHARD:+--shard=$GCO_VITEST_SHARD}' };
+  const ok = { shards: { a1: ['packages/a@1/2'], a2: ['packages/a@2/2'], b: ['packages/b'] } };
+  assert.deepEqual(shardProblems(testable, ok, scripts), []);
+  const split = 'a split package has parts 1..n of one n, each once, and no plain entry';
+  for (const shards of [
+    { a1: ['packages/a@1/2'], b: ['packages/b'] },
+    { a1: ['packages/a@1/2'], a2: ['packages/a@1/2'], b: ['packages/b'] },
+    { a1: ['packages/a@1/2'], a2: ['packages/a@2/3'], b: ['packages/b'] },
+    { a1: ['packages/a@1/2'], a2: ['packages/a@2/2'], b: ['packages/b', 'packages/a'] },
+  ]) {
+    const problems = shardProblems(testable, { shards }, scripts);
+    assert.equal(problems.length, 1, JSON.stringify(problems));
+    assert.ok(problems[0].endsWith(split), problems[0]);
+  }
+  assert.deepEqual(
+    shardProblems(testable, { shards: { a1: ['packages/a@1/2', 'packages/b'], a2: ['packages/a@2/2'] } }, scripts),
+    ['shard "a1" holds the split entry packages/a@1/2 and others; a split entry is alone in its shard'],
+  );
+  assert.deepEqual(shardProblems(testable, ok, { 'packages/a': 'vitest run' }), [
+    'packages/a is split but its test script never reads GCO_VITEST_SHARD, so every part would run all of it',
+  ]);
+  assert.equal(shardFilter(ok, 'a2'), './packages/a');
+  assert.equal(vitestShard(ok, 'a2'), '2/2');
+  assert.equal(vitestShard(ok, 'b'), '');
 });
 
 test('a malformed map is refused, not read as empty', () => {
