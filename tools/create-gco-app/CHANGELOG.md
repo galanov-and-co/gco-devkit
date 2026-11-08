@@ -1,5 +1,16 @@
 # Changelog
 
+## [7.2.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.2.0...create-gco-app-v7.2.1) (2026-11-08)
+
+
+### Bug Fixes
+
+* **create-gco-app:** allow PSF-2.0 in the licence allowlist ([#1139](https://github.com/galanov-and-co/gco-devkit/issues/1139)) ([eaaa2ae](https://github.com/galanov-and-co/gco-devkit/commit/eaaa2aecb114339a5628da3ae39f1b81fb37d070))
+* **create-gco-app:** install CA certificates in every image that starts workerd ([#1133](https://github.com/galanov-and-co/gco-devkit/issues/1133)) ([1d5c4a9](https://github.com/galanov-and-co/gco-devkit/commit/1d5c4a9b9cc3b4df745df1d8a7cef454b81c1fe5))
+* **deploy-workers:** deploy unchanged triggers with versions upload and versions deploy ([#1132](https://github.com/galanov-and-co/gco-devkit/issues/1132)) ([3039f78](https://github.com/galanov-and-co/gco-devkit/commit/3039f78ef422527b6293c06eec889c9d7c5f4330))
+* **issue-reference:** exempt the platform bot's render/ branch under the bot label ([#1129](https://github.com/galanov-and-co/gco-devkit/issues/1129)) ([f29c687](https://github.com/galanov-and-co/gco-devkit/commit/f29c6876a048fe30d28be526d13b92c08208aaf9))
+* **workers-deploy:** pass an optional Cloudflare account id to wrangler and the route guard ([#1126](https://github.com/galanov-and-co/gco-devkit/issues/1126)) ([826a259](https://github.com/galanov-and-co/gco-devkit/commit/826a259b7f658a7d7530602714324b2e1844275b))
+
 ## [7.2.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.1.11...create-gco-app-v7.2.0) (2026-10-29)
 
 
