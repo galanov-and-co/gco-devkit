@@ -13,6 +13,8 @@ on:
       - '.gco.spec.json'
       - '.github/workflows/<%= it.workflowFileName %>'
   pull_request:
+    # ready_for_review: the reusable skips jobs on a draft, and marking ready must run them.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'e2e/**'
 <% for (const comp of it.components) { -%>
