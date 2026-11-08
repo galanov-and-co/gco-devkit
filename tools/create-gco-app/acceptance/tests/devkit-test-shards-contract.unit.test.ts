@@ -93,7 +93,9 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
   it('the real workflow runs every shard of the map behind one Build & Test', async () => {
     const keys = Object.keys((JSON.parse(await read(MAP)) as { shards: object }).shards);
     // Non-vacuity: the map has the shards the split was measured for.
-    expect(keys).toEqual(expect.arrayContaining(['create-gco-app', 'i18n-1', 'i18n-2']));
+    expect(keys).toEqual(
+      expect.arrayContaining(['create-gco-app-1', 'create-gco-app-2', 'i18n-1', 'i18n-2']),
+    );
     expect(shardWiringProblems(parseYamlDocument(await read(CI)), keys)).toEqual([]);
   });
 

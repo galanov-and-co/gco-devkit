@@ -35,7 +35,7 @@
     "sync:template-i18n": "tsx scripts/sync-template-i18n.ts",
     "sync:template-i18n:check": "tsx scripts/sync-template-i18n.ts --check",
     "lint:tsc": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run ${GCO_VITEST_SHARD:+--shard=$GCO_VITEST_SHARD}",
     "test:acceptance": "vitest run --config vitest.acceptance.config.ts",
     "lint": "eslint .",
     "format:check:templates": "tsx scripts/check-template-formatting.ts",
