@@ -20,18 +20,22 @@ permissions:
 env:
   FFMPEG_BIN: /usr/bin/false
 
-# Build & Test is three jobs (gco-devkit#1149). `setup` runs everything that needs doing once: the
-# dependency guards, the shard-map check, install, build, type-check and the i18n benchmark. `test`
-# runs the workspace's tests as parallel shards, one per key of ci-test-shards.json, which assigns
-# every package with a test script to exactly one shard. `ci` keeps the name `Build & Test` that the
-# ruleset requires, and fails unless `setup` and every shard succeeded. Before the split, one job did
+# Build & Test is three jobs (gco-devkit#1149). `setup` runs the checks that need doing once: the
+# dependency guards, the shard-map check, the branch guards, the deps-sync warning, type-check and the
+# i18n benchmark. `test` runs the workspace's tests as parallel shards, one per key of
+# ci-test-shards.json, which assigns every package with a test script to exactly one shard. `ci` keeps
+# the name `Build & Test` that the ruleset requires, and fails unless `setup` and every shard
+# succeeded. Each job's `pnpm install` builds the whole workspace: every package with a `build` script
+# runs it as its `prepare` script, and a failed build fails the install. The shards' tests import other
+# packages' built `dist/`, so their install must keep running scripts. Before the split, one job did
 # all of it serially in 43 to 56 minutes.
 jobs:
   setup:
     name: Build setup
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    timeout-minutes: 30
+    # 2 x the longest run, rounded up to 5 (reusable-workflows.md §13): n=6, 2026-11-08, max 481 s, with a build step since dropped.
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -84,10 +88,8 @@ jobs:
           pnpm --filter @galanov-and-co/create-gco-app sync:internal-deps:check 2>&1 ||
             echo "::warning title=Deps drift::create-gco-app internal deps are out of sync — run: pnpm --filter @galanov-and-co/create-gco-app sync:internal-deps"
 
-      - name: Build packages (if build scripts exist)
-        run: pnpm -r --if-present run build
-
-      # `build` runs tsc for the packages that have one, and create-gco-app's `prepare` runs its `lint:tsc` at install.
+      # Install's `prepare` scripts run `build` (tsc) for the packages that have one, and create-gco-app's runs its
+      # `lint:tsc`.
       # A package with neither is type-checked by nothing above, so it declares `type-check` and runs it here
       # (packages/openapi-toolkit, gco-devkit#239).
       - name: Type-check packages (if type-check scripts exist)
@@ -106,7 +108,8 @@ jobs:
     name: Test shard (${{ matrix.shard }})
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    timeout-minutes: 30
+    # 2 x the longest run, rounded up to 5 (reusable-workflows.md §13): n=17 six-shard runs, 2026-11-08, max 998 s.
+    timeout-minutes: 35
     strategy:
       # Every shard reports, so one red shard does not hide another.
       fail-fast: false
@@ -292,6 +295,7 @@ jobs:
     if: ${{ always() }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    # 2 x the longest run, rounded up to 5 (reusable-workflows.md §13): n=6, 2026-11-08, max 11 s.
     timeout-minutes: 5
     steps:
       - name: Require setup and every test shard to succeed

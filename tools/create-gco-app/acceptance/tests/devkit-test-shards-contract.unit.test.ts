@@ -22,6 +22,7 @@ import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
 const CI = '.github/workflows/devkit-ci.yml';
 const MAP = 'ci-test-shards.json';
+const GATE_STEP = 'Require setup and every test shard to succeed';
 
 interface Job {
   name?: unknown;
@@ -71,17 +72,25 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
   for (const need of ['setup', 'test']) {
     if (!needs.includes(need)) problems.push(`Build & Test does not need ${need}`);
   }
-  if (typeof aggregate.if !== 'string' || !aggregate.if.includes('always()')) {
+  if (aggregate.if !== '${{ always() }}') {
     problems.push('Build & Test does not run with always(), so a failed shard would skip it');
   }
-  const gate =
-    aggregate.steps
-      ?.map((s) => `${JSON.stringify(s.env ?? {})}\n${typeof s.run === 'string' ? s.run : ''}`)
-      .join('\n') ?? '';
-  for (const need of ['setup', 'test']) {
-    if (!gate.includes(`needs.${need}.result`)) problems.push(`Build & Test does not read needs.${need}.result`);
+  // The gate's exact form: each result read from `needs` into the env and compared `!= success`, so a
+  // failed, cancelled or timed-out job fails it. `= failure` would pass a cancelled shard.
+  const gate = aggregate.steps?.find((s) => s.name === GATE_STEP);
+  const gateRun = typeof gate?.run === 'string' ? gate.run : '';
+  for (const [need, variable] of [
+    ['setup', 'SETUP_RESULT'],
+    ['test', 'TEST_RESULT'],
+  ] as const) {
+    if (gate?.env?.[variable] !== `\${{ needs.${need}.result }}`) {
+      problems.push(`Build & Test does not read needs.${need}.result into ${variable}`);
+    }
+    if (!gateRun.includes(`[ "$${variable}" != success ]`)) {
+      problems.push(`Build & Test does not compare ${variable} != success`);
+    }
   }
-  if (!gate.includes('!= success') || !gate.includes('exit 1')) problems.push('Build & Test does not fail on a non-success result');
+  if (!/^\s*exit 1\s*$/m.test(gateRun)) problems.push('Build & Test does not exit 1 on a non-success result');
 
   for (const id of ['setup', 'test', 'ci']) {
     if (typeof jobs[id]?.['timeout-minutes'] !== 'number') problems.push(`job ${id} sets no timeout-minutes`);
@@ -137,6 +146,29 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     const noTimeout = doc();
     delete noTimeout.jobs['test']!['timeout-minutes'];
     expect(shardWiringProblems(noTimeout, keys)).toEqual(['job test sets no timeout-minutes']);
+
+    const noSetupNeed = doc();
+    noSetupNeed.jobs['ci']!.needs = ['test'];
+    expect(shardWiringProblems(noSetupNeed, keys)).toEqual(['Build & Test does not need setup']);
+
+    const renamed = doc();
+    renamed.jobs['ci']!.name = 'Build and Test';
+    expect(shardWiringProblems(renamed, keys)).toEqual(['the ci job is not named Build & Test']);
+
+    const gateOf = (d: { jobs: Record<string, Job> }) => d.jobs['ci']!.steps!.find((s) => s.name === GATE_STEP)!;
+
+    const noTestRead = doc();
+    delete gateOf(noTestRead).env!['TEST_RESULT'];
+    expect(shardWiringProblems(noTestRead, keys)).toEqual([
+      'Build & Test does not read needs.test.result into TEST_RESULT',
+    ]);
+
+    const failureForm = doc();
+    gateOf(failureForm).run = String(gateOf(failureForm).run).replace(
+      '[ "$TEST_RESULT" != success ]',
+      '[ "$TEST_RESULT" = failure ]',
+    );
+    expect(shardWiringProblems(failureForm, keys)).toEqual(['Build & Test does not compare TEST_RESULT != success']);
 
     const failFast = doc();
     delete failFast.jobs['test']!.strategy!['fail-fast'];
