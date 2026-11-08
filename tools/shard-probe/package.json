@@ -1,0 +1,7 @@
+{
+  "name": "@galanov-and-co/shard-probe",
+  "private": true,
+  "scripts": {
+    "test": "node -e 0"
+  }
+}
