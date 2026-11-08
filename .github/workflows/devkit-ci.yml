@@ -28,13 +28,13 @@ env:
 # succeeded. Each job's `pnpm install` builds the whole workspace: every package with a `build` script
 # runs it as its `prepare` script, and a failed build fails the install. The shards' tests import other
 # packages' built `dist/`, so their install must keep running scripts. Before the split, one job did
-# all of it serially in 43 to 56 minutes.
+# all of it serially.
 jobs:
   setup:
     name: Build setup
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # 2 x the longest run, rounded up to 5 (reusable-workflows.md §13): n=6, 2026-11-08, max 481 s, with a build step since dropped.
+    # Stops a hung setup: 2 x its longest measured run, rounded up to 5 (reusable-workflows.md §13); the samples are in gco-devkit#1150.
     timeout-minutes: 20
     steps:
       - name: Checkout
@@ -108,7 +108,7 @@ jobs:
     name: Test shard (${{ matrix.shard }})
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # 2 x the longest run, rounded up to 5 (reusable-workflows.md §13): n=18 shard executions across 3 runs, 2026-11-08, max 998 s.
+    # Stops a hung shard: 2 x the longest measured shard run, rounded up to 5 (reusable-workflows.md §13); the samples are in gco-devkit#1150.
     timeout-minutes: 35
     strategy:
       # Every shard reports, so one red shard does not hide another.
@@ -295,7 +295,7 @@ jobs:
     if: ${{ always() }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # 2 x the longest run, rounded up to 5 (reusable-workflows.md §13): n=6, 2026-11-08, max 11 s.
+    # Stops a hung gate: 2 x its longest measured run, rounded up to 5 (reusable-workflows.md §13); the samples are in gco-devkit#1150.
     timeout-minutes: 5
     steps:
       - name: Require setup and every test shard to succeed
