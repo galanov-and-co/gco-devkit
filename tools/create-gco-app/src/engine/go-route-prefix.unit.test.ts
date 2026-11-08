@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { assertGoRouteNames, firstPathSegments, goRoutePrefix, goRouterRule } from './go-route-prefix.js';
+import {
+  assertGoRouteNames,
+  assertNotReservedRouteName,
+  firstPathSegments,
+  goRoutePrefix,
+  goRouterRule,
+} from './go-route-prefix.js';
 
 const go = (name: string) => ({ type: 'go', name });
 
@@ -24,17 +30,21 @@ describe('goRoutePrefix', () => {
 describe('goRouterRule', () => {
   const components = [go('web'), go('bill')];
 
-  it('routes the first Go component by PathPrefix(/server)', () => {
-    expect(goRouterRule('web', components)).toBe('PathPrefix(`/server`)');
+  /** The regular expression of a `PathRegexp` rule; Traefik v3 matches it with Go's regexp, and JS agrees here. */
+  const pattern = (rule: string) => new RegExp(/`(.+)`/.exec(rule)?.[1] ?? '');
+
+  it('routes the first Go component only within the /server path segment', () => {
+    const rule = goRouterRule('web', components);
+    expect(rule).toBe('PathRegexp(`^/server(/|$)`)');
+    expect(['/server', '/server/', '/server/health'].every((p) => pattern(rule).test(p))).toBe(true);
+    expect(['/servers', '/serverless/x', '/server-status'].some((p) => pattern(rule).test(p))).toBe(false);
   });
 
   it('routes a later Go component only within its own path segment', () => {
     const rule = goRouterRule('bill', components);
     expect(rule).toBe('PathRegexp(`^/server/bill(/|$)`)');
-    // Traefik v3 matches PathRegexp with Go's regexp against the request path; JS agrees for this pattern.
-    const pattern = new RegExp(/`(.+)`/.exec(rule)?.[1] ?? '');
-    expect(['/server/bill', '/server/bill/', '/server/bill/health'].every((p) => pattern.test(p))).toBe(true);
-    expect(['/server/billing', '/server/billing/x', '/server/health'].some((p) => pattern.test(p))).toBe(false);
+    expect(['/server/bill', '/server/bill/', '/server/bill/health'].every((p) => pattern(rule).test(p))).toBe(true);
+    expect(['/server/billing', '/server/billing/x', '/server/health'].some((p) => pattern(rule).test(p))).toBe(false);
   });
 
   it("escapes a name's regexp metacharacters", () => {
@@ -85,5 +95,18 @@ describe('assertGoRouteNames', () => {
     expect(() => assertGoRouteNames(components, served, 'jobs')).not.toThrow();
     expect(() => assertGoRouteNames(components, served, 'health')).toThrow(/Go component "health"/);
     expect(() => assertGoRouteNames(components, served)).toThrow(/Go component "health"/);
+  });
+});
+
+describe('assertNotReservedRouteName', () => {
+  it('refuses a frontend named server or edge, naming the prefix it would take', () => {
+    expect(() => assertNotReservedRouteName('frontend', 'server')).toThrow(/"server" is reserved.*\/server/);
+    expect(() => assertNotReservedRouteName('frontend', 'edge')).toThrow(/"edge" is reserved.*\/edge/);
+  });
+
+  it('accepts another frontend name, and those names for a component under a prefix of its own', () => {
+    expect(() => assertNotReservedRouteName('frontend', 'web')).not.toThrow();
+    expect(() => assertNotReservedRouteName('go', 'server')).not.toThrow();
+    expect(() => assertNotReservedRouteName('worker', 'edge')).not.toThrow();
   });
 });

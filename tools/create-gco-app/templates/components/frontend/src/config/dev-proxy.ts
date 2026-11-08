@@ -24,7 +24,8 @@ function resolvePort(envKey: string, fallbackPort: number): number {
  * Returns a Vite `server.proxy` configuration for standalone frontend
  * development (`STANDALONE_DEV=true`).
  *
- * - `/server/*` routes to the Go API on `HOST_API_PORT` (default: 8080)
+ * - `/server` and `/server/*` route to the Go API on `HOST_API_PORT` (default: 8080). The key is a regular
+ *   expression (it starts with `^`), so `/servers` is not proxied.
  * - `/edge/*` routes to the Workers API on `HOST_WORKERS_PORT` (default: 8787)
  *
  * In Docker Compose mode (`pnpm stack:up`), Traefik handles both prefixes and
@@ -32,7 +33,7 @@ function resolvePort(envKey: string, fallbackPort: number): number {
  */
 export function resolveDevProxy(): Record<string, DevProxyEntry> {
   return {
-    '/server': {
+    '^/server([/?]|$)': {
       target: `http://localhost:${resolvePort('HOST_API_PORT', DEFAULT_API_PORT)}`,
       changeOrigin: true,
     },

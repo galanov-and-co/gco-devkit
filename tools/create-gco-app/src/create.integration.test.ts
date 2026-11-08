@@ -5,7 +5,7 @@
  * asserts the expected project structure and config file contents.
  */
 
-import { mkdir, rm, readFile, readdir, stat, lstat, readlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, readFile, readdir, stat, lstat, readlink, writeFile } from 'node:fs/promises';
 import { getFileInfo } from 'prettier';
 import { parse as parseYaml, parseDocument } from 'yaml';
 import path from 'node:path';
@@ -1697,7 +1697,7 @@ describe('createProject — single compose.yaml', () => {
     const parsed = parseYaml(await readText(path.join(targetDir, 'compose.yaml'))) as {
       services: Record<string, { labels: string[] }>;
     };
-    expect(parsed.services['go-web']?.labels).toContain('traefik.http.routers.go-web.rule=PathPrefix(`/server`)');
+    expect(parsed.services['go-web']?.labels).toContain('traefik.http.routers.go-web.rule=PathRegexp(`^/server(/|$)`)');
     expect(parsed.services['go-billing']?.labels).toContain(
       'traefik.http.routers.go-billing.rule=PathRegexp(`^/server/billing(/|$)`)',
     );
@@ -1712,10 +1712,93 @@ describe('createProject — single compose.yaml', () => {
     expect(await readText(path.join(targetDir, 'e2e/smoke.e2e.test.ts'))).toContain(
       "request.get('/server/health')",
     );
-    expect(await readText(path.join(targetDir, 'frontend/main/src/config/dev-proxy.ts'))).toContain("'/server': {");
+    expect(await readText(path.join(targetDir, 'frontend/main/src/config/dev-proxy.ts'))).toContain(
+      "'^/server([/?]|$)': {",
+    );
     for (const file of ['compose.yaml', 'packages/openapi/config.yaml', 'e2e/smoke.e2e.test.ts']) {
       expect(await readText(path.join(targetDir, file)), file).not.toMatch(/\/api\/(web|billing)\b/);
     }
+  });
+
+  it("ranks a later Go service's router above the first's, and the first's above a frontend's", async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await createProject({
+      projectName: 'server-rank',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { frontend: ['main'], go: ['web', 'b'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+    const { services } = parseYaml(await readText(path.join(targetDir, 'compose.yaml'))) as {
+      services: Record<string, { labels: string[] }>;
+    };
+    // Traefik's priority: the router's own `priority` label, or else the length of its rule.
+    const priority = (key: string): number => {
+      const labels = services[key]?.labels ?? [];
+      const explicit = labels.find((l) => l.startsWith(`traefik.http.routers.${key}.priority=`));
+      if (explicit !== undefined) return Number(explicit.split('=')[1]);
+      const rule = labels.find((l) => l.startsWith(`traefik.http.routers.${key}.rule=`));
+      return rule === undefined ? Number.NaN : rule.length - `traefik.http.routers.${key}.rule=`.length;
+    };
+    // The shortest later name, one letter, is the closest its rule comes to the first's length.
+    expect(priority('go-b')).toBeGreaterThan(priority('go-web'));
+    expect(priority('go-web')).toBeGreaterThan(priority('frontend-main'));
+  });
+
+  it("routes the standalone dev proxy's /server key only within the /server path segment", async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await createProject({
+      projectName: 'server-proxy',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { frontend: ['main'], go: ['web'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+    // Imported from a copy: the scaffolded frontend's tsconfig extends a package this checkout does not install.
+    const copyDir = await mkdtemp(path.join(tmpdir(), 'dev-proxy-'));
+    tempDirs.push(copyDir);
+    const copy = path.join(copyDir, 'dev-proxy.ts');
+    await writeFile(copy, await readText(path.join(targetDir, 'frontend/main/src/config/dev-proxy.ts')));
+    const { resolveDevProxy } = (await import(copy)) as { resolveDevProxy: () => Record<string, unknown> };
+    // Vite tries the keys in order against `req.url`: a key starting with `^` is a regular expression, any other
+    // a plain string prefix.
+    const keyFor = (url: string) =>
+      Object.keys(resolveDevProxy()).find((k) => (k.startsWith('^') ? new RegExp(k).test(url) : url.startsWith(k)));
+    for (const url of ['/server', '/server/', '/server/health', '/server?x=1']) {
+      expect(keyFor(url), url).toBe('^/server([/?]|$)');
+    }
+    for (const url of ['/servers', '/serverless/x', '/server-status']) {
+      expect(keyFor(url), url).toBeUndefined();
+    }
+  });
+
+  it.each([
+    ['server', '/server'],
+    ['edge', '/edge'],
+  ])('refuses a frontend named %s, the reserved %s prefix, before writing anything', async (name, prefix) => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await expect(
+      createProject({
+        projectName: 'reserved-name',
+        org: 'test-org',
+        domain: 'test.dev',
+        targetDir,
+        components: { frontend: [name], go: ['web'] },
+        databases: {},
+        install: false,
+        git: false,
+      }),
+    ).rejects.toThrow(new RegExp(`"${name}" is reserved.*${prefix}`));
+    expect(await fileExists(path.join(targetDir, 'compose.yaml'))).toBe(false);
   });
 
   it('refuses a later Go service named after a route the first serves under /server', async () => {

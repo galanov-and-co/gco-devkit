@@ -103,6 +103,16 @@ afterEach(async () => {
 // ──────────────────────────────────────────────────────────────
 
 describe('add frontend main', () => {
+  it.each([
+    ['server', '/server'],
+    ['edge', '/edge'],
+  ])('refuses a frontend named %s, the reserved %s prefix, before writing it', async (name, prefix) => {
+    await expect(addComponent('frontend', name, { projectRoot: tmpDir })).rejects.toThrow(
+      new RegExp(`"${name}" is reserved.*${prefix}`),
+    );
+    expect(existsSync(path.join(tmpDir, 'frontend', name))).toBe(false);
+  });
+
   it('creates frontend/main/ directory with template files', async () => {
     const result = await addComponent('frontend', 'main', { projectRoot: tmpDir });
 
@@ -811,7 +821,7 @@ describe('component-to-database binding model', () => {
       );
     };
     const expected = [
-      'traefik.http.routers.go-api.rule=PathPrefix(`/server`)',
+      'traefik.http.routers.go-api.rule=PathRegexp(`^/server(/|$)`)',
       'traefik.http.routers.go-jobs.rule=PathRegexp(`^/server/jobs(/|$)`)',
     ];
     expect(await rules()).toEqual(expected);

@@ -2,7 +2,12 @@ import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { overridesFor } from './dependencies/sources.js';
-import { assertGoRouteNames, firstPathSegments, SERVER_SPEC_PATH } from './engine/go-route-prefix.js';
+import {
+  assertGoRouteNames,
+  assertNotReservedRouteName,
+  firstPathSegments,
+  SERVER_SPEC_PATH,
+} from './engine/go-route-prefix.js';
 import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { findProjectRoot } from './manifest/find.js';
 import { readManifest } from './manifest/read.js';
@@ -412,6 +417,7 @@ export async function addComponent(
 
   // Before anything is written: the Worker names this component deploys to must fit Cloudflare.
   assertWorkerNamesFit(manifest.name, [{ type, name }]);
+  assertNotReservedRouteName(type, name);
   // A later Go component's `/server/<name>` must not take a route the first serves: the paths of the
   // project's server spec, which the first Go component serves.
   // A first Go component needs no check, and its spec may not exist yet.

@@ -117,7 +117,7 @@ services:
   go-web:
     labels:
       - traefik.enable=true
-      - traefik.http.routers.go-web.rule=PathPrefix(\`/server\`)
+      - traefik.http.routers.go-web.rule=PathRegexp(\`^/server(/|$)\`)
     healthcheck:
       test: [CMD, healthcheck]
   go-billing:

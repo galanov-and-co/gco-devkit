@@ -31,7 +31,12 @@ import {
 } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { assertGoRouteNames, firstPathSegments, SERVER_SPEC_PATH } from './engine/go-route-prefix.js';
+import {
+  assertGoRouteNames,
+  assertNotReservedRouteName,
+  firstPathSegments,
+  SERVER_SPEC_PATH,
+} from './engine/go-route-prefix.js';
 import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
@@ -536,6 +541,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
         );
       }
       seenAt.set(name, type);
+      assertNotReservedRouteName(type, name);
     }
   }
   // A later Go component's `/server/<name>` must not take a route the first serves.

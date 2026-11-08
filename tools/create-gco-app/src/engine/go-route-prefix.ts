@@ -48,16 +48,30 @@ export function goRoutePrefix(name: string, components: readonly NamedComponent[
 }
 
 /**
- * The dev stack's Traefik router rule for a Go service. The first takes `PathPrefix(/server)`. A later one
- * matches only its own path segment: Traefik's `PathPrefix` is a plain string prefix, so
- * `PathPrefix(/server/bill)` would also take the first service's `/server/billing`. Traefik ranks rules by
- * length, so the longer `PathRegexp` rule wins over the first's `PathPrefix` for the paths it matches.
+ * The dev stack's Traefik router rule for a Go service: it matches only the service's own path segment.
+ * Traefik's `PathPrefix` is a plain string prefix, so `PathPrefix(/server)` would also take `/servers`, and
+ * `PathPrefix(/server/bill)` the first service's `/server/billing`. Traefik ranks rules by length, so a later
+ * service's longer rule wins over the first's for the paths it matches.
  */
 export function goRouterRule(name: string, components: readonly NamedComponent[]): string {
-  const prefix = goRoutePrefix(name, components);
-  if (prefix === SERVER_ROUTE_PREFIX) return `PathPrefix(\`${prefix}\`)`;
-  const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const escaped = goRoutePrefix(name, components).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return `PathRegexp(\`^${escaped}(/|$)\`)`;
+}
+
+/**
+ * Names no frontend may take: a frontend serves under `/<name>` once a product has two, so these would take
+ * the backends' prefixes.
+ */
+const RESERVED_ROUTE_NAMES: Readonly<Record<string, string>> = { server: SERVER_ROUTE_PREFIX, edge: '/edge' };
+
+/** Refuse a frontend named after a backend prefix (`server`, `edge`). Other types serve under a prefix of their own. */
+export function assertNotReservedRouteName(type: string, name: string): void {
+  const prefix = RESERVED_ROUTE_NAMES[name];
+  if (type !== 'frontend' || prefix === undefined) return;
+  throw new Error(
+    `Component name "${name}" is reserved: a frontend named "${name}" would serve at ${prefix}, a backend's ` +
+      `prefix. Choose another name.`,
+  );
 }
 
 /**
