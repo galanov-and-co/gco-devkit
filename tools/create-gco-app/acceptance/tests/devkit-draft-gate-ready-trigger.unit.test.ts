@@ -55,24 +55,33 @@ const DRAFT_READ = new RegExp(
 /** A `uses:` value naming a devkit-qualified or local reusable workflow. */
 const WORKFLOW_REF = /^(?:galanov-and-co\/gco-devkit\/|\.\/)\.github\/workflows\//;
 
-/** A line that is wholly one Eta control tag (`<% … %>`, not `<%=` output). */
-const CONTROL_LINE = /^\s*<%(?![=~])(?:(?!%>)[\s\S])*%>\s*$/;
+/**
+ * A line that is wholly one Eta control tag: `<%`, an optional `-`/`_` trim marker and
+ * whitespace, then anything but `=` (output) or `~` (raw output), up to one `%>`.
+ */
+const CONTROL_LINE = /^\s*<%(?![-_]?\s*[=~])(?:(?!%>)[\s\S])*%>\s*$/;
+
+/** An inline Eta output tag, `<%= … %>`, with an optional trim marker and whitespace before `=`. */
+const OUTPUT_TAG = /<%[-_]?\s*=(?:(?!%>)[\s\S])*%>/g;
 
 /**
- * Parse a workflow, Eta tags neutralised: a line that is wholly one control tag is dropped
- * and an inline `<%= … %>` becomes a placeholder. Any other tag (a control tag sharing a line
- * with YAML, one spanning lines, a raw `<%~` output) is refused, so the test fails loudly
- * rather than guessing what the template renders. Duplicate keys (both branches of an Eta
- * `if`/`else`) stay in the document as separate pairs under `uniqueKeys: false`.
+ * Parse a workflow, Eta tags neutralised:
+ * - a line that is wholly one control tag is dropped;
+ * - an inline `<%= … %>` output, with any trim marker, is replaced by a placeholder;
+ * - every other tag is refused with its source line number, so the test fails loudly rather
+ *   than guessing what the template renders.
+ * Duplicate keys (both branches of an Eta `if`/`else`) stay in the document as separate
+ * pairs under `uniqueKeys: false`.
  */
 function parseWorkflow(text: string): Document {
   const yamlText = text
     .split('\n')
-    .filter((line) => !CONTROL_LINE.test(line))
-    .map((line, i) => {
-      const out = line.replace(/<%=(?:(?!%>)[\s\S])*%>/g, 'eta');
+    .map((line, i) => ({ line, number: i + 1 }))
+    .filter(({ line }) => !CONTROL_LINE.test(line))
+    .map(({ line, number }) => {
+      const out = line.replace(OUTPUT_TAG, 'eta');
       if (out.includes('<%') || out.includes('%>')) {
-        throw new Error(`unsupported Eta tag on line ${i + 1}: ${line.trim()}`);
+        throw new Error(`unsupported Eta tag on line ${number}: ${line.trim()}`);
       }
       return out;
     })
@@ -374,17 +383,42 @@ describe('draft gates — every pull-request trigger runs them once the PR is re
     }
   });
 
-  it('drops a line that is wholly one Eta control tag, and refuses any other tag', () => {
+  it('drops a whole-line control tag, replaces an inline output tag, and refuses every other tag', () => {
     expect(calls(`jobs:\n  e2e:\n<% if (it.a) { -%>\n    uses: ${REF}\n<% } -%>\n`)).toEqual([
       'gco-r.yml',
     ]);
+    expect(calls(`jobs:\n  e2e:\n  <%_ if (it.a) { _%>  \n    uses: ${REF}\n`)).toEqual([
+      'gco-r.yml',
+    ]);
+
+    // An inline output tag, with any trim marker or space before `=`, is a placeholder, so
+    // the line around it is still parsed and checked.
+    const inline = readyProblems(
+      parseWorkflow(
+        `on:\n  pull_request:\n    types: ${ALL_TYPES}\n    paths: ['<% = it.p %>/**', '<%_= it.q %>/**', '<%-= it.r -%>/**']\n`,
+      ),
+    );
+    expect(inline).toEqual([]);
+    // A whole-line output tag is replaced too, never dropped: the placeholder breaks the
+    // parse, which the real-tree test refuses.
+    expect(
+      parseWorkflow(`on:\n  pull_request: {}\n<% = it.types %>\n`).errors.length,
+    ).toBeGreaterThan(0);
+
     for (const text of [
       `jobs:\n  e2e:\n<% if (it.a) { %>    uses: ${REF}\n<% } %>\n`,
       `<% const x = [\n  'a',\n] -%>\njobs:\n  e2e:\n    uses: ${REF}\n`,
       'jobs:\n  e2e:\n<%~ it.usesLine %>\n',
+      'jobs:\n  e2e:\n<%-~ it.usesLine %>\n',
+      'jobs:\n  e2e:\n<% ~ it.usesLine %>\n',
     ]) {
       expect(() => parseWorkflow(text), text).toThrow(/unsupported Eta tag/);
     }
+
+    // The refusal names the SOURCE line, counting the dropped control lines before it.
+    expect(() =>
+      parseWorkflow('<% if (it.a) { -%>\n<% } -%>\njobs:\n<%~ it.usesLine %>\n'),
+    ).toThrow('unsupported Eta tag on line 4: <%~ it.usesLine %>');
   });
 
   it('flags a stranded caller, a transitive caller and a self-gated workflow, and passes fixed ones', () => {
