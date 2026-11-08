@@ -18,8 +18,8 @@ describe('resolveApiBaseUrl', () => {
     expect(resolveApiBaseUrl()).toBe('https://api.example.test');
   });
 
-  it('falls back to the local Traefik origin when unset', () => {
+  it('falls back to the local Go service base URL when unset', () => {
     delete process.env[KEY];
-    expect(resolveApiBaseUrl()).toBe('http://localhost');
+    expect(resolveApiBaseUrl()).toBe('http://localhost/server');
   });
 });
