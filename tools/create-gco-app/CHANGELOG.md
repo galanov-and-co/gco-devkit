@@ -1,5 +1,13 @@
 # Changelog
 
+## [7.2.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.2.1...create-gco-app-v7.2.2) (2026-11-08)
+
+
+### Bug Fixes
+
+* **ci:** skip ffmpeg-static's binary download in every CI install ([#1141](https://github.com/galanov-and-co/gco-devkit/issues/1141)) ([e59d78b](https://github.com/galanov-and-co/gco-devkit/commit/e59d78b32d156aa0ae78211552238668f19254af))
+* **create-gco-app:** let scan:osv fetch the Go toolchain go.mod declares ([#1144](https://github.com/galanov-and-co/gco-devkit/issues/1144)) ([803d715](https://github.com/galanov-and-co/gco-devkit/commit/803d715eeafef911bc1199b31772fc492fa6a535))
+
 ## [7.2.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.2.0...create-gco-app-v7.2.1) (2026-11-08)
 
 
