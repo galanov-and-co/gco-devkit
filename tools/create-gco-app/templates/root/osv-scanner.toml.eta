@@ -279,6 +279,16 @@ reason = "node-forge via expo -> @expo/cli, directly and through @expo/code-sign
 id = "GHSA-67mh-4wv8-2f99"
 reason = "esbuild@0.18.20 via drizzle-kit -> @esbuild-kit/esm-loader -> @esbuild-kit/core-utils, which pins esbuild ~0.18.20, so no in-range update reaches 0.25.0. The advisory affects only esbuild's development server (serve); drizzle-kit's shipped code never imports @esbuild-kit, and core-utils calls only esbuild's transform API, so nothing on this path serves."
 
+# golang.org/x/crypto reaches every Go service through testcontainers-go (its Docker client's
+# x/crypto/ssh) and goose. GO-2026-5932 flags the openpgp packages as unmaintained and unsafe; no x/crypto
+# release fixes it (the fix is a commit after 0.58.0, the latest). The advisory names only the
+# x/crypto/openpgp import paths, and no package a scaffolded Go service builds or tests imports one.
+# Remove this entry here, once, when an x/crypto release past that commit is the template's floor.
+
+[[IgnoredVulns]]
+id = "GO-2026-5932"
+reason = "golang.org/x/crypto/openpgp is unmaintained (GO-2026-5932) and no x/crypto release fixes it; the fix is an unreleased commit after 0.58.0. The advisory affects only the x/crypto/openpgp import paths, and no package of the Go service imports them: x/crypto arrives through testcontainers-go's ssh use and goose."
+
 # --- END template-managed overrides. Hand-authored entries below. ---
 
 # Repo-specific exceptions go here, below the marker. Both classes of entry are

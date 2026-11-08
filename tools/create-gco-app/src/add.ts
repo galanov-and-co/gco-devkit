@@ -533,7 +533,12 @@ export async function addComponent(
   // `create` would have rendered for it (gco-devkit#593); a no-op once present.
   await ensureDependencyOverrides(projectRoot, allComponentsAfterAdd, manifest.spec.databases);
   const catalogChange = await raiseCatalogForGooseVersion(projectRoot, gooseVersionDatabases);
-  const { keptRouterRules } = await updateCompose(projectRoot, component, manifest.spec.databases);
+  const { keptRouterRules } = await updateCompose(
+    projectRoot,
+    component,
+    manifest.spec.databases,
+    allComponentsAfterAdd,
+  );
 
   // 7. Cross-cutting hooks (release-please / lefthook / workflows)
   const hadWorkerOrGoBefore = manifest.spec.components.some(
@@ -1136,7 +1141,12 @@ export async function addBinding(
   // This is NOT a no-op on the worker side: a worker's D1 migration chain
   // (`worker-d1-migrate-<worker>-<db>` + `worker-d1-ready-<worker>`) is derived
   // from its bindings, so binding a D1 is what creates that chain.
-  await updateComposeForComponent(projectRoot, updatedComponent, updatedManifest.spec.databases);
+  await updateComposeForComponent(
+    projectRoot,
+    updatedComponent,
+    updatedManifest.spec.databases,
+    updatedManifest.spec.components,
+  );
 
   // Re-render the component's .eta templates so per-binding files (worker
   // wrangler.toml, package.json, env.ts, eslint.config.js, architecture

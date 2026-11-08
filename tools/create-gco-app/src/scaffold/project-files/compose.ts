@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import * as yaml from 'yaml';
 import type { Component } from '../../engine/template.js';
 import type { DatabaseResource } from '../../manifest/read.js';
+import { goRoutePrefix } from '../../engine/go-route-prefix.js';
 import {
   POSTGRES_DEV_PASSWORD,
   POSTGRES_DEV_USER,
@@ -181,7 +182,7 @@ const I18N_REBUILD_WATCH = [
 /**
  * A frontend's Traefik rule matches its Astro `base`: a product's sole frontend serves at the root, and from two
  * on each serves under `/<name>` (`templates/components/frontend/astro.config.ts.eta`). `priority=1` keeps the
- * root rule below every `/api` and `/edge` router.
+ * root rule below every `/server` and `/edge` router.
  */
 function frontendRouterRule(name: string, sole: boolean): string {
   return `Host(\`localhost\`) && PathPrefix(\`/${sole ? '' : name}\`)`;
@@ -337,12 +338,15 @@ function ensureWorkerD1Migrations(
 
 interface BackendServiceOptions {
   component: Component;
+  /** Where the service serves its API routes (`goRoutePrefix`). */
+  routePrefix: string;
   hasMigrateReady: boolean;
   boundPostgres: DatabaseResource | undefined;
 }
 
 function buildBackendService({
   component,
+  routePrefix,
   hasMigrateReady,
   boundPostgres,
 }: BackendServiceOptions): Record<string, unknown> {
@@ -357,14 +361,14 @@ function buildBackendService({
     },
     labels: [
       'traefik.enable=true',
-      `traefik.http.routers.${routerKey}.rule=PathPrefix(\`/api/${component.name}\`)`,
+      `traefik.http.routers.${routerKey}.rule=PathPrefix(\`${routePrefix}\`)`,
       `traefik.http.services.${routerKey}.loadbalancer.server.port=8080`,
     ],
     volumes: ['./packages/openapi:/packages/openapi:ro'],
     healthcheck: {
       // The image's own `healthcheck` command (on PATH in every stage, dev
       // included): the process-only probe of the root /health the hub runs
-      // too. The routed /api/<name>/health sits under MAX_IN_FLIGHT, so a
+      // too. The routed <prefix>/health sits under MAX_IN_FLIGHT, so a
       // probe there would be refused while the service is merely busy.
       test: ['CMD', 'healthcheck'],
       interval: '10s',
@@ -666,12 +670,16 @@ function ensurePostgresServiceFor(
  * binding (theme C/E) reads `component.databases` and resolves each name
  * against this list to drive the go side's `PRIMARY_DB_URL` secret file.
  *
+ * `allComponents` is the project's component list (post-add); a Go service's router prefix follows its place in
+ * it (`goRoutePrefix`).
+ *
  * Returns the frontend service whose edited router rule a 1 → 2 transition left alone: empty on every other add.
  */
 export async function updateCompose(
   projectRoot: string,
   component: Component,
-  allDatabases: DatabaseResource[] = [],
+  allDatabases: DatabaseResource[],
+  allComponents: readonly Component[],
 ): Promise<{ keptRouterRules: string[] }> {
   let keptRouterRules: string[] = [];
   const filePath = path.join(projectRoot, 'compose.yaml');
@@ -743,7 +751,14 @@ export async function updateCompose(
         services.add(
           new yaml.Pair(
             new yaml.Scalar(serviceKey),
-            toNode(buildBackendService({ component, hasMigrateReady, boundPostgres })),
+            toNode(
+              buildBackendService({
+                component,
+                routePrefix: goRoutePrefix(component.name, allComponents),
+                hasMigrateReady,
+                boundPostgres,
+              }),
+            ),
           ),
         );
         syncPrimaryDbUrlConfig(doc, serviceKey, boundPostgres);
@@ -775,6 +790,7 @@ export async function updateComposeForComponent(
   projectRoot: string,
   component: Component,
   allDatabases: DatabaseResource[],
+  allComponents: readonly Component[],
 ): Promise<void> {
   const filePath = path.join(projectRoot, 'compose.yaml');
   const doc = await readComposeDoc(filePath);
@@ -796,7 +812,14 @@ export async function updateComposeForComponent(
 
     const idx = services.items.findIndex((pair) => getMapKey(pair) === serviceKey);
     const hasMigrateReady = serviceKeyExists(services, 'migrate-ready');
-    const fresh = toNode(buildBackendService({ component, hasMigrateReady, boundPostgres }));
+    const fresh = toNode(
+      buildBackendService({
+        component,
+        routePrefix: goRoutePrefix(component.name, allComponents),
+        hasMigrateReady,
+        boundPostgres,
+      }),
+    );
     if (idx >= 0) {
       services.items[idx] = new yaml.Pair(new yaml.Scalar(serviceKey), fresh);
     } else {

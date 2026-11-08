@@ -1679,7 +1679,46 @@ describe('createProject — single compose.yaml', () => {
     expect((go['healthcheck'] as Record<string, unknown>)['test']).toEqual(['CMD', 'healthcheck']);
   });
 
-  it('single frontend: its Traefik router owns the root, below the /api and /edge routers', async () => {
+  it('Go services serve under /server: the first at /server, a later one at /server/<name>', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'server-prefix',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { frontend: ['main'], go: ['web', 'billing'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    const parsed = parseYaml(await readText(path.join(targetDir, 'compose.yaml'))) as {
+      services: Record<string, { labels: string[] }>;
+    };
+    expect(parsed.services['go-web']?.labels).toContain('traefik.http.routers.go-web.rule=PathPrefix(`/server`)');
+    expect(parsed.services['go-billing']?.labels).toContain(
+      'traefik.http.routers.go-billing.rule=PathPrefix(`/server/billing`)',
+    );
+    expect(await readText(path.join(targetDir, 'server/web/cmd/main.go'))).toContain('const apiPrefix = "/server"\n');
+    expect(await readText(path.join(targetDir, 'server/billing/cmd/main.go'))).toContain(
+      'const apiPrefix = "/server/billing"\n',
+    );
+    const openapi = parseYaml(await readText(path.join(targetDir, 'packages/openapi/config.yaml'))) as {
+      components: { name: string; api?: { prefix: string } }[];
+    };
+    expect(openapi.components.find((c) => c.name === 'go-web')?.api?.prefix).toBe('/server');
+    expect(await readText(path.join(targetDir, 'e2e/smoke.e2e.test.ts'))).toContain(
+      "request.get('/server/health')",
+    );
+    expect(await readText(path.join(targetDir, 'frontend/main/src/config/dev-proxy.ts'))).toContain("'/server': {");
+    for (const file of ['compose.yaml', 'packages/openapi/config.yaml', 'e2e/smoke.e2e.test.ts']) {
+      expect(await readText(path.join(targetDir, file)), file).not.toMatch(/\/api\/(web|billing)\b/);
+    }
+  });
+
+  it('single frontend: its Traefik router owns the root, below the /server and /edge routers', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 

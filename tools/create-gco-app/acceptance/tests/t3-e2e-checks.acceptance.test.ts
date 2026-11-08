@@ -414,8 +414,8 @@ describe('T3 — e2e live smoke run (full-multi-stack, Docker) [T3]', () => {
       // services and two workers. A partial set passes `startLiveStack`, whose
       // own guard only refuses an empty one.
       expect(started?.routes.map((route) => route.path)).toEqual([
-        '/api/server/health',
-        '/api/worker/health',
+        '/server/health',
+        '/server/worker/health',
         '/edge/api/health',
         '/edge/edge/health',
       ]);

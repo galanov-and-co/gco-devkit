@@ -4,6 +4,7 @@ import { Eta } from 'eta';
 import { getDependencySources } from '../dependencies/sources.js';
 import type { TemplateDependencies } from '../dependencies/sources.js';
 import type { DatabaseResource } from '../manifest/read.js';
+import { goRoutePrefix } from './go-route-prefix.js';
 import { postgresDev } from './postgres-dev.js';
 import { workerPrefix } from './worker-names.js';
 
@@ -155,6 +156,8 @@ export async function renderTemplate(
       workerPrefix: workerPrefix(context.projectName),
       // The dev stack's Postgres values, one source with compose.yaml (`./postgres-dev.ts`).
       postgresDev,
+      // Where a Go component serves its API routes (`./go-route-prefix.ts`).
+      goRoutePrefix,
     });
     return rendered;
   }

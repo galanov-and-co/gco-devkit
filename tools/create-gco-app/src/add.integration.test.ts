@@ -799,6 +799,31 @@ describe('component-to-database binding model', () => {
     expect(spec.databases.map((d) => `${d.type}/${d.name}`)).toEqual(['postgres/main', 'd1/main', 'd1/audit']);
   });
 
+  it('routes the first go service at /server and a later one at /server/<name>, and a binding keeps them', async () => {
+    await addComponent('go', 'api', { projectRoot: tmpDir });
+    await addComponent('go', 'jobs', { projectRoot: tmpDir });
+    const rules = async () => {
+      const compose = parseYaml(await readText(path.join(tmpDir, 'compose.yaml'))) as {
+        services: Record<string, { labels: string[] }>;
+      };
+      return ['api', 'jobs'].map((name) =>
+        compose.services[`go-${name}`]?.labels.find((l) => l.startsWith(`traefik.http.routers.go-${name}.rule=`)),
+      );
+    };
+    const expected = [
+      'traefik.http.routers.go-api.rule=PathPrefix(`/server`)',
+      'traefik.http.routers.go-jobs.rule=PathPrefix(`/server/jobs`)',
+    ];
+    expect(await rules()).toEqual(expected);
+    expect(await readText(path.join(tmpDir, 'server/jobs/cmd/main.go'))).toContain('const apiPrefix = "/server/jobs"\n');
+
+    // Binding re-emits each service through updateComposeForComponent; the prefix must not move.
+    await addDatabase('postgres', 'main', { projectRoot: tmpDir });
+    await addBinding('api', 'main', { projectRoot: tmpDir });
+    await addBinding('jobs', 'main', { projectRoot: tmpDir });
+    expect(await rules()).toEqual(expected);
+  });
+
   it('binds a second go service to the one Postgres database', async () => {
     await addDatabase('postgres', 'main', { projectRoot: tmpDir });
     await addComponent('go', 'api', { projectRoot: tmpDir });

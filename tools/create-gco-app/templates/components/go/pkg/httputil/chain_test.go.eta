@@ -63,7 +63,7 @@ func TestChain_NoMiddleware(t *testing.T) {
 func TestGroup_MountsUnderPrefix(t *testing.T) {
 	mux := http.NewServeMux()
 
-	httputil.Group(mux, "/api", func(sub *http.ServeMux) {
+	httputil.Group(mux, "/server", func(sub *http.ServeMux) {
 		sub.HandleFunc("GET /users", func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte("users"))
@@ -71,7 +71,7 @@ func TestGroup_MountsUnderPrefix(t *testing.T) {
 	})
 
 	w := httptest.NewRecorder()
-	r := httptest.NewRequest(http.MethodGet, "/api/users", http.NoBody)
+	r := httptest.NewRequest(http.MethodGet, "/server/users", http.NoBody)
 	mux.ServeHTTP(w, r)
 
 	assert.Equal(t, http.StatusOK, w.Code)

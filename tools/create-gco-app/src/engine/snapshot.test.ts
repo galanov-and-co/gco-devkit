@@ -489,6 +489,27 @@ describe('go component templates', () => {
     expect(output).toContain('func main()');
   });
 
+  it('serves the first Go component at /server and a later one under /server/<name>', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'components/go/cmd/main.go.eta');
+    const components: TemplateContext['components'] = [
+      { name: 'web', type: 'go', path: 'server/web' },
+      { name: 'billing', type: 'go', path: 'server/billing' },
+    ];
+    const first = await renderTemplate(tplPath, { ...fixtureContext, componentName: 'web', components });
+    const later = await renderTemplate(tplPath, { ...fixtureContext, componentName: 'billing', components });
+
+    expect(first).toContain('const apiPrefix = "/server"\n');
+    expect(later).toContain('const apiPrefix = "/server/billing"\n');
+    expect(first).not.toContain('"/api');
+  });
+
+  it('pkg/testutil/db.go waits with the Postgres module strategy, not the bare port', async () => {
+    const output = await renderTemplate(path.join(TEMPLATES_DIR, 'components/go/pkg/testutil/db.go.eta'), fixtureContext);
+
+    expect(output).toContain('postgres.BasicWaitStrategies(),');
+    expect(output).not.toContain('wait.ForListeningPort');
+  });
+
   it('renders go ci.yml.eta with component name and path', async () => {
     const tplPath = path.join(
       TEMPLATES_DIR,
