@@ -529,7 +529,7 @@ describe('createProject — mobile component', () => {
     expect(ws.allowBuilds?.['@sentry/cli']).toBe(true);
   });
 
-  it('transforms the published ESM i18n package in both Jest suites', async () => {
+  it('transforms the published ESM i18n package and the openapi-toolkit client source in both Jest suites', async () => {
     const targetDir = await scaffoldMobileOnly();
     const mobileDir = path.join(targetDir, 'mobile', 'app');
     const base = await readText(path.join(mobileDir, 'jest.base.config.cjs'));
@@ -537,8 +537,10 @@ describe('createProject — mobile component', () => {
     const allowlist = /node_modules\/\(\?!\(([^)]*)\)\)/
       .exec(base)?.[1]
       ?.split('|');
+    // The toolkit's client ships as TypeScript source, and every generated client imports it.
     expect(allowlist?.filter((entry) => entry.startsWith('@galanov-and-co'))).toEqual([
       '@galanov-and-co/i18n',
+      '@galanov-and-co/openapi-toolkit',
     ]);
 
     for (const configName of [
