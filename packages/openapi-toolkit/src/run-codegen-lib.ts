@@ -86,20 +86,29 @@ export interface SelfCodegenSelection {
   errors: string[];
 }
 
-/** Files that mark a directory as a Worker (wrangler's config formats). */
-const WORKER_MARKERS = ['wrangler.toml', 'wrangler.json', 'wrangler.jsonc'] as const;
+/**
+ * The type a bare entry declares through its config `path`, by the scaffold's layout: a Go service at
+ * `server/<name>`, a Worker at `edge/workers/<name>`. The config has no type field and the parser defines no id
+ * prefix, so the path is the one declared signal every config carries. Files in the directory never decide it: a
+ * frontend writes its own `wrangler.toml`.
+ */
+function declaredServiceType(componentPath: string): 'go' | 'ts' | undefined {
+  const normalized = componentPath.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+  if (/^server\/[^/]+$/.test(normalized)) return 'go';
+  if (/^edge\/workers\/[^/]+$/.test(normalized)) return 'ts';
+  return undefined;
+}
 
 /**
- * Select the components the root runner regenerates: every component with an
- * `api` block, plus every bare entry that declares its language's self-codegen
- * target. A bare entry with a target is a later Go service or Worker: it
- * implements its type's shared spec (`server.yaml` / `edge.yaml`) and its own
- * target generates from that spec, so a spec change must regenerate it too.
+ * Select the components the root runner regenerates: every component with an `api` block, plus every bare entry
+ * declared a Go service (`server/<name>`) or a Worker (`edge/workers/<name>`). Such an entry is a later service: it
+ * implements its type's shared spec (`server.yaml` / `edge.yaml`) and its own target generates from that spec, so a
+ * spec change must regenerate it too.
  *
- * A bare entry fails loudly, as an `api` component would, when its directory is
- * missing, or when it is a Go service (a Makefile) or a Worker (a wrangler
- * config) without its codegen target. Any other bare entry (a frontend, a
- * mobile app) only consumes, and is left to client codegen.
+ * A declared Go or Worker entry fails loudly, as an `api` component would, when its directory is missing or it lacks
+ * its codegen target (the Makefile's `openapi-codegen`, the package.json script `openapi:codegen`). Every other bare
+ * entry (a frontend, a mobile app, any other path) only consumes: it is not selected and raises no error, whatever
+ * files its directory holds.
  */
 export function selectSelfCodegenComponents(
   components: readonly ComponentConfig[],
@@ -112,43 +121,30 @@ export function selectSelfCodegenComponents(
       selected.push(component);
       continue;
     }
-    const verdict = judgeBareEntry(path.resolve(repoRoot, component.path));
-    if (verdict.kind === 'generate') selected.push(component);
-    else if (verdict.kind === 'broken') {
-      errors.push(`Component "${component.name}" (${component.path}): ${verdict.missing}`);
-    }
+    const type = declaredServiceType(component.path);
+    if (type === undefined) continue;
+    const missing = missingCodegenTarget(path.resolve(repoRoot, component.path), type);
+    if (missing === undefined) selected.push(component);
+    else errors.push(`Component "${component.name}" (${component.path}): ${missing}`);
   }
   return { components: selected, errors };
 }
 
-type BareEntryVerdict =
-  { kind: 'generate' } | { kind: 'consumer' } | { kind: 'broken'; missing: string };
-
-function judgeBareEntry(dir: string): BareEntryVerdict {
-  if (!fs.existsSync(dir)) return { kind: 'broken', missing: 'directory not found' };
-  const goTarget = LANGUAGE_DEFAULTS['go']?.target ?? 'openapi-codegen';
-  const tsTarget = LANGUAGE_DEFAULTS['ts']?.target ?? 'openapi:codegen';
-
-  const makefilePath = path.join(dir, 'Makefile');
-  if (fs.existsSync(makefilePath)) {
-    return hasMakefileTarget(fs.readFileSync(makefilePath, 'utf8'), goTarget)
-      ? { kind: 'generate' }
-      : { kind: 'broken', missing: `Makefile is missing target "${goTarget}"` };
+/** What a declared Go or Worker directory lacks to run its codegen target, or undefined when it has it. */
+function missingCodegenTarget(dir: string, type: 'go' | 'ts'): string | undefined {
+  if (!fs.existsSync(dir)) return 'directory not found';
+  const target =
+    LANGUAGE_DEFAULTS[type]?.target ?? (type === 'go' ? 'openapi-codegen' : 'openapi:codegen');
+  if (type === 'go') {
+    const makefilePath = path.join(dir, 'Makefile');
+    if (!fs.existsSync(makefilePath)) return 'Makefile not found';
+    return hasMakefileTarget(fs.readFileSync(makefilePath, 'utf8'), target)
+      ? undefined
+      : `Makefile is missing target "${target}"`;
   }
-
-  const pkgPath = path.join(dir, 'package.json');
-  const scripts = readScripts(pkgPath);
-  if (scripts?.[tsTarget]) return { kind: 'generate' };
-  if (WORKER_MARKERS.some((marker) => fs.existsSync(path.join(dir, marker)))) {
-    return {
-      kind: 'broken',
-      missing:
-        scripts === undefined
-          ? 'package.json is missing or not valid JSON'
-          : `package.json is missing script "${tsTarget}"`,
-    };
-  }
-  return { kind: 'consumer' };
+  const scripts = readScripts(path.join(dir, 'package.json'));
+  if (scripts === undefined) return 'package.json is missing or not valid JSON';
+  return scripts[target] ? undefined : `package.json is missing script "${target}"`;
 }
 
 function readScripts(pkgPath: string): Record<string, string> | undefined {

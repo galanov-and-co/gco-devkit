@@ -109,13 +109,50 @@ describe('selectSelfCodegenComponents', () => {
 
   test('fails a Worker entry whose package.json lacks openapi:codegen, naming it', () => {
     writeScaffold();
-    writeTmp('edge/workers/jobs/wrangler.toml', 'name = "jobs"\n');
     writeTmp(
       'edge/workers/jobs/package.json',
       JSON.stringify({ scripts: { dev: 'wrangler dev' } }),
     );
     expect(select().errors).toEqual([
       'Component "worker-jobs" (edge/workers/jobs): package.json is missing script "openapi:codegen"',
+    ]);
+  });
+
+  test('leaves out a frontend whose directory holds wrangler.toml, without an error', () => {
+    writeScaffold();
+    // `mode:static` / `mode:ssr` write a frontend's own wrangler.toml.
+    writeTmp('frontend/web/wrangler.toml', 'name = "web"\n');
+    expect(select()).toEqual({
+      names: ['go-server', 'go-billing', 'worker-api', 'worker-jobs'],
+      errors: [],
+    });
+  });
+
+  test("selects nothing and raises nothing for gco-iam's tree: a bare frontend at frontend/ with wrangler.toml", () => {
+    writeTmp('frontend/wrangler.toml', 'name = "iam"\n');
+    writeTmp('frontend/package.json', JSON.stringify({ scripts: { build: 'astro build' } }));
+    expect(selectSelfCodegenComponents([{ name: 'frontend', path: 'frontend' }], tmpDir)).toEqual({
+      components: [],
+      errors: [],
+    });
+  });
+
+  test('leaves out a bare entry outside server/<name> and edge/workers/<name>, whatever its files', () => {
+    writeTmp('tools/gen/Makefile', 'build:\n\t@true\n');
+    writeTmp('mobile/app/wrangler.toml', 'name = "x"\n');
+    const entries = [
+      { name: 'tools-gen', path: 'tools/gen' },
+      { name: 'mobile-app', path: 'mobile/app' },
+      { name: 'nested', path: 'server/a/b' },
+    ];
+    expect(selectSelfCodegenComponents(entries, tmpDir)).toEqual({ components: [], errors: [] });
+  });
+
+  test('fails a Go entry with no Makefile, naming it', () => {
+    writeScaffold();
+    fs.rmSync(path.join(tmpDir, 'server/billing/Makefile'));
+    expect(select().errors).toEqual([
+      'Component "go-billing" (server/billing): Makefile not found',
     ]);
   });
 
