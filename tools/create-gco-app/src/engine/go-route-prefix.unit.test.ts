@@ -71,4 +71,19 @@ describe('assertGoRouteNames', () => {
     expect(() => assertGoRouteNames([go('health'), go('billing')], served)).not.toThrow();
     expect(() => assertGoRouteNames([go('web'), { type: 'worker', name: 'health' }], served)).not.toThrow();
   });
+
+  it('refuses every later Go component when a first segment is a path parameter, and says why', () => {
+    for (const name of ['billing', 'jobs']) {
+      expect(() => assertGoRouteNames([go('web'), go(name)], ['health', '{tenant}'])).toThrow(
+        new RegExp(`Go component "${name}" would serve at /server/${name}.*\\{tenant\\}.*path parameter`),
+      );
+    }
+  });
+
+  it('checks only the named component when given one, and every later one otherwise', () => {
+    const components = [go('web'), go('health'), go('jobs')];
+    expect(() => assertGoRouteNames(components, served, 'jobs')).not.toThrow();
+    expect(() => assertGoRouteNames(components, served, 'health')).toThrow(/Go component "health"/);
+    expect(() => assertGoRouteNames(components, served)).toThrow(/Go component "health"/);
+  });
 });

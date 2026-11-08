@@ -11,7 +11,7 @@ import { parse as parseYaml, parseDocument } from 'yaml';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
-import { describe, it, expect, afterEach, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, afterEach, beforeAll, afterAll, vi } from 'vitest';
 import { createProject, templateFirstServiceSegments } from './create.js';
 import { addComponent, addDatabase } from './add.js';
 import { DEPENDENCY_OVERRIDES } from './dependencies/sources.js';
@@ -1746,6 +1746,37 @@ describe('createProject — single compose.yaml', () => {
     const expected = [...new Set(paths.map((p) => p.split('/')[1]))];
     expect(expected.length).toBeGreaterThan(0);
     expect(await templateFirstServiceSegments('segments')).toEqual(expected);
+  });
+
+  it('refuses at create time by the segments derived from the server spec, not a fixed list', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    // The derived set reads the rendered spec through firstPathSegments; a fixed list would ignore this mock.
+    vi.resetModules();
+    vi.doMock('./engine/go-route-prefix.js', async (importOriginal) => ({
+      ...(await importOriginal<typeof import('./engine/go-route-prefix.js')>()),
+      firstPathSegments: () => ['billing'],
+    }));
+    try {
+      const { createProject: create } = await import('./create.js');
+      await expect(
+        create({
+          projectName: 'server-derived',
+          org: 'test-org',
+          domain: 'test.dev',
+          targetDir,
+          components: { go: ['web', 'billing'] },
+          databases: {},
+          install: false,
+          git: false,
+        }),
+      ).rejects.toThrow(/Go component "billing" would serve at \/server\/billing/);
+      // Refused before any file is written, not later by `add go` against the rendered spec.
+      expect(await fileExists(path.join(targetDir, 'compose.yaml'))).toBe(false);
+    } finally {
+      vi.doUnmock('./engine/go-route-prefix.js');
+      vi.resetModules();
+    }
   });
 
   it('single frontend: its Traefik router owns the root, below the /server and /edge routers', async () => {

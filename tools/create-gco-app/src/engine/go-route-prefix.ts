@@ -5,7 +5,7 @@ import { parse as parseYaml } from 'yaml';
  * Where a Go service serves its API routes.
  *
  * A product's backend is reached at `<product-domain>/server/*`. Traefik in the dev stack, and the hub
- * gateway once built (Phase 44), forward that path unchanged, `/server` included (gco-infra's hub
+ * gateway once it is built, forward that path unchanged, `/server` included (gco-infra's hub
  * two-server RFC, T2 "one hub gateway Worker"). A modulith therefore serves at `/server`. The project's first Go
  * component is that modulith; every later one serves under `/server/<name>`.
  *
@@ -62,19 +62,27 @@ export function goRouterRule(name: string, components: readonly NamedComponent[]
 
 /**
  * Refuse a later Go component whose `/server/<name>` would take a route the first Go component serves:
- * `firstServiceSegments` are the first path segments of the first component's spec (`firstPathSegments`).
+ * `firstServiceSegments` are the first path segments of the first component's spec (`firstPathSegments`). A
+ * segment that is a path parameter (`{tenant}`) matches every name. Given `only`, check that component alone;
+ * otherwise check every later one.
  */
 export function assertGoRouteNames(
   components: readonly NamedComponent[],
   firstServiceSegments: readonly string[],
+  only?: string,
 ): void {
   const first = firstGo(components);
   if (first === undefined) return;
+  const parameter = firstServiceSegments.find((s) => s.startsWith('{'));
   for (const c of components) {
-    if (c.type !== 'go' || c === first || !firstServiceSegments.includes(c.name)) continue;
-    throw new Error(
-      `Go component "${c.name}" would serve at ${SERVER_ROUTE_PREFIX}/${c.name}, which the first Go component ` +
-        `"${first.name}" serves. Choose another name.`,
-    );
+    if (c.type !== 'go' || c === first || (only !== undefined && c.name !== only)) continue;
+    const served = `Go component "${c.name}" would serve at ${SERVER_ROUTE_PREFIX}/${c.name}, which the first Go component "${first.name}" serves`;
+    if (parameter !== undefined) {
+      throw new Error(
+        `${served}: a path in ${SERVER_SPEC_PATH} starts with ${parameter}, a path parameter, which matches ` +
+          `every ${SERVER_ROUTE_PREFIX}/<name>. Give that path a fixed first segment first.`,
+      );
+    }
+    if (firstServiceSegments.includes(c.name)) throw new Error(`${served}. Choose another name.`);
   }
 }

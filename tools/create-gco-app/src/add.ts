@@ -414,10 +414,22 @@ export async function addComponent(
   assertWorkerNamesFit(manifest.name, [{ type, name }]);
   // A later Go component's `/server/<name>` must not take a route the first serves: the paths of the
   // project's server spec, which the first Go component serves.
-  if (type === 'go') {
+  // A first Go component needs no check, and its spec may not exist yet.
+  if (type === 'go' && manifest.spec.components.some((c) => c.type === 'go')) {
     const specPath = path.join(projectRoot, SERVER_SPEC_PATH);
-    const segments = existsSync(specPath) ? firstPathSegments(await readFile(specPath, 'utf-8')) : [];
-    assertGoRouteNames([...manifest.spec.components, { type, name }], segments);
+    if (!existsSync(specPath)) {
+      throw new Error(
+        `${SERVER_SPEC_PATH} is missing: it lists the routes the first Go component serves, which a later ` +
+          `Go component's name is checked against. Restore it, then rerun.`,
+      );
+    }
+    let segments: string[];
+    try {
+      segments = firstPathSegments(await readFile(specPath, 'utf-8'));
+    } catch (error) {
+      throw new Error(`Cannot parse ${SERVER_SPEC_PATH}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    assertGoRouteNames([...manifest.spec.components, { type, name }], segments, name);
   }
 
   // 4. Resolve component path

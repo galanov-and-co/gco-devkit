@@ -851,6 +851,43 @@ describe('component-to-database binding model', () => {
     expect(existsSync(path.join(tmpDir, 'server/billing'))).toBe(true);
   });
 
+  it('accepts the first go service while the project has no server spec yet', async () => {
+    const specPath = path.join(tmpDir, 'packages/openapi/server.yaml');
+    expect(existsSync(specPath)).toBe(false);
+    await addComponent('go', 'api', { projectRoot: tmpDir });
+    expect(existsSync(path.join(tmpDir, 'server/api'))).toBe(true);
+  });
+
+  it('refuses a later go service, naming the server spec, when the spec is missing', async () => {
+    await addComponent('go', 'api', { projectRoot: tmpDir });
+    await rm(path.join(tmpDir, 'packages/openapi/server.yaml'));
+    await expect(addComponent('go', 'health', { projectRoot: tmpDir })).rejects.toThrow(
+      /packages\/openapi\/server\.yaml is missing/,
+    );
+    expect(existsSync(path.join(tmpDir, 'server/health'))).toBe(false);
+  });
+
+  it('refuses a later go service, naming the server spec, when the spec does not parse', async () => {
+    await addComponent('go', 'api', { projectRoot: tmpDir });
+    await writeFile(path.join(tmpDir, 'packages/openapi/server.yaml'), 'paths: [unclosed\n');
+    await expect(addComponent('go', 'billing', { projectRoot: tmpDir })).rejects.toThrow(
+      /Cannot parse packages\/openapi\/server\.yaml/,
+    );
+    expect(existsSync(path.join(tmpDir, 'server/billing'))).toBe(false);
+  });
+
+  it('checks only the go service being added, so an existing collision does not block another name', async () => {
+    await addComponent('go', 'api', { projectRoot: tmpDir });
+    await addComponent('go', 'billing', { projectRoot: tmpDir });
+    const specPath = path.join(tmpDir, 'packages/openapi/server.yaml');
+    const spec = parseYaml(await readText(specPath)) as { paths: Record<string, unknown> };
+    spec.paths['/billing/report'] = { get: { responses: { '200': { description: 'A report' } } } };
+    await writeFile(specPath, stringifyYaml(spec));
+
+    await addComponent('go', 'jobs', { projectRoot: tmpDir });
+    expect(existsSync(path.join(tmpDir, 'server/jobs'))).toBe(true);
+  });
+
   it('binds a second go service to the one Postgres database', async () => {
     await addDatabase('postgres', 'main', { projectRoot: tmpDir });
     await addComponent('go', 'api', { projectRoot: tmpDir });

@@ -458,7 +458,6 @@ function hasOpenapiConsumer(context: TemplateContext): boolean {
   return context.hasComponentType?.worker === true || context.hasComponentType?.go === true;
 }
 
-/** Printed when `createProject` returns `openapiCodegenPending` (gco-devkit#659). */
 /**
  * The first path segments the first Go component serves in a new project: those of the `server.yaml`
  * `create` renders from `templates/root/packages/openapi/server.yaml.eta`.
@@ -474,6 +473,7 @@ export async function templateFirstServiceSegments(projectName: string): Promise
   return firstPathSegments(spec);
 }
 
+/** Printed when `createProject` returns `openapiCodegenPending` (gco-devkit#659). */
 export const OPENAPI_CODEGEN_PENDING_NOTICE =
   'The OpenAPI artifacts are not generated yet: once `pnpm install` has run, run ' +
   '`pnpm openapi:codegen` before the first commit, or the `openapi-codegen-check` hook refuses it.';
