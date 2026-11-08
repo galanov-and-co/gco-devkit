@@ -466,6 +466,47 @@ describe('scan:osv — the emitted gate', () => {
   });
 
   /**
+   * osv-scanner v2.4.0 stopped scanning the stdlib version from `go.mod` unless
+   * the config sets `ScanGoModVersion = true`. Without it a bump of the image pin
+   * stays green while every Go stdlib advisory disappears: measured on a go.mod at
+   * `go 1.26.2`, v2.3.8 reports 21 stdlib advisories and v2.7.0 reports none, and
+   * the baseline `stdlib` licence override stops firing.
+   *
+   * Read from the RENDERED ledger with a TOML parser, not by grepping the
+   * template: the key is top-level only, and a line placed after the first
+   * `[[PackageOverrides]]` header parses into that table and does nothing.
+   */
+  it('turns on ScanGoModVersion whenever the pinned osv-scanner is v2.4.0 or later', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await scaffold(targetDir, { frontend: ['main'] });
+
+    const pkg = JSON.parse(
+      await readFile(path.join(targetDir, 'package.json'), 'utf-8'),
+    ) as { scripts: Record<string, string> };
+    const pin = /ghcr\.io\/google\/osv-scanner:v(\d+)\.(\d+)\.(\d+)/.exec(
+      pkg.scripts['scan:osv'] ?? '',
+    );
+    expect(pin, 'scan:osv must pin ghcr.io/google/osv-scanner:vX.Y.Z').not.toBeNull();
+    const [major, minor] = [Number(pin?.[1]), Number(pin?.[2])];
+    const needsKey = major > 2 || (major === 2 && minor >= 4);
+
+    const ledger = parseToml(
+      await readFile(path.join(targetDir, 'osv-scanner.toml'), 'utf-8'),
+    ) as { ScanGoModVersion?: unknown };
+
+    expect(
+      !needsKey || ledger.ScanGoModVersion === true,
+      `scan:osv pins osv-scanner v${major}.${minor}.x. From v2.4.0 osv-scanner skips ` +
+        'the Go stdlib version in go.mod unless ScanGoModVersion = true, so every Go ' +
+        'stdlib advisory is silently dropped and the stdlib licence override never ' +
+        'fires. Set `ScanGoModVersion = true` at the top of ' +
+        'templates/root/osv-scanner.toml.eta, above the first table, and mirror it ' +
+        'into every hand-maintained osv-scanner.toml.',
+    ).toBe(true);
+  });
+
+  /**
    * gco-devkit's OWN root `package.json` is a declaration site in the table
    * `portfolio/rules/devops/licenses.md` §1 lists, and until this test it had NO
    * guard of any kind.
