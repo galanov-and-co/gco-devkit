@@ -1620,4 +1620,35 @@ describe('mobile API clients — one origin, each client under its own prefix', 
     const later = await addComponent('go', 'billing', { projectRoot: dir, skipInstall: true });
     expect(later.rewiredFiles).toEqual([]);
   });
+
+  it('names both files when it overwrites edits to them, and the wiring file says it is re-rendered', async () => {
+    const dir = makeTargetDir();
+    tempDirs.push(dir);
+    await createProject({
+      projectName: 'my-product',
+      org: 'galanov-and-co',
+      domain: 'my-product.dev',
+      targetDir: dir,
+      components: { mobile: ['app'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+    const files = ['mobile/app/src/utils/api-clients.ts', 'mobile/app/tests/api-clients.unit.test.ts'];
+    for (const file of files) {
+      const full = path.join(dir, file);
+      await writeFile(full, `${await readText(full)}// USER EDIT\n`);
+    }
+
+    const result = await addComponent('go', 'server', { projectRoot: dir, skipInstall: true });
+
+    expect(result.rewiredFiles).toEqual(files);
+    for (const file of files) {
+      expect(await readText(path.join(dir, file))).not.toContain('USER EDIT');
+    }
+    const [banner] = (await readText(path.join(dir, files[0]!))).split('\n');
+    expect(banner).toBe(
+      "// Re-rendered by `create-gco-app add`: edits here are overwritten. Configure a client further in the app's own modules.",
+    );
+  });
 });

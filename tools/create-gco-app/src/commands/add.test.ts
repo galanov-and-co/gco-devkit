@@ -1,6 +1,8 @@
 import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addDatabase, addSchema } from '../add.js';
+import { addComponent, addDatabase, addSchema } from '../add.js';
+import type { AddComponentResult } from '../add.js';
+import { OPENAPI_CODEGEN_PENDING_NOTICE } from '../create.js';
 import { registerAdd } from './add.js';
 
 vi.mock('../add.js', () => ({
@@ -86,5 +88,38 @@ describe('add --type', () => {
       stderr: '--type applies to add schema alone: add schema <dbName> <schemaName> [--type d1|postgres]\n',
     });
     expect(addDatabase).not.toHaveBeenCalled();
+  });
+});
+
+describe('add go — re-rendered mobile API clients', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('warns on stderr, naming every rewritten file, and says to run codegen', async () => {
+    const rewiredFiles = ['mobile/app/src/utils/api-clients.ts', 'mobile/app/tests/api-clients.unit.test.ts'];
+    vi.mocked(addComponent).mockResolvedValueOnce({
+      projectRoot: '/p',
+      component: { type: 'go', name: 'server', path: 'server' },
+      scaffoldedFiles: [],
+      workflowFiles: [],
+      rebasedFiles: [],
+      rewiredFiles,
+      removedBuildOutput: [],
+      removedFiles: [],
+      staleAfterRebase: [],
+    } as unknown as AddComponentResult);
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    let warned = '';
+    vi.spyOn(console, 'warn').mockImplementation((...parts: unknown[]) => {
+      warned += `${parts.join(' ')}\n`;
+    });
+
+    const r = await runAdd('go', 'server');
+
+    expect(r.exitCode).toBe(0);
+    for (const file of rewiredFiles) expect(warned).toContain(`  ${file}\n`);
+    expect(warned).toContain('Review those files if you had edited any by hand');
+    expect(warned).toContain(OPENAPI_CODEGEN_PENDING_NOTICE);
   });
 });

@@ -37,7 +37,7 @@ name: Reusable Mobile E2E (Android)
 # THE API HOST IS A BUILD INPUT, BECAUSE A RELEASE BUNDLE FREEZES IT (gco-portfolio#98).
 # Metro inlines every `EXPO_PUBLIC_*` value into the bundle at build time, and this job
 # had no channel for one — so every caller's APK carried the app's LOCAL default
-# (`http://localhost` in the scaffold's `src/utils/env.ts`), and every flow that signs
+# (`http://localhost:3000` in the scaffold's `src/utils/env.ts`), and every flow that signs
 # in was pointed at the emulator's own loopback. `api-base-url` is that channel:
 #   - EMPTY means UNSET, never `''`. An empty `EXPO_PUBLIC_*` inlines `''`, which the
 #     app's `??` fallback does not catch, and a relative base URL cannot build the

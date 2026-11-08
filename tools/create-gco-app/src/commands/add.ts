@@ -8,6 +8,7 @@ import {
 } from '../add.js';
 import type { ComponentType } from '../add.js';
 import type { DatabaseType } from '../manifest/read.js';
+import { OPENAPI_CODEGEN_PENDING_NOTICE } from '../create.js';
 import { describePostgresMigrateCatalogChange } from '../scaffold/project-files/workspace.js';
 
 const COMPONENT_TYPES: ComponentType[] = ['frontend', 'worker', 'go', 'mobile'];
@@ -122,11 +123,17 @@ export function registerAdd(program: Command): void {
             console.log(`  Updated ${result.workflowFiles.length} workflow(s)`);
           }
 
+          // The project just gained its first Go service or Worker, so every
+          // existing mobile app's API-client list was rewritten. Name the files,
+          // as for the frontend re-render below: a live app may have edited them.
+          // The new client is not generated yet, so say how to generate it.
           if (result.rewiredFiles.length > 0) {
-            console.log(`  Re-rendered the mobile API clients list:`);
+            console.warn(`\nRe-rendered the mobile API clients list:`);
             for (const file of result.rewiredFiles) {
-              console.log(`    ${file}`);
+              console.warn(`  ${file}`);
             }
+            console.warn(`Review those files if you had edited any by hand.`);
+            console.warn(`\n${OPENAPI_CODEGEN_PENDING_NOTICE}`);
           }
 
           // The project just went from one frontend to two, so the existing

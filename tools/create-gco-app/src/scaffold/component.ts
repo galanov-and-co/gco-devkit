@@ -212,16 +212,6 @@ function isSoleFrontendOnly(relPath: string, context: TemplateContext): boolean 
  * answer from both: a pseudo-conditional branch must not make a template newly
  * base-dependent, or stop one from being so, without this list moving.
  */
-/**
- * The mobile files that list the app's API clients: the first Go service and the first Worker. `add` re-renders them
- * in every existing mobile app when the project gains its first of either. Paths are relative to
- * `templates/components/mobile/`.
- */
-export const MOBILE_API_CLIENTS_ETA: readonly string[] = [
-  'src/utils/api-clients.ts.eta',
-  'tests/api-clients.unit.test.ts.eta',
-];
-
 export const FRONTEND_BASE_DEPENDENT_ETA: readonly string[] = [
   '.axe.json.eta',
   '.lighthouserc.cjs.eta',
@@ -234,6 +224,12 @@ export const FRONTEND_BASE_DEPENDENT_ETA: readonly string[] = [
   'src/i18n/component-root.ts.eta',
   'tests/vrt/home.vrt.test.ts.eta',
   'tests/vrt/layout-inflation.vrt.test.ts.eta',
+];
+
+/** The mobile files that list the app's API clients, re-rendered when the project gains its first Go service or Worker (`mobile-api-clients.test.ts`). */
+export const MOBILE_API_CLIENTS_ETA: readonly string[] = [
+  'src/utils/api-clients.ts.eta',
+  'tests/api-clients.unit.test.ts.eta',
 ];
 
 /**
