@@ -112,7 +112,7 @@ describe('T1 — secrets env-template alignment + wiki-catalog guidance [T1]', (
     );
 
     // Public config is inline.
-    expect(content).toContain('EXPO_PUBLIC_API_BASE_URL');
+    expect(content).toContain('EXPO_PUBLIC_API_ORIGIN');
     expect(activeKeys(content).some((k) => k.startsWith('EXPO_PUBLIC_'))).toBe(true);
 
     // Runtime/on-device secrets are pointed at secure-store, never inlined here.

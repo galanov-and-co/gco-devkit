@@ -7,12 +7,12 @@
  */
 
 /**
- * Resolve the API base URL from the public env, with a local-stack default. It is the full base URL the app passes
- * to `configure`: the origin plus the service's route prefix (`/server`, or `/edge/<name>` for a Worker).
+ * Resolve the API origin from the public env, with a local-stack default (Traefik on `HOST_PORT` 3000). The app
+ * passes it to every generated client's `configure` at startup (`@/utils/api-clients`).
  */
-export function resolveApiBaseUrl(): string {
-  return process.env.EXPO_PUBLIC_API_BASE_URL ?? 'http://localhost/server';
+export function resolveApiOrigin(): string {
+  return process.env.EXPO_PUBLIC_API_ORIGIN ?? 'http://localhost:3000';
 }
 
-/** API base URL for this build (Metro inlines the EXPO_PUBLIC_* value). */
-export const apiBaseUrl: string = resolveApiBaseUrl();
+/** API origin for this build (Metro inlines the EXPO_PUBLIC_* value). */
+export const apiOrigin: string = resolveApiOrigin();

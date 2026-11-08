@@ -1558,3 +1558,64 @@ describe('mobile OpenAPI client — calls edge + react-query (Path B)', () => {
     expect(activeIgnores).not.toContain('src/generated/');
   });
 });
+
+describe('mobile API clients — one origin, each client under its own prefix', () => {
+  it('configures the Go service and Worker clients of a default scaffold from the origin at startup', async () => {
+    const dir = makeTargetDir();
+    tempDirs.push(dir);
+    await createProject({
+      projectName: 'my-product',
+      org: 'galanov-and-co',
+      domain: 'my-product.dev',
+      targetDir: dir,
+      components: { go: ['server'], worker: ['api'], mobile: ['app'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+    const app = path.join(dir, 'mobile', 'app');
+
+    const wiring = await readText(path.join(app, 'src', 'utils', 'api-clients.ts'));
+    expect(wiring).toContain("import * as goServerClient from '@/generated/clients/go-server/client';");
+    expect(wiring).toContain("import * as workerApiClient from '@/generated/clients/worker-api/client';");
+    expect(wiring).toContain('= [goServerClient, workerApiClient];');
+
+    const layout = await readText(path.join(app, 'src', 'app', '_layout.tsx'));
+    expect(layout).toContain('configureApiClients(apiOrigin);');
+    expect(await readText(path.join(app, 'src', 'utils', 'env.ts'))).toContain(
+      "process.env.EXPO_PUBLIC_API_ORIGIN ?? 'http://localhost:3000'",
+    );
+
+    // The scaffold's own unit test holds the request URLs each client must reach.
+    const test = await readText(path.join(app, 'tests', 'api-clients.unit.test.ts'));
+    expect(test).toContain('toBe(`${ORIGIN}/server/health`)');
+    expect(test).toContain('toBe(`${ORIGIN}/edge/api/health`)');
+  });
+
+  it("re-renders an existing mobile app's clients when the project gains its first Go service, and not for a later one", async () => {
+    const dir = makeTargetDir();
+    tempDirs.push(dir);
+    await createProject({
+      projectName: 'my-product',
+      org: 'galanov-and-co',
+      domain: 'my-product.dev',
+      targetDir: dir,
+      components: { mobile: ['app'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+    const wiringPath = path.join(dir, 'mobile', 'app', 'src', 'utils', 'api-clients.ts');
+    expect(await readText(wiringPath)).toContain('= [];');
+
+    const first = await addComponent('go', 'server', { projectRoot: dir, skipInstall: true });
+    expect(first.rewiredFiles).toEqual([
+      'mobile/app/src/utils/api-clients.ts',
+      'mobile/app/tests/api-clients.unit.test.ts',
+    ]);
+    expect(await readText(wiringPath)).toContain('= [goServerClient];');
+
+    const later = await addComponent('go', 'billing', { projectRoot: dir, skipInstall: true });
+    expect(later.rewiredFiles).toEqual([]);
+  });
+});

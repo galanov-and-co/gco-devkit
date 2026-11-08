@@ -1,0 +1,26 @@
+<% const comps = it.components || []; -%>
+<% // The API surfaces this app calls: the first Go service and the first Worker, as in `packages/openapi/config.yaml`. -%>
+<% const apis = [...comps.filter((c) => c.type === 'go').slice(0, 1), ...comps.filter((c) => c.type === 'worker').slice(0, 1)]; -%>
+<% const ident = (c) => `${c.type}-${c.name}`.replace(/-([a-z0-9])/g, (_, ch) => ch.toUpperCase()) + 'Client'; -%>
+/**
+ * Every generated API client in this app's `calls`, configured from one origin. Each client keeps its own route
+ * prefix. Re-rendered by `add go` and `add worker`.
+ */
+<% for (const c of apis) { -%>
+import * as <%= ident(c) %> from '@/generated/clients/<%= c.type %>-<%= c.name %>/client';
+<% } -%>
+<% if (apis.length > 0) { -%>
+
+<% } -%>
+interface ApiClient {
+  configure: (options: { origin: string }) => void;
+}
+
+const clients: readonly ApiClient[] = [<%= apis.map(ident).join(', ') %>];
+
+/** Point every generated API client at `origin`. */
+export function configureApiClients(origin: string): void {
+  for (const client of clients) {
+    client.configure({ origin });
+  }
+}

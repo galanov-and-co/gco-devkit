@@ -2,7 +2,7 @@ import { Link } from 'expo-router';
 import { Text, View } from 'react-native';
 
 import { Button, ButtonText } from '@/components/ui/button';
-import { apiBaseUrl } from '@/utils/env';
+import { apiOrigin } from '@/utils/env';
 import { splitAroundToken, useI18n } from '@/utils/i18n';
 
 /**
@@ -68,7 +68,7 @@ export default function HomeScreen() {
         <ButtonText>{t('app.home.cta')}</ButtonText>
       </Button>
       <Text className="self-stretch text-center text-caption text-muted-foreground">
-        {t('app.home.apiCaption', { apiBaseUrl })}
+        {t('app.home.apiCaption', { apiBaseUrl: apiOrigin })}
       </Text>
       <Link
         href="/languages"

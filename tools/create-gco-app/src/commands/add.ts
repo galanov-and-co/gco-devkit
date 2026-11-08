@@ -122,6 +122,13 @@ export function registerAdd(program: Command): void {
             console.log(`  Updated ${result.workflowFiles.length} workflow(s)`);
           }
 
+          if (result.rewiredFiles.length > 0) {
+            console.log(`  Re-rendered the mobile API clients list:`);
+            for (const file of result.rewiredFiles) {
+              console.log(`    ${file}`);
+            }
+          }
+
           // The project just went from one frontend to two, so the existing
           // frontend moved off the domain root onto its own path prefix. Name
           // the rewritten files — they are generated, but `astro.config.ts` in

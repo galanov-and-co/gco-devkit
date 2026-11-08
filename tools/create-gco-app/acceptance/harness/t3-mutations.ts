@@ -2061,9 +2061,9 @@ export async function mutateMobileImportOrderProbe(
     '// T3 probe: `@/` (internal) above `./` (sibling) is the configured order.\n' +
       "import { logger } from '@/utils/log';\n" +
       '\n' +
-      "import { apiBaseUrl } from './env';\n" +
+      "import { apiOrigin } from './env';\n" +
       '\n' +
-      'export const t3ImportOrderProbe = [logger, apiBaseUrl];\n',
+      'export const t3ImportOrderProbe = [logger, apiOrigin];\n',
     'utf-8',
   );
 }

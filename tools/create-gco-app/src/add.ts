@@ -21,6 +21,7 @@ import {
 import {
   FRONTEND_BASE_DEPENDENT_ETA,
   FRONTEND_MULTI_SUPPORT_FILES,
+  MOBILE_API_CLIENTS_ETA,
   rescaffoldComponentEta,
   removeUnchangedSoleFrontendFiles,
   rescaffoldComponentEtaFiles,
@@ -302,6 +303,11 @@ export interface AddComponentResult {
    */
   rebasedFiles: string[];
   /**
+   * API-client files re-rendered in EXISTING mobile apps because this add gave the project its first Go service or
+   * first Worker (`MOBILE_API_CLIENTS_ETA`). Empty in every other case.
+   */
+  rewiredFiles: string[];
+  /**
    * Build-output directories deleted in SIBLING frontend components because the
    * same transition moved their `outDir`. Empty whenever `rebasedFiles` is.
    * See `discardStaleBuildOutput`.
@@ -540,6 +546,12 @@ export async function addComponent(
     manifest.spec.components,
     context,
   );
+  const rewiredFiles = await rewireMobileApiClients(
+    projectRoot,
+    component,
+    manifest.spec.components,
+    context,
+  );
 
   // 5b. Go components ship a rendered `go.mod` but no `go.sum`. Run
   // `go mod tidy` now so transitive deps (pgx/v5/pgxpool, otel/semconv,
@@ -596,6 +608,7 @@ export async function addComponent(
     scaffoldedFiles: componentFiles,
     workflowFiles,
     rebasedFiles,
+    rewiredFiles,
     removedBuildOutput,
     removedFiles,
     staleAfterRebase: [
@@ -676,6 +689,33 @@ function staleAfterRebase(
     path.join(rebasedFrontend.path, relPath),
   ).filter((relPath) => existsSync(path.join(projectRoot, relPath)));
   return [...rootStale, ...frontendStale];
+}
+
+/**
+ * Re-render the API-client files of every PRE-EXISTING mobile app when the project gains its first Go service or its
+ * first Worker: a mobile app calls exactly those two surfaces (`config.yaml`'s `calls`), and lists them in
+ * `MOBILE_API_CLIENTS_ETA`. A later Go service or Worker changes neither, so nothing is re-rendered for it.
+ */
+async function rewireMobileApiClients(
+  projectRoot: string,
+  added: Component,
+  componentsBefore: readonly Component[],
+  context: TemplateContext,
+): Promise<string[]> {
+  if (added.type !== 'go' && added.type !== 'worker') return [];
+  if (componentsBefore.some((c) => c.type === added.type)) return [];
+  const rewired: string[] = [];
+  for (const mobile of componentsBefore.filter((c) => c.type === 'mobile')) {
+    rewired.push(
+      ...(await rescaffoldComponentEtaFiles(
+        projectRoot,
+        mobile,
+        { ...context, componentName: mobile.name, componentPath: mobile.path, componentDatabases: [] },
+        MOBILE_API_CLIENTS_ETA,
+      )),
+    );
+  }
+  return rewired;
 }
 
 /**
