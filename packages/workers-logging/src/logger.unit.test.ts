@@ -98,10 +98,3 @@ describe('log', () => {
     });
   });
 });
-
-// THROWAWAY (gco-devkit#1149): proves one red shard turns Build & Test red. Reverted before review.
-describe('ci shard red proof', () => {
-  it('fails on purpose', () => {
-    expect(1).toBe(2);
-  });
-});
