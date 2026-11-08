@@ -55,17 +55,28 @@ const DRAFT_READ = new RegExp(
 /** A `uses:` value naming a devkit-qualified or local reusable workflow. */
 const WORKFLOW_REF = /^(?:galanov-and-co\/gco-devkit\/|\.\/)\.github\/workflows\//;
 
+/** A line that is wholly one Eta control tag (`<% … %>`, not `<%=` output). */
+const CONTROL_LINE = /^\s*<%(?![=~])(?:(?!%>)[\s\S])*%>\s*$/;
+
 /**
- * Parse a workflow, Eta tags neutralised: a whole-line `<% … %>` is dropped and an inline
- * `<%= … %>` becomes a placeholder. Duplicate keys (both branches of an Eta `if`/`else`)
- * stay in the document as separate pairs.
+ * Parse a workflow, Eta tags neutralised: a line that is wholly one control tag is dropped
+ * and an inline `<%= … %>` becomes a placeholder. Any other tag (a control tag sharing a line
+ * with YAML, one spanning lines, a raw `<%~` output) is refused, so the test fails loudly
+ * rather than guessing what the template renders. Duplicate keys (both branches of an Eta
+ * `if`/`else`) stay in the document as separate pairs under `uniqueKeys: false`.
  */
 function parseWorkflow(text: string): Document {
   const yamlText = text
     .split('\n')
-    .filter((line) => !/^\s*<%[^=]/.test(line))
-    .join('\n')
-    .replace(/<%=[\s\S]*?%>/g, 'eta');
+    .filter((line) => !CONTROL_LINE.test(line))
+    .map((line, i) => {
+      const out = line.replace(/<%=(?:(?!%>)[\s\S])*%>/g, 'eta');
+      if (out.includes('<%') || out.includes('%>')) {
+        throw new Error(`unsupported Eta tag on line ${i + 1}: ${line.trim()}`);
+      }
+      return out;
+    })
+    .join('\n');
   return parseDocument(yamlText, { uniqueKeys: false });
 }
 
@@ -92,45 +103,48 @@ function scan(doc: Document): { selfGated: boolean; calls: string[] } {
 
 /**
  * Every event of every top-level `on` pair, in each form GitHub accepts (a string, a list,
- * a map), with its configuration. Duplicate keys each yield an entry.
+ * a map), with its value node. Duplicate keys each yield an entry.
  */
-function triggers(doc: Document): { event: string; config: unknown }[] {
-  const out: { event: string; config: unknown }[] = [];
+function triggers(doc: Document): { event: string; node: unknown }[] {
+  const out: { event: string; node: unknown }[] = [];
   if (!isMap(doc.contents)) return out;
   for (const pair of doc.contents.items) {
     if (!isScalar(pair.key) || pair.key.value !== 'on') continue;
     const value = pair.value;
     if (isScalar(value)) {
-      out.push({ event: String(value.value), config: undefined });
+      out.push({ event: String(value.value), node: undefined });
     } else if (isSeq(value)) {
       for (const item of value.items) {
-        if (isScalar(item)) out.push({ event: String(item.value), config: undefined });
+        if (isScalar(item)) out.push({ event: String(item.value), node: undefined });
       }
     } else if (isMap(value)) {
       for (const p of value.items) {
         if (!isScalar(p.key)) continue;
-        out.push({
-          event: String(p.key.value),
-          config: isNode(p.value) ? (p.value.toJS(doc) as unknown) : undefined,
-        });
+        out.push({ event: String(p.key.value), node: p.value });
       }
     }
   }
   return out;
 }
 
-/** Each pull-request trigger whose types omit one of `REQUIRED_TYPES`, as a message. */
+/**
+ * Each pull-request trigger, and each `types` pair under it (both branches of an Eta
+ * `if`/`else` included), whose types omit one of `REQUIRED_TYPES`, as a message.
+ */
 function readyProblems(doc: Document): string[] {
   const problems: string[] = [];
-  for (const { event, config } of triggers(doc)) {
+  for (const { event, node } of triggers(doc)) {
     if (!PR_TRIGGERS.has(event)) continue;
-    const types =
-      config && typeof config === 'object'
-        ? (config as Record<string, unknown>)['types']
-        : undefined;
-    const list: unknown[] = typeof types === 'string' ? [types] : Array.isArray(types) ? types : [];
-    const missing = REQUIRED_TYPES.filter((t) => !list.includes(t));
-    if (missing.length > 0) problems.push(`${event} omits ${missing.join(', ')}`);
+    const typesPairs = isMap(node)
+      ? node.items.filter((p) => isScalar(p.key) && p.key.value === 'types')
+      : [];
+    const lists = typesPairs.map((p): unknown => (isNode(p.value) ? p.value.toJS(doc) : undefined));
+    for (const types of lists.length > 0 ? lists : [undefined]) {
+      const list: unknown[] =
+        typeof types === 'string' ? [types] : Array.isArray(types) ? types : [];
+      const missing = REQUIRED_TYPES.filter((t) => !list.includes(t));
+      if (missing.length > 0) problems.push(`${event} omits ${missing.join(', ')}`);
+    }
   }
   return problems;
 }
@@ -201,6 +215,11 @@ describe('draft gates — every pull-request trigger runs them once the PR is re
       files.map(async (f) => analyze(path.relative(DEVKIT_ROOT, f), await readFile(f, 'utf-8'))),
     );
 
+    expect(
+      workflows.flatMap((w) => w.doc.errors.map((e) => `${w.rel}: ${e.code} ${e.message}`)),
+      'a workflow or template does not parse cleanly, so this test would read a partial document',
+    ).toEqual([]);
+
     const result = offenders(workflows);
     expect(
       result.gated.size,
@@ -258,7 +277,16 @@ describe('draft gates — every pull-request trigger runs them once the PR is re
       expect(calls(`on: pull_request\n${jobs}\n`), jobs).toEqual(['gco-r.yml']);
     }
     expect(calls(`jobs:\n  e2e:\n    runs-on: x\n    # uses: ${REF}\n`)).toEqual([]);
-    expect(calls('jobs:\n  a:\n    steps:\n      - uses: actions/checkout@v4\n')).toEqual([]);
+  });
+
+  it('counts only `uses:` values that name a devkit or local reusable workflow', () => {
+    for (const ref of [
+      'actions/checkout@v4',
+      'galanov-and-co/gco-devkit/.github/actions/build-frontend@v1',
+      'other-org/repo/.github/workflows/gco-r.yml@v1',
+    ]) {
+      expect(calls(`jobs:\n  e2e:\n    uses: ${ref}\n`), ref).toEqual([]);
+    }
   });
 
   it('requires all four types on every pull_request and pull_request_target key', () => {
@@ -293,6 +321,70 @@ describe('draft gates — every pull-request trigger runs them once the PR is re
     expect(readyProblems(parseWorkflow(branches))).toEqual([
       'pull_request omits opened, synchronize, reopened, ready_for_review',
     ]);
+
+    // Both branches of an Eta if/else inside one pull_request: every types pair counts,
+    // whichever branch is bad.
+    const nested = (first: string, last: string): string[] =>
+      readyProblems(
+        parseWorkflow(
+          [
+            'on:',
+            '  pull_request:',
+            '<% if (it.a) { -%>',
+            `    types: ${first}`,
+            '<% } else { -%>',
+            `    types: ${last}`,
+            '<% } -%>',
+          ].join('\n'),
+        ),
+      );
+    const bad = 'pull_request omits synchronize, reopened, ready_for_review';
+    expect(nested('[opened]', ALL_TYPES)).toEqual([bad]);
+    expect(nested(ALL_TYPES, '[opened]')).toEqual([bad]);
+    expect(nested(ALL_TYPES, ALL_TYPES)).toEqual([]);
+  });
+
+  it('keeps duplicate keys as separate pairs, and checks each', () => {
+    for (const [name, text] of [
+      [
+        'pull_request first bad',
+        `on:\n  pull_request: {}\n  pull_request:\n    types: ${ALL_TYPES}\n`,
+      ],
+      [
+        'pull_request last bad',
+        `on:\n  pull_request:\n    types: ${ALL_TYPES}\n  pull_request: {}\n`,
+      ],
+      [
+        'two on keys, first bad',
+        `on:\n  pull_request: {}\non:\n  pull_request:\n    types: ${ALL_TYPES}\n`,
+      ],
+      [
+        'two on keys, last bad',
+        `on:\n  pull_request:\n    types: ${ALL_TYPES}\non: [pull_request]\n`,
+      ],
+    ] as const) {
+      const doc = parseWorkflow(text);
+      expect(
+        doc.errors.map((e) => e.code),
+        name,
+      ).toEqual([]);
+      expect(readyProblems(doc), name).toEqual([
+        'pull_request omits opened, synchronize, reopened, ready_for_review',
+      ]);
+    }
+  });
+
+  it('drops a line that is wholly one Eta control tag, and refuses any other tag', () => {
+    expect(calls(`jobs:\n  e2e:\n<% if (it.a) { -%>\n    uses: ${REF}\n<% } -%>\n`)).toEqual([
+      'gco-r.yml',
+    ]);
+    for (const text of [
+      `jobs:\n  e2e:\n<% if (it.a) { %>    uses: ${REF}\n<% } %>\n`,
+      `<% const x = [\n  'a',\n] -%>\njobs:\n  e2e:\n    uses: ${REF}\n`,
+      'jobs:\n  e2e:\n<%~ it.usesLine %>\n',
+    ]) {
+      expect(() => parseWorkflow(text), text).toThrow(/unsupported Eta tag/);
+    }
   });
 
   it('flags a stranded caller, a transitive caller and a self-gated workflow, and passes fixed ones', () => {
