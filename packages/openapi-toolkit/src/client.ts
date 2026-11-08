@@ -14,7 +14,7 @@
  * Usage in consuming code:
  * ```ts
  * import { configure } from "./src/generated/clients/backend-api/client.js";
- * configure({ interceptors: [authInterceptor] });
+ * configure({ origin: "https://example.com", interceptors: [authInterceptor] });
  * ```
  */
 
@@ -30,8 +30,10 @@ export type Interceptor = (request: Request) => Promise<Request> | Request;
 
 /** Runtime configuration options accepted by `configure()`. */
 export interface ClientOptions {
-  /** Override the base URL set at construction time. */
+  /** Replace the base URL, the client's prefix included. */
   baseUrl?: string;
+  /** Set the base URL to this origin followed by the client's own prefix. */
+  origin?: string;
   /** Interceptors applied in order before every fetch. */
   interceptors?: Interceptor[];
 }
@@ -61,8 +63,14 @@ export function createClient(defaultBaseUrl: string): {
    * the provided options onto the current state.
    */
   function configure(options: ClientOptions): void {
+    if (options.baseUrl !== undefined && options.origin !== undefined) {
+      throw new Error('configure() takes baseUrl or origin, not both');
+    }
     if (options.baseUrl !== undefined) {
       baseUrl = options.baseUrl;
+    }
+    if (options.origin !== undefined) {
+      baseUrl = options.origin.replace(/\/+$/, '') + '/' + defaultBaseUrl.replace(/^\/+/, '');
     }
     if (options.interceptors !== undefined) {
       interceptors = options.interceptors;

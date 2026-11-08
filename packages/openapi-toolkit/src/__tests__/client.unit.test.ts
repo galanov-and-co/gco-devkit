@@ -160,6 +160,56 @@ describe('createClient — base URL', () => {
   });
 });
 
+describe('createClient — origin', () => {
+  async function requestedUrl(client: ReturnType<typeof createClient>): Promise<string> {
+    fetchMock.mockClear();
+    await client.customInstance('/health', { method: 'GET' });
+    return callUrl(fetchMock.mock.calls[0] as unknown[]);
+  }
+
+  it('joins the origin to the client prefix', async () => {
+    const client = createClient('/server');
+    client.configure({ origin: 'http://localhost:3000' });
+    expect(await requestedUrl(client)).toBe('http://localhost:3000/server/health');
+  });
+
+  it('drops a trailing slash on the origin', async () => {
+    const client = createClient('/edge/api');
+    client.configure({ origin: 'http://localhost:3000/' });
+    expect(await requestedUrl(client)).toBe('http://localhost:3000/edge/api/health');
+  });
+
+  it('an origin set after a baseUrl wins', async () => {
+    const client = createClient('/server');
+    client.configure({ baseUrl: 'https://other.test/x' });
+    client.configure({ origin: 'https://app.test' });
+    expect(await requestedUrl(client)).toBe('https://app.test/server/health');
+  });
+
+  it('a baseUrl set after an origin wins', async () => {
+    const client = createClient('/server');
+    client.configure({ origin: 'https://app.test' });
+    client.configure({ baseUrl: 'https://other.test/x' });
+    expect(await requestedUrl(client)).toBe('https://other.test/x/health');
+  });
+
+  it('joins each instance to its own prefix', async () => {
+    const server = createClient('/server');
+    const edge = createClient('/edge/api');
+    server.configure({ origin: 'https://app.test' });
+    edge.configure({ origin: 'https://app.test' });
+    expect(await requestedUrl(server)).toBe('https://app.test/server/health');
+    expect(await requestedUrl(edge)).toBe('https://app.test/edge/api/health');
+  });
+
+  it('refuses baseUrl and origin in one call', () => {
+    const { configure } = createClient('/server');
+    expect(() => configure({ baseUrl: '/x', origin: 'https://app.test' })).toThrow(
+      'configure() takes baseUrl or origin, not both',
+    );
+  });
+});
+
 // ---------------------------------------------------------------------------
 // HTTP method and request body
 // ---------------------------------------------------------------------------

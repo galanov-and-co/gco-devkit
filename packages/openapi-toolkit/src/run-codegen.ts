@@ -8,7 +8,8 @@
  * Steps:
  *   1. Pre-build @packages/openapi (lint → clean → bundle dist/*)
  *   2. Read packages/openapi/config.yaml; select components with an `api` block, and bare
- *      entries declared a later Go service (`server/<name>`) or Worker (`edge/workers/<name>`)
+ *      entries declared a later Go service (`server/<name>` or `server/<group>/<name>`) or
+ *      Worker (`edge/workers/<name>`)
  *   3. Resolve components (auto-detect language, fill invocation defaults)
  *      Validate structural compliance (targets exist in Makefile / package.json)
  *   4. For each component: run the target (or check target in --check mode)
