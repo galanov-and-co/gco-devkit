@@ -27,6 +27,10 @@ pnpm tsx packages/openapi-toolkit/bin/openapi-manifest-check.ts
 
 For Workers strict contract generation, the command is run per-service via the `orval-codegen.mjs` script in the Workers service directory.
 
+## Upgrading
+
+- **To 2.2.0:** after upgrading, run `pnpm openapi:codegen` once, so that later services' committed stubs are regenerated.
+
 ## Source
 
 Bin entry points in `bin/` are thin wrappers that invoke the corresponding `src/` module:

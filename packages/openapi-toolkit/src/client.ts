@@ -32,7 +32,10 @@ export type Interceptor = (request: Request) => Promise<Request> | Request;
 export interface ClientOptions {
   /** Replace the base URL, the client's prefix included. */
   baseUrl?: string;
-  /** Set the base URL to this origin followed by the client's own prefix. */
+  /**
+   * Set the base URL to this origin followed by the client's own prefix. Takes `scheme://host[:port]`; trailing
+   * slashes are dropped, and a path, query or fragment is refused.
+   */
   origin?: string;
   /** Interceptors applied in order before every fetch. */
   interceptors?: Interceptor[];
@@ -70,7 +73,13 @@ export function createClient(defaultBaseUrl: string): {
       baseUrl = options.baseUrl;
     }
     if (options.origin !== undefined) {
-      baseUrl = options.origin.replace(/\/+$/, '') + '/' + defaultBaseUrl.replace(/^\/+/, '');
+      const origin = options.origin.replace(/\/+$/, '');
+      if (!/^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^/?#]+$/.test(origin)) {
+        throw new Error(
+          `configure({ origin }) takes scheme://host[:port], with no path, query or fragment: ${options.origin}`,
+        );
+      }
+      baseUrl = origin + '/' + defaultBaseUrl.replace(/^\/+/, '');
     }
     if (options.interceptors !== undefined) {
       interceptors = options.interceptors;

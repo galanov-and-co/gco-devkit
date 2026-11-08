@@ -208,6 +208,25 @@ describe('createClient — origin', () => {
       'configure() takes baseUrl or origin, not both',
     );
   });
+
+  it.each([
+    ['a path', 'https://app.test/base'],
+    ['a query', 'https://app.test?x=1'],
+    ['a fragment', 'https://app.test#x'],
+    ['a path after a port', 'https://app.test:8443/base/'],
+  ])('refuses an origin with %s, and keeps the base URL it had', async (_case, origin) => {
+    const client = createClient('/server');
+    expect(() => client.configure({ origin })).toThrow(
+      `configure({ origin }) takes scheme://host[:port], with no path, query or fragment: ${origin}`,
+    );
+    expect(await requestedUrl(client)).toBe('/server/health');
+  });
+
+  it('accepts an origin with a port and any number of trailing slashes', async () => {
+    const client = createClient('/server');
+    client.configure({ origin: 'https://app.test:8443//' });
+    expect(await requestedUrl(client)).toBe('https://app.test:8443/server/health');
+  });
 });
 
 // ---------------------------------------------------------------------------
