@@ -109,6 +109,18 @@ runs:
         printf '\n//npm.pkg.github.com/:_authToken=%s\n' "$TOKEN" >> "$NPMRC_PATH"
         echo "Wrote the GitHub Packages credential to $NPMRC_PATH"
 
+    # No CI job runs ffmpeg, so no install downloads it (gco-devkit#1140). A repo whose tree
+    # carries ffmpeg-static (through @galanov-and-co/capture-animation or as a direct
+    # devDependency) runs its install script, which fetches a ~25 MB binary from GitHub
+    # releases with a 30 s timeout and fails the whole `pnpm install` when GitHub is slow.
+    # Pointed at an existing file through its own FFMPEG_BIN setting, the script skips the
+    # download, and ffmpeg-static then resolves to a binary that exits 1.
+    # A job that runs ffmpeg sets FFMPEG_BIN to a real binary before this action; that value
+    # is kept.
+    - name: Skip the ffmpeg-static binary download
+      shell: bash
+      run: echo "FFMPEG_BIN=${FFMPEG_BIN:-/usr/bin/false}" >> "$GITHUB_ENV"
+
     - name: Print versions
       shell: bash
       run: |

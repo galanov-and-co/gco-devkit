@@ -42,6 +42,10 @@ concurrency:
   group: devkit-i18n-engines-${{ github.ref }}
   cancel-in-progress: true
 
+# No install here downloads ffmpeg-static's binary, as in devkit-ci.yml (gco-devkit#1140).
+env:
+  FFMPEG_BIN: /usr/bin/false
+
 jobs:
   registry-engines:
     name: i18n registry engines
