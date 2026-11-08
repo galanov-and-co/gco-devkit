@@ -94,6 +94,12 @@
       "description": "Hold `@react-native/jest-preset` on the `react-native` minor the frozen catalog carries. The package sits in the FREE `catalog:mobile` while its peer target `jest-expo` sits in the FROZEN `catalog:expo` as a tilde, so the two move on different schedules — an uncontrolled coupling that `strictPeerDependencies: true` converts from a warning into a hard install failure. MEASURED: `@react-native/jest-preset@0.87.0` (published 2026-08-11) is already past the 7-day gate, so the first `npm non-major dependencies` group PR after `catalog:mobile` becomes Renovate-managed proposes it and takes the WHOLE GROUP red with `ERR_PNPM_PEER_DEP_ISSUES` — `Wanted: ^0.86.2 (jest-expo@57.0.4)`. `strictPeerDependencies` is the fail-closed backstop for both directions; it does not prevent the bump, which is what this cap is for. SHARED PRESET, for the same reason as the ESLint cap above: a consuming app extends this preset and nothing else. SUPPRESSION, SO IT OWES A RETIREMENT CONDITION (`portfolio/rules/devops/security-scanning.md` §6): move this cap to the new `react-native` minor whenever `catalog:expo`'s `react-native` pin moves — `portfolio/how-to/mobile/sdk-upgrade.md` carries the step. `check-stale-overrides` reads this file's `allowedVersions` entries and reports the cap once it suppresses nothing.",
       "matchPackageNames": ["@react-native/jest-preset"],
       "allowedVersions": "~0.86"
+    },
+    {
+      "description": "Hold the osv-scanner image below v2.4.0 in every repo. From v2.4.0 osv-scanner reports Go stdlib advisories only when osv-scanner.toml sets top-level `ScanGoModVersion = true`, and v2.3.8 rejects that key as unknown, so a bump must add the key in the same PR, in every repo it bumps; lift this hold together with that change (gco-devkit#1148). Matched by `matchDepNames` on the docker datasource, not `matchPackageNames`: `check-stale-overrides` looks `matchPackageNames` up on the npm registry, where this image does not exist.",
+      "matchDatasources": ["docker"],
+      "matchDepNames": ["ghcr.io/google/osv-scanner"],
+      "allowedVersions": "<2.4.0"
     }
   ],
   "customManagers": [

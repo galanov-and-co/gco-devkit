@@ -1,7 +1,7 @@
 /**
  * Renovate `allowedVersions` caps — extraction and the staleness verdict.
  *
- * The two caps in `configs/renovate/default.json` both promise in their own
+ * The npm caps in `configs/renovate/default.json` promise in their own
  * `description` that this tool reads them. These tests hold the tool to it.
  */
 

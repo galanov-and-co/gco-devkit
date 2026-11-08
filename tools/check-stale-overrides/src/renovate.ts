@@ -4,10 +4,11 @@
  *
  * A Renovate `allowedVersions` cap is a suppression like any other: it stops
  * Renovate proposing a version, it carries a retirement condition, and nothing
- * tells anyone the day that condition comes true. `configs/renovate/default.json`
- * carries two of them — the `<10` ESLint cap on `catalog:mobile` and the
- * `~0.86` cap on `@react-native/jest-preset` — and both descriptions promise
- * that this tool reads the file. This module is what makes that true.
+ * tells anyone the day that condition comes true. This module reads every
+ * `allowedVersions` cap in `configs/renovate/default.json` and `renovate.json`.
+ * A cap that names npm packages in `matchPackageNames` is judged against the npm
+ * registry; a rule that names no package there (for example a docker image held
+ * by `matchDepNames`) is reported as skipped.
  *
  * The verdict is registry-derived, and deliberately so: a cap suppresses
  * something exactly when the registry carries a version the cap excludes and
