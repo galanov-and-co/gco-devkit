@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.3](https://github.com/galanov-and-co/gco-devkit/compare/check-stale-overrides-v3.0.2...check-stale-overrides-v3.0.3) (2026-11-08)
+
+
+### Bug Fixes
+
+* **create-gco-app:** let scan:osv fetch the Go toolchain go.mod declares ([#1144](https://github.com/galanov-and-co/gco-devkit/issues/1144)) ([803d715](https://github.com/galanov-and-co/gco-devkit/commit/803d715eeafef911bc1199b31772fc492fa6a535))
+
 ## [3.0.2](https://github.com/galanov-and-co/gco-devkit/compare/check-stale-overrides-v3.0.1...check-stale-overrides-v3.0.2) (2026-10-25)
 
 

@@ -7,6 +7,8 @@ import {
   discoverWorkersServices,
   discoverGoServices,
   hasMakefileTarget,
+  isGoServicePath,
+  isWorkerServicePath,
   hasOpenApiCodegenTarget,
   loadComponentPaths,
   checkCoverage,
@@ -101,6 +103,17 @@ describe('hasMakefileTarget', () => {
 
   test('returns false for empty content', () => {
     expect(hasMakefileTarget('', 'openapi-codegen')).toBe(false);
+  });
+
+  test('finds each target of a multi-target rule', () => {
+    const content = `openapi-codegen openapi-codegen-check: deps\n\t@true\n`;
+    expect(hasMakefileTarget(content, 'openapi-codegen')).toBe(true);
+    expect(hasMakefileTarget(content, 'openapi-codegen-check')).toBe(true);
+  });
+
+  test('ignores a variable assignment and a recipe line', () => {
+    const content = `openapi-codegen := yes\nopenapi-codegen ?= no\nbuild:\n\topenapi-codegen: not a rule\n`;
+    expect(hasMakefileTarget(content, 'openapi-codegen')).toBe(false);
   });
 });
 
@@ -356,5 +369,27 @@ describe('checkCoverage', () => {
     expect(result.missing).toEqual([]);
     expect(result.covered).toEqual([]);
     expect(result.discovered).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// isGoServicePath / isWorkerServicePath
+// ---------------------------------------------------------------------------
+
+describe('service path definitions', () => {
+  test('a Go service is at server/<name> or server/<group>/<name>', () => {
+    for (const p of ['server/api', 'server/group/api', './server/api/', 'server\\api']) {
+      expect(isGoServicePath(p), p).toBe(true);
+    }
+    for (const p of ['server', 'server/a/b/c', 'frontend', 'edge/workers/api', 'server//api']) {
+      expect(isGoServicePath(p), p).toBe(false);
+    }
+  });
+
+  test('a Worker is at edge/workers/<name>', () => {
+    expect(isWorkerServicePath('edge/workers/api')).toBe(true);
+    for (const p of ['edge/workers', 'edge/workers/a/b', 'edge/api', 'frontend']) {
+      expect(isWorkerServicePath(p), p).toBe(false);
+    }
   });
 });

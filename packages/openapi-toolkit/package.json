@@ -20,6 +20,7 @@
   },
   "bin": {
     "openapi-build": "./bin/openapi-build.mjs",
+    "openapi-check-origin": "./bin/openapi-check-origin.mjs",
     "openapi-codegen": "./bin/openapi-codegen.mjs",
     "openapi-manifest-check": "./bin/openapi-manifest-check.mjs",
     "openapi-workers-strict-gen": "./bin/openapi-workers-strict-gen.mjs"
