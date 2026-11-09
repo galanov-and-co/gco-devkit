@@ -16,11 +16,12 @@
  * - every file that is draft-gated or calls a draft-gated reusable must deliver
  *   `ready_for_review` on each pull-request trigger it has, alongside the default three.
  *
- * Templates are Eta. A line that is wholly one control tag (up to one `%>`) is dropped. An
- * Eta output tag is replaced by a placeholder where it sits in a value, a comment or a block
- * scalar. A tag followed by a colon is read as a key and refused, wherever it sits, as is any
- * tag in a `uses:` value. A tag's rendered text is not checked. A backstop fails any template
- * whose raw text names a draft-gated reusable but does not parse as calling it.
+ * Templates are Eta. A line that is wholly one control tag (up to one `%>`) is dropped. Every
+ * output tag is replaced by a placeholder naming its line, and the parsed document, with
+ * aliases resolved, refuses a placeholder in any key or any `uses:` value, and a line that is
+ * wholly one output tag outside a block scalar. A tag's rendered text is not checked. A
+ * backstop fails any template whose raw text names a draft-gated reusable but does not parse
+ * as calling it.
  *
  * Leaf imports only (`harness/devkit-root.js`, `harness/reusable-contract.js`), never
  * `harness/index.js`: the barrel installs process signal handlers at import time.
@@ -28,7 +29,17 @@
 
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
-import { type Document, isMap, isNode, isScalar, isSeq, parseDocument, visit } from 'yaml';
+import {
+  type Document,
+  isAlias,
+  isMap,
+  isNode,
+  isPair,
+  isScalar,
+  isSeq,
+  parseDocument,
+  visit,
+} from 'yaml';
 import { describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 import { refFilename } from '../harness/reusable-contract.js';
@@ -70,92 +81,97 @@ const CONTROL_LINE = /^\s*<%(?![-_]?\s*[=~])(?:(?!%>)[\s\S])*%>\s*$/;
 /** An Eta output tag, `=` (output) or `~` (raw output) after an optional trim marker and whitespace, up to one `%>`. */
 const OUTPUT_TAG = /<%[-_]?\s*[=~](?:(?!%>)[\s\S])*%>/g;
 
-/** Leading indentation, then any `- ` list-item markers. */
-const ITEM_PREFIX = /^(\s*)((?:-[ \t]+)*)/;
+/** A line that is wholly one Eta output tag. */
+const OUTPUT_LINE = /^\s*<%[-_]?\s*[=~](?:(?!%>)[\s\S])*%>\s*$/;
 
-/** A plain (unquoted, tag-free) mapping key and its `: `, or a `:` that ends the line. */
-const PLAIN_KEY = /^[\w$.\/-]+(?:[ \t]+[\w$.\/-]+)*[ \t]*:(?:[ \t]+|$)/;
+/** The placeholder prefix; `etaL12x` stands for an output tag on source line 12. */
+const PLACEHOLDER_PREFIX = 'etaL';
+const PLACEHOLDER = new RegExp(`${PLACEHOLDER_PREFIX}(\\d+)x`, 'g');
 
-/** A block-scalar indicator, `|` or `>` with any chomping or indent indicator, then an optional comment. */
-const BLOCK_INDICATOR = /^[|>][1-9+-]{0,2}[ \t]*(?:#.*)?$/;
+/** A node, or the node an alias names. */
+const resolved = (doc: Document, node: unknown): unknown =>
+  isAlias(node) ? node.resolve(doc) : node;
 
-/** Text after a tag that reads as the end of a key, in block or flow style. */
-const ENDS_KEY = /^[^\s,\]}]*\s*:(?:\s|$|[,\]}])/;
-
-/** Text before a tag that puts the tag in a `uses` key's value, in block or flow style. */
-const IN_USES_VALUE = /(?:^|[\s{,])(?:uses|'uses'|"uses")\s*:\s*[^,{}[\]]*$/;
-
-/** A line whose key is `uses`, plain or quoted, after any list-item markers. */
-const USES_KEY = /^\s*(?:-\s+)*(?:uses|'uses'|"uses")\s*:/;
-
-/**
- * For a line outside a block scalar: the index from which a tag sits in a value or a
- * comment (Infinity when none), whether the line opens a block scalar, and the column of
- * its key.
- */
-function scalarRegion(line: string): { from: number; opensBlock: boolean; keyCol: number } {
-  const [prefix, , items] = ITEM_PREFIX.exec(line) ?? ['', '', ''];
-  const key = PLAIN_KEY.exec(line.slice(prefix.length));
-  let value = Infinity;
-  if (key) value = prefix.length + key[0].length;
-  else if (items) value = prefix.length;
-  const comment = /(?:^|[ \t])#/.exec(line);
-  return {
-    from: Math.min(value, comment ? comment.index : Infinity),
-    opensBlock: Number.isFinite(value) && BLOCK_INDICATOR.test(line.slice(value)),
-    keyCol: prefix.length,
-  };
+/** The source lines of every placeholder in a node and everything under it, aliases resolved. */
+function placeholderLines(doc: Document, node: unknown, seen = new Set<unknown>()): number[] {
+  const target = resolved(doc, node);
+  if (seen.has(target)) return [];
+  seen.add(target);
+  if (isScalar(target)) {
+    return [...String(target.value).matchAll(PLACEHOLDER)].map((m) => Number(m[1]));
+  }
+  if (isPair(target)) {
+    return [
+      ...placeholderLines(doc, target.key, seen),
+      ...placeholderLines(doc, target.value, seen),
+    ];
+  }
+  if (isMap(target) || isSeq(target)) {
+    return target.items.flatMap((item: unknown) => placeholderLines(doc, item, seen));
+  }
+  return [];
 }
 
-const indentOf = (line: string): number => /^[ \t]*/.exec(line)?.[0].length ?? 0;
+const isUsesKey = (doc: Document, key: unknown): boolean => {
+  const k = resolved(doc, key);
+  return isScalar(k) && k.value === 'uses';
+};
 
 /**
  * Parse a workflow template into a YAML document, Eta tags handled as the header says.
- * Throws `unsupported Eta tag on line N` for a tag it does not replace. Duplicate keys
- * stay as separate pairs under `uniqueKeys: false`.
+ * Throws `unsupported Eta tag on line N: <source line>` for the first tag it refuses.
+ * Duplicate keys stay as separate pairs under `uniqueKeys: false`.
  */
 function parseWorkflow(text: string): Document {
-  let blockIndent: number | undefined;
-  let blockIsUses = false;
-  const yamlText = text
-    .split('\n')
-    .map((line, i) => ({ line, number: i + 1 }))
-    .filter(({ line }) => !CONTROL_LINE.test(line))
-    .map(({ line, number }) => {
-      if (blockIndent !== undefined && line.trim() !== '' && indentOf(line) <= blockIndent) {
-        blockIndent = undefined;
-      }
-      const inBlock = blockIndent !== undefined;
-      let from = 0;
-      if (!inBlock) {
-        const region = scalarRegion(line);
-        from = region.from;
-        if (region.opensBlock) {
-          blockIndent = region.keyCol;
-          blockIsUses = USES_KEY.test(line);
-        }
-      }
-      const out = line.replace(OUTPUT_TAG, (tag, at: number) => {
-        if (inBlock) return blockIsUses ? tag : 'eta';
-        const replaced =
-          at >= from &&
-          !ENDS_KEY.test(line.slice(at + tag.length)) &&
-          !IN_USES_VALUE.test(line.slice(0, at));
-        return replaced ? 'eta' : tag;
-      });
-      if (out.includes('<%') || out.includes('%>')) {
-        throw new Error(`unsupported Eta tag on line ${String(number)}: ${line.trim()}`);
-      }
-      return out;
+  const source = text.split('\n');
+  const refuse = (n: number): never => {
+    throw new Error(`unsupported Eta tag on line ${String(n)}: ${(source[n - 1] ?? '').trim()}`);
+  };
+  const collision = source.findIndex((line) => line.includes(PLACEHOLDER_PREFIX));
+  if (collision >= 0) {
+    throw new Error(
+      `placeholder prefix ${PLACEHOLDER_PREFIX} on line ${String(collision + 1)}: ${source[collision]?.trim() ?? ''}`,
+    );
+  }
+  const wholeLineTags: number[] = [];
+  const yamlText = source
+    .flatMap((line, i) => {
+      const n = i + 1;
+      if (CONTROL_LINE.test(line)) return [];
+      if (OUTPUT_LINE.test(line)) wholeLineTags.push(n);
+      const out = line.replace(OUTPUT_TAG, `${PLACEHOLDER_PREFIX}${String(n)}x`);
+      if (out.includes('<%') || out.includes('%>')) refuse(n);
+      return [out];
     })
     .join('\n');
-  return parseDocument(yamlText, { uniqueKeys: false });
+  const doc = parseDocument(yamlText, { uniqueKeys: false });
+
+  const refused = new Set<number>();
+  const inBlockScalar = new Set<number>();
+  visit(doc, {
+    Pair(_, pair) {
+      for (const n of placeholderLines(doc, pair.key)) refused.add(n);
+      if (isUsesKey(doc, pair.key)) {
+        for (const n of placeholderLines(doc, pair.value)) refused.add(n);
+      }
+    },
+    Scalar(_, scalar, path) {
+      if (scalar.type !== 'BLOCK_LITERAL' && scalar.type !== 'BLOCK_FOLDED') return;
+      const parent = path.at(-1);
+      if (isPair(parent) && parent.value === scalar && isUsesKey(doc, parent.key)) return;
+      for (const n of placeholderLines(doc, scalar)) inBlockScalar.add(n);
+    },
+  });
+  for (const n of wholeLineTags) {
+    if (doc.errors.length > 0 || !inBlockScalar.has(n)) refused.add(n);
+  }
+  if (refused.size > 0) refuse(Math.min(...refused));
+  return doc;
 }
 
 /**
- * Whether any scalar reads the draft flag, and the workflows any `uses:` pair names, from
- * the parsed document: comments never reach it, and key quoting, flow style and folding
- * are already resolved.
+ * Whether any scalar of the parsed document reads the draft flag, and the reusable
+ * workflows its `uses:` pairs name, aliases resolved.
  */
 function scan(doc: Document): { selfGated: boolean; calls: string[] } {
   let selfGated = false;
@@ -165,8 +181,9 @@ function scan(doc: Document): { selfGated: boolean; calls: string[] } {
       if (DRAFT_READ.test(String(scalar.value))) selfGated = true;
     },
     Pair(_, pair) {
-      if (!isScalar(pair.key) || pair.key.value !== 'uses' || !isScalar(pair.value)) return;
-      const ref = String(pair.value.value).trim();
+      const value = resolved(doc, pair.value);
+      if (!isUsesKey(doc, pair.key) || !isScalar(value)) return;
+      const ref = String(value.value).trim();
       if (WORKFLOW_REF.test(ref)) calls.add(refFilename(ref));
     },
   });
@@ -369,6 +386,9 @@ describe('draft gates — every pull-request trigger runs them once the PR is re
       `jobs:\n  e2e:\n    uses: >- # a comment\n      ${REF}`,
       `jobs: { e2e: { uses: ${REF} } }`,
       'jobs:\n  e2e:\n    uses: ./.github/workflows/gco-r.yml',
+      `x: &r ${REF}\njobs:\n  e2e:\n    uses: *r`,
+      `x: &u uses\njobs:\n  e2e:\n    *u : ${REF}`,
+      `x: &j\n  uses: ${REF}\njobs:\n  e2e:\n    <<: *j`,
     ]) {
       expect(calls(`on: pull_request\n${jobs}\n`), jobs).toEqual(['gco-r.yml']);
     }
@@ -470,7 +490,7 @@ describe('draft gates — every pull-request trigger runs them once the PR is re
     }
   });
 
-  it('drops whole-line control tags and keeps the lines around output tags parsed', () => {
+  it('drops whole-line control tags, replaces trim-marked output tags in values, refuses whole-line output tags and inline or multi-line control tags, and names the source line', () => {
     expect(calls(`jobs:\n  e2e:\n<% if (it.a) { -%>\n    uses: ${REF}\n<% } -%>\n`)).toEqual([
       'gco-r.yml',
     ]);
@@ -478,15 +498,12 @@ describe('draft gates — every pull-request trigger runs them once the PR is re
       'gco-r.yml',
     ]);
 
-    // A value-position output tag, with any trim marker or space before `=`, is a
-    // placeholder, so the line around it is still parsed and checked.
     const inline = readyProblems(
       parseWorkflow(
         `on:\n  pull_request:\n    types: ${ALL_TYPES}\n    paths: ['<% = it.p %>/**', '<%_= it.q %>/**', '<%-= it.r -%>/**']\n`,
       ),
     );
     expect(inline).toEqual([]);
-    // Refused: whole-line output tags, and a control tag sharing its line with YAML.
     for (const text of [
       'on:\n  pull_request: {}\n<% = it.types %>\n',
       `jobs:\n  e2e:\n<% if (it.a) { %>    uses: ${REF}\n<% } %>\n`,
@@ -498,14 +515,12 @@ describe('draft gates — every pull-request trigger runs them once the PR is re
       expect(() => parseWorkflow(text), text).toThrow(/unsupported Eta tag/);
     }
 
-    // The refusal names the SOURCE line, counting the dropped control lines before it.
     expect(() =>
       parseWorkflow('<% if (it.a) { -%>\n<% } -%>\njobs:\n<%~ it.usesLine %>\n'),
     ).toThrow('unsupported Eta tag on line 4: <%~ it.usesLine %>');
   });
 
   it('every caller of a draft-gated reusable fires on ready_for_review: Eta output tag cases', () => {
-    // Refused, each naming its source line.
     for (const [text, line] of [
       ['jobs:\n  e2e:\n    <%= it.usesLine %>\n', '    <%= it.usesLine %>'],
       [`jobs:\n  e2e:\n    <%= 'uses' %>: ${REF}\n`, `    <%= 'uses' %>: ${REF}`],
@@ -519,13 +534,11 @@ describe('draft gates — every pull-request trigger runs them once the PR is re
         `jobs:\n  e2e:\n    steps:\n      - run: |\n          echo\n        <%= 'uses' %>: ${REF}\n`,
         `        <%= 'uses' %>: ${REF}`,
       ],
-      // A key tag with a space before its colon, in flow style and after a list item's `- `.
       [`jobs:\n  e2e: {<%= 'uses' %> : ${REF}}\n`, `  e2e: {<%= 'uses' %> : ${REF}}`],
       [
         `jobs:\n  e2e:\n    steps:\n      - <%= 'uses' %> : ${REF}\n`,
         `      - <%= 'uses' %> : ${REF}`,
       ],
-      // A tag in a `uses:` value: whole, the file name, part of it, flow style, a block scalar.
       ['jobs:\n  e2e:\n    uses: <%= it.ref %>\n', '    uses: <%= it.ref %>'],
       [`jobs:\n  e2e:\n    uses: ${DIR}<%= it.wf %>@v1\n`, `    uses: ${DIR}<%= it.wf %>@v1`],
       [
@@ -534,26 +547,36 @@ describe('draft gates — every pull-request trigger runs them once the PR is re
       ],
       ['jobs:\n  e2e: {uses: <%= it.ref %>}\n', '  e2e: {uses: <%= it.ref %>}'],
       ['jobs:\n  e2e:\n    uses: >-\n      <%= it.ref %>\n', '      <%= it.ref %>'],
+      ['env:\n  R: &r <%= it.ref %>\njobs:\n  e2e:\n    uses: *r\n', '  R: &r <%= it.ref %>'],
+      [
+        `env:\n  R: &r ${DIR}<%= it.wf %>@v1\njobs:\n  e2e:\n    uses: *r\n`,
+        `  R: &r ${DIR}<%= it.wf %>@v1`,
+      ],
+      ['x: &u uses\njobs:\n  e2e: {*u : <%= it.ref %>}\n', '  e2e: {*u : <%= it.ref %>}'],
+      [
+        'env:\n  R: &r <%= it.ref %>\nx: &j\n  uses: *r\njobs:\n  e2e:\n    <<: *j\n',
+        '  R: &r <%= it.ref %>',
+      ],
+      [
+        'jobs:\n  e2e:\n    steps: [uses: <%= it.action %>]\n',
+        '    steps: [uses: <%= it.action %>]',
+      ],
     ] as const) {
       expect(() => parseWorkflow(text), text).toThrow(
         `unsupported Eta tag on line ${String(text.split('\n').indexOf(line) + 1)}: ${line.trim()}`,
       );
     }
 
-    // Replaced: value position, after a plain key's `: ` or a list item's `- `.
     expect(
       calls(
         `jobs:\n  e2e:\n    name: <%= it.name %>\n    uses: ${REF}\n    with:\n      - <%~ it.x %>\n`,
       ),
     ).toEqual(['gco-r.yml']);
-    // Replaced: a comment, after a leading `#` or a ` #`.
     expect(
       calls(
         `# www.<%= it.domain %> redirects\njobs:\n  e2e:  # <%= it.note %>\n    uses: ${REF}\n`,
       ),
     ).toEqual(['gco-r.yml']);
-    // Replaced: a block-scalar line, under any chomping or indent indicator, and the key
-    // after the block still parses.
     for (const indicator of ['>-', '|', '|2-', '>+']) {
       expect(
         calls(
@@ -562,6 +585,23 @@ describe('draft gates — every pull-request trigger runs them once the PR is re
         indicator,
       ).toEqual(['gco-r.yml']);
     }
+    expect(calls(`jobs:\n  e2e:\n    uses: ${REF} # <%= it.note %>\n`)).toEqual(['gco-r.yml']);
+    expect(calls(`# the caller uses: <%= it.ref %>\njobs:\n  e2e:\n    uses: ${REF}\n`)).toEqual([
+      'gco-r.yml',
+    ]);
+    expect(() =>
+      parseWorkflow('jobs:\n  e2e:\n    steps:\n      - run: echo uses: <%= it.x %>\n'),
+    ).not.toThrow();
+    for (const text of [
+      'jobs:\n  e2e:\n    container:\n      image: <%= it.repo %>:latest\n',
+      'jobs:\n  e2e:\n    steps:\n      - run: |\n          echo\n          <%= it.script %>\n',
+    ]) {
+      expect(parseWorkflow(text).errors, text).toEqual([]);
+    }
+
+    expect(() => parseWorkflow(`# etaL9x\njobs:\n  e2e:\n    uses: ${REF}\n`)).toThrow(
+      'placeholder prefix etaL on line 1: # etaL9x',
+    );
   });
 
   it('flags a file that names a draft-gated reusable the parse does not find it calling', () => {
