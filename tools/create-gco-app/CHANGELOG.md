@@ -1,5 +1,12 @@
 # Changelog
 
+## [8.0.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v8.0.0...create-gco-app-v8.0.1) (2026-11-09)
+
+
+### Bug Fixes
+
+* **create-gco-app:** run draft-gated reusable jobs when a PR is marked ready ([#1146](https://github.com/galanov-and-co/gco-devkit/issues/1146)) ([44d309f](https://github.com/galanov-and-co/gco-devkit/commit/44d309f2574714cbfe7c7ec656da7431f69870d9))
+
 ## [8.0.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.2.2...create-gco-app-v8.0.0) (2026-11-09)
 
 
