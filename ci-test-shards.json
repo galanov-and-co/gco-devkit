@@ -1,0 +1,29 @@
+{
+  "$comment": "Which Build & Test shard runs each workspace package's tests (gco-devkit#1149). Every workspace package with a test script is in exactly one shard, or split as `dir@i/n` across n shards: `node ci-test-shards.mjs check` fails otherwise. A shard key is a matrix value of devkit-ci.yml's `test` job; devkit-test-shards-contract.unit.test.ts holds the two lists equal.",
+  "shards": {
+    "create-gco-app-1": ["tools/create-gco-app@1/2"],
+    "create-gco-app-2": ["tools/create-gco-app@2/2"],
+    "i18n-1": ["packages/i18n@1/2"],
+    "i18n-2": ["packages/i18n@2/2"],
+    "agent-pi-i18n-cli": ["packages/agent-pi", "tools/i18n-cli"],
+    "others": [
+      "configs/eslint",
+      "packages/agent",
+      "packages/agent-claude",
+      "packages/agent-codex",
+      "packages/eslint-rules",
+      "packages/issues",
+      "packages/llm",
+      "packages/openapi-toolkit",
+      "packages/vitest-no-skips",
+      "packages/workers-logging",
+      "tools/check-stale-overrides",
+      "tools/create-worktree",
+      "tools/gco-doctor",
+      "tools/gh-repo-config",
+      "tools/media-lab",
+      "tools/postgres-migrate",
+      "tools/start-stack"
+    ]
+  }
+}

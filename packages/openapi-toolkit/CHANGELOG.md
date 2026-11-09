@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.0](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v2.1.3...openapi-toolkit-v2.2.0) (2026-11-09)
+
+
+### Features
+
+* **openapi-toolkit:** configure clients from an origin; root codegen covers later services ([#1142](https://github.com/galanov-and-co/gco-devkit/issues/1142)) ([3adeb4c](https://github.com/galanov-and-co/gco-devkit/commit/3adeb4c3a6aca78b9e5a84141ce8e997766cb7ef))
+
 ## [2.1.3](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v2.1.2...openapi-toolkit-v2.1.3) (2026-10-19)
 
 

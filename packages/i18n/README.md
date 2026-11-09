@@ -898,8 +898,8 @@ The package-level tests live in `test/`, type-checked by `test/tsconfig.json` wi
 `test` runs `lint:tsc` itself — `pnpm lint:tsc && vitest run` — rather than relying on a `pretest`
 hook, and that is deliberate twice over.
 
-The type-check has to be inside `test` at all because devkit CI runs only `pnpm -r --if-present run
-build` and `pnpm -r --workspace-concurrency=1 --if-present run test` (`.github/workflows/devkit-ci.yml`), never `lint:tsc`, and
+The type-check has to be inside `test` at all because devkit CI runs only each package's `build`
+(through `prepare` at install) and `test` scripts (`.github/workflows/devkit-ci.yml`), never `lint:tsc`, and
 `build` compiles `tsconfig.build.json`, which excludes the test files. Outside `test`, the guard would
 exist locally and be absent from the pipeline it protects.
 
