@@ -19,9 +19,9 @@
  * Templates are Eta. A line that is wholly one control tag (up to one `%>`) is dropped. Every
  * output tag is replaced by a placeholder naming its line, and the parsed document, with
  * aliases resolved, refuses a placeholder in any key or any `uses:` value, and a line that is
- * wholly one output tag outside a block scalar. A tag's rendered text is not checked. A
- * backstop fails any template whose raw text names a draft-gated reusable but does not parse
- * as calling it.
+ * wholly one output tag outside a block scalar of a document that parses cleanly. A tag's
+ * rendered text is not checked. A backstop fails any template whose raw text names a
+ * draft-gated reusable but does not parse as calling it.
  *
  * Leaf imports only (`harness/devkit-root.js`, `harness/reusable-contract.js`), never
  * `harness/index.js`: the barrel installs process signal handlers at import time.
@@ -85,10 +85,10 @@ const OUTPUT_TAG = /<%[-_]?\s*[=~](?:(?!%>)[\s\S])*%>/g;
 const OUTPUT_LINE = /^\s*<%[-_]?\s*[=~](?:(?!%>)[\s\S])*%>\s*$/;
 
 /**
- * The placeholder prefix; `EtaL12x` stands for an output tag on source line 12. `E` is not a
- * YAML escape, so a `\` before a tag in a double-quoted scalar cannot consume it.
+ * The placeholder prefix; `ZetaL12x` stands for an output tag on source line 12. No YAML
+ * escape can take a `Z`, as a letter or as a hex digit.
  */
-const PLACEHOLDER_PREFIX = 'EtaL';
+const PLACEHOLDER_PREFIX = 'ZetaL';
 const PLACEHOLDER = new RegExp(`${PLACEHOLDER_PREFIX}(\\d+)x`, 'g');
 
 /** A node, or the node an alias names. */
@@ -563,6 +563,7 @@ describe('draft gates — every pull-request trigger runs them once the PR is re
         '    steps: [uses: <%= it.action %>]',
       ],
       ['jobs:\n  e2e:\n    uses: "\\<%= it.ref %>"\n', '    uses: "\\<%= it.ref %>"'],
+      ['jobs:\n  e2e:\n    uses: "\\x4<%= it.ref %>"\n', '    uses: "\\x4<%= it.ref %>"'],
       [
         'jobs:\n  e2e:\n    steps:\n      - run: |\n          <%= it.s %>\n    x: [\n',
         '          <%= it.s %>',
@@ -605,8 +606,8 @@ describe('draft gates — every pull-request trigger runs them once the PR is re
       expect(parseWorkflow(text).errors, text).toEqual([]);
     }
 
-    expect(() => parseWorkflow(`# EtaL9x\njobs:\n  e2e:\n    uses: ${REF}\n`)).toThrow(
-      'placeholder prefix EtaL on line 1: # EtaL9x',
+    expect(() => parseWorkflow(`# ZetaL9x\njobs:\n  e2e:\n    uses: ${REF}\n`)).toThrow(
+      'placeholder prefix ZetaL on line 1: # ZetaL9x',
     );
   });
 
