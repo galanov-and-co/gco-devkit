@@ -1,5 +1,16 @@
 # Changelog
 
+## [8.0.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.2.2...create-gco-app-v8.0.0) (2026-11-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* **create-gco-app:** a scaffolded Go service no longer serves under /api/<name>. The first Go service serves at /server and each later one at /server/<name>, and the mobile app reads EXPO_PUBLIC_API_ORIGIN instead of EXPO_PUBLIC_API_BASE_URL. On a project made before this change, add <type> re-renders packages/openapi/config.yaml, and add binding re-renders a Go service's cmd/main.go and Traefik rule. Move the rest by hand: the e2e smoke test, the frontend dev proxy, any Go service's main.go and rule no add binding re-rendered, and the mobile app's API configuration.
+
+### Bug Fixes
+
+* **create-gco-app:** serve Go under /server, clear Go advisories ([#1134](https://github.com/galanov-and-co/gco-devkit/issues/1134)) ([6fee7c0](https://github.com/galanov-and-co/gco-devkit/commit/6fee7c08ab2d289fff13b99d12811b075eca1695))
+
 ## [7.2.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.2.1...create-gco-app-v7.2.2) (2026-11-08)
 
 
