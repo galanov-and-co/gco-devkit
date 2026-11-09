@@ -5,8 +5,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { hasMakefileTarget } from './check-manifest-coverage-lib.js';
-import { parseConfig, resolveConfigPath } from './config-parser.js';
+import {
+  hasMakefileTarget,
+  isGoServicePath,
+  isWorkerServicePath,
+} from './check-manifest-coverage-lib.js';
+import { resolveConfigPath } from './config-parser.js';
 import type { ComponentConfig } from './config-types.js';
 
 export type { ComponentConfig };
@@ -31,7 +35,13 @@ export interface Consumer {
 // Language defaults
 // ---------------------------------------------------------------------------
 
-const LANGUAGE_DEFAULTS: Record<string, { runner: string; target: string; check: string }> = {
+interface LanguageDefaults {
+  runner: string;
+  target: string;
+  check: string;
+}
+
+const KNOWN_LANGUAGE_DEFAULTS = {
   go: {
     runner: 'make',
     target: 'openapi-codegen',
@@ -42,7 +52,9 @@ const LANGUAGE_DEFAULTS: Record<string, { runner: string; target: string; check:
     target: 'openapi:codegen',
     check: 'openapi:codegen:check',
   },
-};
+} satisfies Record<'go' | 'ts', LanguageDefaults>;
+
+const LANGUAGE_DEFAULTS: Record<string, LanguageDefaults | undefined> = KNOWN_LANGUAGE_DEFAULTS;
 
 // ---------------------------------------------------------------------------
 // Language auto-detection
@@ -77,24 +89,84 @@ export function detectLanguage(componentAbsPath: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// Component loading
+// Component selection
 // ---------------------------------------------------------------------------
 
+/** The components the root runner regenerates, and why any bare entry could not be selected. */
+export interface SelfCodegenSelection {
+  components: ComponentConfig[];
+  errors: string[];
+}
+
+/** The type a bare entry's config `path` declares: Go at a Go service path, a Worker at a Worker path. */
+function declaredServiceType(componentPath: string): 'go' | 'ts' | undefined {
+  if (isGoServicePath(componentPath)) return 'go';
+  if (isWorkerServicePath(componentPath)) return 'ts';
+  return undefined;
+}
+
 /**
- * Load packages/openapi/config.yaml and return only components that have an
- * `api` block (i.e. components with a self-codegen target).
+ * Select the components the root runner regenerates: every component with an `api` block, plus every bare entry
+ * whose type, read from the config's declared path, is a Go service (`server/<name>` or `server/<group>/<name>`) or a
+ * Worker (`edge/workers/<name>`). Such an entry is a later service: it implements its type's shared spec
+ * (`server.yaml` / `edge.yaml`) and its own target generates from that spec, so a spec change must regenerate it too.
  *
- * Components without an `api` block (e.g. frontend) are consumers-only and
- * have no local self-codegen target — their client generation is handled
- * separately.
- *
- * @param configPath - Path to config.yaml (typically from resolveConfigPath()).
- * @param openapiDir - Directory containing OpenAPI spec files (defaults to
- *   directory containing configPath).
+ * A declared Go or Worker entry fails loudly, as an `api` component would, when its directory is missing or it lacks
+ * its codegen target (the Makefile's `openapi-codegen`, the package.json script `openapi:codegen`). Every other bare
+ * entry (a frontend, a mobile app, any other path) only consumes: it is not selected and raises no error, whatever
+ * files its directory holds.
  */
-export function loadComponents(configPath: string, openapiDir?: string): ComponentConfig[] {
-  const config = parseConfig(configPath, openapiDir);
-  return config.components.filter((c) => c.api !== undefined);
+export function selectSelfCodegenComponents(
+  components: readonly ComponentConfig[],
+  repoRoot: string,
+): SelfCodegenSelection {
+  const selected: ComponentConfig[] = [];
+  const errors: string[] = [];
+  for (const component of components) {
+    if (component.api !== undefined) {
+      selected.push(component);
+      continue;
+    }
+    const type = declaredServiceType(component.path);
+    if (type === undefined) continue;
+    const dir = path.resolve(repoRoot, component.path);
+    const gaps = fs.existsSync(dir)
+      ? codegenTargetGaps(dir, type, [KNOWN_LANGUAGE_DEFAULTS[type].target])
+      : ['directory not found'];
+    if (gaps.length === 0) selected.push(component);
+    for (const gap of gaps)
+      errors.push(`Component "${component.name}" (${component.path}): ${gap}`);
+  }
+  return { components: selected, errors };
+}
+
+/**
+ * What a Go or TS component directory lacks to run the named targets: its Makefile or package.json, or each
+ * target (Makefile) or script (package.json) it does not declare. Empty when it has them all.
+ */
+function codegenTargetGaps(dir: string, language: 'go' | 'ts', names: readonly string[]): string[] {
+  if (language === 'go') {
+    const makefilePath = path.join(dir, 'Makefile');
+    if (!fs.existsSync(makefilePath)) return ['Makefile not found'];
+    const content = fs.readFileSync(makefilePath, 'utf8');
+    return names
+      .filter((name) => !hasMakefileTarget(content, name))
+      .map((name) => `Makefile is missing target "${name}"`);
+  }
+  const pkgPath = path.join(dir, 'package.json');
+  if (!fs.existsSync(pkgPath)) return ['package.json not found'];
+  let scripts: Record<string, string>;
+  try {
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as {
+      scripts?: Record<string, string>;
+    };
+    scripts = pkg.scripts ?? {};
+  } catch {
+    return ['package.json is not valid JSON'];
+  }
+  return names
+    .filter((name) => !scripts[name])
+    .map((name) => `package.json is missing script "${name}"`);
 }
 
 // ---------------------------------------------------------------------------
@@ -144,50 +216,15 @@ export function validateComponentCompliance(consumers: Consumer[], repoRoot: str
   const errors: string[] = [];
 
   for (const consumer of consumers) {
-    const consumerAbsPath = path.resolve(repoRoot, consumer.path);
-
-    if (consumer.language === 'go') {
-      const makefilePath = path.join(consumerAbsPath, 'Makefile');
-      if (!fs.existsSync(makefilePath)) {
-        errors.push(`Component "${consumer.path}": Makefile not found at ${makefilePath}`);
-        continue;
-      }
-      const content = fs.readFileSync(makefilePath, 'utf8');
-      if (!hasMakefileTarget(content, consumer.target)) {
-        errors.push(
-          `Component "${consumer.path}": Makefile is missing target "${consumer.target}"`,
-        );
-      }
-      if (!hasMakefileTarget(content, consumer.check)) {
-        errors.push(`Component "${consumer.path}": Makefile is missing target "${consumer.check}"`);
-      }
-    } else if (consumer.language === 'ts') {
-      const pkgPath = path.join(consumerAbsPath, 'package.json');
-      if (!fs.existsSync(pkgPath)) {
-        errors.push(`Component "${consumer.path}": package.json not found at ${pkgPath}`);
-        continue;
-      }
-      let pkg: { scripts?: Record<string, string> };
-      try {
-        pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as {
-          scripts?: Record<string, string>;
-        };
-      } catch {
-        errors.push(`Component "${consumer.path}": package.json is not valid JSON`);
-        continue;
-      }
-      if (!pkg.scripts?.[consumer.target]) {
-        errors.push(
-          `Component "${consumer.path}": package.json is missing script "${consumer.target}"`,
-        );
-      }
-      if (!pkg.scripts?.[consumer.check]) {
-        errors.push(
-          `Component "${consumer.path}": package.json is missing script "${consumer.check}"`,
-        );
-      }
-    }
     // For non-go/ts languages: skip structural validation.
+    if (consumer.language !== 'go' && consumer.language !== 'ts') continue;
+    const consumerAbsPath = path.resolve(repoRoot, consumer.path);
+    for (const gap of codegenTargetGaps(consumerAbsPath, consumer.language, [
+      consumer.target,
+      consumer.check,
+    ])) {
+      errors.push(`Component "${consumer.path}": ${gap}`);
+    }
   }
 
   return errors;

@@ -6,45 +6,10 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import {
   type Consumer,
   detectLanguage,
-  loadComponents,
   resolveComponent,
+  selectSelfCodegenComponents,
   validateComponentCompliance,
 } from '../run-codegen-lib.js';
-
-// ---------------------------------------------------------------------------
-// Fixtures
-// ---------------------------------------------------------------------------
-
-/**
- * Minimal valid config.yaml with two api-bearing components and one calls-only
- * component (frontend). The spec files referenced by api.openapi are created
- * in the temp directory under packages/openapi/ by each test that needs them.
- */
-function makeConfigYaml(openapiDir: string): string {
-  // Write stub spec files so parseConfig validation passes
-  fs.mkdirSync(openapiDir, { recursive: true });
-  fs.writeFileSync(path.join(openapiDir, 'server.yaml'), "openapi: '3.0.0'\n");
-  fs.writeFileSync(path.join(openapiDir, 'edge.yaml'), "openapi: '3.0.0'\n");
-
-  return `
-components:
-  - name: backend-api
-    path: server/api
-    api:
-      openapi: server.yaml
-      prefix: /api
-
-  - name: workers-api
-    path: edge/workers/api
-    api:
-      openapi: edge.yaml
-      prefix: /edge
-
-  - name: frontend
-    path: frontend
-    calls: [backend-api, workers-api]
-`.trim();
-}
 
 // ---------------------------------------------------------------------------
 // Test helpers
@@ -67,69 +32,153 @@ function writeTmp(relPath: string, content: string): string {
   return p;
 }
 
-function writeConfig(): { configPath: string; openapiDir: string } {
-  const openapiDir = path.join(tmpDir, 'packages', 'openapi');
-  const configPath = path.join(openapiDir, 'config.yaml');
-  fs.mkdirSync(openapiDir, { recursive: true });
-  fs.writeFileSync(configPath, makeConfigYaml(openapiDir), 'utf8');
-  return { configPath, openapiDir };
-}
-
 // ---------------------------------------------------------------------------
-// loadComponents
+// selectSelfCodegenComponents
 // ---------------------------------------------------------------------------
 
-describe('loadComponents', () => {
-  test('returns only components that have an api block', () => {
-    const { configPath, openapiDir } = writeConfig();
-    const components = loadComponents(configPath, openapiDir);
-    // frontend has no api block — must be excluded
-    expect(components).toHaveLength(2);
-    const names = components.map((c) => c.name);
-    expect(names).toContain('backend-api');
-    expect(names).toContain('workers-api');
-    expect(names).not.toContain('frontend');
+describe('selectSelfCodegenComponents', () => {
+  // The scaffold's shape: the first Go service and the first Worker own the shared specs; a later one of each is
+  // a bare entry with its own codegen target generating from that spec; a frontend only calls.
+  const components = [
+    {
+      name: 'go-server',
+      path: 'server/server',
+      api: { openapi: 'server.yaml', prefix: '/server' },
+    },
+    { name: 'go-billing', path: 'server/billing' },
+    {
+      name: 'worker-api',
+      path: 'edge/workers/api',
+      api: { openapi: 'edge.yaml', prefix: '/edge/api' },
+    },
+    { name: 'worker-jobs', path: 'edge/workers/jobs' },
+    { name: 'frontend-web', path: 'frontend/web', calls: ['go-server', 'worker-api'] },
+  ];
+  const goMakefile = 'openapi-codegen: ## Run OpenAPI code generation\n\t@true\n';
+  const workerPackage = JSON.stringify({
+    scripts: { 'openapi:codegen': 'node scripts/orval-codegen.mjs' },
   });
 
-  test('returned components have path and api fields', () => {
-    const { configPath, openapiDir } = writeConfig();
-    const [first] = loadComponents(configPath, openapiDir);
-    expect(first?.path).toBe('server/api');
-    expect(first?.api).toBeDefined();
+  function writeScaffold(): void {
+    for (const dir of ['server/server', 'server/billing']) writeTmp(`${dir}/Makefile`, goMakefile);
+    for (const dir of ['edge/workers/api', 'edge/workers/jobs'])
+      writeTmp(`${dir}/package.json`, workerPackage);
+    writeTmp('frontend/web/package.json', JSON.stringify({ scripts: { build: 'astro build' } }));
+  }
+
+  function select(): { names: string[]; errors: string[] } {
+    const selection = selectSelfCodegenComponents(components, tmpDir);
+    return { names: selection.components.map((c) => c.name), errors: selection.errors };
+  }
+
+  test('regenerates a later Go service and a later Worker from their shared spec', () => {
+    writeScaffold();
+    expect(select()).toEqual({
+      names: ['go-server', 'go-billing', 'worker-api', 'worker-jobs'],
+      errors: [],
+    });
   });
 
-  test('throws when config file does not exist', () => {
-    expect(() => loadComponents('/non/existent/config.yaml')).toThrow(/not found/);
-  });
-
-  test('throws when config has no components array', () => {
-    const p = writeTmp('packages/openapi/config.yaml', 'foo: bar\n');
-    expect(() => loadComponents(p)).toThrow(/components/);
-  });
-
-  test('throws when config is empty', () => {
-    const p = writeTmp('packages/openapi/config.yaml', '');
-    // js-yaml v5 throws on an empty document; parseConfig wraps it as a parse failure.
-    expect(() => loadComponents(p)).toThrow(/Failed to parse config\.yaml/);
-  });
-
-  test('returns empty array when all components have no api block', () => {
-    const openapiDir = path.join(tmpDir, 'packages', 'openapi');
-    fs.mkdirSync(openapiDir, { recursive: true });
-    // frontend-only config — no api blocks anywhere; but we need at least one
-    // component for the parser to accept the file. Use a minimal valid component
-    // without an api block to test the filter logic indirectly via a single
-    // calls-only component. Since parseConfig requires at least one component,
-    // and calls entries must reference api-bearing components, we create a
-    // stand-alone component with no api and no calls.
-    const configPath = path.join(openapiDir, 'config.yaml');
-    fs.writeFileSync(
-      configPath,
-      `components:\n  - name: standalone\n    path: some/path\n`,
-      'utf8',
+  test('leaves out a frontend and a mobile app without an error', () => {
+    writeScaffold();
+    writeTmp('mobile/app/package.json', JSON.stringify({ scripts: { start: 'expo start' } }));
+    const selection = selectSelfCodegenComponents(
+      [...components, { name: 'mobile-app', path: 'mobile/app', calls: ['go-server'] }],
+      tmpDir,
     );
-    const components = loadComponents(configPath, openapiDir);
-    expect(components).toHaveLength(0);
+    expect(selection.components.map((c) => c.name)).not.toContain('frontend-web');
+    expect(selection.components.map((c) => c.name)).not.toContain('mobile-app');
+    expect(selection.errors).toEqual([]);
+  });
+
+  test('fails a bare entry whose directory is missing, naming it', () => {
+    writeScaffold();
+    fs.rmSync(path.join(tmpDir, 'edge/workers/jobs'), { recursive: true });
+    expect(select().errors).toEqual([
+      'Component "worker-jobs" (edge/workers/jobs): directory not found',
+    ]);
+  });
+
+  test('fails a Go entry whose Makefile lacks openapi-codegen, naming it', () => {
+    writeScaffold();
+    writeTmp('server/billing/Makefile', 'build:\n\t@true\n');
+    expect(select().errors).toEqual([
+      'Component "go-billing" (server/billing): Makefile is missing target "openapi-codegen"',
+    ]);
+  });
+
+  test('fails a Worker entry whose package.json lacks openapi:codegen, naming it', () => {
+    writeScaffold();
+    writeTmp(
+      'edge/workers/jobs/package.json',
+      JSON.stringify({ scripts: { dev: 'wrangler dev' } }),
+    );
+    expect(select().errors).toEqual([
+      'Component "worker-jobs" (edge/workers/jobs): package.json is missing script "openapi:codegen"',
+    ]);
+  });
+
+  test('leaves out a frontend whose directory holds wrangler.toml, without an error', () => {
+    writeScaffold();
+    // `mode:static` / `mode:ssr` write a frontend's own wrangler.toml.
+    writeTmp('frontend/web/wrangler.toml', 'name = "web"\n');
+    expect(select()).toEqual({
+      names: ['go-server', 'go-billing', 'worker-api', 'worker-jobs'],
+      errors: [],
+    });
+  });
+
+  test("selects nothing and raises nothing for gco-iam's tree: a bare frontend at frontend/ with wrangler.toml", () => {
+    writeTmp('frontend/wrangler.toml', 'name = "iam"\n');
+    writeTmp('frontend/package.json', JSON.stringify({ scripts: { build: 'astro build' } }));
+    expect(selectSelfCodegenComponents([{ name: 'frontend', path: 'frontend' }], tmpDir)).toEqual({
+      components: [],
+      errors: [],
+    });
+  });
+
+  test('leaves out a bare entry outside server/<name> and edge/workers/<name>, whatever its files', () => {
+    writeTmp('tools/gen/Makefile', 'build:\n\t@true\n');
+    writeTmp('mobile/app/wrangler.toml', 'name = "x"\n');
+    const entries = [
+      { name: 'tools-gen', path: 'tools/gen' },
+      { name: 'mobile-app', path: 'mobile/app' },
+      { name: 'too-deep', path: 'server/a/b/c' },
+    ];
+    expect(selectSelfCodegenComponents(entries, tmpDir)).toEqual({ components: [], errors: [] });
+  });
+
+  test('selects a nested Go service at server/<group>/<name>, and fails it loudly without its target', () => {
+    const nested = [{ name: 'go-payments', path: 'server/billing/payments' }];
+    writeTmp('server/billing/payments/Makefile', goMakefile);
+    expect(selectSelfCodegenComponents(nested, tmpDir)).toEqual({ components: nested, errors: [] });
+
+    writeTmp('server/billing/payments/Makefile', 'build:\n\t@true\n');
+    expect(selectSelfCodegenComponents(nested, tmpDir)).toEqual({
+      components: [],
+      errors: [
+        'Component "go-payments" (server/billing/payments): Makefile is missing target "openapi-codegen"',
+      ],
+    });
+  });
+
+  test('fails a Go entry with no Makefile, naming it', () => {
+    writeScaffold();
+    fs.rmSync(path.join(tmpDir, 'server/billing/Makefile'));
+    expect(select().errors).toEqual([
+      'Component "go-billing" (server/billing): Makefile not found',
+    ]);
+  });
+
+  test('keeps a component with an api block even before its directory exists', () => {
+    const selection = selectSelfCodegenComponents(
+      components.filter((c) => c.api !== undefined),
+      tmpDir,
+    );
+    expect(selection).toEqual({
+      components: components.filter((c) => c.api !== undefined),
+      errors: [],
+    });
   });
 });
 

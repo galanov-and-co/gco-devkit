@@ -14,7 +14,7 @@
  * Usage in consuming code:
  * ```ts
  * import { configure } from "./src/generated/clients/backend-api/client.js";
- * configure({ interceptors: [authInterceptor] });
+ * configure({ origin: "https://example.com", interceptors: [authInterceptor] });
  * ```
  */
 
@@ -30,8 +30,16 @@ export type Interceptor = (request: Request) => Promise<Request> | Request;
 
 /** Runtime configuration options accepted by `configure()`. */
 export interface ClientOptions {
-  /** Override the base URL set at construction time. */
+  /** Replace the base URL, the client's prefix included. */
   baseUrl?: string;
+  /**
+   * Set the base URL to this origin followed by the client's own prefix. Takes `scheme://host[:port]` over http or
+   * https; trailing slashes are dropped, and an uppercase scheme or host is accepted and comes out lowercased.
+   * Refused: another scheme, credentials, a path, a query or fragment (even an empty one), surrounding whitespace,
+   * and anything else the URL parser rejects or rewrites, such as a backslash path, a default port, a non-ASCII host
+   * or a numeric shorthand. `parseOrigin` is the same check.
+   */
+  origin?: string;
   /** Interceptors applied in order before every fetch. */
   interceptors?: Interceptor[];
 }
@@ -39,6 +47,32 @@ export interface ClientOptions {
 // ---------------------------------------------------------------------------
 // Factory
 // ---------------------------------------------------------------------------
+
+/**
+ * The check `configure({ origin })` runs: returns the origin as the URL parser serialises it, lowercased, and throws
+ * on anything `ClientOptions.origin` refuses. The `openapi-check-origin` bin runs it from a shell.
+ */
+export function parseOrigin(input: string): string {
+  const refuse = (): never => {
+    throw new Error(
+      `configure({ origin }) takes scheme://host[:port] over http or https, with no credentials, path, query, ` +
+        `fragment or whitespace, or a form the URL parser rewrites, such as a default port, a non-ASCII host or a ` +
+        `numeric shorthand: ${input}`,
+    );
+  };
+  const trimmed = input.replace(/\/+$/, '');
+  if (input.trim() !== input) refuse();
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return refuse();
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') refuse();
+  if (url.username !== '' || url.password !== '' || url.search !== '' || url.hash !== '') refuse();
+  if (url.pathname !== '/' || url.origin.toLowerCase() !== trimmed.toLowerCase()) refuse();
+  return url.origin;
+}
 
 /**
  * Create an isolated fetch-based HTTP client instance.
@@ -61,8 +95,14 @@ export function createClient(defaultBaseUrl: string): {
    * the provided options onto the current state.
    */
   function configure(options: ClientOptions): void {
+    if (options.baseUrl !== undefined && options.origin !== undefined) {
+      throw new Error('configure() takes baseUrl or origin, not both');
+    }
     if (options.baseUrl !== undefined) {
       baseUrl = options.baseUrl;
+    }
+    if (options.origin !== undefined) {
+      baseUrl = parseOrigin(options.origin) + '/' + defaultBaseUrl.replace(/^\/+/, '');
     }
     if (options.interceptors !== undefined) {
       interceptors = options.interceptors;

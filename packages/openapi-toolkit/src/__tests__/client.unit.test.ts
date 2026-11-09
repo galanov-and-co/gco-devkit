@@ -160,6 +160,113 @@ describe('createClient — base URL', () => {
   });
 });
 
+/** The whole message `configure({ origin })` refuses an origin with. */
+const refusal = (origin: string): string =>
+  'configure({ origin }) takes scheme://host[:port] over http or https, with no credentials, path, query, fragment ' +
+  'or whitespace, or a form the URL parser rewrites, such as a default port, a non-ASCII host or a numeric ' +
+  `shorthand: ${origin}`;
+
+describe('createClient — origin', () => {
+  async function requestedUrl(client: ReturnType<typeof createClient>): Promise<string> {
+    fetchMock.mockClear();
+    await client.customInstance('/health', { method: 'GET' });
+    return callUrl(fetchMock.mock.calls[0] as unknown[]);
+  }
+
+  it('joins the origin to the client prefix', async () => {
+    const client = createClient('/server');
+    client.configure({ origin: 'http://localhost:3000' });
+    expect(await requestedUrl(client)).toBe('http://localhost:3000/server/health');
+  });
+
+  it('drops a trailing slash on the origin', async () => {
+    const client = createClient('/edge/api');
+    client.configure({ origin: 'http://localhost:3000/' });
+    expect(await requestedUrl(client)).toBe('http://localhost:3000/edge/api/health');
+  });
+
+  it('an origin set after a baseUrl wins', async () => {
+    const client = createClient('/server');
+    client.configure({ baseUrl: 'https://other.test/x' });
+    client.configure({ origin: 'https://app.test' });
+    expect(await requestedUrl(client)).toBe('https://app.test/server/health');
+  });
+
+  it('a baseUrl set after an origin wins', async () => {
+    const client = createClient('/server');
+    client.configure({ origin: 'https://app.test' });
+    client.configure({ baseUrl: 'https://other.test/x' });
+    expect(await requestedUrl(client)).toBe('https://other.test/x/health');
+  });
+
+  it('joins each instance to its own prefix', async () => {
+    const server = createClient('/server');
+    const edge = createClient('/edge/api');
+    server.configure({ origin: 'https://app.test' });
+    edge.configure({ origin: 'https://app.test' });
+    expect(await requestedUrl(server)).toBe('https://app.test/server/health');
+    expect(await requestedUrl(edge)).toBe('https://app.test/edge/api/health');
+  });
+
+  it('refuses baseUrl and origin in one call', () => {
+    const { configure } = createClient('/server');
+    expect(() => configure({ baseUrl: '/x', origin: 'https://app.test' })).toThrow(
+      'configure() takes baseUrl or origin, not both',
+    );
+  });
+
+  it.each([
+    ['userinfo', 'https://user@app.test'],
+    ['userinfo with a password and port', 'https://user:pw@app.test:8443'],
+    ['an empty query', 'https://app.test?'],
+    ['an empty fragment', 'https://app.test#'],
+    ['a dot segment', 'https://app.test/.'],
+    ['a dot segment and slash', 'https://app.test/./'],
+    ['a backslash path', 'https://app.test\\base'],
+    ['a port that is not a number', 'https://app.test:abc'],
+    ['trailing whitespace', 'https://app.test '],
+    ['leading whitespace', ' https://app.test'],
+    ['no host', 'https://'],
+    ['no host, one slash', 'https:///'],
+    ['no scheme', 'app.test'],
+    ['a host and port with no scheme', 'localhost:3000'],
+    ['a scheme-relative URL', '//app.test'],
+    ['an encoded slash', 'https://app.test%2Fbase'],
+    ['a path before an @', 'https://a/b@c'],
+    ['a scheme other than http or https', 'ftp://app.test'],
+    ['a default port, which the URL parser drops', 'https://app.test:443'],
+    ['a path', 'https://app.test/base'],
+    ['a query', 'https://app.test?x=1'],
+    ['a fragment', 'https://app.test#x'],
+    ['a path after a port', 'https://app.test:8443/base/'],
+    ['a port with a leading zero', 'https://app.test:08443'],
+    ['a port above 65535', 'https://app.test:65536'],
+    ['a non-ASCII host', 'https://b\u00fccher.test'],
+    ['a numeric shorthand host', 'https://127.1'],
+  ])('refuses an origin with %s, and keeps the base URL it had', async (_case, origin) => {
+    const client = createClient('/server');
+    expect(() => client.configure({ origin })).toThrow(new Error(refusal(origin)));
+    expect(await requestedUrl(client)).toBe('/server/health');
+  });
+
+  it.each([
+    ['an uppercase scheme and host', 'HTTPS://APP.TEST', 'https://app.test/server/health'],
+    ['an IPv6 host with a port', 'http://[::1]:8080', 'http://[::1]:8080/server/health'],
+    ['an IPv6 host', 'http://[::1]', 'http://[::1]/server/health'],
+    ['http, for local development', 'http://localhost:3000', 'http://localhost:3000/server/health'],
+  ])('accepts %s', async (_case, origin, expected) => {
+    const client = createClient('/server');
+    client.configure({ origin });
+    expect(await requestedUrl(client)).toBe(expected);
+  });
+
+  it('accepts an origin with a port and any number of trailing slashes', async () => {
+    const client = createClient('/server');
+    client.configure({ origin: 'https://app.test:8443//' });
+    expect(await requestedUrl(client)).toBe('https://app.test:8443/server/health');
+  });
+});
+
 // ---------------------------------------------------------------------------
 // HTTP method and request body
 // ---------------------------------------------------------------------------
