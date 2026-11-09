@@ -75,6 +75,7 @@ let inputs: Record<string, WorkflowInput>;
 const BUNDLE_CHECK_STEP = 'Verify the APK embeds the JS bundle';
 const CONFIGURE_STEP = 'Configure the API base URL';
 const API_URL_CHECK_STEP = 'Verify the APK carries the API base URL';
+const BOTH_INPUTS_STEP = 'Refuse api-base-url and api-origin together';
 
 /**
  * The #294 bundle check, found by what it IS rather than by the entry name it mentions.
@@ -256,7 +257,7 @@ describe('gco-mobile-e2e-android — the installed APK carries its own JS', () =
 //
 // WHAT IS GUARDED. The job builds a Release APK, and Metro inlines `EXPO_PUBLIC_*` values
 // into its bundle at build time. With no channel for one, every caller's APK carried the
-// app's LOCAL default (`http://localhost/api` in the scaffold and in nightale), so every flow
+// app's LOCAL default (`http://localhost:3000` in the scaffold), so every flow
 // that signs in was pointed at the emulator's own loopback. `api-base-url` is that channel:
 // exported as `EXPO_PUBLIC_API_BASE_URL` only when set, refused unless it is an `https://`
 // base URL of plain ASCII, and proved present in the built bundle before an emulator boots.
@@ -332,9 +333,40 @@ const REFUSAL =
   'Nothing was exported.';
 
 const NO_INPUT_WARNING =
-  '::warning::No api-base-url input: EXPO_PUBLIC_API_BASE_URL is left unset, so this APK is ' +
-  "built against the app's own default API base URL. Pass api-base-url from the caller to " +
-  'point the flows at a deployed backend.';
+  '::warning::No api-origin or api-base-url input: nothing is exported, so this APK is built ' +
+  "against the app's own default API address. Pass api-origin (or api-base-url, for an app " +
+  'that reads EXPO_PUBLIC_API_BASE_URL) from the caller to point the flows at a deployed backend.';
+
+const ORIGIN_NOT_HTTPS = '::error::api-origin must be an https:// origin. Nothing was exported.';
+
+const ORIGIN_CHECK_MISSING =
+  "::error::api-origin is checked by the app's own openapi-check-origin, which this app does not " +
+  'have: it comes with @galanov-and-co/openapi-toolkit 2.2.0 or later. Nothing was exported.';
+
+/** The error line for an origin the client's own check refuses, with that check's whole message. */
+const originRefusal = (origin: string): string =>
+  "::error::api-origin was refused, and nothing was exported. The app's origin check says: " +
+  'configure({ origin }) takes scheme://host[:port] over http or https, with no credentials, path, ' +
+  'query, fragment or whitespace, or a form the URL parser rewrites, such as a default port, a ' +
+  `non-ASCII host or a numeric shorthand: ${origin.replaceAll('\r', '\\r').replaceAll('\n', '\\n')}`;
+
+/**
+ * A component directory whose `node_modules/.bin` holds `openapi-check-origin` as pnpm links it:
+ * a shim onto the toolkit's own bin in this repo, so the step runs the client's real check.
+ */
+async function appWithOriginCheck(): Promise<string> {
+  runCount += 1;
+  const dir = path.join(scratch, `app-${runCount}`);
+  await mkdir(path.join(dir, 'node_modules', '.bin'), { recursive: true });
+  const bin = path.join(DEVKIT_ROOT, 'packages/openapi-toolkit/bin/openapi-check-origin.mjs');
+  const shim = path.join(dir, 'node_modules', '.bin', 'openapi-check-origin');
+  await writeFile(shim, `#!/bin/sh\nexec node ${JSON.stringify(bin)} "$@"\n`, { mode: 0o755 });
+  return dir;
+}
+
+const BOTH_REFUSAL =
+  '::error::api-base-url and api-origin were both passed. Pass api-origin for an app that reads ' +
+  'EXPO_PUBLIC_API_ORIGIN, or api-base-url for one that reads EXPO_PUBLIC_API_BASE_URL, not both.';
 
 describe('gco-mobile-e2e-android — api-base-url reaches the release bundle', () => {
   it('declares api-base-url as an optional string input defaulting to empty', () => {
@@ -346,12 +378,28 @@ describe('gco-mobile-e2e-android — api-base-url reaches the release bundle', (
     });
   });
 
-  it('passes the input to scripts only through step env, never inside a run: body', () => {
+  it('declares api-origin as an optional string input defaulting to empty', () => {
+    expect(inputs['api-origin']).toEqual({
+      description: expect.any(String) as unknown,
+      required: false,
+      type: 'string',
+      default: '',
+    });
+  });
+
+  it('passes the inputs to scripts only through step env, never inside a run: body', () => {
     const inRun = (job.steps ?? []).filter((step) =>
-      (step.run ?? '').includes('inputs.api-base-url'),
+      /inputs\.api-(base-url|origin)/.test(step.run ?? ''),
     );
     expect(inRun.map((step) => step.name)).toEqual([]);
-    expect(stepNamed(CONFIGURE_STEP).env?.['API_BASE_URL']).toBe('${{ inputs.api-base-url }}');
+    for (const name of [CONFIGURE_STEP, BOTH_INPUTS_STEP]) {
+      expect(stepNamed(name).env?.['API_BASE_URL']).toBe('${{ inputs.api-base-url }}');
+      expect(stepNamed(name).env?.['API_ORIGIN']).toBe('${{ inputs.api-origin }}');
+    }
+  });
+
+  it('refuses both inputs together in the first step, before anything is checked out or built', () => {
+    expect(job.steps?.[0]?.name).toBe(BOTH_INPUTS_STEP);
   });
 
   it('keeps the bundle entry name out of the new steps, so the #294 selector cannot fall through', () => {
@@ -385,9 +433,30 @@ describe('gco-mobile-e2e-android — api-base-url reaches the release bundle', (
   });
 });
 
+describe('the both-inputs refusal, executed as GitHub runs it', () => {
+  it('fails when both inputs are passed', async () => {
+    const run = await runStep(stepNamed(BOTH_INPUTS_STEP), {
+      API_BASE_URL: 'https://staging.example.test/api',
+      API_ORIGIN: 'https://staging.example.test',
+    });
+    expect(run.status).toBe(1);
+    expect(commandLines(run.stdout, 'error')).toEqual([BOTH_REFUSAL]);
+  });
+
+  it.each([
+    ['neither', { API_BASE_URL: '', API_ORIGIN: '' }],
+    ['api-base-url alone', { API_BASE_URL: 'https://staging.example.test/api', API_ORIGIN: '' }],
+    ['api-origin alone', { API_BASE_URL: '', API_ORIGIN: 'https://staging.example.test' }],
+  ])('passes with %s', async (_case, env) => {
+    const run = await runStep(stepNamed(BOTH_INPUTS_STEP), env);
+    expect(run.status).toBe(0);
+    expect(commandLines(run.stdout, 'error')).toEqual([]);
+  });
+});
+
 describe('the Configure step, executed as GitHub runs it', () => {
-  it('row 1 — an empty input exports nothing and warns', async () => {
-    const run = await runStep(stepNamed(CONFIGURE_STEP), { API_BASE_URL: '' });
+  it('row 1 — empty inputs export nothing and warn', async () => {
+    const run = await runStep(stepNamed(CONFIGURE_STEP), { API_BASE_URL: '', API_ORIGIN: '' });
     expect(run.status).toBe(0);
     expect(run.githubEnv).toBe('');
     expect(commandLines(run.stdout, 'warning')).toEqual([NO_INPUT_WARNING]);
@@ -438,6 +507,85 @@ describe('the Configure step, executed as GitHub runs it', () => {
     expect(run.status).toBe(1);
     expect(run.githubEnv).toBe('');
     expect(commandLines(run.stdout, 'error')).toEqual([REFUSAL]);
+  });
+
+  it("checks api-origin with the app's own openapi-check-origin, and has no rule of its own", () => {
+    const step = stepNamed(CONFIGURE_STEP);
+    expect(step.run).toContain('node_modules/.bin/openapi-check-origin "$API_ORIGIN"');
+    expect(step.run).not.toMatch(/API_ORIGIN" =~/);
+    expect(step['working-directory']).toBe('${{ inputs.component-path }}');
+    const names = (job.steps ?? []).map((each) => each.name);
+    expect(names.indexOf(CONFIGURE_STEP)).toBeGreaterThan(names.indexOf('Install dependencies'));
+  });
+
+  it.each([
+    'https://staging.example.test',
+    'https://staging.example.test:8443',
+    'https://10.0.2.2',
+    'https://staging.example.test/',
+  ])('exports api-origin %s exactly as EXPO_PUBLIC_API_ORIGIN, and nothing else', async (value) => {
+    const run = await runStep(
+      stepNamed(CONFIGURE_STEP),
+      { API_BASE_URL: '', API_ORIGIN: value },
+      undefined,
+      await appWithOriginCheck(),
+    );
+    expect(run.status).toBe(0);
+    expect(run.githubEnv).toBe(`EXPO_PUBLIC_API_ORIGIN=${value}\n`);
+    expect(commandLines(run.stdout, 'error')).toEqual([]);
+    expect(commandLines(run.stdout, 'warning')).toEqual([]);
+  });
+
+  it.each([
+    ['a default port', 'https://app.test:443'],
+    ['a port with a leading zero', 'https://staging.example.test:08443'],
+    ['a numeric shorthand host', 'https://127.1'],
+    ['a path', 'https://staging.example.test/api'],
+    ['an embedded newline', 'https://staging.example.test\nNODE_OPTIONS=--inspect'],
+    ['a carriage return', 'https://staging.example.test\r::warning::x'],
+    ['a query', 'https://staging.example.test?x=1'],
+    ['credentials', 'https://user:pw@staging.example.test'],
+    ['a non-ASCII host', 'https://bücher.example.test'],
+    ['an empty port', 'https://staging.example.test:'],
+  ])(
+    "an api-origin with %s fails the job with the client's own message, and nothing reaches GITHUB_ENV",
+    async (_case, value) => {
+      const run = await runStep(
+        stepNamed(CONFIGURE_STEP),
+        { API_BASE_URL: '', API_ORIGIN: value },
+        undefined,
+        await appWithOriginCheck(),
+      );
+      expect(run.status).toBe(1);
+      expect(run.githubEnv).toBe('');
+      expect(commandLines(run.stdout, 'error')).toEqual([originRefusal(value)]);
+      expect(commandLines(run.stdout, 'warning')).toEqual([]);
+    },
+  );
+
+  it.each([
+    ['cleartext', 'http://staging.example.test'],
+    ['no scheme', 'staging.example.test'],
+  ])('an api-origin with %s is refused as not https, and nothing reaches GITHUB_ENV', async (_case, value) => {
+    const run = await runStep(
+      stepNamed(CONFIGURE_STEP),
+      { API_BASE_URL: '', API_ORIGIN: value },
+      undefined,
+      await appWithOriginCheck(),
+    );
+    expect(run.status).toBe(1);
+    expect(run.githubEnv).toBe('');
+    expect(commandLines(run.stdout, 'error')).toEqual([ORIGIN_NOT_HTTPS]);
+  });
+
+  it('fails the job, exporting nothing, for an app with no openapi-check-origin', async () => {
+    const run = await runStep(stepNamed(CONFIGURE_STEP), {
+      API_BASE_URL: '',
+      API_ORIGIN: 'https://staging.example.test',
+    });
+    expect(run.status).toBe(1);
+    expect(run.githubEnv).toBe('');
+    expect(commandLines(run.stdout, 'error')).toEqual([ORIGIN_CHECK_MISSING]);
   });
 });
 
@@ -516,8 +664,36 @@ describe('the API base URL check, executed as GitHub runs it', () => {
     expect(run.status).toBe(0);
     expect(commandLines(run.stdout, 'error')).toEqual([]);
     expect(run.stdout).toBe(
-      'EXPO_PUBLIC_API_BASE_URL is unset (no api-base-url input), so there is no value to look for.\n',
+      'Neither EXPO_PUBLIC_API_ORIGIN nor EXPO_PUBLIC_API_BASE_URL is set (no api-origin or ' +
+        'api-base-url input), so there is no value to look for.\n',
     );
+  });
+
+  it('api-origin — passes when the bundle carries the origin', async () => {
+    const origin = 'https://staging.example.test';
+    const apk = await apkWith(Buffer.concat([Buffer.from(`var o="${origin}";\n`), TRAILING]));
+    const run = await runStep(stepNamed(API_URL_CHECK_STEP), {
+      APK_PATH: apk,
+      EXPO_PUBLIC_API_ORIGIN: origin,
+    });
+    expect(commandLines(run.stdout, 'error')).toEqual([]);
+    expect(run.stdout).toBe(`assets/index.android.bundle carries ${origin}.\n`);
+    expect(run.status).toBe(0);
+  });
+
+  it('api-origin — fails before the emulator when the bundle does not carry it', async () => {
+    const origin = 'https://staging.example.test';
+    const apk = await apkWith(bundleWithoutValue());
+    const run = await runStep(stepNamed(API_URL_CHECK_STEP), {
+      APK_PATH: apk,
+      EXPO_PUBLIC_API_ORIGIN: origin,
+    });
+    expect(run.status).toBe(1);
+    expect(commandLines(run.stdout, 'error')).toEqual([
+      `::error::EXPO_PUBLIC_API_ORIGIN is set to ${origin}, but assets/index.android.bundle in ` +
+        'the APK does not contain it, so the app was not built against it. Check that the app ' +
+        'reads EXPO_PUBLIC_API_ORIGIN (gco-portfolio#98).',
+    ]);
   });
 
   it('row 3 — passes when the bundle carries the value, with a megabyte after it', async () => {

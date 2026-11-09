@@ -31,6 +31,12 @@ import {
 } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import {
+  assertGoRouteNames,
+  assertNotReservedRouteName,
+  firstPathSegments,
+  SERVER_SPEC_PATH,
+} from './engine/go-route-prefix.js';
 import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
@@ -457,6 +463,21 @@ function hasOpenapiConsumer(context: TemplateContext): boolean {
   return context.hasComponentType?.worker === true || context.hasComponentType?.go === true;
 }
 
+/**
+ * The first path segments the first Go component serves in a new project: those of the `server.yaml`
+ * `create` renders from `templates/root/packages/openapi/server.yaml.eta`.
+ */
+export async function templateFirstServiceSegments(projectName: string): Promise<string[]> {
+  const spec = await renderTemplate(path.join(TEMPLATES_DIR, 'root', `${SERVER_SPEC_PATH}.eta`), {
+    projectName,
+    org: '',
+    orgRepo: '',
+    domain: '',
+    components: [],
+  });
+  return firstPathSegments(spec);
+}
+
 /** Printed when `createProject` returns `openapiCodegenPending` (gco-devkit#659). */
 export const OPENAPI_CODEGEN_PENDING_NOTICE =
   'The OpenAPI artifacts are not generated yet: once `pnpm install` has run, run ' +
@@ -520,8 +541,14 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
         );
       }
       seenAt.set(name, type);
+      assertNotReservedRouteName(type, name);
     }
   }
+  // A later Go component's `/server/<name>` must not take a route the first serves.
+  assertGoRouteNames(
+    (components.go ?? []).map((name) => ({ type: 'go', name })),
+    await templateFirstServiceSegments(projectName),
+  );
 
   // Validate: check for duplicate names within each database type
   for (const [type, names] of Object.entries(databases) as [DatabaseType, string[]][]) {

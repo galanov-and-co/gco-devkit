@@ -20,12 +20,17 @@ import { SafeAreaListener } from 'react-native-safe-area-context';
 import { Uniwind } from 'uniwind';
 
 import { GluestackUIProvider } from '@/components/ui/gluestack-ui-provider';
+import { configureApiClients } from '@/utils/api-clients';
+import { apiOrigin } from '@/utils/env';
 import { I18nProvider } from '@/utils/i18n';
 import { Sentry, initSentry } from '@/utils/sentry';
 
 // Initialize crash reporting before the app renders. No-op (no network) until a
 // DSN is set via EXPO_PUBLIC_SENTRY_DSN.
 initSentry();
+
+// Every generated API client requests the origin under its own route prefix.
+configureApiClients(apiOrigin);
 
 /**
  * Root layout. Expo Router route files stay a thin composition layer — they

@@ -23,7 +23,7 @@ services:
   worker-api:
     labels:
       - traefik.enable=true
-      - traefik.http.routers.worker-api.rule=PathPrefix(\`/edge/api\`)
+      - traefik.http.routers.worker-api.rule=PathRegexp(\`^/edge/api(/|$)\`)
     healthcheck:
       test:
         - CMD
@@ -109,6 +109,25 @@ services:
       test: [CMD-SHELL, healthcheck || exit 1]
 `;
     expect(routedHealthPaths(compose)).toEqual(['/api/billing/health']);
+  });
+
+  it("takes each Go service's path, the first included, from its segment-bounded PathRegexp rule", () => {
+    const compose = `
+services:
+  go-web:
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.go-web.rule=PathRegexp(\`^/server(/|$)\`)
+    healthcheck:
+      test: [CMD, healthcheck]
+  go-billing:
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.go-billing.rule=PathRegexp(\`^/server/billing(/|$)\`)
+    healthcheck:
+      test: [CMD, healthcheck]
+`;
+    expect(routedHealthPaths(compose)).toEqual(['/server/billing/health', '/server/health']);
   });
 
   it('is empty for a compose file with no services', () => {

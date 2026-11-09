@@ -13,6 +13,15 @@ import { describePostgresMigrateCatalogChange } from '../scaffold/project-files/
 const COMPONENT_TYPES: ComponentType[] = ['frontend', 'worker', 'go', 'mobile'];
 const DATABASE_TYPES: DatabaseType[] = ['d1', 'postgres'];
 
+/**
+ * Printed after every `add` that changes `packages/openapi/config.yaml` (`AddComponentResult.openapiConfigChanged`),
+ * whatever the component: that file is the `openapi-codegen-check` hook's glob, and `add` runs neither install nor
+ * codegen.
+ */
+const ADD_CODEGEN_PENDING_NOTICE =
+  'This add changed packages/openapi/config.yaml, and its OpenAPI code is not generated yet: run `pnpm install`, ' +
+  'then `pnpm openapi:codegen`, before you commit, or the `openapi-codegen-check` hook refuses it.';
+
 export function registerAdd(program: Command): void {
   program
     .command('add <verb> <arg1> [arg2]')
@@ -120,6 +129,21 @@ export function registerAdd(program: Command): void {
 
           if (result.workflowFiles.length > 0) {
             console.log(`  Updated ${result.workflowFiles.length} workflow(s)`);
+          }
+
+          // The project just gained its first Go service or Worker, so every
+          // existing mobile app's API-client list was rewritten. Name the files,
+          // as for the frontend re-render below: a live app may have edited them.
+          if (result.rewiredFiles.length > 0) {
+            console.warn(`\nRe-rendered the mobile API clients list:`);
+            for (const file of result.rewiredFiles) {
+              console.warn(`  ${file}`);
+            }
+            console.warn(`Review those files if you had edited any by hand.`);
+          }
+
+          if (result.openapiConfigChanged) {
+            console.warn(`\n${ADD_CODEGEN_PENDING_NOTICE}`);
           }
 
           // The project just went from one frontend to two, so the existing

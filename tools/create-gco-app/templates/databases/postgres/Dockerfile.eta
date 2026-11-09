@@ -65,9 +65,9 @@ RUN pin_file=<%= it.dbPath %>/node_modules/@galanov-and-co/postgres-migrate/goos
     fi; \
     printf '%s\n' "$pin" > /goose-version
 
-# Same Go toolchain as the go component's Dockerfile and dependencies/go/go.mod (1.26),
+# Same Go toolchain as the go component's Dockerfile and dependencies/go/go.mod,
 # so a project with both builds them off one shared base layer.
-FROM golang:1.26-alpine AS goose-builder
+FROM golang:1.26.10-alpine AS goose-builder
 COPY --from=base /goose-version /goose-version
 RUN go install "github.com/pressly/goose/v3/cmd/goose@$(cat /goose-version)"
 

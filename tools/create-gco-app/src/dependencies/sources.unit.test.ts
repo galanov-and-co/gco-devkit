@@ -230,7 +230,7 @@ describe('dependency sources', () => {
   it('loads backend go version and require entries', async () => {
     const sources = await getDependencySources();
 
-    expect(sources.go.version).toBe('1.26.2');
+    expect(sources.go.version).toBe('1.26.10');
     expect(sources.go.requires).toContainEqual({
       module: 'github.com/jackc/pgx/v5',
       version: 'v5.10.0',

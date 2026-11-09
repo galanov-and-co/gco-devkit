@@ -529,7 +529,7 @@ describe('createProject — mobile component', () => {
     expect(ws.allowBuilds?.['@sentry/cli']).toBe(true);
   });
 
-  it('transforms the published ESM i18n package in both Jest suites', async () => {
+  it('transforms the published ESM i18n package and the openapi-toolkit client source in both Jest suites', async () => {
     const targetDir = await scaffoldMobileOnly();
     const mobileDir = path.join(targetDir, 'mobile', 'app');
     const base = await readText(path.join(mobileDir, 'jest.base.config.cjs'));
@@ -537,8 +537,10 @@ describe('createProject — mobile component', () => {
     const allowlist = /node_modules\/\(\?!\(([^)]*)\)\)/
       .exec(base)?.[1]
       ?.split('|');
+    // The toolkit's client ships as TypeScript source, and every generated client imports it.
     expect(allowlist?.filter((entry) => entry.startsWith('@galanov-and-co'))).toEqual([
       '@galanov-and-co/i18n',
+      '@galanov-and-co/openapi-toolkit',
     ]);
 
     for (const configName of [
@@ -1556,5 +1558,97 @@ describe('mobile OpenAPI client — calls edge + react-query (Path B)', () => {
       .map((l) => l.trim())
       .filter((l) => l !== '' && !l.startsWith('#'));
     expect(activeIgnores).not.toContain('src/generated/');
+  });
+});
+
+describe('mobile API clients — one origin, each client under its own prefix', () => {
+  it('configures the Go service and Worker clients of a default scaffold from the origin at startup', async () => {
+    const dir = makeTargetDir();
+    tempDirs.push(dir);
+    await createProject({
+      projectName: 'my-product',
+      org: 'galanov-and-co',
+      domain: 'my-product.dev',
+      targetDir: dir,
+      components: { go: ['server'], worker: ['api'], mobile: ['app'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+    const app = path.join(dir, 'mobile', 'app');
+
+    const wiring = await readText(path.join(app, 'src', 'utils', 'api-clients.ts'));
+    expect(wiring).toContain("import * as goServerClient from '@/generated/clients/go-server/client';");
+    expect(wiring).toContain("import * as workerApiClient from '@/generated/clients/worker-api/client';");
+    expect(wiring).toContain('= [goServerClient, workerApiClient];');
+
+    const layout = await readText(path.join(app, 'src', 'app', '_layout.tsx'));
+    expect(layout).toContain('configureApiClients(apiOrigin);');
+    expect(await readText(path.join(app, 'src', 'utils', 'env.ts'))).toContain(
+      "process.env.EXPO_PUBLIC_API_ORIGIN ?? 'http://localhost:3000'",
+    );
+
+    // The scaffold's own unit test holds the request URLs each client must reach.
+    const test = await readText(path.join(app, 'tests', 'api-clients.unit.test.ts'));
+    expect(test).toContain('toBe(`${ORIGIN}/server/health`)');
+    expect(test).toContain('toBe(`${ORIGIN}/edge/api/health`)');
+  });
+
+  it("re-renders an existing mobile app's clients when the project gains its first Go service, and not for a later one", async () => {
+    const dir = makeTargetDir();
+    tempDirs.push(dir);
+    await createProject({
+      projectName: 'my-product',
+      org: 'galanov-and-co',
+      domain: 'my-product.dev',
+      targetDir: dir,
+      components: { mobile: ['app'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+    const wiringPath = path.join(dir, 'mobile', 'app', 'src', 'utils', 'api-clients.ts');
+    expect(await readText(wiringPath)).toContain('= [];');
+
+    const first = await addComponent('go', 'server', { projectRoot: dir, skipInstall: true });
+    expect(first.rewiredFiles).toEqual([
+      'mobile/app/src/utils/api-clients.ts',
+      'mobile/app/tests/api-clients.unit.test.ts',
+    ]);
+    expect(await readText(wiringPath)).toContain('= [goServerClient];');
+
+    const later = await addComponent('go', 'billing', { projectRoot: dir, skipInstall: true });
+    expect(later.rewiredFiles).toEqual([]);
+  });
+
+  it('names both files when it overwrites edits to them, and the wiring file says it is re-rendered', async () => {
+    const dir = makeTargetDir();
+    tempDirs.push(dir);
+    await createProject({
+      projectName: 'my-product',
+      org: 'galanov-and-co',
+      domain: 'my-product.dev',
+      targetDir: dir,
+      components: { mobile: ['app'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+    const files = ['mobile/app/src/utils/api-clients.ts', 'mobile/app/tests/api-clients.unit.test.ts'];
+    for (const file of files) {
+      const full = path.join(dir, file);
+      await writeFile(full, `${await readText(full)}// USER EDIT\n`);
+    }
+
+    const result = await addComponent('go', 'server', { projectRoot: dir, skipInstall: true });
+
+    expect(result.rewiredFiles).toEqual(files);
+    for (const file of files) {
+      expect(await readText(path.join(dir, file))).not.toContain('USER EDIT');
+    }
+    const [banner] = (await readText(path.join(dir, files[0]!))).split('\n');
+    expect(banner).toBe(
+      "// Re-rendered by `create-gco-app add`: edits here are overwritten. Configure a client further in the app's own modules.",
+    );
   });
 });

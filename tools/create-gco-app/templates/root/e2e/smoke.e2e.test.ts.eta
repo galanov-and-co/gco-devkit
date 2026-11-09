@@ -19,7 +19,7 @@ test('frontend home page responds @smoke', async ({ page }) => {
 <% } -%>
 <% if (backend) { -%>
 <%= frontend ? '\n' : '' %>test('backend health endpoint responds @smoke', async ({ request }) => {
-  const response = await request.get('/api/<%= backend.name %>/health');
+  const response = await request.get('<%= it.goRoutePrefix(backend.name, components) %>/health');
   expect(response.ok()).toBe(true);
 
   const body = (await response.json()) as { status?: unknown };

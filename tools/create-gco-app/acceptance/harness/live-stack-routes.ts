@@ -16,9 +16,11 @@
  * - a healthcheck probing an HTTP URL on its own container (a worker): the
  *   path of that URL, which is the path the service serves behind its router;
  * - a healthcheck running the image's `healthcheck` command (a Go service,
- *   whose command probes its process-only root /health): the `PathPrefix` of
- *   its router rule, plus `/health`, which the service serves under its API
- *   prefix.
+ *   whose command probes its process-only root /health): the path its router
+ *   rule matches, plus `/health`, which the service serves under its API
+ *   prefix. That path is the rule's `PathPrefix`, or for a Go service, the
+ *   first included, the literal path of its segment-bounded
+ *   `PathRegexp(^<prefix>(/|$))`.
  *
  * A routed service without a healthcheck (a frontend) is not filtered by
  * Traefik, so it has no unhealthy window to wait out and no health path to
@@ -49,7 +51,10 @@ function traefikEnabled(labels: unknown): boolean {
 /** The `PathPrefix` of a Traefik router rule label. */
 const ROUTER_PATH_PREFIX = /^traefik\.http\.routers\.[^.=]+\.rule=.*PathPrefix\(`([^`]+)`\)/;
 
-/** The PathPrefix of the service's router rule, from list- or map-form labels. */
+/** The literal path of a segment-bounded `PathRegexp(^<path>(/|$))` router rule label (`pathSegmentRule`). */
+const ROUTER_PATH_SEGMENT = /^traefik\.http\.routers\.[^.=]+\.rule=.*PathRegexp\(`\^((?:[^`\\()]|\\.)+)\(\/\|\$\)`\)/;
+
+/** The path the service's router rule matches, from list- or map-form labels. */
 function routerPathPrefix(labels: unknown): string | undefined {
   const entries = Array.isArray(labels)
     ? labels.filter((label): label is string => typeof label === 'string')
@@ -59,6 +64,8 @@ function routerPathPrefix(labels: unknown): string | undefined {
   for (const entry of entries) {
     const match = ROUTER_PATH_PREFIX.exec(entry.trim());
     if (match?.[1]) return match[1];
+    const segment = ROUTER_PATH_SEGMENT.exec(entry.trim());
+    if (segment?.[1]) return segment[1].replace(/\\(.)/g, '$1');
   }
   return undefined;
 }

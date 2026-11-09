@@ -226,6 +226,12 @@ export const FRONTEND_BASE_DEPENDENT_ETA: readonly string[] = [
   'tests/vrt/layout-inflation.vrt.test.ts.eta',
 ];
 
+/** The mobile files that list the app's API clients, re-rendered when the project gains its first Go service or Worker (`mobile-api-clients.test.ts`). */
+export const MOBILE_API_CLIENTS_ETA: readonly string[] = [
+  'src/utils/api-clients.ts.eta',
+  'tests/api-clients.unit.test.ts.eta',
+];
+
 /**
  * The frontend's i18n machinery: the template files a retrofit copies into an
  * existing project to adopt it (gco-devkit#218, #221; decisions.md PD-40).

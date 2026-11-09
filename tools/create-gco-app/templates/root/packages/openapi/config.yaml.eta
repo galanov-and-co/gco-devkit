@@ -30,7 +30,7 @@ components:
 <% if (i === 0) { -%>
     api:
       openapi: server.yaml
-      prefix: /api/<%= go.name %>
+      prefix: <%= it.goRoutePrefix(go.name, comps) %>
 <% } -%>
 <% }); -%>
 <% workers.forEach((worker, i) => { -%>

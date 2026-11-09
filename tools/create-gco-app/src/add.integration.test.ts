@@ -5,7 +5,7 @@
  * addComponent() directly, and asserts the expected files and config changes.
  */
 import { cp, mkdir, rm, readdir, readFile, stat, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
@@ -103,6 +103,16 @@ afterEach(async () => {
 // ──────────────────────────────────────────────────────────────
 
 describe('add frontend main', () => {
+  it.each([
+    ['server', '/server'],
+    ['edge', '/edge'],
+  ])('refuses a frontend named %s, the reserved %s prefix, before writing it', async (name, prefix) => {
+    await expect(addComponent('frontend', name, { projectRoot: tmpDir })).rejects.toThrow(
+      new RegExp(`"${name}" is reserved.*${prefix}`),
+    );
+    expect(existsSync(path.join(tmpDir, 'frontend', name))).toBe(false);
+  });
+
   it('creates frontend/main/ directory with template files', async () => {
     const result = await addComponent('frontend', 'main', { projectRoot: tmpDir });
 
@@ -797,6 +807,95 @@ describe('component-to-database binding model', () => {
 
     const spec = JSON.parse(await readText(specPath())) as { databases: { type: string; name: string }[] };
     expect(spec.databases.map((d) => `${d.type}/${d.name}`)).toEqual(['postgres/main', 'd1/main', 'd1/audit']);
+  });
+
+  it('routes the first go service at /server and a later one at /server/<name>, and a binding keeps them', async () => {
+    await addComponent('go', 'api', { projectRoot: tmpDir });
+    await addComponent('go', 'jobs', { projectRoot: tmpDir });
+    const rules = async () => {
+      const compose = parseYaml(await readText(path.join(tmpDir, 'compose.yaml'))) as {
+        services: Record<string, { labels: string[] }>;
+      };
+      return ['api', 'jobs'].map((name) =>
+        compose.services[`go-${name}`]?.labels.find((l) => l.startsWith(`traefik.http.routers.go-${name}.rule=`)),
+      );
+    };
+    const expected = [
+      'traefik.http.routers.go-api.rule=PathRegexp(`^/server(/|$)`)',
+      'traefik.http.routers.go-jobs.rule=PathRegexp(`^/server/jobs(/|$)`)',
+    ];
+    expect(await rules()).toEqual(expected);
+    expect(await readText(path.join(tmpDir, 'server/jobs/cmd/main.go'))).toContain('const apiPrefix = "/server/jobs"\n');
+
+    // Binding re-emits each service through updateComposeForComponent; the prefix must not move.
+    await addDatabase('postgres', 'main', { projectRoot: tmpDir });
+    await addBinding('api', 'main', { projectRoot: tmpDir });
+    await addBinding('jobs', 'main', { projectRoot: tmpDir });
+    expect(await rules()).toEqual(expected);
+    // Binding re-renders main.go too; each keeps its own prefix.
+    expect(await readText(path.join(tmpDir, 'server/api/cmd/main.go'))).toContain('const apiPrefix = "/server"\n');
+    expect(await readText(path.join(tmpDir, 'server/jobs/cmd/main.go'))).toContain('const apiPrefix = "/server/jobs"\n');
+  });
+
+  it('refuses a later go service named after a route the first serves under /server, before writing it', async () => {
+    await addComponent('go', 'api', { projectRoot: tmpDir });
+    await expect(addComponent('go', 'health', { projectRoot: tmpDir })).rejects.toThrow(
+      /Go component "health" would serve at \/server\/health, which the first Go component "api" serves/,
+    );
+    expect(existsSync(path.join(tmpDir, 'server/health'))).toBe(false);
+  });
+
+  it("refuses a later go service named after a path the project's server spec gained, and accepts another name", async () => {
+    await addComponent('go', 'api', { projectRoot: tmpDir });
+    const specPath = path.join(tmpDir, 'packages/openapi/server.yaml');
+    const spec = parseYaml(await readText(specPath)) as { paths: Record<string, unknown> };
+    spec.paths['/payments/{id}'] = { get: { responses: { '200': { description: 'A payment' } } } };
+    await writeFile(specPath, stringifyYaml(spec));
+
+    await expect(addComponent('go', 'payments', { projectRoot: tmpDir })).rejects.toThrow(
+      /Go component "payments" would serve at \/server\/payments, which the first Go component "api" serves/,
+    );
+    expect(existsSync(path.join(tmpDir, 'server/payments'))).toBe(false);
+
+    await addComponent('go', 'billing', { projectRoot: tmpDir });
+    expect(existsSync(path.join(tmpDir, 'server/billing'))).toBe(true);
+  });
+
+  it('accepts the first go service while the project has no server spec yet', async () => {
+    const specPath = path.join(tmpDir, 'packages/openapi/server.yaml');
+    expect(existsSync(specPath)).toBe(false);
+    await addComponent('go', 'api', { projectRoot: tmpDir });
+    expect(existsSync(path.join(tmpDir, 'server/api'))).toBe(true);
+  });
+
+  it('refuses a later go service, naming the server spec, when the spec is missing', async () => {
+    await addComponent('go', 'api', { projectRoot: tmpDir });
+    await rm(path.join(tmpDir, 'packages/openapi/server.yaml'));
+    await expect(addComponent('go', 'health', { projectRoot: tmpDir })).rejects.toThrow(
+      /packages\/openapi\/server\.yaml is missing/,
+    );
+    expect(existsSync(path.join(tmpDir, 'server/health'))).toBe(false);
+  });
+
+  it('refuses a later go service, naming the server spec, when the spec does not parse', async () => {
+    await addComponent('go', 'api', { projectRoot: tmpDir });
+    await writeFile(path.join(tmpDir, 'packages/openapi/server.yaml'), 'paths: [unclosed\n');
+    await expect(addComponent('go', 'billing', { projectRoot: tmpDir })).rejects.toThrow(
+      /Cannot parse packages\/openapi\/server\.yaml/,
+    );
+    expect(existsSync(path.join(tmpDir, 'server/billing'))).toBe(false);
+  });
+
+  it('checks only the go service being added, so an existing collision does not block another name', async () => {
+    await addComponent('go', 'api', { projectRoot: tmpDir });
+    await addComponent('go', 'billing', { projectRoot: tmpDir });
+    const specPath = path.join(tmpDir, 'packages/openapi/server.yaml');
+    const spec = parseYaml(await readText(specPath)) as { paths: Record<string, unknown> };
+    spec.paths['/billing/report'] = { get: { responses: { '200': { description: 'A report' } } } };
+    await writeFile(specPath, stringifyYaml(spec));
+
+    await addComponent('go', 'jobs', { projectRoot: tmpDir });
+    expect(existsSync(path.join(tmpDir, 'server/jobs'))).toBe(true);
   });
 
   it('binds a second go service to the one Postgres database', async () => {
@@ -1901,11 +2000,16 @@ describe('addDatabase postgres core', () => {
   });
 });
 
+/** The Go version the scaffolded go.mod declares, which every rendered Go build image is pinned to. */
+const GO_VERSION = /^go\s+(\S+)$/m.exec(
+  readFileSync(path.join(import.meta.dirname, '../dependencies/go/go.mod'), 'utf-8'),
+)?.[1];
+
 /** create-gco-app 7.0.x's migration image for database `db`, rendered: it builds goose v3.24.0, which
  * postgres-migrate 3.1.0 refuses, and its node stage has no Go to run the pinned one. */
 const dockerfile70x = (db: string): string =>
   [
-    'FROM golang:1.26-alpine AS goose-builder',
+    `FROM golang:${GO_VERSION ?? 'missing-go-directive'}-alpine AS goose-builder`,
     'RUN go install github.com/pressly/goose/v3/cmd/goose@v3.24.0',
     'FROM node:26-slim AS base',
     'WORKDIR /app',
@@ -2639,4 +2743,27 @@ describe('issues:* block — add-mode patch', () => {
       'a silently reconciled value is a change nobody sees',
     ).toContain('issues:start');
   });
+});
+
+// ──────────────────────────────────────────────────────────────
+// openapiConfigChanged: the `add` CLI's codegen notice reads it
+// ──────────────────────────────────────────────────────────────
+
+describe('addComponent — openapiConfigChanged', () => {
+  it('is false for a frontend in a project with no Go service or Worker, and true for every later add that changes config.yaml', async () => {
+    const config = path.join(tmpDir, 'packages', 'openapi', 'config.yaml');
+    const changed = async (type: 'frontend' | 'go' | 'mobile', name: string): Promise<boolean> => {
+      const before = existsSync(config) ? readFileSync(config, 'utf-8') : null;
+      const result = await addComponent(type, name, { projectRoot: tmpDir, skipInstall: true });
+      const after = existsSync(config) ? readFileSync(config, 'utf-8') : null;
+      // The field is what the file did, not a guess from the component type.
+      expect(result.openapiConfigChanged).toBe(after !== before);
+      return result.openapiConfigChanged;
+    };
+
+    expect(await changed('frontend', 'main')).toBe(false);
+    expect(await changed('go', 'server')).toBe(true);
+    expect(await changed('mobile', 'app')).toBe(true);
+    expect(await changed('frontend', 'admin')).toBe(true);
+  }, 240_000);
 });

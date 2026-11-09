@@ -185,15 +185,18 @@ async function ciNodeMajor(): Promise<string> {
   return String(declared).split('.')[0]!;
 }
 
-/** The Go `<major>.<minor>` the scaffolded `go.mod` declares. */
-async function goMajorMinor(): Promise<string> {
+/**
+ * The full Go version the scaffolded `go.mod` declares. Official golang images set GOTOOLCHAIN=local, so an image
+ * tag looser than that version (`1.26`) can resolve to a cached older image that refuses `go mod download`.
+ */
+async function goModVersion(): Promise<string> {
   const goModPath = path.join(PKG_ROOT, 'dependencies/go/go.mod');
   const version = /^go\s+(\S+)$/m.exec(await readFile(goModPath, 'utf-8'))?.[1];
   expect(
     version,
     `${goModPath}: expected a 'go <version>' directive`,
   ).toBeTruthy();
-  return version!.split('.').slice(0, 2).join('.');
+  return version!;
 }
 
 describe('toolchain alignment — Dockerfile templates vs the CI they emit', () => {
@@ -205,7 +208,7 @@ describe('toolchain alignment — Dockerfile templates vs the CI they emit', () 
     [dockerfiles, nodeMajor, goVersion] = await Promise.all([
       collectTemplates((name) => name === 'Dockerfile.eta'),
       ciNodeMajor(),
-      goMajorMinor(),
+      goModVersion(),
     ]);
   });
 
@@ -353,7 +356,7 @@ describe('toolchain alignment — Dockerfile templates vs the CI they emit', () 
     }
   });
 
-  it('pins every golang base image to the go.mod language version', () => {
+  it('pins every golang base image to the full go.mod version', () => {
     const tagged = dockerfiles.flatMap((df) =>
       [...df.contents.matchAll(GOLANG_FROM)].map((m) => ({
         relPath: df.relPath,

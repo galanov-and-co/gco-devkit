@@ -36,20 +36,20 @@ func TestInstrument_LabelsByRoutePattern(t *testing.T) {
 
 	root := http.NewServeMux()
 	root.HandleFunc("/plain", ok)
-	root.Handle("/api/svc/", http.StripPrefix("/api/svc", metrics.RecordRoute("/api/svc", inner)))
+	root.Handle("/server/svc/", http.StripPrefix("/server/svc", metrics.RecordRoute("/server/svc", inner)))
 
 	handler := m.Instrument(metrics.RecordRoute("", root))
 
-	for _, path := range []string{"/api/svc/items/1", "/api/svc/items/2", "/plain", "/nowhere", "/api/svc/nowhere"} {
+	for _, path := range []string{"/server/svc/items/1", "/server/svc/items/2", "/plain", "/nowhere", "/server/svc/nowhere"} {
 		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, http.NoBody))
 	}
 
 	body := scrape(t, m)
-	assert.Contains(t, body, `http_requests_total{code="200",method="get",route="GET /api/svc/items/{id}"} 2`)
+	assert.Contains(t, body, `http_requests_total{code="200",method="get",route="GET /server/svc/items/{id}"} 2`)
 	assert.Contains(t, body, `http_requests_total{code="200",method="get",route="/plain"} 1`)
 	// The inner mux matched nothing, so the outer prefix pattern is the label;
 	// a path matching no pattern at all is "unmatched".
-	assert.Contains(t, body, `http_requests_total{code="404",method="get",route="/api/svc/"} 1`)
+	assert.Contains(t, body, `http_requests_total{code="404",method="get",route="/server/svc/"} 1`)
 	assert.Contains(t, body, `http_requests_total{code="404",method="get",route="unmatched"} 1`)
 	assert.Contains(t, body, `http_request_duration_seconds_count{code="200",method="get",route="/plain"} 1`)
 }

@@ -1,0 +1,46 @@
+<% const comps = it.components || []; -%>
+<% const go = comps.filter((c) => c.type === 'go')[0]; -%>
+<% const worker = comps.filter((c) => c.type === 'worker')[0]; -%>
+<% const apis = [...(go ? [{ id: `go-${go.name}`, prefix: it.goRoutePrefix(go.name, comps) }] : []), ...(worker ? [{ id: `worker-${worker.name}`, prefix: `/edge/${worker.name}` }] : [])]; -%>
+<% const ident = (id) => id.replace(/-([a-z0-9])/g, (_, ch) => ch.toUpperCase()) + 'Client'; -%>
+/**
+ * Unit test for `src/utils/api-clients.ts`: one origin reaches every generated client under its own route prefix.
+ * Re-rendered by `add go` and `add worker`.
+ */
+<% for (const a of apis) { -%>
+import * as <%= ident(a.id) %> from '@/generated/clients/<%= a.id %>/client';
+<% } -%>
+import { configureApiClients } from '@/utils/api-clients';
+
+const ORIGIN = 'https://app.example.test';
+
+describe('configureApiClients', () => {
+  let fetchSpy: jest.SpiedFunction<typeof fetch>;
+
+  beforeEach(() => {
+    fetchSpy = jest
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() => Promise.resolve(new Response('{}', { status: 200 })));
+  });
+
+  afterEach(() => {
+    fetchSpy.mockRestore();
+  });
+
+<% if (apis.length === 0) { -%>
+  it('configures no client while the app calls no API', () => {
+    expect(() => configureApiClients(ORIGIN)).not.toThrow();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+<% } -%>
+<% apis.forEach((a, i) => { -%>
+<% if (i > 0) { -%>
+
+<% } -%>
+  it('sends <%= a.id %> requests to the origin under <%= a.prefix %>', async () => {
+    configureApiClients(ORIGIN);
+    await <%= ident(a.id) %>.customInstance('/health');
+    expect(fetchSpy.mock.calls[0]?.[0]).toBe(`${ORIGIN}<%= a.prefix %>/health`);
+  });
+<% }); -%>
+});

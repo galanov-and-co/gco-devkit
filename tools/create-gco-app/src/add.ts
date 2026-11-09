@@ -2,6 +2,12 @@ import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { overridesFor } from './dependencies/sources.js';
+import {
+  assertGoRouteNames,
+  assertNotReservedRouteName,
+  firstPathSegments,
+  SERVER_SPEC_PATH,
+} from './engine/go-route-prefix.js';
 import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { findProjectRoot } from './manifest/find.js';
 import { readManifest } from './manifest/read.js';
@@ -15,6 +21,7 @@ import {
 import {
   FRONTEND_BASE_DEPENDENT_ETA,
   FRONTEND_MULTI_SUPPORT_FILES,
+  MOBILE_API_CLIENTS_ETA,
   rescaffoldComponentEta,
   removeUnchangedSoleFrontendFiles,
   rescaffoldComponentEtaFiles,
@@ -133,6 +140,14 @@ async function afterAdd(
   // place so future enrollment (e.g. release-please for D1 schema packages)
   // requires changing only this dispatch.
   return { workflowFiles: [], releaseLabelWarning: null };
+}
+
+/** The `openapi-codegen-check` hook's manifest, relative to the project root. */
+const OPENAPI_CONFIG_PATH = path.join('packages', 'openapi', 'config.yaml');
+
+/** A file's text, or `null` when it does not exist. */
+async function readTextOrNull(file: string): Promise<string | null> {
+  return existsSync(file) ? readFile(file, 'utf-8') : null;
 }
 
 /** Resolve a component's bound DBs (manifest names → DatabaseResource entries); see `resolveBoundDatabases`. */
@@ -296,6 +311,16 @@ export interface AddComponentResult {
    */
   rebasedFiles: string[];
   /**
+   * API-client files re-rendered in EXISTING mobile apps because this add gave the project its first Go service or
+   * first Worker (`MOBILE_API_CLIENTS_ETA`). Empty in every other case.
+   */
+  rewiredFiles: string[];
+  /**
+   * `packages/openapi/config.yaml` differs after this add from before it, created included. It is the
+   * `openapi-codegen-check` hook's glob, and `add` runs neither install nor codegen, so the `add` CLI says to run both.
+   */
+  openapiConfigChanged: boolean;
+  /**
    * Build-output directories deleted in SIBLING frontend components because the
    * same transition moved their `outDir`. Empty whenever `rebasedFiles` is.
    * See `discardStaleBuildOutput`.
@@ -411,6 +436,26 @@ export async function addComponent(
 
   // Before anything is written: the Worker names this component deploys to must fit Cloudflare.
   assertWorkerNamesFit(manifest.name, [{ type, name }]);
+  assertNotReservedRouteName(type, name);
+  // A later Go component's `/server/<name>` must not take a route the first serves: the paths of the
+  // project's server spec, which the first Go component serves.
+  // A first Go component needs no check, and its spec may not exist yet.
+  if (type === 'go' && manifest.spec.components.some((c) => c.type === 'go')) {
+    const specPath = path.join(projectRoot, SERVER_SPEC_PATH);
+    if (!existsSync(specPath)) {
+      throw new Error(
+        `${SERVER_SPEC_PATH} is missing: it lists the routes the first Go component serves, which a later ` +
+          `Go component's name is checked against. Restore it, then rerun.`,
+      );
+    }
+    let segments: string[];
+    try {
+      segments = firstPathSegments(await readFile(specPath, 'utf-8'));
+    } catch (error) {
+      throw new Error(`Cannot parse ${SERVER_SPEC_PATH}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    assertGoRouteNames([...manifest.spec.components, { type, name }], segments, name);
+  }
 
   // 4. Resolve component path
   const componentPath = resolveComponentPath(type, name);
@@ -497,6 +542,9 @@ export async function addComponent(
     manifest.spec.databases,
   );
 
+  const openapiConfigPath = path.join(projectRoot, OPENAPI_CONFIG_PATH);
+  const openapiConfigBefore = await readTextOrNull(openapiConfigPath);
+
   // 5. Scaffold component directory
   const { componentFiles } = await scaffoldComponent(
     projectRoot,
@@ -509,6 +557,12 @@ export async function addComponent(
   // output they emitted under the old base has to go. See
   // `rebaseSiblingFrontends`.
   const { rebasedFiles, removedBuildOutput, removedFiles } = await rebaseSiblingFrontends(
+    projectRoot,
+    component,
+    manifest.spec.components,
+    context,
+  );
+  const rewiredFiles = await rewireMobileApiClients(
     projectRoot,
     component,
     manifest.spec.components,
@@ -533,7 +587,12 @@ export async function addComponent(
   // `create` would have rendered for it (gco-devkit#593); a no-op once present.
   await ensureDependencyOverrides(projectRoot, allComponentsAfterAdd, manifest.spec.databases);
   const catalogChange = await raiseCatalogForGooseVersion(projectRoot, gooseVersionDatabases);
-  const { keptRouterRules } = await updateCompose(projectRoot, component, manifest.spec.databases);
+  const { keptRouterRules } = await updateCompose(
+    projectRoot,
+    component,
+    manifest.spec.databases,
+    allComponentsAfterAdd,
+  );
 
   // 7. Cross-cutting hooks (release-please / lefthook / workflows)
   const hadWorkerOrGoBefore = manifest.spec.components.some(
@@ -555,6 +614,8 @@ export async function addComponent(
     syncProduct(projectRoot);
   }
 
+  const openapiConfigChanged = (await readTextOrNull(openapiConfigPath)) !== openapiConfigBefore;
+
   // F15: report when this worker/go was left unbound by an ambiguous DB spec.
   const ambiguouslyUnbound =
     findAmbiguouslyUnbound([component], manifest.spec.databases)[0] ?? null;
@@ -565,6 +626,8 @@ export async function addComponent(
     scaffoldedFiles: componentFiles,
     workflowFiles,
     rebasedFiles,
+    rewiredFiles,
+    openapiConfigChanged,
     removedBuildOutput,
     removedFiles,
     staleAfterRebase: [
@@ -645,6 +708,33 @@ function staleAfterRebase(
     path.join(rebasedFrontend.path, relPath),
   ).filter((relPath) => existsSync(path.join(projectRoot, relPath)));
   return [...rootStale, ...frontendStale];
+}
+
+/**
+ * Re-render the API-client files of every PRE-EXISTING mobile app when the project gains its first Go service or its
+ * first Worker: a mobile app calls exactly those two surfaces (`config.yaml`'s `calls`), and lists them in
+ * `MOBILE_API_CLIENTS_ETA`. A later Go service or Worker changes neither, so nothing is re-rendered for it.
+ */
+async function rewireMobileApiClients(
+  projectRoot: string,
+  added: Component,
+  componentsBefore: readonly Component[],
+  context: TemplateContext,
+): Promise<string[]> {
+  if (added.type !== 'go' && added.type !== 'worker') return [];
+  if (componentsBefore.some((c) => c.type === added.type)) return [];
+  const rewired: string[] = [];
+  for (const mobile of componentsBefore.filter((c) => c.type === 'mobile')) {
+    rewired.push(
+      ...(await rescaffoldComponentEtaFiles(
+        projectRoot,
+        mobile,
+        { ...context, componentName: mobile.name, componentPath: mobile.path, componentDatabases: [] },
+        MOBILE_API_CLIENTS_ETA,
+      )),
+    );
+  }
+  return rewired;
 }
 
 /**
@@ -1136,7 +1226,12 @@ export async function addBinding(
   // This is NOT a no-op on the worker side: a worker's D1 migration chain
   // (`worker-d1-migrate-<worker>-<db>` + `worker-d1-ready-<worker>`) is derived
   // from its bindings, so binding a D1 is what creates that chain.
-  await updateComposeForComponent(projectRoot, updatedComponent, updatedManifest.spec.databases);
+  await updateComposeForComponent(
+    projectRoot,
+    updatedComponent,
+    updatedManifest.spec.databases,
+    updatedManifest.spec.components,
+  );
 
   // Re-render the component's .eta templates so per-binding files (worker
   // wrangler.toml, package.json, env.ts, eslint.config.js, architecture

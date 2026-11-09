@@ -489,6 +489,27 @@ describe('go component templates', () => {
     expect(output).toContain('func main()');
   });
 
+  it('serves the first Go component at /server and a later one under /server/<name>', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'components/go/cmd/main.go.eta');
+    const components: TemplateContext['components'] = [
+      { name: 'web', type: 'go', path: 'server/web' },
+      { name: 'billing', type: 'go', path: 'server/billing' },
+    ];
+    const first = await renderTemplate(tplPath, { ...fixtureContext, componentName: 'web', components });
+    const later = await renderTemplate(tplPath, { ...fixtureContext, componentName: 'billing', components });
+
+    expect(first).toContain('const apiPrefix = "/server"\n');
+    expect(later).toContain('const apiPrefix = "/server/billing"\n');
+    expect(first).not.toContain('"/api');
+  });
+
+  it('pkg/testutil/db.go waits with the Postgres module strategy, not the bare port', async () => {
+    const output = await renderTemplate(path.join(TEMPLATES_DIR, 'components/go/pkg/testutil/db.go.eta'), fixtureContext);
+
+    expect(output).toContain('postgres.BasicWaitStrategies(),');
+    expect(output).not.toContain('wait.ForListeningPort');
+  });
+
   it('renders go ci.yml.eta with component name and path', async () => {
     const tplPath = path.join(
       TEMPLATES_DIR,
@@ -534,6 +555,15 @@ describe('go component templates', () => {
     expect(output).toContain('go build -ldflags="-s -w" -o /api ./cmd/...');
     expect(output).toContain('COPY --from=build /api /usr/local/bin/api');
     expect(output).toContain('ENTRYPOINT ["api"]');
+  });
+
+  it("pins the Go build image to go.mod's go version, so a cached older image cannot serve the build", async () => {
+    const output = await renderTemplate(path.join(TEMPLATES_DIR, 'components/go/Dockerfile.eta'), fixtureContext);
+    const goMod = await renderTemplate(path.join(TEMPLATES_DIR, 'components/go/go.mod.eta'), fixtureContext);
+    const goVersion = /^go (\S+)$/m.exec(goMod)?.[1];
+
+    expect(goVersion).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(output).toContain(`FROM --platform=$BUILDPLATFORM golang:${goVersion}-alpine AS base\n`);
   });
 
   it('renders a Dockerfile whose every ENTRYPOINT is exec form and which puts healthcheck on the PATH', async () => {
@@ -737,7 +767,12 @@ describe('postgres database templates', () => {
     const pin = output.indexOf(
       'RUN pin_file=server/postgres/core/node_modules/@galanov-and-co/postgres-migrate/goose-version;',
     );
-    const builder = output.indexOf('FROM golang:1.26-alpine AS goose-builder\nCOPY --from=base /goose-version /goose-version\n');
+    const goMod = await renderTemplate(path.join(TEMPLATES_DIR, 'components/go/go.mod.eta'), fixtureContext);
+    const goVersion = /^go (\S+)$/m.exec(goMod)?.[1];
+    expect(goVersion).toMatch(/^\d+\.\d+\.\d+$/);
+    const builder = output.indexOf(
+      `FROM golang:${goVersion}-alpine AS goose-builder\nCOPY --from=base /goose-version /goose-version\n`,
+    );
     const build = output.indexOf('RUN go install "github.com/pressly/goose/v3/cmd/goose@$(cat /goose-version)"\n');
     const final = output.indexOf('FROM base\nCOPY --from=goose-builder /go/bin/goose /usr/local/bin/goose\n');
     expect([install, pin, builder, build, final].every((i) => i > -1), JSON.stringify([install, pin, builder, build, final])).toBe(true);
