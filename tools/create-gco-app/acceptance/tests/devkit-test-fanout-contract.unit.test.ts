@@ -21,7 +21,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -59,7 +59,7 @@ describe('Build & Test — the recursive test run is capped (gco-devkit#638)', (
   it('T1: the only recursive test run in devkit-ci.yml names a cap no greater than the maximum', async () => {
     const doc = parseYamlDocument(await read(CI));
     expect(recursiveTestRuns(doc)).toEqual([
-      { step: 'ci#Run tests (if test scripts exist)', concurrency: '1', parallel: false },
+      { step: 'test#Run tests (if test scripts exist)', concurrency: '1', parallel: false },
     ]);
     expect(fanOutProblems(doc, MAX_WORKSPACE_CONCURRENCY)).toEqual([]);
   });
@@ -89,7 +89,7 @@ describe('Build & Test — the recursive test run is capped (gco-devkit#638)', (
     const stripped = text.replace(/ --workspace-concurrency=\S+/g, '');
     expect(text.length - stripped.length).toBeGreaterThan(0);
     expect(fanOutProblems(parseYamlDocument(stripped), MAX_WORKSPACE_CONCURRENCY)).toEqual([
-      'ci#Run tests (if test scripts exist): names no --workspace-concurrency',
+      'test#Run tests (if test scripts exist): names no --workspace-concurrency',
     ]);
   });
 
@@ -130,28 +130,60 @@ describe('Build & Test — the recursive test run is capped (gco-devkit#638)', (
   });
 });
 
-/** The `ci` job's steps, in order, as `{ name, run }`. */
-function ciSteps(doc: unknown): { name?: string; run?: string }[] {
-  const steps = (doc as { jobs?: { ci?: { steps?: unknown } } }).jobs?.ci?.steps;
+/** A job's steps, in order, as `{ name, run }`: Build & Test type-checks in `setup` and tests in `test` (gco-devkit#1149). */
+function jobSteps(doc: unknown, id: 'setup' | 'test'): { name?: string; run?: string }[] {
+  const steps = (doc as { jobs?: Record<string, { steps?: unknown } | undefined> }).jobs?.[id]
+    ?.steps;
   return Array.isArray(steps) ? (steps as { name?: string; run?: string }[]) : [];
 }
 
 const TYPE_CHECK_RUN = 'pnpm -r --if-present run type-check';
+const INSTALL_RUN = 'pnpm install --frozen-lockfile';
 
 /**
  * A package with no `build` (packages/openapi-toolkit) is type-checked in CI by
  * this step alone, so its removal, or a move before the build its imports need,
- * leaves the package's type errors unreported (gco-devkit#239).
+ * leaves the package's type errors unreported (gco-devkit#239). The build is the
+ * install: every package's `prepare` runs its `build`, so an install that skips
+ * scripts would leave the type-check and the shards' tests without the `dist/`
+ * they import.
  */
 describe('Build & Test — every package type-check runs after the build (gco-devkit#239)', () => {
-  it('T5: devkit-ci.yml runs the recursive type-check after "Build packages"', async () => {
-    const steps = ciSteps(parseYamlDocument(await read(CI)));
-    const build = steps.findIndex((s) => s.run?.trim() === 'pnpm -r --if-present run build');
+  it('T5: devkit-ci.yml runs the recursive type-check after the install that builds through prepare', async () => {
+    const steps = jobSteps(parseYamlDocument(await read(CI)), 'setup');
+    const install = steps.findIndex((s) => s.run?.trim() === INSTALL_RUN);
     const typeCheck = steps.findIndex((s) => s.run?.trim() === TYPE_CHECK_RUN);
-    // Non-vacuity: the build step this one must follow is still there.
-    expect(build).toBeGreaterThanOrEqual(0);
-    expect(typeCheck).toBeGreaterThan(build);
+    // Non-vacuity: the install this one must follow is still there.
+    expect(install).toBeGreaterThanOrEqual(0);
+    expect(typeCheck).toBeGreaterThan(install);
     expect(steps[typeCheck]?.name).toBe('Type-check packages (if type-check scripts exist)');
+  });
+
+  it('T6: setup and every shard install with scripts on, so prepare builds the workspace', async () => {
+    const doc = parseYamlDocument(await read(CI));
+    for (const id of ['setup', 'test'] as const) {
+      const installs = jobSteps(doc, id).filter((s) => s.run?.includes('pnpm install'));
+      expect(installs.map((s) => s.run?.trim())).toEqual([INSTALL_RUN]);
+    }
+  });
+
+  it('T7: every workspace package with a build script runs it in prepare, so install is the build', async () => {
+    const built: string[] = [];
+    const unbuilt: string[] = [];
+    for (const parent of ['configs', 'packages', 'tools']) {
+      for (const entry of await readdir(path.join(DEVKIT_ROOT, parent), { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        const file = path.join(parent, entry.name, 'package.json');
+        const text = await read(file).catch(() => undefined);
+        if (text === undefined) continue;
+        const scripts = (JSON.parse(text) as { scripts?: Record<string, string> }).scripts ?? {};
+        if (scripts['build'] === undefined) continue;
+        (scripts['prepare'] === 'pnpm build' ? built : unbuilt).push(file);
+      }
+    }
+    // Non-vacuity: the scan reached the packages the shards import.
+    expect(built.length).toBeGreaterThan(15);
+    expect(unbuilt).toEqual([]);
   });
 });
 

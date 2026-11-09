@@ -20,11 +20,22 @@ permissions:
 env:
   FFMPEG_BIN: /usr/bin/false
 
+# Build & Test is three jobs (gco-devkit#1149). `setup` runs the checks that need doing once: the
+# dependency guards, the shard-map check, the branch guards, the deps-sync warning, type-check and the
+# i18n benchmark. `test` runs the workspace's tests as parallel shards, one per key of
+# ci-test-shards.json, which assigns every package with a test script to exactly one shard. `ci` keeps
+# the name `Build & Test` that the ruleset requires, and fails unless `setup` and every shard
+# succeeded. Each job's `pnpm install` builds the whole workspace: every package with a `build` script
+# runs it as its `prepare` script, and a failed build fails the install. The shards' tests import other
+# packages' built `dist/`, so their install must keep running scripts. Before the split, one job did
+# all of it serially.
 jobs:
-  ci:
-    name: Build & Test
+  setup:
+    name: Build setup
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    # Stops a hung setup: 2 x its longest measured run, rounded up to 5 (reusable-workflows.md §13); the samples are in gco-devkit#1150.
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -52,6 +63,73 @@ jobs:
 
       - name: Check Zod 4 lockfile floor
         run: node check-zod4-lockfile.mjs
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Every workspace package with a test script is in exactly one shard of ci-test-shards.json, or no
+      # `test` job would run its tests. A package added without an assignment fails here.
+      - name: Check every tested package is in exactly one test shard
+        run: pnpm check:test-shards
+
+      # The acceptance suite's anchored hook-declaration assertion
+      # (`t3-lefthook.acceptance.test.ts`) guards a SCAFFOLDED project's lefthook.yml.
+      # Nothing guarded this repo's own — and a commented-out guard is not a
+      # hypothetical shape: it is exactly how gco-iam's pair sat disabled for that
+      # repo's whole life. `check:guards` asserts both branch guards are declared
+      # on an uncommented line AND carry `files: echo lefthook.yml` and `: {files}`,
+      # without which lefthook skips them on an empty file set (gco-portfolio#82), so
+      # disabling them here fails a check instead of passing silently.
+      - name: Check the branch guards are enabled
+        run: pnpm check:guards
+
+      - name: Check create-gco-app internal deps are in sync
+        run: |
+          pnpm --filter @galanov-and-co/create-gco-app sync:internal-deps:check 2>&1 ||
+            echo "::warning title=Deps drift::create-gco-app internal deps are out of sync — run: pnpm --filter @galanov-and-co/create-gco-app sync:internal-deps"
+
+      # Install's `prepare` scripts run `build` (tsc) for the packages that have one, and create-gco-app's runs its
+      # `lint:tsc`.
+      # A package with neither is type-checked by nothing above, so it declares `type-check` and runs it here
+      # (packages/openapi-toolkit, gco-devkit#239).
+      - name: Type-check packages (if type-check scripts exist)
+        run: pnpm -r --if-present run type-check
+
+      # gco-i18n check at 216 languages x 1,000 keys, timed as the pre-commit hook runs it. The development
+      # machine's budget is 3 s; this runner's is its first measurement + 20%, because a CI runner is not the
+      # development machine.
+      - name: Benchmark gco-i18n check (216 x 1,000)
+        env:
+          GCO_I18N_BENCH_BUDGET_MS: 13460
+        run: pnpm -C tools/i18n-cli bench
+
+  test:
+    name: Test shard (${{ matrix.shard }})
+    # runner-class: fleet — the job owns its route.
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    # Stops a hung shard: 2 x the longest measured shard run, rounded up to 5 (reusable-workflows.md §13); the samples are in gco-devkit#1150.
+    timeout-minutes: 35
+    strategy:
+      # Every shard reports, so one red shard does not hide another.
+      fail-fast: false
+      matrix:
+        # The keys of ci-test-shards.json; devkit-test-shards-contract.unit.test.ts holds them equal.
+        shard: [create-gco-app-1, create-gco-app-2, i18n-1, i18n-2, agent-pi-i18n-cli, others]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      # Hosted-only Actions caches (reusable-workflows.md §11): the fleet binds
+      # its pnpm store from the host, so a cache there only restores and tars
+      # what is already on disk.
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 26.9.0
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
 
       # The create-gco-app e2e tests scaffold a project into a temp dir and run a
       # real `pnpm install` there; that project pulls @galanov-and-co/* from GitHub
@@ -111,8 +189,8 @@ jobs:
           echo "NPM_CONFIG_USERCONFIG=${NPMRC_PATH}" >> "$GITHUB_ENV"
           echo "npm userconfig for this job and every process it spawns: ${NPMRC_PATH}"
 
-      # A 20-second answer to the question the e2e otherwise takes ten minutes to ask
-      # badly (#304). It fetches ONE private tarball with the credential just written,
+      # A quick answer to the question the e2e otherwise asks slowly and badly
+      # (#304). It fetches ONE private tarball with the credential just written,
       # in a throwaway directory, before anything expensive runs.
       #
       # It exists because the two failure modes are indistinguishable from the e2e's
@@ -132,7 +210,7 @@ jobs:
       #
       # NOT a gate and deliberately not fatal: `continue-on-error` keeps a registry blip
       # from failing a run whose tests would have passed. Its whole job is to put the
-      # diagnosis at the top of the log instead of 1500 lines down.
+      # diagnosis at the top of the log instead of deep inside it.
       - name: Preflight — can this job read a private tarball?
         continue-on-error: true
         run: |
@@ -167,31 +245,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # The acceptance suite's anchored hook-declaration assertion
-      # (`t3-lefthook.acceptance.test.ts`) guards a SCAFFOLDED project's lefthook.yml.
-      # Nothing guarded this repo's own — and a commented-out guard is not a
-      # hypothetical shape: it is exactly how gco-iam's pair sat disabled for that
-      # repo's whole life. `check:guards` asserts both branch guards are declared
-      # on an uncommented line AND carry `files: echo lefthook.yml` and `: {files}`,
-      # without which lefthook skips them on an empty file set (gco-portfolio#82), so
-      # disabling them here fails a check instead of passing silently.
-      - name: Check the branch guards are enabled
-        run: pnpm check:guards
-
-      - name: Check create-gco-app internal deps are in sync
-        run: |
-          pnpm --filter @galanov-and-co/create-gco-app sync:internal-deps:check 2>&1 ||
-            echo "::warning title=Deps drift::create-gco-app internal deps are out of sync — run: pnpm --filter @galanov-and-co/create-gco-app sync:internal-deps"
-
-      - name: Build packages (if build scripts exist)
-        run: pnpm -r --if-present run build
-
-      # `build` runs tsc for the packages that have one, and create-gco-app's `prepare` runs its `lint:tsc` at install.
-      # A package with neither is type-checked by nothing above, so it declares `type-check` and runs it here
-      # (packages/openapi-toolkit, gco-devkit#239).
-      - name: Type-check packages (if type-check scripts exist)
-        run: pnpm -r --if-present run type-check
-
       # The tests of packages/agent and of its harness packages read process start times with `ps`. The fleet image is
       # bookworm-slim, which ships no procps until gco-infra#474; the hosted fallback has it.
       - name: Install procps (if ps is absent)
@@ -201,21 +254,13 @@ jobs:
       # ONE PACKAGE AT A TIME (gco-devkit#638). Uncapped, pnpm tests min(4, CPUs) packages
       # at once and each vitest starts CPUs - 1 workers. The fleet slot reports all 4 CPUs
       # of its box (no cpu.max quota, so Node's availableParallelism() is 4), while four
-      # slots share those CPUs: this job got 1.1-1.5 cores. Uncapped, that is up to 12
-      # workers on about one core, and cases that take a fraction of a second alone ran
-      # past their timeouts on pull requests that did not touch them.
+      # slots share those CPUs. Uncapped, that is up to 12 workers on about one core, and
+      # cases that take a fraction of a second alone ran past their timeouts on pull
+      # requests that did not touch them.
       #
-      # Measured on gco-runner-6, n=3 per variant, 2026-09-30, run 36735779986 (medians
-      # [min..max]; "10 s" is the slowest case under a 10 s testTimeout, integration
-      # projects excluded):
-      #   uncapped:  wall 522 s [506..544], 10 s 3.4 s [2.1..4.2], media-lab 17.2 s [16.1..25.2]
-      #   cap 2:     wall 503 s [488..557], 10 s 1.9 s [1.4..2.8], media-lab 14.3 s [11.4..19.2]
-      #   cap 1:     wall 632 s [564..651], 10 s 0.85 s [0.76..0.89], media-lab 10.4 s [9.9..10.7]
-      # Media-lab (30 s budget) decides it: the failure on record (35.5 s) was twice that
-      # package's typical case, and twice cap 2's median is 29 s against 30 s, twice cap 1's
-      # is 21 s. Cap 1 costs about 110 s of wall time. Revisit when gco-infra#426 gives each
-      # slot a CPU quota: availableParallelism() then sizes pnpm and vitest to the slot and
-      # this cap becomes redundant.
+      # The measurements that chose cap 1 are on gco-devkit#654. Revisit when gco-infra#426
+      # gives each slot a CPU quota: availableParallelism() then sizes pnpm and vitest to the
+      # slot and this cap becomes redundant.
       #
       # Do not set VITEST_MAX_WORKERS above 1 instead: vitest applies it after
       # `fileParallelism: false` has forced one worker, so it silently parallelises the
@@ -223,16 +268,37 @@ jobs:
       # cap from inside each package. acceptance/tests/devkit-test-fanout-contract.unit.test.ts
       # holds the cap on every recursive test command in this file, and bans both levers.
       - name: Run tests (if test scripts exist)
-        run: pnpm -r --workspace-concurrency=1 --if-present run test
-
-      # gco-i18n check at 216 languages x 1,000 keys, timed as the pre-commit hook runs it. The development
-      # machine's budget is 3 s; this runner's is its first measurement + 20%, because a CI runner is not the
-      # development machine:
-      # 11,216 ms, the slowest of five runs on a `gco-ci` box (gco-runner-6, Neoverse-N1, 4 cores), job 109685827903.
-      - name: Benchmark gco-i18n check (216 x 1,000)
         env:
-          GCO_I18N_BENCH_BUDGET_MS: 13460
-        run: pnpm -C tools/i18n-cli bench
+          SHARD: ${{ matrix.shard }}
+        # GCO_VITEST_SHARD is set only for a split package's shard, whose test script hands it to vitest --shard.
+        run: |
+          SHARD_FILTER="$(node ci-test-shards.mjs filter "$SHARD")"
+          GCO_VITEST_SHARD="$(node ci-test-shards.mjs vitest-shard "$SHARD")"
+          export GCO_VITEST_SHARD
+          pnpm -r --workspace-concurrency=1 --filter "$SHARD_FILTER" --if-present run test
+
+  # The one check the ruleset requires (tools/gh-repo-config/required-checks.json). `always()` makes it
+  # report even when a job it needs failed or was cancelled, so a red shard is a red Build & Test and
+  # never a skipped one.
+  ci:
+    name: Build & Test
+    needs: [setup, test]
+    if: ${{ always() }}
+    # runner-class: fleet — the job owns its route.
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    # Stops a hung gate: 2 x its longest measured run, rounded up to 5 (reusable-workflows.md §13); the samples are in gco-devkit#1150.
+    timeout-minutes: 5
+    steps:
+      - name: Require setup and every test shard to succeed
+        env:
+          SETUP_RESULT: ${{ needs.setup.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+        run: |
+          echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}"
+          if [ "$SETUP_RESULT" != success ] || [ "$TEST_RESULT" != success ]; then
+            echo "::error title=Build & Test::setup is ${SETUP_RESULT} and the test shards are ${TEST_RESULT}; both must be success"
+            exit 1
+          fi
 
   # Validate the shared Renovate preset that every portfolio repo extends via
   # `local>galanov-and-co/gco-devkit//configs/renovate/default` with NO ref, so a

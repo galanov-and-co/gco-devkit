@@ -65,7 +65,7 @@
     "build": "tsc --project tsconfig.build.json",
     "prebuild": "rm -rf dist",
     "prepare": "pnpm build",
-    "test": "pnpm lint:tsc && vitest run --config vitest.config.ts && vitest run --config vitest.workers.config.ts",
+    "test": "pnpm lint:tsc && vitest run --config vitest.config.ts ${GCO_VITEST_SHARD:+--shard=$GCO_VITEST_SHARD} && vitest run --config vitest.workers.config.ts ${GCO_VITEST_SHARD:+--shard=$GCO_VITEST_SHARD}",
     "test:engines": "vitest run --config vitest.engines.config.ts",
     "lint:tsc": "tsc --noEmit && tsc --noEmit --project test/tsconfig.json",
     "quality:local": "pnpm lint:tsc && pnpm build && pnpm test",
