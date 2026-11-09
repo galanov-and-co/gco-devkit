@@ -84,8 +84,11 @@ const OUTPUT_TAG = /<%[-_]?\s*[=~](?:(?!%>)[\s\S])*%>/g;
 /** A line that is wholly one Eta output tag. */
 const OUTPUT_LINE = /^\s*<%[-_]?\s*[=~](?:(?!%>)[\s\S])*%>\s*$/;
 
-/** The placeholder prefix; `etaL12x` stands for an output tag on source line 12. */
-const PLACEHOLDER_PREFIX = 'etaL';
+/**
+ * The placeholder prefix; `EtaL12x` stands for an output tag on source line 12. `E` is not a
+ * YAML escape, so a `\` before a tag in a double-quoted scalar cannot consume it.
+ */
+const PLACEHOLDER_PREFIX = 'EtaL';
 const PLACEHOLDER = new RegExp(`${PLACEHOLDER_PREFIX}(\\d+)x`, 'g');
 
 /** A node, or the node an alias names. */
@@ -155,10 +158,8 @@ function parseWorkflow(text: string): Document {
         for (const n of placeholderLines(doc, pair.value)) refused.add(n);
       }
     },
-    Scalar(_, scalar, path) {
+    Scalar(_, scalar) {
       if (scalar.type !== 'BLOCK_LITERAL' && scalar.type !== 'BLOCK_FOLDED') return;
-      const parent = path.at(-1);
-      if (isPair(parent) && parent.value === scalar && isUsesKey(doc, parent.key)) return;
       for (const n of placeholderLines(doc, scalar)) inBlockScalar.add(n);
     },
   });
@@ -561,6 +562,11 @@ describe('draft gates — every pull-request trigger runs them once the PR is re
         'jobs:\n  e2e:\n    steps: [uses: <%= it.action %>]\n',
         '    steps: [uses: <%= it.action %>]',
       ],
+      ['jobs:\n  e2e:\n    uses: "\\<%= it.ref %>"\n', '    uses: "\\<%= it.ref %>"'],
+      [
+        'jobs:\n  e2e:\n    steps:\n      - run: |\n          <%= it.s %>\n    x: [\n',
+        '          <%= it.s %>',
+      ],
     ] as const) {
       expect(() => parseWorkflow(text), text).toThrow(
         `unsupported Eta tag on line ${String(text.split('\n').indexOf(line) + 1)}: ${line.trim()}`,
@@ -599,8 +605,8 @@ describe('draft gates — every pull-request trigger runs them once the PR is re
       expect(parseWorkflow(text).errors, text).toEqual([]);
     }
 
-    expect(() => parseWorkflow(`# etaL9x\njobs:\n  e2e:\n    uses: ${REF}\n`)).toThrow(
-      'placeholder prefix etaL on line 1: # etaL9x',
+    expect(() => parseWorkflow(`# EtaL9x\njobs:\n  e2e:\n    uses: ${REF}\n`)).toThrow(
+      'placeholder prefix EtaL on line 1: # EtaL9x',
     );
   });
 
