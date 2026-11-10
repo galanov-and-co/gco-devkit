@@ -1,5 +1,17 @@
 # Changelog
 
+## [8.1.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v8.0.1...create-gco-app-v8.1.0) (2026-11-10)
+
+
+### Features
+
+* **postgres-migrate:** Go migration program under a session lock ([#1158](https://github.com/galanov-and-co/gco-devkit/issues/1158)) ([5c8e1be](https://github.com/galanov-and-co/gco-devkit/commit/5c8e1be92bf29e7a5f336cefeb29f82f5bbf26ee))
+
+
+### Bug Fixes
+
+* **create-gco-app:** scaffold postgres-migrate 3.2.0 ([#1162](https://github.com/galanov-and-co/gco-devkit/issues/1162)) ([6f4f9aa](https://github.com/galanov-and-co/gco-devkit/commit/6f4f9aa35d693d5a9676a5cc21805a2c7ec788c2))
+
 ## [8.0.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v8.0.0...create-gco-app-v8.0.1) (2026-11-09)
 
 
