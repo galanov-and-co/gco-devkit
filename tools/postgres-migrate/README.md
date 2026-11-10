@@ -100,7 +100,8 @@ migrate up --schemas a,b [--lock-key <db>/<service>]
   malformed schema list or an empty `--lock-key`), and 1 on any other failure. SIGTERM cancels the run:
   it exits 1 and releases the lock.
 - Its `go.mod` requires goose at the version `goose-version` pins: `toolchain-alignment.test.ts` fails
-  when they differ, and Renovate moves them in one PR. Its `go` line is the lowest Go its dependencies
-  allow, at or below the scaffold's; its `toolchain` line is the scaffold's Go, which the image builds
-  it with. Its tests (`pnpm test:go`) run on a Postgres
+  when they differ, and Renovate moves goose's pins together in one PR. Its `go` line is the lowest Go
+  its dependencies allow, at or below the scaffold's; its `toolchain` line is the scaffold's Go, which
+  the image builds it with. Renovate never moves that line: it moves by hand with the scaffold's Go,
+  and `toolchain-alignment.test.ts` names the line to set when they differ. Its tests (`pnpm test:go`) run on a Postgres
   testcontainer, so they need Docker.

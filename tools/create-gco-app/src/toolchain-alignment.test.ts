@@ -1185,6 +1185,14 @@ const INSTALLED_PROGRAM = 'node_modules/@galanov-and-co/postgres-migrate/go';
 /** postgres-migrate's Go migration program's go.mod: the third goose pin, held equal to `goose-version`. */
 const PROGRAM_GO_MOD = path.join(DEVKIT_ROOT, 'tools/postgres-migrate/go/go.mod');
 
+/** The fields of a renovate.json packageRule that decide whether a gomod toolchain-line update is proposed. */
+interface ToolchainRule {
+  matchManagers?: string[];
+  matchFileNames?: string[];
+  matchDepTypes?: string[];
+  enabled?: boolean;
+}
+
 /**
  * What is wrong with the migration program's go.mod against the scaffold's Go, or undefined when nothing is. Its go
  * line is a floor, the lowest Go its dependencies allow; the image's builder stage runs the scaffold's Go with
@@ -1334,5 +1342,27 @@ describe('goose — the installed postgres-migrate pins every goose a scaffold r
     expect([...(groups[0]!.matchFileNames ?? [])].sort()).toEqual(
       [goModPath, repoPath, path.relative(DEVKIT_ROOT, PROGRAM_GO_MOD)].sort(),
     );
+  });
+
+  it("Renovate never moves the program's toolchain line alone: it moves by hand with the scaffold's Go", async () => {
+    // Renovate's gomod manager proposes toolchain-line updates by default and go-line updates never, so left on it
+    // would move the program's toolchain past the scaffold's Go and turn its group PR red on every Go patch.
+    const rules =
+      (JSON.parse(await readFile(path.join(DEVKIT_ROOT, 'renovate.json'), 'utf-8')) as { packageRules?: ToolchainRule[] })
+        .packageRules ?? [];
+    const programGoMod = path.relative(DEVKIT_ROOT, PROGRAM_GO_MOD);
+    const touchesToolchain = (r: ToolchainRule) =>
+      (r.matchManagers === undefined || r.matchManagers.includes('gomod')) &&
+      (r.matchFileNames === undefined || r.matchFileNames.includes(programGoMod)) &&
+      (r.matchDepTypes === undefined || r.matchDepTypes.includes('toolchain'));
+    // The last rule that decides it wins.
+    const deciding = rules.filter((r) => touchesToolchain(r) && r.enabled !== undefined).at(-1);
+    expect(deciding, `renovate.json: no rule decides the gomod toolchain update of ${programGoMod}`).toBeDefined();
+    expect(deciding).toMatchObject({
+      matchManagers: ['gomod'],
+      matchFileNames: [programGoMod],
+      matchDepTypes: ['toolchain'],
+      enabled: false,
+    });
   });
 });
