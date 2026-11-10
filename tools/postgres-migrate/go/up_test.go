@@ -1,0 +1,406 @@
+//go:build integration
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"github.com/testcontainers/testcontainers-go/modules/postgres"
+)
+
+// holdSeconds is how long the holding migration keeps the lock: past one lock poll, so the waiter asks twice.
+const holdSeconds = 7
+
+// pgURL starts one Postgres container for the test and returns its URL for database dbName.
+func pgURL(t *testing.T, dbName string) string {
+	t.Helper()
+
+	ctx := t.Context()
+
+	container, err := postgres.Run(ctx, "postgres:17-alpine",
+		postgres.WithDatabase(dbName),
+		postgres.WithUsername("migrator"),
+		postgres.WithPassword("migrator-s3cret-pw"),
+		// The entrypoint restarts the server after initialising it; wait for the second ready line.
+		postgres.BasicWaitStrategies(),
+	)
+	require.NoError(t, err)
+
+	t.Cleanup(func() {
+		if err := container.Terminate(context.WithoutCancel(ctx)); err != nil {
+			t.Logf("terminate the Postgres container: %v", err)
+		}
+	})
+
+	connStr, err := container.ConnectionString(ctx, "sslmode=disable")
+	require.NoError(t, err)
+
+	return connStr
+}
+
+// exec runs SQL on the database at url.
+func exec(t *testing.T, dbURL, statement string) {
+	t.Helper()
+
+	db, err := sql.Open("pgx", dbURL)
+	require.NoError(t, err)
+
+	defer db.Close()
+
+	_, err = db.ExecContext(t.Context(), statement)
+	require.NoError(t, err)
+}
+
+// line is one line a run printed, and when.
+type line struct {
+	text string
+	at   time.Time
+}
+
+// lineLog is a writer that keeps each line with the time it was written, safe to read while it is written.
+type lineLog struct {
+	mu      sync.Mutex
+	pending bytes.Buffer
+	lines   []line
+}
+
+func (l *lineLog) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	l.pending.Write(p)
+
+	for {
+		text, err := l.pending.ReadString('\n')
+		if err != nil {
+			l.pending.WriteString(text)
+
+			return len(p), nil
+		}
+
+		l.lines = append(l.lines, line{text: strings.TrimSuffix(text, "\n"), at: time.Now()})
+	}
+}
+
+// find returns the first line equal to text, and whether there is one.
+func (l *lineLog) find(text string) (line, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	for _, ln := range l.lines {
+		if ln.text == text {
+			return ln, true
+		}
+	}
+
+	return line{}, false
+}
+
+func (l *lineLog) texts() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	out := make([]string, 0, len(l.lines))
+	for _, ln := range l.lines {
+		out = append(out, ln.text)
+	}
+
+	return out
+}
+
+// result is one finished run: its exit code, its stdout lines and stderr, and when it returned.
+type result struct {
+	code   int
+	out    *lineLog
+	stderr string
+	ended  time.Time
+}
+
+// start runs `migrate up args…` in the background with the URL mounted as its secret, as the image runs it.
+func start(t *testing.T, dbRoot, dbURL string, args ...string) (out *lineLog, done <-chan result) {
+	t.Helper()
+
+	secrets := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(secrets, "MIGRATION_DB_URL"), []byte(dbURL+"\n"), 0o600))
+
+	out = &lineLog{}
+	finished := make(chan result, 1)
+
+	go func() {
+		var stderr bytes.Buffer
+
+		code := run(t.Context(), append([]string{"up"}, args...),
+			env{dbRoot: dbRoot, secretsDir: secrets, stdout: out, stderr: &stderr})
+		finished <- result{code: code, out: out, stderr: stderr.String(), ended: time.Now()}
+	}()
+
+	return out, finished
+}
+
+// waitFor waits until out holds text, failing the test after timeout.
+func waitFor(t *testing.T, out *lineLog, text string, timeout time.Duration) {
+	t.Helper()
+
+	require.Eventually(t, func() bool {
+		_, ok := out.find(text)
+
+		return ok
+	}, timeout, 50*time.Millisecond, "waiting for %q; lines so far: %v", text, out.texts())
+}
+
+// finish waits for a run to end and requires it to succeed.
+func finish(t *testing.T, done <-chan result) result {
+	t.Helper()
+
+	select {
+	case r := <-done:
+		require.Equal(t, 0, r.code, "stderr: %s\nstdout: %v", r.stderr, r.out.texts())
+
+		return r
+	case <-time.After(2 * time.Minute):
+		t.Fatal("migrate up did not end within 2 minutes")
+
+		return result{}
+	}
+}
+
+// holdingPackage makes a database package whose schema's one migration creates a table, then holds the
+// session for holdSeconds, so a run applying it keeps the lock that long.
+func holdingPackage(t *testing.T, schemas ...string) string {
+	t.Helper()
+
+	root := t.TempDir()
+	for _, schema := range schemas {
+		schemaDir(t, root, schema, map[string]string{
+			"20260101000000_" + schema + "__hold.sql": fmt.Sprintf(
+				"-- +goose Up\nCREATE TABLE %s.held (id integer PRIMARY KEY);\nSELECT pg_sleep(%d);\n\n"+
+					"-- +goose Down\nDROP TABLE %s.held;\n", schema, holdSeconds, schema),
+		})
+	}
+
+	return root
+}
+
+// TestSessionLockQueues: two overlapping runs of one service with one lock key never migrate at once. The
+// second prints `waiting for lock`, takes the lock only after the first has ended, and applies nothing.
+func TestSessionLockQueues(t *testing.T) {
+	dbURL := pgURL(t, "app")
+	exec(t, dbURL, "CREATE SCHEMA main")
+
+	root := holdingPackage(t, "main")
+	const key = "app/web"
+
+	first, firstDone := start(t, root, dbURL, "--schemas", "main", "--lock-key", key)
+	waitFor(t, first, "lock taken "+key, time.Minute)
+	waitFor(t, first, "Applying migrations for schema: main", time.Minute)
+
+	second, secondDone := start(t, root, dbURL, "--schemas", "main", "--lock-key", key)
+	waitFor(t, second, "waiting for lock "+key, time.Minute)
+
+	firstResult := finish(t, firstDone)
+	assert.Equal(t, []string{
+		"waiting for lock " + key,
+		"lock taken " + key,
+		"Applying migrations for schema: main",
+	}, firstResult.out.texts()[:3])
+	assert.Regexp(t, `^main: applied 20260101000000_main__hold\.sql \(`, firstResult.out.texts()[3])
+
+	secondResult := finish(t, secondDone)
+	taken, ok := secondResult.out.find("lock taken " + key)
+	require.True(t, ok, "the second run took the lock: %v", secondResult.out.texts())
+	assert.False(t, taken.at.Before(firstResult.ended), "the second run took the lock before the first ended")
+	assert.Equal(t, []string{
+		"waiting for lock " + key,
+		"lock taken " + key,
+		"Applying migrations for schema: main",
+		"no migrations to apply",
+	}, secondResult.out.texts())
+}
+
+// TestTwoKeysRunAtOnce: two lock keys are two locks, so two services migrate at the same time.
+func TestTwoKeysRunAtOnce(t *testing.T) {
+	dbURL := pgURL(t, "app")
+	exec(t, dbURL, "CREATE SCHEMA web; CREATE SCHEMA worker")
+
+	root := holdingPackage(t, "web", "worker")
+
+	web, webDone := start(t, root, dbURL, "--schemas", "web", "--lock-key", "app/web")
+	waitFor(t, web, "lock taken app/web", time.Minute)
+
+	worker, workerDone := start(t, root, dbURL, "--schemas", "worker", "--lock-key", "app/worker")
+	// Well inside the first run's hold: the worker never waited on the web's lock.
+	waitFor(t, worker, "lock taken app/worker", (holdSeconds-2)*time.Second)
+
+	webResult := finish(t, webDone)
+	workerResult := finish(t, workerDone)
+
+	workerTaken, _ := workerResult.out.find("lock taken app/worker")
+	assert.True(t, workerTaken.at.Before(webResult.ended), "the two keys' runs overlapped")
+	assert.Contains(t, workerResult.out.texts(), "Applying migrations for schema: worker")
+}
+
+// TestDefaultLockKey: with no --lock-key, a run locks on postgres-migrate-<db>, <db> the database the URL
+// names, not the service's name, and so queues behind another keyless run of that database.
+func TestDefaultLockKey(t *testing.T) {
+	dbURL := pgURL(t, "app_stub_dev")
+	exec(t, dbURL, "CREATE SCHEMA app_stub")
+
+	root := holdingPackage(t, "app_stub")
+	const key = "postgres-migrate-app_stub_dev"
+
+	first, firstDone := start(t, root, dbURL, "--schemas", "app_stub")
+	waitFor(t, first, "lock taken "+key, time.Minute)
+
+	second, secondDone := start(t, root, dbURL, "--schemas", "app_stub")
+	waitFor(t, second, "waiting for lock "+key, time.Minute)
+
+	firstResult := finish(t, firstDone)
+	secondResult := finish(t, secondDone)
+
+	taken, _ := secondResult.out.find("lock taken " + key)
+	assert.False(t, taken.at.Before(firstResult.ended), "the keyless runs share postgres-migrate-<db>'s lock")
+	assert.Contains(t, secondResult.out.texts(), "no migrations to apply")
+
+	// The id Postgres holds is the key's FNV-1a: read it while a third run holds the lock.
+	third, thirdDone := start(t, holdingPackageWithNewMigration(t, root, "app_stub"), dbURL, "--schemas", "app_stub")
+	waitFor(t, third, "lock taken "+key, time.Minute)
+	assert.Equal(t, lockID(key), heldAdvisoryLock(t, dbURL))
+	finish(t, thirdDone)
+}
+
+// holdingPackageWithNewMigration copies root's schema and adds a second holding migration, so a run has
+// something to apply and holds the lock while it does.
+func holdingPackageWithNewMigration(t *testing.T, root, schema string) string {
+	t.Helper()
+
+	next := t.TempDir()
+	schemaDir(t, next, schema, nil)
+
+	src := filepath.Join(root, schema, "migrations")
+	entries, err := os.ReadDir(src)
+	require.NoError(t, err)
+
+	for _, entry := range entries {
+		in, err := os.Open(filepath.Join(src, entry.Name()))
+		require.NoError(t, err)
+
+		out, err := os.Create(filepath.Join(next, schema, "migrations", entry.Name()))
+		require.NoError(t, err)
+
+		_, err = io.Copy(out, in)
+		require.NoError(t, err)
+		require.NoError(t, in.Close())
+		require.NoError(t, out.Close())
+	}
+
+	require.NoError(t, os.WriteFile(filepath.Join(next, schema, "migrations", "20260101000001_"+schema+"__again.sql"),
+		[]byte(fmt.Sprintf("-- +goose Up\nSELECT pg_sleep(%d);\n\n-- +goose Down\nSELECT 1;\n", holdSeconds)), 0o600))
+
+	return next
+}
+
+// heldAdvisoryLock reads the one session advisory lock held on the database, as the 64-bit id Postgres
+// splits into classid (high half) and objid (low half).
+func heldAdvisoryLock(t *testing.T, dbURL string) int64 {
+	t.Helper()
+
+	db, err := sql.Open("pgx", dbURL)
+	require.NoError(t, err)
+
+	defer db.Close()
+
+	var id int64
+	require.NoError(t, db.QueryRowContext(t.Context(),
+		"SELECT ((classid::bigint << 32) | objid::bigint) FROM pg_locks WHERE locktype = 'advisory' AND granted").Scan(&id))
+
+	return id
+}
+
+// TestUpAppliesInNameOrderAndSkipsAnEmptySchema: the schemas go in name order whatever --schemas gives,
+// a schema with no migration yet is skipped, and the version table is inside each schema.
+func TestUpAppliesInNameOrderAndSkipsAnEmptySchema(t *testing.T) {
+	dbURL := pgURL(t, "app")
+	exec(t, dbURL, "CREATE SCHEMA users; CREATE SCHEMA billing; CREATE SCHEMA audit")
+
+	root := t.TempDir()
+	for _, schema := range []string{"users", "billing"} {
+		schemaDir(t, root, schema, map[string]string{
+			"20260101000000_" + schema + "__notes.sql": fmt.Sprintf(
+				"-- +goose Up\nCREATE TABLE %s.notes (id integer PRIMARY KEY);\n\n-- +goose Down\nDROP TABLE %s.notes;\n",
+				schema, schema),
+		})
+	}
+
+	schemaDir(t, root, "audit", nil)
+
+	out, done := start(t, root, dbURL, "--schemas", "users,audit,billing")
+	finish(t, done)
+
+	texts := out.texts()
+	assert.Equal(t, []string{
+		"waiting for lock postgres-migrate-app",
+		"lock taken postgres-migrate-app",
+		"Schema audit: no migrations yet; skipped.",
+		"Applying migrations for schema: billing",
+	}, texts[:4])
+	assert.Equal(t, "Applying migrations for schema: users", texts[5])
+
+	db, err := sql.Open("pgx", dbURL)
+	require.NoError(t, err)
+
+	defer db.Close()
+
+	var tables string
+	require.NoError(t, db.QueryRowContext(t.Context(),
+		"SELECT string_agg(table_schema || '.' || table_name, ',' ORDER BY 1) FROM information_schema.tables "+
+			"WHERE table_schema IN ('users', 'billing', 'audit')").Scan(&tables))
+	assert.Equal(t, "billing.goose_version,billing.notes,users.goose_version,users.notes", tables)
+}
+
+// TestAFailedMigrationIsNamedByItsSchemaAndFreesTheLock: a failing migration fails the run, named by its
+// schema, with no password in the error, and the lock is free for the next run.
+func TestAFailedMigrationIsNamedByItsSchemaAndFreesTheLock(t *testing.T) {
+	dbURL := pgURL(t, "app")
+	exec(t, dbURL, "CREATE SCHEMA main")
+
+	root := t.TempDir()
+	schemaDir(t, root, "main", map[string]string{
+		"20260101000000_main__broken.sql": "-- +goose Up\nCREATE TABLE main.t (id nosuchtype);\n\n-- +goose Down\nSELECT 1;\n",
+	})
+
+	_, done := start(t, root, dbURL, "--schemas", "main")
+
+	r := <-done
+	assert.Equal(t, 1, r.code)
+	assert.Contains(t, r.stderr, "Schema main: goose up:")
+	assert.Contains(t, r.stderr, "nosuchtype")
+
+	parsed, err := url.Parse(dbURL)
+	require.NoError(t, err)
+
+	password, _ := parsed.User.Password()
+	assert.NotContains(t, r.stderr, password)
+
+	db, err := sql.Open("pgx", dbURL)
+	require.NoError(t, err)
+
+	defer db.Close()
+
+	var held int
+	require.NoError(t, db.QueryRowContext(t.Context(),
+		"SELECT count(*) FROM pg_locks WHERE locktype = 'advisory'").Scan(&held))
+	assert.Zero(t, held, "the failed run left the lock held")
+}

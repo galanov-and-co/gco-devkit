@@ -89,6 +89,22 @@ describe('up', () => {
     ]);
   });
 
+  it("applies the schemas in the order the Go migration program does (go/testdata/schema-order.json)", () => {
+    const fixture = JSON.parse(
+      readFileSync(new URL('../go/testdata/schema-order.json', import.meta.url), 'utf-8'),
+    ) as { cases: { given: string[]; applied: string[] }[] };
+    expect(fixture.cases.length).toBeGreaterThan(0);
+    for (const { given, applied } of fixture.cases) {
+      rmSync(root, { recursive: true, force: true });
+      for (const schema of given) {
+        schemaDir(schema, { [`20260101000000_${schema}__init.sql`]: '-- +goose Up\nSELECT 1;\n' });
+      }
+      const order: string[] = [];
+      up(root, given, 'postgres://u', (args) => order.push(args[3]!.replace(/\.goose_version$/, '')));
+      expect(order, `given ${given.join(',')}`).toEqual(applied);
+    }
+  });
+
   it('skips a schema with no migration yet, which goose would refuse', () => {
     schemaDir('billing');
     const calls: string[][] = [];

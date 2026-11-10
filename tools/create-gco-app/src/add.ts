@@ -987,11 +987,17 @@ export interface AddSchemaResult {
   catalogChange?: PostgresMigrateCatalogChange;
 }
 
-/** The migration image's entrypoint since postgres-migrate 3.0.0; the caller passes `--schemas`. */
+/** The migration image's entrypoint from postgres-migrate 3.0.0 to 3.1.x; the caller passes `--schemas`. */
 const MIGRATION_IMAGE_ENTRYPOINT = 'ENTRYPOINT ["postgres-migrate", "up"]';
 
 /** The path the migration image reads its goose version from, since create-gco-app 7.1.0 (postgres-migrate 3.1.0). */
 const MIGRATION_IMAGE_GOOSE_PIN = '@galanov-and-co/postgres-migrate/goose-version';
+
+/** The current template's entrypoint: the Go migration program, under its session lock; the caller passes `--schemas`. */
+const GO_MIGRATION_IMAGE_ENTRYPOINT = 'ENTRYPOINT ["migrate", "up"]';
+
+/** Where the current template builds the Go migration program from: the source the installed postgres-migrate publishes. */
+const GO_MIGRATION_IMAGE_SOURCE = '@galanov-and-co/postgres-migrate/go';
 
 /**
  * Refuse to change a Postgres database whose migration image predates the
@@ -1003,6 +1009,9 @@ const MIGRATION_IMAGE_GOOSE_PIN = '@galanov-and-co/postgres-migrate/goose-versio
  *   builds a fixed goose, which postgres-migrate 3.1.0 refuses when it differs
  *   from its pin, so raising the catalog to ^3.1.0 would leave an image that
  *   cannot migrate at all.
+ * The current template's image, `ENTRYPOINT ["migrate", "up"]` built from the
+ * installed postgres-migrate's `go/`, passes: it takes `--schemas` and runs the
+ * goose that release's program requires.
  * `then` names the change refused (`add the schema`), which the message tells
  * the owner to retry. `addDatabase` never meets an existing Postgres image: a
  * project has one Postgres database.
@@ -1021,10 +1030,12 @@ async function assertMigrationImageIsCurrent(
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
     throw err;
   }
+  const hasEntrypoint = (entrypoint: string): boolean => content.split('\n').some((line) => line.trim() === entrypoint);
+  if (hasEntrypoint(GO_MIGRATION_IMAGE_ENTRYPOINT) && content.includes(GO_MIGRATION_IMAGE_SOURCE)) return;
   const bring =
     'Bring the Dockerfile to the current template and @galanov-and-co/postgres-migrate to 3.1.0 or later, ' +
     `then ${then}.`;
-  if (!content.split('\n').some((line) => line.trim() === MIGRATION_IMAGE_ENTRYPOINT)) {
+  if (!hasEntrypoint(MIGRATION_IMAGE_ENTRYPOINT)) {
     throw new Error(
       `Database "${dbName}"'s migration image (${dockerfile}) has no \`${MIGRATION_IMAGE_ENTRYPOINT}\`, so it ` +
         `cannot migrate a schema it is not told about. ${bring}`,

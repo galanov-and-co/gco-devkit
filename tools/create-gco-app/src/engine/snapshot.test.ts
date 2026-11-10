@@ -761,29 +761,45 @@ describe('postgres database templates', () => {
     const output = await renderTemplate(tplPath, postgresFixtureContext);
 
     assertNoUnprocessedTags(output, 'databases/postgres/Dockerfile.eta');
-    // goose is built at the installed postgres-migrate's pin, after the install that brings it, and never at a
-    // version the template renders (toolchain-alignment.test.ts sweeps every template for one).
+    // The builder stage builds the Go migration program the installed postgres-migrate publishes as `go/`, after the
+    // install that brings it, so the image runs the release the lockfile pins (toolchain-alignment.test.ts sweeps
+    // every template for a goose version).
     const install = output.indexOf('pnpm install --frozen-lockfile --filter "@postgres/core"');
-    const pin = output.indexOf(
-      'RUN pin_file=server/postgres/core/node_modules/@galanov-and-co/postgres-migrate/goose-version;',
-    );
+    const source = output.indexOf('RUN src=server/postgres/core/node_modules/@galanov-and-co/postgres-migrate/go;');
     const goMod = await renderTemplate(path.join(TEMPLATES_DIR, 'components/go/go.mod.eta'), fixtureContext);
     const goVersion = /^go (\S+)$/m.exec(goMod)?.[1];
     expect(goVersion).toMatch(/^\d+\.\d+\.\d+$/);
     const builder = output.indexOf(
-      `FROM golang:${goVersion}-alpine AS goose-builder\nCOPY --from=base /goose-version /goose-version\n`,
+      `FROM --platform=$BUILDPLATFORM golang:${goVersion}-alpine AS migrate-builder\n`,
     );
-    const build = output.indexOf('RUN go install "github.com/pressly/goose/v3/cmd/goose@$(cat /goose-version)"\n');
-    const final = output.indexOf('FROM base\nCOPY --from=goose-builder /go/bin/goose /usr/local/bin/goose\n');
-    expect([install, pin, builder, build, final].every((i) => i > -1), JSON.stringify([install, pin, builder, build, final])).toBe(true);
-    expect(install < pin && pin < builder && builder < build && build < final).toBe(true);
+    const build = output.indexOf(
+      'COPY --from=base /migrate-src/ ./\n' +
+        'RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /migrate .\n',
+    );
+    const final = output.indexOf('FROM alpine:3.24\n');
+    const binary = output.indexOf('COPY --from=migrate-builder /migrate /usr/local/bin/migrate\n');
+    const order = [install, source, builder, build, final, binary];
+    expect(order.every((i) => i > -1), JSON.stringify(order)).toBe(true);
+    expect(order.every((i, n) => n === 0 || order[n - 1]! < i), JSON.stringify(order)).toBe(true);
     expect(output.match(/^FROM /gm)).toHaveLength(3);
-    expect(output.slice(final)).toContain('USER node\n');
-    expect(output).toContain('WORKDIR /app/server/postgres/core\n');
-    expect(output).toContain('ENV PATH="/app/server/postgres/core/node_modules/.bin:$PATH"');
+    // A package whose installed postgres-migrate publishes no go/ fails the build, naming the path.
+    expect(output).toContain(
+      'echo "migration image: $src holds no Go migration program: this image builds the one the installed ' +
+        '@galanov-and-co/postgres-migrate publishes there; update @galanov-and-co/postgres-migrate to a release that ' +
+        'publishes it" >&2;',
+    );
+    // The final stage holds the binary and the schema directories alone, run as a non-root user.
+    const tail = output.slice(final);
+    expect(tail).toContain('USER app\n');
+    expect(tail).not.toContain('node_modules');
+    expect(tail).not.toContain('pnpm');
+    expect(tail).toContain('WORKDIR /app/server/postgres/core\nCOPY --from=base /schemas/ ./\n');
+    expect(output).toContain('if [ -f "$dir/schema.sql" ] && [ -d "$dir/migrations" ]; then cp -R "$dir" "/schemas/$(basename "$dir")"; fi;');
     // The entrypoint is the last instruction, so no later CMD or ENTRYPOINT replaces it.
-    expect(output.trimEnd().endsWith('ENTRYPOINT ["postgres-migrate", "up"]')).toBe(true);
+    expect(output.trimEnd().endsWith('ENTRYPOINT ["migrate", "up"]')).toBe(true);
     expect(output).not.toMatch(/^CMD /m);
+    // No instruction builds or names goose itself: the program's go.mod does.
+    expect(output).not.toMatch(/^(?!#).*goose/m);
     // A project with a Postgres database alone has no packages/ to copy.
     expect(output).not.toMatch(/^COPY packages\//m);
   });

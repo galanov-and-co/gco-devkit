@@ -1176,11 +1176,14 @@ async function goModGooseVersion(): Promise<string> {
 const INSTALLED_PIN = `node_modules/@galanov-and-co/postgres-migrate/${path.basename(GOOSE_VERSION_FILE)}`;
 /** A goose CLI reference (`…/cmd/goose@<pin>`) and what follows its `@`: a `$(…)` whole, else to a quote or space. */
 const GOOSE_CLI_PIN = /pressly\/goose\/v3\/cmd\/goose@(\$\([^)]*\)|[^\s"]+)/g;
-/** What each CLI site's pin reads: the Makefile's variable and the image's file, both from the install. */
+/** What each goose CLI site's pin reads: the Makefile's variable, from the install. */
 const DERIVED_PINS: Record<string, string> = {
   'components/go/Makefile.eta': '$(GOOSE_VERSION)',
-  'databases/postgres/Dockerfile.eta': '$(cat /goose-version)',
 };
+/** The Go migration program the installed postgres-migrate publishes, which the migration image builds. */
+const INSTALLED_PROGRAM = 'node_modules/@galanov-and-co/postgres-migrate/go';
+/** postgres-migrate's Go migration program's go.mod: the third goose pin, held equal to `goose-version`. */
+const PROGRAM_GO_MOD = path.join(DEVKIT_ROOT, 'tools/postgres-migrate/go/go.mod');
 /** A goose version written as a go.mod requirement (`github.com/pressly/goose/v3 v3.x.y`). */
 const GOOSE_REQUIRE_LITERAL = /pressly\/goose\/v3\s+v\d/;
 
@@ -1222,16 +1225,35 @@ describe('goose — the installed postgres-migrate pins every goose a scaffold r
       path.join(TEMPLATES_DIR, 'databases/postgres/Dockerfile.eta'),
       renderContextFor('databases/postgres/Dockerfile.eta'),
     );
-    expect(dockerfile).toContain(`RUN pin_file=server/postgres/core/${INSTALLED_PIN};`);
+    // The image builds the Go migration program the installed postgres-migrate publishes, in its builder stage,
+    // and runs it: its goose is the one that release's go.mod requires.
+    expect(dockerfile).toContain(`RUN src=server/postgres/core/${INSTALLED_PROGRAM};`);
+    expect(dockerfile).toMatch(/^FROM --platform=\$BUILDPLATFORM golang:\S+ AS migrate-builder$/m);
+    expect(dockerfile).toContain('go build -trimpath -ldflags="-s -w" -o /migrate .');
+    expect(dockerfile).toContain('ENTRYPOINT ["migrate", "up"]');
+    expect(dockerfile).not.toContain('goose-version');
+    expect(dockerfile).not.toContain('pressly/goose');
     for (const [site, output] of [['Makefile', makefile], ['Dockerfile', dockerfile]] as const) {
       expect(output.match(/goose@v\d/g), `${site} renders no goose version`).toBeNull();
     }
-    // The file the sites read is the one postgres-migrate publishes and runs goose from.
+    // The files the sites read are the ones postgres-migrate publishes.
     const pkg = JSON.parse(await readFile(path.join(DEVKIT_ROOT, 'tools/postgres-migrate/package.json'), 'utf-8')) as {
       files: string[];
     };
     expect(pkg.files).toContain(path.basename(GOOSE_VERSION_FILE));
+    expect(pkg.files).toContain(path.basename(INSTALLED_PROGRAM));
     expect(path.dirname(GOOSE_VERSION_FILE)).toBe(path.join(DEVKIT_ROOT, 'tools/postgres-migrate'));
+    expect(path.dirname(path.dirname(PROGRAM_GO_MOD))).toBe(path.dirname(GOOSE_VERSION_FILE));
+  });
+
+  it("postgres-migrate's Go migration program requires the goose its goose-version pins", async () => {
+    const goMod = await readFile(PROGRAM_GO_MOD, 'utf-8');
+    const version = /^\s*github\.com\/pressly\/goose\/v3\s+(\S+)$/m.exec(goMod)?.[1];
+    expect(version, `${PROGRAM_GO_MOD}: expected a github.com/pressly/goose/v3 requirement`).toMatch(/^v\d+\.\d+\.\d+$/);
+    expect(version, `${PROGRAM_GO_MOD}'s goose is postgres-migrate's goose-version`).toBe(GOOSE_VERSION);
+    // The image's builder stage runs the template's golang tag with GOTOOLCHAIN=local, so the program may not
+    // declare a newer Go than the scaffold's go.mod.
+    expect(/^go (\S+)$/m.exec(goMod)?.[1], `${PROGRAM_GO_MOD}: its go line`).toBe(await goModVersion());
   });
 
   it("a new scaffold's go.mod requires the goose postgres-migrate pins, so gco-doctor's goose-version rule (gco-devkit#1002) passes it", async () => {
@@ -1266,6 +1288,8 @@ describe('goose — the installed postgres-migrate pins every goose a scaffold r
     };
     const groups = (devkitRenovate.packageRules ?? []).filter((rule) => rule.matchPackageNames?.includes(depName));
     expect(groups.map((rule) => rule.groupName), `renovate.json: one packageRule groups ${depName}`).toEqual(['goose']);
-    expect([...(groups[0]!.matchFileNames ?? [])].sort()).toEqual([goModPath, repoPath]);
+    expect([...(groups[0]!.matchFileNames ?? [])].sort()).toEqual(
+      [goModPath, repoPath, path.relative(DEVKIT_ROOT, PROGRAM_GO_MOD)].sort(),
+    );
   });
 });
