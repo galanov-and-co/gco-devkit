@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.2.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v4.1.0...gco-doctor-v4.2.0) (2026-11-10)
+
+
+### Features
+
+* **postgres-migrate:** Go migration program under a session lock ([#1158](https://github.com/galanov-and-co/gco-devkit/issues/1158)) ([5c8e1be](https://github.com/galanov-and-co/gco-devkit/commit/5c8e1be92bf29e7a5f336cefeb29f82f5bbf26ee))
+
 ## [4.1.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v4.0.2...gco-doctor-v4.1.0) (2026-10-30)
 
 
