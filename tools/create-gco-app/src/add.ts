@@ -353,7 +353,7 @@ export interface AddComponentResult {
    * prints this line. `null` otherwise.
    */
   releaseLabelWarning: string | null;
-  /** A go component bound to Postgres: the postgres-migrate catalog entry written, when the project's admitted anything below 3.1.0. */
+  /** A go component bound to Postgres: the postgres-migrate catalog entry written, when the project's admitted anything below the scaffold's floor. */
   catalogChange?: PostgresMigrateCatalogChange;
 }
 
@@ -384,7 +384,7 @@ async function assertGooseVersionReadable(
 
 /**
  * After rendering against `databases`: raise the catalog so `pnpm install`
- * installs the postgres-migrate 3.1.0 that publishes `goose-version`, as
+ * installs a postgres-migrate that publishes `goose-version` (from 3.1.0), as
  * `addSchema` does. Without it the `Makefile`'s `migrate-*` targets refuse, and
  * `pnpm install` cannot help while the lockfile stays on 3.0.x.
  */
@@ -859,7 +859,7 @@ export interface AddDatabaseResult {
   projectRoot: string;
   db: DatabaseResource;
   scaffoldedFiles: string[];
-  /** Postgres: the postgres-migrate catalog entry written, when the project's was missing or admitted anything below 3.1.0. */
+  /** Postgres: the postgres-migrate catalog entry written, when the project's was missing or admitted anything below the scaffold's floor. */
   catalogChange?: PostgresMigrateCatalogChange;
 }
 
@@ -983,7 +983,7 @@ export interface AddSchemaResult {
    * until `postgres-migrate generate` runs.
    */
   tablesStale: boolean;
-  /** Postgres: the postgres-migrate catalog entry written, when the project's was missing or admitted anything below 3.1.0. */
+  /** Postgres: the postgres-migrate catalog entry written, when the project's was missing or admitted anything below the scaffold's floor. */
   catalogChange?: PostgresMigrateCatalogChange;
 }
 
@@ -1006,9 +1006,9 @@ const GO_MIGRATION_IMAGE_SOURCE = '@galanov-and-co/postgres-migrate/go';
  *   `--schemas`: it runs `db:migrate:local` from a CMD, so it would never
  *   migrate a new schema;
  * - an image that never reads the installed postgres-migrate's `goose-version`
- *   builds a fixed goose, which postgres-migrate 3.1.0 refuses when it differs
- *   from its pin, so raising the catalog to ^3.1.0 would leave an image that
- *   cannot migrate at all.
+ *   builds a fixed goose, which postgres-migrate refuses from 3.1.0 when it
+ *   differs from its pin, so raising the catalog to the scaffold's floor would
+ *   leave an image that cannot migrate at all.
  * The current template's image, `ENTRYPOINT ["migrate", "up"]` built from the
  * installed postgres-migrate's `go/`, passes: it takes `--schemas` and runs the
  * goose that release's program requires.
@@ -1033,7 +1033,7 @@ async function assertMigrationImageIsCurrent(
   const hasEntrypoint = (entrypoint: string): boolean => content.split('\n').some((line) => line.trim() === entrypoint);
   if (hasEntrypoint(GO_MIGRATION_IMAGE_ENTRYPOINT) && content.includes(GO_MIGRATION_IMAGE_SOURCE)) return;
   const bring =
-    'Bring the Dockerfile to the current template and @galanov-and-co/postgres-migrate to 3.1.0 or later, ' +
+    'Bring the Dockerfile to the current template and @galanov-and-co/postgres-migrate to 3.2.0 or later, ' +
     `then ${then}.`;
   if (!hasEntrypoint(MIGRATION_IMAGE_ENTRYPOINT)) {
     throw new Error(
@@ -1044,7 +1044,7 @@ async function assertMigrationImageIsCurrent(
   if (!content.includes(MIGRATION_IMAGE_GOOSE_PIN)) {
     throw new Error(
       `Database "${dbName}"'s migration image (${dockerfile}) never reads ${MIGRATION_IMAGE_GOOSE_PIN}, so it ` +
-        'builds a goose that postgres-migrate 3.1.0, the release the catalog is raised to, refuses. ' +
+        'builds a goose that postgres-migrate 3.2.0, the release the catalog is raised to, refuses. ' +
         bring,
     );
   }
@@ -1124,7 +1124,7 @@ export async function addSchema(
     },
   };
 
-  // The templates below need postgres-migrate 3.1.0; a catalog that admits anything below it is raised first.
+  // The templates below need postgres-migrate 3.2.0; a catalog that admits anything below it is raised first.
   const catalogChange = db.type === 'postgres' ? await ensurePostgresMigrateCatalog(projectRoot) : undefined;
   const scaffoldedFiles = await scaffoldSchemaDirectory(projectRoot, db, schemaName, context);
 
@@ -1162,7 +1162,7 @@ export interface AddBindingResult {
   projectRoot: string;
   component: Component;
   db: DatabaseResource;
-  /** A go component bound to Postgres: the postgres-migrate catalog entry written, when the project's admitted anything below 3.1.0. */
+  /** A go component bound to Postgres: the postgres-migrate catalog entry written, when the project's admitted anything below the scaffold's floor. */
   catalogChange?: PostgresMigrateCatalogChange;
 }
 
