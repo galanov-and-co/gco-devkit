@@ -72,6 +72,14 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     source: 'tools/postgres-migrate/package.json',
   },
   {
+    name: '@galanov-and-co/postgres-migrate',
+    floor: '3.2.0',
+    because:
+      "it publishes `go/` from 3.2.0, the Go migration program the migration image builds and runs under its " +
+      'session lock; below it the image build refuses',
+    source: 'tools/postgres-migrate/package.json',
+  },
+  {
     name: '@galanov-and-co/gco-doctor',
     floor: '4.0.0',
     because:

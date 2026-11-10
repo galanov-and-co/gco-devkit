@@ -224,7 +224,8 @@ export interface PostgresMigrateCatalogChange {
  * Raise the project's catalog entry for postgres-migrate to the scaffold's when
  * it admits a version below the scaffold's floor, or add it when it is missing.
  * The Postgres templates run `postgres-migrate up` and `generate`, which 2.x
- * does not have, and read the `goose-version` file 3.1.0 first publishes, so a
+ * does not have, read the `goose-version` file 3.1.0 first publishes, and build
+ * the Go migration program 3.2.0 first publishes (`go/`), so a
  * project whose catalog still admits an older release would install a migrator
  * that refuses them. A range the scaffold's floor already bounds, and
  * a value that is not a semver range (`workspace:`, `link:`), are left as the
@@ -280,8 +281,8 @@ export function describePostgresMigrateCatalogChange(change: PostgresMigrateCata
   if (from !== null && to !== null && from.major === to.major) {
     return (
       `Raised the catalog's ${POSTGRES_MIGRATE} from ${change.previous} to ${change.range}, the release this ` +
-      "scaffold's templates need (from 3.1.0, the `goose-version` file the migration image and the Go `Makefile` " +
-      'read). Run `pnpm install`.'
+      "scaffold's templates need (from 3.2.0, the Go migration program the migration image builds; from 3.1.0, " +
+      "the `goose-version` file the Go `Makefile` reads). Run `pnpm install`."
     );
   }
   return (
