@@ -2049,15 +2049,62 @@ describe('addSchema to a postgres database', () => {
     const current = await readText(dockerfile);
     await writeFile(
       dockerfile,
-      current.replace('ENTRYPOINT ["postgres-migrate", "up"]', 'CMD ["pnpm", "db:migrate:local"]'),
+      current.replace('ENTRYPOINT ["migrate", "up"]', 'CMD ["pnpm", "db:migrate:local"]'),
       'utf-8',
     );
+    expect(await readText(dockerfile)).not.toBe(current);
 
     await expect(addSchema('core', 'billing', { projectRoot: tmpDir })).rejects.toThrow(
       'Database "core"\'s migration image (server/postgres/core/Dockerfile) has no `ENTRYPOINT ["postgres-migrate", "up"]`',
     );
     await expect(addSchema('core', 'billing', { projectRoot: tmpDir })).rejects.toThrow(
       '@galanov-and-co/postgres-migrate to 3.1.0 or later',
+    );
+    expect(await fileExists(path.join(tmpDir, 'server', 'postgres', 'core', 'billing'))).toBe(false);
+  });
+
+  it('adds a schema to a database whose image is the Go migration program the installed postgres-migrate publishes', async () => {
+    const dockerfile = path.join(tmpDir, 'server', 'postgres', 'core', 'Dockerfile');
+    const current = await readText(dockerfile);
+    expect(current).toContain('ENTRYPOINT ["migrate", "up"]');
+    expect(current).toContain('node_modules/@galanov-and-co/postgres-migrate/go');
+
+    await addSchema('core', 'billing', { projectRoot: tmpDir });
+
+    expect(await fileExists(path.join(tmpDir, 'server', 'postgres', 'core', 'billing', 'schema.sql'))).toBe(true);
+  });
+
+  it('still adds a schema to a database whose 7.1.x image runs postgres-migrate up with the goose it pins', async () => {
+    const dockerfile = path.join(tmpDir, 'server', 'postgres', 'core', 'Dockerfile');
+    await writeFile(
+      dockerfile,
+      dockerfile70x('core')
+        .replace(
+          'RUN go install github.com/pressly/goose/v3/cmd/goose@v3.24.0',
+          'RUN go install "github.com/pressly/goose/v3/cmd/goose@$(cat /goose-version)"',
+        )
+        .replace(
+          'USER node',
+          'RUN cat server/postgres/core/node_modules/@galanov-and-co/postgres-migrate/goose-version\nUSER node',
+        ),
+      'utf-8',
+    );
+
+    await addSchema('core', 'billing', { projectRoot: tmpDir });
+
+    expect(await fileExists(path.join(tmpDir, 'server', 'postgres', 'core', 'billing', 'schema.sql'))).toBe(true);
+  });
+
+  it('refuses an image running migrate up that builds no Go migration program from the installed postgres-migrate', async () => {
+    const dockerfile = path.join(tmpDir, 'server', 'postgres', 'core', 'Dockerfile');
+    await writeFile(
+      dockerfile,
+      dockerfile70x('core').replace('ENTRYPOINT ["postgres-migrate", "up"]', 'ENTRYPOINT ["migrate", "up"]'),
+      'utf-8',
+    );
+
+    await expect(addSchema('core', 'billing', { projectRoot: tmpDir })).rejects.toThrow(
+      'Database "core"\'s migration image (server/postgres/core/Dockerfile) has no `ENTRYPOINT ["postgres-migrate", "up"]`',
     );
     expect(await fileExists(path.join(tmpDir, 'server', 'postgres', 'core', 'billing'))).toBe(false);
   });

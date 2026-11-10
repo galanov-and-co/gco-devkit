@@ -53,7 +53,7 @@
       "groupSlug": "gomod-non-major"
     },
     {
-      "description": "Leave goose's go.mod requirement alone in consuming projects. A project's goose follows the `goose-version` file its database package's installed `@galanov-and-co/postgres-migrate` publishes: the migration image builds that version and the Go `Makefile` runs it, and gco-doctor's goose-version rule fails a go.mod whose `github.com/pressly/goose/v3` differs, naming the version to set. A gomod bump of goose alone would move go.mod past that pin and turn the whole 'gomod non-major dependencies' group red, so this preset disables goose for the gomod manager. It moves when a postgres-migrate update moves the pin, and gco-doctor then names the go.mod line to change. gco-devkit's own renovate.json re-enables it for create-gco-app's template go.mod, which moves with the pin in one PR.",
+      "description": "Leave goose's go.mod requirement alone in consuming projects. A project's goose follows the `goose-version` file its database package's installed `@galanov-and-co/postgres-migrate` publishes: the migration image builds the Go program that requires that version and the Go `Makefile` runs it, and gco-doctor's goose-version rule fails a go.mod whose `github.com/pressly/goose/v3` differs, naming the version to set. A gomod bump of goose alone would move go.mod past that pin and turn the whole 'gomod non-major dependencies' group red, so this preset disables goose for the gomod manager. It moves when a postgres-migrate update moves the pin, and gco-doctor then names the go.mod line to change. gco-devkit's own renovate.json re-enables it for create-gco-app's template go.mod, which moves with the pin in one PR.",
       "matchManagers": ["gomod"],
       "matchPackageNames": ["github.com/pressly/goose/v3"],
       "enabled": false
@@ -225,7 +225,7 @@
     },
     {
       "customType": "regex",
-      "description": "goose version postgres-migrate runs, the one line of `tools/postgres-migrate/goose-version`. The package publishes that file, and a project takes every goose it runs from the installed copy: the migration image builds goose at it, the Go Makefile runs it, and gco-doctor's goose-version rule (gco-doctor 4, gco-devkit#1002) fails a go.mod whose goose library differs. create-gco-app's `dependencies/go/go.mod`, which the gomod manager tracks, renders a scaffold's go.mod goose, so it must equal this file for a new scaffold to pass that rule; gco-devkit's renovate.json groups the two into one PR, and `toolchain-alignment.test.ts` fails when they differ and asserts this manager still captures the file (`portfolio/rules/devops/cicd.md` §5).",
+      "description": "goose version postgres-migrate runs, the one line of `tools/postgres-migrate/goose-version`. The package publishes that file, and a project takes every goose it runs from the installed copy: the migration image builds the Go program that requires it, the Go Makefile runs it, and gco-doctor's goose-version rule (gco-doctor 4, gco-devkit#1002) fails a go.mod whose goose library differs. create-gco-app's `dependencies/go/go.mod`, which the gomod manager tracks, renders a scaffold's go.mod goose, so it must equal this file for a new scaffold to pass that rule; gco-devkit's renovate.json groups the two into one PR, and `toolchain-alignment.test.ts` fails when they differ and asserts this manager still captures the file (`portfolio/rules/devops/cicd.md` §5).",
       "fileMatch": [
         "^tools/postgres-migrate/goose-version$"
       ],

@@ -9,20 +9,21 @@
  *  - `db:check` (`postgres-migrate generate --check`) passes once `db:generate`
  *    has written each `schema.sql` and `tables.ts`, and fails on a hand edit
  *    to a `schema.sql`.
- *  - The migration image, whose entrypoint is `postgres-migrate up`, applies
- *    only the schemas named by `--schemas`, as a role that holds no `CREATE`
- *    on the database, reading its URL from `/run/secrets/MIGRATION_DB_URL`.
+ *  - The migration image, whose entrypoint is `migrate up` (the Go migration
+ *    program), applies only the schemas named by `--schemas`, as a role that
+ *    holds no `CREATE` on the database, reading its URL from
+ *    `/run/secrets/MIGRATION_DB_URL`, under the session lock `--lock-key`
+ *    names, else `postgres-migrate-<db>`.
  *    Phase 3: a migration that creates a schema fails under that role.
  *  - The dev stack's `postgres-migrate-<db>` runs after `schemas-<db>` has
  *    created every schema, and again after a third schema joins an existing
  *    volume.
- *  - The image's goose is the one its installed postgres-migrate pins: with
- *    another release's `goose-version` planted in that package, the image
- *    builds and migrates at the planted version, and a pin that is not one
- *    version fails the build naming the file.
+ *  - The image builds the Go migration program its installed postgres-migrate
+ *    publishes as `go/`: with that directory taken out of the package, the
+ *    build fails naming it.
  */
 
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -57,10 +58,8 @@ const SCENARIO: Scenario = {
 };
 
 const DB_DIR = path.join('server', 'postgres', 'main');
-/** postgres-migrate as the vendoring overlay hands it to the image build (`live-stack.ts`). */
-const VENDORED_PIN = path.join('.devkit-vendored', 'galanov-and-co__postgres-migrate', 'goose-version');
-/** Another goose release than the one this checkout pins, as a lockfile refresh would install it. */
-const PLANTED_GOOSE = 'v3.26.0';
+/** postgres-migrate's Go migration program as the vendoring overlay hands it to the image build (`live-stack.ts`). */
+const VENDORED_PROGRAM = path.join('.devkit-vendored', 'galanov-and-co__postgres-migrate', 'go');
 const DEV_DB = 'main_dev';
 const MIGRATOR_PASSWORD = 'acceptance_migrator';
 
@@ -225,14 +224,14 @@ describe('T3 — a Postgres database package with two schemas [T3]', () => {
       );
       const network = networks.stdout.trim().split('\n')[0];
       expect(network, `postgres-main's network:\n${networks.output}`).toBeTruthy();
-      const job = (schemas: string, extra: string[] = []): Promise<CommandResult> =>
+      const job = (schemas: string, extra: string[] = [], args: string[] = []): Promise<CommandResult> =>
         runCommand(
           'docker',
           [
             'run', '--rm', '--network', network!,
             '-v', `${path.join(secrets, 'MIGRATION_DB_URL')}:/run/secrets/MIGRATION_DB_URL:ro`,
             ...extra,
-            image, '--schemas', schemas,
+            image, '--schemas', schemas, ...args,
           ],
           { cwd: projectDir(), timeout: 5 * 60_000 },
         );
@@ -241,7 +240,15 @@ describe('T3 — a Postgres database package with two schemas [T3]', () => {
       expect(run.exitCode, `migration job --schemas main:\n${run.output.slice(-3000)}`).toBe(0);
       expect(run.output).toContain('Applying migrations for schema: main');
       expect(run.output).not.toContain('billing');
+      // No --lock-key: the lock is the database's, postgres-migrate-<db>.
+      expect(run.output).toContain(`waiting for lock postgres-migrate-${DEV_DB}\nlock taken postgres-migrate-${DEV_DB}\n`);
       expect(await tables()).toEqual(['main.goose_version', 'main.notes']);
+
+      // The deployer's form: its own lock key, and nothing left to apply.
+      const again = await job('main', [], ['--lock-key', 'main/api']);
+      expect(again.exitCode, `migration job --lock-key main/api:\n${again.output.slice(-3000)}`).toBe(0);
+      expect(again.output).toContain('lock taken main/api\n');
+      expect(again.output).toContain('no migrations to apply');
 
       // Phase 3: under the same role, a migration that creates a schema is refused by Postgres.
       const rogue = path.join(scaffold!.scenarioDir, 'rogue');
@@ -293,36 +300,20 @@ describe('T3 — a Postgres database package with two schemas [T3]', () => {
     35 * 60_000,
   );
   it.skipIf(skip)(
-    `the image builds the goose its installed postgres-migrate pins, and refuses a pin that is not one version (${skipReason})`,
+    `the image builds the Go migration program its installed postgres-migrate publishes, and refuses a package publishing none (${skipReason})`,
     async () => {
-      const pinFile = path.join(liveDir!, VENDORED_PIN);
-      const published = await readFile(pinFile, 'utf-8');
-      expect(published.trim(), 'the plant differs from the pin this checkout publishes').not.toBe(PLANTED_GOOSE);
-      const image = `${project}-postgres-migrate-main`;
+      const program = path.join(liveDir!, VENDORED_PROGRAM);
+      const aside = `${program}.aside`;
+      await expect(readFile(path.join(program, 'go.mod'), 'utf-8')).resolves.toContain('github.com/pressly/goose/v3');
       try {
-        await writeFile(pinFile, `${PLANTED_GOOSE}\n`, 'utf-8');
-        const build = await compose(['build', 'postgres-migrate-main']);
-        expect(build.exitCode, `build at the planted pin:\n${build.output.slice(-3000)}`).toBe(0);
-        const version = await runCommand('docker', ['run', '--rm', '--entrypoint', 'goose', image, '--version'], {
-          cwd: projectDir(),
-          timeout: 60_000,
-        });
-        expect(version.exitCode, version.output).toBe(0);
-        expect(version.stdout.trim()).toBe(`goose version: ${PLANTED_GOOSE}`);
-        // postgres-migrate in the image reads the same planted file, so it runs that goose rather than refusing it.
-        const migrate = await compose(['run', '--rm', '-T', 'postgres-migrate-main'], 15 * 60_000);
-        expect(migrate.exitCode, `postgres-migrate-main at the planted pin:\n${migrate.output.slice(-3000)}`).toBe(0);
-        expect(migrate.output).toContain('Applying migrations for schema: main');
-        expect(migrate.output).not.toContain('goose on PATH');
-
-        await writeFile(pinFile, `${PLANTED_GOOSE}-rc.1\n`, 'utf-8');
+        await rename(program, aside);
         const refused = await compose(['build', 'postgres-migrate-main']);
-        expect(refused.exitCode, `a pin that is not one version must fail the build:\n${refused.output.slice(-3000)}`).not.toBe(0);
+        expect(refused.exitCode, `a package publishing no go/ must fail the build:\n${refused.output.slice(-3000)}`).not.toBe(0);
         expect(refused.output).toContain(
-          'migration image: server/postgres/main/node_modules/@galanov-and-co/postgres-migrate/goose-version holds no goose version',
+          'migration image: server/postgres/main/node_modules/@galanov-and-co/postgres-migrate/go holds no Go migration program',
         );
       } finally {
-        await writeFile(pinFile, published, 'utf-8');
+        await rename(aside, program);
       }
     },
     25 * 60_000,

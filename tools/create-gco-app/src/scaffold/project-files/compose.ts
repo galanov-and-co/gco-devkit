@@ -570,7 +570,7 @@ function buildPostgresSchemasService(db: DatabaseResource): Record<string, unkno
 
 /**
  * The database package's migration image, run as the deployer runs it: its
- * entrypoint is `postgres-migrate up`, the schemas come as `--schemas`, and the
+ * entrypoint is `migrate up`, the schemas come as `--schemas`, and the
  * URL as the `MIGRATION_DB_URL` secret file.
  */
 function buildPostgresMigrateService(db: DatabaseResource): Record<string, unknown> {

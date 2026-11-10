@@ -36,17 +36,31 @@
       ]
     },
     {
-      "description": "One goose PR. create-gco-app's go.mod goose module (the gomod manager), which a scaffold's go.mod renders, and postgres-migrate's `goose-version` (the shared preset's custom manager), which every goose a project runs is built or run from, must move together: gco-doctor's goose-version rule (gco-doctor 4, gco-devkit#1002) fails a scaffold whose go.mod goose differs from its installed postgres-migrate's pin. Later packageRules win, so this takes goose out of 'gomod non-major dependencies', and `enabled: true` re-enables the gomod goose the shared preset disables in consuming projects, for these two files only. `toolchain-alignment.test.ts` fails a PR that moves one without the other.",
+      "description": "One goose PR. create-gco-app's go.mod goose module (the gomod manager), which a scaffold's go.mod renders, postgres-migrate's Go migration program's go.mod goose (the gomod manager), which every migration image builds, and postgres-migrate's `goose-version` (the shared preset's custom manager), which every goose a project runs is built or run from, must move together: gco-doctor's goose-version rule (gco-doctor 4, gco-devkit#1002) fails a scaffold whose go.mod goose differs from its installed postgres-migrate's pin. Later packageRules win, so this takes goose out of 'gomod non-major dependencies', and `enabled: true` re-enables the gomod goose the shared preset disables in consuming projects, for these three files only. `toolchain-alignment.test.ts` fails a PR that moves one without the others.",
       "matchPackageNames": [
         "github.com/pressly/goose/v3"
       ],
       "matchFileNames": [
         "tools/create-gco-app/dependencies/go/go.mod",
-        "tools/postgres-migrate/goose-version"
+        "tools/postgres-migrate/goose-version",
+        "tools/postgres-migrate/go/go.mod"
       ],
       "groupName": "goose",
       "groupSlug": "goose",
       "enabled": true
+    },
+    {
+      "description": "No toolchain-line updates for postgres-migrate's Go migration program. Its go.mod's `toolchain` line names the scaffold's Go (create-gco-app's `dependencies/go/go.mod` `go` line and the `golang:` image tags), which the migration image builds it with; it moves by hand with that Go. The gomod manager proposes toolchain-line updates by default and `go`-line updates never, so left on it would move this line alone and turn its PR red. `toolchain-alignment.test.ts` names the line to set when the two differ.",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchFileNames": [
+        "tools/postgres-migrate/go/go.mod"
+      ],
+      "matchDepTypes": [
+        "toolchain"
+      ],
+      "enabled": false
     }
   ]
 }

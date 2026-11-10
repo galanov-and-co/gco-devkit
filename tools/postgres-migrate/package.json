@@ -14,6 +14,7 @@
   },
   "files": [
     "dist",
+    "go",
     "goose-version",
     "README.md"
   ],
@@ -27,7 +28,8 @@
     "prepare": "pnpm build",
     "lint:tsc": "tsc --noEmit",
     "test:unit": "vitest run --config vitest.unit.config.ts",
-    "test": "pnpm test:unit",
+    "test:go": "cd go && go vet -tags=integration ./... && go test -race -tags=integration -count=1 ./...",
+    "test": "pnpm test:unit && pnpm test:go",
     "quality:local": "pnpm lint:tsc && pnpm build && pnpm test"
   },
   "dependencies": {

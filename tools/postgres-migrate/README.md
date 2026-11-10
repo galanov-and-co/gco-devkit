@@ -14,10 +14,10 @@ postgres-migrate new <schema> <desc>   # create <schema>/migrations/<version>_<s
 postgres-migrate generate [--check]    # write each <schema>/schema.sql and tables.ts
 ```
 
-- `up` is the migration image's entrypoint. It reads the migration role's URL from
-  `/run/secrets/MIGRATION_DB_URL` and refuses to run without it, naming the file. It applies only the
-  schemas `--schemas` names, in name order whatever order the list gives, and refuses a name that is
-  not a schema of the package.
+- `up` reads the migration role's URL from `/run/secrets/MIGRATION_DB_URL` and refuses to run without
+  it, naming the file. It applies only the schemas `--schemas` names, in name order whatever order the
+  list gives, and refuses a name that is not a schema of the package. The migration image runs the Go
+  migration program below in its place.
 - `local` and `status` read `DB_URL`. Unset, they use the dev stack's database for the package, which its name `@postgres/<db>` gives: `postgres://app:dev_password@localhost:<port>/<db>_dev`, the port from `HOST_POSTGRES_<DB>_PORT`, else 5432. A package with any other name is refused, naming `DB_URL`, and so is an empty `DB_URL`.
 - `generate` builds a database from the migrations in PGlite (each schema created first, then each
   schema's migrations' Up), then writes each schema's `schema.sql` from `pg_dump` and the
@@ -65,7 +65,7 @@ The goose runner passes the database URL in goose's environment (`GOOSE_DRIVER`,
 never in its arguments: a failing goose is reported by schema and exit code alone.
 
 goose runs at the version in the package's `goose-version` file, which ships with it. A project takes
-every goose it runs from the installed copy of that file: the migration image builds goose at its
+every goose it runs from the installed copy of that file: the migration image's program requires its
 version, the Go service's `Makefile` runs it, and `gco-doctor` 4 fails a Go service whose go.mod requires
 another goose library. A `goose` on `PATH` is used when it reports that version. Otherwise the pinned
 version runs through `go run`, with a note when a `PATH` goose at another version was passed over, and
@@ -75,3 +75,33 @@ file the pin comes from.
 `new` refuses a schema that is not a schema name (lowercase letters, digits and `_`, starting with a
 letter) and a description with anything but letters, digits and `_`. Structural validation of
 schema directories is handled separately by `gco-doctor`.
+
+## The migration image's program
+
+`go/` is a Go program, published with the package, that each database package's migration image builds
+in its builder stage from the installed copy and runs as its entrypoint, `migrate up`:
+
+```
+migrate up --schemas a,b [--lock-key <db>/<service>]
+```
+
+- It reads `/run/secrets/MIGRATION_DB_URL` and checks `--schemas` as `postgres-migrate up` does, and
+  applies the schemas in the same order (`go/testdata/schema-order.json` holds the two runners equal),
+  each schema's version table `<schema>.goose_version`, a schema with no migration yet skipped.
+- It holds goose's Postgres session lock on one connection around all its schemas, so two overlapping
+  runs with one lock key never migrate at once: the second waits, then applies nothing new. The lock
+  id is the 64-bit FNV-1a of the lock key; without `--lock-key` the key is `postgres-migrate-<db>`,
+  `<db>` the database the URL names. It waits at most 10 minutes for the lock, gco-platform's deployer
+  migration deadline; a wait that ends sooner, on SIGTERM or a lost connection, names that cause.
+- It prints `waiting for lock <key>` before it asks for the lock, `lock taken <key>` once it holds it,
+  each migration it applies (those applied before a failing one too), and `no migrations to apply` when
+  it applies none.
+- It exits 0 when done, 2 on a usage error (an unknown flag or argument, a missing `--schemas`, a
+  malformed schema list or an empty `--lock-key`), and 1 on any other failure. SIGTERM cancels the run:
+  it exits 1 and releases the lock.
+- Its `go.mod` requires goose at the version `goose-version` pins: `toolchain-alignment.test.ts` fails
+  when they differ, and Renovate moves goose's pins together in one PR. Its `go` line is the lowest Go
+  its dependencies allow, at or below the scaffold's; its `toolchain` line is the scaffold's Go, which
+  the image builds it with. Renovate never moves that line: it moves by hand with the scaffold's Go,
+  and `toolchain-alignment.test.ts` names the line to set when they differ. Its tests (`pnpm test:go`) run on a Postgres
+  testcontainer, so they need Docker.

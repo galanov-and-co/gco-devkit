@@ -1176,11 +1176,48 @@ async function goModGooseVersion(): Promise<string> {
 const INSTALLED_PIN = `node_modules/@galanov-and-co/postgres-migrate/${path.basename(GOOSE_VERSION_FILE)}`;
 /** A goose CLI reference (`…/cmd/goose@<pin>`) and what follows its `@`: a `$(…)` whole, else to a quote or space. */
 const GOOSE_CLI_PIN = /pressly\/goose\/v3\/cmd\/goose@(\$\([^)]*\)|[^\s"]+)/g;
-/** What each CLI site's pin reads: the Makefile's variable and the image's file, both from the install. */
+/** What each goose CLI site's pin reads: the Makefile's variable, from the install. */
 const DERIVED_PINS: Record<string, string> = {
   'components/go/Makefile.eta': '$(GOOSE_VERSION)',
-  'databases/postgres/Dockerfile.eta': '$(cat /goose-version)',
 };
+/** The Go migration program the installed postgres-migrate publishes, which the migration image builds. */
+const INSTALLED_PROGRAM = 'node_modules/@galanov-and-co/postgres-migrate/go';
+/** postgres-migrate's Go migration program's go.mod: the third goose pin, held equal to `goose-version`. */
+const PROGRAM_GO_MOD = path.join(DEVKIT_ROOT, 'tools/postgres-migrate/go/go.mod');
+
+/** The fields of a renovate.json packageRule that decide whether a gomod toolchain-line update is proposed. */
+interface ToolchainRule {
+  matchManagers?: string[];
+  matchFileNames?: string[];
+  matchDepTypes?: string[];
+  enabled?: boolean;
+}
+
+/**
+ * What is wrong with the migration program's go.mod against the scaffold's Go, or undefined when nothing is. Its go
+ * line is a floor, the lowest Go its dependencies allow; the image's builder stage runs the scaffold's Go with
+ * GOTOOLCHAIN=local, so the floor may not sit above the scaffold's version. Its toolchain line names the Go the
+ * image builds it with, the scaffold's: osv-scanner reads the standard library's version from it, and from the
+ * go line when it is missing, which would report every advisory fixed since the floor.
+ */
+function programGoLineProblem(goMod: string, scaffoldGo: string): string | undefined {
+  const declared = /^go (\S+)$/m.exec(goMod)?.[1];
+  if (declared === undefined) return 'the program\'s go.mod has no go line';
+  const parts = (v: string) => v.split('.').map(Number);
+  const [a, b] = [parts(declared), parts(scaffoldGo)];
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const [x, y] = [a[i] ?? 0, b[i] ?? 0];
+    if (x !== y) {
+      if (x > y) return `go ${declared} is above the scaffold's Go ${scaffoldGo}`;
+      break;
+    }
+  }
+  const toolchain = /^toolchain (\S+)$/m.exec(goMod)?.[1];
+  if (toolchain !== `go${scaffoldGo}`) {
+    return `its toolchain line is ${toolchain ?? 'missing'}, not the scaffold's go${scaffoldGo}`;
+  }
+  return undefined;
+}
 /** A goose version written as a go.mod requirement (`github.com/pressly/goose/v3 v3.x.y`). */
 const GOOSE_REQUIRE_LITERAL = /pressly\/goose\/v3\s+v\d/;
 
@@ -1222,16 +1259,52 @@ describe('goose — the installed postgres-migrate pins every goose a scaffold r
       path.join(TEMPLATES_DIR, 'databases/postgres/Dockerfile.eta'),
       renderContextFor('databases/postgres/Dockerfile.eta'),
     );
-    expect(dockerfile).toContain(`RUN pin_file=server/postgres/core/${INSTALLED_PIN};`);
+    // The image builds the Go migration program the installed postgres-migrate publishes, in its builder stage,
+    // and runs it: its goose is the one that release's go.mod requires.
+    expect(dockerfile).toContain(`RUN src=server/postgres/core/${INSTALLED_PROGRAM};`);
+    expect(dockerfile).toMatch(/^FROM --platform=\$BUILDPLATFORM golang:\S+ AS migrate-builder$/m);
+    expect(dockerfile).toContain('go build -trimpath -ldflags="-s -w" -o /migrate .');
+    expect(dockerfile).toContain('ENTRYPOINT ["migrate", "up"]');
+    expect(dockerfile).not.toContain('goose-version');
+    expect(dockerfile).not.toContain('pressly/goose');
     for (const [site, output] of [['Makefile', makefile], ['Dockerfile', dockerfile]] as const) {
       expect(output.match(/goose@v\d/g), `${site} renders no goose version`).toBeNull();
     }
-    // The file the sites read is the one postgres-migrate publishes and runs goose from.
+    // The files the sites read are the ones postgres-migrate publishes.
     const pkg = JSON.parse(await readFile(path.join(DEVKIT_ROOT, 'tools/postgres-migrate/package.json'), 'utf-8')) as {
       files: string[];
     };
     expect(pkg.files).toContain(path.basename(GOOSE_VERSION_FILE));
+    expect(pkg.files).toContain(path.basename(INSTALLED_PROGRAM));
     expect(path.dirname(GOOSE_VERSION_FILE)).toBe(path.join(DEVKIT_ROOT, 'tools/postgres-migrate'));
+    expect(path.dirname(path.dirname(PROGRAM_GO_MOD))).toBe(path.dirname(GOOSE_VERSION_FILE));
+  });
+
+  it("postgres-migrate's Go migration program requires the goose its goose-version pins", async () => {
+    const goMod = await readFile(PROGRAM_GO_MOD, 'utf-8');
+    const version = /^\s*github\.com\/pressly\/goose\/v3\s+(\S+)$/m.exec(goMod)?.[1];
+    expect(version, `${PROGRAM_GO_MOD}: expected a github.com/pressly/goose/v3 requirement`).toMatch(/^v\d+\.\d+\.\d+$/);
+    expect(version, `${PROGRAM_GO_MOD}'s goose is postgres-migrate's goose-version`).toBe(GOOSE_VERSION);
+    expect(programGoLineProblem(goMod, await goModVersion()), PROGRAM_GO_MOD).toBeUndefined();
+  });
+
+  it("the program's go.mod check refuses a go line above the scaffold's and a toolchain line other than it", () => {
+    const tc = '\ntoolchain go1.26.10\n';
+    expect(programGoLineProblem(`module m\n\ngo 1.26.0\n${tc}`, '1.26.10')).toBeUndefined();
+    expect(programGoLineProblem(`module m\n\ngo 1.26.10\n${tc}`, '1.26.10')).toBeUndefined();
+    expect(programGoLineProblem(`module m\n\ngo 1.26.11\n${tc}`, '1.26.10')).toMatch(/above the scaffold's Go 1\.26\.10/);
+    expect(programGoLineProblem(`module m\n\ngo 1.27\n${tc}`, '1.26.10')).toMatch(/above the scaffold's Go 1\.26\.10/);
+    expect(programGoLineProblem('module m\n', '1.26.10')).toMatch(/no go line/);
+    expect(programGoLineProblem('module m\n\ngo 1.26.0\n', '1.26.10')).toMatch(/toolchain line is missing/);
+    expect(programGoLineProblem('module m\n\ngo 1.26.0\n\ntoolchain go1.26.9\n', '1.26.10')).toMatch(
+      /toolchain line is go1\.26\.9, not the scaffold's go1\.26\.10/,
+    );
+  });
+
+  it("the migration image's builder never downloads a Go toolchain", async () => {
+    const dockerfile = await readFile(path.join(PKG_ROOT, 'templates/databases/postgres/Dockerfile.eta'), 'utf-8');
+    const builder = dockerfile.slice(dockerfile.indexOf(' AS migrate-builder'));
+    expect(builder.slice(0, builder.indexOf('\nFROM '))).toMatch(/^ENV GOTOOLCHAIN=local$/m);
   });
 
   it("a new scaffold's go.mod requires the goose postgres-migrate pins, so gco-doctor's goose-version rule (gco-devkit#1002) passes it", async () => {
@@ -1266,6 +1339,30 @@ describe('goose — the installed postgres-migrate pins every goose a scaffold r
     };
     const groups = (devkitRenovate.packageRules ?? []).filter((rule) => rule.matchPackageNames?.includes(depName));
     expect(groups.map((rule) => rule.groupName), `renovate.json: one packageRule groups ${depName}`).toEqual(['goose']);
-    expect([...(groups[0]!.matchFileNames ?? [])].sort()).toEqual([goModPath, repoPath]);
+    expect([...(groups[0]!.matchFileNames ?? [])].sort()).toEqual(
+      [goModPath, repoPath, path.relative(DEVKIT_ROOT, PROGRAM_GO_MOD)].sort(),
+    );
+  });
+
+  it("Renovate never moves the program's toolchain line alone: it moves by hand with the scaffold's Go", async () => {
+    // Renovate's gomod manager proposes toolchain-line updates by default and go-line updates never, so left on it
+    // would move the program's toolchain past the scaffold's Go and turn its group PR red on every Go patch.
+    const rules =
+      (JSON.parse(await readFile(path.join(DEVKIT_ROOT, 'renovate.json'), 'utf-8')) as { packageRules?: ToolchainRule[] })
+        .packageRules ?? [];
+    const programGoMod = path.relative(DEVKIT_ROOT, PROGRAM_GO_MOD);
+    const touchesToolchain = (r: ToolchainRule) =>
+      (r.matchManagers === undefined || r.matchManagers.includes('gomod')) &&
+      (r.matchFileNames === undefined || r.matchFileNames.includes(programGoMod)) &&
+      (r.matchDepTypes === undefined || r.matchDepTypes.includes('toolchain'));
+    // The last rule that decides it wins.
+    const deciding = rules.filter((r) => touchesToolchain(r) && r.enabled !== undefined).at(-1);
+    expect(deciding, `renovate.json: no rule decides the gomod toolchain update of ${programGoMod}`).toBeDefined();
+    expect(deciding).toMatchObject({
+      matchManagers: ['gomod'],
+      matchFileNames: [programGoMod],
+      matchDepTypes: ['toolchain'],
+      enabled: false,
+    });
   });
 });
