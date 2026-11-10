@@ -91,9 +91,16 @@ migrate up --schemas a,b [--lock-key <db>/<service>]
 - It holds goose's Postgres session lock on one connection around all its schemas, so two overlapping
   runs with one lock key never migrate at once: the second waits, then applies nothing new. The lock
   id is the 64-bit FNV-1a of the lock key; without `--lock-key` the key is `postgres-migrate-<db>`,
-  `<db>` the database the URL names. It waits at most 10 minutes for the lock.
+  `<db>` the database the URL names. It waits at most 10 minutes for the lock, gco-platform's deployer
+  migration deadline; a wait that ends sooner, on SIGTERM or a lost connection, names that cause.
 - It prints `waiting for lock <key>` before it asks for the lock, `lock taken <key>` once it holds it,
-  each migration it applies, and `no migrations to apply` when it applies none.
+  each migration it applies (those applied before a failing one too), and `no migrations to apply` when
+  it applies none.
+- It exits 0 when done, 2 on a usage error (an unknown flag or argument, a missing `--schemas`, a
+  malformed schema list or an empty `--lock-key`), and 1 on any other failure. SIGTERM cancels the run:
+  it exits 1 and releases the lock.
 - Its `go.mod` requires goose at the version `goose-version` pins: `toolchain-alignment.test.ts` fails
-  when they differ, and Renovate moves them in one PR. Its tests (`pnpm test:go`) run on a Postgres
+  when they differ, and Renovate moves them in one PR. Its `go` line is the lowest Go its dependencies
+  allow, at or below the scaffold's; its `toolchain` line is the scaffold's Go, which the image builds
+  it with. Its tests (`pnpm test:go`) run on a Postgres
   testcontainer, so they need Docker.

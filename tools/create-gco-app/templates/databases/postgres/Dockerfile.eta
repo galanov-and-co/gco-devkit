@@ -76,6 +76,9 @@ RUN src=<%= it.dbPath %>/node_modules/@galanov-and-co/postgres-migrate/go; \
 FROM --platform=$BUILDPLATFORM golang:1.26.10-alpine AS migrate-builder
 ARG TARGETOS
 ARG TARGETARCH
+# The program's go.mod declares the lowest Go its dependencies allow; this stage builds it with the Go above
+# and never downloads another.
+ENV GOTOOLCHAIN=local
 WORKDIR /src
 COPY --from=base /migrate-src/ ./
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /migrate .

@@ -21,9 +21,24 @@ import (
 // migrationDBURL is the secret file holding the migration role's URL, under the secrets directory.
 const migrationDBURL = "MIGRATION_DB_URL"
 
-// lockTimeout is how long `up` waits for the session lock: the deployer's migration deadline
-// (hub_deployer_migration_deadline, 10 min), past which the deployer ends the job anyway.
+// lockTimeout is how long `up` waits for the session lock. It is gco-platform's deployer migration deadline,
+// hub_deployer_migration_deadline (10 min), past which the deployer ends the job anyway; change the two together.
 const lockTimeout = 10 * time.Minute
+
+// lockNotTaken is the error goose's session locker returns when its last retry still finds the lock held.
+const lockNotTaken = "failed to acquire lock"
+
+// usageError is an error in how `migrate` was called; run exits 2 on one, before reading anything else.
+type usageError struct{ err error }
+
+func (e usageError) Error() string { return e.err.Error() }
+
+func (e usageError) Unwrap() error { return e.err }
+
+// usagef is a usageError with fmt.Errorf's formatting.
+func usagef(format string, args ...any) error {
+	return usageError{err: fmt.Errorf(format, args...)}
+}
 
 // lockPoll is how often a waiting `up` asks for the lock again.
 const lockPoll = 5 * time.Second
@@ -44,19 +59,19 @@ func parseUpArgs(args []string) (upArgs, error) {
 	fs.StringVar(&parsed.lockKey, "lock-key", "", "the session lock's key (default postgres-migrate-<db>)")
 
 	if err := fs.Parse(args); err != nil {
-		return upArgs{}, fmt.Errorf("up: %w: up takes --schemas a,b [--lock-key <key>]", err)
+		return upArgs{}, usagef("up: %w: up takes --schemas a,b [--lock-key <key>]", err)
 	}
 
 	if fs.NArg() > 0 {
-		return upArgs{}, fmt.Errorf("up: unknown argument %q: up takes --schemas a,b [--lock-key <key>]", fs.Arg(0))
+		return upArgs{}, usagef("up: unknown argument %q: up takes --schemas a,b [--lock-key <key>]", fs.Arg(0))
 	}
 
 	if parsed.schemas == "" {
-		return upArgs{}, fmt.Errorf("up needs --schemas a,b: the schemas this job migrates")
+		return upArgs{}, usagef("up needs --schemas a,b: the schemas this job migrates")
 	}
 
 	if lockKeySet(args) && strings.TrimSpace(parsed.lockKey) == "" {
-		return upArgs{}, fmt.Errorf("--lock-key needs a value: --lock-key <db>/<service>")
+		return upArgs{}, usagef("--lock-key needs a value: --lock-key <db>/<service>")
 	}
 
 	return parsed, nil
@@ -145,7 +160,12 @@ func up(ctx context.Context, db *sql.DB, m migration) (retErr error) {
 	fmt.Fprintf(m.out, "waiting for lock %s\n", m.lockKey)
 
 	if err := locker.SessionLock(ctx, conn); err != nil {
-		return fmt.Errorf("lock %s not taken within %s: %w", m.lockKey, lockTimeout, err)
+		if ctx.Err() == nil && err.Error() == lockNotTaken {
+			return fmt.Errorf("lock %s not taken within %s: another run holds it", m.lockKey, lockTimeout)
+		}
+
+		// Cancelled (SIGTERM) or the connection lost: the wait ended early, and the cause is named.
+		return fmt.Errorf("wait for lock %s ended: %w", m.lockKey, err)
 	}
 
 	fmt.Fprintf(m.out, "lock taken %s\n", m.lockKey)
@@ -200,6 +220,14 @@ func upSchema(ctx context.Context, db *sql.DB, schema string, m migration) (int,
 	}
 
 	results, err := provider.Up(ctx)
+
+	// On a failure goose returns no results; the migrations it applied before the failing one are in its
+	// PartialError, and are printed all the same.
+	var partial *goose.PartialError
+	if errors.As(err, &partial) {
+		results = partial.Applied
+	}
+
 	for _, result := range results {
 		fmt.Fprintf(m.out, "%s: applied %s (%s)\n", schema, filepath.Base(result.Source.Path), result.Duration.Round(time.Millisecond))
 	}

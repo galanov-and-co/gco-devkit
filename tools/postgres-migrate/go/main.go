@@ -40,7 +40,8 @@ func main() {
 	os.Exit(code)
 }
 
-// run runs one command and returns the process's exit code: 0 done, 1 failed, 2 a usage error.
+// run runs one command and returns the process's exit code: 0 done, 1 failed, 2 a usage error (bad flags, a
+// missing --schemas, an unknown argument, a malformed schema list).
 func run(ctx context.Context, args []string, e env) int {
 	if len(args) == 0 || args[0] != "up" {
 		fmt.Fprintln(e.stderr, usage)
@@ -50,6 +51,10 @@ func run(ctx context.Context, args []string, e env) int {
 
 	if err := runUp(ctx, args[1:], e); err != nil {
 		fmt.Fprintln(e.stderr, err)
+
+		if errors.As(err, new(usageError)) {
+			return 2
+		}
 
 		return 1
 	}

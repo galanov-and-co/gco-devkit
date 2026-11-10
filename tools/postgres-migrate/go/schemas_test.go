@@ -154,3 +154,37 @@ func TestRunRefusesBeforeTheDatabase(t *testing.T) {
 	assert.Contains(t, errOut.String(), "MIGRATION_DB_URL could not be read")
 	assert.Empty(t, out.String(), "nothing is printed before the checks pass")
 }
+
+// TestRunExitCodes: every usage error exits 2 before anything else is read; an error past the arguments exits 1.
+func TestRunExitCodes(t *testing.T) {
+	root := t.TempDir()
+	schemaDir(t, root, "main", nil)
+
+	for _, c := range []struct {
+		name string
+		args []string
+		code int
+		says string
+	}{
+		{"no command", nil, 2, "Usage: migrate up"},
+		{"unknown command", []string{"down"}, 2, "Usage: migrate up"},
+		{"undefined flag", []string{"up", "--schemas", "main", "--target", "x"}, 2, "flag provided but not defined"},
+		{"flag without its value", []string{"up", "--schemas"}, 2, "flag needs an argument"},
+		{"missing --schemas", []string{"up"}, 2, "up needs --schemas"},
+		{"unknown argument", []string{"up", "--schemas", "main", "production"}, 2, `unknown argument "production"`},
+		{"empty --lock-key", []string{"up", "--schemas", "main", "--lock-key="}, 2, "--lock-key needs a value"},
+		{"empty schema name", []string{"up", "--schemas", "main,"}, 2, "comma-separated list"},
+		{"repeated schema", []string{"up", "--schemas", "main,main"}, 2, `names "main" twice`},
+		{"schema not in the package", []string{"up", "--schemas", "ghost"}, 1, `--schemas names "ghost"`},
+		{"no secret", []string{"up", "--schemas", "main"}, 1, "MIGRATION_DB_URL could not be read"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+
+			code := run(t.Context(), c.args, env{dbRoot: root, secretsDir: t.TempDir(), stdout: &out, stderr: &errOut})
+			assert.Equal(t, c.code, code, "stderr: %s", errOut.String())
+			assert.Contains(t, errOut.String(), c.says)
+			assert.Empty(t, out.String())
+		})
+	}
+}

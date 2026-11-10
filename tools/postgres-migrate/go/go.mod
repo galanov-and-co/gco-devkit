@@ -1,6 +1,8 @@
 module github.com/galanov-and-co/gco-devkit/tools/postgres-migrate/go
 
-go 1.26.10
+go 1.26.0
+
+toolchain go1.26.10
 
 require (
 	github.com/jackc/pgx/v5 v5.10.0

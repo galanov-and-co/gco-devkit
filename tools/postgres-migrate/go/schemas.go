@@ -47,7 +47,7 @@ func selectSchemas(dbRoot, list string) ([]string, error) {
 	for i := range names {
 		names[i] = strings.TrimSpace(names[i])
 		if names[i] == "" {
-			return nil, fmt.Errorf("--schemas takes a comma-separated list of schema names, got %q", list)
+			return nil, usagef("--schemas takes a comma-separated list of schema names, got %q", list)
 		}
 	}
 
@@ -60,7 +60,7 @@ func selectSchemas(dbRoot, list string) ([]string, error) {
 
 	for _, name := range names {
 		if seen[name] {
-			return nil, fmt.Errorf("--schemas names %q twice", name)
+			return nil, usagef("--schemas names %q twice", name)
 		}
 
 		seen[name] = true

@@ -202,7 +202,7 @@ describe("Renovate leaves a project's go.mod goose to this rule", () => {
     expect(preset.slice(at + 1).filter((r) => r.matchPackageNames?.includes(GOOSE) && r.enabled === true)).toEqual([]);
   });
 
-  it("devkit re-enables it only in its goose group, for create-gco-app's template go.mod and the pin", () => {
+  it("devkit re-enables it only in its goose group, for create-gco-app's template go.mod, the pin and the migration program's go.mod", () => {
     const devkit = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'renovate.json'), 'utf-8')) as {
       extends: string[];
       packageRules: (PackageRule & { groupName?: string })[];
@@ -211,7 +211,11 @@ describe("Renovate leaves a project's go.mod goose to this rule", () => {
     expect(devkit.packageRules.filter((r) => r.matchPackageNames?.includes(GOOSE) && r.enabled === true)).toEqual([
       expect.objectContaining({
         groupName: 'goose',
-        matchFileNames: ['tools/create-gco-app/dependencies/go/go.mod', 'tools/postgres-migrate/goose-version'],
+        matchFileNames: [
+          'tools/create-gco-app/dependencies/go/go.mod',
+          'tools/postgres-migrate/goose-version',
+          'tools/postgres-migrate/go/go.mod',
+        ],
       }),
     ]);
   });

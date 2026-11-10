@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -370,23 +371,52 @@ func TestUpAppliesInNameOrderAndSkipsAnEmptySchema(t *testing.T) {
 	assert.Equal(t, "billing.goose_version,billing.notes,users.goose_version,users.notes", tables)
 }
 
-// TestAFailedMigrationIsNamedByItsSchemaAndFreesTheLock: a failing migration fails the run, named by its
-// schema, with no password in the error, and the lock is free for the next run.
+// openDB opens the database at dbURL for the length of the test. A run given it returns its connections to this
+// pool rather than closing them, so a session lock it failed to release stays held where the test can see it.
+func openDB(t *testing.T, dbURL string) *sql.DB {
+	t.Helper()
+
+	db, err := sql.Open("pgx", dbURL)
+	require.NoError(t, err)
+
+	t.Cleanup(func() { _ = db.Close() })
+
+	return db
+}
+
+// advisoryLocks counts the advisory locks held on the database, by any session.
+func advisoryLocks(t *testing.T, db *sql.DB) int {
+	t.Helper()
+
+	var held int
+	require.NoError(t, db.QueryRowContext(context.WithoutCancel(t.Context()),
+		"SELECT count(*) FROM pg_locks WHERE locktype = 'advisory'").Scan(&held))
+
+	return held
+}
+
+// TestAFailedMigrationIsNamedByItsSchemaAndFreesTheLock: a failing migration fails the run with exit 1, named by
+// its schema, with no password in the error; the migrations applied before it are still printed; and the run
+// releases the lock itself, before its database is closed.
 func TestAFailedMigrationIsNamedByItsSchemaAndFreesTheLock(t *testing.T) {
 	dbURL := pgURL(t, "app")
 	exec(t, dbURL, "CREATE SCHEMA main")
 
 	root := t.TempDir()
 	schemaDir(t, root, "main", map[string]string{
-		"20260101000000_main__broken.sql": "-- +goose Up\nCREATE TABLE main.t (id nosuchtype);\n\n-- +goose Down\nSELECT 1;\n",
+		"20260101000000_main__first.sql":  "-- +goose Up\nCREATE TABLE main.first (id integer);\n\n-- +goose Down\nSELECT 1;\n",
+		"20260101000001_main__broken.sql": "-- +goose Up\nCREATE TABLE main.t (id nosuchtype);\n\n-- +goose Down\nSELECT 1;\n",
 	})
 
-	_, done := start(t, root, dbURL, "--schemas", "main")
+	out, done := start(t, root, dbURL, "--schemas", "main")
 
 	r := <-done
 	assert.Equal(t, 1, r.code)
 	assert.Contains(t, r.stderr, "Schema main: goose up:")
 	assert.Contains(t, r.stderr, "nosuchtype")
+	assert.True(t, slices.ContainsFunc(out.texts(), func(l string) bool {
+		return strings.HasPrefix(l, "main: applied 20260101000000_main__first.sql (")
+	}), "the migration applied before the failure is printed: %v", out.texts())
 
 	parsed, err := url.Parse(dbURL)
 	require.NoError(t, err)
@@ -394,13 +424,104 @@ func TestAFailedMigrationIsNamedByItsSchemaAndFreesTheLock(t *testing.T) {
 	password, _ := parsed.User.Password()
 	assert.NotContains(t, r.stderr, password)
 
-	db, err := sql.Open("pgx", dbURL)
+	// The same failure through up() on a database the test keeps open: closing the database cannot be what
+	// frees the lock.
+	exec(t, dbURL, "DROP SCHEMA main CASCADE; CREATE SCHEMA main")
+
+	db := openDB(t, dbURL)
+	err = up(t.Context(), db, migration{dbRoot: root, schemas: []string{"main"}, lockKey: "app/web", out: io.Discard})
+	require.ErrorContains(t, err, "nosuchtype")
+	assert.Zero(t, advisoryLocks(t, db), "the failed run left the lock held")
+}
+
+// TestSIGTERMDuringAMigrationCancelsTheRun: the context signal.NotifyContext cancels on SIGTERM, cancelled while
+// a migration runs, ends the run with the cancellation as its error and releases the lock.
+func TestSIGTERMDuringAMigrationCancelsTheRun(t *testing.T) {
+	dbURL := pgURL(t, "app")
+	exec(t, dbURL, "CREATE SCHEMA main")
+
+	root := holdingPackage(t, "main")
+	db := openDB(t, dbURL)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	out := &lineLog{}
+	errc := make(chan error, 1)
+
+	go func() {
+		errc <- up(ctx, db, migration{dbRoot: root, schemas: []string{"main"}, lockKey: "app/web", out: out})
+	}()
+
+	waitFor(t, out, "Applying migrations for schema: main", time.Minute)
+	cancel()
+
+	select {
+	case err := <-errc:
+		require.ErrorIs(t, err, context.Canceled)
+		require.ErrorContains(t, err, "Schema main:")
+	case <-time.After(holdSeconds * time.Second):
+		t.Fatal("the cancelled run did not end before its migration would have")
+	}
+
+	assert.Zero(t, advisoryLocks(t, db), "the cancelled run left the lock held")
+}
+
+// TestALockWaitEndedEarlyNamesItsCause: a run whose wait for the lock ends before the 10 minutes, cancelled or
+// with its connection lost, says so and never says the lock was not taken in time.
+func TestALockWaitEndedEarlyNamesItsCause(t *testing.T) {
+	dbURL := pgURL(t, "app")
+	exec(t, dbURL, "CREATE SCHEMA main")
+
+	root := holdingPackage(t, "main")
+	const key = "app/web"
+
+	holder := openDB(t, dbURL)
+	_, err := holder.ExecContext(t.Context(), "SELECT pg_advisory_lock($1)", lockID(key))
 	require.NoError(t, err)
 
-	defer db.Close()
+	t.Run("cancelled", func(t *testing.T) {
+		db := openDB(t, dbURL)
+		ctx, cancel := context.WithCancel(t.Context())
+		out := &lineLog{}
+		errc := make(chan error, 1)
 
-	var held int
-	require.NoError(t, db.QueryRowContext(t.Context(),
-		"SELECT count(*) FROM pg_locks WHERE locktype = 'advisory'").Scan(&held))
-	assert.Zero(t, held, "the failed run left the lock held")
+		go func() {
+			errc <- up(ctx, db, migration{dbRoot: root, schemas: []string{"main"}, lockKey: key, out: out})
+		}()
+
+		waitFor(t, out, "waiting for lock "+key, time.Minute)
+		cancel()
+
+		err := <-errc
+		require.ErrorIs(t, err, context.Canceled)
+		assert.EqualError(t, err, "wait for lock "+key+" ended: context canceled")
+	})
+
+	t.Run("connection lost", func(t *testing.T) {
+		db := openDB(t, dbURL)
+		db.SetMaxOpenConns(1)
+
+		var pid int
+		require.NoError(t, db.QueryRowContext(t.Context(), "SELECT pg_backend_pid()").Scan(&pid))
+
+		out := &lineLog{}
+		errc := make(chan error, 1)
+
+		go func() {
+			errc <- up(t.Context(), db, migration{dbRoot: root, schemas: []string{"main"}, lockKey: key, out: out})
+		}()
+
+		waitFor(t, out, "waiting for lock "+key, time.Minute)
+
+		_, err := holder.ExecContext(t.Context(), "SELECT pg_terminate_backend($1)", pid)
+		require.NoError(t, err)
+
+		select {
+		case err := <-errc:
+			require.Error(t, err)
+			assert.NotContains(t, err.Error(), "not taken within")
+			assert.Contains(t, err.Error(), "wait for lock "+key+" ended: ")
+		case <-time.After(time.Minute):
+			t.Fatal("the run whose connection was lost kept waiting")
+		}
+	})
 }

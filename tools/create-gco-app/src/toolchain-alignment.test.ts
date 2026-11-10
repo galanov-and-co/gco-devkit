@@ -1184,6 +1184,32 @@ const DERIVED_PINS: Record<string, string> = {
 const INSTALLED_PROGRAM = 'node_modules/@galanov-and-co/postgres-migrate/go';
 /** postgres-migrate's Go migration program's go.mod: the third goose pin, held equal to `goose-version`. */
 const PROGRAM_GO_MOD = path.join(DEVKIT_ROOT, 'tools/postgres-migrate/go/go.mod');
+
+/**
+ * What is wrong with the migration program's go.mod against the scaffold's Go, or undefined when nothing is. Its go
+ * line is a floor, the lowest Go its dependencies allow; the image's builder stage runs the scaffold's Go with
+ * GOTOOLCHAIN=local, so the floor may not sit above the scaffold's version. Its toolchain line names the Go the
+ * image builds it with, the scaffold's: osv-scanner reads the standard library's version from it, and from the
+ * go line when it is missing, which would report every advisory fixed since the floor.
+ */
+function programGoLineProblem(goMod: string, scaffoldGo: string): string | undefined {
+  const declared = /^go (\S+)$/m.exec(goMod)?.[1];
+  if (declared === undefined) return 'the program\'s go.mod has no go line';
+  const parts = (v: string) => v.split('.').map(Number);
+  const [a, b] = [parts(declared), parts(scaffoldGo)];
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const [x, y] = [a[i] ?? 0, b[i] ?? 0];
+    if (x !== y) {
+      if (x > y) return `go ${declared} is above the scaffold's Go ${scaffoldGo}`;
+      break;
+    }
+  }
+  const toolchain = /^toolchain (\S+)$/m.exec(goMod)?.[1];
+  if (toolchain !== `go${scaffoldGo}`) {
+    return `its toolchain line is ${toolchain ?? 'missing'}, not the scaffold's go${scaffoldGo}`;
+  }
+  return undefined;
+}
 /** A goose version written as a go.mod requirement (`github.com/pressly/goose/v3 v3.x.y`). */
 const GOOSE_REQUIRE_LITERAL = /pressly\/goose\/v3\s+v\d/;
 
@@ -1251,9 +1277,26 @@ describe('goose — the installed postgres-migrate pins every goose a scaffold r
     const version = /^\s*github\.com\/pressly\/goose\/v3\s+(\S+)$/m.exec(goMod)?.[1];
     expect(version, `${PROGRAM_GO_MOD}: expected a github.com/pressly/goose/v3 requirement`).toMatch(/^v\d+\.\d+\.\d+$/);
     expect(version, `${PROGRAM_GO_MOD}'s goose is postgres-migrate's goose-version`).toBe(GOOSE_VERSION);
-    // The image's builder stage runs the template's golang tag with GOTOOLCHAIN=local, so the program may not
-    // declare a newer Go than the scaffold's go.mod.
-    expect(/^go (\S+)$/m.exec(goMod)?.[1], `${PROGRAM_GO_MOD}: its go line`).toBe(await goModVersion());
+    expect(programGoLineProblem(goMod, await goModVersion()), PROGRAM_GO_MOD).toBeUndefined();
+  });
+
+  it("the program's go.mod check refuses a go line above the scaffold's and a toolchain line other than it", () => {
+    const tc = '\ntoolchain go1.26.10\n';
+    expect(programGoLineProblem(`module m\n\ngo 1.26.0\n${tc}`, '1.26.10')).toBeUndefined();
+    expect(programGoLineProblem(`module m\n\ngo 1.26.10\n${tc}`, '1.26.10')).toBeUndefined();
+    expect(programGoLineProblem(`module m\n\ngo 1.26.11\n${tc}`, '1.26.10')).toMatch(/above the scaffold's Go 1\.26\.10/);
+    expect(programGoLineProblem(`module m\n\ngo 1.27\n${tc}`, '1.26.10')).toMatch(/above the scaffold's Go 1\.26\.10/);
+    expect(programGoLineProblem('module m\n', '1.26.10')).toMatch(/no go line/);
+    expect(programGoLineProblem('module m\n\ngo 1.26.0\n', '1.26.10')).toMatch(/toolchain line is missing/);
+    expect(programGoLineProblem('module m\n\ngo 1.26.0\n\ntoolchain go1.26.9\n', '1.26.10')).toMatch(
+      /toolchain line is go1\.26\.9, not the scaffold's go1\.26\.10/,
+    );
+  });
+
+  it("the migration image's builder never downloads a Go toolchain", async () => {
+    const dockerfile = await readFile(path.join(PKG_ROOT, 'templates/databases/postgres/Dockerfile.eta'), 'utf-8');
+    const builder = dockerfile.slice(dockerfile.indexOf(' AS migrate-builder'));
+    expect(builder.slice(0, builder.indexOf('\nFROM '))).toMatch(/^ENV GOTOOLCHAIN=local$/m);
   });
 
   it("a new scaffold's go.mod requires the goose postgres-migrate pins, so gco-doctor's goose-version rule (gco-devkit#1002) passes it", async () => {
