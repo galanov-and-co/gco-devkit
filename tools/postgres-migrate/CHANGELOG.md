@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.1](https://github.com/galanov-and-co/gco-devkit/compare/postgres-migrate-v3.2.0...postgres-migrate-v3.2.1) (2026-11-11)
+
+
+### Bug Fixes
+
+* **postgres-migrate:** write string defaults as the TypeScript string they hold ([#1166](https://github.com/galanov-and-co/gco-devkit/issues/1166)) ([0fafb14](https://github.com/galanov-and-co/gco-devkit/commit/0fafb1410922d1c6b8f6202db5b238038035b5f0))
+
 ## [3.2.0](https://github.com/galanov-and-co/gco-devkit/compare/postgres-migrate-v3.1.0...postgres-migrate-v3.2.0) (2026-11-10)
 
 
