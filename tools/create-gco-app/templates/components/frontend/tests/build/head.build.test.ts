@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { builtPage, builtPages } from './built-pages.ts';
 import { APP_SCREENS, isIndexable } from '../../src/i18n/indexing.ts';
 import { INDEXED_LOCALES, LOCALES } from '../../src/i18n/locales.ts';
+import { builtPage, builtPages } from './built-pages.ts';
 
 const pkg = JSON.parse(
   readFileSync(path.resolve(import.meta.dirname, '../../package.json'), 'utf8'),
