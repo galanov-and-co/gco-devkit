@@ -7,6 +7,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
+import { defaults } from '../../src/declarations/defaults.js';
+import { routingTable } from '../../src/declarations/routing.js';
+import { createFalMedia } from '../../src/providers/fal/media.js';
+import { fal } from '../../src/providers/fal/provider.js';
 import { byDesign } from './by-design/fal.js';
 import { RECORDINGS_DIR } from './record.js';
 import {
@@ -19,10 +23,6 @@ import {
   type FalReplay,
 } from './replay/fal.js';
 import { contractSuite, type MediaContractAdapter } from './suite.js';
-import { defaults } from '../../src/declarations/defaults.js';
-import { routingTable } from '../../src/declarations/routing.js';
-import { createFalMedia } from '../../src/providers/fal/media.js';
-import { fal } from '../../src/providers/fal/provider.js';
 
 const DECOYS = ['FAL_KEY', 'OPENROUTER_API_KEY', 'OPENAI_API_KEY', 'OPENAI_BASE_URL'];
 const CASES = [

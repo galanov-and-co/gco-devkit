@@ -2,12 +2,12 @@
 // `transient` failure retried (D3, D6, D15, D29 S5). Every case runs on an exact model, so no second cell follows.
 import { expect } from 'vitest';
 
-import type { CaseContext, ContractCase } from './case.js';
-import { builtinLevel, expectDone, finalOf, loggedOf, runOn, sessionIdsOf } from './common.js';
 import { RETRIES, RETRY_NOTE } from '../../../src/declarations/defaults.js';
 import type { ErrorKind } from '../../../src/errors.js';
 import type { RunStreamEvent } from '../../../src/events.js';
 import { builtin } from '../../../src/tools/presets.js';
+import type { CaseContext, ContractCase } from './case.js';
+import { builtinLevel, expectDone, finalOf, loggedOf, runOn, sessionIdsOf } from './common.js';
 
 const input = 'Reply with the single word ok.';
 

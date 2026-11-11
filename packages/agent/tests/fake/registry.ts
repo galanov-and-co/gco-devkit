@@ -1,5 +1,4 @@
 // A registry over fake declarations, for `createAgentFrom` (D2). Test-only.
-import { imageOnlyProvider, mediaProvider, testProvider } from './provider.js';
 import type {
   Build,
   HarnessDeclaration,
@@ -10,6 +9,7 @@ import type {
   RoutingTable,
 } from '../../src/contracts.js';
 import { filterTable } from '../../src/routing.js';
+import { imageOnlyProvider, mediaProvider, testProvider } from './provider.js';
 
 export interface FakeRegistryOptions<H extends readonly HarnessDeclaration[]> {
   harnesses: H;

@@ -1,8 +1,8 @@
 // A session refused at its start, for an input its harness cannot send: its one event is the error, and nothing of
 // the vendor is started.
-import { Channel } from './channel.js';
 import type { HarnessEvent, HarnessInput, HarnessSession } from '../contracts.js';
 import { AgentError } from '../errors.js';
+import { Channel } from './channel.js';
 
 /**
  * The refusal of a picture part naming `detail` on a harness with no way to send it (P6, D16): `invalid`,

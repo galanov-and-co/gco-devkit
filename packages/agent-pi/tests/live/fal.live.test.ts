@@ -8,17 +8,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 
-import {
-  CHEAP,
-  falAgent,
-  hostOf,
-  IMAGE_ENDPOINT,
-  PRICING_HOST,
-  QUEUE_HOST,
-  queueSince,
-  SMALL,
-  submitsOf,
-} from './fal-agent.js';
 import type { Run } from '../../../agent/src/agent.js';
 import { resetBreaker } from '../../../agent/src/breaker.js';
 import { claude } from '../../../agent/src/declarations/claude.js';
@@ -38,6 +27,17 @@ import {
 } from '../../../agent/tests/live/setup.js';
 import { createClaudeHarness } from '../../../agent-claude/src/adapter.js';
 import { recordingQuery } from '../../../agent-claude/tests/live/claude-query.js';
+import {
+  CHEAP,
+  falAgent,
+  hostOf,
+  IMAGE_ENDPOINT,
+  PRICING_HOST,
+  QUEUE_HOST,
+  queueSince,
+  SMALL,
+  submitsOf,
+} from './fal-agent.js';
 
 const FIXTURES = join(import.meta.dirname, '../fixtures');
 const REFERENCE = new Uint8Array(readFileSync(join(FIXTURES, 'reference.png')));

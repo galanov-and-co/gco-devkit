@@ -5,11 +5,11 @@
 // destroying its socket before any reply (fal-script.ts).
 import { describe, expect, it } from 'vitest';
 
-import { STALL_CASE, type Logged, type Scenario, type ScenarioLog } from './script.js';
 import type { MediaRequest } from '../../../../agent/src/contracts.js';
 import { defaults } from '../../../../agent/src/declarations/defaults.js';
 import { AgentError, SubmitUnanswered } from '../../../../agent/src/errors.js';
 import { createFalMedia } from '../../../../agent/src/providers/fal/media.js';
+import { STALL_CASE, type Logged, type Scenario, type ScenarioLog } from './script.js';
 
 const SCRIPT = 'https://fal-script.test';
 const ENDPOINT = 'openai/gpt-image-2.5/sunburst/edit';

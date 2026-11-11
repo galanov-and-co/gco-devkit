@@ -2,10 +2,10 @@
 import { resolve } from 'node:path';
 import { expect } from 'vitest';
 
-import type { CaseContext, ContractCase, Need } from './case.js';
-import { builtinLevel, expectDone, runOn } from './common.js';
 import type { BuiltinLevel, McpServer, ToolingLevel } from '../../../src/contracts.js';
 import { builtin, defineTool, type ToolEntry } from '../../../src/tools/presets.js';
+import type { CaseContext, ContractCase, Need } from './case.js';
+import { builtinLevel, expectDone, runOn } from './common.js';
 
 const probe = defineTool({
   name: 'contract_probe',

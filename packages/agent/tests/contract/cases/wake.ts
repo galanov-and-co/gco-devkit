@@ -6,6 +6,7 @@
 // word every time, so a replayed call answers as recorded.
 import { expect } from 'vitest';
 
+import { defineTool, sessionTools } from '../../../src/tools/presets.js';
 import type { ContractCase } from './case.js';
 import {
   callsOn,
@@ -15,7 +16,6 @@ import {
   orchestrated,
   sessionIdsOf,
 } from './common.js';
-import { defineTool, sessionTools } from '../../../src/tools/presets.js';
 
 /** A promise and the function that settles it. */
 function gate(): { promise: Promise<void>; open: () => void } {

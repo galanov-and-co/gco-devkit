@@ -6,7 +6,6 @@ import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-import { keepRollout } from './residue.js';
 import type { RecordingEnd } from '../../../agent/tests/contract/record.js';
 import { minimiseConfigRead, ServerNames } from '../../../agent/tests/contract/scrub.js';
 import { appendCaptured } from '../../../agent/tests/live/processes.js';
@@ -17,6 +16,7 @@ import {
   type TransportFactory,
   type TransportOptions,
 } from '../../src/transport.js';
+import { keepRollout } from './residue.js';
 
 export const CODEX_PACKAGE = '@openai/codex';
 

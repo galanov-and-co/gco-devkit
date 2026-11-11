@@ -3,7 +3,6 @@
 // is top-level, named `codex L<n> <what>` or `pi L<n> <what>`, registered with `it.skipIf(!live)`.
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { PI_MODEL, piAgent } from './pi-agent.js';
 import {
   createAgentFrom,
   type Agent,
@@ -42,6 +41,7 @@ import {
   recordingTransport,
   type CodexRecorder,
 } from '../../../agent-codex/tests/live/codex-transport.js';
+import { PI_MODEL, piAgent } from './pi-agent.js';
 
 const CLAUDE = { harness: 'claude', id: 'haiku', effort: 'low' } as const;
 const CODEX = { harness: 'codex', id: 'gpt-5.6-luna', effort: 'low' } as const;
