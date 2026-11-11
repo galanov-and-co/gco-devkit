@@ -2,7 +2,14 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { generateFiles, normalizeDump, normalizeTables, staleFiles, writeFiles } from '../src/generate.js';
+import {
+  generateFiles,
+  normalizeDump,
+  normalizeTables,
+  repairStringLiterals,
+  staleFiles,
+  writeFiles,
+} from '../src/generate.js';
 
 let root: string;
 
@@ -76,6 +83,49 @@ describe('generate', () => {
 
     rmSync(path.join(root, 'tables.ts'));
     expect(staleFiles(root, await generateFiles(root))).toEqual([path.join('billing', 'schema.sql'), 'tables.ts']);
+  });
+
+  it('writes each quoted string default as the TypeScript string it holds', async () => {
+    schemaDir('main', {
+      '20260101000000_main__defaults.sql':
+        "-- +goose Up\nCREATE TYPE main.mood AS ENUM ('ok', 'it''s', 'a\\b');\n" +
+        'CREATE TABLE main.t (\n' +
+        "  empty text NOT NULL DEFAULT '',\n" +
+        "  plain text DEFAULT 'a',\n" +
+        "  escaped text DEFAULT 'it''s',\n" +
+        "  lone_quote text DEFAULT '''',\n" +
+        "  lead_quote text DEFAULT '''a',\n" +
+        "  backslash text DEFAULT 'a\\b',\n" +
+        "  newline text DEFAULT E'line\\nnext',\n" +
+        "  v varchar(10) DEFAULT '',\n" +
+        "  c char(1) DEFAULT '''',\n" +
+        "  m main.mood DEFAULT 'it''s',\n" +
+        "  untouched timestamptz DEFAULT now()\n" +
+        ');\n' +
+        "CREATE TABLE main.u (empty text DEFAULT 'x');\n",
+    });
+    schemaDir('other', {
+      '20260101000000_other__u.sql': "-- +goose Up\nCREATE TABLE other.u (empty text DEFAULT '');\n",
+    });
+    const tables = (await generateFiles(root)).find((f) => f.path === 'tables.ts')!.content;
+    expect(tables).toContain(`export const moodInMain = main.enum("mood", ['ok', 'it\\'s', 'a\\\\b'])`);
+    expect(tables).toContain(
+      'export const tInMain = main.table("t", {\n' +
+        "\tempty: text().default('').notNull(),\n" +
+        "\tplain: text().default('a'),\n" +
+        "\tescaped: text().default('it\\'s'),\n" +
+        "\tloneQuote: text(\"lone_quote\").default('\\''),\n" +
+        "\tleadQuote: text(\"lead_quote\").default('\\'a'),\n" +
+        "\tbackslash: text().default('a\\\\b'),\n" +
+        "\tnewline: text().default('line\\nnext'),\n" +
+        "\tv: varchar({ length: 10 }).default(''),\n" +
+        "\tc: char({ length: 1 }).default('\\''),\n" +
+        "\tm: moodInMain().default('it\\'s'),\n" +
+        "\tuntouched: timestamp({ withTimezone: true, mode: 'string' }).defaultNow(),\n" +
+        '});',
+    );
+    expect(tables).toContain('export const uInMain = main.table("u", {\n' + "\tempty: text().default('x'),\n});");
+    expect(tables).toContain('export const uInOther = other.table("u", {\n' + "\tempty: text().default(''),\n});");
   });
 
   it('names the migration that fails to apply', async () => {
@@ -378,6 +428,27 @@ describe('normalizeTables', () => {
     const pulled = 'import { pgTable, text } from "drizzle-orm/pg-core"\nimport { sql } from "drizzle-orm"\n\nexport const s = pgSchema("s");\nexport const t = s.table("t", { id: text().default(sql`now()`) });\n';
     expect(normalizeTables(pulled)).toContain(
       "import { pgSchema, text } from 'drizzle-orm/pg-core';\nimport { sql } from 'drizzle-orm';\n\nexport const s",
+    );
+  });
+});
+
+describe('repairStringLiterals', () => {
+  const snapshot = {
+    enums: {},
+    tables: { 's.t': { name: 't', schema: 's', columns: { e: { name: 'e', type: 'text', default: "''" } } } },
+  };
+
+  it('fails, naming the column, when drizzle-kit did not write the default it is known to write', () => {
+    const pulled = 'export const s = pgSchema("s");\n\nexport const tInS = s.table("t", {\n\te: text().default(""),\n});\n';
+    expect(() => repairStringLiterals(pulled, snapshot)).toThrow(
+      'tables.ts: drizzle-kit did not write the default of s.t.e as expected: ".default(\')"',
+    );
+  });
+
+  it('fails, naming the column, when it finds no column whose default it must repair', () => {
+    const pulled = 'export const s = pgSchema("s");\n\nexport const tInS = s.table("t", {\n\tother: text(),\n});\n';
+    expect(() => repairStringLiterals(pulled, snapshot)).toThrow(
+      'tables.ts: drizzle-kit wrote none of: the default of s.t.e',
     );
   });
 });
