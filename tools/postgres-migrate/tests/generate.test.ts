@@ -164,6 +164,19 @@ describe('generate', () => {
     );
   });
 
+  it('reads past a line opening with } inside an expression default or a generated column it leaves alone', async () => {
+    schemaDir('main', {
+      '20260101000000_main__braces.sql':
+        '-- +goose Up\nCREATE TABLE main.t (\n' +
+        "  a text DEFAULT ('x' || E'\\n}y'),\n" +
+        "  g text GENERATED ALWAYS AS (a || E'\\n}') STORED,\n" +
+        "  b text DEFAULT ''\n" +
+        ');\n',
+    });
+    const tables = (await generateFiles(root)).find((f) => f.path === 'tables.ts')!.content;
+    expect(tables).toContain("\tb: text().default(''),\n});");
+  });
+
   it('names the migration that fails to apply', async () => {
     schemaDir('billing', { '20260101000000_billing__bad.sql': '-- +goose Up\nCREATE TABLE nowhere.t (id int);\n' });
     await expect(generateFiles(root)).rejects.toThrow(

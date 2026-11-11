@@ -112,8 +112,12 @@ const STRING_TYPE = /^(text|varchar|char)\b/;
 
 const COLUMN_START = /^\t(?:"([^"\n]*)"|([A-Za-z_$][\w$]*)): [\w$]+\((?:"([^"\n]*)")?/gm;
 
-/** A table's closing line: past it, drizzle-kit writes the next table or a view, whose columns look the same. */
-const TABLE_END = /^\}/gm;
+/**
+ * A table's closing line, in either form drizzle-kit writes: past it come the next table or a
+ * view, whose columns look the same. A bare `}` can open a line inside a default or a generated
+ * column drizzle-kit wrote with a raw line break.
+ */
+const TABLE_END = /^\}(?:\);|, \(table\) => \[)$/gm;
 
 /** What drizzle-kit wrote for a column's string default and what it should have, or null for any other default. */
 function stringDefault(
