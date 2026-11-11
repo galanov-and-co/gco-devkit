@@ -21,7 +21,8 @@ postgres-migrate generate [--check]    # write each <schema>/schema.sql and tabl
 - `local` and `status` read `DB_URL`. Unset, they use the dev stack's database for the package, which its name `@postgres/<db>` gives: `postgres://app:dev_password@localhost:<port>/<db>_dev`, the port from `HOST_POSTGRES_<DB>_PORT`, else 5432. A package with any other name is refused, naming `DB_URL`, and so is an empty `DB_URL`.
 - `generate` builds a database from the migrations in PGlite (each schema created first, then each
   schema's migrations' Up), then writes each schema's `schema.sql` from `pg_dump` and the
-  package's Drizzle tables, `tables.ts`, from `drizzle-kit pull`. `--check` writes nothing and fails,
+  package's Drizzle tables, `tables.ts`, from `drizzle-kit pull`, with each string default and enum
+  value written as the TypeScript string it holds (`DEFAULT ''` as `.default('')`). `--check` writes nothing and fails,
   naming each file, when either differs from what the migrations produce.
 - A migration references only its own schema. `generate` runs each schema's migrations as that
   schema's own role, as the platform's migration role would. That role owns that schema alone, may

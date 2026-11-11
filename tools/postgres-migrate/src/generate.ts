@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -71,6 +71,150 @@ export function normalizeTables(pulled: string): string {
   const imports = [`import { ${used.join(', ')} } from 'drizzle-orm/pg-core';`];
   if (/\bsql`/.test(text)) imports.push("import { sql } from 'drizzle-orm';");
   return `${TABLES_HEADER}\n${imports.join('\n')}\n\n${text}\n`;
+}
+
+/** What `generate` reads of the snapshot drizzle-kit pull writes beside `schema.ts`. */
+export interface PulledSnapshot {
+  readonly tables: Record<
+    string,
+    {
+      readonly name: string;
+      readonly schema: string;
+      readonly columns: Record<
+        string,
+        { readonly name: string; readonly type: string; readonly typeSchema?: string | null; readonly default?: unknown }
+      >;
+    }
+  >;
+  readonly enums: Record<string, { readonly name: string; readonly schema: string; readonly values: readonly string[] }>;
+}
+
+/**
+ * drizzle-kit 0.31's `unescapeSingleQuotes`, which writes a string default and an enum value
+ * into `schema.ts`. It collapses `''` before it escapes, so the quotes around `''` collapse
+ * into one, and it escapes neither a backslash nor a line break.
+ */
+function drizzleUnescape(text: string, ignoreFirstAndLastChar: boolean): string {
+  const regex = ignoreFirstAndLastChar ? /(?<!^)'(?!$)/g : /'/g;
+  return text.replace(/''/g, "'").replace(regex, "\\'");
+}
+
+/** A string as a single-quoted TypeScript string literal. */
+export function tsString(value: string): string {
+  return `'${JSON.stringify(value).slice(1, -1).replace(/\\"/g, '"').replace(/'/g, "\\'")}'`;
+}
+
+/** A whole SQL string literal, as Postgres reports a string column's default with its cast dropped. */
+const SQL_STRING = /^'((?:[^']|'')*)'$/s;
+
+/** The column types whose default drizzle-kit writes through `unescapeSingleQuotes`. */
+const STRING_TYPE = /^(text|varchar|char)\b/;
+
+const COLUMN_START = /^\t(?:"([^"\n]*)"|([A-Za-z_$][\w$]*)): [\w$]+\((?:"([^"\n]*)")?/gm;
+
+/**
+ * A table's closing line, in either form drizzle-kit writes: past it come the next table or a
+ * view, whose columns look the same. A bare `}` can open a line inside a default or a generated
+ * column drizzle-kit wrote with a raw line break.
+ */
+const TABLE_END = /^\}(?:\);|, \(table\) => \[)$/gm;
+
+/** What drizzle-kit wrote for a column's string default and what it should have, or null for any other default. */
+function stringDefault(
+  column: PulledSnapshot['tables'][string]['columns'][string],
+  enumTypes: ReadonlySet<string>,
+): { from: string; to: string } | null {
+  if (typeof column.default !== 'string' || column.type.endsWith('[]')) return null;
+  const isString = STRING_TYPE.test(column.type) || enumTypes.has(`${column.typeSchema ?? 'public'}.${column.type}`);
+  const literal = SQL_STRING.exec(column.default);
+  if (!isString || !literal) return null;
+  return {
+    from: `.default(${drizzleUnescape(column.default, true)})`,
+    to: `.default(${tsString(literal[1]!.replace(/''/g, "'"))})`,
+  };
+}
+
+/**
+ * drizzle-kit's pulled `schema.ts` with every string default of a text, varchar, char or enum
+ * column, and every enum value, written as the TypeScript string the SQL literal holds:
+ * drizzle-kit writes `''` as `'`, `''''` as `''`, a backslash unescaped and a line break raw.
+ * The literals come from the snapshot it pulled beside `schema.ts`; each replaces exactly what
+ * drizzle-kit wrote for it. One written otherwise, or not found, fails rather than stays wrong.
+ */
+export function repairStringLiterals(pulled: string, snapshot: PulledSnapshot): string {
+  const enumTypes = new Set(Object.keys(snapshot.enums));
+  const pending = new Set<string>();
+  for (const e of Object.values(snapshot.enums)) {
+    if (e.values.some((v) => `'${drizzleUnescape(v, false)}'` !== tsString(v))) pending.add(`enum ${e.schema}.${e.name}`);
+  }
+  for (const t of Object.values(snapshot.tables)) {
+    for (const c of Object.values(t.columns)) {
+      const d = stringDefault(c, enumTypes);
+      if (d && d.from !== d.to) pending.add(`the default of ${t.schema}.${t.name}.${c.name}`);
+    }
+  }
+
+  const edits: { at: number; from: string; to: string }[] = [];
+  const replace = (at: number, from: string, to: string, what: string): void => {
+    if (at < 0 || !pulled.startsWith(from, at)) {
+      throw new Error(`${TABLES_FILE}: drizzle-kit did not write ${what} as expected: ${JSON.stringify(from)}`);
+    }
+    if (from !== to) edits.push({ at, from, to });
+    pending.delete(what);
+  };
+
+  const nextMatch = (re: RegExp, from: number): RegExpExecArray | null => {
+    re.lastIndex = from;
+    return re.exec(pulled);
+  };
+
+  const schemaVars = new Map<string, string>();
+  for (const m of pulled.matchAll(/^export const ([\w$]+) = pgSchema\("([^"]*)"\);$/gm)) schemaVars.set(m[1]!, m[2]!);
+
+  for (const m of pulled.matchAll(/^export const [\w$]+ = ([\w$]+)\.enum\("([^"]*)", /gm)) {
+    const e = snapshot.enums[`${schemaVars.get(m[1]!)}.${m[2]}`];
+    if (!e) continue;
+    const from = `[${e.values.map((v) => `'${drizzleUnescape(v, false)}'`).join(', ')}]`;
+    replace(m.index + m[0].length, from, `[${e.values.map(tsString).join(', ')}]`, `enum ${e.schema}.${e.name}`);
+  }
+
+  const tableStarts = [...pulled.matchAll(/^export const [\w$]+ = ([\w$]+)\.table\("([^"]*)", \{$/gm)];
+  for (const t of tableStarts) {
+    const schema = schemaVars.get(t[1]!);
+    const table = Object.values(snapshot.tables).find((s) => s.schema === schema && s.name === t[2]);
+    if (!table) continue;
+    const columns = new Map(Object.values(table.columns).map((c) => [c.name, c]));
+    // Column by column from the table's opening to its closing line, resuming after each default
+    // read: a raw line break drizzle-kit wrote inside one can open a line that looks like a column,
+    // or like the table's end.
+    let pos = t.index + t[0].length;
+    for (;;) {
+      const c = nextMatch(COLUMN_START, pos);
+      const end = nextMatch(TABLE_END, pos)?.index ?? pulled.length;
+      if (!c || c.index > end) break;
+      pos = c.index + c[0].length;
+      const column = columns.get(c[3] ?? c[1] ?? c[2]!);
+      const d = column && stringDefault(column, enumTypes);
+      if (!column || !d) continue;
+      const limit = Math.min(nextMatch(COLUMN_START, pos)?.index ?? end, nextMatch(TABLE_END, pos)?.index ?? end);
+      const defaultAt = pulled.indexOf('.default(', pos);
+      replace(defaultAt < limit ? defaultAt : -1, d.from, d.to, `the default of ${schema}.${table.name}.${column.name}`);
+      pos = defaultAt + d.from.length;
+    }
+  }
+
+  if (pending.size > 0) throw new Error(`${TABLES_FILE}: drizzle-kit wrote none of: ${[...pending].join('; ')}`);
+  let text = pulled;
+  for (const e of edits.sort((a, b) => b.at - a.at)) text = text.slice(0, e.at) + e.to + text.slice(e.at + e.from.length);
+  return text;
+}
+
+/** The snapshot drizzle-kit pull wrote into `out`. */
+function readPulledSnapshot(out: string): PulledSnapshot {
+  const meta = path.join(out, 'meta');
+  const file = readdirSync(meta).find((f) => f.endsWith('_snapshot.json'));
+  if (!file) throw new Error(`drizzle-kit pull wrote no snapshot in ${meta}`);
+  return JSON.parse(readFileSync(path.join(meta, file), 'utf-8')) as PulledSnapshot;
 }
 
 function drizzleKitBin(): string {
@@ -317,7 +461,8 @@ async function buildFiles(dbRoot: string, schemas: string[], work: string): Prom
     const e = err as { stdout?: string; stderr?: string; message: string };
     throw new Error(`drizzle-kit pull failed: ${e.message}\n${e.stdout ?? ''}${e.stderr ?? ''}`);
   }
-  files.push({ path: TABLES_FILE, content: normalizeTables(readFileSync(path.join(out, 'schema.ts'), 'utf-8')) });
+  const pulled = repairStringLiterals(readFileSync(path.join(out, 'schema.ts'), 'utf-8'), readPulledSnapshot(out));
+  files.push({ path: TABLES_FILE, content: normalizeTables(pulled) });
   return files;
 }
 
