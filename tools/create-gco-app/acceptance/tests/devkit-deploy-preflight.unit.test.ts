@@ -50,7 +50,8 @@ import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
 const ACTION_DIR = path.join(DEVKIT_ROOT, '.github/actions/deploy-docker');
 const DEPLOY_SH = path.join(ACTION_DIR, 'deploy.sh');
-const VERIFY_SH = path.join(ACTION_DIR, 'verify-image-platform.sh');
+// The guard ships with publish-image, which runs it on each pushed image; deploy.sh calls it there.
+const VERIFY_SH = path.join(DEVKIT_ROOT, '.github/actions/publish-image/verify-image-platform.sh');
 const ACTION_YML = path.join(ACTION_DIR, 'action.yml');
 
 /**
@@ -670,7 +671,7 @@ describe('both deploy callers cover the guard', () => {
   });
 });
 
-describe('the scripts are executable and shipped with the action', () => {
+describe('the scripts are executable and shipped with the actions', () => {
   it.each([DEPLOY_SH, VERIFY_SH])('%s is present and executable', async (script) => {
     const stats = await stat(script);
     expect(stats.isFile()).toBe(true);

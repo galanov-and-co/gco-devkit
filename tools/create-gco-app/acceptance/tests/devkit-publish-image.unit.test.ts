@@ -13,6 +13,9 @@
  *     that is also an exact tag is refused.
  *   - The composite's build steps (one per platform, pushed by digest with no tag, provenance and
  *     SBOM off, no Actions cache) and that both devkit publishers push only through it.
+ *   - The composite's verify step, run with the shipped `verify-image-platform.sh`: it reads the
+ *     pushed `<image>:<version>` once per `platforms:` entry and fails the publish when one is absent.
+ *     The guard's own cases live in `devkit-deploy-preflight.unit.test.ts`.
  *   - `gco-release-upload-artifacts.yml`'s detect and metadata steps, run against fixture trees: a
  *     `server/postgres/<db>` path is a database package even with a `package.json`, and its image is
  *     `{repo}/postgres-<db>` at the release-please manifest's version.
@@ -95,11 +98,13 @@ function makeScratch(): string {
  * A `docker` that answers `buildx imagetools inspect|create` from a directory: one file per tag,
  * holding its digest. Every call is logged. `STUB_UNREADABLE` names a ref whose read fails as an
  * auth error does; `STUB_DRIFT=1` makes a create write a digest other than the one asked for.
+ * `manifest inspect --verbose <ref>` prints `STUB_MANIFEST`, the platform guard's read.
  */
 const DOCKER_STUB = `#!/usr/bin/env bash
 set -euo pipefail
 echo "docker $*" >> "$STUB_DIR/calls.log"
 enc() { printf '%s' "$1" | tr '/:@' '___'; }
+if [[ "$1 $2 $3" == "manifest inspect --verbose" ]]; then printf '%s\\n' "$STUB_MANIFEST"; exit 0; fi
 [[ "$1 $2" == "buildx imagetools" ]] || { echo "stub: unexpected docker $*" >&2; exit 2; }
 case "$3" in
   inspect)
@@ -320,8 +325,65 @@ describe('the publish-image composite', () => {
       'amd64',
       'arm64',
       'join',
+      'verify',
       'Move the moving tags onto ${{ inputs.version }}',
     ]);
+  });
+
+  describe('the upload runs the platform guard on each pushed image', () => {
+    /** `docker manifest inspect --verbose` of an index, one entry per architecture. */
+    const index = (...archs: string[]): string =>
+      JSON.stringify(
+        archs.map((architecture) => ({
+          Ref: architecture,
+          Descriptor: { platform: { architecture, os: 'linux' } },
+        })),
+      );
+
+    function verify(
+      platforms: string,
+      manifest: string,
+    ): {
+      status: number;
+      output: string;
+      calls: string[];
+    } {
+      const reg = registry();
+      const script = path.join(reg.dir, 'verify.sh');
+      writeFileSync(script, `set -eo pipefail\n${runBody(steps, 'verify', ACTION_YML)}`);
+      const r = bash([script], {
+        ...reg.env,
+        GITHUB_ACTION_PATH: ACTION_DIR,
+        IMAGE,
+        VERSION: 'v1.2.3',
+        PLATFORMS: platforms,
+        STUB_MANIFEST: manifest,
+      });
+      return { status: r.status, output: r.stdout + r.stderr, calls: reg.calls() };
+    }
+
+    it('runs after the join and only when the publish pushed', () => {
+      const ids = steps.map((s) => s.id);
+      expect(ids.indexOf('verify')).toBe(ids.indexOf('join') + 1);
+      expect(steps.find((s) => s.id === 'verify')?.if).toBe("inputs.push == 'true'");
+    });
+
+    it('reads the pushed <image>:<version> once per platforms entry', () => {
+      const r = verify('linux/amd64,linux/arm64', index('amd64', 'arm64'));
+      expect(r.status, r.output).toBe(0);
+      expect(r.calls).toEqual([
+        `docker manifest inspect --verbose ${IMAGE}:v1.2.3`,
+        `docker manifest inspect --verbose ${IMAGE}:v1.2.3`,
+      ]);
+      expect(r.output).toContain(`ok ${IMAGE}:v1.2.3 publishes linux/amd64`);
+      expect(r.output).toContain(`ok ${IMAGE}:v1.2.3 publishes linux/arm64`);
+    });
+
+    it('fails the publish when a platforms entry is absent from the pushed image', () => {
+      const r = verify('linux/amd64,linux/arm64', index('amd64'));
+      expect(r.status).toBe(1);
+      expect(r.output).toContain(`${IMAGE}:v1.2.3 - MISSING PLATFORM linux/arm64`);
+    });
   });
 
   it.each(['amd64', 'arm64'])(
@@ -381,7 +443,8 @@ describe('the publish-image composite', () => {
     expect(r.outputs).toBe('amd64=false\narm64=true\n');
     expect(r.calls).toEqual([]);
     expect(steps.find((s) => s.id === 'join')?.if).toBe("inputs.push == 'true'");
-    expect(steps[4]?.if).toBe("inputs.push == 'true' && inputs.moving-tags != ''");
+    expect(steps.find((s) => s.id === 'verify')?.if).toBe("inputs.push == 'true'");
+    expect(steps.at(-1)?.if).toBe("inputs.push == 'true' && inputs.moving-tags != ''");
   });
 
   it("join step hands the script each built platform's digest as <arch>=<digest>", () => {

@@ -2,7 +2,8 @@ name: 'Publish Image'
 description: >-
   Push one image to GHCR per CI/CD Rules §11: refuse an exact tag that already exists, push each
   platform by digest with provenance and SBOM off, tag each as <version>-<arch> and join them under
-  <version>, then move the moving tags onto that index and read each back.
+  <version>, check <version> publishes every platform asked for, then move the moving tags onto that
+  index and read each back.
 
 # The caller sets up QEMU (for a foreign platform), Buildx and the registry login before this step.
 #
@@ -17,6 +18,10 @@ description: >-
 # is tagged; per-platform tags without <version> are refused by name, with the recovery. A moving tag
 # is written only after <version> exists and points at the digest just pushed, so it never names an
 # image no exact tag names.
+#
+# The platform guard reads <version> back from the registry once per platforms entry, before any
+# moving tag is written: an image missing a platform fails its own publish, where the release can be
+# fixed, rather than a later deploy. deploy-docker runs the same script against its target.
 #
 # No Actions cache: a composite runs wherever its caller does, the fleet included
 # (Reusable Workflow Rules §11).
@@ -154,6 +159,21 @@ runs:
         digest=$(bash "$GITHUB_ACTION_PATH/publish-image.sh" join "$IMAGE" "$VERSION" "${digests[@]}")
         echo "$IMAGE:$VERSION -> $digest"
         echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+    - name: Check ${{ inputs.version }} publishes each platform
+      id: verify
+      if: inputs.push == 'true'
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        VERSION: ${{ inputs.version }}
+        PLATFORMS: ${{ inputs.platforms }}
+      run: |
+        IFS=', ' read -r -a list <<<"${PLATFORMS//$'\n'/ }"
+        for p in "${list[@]}"; do
+          [[ -n "$p" ]] || continue
+          bash "$GITHUB_ACTION_PATH/verify-image-platform.sh" "$IMAGE:$VERSION" "$p"
+        done
 
     - name: Move the moving tags onto ${{ inputs.version }}
       if: inputs.push == 'true' && inputs.moving-tags != ''
