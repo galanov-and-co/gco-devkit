@@ -1932,9 +1932,11 @@ describe('addDatabase postgres core', () => {
 
       expect(result.catalogChange).toBeUndefined();
       expect(await catalogRange()).toBe((parseYaml(`v: ${range}`) as { v: string }).v);
-      expect((await readText(path.join(tmpDir, 'pnpm-workspace.yaml'))).split('catalog:')[1]).toBe(
-        before.split('catalog:')[1],
-      );
+      // The catalog block only: the add also appends the ESLint minimatch floors
+      // under `overrides:` after it (gco-devkit#1172).
+      expect(
+        (await readText(path.join(tmpDir, 'pnpm-workspace.yaml'))).split('catalog:')[1]?.split('overrides:')[0],
+      ).toBe(before.split('catalog:')[1]);
     });
 
     it("adds the scaffold's entry to a workspace that has no catalog", async () => {
