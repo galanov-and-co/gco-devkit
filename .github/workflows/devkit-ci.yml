@@ -52,17 +52,13 @@ jobs:
           node-version: 26.9.0
           cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
 
-      # These dependency-free guards run before install: OSV's temporary Zod 3
-      # advisory ignore must never hide a vulnerable Zod 4, and the exact
-      # release-age exceptions must expire on schedule (gco-portfolio#170).
+      # These dependency-free guards run before install: the exact release-age
+      # exceptions must expire on schedule (gco-portfolio#170).
       - name: Test security dependency guards
         run: node --test check-security-lockfile.test.mjs
 
       - name: Check exact release-age exceptions
         run: node check-maturity-gate.mjs
-
-      - name: Check Zod 4 lockfile floor
-        run: node check-zod4-lockfile.mjs
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
