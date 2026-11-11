@@ -88,7 +88,7 @@ describe('generate', () => {
   it('writes each quoted string default as the TypeScript string it holds', async () => {
     schemaDir('main', {
       '20260101000000_main__defaults.sql':
-        "-- +goose Up\nCREATE TYPE main.mood AS ENUM ('ok', 'it''s', 'a\\b');\n" +
+        "-- +goose Up\nCREATE TYPE main.mood AS ENUM ('ok', 'it''s', 'a\\b', '');\n" +
         'CREATE TABLE main.t (\n' +
         "  empty text NOT NULL DEFAULT '',\n" +
         "  plain text DEFAULT 'a',\n" +
@@ -100,6 +100,8 @@ describe('generate', () => {
         "  v varchar(10) DEFAULT '',\n" +
         "  c char(1) DEFAULT '''',\n" +
         "  m main.mood DEFAULT 'it''s',\n" +
+        "  m_empty main.mood DEFAULT '',\n" +
+        "  tags text[] DEFAULT '{a}',\n" +
         "  untouched timestamptz DEFAULT now()\n" +
         ');\n' +
         "CREATE TABLE main.u (empty text DEFAULT 'x');\n",
@@ -108,7 +110,7 @@ describe('generate', () => {
       '20260101000000_other__u.sql': "-- +goose Up\nCREATE TABLE other.u (empty text DEFAULT '');\n",
     });
     const tables = (await generateFiles(root)).find((f) => f.path === 'tables.ts')!.content;
-    expect(tables).toContain(`export const moodInMain = main.enum("mood", ['ok', 'it\\'s', 'a\\\\b'])`);
+    expect(tables).toContain(`export const moodInMain = main.enum("mood", ['ok', 'it\\'s', 'a\\\\b', ''])`);
     expect(tables).toContain(
       'export const tInMain = main.table("t", {\n' +
         "\tempty: text().default('').notNull(),\n" +
@@ -121,11 +123,45 @@ describe('generate', () => {
         "\tv: varchar({ length: 10 }).default(''),\n" +
         "\tc: char({ length: 1 }).default('\\''),\n" +
         "\tm: moodInMain().default('it\\'s'),\n" +
+        "\tmEmpty: moodInMain(\"m_empty\").default(''),\n" +
+        '\ttags: text().array().default(["a"]),\n' +
         "\tuntouched: timestamp({ withTimezone: true, mode: 'string' }).defaultNow(),\n" +
         '});',
     );
     expect(tables).toContain('export const uInMain = main.table("u", {\n' + "\tempty: text().default('x'),\n});");
     expect(tables).toContain('export const uInOther = other.table("u", {\n' + "\tempty: text().default(''),\n});");
+  });
+
+  it("repairs the last table's defaults when a view and a materialized view over it follow", async () => {
+    schemaDir('main', {
+      '20260101000000_main__views.sql':
+        "-- +goose Up\nCREATE TABLE main.t (id int, name text DEFAULT '');\n" +
+        'CREATE VIEW main.v AS SELECT id, name FROM main.t;\n' +
+        'CREATE MATERIALIZED VIEW main.mv AS SELECT id, name FROM main.t;\n',
+    });
+    const tables = (await generateFiles(root)).find((f) => f.path === 'tables.ts')!.content;
+    expect(tables).toContain('export const tInMain = main.table("t", {\n\tid: integer(),\n' + "\tname: text().default(''),\n});");
+    expect(tables).toContain('export const vInMain = main.view("v", {\tid: integer(),\n\tname: text(),\n})');
+    expect(tables).toContain('export const mvInMain = main.materializedView("mv", {\tid: integer(),\n\tname: text(),\n})');
+  });
+
+  it('reads past a default whose line break opens a line like a column or the table end', async () => {
+    schemaDir('main', {
+      '20260101000000_main__breaks.sql':
+        '-- +goose Up\nCREATE TABLE main.t (\n' +
+        "  a text DEFAULT E'x\\n\\tb: text(',\n" +
+        "  z text DEFAULT E'y\\n}',\n" +
+        "  b text DEFAULT ''\n" +
+        ');\n',
+    });
+    const tables = (await generateFiles(root)).find((f) => f.path === 'tables.ts')!.content;
+    expect(tables).toContain(
+      'export const tInMain = main.table("t", {\n' +
+        "\ta: text().default('x\\n\\tb: text('),\n" +
+        "\tz: text().default('y\\n}'),\n" +
+        "\tb: text().default(''),\n" +
+        '});',
+    );
   });
 
   it('names the migration that fails to apply', async () => {
@@ -442,6 +478,27 @@ describe('repairStringLiterals', () => {
     const pulled = 'export const s = pgSchema("s");\n\nexport const tInS = s.table("t", {\n\te: text().default(""),\n});\n';
     expect(() => repairStringLiterals(pulled, snapshot)).toThrow(
       'tables.ts: drizzle-kit did not write the default of s.t.e as expected: ".default(\')"',
+    );
+  });
+
+  it("fails, naming the column, when its default is missing, rather than take the next column's", () => {
+    const two = {
+      enums: {},
+      tables: {
+        's.t': {
+          name: 't',
+          schema: 's',
+          columns: {
+            e: { name: 'e', type: 'text', default: "''" },
+            f: { name: 'f', type: 'text', default: "''" },
+          },
+        },
+      },
+    };
+    const pulled =
+      'export const s = pgSchema("s");\n\nexport const tInS = s.table("t", {\n\te: text(),\n\tf: text().default(\'),\n});\n';
+    expect(() => repairStringLiterals(pulled, two)).toThrow(
+      'tables.ts: drizzle-kit did not write the default of s.t.e as expected',
     );
   });
 

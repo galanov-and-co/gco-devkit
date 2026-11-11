@@ -112,6 +112,9 @@ const STRING_TYPE = /^(text|varchar|char)\b/;
 
 const COLUMN_START = /^\t(?:"([^"\n]*)"|([A-Za-z_$][\w$]*)): [\w$]+\((?:"([^"\n]*)")?/gm;
 
+/** A table's closing line: past it, drizzle-kit writes the next table or a view, whose columns look the same. */
+const TABLE_END = /^\}/gm;
+
 /** What drizzle-kit wrote for a column's string default and what it should have, or null for any other default. */
 function stringDefault(
   column: PulledSnapshot['tables'][string]['columns'][string],
@@ -156,6 +159,11 @@ export function repairStringLiterals(pulled: string, snapshot: PulledSnapshot): 
     pending.delete(what);
   };
 
+  const nextMatch = (re: RegExp, from: number): RegExpExecArray | null => {
+    re.lastIndex = from;
+    return re.exec(pulled);
+  };
+
   const schemaVars = new Map<string, string>();
   for (const m of pulled.matchAll(/^export const ([\w$]+) = pgSchema\("([^"]*)"\);$/gm)) schemaVars.set(m[1]!, m[2]!);
 
@@ -167,27 +175,29 @@ export function repairStringLiterals(pulled: string, snapshot: PulledSnapshot): 
   }
 
   const tableStarts = [...pulled.matchAll(/^export const [\w$]+ = ([\w$]+)\.table\("([^"]*)", \{$/gm)];
-  tableStarts.forEach((t, i) => {
+  for (const t of tableStarts) {
     const schema = schemaVars.get(t[1]!);
     const table = Object.values(snapshot.tables).find((s) => s.schema === schema && s.name === t[2]);
-    if (!table) return;
-    const start = t.index + t[0].length;
-    const end = tableStarts[i + 1]?.index ?? pulled.length;
+    if (!table) continue;
     const columns = new Map(Object.values(table.columns).map((c) => [c.name, c]));
-    // A raw line break drizzle-kit wrote inside a default can open a line that looks like a
-    // column; skip any match inside a default already read.
-    let consumed = start;
-    for (const c of pulled.slice(start, end).matchAll(COLUMN_START)) {
-      const at = start + c.index;
-      if (at < consumed) continue;
+    // Column by column from the table's opening to its closing line, resuming after each default
+    // read: a raw line break drizzle-kit wrote inside one can open a line that looks like a column,
+    // or like the table's end.
+    let pos = t.index + t[0].length;
+    for (;;) {
+      const c = nextMatch(COLUMN_START, pos);
+      const end = nextMatch(TABLE_END, pos)?.index ?? pulled.length;
+      if (!c || c.index > end) break;
+      pos = c.index + c[0].length;
       const column = columns.get(c[3] ?? c[1] ?? c[2]!);
       const d = column && stringDefault(column, enumTypes);
       if (!column || !d) continue;
-      const defaultAt = pulled.indexOf('.default(', at + c[0].length);
-      replace(defaultAt, d.from, d.to, `the default of ${schema}.${table.name}.${column.name}`);
-      consumed = defaultAt + d.from.length;
+      const limit = Math.min(nextMatch(COLUMN_START, pos)?.index ?? end, nextMatch(TABLE_END, pos)?.index ?? end);
+      const defaultAt = pulled.indexOf('.default(', pos);
+      replace(defaultAt < limit ? defaultAt : -1, d.from, d.to, `the default of ${schema}.${table.name}.${column.name}`);
+      pos = defaultAt + d.from.length;
     }
-  });
+  }
 
   if (pending.size > 0) throw new Error(`${TABLES_FILE}: drizzle-kit wrote none of: ${[...pending].join('; ')}`);
   let text = pulled;
