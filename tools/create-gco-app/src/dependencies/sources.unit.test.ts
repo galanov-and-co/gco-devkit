@@ -156,7 +156,7 @@ describe('dependency sources', () => {
   // clears the 7-day maturity gate (published 2026-10-25T12:33Z).
   it('names the retirement facts in the undici@7 override', () => {
     expect(
-      DEPENDENCY_OVERRIDES.map((o) => ({
+      DEPENDENCY_OVERRIDES.filter((o) => o.selector === 'undici@7').map((o) => ({
         selector: o.selector,
         floor: o.floor,
         facts: o.expiry.match(/\b\d+\.\d+\.\d+\b|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z/g),
@@ -170,21 +170,56 @@ describe('dependency sources', () => {
     ]);
   });
 
-  // Every shape `overridesFor` can be asked about. A worker, frontend, mobile
-  // app or go service resolves undici 7 below the floor through orval and
+  // gco-devkit#1172. GHSA-g3hv-75wg-m249 affects every minimatch below 11.0.1,
+  // and the parents' ranges admit 10 at most. The parents are named, and
+  // eslint and config-array by major, because two consumers cannot take 11:
+  // eslint-plugin-import-x 4.17.1 imports `makeRe`, which 11 removed, and a
+  // mobile app's eslint 9 → config-array 0.21 call minimatch 3's default export.
+  it('floors minimatch at 11.0.1 under the ESLint and Expo parents only', () => {
+    const minimatch = DEPENDENCY_OVERRIDES.filter((o) => o.selector.endsWith('>minimatch'));
+    expect(minimatch.map((o) => [o.selector, o.floor])).toEqual([
+      ['eslint@10>minimatch', '^11.0.1'],
+      ['@eslint/config-array@0.23>minimatch', '^11.0.1'],
+      ['@typescript-eslint/typescript-estree>minimatch', '^11.0.1'],
+      ['@expo/fingerprint>minimatch', '^11.0.1'],
+    ]);
+    for (const { floor } of minimatch) {
+      expect(semver.satisfies('10.2.6', floor)).toBe(false);
+      expect(semver.satisfies('11.0.1', floor)).toBe(true);
+    }
+    // Non-vacuity of the parent ranges: the mobile app's eslint 9 line stays out.
+    expect(semver.satisfies('10.14.0', '10')).toBe(true);
+    expect(semver.satisfies('9.39.5', '10')).toBe(false);
+    expect(semver.satisfies('0.23.5', '0.23')).toBe(true);
+    expect(semver.satisfies('0.21.2', '0.23')).toBe(false);
+  });
+
+  // Every shape `overridesFor` can be asked about, measured on a gated,
+  // lockfile-only resolution per shape. undici: a worker, frontend, mobile app
+  // or go service resolves undici 7 below the floor through orval and
   // pool-workers; a D1 database does too, through wrangler's miniflare 5
   // (7.29.1); a Postgres database and a bare root resolve no undici 7 at all,
   // where the checker grades the floor NOT USED and the weekly job strips it.
+  // ESLint's minimatch: every component and every database lints with ESLint
+  // 10, a bare root does not. @expo/fingerprint: a mobile app only.
+  const UNDICI = ['undici@7'];
+  const ESLINT = [
+    'eslint@10>minimatch',
+    '@eslint/config-array@0.23>minimatch',
+    '@typescript-eslint/typescript-estree>minimatch',
+  ];
+  const EXPO = ['@expo/fingerprint>minimatch'];
   it.each([
-    ['nothing', [], [], false],
-    ['a postgres database alone', [], [{ type: 'postgres' }], false],
-    ['a d1 database alone', [], [{ type: 'd1' }], true],
-    ['a d1 and a postgres database', [], [{ type: 'postgres' }, { type: 'd1' }], true],
-    ['a worker alone', [{ type: 'worker' }], [], true],
-    ['a frontend and a postgres database', [{ type: 'frontend' }], [{ type: 'postgres' }], true],
-    ['a go service and a d1 database', [{ type: 'go' }], [{ type: 'd1' }], true],
-  ] as const)('overridesFor %s', (_label, components, databases, floored) => {
-    expect(overridesFor(components, databases)).toEqual(floored ? [...DEPENDENCY_OVERRIDES] : []);
+    ['nothing', [], [], []],
+    ['a postgres database alone', [], [{ type: 'postgres' }], ESLINT],
+    ['a d1 database alone', [], [{ type: 'd1' }], [...UNDICI, ...ESLINT]],
+    ['a d1 and a postgres database', [], [{ type: 'postgres' }, { type: 'd1' }], [...UNDICI, ...ESLINT]],
+    ['a worker alone', [{ type: 'worker' }], [], [...UNDICI, ...ESLINT]],
+    ['a mobile app alone', [{ type: 'mobile' }], [], [...UNDICI, ...ESLINT, ...EXPO]],
+    ['a frontend and a postgres database', [{ type: 'frontend' }], [{ type: 'postgres' }], [...UNDICI, ...ESLINT]],
+    ['a go service and a d1 database', [{ type: 'go' }], [{ type: 'd1' }], [...UNDICI, ...ESLINT]],
+  ] as const)('overridesFor %s', (_label, components, databases, selectors) => {
+    expect(overridesFor(components, databases).map((o) => o.selector)).toEqual(selectors);
   });
 
   // gco-devkit#1098. Every @opentelemetry 2.x SDK package caps its api peer

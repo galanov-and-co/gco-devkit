@@ -307,8 +307,8 @@ async function writeInitialConfigs(
   const sources = context.dependencies ?? (await getDependencySources());
   // The overrides are narrowed the same way and for the same reason: decided
   // here, from the real component and database lists, and never revisited by a
-  // re-render — `add` inserts them itself when a root-only project gains its
-  // first component or D1 database.
+  // re-render — `add` inserts them itself when a project gains the first
+  // component or database that calls for one.
   const dependencies = {
     ...sources,
     catalogs: namedCatalogsFor(sources.catalogs, context.components ?? []),

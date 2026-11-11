@@ -926,8 +926,8 @@ export async function addDatabase(
   };
 
   // Only a database that brings the dependency floors on its own reads or
-  // writes `overrides` (gco-devkit#637), as `overridesFor` decides: today a D1,
-  // never a Postgres one. Refuse now, before the database's directory is on
+  // writes `overrides` (gco-devkit#637), as `overridesFor` decides: today every
+  // database (the ESLint minimatch floors, gco-devkit#1172). Refuse now, before the database's directory is on
   // disk: the overrides amendment below is the one workspace step that can
   // refuse on the project's own file.
   const bringsOverrides = overridesFor([], [db]).length > 0;

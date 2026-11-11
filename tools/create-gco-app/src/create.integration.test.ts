@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { describe, it, expect, afterEach, beforeAll, afterAll, vi } from 'vitest';
 import { createProject, templateFirstServiceSegments } from './create.js';
 import { addComponent, addDatabase } from './add.js';
-import { DEPENDENCY_OVERRIDES } from './dependencies/sources.js';
+import { DEPENDENCY_OVERRIDES, type DependencyOverride, overridesFor } from './dependencies/sources.js';
 import {
   expoNotifierRule,
   expoBearingCatalogs,
@@ -90,23 +90,41 @@ function makeTargetDir(): string {
 // Track all temp dirs created so afterEach can clean them up even if assigned mid-test
 const tempDirs: string[] = [];
 
-/** The `overrides:` heading and the three lines each entry renders as. */
-const RENDERED_OVERRIDES_BLOCK = [
-  'overrides:',
-  ...DEPENDENCY_OVERRIDES.flatMap((o) => [
-    `  # ${o.reason}`,
-    `  # RETIRE: ${o.expiry}`,
-    `  '${o.selector}': ${o.floor}`,
-  ]),
-];
+/** The `overrides:` heading and the three lines each of these entries renders as. */
+function renderedOverridesBlock(overrides: readonly DependencyOverride[]): string[] {
+  return [
+    'overrides:',
+    ...overrides.flatMap((o) => [
+      `  # ${o.reason}`,
+      `  # RETIRE: ${o.expiry}`,
+      `  '${o.selector}': ${o.floor}`,
+    ]),
+  ];
+}
 
-/** The `overrides:` block of a workspace file, heading included, as lines. */
-function overridesBlock(content: string): string[] {
+/** The `overrides:` block of a workspace file, heading included, as `entries` lines. */
+function overridesBlock(content: string, entries: number): string[] {
   const lines = content.split('\n');
   const start = lines.indexOf('overrides:');
   if (start === -1) return [];
-  return lines.slice(start, start + 1 + DEPENDENCY_OVERRIDES.length * 3);
+  return lines.slice(start, start + 1 + entries * 3);
 }
+
+/** The override map `overridesFor` gives these shapes. */
+function overridesMap(
+  components: readonly { type: string }[],
+  databases: readonly { type: string }[],
+): Record<string, string> {
+  return Object.fromEntries(overridesFor(components, databases).map((o) => [o.selector, o.floor]));
+}
+
+/** The undici floor and ESLint's three minimatch floors: every non-mobile component or D1. */
+const UNDICI_AND_ESLINT_FLOORS = {
+  'undici@7': '^7.30.1',
+  'eslint@10>minimatch': '^11.0.1',
+  '@eslint/config-array@0.23>minimatch': '^11.0.1',
+  '@typescript-eslint/typescript-estree>minimatch': '^11.0.1',
+};
 
 afterEach(async () => {
   await Promise.all(
@@ -1152,12 +1170,18 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
   // root's openapi-toolkit), so every one of them gets the floor. The whole map is
   // asserted, so a second, unplanned override — or a bare `undici` key that would
   // drag undici 8 down to 7 — fails here as surely as a missing one.
-  it.each([
-    ['a frontend', { frontend: ['main'] }],
-    ['a worker', { worker: ['api'] }],
-    ['a go', { go: ['api'] }],
-    ['a mobile', { mobile: ['app'] }],
-  ])('emits exactly the undici@7 floor override for %s project', async (_label, components) => {
+  // gco-devkit#1172: each also lints with ESLint 10, whose minimatch 10 carries
+  // GHSA-g3hv-75wg-m249, and a mobile app's @expo/fingerprint resolves it too.
+  it.each<[string, Record<string, string[]>, Record<string, string>]>([
+    ['a frontend', { frontend: ['main'] }, UNDICI_AND_ESLINT_FLOORS],
+    ['a worker', { worker: ['api'] }, UNDICI_AND_ESLINT_FLOORS],
+    ['a go', { go: ['api'] }, UNDICI_AND_ESLINT_FLOORS],
+    [
+      'a mobile',
+      { mobile: ['app'] },
+      { ...UNDICI_AND_ESLINT_FLOORS, '@expo/fingerprint>minimatch': '^11.0.1' },
+    ],
+  ])('emits exactly the expected floor overrides for %s project', async (_label, components, expected) => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -1174,7 +1198,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
     const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
     const parsed = parseYaml(content) as { overrides?: Record<string, string> };
-    expect(parsed.overrides).toEqual({ 'undici@7': '^7.30.1' });
+    expect(parsed.overrides).toEqual(expected);
   }, 180_000);
 
   // A root-only project resolves no undici at all, so `deps:overrides:check`
@@ -1218,10 +1242,12 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
       git: false,
     });
 
+    const expected = overridesFor([{ type: 'frontend' }], []);
     expect(
-      overridesBlock(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))),
-    ).toEqual(RENDERED_OVERRIDES_BLOCK);
-    expect(DEPENDENCY_OVERRIDES).toHaveLength(1);
+      overridesBlock(await readText(path.join(targetDir, 'pnpm-workspace.yaml')), expected.length),
+    ).toEqual(renderedOverridesBlock(expected));
+    expect(expected).toHaveLength(4);
+    expect(DEPENDENCY_OVERRIDES).toHaveLength(5);
   });
 
   it.each([
@@ -1247,8 +1273,9 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
       const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
       const parsed = parseYaml(content) as { overrides?: Record<string, string> };
-      expect(parsed.overrides).toEqual({ 'undici@7': '^7.30.1' });
-      expect(overridesBlock(content)).toEqual(RENDERED_OVERRIDES_BLOCK);
+      expect(parsed.overrides).toEqual(UNDICI_AND_ESLINT_FLOORS);
+      const expected = overridesFor([{ type }], []);
+      expect(overridesBlock(content, expected.length)).toEqual(renderedOverridesBlock(expected));
     },
     180_000,
   );
@@ -1257,10 +1284,11 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
   // miniflare 5, which pins 7.29.1 — below the floor, so the checker grades it
   // NEEDED there — and a Postgres database alone resolves no undici at all. So a
   // D1 database brings the floor the way a component does, and a Postgres one
-  // does not.
+  // does not. Both lint with ESLint 10, so both bring its minimatch floors
+  // (gco-devkit#1172).
   it.each<[string, { d1?: string[]; postgres?: string[] }, Record<string, string> | undefined]>([
-    ['a d1', { d1: ['main'] }, { 'undici@7': '^7.30.1' }],
-    ['a postgres', { postgres: ['main'] }, undefined],
+    ['a d1', { d1: ['main'] }, UNDICI_AND_ESLINT_FLOORS],
+    ['a postgres', { postgres: ['main'] }, overridesMap([], [{ type: 'postgres' }])],
   ])('create with %s database alone emits the expected overrides', async (_label, databases, expected) => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
@@ -1300,11 +1328,14 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
     const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
     const parsed = parseYaml(content) as { overrides?: Record<string, string> };
-    expect(parsed.overrides).toEqual({ 'undici@7': '^7.30.1' });
-    expect(overridesBlock(content)).toEqual(RENDERED_OVERRIDES_BLOCK);
+    expect(parsed.overrides).toEqual(UNDICI_AND_ESLINT_FLOORS);
+    const expected = overridesFor([], [{ type: 'd1' }]);
+    expect(overridesBlock(content, expected.length)).toEqual(renderedOverridesBlock(expected));
   });
 
-  it('addDatabase postgres on a root-only project adds no overrides block', async () => {
+  // gco-devkit#1172: the Postgres package lints with ESLint 10, so its add brings
+  // ESLint's minimatch floors, and no undici floor.
+  it('addDatabase postgres on a root-only project inserts the ESLint minimatch floors only', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
     await createProject({
@@ -1320,10 +1351,12 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
     await addDatabase('postgres', 'main', { projectRoot: targetDir, skipWorkflowRender: true });
 
-    const parsed = parseYaml(
-      await readText(path.join(targetDir, 'pnpm-workspace.yaml')),
-    ) as { overrides?: unknown };
-    expect(parsed.overrides).toBe(undefined);
+    const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
+    const parsed = parseYaml(content) as { overrides?: Record<string, string> };
+    const expected = overridesFor([], [{ type: 'postgres' }]);
+    expect(parsed.overrides).toEqual(overridesMap([], [{ type: 'postgres' }]));
+    expect(parsed.overrides).not.toHaveProperty(['undici@7']);
+    expect(overridesBlock(content, expected.length)).toEqual(renderedOverridesBlock(expected));
   });
 
   // The shape is checked before the database is scaffolded, as it is for a
@@ -1360,19 +1393,15 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     expect(await readText(manifestPath)).toBe(manifestBefore);
   });
 
-  // Only a D1 add reads or writes `overrides`: a Postgres database resolves no
-  // undici, so its add keeps the behaviour it had before gco-devkit#637 whatever
-  // else the project holds. `absent` stands in for a project scaffolded before
-  // the floor reached it (or one whose owner deleted it); `not-a-mapping` is a
-  // shape the D1 add refuses.
-  it.each<[string, { worker?: string[] }, { d1?: string[] }, 'absent' | 'not-a-mapping']>([
-    ['1+ components, overrides absent', { worker: ['api'] }, {}, 'absent'],
-    ['1+ components, overrides not a mapping', { worker: ['api'] }, {}, 'not-a-mapping'],
-    ['an existing d1, overrides absent', {}, { d1: ['main'] }, 'absent'],
-    ['an existing d1, overrides not a mapping', {}, { d1: ['main'] }, 'not-a-mapping'],
-  ])(
-    'addDatabase postgres beside %s leaves overrides as it found them',
-    async (_label, components, databases, state) => {
+  // A Postgres add reads and writes `overrides` as a D1 add does (gco-devkit#1172):
+  // `absent` stands in for a project scaffolded before the floors reached it (or
+  // one whose owner deleted them), and gets every floor its shape calls for;
+  // `not-a-mapping` is refused before anything is written.
+  it.each<[string, { worker?: string[] }, { d1?: string[] }]>([
+    ['1+ components', { worker: ['api'] }, {}],
+    ['an existing d1', {}, { d1: ['main'] }],
+  ])('addDatabase postgres beside %s amends or refuses overrides', async (_label, components, databases) => {
+    for (const state of ['absent', 'not-a-mapping'] as const) {
       const targetDir = makeTargetDir();
       tempDirs.push(targetDir);
       await createProject({
@@ -1391,13 +1420,23 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
       else doc.set('overrides', 'not-a-mapping');
       await writeFile(wsPath, doc.toString(), 'utf-8');
 
-      await addDatabase('postgres', 'pg', { projectRoot: targetDir, skipWorkflowRender: true });
+      const result = await addDatabase('postgres', 'pg', {
+        projectRoot: targetDir,
+        skipWorkflowRender: true,
+      }).catch((err: unknown) => err);
 
       const parsed = parseYaml(await readText(wsPath)) as { overrides?: unknown };
-      expect(parsed.overrides).toEqual(state === 'absent' ? undefined : 'not-a-mapping');
-    },
-    180_000,
-  );
+      if (state === 'absent') {
+        expect(result).not.toBeInstanceOf(Error);
+        expect(parsed.overrides).toEqual(UNDICI_AND_ESLINT_FLOORS);
+      } else {
+        expect((result as Error).message).toBe(
+          `${wsPath}: \`overrides\` is not a mapping, so the dependency floors cannot be added to it.`,
+        );
+        expect(parsed.overrides).toBe('not-a-mapping');
+      }
+    }
+  }, 360_000);
 
   // A D1 add brings the floor whatever else the project holds: the D1 alone
   // resolves undici 7 below it.
@@ -1423,8 +1462,9 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
     const content = await readText(wsPath);
     const parsed = parseYaml(content) as { overrides?: Record<string, string> };
-    expect(parsed.overrides).toEqual({ 'undici@7': '^7.30.1' });
-    expect(overridesBlock(content)).toEqual(RENDERED_OVERRIDES_BLOCK);
+    expect(parsed.overrides).toEqual(UNDICI_AND_ESLINT_FLOORS);
+    const expected = overridesFor([{ type: 'worker' }], [{ type: 'd1' }]);
+    expect(overridesBlock(content, expected.length)).toEqual(renderedOverridesBlock(expected));
   }, 180_000);
 
   // The shape is checked before the component is scaffolded: refusing only at

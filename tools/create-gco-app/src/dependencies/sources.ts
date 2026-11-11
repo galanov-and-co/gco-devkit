@@ -172,8 +172,9 @@ export const PEER_ALLOWANCES: readonly PeerAllowance[] = [
  * used only where a parent pins the vulnerable version EXACTLY, so no range in
  * the scaffold admits the fix.
  *
- * EMITTED ONCE THE PROJECT HAS A COMPONENT OR A D1 DATABASE, NOT
- * UNCONDITIONALLY — see {@link overridesFor}, the one place that decides it.
+ * EMITTED ONLY TO A PROJECT THAT RESOLVES THE VULNERABLE COPY, NOT
+ * UNCONDITIONALLY — each entry's `appliesTo` says which shapes do, and
+ * {@link overridesFor} is the one place that applies it.
  * `create` renders the entries when it is asked for either; `add` inserts any
  * that are missing on every component and every database that brings them
  * (today: a D1) (`ensureDependencyOverrides`), because
@@ -194,7 +195,31 @@ export interface DependencyOverride {
   reason: string;
   /** The external fact whose change retires this entry (as `PeerAllowance.expiry`). */
   expiry: string;
+  /**
+   * Whether a project with these components and databases resolves the
+   * vulnerable copy. {@link overridesFor} emits the entry only then: an entry a
+   * project does not resolve grades NOT USED, and the weekly
+   * `check-overrides.yml --apply` strips it.
+   */
+  appliesTo: (components: readonly { type: string }[], databases: readonly { type: string }[]) => boolean;
 }
+
+/** A component or a D1 database: every shape that resolves orval, pool-workers or wrangler. */
+const anyComponentOrD1 = (components: readonly { type: string }[], databases: readonly { type: string }[]): boolean =>
+  components.length > 0 || databases.some((db) => db.type === 'd1');
+
+/** A component or any database: every shape whose packages lint with ESLint. */
+const anyComponentOrDatabase = (
+  components: readonly { type: string }[],
+  databases: readonly { type: string }[],
+): boolean => components.length > 0 || databases.length > 0;
+
+const MINIMATCH_REASON =
+  'minimatch 11.0.1 is the first release clear of GHSA-g3hv-75wg-m249 (inefficient regular ' +
+  'expression complexity, all versions below 11.0.1), and no 10.x fix exists. The parent ranges ' +
+  'admit 10 only. Scoped to parents that call nothing minimatch 11 removed (`makeRe`, ' +
+  '`Minimatch#regexp`, `AST`, `debug`): a bare `minimatch` key would also move ' +
+  'eslint-plugin-import-x 4.17.1, which calls `makeRe` (gco-devkit#1172).';
 
 /** The overrides, in emission order. */
 export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
@@ -217,14 +242,36 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
       'both pin undici >= 7.30.1 (none through 0.23.0), a wrangler whose miniflare does (none ' +
       'through 4.152.0), and orval 8.45.0 (json-magic ^0.16.1, which pins 7.30.1) past the ' +
       'maturity gate at 2026-11-01T12:33Z.',
+    appliesTo: anyComponentOrD1,
+  },
+  // `eslint@10` and `@eslint/config-array@0.23`: a mobile app also resolves
+  // eslint 9 → config-array 0.21, which call minimatch 3's default export, so
+  // an unversioned parent would break its lint. minimatch 3 has no advisory.
+  ...['eslint@10', '@eslint/config-array@0.23', '@typescript-eslint/typescript-estree'].map(
+    (parent): DependencyOverride => ({
+      selector: `${parent}>minimatch`,
+      floor: '^11.0.1',
+      reason: MINIMATCH_REASON,
+      expiry: `retire when a fresh, gated, override-free scaffold resolves ${parent} with minimatch >= 11.0.1.`,
+      appliesTo: anyComponentOrDatabase,
+    }),
+  ),
+  {
+    selector: '@expo/fingerprint>minimatch',
+    floor: '^11.0.1',
+    reason: MINIMATCH_REASON,
+    expiry:
+      'retire when a fresh, gated, override-free scaffold with a mobile app resolves ' +
+      '@expo/fingerprint with minimatch >= 11.0.1.',
+    appliesTo: (components) => components.some((c) => c.type === 'mobile'),
   },
 ];
 
 /**
- * The overrides a project with these components and databases carries: all of
- * them once it has any component or a D1 database, none before.
+ * The overrides a project with these components and databases carries: the
+ * entries whose `appliesTo` holds for it.
  *
- * Measured per shape on a gated, published scaffold (gco-devkit#593, cycle 1):
+ * The undici floor (`anyComponentOrD1`): measured per shape on a gated, published scaffold (gco-devkit#593, cycle 1):
  * a frontend, a mobile app, a worker and a go service each resolve undici 7
  * below the floor on their own — frontend and mobile through their own orval
  * and openapi-toolkit, worker through the same plus vitest-pool-workers, go
@@ -240,14 +287,20 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
  * bring the vulnerable parents back with no floor. So the floor arrives with
  * the first component or D1 database instead. A Postgres database does not
  * count.
+ *
+ * The minimatch floors: measured on 2026-11-11 by a gated, lockfile-only
+ * resolution of a fresh scaffold per shape (gco-devkit#1172). A frontend, a
+ * worker, a go service, a D1 and a Postgres database each resolve eslint 10,
+ * @eslint/config-array 0.23 and typescript-estree with minimatch 10, so those
+ * three arrive with the first component or database (`anyComponentOrDatabase`).
+ * A root-only project carries no ESLint. @expo/fingerprint arrives with a
+ * mobile app only.
  */
 export function overridesFor(
   components: readonly { type: string }[],
   databases: readonly { type: string }[],
 ): DependencyOverride[] {
-  return components.length > 0 || databases.some((db) => db.type === 'd1')
-    ? [...DEPENDENCY_OVERRIDES]
-    : [];
+  return DEPENDENCY_OVERRIDES.filter((o) => o.appliesTo(components, databases));
 }
 
 export interface TemplateDependencies {
