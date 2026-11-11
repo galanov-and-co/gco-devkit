@@ -128,7 +128,7 @@ echo "deploy-docker: $SSH_HOST reports '$REMOTE_MACHINE' -> $TARGET_PLATFORM"
 # Authentication is the caller's: it logs in to ghcr.io before invoking this
 # action. A missing or refused credential is reported here as its own arm, never
 # as a wrong architecture.
-bash "$SCRIPT_DIR/verify-image-platform.sh" "$IMAGE" "$TARGET_PLATFORM"
+bash "$SCRIPT_DIR/../publish-image/verify-image-platform.sh" "$IMAGE" "$TARGET_PLATFORM"
 
 # --- 5. Deploy --------------------------------------------------------------
 
