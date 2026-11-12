@@ -3,7 +3,8 @@
  * (hub host plan Phase 41, 41.2).
  *
  * The fake answers each shape a real door gives: connection refused, no headers, Cloudflare's 502, 503, 504
- * and 530, Access's 401 and 403, the deployer's JSON refusals (4xx, and its 500 host fault), a stream cut
+ * and 530, Access's 401 and 403 (its refusal and the deployer's ready answer are `harness/deploy-door-fake.ts`'s,
+ * which `devkit-deploy-door.contract.test.ts` checks against a real door), the deployer's JSON refusals (4xx, and its 500 host fault), a stream cut
  * before and after its attempt line, each result line, and a stream holding `job` and `progress` lines
  * between the attempt and the result. Timers are faked (`setTimeout` alone), so the 30 s header timeout and
  * the 10 s and 30 s retry waits are stepped exactly; the sockets are real.
@@ -27,6 +28,7 @@ import {
   type DeployRequest,
   type DoorOptions,
 } from '../../../../.github/actions/deploy/src/door.ts';
+import { answerAccessRefusal, answerReady } from '../harness/deploy-door-fake.js';
 
 const UA = 'gco-devkit-deploy/test';
 const REQUEST: DeployRequest = {
@@ -149,11 +151,8 @@ describe('door.ts — classification', () => {
     expect((await deploy(options(origin, once), REQUEST, token)).outcome).toBe('unreachable');
   });
 
-  it.each([401, 403])('Access refusing CI (HTTP %i) is failed, never unreachable', async (status) => {
-    const origin = await fakeDoor((_req, res) => {
-      res.writeHead(status, { 'Content-Type': 'text/html' });
-      res.end('<html>Forbidden. You do not have access.</html>');
-    });
+  it.each([401, 403] as const)('Access refusing CI (HTTP %i) is failed, never unreachable', async (status) => {
+    const origin = await fakeDoor((_req, res) => answerAccessRefusal(res, status));
     const result = await deploy(options(origin), REQUEST, token);
     expect(result).toMatchObject({ outcome: 'failed', status });
     expect(result.detail).toContain(`HTTP ${String(status)}`);
@@ -250,7 +249,7 @@ describe('door.ts — classification', () => {
   it('sends its own User-Agent, the Access token, the OIDC bearer and the request, on both calls', async () => {
     const origin = await fakeDoor((req, res) => {
       if (req.url === '/ready') {
-        json(res, 200, { status: 'ready' });
+        answerReady(res);
         return;
       }
       streamHead(res);
@@ -293,7 +292,7 @@ describe('door.ts — retries', () => {
   });
 
   it('an unreachable door that comes back is used', async () => {
-    const origin = await fakeDoor((_req, res, n) => (n === 1 ? json(res, 502, {}) : json(res, 200, { status: 'ready' })));
+    const origin = await fakeDoor((_req, res, n) => (n === 1 ? json(res, 502, {}) : answerReady(res)));
     let result: Classified | undefined;
     void ready(options(origin)).then((r) => (result = r));
     await until(() => printed.some((l) => l.includes('next in 10 s')), 'the wait');
