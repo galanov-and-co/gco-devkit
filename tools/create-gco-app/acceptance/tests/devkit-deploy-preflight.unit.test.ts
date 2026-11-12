@@ -3,10 +3,9 @@
  *
  * `portfolio/rules/devops/cicd.md` §11 requires a deploy workflow to verify, before
  * deploying, that the image carries an entry for the deploy target's architecture.
- * `.github/actions/deploy-docker` is where that holds for the SSH deploy path,
- * `gco-go-deploy.yml`, which reaches the VPS through this one composite. (The
- * release pipeline's `gco-release-deploy-staging.yml` deploys through the deploy
- * door since hub host plan Phase 41.)
+ * `.github/actions/deploy-docker` is where that holds for the SSH deploy path.
+ * No devkit workflow calls the composite: both deploy reusables deploy through
+ * the deploy door (`.github/actions/deploy`).
  *
  * WHY EXECUTED RATHER THAN READ. Every property below is a property of what the
  * script DOES:
@@ -587,8 +586,7 @@ describe('deploy.sh — order of operations', () => {
 const WORKFLOW_DIR = path.join(DEVKIT_ROOT, '.github/workflows');
 
 interface Workflow {
-  permissions?: Record<string, string>;
-  jobs?: Record<string, { steps?: { uses?: string; if?: string }[] }>;
+  jobs?: Record<string, { steps?: { uses?: string }[] }>;
 }
 
 async function readWorkflow(file: string): Promise<Workflow> {
@@ -628,45 +626,12 @@ async function deployDockerCallers(): Promise<string[]> {
   return callers.sort();
 }
 
-describe('every deploy-docker caller covers the guard', () => {
+describe('no workflow calls deploy-docker', () => {
   it('is the set of workflows this test believes it covers', async () => {
-    // Set EQUALITY, so a new caller fails here rather than passing unexamined.
-    // The staging reusable left with hub host plan Phase 41: its docker route deploys through
-    // the deploy door (`.github/actions/deploy`), not over SSH.
-    expect(await deployDockerCallers()).toEqual(['gco-go-deploy.yml']);
-  });
-
-  // WHY THIS ROW IS NOT VACUOUS, AND WHAT KEEPS IT THAT WAY. It iterates a
-  // derived set, so an empty set would satisfy it having asserted nothing. Two
-  // things prevent that, and NEITHER is redundant with the other: the
-  // no-workflows-read refusal inside `deployDockerCallers()`, and the sibling
-  // set-equality row above, which pins the derived set to a named list. Delete
-  // either and this row can go green against zero callers.
-  it('logs in to GHCR and declares packages: read wherever deploy-docker is used', async () => {
-    const callers = await deployDockerCallers();
-    expect(callers.length, 'no callers were derived - this row would assert nothing').toBeGreaterThan(
-      0,
-    );
-
-    for (const file of callers) {
-      const workflow = await readWorkflow(file);
-
-      // `packages: read` is what lets the built-in token read the manifest of an
-      // image this repository itself published.
-      expect(workflow.permissions?.['packages'], `${file} permissions`).toBe('read');
-
-      for (const [jobId, job] of Object.entries(workflow.jobs ?? {})) {
-        const steps = job.steps ?? [];
-        const deployStep = steps.find(usesDeployDocker);
-        if (deployStep === undefined) continue;
-
-        const login = steps.find((step) => step.uses?.startsWith('docker/login-action@'));
-        expect(login, `${file}:${jobId} uses deploy-docker but never logs in to GHCR`).toBeDefined();
-        // A conditional deploy needs a login under the SAME condition — no more
-        // (a workers-only release must not touch the registry) and no less.
-        expect(login?.if ?? '', `${file}:${jobId} login condition`).toBe(deployStep.if ?? '');
-      }
-    }
+    // Set EQUALITY, so a new caller fails here rather than passing unexamined:
+    // a caller must log in to GHCR and declare `packages: read` under the same
+    // condition as its deploy step, and nothing checks that while the set is empty.
+    expect(await deployDockerCallers()).toEqual([]);
   });
 });
 

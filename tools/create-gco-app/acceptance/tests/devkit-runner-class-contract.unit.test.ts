@@ -93,8 +93,6 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "gco-frontend-deploy-production.yml#pseudo-scan",
   "gco-frontend-deploy-staging.yml#validate-inputs",
   "gco-frontend-deploy-staging.yml#deploy-frontend-staging",
-  "gco-go-deploy.yml#validate",
-  "gco-go-deploy.yml#deploy",
   "gco-mobile-deploy.yml#store-release",
   "gco-mobile-deploy.yml#ota-update",
   "gco-publish-docker.yml#publish",
@@ -311,7 +309,9 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // 58 -> 62: the production deploy reusable's `#resolve` and `#deploy` joined, and the
     // staging deploy callers gco-iam and nightale moved out of release.yml (hub host plan
     // Phase 41, recorded beside their entries above).
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(62);
+    // 62 -> 60: `gco-go-deploy.yml#validate` and `#deploy` left with the reusable, deleted
+    // once no repository called it.
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(60);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
@@ -368,9 +368,10 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
   // 30 -> 31: `gco-release-deploy-production.yml` joined: the production deploy through the deploy door. The count is a
   // tripwire on the DIRECTORY, so a reusable added or deleted has to be acknowledged here
   // rather than slipping past every assertion below it.
-  it("all 31 reusables expose no runner-selection input", async () => {
+  // 31 -> 30: `gco-go-deploy.yml` deleted once no repository called it.
+  it("all 30 reusables expose no runner-selection input", async () => {
     const files = await workflowFiles("gco-");
-    expect(files).toHaveLength(31);
+    expect(files).toHaveLength(30);
     const problems: string[] = [];
     for (const file of files) {
       problems.push(

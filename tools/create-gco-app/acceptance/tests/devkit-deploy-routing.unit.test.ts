@@ -530,18 +530,16 @@ describe('devkit CI — the release deploy routes by content, not by name', () =
 
   // ── 3.7 — concurrency ──────────────────────────────────────────────────────
 
-  it('every deploy reusable shares ONE concurrency scheme keyed on service + environment', async () => {
+  it('every deploy reusable shares ONE concurrency scheme keyed on service + environment', () => {
     // §12 is about the TARGET, not about which workflow got there first. The release path
-    // (`gco-release-deploy-staging.yml`) and the manual dispatch paths (`gco-workers-deploy.yml`,
-    // `gco-go-deploy.yml`) deploy the same service to the same environment with the same
-    // composite action. A workflow-specific prefix (`go-deploy-…` vs `deploy-…`) puts them in
-    // DIFFERENT groups — so a release and a manual dispatch of the same Go service run
-    // concurrently and two `deploy-docker` sessions race the same container on the same VPS.
+    // (`gco-release-deploy-staging.yml`) and the manual dispatch path (`gco-workers-deploy.yml`)
+    // deploy the same service to the same environment. A workflow-specific prefix
+    // (`workers-deploy-…` vs `deploy-…`) puts them in DIFFERENT groups — so a release and a
+    // manual dispatch of the same service run concurrently and race the same target.
     // Identical group strings are the whole mechanism; this asserts they stay identical.
-    const goDeploy = await loadReusable('gco-go-deploy.yml');
     const groups = new Set<string>();
 
-    for (const wf of [release, workersDeploy, goDeploy]) {
+    for (const wf of [release, workersDeploy]) {
       const group = wf.concurrency?.group;
       expect(group, `${wf.file}: no concurrency group (portfolio/rules/devops/cicd.md §12)`).toBeDefined();
       expect(group).toContain('inputs.service-path');
