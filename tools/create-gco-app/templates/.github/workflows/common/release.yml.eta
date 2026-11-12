@@ -93,7 +93,8 @@ jobs:
     #   arbitrary code to production Workers and rewrites a production D1 database. It is
     #   rotated by hand and unbounded until somebody does.
     runs-on: ubuntu-latest
-    environment: staging
+    # GitHub environment `stg`, the one the staging deploy runs in; the wrangler env below stays `staging`.
+    environment: stg
     timeout-minutes: 10
     # `apply-d1-migrations` installs workspace dependencies so migrations run under the
     # lockfile-pinned wrangler. It is a composite action, so it cannot read `secrets` — the

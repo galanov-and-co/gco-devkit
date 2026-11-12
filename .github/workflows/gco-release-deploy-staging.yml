@@ -29,7 +29,10 @@ on:
         type: string
         default: ''
       environment:
-        description: 'Target environment (staging or production)'
+        description: >-
+          The GitHub environment the deploy runs in: `stg`, which holds the deploy door's variables and secrets,
+          or `staging` for a caller that has not moved yet. Workers and frontends deploy to wrangler env `staging`
+          either way.
         required: true
         type: string
       vps-host:
@@ -83,6 +86,10 @@ jobs:
     #   hand-rotated — and, on the docker route, the deploy door's Access token (environment secrets).
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
+    env:
+      # The one mapping from the GitHub environment to the wrangler env: `stg` deploys to wrangler's
+      # `[env.staging]`, as `staging` does, so a scaffolded app keeps its staging worker names.
+      WRANGLER_ENV: ${{ inputs.environment == 'stg' && 'staging' || inputs.environment }}
     # §13, derived. Measured with the guard, read-back and verify steps: one run, 56 s (nightale staging, run
     #   37111240386, 2026-10-03, through the frontend staging reusable, which runs the same steps). Excluded: the
     #   1516 s timeout kill before it (run 37109602142, job 111164819230), a fixed defect: the `wrangler tail`
@@ -128,6 +135,20 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ inputs.sha }}
+
+      # A passed commit must be on `main`: the run's OIDC token reads `refs/heads/main` whatever commit is checked
+      # out, so a dispatch naming an unmerged branch's commit would deploy that commit's set under main's claims.
+      - name: Refuse a commit that is not on main
+        if: inputs.sha != ''
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          git fetch --no-tags --quiet origin +refs/heads/main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor "$SHA" origin/main; then
+            echo "::error::Commit $SHA is not on main; staging deploys only a commit main contains."
+            exit 1
+          fi
+          echo "Commit $SHA is on main."
 
       - name: Detect service type
         id: type
@@ -272,7 +293,7 @@ jobs:
         uses: galanov-and-co/gco-devkit/.github/actions/deploy-workers@v1
         with:
           service-path: ${{ inputs.service-path }}
-          environment: ${{ inputs.environment }}
+          environment: ${{ env.WRANGLER_ENV }}
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
       - name: Verify the live site
@@ -280,7 +301,7 @@ jobs:
         uses: galanov-and-co/gco-devkit/.github/actions/verify-deployment@v1
         with:
           site-url: ${{ inputs.verify-url }}
-          environment: ${{ inputs.environment }}
+          environment: ${{ env.WRANGLER_ENV }}
           version-id: ${{ steps.deploy-workers.outputs.version-id }}
           service-path: ${{ inputs.service-path }}
           # The probe requests `/` under the site URL's path: the root a sole frontend serves, or
