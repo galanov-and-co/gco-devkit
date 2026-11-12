@@ -3,6 +3,21 @@
 // design: <frame or reason>`; the cases run plus the cases refused equal every case of the adapter's kind.
 import { expect, it } from 'vitest';
 
+import { createAgentFrom, type AgentConfig } from '../../src/agent.js';
+import { resetBreaker } from '../../src/breaker.js';
+import type {
+  HarnessDeclaration,
+  HarnessEvent,
+  HarnessFactory,
+  HarnessSession,
+  Registry,
+} from '../../src/contracts.js';
+import { defaults } from '../../src/declarations/defaults.js';
+import { AgentError } from '../../src/errors.js';
+import type { LogEvent, RunStreamEvent } from '../../src/events.js';
+import { serverInternals } from '../../src/host.server.js';
+import { onEvent } from '../../src/log.js';
+import { filterTable } from '../../src/routing.js';
 import type {
   ByDesign,
   ByDesignEntry,
@@ -21,21 +36,6 @@ import type {
 } from './cases/case.js';
 import { cases as allCases } from './cases/index.js';
 import { saveCapture, writeRecording } from './record.js';
-import { createAgentFrom, type AgentConfig } from '../../src/agent.js';
-import { resetBreaker } from '../../src/breaker.js';
-import type {
-  HarnessDeclaration,
-  HarnessEvent,
-  HarnessFactory,
-  HarnessSession,
-  Registry,
-} from '../../src/contracts.js';
-import { defaults } from '../../src/declarations/defaults.js';
-import { AgentError } from '../../src/errors.js';
-import type { LogEvent, RunStreamEvent } from '../../src/events.js';
-import { serverInternals } from '../../src/host.server.js';
-import { onEvent } from '../../src/log.js';
-import { filterTable } from '../../src/routing.js';
 
 /** The category a case's children are created on: one cell, the case's exact model. */
 export const CONTRACT_CATEGORY = 'contract';

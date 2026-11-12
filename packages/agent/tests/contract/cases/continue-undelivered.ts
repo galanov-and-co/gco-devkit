@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect } from 'vitest';
 
+import { eventLogDir } from '../../../src/log.server.js';
 import type { ContractCase } from './case.js';
 import {
   callsOn,
@@ -16,7 +17,6 @@ import {
   orchestrated,
   sessionIdsOf,
 } from './common.js';
-import { eventLogDir } from '../../../src/log.server.js';
 
 export const continueUndeliveredCase: ContractCase = {
   name: 'continue-undelivered',

@@ -5,8 +5,8 @@ import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { afterAll } from 'vitest';
 
-import { removeResidue } from './residue.js';
 import { signalOf, withSignal } from '../fake/request-signal.js';
+import { removeResidue } from './residue.js';
 
 /** Every credential variable a vendor might read; each is set to `decoy-<name>`, so a run that used one fails. */
 export const DECOYS = [

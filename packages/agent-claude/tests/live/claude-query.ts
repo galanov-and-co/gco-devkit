@@ -14,9 +14,9 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { keepTranscript } from './residue.js';
 import { thrownEnd } from '../../../agent/tests/contract/record.js';
 import { captureVendor } from '../../../agent/tests/live/processes.js';
+import { keepTranscript } from './residue.js';
 
 /** One entry of a Claude recording; `q` numbers the `query()` calls of the case from 0. */
 export type ClaudeFrame =

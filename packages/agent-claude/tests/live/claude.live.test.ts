@@ -6,16 +6,6 @@ import { join, resolve } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import {
-  recordingQuery,
-  inOf,
-  initSessionIds,
-  initTools,
-  outOf,
-  toolUses,
-  VENDOR_COMMAND,
-  type QueryRecorder,
-} from './claude-query.js';
-import {
   createAgentFrom,
   type Agent,
   type AgentConfig,
@@ -48,6 +38,16 @@ import { liveTempDir } from '../../../agent/tests/live/residue.js';
 import { DECOYS, decoyOf, liveEventLogDir } from '../../../agent/tests/live/setup.js';
 import { createClaudeHarness } from '../../src/adapter.js';
 import { claudeConfigDir, leftoverDir } from '../../src/cleanup.js';
+import {
+  recordingQuery,
+  inOf,
+  initSessionIds,
+  initTools,
+  outOf,
+  toolUses,
+  VENDOR_COMMAND,
+  type QueryRecorder,
+} from './claude-query.js';
 
 const MODEL = { harness: 'claude', id: 'haiku', effort: 'low' } as const;
 const CATEGORY = 'live';

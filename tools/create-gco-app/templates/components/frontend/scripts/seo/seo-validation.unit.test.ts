@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, it, expect, beforeEach } from 'vitest';
 
+import { serverT } from '../../src/i18n/server-t.ts';
 import { loadConfig } from './seo-validation.config.ts';
 import type { SeoValidationConfig } from './seo-validation.config.ts';
 import {
@@ -16,7 +17,6 @@ import {
   validateSitemap,
   type SEOValidationResult,
 } from './seo-validation.ts';
-import { serverT } from '../../src/i18n/server-t.ts';
 
 // Mock HTML content for testing
 // noinspection HtmlUnknownTarget,HtmlRequiredLangAttribute

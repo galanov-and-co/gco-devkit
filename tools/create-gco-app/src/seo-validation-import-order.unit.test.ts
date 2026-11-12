@@ -1,7 +1,8 @@
 /**
  * Pins the import block of the template's `scripts/seo/seo-validation.ts` to the
  * order the generated ESLint config's `import-x/order` accepts: builtins and
- * externals as ONE alphabetical group, then siblings and parents as a second.
+ * externals as ONE alphabetical group, then parents and siblings as a second,
+ * every `../` before every `./` (eslint-plugin-import-x 4.18, gco-devkit#1173).
  * A violation is a warning, which the scaffold's `lint:code`
  * (`--max-warnings 0`) fails.
  */
@@ -29,12 +30,12 @@ describe('frontend SEO validation import order', () => {
     expect(groups).toEqual([
       ['@galanov-and-co/i18n', 'fs/promises', 'jsdom', 'path'],
       [
-        './seo-validation.config.ts',
-        './sitemap-validation.ts',
         '../../src/i18n/component-root.ts',
         '../../src/i18n/locales.ts',
         '../../src/i18n/seo-thresholds.ts',
         '../../src/utils/seo.ts',
+        './seo-validation.config.ts',
+        './sitemap-validation.ts',
       ],
     ]);
   });

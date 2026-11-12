@@ -24,11 +24,11 @@ import {
 } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
+import { readInside, RunFolder } from '../../../agent/src/run-folder.js';
+import { edgeFiles, EdgeExecutionEnv } from '../../src/env-edge.js';
 import { measure, ROWS, type Measured } from './env-matrix.js';
 import recorded from './env-matrix.node.json' with { type: 'json' };
 import inWorkerd from './env-matrix.workerd.json' with { type: 'json' };
-import { readInside, RunFolder } from '../../../agent/src/run-folder.js';
-import { edgeFiles, EdgeExecutionEnv } from '../../src/env-edge.js';
 
 /** What `pi-durable`'s Node environment answered for each row of the matrix, by the row's key. */
 export const NODE_ANSWERS: Readonly<Record<string, Measured>> = recorded;

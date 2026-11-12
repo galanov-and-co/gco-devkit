@@ -2,8 +2,8 @@ import { getLanguage } from '@galanov-and-co/i18n/registry';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { builtPage } from './built-pages.ts';
 import { USER_FACING_LOCALES } from '../../src/i18n/locales.ts';
+import { builtPage } from './built-pages.ts';
 
 describe('the /languages/ page', () => {
   const entries = [

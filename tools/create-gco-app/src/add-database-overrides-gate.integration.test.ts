@@ -1,8 +1,9 @@
 // `overridesFor` is the one place that decides which databases bring the
 // dependency floors (gco-devkit#637); `addDatabase` must defer to it rather than
-// re-encode the rule. Here `overridesFor` is widened to count a Postgres
-// database too: were `addDatabase` to keep its own copy of the rule, `create`
-// would emit the floor for a Postgres project while a Postgres `add` skipped it —
+// re-encode the rule. Here `overridesFor` is widened to give a Postgres database
+// every floor, the undici one included, which the real rule gives it only with a
+// component or a D1: were `addDatabase` to keep its own copy of the rule, `create`
+// would emit a floor for a Postgres project while a Postgres `add` skipped it —
 // the create/add gap gco-devkit#637 closes for D1.
 import { readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -18,13 +19,12 @@ vi.mock('./dependencies/sources.js', async (importOriginal) => {
       components: readonly { type: string }[],
       databases: readonly { type: string }[],
     ) =>
-      components.length > 0 || databases.some((db) => db.type === 'd1' || db.type === 'postgres')
-        ? [...actual.DEPENDENCY_OVERRIDES]
-        : [],
+      components.length > 0 || databases.length > 0 ? [...actual.DEPENDENCY_OVERRIDES] : [],
   };
 });
 
 const { createProject } = await import('./create.js');
+const { DEPENDENCY_OVERRIDES } = await import('./dependencies/sources.js');
 const { addDatabase } = await import('./add.js');
 
 const tempDirs: string[] = [];
@@ -56,6 +56,9 @@ describe('addDatabase overrides gate', () => {
     const parsed = parseYaml(
       await readFile(path.join(targetDir, 'pnpm-workspace.yaml'), 'utf-8'),
     ) as { overrides?: Record<string, string> };
-    expect(parsed.overrides).toEqual({ 'undici@7': '^7.30.1' });
+    expect(parsed.overrides).toEqual(
+      Object.fromEntries(DEPENDENCY_OVERRIDES.map((o) => [o.selector, o.floor])),
+    );
+    expect(parsed.overrides).toHaveProperty(['undici@7']);
   }, 180_000);
 });

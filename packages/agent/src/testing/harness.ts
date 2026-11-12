@@ -1,5 +1,4 @@
 // The scripted fake harness (D2), published as `@galanov-and-co/agent/testing`: it is in no build's registry.
-import type { FakeAttempt, FakeEnd, FakeInterrupt, FakeStep } from './script.js';
 import type {
   Cost,
   Harness,
@@ -15,6 +14,7 @@ import type {
 } from '../contracts.js';
 import { AgentError } from '../errors.js';
 import { EventQueue } from '../queue.js';
+import type { FakeAttempt, FakeEnd, FakeInterrupt, FakeStep } from './script.js';
 
 const baseDeclaration = {
   id: 'fake-a',

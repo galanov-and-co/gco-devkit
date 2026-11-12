@@ -25,9 +25,9 @@ import type { DataSet } from '@galanov-and-co/i18n/registry';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
-import { productRoot } from './product-root.ts';
 import { SITEMAP_FILE_BYTES } from '../../src/i18n/indexing.ts';
 import { LOCALES } from '../../src/i18n/locales.ts';
+import { productRoot } from './product-root.ts';
 
 /** 80% of the 100,000 files a Workers static-assets upload takes. */
 export const MAX_OUTPUT_FILES = 80_000;

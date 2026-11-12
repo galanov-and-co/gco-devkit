@@ -5,15 +5,6 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { byDesign } from './by-design/codex.js';
-import {
-  allFrames,
-  observedTools,
-  replayTransport,
-  sectionsOf,
-  type CodexSection,
-  type ReplayTransport,
-} from './replay/codex.js';
 import type {
   HarnessEvent,
   JsonSchema,
@@ -27,6 +18,15 @@ import { contractSuite, type ContractAdapter } from '../../../agent/tests/contra
 import { createCodexHarness } from '../../src/adapter.js';
 import type { Exit } from '../../src/transport.js';
 import { requestsOf } from '../live/codex-transport.js';
+import { byDesign } from './by-design/codex.js';
+import {
+  allFrames,
+  observedTools,
+  replayTransport,
+  sectionsOf,
+  type CodexSection,
+  type ReplayTransport,
+} from './replay/codex.js';
 
 /** The recording a case replays: its own, or the frame its by-design entry names. */
 const FRAME_OF: Readonly<Record<string, string>> = {

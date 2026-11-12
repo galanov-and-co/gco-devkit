@@ -6,8 +6,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { signalOf } from './request-signal.js';
 import type { FalJobRef } from '../../src/providers/fal/media.js';
+import { signalOf } from './request-signal.js';
 
 export interface Frame {
   readonly status: number;

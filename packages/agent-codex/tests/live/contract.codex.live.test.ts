@@ -1,7 +1,6 @@
 // The contract suite on the pinned `codex app-server` (D3), on the machine's ChatGPT login: every text case runs, or
 // is refused by design from tests/contract/by-design/codex.ts. The triggers provoke the failures a live call can
 // (D3). `AGENT_RECORD=1` (`pnpm test:record`) writes each case's recording, one section per app-server spawn.
-import { CODEX_PACKAGE, CODEX_VERSION, receivedOf, recordingTransport } from './codex-transport.js';
 import { codex } from '../../../agent/src/declarations/codex.js';
 import { processSections } from '../../../agent/tests/contract/record.js';
 import {
@@ -13,6 +12,7 @@ import { liveTempDir } from '../../../agent/tests/live/residue.js';
 import { createCodexHarness } from '../../src/adapter.js';
 import { byDesign } from '../contract/by-design/codex.js';
 import { observedTools } from '../contract/replay/codex.js';
+import { CODEX_PACKAGE, CODEX_VERSION, receivedOf, recordingTransport } from './codex-transport.js';
 
 const recorder = recordingTransport();
 

@@ -2,8 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { ADAPTER_NAMES, VENDOR_SCOPES, coreFiles, importsOf, scanFile, scanTree } from './scan.js';
 import * as entry from '../../src/server.js';
+import { ADAPTER_NAMES, VENDOR_SCOPES, coreFiles, importsOf, scanFile, scanTree } from './scan.js';
 
 const SRC = path.join(import.meta.dirname, '../../src');
 const FIXTURES = path.join(import.meta.dirname, 'fixtures/src');

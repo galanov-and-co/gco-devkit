@@ -2,8 +2,8 @@
 // among the requests sent, and the PNG signature an output is checked by.
 import { expect } from 'vitest';
 
-import type { MediaContext } from './case.js';
 import type { MediaJobRef, MediaPoll } from '../../../src/contracts.js';
+import type { MediaContext } from './case.js';
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 

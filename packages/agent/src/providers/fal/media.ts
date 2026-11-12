@@ -30,9 +30,6 @@
 // once a submit is sent fal may have taken the job, so it is waited for. A request ended before its reply is held to
 // that reply, whose body is then cancelled, or to `abortHoldMs`, so no HTTP/2 stream is reset while it is being sent
 // (src/held-fetch.ts).
-import { falError, falStatusError } from './errors.js';
-import { checkFalInput, falInput, imageType } from './input.js';
-import { createPricing } from './pricing.js';
 import { fromBase64Url, toBase64Url } from '../../base64url.js';
 import type {
   Cost,
@@ -46,6 +43,9 @@ import { defaults } from '../../declarations/defaults.js';
 import { AgentError, PollFailure, SubmitUnanswered } from '../../errors.js';
 import { heldFetch } from '../../held-fetch.js';
 import { neverSent, unsent } from '../../media-sent.js';
+import { falError, falStatusError } from './errors.js';
+import { checkFalInput, falInput, imageType } from './input.js';
+import { createPricing } from './pricing.js';
 
 const QUEUE_ORIGIN = 'https://queue.fal.run';
 const INITIATE_URL = 'https://rest.fal.ai/storage/upload/initiate';

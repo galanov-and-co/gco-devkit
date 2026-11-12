@@ -1,13 +1,5 @@
 // One Codex adapter session over the scripted app-server, for the adapter's unit tests: the harness, its session,
 // every event it emitted in order, and the server(s) it spawned.
-import {
-  fakeCodex,
-  HAPPY,
-  THREAD,
-  TURN,
-  type FakeCodexServer,
-  type Script,
-} from './codex-server.js';
 import type {
   Harness,
   HarnessEvent,
@@ -16,6 +8,14 @@ import type {
   SessionSpec,
 } from '../../../agent/src/contracts.js';
 import { createCodexHarness } from '../../src/adapter.js';
+import {
+  fakeCodex,
+  HAPPY,
+  THREAD,
+  TURN,
+  type FakeCodexServer,
+  type Script,
+} from './codex-server.js';
 
 export function codexSpec(over: Partial<SessionSpec> = {}): SessionSpec {
   return {

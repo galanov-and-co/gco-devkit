@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_SEO_THRESHOLDS } from './seo-thresholds.ts';
 import { productRoot } from '../../scripts/i18n/product-root.ts';
+import { DEFAULT_SEO_THRESHOLDS } from './seo-thresholds.ts';
 
 /** The product's `i18n/en.json`. */
 function englishCatalog(): Record<string, { maxLength?: number }> {

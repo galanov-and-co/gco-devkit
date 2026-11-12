@@ -6,15 +6,6 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 
-import {
-  ANTHROPIC_MODEL,
-  OPENAI_MODEL,
-  openPi,
-  PI_CATEGORY,
-  PI_MODEL,
-  piAgent,
-  type PiCall,
-} from './pi-agent.js';
 import type { Run } from '../../../agent/src/agent.js';
 import { RESTART_NOTE } from '../../../agent/src/continue.js';
 import type {
@@ -53,6 +44,15 @@ import {
 } from '../../../agent/tests/live/setup.js';
 import { createPiHarness } from '../../src/adapter.server.js';
 import { SENT_HEADERS } from '../../src/provider.js';
+import {
+  ANTHROPIC_MODEL,
+  OPENAI_MODEL,
+  openPi,
+  PI_CATEGORY,
+  PI_MODEL,
+  piAgent,
+  type PiCall,
+} from './pi-agent.js';
 
 const PIXEL = resolve(import.meta.dirname, '../fixtures/pixel.png');
 /** A base URL on a port nothing listens on. */

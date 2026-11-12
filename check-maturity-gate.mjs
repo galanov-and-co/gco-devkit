@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Guard devkit's seven-day pnpm release-age gate and the two temporary exact
+ * Guard devkit's seven-day pnpm release-age gate and its temporary exact
  * security exceptions. gco-portfolio#170 owns their removal after maturity.
  * This uses only Node built-ins so CI can run it before pnpm install.
  */
@@ -10,8 +10,9 @@ import { fileURLToPath } from 'node:url';
 
 const workspacePath = resolve(dirname(fileURLToPath(import.meta.url)), 'pnpm-workspace.yaml');
 const temporary = new Map([
-  ['fast-uri@3.1.9', Date.parse('2026-10-26T23:05:26Z')],
-  ['body-parser@2.4.0', Date.parse('2026-10-29T11:39:38Z')],
+  // GHSA-g3hv-75wg-m249: accepts minimatch 11 and loads without the optional
+  // @typescript-eslint/utils peer (4.18.0 does not; un-ts/eslint-plugin-import-x#599).
+  ['eslint-plugin-import-x@4.18.1', Date.parse('2026-11-16T05:09:07Z')],
 ]);
 
 class GuardError extends Error {

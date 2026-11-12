@@ -3,6 +3,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { SessionSpec } from '../../src/contracts.js';
+import { createFalMedia } from '../../src/providers/fal/media.js';
+import { FakeHarness, fakeDeclaration } from '../../src/testing/harness.js';
+import { answer, oneShot, type FakeAttempt } from '../../src/testing/script.js';
+import { fakeAdapter } from '../fake/contract.js';
+import { ENDPOINT, bare, docs, falDouble, probe, type Script } from '../fake/fal-queue.js';
+import { testProvider } from '../fake/provider.js';
 import type {
   ByDesign,
   ContractCase,
@@ -12,13 +19,6 @@ import type {
 } from './cases/case.js';
 import { cases } from './cases/index.js';
 import { kindOf, live, missingTriggers, planCases, runCase, type Planned } from './suite.js';
-import type { SessionSpec } from '../../src/contracts.js';
-import { createFalMedia } from '../../src/providers/fal/media.js';
-import { FakeHarness, fakeDeclaration } from '../../src/testing/harness.js';
-import { answer, oneShot, type FakeAttempt } from '../../src/testing/script.js';
-import { fakeAdapter } from '../fake/contract.js';
-import { ENDPOINT, bare, docs, falDouble, probe, type Script } from '../fake/fal-queue.js';
-import { testProvider } from '../fake/provider.js';
 
 const scratch = mkdtempSync(join(tmpdir(), 'agent-suite-test-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));

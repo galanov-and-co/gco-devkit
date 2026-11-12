@@ -5,6 +5,10 @@ import { readFile, readdir, stat, mkdir, writeFile } from 'fs/promises';
 import { JSDOM } from 'jsdom';
 import { join, extname, relative, basename, dirname, sep } from 'path';
 
+import { COMPONENT_ROOT } from '../../src/i18n/component-root.ts';
+import { DEFAULT_LOCALE, INDEXED_LOCALES, LOCALES } from '../../src/i18n/locales.ts';
+import { SEO_LENGTH_LANGUAGE } from '../../src/i18n/seo-thresholds.ts';
+import { validateSEOData } from '../../src/utils/seo.ts';
 import { loadConfig, type SeoValidationConfig } from './seo-validation.config.ts';
 import {
   parseSitemap,
@@ -12,10 +16,6 @@ import {
   validateSitemapAlternates,
   type SitemapEntry,
 } from './sitemap-validation.ts';
-import { COMPONENT_ROOT } from '../../src/i18n/component-root.ts';
-import { DEFAULT_LOCALE, INDEXED_LOCALES, LOCALES } from '../../src/i18n/locales.ts';
-import { SEO_LENGTH_LANGUAGE } from '../../src/i18n/seo-thresholds.ts';
-import { validateSEOData } from '../../src/utils/seo.ts';
 
 // ANSI color codes for colored output
 const colors = {

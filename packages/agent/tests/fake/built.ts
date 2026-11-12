@@ -1,6 +1,5 @@
 // A harness as its package would have built it, over the fake adapter (test-only): what the core's own tests pass
 // `createAgent`, which takes each harness built (src/built.ts). The real factories are the harness packages'.
-import { hostInternals } from './agent.js';
 import type { BuiltHarness } from '../../src/built.js';
 import type { Build } from '../../src/contracts.js';
 import { claude } from '../../src/declarations/claude.js';
@@ -8,6 +7,7 @@ import { codex } from '../../src/declarations/codex.js';
 import { pi } from '../../src/declarations/pi.js';
 import { FakeHarness } from '../../src/testing/harness.js';
 import type { FakeAttempt } from '../../src/testing/script.js';
+import { hostInternals } from './agent.js';
 
 export interface Key {
   readonly provider: string;

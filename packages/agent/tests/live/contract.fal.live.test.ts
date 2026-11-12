@@ -6,9 +6,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { falKey } from './credentials.js';
-import { falRecorderOn } from './fal-recorder.js';
-import { liveFetch } from './setup.js';
 import { routingTable } from '../../src/declarations/routing.js';
 import { falError } from '../../src/providers/fal/errors.js';
 import { createFalMedia } from '../../src/providers/fal/media.js';
@@ -16,6 +13,9 @@ import { fal } from '../../src/providers/fal/provider.js';
 import { byDesign } from '../contract/by-design/fal.js';
 import { FAL_VENDOR, FAL_VERSION } from '../contract/replay/fal.js';
 import { contractSuite, live, type MediaContractAdapter } from '../contract/suite.js';
+import { falKey } from './credentials.js';
+import { falRecorderOn } from './fal-recorder.js';
+import { liveFetch } from './setup.js';
 
 const REFERENCE = new Uint8Array(
   readFileSync(join(import.meta.dirname, '../fixtures/reference.png')),
