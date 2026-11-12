@@ -392,12 +392,4 @@ describe('the scaffolded callers', () => {
     expect(parsed.jobs['deploy']?.with).toEqual({ tag: '${{ inputs.version }}' });
     expect(raw).not.toMatch(NAMES_A_HUB);
   });
-
-  it('no template calls the SSH deploy reusable', async () => {
-    const callers: string[] = [];
-    for (const file of await filesUnder(TEMPLATES)) {
-      if ((await readFile(file, 'utf8')).includes('gco-go-deploy.yml')) callers.push(file);
-    }
-    expect(callers).toEqual([]);
-  });
 });

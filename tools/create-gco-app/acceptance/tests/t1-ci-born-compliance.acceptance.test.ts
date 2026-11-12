@@ -518,8 +518,8 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
 
     it(`${slug} — (b3) 'packages: read' survives ONLY on the repo-linked GHCR inspect`, () => {
       // The built-in token cannot read an unlinked package at ANY scope, so a
-      // `packages: read` declaration now authorizes nothing — except on the Go
-      // deploy, which inspects an image THIS repo published (repo-linked).
+      // `packages: read` declaration now authorizes nothing — except on a deploy
+      // reusable, which reads an image THIS repo published (repo-linked).
       // Anywhere else it is dead scope and violates least privilege
       // (portfolio/rules/devops/cicd.md §7).
       const offenders = (workflows.get(slug) ?? [])

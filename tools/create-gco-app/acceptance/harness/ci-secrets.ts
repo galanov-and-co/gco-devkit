@@ -66,13 +66,11 @@ export const PACKAGES_ENV_VAR = 'GH_PACKAGES_TOKEN';
 
 /**
  * The reusables a caller may still declare `packages: read` for: each reads a ghcr.io
- * image the CALLING REPO ITSELF published (the SSH Go deploy's `docker manifest
- * inspect`, and the deploy door's digest reads in the staging and production
- * deploys, hub host plan Phase 41). That image is repo-linked, so the built-in token
+ * image the CALLING REPO ITSELF published (the deploy door's digest reads in the
+ * staging and production deploys). That image is repo-linked, so the built-in token
  * legitimately reads it — no org secret needed, and no unlinked package involved.
  */
 export const REPO_LINKED_GHCR_REUSABLES = [
-  'gco-go-deploy.yml',
   'gco-release-deploy-staging.yml',
   'gco-release-deploy-production.yml',
 ] as const;
@@ -216,7 +214,7 @@ export function declaresPackagesWrite(text: string): boolean {
  *   - no LITERAL `ghcr.io/galanov-and-co/*` image → the target is
  *     `ghcr.io/${{ github.repository }}/…`, an image the calling repo published.
  *     That is repo-linked, so the built-in token legitimately reads it
- *     (`gco-go-deploy`'s `docker manifest inspect`) and no org secret is wanted.
+ *     (the deploy reusables' digest reads) and no org secret is wanted.
  *   - `packages: write` → this is a PUBLISHER (`gco-publish-docker`,
  *     `gco-release-upload-artifacts`). It PUSHES with the built-in token, and a
  *     `read:packages` PAT could not push if it tried. Forcing the read token on

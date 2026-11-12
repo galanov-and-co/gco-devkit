@@ -21,7 +21,7 @@
  * a run that declares no `GCO_ACCEPTANCE_CAPS`.
  */
 
-import { readFile, readdir } from 'node:fs/promises';
+import { access, readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
@@ -30,6 +30,7 @@ import {
   BUILTIN_TOKEN,
   PACKAGES_ENV_VAR,
   PACKAGES_SECRET,
+  REPO_LINKED_GHCR_REUSABLES,
   SECRET_VALUE_PATTERNS,
   declaresPackagesSecret,
   ghcrLoginPassword,
@@ -46,6 +47,7 @@ import {
   selectsPackagesTokenWithFallback,
   varRefs,
 } from '../harness/ci-secrets.js';
+import { resolveReusable } from '../harness/workflows.js';
 
 describe('devkit CI — the secrets convention holds in devkit’s own .github/**', () => {
   // ── (b2) the private GHCR pull rides the SAME organization secret ──────────
@@ -134,11 +136,17 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
       ).toBe(true);
     }
 
-    // The one reusable that legitimately keeps `packages: read` needs NEITHER —
-    // it never installs and never pulls an unlinked image.
-    const goDeploy =
-      'galanov-and-co/gco-devkit/.github/workflows/gco-go-deploy.yml@v1';
-    expect(await reusableReadsPackages(goDeploy)).toBe(false);
+    // The reusables that legitimately keep `packages: read` need NEITHER —
+    // they never install and never pull an unlinked image.
+    // `reusableReadsPackages` reads a missing file as `false`, so each entry's file is
+    // asserted to exist first: a misspelt or deleted name must fail here, not pass.
+    for (const name of REPO_LINKED_GHCR_REUSABLES) {
+      const ref = `galanov-and-co/gco-devkit/.github/workflows/${name}@v1`;
+      const file = resolveReusable(ref);
+      expect(file, `${ref} is not a devkit reusable`).toBeDefined();
+      await expect(access(file!), `${ref} names no file`).resolves.toBeUndefined();
+      expect(await reusableReadsPackages(ref), ref).toBe(false);
+    }
 
     // A reusable that declares nothing must be rejected.
     expect(

@@ -68,8 +68,7 @@ esac
 # image checked here and the image deployed there cannot drift apart in component
 # or version. What this cannot see is the registry PREFIX the target resolves from
 # its own compose environment: if a server were pointed at a different registry,
-# the checked reference and the pulled one would differ. §11 fixes that naming,
-# and gco-go-deploy.yml's existence check computes the identical reference.
+# the checked reference and the pulled one would differ. §11 fixes that naming.
 #
 # Lowercased because a registry reference must be, and an owner or repository
 # name need not be.
