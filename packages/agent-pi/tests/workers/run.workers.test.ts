@@ -15,9 +15,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { pi } from '@galanov-and-co/agent-pi';
 
+import recording from '../contract/recordings/pi/file-roundtrip.json' with { type: 'json' };
 import { decoysIn, HOST_DECOYS } from './decoys.js';
 import type { OutboundLog } from './outbound.js';
-import recording from '../contract/recordings/pi/file-roundtrip.json' with { type: 'json' };
 
 const KEY = 'the-passed-key';
 const MODEL = { harness: 'pi', id: 'openai/gpt-5-nano' } as const;

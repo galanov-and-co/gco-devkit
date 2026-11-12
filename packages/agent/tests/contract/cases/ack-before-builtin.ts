@@ -2,9 +2,9 @@
 // turn failure, never a fallback that would repeat the tool's effect.
 import { expect } from 'vitest';
 
+import { builtin } from '../../../src/tools/presets.js';
 import type { ContractCase } from './case.js';
 import { builtinLevel, expectDone, runOn } from './common.js';
-import { builtin } from '../../../src/tools/presets.js';
 
 export const ackBeforeBuiltinCase: ContractCase = {
   name: 'ack-before-builtin',

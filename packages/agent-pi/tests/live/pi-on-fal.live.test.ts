@@ -19,7 +19,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { ANTHROPIC_MODEL, OPENAI_MODEL } from './pi-agent.js';
 import type { Access, JsonSchema } from '../../../agent/src/contracts.js';
 import { fal } from '../../../agent/src/providers/fal/provider.js';
 import type { PiFrame } from '../../../agent/tests/contract/replay/pi-server.js';
@@ -27,6 +26,7 @@ import { live } from '../../../agent/tests/contract/suite.js';
 import { falKey } from '../../../agent/tests/live/credentials.js';
 import { piRecorder, toolCalls, type PiRecorder } from '../../../agent/tests/live/pi-fetch.js';
 import { createPiModels } from '../../src/provider.js';
+import { ANTHROPIC_MODEL, OPENAI_MODEL } from './pi-agent.js';
 
 const context = BACKGROUND_CONTEXT;
 const RED_DISC = readFileSync(join(import.meta.dirname, '../fixtures/red-disc.png')).toString(

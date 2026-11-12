@@ -14,6 +14,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, expect, it } from 'vitest';
 
+import { live } from '../../../agent/tests/contract/suite.js';
+import { falKey } from '../../../agent/tests/live/credentials.js';
+import { decoyOf, hashOf } from '../../../agent/tests/live/setup.js';
 import { buildEdgeWorker, startEdgeWorker } from './edge-worker/host.js';
 import type {
   CollectAnswered,
@@ -22,9 +25,6 @@ import type {
   SubmitAsked,
 } from './edge-worker/media-worker.js';
 import { IMAGE_ENDPOINT as ENDPOINT } from './fal-agent.js';
-import { live } from '../../../agent/tests/contract/suite.js';
-import { falKey } from '../../../agent/tests/live/credentials.js';
-import { decoyOf, hashOf } from '../../../agent/tests/live/setup.js';
 
 const EDGE_DECOYS = [
   'FAL_KEY',

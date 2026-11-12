@@ -1,7 +1,6 @@
 // What fal's media live files share: an agent on Pi over fal whose media provider sends through the logging `fetch`
 // (setup.ts), the owner's key passed in code, and what a case reads from that log. The fal adapter is the package's
 // own `fetch` calls, so the log holds every request a media job makes.
-import { piFactory } from './pi-agent.js';
 import { createAgentFrom, type Agent, type AgentConfig } from '../../../agent/src/agent.js';
 import type {
   HarnessDeclaration,
@@ -26,6 +25,7 @@ import {
   liveFetch,
   type Fetched,
 } from '../../../agent/tests/live/setup.js';
+import { piFactory } from './pi-agent.js';
 
 /** The `image-high` row's endpoint (src/declarations/routing.ts). */
 export const IMAGE_ENDPOINT = routingTable['image-high'].cells[0].model;

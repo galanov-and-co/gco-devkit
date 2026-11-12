@@ -1,7 +1,7 @@
 // fal's declaration, as pure data (D28): what the provider serves, text over fal's OpenRouter route and images over
 // its queue (media.ts), and its text endpoint.
-import { PRICES } from './prices.js';
 import type { ProviderDeclaration } from '../../contracts.js';
+import { PRICES } from './prices.js';
 
 export const fal = {
   id: 'fal',

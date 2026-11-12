@@ -102,6 +102,17 @@ createTsConfig(globals.node, import.meta.dirname, {}, {plugin: localRules, platf
 Creates the test file config with the custom plugin; `local/no-physical-direction-class` is off in it, even over
 a source block for the same files.
 
+## eslint-plugin-import-x 4.18: parent imports before siblings
+
+The configs keep `alphabetize` on the shared `['parent', 'sibling', 'index']` group. From eslint-plugin-import-x 4.18.0
+(un-ts/eslint-plugin-import-x#517), `import-x/order` sorts every `../` import before every `./` import in that group.
+Up to 4.17.1 the order of a `./` and a `../` import depended on the Node version's sort, so the same file could pass on
+one Node and fail on another. No rule option restores the old order, and this config adopts the new one.
+
+The `^4.17.1` peer range admits 4.18, so a consumer's next resolution brings it in and lint reports the moved imports as
+`import-x/order` warnings, which fail a `--max-warnings 0` run. Run `eslint . --fix` once and commit the result: the fix
+only moves import lines.
+
 ## Migrating from 3.x
 
 4.0 turns on `i18nRestrictedSyntax` in `baseJsConfig`, `baseTsConfig`, `createTsConfig` and `createTestConfig`.

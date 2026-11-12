@@ -2,8 +2,8 @@
 // test hold or fail an `abort()` or a conversation's creation, or strip `background` from every `abort()`.
 import { Harness, watchEvents, type Conversation } from '@earendil-works/pi-durable';
 
-import { gate, type Gate } from './pi.js';
 import type { OpenHarness, PiDeps } from '../../src/adapter.js';
+import { gate, type Gate } from './pi.js';
 
 export { gate, type Gate };
 

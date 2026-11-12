@@ -160,9 +160,9 @@ export async function assertDependencyOverridesWritable(
  * does not already carry, with its reason and RETIRE condition as the comment
  * above it — the same three lines `create` renders (gco-devkit#593).
  *
- * `create` renders the floors only when it is asked for a component or a D1
- * database, and `add` never re-renders this file, so the first of them added to
- * a root-only project has to bring them here. Keyed on the selector alone: an entry already
+ * `create` renders only the floors its components and databases call for, and
+ * `add` never re-renders this file, so the first component or database that
+ * calls for a floor has to bring it here. Keyed on the selector alone: an entry already
  * present is left exactly as the project has it — its floor, its comments, its
  * position — so a project that raised a floor keeps the raise, and a second call
  * writes nothing. Other entries (`scaffold:dev`'s `link:` overrides) are kept.

@@ -9,12 +9,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import type { Refusals } from './bundled/worker.js';
-import { decoysIn, HOST_DECOYS } from './decoys.js';
-import { replayOutbound, type OutboundLog } from './outbound.js';
 import recording from '../contract/recordings/pi/file-roundtrip.json' with { type: 'json' };
 import { buildEdgeWorker, startEdgeWorker } from '../live/edge-worker/host.js';
 import type { Answered } from '../live/edge-worker/worker.js';
+import type { Refusals } from './bundled/worker.js';
+import { decoysIn, HOST_DECOYS } from './decoys.js';
+import { replayOutbound, type OutboundLog } from './outbound.js';
 
 const KEY = 'the-passed-key';
 const NONCE = 'FALCON-CORAL';

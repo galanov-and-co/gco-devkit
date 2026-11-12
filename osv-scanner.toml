@@ -222,19 +222,6 @@ name = "github.com/opencontainers/go-digest"
 license.override = ["Apache-2.0"]
 reason = "Code is Apache-2.0 per LICENSE; only README.md and CONTRIBUTING.md are CC-BY-SA-4.0 per LICENSE.docs, and deps.dev surfaces that documentation licence instead of the code one."
 
-# Vulnerabilities. node-forge reaches every project that installs `expo` only
-# through the Expo CLI: `expo -> @expo/cli`, directly and through
-# `@expo/code-signing-certificates`. No upgrade clears it: the advisory affects
-# every node-forge release through 1.4.0, the latest, and @expo/cli still
-# declares `^1.3.3`. The CLI's verify calls check the developer's own local
-# certificate or a signature it has just made with its own key, so no
-# attacker-supplied signature reaches verify. Remove this entry here, once, when
-# a fixed node-forge release resolves or Expo drops the dependency.
-
-[[IgnoredVulns]]
-id = "GHSA-86w9-cpqp-85rv"
-reason = "node-forge via expo -> @expo/cli, directly and through @expo/code-signing-certificates: the Expo CLI's development-time code-signing tooling, never bundled into an app. No released version fixes this: the advisory affects every version through 1.4.0, the latest release, and @expo/cli still declares ^1.3.3. Forged RSA PKCS#1 v1.5 signatures; the CLI's only verify call sites check the developer's own local certificate or a signature it has just made with its own key, so no attacker-supplied signature reaches verify."
-
 # esbuild 0.18 reaches every project with a database package through drizzle-kit: a D1
 # package's devDependency, and @galanov-and-co/postgres-migrate's dependency, which runs
 # `drizzle-kit pull` in `generate`. drizzle-kit -> @esbuild-kit/esm-loader ->
@@ -435,67 +422,6 @@ name = "cldr-core"
 license.ignore = true
 reason = "Unicode-3.0, correctly reported and OSI-approved permissive, on CLDR data rather than code. A build-time devDependency of packages/i18n that consumers never install; scripts/registry-build.ts reads it, and the CLDR-derived tables that ship carry Unicode's notice as packages/i18n/LICENSE-UNICODE."
 
-# uuid@7.0.3, reached only as
-# `expo -> @expo/config-plugins@57.0.6 -> xcode@3.0.1 -> uuid@7.0.3`.
-#
-# `expo` is a devDependency of `tools/create-gco-app` and is not a real
-# dependency of the CLI: it exists so `bundled-natives.test.ts` can read
-# `bundledNativeModules.json` offline. It is excluded from the published package
-# and no scaffolded project resolves this edge, so nothing here ships.
-#
-# That alone would only be a distribution argument. The stronger reason is that
-# the vulnerable code is unreachable through this edge: the advisory is a
-# missing buffer bounds check in the `v3()`, `v5()` and `v6()` API methods, and
-# ONLY when the caller passes its own output `buf`. `xcode@3.0.1` calls
-# `uuid.v4()` and nothing else (`lib/pbxProject.js:90`; no `.v3(`/`.v5(`/`.v6(`
-# anywhere in the package), and the advisory states v4 already validates bounds
-# and throws `RangeError`.
-#
-# Time-bound because it can lapse rather than because it is uncertain: Expo
-# controls this edge and a `@expo/config-plugins` or `xcode` bump retires the
-# entry. Re-derive it — do not extend the date — on the next SDK bump; if the
-# chain still resolves to a uuid below 11.1.1, confirm `xcode` still calls only
-# `v4()` before renewing.
-
-[[IgnoredVulns]]
-id = "GHSA-w5hq-g745-h8pq"
-ignoreUntil = 2027-02-01T00:00:00Z
-reason = "uuid@7.0.3 via expo -> @expo/config-plugins -> xcode@3.0.1, a devkit-only devDependency that is never published and never resolved by a scaffolded project. The advisory affects the v3/v5/v6 API methods when given a caller-supplied output buffer; xcode calls uuid.v4() exclusively, which validates bounds and throws, so the vulnerable path is unreachable here."
-
 # The old GHSA-vfj7-8cjw-p6xm (braces) entry was removed during gco-devkit#1070:
 # the pinned baseline and patched scans both reported it as unused. If OSV
 # reports that advisory again, assess the then-current graph and reachability.
-
-# GHSA-mrhx-c7xc-m3w5 affects Zod 3.25.76 and Zod 4 before 4.6.6. Every Zod 4
-# resolution in this lockfile is now >=4.6.6, and check-zod4-lockfile.mjs runs
-# before install in devkit CI and in root quality so this advisory-ID-wide ignore
-# cannot hide a vulnerable Zod 4. The remaining Zod 3 path is solely
-# tools/create-gco-app's Expo 57 development dependency -> @expo/cli: Expo is
-# absent from that published CLI's runtime dependency list. Generated mobile
-# apps resolve their own Expo graph and need their own review (nightale#389).
-# No patched Zod 3 exists. Reassess before 2026-11-01; gco-portfolio#170 owns
-# retirement or a fresh reviewed reachability decision.
-[[IgnoredVulns]]
-id = "GHSA-mrhx-c7xc-m3w5"
-ignoreUntil = 2026-11-01T00:00:00Z
-reason = "zod@3.25.76 is reachable only via tools/create-gco-app's Expo 57 development dependency -> @expo/cli, absent from the published CLI runtime graph; generated apps resolve their own graph. No patched Zod 3 exists. Every Zod 4 resolution is >=4.6.6 and an independent pre-install CI guard enforces that floor despite this advisory-ID-wide ignore. Reassess 2026-11-01 under gco-portfolio#170."
-
-# GHSA-gcqx-w48m-w2h4 (CVE-2026-93753): prototype poisoning through deepmerge's
-# mergeObject(), affecting 4.2.0 through 4.3.1. 4.3.1 is the latest release, so
-# no fixed version exists to raise to. The only resolution here is
-# tools/create-gco-app's Expo 57 development dependency -> @expo/config@57.0.9
-# (reached from expo, @expo/cli, @expo/metro-config, @expo/prebuild-config and
-# @expo/local-build-cache-provider).
-# @expo/config calls deepmerge in one function, mergeConfigModifications
-# (build/Config.js), which merges the developer's own app config with the
-# modifications the Expo CLI computes when it writes app.json. Both sides come
-# from the local project and the CLI, never from untrusted input, and none of it
-# is bundled into an app or the published create-gco-app runtime.
-#
-# Hand-authored, so it carries an expiry: a deepmerge fix or an Expo bump that
-# drops it retires the entry. Re-derive on the date; do not extend it blindly.
-# Generated mobile apps resolve their own Expo graph and need their own review.
-[[IgnoredVulns]]
-id = "GHSA-gcqx-w48m-w2h4"
-ignoreUntil = 2027-02-01T00:00:00Z
-reason = "deepmerge@4.3.1 (latest; no fixed release) via tools/create-gco-app's Expo 57 devDependency -> @expo/config@57.0.9, absent from the published CLI runtime. Its only call site, @expo/config mergeConfigModifications, merges the developer's own app config with CLI-computed modifications at development time, so no attacker-supplied object reaches the vulnerable mergeObject() path."

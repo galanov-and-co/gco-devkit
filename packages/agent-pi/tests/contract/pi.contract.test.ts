@@ -7,7 +7,6 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
-import { byDesign } from './by-design/pi.js';
 import type { HarnessEvent, SessionSpec } from '../../../agent/src/contracts.js';
 import { RETRIES } from '../../../agent/src/declarations/defaults.js';
 import { pi } from '../../../agent/src/declarations/pi.js';
@@ -22,6 +21,7 @@ import {
 import { contractSuite, type ContractAdapter } from '../../../agent/tests/contract/suite.js';
 import { createPiHarness, type OpenHarness } from '../../src/adapter.server.js';
 import { classifyError } from '../../src/errors.js';
+import { byDesign } from './by-design/pi.js';
 
 /** The key a recording names in place of the live one, passed here as the key (tests/live/pi-fetch.ts). */
 const RECORDED_KEY = 'recorded-key';

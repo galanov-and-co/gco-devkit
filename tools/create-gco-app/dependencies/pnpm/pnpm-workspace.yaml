@@ -93,7 +93,7 @@ catalog:
   lightningcss: ^1.32.0
   msw: ^2.14.2
   openapi-typescript: ^7.13.0
-  orval: ^8.33.0
+  orval: ^8.46.0
   playwright-core: 1.61.1
   prettier: ^3.8.3
   prettier-plugin-astro: ^0.14.1

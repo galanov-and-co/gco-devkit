@@ -1,9 +1,9 @@
 // The real `pi-durable`, `pi-ai` and OpenAI SDK driven through three turns over a scripted `fetch` (test-only): two
 // long inputs, so a compaction has something to cut, then a short third. Every request the adapter lets out is
 // recorded with its headers and body; nothing leaves the process.
-import { answering, openPi, reading, specOf, usersOf, USAGE, type MockBody } from './pi-mock.js';
 import type { HarnessEvent, SessionSpec } from '../../../agent/src/contracts.js';
 import { createPiHarness } from '../../src/adapter.server.js';
+import { answering, openPi, reading, specOf, usersOf, USAGE, type MockBody } from './pi-mock.js';
 
 /** A model Pi's catalog lacks: Pi's default window of 128,000 tokens, 16,384 of them reserved. */
 export const UNLISTED = 'mock/unlisted-model';

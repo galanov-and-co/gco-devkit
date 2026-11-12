@@ -6,18 +6,6 @@ import { delimiter, join, resolve } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import {
-  answersOf,
-  CODEX_PACKAGE,
-  CODEX_VERSION,
-  notificationsOf,
-  recordingTransport,
-  requestsOf,
-  serverRequestsOf,
-  type CodexFrame,
-  type CodexRecorder,
-  type Spawned,
-} from './codex-transport.js';
-import {
   createAgentFrom,
   type Agent,
   type AgentConfig,
@@ -61,6 +49,18 @@ import { latestReset } from '../../src/errors.js';
 import type { GetAccountRateLimitsResponse } from '../../src/protocol/v2/GetAccountRateLimitsResponse.js';
 import { stdioTransport } from '../../src/transport.js';
 import { PACKAGE_VERSION } from '../package-version.js';
+import {
+  answersOf,
+  CODEX_PACKAGE,
+  CODEX_VERSION,
+  notificationsOf,
+  recordingTransport,
+  requestsOf,
+  serverRequestsOf,
+  type CodexFrame,
+  type CodexRecorder,
+  type Spawned,
+} from './codex-transport.js';
 
 const MODEL = { harness: 'codex', id: 'gpt-5.6-luna', effort: 'low' } as const;
 const CATEGORY = 'live';

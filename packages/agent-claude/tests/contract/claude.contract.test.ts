@@ -6,14 +6,14 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { byDesign } from './by-design/claude.js';
-import { framesOf, observedTools, replayQuery, type ReplayQuery } from './replay/claude.js';
 import type { HarnessEvent, SessionSpec } from '../../../agent/src/contracts.js';
 import { claude } from '../../../agent/src/declarations/claude.js';
 import { RECORDINGS_DIR } from '../../../agent/tests/contract/record.js';
 import { contractSuite, type ContractAdapter } from '../../../agent/tests/contract/suite.js';
 import { createClaudeHarness } from '../../src/adapter.js';
 import type { ClaudeFrame } from '../live/claude-query.js';
+import { byDesign } from './by-design/claude.js';
+import { framesOf, observedTools, replayQuery, type ReplayQuery } from './replay/claude.js';
 
 /** The recording a case replays: its own, or the frame its by-design entry names. */
 const FRAME_OF: Readonly<Record<string, string>> = {

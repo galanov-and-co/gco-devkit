@@ -2,11 +2,11 @@
 // and the needs.
 import { expect } from 'vitest';
 
-import type { CaseContext, Need } from './case.js';
 import type { AgentConfig, RunOptions } from '../../../src/agent.js';
 import type { BuiltinLevel } from '../../../src/contracts.js';
 import type { LogEvent, RunStreamEvent } from '../../../src/events.js';
 import { builtin, sessionTools } from '../../../src/tools/presets.js';
+import type { CaseContext, Need } from './case.js';
 
 export function finalOf(events: readonly RunStreamEvent[]): RunStreamEvent {
   const last = events.at(-1);

@@ -10,12 +10,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, expect, it } from 'vitest';
 
-import { buildEdgeWorker, startEdgeWorker } from './edge-worker/host.js';
-import type { Answered } from './edge-worker/worker.js';
 import { live } from '../../../agent/tests/contract/suite.js';
 import { falKey } from '../../../agent/tests/live/credentials.js';
 import { nonce } from '../../../agent/tests/live/nonce.js';
 import { decoyOf, hashOf } from '../../../agent/tests/live/setup.js';
+import { buildEdgeWorker, startEdgeWorker } from './edge-worker/host.js';
+import type { Answered } from './edge-worker/worker.js';
 
 const MODEL = 'openai/gpt-5-nano';
 const EDGE_DECOYS = [

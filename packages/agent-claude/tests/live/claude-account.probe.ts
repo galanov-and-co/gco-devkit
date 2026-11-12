@@ -4,10 +4,10 @@
 // `tests/contract/recordings/claude/guard-<variant>.json`. Run: `pnpm exec tsx tests/live/claude-account.probe.ts`.
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 
-import { recordingQuery, SDK_PACKAGE, SDK_VERSION } from './claude-query.js';
 import { claude } from '../../../agent/src/declarations/claude.js';
 import { childEnv } from '../../../agent/src/harnesses/child-env.js';
 import { writeProbe } from '../../../agent/tests/contract/record.js';
+import { recordingQuery, SDK_PACKAGE, SDK_VERSION } from './claude-query.js';
 
 const VARIANTS: readonly { readonly name: string; readonly variable?: string }[] = [
   { name: 'login' },

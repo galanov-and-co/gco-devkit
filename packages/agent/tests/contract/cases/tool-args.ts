@@ -1,9 +1,9 @@
 // Our tools' argument parity (W10, D13): a number for a string property reaches the handler as a string.
 import { expect } from 'vitest';
 
+import { defineTool } from '../../../src/tools/presets.js';
 import type { ContractCase } from './case.js';
 import { expectDone, runOn } from './common.js';
-import { defineTool } from '../../../src/tools/presets.js';
 
 export const toolArgsCase: ContractCase = {
   name: 'tool-args',
