@@ -1,6 +1,6 @@
 module github.com/galanov-and-co/create-gco-app-source-backend
 
-go 1.26.10
+go 1.26.11
 
 require (
 	github.com/caarlos0/env/v11 v11.4.1

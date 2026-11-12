@@ -225,7 +225,7 @@ jobs:
           cd / && rm -rf "$probe"
 
       # Pin Go to the version the scaffolded services declare
-      # (tools/create-gco-app/dependencies/go/go.mod → `go 1.26.10`) so the
+      # (tools/create-gco-app/dependencies/go/go.mod → `go 1.26.11`) so the
       # scaffolder tests' `go mod tidy` never triggers a slow GOTOOLCHAIN
       # download. The Go module cache is an Actions cache only on a hosted runner (§11).
       - name: Setup Go
