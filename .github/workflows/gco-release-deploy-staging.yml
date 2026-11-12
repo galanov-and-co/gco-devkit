@@ -35,13 +35,6 @@ on:
           either way.
         required: true
         type: string
-      vps-host:
-        # Accepted and ignored until every caller drops it: the docker route
-        # deploys through the environment's deploy door, never over SSH.
-        description: 'Ignored. The SSH deploy path is retired; kept so a caller still passing it keeps working.'
-        required: false
-        type: string
-        default: ''
       smoke-check-urls:
         description: 'Newline-separated URLs to curl after a successful deploy. Empty (default) skips the check.'
         required: false
@@ -58,9 +51,6 @@ on:
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: true
-      # Ignored, as `vps-host` is, until every caller drops both.
-      DEPLOY_SSH_KEY:
-        required: false
 
 permissions:
   contents: read

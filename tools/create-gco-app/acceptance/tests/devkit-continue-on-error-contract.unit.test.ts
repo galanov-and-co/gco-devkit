@@ -54,7 +54,6 @@ const MUST_SCAN = [
   '.github/workflows/gco-workers-deploy.yml#deploy',
   '.github/workflows/gco-workers-deploy.yml#deploy#Deploy',
   '.github/workflows/gco-publish-npm.yml#publish#Publish package',
-  '.github/actions/deploy-docker/action.yml#deploy',
   '.github/actions/resolve-locked-tool/action.yml#resolve',
   // A `uses:` job.
   '.github/workflows/devkit-osv-scan.yml#osv-scan',

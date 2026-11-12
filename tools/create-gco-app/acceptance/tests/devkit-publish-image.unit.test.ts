@@ -15,7 +15,7 @@
  *     SBOM off, no Actions cache) and that both devkit publishers push only through it.
  *   - The composite's verify step, run with the shipped `verify-image-platform.sh`: it reads the
  *     pushed `<image>:<version>` once per `platforms:` entry and fails the publish when one is absent.
- *     The guard's own cases live in `devkit-deploy-preflight.unit.test.ts`.
+ *     The guard's own cases live in `devkit-verify-image-platform.unit.test.ts`.
  *   - `gco-release-upload-artifacts.yml`'s detect and metadata steps, run against fixture trees: a
  *     `server/postgres/<db>` path is a database package even with a `package.json`, and its image is
  *     `{repo}/postgres-<db>` at the release-please manifest's version.

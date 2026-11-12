@@ -21,7 +21,7 @@ description: >-
 #
 # The platform guard reads <version> back from the registry once per platforms entry, before any
 # moving tag is written: an image missing a platform fails its own publish, where the release can be
-# fixed, rather than a later deploy. deploy-docker runs the same script against its target.
+# fixed, rather than a later deploy.
 #
 # No Actions cache: a composite runs wherever its caller does, the fleet included
 # (Reusable Workflow Rules §11).

@@ -28,14 +28,13 @@ import { isDevkitAction, resolveReusable } from './workflows.js';
 // ─── The convention, as data ─────────────────────────────────────────────────
 
 /**
- * The 9 shared secrets of the registry (`infra/overview/shared-config-and-secrets.md`).
+ * The 8 shared secrets of the registry (`infra/overview/shared-config-and-secrets.md`).
  * Each becomes ONE organization secret; a scaffolded repo consumes it BY NAME
  * and never holds a duplicate. Names are load-bearing — the Phase 6 org-secret
  * cutover is settings-only precisely because these references stay identical.
  */
 export const SHARED_SECRETS = [
   'CLOUDFLARE_API_TOKEN',
-  'DEPLOY_SSH_KEY',
   'EXPO_TOKEN',
   'SENTRY_AUTH_TOKEN',
   'RENOVATE_TOKEN',
@@ -67,21 +66,18 @@ export const PACKAGES_ENV_VAR = 'GH_PACKAGES_TOKEN';
 /**
  * The reusables a caller may still declare `packages: read` for: each reads a ghcr.io
  * image the CALLING REPO ITSELF published (the deploy door's digest reads in the
- * staging and production deploys). That image is repo-linked, so the built-in token
- * legitimately reads it — no org secret needed, and no unlinked package involved.
+ * staging deploy). That image is repo-linked, so the built-in token legitimately
+ * reads it — no org secret needed, and no unlinked package involved. The production
+ * deploy is not one: its caller declares `packages: write` to move `prod`, a publish
+ * scope (b3) exempts on its own.
  */
-export const REPO_LINKED_GHCR_REUSABLES = [
-  'gco-release-deploy-staging.yml',
-  'gco-release-deploy-production.yml',
-] as const;
+export const REPO_LINKED_GHCR_REUSABLES = ['gco-release-deploy-staging.yml'] as const;
 
 /** Public config that must NEVER travel as `secrets.*` (`portfolio/rules/secrets.md` §2). */
 export const PUBLIC_CONFIG = [
   'SENTRY_ORG',
   'SENTRY_PROJECT',
   'PROJECT_NAME',
-  'VPS_HOST',
-  'STAGING_VPS_HOST',
 ] as const;
 
 /**
