@@ -23,10 +23,12 @@ minimumReleaseAgeExclude:
   # review.
   - "@galanov-and-co/*"
   # GHSA-g3hv-75wg-m249 (minimatch < 11.0.1): eslint-plugin-import-x 4.17.1 imports
-  # minimatch's `makeRe`, which 11 removed, so no override can move its copy;
-  # 4.18.1 (published 2026-11-09T05:09:07Z) is the first release that accepts
-  # minimatch ^11.0.1 (gco-devkit#1130). Exact pin; check-maturity-gate.mjs fails
-  # once it matures at 2026-11-16T05:09:07Z, and the entry is removed then.
+  # minimatch's `makeRe`, which 11 removed, so no override can move its copy.
+  # 4.18.0 accepts minimatch ^11.0.1 but fails to load without its optional
+  # @typescript-eslint/utils peer (un-ts/eslint-plugin-import-x#599), so the pin is
+  # 4.18.1 (published 2026-11-09T05:09:07Z; gco-devkit#1130). Exact pin;
+  # check-maturity-gate.mjs fails once it matures at 2026-11-16T05:09:07Z, and the
+  # entry is removed then.
   - "eslint-plugin-import-x@4.18.1"
 
 # GHSA-4q55-j62x-fr9h, GHSA-hx4r-w6wj-j8fg, GHSA-j22f-vq7h-c4qm, GHSA-mcm9-63f2-9j32,

@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url';
 
 const workspacePath = resolve(dirname(fileURLToPath(import.meta.url)), 'pnpm-workspace.yaml');
 const temporary = new Map([
-  // GHSA-g3hv-75wg-m249: the first import-x release that accepts minimatch 11.
+  // GHSA-g3hv-75wg-m249: accepts minimatch 11 and loads without the optional
+  // @typescript-eslint/utils peer (4.18.0 does not; un-ts/eslint-plugin-import-x#599).
   ['eslint-plugin-import-x@4.18.1', Date.parse('2026-11-16T05:09:07Z')],
 ]);
 
