@@ -34,10 +34,10 @@
  *             with `secrets.PACKAGES_READ_TOKEN`, never `secrets.GITHUB_TOKEN`:
  *             that image is unlinked too, so it is the same failure in the other
  *             registry.
- *        (b3) `packages: read` is now a FAILURE almost everywhere. Exactly ONE
- *             legitimate case survives: a job that inspects a REPO-LINKED ghcr.io
- *             image the calling repo itself published (`go/deploy.yml` →
- *             `gco-go-deploy.yml`), where the built-in token really does work.
+ *        (b3) `packages: read` is now a FAILURE almost everywhere. Exactly one
+ *             legitimate case survives: a job that reads a REPO-LINKED ghcr.io
+ *             image the calling repo itself published (a deploy reusable in
+ *             `REPO_LINKED_GHCR_REUSABLES`), where the built-in token really does work.
  *             Anywhere else the scope authorizes nothing and violates least
  *             privilege (`portfolio/rules/devops/cicd.md` §7).
  *  (c) PUBLIC CONFIG IS NOT A SECRET — `SENTRY_ORG` / `SENTRY_PROJECT` (and the
@@ -97,7 +97,7 @@ import {
   PACKAGES_ENV_VAR,
   PACKAGES_SECRET,
   PUBLIC_CONFIG,
-  REPO_LINKED_GHCR_REUSABLE,
+  REPO_LINKED_GHCR_REUSABLES,
   SECRET_VALUE_PATTERNS,
   SHARED_SECRETS,
   asRecord,
@@ -532,7 +532,7 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
         .filter(
           (w) =>
             !w.reusableJobs.some((j) =>
-              j.ref.includes(REPO_LINKED_GHCR_REUSABLE),
+              REPO_LINKED_GHCR_REUSABLES.some((name) => j.ref.includes(name)),
             ),
         )
         .map((w) => w.file);

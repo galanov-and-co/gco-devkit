@@ -100,6 +100,10 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "gco-publish-docker.yml#publish",
   "gco-publish-npm.yml#publish",
   "gco-release-deploy-staging.yml#deploy",
+  // The production deploy (hub host plan Phase 41): its built-in token carries `packages: write`
+  // to move `prod`, and the deploy job holds production's deploy door token.
+  "gco-release-deploy-production.yml#resolve",
+  "gco-release-deploy-production.yml#deploy",
   "gco-release-upload-artifacts.yml#upload",
   "gco-release.yml#release-please",
   "gco-workers-deploy.yml#validate",
@@ -124,6 +128,9 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "gco-iam/.github/workflows/release.yml#upload-release-artifacts",
   "gco-iam/.github/workflows/release.yml#migrate-d1-staging",
   "gco-iam/.github/workflows/release.yml#deploy-staging",
+  // Phase 41: the staging deploy moved out of release.yml into a workflow of its own, which
+  // release.yml#deploy-staging dispatches (a built-in token carrying `actions: write`).
+  "gco-iam/.github/workflows/deploy-staging.yml#deploy",
   "gco-iam/.github/workflows/workers-deploy.yml#deploy",
   "nightale/.github/workflows/check-overrides.yml#check-overrides",
   "nightale/.github/workflows/cleanup-storage.yml#cleanup",
@@ -132,6 +139,7 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "nightale/.github/workflows/release.yml#release",
   "nightale/.github/workflows/release.yml#upload-release-artifacts",
   "nightale/.github/workflows/release.yml#deploy-staging",
+  "nightale/.github/workflows/deploy-staging.yml#deploy",
   "nightale/.github/workflows/renovate.yml#renovate",
 ]);
 
@@ -300,7 +308,10 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // route (`# runner-class: fleet`), read in gco-wiki on 2026-10-06.
     // 59 -> 58: `gco-infra/.github/workflows/postgres-image.yml#build` left the ledger: the hub
     // host plan's Phase 3 deleted the workflow with the hub draft (gco-infra#498).
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(58);
+    // 58 -> 62: the production deploy reusable's `#resolve` and `#deploy` joined, and the
+    // staging deploy callers gco-iam and nightale moved out of release.yml (hub host plan
+    // Phase 41, recorded beside their entries above).
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(62);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
@@ -353,12 +364,13 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
   });
 
   // 28 -> 29: `gco-issues-schema-verify.yml` joined the reusable surface.
-  // 29 -> 30: `gco-postgres-ci.yml` joined: a Postgres database package's generated-file check. The count is a
+  // 29 -> 30: `gco-postgres-ci.yml` joined: a Postgres database package's generated-file check.
+  // 30 -> 31: `gco-release-deploy-production.yml` joined: the production deploy through the deploy door. The count is a
   // tripwire on the DIRECTORY, so a reusable added or deleted has to be acknowledged here
   // rather than slipping past every assertion below it.
-  it("all 30 reusables expose no runner-selection input", async () => {
+  it("all 31 reusables expose no runner-selection input", async () => {
     const files = await workflowFiles("gco-");
-    expect(files).toHaveLength(30);
+    expect(files).toHaveLength(31);
     const problems: string[] = [];
     for (const file of files) {
       problems.push(
@@ -431,6 +443,10 @@ describe("gco-* reusables — every one declares a safe concurrency group", () =
     "gco-issue-reference.yml",
     // One dependency scan per repository — the whole lockfile set, not a per-path call.
     "gco-osv-scan.yml",
+    // One production deploy of an app at a time, whatever the tag: the group keys on the
+    // repository and `prod`, never on `inputs.tag`, so two dispatches queue rather than deploy
+    // two sets at once (cicd.md §12), and `cancel-in-progress: false` cancels neither.
+    "gco-release-deploy-production.yml",
     // One release-please run per repository.
     "gco-release.yml",
     // One secret scan per repository — full history, never a per-component call. Its

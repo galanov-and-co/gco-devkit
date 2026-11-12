@@ -1,42 +1,28 @@
-name: Go Service - Deploy
+name: Deploy - Production
 
-# Manual workflow to deploy a specific released version of any Go service.
-# Thin caller of the shared Go deploy workflow in gco-devkit.
+# Deploys a release to production: dispatch it on `main`, naming a release tag. The tag's whole set (every
+# Go service and every Postgres database package at the versions released at that commit) goes through
+# production's deploy door, whatever the release's staging deploy did. Thin caller of the shared production
+# deploy workflow in gco-devkit; the door, the tenant and the door token come from environment `prod`.
 
 on:
   workflow_dispatch:
     inputs:
-      service-path:
-        description: 'Service directory (e.g., server/api)'
-        required: true
-        type: string
-      environment:
-        description: 'Target environment'
-        required: true
-        type: choice
-        options:
-          - staging
-          - production
       version:
-        description: 'Released version to deploy (e.g., 1.0.0). Must match an existing GHCR image.'
+        description: 'The release tag to deploy (e.g. go-api-v1.4.0).'
         required: true
         type: string
 
+# Exactly what the reusable needs, since it gets no more than its caller grants: `packages: write` moves the
+# `prod` tag onto the deployed images, `id-token: write` gives the deploy door its OIDC token.
 permissions:
   contents: read
-  # `docker manifest inspect` reads a ghcr.io image THIS repo published — repo-linked, so
-  # the built-in token works. A caller that reads @galanov-and-co/* instead is reading
-  # unlinked packages, which the built-in token cannot see: those use the
-  # PACKAGES_READ_TOKEN org secret and declare no `packages:` scope at all.
-  packages: read
+  packages: write
+  id-token: write
 
 jobs:
   deploy:
-    uses: galanov-and-co/gco-devkit/.github/workflows/gco-go-deploy.yml@v1
+    uses: galanov-and-co/gco-devkit/.github/workflows/gco-release-deploy-production.yml@v1
     with:
-      service-path: ${{ inputs.service-path }}
-      environment: ${{ inputs.environment }}
-      version: ${{ inputs.version }}
-      project-name: ${{ vars.PROJECT_NAME || '<%= it.projectName %>' }}
-      vps-host: ${{ vars.VPS_HOST }}
+      tag: ${{ inputs.version }}
     secrets: inherit

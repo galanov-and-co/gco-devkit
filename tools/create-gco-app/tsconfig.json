@@ -4,13 +4,15 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "noEmit": true,
-    "types": ["node"]
+    "types": ["node"],
+    "allowImportingTsExtensions": true
   },
   "include": [
     "src/**/*.ts",
     "scripts/**/*.ts",
     "parity/**/*.ts",
     "acceptance/**/*.ts",
+    "../../.github/actions/deploy/src/**/*.ts",
     "vitest.config.ts",
     "vitest.acceptance.config.ts"
   ],

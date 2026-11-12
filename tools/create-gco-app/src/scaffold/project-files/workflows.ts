@@ -60,7 +60,17 @@ function hasComponent(
 function shouldRenderCommonWorkflow(
   fileName: string,
   components: Component[],
+  databases: NonNullable<TemplateContext['databases']>,
 ): boolean {
+  // The staging deploy release.yml dispatches: rendered exactly when release.yml's
+  // `shipsArtifacts` emits its `deploy-staging` job (a non-mobile component or a Postgres
+  // database ships, or no mobile app is present at all).
+  if (fileName === 'deploy-staging.yml.eta') {
+    const ships =
+      components.some((component) => component.type !== 'mobile') ||
+      databases.some((database) => database.type === 'postgres');
+    return ships || !hasMobileComponent(components);
+  }
   if (fileName === 'openapi-ci.yml.eta') {
     return hasComponent(components, 'go') || hasComponent(components, 'worker');
   }
@@ -140,7 +150,7 @@ export async function renderWorkflows(
 
   const commonDir = path.join(workflowsTemplateDir, 'common');
   for (const relPath of await collectFiles(commonDir)) {
-    if (!shouldRenderCommonWorkflow(relPath, components)) {
+    if (!shouldRenderCommonWorkflow(relPath, components, context.databases ?? [])) {
       continue;
     }
 
