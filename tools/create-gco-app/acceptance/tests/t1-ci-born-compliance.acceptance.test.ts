@@ -10,7 +10,7 @@
  * catch a violation introduced by conditional template logic:
  *
  *  (a) SHARED SECRETS BY NAME — every `secrets.<NAME>` an emitted workflow
- *      references is either the built-in `GITHUB_TOKEN` or one of the 9 shared
+ *      references is either the built-in `GITHUB_TOKEN` or one of the 8 shared
  *      secrets in the registry (`infra/overview/shared-config-and-secrets.md`), resolved
  *      from the organization secret. No emitted workflow REDEFINES a shared
  *      secret locally: no `on.workflow_call.secrets` naming one, and no explicit

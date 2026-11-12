@@ -4,11 +4,10 @@
 #
 #   usage: verify-image-platform.sh <image-reference> <os/arch>
 #
-# Called by the publish-image composite once per platform it pushed, and by
-# deploy-docker's deploy.sh with the deploy target's own architecture, discovered
-# over SSH. It is a separate file so the guard can be exercised against any reference —
-# the deploy path only ever hands it one, and a guard that can only be run through
-# a real deploy cannot be proved red.
+# Called by the publish-image composite once per platform it pushed. It is a
+# separate file so the guard can be exercised against any reference — the
+# composite only ever hands it the image it just pushed, and a guard that can only
+# be run through a real publish cannot be proved red.
 #
 # Three properties this file exists to hold:
 #

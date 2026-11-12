@@ -3,8 +3,8 @@
  * reusables, the `deploy` action they call, and the scaffolded callers.
  *
  * The red cases each block exists for: a staging deploy that moves `prod`, or a second workflow that does; the
- * docker route still on `deploy-docker`'s SSH path; a caller that stops passing `vps-host` breaking on a
- * removed input; a caller that does not grant `id-token: write`, so the action can mint no token; the staging
+ * docker route off the `deploy` action, or the retired SSH path's `vps-host` input or `DEPLOY_SSH_KEY` secret
+ * still declared; a caller that does not grant `id-token: write`, so the action can mint no token; the staging
  * deploy still a job of `release.yml`, so a red staging reds the release and alerts production; a hub name,
  * a per-hub secret or an `app` input in a workflow, where the environment alone must say where a deploy goes.
  */
@@ -42,7 +42,10 @@ interface Job {
 }
 
 interface Workflow {
-  readonly on: Record<string, { inputs?: Record<string, { required?: boolean }> } | null>;
+  readonly on: Record<
+    string,
+    { inputs?: Record<string, { required?: boolean }>; secrets?: Record<string, unknown> } | null
+  >;
   readonly permissions?: Record<string, string> | Record<string, never>;
   readonly concurrency?: { group?: string; 'cancel-in-progress'?: boolean };
   readonly jobs: Record<string, Job>;
@@ -128,9 +131,8 @@ describe('the staging reusable deploys the docker route through the deploy actio
     staging = (await workflow(STAGING)).parsed;
   });
 
-  it('sends the set through the deploy action, never through deploy-docker', () => {
+  it('sends the set through the deploy action', () => {
     const steps = Object.values(staging.jobs).flatMap((j) => j.steps ?? []);
-    expect(steps.filter((s) => s.uses?.includes('/actions/deploy-docker'))).toEqual([]);
     const deploy = steps.find((s) => s.uses === DEPLOY_ACTION);
     expect(deploy?.if).toBe("steps.route.outputs.target == 'docker'");
     expect(deploy?.with).toMatchObject({
@@ -279,10 +281,13 @@ describe('the staging reusable deploys the docker route through the deploy actio
     });
   });
 
-  it('still declares `vps-host`, optional, so a caller passing it keeps working', () => {
-    const inputs = staging.on['workflow_call']?.inputs ?? {};
-    expect(inputs).toHaveProperty('vps-host');
-    expect(inputs['vps-host']?.required).not.toBe(true);
+  it('declares no `vps-host` input and no `DEPLOY_SSH_KEY` secret: the SSH path is gone', () => {
+    const call = staging.on['workflow_call'];
+    // Read, not vacuous: the inputs and secrets it does declare are there.
+    expect(call?.inputs).toHaveProperty('service-path');
+    expect(call?.secrets).toHaveProperty('CLOUDFLARE_API_TOKEN');
+    expect(call?.inputs).not.toHaveProperty('vps-host');
+    expect(call?.secrets).not.toHaveProperty('DEPLOY_SSH_KEY');
   });
 
   it('asks for `id-token: write`', () => {
@@ -357,10 +362,9 @@ describe('the scaffolded callers', () => {
       'id-token': 'write',
     });
     // The release commit, not `main`'s tip at dispatch time.
-    expect(deploy?.with).toMatchObject({
-      sha: '${{ inputs.sha }}',
-      'vps-host': '${{ vars.STAGING_VPS_HOST }}',
-    });
+    expect(deploy?.with).toMatchObject({ sha: '${{ inputs.sha }}' });
+    // The reusable declares no `vps-host`, and an unknown input fails the caller's run.
+    expect(deploy?.with).not.toHaveProperty('vps-host');
     // GitHub environment `stg`: the deploy door's variables and secrets live there alone.
     expect(deploy?.with?.['environment']).toBe('stg');
     expect(deploy?.secrets).toBe('inherit');

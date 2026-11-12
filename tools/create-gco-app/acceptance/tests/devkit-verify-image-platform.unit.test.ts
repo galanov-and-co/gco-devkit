@@ -1,11 +1,10 @@
 /**
- * UNIT — the deploy-docker composite's architecture preflight, EXECUTED.
+ * UNIT — the image architecture guard, `verify-image-platform.sh`, EXECUTED.
  *
- * `portfolio/rules/devops/cicd.md` §11 requires a deploy workflow to verify, before
- * deploying, that the image carries an entry for the deploy target's architecture.
- * `.github/actions/deploy-docker` is where that holds for the SSH deploy path.
- * No devkit workflow calls the composite: both deploy reusables deploy through
- * the deploy door (`.github/actions/deploy`).
+ * `portfolio/rules/devops/cicd.md` §11 requires that an image carry an entry for the deploy
+ * target's architecture before it is deployed. The guard ships with the `publish-image`
+ * composite, which runs it once per platform it pushed, so an image missing a platform fails
+ * its own publish rather than a later deploy.
  *
  * WHY EXECUTED RATHER THAN READ. Every property below is a property of what the
  * script DOES:
@@ -21,37 +20,29 @@
  *      (no credential) and `denied: denied` (a credential without access) are the
  *      same arm in two wordings, both observed against ghcr.io; a missing manifest
  *      is a third. Each means the architecture is UNKNOWN, not wrong.
- *   3. **A failed preflight runs no deploy command and still removes the key.**
- *      The trap is installed before anything that can fail, and the ordering is
- *      only observable by running it.
  *
  * WHY `.unit.test.ts`. It reads `DEVKIT_ROOT` and generates no scaffold, so under
  * `vitest.acceptance.config.ts` it would run only when someone invoked the
  * acceptance suite by hand. Under the DEFAULT config it gates every PR. Same
  * argument as the sibling `devkit-*.unit.test.ts` files.
  *
- * WHAT THE STUBS REPLACE, AND WHAT THEY DO NOT. `ssh` and `docker` are stubbed —
- * the tests must not reach a VPS or a registry. Everything else is the real
- * thing: the real shipped `deploy.sh` and `verify-image-platform.sh`, real
- * `bash`, real `jq`, real `timeout`, real `mktemp`. The stubs record their argv,
- * so the assertions are on what the scripts actually invoked, not on what they
- * printed. The registry payloads are the real captured manifests.
+ * WHAT THE STUB REPLACES, AND WHAT IT DOES NOT. `docker` is stubbed — the tests
+ * must not reach a registry. Everything else is the real thing: the real shipped
+ * `verify-image-platform.sh`, real `bash`, real `jq`, real `timeout`, real `mktemp`. The stub
+ * records its argv, so the assertions are on what the script actually invoked,
+ * not on what it printed. The registry payloads are the real captured manifests.
  */
 
 import { spawnSync } from 'node:child_process';
-import { chmod, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { parse as parseYaml } from 'yaml';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
-const ACTION_DIR = path.join(DEVKIT_ROOT, '.github/actions/deploy-docker');
-const DEPLOY_SH = path.join(ACTION_DIR, 'deploy.sh');
-// The guard ships with publish-image, which runs it on each pushed image; deploy.sh calls it there.
+// The guard ships with publish-image, which runs it on each pushed image.
 const VERIFY_SH = path.join(DEVKIT_ROOT, '.github/actions/publish-image/verify-image-platform.sh');
-const ACTION_YML = path.join(ACTION_DIR, 'action.yml');
 
 /**
  * An amd64-only image the organisation published from a buildx push (a package
@@ -138,16 +129,10 @@ const SINGLE_ARM64 = JSON.stringify({
 });
 
 interface RunOptions {
-  /** What the stubbed remote `uname -m` prints. */
-  readonly remoteMachine?: string;
-  /** Exit status the stubbed `ssh` returns for the preflight command. */
-  readonly preflightStatus?: number;
   /** Payload the stubbed `docker manifest inspect --verbose` prints. */
   readonly manifest?: string;
   /** stderr the stubbed `docker manifest inspect` prints, with exit 1. */
   readonly manifestError?: string;
-  /** Environment overrides for the script under test. */
-  readonly env?: Readonly<Record<string, string>>;
 }
 
 interface RunResult {
@@ -169,90 +154,6 @@ async function makeScratch(prefix: string): Promise<string> {
 afterEach(async () => {
   await Promise.all(scratchDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
 });
-
-/**
- * Builds the stub `PATH` and runs `script` under it.
- *
- * "The key was removed" is asserted against the path the stubbed `ssh` was
- * actually handed (`-i <path>`), never against a path the test guessed or a
- * directory the test hoped `mktemp` would use: BSD `mktemp` ignores `TMPDIR`, so
- * a scratch-directory-is-empty assertion passes on macOS with the trap deleted.
- * Measured, with the trap removed, before this comment was written.
- */
-async function run(script: string, options: RunOptions = {}): Promise<RunResult> {
-  const stubDir = await makeScratch('gco-deploy-stubs-');
-  const tempDir = await makeScratch('gco-deploy-tmp-');
-  const logFile = path.join(stubDir, 'calls.log');
-  const manifestFile = path.join(stubDir, 'manifest.json');
-  await writeFile(manifestFile, options.manifest ?? MULTI_ARCH);
-
-  // Records the key path AND its mode at the moment ssh was handed it: the mode
-  // cannot be checked afterwards, because by then the file must be gone.
-  const sshStub = `#!/usr/bin/env bash
-key=""
-prev=""
-for arg in "$@"; do
-  if [ "$prev" = "-i" ]; then key="$arg"; fi
-  prev="$arg"
-done
-for command; do :; done
-if [ -n "$key" ]; then
-  mode="$(stat -c %a "$key" 2>/dev/null || stat -f %Lp "$key" 2>/dev/null || echo unknown)"
-  echo "SSH_KEY_FILE $key mode=$mode exists=$([ -f "$key" ] && echo yes || echo no)" >> "${logFile}"
-fi
-echo "SSH_COMMAND $command" >> "${logFile}"
-if [ "$command" = "uname -m" ]; then
-  echo "${options.remoteMachine ?? 'aarch64'}"
-  exit ${options.preflightStatus ?? 0}
-fi
-echo "remote deploy output"
-exit 0
-`;
-
-  const dockerStub = `#!/usr/bin/env bash
-echo "DOCKER $*" >> "${logFile}"
-if [ "\${1:-}" = "manifest" ]; then
-${
-  options.manifestError === undefined
-    ? `  cat "${manifestFile}"\n  exit 0`
-    : `  echo ${JSON.stringify(options.manifestError)} >&2\n  exit 1`
-}
-fi
-exit 0
-`;
-
-  await writeFile(path.join(stubDir, 'ssh'), sshStub);
-  await chmod(path.join(stubDir, 'ssh'), 0o755);
-  await writeFile(path.join(stubDir, 'docker'), dockerStub);
-  await chmod(path.join(stubDir, 'docker'), 0o755);
-
-  const result = spawnSync('bash', [script], {
-    encoding: 'utf8',
-    env: {
-      ...process.env,
-      PATH: `${stubDir}:${process.env['PATH'] ?? ''}`,
-      TMPDIR: tempDir,
-      PROJECT_NAME: 'backend-api',
-      VERSION: '1.2.3',
-      SSH_HOST: 'vps.example.test',
-      SSH_USER: 'deploy',
-      SSH_KEY: 'PRIVATE-KEY-MATERIAL',
-      GITHUB_REPOSITORY: 'galanov-and-co/example-app',
-      ...options.env,
-    },
-  });
-
-  const log = existsSync(logFile)
-    ? (await readFile(logFile, 'utf8')).split('\n').filter((line) => line.length > 0)
-    : [];
-
-  return {
-    status: result.status ?? -1,
-    stdout: result.stdout ?? '',
-    stderr: result.stderr ?? '',
-    log,
-  };
-}
 
 /** Runs the guard directly, with only the image and required platform varying. */
 async function runGuard(
@@ -286,38 +187,16 @@ ${
     ? (await readFile(logFile, 'utf8')).split('\n').filter((line) => line.length > 0)
     : [];
 
-  return { status: result.status ?? -1, stdout: result.stdout ?? '', stderr: result.stderr ?? '', log };
-}
-
-const deployCommands = (log: readonly string[]): readonly string[] =>
-  log.filter((line) => line.startsWith('SSH_COMMAND ') && !line.endsWith('uname -m'));
-
-/**
- * The key file `ssh` was handed, as it was at that moment.
- *
- * Asserted from the log rather than from the filesystem because by the time the
- * process has exited the file must be gone — which is the point.
- */
-function keyFile(log: readonly string[]): { path: string; mode: string } {
-  const line = log.find((entry) => entry.startsWith('SSH_KEY_FILE '));
-  expect(line, 'ssh was never handed a key file').toBeDefined();
-  const match = /^SSH_KEY_FILE (\S+) mode=(\S+) exists=(\S+)$/.exec(line ?? '');
-  expect(match, `unparseable key-file record: ${line ?? ''}`).not.toBeNull();
-  // Vacuity guard: if the file did not exist when ssh ran, "it is gone now"
-  // proves nothing about any cleanup.
-  expect(match?.[3], 'the key file did not exist when ssh was invoked').toBe('yes');
-  return { path: match?.[1] ?? '', mode: match?.[2] ?? '' };
-}
-
-/** The key `ssh` was given no longer exists. */
-function expectKeyRemoved(log: readonly string[]): void {
-  const key = keyFile(log);
-  expect(key.mode, 'the key must be mode 0600 while it exists').toBe('600');
-  expect(existsSync(key.path), `key material left behind at ${key.path}`).toBe(false);
+  return {
+    status: result.status ?? -1,
+    stdout: result.stdout ?? '',
+    stderr: result.stderr ?? '',
+    log,
+  };
 }
 
 beforeAll(() => {
-  // The scripts require these; a host without them would produce a
+  // The guard requires these; a host without them would produce a
   // could-not-run failure that reads like a broken guard.
   for (const tool of ['jq', 'mktemp']) {
     const probe = spawnSync('bash', ['-c', `command -v ${tool}`], { encoding: 'utf8' });
@@ -331,30 +210,6 @@ beforeAll(() => {
     encoding: 'utf8',
   });
   expect(bounded.status, 'timeout(1) or gtimeout(1) must be on PATH for this suite').toBe(0);
-});
-
-describe('deploy-docker composite contract', () => {
-  it('declares no image or platform input, and runs the shipped deploy.sh', async () => {
-    const action = parseYaml(await readFile(ACTION_YML, 'utf8')) as {
-      inputs: Record<string, unknown>;
-      runs: { steps: { run?: string; shell?: string }[] };
-    };
-
-    // The plan forbids adding an input here: an input would let a caller declare
-    // the architecture it wished the deploy target had.
-    expect(Object.keys(action.inputs).sort()).toEqual([
-      'project-name',
-      'ssh-host',
-      'ssh-key',
-      'ssh-user',
-      'version',
-    ]);
-
-    const runSteps = action.runs.steps.filter((step) => step.run !== undefined);
-    expect(runSteps).toHaveLength(2);
-    // The subject of every test below is what the composite actually executes.
-    expect(runSteps[0]?.run).toContain('$GITHUB_ACTION_PATH/deploy.sh');
-  });
 });
 
 describe('verify-image-platform.sh — the architecture guard', () => {
@@ -502,144 +357,11 @@ describe('verify-image-platform.sh — the architecture guard', () => {
   });
 });
 
-describe('deploy.sh — order of operations', () => {
-  it('deploys when the target architecture is published, and removes the key', async () => {
-    const result = await run(DEPLOY_SH, { remoteMachine: 'aarch64', manifest: MULTI_ARCH });
-
-    expect(result.status).toBe(0);
-    // The image is derived, never passed in.
-    expect(result.log).toContain(
-      'DOCKER manifest inspect --verbose ghcr.io/galanov-and-co/example-app/backend-api:1.2.3',
-    );
-    expect(deployCommands(result.log)).toEqual(["SSH_COMMAND deploy.sh 'backend-api' '1.2.3'"]);
-    // The key was mode 0600 while it existed, and is gone now.
-    expectKeyRemoved(result.log);
-  });
-
-  it('checks the architecture the TARGET reports, not a constant', async () => {
-    // Same amd64-only image. arm64 target → red; amd64 target → green. Only the
-    // machine the preflight discovered differs.
-    const onArm = await run(DEPLOY_SH, { remoteMachine: 'aarch64', manifest: AMD64_ONLY });
-    expect(onArm.status).not.toBe(0);
-    expect(onArm.stderr).toContain('MISSING PLATFORM linux/arm64');
-    expect(deployCommands(onArm.log)).toEqual([]);
-
-    const onIntel = await run(DEPLOY_SH, { remoteMachine: 'x86_64', manifest: AMD64_ONLY });
-    expect(onIntel.status).toBe(0);
-    expect(deployCommands(onIntel.log)).toEqual(["SSH_COMMAND deploy.sh 'backend-api' '1.2.3'"]);
-  });
-
-  it('runs NO deploy command and removes the key when the preflight fails', async () => {
-    const result = await run(DEPLOY_SH, { preflightStatus: 1 });
-
-    expect(result.status).not.toBe(0);
-    expect(result.stderr).toContain('PREFLIGHT');
-    expect(deployCommands(result.log)).toEqual([]);
-    // The registry was never consulted either: the order is preflight first.
-    expect(result.log.filter((line) => line.startsWith('DOCKER '))).toEqual([]);
-    expectKeyRemoved(result.log);
-  });
-
-  it('runs NO deploy command and removes the key when the manifest check fails', async () => {
-    const result = await run(DEPLOY_SH, { remoteMachine: 'aarch64', manifest: AMD64_ONLY });
-
-    expect(result.status).not.toBe(0);
-    expect(deployCommands(result.log)).toEqual([]);
-    expectKeyRemoved(result.log);
-  });
-
-  it('refuses an unmappable target machine rather than guessing a platform', async () => {
-    const result = await run(DEPLOY_SH, { remoteMachine: 'ppc64le' });
-
-    expect(result.status).not.toBe(0);
-    expect(result.stderr).toContain("reports machine 'ppc64le'");
-    expect(deployCommands(result.log)).toEqual([]);
-    expectKeyRemoved(result.log);
-  });
-
-  // Named for what it asserts: no command ran. It does NOT assert that no key
-  // file was written — the key's path is only observable through the stubbed
-  // `ssh`, and in these rows ssh is never reached.
-  it('rejects a bad input before running any command', async () => {
-    for (const [name, value] of [
-      ['PROJECT_NAME', ''],
-      ['VERSION', ''],
-      ['SSH_HOST', ''],
-      ['SSH_KEY', ''],
-      ['PROJECT_NAME', 'evil; rm -rf /'],
-      ['VERSION', 'v1$(id)'],
-    ] as const) {
-      const result = await run(DEPLOY_SH, { env: { [name]: value } });
-
-      expect(result.status, `${name}=${value} must be rejected`).not.toBe(0);
-      // Nothing ran at all: validation precedes the key and the preflight.
-      expect(result.log).toEqual([]);
-    }
-  });
-
-  it('never prints the key material', async () => {
-    const result = await run(DEPLOY_SH, { remoteMachine: 'aarch64' });
-    expect(result.stdout + result.stderr).not.toContain('PRIVATE-KEY-MATERIAL');
-  });
-});
-
-const WORKFLOW_DIR = path.join(DEVKIT_ROOT, '.github/workflows');
-
-interface Workflow {
-  jobs?: Record<string, { steps?: { uses?: string }[] }>;
-}
-
-async function readWorkflow(file: string): Promise<Workflow> {
-  const source = await readFile(path.join(WORKFLOW_DIR, file), 'utf8');
-  try {
-    return (parseYaml(source) ?? {}) as Workflow;
-  } catch (cause) {
-    // A broken workflow in devkit's own `.github/` must fail this sweep rather
-    // than be skipped — but it should fail naming the file, not with a bare
-    // parser message about a line number in an unnamed document.
-    throw new Error(`.github/workflows/${file} is not parseable YAML`, { cause });
-  }
-}
-
-/** A step that runs the deploy-docker composite, cross-repo or locally. */
-const usesDeployDocker = (step: { uses?: string }): boolean =>
-  /(^|\/)deploy-docker(@|$)/.test(step.uses ?? '');
-
-/**
- * Every workflow that runs the composite, DERIVED by parsing each one.
- *
- * The list used to be written out by hand, which is a claim about the two files
- * named and about nothing else: a third workflow adopting the composite with no
- * GHCR login would have left this green while being exactly the defect the test
- * exists to catch.
- */
-async function deployDockerCallers(): Promise<string[]> {
-  const files = (await readdir(WORKFLOW_DIR)).filter((name) => /\.ya?ml$/.test(name));
-  expect(files.length, 'no workflows were read - the sweep would assert nothing').toBeGreaterThan(0);
-
-  const callers: string[] = [];
-  for (const file of files) {
-    const workflow = await readWorkflow(file);
-    const jobs = Object.values(workflow.jobs ?? {});
-    if (jobs.some((job) => (job.steps ?? []).some(usesDeployDocker))) callers.push(file);
-  }
-  return callers.sort();
-}
-
-describe('no workflow calls deploy-docker', () => {
-  it('is the set of workflows this test believes it covers', async () => {
-    // Set EQUALITY, so a new caller fails here rather than passing unexamined:
-    // a caller must log in to GHCR and declare `packages: read` under the same
-    // condition as its deploy step, and nothing checks that while the set is empty.
-    expect(await deployDockerCallers()).toEqual([]);
-  });
-});
-
-describe('the scripts are executable and shipped with the actions', () => {
-  it.each([DEPLOY_SH, VERIFY_SH])('%s is present and executable', async (script) => {
-    const stats = await stat(script);
+describe('the guard is executable and shipped with publish-image', () => {
+  it('is present and executable', async () => {
+    const stats = await stat(VERIFY_SH);
     expect(stats.isFile()).toBe(true);
-    // The composite invokes them with `bash <script>`, but a non-executable
+    // The composite invokes it with `bash <script>`, but a non-executable
     // script under `.github/actions` is a trap for anyone running it by hand.
     expect(stats.mode & 0o111).not.toBe(0);
   });
