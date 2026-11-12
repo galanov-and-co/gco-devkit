@@ -170,6 +170,16 @@ describe('dependency sources', () => {
     ]);
   });
 
+  // gco-devkit#1172. GHSA-3g3m-2fjr-6pw4 affects glob 9.0.0 up to 14.0.2.
+  it('floors @expo/fingerprint glob at the first release clear of GHSA-3g3m-2fjr-6pw4', () => {
+    const glob = DEPENDENCY_OVERRIDES.find((o) => o.selector === '@expo/fingerprint>glob');
+    expect(glob?.floor).toBe('^14.0.3');
+    for (const affected of ['13.0.6', '13.0.7', '14.0.1']) {
+      expect(semver.satisfies(affected, glob?.floor ?? '')).toBe(false);
+    }
+    expect(semver.satisfies('14.0.3', glob?.floor ?? '')).toBe(true);
+  });
+
   // gco-devkit#1172. GHSA-g3hv-75wg-m249 affects every minimatch below 11.0.1,
   // and the parents' ranges admit 10 at most. The parents are named, and
   // eslint and config-array by major, because two consumers cannot take 11:
@@ -208,7 +218,7 @@ describe('dependency sources', () => {
     '@eslint/config-array@0.23>minimatch',
     '@typescript-eslint/typescript-estree>minimatch',
   ];
-  const EXPO = ['@expo/fingerprint>minimatch'];
+  const EXPO = ['@expo/fingerprint>minimatch', '@expo/fingerprint>glob'];
   it.each([
     ['nothing', [], [], []],
     ['a postgres database alone', [], [{ type: 'postgres' }], ESLINT],

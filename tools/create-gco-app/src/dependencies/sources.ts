@@ -265,6 +265,19 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
       '@expo/fingerprint with minimatch >= 11.0.1.',
     appliesTo: (components) => components.some((c) => c.type === 'mobile'),
   },
+  {
+    selector: '@expo/fingerprint>glob',
+    floor: '^14.0.3',
+    reason:
+      'glob 14.0.2 is the first release clear of GHSA-3g3m-2fjr-6pw4 (AbortSignal cancellation ' +
+      'bypass, glob 9.0.0 up to 14.0.2). @expo/fingerprint 0.20.15, the newest of the 0.20 line ' +
+      'expo 57 declares, still declares glob ^13; it calls only `glob(pattern, {cwd, ignore, ' +
+      'follow})`, which 14 keeps (gco-devkit#1172).',
+    expiry:
+      'retire when a fresh, gated, override-free scaffold with a mobile app resolves ' +
+      '@expo/fingerprint with glob >= 14.0.2.',
+    appliesTo: (components) => components.some((c) => c.type === 'mobile'),
+  },
 ];
 
 /**
@@ -293,8 +306,8 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
  * worker, a go service, a D1 and a Postgres database each resolve eslint 10,
  * @eslint/config-array 0.23 and typescript-estree with minimatch 10, so those
  * three arrive with the first component or database (`anyComponentOrDatabase`).
- * A root-only project carries no ESLint. @expo/fingerprint arrives with a
- * mobile app only.
+ * A root-only project carries no ESLint. The @expo/fingerprint minimatch and
+ * glob floors arrive with a mobile app only.
  */
 export function overridesFor(
   components: readonly { type: string }[],

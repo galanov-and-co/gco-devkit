@@ -1179,7 +1179,11 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     [
       'a mobile',
       { mobile: ['app'] },
-      { ...UNDICI_AND_ESLINT_FLOORS, '@expo/fingerprint>minimatch': '^11.0.1' },
+      {
+        ...UNDICI_AND_ESLINT_FLOORS,
+        '@expo/fingerprint>minimatch': '^11.0.1',
+        '@expo/fingerprint>glob': '^14.0.3',
+      },
     ],
   ])('emits exactly the expected floor overrides for %s project', async (_label, components, expected) => {
     const targetDir = makeTargetDir();
@@ -1247,7 +1251,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
       overridesBlock(await readText(path.join(targetDir, 'pnpm-workspace.yaml')), expected.length),
     ).toEqual(renderedOverridesBlock(expected));
     expect(expected).toHaveLength(4);
-    expect(DEPENDENCY_OVERRIDES).toHaveLength(5);
+    expect(DEPENDENCY_OVERRIDES).toHaveLength(6);
   });
 
   it.each([
