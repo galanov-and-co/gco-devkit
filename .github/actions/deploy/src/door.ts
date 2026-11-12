@@ -122,6 +122,9 @@ function exchange(options: DoorOptions, ex: Exchange): Promise<Classified> {
 
   return new Promise<Classified>((resolve) => {
     let settled = false;
+    // Set once headers arrive: from then on the response's own close path decides, since a reset after the
+    // attempt line must read as what the stream had shown, never as unreachable.
+    let responded = false;
     const settle = (result: Classified): void => {
       if (settled) return;
       settled = true;
@@ -148,11 +151,13 @@ function exchange(options: DoorOptions, ex: Exchange): Promise<Classified> {
     }, headerTimeoutMs);
 
     request.on('error', (error: NodeJS.ErrnoException) => {
+      if (responded) return;
       globalThis.clearTimeout(headerTimer);
       settle({ outcome: 'unreachable', detail: error.code ?? error.message });
     });
 
     request.on('response', (response) => {
+      responded = true;
       globalThis.clearTimeout(headerTimer);
       const status = response.statusCode ?? 0;
       const decided = classifyStatus(status);

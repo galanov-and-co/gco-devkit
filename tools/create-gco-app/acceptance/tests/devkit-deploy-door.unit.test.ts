@@ -20,6 +20,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   deploy,
   HEADER_TIMEOUT_MS,
+  IDLE_TIMEOUT_MS,
   ready,
   readyThenDeploy,
   type Classified,
@@ -362,6 +363,92 @@ describe('door.ts — retries', () => {
     const result = await readyThenDeploy(options(origin), REQUEST, token);
     expect(result.outcome).toBe('failed');
     expect(seen.map((s) => `${s.method} ${s.url}`)).toEqual(['GET /ready']);
+  });
+});
+
+describe('door.ts — a connection reset once the response has started', () => {
+  // A reset (ECONNRESET), not a clean close: the request's `error` event fires after the stream has begun,
+  // and must not read as unreachable, retry the POST, or claim nothing reached the deployer.
+  async function resetAfter(body: string, lastLine: string): Promise<Classified> {
+    let response: ServerResponse | undefined;
+    const origin = await fakeDoor((_req, res) => {
+      streamHead(res);
+      res.write(body);
+      response = res;
+    });
+    let result: Classified | undefined;
+    void deploy(options(origin), REQUEST, token).then((r) => (result = r));
+    // The reset lands only once the client has read the line, as it would after a real deploy's line.
+    await until(() => printed.includes(lastLine), `the client to print ${lastLine}`);
+    response?.socket?.resetAndDestroy();
+    // Drive any retry waits: a reset misread as unreachable would POST again.
+    for (let i = 0; i < 10 && result === undefined; i += 1) {
+      await vi.advanceTimersByTimeAsync(10_000);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+    await until(() => result !== undefined, 'the outcome');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(seen.filter((s) => s.method === 'POST')).toHaveLength(1);
+    return result!;
+  }
+
+  it('after the attempt line is failed with the attempt id', async () => {
+    const result = await resetAfter('{"attempt": 41}\n', '{"attempt": 41}');
+    expect(result).toMatchObject({ outcome: 'failed', attempt: 41 });
+    expect(result.detail).toBe('the stream ended after attempt 41 without a result');
+  });
+
+  it('after a `succeeded` result line is succeeded', async () => {
+    const line = '{"result": "succeeded", "reason": null}';
+    const result = await resetAfter(`{"attempt": 42}\n${line}\n`, line);
+    expect(result).toMatchObject({ outcome: 'succeeded', attempt: 42 });
+  });
+
+  it('after a `failed` result line is failed with its code', async () => {
+    const line = '{"result": "failed", "reason": "deployer.rollout_failed"}';
+    const result = await resetAfter(`{"attempt": 43}\n${line}\n`, line);
+    expect(result).toMatchObject({ outcome: 'failed', attempt: 43 });
+    expect(result.detail).toBe('result failed: deployer.rollout_failed');
+  });
+});
+
+describe('door.ts — the stream idle timeout', () => {
+  it('silence after the attempt line is failed with the attempt id at 150 s, and not before', async () => {
+    const origin = await fakeDoor((_req, res) => {
+      streamHead(res);
+      res.write('{"attempt": 44}\n');
+    });
+    let result: Classified | undefined;
+    void deploy(options(origin), REQUEST, token).then((r) => (result = r));
+    await until(() => printed.includes('{"attempt": 44}'), 'the attempt line');
+    expect(IDLE_TIMEOUT_MS).toBe(150_000);
+    await vi.advanceTimersByTimeAsync(IDLE_TIMEOUT_MS - 1);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(result).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    await until(() => result !== undefined, 'the idle timeout');
+    expect(result).toMatchObject({ outcome: 'failed', attempt: 44 });
+    expect(result?.detail).toBe('the stream was silent for 150 s after attempt 44');
+    expect(seen.filter((s) => s.method === 'POST')).toHaveLength(1);
+  });
+
+  it('silence before the attempt line is unreachable', async () => {
+    const origin = await fakeDoor((_req, res) => {
+      streamHead(res);
+    });
+    let result: Classified | undefined;
+    void deploy(options(origin, once), REQUEST, token).then((r) => (result = r));
+    await until(() => seen.length === 1, 'the POST');
+    // The idle timer starts when the client reads the headers, a little after the fake door sees the POST:
+    // let that I/O land before the clock moves.
+    for (let i = 0; i < 200; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+    await vi.advanceTimersByTimeAsync(IDLE_TIMEOUT_MS - 1);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(result).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    await until(() => result !== undefined, 'the idle timeout');
+    expect(result).toMatchObject({ outcome: 'unreachable' });
+    expect(result?.detail).toBe('the stream was silent for 150 s before the attempt line');
   });
 });
 
