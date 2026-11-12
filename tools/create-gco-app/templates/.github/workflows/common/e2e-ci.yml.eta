@@ -56,10 +56,18 @@ jobs:
     secrets:
       PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
 <% } else { -%>
+<% const backend = it.components.find(c => c.type === 'go'); -%>
+<% const worker = it.components.find(c => c.type === 'worker'); -%>
+<% const healthPath = backend ? `${it.goRoutePrefix(backend.name, it.components)}/health` : worker ? `/edge/${worker.name}/health` : undefined; -%>
   e2e:
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-e2e-ci.yml@v1
     with:
       e2e-path: e2e
+<% if (healthPath) { -%>
+      # No frontend serves `/`, where Traefik answers 404, so the stack-health probe asks the
+      # health endpoint e2e/smoke.e2e.test.ts checks.
+      stack-health-path: <%= healthPath %>
+<% } -%>
     # Explicit one-line mapping, one per secret this caller passes — NOT one per secret
     # gco-e2e-ci.yml declares. It also declares `AUTH_SECRET` (`required: false`), for a
     # stack whose compose file interpolates one; a scaffolded project has none, so it is
