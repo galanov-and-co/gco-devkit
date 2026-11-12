@@ -5,7 +5,7 @@
  *
  * WHAT IS PINNED.
  *   - `.github/scripts/ghcr-retag-parts.sh`, run under real bash and curl: each part of an index an
- *     exact tag names is PUT, its own bytes, as `<tag>-<arch>[<variant>]`, or `<tag>-<arch>-attestation`
+ *     exact tag names is PUT, its own bytes, as `<tag>-<arch>`, or `<tag>-<arch>-attestation`
  *     for a build attestation, and reads back at its own digest; a moving tag names nothing; a target at
  *     another digest refuses the run with nothing written; one already at the same digest is skipped; a
  *     dry run writes nothing and asks for pull scope only; no token is printed.
@@ -55,6 +55,8 @@ class Registry {
   scopes: string[] = [];
   /** Store another digest than the one PUT: the read-back must catch it. */
   corruptPut = false;
+  /** References answered 200 without a Docker-Content-Digest header. */
+  noDigestFor = new Set<string>();
 
   add(type: string, body: Uint8Array, ...tags: string[]): string {
     const made = sha(body);
@@ -145,7 +147,10 @@ class Registry {
     const made = this.tags.get(reference) ?? reference;
     const found = this.manifests.get(made);
     if (!found) return send(404, Buffer.from('{"errors":[{"code":"MANIFEST_UNKNOWN"}]}'));
-    return send(200, found.body, { 'Content-Type': found.type, 'Docker-Content-Digest': made });
+    return send(200, found.body, {
+      'Content-Type': found.type,
+      ...(this.noDigestFor.has(reference) ? {} : { 'Docker-Content-Digest': made }),
+    });
   }
 }
 
@@ -194,7 +199,7 @@ describe('ghcr-retag-parts.sh', () => {
     registry.index(
       [
         [amd64, { architecture: 'amd64', os: 'linux' }],
-        [arm64, { architecture: 'arm64', os: 'linux', variant: 'v8' }],
+        [arm64, { architecture: 'arm64', os: 'linux' }],
       ],
       '0.1.0',
     );
@@ -202,7 +207,7 @@ describe('ghcr-retag-parts.sh', () => {
     expect(code, out).toBe(0);
     const expected: [string, string][] = [
       ['0.1.0-amd64', amd64],
-      ['0.1.0-arm64v8', arm64],
+      ['0.1.0-arm64', arm64],
       ['v2.1.0-amd64', v2.amd64],
       ['v2.1.0-arm64', v2.arm64],
       ['v2.1.0-arm64-attestation', v2.attestation],
@@ -249,6 +254,27 @@ describe('ghcr-retag-parts.sh', () => {
     expect(registry.scopes).toEqual([`repository:${REPO}:pull`]);
     expect(out).toContain(`would tag ${REPO}:v2.1.0-arm64-attestation ${v2.attestation}`);
     expect(out).toContain('3 tag(s) would be written, nothing was');
+  });
+
+  it('refuses a platform variant, naming the tag and the digest', async () => {
+    registry.release('v2.1.0');
+    const arm64 = registry.image('0.4.0arm64v8');
+    registry.index([[arm64, { architecture: 'arm64', os: 'linux', variant: 'v8' }]], '0.4.0');
+    const { code, out } = await retag(true);
+    expect(code, out).toBe(1);
+    expect(registry.puts).toEqual([]);
+    expect(out).toContain(`refusing: 0.4.0: part ${arm64} is arm64/v8`);
+    expect(out).not.toContain('arm64v8');
+  });
+
+  it('stops when a tag answers 200 with no Docker-Content-Digest', async () => {
+    const v2 = registry.release('v2.1.0');
+    registry.tags.set('v2.1.0-amd64', v2.amd64);
+    registry.noDigestFor.add('v2.1.0-amd64');
+    const { code, out } = await retag(true);
+    expect(code, out).toBe(1);
+    expect(registry.puts).toEqual([]);
+    expect(out).toContain(`${REPO}:v2.1.0-amd64 answered 200 with no Docker-Content-Digest`);
   });
 
   it('fails when a written tag reads back at another digest', async () => {

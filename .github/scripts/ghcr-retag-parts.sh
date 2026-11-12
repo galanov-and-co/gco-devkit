@@ -11,12 +11,14 @@
 # never a moving tag such as `v1`, a `fixture-*` tag or a per-platform tag), each manifest the index
 # references gets a tag:
 #
-#   a platform image      <tag>-<arch>[<variant>]        e.g. v1-<rev>-arm64, as publish-image names it
+#   a platform image      <tag>-<arch>                   e.g. v1-<rev>-arm64, as publish-image names it
 #   a build attestation   <tag>-<arch>-attestation       the arch of the image it attests
 #                         (annotation vnd.docker.reference.type = attestation-manifest, platform unknown)
 #
 # The manifest's own bytes are PUT under the new tag, so its digest cannot change; the bytes are hashed
-# against the digest before the PUT and the tag is read back after it. Every target is planned before
+# against the digest before the PUT and the tag is read back after it. A part whose platform carries a
+# variant (e.g. arm64/v8) stops the run naming the tag and the digest: publish-image names no variant, so
+# no tag for it would match a release's per-platform tags. Every target is planned before
 # anything is written: a target tag that exists at another digest refuses the whole run, nothing written;
 # one that exists at the same digest is skipped. Without --apply (the default) it plans, prints and
 # writes nothing, asking the registry for pull scope only.
@@ -87,7 +89,12 @@ digest_of() {
   local status
   status=$(call GET "$registry/v2/$repo/manifests/$1" -H "Accept: $ACCEPT")
   case "$status" in
-    200) header docker-content-digest ;;
+    200)
+      local found
+      found=$(header docker-content-digest)
+      [[ -n "$found" ]] || die "$repo:$1 answered 200 with no Docker-Content-Digest; an unread digest is never taken as absent"
+      echo "$found"
+      ;;
     404) ;;
     *) die "$repo:$1 could not be read: HTTP $status" ;;
   esac
@@ -112,16 +119,19 @@ while read -r tag; do
   [[ " $INDEX_TYPES " == *" $type "* ]] || continue
   jq -r --arg tag "$tag" '
     .manifests as $all
-    | def arch($p): ($p.architecture // "") + ($p.variant // "");
+    | def arch($p; $digest):
+        if ($p.variant // "") != "" then
+          error("refusing: \($tag): part \($digest) is \($p.architecture)/\($p.variant); a platform variant has no per-platform tag name")
+        else ($p.architecture // "") end;
       .manifests[]
     | if (.annotations // {})["vnd.docker.reference.type"] == "attestation-manifest" then
         (.annotations["vnd.docker.reference.digest"]) as $ref
-        | ([$all[] | select(.digest == $ref) | arch(.platform // {})] | first // "") as $a
+        | ([$all[] | select(.digest == $ref) | arch(.platform // {}; .digest)] | first // "") as $a
         | if $a == "" or $a == "unknown" then error("\($tag): attestation \(.digest) attests nothing in the index")
           else "\($tag)-\($a)-attestation\t\(.digest)\t\(.mediaType)" end
       elif ((.platform // {}).architecture // "unknown") == "unknown" then
         error("\($tag): part \(.digest) names no platform and is no attestation")
-      else "\($tag)-\(arch(.platform))\t\(.digest)\t\(.mediaType)" end
+      else "\($tag)-\(arch(.platform; .digest))\t\(.digest)\t\(.mediaType)" end
   ' "$work/body" >>"$work/plan" || die "$repo:$tag: an index part this one-off cannot name"
 done <"$work/tags"
 LC_ALL=C sort -u -o "$work/plan" "$work/plan"
