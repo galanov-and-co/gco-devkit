@@ -14,6 +14,8 @@
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
+import type { Classified } from '../../../../.github/actions/deploy/src/door.ts';
+
 /** The deployer's ready answer (gco-platform `deployer/internal/server/server.go`, `ready`). */
 export const READY_BODY = '{"status":"ready"}\n';
 
@@ -28,6 +30,9 @@ export const ACCESS_LOGIN_SUFFIX = '.cloudflareaccess.com';
 
 /** JSON keys whose value is part of the shape: the deployer's `status` and refusal code, Access's status. */
 export const VALUE_KEYS: ReadonlySet<string> = new Set(['status', 'refused', 'status_code']);
+
+/** The keys `door.ts` reads a refusal as the deployer's by: in a real answer the fake lacks, a difference. */
+export const DEPLOYER_KEYS: readonly string[] = ['refused', 'reason'];
 
 export function answerReady(res: ServerResponse): void {
   res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -199,8 +204,8 @@ export function isAccessRefusal(shape: Shape): boolean {
 function bodyDifferences(fake: Body, real: Body): string[] {
   if (fake.kind === 'json' && real.kind === 'json') {
     // Every key the fake answers, the real door answers, alike; keys the real door adds about its caller are not
-    // the fake's to copy.
-    return Object.keys(fake.fields)
+    // the fake's to copy, except the keys door.ts decides a refusal by.
+    const answered = Object.keys(fake.fields)
       .sort()
       .flatMap((key) => {
         const want = fake.fields[key]!;
@@ -208,6 +213,10 @@ function bodyDifferences(fake: Body, real: Body): string[] {
         if (got === undefined) return [`body: the fake answers \`${key}\`, the real door's JSON has none`];
         return got === want ? [] : [`body \`${key}\`: the fake answers ${want}, the real door ${got}`];
       });
+    const decisive = DEPLOYER_KEYS.filter((key) => key in real.fields && !(key in fake.fields)).map(
+      (key) => `body: the real door answers \`${key}\`, which door.ts reads a deployer refusal by, the fake none`,
+    );
+    return [...answered, ...decisive];
   }
   const f = describeBody(fake);
   const r = describeBody(real);
@@ -235,4 +244,15 @@ export function shapeDifferences(fake: Shape, real: Shape): string[] {
   say('redirect', login(fake.redirectHost), login(real.redirectHost));
   differences.push(...bodyDifferences(fake.body, real.body));
   return differences;
+}
+
+/**
+ * Where `door.ts`'s reading of the fake differs from its reading of the real door: the outcome, the status, and
+ * who it read the refusal as (`refusedBy`: the deployer's, by a `refused` or `reason` key, or not). No `detail`
+ * is named: the real one is the door's text.
+ */
+export function clientDifferences(fake: Classified, real: Classified): string[] {
+  const read = (c: Classified): string =>
+    `${c.outcome} (${String(c.status)}${c.refusedBy === undefined ? '' : `, refused by ${c.refusedBy}`})`;
+  return read(fake) === read(real) ? [] : [`door.ts reads the fake as ${read(fake)}, the real door as ${read(real)}`];
 }

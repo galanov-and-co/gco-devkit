@@ -32,6 +32,7 @@ import { ready, type Classified } from '../../../../.github/actions/deploy/src/d
 import { USER_AGENT } from '../../../../.github/actions/deploy/src/deploy.ts';
 import {
   answerFakeDoor,
+  clientDifferences,
   describeShape,
   isAccessRefusal,
   masked,
@@ -106,15 +107,6 @@ function classify(origin: URL, token: Token | undefined): Promise<Classified> {
     headerTimeoutMs: TIMEOUT_MS,
     retryDelaysMs: [],
   });
-}
-
-/** Where the client's reading of the fake differs from its reading of the real door. */
-function clientDifferences(fake: Classified, real: Classified): string[] {
-  if (fake.outcome === real.outcome && fake.status === real.status) return [];
-  return [
-    `door.ts reads the fake as ${fake.outcome} (${String(fake.status)}), the real door as ${real.outcome} ` +
-      `(${String(real.status)})`,
-  ];
 }
 
 function failWith(env: Env, what: string, problems: readonly string[], real: Shape): void {

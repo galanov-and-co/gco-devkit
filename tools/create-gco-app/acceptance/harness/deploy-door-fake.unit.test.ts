@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   answerAccessRefusal,
+  clientDifferences,
   answerReady,
   isAccessRefusal,
   masked,
@@ -108,5 +109,24 @@ describe('deploy-door-fake — the shape comparison', () => {
       '<masked> <masked> <masked> <masked>',
     );
     expect(JSON.stringify(shapeOf(REAL_REFUSAL))).not.toMatch(/192\.0\.2\.1|0{8}-|a{32}/);
+  });
+
+  it("names a `refused` or `reason` key the real refusal carries and the fake does not: door.ts would read it as the deployer's", () => {
+    const fake = shapeOf(captured((res) => answerAccessRefusal(res)));
+    const withReason: Answer = {
+      ...REAL_REFUSAL,
+      body: JSON.stringify({ ...(JSON.parse(REAL_REFUSAL.body) as object), reason: 'no token' }),
+    };
+    expect(shapeDifferences(fake, shapeOf(withReason))).toEqual([
+      'body: the real door answers `reason`, which door.ts reads a deployer refusal by, the fake none',
+    ]);
+  });
+
+  it('names a client reading of the refusal as the deployer\'s where the fake reads as Access\'s', () => {
+    const fake = { outcome: 'failed', status: 403, refusedBy: 'access', detail: 'HTTP 403 refused by Access' } as const;
+    expect(clientDifferences(fake, { ...fake })).toEqual([]);
+    expect(clientDifferences(fake, { ...fake, refusedBy: 'deployer', detail: 'HTTP 403 (no code): no token' })).toEqual([
+      'door.ts reads the fake as failed (403, refused by access), the real door as failed (403, refused by deployer)',
+    ]);
   });
 });
