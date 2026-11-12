@@ -1,7 +1,16 @@
 name: Shared Release - Deploy Staging
 
 # Reusable workflow to deploy a single just-released service to staging.
-# Skips artifact/image validation — called immediately after upload-artifacts in the same pipeline.
+# Skips artifact/image validation — called after upload-artifacts, from the caller's own
+# `deploy-staging.yml`, which its `release.yml` dispatches on `main` with the paths released.
+#
+# The `docker` route (a Go service, or a Postgres database package's migration image) deploys the
+# app's WHOLE set through staging's deploy door with the `deploy` action:
+# every Go service's image and every database package's migration image at the versions
+# `.release-please-manifest.json` holds at this commit. The door, the tenant and the door token come
+# from the job's environment (`vars.GCO_DEPLOY_DOOR`, `vars.GCO_APP`, and the secrets
+# `vars.GCO_DEPLOY_SECRETS` names); no caller passes them and none names a hub. A deploy that does not
+# succeed fails the job. It never moves `prod`: only gco-release-deploy-production.yml does.
 # A single classification step (`route`) decides the deploy target from what the released path
 # ACTUALLY CONTAINS — never from its name. See the `Detect deploy target` step for the rules.
 
@@ -12,12 +21,21 @@ on:
         description: 'Service directory (e.g., server/api, edge/workers/api, frontend/main)'
         required: true
         type: string
+      sha:
+        description: >-
+          The release commit to check out and deploy. Empty (default) deploys the commit the run is on. A caller
+          dispatched on `main` after the release passes the release run's commit, since `main` may have moved.
+        required: false
+        type: string
+        default: ''
       environment:
         description: 'Target environment (staging or production)'
         required: true
         type: string
       vps-host:
-        description: 'VPS host for Go service deploys. Leave empty if not a Go service.'
+        # Accepted and ignored until every caller drops it: the docker route
+        # deploys through the environment's deploy door, never over SSH.
+        description: 'Ignored. The SSH deploy path is retired; kept so a caller still passing it keeps working.'
         required: false
         type: string
         default: ''
@@ -37,17 +55,19 @@ on:
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: true
+      # Ignored, as `vps-host` is, until every caller drops both.
       DEPLOY_SSH_KEY:
         required: false
 
 permissions:
   contents: read
-  # `deploy-docker` reads the manifest of `ghcr.io/{owner}/{repo}/{component}` to prove the image
-  # publishes the deploy target's architecture. That image is one the CALLING REPO ITSELF published,
-  # moments earlier in this same pipeline — it is repo-linked, so the built-in token reads it and no
-  # PACKAGES_READ_TOKEN is involved. Read-only, and never conflated with the `packages: write` the
-  # publishing job carries.
+  # The `deploy` action reads each image's digest from GHCR: images the CALLING REPO ITSELF
+  # published — repo-linked, so the built-in token reads them and no PACKAGES_READ_TOKEN is
+  # involved. Read-only: this workflow moves no tag.
   packages: read
+  # GitHub's OIDC token for the deploy door's audience `svc-deploy`. A reusable's `id-token` is at
+  # most its caller's, so each caller's job grants it too.
+  id-token: write
 
 # portfolio/rules/devops/cicd.md §12 — one deploy per service+environment at a time; never cancel
 # an in-progress deploy.
@@ -59,8 +79,8 @@ jobs:
   deploy:
     name: Deploy (${{ inputs.service-path }} -> ${{ inputs.environment }})
     # runner-class: credential-bearing (write-capable organisation secret)
-    #   Consumes `CLOUDFLARE_API_TOKEN` (required) and `DEPLOY_SSH_KEY` (optional) — both
-    #   write-capable to production infrastructure, both hand-rotated.
+    #   Consumes `CLOUDFLARE_API_TOKEN` (required) — write-capable to production infrastructure,
+    #   hand-rotated — and, on the docker route, the deploy door's Access token (environment secrets).
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
     # §13, derived. Measured with the guard, read-back and verify steps: one run, 56 s (nightale staging, run
@@ -74,8 +94,11 @@ jobs:
     #   one zone today); read-back 4.25 (4 status reads cut at 60 s, 5 s apart: 255 s); site status 1.5 (the 60 s
     #   window, a 5 s pause and a last 15 s request); www redirect 0.25; tail probe 1.25 (the 60 s window plus 5 s
     #   to stop the tail); project hook 3 (verify.mjs kills it at 3). Worst case about 13.75 min (14.75 with two
-    #   zones); doubled and rounded up to 5: 30.
-    timeout-minutes: 30
+    #   zones). The docker route (no run history yet), derived as
+    #   gco-release-deploy-production.yml's deploy job is: the deployer's three 10-minute waits 30, the door
+    #   client's retries about 4, the set's reads and Node setup about 2: about 36 min, the longer route; doubled
+    #   and rounded up to 5: 75.
+    timeout-minutes: 75
     steps:
       # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
@@ -99,10 +122,12 @@ jobs:
           printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
             || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
 
-      # Not pinned to the release tag (reusable production deploy plan, D1): this reusable runs on the push
-      # that created the release, so `github.sha` already is the release commit.
+      # Not pinned to the release tag (reusable production deploy plan, D1): the release commit is `inputs.sha`
+      # when the caller passes it (a deploy dispatched on `main` after the release), else the run's own commit.
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha }}
 
       - name: Detect service type
         id: type
@@ -121,12 +146,16 @@ jobs:
 
       # Classification, not naming. A released path is deployable iff it CONTAINS the thing that
       # makes it deployable:
-      #   go.mod                      → docker      (deploy-docker)
+      #   go.mod                      → docker      (the `deploy` action: the app's whole set)
       #   src/config/frontend-mode.ts → workers     (deploy-workers; both static AND ssr-workers
       #                                 modes deploy via `wrangler deploy --env <env>` — never per
       #                                 its path shape, a flat `frontend` and a nested
       #                                 `frontend/main` are both frontends; portfolio/rules/frontend/cicd.md §2)
       #   wrangler.toml               → workers     (deploy-workers)
+      #   Dockerfile                  → docker      (a Postgres database package's migration image:
+      #                                 `server/postgres/<db>` holds package.json and Dockerfile, no
+      #                                 go.mod. AFTER the two workers branches: a frontend or a worker
+      #                                 carries a Dockerfile too, and those take it first.)
       #   none of the above           → skip        (a plain library: released, never deployed)
       # Every frontend now carries a wrangler.toml (both modes generate one), so the frontend-mode.ts
       # probe is the authoritative frontend classifier and `wrangler.toml` is the fallback only for a
@@ -153,9 +182,11 @@ jobs:
             fi
           elif [[ -f "$SERVICE_PATH/wrangler.toml" ]]; then
             TARGET=workers
+          elif [[ -f "$SERVICE_PATH/Dockerfile" ]]; then
+            TARGET=docker
           else
             TARGET=skip
-            echo "::notice::$SERVICE_PATH has no go.mod, no wrangler.toml and no src/config/frontend-mode.ts — not deployable, skipping"
+            echo "::notice::$SERVICE_PATH has no go.mod, no wrangler.toml, no src/config/frontend-mode.ts and no Dockerfile — not deployable, skipping"
           fi
 
           echo "Deploy target for $SERVICE_PATH: $TARGET"
@@ -170,13 +201,16 @@ jobs:
         env:
           SERVICE_PATH: ${{ inputs.service-path }}
           SERVICE_TYPE: ${{ steps.type.outputs.type }}
+          TARGET: ${{ steps.route.outputs.target }}
         run: |
           COMPONENT=$(jq -r '.packages["'"$SERVICE_PATH"'"].component' .github/release-please-config.json)
           if [[ -z "$COMPONENT" || "$COMPONENT" == "null" ]]; then
             echo "::error::No component found for path: $SERVICE_PATH"
             exit 1
           fi
-          if [[ "$SERVICE_TYPE" == "go" ]]; then
+          # A docker-routed path (a Go service or a database package) is released at the manifest's
+          # version, the tag its image was published under.
+          if [[ "$SERVICE_TYPE" == "go" || "$TARGET" == "docker" ]]; then
             VERSION=$(jq -r '."'"$SERVICE_PATH"'"' .release-please-manifest.json)
             PACKAGE_NAME="$COMPONENT"
           else
@@ -188,26 +222,23 @@ jobs:
           echo "package-name=$PACKAGE_NAME" >> "$GITHUB_OUTPUT"
           echo "tag=${COMPONENT}-v${VERSION}" >> "$GITHUB_OUTPUT"
 
-      # --- Go deploy ---
+      # --- Docker deploy: the app's whole set through the environment's deploy door ---
 
-      # Conditional on the same classification as the deploy itself: a workers or
-      # frontend release never reads a GHCR manifest, so it never touches the registry.
-      - name: Log in to GHCR
+      # Reads the set at this commit (every Go service and database package at the manifest's
+      # version, each digest from GHCR); a package with no release yet deploys nothing and is named
+      # in the summary. `GET /ready`, then `POST /deploy`; each stream line goes to this log as it
+      # arrives. Any outcome but `succeeded` (or that `incomplete`) fails the job, so the caller's
+      # `deploy-staging.yml` run goes red and its environment's deployment reads failed.
+      - name: Deploy the set
+        id: deploy-set
         if: steps.route.outputs.target == 'docker'
-        uses: docker/login-action@v4
+        uses: galanov-and-co/gco-devkit/.github/actions/deploy@v1
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Deploy Go service
-        if: steps.route.outputs.target == 'docker'
-        uses: galanov-and-co/gco-devkit/.github/actions/deploy-docker@v1
-        with:
-          project-name: ${{ steps.meta.outputs.component }}
-          version: ${{ steps.meta.outputs.version }}
-          ssh-host: ${{ inputs.vps-host }}
-          ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
+          tag: ${{ steps.meta.outputs.tag }}
+          door: ${{ vars.GCO_DEPLOY_DOOR }}
+          tenant: ${{ vars.GCO_APP }}
+          access-client-id: ${{ secrets[format('{0}__CLIENT_ID', vars.GCO_DEPLOY_SECRETS)] }}
+          access-client-secret: ${{ secrets[format('{0}__CLIENT_SECRET', vars.GCO_DEPLOY_SECRETS)] }}
 
       # --- Node deploy (workers, plus static and SSR frontends — all via deploy-workers) ---
 

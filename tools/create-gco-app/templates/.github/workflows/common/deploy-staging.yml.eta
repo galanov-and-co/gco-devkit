@@ -1,0 +1,57 @@
+<% const frontendComponents = (it.components || []).filter((c) => c.type === 'frontend'); -%>
+name: Common - Deploy Staging
+
+# Every release's staging deploy, as a workflow of its own: `release.yml`'s `deploy-staging` job dispatches
+# it on `main` with the paths released. A staging deploy that does not succeed reds this workflow alone, so its
+# staging deployment reads failed and its alert goes to the staging channel, while the release stays green:
+# staging is the canary, never a gate.
+#
+# The alerting label below sends this workflow's red-run alert to the staging channel; every other workflow of
+# the repository keeps the production one.
+# gco-alert-env: stg
+
+on:
+  workflow_dispatch:
+    inputs:
+      paths:
+        description: 'The released paths to deploy, as a JSON array (release.yml passes them).'
+        required: true
+        type: string
+      sha:
+        description: "The release commit (release.yml passes its own run's commit; main may have moved since)."
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  deploy:
+    name: Deploy to Staging (${{ matrix.path }})
+    # Dispatched on `main` only; a dispatch on any other ref deploys nothing.
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        path: ${{ fromJSON(inputs.paths) }}
+    # A job's `permissions` replaces the workflow's, so it restates every scope the staging reusable declares:
+    # `contents: read` and `packages: read`, and `id-token: write` for the deploy door's OIDC token (a reusable
+    # gets no more than its caller grants).
+    permissions:
+      contents: read
+      packages: read
+      id-token: write
+    uses: galanov-and-co/gco-devkit/.github/workflows/gco-release-deploy-staging.yml@v1
+    with:
+      service-path: ${{ matrix.path }}
+      sha: ${{ inputs.sha }}
+      environment: staging
+      vps-host: ${{ vars.STAGING_VPS_HOST }}
+<% if (frontendComponents.length === 1) { -%>
+      # The shared verify runs for the frontend only; any other released path passes ''.
+      verify-url: ${{ matrix.path == '<%= frontendComponents[0].path %>' && 'https://staging.<%= it.domain %>' || '' }}
+<% } else if (frontendComponents.length > 1) { -%>
+      # The shared verify runs for the frontends only, each at its own path (none serves the
+      # host's `/`); any other released path passes ''.
+      verify-url: ${{ <%= frontendComponents.map((c) => `matrix.path == '${c.path}' && 'https://staging.${it.domain}/${c.name}/'`).join(' || ') %> || '' }}
+<% } -%>
+    secrets: inherit

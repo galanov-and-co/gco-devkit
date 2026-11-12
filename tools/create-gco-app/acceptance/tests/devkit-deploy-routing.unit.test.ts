@@ -59,7 +59,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
@@ -228,7 +228,7 @@ function expandAssignments(script: string): string {
  * first textual mention of a filename anywhere in the script.
  *
  * Returns one entry per file-existence test, in source order: `'frontend-mode'`,
- * `'wrangler'`, or `unresolved:<line>` when a test probes something this guard cannot
+ * `'wrangler'`, `'dockerfile'`, or `unresolved:<line>` when a test probes something this guard cannot
  * name (which fails the assertion loudly rather than passing vacuously).
  */
 function branchOrder(script: string): string[] {
@@ -237,6 +237,7 @@ function branchOrder(script: string): string[] {
     if (!/\[\[\s*-f\s/.test(line)) continue;
     if (line.includes('frontend-mode.ts')) order.push('frontend-mode');
     else if (line.includes('wrangler.toml')) order.push('wrangler');
+    else if (/\/Dockerfile"?\s*\]\]/.test(line)) order.push('dockerfile');
     else order.push(`unresolved:${line.trim()}`);
   }
   return order;
@@ -271,6 +272,18 @@ function routingScriptProblems(script: string): string[] {
           'branch order cannot be verified',
       );
     }
+  }
+  const dockerfileIdx = order.indexOf('dockerfile');
+  if (dockerfileIdx === -1) {
+    problems.push(
+      'never probes Dockerfile — a Postgres database package (package.json and Dockerfile, no go.mod) ' +
+        'would route to skip, and a database-only release would deploy nothing',
+    );
+  } else if (dockerfileIdx < modeIdx || dockerfileIdx < wranglerIdx) {
+    problems.push(
+      'the Dockerfile BRANCH is tested before the frontend-mode.ts or wrangler.toml branch — a frontend or ' +
+        'a worker carries a Dockerfile too, and would route to docker',
+    );
   }
   if (modeIdx !== -1 && wranglerIdx !== -1 && wranglerIdx < modeIdx) {
     problems.push(
@@ -436,7 +449,8 @@ describe('devkit CI — the release deploy routes by content, not by name', () =
     const gateOf = (name: string): string | undefined =>
       release.steps.find((s) => s.name === name)?.if;
 
-    expect(gateOf('Deploy Go service')).toBe("steps.route.outputs.target == 'docker'");
+    expect(gateOf('Deploy the set')).toBe("steps.route.outputs.target == 'docker'");
+    expect(release.steps.find((s) => s.name === 'Deploy Go service')).toBeUndefined();
     expect(gateOf('Deploy Workers service')).toBe(
       "steps.route.outputs.target == 'workers'",
     );
@@ -645,7 +659,62 @@ describe('devkit CI — the release deploy routes by content, not by name', () =
 
   it('the real routing script tests the frontend-mode branch before the wrangler branch', () => {
     const route = release.steps.find((s) => s.id === 'route');
-    expect(branchOrder(route!.run ?? '')).toEqual(['frontend-mode', 'wrangler']);
+    expect(branchOrder(route!.run ?? '')).toEqual(['frontend-mode', 'wrangler', 'dockerfile']);
+  });
+
+  // The routing script is shell, so it is EXECUTED against fixture trees: its own `run:` body,
+  // under bash, with the env its step passes.
+  async function routeOf(files: readonly string[], serviceType = 'node'): Promise<string> {
+    const scratch = await mkdtemp(path.join(tmpdir(), 'devkit-deploy-route-'));
+    try {
+      const servicePath = 'server/pkg';
+      for (const file of files) {
+        const full = path.join(scratch, servicePath, file);
+        await mkdir(path.dirname(full), { recursive: true });
+        await writeFile(full, file.endsWith('frontend-mode.ts') ? "import 'modes/static';\n" : '');
+      }
+      const script = path.join(scratch, 'route.sh');
+      const output = path.join(scratch, 'output');
+      await writeFile(script, release.steps.find((s) => s.id === 'route')?.run ?? '');
+      await writeFile(output, '');
+      const result = spawnSync('bash', ['--noprofile', '--norc', '-e', script], {
+        encoding: 'utf8',
+        cwd: scratch,
+        env: {
+          PATH: process.env['PATH'] ?? '',
+          GITHUB_OUTPUT: output,
+          SERVICE_PATH: servicePath,
+          SERVICE_TYPE: serviceType,
+        },
+      });
+      expect(result.status, result.stderr).toBe(0);
+      return /^target=(.*)$/m.exec(await readFile(output, 'utf8'))?.[1] ?? '(none)';
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
+  }
+
+  it('a server/postgres/<db> package (package.json and Dockerfile, no go.mod) routes to docker', async () => {
+    expect(await routeOf(['package.json', 'Dockerfile', 'migrations/0001_init.sql'])).toBe('docker');
+  });
+
+  it('a Go service routes to docker, and a frontend or a worker with a Dockerfile stays workers', async () => {
+    expect(await routeOf(['go.mod', 'Dockerfile'], 'go')).toBe('docker');
+    expect(await routeOf(['package.json', 'src/config/frontend-mode.ts', 'wrangler.toml', 'Dockerfile'])).toBe(
+      'workers',
+    );
+    expect(await routeOf(['package.json', 'wrangler.toml', 'Dockerfile'])).toBe('workers');
+    expect(await routeOf(['package.json'])).toBe('skip');
+  });
+
+  it('negative — the order check rejects a Dockerfile branch tested before wrangler.toml', () => {
+    const script = [
+      'if [[ -f "$SERVICE_PATH/src/config/frontend-mode.ts" ]]; then TARGET=workers',
+      'elif [[ -f "$SERVICE_PATH/Dockerfile" ]]; then TARGET=docker',
+      'elif [[ -f "$SERVICE_PATH/wrangler.toml" ]]; then TARGET=workers',
+      'else TARGET=skip; fi',
+    ].join('\n');
+    expect(routingScriptProblems(script).some((p) => p.includes('Dockerfile BRANCH'))).toBe(true);
   });
 
   it('negative — an ungated deploy step is caught even when routing exists', () => {
