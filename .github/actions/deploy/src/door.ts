@@ -13,6 +13,12 @@
  *   arrived the deploy runs on on the host, and the client going away ends nothing.
  * - `succeeded`: a result line `succeeded`.
  *
+ * An answer its status decides is also read for who refused it (`refusedBy`): the deployer, whose JSON
+ * `{"refused","reason"}` is printed; Access, by its `cf-access-*` headers or a redirect; or neither (another
+ * layer, or a router's own 404 or 405, the deployer's among them), named by status and media type alone. Only
+ * the deployer's own words are printed: Access's JSON refusal carries the caller's address, device and account
+ * IDs, and the step prints `detail` into the caller's CI log, so no other body's text reaches it.
+ *
  * Every line of the stream is printed as it arrives, verbatim, in order, so the job's log holds the deploy's
  * whole timeline (the attempt, `job`, `progress` and result lines).
  *
@@ -27,6 +33,9 @@ import https from 'node:https';
 
 export type Outcome = 'succeeded' | 'failed' | 'unreachable';
 
+/** Who refused an answer its status decided: the deployer's JSON refusal, Access, or neither (`other`). */
+export type RefusedBy = 'deployer' | 'access' | 'other';
+
 /** One call's classification. */
 export interface Classified {
   readonly outcome: Outcome;
@@ -34,6 +43,8 @@ export interface Classified {
   readonly attempt?: number | string;
   /** The HTTP status, when headers arrived. */
   readonly status?: number;
+  /** Who refused it, for an answer its status decided (not a 200). */
+  readonly refusedBy?: RefusedBy;
   /** Why, in one line: the deployer's refusal code and reason, a result reason, or the transport error. */
   readonly detail: string;
 }
@@ -70,7 +81,7 @@ export const RETRY_DELAYS_MS: readonly number[] = [10_000, 30_000];
 /** Statuses that mean the request never reached a deployer that could answer. */
 export const UNREACHABLE_STATUSES: ReadonlySet<number> = new Set([502, 503, 504, 530]);
 
-/** At most this much of an error body is read, and at most 300 characters of it printed. */
+/** At most this much of an error body is read. */
 const ERROR_BODY_LIMIT = 4096;
 
 function sleep(ms: number): Promise<void> {
@@ -79,23 +90,46 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
-/** One line naming a refusal: the deployer's `{"refused","reason"}`, or the body's first characters. */
-export function describeRefusal(status: number, body: string): string {
+/** A refusal read: who refused, and one line naming it. */
+export interface Refusal {
+  readonly by: RefusedBy;
+  readonly detail: string;
+}
+
+/**
+ * One line naming a refusal. The deployer's `{"refused","reason"}` is named by its code and reason; any other
+ * answer by its status and who gave it (Access, by its `cf-access-*` headers or a redirect) or its media type,
+ * never by its body, which may carry the caller's address and IDs.
+ */
+export function describeRefusal(
+  status: number,
+  body: string,
+  headers: Readonly<Record<string, string | string[] | undefined>> = {},
+): Refusal {
+  const code = String(status);
   try {
     const parsed: unknown = JSON.parse(body);
-    if (parsed !== null && typeof parsed === 'object') {
+    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
       const record = parsed as Record<string, unknown>;
-      const code = typeof record['refused'] === 'string' ? record['refused'] : undefined;
+      const refused = typeof record['refused'] === 'string' ? record['refused'] : undefined;
       const reason = typeof record['reason'] === 'string' ? record['reason'] : undefined;
-      if (code !== undefined || reason !== undefined) {
-        return `HTTP ${String(status)} ${code ?? '(no code)'}: ${reason ?? '(no reason)'}`;
+      if (refused !== undefined || reason !== undefined) {
+        return { by: 'deployer', detail: `HTTP ${code} ${refused ?? '(no code)'}: ${reason ?? '(no reason)'}` };
       }
     }
   } catch {
-    // Not JSON: Cloudflare's or Access's own page.
+    // Not JSON: a page or text, named below by its status and headers alone.
   }
-  const text = body.replace(/\s+/g, ' ').trim().slice(0, 300);
-  return text === '' ? `HTTP ${String(status)} with no body` : `HTTP ${String(status)}: ${text}`;
+  if (status >= 300 && status < 400) {
+    return { by: 'access', detail: `HTTP ${code} (a redirect: Access refused the service token)` };
+  }
+  if (Object.keys(headers).some((name) => name.toLowerCase().startsWith('cf-access-'))) {
+    return { by: 'access', detail: `HTTP ${code} refused by Access` };
+  }
+  const contentType = headers['content-type'];
+  const media = (Array.isArray(contentType) ? contentType[0] : contentType)?.split(';')[0]?.trim() ?? '';
+  if (body.trim() === '') return { by: 'other', detail: `HTTP ${code} with no body` };
+  return { by: 'other', detail: `HTTP ${code} (a ${media === '' ? 'body with no media type' : `${media} body`}, not a deployer refusal)` };
 }
 
 /** The outcome a status alone decides, before any body is read; undefined for a 200. */
@@ -172,8 +206,8 @@ function exchange(options: DoorOptions, ex: Exchange): Promise<Classified> {
           if (decided === undefined) {
             settle({ outcome: 'succeeded', status, detail: `HTTP ${String(status)}` });
           } else {
-            const kind = status >= 300 && status < 400 ? ' (a redirect: Access refused the service token)' : '';
-            settle({ outcome: decided, status, detail: describeRefusal(status, body) + kind });
+            const refusal = describeRefusal(status, body, response.headers);
+            settle({ outcome: decided, status, refusedBy: refusal.by, detail: refusal.detail });
           }
         };
         response.on('end', finish);

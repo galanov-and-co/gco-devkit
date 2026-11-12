@@ -1,0 +1,7 @@
+# The deploy door tokens `devkit-deploy-door.contract.test.ts` reads, as 1Password references: an `op run`
+# env file. No value is held here. Run from tools/create-gco-app:
+#   op run --env-file=acceptance/tests/devkit-deploy-door.contract.refs -- pnpm test:contract
+DEPLOY_DOOR_STG_CLIENT_ID=op://ci-stg/deploy-door/CLIENT_ID
+DEPLOY_DOOR_STG_CLIENT_SECRET=op://ci-stg/deploy-door/CLIENT_SECRET
+DEPLOY_DOOR_PROD_CLIENT_ID=op://ci-prod/deploy-door/CLIENT_ID
+DEPLOY_DOOR_PROD_CLIENT_SECRET=op://ci-prod/deploy-door/CLIENT_SECRET
