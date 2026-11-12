@@ -1107,6 +1107,39 @@ describe('createProject — frontend-only', () => {
       ),
     ).toBe(true);
   });
+
+  // Without a frontend nothing serves `/`: Traefik answers 404 there, and the reusable's
+  // default probe fails a healthy stack. The probe asks what the smoke test checks.
+  it.each([
+    ['a Go service', { go: ['web'] }, '/server/health'],
+    ['a Worker', { worker: ['api'] }, '/edge/api/health'],
+    ['a Go service and a Worker', { go: ['web'], worker: ['api'] }, '/server/health'],
+    ['a frontend', { frontend: ['main'], go: ['web'] }, undefined],
+  ])('e2e-ci.yml probes the stack-health path of a project with %s', async (_shape, components, expected) => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'health-probe',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components,
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    const workflow = parseYaml(
+      await readText(path.join(targetDir, '.github', 'workflows', 'e2e-ci.yml')),
+    ) as { jobs: { e2e: { with: Record<string, string> } } };
+    expect(workflow.jobs.e2e.with['stack-health-path']).toBe(expected);
+    if (expected !== undefined) {
+      expect(await readText(path.join(targetDir, 'e2e', 'smoke.e2e.test.ts'))).toContain(
+        `request.get('${expected}')`,
+      );
+    }
+  });
 });
 
 // ─── 3. Initial pnpm-workspace.yaml content ──────────────────────────────────
