@@ -96,6 +96,16 @@ function options(origin: URL, extra: Partial<DoorOptions> = {}): DoorOptions {
 }
 
 const once = { retryDelaysMs: [] as number[] };
+
+/** Values a real Access refusal carries about its caller (synthetic here): none may reach a detail or a CI log. */
+const CALLER_VALUES = ['198.51.100.7', '3f2504e0-4f89-41d3-9a0c-0305e82c3301', 'deadbeef'.repeat(4)] as const;
+const LEAKY_ACCESS_BODY = {
+  message: "Forbidden. You don't have permission to view this.",
+  status_code: 403,
+  ip_address: CALLER_VALUES[0],
+  device_id: CALLER_VALUES[1],
+  gateway_account_id: CALLER_VALUES[2],
+};
 const token = (): Promise<string> => Promise.resolve('oidc-token');
 
 function json(res: ServerResponse, status: number, body: unknown): void {
@@ -154,9 +164,32 @@ describe('door.ts — classification', () => {
   it.each([401, 403] as const)('Access refusing CI (HTTP %i) is failed, never unreachable', async (status) => {
     const origin = await fakeDoor((_req, res) => answerAccessRefusal(res, status));
     const result = await deploy(options(origin), REQUEST, token);
-    expect(result).toMatchObject({ outcome: 'failed', status });
-    expect(result.detail).toContain(`HTTP ${String(status)}`);
+    expect(result).toMatchObject({ outcome: 'failed', status, refusedBy: 'access' });
+    // Read as Access's, never as the deployer's: a deployer refusal's detail is `HTTP <status> <code>: <reason>`.
+    expect(result.detail).toBe(`HTTP ${String(status)} refused by Access`);
+    expect(result.detail).not.toContain('(no code)');
     expect(seen).toHaveLength(1);
+  });
+
+  it("Access's JSON refusal names no caller value from its body: no address, device ID or account ID", async () => {
+    const origin = await fakeDoor((_req, res) => {
+      res.writeHead(403, { 'Content-Type': 'application/json', 'cf-access-aud': 'aud', 'cf-access-domain': 'door' });
+      res.end(JSON.stringify(LEAKY_ACCESS_BODY));
+    });
+    const result = await ready(options(origin));
+    for (const value of CALLER_VALUES) expect(result.detail).not.toContain(value);
+    expect(result).toMatchObject({ outcome: 'failed', status: 403, refusedBy: 'access' });
+    expect(result.detail).toBe('HTTP 403 refused by Access');
+  });
+
+  it("another layer's page is named by its status and media type, never its text", async () => {
+    const origin = await fakeDoor((_req, res) => {
+      res.writeHead(502, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(`<html>bad gateway for ${CALLER_VALUES.join(' ')}</html>`);
+    });
+    const result = await ready(options(origin, once));
+    expect(result).toMatchObject({ outcome: 'unreachable', status: 502, refusedBy: 'other' });
+    expect(result.detail).toBe('HTTP 502 (a text/html body, not the deployer\'s)');
   });
 
   it("a redirect to Access's login is failed", async () => {
@@ -179,6 +212,7 @@ describe('door.ts — classification', () => {
     const result = await deploy(options(origin), REQUEST, token);
     expect(result).toMatchObject({ outcome: 'failed', status });
     expect(result.detail).toBe(`HTTP ${String(status)} ${code}: ${reason}`);
+    expect(result.refusedBy).toBe('deployer');
     expect(seen).toHaveLength(1);
   });
 

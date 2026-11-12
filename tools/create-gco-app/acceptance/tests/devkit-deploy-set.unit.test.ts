@@ -327,6 +327,26 @@ describe('deploy.ts — the step', () => {
     expect(printed.some((l) => l.startsWith('::error title=Deploy failed::') && l.includes('attempt 42'))).toBe(true);
   });
 
+  it("Access refusing the door token fails the step, and no caller value from Access's body reaches the log", async () => {
+    await checkout();
+    const callerValues = ['198.51.100.7', '3f2504e0-4f89-41d3-9a0c-0305e82c3301', 'deadbeef'.repeat(4)];
+    server = createServer((req: IncomingMessage, res) => {
+      req.resume();
+      req.on('end', () => {
+        res.writeHead(403, { 'content-type': 'application/json', 'cf-access-aud': 'aud' });
+        res.end(JSON.stringify({ status_code: 403, ip_address: callerValues[0], device_id: callerValues[1], gateway_account_id: callerValues[2] }));
+      });
+    });
+    await new Promise<void>((resolve) => server?.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    const images = JSON.stringify([`${WEB}@sha256:${'b'.repeat(64)}`]);
+    const code = await step({ IMAGES: images }, new URL(`http://127.0.0.1:${String(port)}`));
+    expect(code).toBe(1);
+    const log = `${printed.join('\n')}\n${await readFile(summaryFile, 'utf8')}`;
+    for (const value of callerValues) expect(log).not.toContain(value);
+    expect(printed).toContain('::error title=Deploy failed::GET /ready: HTTP 403 refused by Access');
+  });
+
   it.each([
     ['DOOR', 'GCO_DEPLOY_DOOR'],
     ['TENANT', 'GCO_APP'],
