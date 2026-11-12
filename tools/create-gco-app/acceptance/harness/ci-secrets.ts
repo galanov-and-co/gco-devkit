@@ -28,8 +28,10 @@ import { isDevkitAction, resolveReusable } from './workflows.js';
 // ─── The convention, as data ─────────────────────────────────────────────────
 
 /**
- * The 8 shared secrets of the registry (`infra/overview/shared-config-and-secrets.md`).
- * Each becomes ONE organization secret; a scaffolded repo consumes it BY NAME
+ * The organization secrets a scaffolded repo's workflows may consume: 8 of the 9 the registry
+ * (`infra/overview/shared-config-and-secrets.md`) lists. The ninth, `GCO_APP_PRIVATE_KEY`, is read only by
+ * `gco-issues-schema-verify.yml`, which no scaffold calls.
+ * Each is ONE organization secret; a scaffolded repo consumes it BY NAME
  * and never holds a duplicate. Names are load-bearing — the Phase 6 org-secret
  * cutover is settings-only precisely because these references stay identical.
  */
@@ -74,11 +76,7 @@ export const PACKAGES_ENV_VAR = 'GH_PACKAGES_TOKEN';
 export const REPO_LINKED_GHCR_REUSABLES = ['gco-release-deploy-staging.yml'] as const;
 
 /** Public config that must NEVER travel as `secrets.*` (`portfolio/rules/secrets.md` §2). */
-export const PUBLIC_CONFIG = [
-  'SENTRY_ORG',
-  'SENTRY_PROJECT',
-  'PROJECT_NAME',
-] as const;
+export const PUBLIC_CONFIG = ['SENTRY_ORG', 'SENTRY_PROJECT'] as const;
 
 /**
  * Literal shapes of a real credential. A match in an emitted workflow means a

@@ -64,7 +64,6 @@ variables → Actions → Variables):
 
 | Variable | Needed by |
 |---|---|
-| `PROJECT_NAME` | Go service deploy |
 | `SENTRY_PROJECT` | mobile deploy (one Sentry project per app) |
 | `PREVIEW_URL` | frontend CI (preview-deployment checks) |
 
