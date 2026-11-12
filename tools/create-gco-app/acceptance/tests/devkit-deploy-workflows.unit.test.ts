@@ -168,6 +168,7 @@ describe('the staging reusable deploys the docker route through the deploy actio
     // The step's own script, run against a real repository: an origin with `main` and an unmerged branch,
     // and a checkout of the passed commit alone, as actions/checkout makes it.
     let script: string;
+    let shapeScript: string;
     let root: string;
     const git = (cwd: string, ...args: string[]): string => {
       const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
@@ -178,10 +179,16 @@ describe('the staging reusable deploys the docker route through the deploy actio
 
     beforeAll(async () => {
       const steps = staging.jobs['deploy']?.steps ?? [];
+      const checkout = steps.findIndex((s) => s.uses?.startsWith('actions/checkout@'));
+      const shape = steps.findIndex((s) => s.name === 'Refuse a sha that is not a full commit id');
       const at = steps.findIndex((s) => s.name === 'Refuse a commit that is not on main');
-      expect(at).toBe(steps.findIndex((s) => s.uses?.startsWith('actions/checkout@')) + 1);
-      expect(steps[at]?.if).toBe("inputs.sha != ''");
-      expect(steps[at]?.env).toEqual({ SHA: '${{ inputs.sha }}' });
+      expect(shape).toBe(checkout - 1);
+      expect(at).toBe(checkout + 1);
+      for (const i of [shape, at]) {
+        expect(steps[i]?.if).toBe("inputs.sha != ''");
+        expect(steps[i]?.env).toEqual({ SHA: '${{ inputs.sha }}' });
+      }
+      shapeScript = steps[shape]?.run ?? '';
       script = steps[at]?.run ?? '';
 
       root = await mkdtemp(path.join(tmpdir(), 'staging-sha-'));
@@ -210,18 +217,29 @@ describe('the staging reusable deploys the docker route through the deploy actio
       git(origin, 'checkout', '--quiet', 'main');
     });
 
+    const bash = (
+      body: string,
+      cwd: string,
+      sha: string,
+    ): { status: number | null; out: string } => {
+      const r = spawnSync('bash', ['-e', '-c', body], {
+        cwd,
+        encoding: 'utf8',
+        env: { ...process.env, SHA: sha },
+      });
+      return { status: r.status, out: r.stdout + r.stderr };
+    };
+
+    /** Both steps around a checkout of the passed commit alone, as actions/checkout makes it. */
     const run = (sha: string): { status: number | null; out: string } => {
+      const shaped = bash(shapeScript, root, sha);
+      if (shaped.status !== 0) return shaped;
       const work = path.join(root, `work-${sha}`);
       git(root, 'init', '--quiet', work);
       git(work, 'remote', 'add', 'origin', `file://${path.join(root, 'origin')}`);
       git(work, 'fetch', '--quiet', '--depth=1', 'origin', sha);
       git(work, 'checkout', '--quiet', '--detach', 'FETCH_HEAD');
-      const r = spawnSync('bash', ['-e', '-c', script], {
-        cwd: work,
-        encoding: 'utf8',
-        env: { ...process.env, SHA: sha },
-      });
-      return { status: r.status, out: r.stdout + r.stderr };
+      return bash(script, work, sha);
     };
 
     it("passes main's tip and a commit main moved past", () => {
@@ -231,6 +249,27 @@ describe('the staging reusable deploys the docker route through the deploy actio
 
     it("refuses an unmerged branch's commit", () => {
       const r = run(commits['unmerged'] ?? '');
+      expect(r.status).toBe(1);
+      expect(r.out).toContain('is not on main');
+    });
+
+    it('refuses a short sha before checkout', () => {
+      const r = run((commits['release'] ?? '').slice(0, 12));
+      expect(r.status).toBe(1);
+      expect(r.out).toContain('sha must be a full 40-character commit id');
+    });
+
+    it('refuses a branch named `origin/main` at an unmerged commit', () => {
+      // As actions/checkout makes it for a ref: a local branch `origin/main` at the unmerged commit, which
+      // shadows the remote-tracking ref for a short name. The name never passes the shape check; the ancestry
+      // check, run on its own, still refuses the commit checked out.
+      expect(bash(shapeScript, root, 'origin/main').status).toBe(1);
+      const work = path.join(root, 'work-shadow');
+      git(root, 'init', '--quiet', work);
+      git(work, 'remote', 'add', 'origin', `file://${path.join(root, 'origin')}`);
+      git(work, 'fetch', '--quiet', '--depth=1', 'origin', commits['unmerged'] ?? '');
+      git(work, 'checkout', '--quiet', '-B', 'origin/main', 'FETCH_HEAD');
+      const r = bash(script, work, 'origin/main');
       expect(r.status).toBe(1);
       expect(r.out).toContain('is not on main');
     });

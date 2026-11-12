@@ -75,7 +75,8 @@ permissions:
 # portfolio/rules/devops/cicd.md §12 — one deploy per service+environment at a time; never cancel
 # an in-progress deploy.
 concurrency:
-  group: deploy-${{ inputs.service-path }}-${{ inputs.environment }}
+  # Keyed on the wrangler env, so a `stg` run queues behind a manual `staging` deploy of the same worker.
+  group: deploy-${{ inputs.service-path }}-${{ inputs.environment == 'stg' && 'staging' || inputs.environment }}
   cancel-in-progress: false
 
 jobs:
@@ -129,6 +130,15 @@ jobs:
           printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
             || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
 
+      # A passed `sha` must name a commit, never a ref: a branch named like `origin/main` would otherwise be checked
+      # out and pass the ancestry check below as main itself.
+      - name: Refuse a sha that is not a full commit id
+        if: inputs.sha != ''
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha must be a full 40-character commit id"; exit 1; }
+
       # Not pinned to the release tag (reusable production deploy plan, D1): the release commit is `inputs.sha`
       # when the caller passes it (a deploy dispatched on `main` after the release), else the run's own commit.
       - name: Checkout
@@ -144,7 +154,8 @@ jobs:
           SHA: ${{ inputs.sha }}
         run: |
           git fetch --no-tags --quiet origin +refs/heads/main:refs/remotes/origin/main
-          if ! git merge-base --is-ancestor "$SHA" origin/main; then
+          # The commit checked out, against the fully qualified ref: a local branch may shadow `origin/main`.
+          if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
             echo "::error::Commit $SHA is not on main; staging deploys only a commit main contains."
             exit 1
           fi

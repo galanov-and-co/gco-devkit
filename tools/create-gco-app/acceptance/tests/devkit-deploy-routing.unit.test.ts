@@ -553,10 +553,16 @@ describe('devkit CI — the release deploy routes by content, not by name', () =
       groups.add(group!);
     }
 
+    // The release path takes GitHub environment `stg` as well as `staging`, and keys its group on the wrangler env
+    // `stg` deploys to, so a `stg` run lands in the same `…-staging` group as a manual `staging` dispatch.
+    expect(release.concurrency?.group).toBe(
+      "deploy-${{ inputs.service-path }}-${{ inputs.environment == 'stg' && 'staging' || inputs.environment }}",
+    );
+    groups.delete(release.concurrency?.group ?? '');
     expect(
       [...groups],
-      'the three deploy reusables must produce the SAME group string for the same ' +
-        'service+environment, or they do not serialize against each other',
+      'the manual deploy reusables must produce the SAME group string for the same ' +
+        'service+environment as the release path, or they do not serialize against each other',
     ).toEqual(['deploy-${{ inputs.service-path }}-${{ inputs.environment }}']);
   });
 
