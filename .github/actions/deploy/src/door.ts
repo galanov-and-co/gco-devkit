@@ -14,7 +14,8 @@
  * - `succeeded`: a result line `succeeded`.
  *
  * An answer its status decides is also read for who refused it (`refusedBy`): the deployer, whose JSON
- * `{"refused","reason"}` is printed; Access, by its `cf-access-*` headers or a redirect; or another layer. Only
+ * `{"refused","reason"}` is printed; Access, by its `cf-access-*` headers or a redirect; or neither (another
+ * layer, or a router's own 404 or 405, the deployer's among them), named by status and media type alone. Only
  * the deployer's own words are printed: Access's JSON refusal carries the caller's address, device and account
  * IDs, and the step prints `detail` into the caller's CI log, so no other body's text reaches it.
  *
@@ -32,7 +33,7 @@ import https from 'node:https';
 
 export type Outcome = 'succeeded' | 'failed' | 'unreachable';
 
-/** Who refused an answer its status decided: the deployer's JSON refusal, Access, or another layer. */
+/** Who refused an answer its status decided: the deployer's JSON refusal, Access, or neither (`other`). */
 export type RefusedBy = 'deployer' | 'access' | 'other';
 
 /** One call's classification. */
@@ -117,7 +118,7 @@ export function describeRefusal(
       }
     }
   } catch {
-    // Not JSON: Cloudflare's or Access's own page.
+    // Not JSON: a page or text, named below by its status and headers alone.
   }
   if (status >= 300 && status < 400) {
     return { by: 'access', detail: `HTTP ${code} (a redirect: Access refused the service token)` };
@@ -128,7 +129,7 @@ export function describeRefusal(
   const contentType = headers['content-type'];
   const media = (Array.isArray(contentType) ? contentType[0] : contentType)?.split(';')[0]?.trim() ?? '';
   if (body.trim() === '') return { by: 'other', detail: `HTTP ${code} with no body` };
-  return { by: 'other', detail: `HTTP ${code} (a ${media === '' ? 'body with no media type' : `${media} body`}, not the deployer's)` };
+  return { by: 'other', detail: `HTTP ${code} (a ${media === '' ? 'body with no media type' : `${media} body`}, not a deployer refusal)` };
 }
 
 /** The outcome a status alone decides, before any body is read; undefined for a 200. */

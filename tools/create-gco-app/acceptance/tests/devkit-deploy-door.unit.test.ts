@@ -182,14 +182,24 @@ describe('door.ts — classification', () => {
     expect(result.detail).toBe('HTTP 403 refused by Access');
   });
 
-  it("another layer's page is named by its status and media type, never its text", async () => {
+  it('a refusal neither the deployer\'s JSON nor Access\'s is named by its status and media type, never its text', async () => {
     const origin = await fakeDoor((_req, res) => {
       res.writeHead(502, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(`<html>bad gateway for ${CALLER_VALUES.join(' ')}</html>`);
     });
     const result = await ready(options(origin, once));
     expect(result).toMatchObject({ outcome: 'unreachable', status: 502, refusedBy: 'other' });
-    expect(result.detail).toBe('HTTP 502 (a text/html body, not the deployer\'s)');
+    expect(result.detail).toBe('HTTP 502 (a text/html body, not a deployer refusal)');
+  });
+
+  it("a deployer refusal that passed through Access, carrying its cf-access-* headers, is still the deployer's", async () => {
+    const origin = await fakeDoor((_req, res) => {
+      res.writeHead(403, { 'Content-Type': 'application/json', 'cf-access-aud': 'aud', 'cf-access-domain': 'door' });
+      res.end(JSON.stringify({ refused: 'claims.ref', reason: 'ref is not main' }));
+    });
+    const result = await ready(options(origin));
+    expect(result).toMatchObject({ outcome: 'failed', status: 403, refusedBy: 'deployer' });
+    expect(result.detail).toBe('HTTP 403 claims.ref: ref is not main');
   });
 
   it("a redirect to Access's login is failed", async () => {
