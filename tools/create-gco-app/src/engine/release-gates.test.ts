@@ -2,7 +2,8 @@
  * Which jobs the scaffolded `release.yml` runs, and over which paths, for EVERY set of
  * components a release can contain.
  *
- * A mobile app ships no release archive or image, so both matrices exclude its path. Gated on
+ * A mobile app ships no release archive or image, so the upload matrix and the staging dispatch
+ * exclude its path. Gated on
  * `releases_created` alone, a mobile-only release ran the upload as one job with an empty
  * `matrix.path`, and the reusable failed with "Cannot determine service type for :" (nightale
  * runs 37200196952 and 38129043837, fixed there by galanov-and-co/nightale#295).
@@ -14,9 +15,14 @@
  *   parser, so an `if:` that uses one fails to evaluate;
  * - an `if:` that names no status function as `success() && (<if>)`;
  * - a matrix left empty by its excludes as ONE job with an empty `matrix.path`;
+ * - the staging deploy's paths as what its dispatch step's own script, run under bash with a
+ *   fake `gh`, sends to `deploy-staging.yml`;
  * - every job that starts as succeeding, except where a case sets the result of
  *   `migrate-d1-staging` to `failure` or `cancelled`.
  */
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -39,10 +45,16 @@ interface JobState {
   outputs?: Record<string, string>;
 }
 
+interface Step {
+  run?: string;
+  env?: Record<string, string>;
+}
+
 interface Job {
   needs?: string | string[];
   if?: string;
   strategy?: { matrix?: { path?: string; exclude?: { path?: string }[] } };
+  steps?: Step[];
 }
 
 type Jobs = Record<string, Job | undefined>;
@@ -139,6 +151,57 @@ function matrixPaths(job: Job, state: Record<string, JobState>): string[] {
 }
 
 /**
+ * The paths a dispatch job sends to `deploy-staging.yml`: its own `run:` body EXECUTED under bash,
+ * its env taken from the step (`${{ needs.release.outputs.paths_released }}` read from `state`), with
+ * a fake `gh` on PATH that records its arguments. `none` when it dispatches nothing.
+ */
+function dispatchedPaths(job: Job, state: Record<string, JobState>): string {
+  const step = (job.steps ?? []).find((s) => (s.run ?? '').includes('gh workflow run'));
+  if (step?.run === undefined) throw new Error('the job has no matrix and no dispatch step');
+  const scratch = mkdtempSync(path.join(tmpdir(), 'release-gates-dispatch-'));
+  try {
+    const record = path.join(scratch, 'gh-args');
+    writeFileSync(path.join(scratch, 'gh'), `#!/bin/sh\nprintf '%s\\n' "$@" > '${record}'\n`);
+    chmodSync(path.join(scratch, 'gh'), 0o755);
+    writeFileSync(path.join(scratch, 'step.sh'), step.run);
+    const env: Record<string, string> = {};
+    for (const [name, value] of Object.entries(step.env ?? {})) {
+      // Only `needs.*` is modelled; the `github` context the step reads is a fixed stand-in.
+      const github: Record<string, string> = {
+        '${{ github.token }}': 'token',
+        '${{ github.repository }}': 'owner/app',
+        '${{ github.sha }}': 'release-commit',
+      };
+      env[name] = github[value] ?? (value.startsWith("${{") ? evaluate(value, needsOf(job, state)).coerceString() : value);
+    }
+    const result = spawnSync('bash', ['--noprofile', '--norc', path.join(scratch, 'step.sh')], {
+      encoding: 'utf8',
+      env: { ...env, PATH: `${scratch}:${process.env['PATH'] ?? ''}` },
+    });
+    if (result.status !== 0) throw new Error(`the dispatch step failed: ${result.stderr}`);
+    let args: string[];
+    try {
+      args = readFileSync(record, 'utf8').trim().split('\n');
+    } catch {
+      return 'none';
+    }
+    const field = args.find((a) => a.startsWith('paths='));
+    // Dispatched on `main` with the release run's own commit: `main` may have moved since.
+    if (
+      args.slice(0, 3).join(' ') !== 'workflow run deploy-staging.yml' ||
+      !args.join(' ').includes('--ref main') ||
+      !args.includes('sha=release-commit') ||
+      field === undefined
+    ) {
+      throw new Error(`unexpected gh call: ${args.join(' ')}`);
+    }
+    return JSON.stringify(JSON.parse(field.slice('paths='.length)));
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+/**
  * One release run, job by job in `needs` order: `absent`, `skipped`, `runs`, the matrix paths
  * a matrix job starts, or the result `ended` sets for a job that starts. A job that starts
  * and is not in `ended` succeeds, so a gate that wrongly admits one shows up as a wrong
@@ -163,9 +226,11 @@ function simulate(jobs: Jobs, release: JobState, ended: Partial<Record<string, R
           ? 'skipped'
           : result !== 'success'
             ? result
-            : job.strategy?.matrix?.path === undefined
-            ? 'runs'
-            : JSON.stringify(matrixPaths(job, state));
+            : job.strategy?.matrix?.path !== undefined
+              ? JSON.stringify(matrixPaths(job, state))
+              : name === 'deploy-staging'
+                ? dispatchedPaths(job, state)
+                : 'runs';
     cells.push(`${label}=${cell}`);
   }
   return cells.join(' ');

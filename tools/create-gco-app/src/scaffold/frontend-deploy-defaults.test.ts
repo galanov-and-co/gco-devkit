@@ -280,11 +280,11 @@ describe('the callers pass the deploy inputs', () => {
     expect(caller.jobs['deploy']?.with['route-change']).toBe('${{ inputs.route-change }}');
   });
 
-  it('a sole frontend verifies staging, from its own caller and from the release', async () => {
+  it('a sole frontend verifies staging, from its own caller and from the release\'s staging deploy', async () => {
     const staging = await workflow(soloDir, 'frontend-main-deploy-staging.yml');
     expect(staging.jobs['deploy']?.with['verify-url']).toBe('https://staging.callers-solo.dev');
-    const release = await workflow(soloDir, 'release.yml');
-    expect(release.jobs['deploy-staging']?.with['verify-url']).toBe(
+    const release = await workflow(soloDir, 'deploy-staging.yml');
+    expect(release.jobs['deploy']?.with['verify-url']).toBe(
       "${{ matrix.path == 'frontend/main' && 'https://staging.callers-solo.dev' || '' }}",
     );
   });
@@ -305,8 +305,8 @@ describe('the callers pass the deploy inputs', () => {
         `https://callers-duo.dev/${frontend}/`,
       );
     }
-    const release = await workflow(duoDir, 'release.yml');
-    expect(release.jobs['deploy-staging']?.with['verify-url']).toBe(
+    const release = await workflow(duoDir, 'deploy-staging.yml');
+    expect(release.jobs['deploy']?.with['verify-url']).toBe(
       "${{ matrix.path == 'frontend/main' && 'https://staging.callers-duo.dev/main/' || " +
         "matrix.path == 'frontend/admin' && 'https://staging.callers-duo.dev/admin/' || '' }}",
     );

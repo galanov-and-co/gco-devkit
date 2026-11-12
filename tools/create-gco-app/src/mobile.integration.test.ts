@@ -1475,29 +1475,36 @@ describe('mobile workflows — rendering', () => {
     }
   });
 
-  it('excludes mobile paths from the release auto-staging matrix via strategy.matrix.exclude', async () => {
+  it('excludes mobile paths from the release artifact matrix and from the staging dispatch', async () => {
     // release.yml is rendered for worker/go/mobile projects; mobile must be
-    // filtered out of the artifact + staging deploy matrices. The exclusion lives
-    // IN the matrix (`strategy.matrix.exclude`), NOT a job-level `if:` — the
-    // `matrix` context is unavailable in a job-level `if:`, so the old
-    // `!startsWith(matrix.path, 'mobile/')` predicate silently never fired.
+    // filtered out of the artifact matrix and of the paths the staging deploy is
+    // dispatched with. The artifact exclusion lives IN the matrix
+    // (`strategy.matrix.exclude`), NOT a job-level `if:` — the `matrix` context is
+    // unavailable in a job-level `if:`, so the old `!startsWith(matrix.path, 'mobile/')`
+    // predicate silently never fired. The dispatch filters by its `EXCLUDED` list.
     const raw = await readText(path.join(dir, '.github', 'workflows', 'release.yml'));
     expect(raw).not.toContain("!startsWith(matrix.path, 'mobile/')");
 
     const doc = parseYaml(raw) as {
       jobs?: Record<
         string,
-        { strategy?: { matrix?: { exclude?: { path?: string }[] } } }
+        {
+          strategy?: { matrix?: { exclude?: { path?: string }[] } };
+          steps?: { env?: Record<string, string> }[];
+        }
       >;
     };
-    for (const job of ['upload-release-artifacts', 'deploy-staging']) {
-      const excluded = (doc.jobs?.[job]?.strategy?.matrix?.exclude ?? []).map(
-        (e) => e.path,
-      );
-      expect(excluded, `${job} must exclude both mobile paths`).toEqual(
-        expect.arrayContaining(['mobile/rider', 'mobile/driver']),
-      );
-    }
+    const excluded = (doc.jobs?.['upload-release-artifacts']?.strategy?.matrix?.exclude ?? []).map(
+      (e) => e.path,
+    );
+    expect(excluded, 'upload-release-artifacts must exclude both mobile paths').toEqual(
+      expect.arrayContaining(['mobile/rider', 'mobile/driver']),
+    );
+    const dispatch = (doc.jobs?.['deploy-staging']?.steps ?? []).find((step) => step.env?.['EXCLUDED']);
+    expect(
+      JSON.parse(dispatch?.env?.['EXCLUDED'] ?? '[]'),
+      'the staging dispatch must exclude both mobile paths',
+    ).toEqual(expect.arrayContaining(['mobile/rider', 'mobile/driver']));
   });
 });
 

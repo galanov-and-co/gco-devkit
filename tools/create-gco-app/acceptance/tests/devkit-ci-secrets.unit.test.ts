@@ -39,6 +39,7 @@ import {
   pullsPrivateGhcrImage,
   reusableDeclaresPackagesSecret,
   reusableMapsPackagesEnv,
+  readsCallerSecrets,
   reusableReadsPackages,
   secretRefs,
   devkitOwnCiAuthIsWired,
@@ -343,6 +344,13 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
     ]);
     expect(varRefs('sentry-org: ${{ vars.SENTRY_ORG }}')).toEqual(['SENTRY_ORG']);
     expect(secretRefs('sentry-org: ${{ vars.SENTRY_ORG }}')).toEqual([]);
+
+    // A computed index reads a caller secret its name never spells; the built-in token alone does not.
+    expect(
+      readsCallerSecrets("id: ${{ secrets[format('{0}__CLIENT_ID', vars.GCO_DEPLOY_SECRETS)] }}"),
+    ).toBe(true);
+    expect(readsCallerSecrets('password: ${{ secrets.GITHUB_TOKEN }}')).toBe(false);
+    expect(readsCallerSecrets('token: ${{ secrets.EXPO_TOKEN }}')).toBe(true);
 
     // (e) a committed value is caught; an expression is not.
     const value = 'ghp_' + 'a'.repeat(36);

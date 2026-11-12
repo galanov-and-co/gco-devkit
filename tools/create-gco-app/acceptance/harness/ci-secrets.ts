@@ -65,12 +65,17 @@ export const PACKAGES_SECRET = 'PACKAGES_READ_TOKEN';
 export const PACKAGES_ENV_VAR = 'GH_PACKAGES_TOKEN';
 
 /**
- * The ONE caller→reusable pair that may still declare `packages: read`: the Go
- * deploy runs `docker manifest inspect` on a ghcr.io image the CALLING REPO
- * ITSELF published. That image is repo-linked, so the built-in token legitimately
- * reads it — no org secret needed, and no unlinked package involved.
+ * The reusables a caller may still declare `packages: read` for: each reads a ghcr.io
+ * image the CALLING REPO ITSELF published (the SSH Go deploy's `docker manifest
+ * inspect`, and the deploy door's digest reads in the staging and production
+ * deploys, hub host plan Phase 41). That image is repo-linked, so the built-in token
+ * legitimately reads it — no org secret needed, and no unlinked package involved.
  */
-export const REPO_LINKED_GHCR_REUSABLE = 'gco-go-deploy.yml';
+export const REPO_LINKED_GHCR_REUSABLES = [
+  'gco-go-deploy.yml',
+  'gco-release-deploy-staging.yml',
+  'gco-release-deploy-production.yml',
+] as const;
 
 /** Public config that must NEVER travel as `secrets.*` (`portfolio/rules/secrets.md` §2). */
 export const PUBLIC_CONFIG = [
@@ -107,6 +112,15 @@ export function asRecord(v: unknown): Record<string, unknown> | undefined {
 /** Every `secrets.<NAME>` referenced in a workflow's raw text. */
 export function secretRefs(text: string): string[] {
   return [...text.matchAll(/secrets\.([A-Z0-9_]+)/g)].map((m) => m[1]!);
+}
+
+/**
+ * Whether a workflow's raw text reads a secret its caller must pass: a `secrets.<NAME>` other than
+ * the built-in token, or a computed `secrets[...]` index (the deploy door's secrets are named by an
+ * environment variable, so their names appear nowhere in the text).
+ */
+export function readsCallerSecrets(text: string): boolean {
+  return secretRefs(text).some((n) => n !== BUILTIN_TOKEN) || /\bsecrets\[/.test(text);
 }
 
 /** Every `vars.<NAME>` referenced in a workflow's raw text. */
@@ -593,9 +607,7 @@ export async function reusableConsumesSecrets(ref: string): Promise<boolean> {
         asRecord(asRecord(parseYaml(text))?.['on'])?.['workflow_call'],
       )?.['secrets'],
     );
-    consumes =
-      Object.keys(declared ?? {}).length > 0 ||
-      secretRefs(text).some((n) => n !== BUILTIN_TOKEN);
+    consumes = Object.keys(declared ?? {}).length > 0 || readsCallerSecrets(text);
   } catch {
     consumes = false;
   }

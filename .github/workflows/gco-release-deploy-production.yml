@@ -1,0 +1,121 @@
+name: Shared Release - Deploy Production
+
+# Reusable workflow: deploy a release tag's whole set to production through production's deploy door. The app
+# repository's `go-deploy.yml` calls it by dispatch on `main`, naming a release tag.
+#
+#   resolve  checks the tag is a release of the calling repository and reads the set at the tag's commit (every
+#            Go service's image and every Postgres database package's migration image, at the versions
+#            `.release-please-manifest.json` holds there, each digest read from GHCR). An unknown tag, a
+#            package not yet released at that commit, or an image version GHCR no longer holds refuses the
+#            dispatch before any door is called. It reads no staging run: a tag deploys whatever its staging
+#            deploy's result: staging is the canary, never a gate.
+#   deploy   in environment `prod`, sends that set through the `deploy` action, and after `succeeded` moves the
+#            moving tag `prod` onto each image it sent. It is the one workflow that moves `prod`; the GHCR
+#            cleanup keeps every release carrying it.
+#
+# The deployer refuses any OIDC token whose `job_workflow_ref` is not this file at a gco-devkit tag, whose
+# `environment` is not `prod` or whose `ref` is not `refs/heads/main`. No hub is named here: the door, the
+# tenant and the door token come from environment `prod`'s variables `GCO_DEPLOY_DOOR`, `GCO_APP` and
+# `GCO_DEPLOY_SECRETS` (the secret-name prefix), which onboarding writes from the app file.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: 'The release tag to deploy, e.g. go-web-v1.4.0. Its commit''s set is deployed.'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  # Moves `prod` onto each image the deploy sent: the calling repository's own images, on its own token.
+  packages: write
+  # GitHub's OIDC token for the deploy door's audience `svc-deploy`.
+  id-token: write
+
+# portfolio/rules/devops/cicd.md §12: one production deploy of an app at a time, never cancelled. The set is
+# the app's whole set, so the group keys on the repository (the service) and the environment.
+concurrency:
+  group: deploy-${{ github.repository }}-prod
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    name: Resolve (${{ inputs.tag }})
+    # runner-class: hosted — credential-bearing (write-scoped built-in token)
+    #   A reusable's jobs take the workflow's permissions (no job narrows them), so its built-in token
+    #   carries `packages: write`.
+    runs-on: ubuntu-latest
+    # §13, derived (no run history): checkout and Node setup about 1 min (their measured share in the sibling
+    # deploy jobs), the release read and two registry reads per package, about 10 s each at most. Worst case
+    # about 2 min; doubled and rounded up to 5: 5.
+    timeout-minutes: 5
+    outputs:
+      images: ${{ steps.resolve.outputs.images }}
+    steps:
+      - name: Checkout at the release tag
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+
+      - name: Check the tag and read its set
+        id: resolve
+        uses: galanov-and-co/gco-devkit/.github/actions/deploy@v1
+        with:
+          mode: resolve
+          tag: ${{ inputs.tag }}
+
+  deploy:
+    name: Deploy (${{ inputs.tag }} -> prod)
+    needs: resolve
+    # runner-class: hosted — credential-bearing (write-capable environment secret and write-scoped built-in token)
+    #   Holds production's deploy door token (environment secrets) and a deploy-audience OIDC token, and its
+    #   built-in token carries `packages: write` to move `prod`.
+    runs-on: ubuntu-latest
+    environment: prod
+    # §13, derived (no run history): the deployer's three 10-minute waits (the tenant lock wait, the migration
+    # deadline and the apply deadline, Go constants in gco-platform's deployer) 30 min; the client's retries
+    # at most 3 × 30 s header timeouts and 40 s of waits for each of GET /ready and POST /deploy, about 4 min;
+    # Node setup and the `prod` moves about 2 min. Worst case about 36 min; doubled and rounded up to 5: 75.
+    timeout-minutes: 75
+    steps:
+      - name: Deploy the set
+        id: deploy
+        uses: galanov-and-co/gco-devkit/.github/actions/deploy@v1
+        with:
+          tag: ${{ inputs.tag }}
+          images: ${{ needs.resolve.outputs.images }}
+          door: ${{ vars.GCO_DEPLOY_DOOR }}
+          tenant: ${{ vars.GCO_APP }}
+          access-client-id: ${{ secrets[format('{0}__CLIENT_ID', vars.GCO_DEPLOY_SECRETS)] }}
+          access-client-secret: ${{ secrets[format('{0}__CLIENT_SECRET', vars.GCO_DEPLOY_SECRETS)] }}
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Only after `succeeded`: the action fails the job on any other outcome, so a failed deploy leaves `prod`
+      # where it was. Each move re-tags the digest deployed; it pushes no new version.
+      - name: Move prod onto the deployed images
+        shell: bash
+        env:
+          IMAGES: ${{ needs.resolve.outputs.images }}
+        run: |
+          set -euo pipefail
+          mapfile -t images < <(jq -r '.[]' <<<"$IMAGES")
+          if [ "${#images[@]}" -eq 0 ]; then
+            echo "::error::the resolved set is empty, so prod moves nowhere"
+            exit 1
+          fi
+          for image in "${images[@]}"; do
+            if [[ ! "$image" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::'$image' is not a GHCR image at a digest"
+              exit 1
+            fi
+            repository="${image%@*}"
+            docker buildx imagetools create --tag "$repository:prod" "$image"
+            echo "prod -> $image"
+          done

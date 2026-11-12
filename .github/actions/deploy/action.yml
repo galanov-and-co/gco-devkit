@@ -1,0 +1,90 @@
+name: 'Deploy'
+description: >-
+  Deploy an app's whole set of images through one environment's deploy door: GET
+  /ready, then POST /deploy with GitHub's OIDC token for svc-deploy and the door's Access service token,
+  printing every line of the deployer's stream as it arrives. Its outcome is succeeded, failed or unreachable;
+  only unreachable, before any attempt id, is retried. In resolve mode it checks a production dispatch's
+  release tag and reads its set, and calls no door.
+
+# ONE IMPLEMENTATION FOR BOTH ENVIRONMENTS. `gco-release-deploy-staging.yml`'s `docker` route and
+# `gco-release-deploy-production.yml`'s `deploy` job both run this action; neither names a hub. The door, the
+# tenant and the token come from the calling job's GitHub environment (`vars.GCO_DEPLOY_DOOR`,
+# `vars.GCO_APP`, and the secrets `vars.GCO_DEPLOY_SECRETS` names), passed in by the workflow, because a
+# composite action cannot read `secrets`.
+#
+# WHY TYPESCRIPT RUN BY NODE DIRECTLY. `src/` imports node builtins alone, so there is no install, and Node
+# strips the types itself. The unit tests live in create-gco-app's acceptance suite
+# (`devkit-deploy-*.unit.test.ts`), which imports these files.
+#
+# THE OIDC TOKEN. The calling job must grant `id-token: write`; the step asks the runner for a token for the
+# audience `svc-deploy` before each POST attempt, and masks it.
+
+inputs:
+  mode:
+    description: '`deploy` (default) calls the door; `resolve` checks the release tag and writes the set to `images`.'
+    required: false
+    default: deploy
+  tag:
+    description: 'The release tag the deploy carries, e.g. go-web-v1.4.0.'
+    required: true
+  images:
+    description: >-
+      The set as a JSON array of <repository>@sha256:<digest>. Empty (default): read at the checkout from
+      release-please's config and manifest, with each digest from GHCR.
+    required: false
+    default: ''
+  door:
+    description: 'The deploy door hostname: `vars.GCO_DEPLOY_DOOR` of the job''s environment. Deploy mode.'
+    required: false
+    default: ''
+  tenant:
+    description: 'The tenant, the app file''s name: `vars.GCO_APP` of the job''s environment. Deploy mode.'
+    required: false
+    default: ''
+  access-client-id:
+    description: 'The deploy door''s Access service token id. Deploy mode.'
+    required: false
+    default: ''
+  access-client-secret:
+    description: 'The deploy door''s Access service token secret. Deploy mode.'
+    required: false
+    default: ''
+  github-token:
+    description: 'Reads the release tags and the GHCR digests: `contents: read` and `packages: read`.'
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  outcome:
+    description: 'succeeded, failed, unreachable, or incomplete (a package not yet released: nothing deployed). Deploy mode.'
+    value: ${{ steps.step.outputs.outcome }}
+  attempt:
+    description: 'The deployer''s attempt id, once one arrived. Deploy mode.'
+    value: ${{ steps.step.outputs.attempt }}
+  images:
+    description: 'The resolved set, a JSON array. Resolve mode.'
+    value: ${{ steps.step.outputs.images }}
+
+runs:
+  using: composite
+  steps:
+    # Pinned, as the other node composites are, to gco-devkit's `engines.node` floor. No `cache:` input:
+    # nothing is installed, and reusable-workflows §11 keeps Actions caches off the fleet.
+    - name: Setup Node.js
+      uses: actions/setup-node@v6
+      with:
+        node-version: 26.9.0
+
+    - name: Deploy through the door
+      id: step
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        TAG: ${{ inputs.tag }}
+        IMAGES: ${{ inputs.images }}
+        DOOR: ${{ inputs.door }}
+        TENANT: ${{ inputs.tenant }}
+        ACCESS_CLIENT_ID: ${{ inputs.access-client-id }}
+        ACCESS_CLIENT_SECRET: ${{ inputs.access-client-secret }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: node "$GITHUB_ACTION_PATH/src/deploy.ts"

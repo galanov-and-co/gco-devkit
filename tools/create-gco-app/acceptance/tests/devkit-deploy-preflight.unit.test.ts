@@ -3,10 +3,10 @@
  *
  * `portfolio/rules/devops/cicd.md` §11 requires a deploy workflow to verify, before
  * deploying, that the image carries an entry for the deploy target's architecture.
- * `.github/actions/deploy-docker` is where that holds for both deploy paths — the
- * versioned `gco-go-deploy.yml` and the release pipeline's
- * `gco-release-deploy-staging.yml` — because both reach the VPS through this one
- * composite.
+ * `.github/actions/deploy-docker` is where that holds for the SSH deploy path,
+ * `gco-go-deploy.yml`, which reaches the VPS through this one composite. (The
+ * release pipeline's `gco-release-deploy-staging.yml` deploys through the deploy
+ * door since hub host plan Phase 41.)
  *
  * WHY EXECUTED RATHER THAN READ. Every property below is a property of what the
  * script DOES:
@@ -628,13 +628,12 @@ async function deployDockerCallers(): Promise<string[]> {
   return callers.sort();
 }
 
-describe('both deploy callers cover the guard', () => {
+describe('every deploy-docker caller covers the guard', () => {
   it('is the set of workflows this test believes it covers', async () => {
     // Set EQUALITY, so a new caller fails here rather than passing unexamined.
-    expect(await deployDockerCallers()).toEqual([
-      'gco-go-deploy.yml',
-      'gco-release-deploy-staging.yml',
-    ]);
+    // The staging reusable left with hub host plan Phase 41: its docker route deploys through
+    // the deploy door (`.github/actions/deploy`), not over SSH.
+    expect(await deployDockerCallers()).toEqual(['gco-go-deploy.yml']);
   });
 
   // WHY THIS ROW IS NOT VACUOUS, AND WHAT KEEPS IT THAT WAY. It iterates a
