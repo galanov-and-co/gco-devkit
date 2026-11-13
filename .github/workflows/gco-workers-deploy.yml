@@ -58,22 +58,22 @@ on:
           The name of the secret holding the Cloudflare token, read in the jobs that set `environment:`. A caller
           whose token is its own environment's secret names it here (gco-platform) and calls with `secrets: inherit`:
           a job bound to an environment reads that environment's secret by this name though this workflow does not
-          declare it (devkit-secrets-inherit-proof.yml). Falls back to `CLOUDFLARE_API_TOKEN` until 13.1's second
-          release.
+          declare it (devkit-secrets-inherit-proof.yml). Falls back to `CLOUDFLARE_API_TOKEN` until that name is
+          retired.
         required: false
         type: string
         default: CLOUDFLARE__CI__WORKERS_RW_TOKEN
       cloudflare-account-id-secret:
         description: >-
           The name of the secret holding the Cloudflare account id, read as `cloudflare-api-token-secret` is. Falls
-          back to `CLOUDFLARE_ACCOUNT_ID` until 13.1's second release.
+          back to `CLOUDFLARE_ACCOUNT_ID` until that name is retired.
         required: false
         type: string
         default: CLOUDFLARE__CI_PROD__ACCOUNT_ID
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: false
-      # CLOUDFLARE_API_TOKEN's full name (secrets rule §7), read first; CLOUDFLARE_API_TOKEN is the fallback (13.1).
+      # CLOUDFLARE_API_TOKEN's full name (secrets rule §7), read first; CLOUDFLARE_API_TOKEN is the fallback until it is retired.
       CLOUDFLARE__CI__WORKERS_RW_TOKEN:
         required: false
       # `migrate-d1` and `pseudo-scan` install workspace dependencies (apply-d1-migrations needs the
@@ -81,7 +81,7 @@ on:
       # @galanov-and-co/* packages. Optional because a project with neither never installs.
       PACKAGES_READ_TOKEN:
         required: false
-      # PACKAGES_READ_TOKEN's full name (secrets rule §7), read first; PACKAGES_READ_TOKEN is the fallback (13.1).
+      # PACKAGES_READ_TOKEN's full name (secrets rule §7), read first; PACKAGES_READ_TOKEN is the fallback until it is retired.
       GH__CI__PACKAGES_R_TOKEN:
         required: false
       # The account wrangler deploys to. Optional: wrangler otherwise has to look the account up; Cloudflare
@@ -90,7 +90,7 @@ on:
       # token deploys to. A secret, so no committed file carries the account id.
       CLOUDFLARE_ACCOUNT_ID:
         required: false
-      # CLOUDFLARE_ACCOUNT_ID's full name (secrets rule §7), read first; CLOUDFLARE_ACCOUNT_ID is the fallback (13.1).
+      # CLOUDFLARE_ACCOUNT_ID's full name (secrets rule §7), read first; CLOUDFLARE_ACCOUNT_ID is the fallback until it is retired.
       CLOUDFLARE__CI_PROD__ACCOUNT_ID:
         required: false
 

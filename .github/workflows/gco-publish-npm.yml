@@ -45,7 +45,7 @@ on:
       PACKAGES_READ_TOKEN:
         description: Classic PAT with read:packages, for installing other repositories' private @galanov-and-co/* packages.
         required: false
-      # PACKAGES_READ_TOKEN's full name (secrets rule §7), read first; PACKAGES_READ_TOKEN is the fallback (13.1).
+      # PACKAGES_READ_TOKEN's full name (secrets rule §7), read first; PACKAGES_READ_TOKEN is the fallback until it is retired.
       GH__CI__PACKAGES_R_TOKEN:
         required: false
 

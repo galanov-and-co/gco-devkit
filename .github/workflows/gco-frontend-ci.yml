@@ -39,13 +39,13 @@ on:
     secrets:
       LHCI_GITHUB_APP_TOKEN:
         required: false
-      # LHCI_GITHUB_APP_TOKEN's full name (secrets rule §7), read first; LHCI_GITHUB_APP_TOKEN is the fallback (13.1).
+      # LHCI_GITHUB_APP_TOKEN's full name (secrets rule §7), read first; LHCI_GITHUB_APP_TOKEN is the fallback until it is retired.
       GH__CI__LIGHTHOUSE_CI_TOKEN:
         required: false
       PACKAGES_READ_TOKEN:
         description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages and pulling the private ghcr.io/galanov-and-co/vrt-runner image. Optional — setup-node-pnpm falls back to github.token and warns.'
         required: false
-      # PACKAGES_READ_TOKEN's full name (secrets rule §7), read first; PACKAGES_READ_TOKEN is the fallback (13.1).
+      # PACKAGES_READ_TOKEN's full name (secrets rule §7), read first; PACKAGES_READ_TOKEN is the fallback until it is retired.
       GH__CI__PACKAGES_R_TOKEN:
         required: false
 

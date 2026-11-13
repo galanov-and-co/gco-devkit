@@ -20,7 +20,7 @@ on:
     secrets:
       RELEASE_PLEASE_TOKEN:
         required: false
-      # RELEASE_PLEASE_TOKEN's full name (secrets rule §7), read first; RELEASE_PLEASE_TOKEN is the fallback (13.1).
+      # RELEASE_PLEASE_TOKEN's full name (secrets rule §7), read first; RELEASE_PLEASE_TOKEN is the fallback until it is retired.
       GH__CI__RELEASE_PLEASE_RW_TOKEN:
         required: false
     outputs:

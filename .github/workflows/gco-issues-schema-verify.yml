@@ -100,7 +100,7 @@ on:
           from it is the only credential that reaches organization Projects v2 and issue
           fields.
         required: false
-      # GCO_APP_PRIVATE_KEY's full name (secrets rule §7), read first; GCO_APP_PRIVATE_KEY is the fallback (13.1).
+      # GCO_APP_PRIVATE_KEY's full name (secrets rule §7), read first; GCO_APP_PRIVATE_KEY is the fallback until it is retired.
       GH__CI__ORG_BOT_PRIVATE_KEY:
         required: false
       PACKAGES_READ_TOKEN:
@@ -109,7 +109,7 @@ on:
           `@galanov-and-co/issues`. Optional so the missing-credential case is ANNOUNCED by
           the auth step's warning rather than arriving as an opaque registry 401.
         required: false
-      # PACKAGES_READ_TOKEN's full name (secrets rule §7), read first; PACKAGES_READ_TOKEN is the fallback (13.1).
+      # PACKAGES_READ_TOKEN's full name (secrets rule §7), read first; PACKAGES_READ_TOKEN is the fallback until it is retired.
       GH__CI__PACKAGES_R_TOKEN:
         required: false
 

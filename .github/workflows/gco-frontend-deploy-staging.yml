@@ -23,7 +23,7 @@ on:
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: false
-      # CLOUDFLARE_API_TOKEN's full name (secrets rule §7), read first; CLOUDFLARE_API_TOKEN is the fallback (13.1).
+      # CLOUDFLARE_API_TOKEN's full name (secrets rule §7), read first; CLOUDFLARE_API_TOKEN is the fallback until it is retired.
       CLOUDFLARE__CI__WORKERS_RW_TOKEN:
         required: false
 
