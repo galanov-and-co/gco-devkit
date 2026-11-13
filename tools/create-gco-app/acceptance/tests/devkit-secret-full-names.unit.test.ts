@@ -147,7 +147,11 @@ describe('gco-mobile-deploy.yml refuses a missing token before anything ships', 
     EXPO_TOKEN: '${{ secrets.EXPO__CI__RW_TOKEN || secrets.EXPO_TOKEN }}',
     SENTRY_AUTH_TOKEN: '${{ secrets.SENTRY__CI__RW_TOKEN || secrets.SENTRY_AUTH_TOKEN }}',
   };
-  type Step = { name?: string; env?: Record<string, string>; run?: string };
+  interface Step {
+    name?: string;
+    env?: Record<string, string>;
+    run?: string;
+  }
   const guardOf = (steps: Step[]) => steps.findIndex((s) => s.name === 'Refuse a missing Expo or Sentry token');
   const runGuard = (script: string, env: Record<string, string>) =>
     spawnSync('bash', ['-e', '-c', script], { env: { PATH: process.env['PATH'] ?? '', ...env }, encoding: 'utf-8' });
