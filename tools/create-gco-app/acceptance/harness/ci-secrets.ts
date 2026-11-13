@@ -273,7 +273,7 @@ const consumesCache = new Map<string, boolean>();
  * caller that maps secrets explicitly can pass only a declared one. Only
  * `secrets: inherit` delivers an undeclared one: every secret the caller can see,
  * and to a job bound to an environment that environment's secrets too
- * (devkit-secrets-inherit-proof.yml). It must be
+ * (measured by a one-off `secrets: inherit` run in gco-devkit, 2026-11-13). It must be
  * `required: false` — a `required: true` would fail every caller that does not
  * inherit and destroy the `github.token` backout.
  */

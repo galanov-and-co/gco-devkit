@@ -58,7 +58,7 @@ on:
           The name of the secret holding the Cloudflare token, read in the jobs that set `environment:`. A caller
           whose token is its own environment's secret names it here (gco-platform) and calls with `secrets: inherit`:
           a job bound to an environment reads that environment's secret by this name though this workflow does not
-          declare it (devkit-secrets-inherit-proof.yml). Falls back to `CLOUDFLARE_API_TOKEN` until that name is
+          declare it (measured by a one-off `secrets: inherit` run in gco-devkit, 2026-11-13). Falls back to `CLOUDFLARE_API_TOKEN` until that name is
           retired.
         required: false
         type: string

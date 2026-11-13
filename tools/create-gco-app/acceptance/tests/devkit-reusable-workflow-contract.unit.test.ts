@@ -71,7 +71,8 @@ describe('devkit reusable workflows — the published caller↔callee contract',
     // secret, or a caller that maps secrets explicitly cannot pass it. Only
     // `secrets: inherit` delivers an undeclared one: every secret the caller can
     // see, and to a job bound to an environment that environment's secrets too
-    // (devkit-secrets-inherit-proof.yml).
+    // (measured by a one-off `secrets: inherit` run in gco-devkit on 2026-11-13: a
+    // reusable read an undeclared secret of the environment its job bound).
     //
     // `required: false` is not a style choice. A `required: true` would fail
     // EVERY caller that does not inherit — and destroy the `github.token`

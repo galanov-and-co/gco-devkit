@@ -116,6 +116,23 @@ jobs:
           printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
             || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
 
+      # Both tokens became optional when they took their full names (secrets rule §7), so a caller that
+      # passes neither name no longer fails at the call. Refuse here, before the build submits to the stores: the Sentry step
+      # after it would otherwise fail with production already changed.
+      - name: Refuse a missing Expo or Sentry token
+        working-directory: ${{ github.workspace }}
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO__CI__RW_TOKEN || secrets.EXPO_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY__CI__RW_TOKEN || secrets.SENTRY_AUTH_TOKEN }}
+        run: |
+          missing=""
+          [ -n "$EXPO_TOKEN" ] || missing="$missing EXPO__CI__RW_TOKEN"
+          [ -n "$SENTRY_AUTH_TOKEN" ] || missing="$missing SENTRY__CI__RW_TOKEN"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing secret:$missing (or its old name). Nothing was built or published."
+            exit 1
+          fi
+
       # Full history: "Create Sentry release" sets commits with `--auto`, which walks back
       # from HEAD to the previous release's commit. At the default depth of 1 every release
       # after an app's first one fails (gco-devkit#994). Pinned by devkit-deploy-routing.unit.test.ts.
@@ -224,6 +241,23 @@ jobs:
           echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
           printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
             || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
+      # Both tokens became optional when they took their full names (secrets rule §7), so a caller that
+      # passes neither name no longer fails at the call. Refuse here, before the update ships to installed devices: the Sentry step
+      # after it would otherwise fail with production already changed.
+      - name: Refuse a missing Expo or Sentry token
+        working-directory: ${{ github.workspace }}
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO__CI__RW_TOKEN || secrets.EXPO_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY__CI__RW_TOKEN || secrets.SENTRY_AUTH_TOKEN }}
+        run: |
+          missing=""
+          [ -n "$EXPO_TOKEN" ] || missing="$missing EXPO__CI__RW_TOKEN"
+          [ -n "$SENTRY_AUTH_TOKEN" ] || missing="$missing SENTRY__CI__RW_TOKEN"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing secret:$missing (or its old name). Nothing was built or published."
+            exit 1
+          fi
 
       - name: Checkout
         uses: actions/checkout@v7

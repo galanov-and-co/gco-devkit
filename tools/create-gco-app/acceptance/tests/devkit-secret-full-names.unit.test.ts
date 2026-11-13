@@ -2,10 +2,13 @@
  * UNIT — the first of 13.1's two gco-devkit releases (hub host plan; `portfolio/rules/secrets.md` §7): every
  * `gco-*` reusable accepts each renamed CI secret under its old name and its full name, so consumers move one
  * repository at a time, and `gco-workers-deploy.yml` reads its Cloudflare token and account id by a name its caller
- * may set. The proof that such a read reaches an environment secret under `secrets: inherit` is the run of
- * `devkit-secrets-inherit-proof.yml`; this file holds its shape.
+ * may set. That such a read reaches an environment secret the reusable does not declare, when the caller passes
+ * `secrets: inherit`, was measured once: a one-off proof run in gco-devkit on 2026-11-13 (the PR that added this
+ * file cites the run) read both an undeclared and a declared stub of the environment its job bound. The proof
+ * workflows were then removed; this file holds the read shape that relies on it.
  */
 
+import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
@@ -43,7 +46,7 @@ const load = (name: string) => parseYaml(read(name)) as Workflow;
 describe('every gco-* reusable accepts a renamed secret under both names', () => {
   it('reads the reusables', () => {
     // A scan that found nothing would pass every assertion below.
-    expect(reusables.length).toBeGreaterThan(30);
+    expect(reusables.length).toBeGreaterThanOrEqual(30);
     const declaring = reusables.filter((f) =>
       Object.keys(load(f).on.workflow_call?.secrets ?? {}).some((name) => name in FULL_NAMES),
     );
@@ -136,28 +139,38 @@ describe('gco-workers-deploy.yml reads its Cloudflare secrets by a name its call
   });
 });
 
-describe('the secrets: inherit environment-secret proof', () => {
-  const caller = load('devkit-secrets-inherit-proof.yml');
-  const callee = load('gco-secrets-inherit-proof.yml');
+describe('gco-mobile-deploy.yml refuses a missing token before anything ships', () => {
+  // EXPO_TOKEN and SENTRY_AUTH_TOKEN were required until they took their full names; now a caller that passes
+  // neither name gets past the call. Each job that ships before its Sentry step must refuse an empty pair first.
+  const workflow = load('gco-mobile-deploy.yml');
+  const GUARD_ENV = {
+    EXPO_TOKEN: '${{ secrets.EXPO__CI__RW_TOKEN || secrets.EXPO_TOKEN }}',
+    SENTRY_AUTH_TOKEN: '${{ secrets.SENTRY__CI__RW_TOKEN || secrets.SENTRY_AUTH_TOKEN }}',
+  };
+  type Step = { name?: string; env?: Record<string, string>; run?: string };
+  const guardOf = (steps: Step[]) => steps.findIndex((s) => s.name === 'Refuse a missing Expo or Sentry token');
+  const runGuard = (script: string, env: Record<string, string>) =>
+    spawnSync('bash', ['-e', '-c', script], { env: { PATH: process.env['PATH'] ?? '', ...env }, encoding: 'utf-8' });
 
-  it('the caller inherits and names the environment and the undeclared stub', () => {
-    const job = caller.jobs['proof']!;
-    expect(job.uses).toBe('./.github/workflows/gco-secrets-inherit-proof.yml');
-    expect(job.secrets).toBe('inherit');
-    expect(job.with).toEqual({
-      environment: 'secrets-inherit-proof',
-      'undeclared-secret': 'SECRETS_INHERIT_PROOF_UNDECLARED',
-    });
-  });
-
-  it('the reusable declares one stub optional and not the other, binds the environment and reads both', () => {
-    const secrets = callee.on.workflow_call?.secrets ?? {};
-    expect(secrets).toEqual({ SECRETS_INHERIT_PROOF_DECLARED: { required: false } });
-    const job = callee.jobs['read']!;
-    expect(job.environment).toBe('${{ inputs.environment }}');
-    expect(job.steps?.[0]?.env).toEqual({
-      UNDECLARED: '${{ secrets[inputs.undeclared-secret] }}',
-      DECLARED: '${{ secrets.SECRETS_INHERIT_PROOF_DECLARED }}',
-    });
+  it.each([
+    ['store-release', /eas build/],
+    ['ota-update', /eas update/],
+  ])('%s checks both tokens before the step that ships', (jobId, ships) => {
+    const steps = (workflow.jobs[jobId]?.steps ?? []) as Step[];
+    const guard = guardOf(steps);
+    const shipping = steps.findIndex((s) => ships.test(s.run ?? ''));
+    expect(guard, `${jobId} has no guard`).toBeGreaterThanOrEqual(0);
+    expect(shipping).toBeGreaterThan(guard);
+    // Only the routing-evidence step, which changes nothing, may run before it.
+    expect(steps.slice(0, guard).map((s) => s.name)).toEqual(['Record runner identity']);
+    const step = steps[guard]!;
+    expect(step.env).toEqual(GUARD_ENV);
+    const script = step.run ?? '';
+    expect(runGuard(script, { EXPO_TOKEN: 'x', SENTRY_AUTH_TOKEN: 'y' }).status).toBe(0);
+    for (const env of [{ EXPO_TOKEN: 'x' }, { SENTRY_AUTH_TOKEN: 'y' }, {}]) {
+      const result = runGuard(script, env);
+      expect(result.status, JSON.stringify(Object.keys(env))).toBe(1);
+      expect(result.stdout).toContain('::error::Missing secret:');
+    }
   });
 });
