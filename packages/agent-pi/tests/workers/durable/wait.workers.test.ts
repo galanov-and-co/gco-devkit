@@ -22,6 +22,13 @@ const SCRIPT = 'https://fal-script.test';
 const READY_MS = 185_000;
 /** The run's second model reply is held this long, so the run goes on across the first alarms. */
 const CHAT_HOLD_MS = 12_000;
+/** The longest wait of the poll schedule: 1, 2, 4 and 8 s, then this. */
+const POLL_CAP_MS = 10_000;
+/**
+ * What the script's clock may differ from one poll to the next by: it stamps a poll when the Node side has read
+ * it, so a poll read late shortens the gap after it by as much.
+ */
+const CLOCK_SLACK_MS = 500;
 
 const stub = (name: string): ReturnType<DurableObjectNamespace['get']> =>
   WAITER.get(WAITER.idFromName(name));
@@ -101,10 +108,13 @@ describe('a Durable Object at 2026-02-24 that answers at once, then waits on a j
     const run = reportOf(log, 'run');
     const waited = reportOf(log, 'waited');
     const firstFal = Math.min(...log.requests.map((request) => request.at));
+    const polls = log.requests.filter((request) => request.step === 'status');
 
-    // The response came at once: before the work's first request, and well inside a second.
-    expect(started.ms).toBeLessThan(1000);
+    // The response came at once: after the start was sent, the work's first request came no sooner, and the
+    // response was back before the job's second poll, which the work makes a second after its first. Both are read
+    // on the script's clock against the work's own steps, so a slow machine slows the two sides alike.
     expect(firstFal).toBeGreaterThanOrEqual(responded - started.ms);
+    expect(responded).toBeLessThan(polls[1]!.at);
 
     // The job, waited for past three minutes after the response, and its file downloaded at the end.
     expect(waited).toMatchObject({
@@ -152,14 +162,25 @@ describe('a Durable Object at 2026-02-24 that answers at once, then waits on a j
     // 1, 2, 4 and 8 s apart, then every 10 s until the job reads COMPLETED 185 s after its submit.
     expect(status).toBeGreaterThanOrEqual(20);
     expect(status).toBeLessThanOrEqual(24);
-    const polls = log.requests.filter((request) => request.step === 'status');
+    // Each gap against the wait the schedule asks for before that poll. A loaded machine only ever adds to a gap,
+    // by the poll's round trip and a late timer, so the checks read the schedule from the gaps without a bound on
+    // that delay: no gap shorter than its wait; the fastest of the gaps at the cap is the cap; and no poll held up
+    // by a whole interval, which the held model reply would do if the wait could not go on beside the run.
     const gaps = polls.slice(1).map((poll, at) => poll.at - polls[at]!.at);
-    expect(Math.max(...gaps)).toBeLessThan(11_000);
+    const waits = gaps.map((_, at) => Math.min(1000 * 2 ** at, POLL_CAP_MS));
+    const late = gaps.map((gap, at) => gap - waits[at]!);
+    expect(Math.min(...late)).toBeGreaterThan(-CLOCK_SLACK_MS);
+    expect(Math.min(...gaps.slice(4))).toBeLessThan(POLL_CAP_MS + CLOCK_SLACK_MS);
+    expect(Math.max(...late)).toBeLessThan(POLL_CAP_MS);
+    expect(
+      polls.filter((poll) => poll.at > chats[1]!.at && poll.at < chats[2]!.at),
+    ).not.toHaveLength(0);
     expect(log.requests.length + log.reports.length).toBeLessThanOrEqual(50);
 
     console.log(
       JSON.stringify({
         responseMs: started.ms,
+        pollLateMs: late,
         waitedMs: waited.at - responded,
         constructed: after.constructed,
         alarms: after.alarms,
