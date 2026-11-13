@@ -45,11 +45,20 @@ on:
         type: string
     secrets:
       EXPO_TOKEN:
-        required: true
+        required: false
+      # EXPO_TOKEN's full name (secrets rule §7), read first; EXPO_TOKEN is the fallback until it is retired.
+      EXPO__CI__RW_TOKEN:
+        required: false
       SENTRY_AUTH_TOKEN:
-        required: true
+        required: false
+      # SENTRY_AUTH_TOKEN's full name (secrets rule §7), read first; SENTRY_AUTH_TOKEN is the fallback until it is retired.
+      SENTRY__CI__RW_TOKEN:
+        required: false
       PACKAGES_READ_TOKEN:
         description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
+        required: false
+      # PACKAGES_READ_TOKEN's full name (secrets rule §7), read first; PACKAGES_READ_TOKEN is the fallback until it is retired.
+      GH__CI__PACKAGES_R_TOKEN:
         required: false
 
 permissions:
@@ -69,7 +78,7 @@ concurrency:
 # Expo's servers, which see no GitHub secret — that path needs an EAS environment secret.
 # See infra/overview/shared-config-and-secrets.md.
 env:
-  GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+  GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN || secrets.PACKAGES_READ_TOKEN }}
 
 jobs:
   store-release:
@@ -107,6 +116,23 @@ jobs:
           printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
             || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
 
+      # Both tokens became optional when they took their full names (secrets rule §7), so a caller that
+      # passes neither name no longer fails at the call. Refuse here, before the build submits to the stores: the Sentry step
+      # after it would otherwise fail with production already changed.
+      - name: Refuse a missing Expo or Sentry token
+        working-directory: ${{ github.workspace }}
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO__CI__RW_TOKEN || secrets.EXPO_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY__CI__RW_TOKEN || secrets.SENTRY_AUTH_TOKEN }}
+        run: |
+          missing=""
+          [ -n "$EXPO_TOKEN" ] || missing="$missing EXPO__CI__RW_TOKEN"
+          [ -n "$SENTRY_AUTH_TOKEN" ] || missing="$missing SENTRY__CI__RW_TOKEN"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing secret:$missing (or its old name). Nothing was built or published."
+            exit 1
+          fi
+
       # Full history: "Create Sentry release" sets commits with `--auto`, which walks back
       # from HEAD to the previous release's commit. At the default depth of 1 every release
       # after an app's first one fails (gco-devkit#994). Pinned by devkit-deploy-routing.unit.test.ts.
@@ -134,7 +160,7 @@ jobs:
           npm_config_ignore_scripts: 'true'
         with:
           eas-version: 24.12.1
-          token: ${{ secrets.EXPO_TOKEN }}
+          token: ${{ secrets.EXPO__CI__RW_TOKEN || secrets.EXPO_TOKEN }}
           packager: npm
 
       # staging → `preview` profile, internal distribution (TestFlight / Play
@@ -146,8 +172,8 @@ jobs:
           # `inputs.*` go through env (never interpolated inline into the shell)
           # so the workflow is not a shell-injection sink (GHA hardening).
           ENVIRONMENT: ${{ inputs.environment }}
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          EXPO_TOKEN: ${{ secrets.EXPO__CI__RW_TOKEN || secrets.EXPO_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY__CI__RW_TOKEN || secrets.SENTRY_AUTH_TOKEN }}
         run: |
           if [ "$ENVIRONMENT" = "production" ]; then
             eas build --platform all --profile production --non-interactive --auto-submit
@@ -167,7 +193,7 @@ jobs:
       - name: Create Sentry release
         uses: getsentry/action-release@v3
         env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY__CI__RW_TOKEN || secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: ${{ inputs.sentry-org }}
           SENTRY_PROJECT: ${{ inputs.sentry-project }}
         with:
@@ -216,6 +242,23 @@ jobs:
           printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
             || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
 
+      # Both tokens became optional when they took their full names (secrets rule §7), so a caller that
+      # passes neither name no longer fails at the call. Refuse here, before the update ships to installed devices: the Sentry step
+      # after it would otherwise fail with production already changed.
+      - name: Refuse a missing Expo or Sentry token
+        working-directory: ${{ github.workspace }}
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO__CI__RW_TOKEN || secrets.EXPO_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY__CI__RW_TOKEN || secrets.SENTRY_AUTH_TOKEN }}
+        run: |
+          missing=""
+          [ -n "$EXPO_TOKEN" ] || missing="$missing EXPO__CI__RW_TOKEN"
+          [ -n "$SENTRY_AUTH_TOKEN" ] || missing="$missing SENTRY__CI__RW_TOKEN"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing secret:$missing (or its old name). Nothing was built or published."
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@v7
 
@@ -246,7 +289,7 @@ jobs:
           npm_config_ignore_scripts: 'true'
         with:
           eas-version: 24.12.1
-          token: ${{ secrets.EXPO_TOKEN }}
+          token: ${{ secrets.EXPO__CI__RW_TOKEN || secrets.EXPO_TOKEN }}
           packager: npm
 
       # `eas.json`'s per-profile `env` reaches `eas build` only, so the export `eas update`
@@ -280,7 +323,7 @@ jobs:
           # `inputs.*` via env (not interpolated inline) — GHA injection hardening.
           ENVIRONMENT: ${{ inputs.environment }}
           VERSION: ${{ inputs.version }}
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_TOKEN: ${{ secrets.EXPO__CI__RW_TOKEN || secrets.EXPO_TOKEN }}
         run: eas update --channel "$ENVIRONMENT" --message "Deploy $VERSION" --non-interactive
 
       # EAS Update source maps are NOT uploaded by the build plugin
@@ -292,7 +335,7 @@ jobs:
       # no version drift. `dist` is the default `eas update` export directory.
       - name: Upload EAS Update source maps to Sentry
         env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY__CI__RW_TOKEN || secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: ${{ inputs.sentry-org }}
           SENTRY_PROJECT: ${{ inputs.sentry-project }}
         run: pnpm exec sentry-expo-upload-sourcemaps dist

@@ -40,9 +40,15 @@ on:
         default: false
     secrets:
       CLOUDFLARE_API_TOKEN:
-        required: true
+        required: false
+      # CLOUDFLARE_API_TOKEN's full name (secrets rule §7), read first; CLOUDFLARE_API_TOKEN is the fallback until it is retired.
+      CLOUDFLARE__CI__WORKERS_RW_TOKEN:
+        required: false
       PACKAGES_READ_TOKEN:
         description: 'Organization secret (classic PAT, read:packages) for the pseudo scan to install private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
+        required: false
+      # PACKAGES_READ_TOKEN's full name (secrets rule §7), read first; PACKAGES_READ_TOKEN is the fallback until it is retired.
+      GH__CI__PACKAGES_R_TOKEN:
         required: false
   workflow_dispatch:
     inputs:
@@ -84,7 +90,7 @@ permissions:
 # setup-node-pnpm reads GH_PACKAGES_TOKEN from the inherited job env — a composite cannot
 # read `secrets`. Only the pseudo-scan job installs anything.
 env:
-  GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+  GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN || secrets.PACKAGES_READ_TOKEN }}
 
 # portfolio/rules/devops/cicd.md §12 — one deploy per service+environment at a time; never cancel
 # an in-progress deploy. This reusable always targets production (no environment input), so the
@@ -459,7 +465,7 @@ jobs:
           service-path: ${{ inputs.frontend-path }}
           environment: production
           route-change: ${{ inputs.route-change }}
-          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
 
       - name: Verify the live site
         uses: galanov-and-co/gco-devkit/.github/actions/verify-deployment@v1
@@ -472,7 +478,7 @@ jobs:
           # The probe requests `/` under the site URL's path: the root a sole frontend serves, or
           # https://example.com/admin/ for a frontend that serves a path (several on one host).
           version-probe-path: /
-          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
 
       - name: Production deployment summary
         env:

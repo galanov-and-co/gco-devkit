@@ -34,7 +34,7 @@ import {
 } from '../harness/ci-secrets.js';
 
 describe('devkit reusable workflows — the published caller↔callee contract', () => {
-  it('interface extraction is real — gco-mobile-deploy declares its 6 inputs + 3 secrets', async () => {
+  it('interface extraction is real — gco-mobile-deploy declares its 6 inputs + 6 secrets', async () => {
     const iface = await interfaceFor(
       'galanov-and-co/gco-devkit/.github/workflows/gco-mobile-deploy.yml@v1',
     );
@@ -52,11 +52,15 @@ describe('devkit reusable workflows — the published caller↔callee contract',
     // PACKAGES_READ_TOKEN joins the interface because this reusable INSTALLS —
     // it is the organization secret that authenticates the private
     // @galanov-and-co/* read (the built-in token cannot: those packages are
-    // unlinked).
+    // unlinked). Each secret is declared under its old name and its full name (13.1's first
+    // release).
     expect(iface!.secrets && [...iface!.secrets.keys()].sort()).toEqual([
       'EXPO_TOKEN',
+      'EXPO__CI__RW_TOKEN',
+      'GH__CI__PACKAGES_R_TOKEN',
       'PACKAGES_READ_TOKEN',
       'SENTRY_AUTH_TOKEN',
+      'SENTRY__CI__RW_TOKEN',
     ]);
   });
 
@@ -64,7 +68,11 @@ describe('devkit reusable workflows — the published caller↔callee contract',
     // The callee half of the transport. `secrets: inherit` cannot be checked
     // statically against a declared interface (the contract checker skips it by
     // design), so this covers the other end: the reusable must DECLARE the
-    // secret, or an inheriting caller still delivers nothing.
+    // secret, or a caller that maps secrets explicitly cannot pass it. Only
+    // `secrets: inherit` delivers an undeclared one: every secret the caller can
+    // see, and to a job bound to an environment that environment's secrets too
+    // (measured by a one-off `secrets: inherit` run in gco-devkit on 2026-11-13: a
+    // reusable read an undeclared secret of the environment its job bound).
     //
     // `required: false` is not a style choice. A `required: true` would fail
     // EVERY caller that does not inherit — and destroy the `github.token`
@@ -96,7 +104,7 @@ describe('devkit reusable workflows — the published caller↔callee contract',
       expect(
         declared,
         `${file} installs @galanov-and-co/* but does not declare PACKAGES_READ_TOKEN — ` +
-          'an undeclared secret is never passed, `secrets: inherit` or not',
+          'a caller that maps secrets explicitly can pass only a declared one',
       ).toBeDefined();
       expect(
         declared?.required ?? false,

@@ -104,14 +104,17 @@ describe('gco-issues-schema-verify — the reusable', () => {
     // Two credentials, declared separately because neither can do the other's job: the npm
     // registry accepts only a classic PAT, and the built-in token reaches no organization
     // Projects v2 or issue field at any permission setting.
+    // Each under its old name and its full name (13.1's first release), every one optional so a
+    // caller passes either.
     expect(iface.secrets && [...iface.secrets.keys()].sort()).toEqual([
       'GCO_APP_PRIVATE_KEY',
+      'GH__CI__ORG_BOT_PRIVATE_KEY',
+      'GH__CI__PACKAGES_R_TOKEN',
       'PACKAGES_READ_TOKEN',
     ]);
     // `required: false` keeps the missing-credential case ANNOUNCED by the auth step's
     // warning instead of arriving as an opaque registry 401.
-    expect(iface.secrets?.get('PACKAGES_READ_TOKEN')?.required).toBe(false);
-    expect(iface.secrets?.get('GCO_APP_PRIVATE_KEY')?.required).toBe(true);
+    for (const secret of iface.secrets?.values() ?? []) expect(secret.required).toBe(false);
 
     // §10 — a reusable may not let a caller choose the runner.
     expect(reusableRunnerInputProblems(REUSABLE, parsed)).toEqual([]);
