@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.2](https://github.com/galanov-and-co/gco-devkit/compare/postgres-migrate-v3.2.1...postgres-migrate-v3.2.2) (2026-11-13)
+
+
+### Bug Fixes
+
+* **create-gco-app:** scaffold Go services on Go 1.26.11 ([#1184](https://github.com/galanov-and-co/gco-devkit/issues/1184)) ([a51bf9d](https://github.com/galanov-and-co/gco-devkit/commit/a51bf9dcd3f169a0fd9171f74babea9ba9c6c232))
+
 ## [3.2.1](https://github.com/galanov-and-co/gco-devkit/compare/postgres-migrate-v3.2.0...postgres-migrate-v3.2.1) (2026-11-11)
 
 
