@@ -2,6 +2,7 @@ package middleware_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -108,6 +109,48 @@ func TestLogger_LogsRequest(t *testing.T) {
 	assert.Contains(t, logOutput, "request")
 	assert.Contains(t, logOutput, "GET")
 	assert.Contains(t, logOutput, "/test")
+}
+
+// accessLineClient sends one request through Logger, with the given
+// X-Forwarded-For (none when empty) from remoteAddr, and returns the access
+// line's client field.
+func accessLineClient(t *testing.T, forwardedFor, remoteAddr string) string {
+	t.Helper()
+
+	var buf bytes.Buffer
+	handler := middleware.Logger(slog.New(slog.NewJSONHandler(&buf, nil)))(okHandler())
+
+	req := httptest.NewRequest(http.MethodGet, "/test", http.NoBody)
+	req.RemoteAddr = remoteAddr
+	if forwardedFor != "" {
+		req.Header.Set("X-Forwarded-For", forwardedFor)
+	}
+	handler.ServeHTTP(httptest.NewRecorder(), req)
+
+	var line struct {
+		Client *string `json:"client"`
+	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &line), buf.String())
+	require.NotNil(t, line.Client, "the access line has no client field: %s", buf.String())
+
+	return *line.Client
+}
+
+// TestLogger_ClientIsTheFirstForwardedForEntry: the access line's client is
+// the first X-Forwarded-For entry, the caller's address as the gateway set
+// it, never a later hop or the connection's peer (Traefik).
+func TestLogger_ClientIsTheFirstForwardedForEntry(t *testing.T) {
+	assert.Equal(t, "198.51.100.4", accessLineClient(t, "198.51.100.4", "192.0.2.2:41234"))
+	assert.Equal(t, "198.51.100.4", accessLineClient(t, " 198.51.100.4 , 192.0.2.1", "192.0.2.2:41234"))
+	assert.Equal(t, "2001:db8::7", accessLineClient(t, "2001:db8::7, 192.0.2.1", "192.0.2.2:41234"))
+}
+
+// TestLogger_ClientWithoutForwardedFor: a request that came straight to the
+// app names its connection's peer.
+func TestLogger_ClientWithoutForwardedFor(t *testing.T) {
+	assert.Equal(t, "192.0.2.2", accessLineClient(t, "", "192.0.2.2:41234"))
+	assert.Equal(t, "2001:db8::2", accessLineClient(t, "", "[2001:db8::2]:41234"))
+	assert.Equal(t, "pipe", accessLineClient(t, "", "pipe"))
 }
 
 func TestTracing_SetsSpan(t *testing.T) {
