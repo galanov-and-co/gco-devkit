@@ -2,7 +2,9 @@ package middleware
 
 import (
 	"log/slog"
+	"net"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -25,7 +27,25 @@ func (w *statusWriter) Unwrap() http.ResponseWriter {
 	return w.ResponseWriter
 }
 
-// Logger returns middleware that logs each request with method, path, status, and duration.
+// ClientAddress is the caller's address: the first X-Forwarded-For entry,
+// which the gateway sets from the caller's own address and Traefik keeps, or,
+// on a request without one, the connection's remote host.
+func ClientAddress(r *http.Request) string {
+	if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
+		first, _, _ := strings.Cut(forwarded, ",")
+		return strings.TrimSpace(first)
+	}
+
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+
+	return host
+}
+
+// Logger returns middleware that logs each request with method, path, status,
+// duration and the client's address (ClientAddress).
 func Logger(logger *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -40,6 +60,7 @@ func Logger(logger *slog.Logger) func(http.Handler) http.Handler {
 				slog.Int("status", sw.status),
 				slog.Duration("duration", time.Since(start)),
 				slog.String("request_id", RequestIDFromContext(r.Context())),
+				slog.String("client", ClientAddress(r)),
 			)
 		})
 	}
