@@ -269,10 +269,11 @@ const consumesCache = new Map<string, boolean>();
  * Does the target reusable DECLARE `PACKAGES_READ_TOKEN` under
  * `on.workflow_call.secrets`?
  *
- * This is the callee half of the transport, and the caller cannot supply it: an
- * undeclared repository or organization secret is simply not passed, `secrets:
- * inherit` or not (an environment secret is, to a job bound to its environment:
- * devkit-secrets-inherit-proof.yml). It must be
+ * This is the callee half of the transport, and the caller cannot supply it: a
+ * caller that maps secrets explicitly can pass only a declared one. Only
+ * `secrets: inherit` delivers an undeclared one: every secret the caller can see,
+ * and to a job bound to an environment that environment's secrets too
+ * (devkit-secrets-inherit-proof.yml). It must be
  * `required: false` — a `required: true` would fail every caller that does not
  * inherit and destroy the `github.token` backout.
  */
@@ -712,8 +713,8 @@ export function devkitReusableRef(basename: string): string {
 /**
  * The reusables a scaffolded repo can reach that read a private
  * `@galanov-and-co/*` artifact — npm or GHCR, directly or through a devkit
- * composite action. Every one of them must declare `PACKAGES_READ_TOKEN`, or an
- * inheriting caller still delivers nothing.
+ * composite action. Every one of them must declare `PACKAGES_READ_TOKEN`, or a
+ * caller that maps secrets explicitly cannot pass it.
  *
  * DERIVED, never listed. A literal array made the count that guards it a
  * tautology — `expect(list.length).toBe(13)` against a 13-element literal

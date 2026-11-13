@@ -68,10 +68,10 @@ describe('devkit reusable workflows — the published caller↔callee contract',
     // The callee half of the transport. `secrets: inherit` cannot be checked
     // statically against a declared interface (the contract checker skips it by
     // design), so this covers the other end: the reusable must DECLARE the
-    // secret, or an inheriting caller still delivers nothing from the repository
-    // or the organization. An ENVIRONMENT secret is the exception: a job bound to
-    // the environment reads it undeclared under `secrets: inherit`
-    // (devkit-secrets-inherit-proof.yml), which this organization secret is not.
+    // secret, or a caller that maps secrets explicitly cannot pass it. Only
+    // `secrets: inherit` delivers an undeclared one: every secret the caller can
+    // see, and to a job bound to an environment that environment's secrets too
+    // (devkit-secrets-inherit-proof.yml).
     //
     // `required: false` is not a style choice. A `required: true` would fail
     // EVERY caller that does not inherit — and destroy the `github.token`
@@ -103,7 +103,7 @@ describe('devkit reusable workflows — the published caller↔callee contract',
       expect(
         declared,
         `${file} installs @galanov-and-co/* but does not declare PACKAGES_READ_TOKEN — ` +
-          'an undeclared repository or organization secret is never passed, `secrets: inherit` or not',
+          'a caller that maps secrets explicitly can pass only a declared one',
       ).toBeDefined();
       expect(
         declared?.required ?? false,
