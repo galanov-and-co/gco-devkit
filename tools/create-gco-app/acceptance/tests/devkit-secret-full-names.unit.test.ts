@@ -167,7 +167,8 @@ describe('gco-mobile-deploy.yml refuses a missing token before anything ships', 
     expect(step.env).toEqual(GUARD_ENV);
     const script = step.run ?? '';
     expect(runGuard(script, { EXPO_TOKEN: 'x', SENTRY_AUTH_TOKEN: 'y' }).status).toBe(0);
-    for (const env of [{ EXPO_TOKEN: 'x' }, { SENTRY_AUTH_TOKEN: 'y' }, {}]) {
+    const partial: Record<string, string>[] = [{ EXPO_TOKEN: 'x' }, { SENTRY_AUTH_TOKEN: 'y' }, {}];
+    for (const env of partial) {
       const result = runGuard(script, env);
       expect(result.status, JSON.stringify(Object.keys(env))).toBe(1);
       expect(result.stdout).toContain('::error::Missing secret:');
