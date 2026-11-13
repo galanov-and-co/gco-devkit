@@ -427,6 +427,57 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
   });
 });
 
+/**
+ * §8's recorded omissions: the reusables behind a required check, which must never cancel
+ * a run (`gco-issue-reference.yml`'s header says why). Held equal to
+ * `requiredCheckReusables()` below, so the two cannot drift.
+ */
+const NO_GROUP_BY_DESIGN = [
+  "gco-doctor.yml",
+  "gco-issue-reference.yml",
+  "gco-secret-scan.yml",
+];
+
+/**
+ * Derived, never listed: every composed context `<caller job> / <job name>` in
+ * `tools/gh-repo-config/required-checks.json` names a reusable job by its `name:`.
+ */
+async function requiredCheckReusables(): Promise<string[]> {
+  const record = JSON.parse(
+    await readFile(
+      path.join(DEVKIT_ROOT, "tools", "gh-repo-config", "required-checks.json"),
+      "utf8",
+    ),
+  ) as { repos: Record<string, string[]> };
+  const jobNames = new Set(
+    Object.values(record.repos)
+      .flat()
+      .filter((context) => context.includes(" / "))
+      .map((context) => context.split(" / ")[1]),
+  );
+  const files: string[] = [];
+  for (const file of await workflowFiles("gco-")) {
+    const jobs = asRecord(asRecord(await readWorkflow(file))?.["jobs"]) ?? {};
+    if (
+      Object.values(jobs).some((job) =>
+        jobNames.has(String(asRecord(job)?.["name"])),
+      )
+    )
+      files.push(file);
+  }
+  return files.sort();
+}
+
+/** Every `concurrency` a workflow declares: `<file>` at workflow level, `<file>#<job>` per job. */
+function concurrencyPlaces(file: string, doc: unknown): string[] {
+  const root = asRecord(doc);
+  const places = root?.["concurrency"] !== undefined ? [file] : [];
+  for (const [jobKey, job] of Object.entries(asRecord(root?.["jobs"]) ?? {})) {
+    if (asRecord(job)?.["concurrency"] !== undefined) places.push(`${file}#${jobKey}`);
+  }
+  return places;
+}
+
 describe("gco-* reusables — every one declares a safe concurrency group", () => {
   /**
    * The exhaustive reviewed inventory of reusables whose group is effectively the
@@ -438,12 +489,6 @@ describe("gco-* reusables — every one declares a safe concurrency group", () =
     "gco-check-overrides.yml",
     // One scheduled storage cleanup per repository.
     "gco-cleanup-storage.yml",
-    // One doctor run per repository.
-    "gco-doctor.yml",
-    // One issue-reference check per pull request. There is no input to vary and no
-    // matrix, so a caller cannot invoke it twice in a run; inside the called workflow
-    // `github.ref` is the caller's `refs/pull/<n>/merge`, already unique per pull request.
-    "gco-issue-reference.yml",
     // One dependency scan per repository — the whole lockfile set, not a per-path call.
     "gco-osv-scan.yml",
     // One production deploy of an app at a time, whatever the tag: the group keys on the
@@ -452,18 +497,12 @@ describe("gco-* reusables — every one declares a safe concurrency group", () =
     "gco-release-deploy-production.yml",
     // One release-please run per repository.
     "gco-release.yml",
-    // One secret scan per repository — full history, never a per-component call. Its
-    // group reads `secret-scan-${{ github.workflow }}-${{ github.ref }}`, but inside a
-    // called workflow `github.workflow` is the CALLER's workflow name, identical across
-    // every invocation in one run (the same property §8 cites when ruling `github.ref`
-    // alone insufficient), so the group is effectively ref-only. Safe only because no
-    // caller invokes it twice.
-    "gco-secret-scan.yml",
   ];
 
-  it("all 28 declare a concurrency block", async () => {
+  it("every other reusable declares a concurrency block", async () => {
     const missing: string[] = [];
     for (const file of await workflowFiles("gco-")) {
+      if (NO_GROUP_BY_DESIGN.includes(file)) continue;
       const doc = await readWorkflow(file);
       if (!asRecord(asRecord(doc)?.["concurrency"])?.["group"])
         missing.push(file);
@@ -492,6 +531,64 @@ describe("gco-* reusables — every one declares a safe concurrency group", () =
       "a reusable started keying on the caller ref alone; two invocations in one run " +
         "would share the group and cancel one another",
     ).toEqual(REF_ONLY_BY_DESIGN);
+  });
+});
+
+describe("gco-* reusables behind a required check — no concurrency group", () => {
+  /**
+   * A required check must never end cancelled in its newest check suite: the ruleset
+   * reads that suite, so a cancelled run there blocks the merge while an older suite on
+   * the same commit shows green. One commit can draw several events at once — a pull
+   * request created with a label fires `opened` and `labeled` in the same second — and
+   * a concurrency group cancels one of them: `cancel-in-progress: true` the running one,
+   * and any group, even with `cancel-in-progress: false`, the pending one when a third
+   * arrives. So neither a reusable that backs a required context nor any caller of it
+   * declares a group, at workflow or job level.
+   */
+  it("the recorded omissions are exactly the reusables a required context names", async () => {
+    expect(await requiredCheckReusables()).toEqual(NO_GROUP_BY_DESIGN);
+  });
+
+  it("none of them declares a concurrency group, at workflow or job level", async () => {
+    const grouped: string[] = [];
+    for (const file of await requiredCheckReusables()) {
+      grouped.push(...concurrencyPlaces(file, await readWorkflow(file)));
+    }
+    expect(
+      grouped,
+      "a required-check reusable can cancel a run in its newest check suite",
+    ).toEqual([]);
+  });
+
+  it("no devkit or generated caller of them declares a concurrency group", async () => {
+    const reusables = await requiredCheckReusables();
+    const candidates = [
+      ...(await workflowFiles("devkit-")).map((file) => path.join(WORKFLOWS, file)),
+      ...(await filesRecursively(WORKFLOW_TEMPLATES)).filter((file) =>
+        /\.ya?ml(?:\.eta)?$/.test(file),
+      ),
+    ];
+    const callers: string[] = [];
+    const grouped: string[] = [];
+    for (const file of candidates) {
+      const text = await readFile(file, "utf8");
+      if (!reusables.some((r) => text.includes(`.github/workflows/${r}@`))) continue;
+      const name = path.relative(DEVKIT_ROOT, file);
+      callers.push(name);
+      // Text, not YAML: the `.eta` templates are not YAML until rendered.
+      if (/^\s*concurrency:/m.test(text)) grouped.push(name);
+    }
+    expect(callers.sort()).toEqual([
+      ".github/workflows/devkit-issue-reference.yml",
+      ".github/workflows/devkit-secret-scan.yml",
+      "tools/create-gco-app/templates/.github/workflows/common/gco-doctor.yml.eta",
+      "tools/create-gco-app/templates/.github/workflows/common/issue-reference.yml",
+      "tools/create-gco-app/templates/.github/workflows/common/secret-scan.yml.eta",
+    ]);
+    expect(
+      grouped,
+      "a caller's group cancels the required check's run as surely as the reusable's",
+    ).toEqual([]);
   });
 });
 

@@ -23,9 +23,15 @@ permissions:
 env:
   GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN || secrets.PACKAGES_READ_TOKEN }}
 
-concurrency:
-  group: gco-doctor-${{ github.ref }}
-  cancel-in-progress: true
+# NO `concurrency` GROUP, by design (`devkit/rules/reusable-workflows.md` §8 permits omitting
+# it with a recorded reason). This job backs a required check, and a required check must never
+# end cancelled in its newest check suite: the ruleset reads that suite, so a cancelled run
+# there blocks the merge while an older suite on the same commit shows green. One commit can
+# draw several events at once (a pull request created with a label fires `opened` and
+# `labeled` in the same second), and any group cancels one of them: `cancel-in-progress: true`
+# the running run, and even `false` the pending one when a third arrives. Without a group
+# every run completes with a verdict. `devkit-runner-class-contract.unit.test.ts` holds every
+# required-check reusable to this.
 
 jobs:
   doctor:
