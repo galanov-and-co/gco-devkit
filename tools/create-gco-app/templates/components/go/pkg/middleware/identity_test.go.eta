@@ -1,0 +1,134 @@
+package middleware_test
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/middleware"
+)
+
+// gatewayHeader is an X-Gco-Identity value as the gateway encodes it
+// (gco-platform edge/workers/gateway/src/identity.ts): unpadded base64url of
+// the JSON below, whose non-ASCII userId puts a "-" in the encoding, so a
+// standard-alphabet or padded decoder would refuse it.
+//
+//	{"v":1,"userId":"user-þ126","sessionId":"session-1","tenantId":null,
+//	 "productId":"app-stub","permissions":["row:read"],"groups":[]}
+const gatewayHeader = "eyJ2IjoxLCJ1c2VySWQiOiJ1c2VyLcO-MTI2Iiwic2Vzc2lvbklkIjoic2Vzc2lvbi0xIiwidGVuYW50SWQiOm51bGwsInByb2R1Y3RJZCI6ImFwcC1zdHViIiwicGVybWlzc2lvbnMiOlsicm93OnJlYWQiXSwiZ3JvdXBzIjpbXX0"
+
+// encode returns the header value for an arbitrary JSON payload.
+func encode(t *testing.T, payload any) string {
+	t.Helper()
+
+	raw, err := json.Marshal(payload)
+	require.NoError(t, err)
+
+	return base64.RawURLEncoding.EncodeToString(raw)
+}
+
+// serveLogin sends a request with the given header value (none when empty)
+// through RequireIdentity, and returns the answer and the identity the
+// wrapped handler saw, nil when it was not reached.
+func serveLogin(t *testing.T, header string) (*httptest.ResponseRecorder, *middleware.Identity, bool) {
+	t.Helper()
+
+	var (
+		seen    *middleware.Identity
+		reached bool
+	)
+	handler := middleware.RequireIdentity(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reached = true
+		seen = middleware.IdentityFromContext(r.Context())
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	req := httptest.NewRequest(http.MethodGet, "/me", http.NoBody)
+	if header != "" {
+		req.Header.Set(middleware.IdentityHeader, header)
+	}
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	return rec, seen, reached
+}
+
+func TestRequireIdentity_ParsesTheGatewayHeader(t *testing.T) {
+	rec, identity, reached := serveLogin(t, gatewayHeader)
+
+	assert.Equal(t, http.StatusOK, rec.Code)
+	require.True(t, reached)
+	require.NotNil(t, identity)
+
+	productID := "app-stub"
+	assert.Equal(t, &middleware.Identity{
+		V:           1,
+		UserID:      "user-þ126",
+		SessionID:   "session-1",
+		TenantID:    nil,
+		ProductID:   &productID,
+		Permissions: []string{"row:read"},
+		Groups:      []string{},
+	}, identity)
+}
+
+func TestRequireIdentity_AbsentHeaderIs401(t *testing.T) {
+	rec, _, reached := serveLogin(t, "")
+
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	assert.JSONEq(t, `{"code":"UNAUTHORIZED","error":"Unauthorized","detail":"authentication required"}`, rec.Body.String())
+	assert.False(t, reached, "a login route without the header never reaches its handler")
+}
+
+func TestRequireIdentity_MalformedHeaderIs401(t *testing.T) {
+	valid := map[string]any{"v": 1, "userId": "user-1", "sessionId": "session-1"}
+	without := func(key string, value any) map[string]any {
+		payload := map[string]any{}
+		for k, v := range valid {
+			payload[k] = v
+		}
+		if value == nil {
+			delete(payload, key)
+		} else {
+			payload[key] = value
+		}
+
+		return payload
+	}
+
+	tests := []struct {
+		name   string
+		header string
+	}{
+		{name: "not base64url", header: "not base64url!"},
+		{name: "padded", header: base64.URLEncoding.EncodeToString([]byte(`{"v":1,"userId":"u1","sessionId":"s"}`))},
+		{name: "not JSON", header: base64.RawURLEncoding.EncodeToString([]byte("user-1"))},
+		{name: "JSON array", header: encode(t, []string{"user-1"})},
+		{name: "another version", header: encode(t, without("v", 2))},
+		{name: "no version", header: encode(t, without("v", nil))},
+		{name: "no userId", header: encode(t, without("userId", nil))},
+		{name: "empty userId", header: encode(t, without("userId", ""))},
+		{name: "no sessionId", header: encode(t, without("sessionId", nil))},
+		{name: "userId not a string", header: encode(t, without("userId", 7))},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec, _, reached := serveLogin(t, tt.header)
+
+			assert.Equal(t, http.StatusUnauthorized, rec.Code)
+			assert.False(t, reached, "a malformed header never reaches the handler")
+		})
+	}
+}
+
+func TestIdentityFromContext_NilOutsideALoginRoute(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+
+	assert.Nil(t, middleware.IdentityFromContext(req.Context()))
+}

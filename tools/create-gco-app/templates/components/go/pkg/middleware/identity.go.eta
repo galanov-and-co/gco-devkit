@@ -1,0 +1,91 @@
+package middleware
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"net/http"
+
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/apperr"
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/httputil"
+)
+
+// IdentityHeader is the header the gateway adds on a login path: base64url,
+// unpadded, of the Identity's JSON. The gateway strips every inbound x-gco-*
+// header, so on a request that came through it the header is the gateway's.
+const IdentityHeader = "X-Gco-Identity"
+
+// IdentityVersion is the one version of the header this middleware reads.
+const IdentityVersion = 1
+
+// Identity is the user the gateway validated the session of, as the
+// X-Gco-Identity header carries it. It says who the caller is; the app still
+// decides what the caller may do.
+type Identity struct {
+	V           int      `json:"v"`
+	UserID      string   `json:"userId"`
+	SessionID   string   `json:"sessionId"`
+	TenantID    *string  `json:"tenantId"`
+	ProductID   *string  `json:"productId"`
+	Permissions []string `json:"permissions"`
+	Groups      []string `json:"groups"`
+}
+
+type identityKey struct{}
+
+// RequireIdentity guards login routes. It reads the gateway's identity header
+// and puts the Identity on the request context, where IdentityFromContext
+// reads it. A request without the header, or with one that does not parse as
+// version 1 with a user and a session, answers 401 and never reaches next.
+//
+// The header is trusted because only the callers the app's door lists reach
+// the app; wrap only the routes the gateway treats as login paths.
+func RequireIdentity(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		identity, err := ParseIdentity(r.Header.Get(IdentityHeader))
+		if err != nil {
+			httputil.WriteError(w, r, apperr.Unauthorized("authentication required", err))
+			return
+		}
+
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), identityKey{}, identity)))
+	})
+}
+
+// ParseIdentity parses an X-Gco-Identity value. An empty value, one that is
+// not unpadded base64url of a JSON object, a version other than 1, or an
+// empty userId or sessionId is an error.
+func ParseIdentity(value string) (*Identity, error) {
+	if value == "" {
+		return nil, fmt.Errorf("%s header missing", IdentityHeader)
+	}
+
+	raw, err := base64.RawURLEncoding.DecodeString(value)
+	if err != nil {
+		return nil, fmt.Errorf("%s header: decode base64url: %w", IdentityHeader, err)
+	}
+
+	var identity Identity
+	if err := json.Unmarshal(raw, &identity); err != nil {
+		return nil, fmt.Errorf("%s header: decode JSON: %w", IdentityHeader, err)
+	}
+
+	switch {
+	case identity.V != IdentityVersion:
+		return nil, fmt.Errorf("%s header: version %d, want %d", IdentityHeader, identity.V, IdentityVersion)
+	case identity.UserID == "":
+		return nil, fmt.Errorf("%s header: no userId", IdentityHeader)
+	case identity.SessionID == "":
+		return nil, fmt.Errorf("%s header: no sessionId", IdentityHeader)
+	}
+
+	return &identity, nil
+}
+
+// IdentityFromContext returns the Identity RequireIdentity put on the context,
+// or nil outside a login route.
+func IdentityFromContext(ctx context.Context) *Identity {
+	identity, _ := ctx.Value(identityKey{}).(*Identity)
+	return identity
+}
