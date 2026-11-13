@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.1](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v2.2.0...openapi-toolkit-v2.2.1) (2026-11-13)
+
+
+### Bug Fixes
+
+* **deps:** clear the OSV scan findings on main ([#1172](https://github.com/galanov-and-co/gco-devkit/issues/1172)) ([309c429](https://github.com/galanov-and-co/gco-devkit/commit/309c42997b2cff04e20e02b65035cf9fcb627793))
+
 ## [2.2.0](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v2.1.3...openapi-toolkit-v2.2.0) (2026-11-09)
 
 
