@@ -39,8 +39,14 @@ on:
     secrets:
       LHCI_GITHUB_APP_TOKEN:
         required: false
+      # LHCI_GITHUB_APP_TOKEN's full name (secrets rule §7), read first; LHCI_GITHUB_APP_TOKEN is the fallback (13.1).
+      GH__CI__LIGHTHOUSE_CI_TOKEN:
+        required: false
       PACKAGES_READ_TOKEN:
         description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages and pulling the private ghcr.io/galanov-and-co/vrt-runner image. Optional — setup-node-pnpm falls back to github.token and warns.'
+        required: false
+      # PACKAGES_READ_TOKEN's full name (secrets rule §7), read first; PACKAGES_READ_TOKEN is the fallback (13.1).
+      GH__CI__PACKAGES_R_TOKEN:
         required: false
 
 permissions:
@@ -49,7 +55,7 @@ permissions:
 # setup-node-pnpm reads GH_PACKAGES_TOKEN from the inherited job env — a composite cannot
 # read `secrets`. Workflow-level `env:` admits the `secrets` context; `jobs.<id>.with:` does not.
 env:
-  GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+  GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN || secrets.PACKAGES_READ_TOKEN }}
 
 concurrency:
   # Per-frontend segment so two frontends in one PR get distinct groups and
@@ -504,7 +510,7 @@ jobs:
       - name: Run Lighthouse CI
         id: lighthouse
         env:
-          LHCI_GITHUB_APP_TOKEN: ${{ secrets.LHCI_GITHUB_APP_TOKEN }}
+          LHCI_GITHUB_APP_TOKEN: ${{ secrets.GH__CI__LIGHTHOUSE_CI_TOKEN || secrets.LHCI_GITHUB_APP_TOKEN }}
         run: pnpm run performance:lighthouse
 
       # RECORD the MEASURING MACHINE, not only the measurement.
@@ -741,7 +747,7 @@ jobs:
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.PACKAGES_READ_TOKEN }}
+          password: ${{ secrets.GH__CI__PACKAGES_R_TOKEN || secrets.PACKAGES_READ_TOKEN }}
 
       # VRT runs inside the pinned ghcr.io/galanov-and-co/vrt-runner image
       # (spawned by the vrt:check script) so CI and local rendering are

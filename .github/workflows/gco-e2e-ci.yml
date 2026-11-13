@@ -42,6 +42,9 @@ on:
       PACKAGES_READ_TOKEN:
         description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
         required: false
+      # PACKAGES_READ_TOKEN's full name (secrets rule §7), read first; PACKAGES_READ_TOKEN is the fallback (13.1).
+      GH__CI__PACKAGES_R_TOKEN:
+        required: false
       # `required: false` IS LOAD-BEARING, not a default. The scaffolded-caller guard
       # (`tools/create-gco-app/acceptance/harness/reusable-contract.ts`) fails a caller for an
       # undeclared mapped secret or a MISSING REQUIRED one — so `required: true` here would
@@ -62,7 +65,7 @@ permissions:
 # at workflow level rather than on `Start full stack` also covers `Tear down stack`, which parses
 # the same compose file and would otherwise warn the variable is unset on every run.
 env:
-  GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+  GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN || secrets.PACKAGES_READ_TOKEN }}
   AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
 
 # Keyed on `frontend-path` as well as the ref (`devkit/rules/reusable-workflows.md` §8). Inside a

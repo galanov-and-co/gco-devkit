@@ -232,13 +232,14 @@ export function readsPrivatePackages(text: string): boolean {
 /**
  * The password a `docker/login-action` against ghcr.io presents. Returns the
  * secret NAME (e.g. `PACKAGES_READ_TOKEN`), or `undefined` when there is no such
- * login. Kept pure so the negative below can prove it rejects a `GITHUB_TOKEN`
+ * login. Of a `secrets.<FULL> || secrets.<OLD>` pair it returns the old name; the
+ * pair itself is held by `devkit-secret-full-names.unit.test.ts`. Kept pure so the negative below can prove it rejects a `GITHUB_TOKEN`
  * login — the shape that will 403 the moment Phase 7 removes the last
  * Actions-access grant.
  */
 export function ghcrLoginPassword(text: string): string | undefined {
   const m =
-    /uses:\s*docker\/login-action[\s\S]{0,200}?registry:\s*ghcr\.io[\s\S]{0,200}?password:\s*\$\{\{\s*secrets\.([A-Z0-9_]+)\s*\}\}/.exec(
+    /uses:\s*docker\/login-action[\s\S]{0,200}?registry:\s*ghcr\.io[\s\S]{0,200}?password:\s*\$\{\{\s*(?:secrets\.[A-Z0-9_]+\s*\|\|\s*)?secrets\.([A-Z0-9_]+)\s*\}\}/.exec(
       text,
     );
   return m?.[1];
@@ -269,7 +270,9 @@ const consumesCache = new Map<string, boolean>();
  * `on.workflow_call.secrets`?
  *
  * This is the callee half of the transport, and the caller cannot supply it: an
- * undeclared secret is simply not passed, `secrets: inherit` or not. It must be
+ * undeclared repository or organization secret is simply not passed, `secrets:
+ * inherit` or not (an environment secret is, to a job bound to its environment:
+ * devkit-secrets-inherit-proof.yml). It must be
  * `required: false` — a `required: true` would fail every caller that does not
  * inherit and destroy the `github.token` backout.
  */

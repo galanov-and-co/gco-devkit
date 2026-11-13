@@ -104,6 +104,8 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "gco-release-deploy-production.yml#deploy",
   "gco-release-upload-artifacts.yml#upload",
   "gco-release.yml#release-please",
+  // Credential-bearing: called with `secrets: inherit`, so it is handed every organisation secret gco-devkit sees.
+  "gco-secrets-inherit-proof.yml#read",
   "gco-workers-deploy.yml#validate",
   "gco-workers-deploy.yml#migrate-d1",
   "gco-workers-deploy.yml#deploy",
@@ -313,7 +315,8 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // once no repository called it.
     // 60 -> 61 -> 60: R13's one-off retag of vrt-runner's release parts joined (hub host plan
     // 41.6) and left with its workflow once it had run.
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(60);
+    // 60 -> 61: `gco-secrets-inherit-proof.yml#read`, 13.1's `secrets: inherit` proof, joined.
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(61);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
@@ -371,9 +374,10 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
   // tripwire on the DIRECTORY, so a reusable added or deleted has to be acknowledged here
   // rather than slipping past every assertion below it.
   // 31 -> 30: `gco-go-deploy.yml` deleted once no repository called it.
-  it("all 30 reusables expose no runner-selection input", async () => {
+  // 30 -> 31: `gco-secrets-inherit-proof.yml` joined: the internal reusable behind 13.1's `secrets: inherit` proof.
+  it("all 31 reusables expose no runner-selection input", async () => {
     const files = await workflowFiles("gco-");
-    expect(files).toHaveLength(30);
+    expect(files).toHaveLength(31);
     const problems: string[] = [];
     for (const file of files) {
       problems.push(

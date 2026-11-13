@@ -6,7 +6,8 @@
  * actions that run wrangler against the API: `deploy-workers` sets it on the deploy and the read-back, and
  * `apply-d1-migrations` gives it to wrangler-action as `accountId`, the one place wrangler-action reads it from.
  * The route guard addresses zones, never the account, so neither guard step nor `check-routes` takes it. Unset,
- * the value is empty, and wrangler treats an empty value as unset.
+ * the value is empty, and wrangler treats an empty value as unset. The secret is read by the name the input
+ * `cloudflare-account-id-secret` gives, falling back to `CLOUDFLARE_ACCOUNT_ID` (hub host plan 13.1).
  */
 
 import { readFileSync } from 'node:fs';
@@ -29,7 +30,7 @@ interface Input {
 
 const WORKFLOW = '.github/workflows/gco-workers-deploy.yml';
 const TAKERS = ['apply-d1-migrations', 'deploy-workers'];
-const SECRET = '${{ secrets.CLOUDFLARE_ACCOUNT_ID }}';
+const SECRET = '${{ secrets[inputs.cloudflare-account-id-secret] || secrets.CLOUDFLARE_ACCOUNT_ID }}';
 const INPUT = '${{ inputs.cloudflare-account-id }}';
 
 const load = <T>(rel: string): T =>

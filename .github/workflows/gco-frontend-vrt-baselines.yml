@@ -18,6 +18,9 @@ on:
       PACKAGES_READ_TOKEN:
         description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages and pulling the private ghcr.io/galanov-and-co/vrt-runner image. Optional — setup-node-pnpm falls back to github.token and warns.'
         required: false
+      # PACKAGES_READ_TOKEN's full name (secrets rule §7), read first; PACKAGES_READ_TOKEN is the fallback (13.1).
+      GH__CI__PACKAGES_R_TOKEN:
+        required: false
 
 permissions:
   contents: write
@@ -28,7 +31,7 @@ permissions:
 # nested composites, so the same one-line mapping carries the credential. Workflow-level
 # `env:` admits the `secrets` context; `jobs.<id>.with:` does not.
 env:
-  GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+  GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN || secrets.PACKAGES_READ_TOKEN }}
 
 # Keyed on `frontend-path` as well as the ref (`devkit/rules/reusable-workflows.md` §8): a
 # multi-frontend repository generates baselines per frontend, and the caller's ref cannot tell those
@@ -105,7 +108,7 @@ jobs:
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.PACKAGES_READ_TOKEN }}
+          password: ${{ secrets.GH__CI__PACKAGES_R_TOKEN || secrets.PACKAGES_READ_TOKEN }}
 
       # vrt:update runs inside the pinned ghcr.io/galanov-and-co/vrt-runner
       # image, so generated baselines are the canonical -linux set. No host

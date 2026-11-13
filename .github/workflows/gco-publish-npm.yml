@@ -45,11 +45,14 @@ on:
       PACKAGES_READ_TOKEN:
         description: Classic PAT with read:packages, for installing other repositories' private @galanov-and-co/* packages.
         required: false
+      # PACKAGES_READ_TOKEN's full name (secrets rule §7), read first; PACKAGES_READ_TOKEN is the fallback (13.1).
+      GH__CI__PACKAGES_R_TOKEN:
+        required: false
 
 # Mapped once at workflow level, the form every installing gco-* reusable uses (step 3).
 # Only the install step below reads it; the publish step names its own credential.
 env:
-  GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+  GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN || secrets.PACKAGES_READ_TOKEN }}
 
 permissions:
   contents: read

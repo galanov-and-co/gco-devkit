@@ -53,19 +53,45 @@ on:
         required: false
         type: boolean
         default: false
+      cloudflare-api-token-secret:
+        description: >-
+          The name of the secret holding the Cloudflare token, read in the jobs that set `environment:`. A caller
+          whose token is its own environment's secret names it here (gco-platform) and calls with `secrets: inherit`:
+          a job bound to an environment reads that environment's secret by this name though this workflow does not
+          declare it (devkit-secrets-inherit-proof.yml). Falls back to `CLOUDFLARE_API_TOKEN` until 13.1's second
+          release.
+        required: false
+        type: string
+        default: CLOUDFLARE__CI__WORKERS_RW_TOKEN
+      cloudflare-account-id-secret:
+        description: >-
+          The name of the secret holding the Cloudflare account id, read as `cloudflare-api-token-secret` is. Falls
+          back to `CLOUDFLARE_ACCOUNT_ID` until 13.1's second release.
+        required: false
+        type: string
+        default: CLOUDFLARE__CI_PROD__ACCOUNT_ID
     secrets:
       CLOUDFLARE_API_TOKEN:
-        required: true
+        required: false
+      # CLOUDFLARE_API_TOKEN's full name (secrets rule §7), read first; CLOUDFLARE_API_TOKEN is the fallback (13.1).
+      CLOUDFLARE__CI__WORKERS_RW_TOKEN:
+        required: false
       # `migrate-d1` and `pseudo-scan` install workspace dependencies (apply-d1-migrations needs the
       # lockfile-pinned wrangler; the scan needs gco-i18n), and the workspace carries private
       # @galanov-and-co/* packages. Optional because a project with neither never installs.
       PACKAGES_READ_TOKEN:
+        required: false
+      # PACKAGES_READ_TOKEN's full name (secrets rule §7), read first; PACKAGES_READ_TOKEN is the fallback (13.1).
+      GH__CI__PACKAGES_R_TOKEN:
         required: false
       # The account wrangler deploys to. Optional: wrangler otherwise has to look the account up; Cloudflare
       # documents CLOUDFLARE_ACCOUNT_ID with account-owned tokens. A caller using `secrets: inherit` passes any
       # repository, environment or organization secret of this name, so that secret must name the account the
       # token deploys to. A secret, so no committed file carries the account id.
       CLOUDFLARE_ACCOUNT_ID:
+        required: false
+      # CLOUDFLARE_ACCOUNT_ID's full name (secrets rule §7), read first; CLOUDFLARE_ACCOUNT_ID is the fallback (13.1).
+      CLOUDFLARE__CI_PROD__ACCOUNT_ID:
         required: false
 
 permissions:
@@ -75,7 +101,7 @@ permissions:
 # secret has to reach it as an environment variable, and a job-level mapping would have to be
 # repeated on every job and would be silently missed on a new one.
 env:
-  GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+  GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN || secrets.PACKAGES_READ_TOKEN }}
 
 # portfolio/rules/devops/cicd.md §12 — one deploy per service+environment at a time; never cancel
 # an in-progress deploy.
@@ -244,7 +270,7 @@ jobs:
           service-path: ${{ inputs.service-path }}
           environment: ${{ inputs.environment }}
           route-change: ${{ inputs.route-change }}
-          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-api-token: ${{ secrets[inputs.cloudflare-api-token-secret] || secrets.CLOUDFLARE_API_TOKEN }}
 
       - name: Apply D1 migrations
         uses: galanov-and-co/gco-devkit/.github/actions/apply-d1-migrations@v1
@@ -252,8 +278,8 @@ jobs:
           database-name: ${{ inputs.database-name }}
           environment: ${{ inputs.environment }}
           migrations-path: ${{ inputs.migrations-path }}
-          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          cloudflare-api-token: ${{ secrets[inputs.cloudflare-api-token-secret] || secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets[inputs.cloudflare-account-id-secret] || secrets.CLOUDFLARE_ACCOUNT_ID }}
 
   pseudo-scan:
     name: Pseudo-locale Scan (${{ inputs.service-path }} v${{ inputs.version }})
@@ -402,8 +428,8 @@ jobs:
           service-path: ${{ inputs.service-path }}
           environment: ${{ inputs.environment }}
           route-change: ${{ inputs.route-change }}
-          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          cloudflare-api-token: ${{ secrets[inputs.cloudflare-api-token-secret] || secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets[inputs.cloudflare-account-id-secret] || secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       - name: Post-deploy smoke check
         if: inputs.smoke-check-urls != ''

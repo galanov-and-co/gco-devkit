@@ -45,11 +45,20 @@ on:
         type: string
     secrets:
       EXPO_TOKEN:
-        required: true
+        required: false
+      # EXPO_TOKEN's full name (secrets rule §7), read first; EXPO_TOKEN is the fallback (13.1).
+      EXPO__CI__RW_TOKEN:
+        required: false
       SENTRY_AUTH_TOKEN:
-        required: true
+        required: false
+      # SENTRY_AUTH_TOKEN's full name (secrets rule §7), read first; SENTRY_AUTH_TOKEN is the fallback (13.1).
+      SENTRY__CI__RW_TOKEN:
+        required: false
       PACKAGES_READ_TOKEN:
         description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
+        required: false
+      # PACKAGES_READ_TOKEN's full name (secrets rule §7), read first; PACKAGES_READ_TOKEN is the fallback (13.1).
+      GH__CI__PACKAGES_R_TOKEN:
         required: false
 
 permissions:
@@ -69,7 +78,7 @@ concurrency:
 # Expo's servers, which see no GitHub secret — that path needs an EAS environment secret.
 # See infra/overview/shared-config-and-secrets.md.
 env:
-  GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+  GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN || secrets.PACKAGES_READ_TOKEN }}
 
 jobs:
   store-release:
@@ -134,7 +143,7 @@ jobs:
           npm_config_ignore_scripts: 'true'
         with:
           eas-version: 24.12.1
-          token: ${{ secrets.EXPO_TOKEN }}
+          token: ${{ secrets.EXPO__CI__RW_TOKEN || secrets.EXPO_TOKEN }}
           packager: npm
 
       # staging → `preview` profile, internal distribution (TestFlight / Play
@@ -146,8 +155,8 @@ jobs:
           # `inputs.*` go through env (never interpolated inline into the shell)
           # so the workflow is not a shell-injection sink (GHA hardening).
           ENVIRONMENT: ${{ inputs.environment }}
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          EXPO_TOKEN: ${{ secrets.EXPO__CI__RW_TOKEN || secrets.EXPO_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY__CI__RW_TOKEN || secrets.SENTRY_AUTH_TOKEN }}
         run: |
           if [ "$ENVIRONMENT" = "production" ]; then
             eas build --platform all --profile production --non-interactive --auto-submit
@@ -167,7 +176,7 @@ jobs:
       - name: Create Sentry release
         uses: getsentry/action-release@v3
         env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY__CI__RW_TOKEN || secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: ${{ inputs.sentry-org }}
           SENTRY_PROJECT: ${{ inputs.sentry-project }}
         with:
@@ -246,7 +255,7 @@ jobs:
           npm_config_ignore_scripts: 'true'
         with:
           eas-version: 24.12.1
-          token: ${{ secrets.EXPO_TOKEN }}
+          token: ${{ secrets.EXPO__CI__RW_TOKEN || secrets.EXPO_TOKEN }}
           packager: npm
 
       # `eas.json`'s per-profile `env` reaches `eas build` only, so the export `eas update`
@@ -280,7 +289,7 @@ jobs:
           # `inputs.*` via env (not interpolated inline) — GHA injection hardening.
           ENVIRONMENT: ${{ inputs.environment }}
           VERSION: ${{ inputs.version }}
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_TOKEN: ${{ secrets.EXPO__CI__RW_TOKEN || secrets.EXPO_TOKEN }}
         run: eas update --channel "$ENVIRONMENT" --message "Deploy $VERSION" --non-interactive
 
       # EAS Update source maps are NOT uploaded by the build plugin
@@ -292,7 +301,7 @@ jobs:
       # no version drift. `dist` is the default `eas update` export directory.
       - name: Upload EAS Update source maps to Sentry
         env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY__CI__RW_TOKEN || secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: ${{ inputs.sentry-org }}
           SENTRY_PROJECT: ${{ inputs.sentry-project }}
         run: pnpm exec sentry-expo-upload-sourcemaps dist

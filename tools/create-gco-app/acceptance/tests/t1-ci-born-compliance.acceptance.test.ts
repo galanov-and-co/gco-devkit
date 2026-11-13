@@ -456,8 +456,8 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
           .map((j) => ({ file: w.file, job: j })),
       );
 
-      // Half 1 — the CALLEE must DECLARE the secret. An undeclared secret is not
-      // passed, `secrets: inherit` or not.
+      // Half 1 — the CALLEE must DECLARE the secret. An undeclared repository or
+      // organization secret is not passed, `secrets: inherit` or not.
       const undeclared = installingJobs
         .filter(({ job }) => !job.calleeDeclaresPackagesSecret)
         .map(({ file, job }) => `${file}#${job.jobKey} → ${job.ref}`);
