@@ -52,7 +52,7 @@ jobs:
     # `secrets:` line is what bounds delivery, not the reusable's `runs-on`. Never replace
     # this block with `secrets: inherit` (portfolio/rules/secrets.md §4, cicd.md §7).
     secrets:
-      PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+      GH__CI__PACKAGES_R_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
 <% } else { -%>
   ci:
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-openapi-ci.yml@v1
@@ -64,5 +64,5 @@ jobs:
     # `secrets:` line is what bounds delivery, not the reusable's `runs-on`. Never replace
     # this block with `secrets: inherit` (portfolio/rules/secrets.md §4, cicd.md §7).
     secrets:
-      PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+      GH__CI__PACKAGES_R_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
 <% } -%>

@@ -627,7 +627,7 @@ describe('runTree', () => {
 // Installs @galanov-and-co/* from the GitHub Packages registry. Auth resolves
 // from the `//npm.pkg.github.com/:_authToken` line in npm's userconfig. In CI
 // that is the file NPM_CONFIG_USERCONFIG names, under $RUNNER_TEMP, written from
-// PACKAGES_READ_TOKEN (.github/workflows/devkit-ci.yml, "Authenticate to GitHub
+// GH__CI__PACKAGES_R_TOKEN (.github/workflows/devkit-ci.yml, "Authenticate to GitHub
 // Packages (npm)"), never ~/.npmrc. Locally it is the developer's own ~/.npmrc.
 // Run unconditionally so local and CI have testing parity.
 

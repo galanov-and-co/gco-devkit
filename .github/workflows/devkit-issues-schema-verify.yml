@@ -22,8 +22,8 @@
 # apart.
 #
 # THE TWO CREDENTIALS THE CALLEE CONSUMES, and neither substitutes for the other:
-#   `PACKAGES_READ_TOKEN` → the registry (classic PAT; npm.pkg.github.com accepts nothing else)
-#   `GCO_APP_PRIVATE_KEY` → the store (the built-in token cannot reach organization
+#   `GH__CI__PACKAGES_R_TOKEN` → the registry (classic PAT; npm.pkg.github.com accepts nothing else)
+#   `GH__CI__ORG_BOT_PRIVATE_KEY` → the store (the built-in token cannot reach organization
 #                            Projects v2 or issue fields at any permission setting)
 # Delivered by `secrets: inherit`: every job in the callee runs on a GitHub-hosted runner
 # and the callee consumes secrets, which is the one case

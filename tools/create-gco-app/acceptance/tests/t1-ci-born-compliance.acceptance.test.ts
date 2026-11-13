@@ -20,18 +20,18 @@
  *  (b) PACKAGE AUTH IS THE ORGANIZATION SECRET — `@galanov-and-co/*` packages are
  *      unlinked (`repository: null`), so the built-in `GITHUB_TOKEN` — scoped to
  *      its own repo — cannot read them at any permission level. Auth is the
- *      organization secret `PACKAGES_READ_TOKEN` (a classic `read:packages` PAT),
+ *      organization secret `GH__CI__PACKAGES_R_TOKEN` (a classic `read:packages` PAT),
  *      and it reaches the install by ONE chain: the thin caller DELIVERS it (by
  *      the transport (d) assigns — an explicit map or `inherit`), the reusable
  *      declares it and maps it at workflow-level `env:` as `GH_PACKAGES_TOKEN`,
  *      and `setup-node-pnpm` reads that from the job env (a composite cannot read
  *      the `secrets` context). Three sub-properties:
  *        (b1) npm install — a caller whose reachable reusable declares
- *             `PACKAGES_READ_TOKEN` MUST deliver it, and that reusable MUST map
+ *             `GH__CI__PACKAGES_R_TOKEN` MUST deliver it, and that reusable MUST map
  *             it at workflow-level `env:`.
  *        (b2) private GHCR pull — a `docker/login-action` against ghcr.io that
  *             pulls a `galanov-and-co/*` image (the vrt-runner) MUST authenticate
- *             with `secrets.PACKAGES_READ_TOKEN`, never `secrets.GITHUB_TOKEN`:
+ *             with `secrets.GH__CI__PACKAGES_R_TOKEN`, never `secrets.GITHUB_TOKEN`:
  *             that image is unlinked too, so it is the same failure in the other
  *             registry.
  *        (b3) `packages: read` is now a FAILURE almost everywhere. Exactly one
@@ -134,7 +134,7 @@ const SCENARIO_SLUGS = [
  * so dropping the line would silently degrade the job. Data, not a scanner:
  * each row names one template caller, the files it emits, its callee and the
  * optional secrets it must deliver, by an explicit line or by `secrets: inherit`.
- * `PACKAGES_READ_TOKEN` is not listed — (b1) owns it.
+ * `GH__CI__PACKAGES_R_TOKEN` is not listed — (b1) owns it.
  * ORCHESTRATOR ruling, pending owner confirmation (gco-devkit#558).
  */
 const PINNED_OPTIONAL_MAPPINGS: readonly {
@@ -147,13 +147,13 @@ const PINNED_OPTIONAL_MAPPINGS: readonly {
     caller: 'frontend/ci.yml',
     emitted: /^frontend-.+-ci\.yml$/,
     callee: 'gco-frontend-ci.yml',
-    secrets: ['LHCI_GITHUB_APP_TOKEN'],
+    secrets: ['GH__CI__LIGHTHOUSE_CI_TOKEN'],
   },
   {
     caller: 'frontend/psi.yml',
     emitted: /^frontend-.+-psi\.yml$/,
     callee: 'gco-frontend-psi.yml',
-    secrets: ['GOOGLE_PSI_API_KEY'],
+    secrets: ['GOOGLE__CI__PSI_R_TOKEN'],
   },
 ];
 
@@ -187,7 +187,7 @@ interface ReusableCallerJob {
   readonly calleeConsumesSecrets: boolean;
   /** True when the TARGET reusable reads a private package (npm or GHCR). */
   readonly calleeReadsPackages: boolean;
-  /** True when the TARGET reusable declares `PACKAGES_READ_TOKEN`. */
+  /** True when the TARGET reusable declares `GH__CI__PACKAGES_R_TOKEN`. */
   readonly calleeDeclaresPackagesSecret: boolean;
   /** True when the TARGET reusable maps it at workflow-level `env:`. */
   readonly calleeMapsPackagesEnv: boolean;
@@ -484,7 +484,7 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
 
       // Half 3 — the CALLER must DELIVER the secret. Two legal transports, and
       // which one is legal is decided by the CALLEE's routes, not by the caller
-      // (property (d)): an explicit `PACKAGES_READ_TOKEN:` line where any callee
+      // (property (d)): an explicit `GH__CI__PACKAGES_R_TOKEN:` line where any callee
       // job is fleet-routed, `secrets: inherit` where every job is hosted.
       // Neither one present means the secret arrives empty and the install 403s.
       const notDelivered = installingJobs
@@ -551,7 +551,7 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
       // scaffolded repo must never declare it as its own `workflow_call`
       // interface and never bind npm auth to any OTHER secret.
       //
-      // `PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}` on a
+      // `GH__CI__PACKAGES_R_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}` on a
       // fleet-routed caller is NOT a duplicate: it is a by-name REFERENCE to the
       // one organization secret — §3's own prescribed consumption form — and §4
       // mandates it wherever the callee may run self-hosted. Only a mapping into
@@ -627,7 +627,7 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
       //    not declare (GitHub rejects those at compile). A declared OPTIONAL
       //    secret the caller has no value for stays unmapped
       //    (portfolio/rules/secrets.md §4: `gco-e2e-ci.yml`'s `AUTH_SECRET`).
-      //    Delivery of `PACKAGES_READ_TOKEN`, which is optional, is (b1)'s.
+      //    Delivery of `GH__CI__PACKAGES_R_TOKEN`, which is optional, is (b1)'s.
       const fleetMapProblems = jobs
         .filter(({ job }) => job.calleeMayRunSelfHosted && job.calleeConsumesSecrets)
         .flatMap(({ file, job }) => {

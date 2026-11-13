@@ -18,6 +18,6 @@ jobs:
       frontend-path: <%= it.componentPath %>
       reason: ${{ inputs.reason }}
     # Both the install AND the private ghcr.io/galanov-and-co/vrt-runner pull authenticate
-    # with the PACKAGES_READ_TOKEN organization secret. Without `inherit` the reusable gets
+    # with the GH__CI__PACKAGES_R_TOKEN organization secret. Without `inherit` the reusable gets
     # an empty token and both 403.
     secrets: inherit

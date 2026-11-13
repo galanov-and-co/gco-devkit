@@ -29,21 +29,24 @@ import { isDevkitAction, resolveReusable } from './workflows.js';
 
 /**
  * The organization secrets a scaffolded repo's workflows may consume: 8 of the 9 the registry
- * (`infra/overview/shared-config-and-secrets.md`) lists. The ninth, `GCO_APP_PRIVATE_KEY`, is read only by
- * `gco-issues-schema-verify.yml`, which no scaffold calls.
+ * (`infra/overview/shared-config-and-secrets.md`) lists, under their full names (`portfolio/rules/secrets.md`
+ * §7). The ninth, `GH__CI__ORG_BOT_PRIVATE_KEY`, is read only by `gco-issues-schema-verify.yml`, which no
+ * scaffold calls.
  * Each is ONE organization secret; a scaffolded repo consumes it BY NAME
- * and never holds a duplicate. Names are load-bearing — the Phase 6 org-secret
- * cutover is settings-only precisely because these references stay identical.
+ * and never holds a duplicate.
+ *
+ * `CLOUDFLARE_API_TOKEN` keeps its old name: its full-name copy is visible only to the repositories selected for
+ * it, so a newly scaffolded repository cannot read it yet.
  */
 export const SHARED_SECRETS = [
   'CLOUDFLARE_API_TOKEN',
-  'EXPO_TOKEN',
-  'SENTRY_AUTH_TOKEN',
-  'RENOVATE_TOKEN',
-  'RELEASE_PLEASE_TOKEN',
-  'GOOGLE_PSI_API_KEY',
-  'LHCI_GITHUB_APP_TOKEN',
-  'PACKAGES_READ_TOKEN',
+  'EXPO__CI__RW_TOKEN',
+  'SENTRY__CI__RW_TOKEN',
+  'GH__CI__RENOVATE_RW_TOKEN',
+  'GH__CI__RELEASE_PLEASE_RW_TOKEN',
+  'GOOGLE__CI__PSI_R_TOKEN',
+  'GH__CI__LIGHTHOUSE_CI_TOKEN',
+  'GH__CI__PACKAGES_R_TOKEN',
 ] as const;
 
 /** The built-in Actions token — auto-provided, never a stored/managed secret. */
@@ -55,10 +58,10 @@ export const BUILTIN_TOKEN = 'GITHUB_TOKEN';
  * (`ghcr.io`) alike. A classic PAT with `read:packages`; the ONLY credential that
  * can reach an unlinked (`repository: null`) package.
  */
-export const PACKAGES_SECRET = 'PACKAGES_READ_TOKEN';
+export const PACKAGES_SECRET = 'GH__CI__PACKAGES_R_TOKEN';
 
 /**
- * The env var the reusables map `PACKAGES_READ_TOKEN` to at workflow level, and
+ * The env var the reusables map `GH__CI__PACKAGES_R_TOKEN` to at workflow level, and
  * the name `setup-node-pnpm` reads from the inherited job environment. A
  * composite action cannot read the `secrets` context but does inherit the job's
  * env — this indirection IS the transport, so its name is a contract.
@@ -231,15 +234,15 @@ export function readsPrivatePackages(text: string): boolean {
 
 /**
  * The password a `docker/login-action` against ghcr.io presents. Returns the
- * secret NAME (e.g. `PACKAGES_READ_TOKEN`), or `undefined` when there is no such
- * login. Of a `secrets.<FULL> || secrets.<OLD>` pair it returns the old name; the
+ * secret NAME (e.g. `GH__CI__PACKAGES_R_TOKEN`), or `undefined` when there is no such
+ * login. Of a `secrets.<FULL> || secrets.<OLD>` pair it returns the full name; the
  * pair itself is held by `devkit-secret-full-names.unit.test.ts`. Kept pure so the negative below can prove it rejects a `GITHUB_TOKEN`
  * login — the shape that will 403 the moment Phase 7 removes the last
  * Actions-access grant.
  */
 export function ghcrLoginPassword(text: string): string | undefined {
   const m =
-    /uses:\s*docker\/login-action[\s\S]{0,200}?registry:\s*ghcr\.io[\s\S]{0,200}?password:\s*\$\{\{\s*(?:secrets\.[A-Z0-9_]+\s*\|\|\s*)?secrets\.([A-Z0-9_]+)\s*\}\}/.exec(
+    /uses:\s*docker\/login-action[\s\S]{0,200}?registry:\s*ghcr\.io[\s\S]{0,200}?password:\s*\$\{\{\s*secrets\.([A-Z0-9_]+)(?:\s*\|\|\s*secrets\.[A-Z0-9_]+)?\s*\}\}/.exec(
       text,
     );
   return m?.[1];
@@ -266,7 +269,7 @@ export function resolveDevkitAction(raw: string): string | undefined {
 const consumesCache = new Map<string, boolean>();
 
 /**
- * Does the target reusable DECLARE `PACKAGES_READ_TOKEN` under
+ * Does the target reusable DECLARE `GH__CI__PACKAGES_R_TOKEN` under
  * `on.workflow_call.secrets`?
  *
  * This is the callee half of the transport, and the caller cannot supply it: a
@@ -713,7 +716,7 @@ export function devkitReusableRef(basename: string): string {
 /**
  * The reusables a scaffolded repo can reach that read a private
  * `@galanov-and-co/*` artifact — npm or GHCR, directly or through a devkit
- * composite action. Every one of them must declare `PACKAGES_READ_TOKEN`, or a
+ * composite action. Every one of them must declare `GH__CI__PACKAGES_R_TOKEN`, or a
  * caller that maps secrets explicitly cannot pass it.
  *
  * DERIVED, never listed. A literal array made the count that guards it a

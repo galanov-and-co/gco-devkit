@@ -326,25 +326,25 @@ describe('createProject — full create (all component types)', () => {
         matchHost: 'npm.pkg.github.com',
         hostType: 'npm',
         username: 'x-access-token',
-        token: '${{ secrets.PACKAGES_READ_TOKEN }}',
+        token: '${{ secrets.GH__CI__PACKAGES_R_TOKEN }}',
       },
       {
         matchHost: 'ghcr.io',
         hostType: 'docker',
         username: 'x-access-token',
-        password: '${{ secrets.PACKAGES_READ_TOKEN }}',
+        password: '${{ secrets.GH__CI__PACKAGES_R_TOKEN }}',
       },
     ]);
-    // An empty PACKAGES_READ_TOKEN sends those lookups out anonymously, ending in the same
+    // An empty GH__CI__PACKAGES_R_TOKEN sends those lookups out anonymously, ending in the same
     // silent `no-result`; a step before Run Renovate names the secret in a warning.
     const credentialCheck = renovateSteps.findIndex(
       (step) =>
-        step.env?.['PACKAGES_READ_TOKEN'] === '${{ secrets.PACKAGES_READ_TOKEN }}' &&
-        step.run?.includes('if [ -z "$PACKAGES_READ_TOKEN" ]') === true &&
+        step.env?.['GH__CI__PACKAGES_R_TOKEN'] === '${{ secrets.GH__CI__PACKAGES_R_TOKEN }}' &&
+        step.run?.includes('if [ -z "$GH__CI__PACKAGES_R_TOKEN" ]') === true &&
         step.run.includes('::warning') &&
-        step.run.includes('PACKAGES_READ_TOKEN is empty'),
+        step.run.includes('GH__CI__PACKAGES_R_TOKEN is empty'),
     );
-    expect(credentialCheck, 'empty-PACKAGES_READ_TOKEN warning step').toBeGreaterThanOrEqual(0);
+    expect(credentialCheck, 'empty-GH__CI__PACKAGES_R_TOKEN warning step').toBeGreaterThanOrEqual(0);
     expect(credentialCheck, 'warning step precedes Run Renovate').toBeLessThan(
       renovateSteps.indexOf(runRenovate!),
     );

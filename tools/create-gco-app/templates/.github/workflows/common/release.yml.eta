@@ -67,7 +67,7 @@ jobs:
       # A project with neither omits it.
       platforms: linux/amd64,linux/arm64
 <% } -%>
-    # This reusable installs before it packages, so it needs PACKAGES_READ_TOKEN for the
+    # This reusable installs before it packages, so it needs GH__CI__PACKAGES_R_TOKEN for the
     # registry read — separate from the `packages: write` above, which pushes the image.
     secrets: inherit
 <% } -%>
@@ -101,7 +101,7 @@ jobs:
     # credential has to reach it through the environment. This is a triggered workflow rather
     # than a reusable, so the mapping belongs to the one job that needs it.
     env:
-      GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+      GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7

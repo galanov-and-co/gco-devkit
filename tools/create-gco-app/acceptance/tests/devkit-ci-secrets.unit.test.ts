@@ -52,7 +52,7 @@ import { resolveReusable } from '../harness/workflows.js';
 describe('devkit CI — the secrets convention holds in devkit’s own .github/**', () => {
   // ── (b2) the private GHCR pull rides the SAME organization secret ──────────
 
-  it('(b2) every ghcr.io login that pulls a private galanov-and-co image uses PACKAGES_READ_TOKEN', async () => {
+  it('(b2) every ghcr.io login that pulls a private galanov-and-co image uses GH__CI__PACKAGES_R_TOKEN', async () => {
     // `ghcr.io/galanov-and-co/vrt-runner` is a PRIVATE, UNLINKED container
     // package — the same failure as the npm packages, in the other registry. It
     // survives on GITHUB_TOKEN today only because an Actions-access grant still
@@ -96,14 +96,14 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
     // outside `registryAuthIsWired`'s reach for as long as that guard existed —
     // which is exactly why the `~/.npmrc` form went on shipping here (#304).
     //
-    // The predicate is the composite's, unchanged: select PACKAGES_READ_TOKEN with an
+    // The predicate is the composite's, unchanged: select GH__CI__PACKAGES_R_TOKEN with an
     // announced github.token backout, write to `${NPM_CONFIG_USERCONFIG:-…}` rather
     // than to `$HOME/.npmrc`, and append with a LEADING-NEWLINE printf. A workflow
     // that regresses on any of those fails here, in a second, instead of ten minutes
     // into a scaffolder e2e with a message that names neither the file nor the token.
     expect(
       await devkitOwnCiAuthIsWired(),
-      '.github/workflows/devkit-ci.yml no longer selects PACKAGES_READ_TOKEN with an ' +
+      '.github/workflows/devkit-ci.yml no longer selects GH__CI__PACKAGES_R_TOKEN with an ' +
         'announced fallback, or no longer writes the credential to the userconfig ' +
         'path with a leading-newline printf. A credential in $HOME/.npmrc is not ' +
         'durable for the length of a job on the self-hosted fleet: /root/.npmrc is on ' +
@@ -255,7 +255,7 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
     );
     expect(
       declaresPackagesSecret(calleeBare),
-      'a reusable that installs but declares no PACKAGES_READ_TOKEN must be REJECTED',
+      'a reusable that installs but declares no GH__CI__PACKAGES_R_TOKEN must be REJECTED',
     ).toBe(false);
     expect(declaresPackagesSecret(calleeDeclaresOnly)).toBe(true);
     expect(
@@ -365,7 +365,7 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
     expect(SECRET_VALUE_PATTERNS.some((re) => re.test(`token: ${value}`))).toBe(true);
     expect(
       SECRET_VALUE_PATTERNS.some((re) =>
-        re.test('token: ${{ secrets.RENOVATE_TOKEN }}'),
+        re.test('token: ${{ secrets.GH__CI__RENOVATE_RW_TOKEN }}'),
       ),
     ).toBe(false);
   });});
