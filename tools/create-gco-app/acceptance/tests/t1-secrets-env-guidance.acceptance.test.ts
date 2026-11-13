@@ -7,7 +7,7 @@
  * product's values-free gco-wiki secrets listing:
  *
  *  - frontend `.env.example` — public config stays inline; the deploy/CI
- *    secrets (`LHCI_GITHUB_APP_TOKEN`, `GOOGLE_PSI_API_KEY`) are referenced by
+ *    secrets (`GH__CI__LIGHTHOUSE_CI_TOKEN`, `GOOGLE__CI__PSI_R_TOKEN`) are referenced by
  *    NAME only (no local blank fill-in) with a pointer to the wiki secrets doc.
  *  - mobile `.env.example` — `EXPO_PUBLIC_*` public config inline; runtime
  *    secrets pointed at `expo-secure-store` + the wiki secrets doc.
@@ -89,13 +89,13 @@ describe('T1 — secrets env-template alignment + wiki-catalog guidance [T1]', (
     expect(content).toContain('STANDALONE_DEV');
 
     // The deploy/CI secrets are named for discoverability…
-    expect(content).toContain('LHCI_GITHUB_APP_TOKEN');
-    expect(content).toContain('GOOGLE_PSI_API_KEY');
+    expect(content).toContain('GH__CI__LIGHTHOUSE_CI_TOKEN');
+    expect(content).toContain('GOOGLE__CI__PSI_R_TOKEN');
 
     // …but are NOT presented as fill-in-locally blanks (no active assignment).
     const keys = activeKeys(content);
-    expect(keys).not.toContain('LHCI_GITHUB_APP_TOKEN');
-    expect(keys).not.toContain('GOOGLE_PSI_API_KEY');
+    expect(keys).not.toContain('GH__CI__LIGHTHOUSE_CI_TOKEN');
+    expect(keys).not.toContain('GOOGLE__CI__PSI_R_TOKEN');
 
     // A pointer to the product's values-free gco-wiki secrets listing.
     expect(content).toContain(WIKI_SECRETS_POINTER);
@@ -187,9 +187,9 @@ describe('T1 — secrets env-template alignment + wiki-catalog guidance [T1]', (
     // through the inherited organization secret and needs zero package wiring.
     expect(
       readme,
-      'the emitted README does not name PACKAGES_READ_TOKEN — an owner hitting a 403 has ' +
+      'the emitted README does not name GH__CI__PACKAGES_R_TOKEN — an owner hitting a 403 has ' +
         'nothing to look for',
-    ).toContain('PACKAGES_READ_TOKEN');
+    ).toContain('GH__CI__PACKAGES_R_TOKEN');
 
     // And it must NOT send the owner back to the retired per-package grant. That
     // instruction was the whole cost this model removes: `packages × repos`

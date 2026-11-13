@@ -29,6 +29,6 @@ jobs:
     with:
       component-name: <%= it.componentName %>
       component-path: <%= it.componentPath %>
-    # CI reads @galanov-and-co/* from GitHub Packages with the PACKAGES_READ_TOKEN
+    # CI reads @galanov-and-co/* from GitHub Packages with the GH__CI__PACKAGES_R_TOKEN
     # organization secret. `inherit` is the transport — the reusable declares it.
     secrets: inherit

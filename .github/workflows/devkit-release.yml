@@ -73,7 +73,7 @@ jobs:
   release-please:
     name: Release Please
     # runner-class: credential-bearing (write-capable organisation secret AND write-scoped built-in token)
-    #   Both kinds at once, and they revoke differently. `RELEASE_PLEASE_TOKEN` is a
+    #   Both kinds at once, and they revoke differently. `GH__CI__RELEASE_PLEASE_RW_TOKEN` is a
     #   hand-rotated organisation PAT, held precisely BECAUSE it triggers workflows the
     #   built-in token cannot — so a host that reads it can open a release PR that runs
     #   CI everywhere. The workflow-level block also grants `contents: write`,
@@ -99,7 +99,7 @@ jobs:
           # PR #118: zero check-runs. Once `secret-scan / Secret Scan` is a required
           # check on main, a PR that can never report it can never merge, so every
           # future release PR would be stranded. A PAT is what makes the checks run.
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          token: ${{ secrets.GH__CI__RELEASE_PLEASE_RW_TOKEN }}
           config-file: .github/release-please-config.json
           manifest-file: .release-please-manifest.json
 

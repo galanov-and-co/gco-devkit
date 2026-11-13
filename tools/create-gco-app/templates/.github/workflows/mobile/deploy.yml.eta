@@ -11,7 +11,7 @@ name: Mobile - Deploy
 # the project (choose via the service-path input), mirroring worker/go deploys.
 #
 # Binaries build on EAS infrastructure (portfolio/rules/mobile/tech-stack.md §2) — the reusable needs the
-# EXPO_TOKEN and SENTRY_AUTH_TOKEN secrets, both shared org secrets reached via
+# EXPO__CI__RW_TOKEN and SENTRY__CI__RW_TOKEN secrets, both shared org secrets reached via
 # `secrets: inherit`.
 #
 # SENTRY_ORG and SENTRY_PROJECT are both PUBLIC CONFIG

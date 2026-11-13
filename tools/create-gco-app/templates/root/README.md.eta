@@ -74,11 +74,11 @@ actually use, and record them all in the catalog above.
 ### GitHub Packages read access
 
 **Nothing to do.** CI installs `@galanov-and-co/*` from GitHub Packages with the
-organization secret `PACKAGES_READ_TOKEN`, which every repo in the organization
-inherits. Each thin caller maps it down by name — `PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}`
+organization secret `GH__CI__PACKAGES_R_TOKEN`, which every repo in the organization
+inherits. Each thin caller maps it down by name — `GH__CI__PACKAGES_R_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}`
 — and the shared `gco-*` reusables hand it to the `setup-node-pnpm` composite, which
 writes the registry credential before installing. This repo needs **no** per-package wiring
-and **no** repo secret of its own — never redefine `PACKAGES_READ_TOKEN` here, as a
+and **no** repo secret of its own — never redefine `GH__CI__PACKAGES_R_TOKEN` here, as a
 repo secret shadows the organization one and defeats rotate-once-propagate.
 
 The built-in `GITHUB_TOKEN` cannot do this job: these packages are unlinked
@@ -88,7 +88,7 @@ workflow declares `permissions: packages: read` for an install — the only surv
 published.
 
 Troubleshooting: a 403 on install means this repo is not covered by the organization
-secret's visibility, or a caller lost its `PACKAGES_READ_TOKEN` mapping. See
+secret's visibility, or a caller lost its `GH__CI__PACKAGES_R_TOKEN` mapping. See
 `devkit/how-to/read-github-packages-in-ci.md` in the wiki.
 
 ## Production Readiness

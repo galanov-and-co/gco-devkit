@@ -8,7 +8,7 @@ on:
 
 # Least privilege: the job only reads the repo. Reading @galanov-and-co/* packages no
 # longer needs a `packages:` scope on the built-in token — it authenticates with the
-# PACKAGES_READ_TOKEN organization secret (see the auth step below).
+# GH__CI__PACKAGES_R_TOKEN organization secret (see the auth step below).
 permissions:
   contents: read
 
@@ -131,7 +131,7 @@ jobs:
       # real `pnpm install` there; that project pulls @galanov-and-co/* from GitHub
       # Packages. This step is the only thing that authenticates that install.
       #
-      # The credential is the PACKAGES_READ_TOKEN organization secret (a classic PAT
+      # The credential is the GH__CI__PACKAGES_R_TOKEN organization secret (a classic PAT
       # with read:packages). The built-in GITHUB_TOKEN cannot read these packages: they
       # are `repository: null` (unlinked), so a repo-scoped token has no route to them.
       #
@@ -168,16 +168,16 @@ jobs:
       # announces itself.
       - name: Authenticate to GitHub Packages (npm)
         env:
-          GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+          GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
           FALLBACK_TOKEN: ${{ github.token }}
         run: |
           NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}"
           TOKEN="${GH_PACKAGES_TOKEN:-}"
           if [ -z "$TOKEN" ]; then
-            echo "::warning title=GitHub Packages auth::PACKAGES_READ_TOKEN is empty (missing or misnamed). Falling back to github.token, which cannot read unlinked @galanov-and-co/* packages — expect a 403."
+            echo "::warning title=GitHub Packages auth::GH__CI__PACKAGES_R_TOKEN is empty (missing or misnamed). Falling back to github.token, which cannot read unlinked @galanov-and-co/* packages — expect a 403."
             TOKEN="$FALLBACK_TOKEN"
           else
-            echo "Authenticating to npm.pkg.github.com with PACKAGES_READ_TOKEN."
+            echo "Authenticating to npm.pkg.github.com with GH__CI__PACKAGES_R_TOKEN."
           fi
           touch "$NPMRC_PATH"
           chmod 0600 "$NPMRC_PATH"
@@ -352,7 +352,7 @@ jobs:
   # sequence — a canary that cannot be seen failing is not a canary.
   expo-doctor-canary:
     name: expo-doctor semantics canary
-    # runner-class: fleet, like Build & Test. It consumes PACKAGES_READ_TOKEN to install
+    # runner-class: fleet, like Build & Test. It consumes GH__CI__PACKAGES_R_TOKEN to install
     #   a scaffolded project. It writes nothing: `permissions: contents: read`
     #   and no write-scoped built-in token, so the hosted-only rule for credential-bearing jobs
     #   (`portfolio/rules/devops/cicd.md` §7) does not reach it.
@@ -380,13 +380,13 @@ jobs:
       # trap as the `ci` job above; see the comment block there for why $HOME is wrong.
       - name: Authenticate to GitHub Packages (npm)
         env:
-          GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+          GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
           FALLBACK_TOKEN: ${{ github.token }}
         run: |
           NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}"
           TOKEN="${GH_PACKAGES_TOKEN:-}"
           if [ -z "$TOKEN" ]; then
-            echo "::warning title=GitHub Packages auth::PACKAGES_READ_TOKEN is empty (missing or misnamed). Falling back to github.token, which cannot read unlinked @galanov-and-co/* packages — expect a 403."
+            echo "::warning title=GitHub Packages auth::GH__CI__PACKAGES_R_TOKEN is empty (missing or misnamed). Falling back to github.token, which cannot read unlinked @galanov-and-co/* packages — expect a 403."
             TOKEN="$FALLBACK_TOKEN"
           fi
           touch "$NPMRC_PATH"
