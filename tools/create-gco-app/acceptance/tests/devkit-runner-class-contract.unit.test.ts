@@ -114,9 +114,6 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "devkit-release.yml#publish-npm",
   "devkit-release.yml#publish-docker",
   "devkit-tag-actions.yml#tag",
-  // R13's one-off retag of vrt-runner's release parts (hub host plan 41.6): its built-in token
-  // carries `packages: write`. Deleted with the workflow once it has run.
-  "devkit-retag-vrt-runner-parts.yml#retag",
   "gco-infra/.github/workflows/runner-image.yml#build",
   "gco-wiki/.github/workflows/release.yml#release-please",
   "gco-wiki/.github/workflows/release.yml#publish-npm",
@@ -314,9 +311,9 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // Phase 41, recorded beside their entries above).
     // 62 -> 60: `gco-go-deploy.yml#validate` and `#deploy` left with the reusable, deleted
     // once no repository called it.
-    // 60 -> 61: R13's one-off `devkit-retag-vrt-runner-parts.yml#retag` joined (hub host plan
-    // 41.6, recorded beside its entry above); it leaves with the workflow.
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(61);
+    // 60 -> 61 -> 60: R13's one-off retag of vrt-runner's release parts joined (hub host plan
+    // 41.6) and left with its workflow once it had run.
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(60);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
