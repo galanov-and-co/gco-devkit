@@ -24,8 +24,8 @@
 # `labeled` / `unlabeled`, the `no-issue` escape can be applied and never take effect. A
 # check whose remedy does not re-trigger it is a check people route around.
 #
-# No `concurrency:` block: `gco-issue-reference.yml` declares its own, keyed on the
-# caller's `refs/pull/<n>/merge` (`devkit/rules/reusable-workflows.md` §8).
+# No `concurrency:` block, here or in `gco-issue-reference.yml`: a required check must never
+# cancel a run, so neither declares a group. The reusable's header says why.
 
 name: Issue Reference
 
