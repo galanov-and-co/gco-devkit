@@ -141,9 +141,15 @@ describe('a Durable Object at 2026-02-24 that answers at once, then waits on a j
     // One instance throughout: the one that answered, counted once in its storage, its heartbeat armed all along.
     expect(waited).toMatchObject({ instance: started.instance, constructed: 1 });
     expect(after).toMatchObject({ instance: started.instance, constructed: 1 });
-    expect(after.alarms).toBeGreaterThanOrEqual(
-      Math.floor((waited.at - responded) / HEARTBEAT_MS) - 2,
-    );
+    // The heartbeat, read as the polls are: each alarm against the one before it, the first against the start. A late
+    // alarm arms the next one late, so a slow machine only lengthens a gap: none shorter than HEARTBEAT_MS, none
+    // missed by a whole interval, and the last within one of the wait's end, so it never stopped while the job was due.
+    expect(after.alarmAt).toHaveLength(after.alarms);
+    const beats = [responded - started.ms, ...after.alarmAt];
+    const beatGaps = beats.slice(1).map((at, index) => at - beats[index]!);
+    expect(Math.min(...beatGaps)).toBeGreaterThan(HEARTBEAT_MS - CLOCK_SLACK_MS);
+    expect(Math.max(...beatGaps)).toBeLessThan(2 * HEARTBEAT_MS);
+    expect(waited.at - Math.max(...after.alarmAt)).toBeLessThan(2 * HEARTBEAT_MS);
 
     // Every subrequest the wait made: the upload, the sign, the submit, the polls on the schedule, the result, the
     // price and the download, and the run's three model requests. Three reports to the script come beside them.
@@ -184,6 +190,9 @@ describe('a Durable Object at 2026-02-24 that answers at once, then waits on a j
         waitedMs: waited.at - responded,
         constructed: after.constructed,
         alarms: after.alarms,
+        alarmLateMs: after.alarmAt.map(
+          (at, index) => at - [responded - started.ms, ...after.alarmAt][index]! - HEARTBEAT_MS,
+        ),
         subrequests: {
           ...steps,
           reports: log.reports.length,
