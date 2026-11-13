@@ -31,6 +31,8 @@ export interface Start {
 export interface State {
   readonly constructed: number;
   readonly alarms: number;
+  /** When each alarm ran, on the object's clock, in order. */
+  readonly alarmAt: number[];
   readonly runId: string | null;
   /** This instance of the object: a new one after each construction. */
   readonly instance: string;
@@ -93,6 +95,7 @@ export class Waiter extends DurableObject {
     const state: State = {
       constructed: (await this.ctx.storage.get<number>('constructed')) ?? 0,
       alarms: (await this.ctx.storage.get<number>('alarms')) ?? 0,
+      alarmAt: (await this.ctx.storage.get<number[]>('alarmAt')) ?? [],
       runId,
       instance: this.#instance,
       folder: runId === null ? false : existsSync(folderOf(runId)),
@@ -103,6 +106,8 @@ export class Waiter extends DurableObject {
   async alarm(): Promise<void> {
     const alarms = ((await this.ctx.storage.get<number>('alarms')) ?? 0) + 1;
     await this.ctx.storage.put('alarms', alarms);
+    const alarmAt = (await this.ctx.storage.get<number[]>('alarmAt')) ?? [];
+    await this.ctx.storage.put('alarmAt', [...alarmAt, Date.now()]);
     if (this.#runId !== '' && alarms === 1)
       await report(this.#scenario, { report: 'alarm', ...seen(this.#runId) });
     if (this.#pending && this.#heartbeat) await this.#syncAlarm();
