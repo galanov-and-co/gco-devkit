@@ -164,7 +164,7 @@ export {
   listScaffoldFiles,
 } from './workspace.js';
 
-// structure structural assertions (§6.2, §6.4).
+// Structure-tier assertions (§6.2, §6.4).
 export {
   dockerComposeConfig,
   assertComposeServices,

@@ -1,5 +1,5 @@
 /**
- * structure structural — no dangling file references (execution plan §6.2, §6.6
+ * structure — no dangling file references (execution plan §6.2, §6.6
  * "no dangling file refs"; the F4-class check).
  *
  * For EVERY scenario, asserts that no template emitted a reference to a

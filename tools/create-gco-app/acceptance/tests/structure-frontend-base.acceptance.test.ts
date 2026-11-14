@@ -1,5 +1,5 @@
 /**
- * structure structural — the Astro `base` follows the project's frontend count, and
+ * structure — the Astro `base` follows the project's frontend count, and
  * every path-bearing config follows the base.
  *
  * The rule: a project's SOLE frontend owns the domain root (`base: '/'`,

@@ -1,5 +1,5 @@
 /**
- * structure structural — every component syncs its own i18n surfaces alone (decisions.md PD-114).
+ * structure — every component syncs its own i18n surfaces alone (decisions.md PD-114).
  *
  * A component's image builds from a context holding that component alone, and a plain `gco-i18n sync` there
  * refuses each absent web or Worker sibling. So every `i18n:sync` script and every `gco-i18n sync` in a Dockerfile

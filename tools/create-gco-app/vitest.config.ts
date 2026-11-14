@@ -79,7 +79,7 @@ export default defineConfig({
           // `acceptance/**/*.unit.test.ts` is the harness's OWN fast coverage —
           // the scaffold-and-execute rows are `*.acceptance.test.ts` and belong
           // to `vitest.acceptance.config.ts`, which globs only those. A harness
-          // invariant whose only guard is a 20-minute T3 row is effectively
+          // invariant whose only guard is a 20-minute run-tier row is effectively
           // unguarded.
           include: [
             'src/**/*.test.ts',
@@ -122,7 +122,7 @@ export default defineConfig({
               // ELIDES an import used only in type position, with it true the
               // import is KEPT. Omitting it here would transform such a module
               // one way in devkit and another in the generated project, leaving
-              // whatever sits behind that import invisible until T3.
+              // whatever sits behind that import invisible until the run tier.
               target: 'es2022',
               useDefineForClassFields: true,
               verbatimModuleSyntax: true,

@@ -38,7 +38,7 @@ export interface CheckSpec {
   /** Per-check timeout override (ms). */
   readonly timeout?: number;
   /**
-   * negative only: copy the scaffold WITHOUT `node_modules`.
+   * Negative only: copy the scaffold WITHOUT `node_modules`.
    *
    * Defaults to copying it, because most mutations target installed code and
    * the check then needs its dependencies. Set this ONLY for a check that
@@ -64,7 +64,7 @@ function checkDir(scaffold: GeneratedScaffold, spec: CheckSpec): string {
 }
 
 /**
- * positive pass. Runs the check against the clean scaffold and
+ * The positive pass. Runs the check against the clean scaffold and
  * asserts BOTH exit 0 and `realWorkProof` (the §6.4 no-op guard). Throws on
  * failure; returns the `CommandResult` on success for further assertions.
  *
@@ -93,7 +93,7 @@ export async function positiveCheck(
 }
 
 /**
- * negative pass. Copies the scaffold, lets `mutate` apply ONE
+ * The negative pass. Copies the scaffold, lets `mutate` apply ONE
  * known-violation mutation to the copy, runs ONLY the owning check, asserts a
  * non-zero exit, and discards the copy — whether the check passed or threw.
  *

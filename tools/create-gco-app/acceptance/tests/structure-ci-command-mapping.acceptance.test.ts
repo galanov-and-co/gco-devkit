@@ -1,5 +1,5 @@
 /**
- * structure structural — CI command extraction & the §2 governing-rule mapping check
+ * structure — CI command extraction & the §2 governing-rule mapping check
  * (execution plan §6.2, §6.6, §2).
  *
  * THE §2 RULE. "Every check must be auto-invoked somewhere, and is the SAME

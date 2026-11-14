@@ -1,5 +1,5 @@
 /**
- * structure structural assertions (execution plan §6.2, §6.4).
+ * Structure-tier assertions (execution plan §6.2, §6.4).
  *
  * Structural checks run in seconds with NO install: parse files, walk the
  * tree, resolve references. They are the cheapest tier and the foundation for

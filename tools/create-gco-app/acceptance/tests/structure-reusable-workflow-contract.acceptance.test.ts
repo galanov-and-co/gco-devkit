@@ -1,5 +1,5 @@
 /**
- * structure structural — scaffolded reusable-workflow calls honour GitHub's caller↔callee
+ * structure — scaffolded reusable-workflow calls honour GitHub's caller↔callee
  * contract (flat top-level refs + input/secret interface alignment).
  *
  * A scaffolded thin-caller job (`jobs.<x>.uses: …/gco-<scope>-<action>.yml@v1`)

@@ -1,5 +1,5 @@
 /**
- * structure structural — the shapes the scaffolder refuses (`REFUSED_SCENARIOS`).
+ * structure — the shapes the scaffolder refuses (`REFUSED_SCENARIOS`).
  *
  * A refused shape has no scaffold to check, so what is asserted is the refusal
  * itself, on both entry points: `createProject()` refuses before it writes the

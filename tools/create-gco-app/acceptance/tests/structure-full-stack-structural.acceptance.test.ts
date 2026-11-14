@@ -7,9 +7,9 @@
  *
  *  - Phase 1 — generate the `full-stack` scenario into an isolated temp dir
  *    with the current devkit checkout linked (`generateViaCreate`).
- *  - structure structural — `docker compose config` PARSES and exposes exactly the
+ *  - structure — `docker compose config` PARSES and exposes exactly the
  *    expected service keys (§6.4 "service keys present, not just valid YAML").
- *  - structure structural — the frontend Dockerfile has no dangling `COPY` source
+ *  - structure — the frontend Dockerfile has no dangling `COPY` source
  *    (the F4-class bug).
  *  - Capability gating — the Docker-dependent assertion `skip`s VISIBLY when
  *    Docker is unavailable, never silently passes (§6.8).

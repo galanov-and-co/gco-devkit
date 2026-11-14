@@ -32,7 +32,7 @@
  *    here — the fork falls back to probing for itself.
  *
  * READ-ONLY CONTRACT: tests must NOT mutate the shared scaffolds directly.
- * positives read the installed state; negatives COPY the
+ * Positives read the installed state; negatives COPY the
  * scaffold via `withMutatedCopy` and mutate the copy. The contract is ENFORCED,
  * not merely stated: `setup()` digests each scaffold's PROTECTED SET (sources,
  * configs, `package.json`, lockfiles, `pnpm-workspace.yaml` — everything but

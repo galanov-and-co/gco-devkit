@@ -17,7 +17,7 @@
  *    has one Postgres database, so the scaffolder must refuse it by name. So is
  *    `full-multi-stack-two-postgres`, the superset's shape before that rule.
  *
- *    structure is essentially free (scaffold-only), so broad scenario coverage there
+ *    The structure tier is essentially free (scaffold-only), so broad scenario coverage there
  *    catches per-shape conditional-generation bugs (a root-only parity audit
  *    surfaced several of these).
  *
@@ -79,7 +79,7 @@ export interface Scenario {
 }
 
 /**
- * The 12 §9 verification scenarios the scaffolder accepts (structure structural
+ * The 12 §9 verification scenarios the scaffolder accepts (structure-tier
  * matrix) plus `full-multi-stack` (the build/run superset) — **13** in total. Re-scaffold each
  * into its own isolated temp dir (NOT the shared `.scaffolded-dev-app/`).
  *

@@ -1,5 +1,5 @@
 /**
- * structure structural — an emitted Go service's Dockerfile CROSS-COMPILES; it never
+ * structure — an emitted Go service's Dockerfile CROSS-COMPILES; it never
  * runs the toolchain under emulation.
  *
  * A multi-arch release (`docker buildx build --platform linux/amd64,linux/arm64`)

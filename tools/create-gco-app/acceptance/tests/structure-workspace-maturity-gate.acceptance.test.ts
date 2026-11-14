@@ -1,5 +1,5 @@
 /**
- * structure structural — the scaffolded workspace's supply-chain maturity gate.
+ * structure — the scaffolded workspace's supply-chain maturity gate.
  *
  * The generated workspace ships a 7-day `minimumReleaseAge` and exempts the
  * FIRST-PARTY SCOPE AND NOTHING ELSE. That is the change this file now guards:

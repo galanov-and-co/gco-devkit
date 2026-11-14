@@ -1,5 +1,5 @@
 /**
- * structure structural — secrets/env tier alignment + wiki-catalog guidance
+ * structure — secrets/env tier alignment + wiki-catalog guidance
  * (secrets-management plan, Phase 3).
  *
  * Proves the scaffolder emits env templates aligned to the portfolio tier model

@@ -1092,7 +1092,7 @@ const reapQueue: string[] = [];
 const activeReaps = new Set<Promise<void>>();
 
 /**
- * negative helper: copy a scaffold, hand it to a mutator, run a single check,
+ * Negative helper: copy a scaffold, hand it to a mutator, run a single check,
  * then discard the copy whether the check passed or threw. The callback's
  * return value is propagated to the caller.
  *

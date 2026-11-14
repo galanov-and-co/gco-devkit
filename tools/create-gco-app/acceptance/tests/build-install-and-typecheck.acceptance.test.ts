@@ -227,7 +227,7 @@ const GO_VIOLATION =
   'this is not valid go\n';
 
 /**
- * negative mutation: inject a type error into the workspace's designated
+ * Negative mutation: inject a type error into the workspace's designated
  * `mutationTarget` — a file the workspace's tsconfig genuinely compiles, so
  * `tsc` is guaranteed to see (and reject) the violation. Throws if the target
  * is missing, so a renamed scaffold file surfaces as a loud failure rather than
@@ -341,7 +341,7 @@ async function ensureD1Migrations(
 }
 
 /**
- * negative mutation for d1 `db:check`: corrupt the migration journal by forcing
+ * Negative mutation for d1 `db:check`: corrupt the migration journal by forcing
  * a snapshot collision. Ensures ≥2 migration snapshots exist, then sets the
  * SECOND snapshot's `prevId` equal to the FIRST snapshot's `prevId` — both
  * snapshots now point at the same parent. `drizzle-kit check` (`checkHandler`)

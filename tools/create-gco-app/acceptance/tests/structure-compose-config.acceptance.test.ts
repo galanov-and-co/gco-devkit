@@ -1,5 +1,5 @@
 /**
- * structure structural — `docker compose config` (execution plan §6.2, §6.3 structure row,
+ * structure — `docker compose config` (execution plan §6.2, §6.3 structure row,
  * §6.4 no-op rule).
  *
  * For EVERY scenario that produces a `compose.yaml` (all 12 do), this asserts:

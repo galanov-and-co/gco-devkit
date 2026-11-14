@@ -537,7 +537,7 @@ describe("run — two-frontend i18n build artifacts [Phase 8 / run]", () => {
       expect(booted.response?.headers["cache-control"]).toBe("no-store");
       expect(booted.response?.headers["vary"]).toBe("Accept-Language, Cookie");
 
-      // negative — the negative. Put a named non-handler export back on the
+      // The negative phase. Put a named non-handler export back on the
       // entry module and the SAME boot must fail, with workerd's own words.
       // Asserting the message and not merely "did not start" is what stops an
       // unrelated breakage (a missing dist, a busy port) standing in for the

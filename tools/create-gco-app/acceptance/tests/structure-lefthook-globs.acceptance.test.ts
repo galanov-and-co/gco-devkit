@@ -1,5 +1,5 @@
 /**
- * structure structural — lefthook glob sanity + create-vs-add `lefthook.yml` equality
+ * structure — lefthook glob sanity + create-vs-add `lefthook.yml` equality
  * (execution plan §6.2, §6.5, §6.4).
  *
  * The scaffolded `lefthook.yml` declares `glob_matcher: gobwas` and gives each

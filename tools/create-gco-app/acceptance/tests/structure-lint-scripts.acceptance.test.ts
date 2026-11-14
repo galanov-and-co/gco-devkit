@@ -1,5 +1,5 @@
 /**
- * structure structural — emitted script bodies, and the one config line that pairs
+ * structure — emitted script bodies, and the one config line that pairs
  * with them, which no other tier can see.
  *
  * Two conventions, both provable by reading the strings a `full-multi-stack`

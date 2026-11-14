@@ -1,5 +1,5 @@
 /**
- * structure structural — mobile (Expo/React Native) component (execution plan §6.2,
+ * structure — mobile (Expo/React Native) component (execution plan §6.2,
  * §6.4, §6.7; design §9 structure row).
  *
  * The generic all-scenario structure files already cover the mobile scaffold where a

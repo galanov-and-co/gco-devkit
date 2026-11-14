@@ -1,5 +1,5 @@
 /**
- * structure structural — the scaffolder emits BORN-COMPLIANT CI workflows
+ * structure — the scaffolder emits BORN-COMPLIANT CI workflows
  * (secrets-management plan, Phase 4.5).
  *
  * The portfolio convention (`portfolio/rules/secrets.md` §4) binds every generated

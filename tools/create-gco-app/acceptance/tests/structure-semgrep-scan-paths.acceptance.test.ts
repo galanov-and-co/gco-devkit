@@ -1,5 +1,5 @@
 /**
- * structure structural — the emitted Semgrep `scan-paths` names only roots that EXIST.
+ * structure — the emitted Semgrep `scan-paths` names only roots that EXIST.
  *
  * WHY THIS FILE EXISTS. Nothing else executes the emitted value. `run-root-checks`
  * runs `pnpm run scan:semgrep` with NO arguments, so semgrep falls back to its own

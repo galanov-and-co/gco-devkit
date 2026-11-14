@@ -3,7 +3,7 @@
  *
  * `runCheck` runs a scaffolded project's check (a `package.json` script, a
  * `make` target, or an arbitrary command) and returns its exit code + output
- * WITHOUT throwing — Phases 2/3 assert on `exitCode` directly.
+ * WITHOUT throwing — the positive and negative phases assert on `exitCode` directly.
  *
  * `assertDidRealWork` implements the §6.4 no-op rule: a check that can exit 0
  * while doing nothing must prove it actually scanned/linted/tested something.
@@ -264,7 +264,7 @@ export function runCommand(
 
 /**
  * Run a scaffolded project's `package.json` script via `pnpm run <script>`.
- * positive asserts `exitCode === 0`; negative asserts `exitCode !== 0`.
+ * The positive phase asserts `exitCode === 0`; the negative phase asserts `exitCode !== 0`.
  *
  * Note: `pnpm run` on a missing script exits non-zero — a positive failure here
  * legitimately means "the template never emitted this script" (the §2 rule).

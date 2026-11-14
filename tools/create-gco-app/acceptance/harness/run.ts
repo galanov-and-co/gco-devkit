@@ -3,7 +3,7 @@
  * execution-tier checks, plus the scenario→check matrix (execution plan §6.2,
  * §6.3, §6.4, §6.7).
  *
- * run runs Phases 2 & 3 for every check the §6.3 table tags run. A check that
+ * The run tier runs the positive and negative phases for every check the §6.3 table tags run. A check that
  * exits 0 having scanned/linted/tested NOTHING is a false pass — every run no-op
  * proof must therefore parse the check's own reporter output and prove a
  * concrete denominator > 0:
