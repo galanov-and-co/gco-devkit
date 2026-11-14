@@ -1063,7 +1063,6 @@ export interface T3Row {
 const T3_ROWS: Record<PerInstanceFamily, readonly T3Row[]> = {
   frontend: [
     { key: 'build:p2', check: 'build', laterInstances: true },
-    { key: 'build:p2', check: 'build', laterInstances: true },
     { key: 'build:p3', check: 'build', laterInstances: false },
     // The build's last step, `scripts/i18n/assert-build.ts`, on an emptied
     // compiled catalog. The script and the catalogs it reads render the same for
