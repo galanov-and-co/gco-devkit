@@ -8,6 +8,8 @@
  */
 
 import { readdirSync, readFileSync } from 'node:fs';
+import { chmod, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -22,7 +24,7 @@ import {
 import { runGoModTidy } from '../../src/scaffold/go-mod-tidy.js';
 import { generateViaCreate } from '../harness/generate.js';
 import { ledgerProblems, type Ledger, type LedgerEntry } from '../harness/ledger.js';
-import { generatedFileHashes } from '../harness/structural.js';
+import { generatedFileHashes, scaffoldEntryLine } from '../harness/structural.js';
 import { cleanupDir } from '../harness/workspace.js';
 import { getScenario } from '../scenarios.js';
 
@@ -52,27 +54,20 @@ describe('the inventory', () => {
     }
   });
 
-  it(
-    'lists a test the host gates off, under the same ID on every host',
-    async () => {
-      const config = path.join('acceptance', 'inventory', 'fixtures', 'gated.config.ts');
-      const file = path.join('acceptance', 'inventory', 'fixtures', 'gated.fixture.ts');
-      expect(await listTests(config)).toEqual([
-        `${file} > a gated block > is inside it`,
-        `${file} > is gated off (<gate>)`,
-        `${file} > runs`,
-      ]);
-    },
-    60_000,
-  );
+  it('lists a test the host gates off, under the same ID on every host', async () => {
+    const config = path.join('acceptance', 'inventory', 'fixtures', 'gated.config.ts');
+    const file = path.join('acceptance', 'inventory', 'fixtures', 'gated.fixture.ts');
+    expect(await listTests(config)).toEqual([
+      `${file} > a gated block > is inside it`,
+      `${file} > is gated off (<gate>)`,
+      `${file} > runs`,
+    ]);
+  }, 60_000);
 
   it('shows a deleted test as one removed line', () => {
     const committed = committedInventory();
     const [deleted, ...kept] = committed.tests.default;
-    const diff = diffLines(
-      recordLines(committed),
-      recordLines(withDefaultTests(committed, kept)),
-    );
+    const diff = diffLines(recordLines(committed), recordLines(withDefaultTests(committed, kept)));
     expect(diff).toEqual([`- tests.default: ${deleted}`]);
   });
 
@@ -116,16 +111,12 @@ describe('the scaffold list', () => {
     }
   }
 
-  it(
-    'is the same with the clock moved a day',
-    async () => {
-      const today = await generateAt(new Date('2026-11-14T12:00:00Z'));
-      const tomorrow = await generateAt(new Date('2026-11-15T12:00:00Z'));
-      expect(today.length).toBeGreaterThan(1000);
-      expect(diffLines(today, tomorrow)).toEqual([]);
-    },
-    120_000,
-  );
+  it('is the same with the clock moved a day', async () => {
+    const today = await generateAt(new Date('2026-11-14T12:00:00Z'));
+    const tomorrow = await generateAt(new Date('2026-11-15T12:00:00Z'));
+    expect(today.length).toBeGreaterThan(1000);
+    expect(diffLines(today, tomorrow)).toEqual([]);
+  }, 120_000);
 
   it('runs no go mod tidy, which a scaffold made for a project does', async () => {
     const go = getScenario('go-only');
@@ -140,6 +131,38 @@ describe('the scaffold list', () => {
     } finally {
       await cleanupDir(scaffold.scenarioDir);
     }
+  });
+
+  it('records the exec bit and a symlink, as git does', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'cga-scaffold-line-'));
+    try {
+      await writeFile(path.join(dir, 'AGENTS.md'), 'x\n');
+      await writeFile(path.join(dir, 'healthcheck'), 'x\n');
+      await symlink('AGENTS.md', path.join(dir, 'CLAUDE.md'));
+      const sha = (await scaffoldEntryLine(dir, 'AGENTS.md')).split(' ')[2];
+      expect(sha).toMatch(/^[0-9a-f]{64}$/);
+
+      await chmod(path.join(dir, 'AGENTS.md'), 0o664);
+      await chmod(path.join(dir, 'healthcheck'), 0o755);
+      expect(await scaffoldEntryLine(dir, 'AGENTS.md')).toBe(`AGENTS.md 100644 ${sha}`);
+      expect(await scaffoldEntryLine(dir, 'healthcheck')).toBe(`healthcheck 100755 ${sha}`);
+      expect(await scaffoldEntryLine(dir, 'CLAUDE.md')).toBe('CLAUDE.md 120000 -> AGENTS.md');
+
+      // A dropped exec bit is a line; a group bit a umask sets is not.
+      await chmod(path.join(dir, 'healthcheck'), 0o644);
+      expect(await scaffoldEntryLine(dir, 'healthcheck')).toBe(`healthcheck 100644 ${sha}`);
+      await chmod(path.join(dir, 'AGENTS.md'), 0o600);
+      expect(await scaffoldEntryLine(dir, 'AGENTS.md')).toBe(`AGENTS.md 100644 ${sha}`);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('lists the symlink and executables full-multi-stack generates', () => {
+    const list = JSON.parse(readFileSync(SCAFFOLD_LIST_PATH, 'utf8')) as Record<string, string[]>;
+    const lines = list['full-multi-stack'] ?? [];
+    expect(lines).toContain('CLAUDE.md 120000 -> AGENTS.md');
+    expect(lines.filter((line) => line.includes(' 100755 ')).length).toBeGreaterThan(0);
   });
 
   it('holds no absolute path', () => {
@@ -157,7 +180,9 @@ describe('the run ledger check', () => {
   }
 
   it('passes a ledger that executed every required and discovered step', () => {
-    const ledger: Ledger = { 'acceptance/tests/t3-ci-execution.acceptance.test.ts': entry(REQUIRED) };
+    const ledger: Ledger = {
+      'acceptance/tests/t3-ci-execution.acceptance.test.ts': entry(REQUIRED),
+    };
     expect(ledgerProblems([ledger], REQUIRED)).toEqual([]);
   });
 
