@@ -107,6 +107,11 @@ tester.run('acceptance/no-skips', noAcceptanceSkips, {
       "it.runIf(!hasDocker)('x', () => {});",
       "it.runIf(gate.missing.length > 0)('x', () => {});",
     ].map((code) => ({ code, errors: [{ messageId: 'inverted', data: { name: 'runIf' } }] })),
+    ...[
+      "it.skipIf(gate.missing.length === 0)('x', () => {});",
+      "it.skipIf(gate.missing.length == 0)('x', () => {});",
+      "it.skipIf(gate.missing.length < 1)('x', () => {});",
+    ].map((code) => ({ code, errors: [{ messageId: 'inverted', data: { name: 'skipIf' } }] })),
     // skipIf and runIf whose condition reads no gate.
     {
       code: "it.skipIf(true)('builds', () => {});",

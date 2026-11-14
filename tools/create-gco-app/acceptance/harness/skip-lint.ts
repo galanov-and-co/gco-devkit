@@ -12,19 +12,23 @@
  * - `.skipIf(…)` or `.runIf(…)` whose condition names no gate (`skipIf(true)`
  *   is a `.skip`), holds a constant (`gate.skip || true`, `gate.skip || 1`),
  *   or inverts the gate (`skipIf(!gate.skip)`, `skipIf(hasDocker)`,
- *   `runIf(gate.skip)`, `runIf(gate.missing.length > 0)`), at the top or as an
+ *   `runIf(gate.skip)`, `runIf(gate.missing.length > 0)`,
+ *   `skipIf(gate.missing.length === 0)`), at the top or as an
  *   operand of `&&`, `||` or `??`, each of which turns the test off on every
  *   capable host;
  * - an early `return` directly under an `if` that names a gate, inside a test
  *   body, which reports the test as PASSED while it ran nothing.
  *
- * The rule reads names only. A gate is an expression that reads a `.skip`
- * member, a member of a name that says gate (`gate.missing`), or a name
- * anywhere in the condition, a property too, that contains skip or gate in any
- * case or starts with has (`skipDocker`, `t2Gate`, `hasDocker`, and
- * `process.env.SKIP_E2E`). A constant bound to such a name
- * (`const skipNow = true`) passes, so a reviewer checks every name in the
- * condition. The gate belongs on the registration,
+ * The rule reads names and a few literal shapes; any other expression passes,
+ * so review checks every condition. A gate is an expression that reads a
+ * `.skip` member, a member of a name that says gate (`gate.missing`), or a
+ * name anywhere in the condition, a property too, that contains skip or gate
+ * in any case or starts with `has` and a capital (`skipDocker`, `t2Gate`,
+ * `hasDocker`, and `process.env.SKIP_E2E`). A constant bound to such a name
+ * (`const skipNow = true`), a `!` over a group (`!(gate.skip || ready)`) and
+ * a gate return nested in a further `if` pass, so in review check every name
+ * in a `skipIf`/`runIf` condition and every early `return` in a test body.
+ * The gate belongs on the registration,
  * `it.skipIf(gate.skip)(…)` or `it.runIf(…)(…)`, where a skipped test is a
  * visible skip. An early return in a hook (`beforeAll`) is allowed: the hook
  * has no result of its own and the gated tests still report as skipped.
@@ -183,7 +187,8 @@ function holdsConstant(node: Node): boolean {
 /**
  * 1 when the expression is true where the capability is absent (`gate.skip`,
  * `goSkip`, `gate.missing.length > 0`), -1 where it is present (`hasDocker`,
- * `!gate.skip`), 0 when the name says neither (`noSkip`, `gate`).
+ * `!gate.skip`, `gate.missing.length === 0`), 0 when the name says neither
+ * (`noSkip`, `gate`) or the shape is another (`!(gate.skip || ready)`).
  */
 function polarity(node: Node): number {
   if (node.type === 'UnaryExpression' && node.operator === '!')
@@ -195,6 +200,15 @@ function polarity(node: Node): number {
     (node.right as NodeOf<'Literal'>).value === 0
   ) {
     return polarity(node.left as Node);
+  }
+  // `gate.missing.length === 0` and `< 1` read the other way round.
+  if (
+    node.type === 'BinaryExpression' &&
+    (node.right as Node).type === 'Literal' &&
+    ((['===', '=='].includes(node.operator) && (node.right as NodeOf<'Literal'>).value === 0) ||
+      (node.operator === '<' && (node.right as NodeOf<'Literal'>).value === 1))
+  ) {
+    return -polarity(node.left as Node);
   }
   if (node.type === 'MemberExpression' && propertyName(node) === 'length') {
     return polarity(node.object as Node) === 1 ? 1 : 0;
