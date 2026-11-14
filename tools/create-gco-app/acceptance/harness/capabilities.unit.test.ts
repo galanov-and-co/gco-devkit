@@ -2,7 +2,7 @@
  * Unit coverage for the declared-capability contract.
  *
  * The contract exists because a capability gate that skips is indistinguishable
- * from one that passed: with Docker stopped, a `t3-` run reported green having
+ * from one that passed: with Docker stopped, a `run-` run reported green having
  * executed nothing. Its two halves pull in opposite directions — a DECLARED
  * capability that is absent must fail the run, while an UNDECLARED one must be
  * allowed to skip — so both are asserted here, along with the derived allow list
@@ -39,7 +39,7 @@ function env(
   };
 }
 
-const T3: readonly Capability[] = [
+const RUN: readonly Capability[] = [
   'node',
   'pnpm',
   'go',
@@ -79,47 +79,47 @@ describe('parseDeclaredCapabilities', () => {
 
 describe('evaluateCapabilityGate', () => {
   it('runs when every requirement is present', () => {
-    const gate = evaluateCapabilityGate(T3, 'T3', env(T3, T3));
+    const gate = evaluateCapabilityGate(RUN, 'run', env(RUN, RUN));
     expect(gate.skip).toBe(false);
     expect(gate.missing).toEqual([]);
-    expect(gate.reason).toBe('T3 prerequisites met');
+    expect(gate.reason).toBe('run prerequisites met');
   });
 
   it('THROWS when a declared capability is absent', () => {
     expect(() =>
-      evaluateCapabilityGate(T3, 'T3', env(['docker'], ['node', 'pnpm', 'go'])),
+      evaluateCapabilityGate(RUN, 'run', env(['docker'], ['node', 'pnpm', 'go'])),
     ).toThrow(/DECLARED in GCO_ACCEPTANCE_CAPS but ABSENT/);
   });
 
   it('names the absent capability, its label, and the way out', () => {
     let message = '';
     try {
-      evaluateCapabilityGate(T3, 'T3', env(['docker'], ['node', 'pnpm', 'go']));
+      evaluateCapabilityGate(RUN, 'run', env(['docker'], ['node', 'pnpm', 'go']));
     } catch (err) {
       message = (err as Error).message;
     }
     expect(message).toContain('"docker"');
     expect(message).toContain('Docker daemon (running)');
-    expect(message).toContain('T3 requires');
+    expect(message).toContain('run requires');
     expect(message).toContain('declared: docker');
   });
 
   it('skips — with a visible reason — when the absent capability is undeclared', () => {
-    const gate = evaluateCapabilityGate(T3, 'T3', env(['go'], ['node', 'pnpm', 'go']));
+    const gate = evaluateCapabilityGate(RUN, 'run', env(['go'], ['node', 'pnpm', 'go']));
     expect(gate.skip).toBe(true);
     expect(gate.missing).toEqual(['docker', 'docker-dind', 'browsers']);
-    expect(gate.reason).toContain('SKIP T3: missing capability');
+    expect(gate.reason).toContain('SKIP run: missing capability');
     expect(gate.reason).toContain('Docker daemon (running)');
   });
 
   it('throws even when only one of several absent capabilities is declared', () => {
     expect(() =>
-      evaluateCapabilityGate(T3, 'T3', env(['browsers'], ['node', 'pnpm'])),
+      evaluateCapabilityGate(RUN, 'run', env(['browsers'], ['node', 'pnpm'])),
     ).toThrow(/"browsers"/);
   });
 
   it('declaring a capability the gate does not require changes nothing', () => {
-    const gate = evaluateCapabilityGate(['node'], 'T1', env(['docker'], ['node']));
+    const gate = evaluateCapabilityGate(['node'], 'structure', env(['docker'], ['node']));
     expect(gate.skip).toBe(false);
   });
 
@@ -136,9 +136,9 @@ describe('evaluateCapabilityGate', () => {
 describe('normalizeGateReasons', () => {
   // Every wording a gate gives, met and skipped, for a tier and the ad-hoc form.
   const reasons = [
-    evaluateCapabilityGate(T3, 'T3', env([], T3)).reason,
-    evaluateCapabilityGate(T3, 'T3', env([], ['node', 'pnpm'])).reason,
-    evaluateCapabilityGate(T3, 'T3', env([], [])).reason,
+    evaluateCapabilityGate(RUN, 'run', env([], RUN)).reason,
+    evaluateCapabilityGate(RUN, 'run', env([], ['node', 'pnpm'])).reason,
+    evaluateCapabilityGate(RUN, 'run', env([], [])).reason,
     evaluateCapabilityGate(['go'], '', env([], ['go'])).reason,
     evaluateCapabilityGate(['go'], '', env([], [])).reason,
     evaluateCapabilityGate([...ALL_CAPABILITIES], '', env([], [])).reason,
@@ -146,8 +146,8 @@ describe('normalizeGateReasons', () => {
 
   it('titles a test the same whatever this host has', () => {
     for (const reason of reasons) {
-      expect(normalizeGateReasons(`make build passes [Phase 2] (${reason})`)).toBe(
-        `make build passes [Phase 2] (${GATE_REASON_PLACEHOLDER})`,
+      expect(normalizeGateReasons(`make build passes [positive] (${reason})`)).toBe(
+        `make build passes [positive] (${GATE_REASON_PLACEHOLDER})`,
       );
       expect(normalizeGateReasons(`${reason} — the block is present`)).toBe(
         `${GATE_REASON_PLACEHOLDER} — the block is present`,

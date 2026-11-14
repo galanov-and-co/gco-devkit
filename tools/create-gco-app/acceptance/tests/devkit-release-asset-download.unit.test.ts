@@ -33,7 +33,7 @@
  *
  * WHY `.unit.test.ts`. Per `devkit/how-to/update-acceptance-suite.md`, a test
  * that reads only `DEVKIT_ROOT` — devkit's own actions and workflows — is not a
- * T1 acceptance test; as a unit test the default `pnpm test` gates it on every
+ * structure-tier acceptance test; as a unit test the default `pnpm test` gates it on every
  * PR. `harness/devkit-root.js` is imported DIRECTLY, not via `harness/index.js`,
  * which would install process-level signal handlers at import time.
  *

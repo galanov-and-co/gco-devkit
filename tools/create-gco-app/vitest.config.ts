@@ -58,14 +58,14 @@ export default defineConfig({
       'default',
       new NoUnexpectedSkips({
         allow: [
-          // A copy tier the host's filesystem cannot run (tier 1 needs a
-          // clone-capable volume, tier 2 a reflink-capable one): every tier is
+          // A copy method the host's filesystem cannot run (the `clonefile` method needs a
+          // clone-capable volume, the `reflink` method a reflink-capable one): every method is
           // registered, so every host lists the same tests, and the missing one
-          // skips here. Tier 3 (a plain copy) runs on every host, so a skip
+          // skips here. The `copy` method (a plain copy) runs on every host, so a skip
           // under it stays a failure.
-          ...([1, 2] as const).map((tier) => ({
+          ...(['clonefile', 'reflink'] as const).map((method) => ({
             file: '**/acceptance/harness/workspace.unit.test.ts',
-            fullName: `copyScaffold — invariants under tier ${String(tier)} > *`,
+            fullName: `copyScaffold — invariants under method ${String(method)} > *`,
           })),
         ],
       }),
@@ -79,7 +79,7 @@ export default defineConfig({
           // `acceptance/**/*.unit.test.ts` is the harness's OWN fast coverage —
           // the scaffold-and-execute rows are `*.acceptance.test.ts` and belong
           // to `vitest.acceptance.config.ts`, which globs only those. A harness
-          // invariant whose only guard is a 20-minute T3 row is effectively
+          // invariant whose only guard is a 20-minute run-tier row is effectively
           // unguarded.
           include: [
             'src/**/*.test.ts',
@@ -122,7 +122,7 @@ export default defineConfig({
               // ELIDES an import used only in type position, with it true the
               // import is KEPT. Omitting it here would transform such a module
               // one way in devkit and another in the generated project, leaving
-              // whatever sits behind that import invisible until T3.
+              // whatever sits behind that import invisible until the run tier.
               target: 'es2022',
               useDefineForClassFields: true,
               verbatimModuleSyntax: true,

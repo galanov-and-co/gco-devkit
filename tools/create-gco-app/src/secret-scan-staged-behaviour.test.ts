@@ -37,7 +37,7 @@ import { renderTemplate } from './engine/template.js';
  *
  * The body runs under the host's `/bin/sh` with the host's `grep`, `mktemp` and
  * `sleep`; the image's busybox is exercised only by the Docker legs in
- * `t3-lefthook.acceptance.test.ts`.
+ * `run-lefthook.acceptance.test.ts`.
  */
 
 const REFUSAL = /^scan:secrets:staged: the scan did not run - (.+)$/gm;
@@ -337,7 +337,7 @@ describe('scan:secrets:staged, run against the staged state git handed the hook'
     rmSync(object);
     // git diff reuses a work-tree file whose stat matches the index entry instead
     // of reading the blob, so the staged copy is the only one left to read. The
-    // Docker leg (t3-lefthook Leg D) cannot remove the file under lefthook, so it
+    // Docker leg (run-lefthook Leg D) cannot remove the file under lefthook, so it
     // removes HEAD's blob instead, which no work-tree file can stand in for.
     rmSync(path.join(sandbox.repo, 'secret.txt'));
 

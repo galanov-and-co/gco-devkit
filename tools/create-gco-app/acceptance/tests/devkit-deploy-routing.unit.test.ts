@@ -49,7 +49,7 @@
  * `environment` row, eleven short processes in all.
  *
  * WHY `.unit.test.ts`. That last paragraph is the whole argument: this file
- * tests DEVKIT, not the scaffolder. As a `t1-…acceptance.test.ts` it ran only
+ * tests DEVKIT, not the scaffolder. As a `structure-…acceptance.test.ts` it ran only
  * when someone invoked the acceptance suite by hand, and no CI workflow does —
  * so two bugs on the production release path were guarded by a suite nothing
  * triggers. Under the default config it gates every PR instead.
@@ -314,7 +314,7 @@ function routingScriptProblems(script: string): string[] {
 
 /**
  * `gco-release-deploy-staging.yml` AS IT WAS before this phase (both bugs live).
- * Every guard above must reject it. This is Phase 3 of the suite's protocol: a
+ * Every guard above must reject it. This is the suite's negative phase: a
  * guard that cannot fail the known-bad input is not a guard.
  */
 const BUGGY_WORKFLOW = `

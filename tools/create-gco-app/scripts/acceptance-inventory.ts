@@ -10,7 +10,7 @@
  *
  * `acceptance/inventory/inventory.json` lists the test IDs of every vitest
  * config (`vitest list` per config, the contract config included), every
- * `T3_ROWS` key with its later-instance flag, the CI steps `t3-ci-execution`
+ * `RUN_ROWS` key with its later-instance flag, the CI steps `run-ci-execution`
  * requires, and the scenario slugs. `acceptance/inventory/scaffold-list.json`
  * lists, per structure scenario, every generated file with its SHA-256, taken
  * before any local `link:` rewrite.
@@ -37,7 +37,7 @@ import { isDeepStrictEqual, promisify } from 'node:util';
 import { normalizeGateReasons } from '../acceptance/harness/capabilities.js';
 import { ledgerProblems, REQUIRED_CI_STEPS, type Ledger } from '../acceptance/harness/ledger.js';
 import { generatedFileHashes } from '../acceptance/harness/structural.js';
-import { t3RowKeys } from '../acceptance/harness/t3.js';
+import { runRowKeys } from '../acceptance/harness/run.js';
 import { SCENARIOS } from '../acceptance/scenarios.js';
 
 const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..');
@@ -46,7 +46,7 @@ export const INVENTORY_PATH = path.join(INVENTORY_DIR, 'inventory.json');
 export const SCAFFOLD_LIST_PATH = path.join(INVENTORY_DIR, 'scaffold-list.json');
 
 /** The inventory section that holds the row keys, each as `<family>/<key> laterInstances=<flag>`. */
-export const ROWS_SECTION = 't3Rows';
+export const ROWS_SECTION = 'runRows';
 
 /** Old name → new name, per kind. Only the committed inventory carries it; the suite does not produce it. */
 export interface Renames {
@@ -65,7 +65,7 @@ export interface Inventory {
     readonly contract: readonly string[];
     readonly acceptance: readonly string[];
   };
-  readonly t3Rows: readonly string[];
+  readonly runRows: readonly string[];
   readonly requiredCiSteps: readonly string[];
   readonly scenarios: readonly string[];
   readonly renames?: Renames;
@@ -139,7 +139,7 @@ export async function readInventory(): Promise<Inventory> {
         GCO_SKIP_SHARED_SCAFFOLDS: '1',
       }),
     },
-    t3Rows: t3RowKeys().sort(),
+    runRows: runRowKeys().sort(),
     requiredCiSteps: REQUIRED_CI_STEPS.map((step) => step.key).sort(),
     scenarios: SCENARIOS.map((scenario) => scenario.slug).sort(),
   };

@@ -23,7 +23,7 @@ import { isExcludedDir, isProtectedPath } from './integrity.js';
  * by hand is what let `.seo` through: the frontend gitignore writes `.a11y/`
  * and `.performance/` with a trailing slash but `.seo` and `.e2e` without, so a
  * transcription pass caught the slashed ones and dropped one that was not. Every
- * full `t3-` run would then have failed teardown on a file the suite writes by
+ * full `run-` run would then have failed teardown on a file the suite writes by
  * design — the precise false red that invites widening an entry to go green.
  *
  * So the derivation is a gate: every gitignore entry must be either excluded or
@@ -51,7 +51,7 @@ export const NOT_WRITTEN_BY_ANY_CHECK: ReadonlySet<string> = new Set([
   '*.key',
   '*.mobileprovision',
   // Metro/Expo leftovers. `expo export` DOES run Metro against the shared
-  // scaffold (`t3-mobile-checks` `build` positive) and was observed emitting
+  // scaffold (`run-mobile-checks` `build` positive) and was observed emitting
   // none of these — verified, not assumed.
   'expo-env.d.ts.bak',
   '.metro-health-check*',

@@ -1,5 +1,5 @@
 /**
- * T1 structural assertions (execution plan §6.2, §6.4).
+ * Structure-tier assertions (execution plan §6.2, §6.4).
  *
  * Structural checks run in seconds with NO install: parse files, walk the
  * tree, resolve references. They are the cheapest tier and the foundation for
@@ -34,7 +34,7 @@ export interface ComposeConfig {
 /**
  * Run `docker compose -f <compose.yaml> config` and return the parsed result.
  * `docker compose config` both VALIDATES (non-zero exit on a malformed file)
- * and NORMALIZES the compose document — exactly the T1 contract.
+ * and NORMALIZES the compose document — exactly the structure contract.
  *
  * Throws when `docker compose config` exits non-zero (a malformed compose file
  * is a template bug). Capability gating (is Docker present?) is the caller's

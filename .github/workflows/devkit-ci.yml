@@ -69,7 +69,7 @@ jobs:
         run: pnpm check:test-shards
 
       # The acceptance suite's anchored hook-declaration assertion
-      # (`t3-lefthook.acceptance.test.ts`) guards a SCAFFOLDED project's lefthook.yml.
+      # (`run-lefthook.acceptance.test.ts`) guards a SCAFFOLDED project's lefthook.yml.
       # Nothing guarded this repo's own — and a commented-out guard is not a
       # hypothetical shape: it is exactly how gco-iam's pair sat disabled for that
       # repo's whole life. `check:guards` asserts both branch guards are declared
@@ -276,8 +276,8 @@ jobs:
   # The acceptance parity guard (create-gco-app's update-acceptance-suite how-to): what the acceptance suite holds
   # cannot shrink without a red line in the PR. No step installs or runs a scaffold: collection lists the suite
   # without the shared scaffolds, the inventory check generates the structure scenarios without installing them,
-  # and the structure tier (t1-) reads no shared scaffold. Each guard step runs even when an earlier one failed,
-  # so one red guard does not hide another.
+  # and the structure tier (`structure-` files) reads no shared scaffold. Each guard step runs even when an earlier one
+  # failed, so one red guard does not hide another.
   acceptance-parity:
     name: Acceptance parity
     # runner-class: fleet — the job owns its route.
@@ -305,15 +305,22 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Fails on an undeclared, duplicate or unregistered T3_ROWS key, without building a scaffold.
+      # Fails on an undeclared, duplicate or unregistered RUN_ROWS key, without building a scaffold.
       - name: Collect the acceptance suite
         if: ${{ !cancelled() }}
         run: pnpm -C tools/create-gco-app test:acceptance:collect
 
-      # A removed or renamed test, per-instance row, required CI step or scenario, or a changed generated file, is a line here.
+      # The mapped check below reads main's inventory; a depth-1 checkout has no other ref.
+      - name: Fetch main for the mapped inventory check
+        if: ${{ !cancelled() }}
+        run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+
+      # A removed or renamed test, per-instance row, required CI step or scenario, or a changed generated file, is a line
+      # here. `--base` also maps main's inventory through the `renames` map: a PR that changes the map must add, remove
+      # and reflag nothing.
       - name: Check the acceptance inventory and scaffold list
         if: ${{ !cancelled() }}
-        run: pnpm -C tools/create-gco-app acceptance:inventory:check
+        run: pnpm -C tools/create-gco-app acceptance:inventory:check --base origin/main
 
       # .skip, .only, .todo and a gate early return inside a test (acceptance/harness/skip-lint.ts).
       - name: Lint the acceptance files
@@ -329,7 +336,7 @@ jobs:
         env:
           GCO_ACCEPTANCE_CAPS: node,pnpm,go,docker,docker-dind,browsers
           GCO_SKIP_SHARED_SCAFFOLDS: '1'
-        run: pnpm -C tools/create-gco-app exec vitest run --config vitest.acceptance.config.ts acceptance/tests/t1-
+        run: pnpm -C tools/create-gco-app exec vitest run --config vitest.acceptance.config.ts acceptance/tests/structure-
 
   # The one check the ruleset requires (tools/gh-repo-config/required-checks.json). `always()` makes it
   # report even when a job it needs failed or was cancelled, so a red shard is a red Build & Test and

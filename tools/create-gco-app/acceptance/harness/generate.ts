@@ -71,15 +71,15 @@ export interface GenerateOptions {
   /**
    * When true, link the current devkit checkout into the `overrides:` block of
    * the scaffold's `pnpm-workspace.yaml` — the only place pnpm 11 reads them —
-   * so T2/T3 installs resolve `@galanov-and-co/*` to THIS code. Default true — the whole point of the suite (§6.1). Disable only for
+   * so build/run installs resolve `@galanov-and-co/*` to THIS code. Default true — the whole point of the suite (§6.1). Disable only for
    * a deliberate published-deps test.
    */
   linkLocalDeps?: boolean;
   /**
-   * When true, generate a `pnpm-lock.yaml` after scaffolding so T2/T3 can
+   * When true, generate a `pnpm-lock.yaml` after scaffolding so build/run can
    * `pnpm install --frozen-lockfile` deterministically (§6.8). Default false —
-   * T1 (structural) never installs, so it skips the (slow) lockfile step.
-   * T2/T3 generation helpers pass `true`.
+   * the structure tier never installs, so it skips the (slow) lockfile step.
+   * build/run generation helpers pass `true`.
    */
   generateLockfile?: boolean;
   /**
@@ -109,7 +109,7 @@ export interface GenerateOptions {
  *  - `--lockfile-only` resolves the full dependency graph and writes
  *    `pnpm-lock.yaml` WITHOUT materializing `node_modules` — fast, and it
  *    keeps the "generate" and "install" phases cleanly separable.
- *  - With a committed lockfile, T2/T3 can `pnpm install --frozen-lockfile`,
+ *  - With a committed lockfile, build/run can `pnpm install --frozen-lockfile`,
  *    which is deterministic and fails loudly on drift.
  *  - Dev scaffolds intentionally ship none (§8) — this is acceptance-only.
  *
@@ -161,7 +161,7 @@ async function runLockfileOnly(projectDir: string): Promise<void> {
  * tells them apart.
  *
  * Because this runs before EVERY acceptance install, `globalSetup`'s shared
- * scaffolds included, no T2 or T3 row can observe the gate at all. A green tier
+ * scaffolds included, no build or run row can observe the gate at all. A green tier
  * is therefore not evidence that a freshly scaffolded project installs. The only
  * instrument that sees it is a real `scaffold:dev` plus a hand-run `pnpm install`
  * with the emitted `minimumReleaseAge: 10080` left intact.
@@ -200,7 +200,7 @@ async function finalize(
   if (linkLocal) {
     // `useLocalDeps` writes the `link:` refs straight into the scaffold's
     // `pnpm-workspace.yaml` `overrides:` — the only place pnpm 11 reads them —
-    // so a T2/T3 `pnpm install` resolves `@galanov-and-co/*` to THIS checkout
+    // so a build/run `pnpm install` resolves `@galanov-and-co/*` to THIS checkout
     // (§6.1). Until gco-devkit#483 it wrote them to `package.json` instead and
     // this step had to mirror them across; `harness/local-deps.ts` is gone with
     // the defect that forced it.

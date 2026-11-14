@@ -17,7 +17,7 @@
  * name. That module imports `execa`, which devkit does not install, so the
  * substitution is done here with the value the switch derives from the name each
  * project carries; the test first asserts that both projects carry the same one, so
- * any difference between them has to come from the template. `t3-frontend-mode-switch`
+ * any difference between them has to come from the template. `run-frontend-mode-switch`
  * runs the real switch.
  */
 

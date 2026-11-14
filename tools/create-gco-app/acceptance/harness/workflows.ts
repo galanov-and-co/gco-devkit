@@ -11,7 +11,7 @@
  * notice.
  *
  * THE §2 RULE this enforces: "every check must be auto-invoked somewhere, and
- * is the SAME command in CI and locally." Concretely for T1: every CI `run:`
+ * is the SAME command in CI and locally." Concretely for the structure tier: every CI `run:`
  * step that invokes a PROJECT SCRIPT (`pnpm <script>` / `pnpm run <script>` /
  * `pnpm --filter X <script>` / `make <target>`) MUST map to a real script in
  * the right scaffolded `package.json` or a real `Makefile` target. A
@@ -29,7 +29,7 @@
  *                              the above for every generated workflow and
  *                              return the classified step inventory.
  *
- * The §6.6 T1 test then asserts every PROJECT-SCRIPT / MAKE step maps to a
+ * The §6.6 structure test then asserts every PROJECT-SCRIPT / MAKE step maps to a
  * real scaffolded script/target — and (the §6.4 no-op guard) that the analysis
  * actually FOUND and classified `run:` steps, never vacuously passes on zero.
  */

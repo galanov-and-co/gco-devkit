@@ -53,28 +53,28 @@ describe('the ledger parts', () => {
   });
 
   it('merges the files of one run into one sorted ledger and removes the parts', () => {
-    const file = path.join(PACKAGE_ROOT, 'acceptance/tests/t3-ci-execution.acceptance.test.ts');
+    const file = path.join(PACKAGE_ROOT, 'acceptance/tests/run-ci-execution.acceptance.test.ts');
     recordCiStepsDiscovered(['make:quality:b', 'make:quality:a']);
     recordCiStepExecuted('make:quality:a');
     recordTestPassed();
     recordTestPassed();
     flushLedgerPart(file, 2);
-    flushLedgerPart(path.join(PACKAGE_ROOT, 'acceptance/tests/t1-a.acceptance.test.ts'), 0);
+    flushLedgerPart(path.join(PACKAGE_ROOT, 'acceptance/tests/structure-a.acceptance.test.ts'), 0);
 
     expect(mergeLedgerParts(SHARD)).toBe(out);
     const ledger = JSON.parse(readFileSync(out, 'utf8')) as Ledger;
     expect(Object.keys(ledger)).toEqual([
-      'acceptance/tests/t1-a.acceptance.test.ts',
-      'acceptance/tests/t3-ci-execution.acceptance.test.ts',
+      'acceptance/tests/run-ci-execution.acceptance.test.ts',
+      'acceptance/tests/structure-a.acceptance.test.ts',
     ]);
-    expect(ledger['acceptance/tests/t3-ci-execution.acceptance.test.ts']).toEqual({
+    expect(ledger['acceptance/tests/run-ci-execution.acceptance.test.ts']).toEqual({
       ciStepsDiscovered: ['make:quality:a', 'make:quality:b'],
       ciStepsExecuted: ['make:quality:a'],
       copies: 2,
       testsPassed: 2,
     });
     // The recorder reset after the first flush.
-    expect(ledger['acceptance/tests/t1-a.acceptance.test.ts']).toEqual({
+    expect(ledger['acceptance/tests/structure-a.acceptance.test.ts']).toEqual({
       ciStepsDiscovered: [],
       ciStepsExecuted: [],
       copies: 0,
@@ -116,7 +116,7 @@ describe('acceptance:ledger:check exit codes', () => {
   let dir: string;
   const required = REQUIRED_CI_STEPS.map((step) => step.key);
   const ledgerOf = (executed: readonly string[]): Ledger => ({
-    'acceptance/tests/t3-ci-execution.acceptance.test.ts': {
+    'acceptance/tests/run-ci-execution.acceptance.test.ts': {
       ciStepsDiscovered: required,
       ciStepsExecuted: executed,
       copies: 1,

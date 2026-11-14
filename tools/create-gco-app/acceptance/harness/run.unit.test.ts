@@ -1,0 +1,259 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { CommandResult } from './exec.js';
+import {
+  countPlaywrightTests,
+  countSvelteCheckFiles,
+  commandFailureMessage,
+  headAndTail,
+  playwrightFailures,
+  playwrightTestFailed,
+} from './run.js';
+
+function result(output: string): CommandResult {
+  return {
+    exitCode: 0,
+    stdout: '',
+    stderr: output,
+    output,
+    timedOut: false,
+    command: 'playwright test --reporter=json',
+    cwd: '/tmp/project/e2e',
+  };
+}
+
+describe('Playwright JSON no-op proofs', () => {
+  it('counts the current mixed-stream reporter stats when stdout is empty', () => {
+    expect(
+      countPlaywrightTests(
+        result(
+          'Running 6 tests using 2 workers\n' +
+            '{"corepack":"preparing pnpm"}\n' +
+            '{"docker":"build progress"}\n' +
+            JSON.stringify({
+              config: { version: '1.57.0' },
+              suites: [],
+              errors: [],
+              stats: { expected: 6, unexpected: 0 },
+            }) +
+            '\nFinished',
+        ),
+      ),
+    ).toBe(6);
+  });
+
+  it('recognizes the named failed worker health test', () => {
+    expect(
+      playwrightTestFailed(
+        result(
+          '{"docker":"build progress"}\n' +
+            JSON.stringify({
+              config: { version: '1.57.0' },
+              suites: [
+                {
+                  specs: [
+                    {
+                      title: 'worker health endpoint responds @smoke',
+                      tests: [{ results: [{ status: 'failed' }] }],
+                    },
+                  ],
+                },
+              ],
+              stats: { expected: 1, unexpected: 1 },
+            }),
+        ),
+        'worker health endpoint responds @smoke',
+      ),
+    ).toBe(true);
+  });
+
+  it('rejects a suites-only JSON object from a non-Playwright producer', () => {
+    expect(
+      playwrightTestFailed(
+        result(
+          JSON.stringify({
+            suites: [
+              {
+                specs: [
+                  {
+                    title: 'worker health endpoint responds @smoke',
+                    tests: [{ results: [{ status: 'failed' }] }],
+                  },
+                ],
+              },
+            ],
+          }),
+        ),
+        'worker health endpoint responds @smoke',
+      ),
+    ).toBe(false);
+  });
+});
+
+/**
+ * `playwrightFailures` names each unexpected test for the live smoke row's
+ * failure message (gco-devkit#552). The fixture is REAL Playwright 1.61.1
+ * `--reporter=json` stdout from that row on 2026-09-24, run against the
+ * full-multi-stack live stack; only the temp-dir and node path prefixes were
+ * rewritten. It holds two unexpected tests (the frontend home probe on both
+ * projects) beside four expected ones.
+ */
+describe('playwrightFailures', () => {
+  const captured = readFileSync(
+    path.join(import.meta.dirname, 'fixtures', 'playwright-1.x-smoke-two-failures.txt'),
+    'utf-8',
+  );
+
+  function report(tests: unknown[]): string {
+    return (
+      '[global-setup] base: http://localhost:3000\n' +
+      JSON.stringify({
+        config: { version: '1.61.1' },
+        suites: [{ title: 'smoke.e2e.test.ts', specs: [{ title: 'probe @smoke', tests }] }],
+        errors: [],
+        stats: { expected: 0, unexpected: 1 },
+      })
+    );
+  }
+
+  it('names both unexpected tests of the captured report, with project and first error line', () => {
+    expect(playwrightFailures({ ...result(captured), stdout: captured, stderr: '' })).toEqual([
+      {
+        title: 'frontend home page responds @smoke',
+        project: 'chromium-desktop',
+        error: 'Error: expect(locator).toBeVisible() failed',
+      },
+      {
+        title: 'frontend home page responds @smoke',
+        project: 'chromium-mobile',
+        error: 'Error: expect(locator).toBeVisible() failed',
+      },
+    ]);
+  });
+
+  it('leaves out expected, flaky and skipped tests', () => {
+    const output = report([
+      { projectName: 'desktop', status: 'expected', results: [{ status: 'passed' }] },
+      {
+        projectName: 'desktop',
+        status: 'flaky',
+        results: [{ status: 'failed', error: { message: 'Error: first try' } }, { status: 'passed' }],
+      },
+      { projectName: 'mobile', status: 'skipped', results: [{ status: 'skipped' }] },
+    ]);
+    expect(playwrightFailures(result(output))).toEqual([]);
+  });
+
+  it('takes the last attempt, and says so when it carries no error message', () => {
+    const output = report([
+      {
+        projectName: 'mobile',
+        status: 'unexpected',
+        results: [
+          { status: 'failed', error: { message: 'Error: first attempt' } },
+          { status: 'timedOut', error: { message: '\n\u001b[31mTest timeout of 60000ms exceeded.\u001b[39m\n' } },
+        ],
+      },
+      { projectName: 'desktop', status: 'unexpected', results: [{ status: 'interrupted' }] },
+    ]);
+    expect(playwrightFailures(result(output))).toEqual([
+      { title: 'probe @smoke', project: 'mobile', error: 'Test timeout of 60000ms exceeded.' },
+      { title: 'probe @smoke', project: 'desktop', error: '(no error message)' },
+    ]);
+  });
+
+  it('returns nothing when no Playwright report parses', () => {
+    expect(playwrightFailures(result('Error: global setup failed\n{"docker":"x"}'))).toEqual([]);
+  });
+});
+
+describe('svelte-check denominator — both output shapes', () => {
+  // svelte-check >=4.7.0 picks its output shape from `process.env.CLAUDECODE`,
+  // so the SAME correct scaffold prints one shape in CI and the other under an
+  // agent harness. A `lint:svelte` assertion that matched only the human prose
+  // therefore failed a green scaffold. Both shapes are pinned here so the
+  // denominator can never again depend on who ran the suite.
+  it('reads the file count from the machine summary (agent harness shape)', () => {
+    expect(
+      countSvelteCheckFiles(
+        result(
+          '1785904547113 START "/tmp/project/frontend/main"\n' +
+            '1785904547234 COMPLETED 2009 FILES 0 ERRORS 0 WARNINGS 0 FILES_WITH_PROBLEMS\n',
+        ),
+      ),
+    ).toBe(2009);
+  });
+
+  it('reads the file count from the human summary (CI shape)', () => {
+    expect(
+      countSvelteCheckFiles(
+        result(
+          'Loading svelte-check in workspace: /tmp/project/frontend/main\n' +
+            'Getting Svelte diagnostics...\n' +
+            'svelte-check found 0 errors and 0 warnings in 2009 files\n',
+        ),
+      ),
+    ).toBe(2009);
+  });
+
+  it('returns 0 when neither shape carries a count — the no-op signal', () => {
+    expect(countSvelteCheckFiles(result('Loading svelte-check in workspace: /x\n'))).toBe(0);
+  });
+});
+
+describe('headAndTail — a failure message keeps both ends of the output', () => {
+  it('returns output within the limit unchanged', () => {
+    expect(headAndTail('short output', 100)).toBe('short output');
+  });
+
+  it('keeps the head, where a webServer names why it exited, and the tail', () => {
+    const output = `HEAD-MARKER ${'x'.repeat(10_000)} TAIL-MARKER`;
+    const kept = headAndTail(output, 1000);
+    expect(kept.startsWith('HEAD-MARKER')).toBe(true);
+    expect(kept.endsWith('TAIL-MARKER')).toBe(true);
+  });
+
+  it('names how much it dropped, and keeps no more than the limit of output', () => {
+    const output = 'a'.repeat(600) + 'b'.repeat(600);
+    const kept = headAndTail(output, 1000);
+    const match = /\n… (\d+) characters elided …\n/.exec(kept);
+    expect(match?.[1]).toBe('200');
+    expect(kept.replace(match?.[0] ?? '', '')).toBe('a'.repeat(500) + 'b'.repeat(500));
+  });
+
+  it('keeps nothing of the output at a limit of 0', () => {
+    expect(headAndTail('0123456789', 0)).toBe('\n… 10 characters elided …\n');
+  });
+
+  it('keeps the last character at a limit of 1, and says "character" for one', () => {
+    expect(headAndTail('0123456789', 1)).toBe('\n… 9 characters elided …\n9');
+    expect(headAndTail('0123456789', 9)).toBe('0123\n… 1 character elided …\n56789');
+  });
+});
+
+describe('commandFailureMessage — a failed command says why', () => {
+  function failed(output: string, timedOut: boolean): CommandResult {
+    return {
+      exitCode: timedOut ? 124 : 1,
+      stdout: '',
+      stderr: output,
+      output,
+      timedOut,
+      command: 'pnpm exec playwright test',
+      cwd: '/tmp/project/frontend/main',
+    };
+  }
+
+  it('names the harness timeout when the command was killed, even with no output', () => {
+    expect(commandFailureMessage('main hydration', failed('', true), 12 * 60_000)).toBe(
+      'main hydration failed (killed after 12 min by the harness timeout):\n',
+    );
+  });
+
+  it('carries the head and tail of the output of a command that exited', () => {
+    expect(commandFailureMessage('main hydration', failed('exited early', false), 12 * 60_000)).toBe(
+      'main hydration failed:\nexited early',
+    );
+  });
+});

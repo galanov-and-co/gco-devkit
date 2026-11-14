@@ -7,12 +7,12 @@
  * `DEVKIT_ROOT` — devkit’s own reusable workflows and composite actions — or is
  * a pure function exercised against an inlined string. None of them generates,
  * installs or reads a scaffold, so none of them is testing the scaffolder. They
- * lived in `t1-ci-born-compliance.acceptance.test.ts`, which meant they only ran
+ * lived in `structure-ci-born-compliance.acceptance.test.ts`, which meant they only ran
  * when someone invoked the acceptance suite by hand, and no CI workflow does.
  * Here they gate every PR, at no measurable cost.
  *
  * The scaffold-facing half of the convention — that a GENERATED repo's emitted
- * workflows are born compliant — stays in `t1-ci-born-compliance`, and both
+ * workflows are born compliant — stays in `structure-ci-born-compliance`, and both
  * halves share one copy of the predicates (`harness/ci-secrets.ts`).
  *
  * `harness/devkit-root.js` and `harness/ci-secrets.js` are imported DIRECTLY,

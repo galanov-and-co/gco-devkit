@@ -1,6 +1,6 @@
 /**
  * The probe-island fixture: a Svelte island (`src/modules/counter/`, with its barrel, prop types and unit test) and
- * one default-language page that hydrates it. The frontend template ships no island, so every T3 frontend row whose
+ * one default-language page that hydrates it. The frontend template ships no island, so every run frontend row whose
  * subject is an island installs this into its `withMutatedCopy` copy, for its positive and its negative alike,
  * and never into a shared scaffold.
  */
@@ -8,7 +8,7 @@ import { cp, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
 import { PACKAGE_ROOT } from './devkit-root.js';
-import { frontendDir } from './t3.js';
+import { frontendDir } from './run.js';
 
 export const PROBE_ISLAND_FIXTURE = path.join(PACKAGE_ROOT, 'acceptance', 'fixtures', 'probe-island');
 

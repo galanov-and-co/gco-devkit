@@ -13,7 +13,7 @@
  *
  * WHY `.unit.test.ts`. Every assertion reads `DEVKIT_ROOT` or runs a bash
  * one-liner; nothing here generates, installs or reads a scaffold, so nothing
- * here tests the scaffolder. As a `t1-…acceptance.test.ts` it ran only when
+ * here tests the scaffolder. As a `structure-…acceptance.test.ts` it ran only when
  * someone invoked the acceptance suite by hand, and no CI workflow does. Under
  * the default config it gates every PR, at a cost too small to measure.
  * `harness/devkit-root.js` is imported DIRECTLY rather than through

@@ -8,7 +8,7 @@
  * partway; an interrupt. Each one asserts the exit code, and every one asserts the tree is byte-identical afterwards.
  *
  * HOW. The template's script is executed as it ships, in a fixture package, with a `pnpm` stand-in on PATH that
- * `exec`s a fixture codegen for `run openapi:codegen`. The real codegen's drift is the T3 row in `t3-worker-checks`.
+ * `exec`s a fixture codegen for `run openapi:codegen`. The real codegen's drift is the run row in `run-worker-checks`.
  *
  * WHY `.unit.test.ts`. It reads `DEVKIT_ROOT` and scaffolds nothing, so the default config runs it on every PR. It
  * cannot live in the template tree: the generated Worker collects `**\/*.unit.test.ts` into the Workers pool.

@@ -14,7 +14,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { builtPagePaths } from './t3.js';
+import { builtPagePaths } from './run.js';
 
 const created: string[] = [];
 

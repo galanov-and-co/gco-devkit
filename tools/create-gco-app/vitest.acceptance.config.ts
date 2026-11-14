@@ -65,12 +65,12 @@ export default defineConfig({
     // Suite-wide temp-dir cleanup safety net (§6.8).
     setupFiles: ['acceptance/harness/setup.ts'],
     // Build the two shared scaffolds (`root-only` + `full-multi-stack`) ONCE
-    // per suite run so T2 and T3 don't each pay their own `pnpm install`.
+    // per suite run so the build and run tiers don't each pay their own `pnpm install`.
     // See `acceptance/global-setup.ts` for the read-only contract and the
-    // GCO_SKIP_SHARED_SCAFFOLDS escape hatch for T1-only iteration.
+    // GCO_SKIP_SHARED_SCAFFOLDS escape hatch for structure-only iteration.
     globalSetup: ['acceptance/global-setup.ts'],
     // Acceptance tests are heavy (real installs, Docker, ports). Run files
-    // serially so T2/T3 scenarios do not contend; within a file, tests are
+    // serially so build/run scenarios do not contend; within a file, tests are
     // ordered by the suite author. Vitest 4 promoted the old `poolOptions`
     // to top-level: `fileParallelism: false` + `maxWorkers: 1` is the
     // single-fork equivalent. Vitest 4 no longer exposes the old

@@ -1,6 +1,6 @@
 /**
  * Vitest globalSetup for the acceptance suite — pre-builds the two scaffolds
- * T2 and T3 share between them so the suite pays the `pnpm install` cost ONCE
+ * build and run share between them so the suite pays the `pnpm install` cost ONCE
  * per scaffold per run, not once per test file.
  *
  * Two shared scaffolds:
@@ -8,12 +8,12 @@
  *    selected" bugs (e.g. root-only audit findings F1–F4).
  *  - `full-multi-stack` — the SUPERSET: 2 frontends + 2 workers + 2 Go services
  *    + 2 D1 + the one postgres both Go services bind. Single installed
- *    scaffold satisfies every T2/T3 check (worker/go/frontend/root/e2e/lefthook)
+ *    scaffold satisfies every build/run check (worker/go/frontend/root/e2e/lefthook)
  *    AND the §6.7 per-instance assertions (F13/F15) without needing separate
  *    multi-* scaffolds.
  *
  * Why globalSetup (vs setupFiles): vitest runs `setupFiles` per test file,
- * `globalSetup` once for the whole suite. T2 and T3 tests live in different
+ * `globalSetup` once for the whole suite. Build and run tests live in different
  * files; sharing across them requires the once-per-suite hook. globalSetup
  * runs in its OWN process, so anything it produces has to cross a process
  * boundary — and the two things it produces cross it differently:
@@ -25,14 +25,14 @@
  *    unambiguously. Its name is namespaced by THIS checkout
  *    (`harness/fixture-path.ts`), so the `rm`s below cannot reach another
  *    worktree's run — see that module for the collision this closes.
- *  - **The copy tier goes over `process.env`** (see COPY TIER below). It is one
+ *  - **The copy method goes over `process.env`** (see COPY METHOD below). It is one
  *    scalar, nothing re-reads it later, and it has been measured to arrive:
  *    vitest composes each fork's environment when the fork starts, which is
  *    after `setup()` has returned. A stale or missing value is also harmless
  *    here — the fork falls back to probing for itself.
  *
  * READ-ONLY CONTRACT: tests must NOT mutate the shared scaffolds directly.
- * Phase 2 positives read the installed state; Phase 3 negatives COPY the
+ * Positives read the installed state; negatives COPY the
  * scaffold via `withMutatedCopy` and mutate the copy. The contract is ENFORCED,
  * not merely stated: `setup()` digests each scaffold's PROTECTED SET (sources,
  * configs, `package.json`, lockfiles, `pnpm-workspace.yaml` — everything but
@@ -43,16 +43,16 @@
  * COST, measured on an idle host with a warm pnpm store (2026-07-28): **31 s
  * for BOTH scaffolds**, built in parallel via `Promise.all`. Each test layer
  * then pays 0 — they reuse what globalSetup built. This is NOT the suite's
- * dominant cost: 98% of T2 test time is the ~102 full-scaffold COPIES the
- * Phase-3 negatives take, which is what `harness/workspace.ts`'s tier ladder
+ * dominant cost: 98% of build test time is the ~102 full-scaffold COPIES the
+ * negatives take, which is what `harness/workspace.ts`'s copy ladder
  * addresses.
  *
  * SKIP HOOK: set `GCO_SKIP_SHARED_SCAFFOLDS=1` to skip the install for
- * T1-only runs (T1 doesn't need shared scaffolds). T2/T3 tests will then
+ * structure-only runs (structure doesn't need shared scaffolds). Build/run tests will then
  * fail loudly with "fixture missing" rather than silently no-op.
  *
- * COPY TIER: the copy mechanism is probed ONCE here and handed to the worker
- * forks via `GCO_COPY_TIER_PROBED`. `pool: 'forks'` starts one process per test
+ * COPY METHOD: the copy mechanism is probed ONCE here and handed to the worker
+ * forks via `GCO_COPY_METHOD_PROBED`. `pool: 'forks'` starts one process per test
  * file, so an unshared probe would run once per file.
  */
 
@@ -79,10 +79,10 @@ import {
 } from './harness/gitignore-drift.js';
 import {
   cleanupAll,
-  COPY_TIER_ENV,
-  COPY_TIER_PROBED_ENV,
-  parseCopyTier,
-  resolveCopyTier,
+  COPY_METHOD_ENV,
+  COPY_METHOD_PROBED_ENV,
+  parseCopyMethod,
+  resolveCopyMethod,
 } from './harness/workspace.js';
 import { getScenario } from './scenarios.js';
 
@@ -129,7 +129,7 @@ async function buildSharedScaffold(slug: string): Promise<FixtureEntry> {
   // its languages translated, so this writes nothing; it throws if a shipped
   // language lacks a key, where the build (`t` throws on a missing message)
   // and `gco-i18n check` would fail closed. Run once here, before the
-  // protected set is digested, so every T2/T3 row reads a full tree.
+  // protected set is digested, so every build/run row reads a full tree.
   const fill = await pseudoFill(scaffold.projectDir, scaffold.scenarioDir);
   console.log(
     `[globalSetup] "${slug}" pseudo-filled: ${fill.calls} fake calls, ${fill.written} catalogs written`,
@@ -143,26 +143,26 @@ async function buildSharedScaffold(slug: string): Promise<FixtureEntry> {
 }
 
 /**
- * Probe the copy tier once, in THIS process, and export it for the worker
- * forks. A pin is honoured as-is: `GCO_COPY_TIER` is strict, so probing under
+ * Probe the copy method once, in THIS process, and export it for the worker
+ * forks. A pin is honoured as-is: `GCO_COPY_METHOD` is strict, so probing under
  * one would be wasted work and could only mislead.
  *
- * The pin is parsed rather than echoed, so `GCO_COPY_TIER=bogus` fails HERE —
+ * The pin is parsed rather than echoed, so `GCO_COPY_METHOD=bogus` fails HERE —
  * one cheap message before anything is built — instead of at the first copy
  * inside a worker fork, minutes into a run.
  */
-async function exportCopyTier(): Promise<void> {
-  const pinned = parseCopyTier(process.env[COPY_TIER_ENV], COPY_TIER_ENV);
+async function exportCopyMethod(): Promise<void> {
+  const pinned = parseCopyMethod(process.env[COPY_METHOD_ENV], COPY_METHOD_ENV);
   if (pinned !== undefined) {
     console.log(
-      `[globalSetup] copy tier pinned to ${pinned} (${COPY_TIER_ENV}) — not probing`,
+      `[globalSetup] copy method pinned to ${pinned} (${COPY_METHOD_ENV}) — not probing`,
     );
     return;
   }
-  const tier = await resolveCopyTier();
-  process.env[COPY_TIER_PROBED_ENV] = String(tier);
+  const method = await resolveCopyMethod();
+  process.env[COPY_METHOD_PROBED_ENV] = String(method);
   console.log(
-    `[globalSetup] copy tier ${tier} probed once → ${COPY_TIER_PROBED_ENV}=${tier} ` +
+    `[globalSetup] copy method ${method} probed once → ${COPY_METHOD_PROBED_ENV}=${method} ` +
       'for the worker forks',
   );
 }
@@ -173,15 +173,15 @@ export async function setup(): Promise<void> {
   if (process.env['GCO_SKIP_SHARED_SCAFFOLDS'] === '1') {
     console.log(
       '[globalSetup] GCO_SKIP_SHARED_SCAFFOLDS=1 — skipping shared scaffold ' +
-        'build. T2/T3 tests will fail with "fixture missing" if scheduled.',
+        'build. Build/run tests will fail with "fixture missing" if scheduled.',
     );
     await rm(FIXTURE_PATH, { force: true });
     return;
   }
 
-  // AFTER the skip guard: a T1-only run copies no scaffold, so probing would
-  // build a suite root and spawn `python3`/`cp` for a tier it never uses.
-  await exportCopyTier();
+  // AFTER the skip guard: a structure-only run copies no scaffold, so probing would
+  // build a suite root and spawn `python3`/`cp` for a method it never uses.
+  await exportCopyMethod();
 
   // A stale fixture from a previous aborted run would point at a deleted
   // scaffold; remove it before we (re)write.

@@ -3,7 +3,7 @@
  *
  * Guarantees:
  *  - one temp dir per scenario (NOT the shared `.scaffolded-dev-app/`);
- *  - one fresh COPY per Phase-3 mutation, resolving its OWN `node_modules`
+ *  - one fresh COPY per negative mutation, resolving its OWN `node_modules`
  *    rather than the source's (see `copyScaffold` on why that needs saying);
  *  - cleanup on success AND failure.
  *
@@ -14,7 +14,7 @@
  * COPY COST is the suite's dominant term: a full-multi-stack scaffold is
  * ~172k entries / 1.8 GB and ~102 copies are taken per complete run, so the
  * mechanism — not the number of copies — is what this module optimizes. See
- * `copyScaffold`'s tier ladder below.
+ * `copyScaffold`'s copy ladder below.
  */
 
 import { spawn } from 'node:child_process';
@@ -42,63 +42,63 @@ let suiteRootPromise: Promise<string> | undefined;
 /** Tracks every directory handed out, so `cleanupAll` can remove them. */
 const tracked = new Set<string>();
 
-// ─── Copy tiers ──────────────────────────────────────────────────────────────
+// ─── Copy methods ──────────────────────────────────────────────────────────────
 
 /**
  * The copy mechanisms `copyScaffold` can use, fastest first.
  *
- *  1. Directory `clonefile(2)` — ONE syscall, no tree walk (~4 s for the
+ *  - `clonefile`: directory `clonefile(2)` — ONE syscall, no tree walk (~4 s for the
  *     full-multi-stack scaffold). darwin + APFS only.
- *  2. The platform `cp` with per-file reflinks (~52 s).
- *  3. `fs.cp({recursive})` (~72 s) — the correctness floor. Always attempted
- *     last, and the only tier that can apply a `filter`.
+ *  - `reflink`: the platform `cp` with per-file reflinks (~52 s).
+ *  - `copy`: `fs.cp({recursive})` (~72 s) — the correctness floor. Always attempted
+ *     last, and the only method that can apply a `filter`.
  */
-export type CopyTier = 1 | 2 | 3;
+export type CopyMethod = 'clonefile' | 'reflink' | 'copy';
 
-const ALL_TIERS: readonly CopyTier[] = [1, 2, 3];
+const ALL_METHODS: readonly CopyMethod[] = ['clonefile', 'reflink', 'copy'];
 
 /**
- * Pin a single tier. **Strict**: the ladder is disabled and a failure at the
- * pinned tier is a hard error, never a demotion — a pinned tier-2 run that
- * hiccupped into tier 3 would go green having never exercised tier 2.
+ * Pin a single method. **Strict**: the ladder is disabled and a failure at the
+ * pinned method is a hard error, never a demotion — a pinned reflink run that
+ * hiccupped into the `copy` method would go green having never exercised the `reflink` method.
  */
-export const COPY_TIER_ENV = 'GCO_COPY_TIER';
+export const COPY_METHOD_ENV = 'GCO_COPY_METHOD';
 
 /**
- * Inject a failure at one tier with the ladder ACTIVE, to prove demotion. The
- * failure is raised AFTER the mechanism ran, so the next tier faces a populated
+ * Inject a failure at one method with the ladder ACTIVE, to prove demotion. The
+ * failure is raised AFTER the mechanism ran, so the next method faces a populated
  * destination — the case that silently nests.
  *
- * Never combined with {@link COPY_TIER_ENV}: pinning proves a tier works, fault
+ * Never combined with {@link COPY_METHOD_ENV}: pinning proves a method works, fault
  * injection proves demotion works.
  */
-export const COPY_TIER_FAIL_ENV = 'GCO_COPY_TIER_FAIL';
+export const COPY_METHOD_FAIL_ENV = 'GCO_COPY_METHOD_FAIL';
 
 /**
- * The tier `global-setup.ts` probed once in the main process, handed to the
+ * The method `global-setup.ts` probed once in the main process, handed to the
  * worker forks. `pool: 'forks'` starts one process per test FILE, so an
  * unshared probe would run once per file rather than once per run.
  */
-export const COPY_TIER_PROBED_ENV = 'GCO_COPY_TIER_PROBED';
+export const COPY_METHOD_PROBED_ENV = 'GCO_COPY_METHOD_PROBED';
 
 /**
- * Ceiling for a shell tier. `workspace.ts` deliberately does not import
+ * Ceiling for a shell method. `workspace.ts` deliberately does not import
  * `runCommand` (whose default would apply), so without this a hung `cp` would
  * burn the acceptance config's 15-minute `testTimeout` instead of demoting.
  *
  * 3 minutes, not 10: the budget has to leave room for the WHOLE ladder to hang
- * and still demote inside one `testTimeout`. Tiers 1 and 2 both shell out, so
- * a 10-minute ceiling covers one hung tier and blows the 15-minute limit on
- * two. Against the measured costs (tier 1 ~0.4 s and tier 2 ~5 s per 38.7k
+ * and still demote inside one `testTimeout`. The clonefile and reflink methods both shell out, so
+ * a 10-minute ceiling covers one hung method and blows the 15-minute limit on
+ * two. Against the measured costs (the `clonefile` method ~0.4 s and the `reflink` method ~5 s per 38.7k
  * entries — so ~2 s and ~22 s extrapolated to the 172k-entry scaffold) 3
- * minutes is ~8× the slowest observed shell tier, and 2 × 3 min still fits.
+ * minutes is ~8× the slowest observed shell method, and 2 × 3 min still fits.
  */
-const SHELL_TIER_TIMEOUT_MS = 3 * 60_000;
+const SHELL_METHOD_TIMEOUT_MS = 3 * 60_000;
 
 /**
  * `clonefile(2)` via `python3` + `ctypes`. Node exposes no directory-clonefile
  * binding and `fs.constants.COPYFILE_FICLONE` is a PER-FILE flag — passing it
- * to `fs.cp({recursive: true})` still walks all 172k entries, making it tier 2
+ * to `fs.cp({recursive: true})` still walks all 172k entries, making it the `reflink` method
  * at best. A native addon would mean node-gyp, prebuilds and a checked-in
  * binary in a scaffolder repo; `python3` ships with the Xcode Command Line
  * Tools this toolchain already requires for Go and React Native.
@@ -113,7 +113,7 @@ const SHELL_TIER_TIMEOUT_MS = 3 * 60_000;
  *     script body — argv survives spaces and quotes in paths.
  *
  * `libc.clonefile` raises `AttributeError` on linux, which is a non-zero exit
- * with stderr — i.e. an ordinary tier-1 failure that demotes.
+ * with stderr — i.e. an ordinary clonefile failure that demotes.
  */
 const CLONEFILE_PY = `
 import ctypes, os, sys
@@ -128,11 +128,11 @@ if rc != 0:
     sys.exit(1)
 `;
 
-/** What one tier attempt needs to know. */
+/** What one method attempt needs to know. */
 interface CopyAttempt {
   readonly source: string;
   readonly dest: string;
-  /** Tier-3 only — shell `cp` and `clonefile(2)` have no filter equivalent. */
+  /** copy only — shell `cp` and `clonefile(2)` have no filter equivalent. */
   readonly filter?: (src: string) => boolean;
 }
 
@@ -154,10 +154,10 @@ export interface CopySamples {
 }
 
 interface Demotion {
-  readonly from: CopyTier;
-  readonly to: CopyTier;
+  readonly from: CopyMethod;
+  readonly to: CopyMethod;
   /**
-   * Top-level entries the failed tier had already written when it was
+   * Top-level entries the failed method had already written when it was
    * abandoned. `> 0` is what makes a demotion proof about NESTING rather than
    * merely about falling through.
    */
@@ -173,7 +173,7 @@ interface Demotion {
  */
 export interface CopyStats {
   readonly copies: number;
-  readonly byTier: Record<CopyTier, number>;
+  readonly byMethod: Record<CopyMethod, number>;
   readonly demotions: number;
   readonly copyMs: number;
   readonly trashed: number;
@@ -187,7 +187,7 @@ export interface CopyStats {
 
 const stats = {
   copies: 0,
-  byTier: { 1: 0, 2: 0, 3: 0 } as Record<CopyTier, number>,
+  byMethod: { clonefile: 0, reflink: 0, copy: 0 } as Record<CopyMethod, number>,
   demotions: 0,
   copyMs: 0,
   trashed: 0,
@@ -202,7 +202,7 @@ const stats = {
 export function copyStats(): CopyStats {
   return {
     ...stats,
-    byTier: { ...stats.byTier },
+    byMethod: { ...stats.byMethod },
     pendingReaps: activeReaps.size + reapQueue.length,
   };
 }
@@ -215,7 +215,7 @@ export function copyStats(): CopyStats {
  * Phase 1's `useLocalDeps` writes `pnpm-workspace.yaml` `overrides:` entries as
  * `link:` paths RELATIVE to the project dir; pnpm later resolves those links against the project's REAL
  * path. If the suite root keeps the symlinked form, every `link:` resolves one
- * directory off and the T2 install silently falls back to the published
+ * directory off and the build install silently falls back to the published
  * `@galanov-and-co/*` packages instead of THIS checkout — defeating the whole
  * suite. Resolving the root up front keeps every derived path canonical.
  *
@@ -271,7 +271,7 @@ export function projectDirFor(scenarioDir: string, projectName: string): string 
  * The label becomes part of a temp directory NAME, and pnpm refuses to expose
  * `node_modules/.bin` on `PATH` when a path component contains the path-list
  * delimiter `:` ("contains the path delimiter character (:)") — which silently
- * makes `tsc` / `d1-migrate` / etc. unrunnable in a Phase-3 copy. Per-check
+ * makes `tsc` / `d1-migrate` / etc. unrunnable in a negative copy. Per-check
  * `CheckSpec.id`s are naturally colon-separated (`scenario:worker:lint:tsc`),
  * so any `:` (and other shell/path-hostile characters) is collapsed to `-`.
  */
@@ -281,20 +281,20 @@ function sanitizeLabel(label: string): string {
 
 /**
  * Make a throwaway COPY of an existing generated scaffold — the unit of
- * Phase-3 mutation isolation. The copy lives alongside its source under the
+ * negative mutation isolation. The copy lives alongside its source under the
  * suite root and is tracked for cleanup.
  *
  * `node_modules` is copied too (so a copied + installed scaffold stays
  * runnable); pass `excludeNodeModules` to skip it when the copy will be
- * re-installed or only structurally inspected. A filtered copy is TIER 3 by
+ * re-installed or only structurally inspected. A filtered copy is the COPY METHOD by
  * construction — `filter` is an `fs.cp` callback and neither `clonefile(2)` nor
  * shell `cp` has an equivalent — but it also copies ~501 files rather than
  * ~172k, so it is already sub-second.
  *
  * ## Symlinks are copied, never followed
  *
- * Every tier preserves link TEXT verbatim (tier 3 via `verbatimSymlinks`, tier
- * 2 via macOS `cp -a` implying `-P` / explicit `-d` on linux, tier 1 because
+ * Every method preserves link TEXT verbatim (`copy` via `verbatimSymlinks`,
+ * `reflink` via macOS `cp -a` implying `-P` / explicit `-d` on linux, `clonefile` because
  * `clonefile(2)` clones a symlink as a symlink). This is LOAD-BEARING, not a
  * tidiness flag. Without it `fs.cp` resolves every RELATIVE symlink against the
  * SOURCE directory and writes it into the copy as an ABSOLUTE path — so all
@@ -340,15 +340,15 @@ export async function copyScaffold(
     : undefined;
 
   const started = Date.now();
-  const tier = await runCopy({ source: sourceProjectDir, dest, filter });
+  const method = await runCopy({ source: sourceProjectDir, dest, filter });
   stats.copyMs += Date.now() - started;
   stats.copies += 1;
-  stats.byTier[tier] += 1;
+  stats.byMethod[method] += 1;
   return dest;
 }
 
 /**
- * Run the tier ladder into `dest` and return the tier that produced it.
+ * Run the copy ladder into `dest` and return the method that produced it.
  *
  * Two rules make the ladder safe rather than merely fast:
  *
@@ -357,19 +357,19 @@ export async function copyScaffold(
  *    WRONG TREE rather than a loud failure: `cp -ac SRC DEST` where `DEST`
  *    exists creates `DEST/basename(SRC)` and exits 0, and `fs.cp` defaults
  *    `force: true` and MERGES into a populated destination. Only `clonefile(2)`
- *    refuses (`EEXIST`). A tier-1 failure partway followed by a tier-2 retry
+ *    refuses (`EEXIST`). A clonefile failure partway followed by a reflink retry
  *    would therefore yield a copy whose real project root is one level deeper —
  *    every relative escaping symlink dangles, and `assertCopyableDepth` cannot
  *    catch it because it validates the SOURCE depth, not the result.
- *  - **Every tier is verified, never trusted** (see `verifyCopy`).
+ *  - **Every method is verified, never trusted** (see `verifyCopy`).
  */
-async function runCopy(spec: CopyAttempt): Promise<CopyTier> {
-  const pinned = parseCopyTier(process.env[COPY_TIER_ENV], COPY_TIER_ENV);
-  const injected = parseCopyTier(process.env[COPY_TIER_FAIL_ENV], COPY_TIER_FAIL_ENV);
+async function runCopy(spec: CopyAttempt): Promise<CopyMethod> {
+  const pinned = parseCopyMethod(process.env[COPY_METHOD_ENV], COPY_METHOD_ENV);
+  const injected = parseCopyMethod(process.env[COPY_METHOD_FAIL_ENV], COPY_METHOD_FAIL_ENV);
   if (pinned !== undefined && injected !== undefined) {
     throw new Error(
-      `${COPY_TIER_ENV} and ${COPY_TIER_FAIL_ENV} are never combined: pinning ` +
-        `proves a tier WORKS (strict, no demotion), fault injection proves ` +
+      `${COPY_METHOD_ENV} and ${COPY_METHOD_FAIL_ENV} are never combined: pinning ` +
+        `proves a method WORKS (strict, no demotion), fault injection proves ` +
         `DEMOTION works (ladder active). Unset one.`,
     );
   }
@@ -378,18 +378,18 @@ async function runCopy(spec: CopyAttempt): Promise<CopyTier> {
   const samples = await collectCopySamples(spec.source, spec.filter !== undefined);
 
   let lastError: Error | undefined;
-  for (const [i, tier] of ladder.entries()) {
+  for (const [i, method] of ladder.entries()) {
     await rm(spec.dest, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     try {
-      await attemptTier(tier, spec);
-      if (injected === tier) {
+      await attemptMethod(method, spec);
+      if (injected === method) {
         throw new Error(
-          `${COPY_TIER_FAIL_ENV}=${tier}: injected failure AFTER the mechanism ` +
-            `ran, so the next tier faces a populated destination`,
+          `${COPY_METHOD_FAIL_ENV}=${method}: injected failure AFTER the mechanism ` +
+            `ran, so the next method faces a populated destination`,
         );
       }
       await verifyCopy(spec.dest, samples);
-      return tier;
+      return method;
     } catch (err) {
       lastError = err as Error;
       const destEntriesAtFailure = await topLevelCount(spec.dest);
@@ -401,87 +401,87 @@ async function runCopy(spec: CopyAttempt): Promise<CopyTier> {
       }).catch(() => undefined);
 
       if (pinned !== undefined) {
-        // Name the PIN and the tier that actually RAN separately. They differ
-        // for a filtered copy (`ladderFor` forces tier 3 whatever the pin
+        // Name the PIN and the method that actually RAN separately. They differ
+        // for a filtered copy (`ladderFor` forces the `copy` method whatever the pin
         // says), and step 2.8 has to tell a flake from a regression by reading
-        // this line — a message that echoes only the running tier points at the
+        // this line — a message that echoes only the running method points at the
         // wrong knob.
-        const ran = tier === pinned ? '' : ` (the pin does not apply to this copy)`;
+        const ran = method === pinned ? '' : ` (the pin does not apply to this copy)`;
         throw new Error(
-          `copyScaffold: ${COPY_TIER_ENV}=${pinned} pinned; tier ${tier} ran and ` +
+          `copyScaffold: ${COPY_METHOD_ENV}=${pinned} pinned; method ${method} ran and ` +
             `failed${ran}. A pin is STRICT — it never demotes, or a pinned run ` +
-            `would go green having exercised a different tier.\n  ` +
+            `would go green having exercised a different method.\n  ` +
             `${lastError.message}` +
-            tierThreeHint(tier, lastError),
+            copyFloorHint(method, lastError),
         );
       }
       const next = ladder[i + 1];
       if (next === undefined) break;
       stats.demotions += 1;
       stats.lastDemotion = {
-        from: tier,
+        from: method,
         to: next,
         destEntriesAtFailure,
         reason: firstLine(lastError.message),
       };
       console.log(
-        `[workspace] copy tier ${tier} → ${next} (demoted, ` +
+        `[workspace] copy method ${method} → ${next} (demoted, ` +
           `${destEntriesAtFailure} top-level entries discarded): ` +
           firstLine(lastError.message),
       );
     }
   }
   throw new Error(
-    `copyScaffold: every tier in the ladder [${ladder.join(', ')}] failed.\n  ` +
+    `copyScaffold: every method in the ladder [${ladder.join(', ')}] failed.\n  ` +
       `${lastError?.message ?? 'no error recorded'}` +
-      tierThreeHint(3, lastError),
+      copyFloorHint('copy', lastError),
   );
 }
 
 /** Warn once per process rather than once per filtered copy. */
 let warnedFilteredPin = false;
 
-/** The tiers to attempt, in order, for one copy. */
+/** The methods to attempt, in order, for one copy. */
 async function ladderFor(
   spec: CopyAttempt,
-  pinned: CopyTier | undefined,
-): Promise<CopyTier[]> {
+  pinned: CopyMethod | undefined,
+): Promise<CopyMethod[]> {
   if (spec.filter !== undefined) {
     // Not a demotion and not a failure: a filter is structurally impossible on
-    // the shell and clonefile tiers, so say so loudly rather than letting a
-    // pinned run look like it exercised tier 1 or 2.
-    if (pinned !== undefined && pinned !== 3 && !warnedFilteredPin) {
+    // the shell and clonefile methods, so say so loudly rather than letting a
+    // pinned run look like it exercised clonefile or reflink.
+    if (pinned !== undefined && pinned !== 'copy' && !warnedFilteredPin) {
       warnedFilteredPin = true;
       console.log(
-        `[workspace] filtered copy forced to tier 3 (${COPY_TIER_ENV}=${pinned} ` +
+        `[workspace] filtered copy forced to method copy (${COPY_METHOD_ENV}=${pinned} ` +
           `does not apply: \`filter\` is an \`fs.cp\` callback with no ` +
           `clonefile/\`cp\` equivalent)`,
       );
     }
-    return [3];
+    return ['copy'];
   }
   if (pinned !== undefined) return [pinned];
-  const best = await resolveCopyTier();
-  return ALL_TIERS.filter((tier) => tier >= best);
+  const best = await resolveCopyMethod();
+  return ALL_METHODS.slice(ALL_METHODS.indexOf(best));
 }
 
-/** Run one tier's mechanism. Throws on any failure; never verifies. */
-async function attemptTier(tier: CopyTier, spec: CopyAttempt): Promise<void> {
-  if (tier === 1) {
+/** Run one method's mechanism. Throws on any failure; never verifies. */
+async function attemptMethod(method: CopyMethod, spec: CopyAttempt): Promise<void> {
+  if (method === 'clonefile') {
     // Paths as ARGV, never interpolated into the script body.
-    const result = await runTierCommand('python3', [
+    const result = await runMethodCommand('python3', [
       '-c',
       CLONEFILE_PY,
       spec.source,
       spec.dest,
     ]);
     // Non-empty stderr counts as failure on its own: a `ctypes` warning means
-    // the FFI path is not the one this tier was verified against. Tier 2
+    // the FFI path is not the one this method was verified against. The `reflink` method
     // applies the identical rule, for the identical reason — see there for why
     // a false demotion is the cheap side of this trade.
     if (result.exitCode !== 0 || result.stderr.trim() !== '') {
       throw new Error(
-        `tier 1 (clonefile(2) via python3) failed: exit ${result.exitCode}` +
+        `method clonefile (clonefile(2) via python3) failed: exit ${result.exitCode}` +
           `${result.timedOut ? ' (timed out)' : ''}` +
           `${result.exitCode === 0 ? ' but wrote to stderr' : ''} ` +
           result.stderr.trim(),
@@ -489,14 +489,14 @@ async function attemptTier(tier: CopyTier, spec: CopyAttempt): Promise<void> {
     }
     return;
   }
-  if (tier === 2) {
+  if (method === 'reflink') {
     // darwin: `-a` implies `-pPR`, so symlinks are preserved, and `-c` asks for
     // per-file clonefile.
     //
     // MEASURED, and it contradicts the design doc: `cp -ac` does NOT copy a
     // unix SOCKET. It prints "<path> is a socket (not copied)" to stderr,
     // SKIPS it, and still exits 0 — at any depth. (FIFOs it does copy.) So a
-    // stray dev-server socket makes tier 2 produce a silently INCOMPLETE tree,
+    // stray dev-server socket makes the `reflink` method produce a silently INCOMPLETE tree,
     // which is the exact "wrong tree rather than a loud failure" class this
     // ladder is built to refuse. `verifyCopy` catches it only when the socket
     // sits at the TOP LEVEL; a nested one is not caught, because verification
@@ -506,7 +506,7 @@ async function attemptTier(tier: CopyTier, spec: CopyAttempt): Promise<void> {
     // linux: NOT bare GNU `-a` (= `-dR --preserve=all`),
     // which also implies `--preserve=links` (preserving intra-tree hard links
     // that neither macOS `cp -R` nor `fs.cp` reproduces, giving the Linux copy
-    // aliasing the other tiers lack) and `--preserve=ownership` (which exits
+    // aliasing the other methods lack) and `--preserve=ownership` (which exits
     // non-zero on files you do not own as non-root — a spurious demotion).
     const args =
       process.platform === 'darwin'
@@ -519,9 +519,9 @@ async function attemptTier(tier: CopyTier, spec: CopyAttempt): Promise<void> {
             spec.source,
             spec.dest,
           ];
-    const result = await runTierCommand('cp', args);
+    const result = await runMethodCommand('cp', args);
     // NON-EMPTY STDERR IS A FAILURE, exit code notwithstanding — the same rule
-    // tier 1 applies. `cp -ac` skips a unix socket at ANY depth, says so on
+    // the `clonefile` method applies. `cp -ac` skips a unix socket at ANY depth, says so on
     // stderr, and exits 0, so an exit-code-only check accepts a tree that is
     // silently missing entries. Verification cannot recover it either: it
     // compares TOP-LEVEL names, and the dropped entry is usually nested.
@@ -531,15 +531,15 @@ async function attemptTier(tier: CopyTier, spec: CopyAttempt): Promise<void> {
     // this ladder exists to refuse. It is the same trade the destination-`rm`
     // rule already makes.
     //
-    // Consequence, stated rather than left to be discovered: on a tier-1-capable
+    // Consequence, stated rather than left to be discovered: on a clonefile-capable
     // host a socket-bearing tree still copies fine, because `clonefile(2)`
-    // clones sockets. On a tier-2-only host (linux, CI) it becomes a HARD ERROR
-    // — tier 3 throws `ERR_FS_CP_SOCKET` and the ladder exhausts. That is
-    // correct and consistent with what tier 3 already does: a socket failure is
-    // a property of the TREE, not of the tier. Loud beats wrong.
+    // clones sockets. On a reflink-only host (linux, CI) it becomes a HARD ERROR
+    // — the `copy` method throws `ERR_FS_CP_SOCKET` and the ladder exhausts. That is
+    // correct and consistent with what the `copy` method already does: a socket failure is
+    // a property of the TREE, not of the method. Loud beats wrong.
     if (result.exitCode !== 0 || result.stderr.trim() !== '') {
       throw new Error(
-        `tier 2 (cp ${args.slice(0, -2).join(' ')}) failed: exit ` +
+        `method reflink (cp ${args.slice(0, -2).join(' ')}) failed: exit ` +
           `${result.exitCode}${result.timedOut ? ' (timed out)' : ''}` +
           `${result.exitCode === 0 ? ' but wrote to stderr' : ''} ` +
           result.stderr.trim(),
@@ -547,11 +547,11 @@ async function attemptTier(tier: CopyTier, spec: CopyAttempt): Promise<void> {
     }
     return;
   }
-  // `preserveTimestamps: true` is tier PARITY, not a nicety: `fs.cp` otherwise
-  // resets mtime to "now" while tiers 1 and 2 preserve it, so mtime-sensitive
+  // `preserveTimestamps: true` is method PARITY, not a nicety: `fs.cp` otherwise
+  // resets mtime to "now" while the clonefile and reflink methods preserve it, so mtime-sensitive
   // tooling (eslint's default `metadata` cache strategy, `make`, and
   // `readNewestPageWeightReport`, which SELECTS BY mtime) would run under two
-  // different semantics depending on the host's tier.
+  // different semantics depending on the host's method.
   await cp(spec.source, spec.dest, {
     recursive: true,
     verbatimSymlinks: true,
@@ -562,26 +562,26 @@ async function attemptTier(tier: CopyTier, spec: CopyAttempt): Promise<void> {
 
 /**
  * `fs.cp` THROWS on a tree containing a FIFO or a socket. `clonefile(2)` clones
- * both; `cp -ac` copies a FIFO but silently skips a socket (see `attemptTier`).
+ * both; `cp -ac` copies a FIFO but silently skips a socket (see `attemptMethod`).
  * So a stray dev-server socket left in a component directory makes a PINNED
- * tier-3 run fail while tier 1 passes — and tier 3 is the floor, with nothing
- * to demote to. That is a property of the TREE, not of the tier, and must not
- * be read as "tier 3 is broken".
+ * copy run fail while the `clonefile` method passes — and the `copy` method is the floor, with nothing
+ * to demote to. That is a property of the TREE, not of the method, and must not
+ * be read as "the `copy` method is broken".
  */
-function tierThreeHint(tier: CopyTier, err: unknown): string {
-  if (tier !== 3) return '';
+function copyFloorHint(method: CopyMethod, err: unknown): string {
+  if (method !== 'copy') return '';
   const code =
     typeof err === 'object' && err !== null && 'code' in err ? err.code : undefined;
   if (code !== 'ERR_FS_CP_SOCKET' && code !== 'ERR_FS_CP_FIFO_PIPE') return '';
   return (
-    `\n  NOTE: ${code} is a property of the SOURCE TREE, not of tier 3 — ` +
+    `\n  NOTE: ${code} is a property of the SOURCE TREE, not of method copy — ` +
     `\`fs.cp\` refuses sockets and FIFOs, while \`clonefile(2)\` clones both ` +
     `and \`cp -ac\` copies a FIFO (it silently SKIPS a socket). Remove the ` +
-    `socket/FIFO from the source; do not read this as "tier 3 is broken".`
+    `socket/FIFO from the source; do not read this as "method copy is broken".`
   );
 }
 
-interface TierCommandResult {
+interface MethodCommandResult {
   readonly exitCode: number;
   readonly stderr: string;
   readonly timedOut: boolean;
@@ -589,7 +589,7 @@ interface TierCommandResult {
 
 /**
  * Spawn a copy mechanism. Never rejects — a spawn error (no `python3`, no `cp`)
- * is an ordinary tier failure that demotes.
+ * is an ordinary method failure that demotes.
  *
  * stdout is `'ignore'`d rather than piped: neither mechanism writes any, and an
  * unread pipe is what makes Node's `'close'` wait on a process that has already
@@ -617,7 +617,7 @@ interface TierCommandResult {
  * that is, in that scenario, already orphaned — so it costs disk until the next
  * `$TMPDIR` prune, and nothing else.
  */
-function runTierCommand(cmd: string, args: string[]): Promise<TierCommandResult> {
+function runMethodCommand(cmd: string, args: string[]): Promise<MethodCommandResult> {
   return new Promise((resolve) => {
     let stderr = '';
     let timedOut = false;
@@ -628,7 +628,7 @@ function runTierCommand(cmd: string, args: string[]): Promise<TierCommandResult>
     const timer = setTimeout(() => {
       timedOut = true;
       child.kill('SIGKILL');
-    }, SHELL_TIER_TIMEOUT_MS);
+    }, SHELL_METHOD_TIMEOUT_MS);
 
     child.stderr?.on('data', (chunk: Buffer) => {
       stderr += chunk.toString('utf-8');
@@ -735,7 +735,7 @@ async function hasDir(projectDir: string, rel: string): Promise<boolean> {
 
 /**
  * Verify one copy against the samples `collectCopySamples` took from its
- * source. Every tier goes through this — a tier that errors OR fails
+ * source. Every method goes through this — a method that errors OR fails
  * verification demotes; under a pin it is a hard error.
  *
  * Exported alongside `collectCopySamples` so the proof rows can hand it a
@@ -914,44 +914,44 @@ async function sampleExecutable(projectDir: string): Promise<string | undefined>
   return undefined;
 }
 
-// ─── Tier probing ────────────────────────────────────────────────────────────
+// ─── Method probing ────────────────────────────────────────────────────────────
 
-let tierProbe: Promise<CopyTier> | undefined;
+let methodProbe: Promise<CopyMethod> | undefined;
 
 /**
- * The fastest tier this host supports, probed ONCE per process and cached.
+ * The fastest method this host supports, probed ONCE per process and cached.
  *
  * `global-setup.ts` runs it in the main process and exports the answer via
- * {@link COPY_TIER_PROBED_ENV}, because `pool: 'forks'` with the default
+ * {@link COPY_METHOD_PROBED_ENV}, because `pool: 'forks'` with the default
  * `isolate: true` starts a new process per test FILE — 24 of them — so an
  * unshared probe would run 24 times. The lazy path here stays as the fallback:
  * `workspace.unit.test.ts` runs under the DEFAULT vitest config, which has no
  * `globalSetup`.
  */
-export function resolveCopyTier(): Promise<CopyTier> {
-  const fromSetup = parseCopyTier(
-    process.env[COPY_TIER_PROBED_ENV],
-    COPY_TIER_PROBED_ENV,
+export function resolveCopyMethod(): Promise<CopyMethod> {
+  const fromSetup = parseCopyMethod(
+    process.env[COPY_METHOD_PROBED_ENV],
+    COPY_METHOD_PROBED_ENV,
   );
   if (fromSetup !== undefined) return Promise.resolve(fromSetup);
-  tierProbe ??= probeBestTier().catch((err: unknown) => {
-    tierProbe = undefined;
+  methodProbe ??= probeBestMethod().catch((err: unknown) => {
+    methodProbe = undefined;
     throw err;
   });
-  return tierProbe;
+  return methodProbe;
 }
 
 /**
- * Every tier that works on this host, fastest first. Used by the per-tier proof
- * rows so a host that cannot clonefile does not red the suite on a tier it
+ * Every method that works on this host, fastest first. Used by the per-method proof
+ * rows so a host that cannot clonefile does not red the suite on a method it
  * structurally lacks — and so the rows it CAN run are still run.
  */
-export async function probeCopyTiers(): Promise<CopyTier[]> {
+export async function probeCopyMethods(): Promise<CopyMethod[]> {
   const probeDir = await makeProbeTree();
   try {
-    const supported: CopyTier[] = [];
-    for (const tier of ALL_TIERS) {
-      if (await tierWorks(tier, probeDir)) supported.push(tier);
+    const supported: CopyMethod[] = [];
+    for (const method of ALL_METHODS) {
+      if (await methodWorks(method, probeDir)) supported.push(method);
     }
     return supported;
   } finally {
@@ -959,22 +959,22 @@ export async function probeCopyTiers(): Promise<CopyTier[]> {
   }
 }
 
-async function probeBestTier(): Promise<CopyTier> {
+async function probeBestMethod(): Promise<CopyMethod> {
   const probeDir = await makeProbeTree();
   try {
-    for (const tier of ALL_TIERS) {
-      if (await tierWorks(tier, probeDir)) {
-        console.log(`[workspace] copy tier ${tier} selected (probed)`);
-        return tier;
+    for (const method of ALL_METHODS) {
+      if (await methodWorks(method, probeDir)) {
+        console.log(`[workspace] copy method ${method} selected (probed)`);
+        return method;
       }
     }
   } finally {
     await rm(probeDir, { recursive: true, force: true }).catch(() => undefined);
   }
-  // Tier 3 is the floor and is attempted even when the probe could not confirm
+  // The `copy` method is the floor and is attempted even when the probe could not confirm
   // it — a probe failure must not be the thing that stops the suite copying.
-  console.log('[workspace] no copy tier probed clean; falling back to tier 3');
-  return 3;
+  console.log('[workspace] no copy method probed clean; falling back to method copy');
+  return 'copy';
 }
 
 /**
@@ -993,13 +993,13 @@ async function makeProbeTree(): Promise<string> {
   return dir;
 }
 
-/** Does `tier` produce a faithful copy of the probe tree on this host? */
-async function tierWorks(tier: CopyTier, probeDir: string): Promise<boolean> {
+/** Does `method` produce a faithful copy of the probe tree on this host? */
+async function methodWorks(method: CopyMethod, probeDir: string): Promise<boolean> {
   const source = path.join(probeDir, 'src');
-  const dest = path.join(probeDir, `dest-${tier}`);
+  const dest = path.join(probeDir, `dest-${method}`);
   try {
     await rm(dest, { recursive: true, force: true });
-    await attemptTier(tier, { source, dest });
+    await attemptMethod(method, { source, dest });
     const names = (await readdir(dest)).sort();
     const link = await readlink(path.join(dest, 'nested', 'link.txt'));
     return names.join(',') === 'file.txt,nested' && link === '../file.txt';
@@ -1011,20 +1011,22 @@ async function tierWorks(tier: CopyTier, probeDir: string): Promise<boolean> {
 }
 
 /**
- * Parse a tier from an env var, or `undefined` when unset. Exported so
- * `global-setup.ts` can reject a bad `GCO_COPY_TIER` at the cheapest point
+ * Parse a method from an env var, or `undefined` when unset. Exported so
+ * `global-setup.ts` can reject a bad `GCO_COPY_METHOD` at the cheapest point
  * rather than inside the first copy in a worker fork.
  */
-export function parseCopyTier(
+export function parseCopyMethod(
   raw: string | undefined,
   envName: string,
-): CopyTier | undefined {
+): CopyMethod | undefined {
   if (raw === undefined || raw === '') return undefined;
-  const value = Number(raw);
-  if (value !== 1 && value !== 2 && value !== 3) {
-    throw new Error(`${envName}="${raw}" is not a copy tier (expected 1, 2 or 3).`);
+  const method = ALL_METHODS.find((m) => m === raw);
+  if (method === undefined) {
+    throw new Error(
+      `${envName}="${raw}" is not a copy method (expected clonefile, reflink or copy).`,
+    );
   }
-  return value;
+  return method;
 }
 
 function firstLine(message: string): string {
@@ -1090,7 +1092,7 @@ const reapQueue: string[] = [];
 const activeReaps = new Set<Promise<void>>();
 
 /**
- * Phase-3 helper: copy a scaffold, hand it to a mutator, run a single check,
+ * Negative helper: copy a scaffold, hand it to a mutator, run a single check,
  * then discard the copy whether the check passed or threw. The callback's
  * return value is propagated to the caller.
  *
@@ -1102,7 +1104,7 @@ const activeReaps = new Set<Promise<void>>();
  *
  * Disposal is a `rename` into `<suiteRoot>/.trash/` plus a background reap, not
  * a blocking `rm`: at ~50–75 s per `rm -rf` of a 1.8 GB tree, an in-band delete
- * is roughly half the removable cost of a Phase-3 negative.
+ * is roughly half the removable cost of a negative.
  */
 export async function withMutatedCopy<T>(
   sourceProjectDir: string,
@@ -1233,7 +1235,7 @@ export function trackForCleanup(dir: string): void {
 /** Remove a single tracked directory (success-path cleanup for a scenario). */
 export async function cleanupDir(dir: string): Promise<void> {
   // Deliberately a blocking `rm` rather than the trash path: the one
-  // significant caller (`t3-e2e-checks`) runs in `afterAll`, off the critical
+  // significant caller (`run-e2e-checks`) runs in `afterAll`, off the critical
   // path of any test's promise, so routing it through the trash would widen the
   // teardown blast radius for no measurable gain. The asymmetry is intentional.
   await rm(dir, { recursive: true, force: true });
@@ -1272,8 +1274,8 @@ function logCopyStats(): void {
   const seconds = (ms: number): string => (ms / 1000).toFixed(1);
   console.log(
     `[workspace] copies this process: ${stats.copies} ` +
-      `(tier1=${stats.byTier[1]}, tier2=${stats.byTier[2]}, ` +
-      `tier3=${stats.byTier[3]}; demotions=${stats.demotions}) in ` +
+      `(clonefile=${stats.byMethod.clonefile}, reflink=${stats.byMethod.reflink}, ` +
+      `copy=${stats.byMethod.copy}; demotions=${stats.demotions}) in ` +
       `${seconds(stats.copyMs)}s · trash: ${stats.trashed} renames in ` +
       `${seconds(stats.trashMs)}s · reaped ${stats.reaped} in ` +
       `${seconds(stats.reapMs)}s` +
@@ -1289,7 +1291,7 @@ export async function ensureDir(dir: string): Promise<void> {
 /**
  * Recursively list every FILE under `root`, returned as `root`-relative POSIX
  * paths (forward slashes), sorted. `.git` and `node_modules` are skipped — a
- * structural T1 scaffold has neither, but skipping them keeps the helper safe
+ * structural structure-tier scaffold has neither, but skipping them keeps the helper safe
  * for a copied/installed scaffold too.
  *
  * This is the file inventory the §6.5 lefthook glob check matches each hook

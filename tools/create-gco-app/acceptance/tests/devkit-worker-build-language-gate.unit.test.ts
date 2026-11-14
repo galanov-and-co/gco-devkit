@@ -9,7 +9,7 @@
  *
  * HOW. The template's `scripts/build.js` is executed as it ships, with a `pnpm` stand-in on PATH that records its
  * arguments and exits with a chosen code for a chosen step. The scripts it names are read from `package.json.eta`.
- * The check's own refusal of such a tree is the T3 row `build:language-gate:p3` in `t3-worker-checks`.
+ * The check's own refusal of such a tree is the run row `build:language-gate:negative` in `run-worker-checks`.
  *
  * WHY `.unit.test.ts`. It reads `DEVKIT_ROOT` and scaffolds nothing, so the default config runs it on every PR.
  */

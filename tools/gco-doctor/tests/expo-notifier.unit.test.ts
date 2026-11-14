@@ -237,7 +237,7 @@ describe('registration — live, and asserted so the deferral cannot come back',
     // no scheduled caller of `gco-mobile-expo-adoptable.yml`, and EVERY scaffold
     // `create-gco-app` emitted with a mobile component was in that state until the
     // caller template shipped. Registering it before that turned devkit's own acceptance
-    // suite red on a scaffold that had done nothing wrong (observed: `t3-root-checks >
+    // suite red on a scaffold that had done nothing wrong (observed: `run-root-checks >
     // gco-doctor — PASSES once placeholders are replaced`).
     //
     // This assertion was `not.toContain` for exactly as long as that held. Inverting it

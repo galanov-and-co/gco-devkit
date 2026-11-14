@@ -4,7 +4,7 @@
  * actions — plus the constants that convention pins by name.
  *
  * WHY THIS IS A SHARED MODULE. These helpers were file-local to
- * `t1-ci-born-compliance.acceptance.test.ts` and three files now need them:
+ * `structure-ci-born-compliance.acceptance.test.ts` and three files now need them:
  * that test (against generated scaffolds), `devkit-ci-secrets.unit.test.ts`
  * (against `DEVKIT_ROOT` alone, in the default `pnpm test`), and
  * `devkit-reusable-workflow-contract.unit.test.ts`, which derives the list of
@@ -352,7 +352,7 @@ export async function reusableReadsPackages(ref: string): Promise<boolean> {
             break;
           }
         } catch {
-          // Unresolved action — `t1-ci-command-mapping`'s concern, not ours.
+          // Unresolved action — `structure-ci-command-mapping`'s concern, not ours.
         }
       }
     }
@@ -550,7 +550,7 @@ const selfHostedCache = new Map<string, boolean>();
  *     That is precisely the vacuous-pass shape this suite exists to catch, so it
  *     THROWS.
  *
- * A full T1 run is backstopped by `t1-ci-command-mapping`'s "every reusable
+ * A full structure run is backstopped by `structure-ci-command-mapping`'s "every reusable
  * `uses:` resolved to a real file", but a filtered single-file run — which
  * `devkit/how-to/update-acceptance-suite.md` treats as normal practice — has no
  * such sibling. The loud failure therefore has to live here.

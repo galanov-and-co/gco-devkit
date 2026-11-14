@@ -5,14 +5,14 @@
  * None of them was in any devkit gate: `vitest.config.ts` globbed `src/`,
  * `scripts/` and `acceptance/**` only, so the six tests Phase 2 added were
  * absent from the scaffolder's test count and `quality:local` could not fail on
- * them. Their only automated home was T3's `test:unit` row — a ~16-minute gate.
+ * them. Their only automated home was the run tier's `test:unit` row — a ~16-minute gate.
  *
  * ── The rule ─────────────────────────────────────────────────────────────────
  * A template test runs here when everything it imports, transitively, resolves
  * inside DEVKIT's dependency graph, AND its subject does not depend on the
  * ENVIRONMENT the generated project would run it in. Everything else is a test
  * of the GENERATED PROJECT and can only be truthful where that project exists,
- * which is T3. Devkit deliberately does not install the frontend template's
+ * which is the run tier. Devkit deliberately does not install the frontend template's
  * runtime (astro, jsdom, svelte, playwright) to make more of them collectable:
  * a second copy of those pins is a drift surface, and a test running against
  * devkit's version of a dependency stops describing the project's.
@@ -24,7 +24,7 @@
  * or `@cloudflare/vitest-pool-workers` (worker tests), each with its own setup
  * and thresholds. A test whose subject reaches for a DOM global, a Workers
  * runtime API, or anything a setup file installs can pass here and behave
- * differently there — green in seconds, with only T3 able to see the difference.
+ * differently there — green in seconds, with only the run tier able to see the difference.
  * Collectable is not equivalent: what runs here is a fast subset of the
  * project's own run, never a substitute for it.
  *
@@ -83,7 +83,7 @@ export const JEST_TEMPLATE_TREES = ['templates/components/mobile'] as const;
  * the dependency that puts them there. Each is also the vitest `exclude` entry,
  * so the reason and the exclusion cannot drift apart.
  *
- * These are NOT unrun — T3 runs them inside a real scaffold, where the packages
+ * These are NOT unrun — the run tier runs them inside a real scaffold, where the packages
  * below are installed at the catalog's versions.
  */
 export const NEEDS_THE_GENERATED_PROJECT: Readonly<Record<string, string>> = {

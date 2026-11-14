@@ -4,7 +4,7 @@
  * §6.5 requires each lefthook hook to be tested INDIVIDUALLY in a real git
  * repo: `git init`, commit a clean baseline, add a bare local remote for
  * `pre-push`. Then per hook — Fires / Blocks / No-op-safe / `stage_fixed` /
- * `commit-msg`. This module owns the git plumbing so the T3 lefthook test file
+ * `commit-msg`. This module owns the git plumbing so the run lefthook test file
  * stays focused on the per-hook assertions.
  *
  * Everything here runs `git` / `pnpm lefthook` as real subprocesses inside an
@@ -21,7 +21,7 @@ import type { CommandResult } from './exec.js';
  *
  * A `test/` prefix is one of the conventional-commit prefixes `portfolio/rules/git.md`
  * §2 allows, so the guards must leave it alone — which is exactly the NO-OP leg
- * the T3 protocol asserts.
+ * the run protocol asserts.
  */
 export const WORK_BRANCH = 'test/acceptance';
 
@@ -57,7 +57,7 @@ export function git(
  *
  * The branch matters. The scaffold now ships `prevent-commit-to-main` and
  * `prevent-push-to-main` as UNCONDITIONAL hooks, so a fixture left sitting on
- * `main` would have every later `git commit` in the T3 suite blocked by the
+ * `main` would have every later `git commit` in the run suite blocked by the
  * guard rather than by the hook under test — `commitlint` and `gco-doctor`
  * would fail for the wrong reason, and their "Blocks" assertions would pass
  * vacuously. Branching after the baseline is the fix.
@@ -125,7 +125,7 @@ export async function initGitScaffold(worktree: string): Promise<GitScaffold> {
  * which needs the scaffold's `node_modules`. A check whose subject is the
  * COMMITTED GRAPH rather than the hooks — `scan:secrets:history`, the mode every
  * CI secret-scan gate runs — needs neither, so it can run against a copy made
- * WITHOUT `node_modules`. That is what keeps its Phase-2/Phase-3 pair affordable:
+ * WITHOUT `node_modules`. That is what keeps its positive/negative pair affordable:
  * `full-multi-stack`'s `node_modules` is by far the largest thing in the tree.
  *
  * The baseline commit is `--no-verify` for the same reason `initGitScaffold`'s

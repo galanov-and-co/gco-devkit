@@ -11,7 +11,7 @@
  *  - from `/workers/lean` directly, a Worker with a language that loads data fails the same gate, since the entry
  *    throws `FormatClassesMissingError` for that language at runtime.
  *
- * The real builds are the T3 rows of `t3-worker-checks` (`build:lean-entry:p3` and the Tier 0 Worker). CI runs no
+ * The real builds are the run rows of `run-worker-checks` (`build:lean-entry:negative` and the Tier 0 Worker). CI runs no
  * acceptance tier, so this file is the PR gate. A type-only import is erased and stays allowed (`AssetsEnv`).
  */
 

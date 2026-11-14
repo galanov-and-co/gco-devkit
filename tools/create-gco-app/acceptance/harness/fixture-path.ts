@@ -3,7 +3,7 @@
  *
  * WHY THIS IS ITS OWN MODULE — the same argument as `devkit-root.ts`, plus one
  * more. `global-setup.ts` (vitest's globalSetup, its own process) and
- * `harness/shared-scaffolds.ts` (imported by every T2/T3 worker fork) both need
+ * `harness/shared-scaffolds.ts` (imported by every build/run worker fork) both need
  * this path, and neither may import the other: globalSetup pulls in the
  * scaffolder and `harness/exec.ts`, whose module body installs SIGINT/SIGTERM
  * and `process.on('exit')` handlers AT IMPORT TIME. So the constant used to be
@@ -15,8 +15,8 @@
  * DESTRUCTIVE ON ENTRY: it `rm`s the fixture before doing anything else, on both
  * branches including the `GCO_SKIP_SHARED_SCAFFOLDS=1` early return. Under the
  * old fixed name — `$TMPDIR/cga-acceptance-shared-scaffolds.json` — every
- * checkout on the host aimed that `rm` at the SAME file, so a two-second T1
- * iteration loop in one worktree destroyed a 46-minute T3 run's fixture in
+ * checkout on the host aimed that `rm` at the SAME file, so a two-second structure
+ * iteration loop in one worktree destroyed a 46-minute run-tier run's fixture in
  * another. The victim's forks held the fixture in memory and carried on; its
  * `teardown()` then found nothing to compare and failed, correctly but on the
  * innocent run, naming nothing about the cause.

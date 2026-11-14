@@ -1,12 +1,12 @@
 /**
  * Read access to the two scaffolds vitest's globalSetup (`acceptance/
- * global-setup.ts`) pre-builds for the suite. T2 and T3 test files call
+ * global-setup.ts`) pre-builds for the suite. Build and run test files call
  * `loadSharedScaffolds()` from their `beforeAll` instead of running their own
  * `generateViaCreate + install` — they pay zero install cost per file because
  * globalSetup did it once for the whole run.
  *
  * READ-ONLY: the returned `GeneratedScaffold` points at directories OWNED by
- * globalSetup. Tests must not mutate sources/configs there; Phase 3 negatives
+ * globalSetup. Tests must not mutate sources/configs there; negatives
  * use `withMutatedCopy` to operate on a throwaway copy.
  *
  * The fixture path is defined ONCE, in `harness/fixture-path.ts`, and imported
@@ -30,7 +30,7 @@ interface Fixture {
   readonly fullMultiStack: FixtureEntry;
 }
 
-/** The two scaffolds every T2/T3 test file consumes. */
+/** The two scaffolds every build/run test file consumes. */
 export interface SharedScaffolds {
   /** Bare scaffold — no components, no databases. */
   readonly rootOnly: GeneratedScaffold;
@@ -45,7 +45,7 @@ export interface SharedScaffolds {
 /**
  * Load the pre-built shared scaffolds. Throws with a clear diagnostic if
  * globalSetup did not run or was skipped (`GCO_SKIP_SHARED_SCAFFOLDS=1`) —
- * T2/T3 tests cannot run without these.
+ * build/run tests cannot run without these.
  */
 export async function loadSharedScaffolds(): Promise<SharedScaffolds> {
   let raw: string;

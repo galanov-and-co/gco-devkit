@@ -23,7 +23,7 @@
  * so review checks every condition. A gate is an expression that reads a
  * `.skip` member, a member of a name that says gate (`gate.missing`), or a
  * name anywhere in the condition, a property too, that contains skip or gate
- * in any case or starts with `has` and a capital (`skipDocker`, `t2Gate`,
+ * in any case or starts with `has` and a capital (`skipDocker`, `buildGate`,
  * `hasDocker`, and `process.env.SKIP_E2E`). A constant bound to such a name
  * (`const skipNow = true`), a `!` over a group (`!(gate.skip || ready)`) and
  * a gate return nested in a further `if` pass, so in review check every name
@@ -55,7 +55,7 @@ const TEST_APIS = new Set(['it', 'test', 'describe', 'suite']);
 const BANNED = new Set(['skip', 'only', 'todo']);
 const CONDITIONAL = new Set(['skipIf', 'runIf']);
 const TEST_CALLS = new Set(['it', 'test']);
-/** The harness factory whose result registers tests like `it` (`harness/t3.ts`). */
+/** The harness factory whose result registers tests like `it` (`harness/run.ts`). */
 const ROW_REGISTRAR_FACTORY = 'rowGate';
 const FUNCTIONS = new Set(['FunctionExpression', 'ArrowFunctionExpression', 'FunctionDeclaration']);
 
@@ -126,7 +126,7 @@ function rootApi(context: Rule.RuleContext, node: Node): string | undefined {
   return root === undefined ? undefined : testApiOf(context, root);
 }
 
-/** Whether a name says it is a gate: `skip`, `goSkip`, `t2Gate`, `hasDocker`. */
+/** Whether a name says it is a gate: `skip`, `goSkip`, `buildGate`, `hasDocker`. */
 function isGateName(name: string): boolean {
   return /skip|gate/i.test(name) || /^has[A-Z_]/.test(name);
 }

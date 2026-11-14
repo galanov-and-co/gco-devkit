@@ -6,7 +6,7 @@
  *
  *  - In the shared `astro.config.ts` it reaches static mode too, where, from
  *    Astro 7.3.3 alongside `@astrojs/svelte`, `astro dev` answers every page
- *    with 500. Only the T3 rows (`t3-frontend-modes`, the e2e smoke) run
+ *    with 500. Only the run rows (`run-frontend-modes`, the e2e smoke) run
  *    `astro dev`, and CI runs no acceptance tier, so this file is the PR gate.
  *  - In `modes/ssr-workers.ts` it pre-bundles what the workerd dev server
  *    would otherwise discover mid-request; that file says which and why.

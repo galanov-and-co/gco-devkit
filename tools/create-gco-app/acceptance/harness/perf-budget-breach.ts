@@ -1,8 +1,8 @@
 /**
- * Shared payload generators for the `performance:page-weight` Phase-3
- * negatives — `mutateFrontendPerfBudget` (t3-frontend-checks),
- * `buildPerfBudgetBreachingPage` (t3-lefthook) and, on the island-graph axis,
- * `mutateFrontendIslandPayload` (t3-frontend-checks).
+ * Shared payload generators for the `performance:page-weight`
+ * negatives — `mutateFrontendPerfBudget` (run-frontend-checks),
+ * `buildPerfBudgetBreachingPage` (run-lefthook) and, on the island-graph axis,
+ * `mutateFrontendIslandPayload` (run-frontend-checks).
  *
  * WHY THIS EXISTS. Both negatives used to inflate a page with one identical
  * paragraph repeated 6000 times: 780,000 B / 738,000 B on disk. That breached

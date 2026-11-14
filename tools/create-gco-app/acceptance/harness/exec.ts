@@ -3,7 +3,7 @@
  *
  * `runCheck` runs a scaffolded project's check (a `package.json` script, a
  * `make` target, or an arbitrary command) and returns its exit code + output
- * WITHOUT throwing — Phases 2/3 assert on `exitCode` directly.
+ * WITHOUT throwing — the positive and negative phases assert on `exitCode` directly.
  *
  * `assertDidRealWork` implements the §6.4 no-op rule: a check that can exit 0
  * while doing nothing must prove it actually scanned/linted/tested something.
@@ -176,7 +176,7 @@ export interface RunOptions {
 
 /**
  * Spawn a command and resolve with its result. Never rejects on a non-zero
- * exit — callers (Phase 2/3) assert on `exitCode`. Rejects only on a spawn
+ * exit — callers (positive/negative) assert on `exitCode`. Rejects only on a spawn
  * error (binary genuinely missing — a harness/capability bug).
  */
 export function runCommand(
@@ -264,9 +264,9 @@ export function runCommand(
 
 /**
  * Run a scaffolded project's `package.json` script via `pnpm run <script>`.
- * Phase 2 asserts `exitCode === 0`; Phase 3 asserts `exitCode !== 0`.
+ * The positive phase asserts `exitCode === 0`; the negative phase asserts `exitCode !== 0`.
  *
- * Note: `pnpm run` on a missing script exits non-zero — a Phase-2 failure here
+ * Note: `pnpm run` on a missing script exits non-zero — a positive failure here
  * legitimately means "the template never emitted this script" (the §2 rule).
  */
 export function runScript(
@@ -295,7 +295,7 @@ export function runMake(
  *  - `'make'`   → `make <name>` in `dir`
  *  - `'exec'`   → run `<name>` split on spaces as a raw command in `dir`
  *
- * This is the single entry point Phase 2/3 per-check tests should call so the
+ * This is the single entry point positive/negative per-check tests should call so the
  * three invocation styles stay uniform.
  */
 export function runCheck(
@@ -319,7 +319,7 @@ export function runCheck(
  *
  * `realWorkProof` is a predicate over the result that returns `true` when the
  * check demonstrably acted on something — e.g. for a linter, that
- * files-linted > 0; for a test runner, that numTotalTests > 0. Phase-2 tests
+ * files-linted > 0; for a test runner, that numTotalTests > 0. Positive tests
  * supply the check-specific proof; this helper enforces the two-part contract.
  */
 export function assertDidRealWork(

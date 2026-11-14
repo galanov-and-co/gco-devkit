@@ -479,7 +479,7 @@ describe('createProject — mobile component', () => {
     // already a direct dependency of the emitted mobile package, and this one,
     // which nothing else pulls in. pnpm does not auto-install peers: undeclared,
     // Jest dies at preset load before any test file and `test:unit` cannot run
-    // at all. The scaffolder's own gates never saw it — only T3, which runs the
+    // at all. The scaffolder's own gates never saw it — only the run tier, which runs the
     // emitted script in a real scaffold.
     expect(devDeps['jest-expo']).toBe('catalog:expo');
     expect(devDeps['@react-native/jest-preset']).toBe('catalog:mobile');
@@ -510,8 +510,8 @@ describe('createProject — mobile component', () => {
     // when `require.resolve('@sentry/cli/package.json')` from `android/` fails,
     // and the iOS phases resolve it from `ios/`. Under pnpm's isolated layout a
     // dependency of `@sentry/react-native` is not in the app's `node_modules`,
-    // so undeclared, both EAS release uploads fail (gco-devkit#982). T3's
-    // `build:sentry-cli:p2` runs the CLI each step finds in an installed scaffold.
+    // so undeclared, both EAS release uploads fail (gco-devkit#982). The run tier's
+    // `build:sentry-cli:positive` runs the CLI each step finds in an installed scaffold.
     expect(devDeps['@sentry/cli']).toBe('catalog:expo');
     expect(pkg['dependencies']).not.toHaveProperty('@sentry/cli');
 

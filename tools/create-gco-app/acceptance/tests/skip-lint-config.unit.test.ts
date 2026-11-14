@@ -13,8 +13,8 @@ const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..', '..');
 
 describe('the ESLint config', () => {
   it.each([
-    'acceptance/tests/t1-compose-config.acceptance.test.ts',
-    'acceptance/tests/t3-worker-checks.acceptance.test.ts',
+    'acceptance/tests/structure-compose-config.acceptance.test.ts',
+    'acceptance/tests/run-worker-checks.acceptance.test.ts',
     'acceptance/tests/devkit-deploy-door.contract.test.ts',
   ])('applies acceptance/no-skips at error to %s', async (file) => {
     const eslint = new ESLint({ cwd: PACKAGE_ROOT });
@@ -26,7 +26,7 @@ describe('the ESLint config', () => {
   });
 
   it('ignores an eslint-disable comment in an acceptance file', async () => {
-    const file = path.join(PACKAGE_ROOT, 'acceptance/tests/t1-compose-config.acceptance.test.ts');
+    const file = path.join(PACKAGE_ROOT, 'acceptance/tests/structure-compose-config.acceptance.test.ts');
     // Under CI=true typescript-eslint infers a single run and parses the file as it is on disk,
     // not the text given here; turning the inference off lints this text.
     const eslint = new ESLint({

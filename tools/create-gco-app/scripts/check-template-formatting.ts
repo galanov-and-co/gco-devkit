@@ -6,7 +6,7 @@
  * `eslint .` with `templates/**` in its ignore list, and prettier was not in
  * this package's `quality:local` at all. So a prettier violation in a template
  * that is copied VERBATIM into every generated project survived `tsc`, eslint,
- * the whole unit suite and a full T1 tier, and surfaced only when T3 rendered a
+ * the whole unit suite and a full structure tier, and surfaced only when the run tier rendered a
  * project and ran the generated `format:check` — a ~16-minute gate for a
  * two-second answer. (`ffba0d9`: `scripts/a11y/accessibility-tester.ts` and
  * `tests/unit/seo.unit.test.ts`, both plain `.ts`.)
@@ -24,7 +24,7 @@
  * `.eta` templates are NOT covered. Prettier infers a parser from the extension
  * and skips `.eta` when expanding a directory, and there is nothing to infer:
  * the file only becomes TypeScript, JSON or Astro after rendering. A formatting
- * violation inside an `.eta` is still invisible until T3 renders it. This gate
+ * violation inside an `.eta` is still invisible until the run tier renders it. This gate
  * covers the verbatim-copied files — which is where the escape that motivated
  * it lived, and where the majority of template source lives.
  *

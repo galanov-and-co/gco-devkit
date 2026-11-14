@@ -349,13 +349,13 @@ describe('the run ledger check', () => {
   }
 
   it('passes a ledger that executed every required and discovered step', () => {
-    const ledger: Ledger = { 'acceptance/tests/t3-ci-execution.acceptance.test.ts': entry(REQUIRED) };
+    const ledger: Ledger = { 'acceptance/tests/run-ci-execution.acceptance.test.ts': entry(REQUIRED) };
     expect(ledgerProblems([ledger], REQUIRED)).toEqual([]);
   });
 
   it('fails a ledger whose CI-step slot executed nothing', () => {
     const ledger: Ledger = {
-      'acceptance/tests/t3-ci-execution.acceptance.test.ts': entry(
+      'acceptance/tests/run-ci-execution.acceptance.test.ts': entry(
         ['make:quality:server/server', 'project-script:db:check:.'],
         [...REQUIRED, 'project-script:db:check:.'],
       ),
@@ -367,7 +367,7 @@ describe('the run ledger check', () => {
 
   it('fails a discovered step no slot executed', () => {
     const ledger: Ledger = {
-      'acceptance/tests/t3-ci-execution.acceptance.test.ts': entry(REQUIRED, [
+      'acceptance/tests/run-ci-execution.acceptance.test.ts': entry(REQUIRED, [
         ...REQUIRED,
         'project-script:db:check:.',
       ]),
@@ -378,7 +378,7 @@ describe('the run ledger check', () => {
   });
 
   it('checks two ledgers as their union', () => {
-    const file = 'acceptance/tests/t3-ci-execution.acceptance.test.ts';
+    const file = 'acceptance/tests/run-ci-execution.acceptance.test.ts';
     const shard1: Ledger = { [file]: entry(['make:quality:server/server'], REQUIRED) };
     const shard2: Ledger = { [file]: entry(['make:quality:server/worker'], REQUIRED) };
     expect(ledgerProblems([shard1], REQUIRED)).not.toEqual([]);
@@ -387,7 +387,7 @@ describe('the run ledger check', () => {
   });
 
   it('fails a run that holds no CI-step file at all', () => {
-    const ledger: Ledger = { 'acceptance/tests/t1-structure.acceptance.test.ts': entry([]) };
+    const ledger: Ledger = { 'acceptance/tests/structure-a.acceptance.test.ts': entry([]) };
     expect(ledgerProblems([ledger], REQUIRED)).toHaveLength(2);
   });
 });
