@@ -2,9 +2,9 @@
  * run — CI command execution (execution plan §6.2, §6.6).
  *
  * §6.6: a scaffolded `.github/workflows/*.yml` is a thin caller — the real
- * `run:` steps live in the devkit reusable workflows. structure's mapping check
+ * `run:` steps live in the devkit reusable workflows. The structure tier's mapping check
  * (`structure-ci-command-mapping`) already proved every project-script / make step
- * MAPS to a real scaffolded command. run goes further: it EXECUTES each
+ * MAPS to a real scaffolded command. The run tier goes further: it EXECUTES each
  * script-bearing CI step against the installed scaffold and asserts it passes.
  *
  * This file:

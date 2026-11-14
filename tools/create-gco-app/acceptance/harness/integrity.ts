@@ -437,7 +437,7 @@ export function formatProtectedSetViolations(
     ...reports,
     '',
     'Every build/run file reads these scaffolds, so a write here silently changes',
-    'what every later test validates. negatives must mutate a COPY',
+    'what every later test validates. Negatives must mutate a COPY',
     '(`withMutatedCopy`), and a positive that needs to write must copy too.',
     'If the path above is a legitimately-generated artifact, add it to the',
     'exclusion list in `acceptance/harness/integrity.ts` — do not widen an',

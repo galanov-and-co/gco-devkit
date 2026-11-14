@@ -1,6 +1,6 @@
 /**
  * Read access to the two scaffolds vitest's globalSetup (`acceptance/
- * global-setup.ts`) pre-builds for the suite. build and run test files call
+ * global-setup.ts`) pre-builds for the suite. Build and run test files call
  * `loadSharedScaffolds()` from their `beforeAll` instead of running their own
  * `generateViaCreate + install` — they pay zero install cost per file because
  * globalSetup did it once for the whole run.

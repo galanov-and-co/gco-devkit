@@ -1983,7 +1983,7 @@ function frontendChecks(
        * Bootstrap baselines via the scaffold's own `vrt:update` script (which
        * shells out to the published `ghcr.io/galanov-and-co/vrt-runner:v2`
        * image). Idempotent — a second `--update-snapshots` on already-matching
-       * baselines is a no-op. positive and negative both call this so the order
+       * baselines is a no-op. Positive and negative both call this so the order
        * they run in does not matter.
        *
        * Memoized rather than dropped from the negative caller. Dropping it would

@@ -26,7 +26,7 @@
  *    works with nothing selected" bugs) plus `full-multi-stack` (the superset:
  *    every component type ×2, D1 ×2 and the one Postgres database both Go
  *    services share, exercising every
- *    per-instance assertion §6.7 needs in a single installed scaffold). build and
+ *    per-instance assertion §6.7 needs in a single installed scaffold). Build and
  *    run share these two pre-installed scaffolds via the suite's `globalSetup`
  *    — paying the ~12-min `pnpm install` cost once each instead of 12 + 6
  *    times across files.
@@ -238,7 +238,7 @@ export interface RefusedScenario {
 }
 
 /**
- * Shapes the scaffolder refuses by name. structure asserts each entry point refuses
+ * Shapes the scaffolder refuses by name. The structure tier asserts each entry point refuses
  * them (`structure-refused-scenarios`), so the refusal cannot regress into a scaffold.
  */
 export const REFUSED_SCENARIOS: readonly RefusedScenario[] = [

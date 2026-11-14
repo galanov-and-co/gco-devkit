@@ -148,7 +148,7 @@ const PROBES: readonly CapabilityProbe[] = [
   },
 ];
 
-/** Capabilities each tier requires. structure requires nothing. */
+/** Capabilities each tier requires. The structure tier requires nothing. */
 const TIER_REQUIREMENTS: Record<Tier, readonly Capability[]> = {
   [Tier.Structure]: [],
   [Tier.Build]: ['node', 'pnpm', 'go'],

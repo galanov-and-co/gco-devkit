@@ -319,7 +319,7 @@ export function runCheck(
  *
  * `realWorkProof` is a predicate over the result that returns `true` when the
  * check demonstrably acted on something — e.g. for a linter, that
- * files-linted > 0; for a test runner, that numTotalTests > 0. positive tests
+ * files-linted > 0; for a test runner, that numTotalTests > 0. Positive tests
  * supply the check-specific proof; this helper enforces the two-part contract.
  */
 export function assertDidRealWork(

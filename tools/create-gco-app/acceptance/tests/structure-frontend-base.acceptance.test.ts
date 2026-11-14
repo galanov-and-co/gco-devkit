@@ -20,7 +20,7 @@
  *  2. **Neither shared build/run scaffold exercises the sole-frontend branch.**
  *     `global-setup.ts` builds `root-only` (no frontend) and `full-multi-stack`
  *     (two frontends), so every build/run frontend check runs against the MULTI
- *     branch. structure is the only tier that sees `frontend-only` at all.
+ *     branch. The structure tier is the only one that sees `frontend-only` at all.
  *
  *  3. **Both entry points, because they render at different graph sizes.**
  *     `addComponent` renders a component against the graph as it stood when it

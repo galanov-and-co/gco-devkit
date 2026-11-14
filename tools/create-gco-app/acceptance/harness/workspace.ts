@@ -87,7 +87,7 @@ export const COPY_METHOD_PROBED_ENV = 'GCO_COPY_METHOD_PROBED';
  * burn the acceptance config's 15-minute `testTimeout` instead of demoting.
  *
  * 3 minutes, not 10: the budget has to leave room for the WHOLE ladder to hang
- * and still demote inside one `testTimeout`. the clonefile and reflink methods both shell out, so
+ * and still demote inside one `testTimeout`. The clonefile and reflink methods both shell out, so
  * a 10-minute ceiling covers one hung method and blows the 15-minute limit on
  * two. Against the measured costs (the `clonefile` method ~0.4 s and the `reflink` method ~5 s per 38.7k
  * entries — so ~2 s and ~22 s extrapolated to the 172k-entry scaffold) 3

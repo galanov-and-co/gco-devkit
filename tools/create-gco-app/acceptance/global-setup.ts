@@ -13,7 +13,7 @@
  *    multi-* scaffolds.
  *
  * Why globalSetup (vs setupFiles): vitest runs `setupFiles` per test file,
- * `globalSetup` once for the whole suite. build and run tests live in different
+ * `globalSetup` once for the whole suite. Build and run tests live in different
  * files; sharing across them requires the once-per-suite hook. globalSetup
  * runs in its OWN process, so anything it produces has to cross a process
  * boundary — and the two things it produces cross it differently:
@@ -48,7 +48,7 @@
  * addresses.
  *
  * SKIP HOOK: set `GCO_SKIP_SHARED_SCAFFOLDS=1` to skip the install for
- * structure-only runs (structure doesn't need shared scaffolds). build/run tests will then
+ * structure-only runs (structure doesn't need shared scaffolds). Build/run tests will then
  * fail loudly with "fixture missing" rather than silently no-op.
  *
  * COPY METHOD: the copy mechanism is probed ONCE here and handed to the worker
@@ -173,7 +173,7 @@ export async function setup(): Promise<void> {
   if (process.env['GCO_SKIP_SHARED_SCAFFOLDS'] === '1') {
     console.log(
       '[globalSetup] GCO_SKIP_SHARED_SCAFFOLDS=1 — skipping shared scaffold ' +
-        'build. build/run tests will fail with "fixture missing" if scheduled.',
+        'build. Build/run tests will fail with "fixture missing" if scheduled.',
     );
     await rm(FIXTURE_PATH, { force: true });
     return;

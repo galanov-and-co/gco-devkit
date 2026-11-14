@@ -511,7 +511,7 @@ describe('createProject — mobile component', () => {
     // and the iOS phases resolve it from `ios/`. Under pnpm's isolated layout a
     // dependency of `@sentry/react-native` is not in the app's `node_modules`,
     // so undeclared, both EAS release uploads fail (gco-devkit#982). The run tier's
-    // `build:sentry-cli:p2` runs the CLI each step finds in an installed scaffold.
+    // `build:sentry-cli:positive` runs the CLI each step finds in an installed scaffold.
     expect(devDeps['@sentry/cli']).toBe('catalog:expo');
     expect(pkg['dependencies']).not.toHaveProperty('@sentry/cli');
 

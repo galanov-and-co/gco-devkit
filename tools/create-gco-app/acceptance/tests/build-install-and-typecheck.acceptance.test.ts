@@ -61,7 +61,7 @@
  * additionally gated on Go alone so a Node-only host still runs the TS tier.
  *
  * COST: zero per-file install cost — globalSetup pays ONCE for both shared
- * scaffolds. negatives still copy the scaffold via `withMutatedCopy`
+ * scaffolds. Negatives still copy the scaffold via `withMutatedCopy`
  * and mutate the copy, never the shared canonical scaffold; so does the d1
  * `db:check` positive, which has to write to have anything to check.
  */

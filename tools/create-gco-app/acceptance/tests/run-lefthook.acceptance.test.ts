@@ -2113,7 +2113,7 @@ function registerGloblessPrePushTests(
  * It used to be paid nowhere: `collectGlobHooks` in `structure-lefthook-globs` skipped
  * glob-less commands outright (it filtered on `typeof glob === 'string' &&
  * glob.length > 0`), so structure never saw this hook at all and FIRES + BLOCKS below
- * were its ONLY coverage. structure now compares the whole PARSED `lefthook.yml`
+ * were its ONLY coverage. The structure tier now compares the whole PARSED `lefthook.yml`
  * create-vs-add, unfiltered, so this hook's presence, its `run:` and any other
  * key it carries ARE covered there — for both entry points. What structure still cannot
  * cover is whether the hook DOES anything, and that is what BLOCKS below is for:
