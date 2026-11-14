@@ -1254,11 +1254,13 @@ export function rowGate(
   family: PerInstanceFamily,
   battery: InstanceBattery,
   testApi: RowRegistrar,
+  /** The family's declared rows; a unit test passes its own table. */
+  rows: readonly T3Row[] = T3_ROWS[family],
 ): RowGate {
-  const declared = new Map(T3_ROWS[family].map((row) => [row.key, row]));
-  if (declared.size !== T3_ROWS[family].length) {
+  const declared = new Map(rows.map((row) => [row.key, row]));
+  if (declared.size !== rows.length) {
     const seen = new Set<string>();
-    const twice = T3_ROWS[family]
+    const twice = rows
       .map((row) => row.key)
       .filter((key) => seen.has(key) || (seen.add(key), false));
     throw new Error(
