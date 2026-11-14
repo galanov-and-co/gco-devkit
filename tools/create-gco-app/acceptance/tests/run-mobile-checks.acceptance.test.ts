@@ -198,6 +198,7 @@ import {
   loadSharedScaffolds,
   mobileDir,
   mutations,
+  primeGeneratedClients,
   requireCapabilities,
   rowGate,
   runCommand,
@@ -1457,7 +1458,11 @@ describe('run — mobile checks per-instance (full-multi-stack, §6.7) [run]', (
     if (gate.skip) return;
     const shared = await loadSharedScaffolds();
     scaffold = shared.fullMultiStack;
-  });
+    // Both apps import the generated API clients (`src/utils/api-clients.ts`),
+    // which `lint:code`, `test:unit` and `build` read, and every copy below is
+    // made from this scaffold: prime them first, as `create` does.
+    await primeGeneratedClients(scaffold);
+  }, 12 * 60_000);
   // §6.7 — both mobile apps in full-multi-stack are asserted, the second
   // through the reduced per-instance battery (see the header). The shared
   // scaffold is installed once by globalSetup and read-only across files.

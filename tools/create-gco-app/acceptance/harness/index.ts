@@ -130,6 +130,14 @@ export {
   isFile,
 } from './build.js';
 
+// The generated API clients a mobile app imports, primed into a shared scaffold.
+export {
+  goEnv,
+  mobileClientDirs,
+  mobileNeedsClients,
+  primeGeneratedClients,
+} from './generated-clients.js';
+
 // Subprocess execution + no-op assertions (§6.4).
 export {
   runCommand,

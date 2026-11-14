@@ -47,7 +47,8 @@
  *
  * NEGATIVE MUTATIONS:
  *  - TS typecheck — append `const x: string = 1;` (exported, so `noUnusedLocals`
- *    does not pre-empt the type error) → `tsc` must fail TS2322.
+ *    does not pre-empt the type error) → `tsc` must fail with that TS2322,
+ *    in the mutated file, as its only diagnostic.
  *  - `go build` — append a non-declaration statement to `cmd/main.go` → a Go
  *    syntax error → `go build` must fail.
  *  - d1 `db:check` — generate ≥2 migrations, then set the SECOND snapshot's
@@ -76,8 +77,10 @@ import {
   has,
   isFile,
   loadSharedScaffolds,
+  mobileNeedsClients,
   negativeCheck,
   positiveCheck,
+  primeGeneratedClients,
   requireCapabilities,
   requireTier,
   runCheck,
@@ -86,7 +89,6 @@ import {
   Tier,
   getScenario,
   type CheckSpec,
-  type CommandResult,
   type GeneratedScaffold,
   type Scenario,
 } from '../harness/index.js';
@@ -118,7 +120,7 @@ interface TsWorkspace {
    * (`src/generated/clients/**`), which no template ships: `create` writes them
    * with the root `openapi:codegen` after its install, and the shared scaffolds
    * are built without that step. Such a workspace is typechecked after
-   * `primeClients`, as a real project is.
+   * `primeGeneratedClients`, as a real project is.
    */
   readonly needsClients: boolean;
 }
@@ -198,16 +200,13 @@ function workItemsFor(scenario: Scenario): {
       // in the run tier (run-mobile-checks covers format/lint/test only).
       // `src/utils/api-clients.ts` imports the generated client of every API
       // in `packages/openapi/config.yaml`, so the clients must exist first.
-      const callsAnApi = scenario.components.some(
-        (c) => c.type === 'go' || c.type === 'worker',
-      );
       tsWorkspaces.push({
         id: `mobile:${comp.name}`,
         relDir: `mobile/${comp.name}`,
         script: 'lint:tsc',
         emitsDist: false,
         mutationTarget: 'src/utils/env.ts',
-        needsClients: callsAnApi,
+        needsClients: mobileNeedsClients(scenario),
       });
     }
   }
@@ -396,50 +395,6 @@ async function corruptD1Journal(d1Dir: string): Promise<void> {
   await writeFile(second, JSON.stringify(secondSnap, null, 2), 'utf-8');
 }
 
-// ─── Generated clients prime ─────────────────────────────────────────────────
-
-/** One root `openapi:codegen` per shared scaffold, shared by every row that needs it. */
-const codegenByProject = new Map<string, Promise<CommandResult>>();
-
-/**
- * Write the generated API clients into the shared scaffold, as `create` does
- * after its install (`src/create.ts` step 10.1), and prove the workspace's own
- * `src/generated/clients` is populated before its typecheck reads it.
- *
- * Writes only `src/generated` (and the Go `pkg/api` it regenerates in place),
- * which `harness/integrity.ts` excludes as codegen output. Memoized per
- * project: the script is project-wide. A Phase-3 negative calls it before
- * copying, so its copy carries the clients and its tsc fails on the injected
- * violation, not on a missing module.
- *
- * The exit code is not asserted: a Go service's codegen needs `oapi-codegen`,
- * which a host without the `go` capability lacks, and the client codegen runs
- * after it either way. What the typecheck needs is the clients, so that is
- * what is proved.
- */
-async function primeClients(
-  scaffold: GeneratedScaffold,
-  workspaceDir: string,
-): Promise<void> {
-  let codegen = codegenByProject.get(scaffold.projectDir);
-  if (!codegen) {
-    codegen = runCommand('pnpm', ['run', 'openapi:codegen'], {
-      cwd: scaffold.projectDir,
-      timeout: 10 * 60_000,
-    });
-    codegenByProject.set(scaffold.projectDir, codegen);
-  }
-  const result = await codegen;
-  const clients = await countFilesUnder(
-    path.join(workspaceDir, 'src', 'generated', 'clients'),
-  );
-  expect(
-    clients,
-    `root openapi:codegen (exit ${result.exitCode}) wrote no client under ` +
-      `${workspaceDir}/src/generated/clients:\n${result.output.slice(-2500)}`,
-  ).toBeGreaterThan(0);
-}
-
 // ─── Suite ───────────────────────────────────────────────────────────────────
 
 const buildGate = requireTier(Tier.Build);
@@ -517,7 +472,7 @@ describe('build — install + typecheck (shared scaffolds) [build]', () => {
                 `typecheck here would be a no-op`,
             ).toBeGreaterThan(0);
 
-            if (ws.needsClients) await primeClients(scaffold, workspaceDir);
+            if (ws.needsClients) await primeGeneratedClients(scaffold);
 
             // Run the real script; assert exit 0 (the no-op proof above is
             // already enforced, so `positiveCheck`'s proof is `true`).
@@ -542,12 +497,7 @@ describe('build — install + typecheck (shared scaffolds) [build]', () => {
           `${ws.id} — ${ws.script} (tsc) catches a type error [negative]`,
           async () => {
             const scaffold = scaffolds.get(scenario.slug)!;
-            if (ws.needsClients) {
-              await primeClients(
-                scaffold,
-                path.join(scaffold.projectDir, ws.relDir),
-              );
-            }
+            if (ws.needsClients) await primeGeneratedClients(scaffold);
             // `negativeCheck` copies the scaffold, applies the mutation to the
             // COPY, runs ONLY this check, asserts non-zero, discards the copy —
             // and THROWS if the mutated check exits 0 (a check that does not
@@ -559,14 +509,21 @@ describe('build — install + typecheck (shared scaffolds) [build]', () => {
               );
             });
             expect(result.exitCode).not.toBe(0);
-            // The failure must be the injected TS2322, not an unrelated crash
-            // or a type error the unmutated tree already had (a missing
-            // generated client fails TS2307 with or without the mutation).
+            // The injected TS2322 must be the ONLY diagnostic. tsc reports every
+            // error, so a tree that already failed (a missing generated client
+            // fails TS2307 with or without the mutation) prints the TS2322 too;
+            // only an exact list tells the two apart.
+            const diagnostics = result.output
+              .split('\n')
+              .filter((line) => /\berror TS\d+/.test(line))
+              .map((line) =>
+                line.replace(/^(\S+?)\(\d+,\d+\): error (TS\d+):.*$/, '$1 $2'),
+              );
             expect(
-              /error TS2322\b/.test(result.output),
-              `${scenario.slug}/${ws.id}: expected the injected TS2322, got:\n` +
+              diagnostics,
+              `${scenario.slug}/${ws.id}: expected the injected TS2322 alone, got:\n` +
                 result.output.slice(-1500),
-            ).toBe(true);
+            ).toEqual([`${ws.mutationTarget} TS2322`]);
           },
         );
       }
