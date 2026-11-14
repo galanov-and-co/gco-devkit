@@ -6,8 +6,8 @@
  * a test script is in exactly one shard. This file holds the workflow to the map: the
  * `test` job's matrix is exactly the map's shard keys, with no `include` or `exclude`, the
  * shard step runs the pinned command that selects its packages from the map, and the `ci`
- * job, the one named `Build & Test`, needs `setup` and `test`, runs whatever they returned
- * and fails unless both succeeded. No `defaults` reach the pinned steps. A shard key
+ * job, the one named `Build & Test`, needs `setup`, `test` and `acceptance-parity`, runs
+ * whatever they returned and fails unless all three succeeded. No `defaults` reach the pinned steps. A shard key
  * missing from the matrix would drop its packages' tests without a red anywhere.
  *
  * Leaf imports only: importing the acceptance harness barrel installs process signal
@@ -18,17 +18,18 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { ALL_CAPABILITIES, ALLOW_SKIPS_ENV, CAPABILITIES_ENV } from '../harness/capabilities.js';
 import { parseYamlDocument, workflowFiles } from '../harness/continue-on-error.js';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
 const CI = '.github/workflows/devkit-ci.yml';
 const MAP = 'ci-test-shards.json';
-const GATE_STEP = 'Require setup and every test shard to succeed';
+const GATE_STEP = 'Require setup, every test shard and acceptance parity to succeed';
 /** The gate's `run`, pinned whole: any edit to it, such as an early `exit 0` or `= failure`, is a contract change. */
 const GATE_RUN = [
-  'echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}"',
-  'if [ "$SETUP_RESULT" != success ] || [ "$TEST_RESULT" != success ]; then',
-  '  echo "::error title=Build & Test::setup is ${SETUP_RESULT} and the test shards are ${TEST_RESULT}; both must be success"',
+  'echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}; acceptance parity: ${PARITY_RESULT}"',
+  'if [ "$SETUP_RESULT" != success ] || [ "$TEST_RESULT" != success ] || [ "$PARITY_RESULT" != success ]; then',
+  '  echo "::error title=Build & Test::setup is ${SETUP_RESULT}, the test shards are ${TEST_RESULT} and acceptance parity is ${PARITY_RESULT}; all must be success"',
   '  exit 1',
   'fi',
   '',
@@ -45,6 +46,91 @@ const RUN_TESTS_RUN = [
   'pnpm -r --workspace-concurrency=1 --filter "$SHARD_FILTER" --if-present run test',
   '',
 ].join('\n');
+/**
+ * The acceptance parity guards, each pinned whole: a dropped step, a narrowed filter, a changed `if`
+ * or a dropped capability declaration each lets a parity break through. `if: !cancelled()` runs every
+ * guard after an earlier one went red, so one run names every break.
+ */
+const PARITY_IF = '${{ !cancelled() }}';
+const PARITY_STEPS: readonly { name: string; run: string; env?: Record<string, string> }[] = [
+  {
+    name: 'Collect the acceptance suite',
+    run: 'pnpm -C tools/create-gco-app test:acceptance:collect',
+  },
+  {
+    name: 'Check the acceptance inventory and scaffold list',
+    run: 'pnpm -C tools/create-gco-app acceptance:inventory:check',
+  },
+  { name: 'Lint the acceptance files', run: 'pnpm -C tools/create-gco-app exec eslint acceptance' },
+  {
+    name: 'Run the structure tier',
+    run: 'pnpm -C tools/create-gco-app exec vitest run --config vitest.acceptance.config.ts acceptance/tests/t1-',
+    // Every capability declared: the skip check allows no skip, and an absent Docker throws in its gate.
+    env: {
+      GCO_ACCEPTANCE_CAPS: 'node,pnpm,go,docker,docker-dind,browsers',
+      GCO_SKIP_SHARED_SCAFFOLDS: '1',
+    },
+  },
+];
+/**
+ * The setup steps, each pinned whole but for the versions Renovate moves (the `@ref` of `uses` and
+ * `node-version`): an `acceptance:inventory:write` appended to the install, or an `env` on a setup step,
+ * would make a guard pass by construction.
+ */
+const PARITY_SETUP: readonly Record<string, unknown>[] = [
+  { name: 'Checkout', uses: 'actions/checkout' },
+  { name: 'Setup pnpm', uses: 'pnpm/action-setup' },
+  {
+    name: 'Setup Node.js',
+    uses: 'actions/setup-node',
+    with: {
+      'node-version': '<version>',
+      cache: "${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}",
+    },
+  },
+  { name: 'Install dependencies', run: 'pnpm install --frozen-lockfile' },
+];
+/** A setup step with its Renovate-moved versions blanked, for comparison with its pin. */
+function setupShape(step: Record<string, unknown>): Record<string, unknown> {
+  const shape: Record<string, unknown> = { ...step };
+  if (typeof shape['uses'] === 'string') shape['uses'] = shape['uses'].replace(/@.*$/, '');
+  const withs = shape['with'];
+  if (withs !== null && typeof withs === 'object' && 'node-version' in withs) {
+    shape['with'] = { ...withs, 'node-version': '<version>' };
+  }
+  return shape;
+}
+/** A value as JSON with every object's keys sorted, so key order does not count. */
+function canonical(value: unknown): string {
+  if (value === null || typeof value !== 'object' || Array.isArray(value))
+    return JSON.stringify(value);
+  const entries = Object.entries(value).sort(([a], [b]) => a.localeCompare(b));
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(',')}}`;
+}
+/**
+ * The job's steps, by name and in order: an extra step, such as one running `acceptance:inventory:write`
+ * before the check, would make a guard pass by construction.
+ */
+const PARITY_STEP_NAMES = [
+  ...PARITY_SETUP.map((step) => String(step['name'])),
+  ...PARITY_STEPS.map((step) => step.name),
+];
+/** What the pinned guard commands run: `tools/create-gco-app/package.json`'s script bodies. */
+const PARITY_SCRIPTS: Readonly<Record<string, string>> = {
+  'test:acceptance:collect':
+    'GCO_SKIP_SHARED_SCAFFOLDS=1 vitest list --config vitest.acceptance.config.ts',
+  'acceptance:inventory:check': 'tsx scripts/acceptance-inventory.ts check',
+};
+
+/** Every parity script whose body departs from its pin. */
+function parityScriptProblems(pkg: { scripts?: Record<string, unknown> }): string[] {
+  return Object.entries(PARITY_SCRIPTS)
+    .filter(([name, body]) => pkg.scripts?.[name] !== body)
+    .map(([name]) => `create-gco-app script ${name} does not run its pinned body`);
+}
+/** The keys a parity guard step may carry. */
+const PARITY_STEP_KEYS = new Set(['name', 'if', 'env', 'run']);
+
 /** The only keys the gate and test steps may carry: an `if`, `shell` or `continue-on-error` could each turn a red into a pass. */
 const STEP_KEYS = new Set(['name', 'env', 'run']);
 
@@ -55,6 +141,7 @@ function extraKeys(step: object | undefined): string[] {
 
 interface Job {
   name?: unknown;
+  env?: Record<string, unknown>;
   needs?: unknown;
   if?: unknown;
   'timeout-minutes'?: unknown;
@@ -64,6 +151,7 @@ interface Job {
     name?: unknown;
     if?: unknown;
     shell?: unknown;
+    uses?: unknown;
     run?: unknown;
     env?: Record<string, unknown>;
   }[];
@@ -84,7 +172,7 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
   // A `defaults.run.shell` such as `bash -c true {0}` would run neither pinned step's text.
   if ((doc as { defaults?: unknown }).defaults !== undefined)
     problems.push('the workflow sets defaults');
-  for (const id of ['test', 'ci']) {
+  for (const id of ['test', 'ci', 'acceptance-parity']) {
     if (jobs[id]?.defaults !== undefined) problems.push(`job ${id} sets defaults`);
   }
   const test = jobs['test'];
@@ -118,7 +206,7 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
 
   if (aggregate.name !== 'Build & Test') problems.push('the ci job is not named Build & Test');
   const needs = Array.isArray(aggregate.needs) ? aggregate.needs : [];
-  for (const need of ['setup', 'test']) {
+  for (const need of ['setup', 'test', 'acceptance-parity']) {
     if (!needs.includes(need)) problems.push(`Build & Test does not need ${need}`);
   }
   if (aggregate.if !== '${{ always() }}') {
@@ -131,6 +219,7 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
   for (const [need, variable] of [
     ['setup', 'SETUP_RESULT'],
     ['test', 'TEST_RESULT'],
+    ['acceptance-parity', 'PARITY_RESULT'],
   ] as const) {
     if (gate?.env?.[variable] !== `\${{ needs.${need}.result }}`) {
       problems.push(`Build & Test does not read needs.${need}.result into ${variable}`);
@@ -143,9 +232,54 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
       problems.push(`Build & Test step "${String(step.name)}" carries ${key}`);
   }
 
-  for (const id of ['setup', 'test', 'ci']) {
+  for (const id of ['setup', 'test', 'acceptance-parity', 'ci']) {
     if (typeof jobs[id]?.['timeout-minutes'] !== 'number')
       problems.push(`job ${id} sets no timeout-minutes`);
+  }
+  problems.push(...parityStepProblems(jobs['acceptance-parity']));
+  // The skip allowance reaches every step from the workflow's or the job's env and turns the reporter off.
+  if ((doc as { env?: Record<string, unknown> }).env?.[ALLOW_SKIPS_ENV] !== undefined)
+    problems.push(`the workflow sets ${ALLOW_SKIPS_ENV}`);
+  if (jobs['acceptance-parity']?.env?.[ALLOW_SKIPS_ENV] !== undefined)
+    problems.push(`acceptance parity sets ${ALLOW_SKIPS_ENV}`);
+  return problems;
+}
+
+/** Every way the acceptance-parity job's guard steps depart from their pins. */
+function parityStepProblems(job: Job | undefined): string[] {
+  if (job === undefined) return ['no `acceptance-parity` job'];
+  const problems: string[] = [];
+  const names = (job.steps ?? []).map((s) => String(s.name));
+  if (names.join('\n') !== PARITY_STEP_NAMES.join('\n'))
+    problems.push(`acceptance parity runs steps ${names.join(', ')}, not the pinned list`);
+  for (const pin of PARITY_SETUP) {
+    const step = (job.steps ?? []).find((s) => s.name === pin['name']);
+    if (step !== undefined && canonical(setupShape(step)) !== canonical(pin))
+      problems.push(`acceptance parity setup step "${String(pin['name'])}" departs from its pin`);
+  }
+  // A capability added to the probes and left undeclared reopens the skip check to every test.
+  const structure = (job.steps ?? []).find((s) => s.name === 'Run the structure tier');
+  const caps = structure?.env?.[CAPABILITIES_ENV];
+  const declared = (typeof caps === 'string' ? caps : '').split(',').sort();
+  if (declared.join(',') !== [...ALL_CAPABILITIES].sort().join(','))
+    problems.push(
+      `the structure tier does not declare every capability (${ALL_CAPABILITIES.join(', ')})`,
+    );
+  for (const pin of PARITY_STEPS) {
+    const steps = (job.steps ?? []).filter((s) => s.name === pin.name);
+    if (steps.length !== 1) {
+      problems.push(`acceptance parity runs "${pin.name}" ${String(steps.length)} times, not once`);
+      continue;
+    }
+    const step = steps[0]!;
+    if (step.run !== pin.run)
+      problems.push(`acceptance parity step "${pin.name}" does not run its pinned command`);
+    if (step.if !== PARITY_IF)
+      problems.push(`acceptance parity step "${pin.name}" does not run if !cancelled()`);
+    if (JSON.stringify(step.env ?? {}) !== JSON.stringify(pin.env ?? {}))
+      problems.push(`acceptance parity step "${pin.name}" does not set its pinned env`);
+    for (const key of Object.keys(step).filter((k) => !PARITY_STEP_KEYS.has(k)))
+      problems.push(`acceptance parity step "${pin.name}" carries ${key}`);
   }
   return problems;
 }
@@ -170,6 +304,18 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     expect(named).toEqual([`${CI}#ci`]);
   });
 
+  it('the guard scripts run their pinned bodies', async () => {
+    const pkg = JSON.parse(await read('tools/create-gco-app/package.json')) as {
+      scripts: Record<string, string>;
+    };
+    expect(parityScriptProblems(pkg)).toEqual([]);
+    // Negative control: a collection that lists nothing would pass every T3_ROWS check.
+    const emptied = { scripts: { ...pkg.scripts, 'test:acceptance:collect': 'true' } };
+    expect(parityScriptProblems(emptied)).toEqual([
+      'create-gco-app script test:acceptance:collect does not run its pinned body',
+    ]);
+  });
+
   it('negative controls: each wiring break is named', async () => {
     const text = await read(CI);
     const keys = Object.keys((JSON.parse(await read(MAP)) as { shards: object }).shards);
@@ -192,7 +338,7 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     ]);
 
     const noTestNeed = doc();
-    noTestNeed.jobs['ci']!.needs = ['setup'];
+    noTestNeed.jobs['ci']!.needs = ['setup', 'acceptance-parity'];
     expect(shardWiringProblems(noTestNeed, keys)).toEqual(['Build & Test does not need test']);
 
     const noTimeout = doc();
@@ -200,8 +346,96 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     expect(shardWiringProblems(noTimeout, keys)).toEqual(['job test sets no timeout-minutes']);
 
     const noSetupNeed = doc();
-    noSetupNeed.jobs['ci']!.needs = ['test'];
+    noSetupNeed.jobs['ci']!.needs = ['test', 'acceptance-parity'];
     expect(shardWiringProblems(noSetupNeed, keys)).toEqual(['Build & Test does not need setup']);
+
+    // The acceptance parity guard dropped from the aggregate: its red would no longer block a merge.
+    const noParityNeed = doc();
+    noParityNeed.jobs['ci']!.needs = ['setup', 'test'];
+    expect(shardWiringProblems(noParityNeed, keys)).toEqual([
+      'Build & Test does not need acceptance-parity',
+    ]);
+
+    const noParityTimeout = doc();
+    delete noParityTimeout.jobs['acceptance-parity']!['timeout-minutes'];
+    expect(shardWiringProblems(noParityTimeout, keys)).toEqual([
+      'job acceptance-parity sets no timeout-minutes',
+    ]);
+
+    const parityStep = (d: { jobs: Record<string, Job> }, name: string) =>
+      d.jobs['acceptance-parity']!.steps!.find((s) => s.name === name)!;
+
+    const noLint = doc();
+    noLint.jobs['acceptance-parity']!.steps = noLint.jobs['acceptance-parity']!.steps!.filter(
+      (s) => s.name !== 'Lint the acceptance files',
+    );
+    expect(shardWiringProblems(noLint, keys)).toEqual([
+      `acceptance parity runs steps ${PARITY_STEP_NAMES.filter((n) => n !== 'Lint the acceptance files').join(', ')}, not the pinned list`,
+      'acceptance parity runs "Lint the acceptance files" 0 times, not once',
+    ]);
+
+    // A step that rewrites the records before the check would pass it by construction.
+    const extraStep = doc();
+    extraStep.jobs['acceptance-parity']!.steps!.splice(4, 0, {
+      name: 'Refresh the records',
+      run: 'pnpm -C tools/create-gco-app acceptance:inventory:write',
+    });
+    expect(shardWiringProblems(extraStep, keys)).toEqual([
+      `acceptance parity runs steps ${[...PARITY_STEP_NAMES.slice(0, 4), 'Refresh the records', ...PARITY_STEP_NAMES.slice(4)].join(', ')}, not the pinned list`,
+    ]);
+
+    // A write appended to the install rewrites the records before the check reads them.
+    const appended = doc();
+    parityStep(appended, 'Install dependencies').run =
+      'pnpm install --frozen-lockfile && pnpm -C tools/create-gco-app acceptance:inventory:write';
+    expect(shardWiringProblems(appended, keys)).toEqual([
+      'acceptance parity setup step "Install dependencies" departs from its pin',
+    ]);
+
+    // A version bump is Renovate's and stays green.
+    const bumped = doc();
+    parityStep(bumped, 'Checkout').uses = 'actions/checkout@v99';
+    expect(shardWiringProblems(bumped, keys)).toEqual([]);
+
+    const workflowAllow = doc() as { jobs: Record<string, Job>; env?: Record<string, unknown> };
+    workflowAllow.env = { ...workflowAllow.env, [ALLOW_SKIPS_ENV]: '1' };
+    expect(shardWiringProblems(workflowAllow, keys)).toEqual([
+      `the workflow sets ${ALLOW_SKIPS_ENV}`,
+    ]);
+    const jobAllow = doc();
+    jobAllow.jobs['acceptance-parity']!.env = { [ALLOW_SKIPS_ENV]: '1' };
+    expect(shardWiringProblems(jobAllow, keys)).toEqual([
+      `acceptance parity sets ${ALLOW_SKIPS_ENV}`,
+    ]);
+
+    const narrowed = doc();
+    parityStep(narrowed, 'Run the structure tier').run = String(
+      parityStep(narrowed, 'Run the structure tier').run,
+    ).replace('acceptance/tests/t1-', 'acceptance/tests/t1-ci-');
+    expect(shardWiringProblems(narrowed, keys)).toEqual([
+      'acceptance parity step "Run the structure tier" does not run its pinned command',
+    ]);
+
+    const undeclared = doc();
+    delete parityStep(undeclared, 'Run the structure tier').env!['GCO_ACCEPTANCE_CAPS'];
+    expect(shardWiringProblems(undeclared, keys)).toEqual([
+      `the structure tier does not declare every capability (${ALL_CAPABILITIES.join(', ')})`,
+      'acceptance parity step "Run the structure tier" does not set its pinned env',
+    ]);
+
+    const afterRed = doc();
+    delete parityStep(afterRed, 'Check the acceptance inventory and scaffold list').if;
+    expect(shardWiringProblems(afterRed, keys)).toEqual([
+      'acceptance parity step "Check the acceptance inventory and scaffold list" does not run if !cancelled()',
+    ]);
+
+    const tolerated = doc();
+    (parityStep(tolerated, 'Collect the acceptance suite') as Record<string, unknown>)[
+      'continue-on-error'
+    ] = true;
+    expect(shardWiringProblems(tolerated, keys)).toEqual([
+      'acceptance parity step "Collect the acceptance suite" carries continue-on-error',
+    ]);
 
     const renamed = doc();
     renamed.jobs['ci']!.name = 'Build and Test';
@@ -214,6 +448,12 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     delete gateOf(noTestRead).env!['TEST_RESULT'];
     expect(shardWiringProblems(noTestRead, keys)).toEqual([
       'Build & Test does not read needs.test.result into TEST_RESULT',
+    ]);
+
+    const noParityRead = doc();
+    delete gateOf(noParityRead).env!['PARITY_RESULT'];
+    expect(shardWiringProblems(noParityRead, keys)).toEqual([
+      'Build & Test does not read needs.acceptance-parity.result into PARITY_RESULT',
     ]);
 
     const failureForm = doc();

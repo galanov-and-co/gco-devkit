@@ -1,0 +1,164 @@
+/**
+ * The run ledger's write side (harness/ledger.ts) and the `ledger-check`
+ * CLI's exit codes (scripts/acceptance-inventory.ts). `ledgerProblems` itself
+ * is covered in inventory.unit.test.ts.
+ */
+
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ledgerCheck } from '../../scripts/acceptance-inventory.js';
+import {
+  flushLedgerPart,
+  LEDGER_DIR,
+  LEDGER_PARTS_ROOT,
+  LEDGER_RUN_ENV,
+  ledgerFileName,
+  mergeLedgerParts,
+  recordCiStepExecuted,
+  recordCiStepsDiscovered,
+  recordTestPassed,
+  REQUIRED_CI_STEPS,
+  startLedgerRun,
+  type Ledger,
+} from '../harness/ledger.js';
+
+const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..', '..');
+const SHARD = `unit-${String(process.pid)}/1`;
+/** A pid no process holds: above every platform's pid_max. */
+const DEAD_PID = '2147483646';
+
+describe('ledgerFileName', () => {
+  it('names an unsharded run all and a vitest shard n-of-m', () => {
+    expect(ledgerFileName(undefined)).toBe('ledger-all.json');
+    expect(ledgerFileName('2/4')).toBe('ledger-2-of-4.json');
+  });
+});
+
+describe('the ledger parts', () => {
+  const previousRun = process.env[LEDGER_RUN_ENV];
+  const out = path.join(LEDGER_DIR, ledgerFileName(SHARD));
+
+  beforeEach(() => {
+    startLedgerRun();
+  });
+
+  afterEach(async () => {
+    if (previousRun === undefined) delete process.env[LEDGER_RUN_ENV];
+    else process.env[LEDGER_RUN_ENV] = previousRun;
+    await rm(out, { force: true });
+    await rm(path.join(LEDGER_PARTS_ROOT, String(process.pid)), { recursive: true, force: true });
+  });
+
+  it('merges the files of one run into one sorted ledger and removes the parts', () => {
+    const file = path.join(PACKAGE_ROOT, 'acceptance/tests/t3-ci-execution.acceptance.test.ts');
+    recordCiStepsDiscovered(['make:quality:b', 'make:quality:a']);
+    recordCiStepExecuted('make:quality:a');
+    recordTestPassed();
+    recordTestPassed();
+    flushLedgerPart(file, 2);
+    flushLedgerPart(path.join(PACKAGE_ROOT, 'acceptance/tests/t1-a.acceptance.test.ts'), 0);
+
+    expect(mergeLedgerParts(SHARD)).toBe(out);
+    const ledger = JSON.parse(readFileSync(out, 'utf8')) as Ledger;
+    expect(Object.keys(ledger)).toEqual([
+      'acceptance/tests/t1-a.acceptance.test.ts',
+      'acceptance/tests/t3-ci-execution.acceptance.test.ts',
+    ]);
+    expect(ledger['acceptance/tests/t3-ci-execution.acceptance.test.ts']).toEqual({
+      ciStepsDiscovered: ['make:quality:a', 'make:quality:b'],
+      ciStepsExecuted: ['make:quality:a'],
+      copies: 2,
+      testsPassed: 2,
+    });
+    // The recorder reset after the first flush.
+    expect(ledger['acceptance/tests/t1-a.acceptance.test.ts']).toEqual({
+      ciStepsDiscovered: [],
+      ciStepsExecuted: [],
+      copies: 0,
+      testsPassed: 0,
+    });
+    expect(existsSync(path.join(LEDGER_PARTS_ROOT, String(process.pid)))).toBe(false);
+  });
+
+  it('writes nothing when no file ran', () => {
+    expect(mergeLedgerParts(SHARD)).toBeUndefined();
+    expect(existsSync(out)).toBe(false);
+  });
+
+  it('names a corrupt part, and still removes the parts', () => {
+    const dir = path.join(LEDGER_PARTS_ROOT, String(process.pid));
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, 'broken.json'), '{"acceptance/tests/x');
+    expect(() => mergeLedgerParts(SHARD)).toThrow('ledger part broken.json is not JSON');
+    expect(existsSync(dir)).toBe(false);
+  });
+
+  it("drops a dead run's parts and keeps a live run's", () => {
+    const dead = path.join(LEDGER_PARTS_ROOT, DEAD_PID);
+    const live = path.join(LEDGER_PARTS_ROOT, String(process.ppid));
+    mkdirSync(dead, { recursive: true });
+    mkdirSync(live, { recursive: true });
+    try {
+      startLedgerRun();
+      expect(existsSync(dead)).toBe(false);
+      expect(existsSync(live)).toBe(true);
+      expect(process.env[LEDGER_RUN_ENV]).toBe(String(process.pid));
+    } finally {
+      rmSync(live, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('acceptance:ledger:check exit codes', () => {
+  let dir: string;
+  const required = REQUIRED_CI_STEPS.map((step) => step.key);
+  const ledgerOf = (executed: readonly string[]): Ledger => ({
+    'acceptance/tests/t3-ci-execution.acceptance.test.ts': {
+      ciStepsDiscovered: required,
+      ciStepsExecuted: executed,
+      copies: 1,
+      testsPassed: 1,
+    },
+  });
+
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(tmpdir(), 'cga-ledger-check-'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  function write(name: string, value: unknown): string {
+    const file = path.join(dir, name);
+    writeFileSync(file, JSON.stringify(value));
+    return file;
+  }
+
+  it('exits 2 when no ledger is named', async () => {
+    expect(await ledgerCheck([])).toBe(2);
+  });
+
+  it('exits 2 when the inventory lists no requiredCiSteps', async () => {
+    const ledger = write('ledger.json', ledgerOf(required));
+    expect(await ledgerCheck([ledger], write('inventory.json', { tests: {} }))).toBe(2);
+  });
+
+  it('exits 0 on a ledger that ran every step, and 1 when one did not run', async () => {
+    const inventory = write('inventory.json', { requiredCiSteps: required });
+    expect(await ledgerCheck([write('ok.json', ledgerOf(required))], inventory)).toBe(0);
+    expect(await ledgerCheck([write('short.json', ledgerOf(required.slice(1)))], inventory)).toBe(
+      1,
+    );
+  });
+
+  it('reads the committed inventory by default', async () => {
+    expect(await ledgerCheck([write('ok.json', ledgerOf(required))])).toBe(0);
+  });
+});

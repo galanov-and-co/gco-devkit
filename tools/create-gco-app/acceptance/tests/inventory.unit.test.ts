@@ -1,0 +1,235 @@
+/**
+ * The acceptance parity guard's records: the inventory diff, the scaffold
+ * list's stability, and the run ledger's union check.
+ *
+ * The CI job `acceptance-parity` runs the real check against the committed
+ * files; these tests pin the pieces that check rests on, so a check that would
+ * pass whatever the suite did goes red here first.
+ */
+
+import { readdirSync, readFileSync } from 'node:fs';
+import { chmod, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  diffLines,
+  INVENTORY_PATH,
+  type Inventory,
+  listTests,
+  recordLines,
+  SCAFFOLD_LIST_PATH,
+  VITEST_CONFIGS,
+} from '../../scripts/acceptance-inventory.js';
+import { runGoModTidy } from '../../src/scaffold/go-mod-tidy.js';
+import { generateViaCreate } from '../harness/generate.js';
+import { ledgerProblems, type Ledger, type LedgerEntry } from '../harness/ledger.js';
+import { generatedFileHashes, scaffoldEntryLine } from '../harness/structural.js';
+import { cleanupDir } from '../harness/workspace.js';
+import { getScenario } from '../scenarios.js';
+
+// `go mod tidy` reaches the host's Go toolchain and the module proxy; here it
+// only records that it was called.
+vi.mock('../../src/scaffold/go-mod-tidy.js', () => ({ runGoModTidy: vi.fn() }));
+
+const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..', '..');
+
+function committedInventory(): Inventory {
+  return JSON.parse(readFileSync(INVENTORY_PATH, 'utf8')) as Inventory;
+}
+
+function withDefaultTests(inventory: Inventory, tests: readonly string[]): Inventory {
+  return { ...inventory, tests: { ...inventory.tests, default: tests } };
+}
+
+describe('the inventory', () => {
+  it('reads every vitest config in the package, the contract config included', () => {
+    const onDisk = readdirSync(PACKAGE_ROOT)
+      .filter((name) => /^vitest(\..+)?\.config\.(c|m)?(t|j)s$/.test(name))
+      .sort();
+    expect(Object.values(VITEST_CONFIGS).sort()).toEqual(onDisk);
+    const inventory = committedInventory();
+    for (const section of Object.keys(VITEST_CONFIGS) as (keyof typeof VITEST_CONFIGS)[]) {
+      expect(inventory.tests[section].length, `tests.${section} is empty`).toBeGreaterThan(0);
+    }
+  });
+
+  it(
+    'lists a test the host gates off, under the same ID on every host',
+    async () => {
+      const config = path.join('acceptance', 'inventory', 'fixtures', 'gated.config.ts');
+      const file = path.join('acceptance', 'inventory', 'fixtures', 'gated.fixture.ts');
+      expect(await listTests(config)).toEqual([
+        `${file} > a gated block > is inside it`,
+        `${file} > is gated off (<gate>)`,
+        `${file} > runs`,
+      ]);
+    },
+    60_000,
+  );
+
+  it('shows a deleted test as one removed line', () => {
+    const committed = committedInventory();
+    const [deleted, ...kept] = committed.tests.default;
+    const diff = diffLines(
+      recordLines(committed),
+      recordLines(withDefaultTests(committed, kept)),
+    );
+    expect(diff).toEqual([`- tests.default: ${deleted}`]);
+  });
+
+  it('shows a renamed test as a removed and an added line', () => {
+    const committed = committedInventory();
+    const [old, ...rest] = committed.tests.default;
+    const renamed = `${old} (renamed)`;
+    const diff = diffLines(
+      recordLines(committed),
+      recordLines(withDefaultTests(committed, [renamed, ...rest])),
+    );
+    expect(diff).toEqual([`- tests.default: ${old}`, `+ tests.default: ${renamed}`]);
+  });
+
+  it('counts a test ID listed twice as its own line', () => {
+    expect(diffLines(['a: x'], ['a: x', 'a: x'])).toEqual(['+ a: x']);
+  });
+
+  it('matches the committed inventory line for line when nothing changed', () => {
+    const lines = recordLines(committedInventory());
+    expect(diffLines(lines, [...lines].reverse())).toEqual([]);
+  });
+});
+
+describe('the scaffold list', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // One scenario, not all 13: `full-multi-stack` renders every component type,
+  // database kind and second instance the generator has, so a date reaching
+  // any template reaches it, and one scenario costs a thirteenth of the time in
+  // the default suite.
+  async function generateAt(now: Date): Promise<readonly string[]> {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
+    try {
+      return await generatedFileHashes(getScenario('full-multi-stack'));
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it(
+    'is the same with the clock moved a day',
+    async () => {
+      const today = await generateAt(new Date('2026-11-14T12:00:00Z'));
+      const tomorrow = await generateAt(new Date('2026-11-15T12:00:00Z'));
+      expect(today.length).toBeGreaterThan(1000);
+      expect(diffLines(today, tomorrow)).toEqual([]);
+    },
+    120_000,
+  );
+
+  it('runs no go mod tidy, which a scaffold made for a project does', async () => {
+    const go = getScenario('go-only');
+    vi.mocked(runGoModTidy).mockClear();
+    const lines = await generatedFileHashes(go);
+    expect(lines.some((line) => line.startsWith('server/api/go.mod '))).toBe(true);
+    expect(runGoModTidy).not.toHaveBeenCalled();
+
+    const scaffold = await generateViaCreate(go, { linkLocalDeps: false });
+    try {
+      expect(runGoModTidy).toHaveBeenCalledWith(path.join(scaffold.projectDir, 'server', 'api'));
+    } finally {
+      await cleanupDir(scaffold.scenarioDir);
+    }
+  });
+
+  it('records the exec bit and a symlink, as git does', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'cga-scaffold-line-'));
+    try {
+      await writeFile(path.join(dir, 'AGENTS.md'), 'x\n');
+      await writeFile(path.join(dir, 'healthcheck'), 'x\n');
+      await symlink('AGENTS.md', path.join(dir, 'CLAUDE.md'));
+      const sha = (await scaffoldEntryLine(dir, 'AGENTS.md')).split(' ')[2];
+      expect(sha).toMatch(/^[0-9a-f]{64}$/);
+
+      await chmod(path.join(dir, 'AGENTS.md'), 0o664);
+      await chmod(path.join(dir, 'healthcheck'), 0o755);
+      expect(await scaffoldEntryLine(dir, 'AGENTS.md')).toBe(`AGENTS.md 100644 ${sha}`);
+      expect(await scaffoldEntryLine(dir, 'healthcheck')).toBe(`healthcheck 100755 ${sha}`);
+      expect(await scaffoldEntryLine(dir, 'CLAUDE.md')).toBe('CLAUDE.md 120000 -> AGENTS.md');
+
+      // A dropped exec bit is a line; a group bit a umask sets is not.
+      await chmod(path.join(dir, 'healthcheck'), 0o644);
+      expect(await scaffoldEntryLine(dir, 'healthcheck')).toBe(`healthcheck 100644 ${sha}`);
+      await chmod(path.join(dir, 'AGENTS.md'), 0o600);
+      expect(await scaffoldEntryLine(dir, 'AGENTS.md')).toBe(`AGENTS.md 100644 ${sha}`);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('lists the symlink and executables full-multi-stack generates', () => {
+    const list = JSON.parse(readFileSync(SCAFFOLD_LIST_PATH, 'utf8')) as Record<string, string[]>;
+    const lines = list['full-multi-stack'] ?? [];
+    expect(lines).toContain('CLAUDE.md 120000 -> AGENTS.md');
+    expect(lines.filter((line) => line.includes(' 100755 ')).length).toBeGreaterThan(0);
+  });
+
+  it('holds no absolute path', () => {
+    const text = readFileSync(SCAFFOLD_LIST_PATH, 'utf8');
+    expect(text).not.toMatch(/\/(Users|home|private|var|tmp)\//);
+    expect(text).not.toContain('link:');
+  });
+});
+
+describe('the run ledger check', () => {
+  const REQUIRED = ['make:quality:server/server', 'make:quality:server/worker'];
+
+  function entry(executed: readonly string[], discovered = executed): LedgerEntry {
+    return { ciStepsDiscovered: discovered, ciStepsExecuted: executed, copies: 1, testsPassed: 3 };
+  }
+
+  it('passes a ledger that executed every required and discovered step', () => {
+    const ledger: Ledger = { 'acceptance/tests/t3-ci-execution.acceptance.test.ts': entry(REQUIRED) };
+    expect(ledgerProblems([ledger], REQUIRED)).toEqual([]);
+  });
+
+  it('fails a ledger whose CI-step slot executed nothing', () => {
+    const ledger: Ledger = {
+      'acceptance/tests/t3-ci-execution.acceptance.test.ts': entry(
+        ['make:quality:server/server', 'project-script:db:check:.'],
+        [...REQUIRED, 'project-script:db:check:.'],
+      ),
+    };
+    expect(ledgerProblems([ledger], REQUIRED)).toEqual([
+      'required CI step make:quality:server/worker was executed by no run',
+    ]);
+  });
+
+  it('fails a discovered step no slot executed', () => {
+    const ledger: Ledger = {
+      'acceptance/tests/t3-ci-execution.acceptance.test.ts': entry(REQUIRED, [
+        ...REQUIRED,
+        'project-script:db:check:.',
+      ]),
+    };
+    expect(ledgerProblems([ledger], REQUIRED)).toEqual([
+      'CI step project-script:db:check:. was discovered but no slot executed it',
+    ]);
+  });
+
+  it('checks two ledgers as their union', () => {
+    const file = 'acceptance/tests/t3-ci-execution.acceptance.test.ts';
+    const shard1: Ledger = { [file]: entry(['make:quality:server/server'], REQUIRED) };
+    const shard2: Ledger = { [file]: entry(['make:quality:server/worker'], REQUIRED) };
+    expect(ledgerProblems([shard1], REQUIRED)).not.toEqual([]);
+    expect(ledgerProblems([shard2], REQUIRED)).not.toEqual([]);
+    expect(ledgerProblems([shard1, shard2], REQUIRED)).toEqual([]);
+  });
+
+  it('fails a run that holds no CI-step file at all', () => {
+    const ledger: Ledger = { 'acceptance/tests/t1-structure.acceptance.test.ts': entry([]) };
+    expect(ledgerProblems([ledger], REQUIRED)).toHaveLength(2);
+  });
+});

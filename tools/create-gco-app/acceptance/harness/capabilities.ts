@@ -329,6 +329,40 @@ export function evaluateCapabilityGate(
   };
 }
 
+/** What `normalizeGateReasons` puts where a gate's reason was. */
+export const GATE_REASON_PLACEHOLDER = '<gate>';
+
+function escapeRegExp(text: string): string {
+  return text.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// Every wording `evaluateCapabilityGate` gives a reason, met or skipped. The
+// labels are matched by name, longest first, because two carry parentheses.
+const LABEL = PROBES.map((p) => p.label)
+  .sort((a, b) => b.length - a.length)
+  .map(escapeRegExp)
+  .join('|');
+const GATE_REASON = new RegExp(
+  [
+    String.raw`[\w-]+ prerequisites met`,
+    'capabilities met',
+    String.raw`SKIP(?: [\w-]+)?: missing capability — (?:${LABEL})(?:, (?:${LABEL}))*`,
+  ].join('|'),
+  'g',
+);
+
+/**
+ * A test title with every gate reason in it replaced by `<gate>`.
+ *
+ * Titles carry `gate.reason`, and the reason says which capabilities this host
+ * has, so the same test is titled differently on a laptop with Go and a runner
+ * without it. The parity inventory lists titles through this, so a test's ID
+ * is the same on every host.
+ */
+export function normalizeGateReasons(title: string): string {
+  return title.replaceAll(GATE_REASON, GATE_REASON_PLACEHOLDER);
+}
+
 /**
  * Evaluate whether the current host can run a given tier — call it at `describe`
  * scope and pass `gate.skip` / `gate.reason` to

@@ -145,11 +145,15 @@ async function addEscapingLink(
 }
 
 /**
- * The tiers this host can actually run, probed once at collection time. Rows
- * are generated from it so a Docker-less/HFS+/linux host proves the tiers it
- * has instead of failing on one it cannot reach.
+ * The tiers this host can actually run, probed once at collection time. Every
+ * tier's rows are registered, and a tier this host lacks is a visible skip, so
+ * a Docker-less/HFS+/linux host proves the tiers it has instead of failing on
+ * one it cannot reach, and lists the same tests as any other host.
  */
 const SUPPORTED_TIERS: CopyTier[] = await probeCopyTiers();
+
+/** Every copy tier, whatever this host supports. */
+const ALL_TIERS: readonly CopyTier[] = [1, 2, 3];
 
 /** The tier the ladder picks here — the head of `SUPPORTED_TIERS`. */
 const BEST_TIER: CopyTier = SUPPORTED_TIERS[0] ?? 3;
@@ -390,7 +394,7 @@ describe('copy tier probe', () => {
   });
 });
 
-describe.each(SUPPORTED_TIERS)('copyScaffold — invariants under tier %i', (tier) => {
+for (const tier of ALL_TIERS) describe.skipIf(!SUPPORTED_TIERS.includes(tier))(`copyScaffold — invariants under tier ${String(tier)}`, () => {
   let source: string;
   let copy: string;
   let external: string;

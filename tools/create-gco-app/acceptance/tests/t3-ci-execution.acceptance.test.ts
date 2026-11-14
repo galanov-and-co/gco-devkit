@@ -64,6 +64,11 @@ import {
   workspacePackageDirs,
   type GeneratedScaffold,
 } from '../harness/index.js';
+import {
+  recordCiStepExecuted,
+  recordCiStepsDiscovered,
+  REQUIRED_CI_STEPS,
+} from '../harness/ledger.js';
 
 const gate = requireTier(Tier.T3);
 
@@ -138,47 +143,18 @@ const SKIP_CHECKS = new Set<string>([
  */
 const CI_STEP_SLOTS = 40;
 
-/** One discovered CI step other coverage in the suite leans on. */
-interface RequiredCiStep {
-  /** The `${kind}:${check}:${dir}` key `ciStepsToRun` dedupes on. */
-  readonly key: string;
-  /** What loses its cover if the discovery stops producing this step. */
-  readonly why: string;
-}
-
 /**
- * CI steps this suite DEPENDS ON being discovered, pinned by MEMBERSHIP.
+ * CI steps this suite DEPENDS ON being discovered, pinned by MEMBERSHIP — the
+ * list and its reasons live in `harness/ledger.ts` (`REQUIRED_CI_STEPS`), so the
+ * parity inventory and the run ledger check read the same set.
  *
- * The §6.7 halving deleted go instance 2's `fmt-check`, `lint` and `test-cover`
- * POSITIVES against exactly one surviving cover — `make quality` @
- * `server/worker`, whose target chains all three
- * (`templates/components/go/Makefile.eta`: `quality: fmt-check lint
- * openapi-codegen-check test-cover build`). That cover could disappear without
- * anything going red: a workflow shape change, `resolveStepDirs` no longer
- * resolving `server/worker` out of `releasePkgs`, or a classifier change drops
- * the step, `steps.length` falls, the only other floor (`> 0`) still holds, and
- * all 40 execution slots below pass — leaving those three properties with zero
- * cover anywhere in the suite, green. Measured, by mutation: with the step
- * filtered out of the discovery this file stayed GREEN before this pin existed.
- *
- * MEMBERSHIP, never index or count: the discovered list legitimately reorders
- * and grows whenever a workflow gains or loses a script-bearing step, so an
- * order- or length-based assertion would be brittle in the wrong way. Same
- * shape as `rows.assertComplete()` and `hooksFor`'s collection throw.
+ * Measured, by mutation: with `make quality` @ `server/worker` filtered out of
+ * the discovery this file stayed GREEN before this pin existed. MEMBERSHIP,
+ * never index or count: the discovered list legitimately reorders and grows
+ * whenever a workflow gains or loses a script-bearing step. Same shape as
+ * `rows.assertComplete()` and `hooksFor`'s collection throw.
  */
-const REQUIRED_STEPS: readonly RequiredCiStep[] = [
-  {
-    key: 'make:quality:server/worker',
-    why:
-      "the SOLE cover for go instance 2's deleted fmt-check / lint / " +
-      'test-cover positives (phase-4-prune-coverage.md §C, rows G1/G3/G5) — ' +
-      'instance-specific to `server/worker`',
-  },
-  {
-    key: 'make:quality:server/server',
-    why: "the first Go instance's aggregate quality target",
-  },
-];
+const REQUIRED_STEPS = REQUIRED_CI_STEPS;
 
 /**
  * Resolve the distinct script/make CI steps for a scaffold.
@@ -280,6 +256,7 @@ describe('T3 — CI command execution (§6.6, full-multi-stack) [T3]', () => {
       scenarioDir: path.dirname(workspaceCopy),
     };
     ({ steps, ciChecks } = await ciStepsToRun(scaffold));
+    recordCiStepsDiscovered(steps.map((s) => `${s.kind}:${s.check}:${s.dir}`));
     // openapi codegen is a prerequisite for the worker/go codegen-check CI
     // steps. Root-level `openapi:codegen` orchestrates the FIRST surface-owner
     // of each type; per-component codegen (bare-entry multi-instance
@@ -425,6 +402,7 @@ describe('T3 — CI command execution (§6.6, full-multi-stack) [T3]', () => {
             `${step.check}\` @ ${step.dir} (${step.origin}) FAILED when run ` +
             `against the scaffold:\n` + result.output.slice(-3000),
         ).toBe(0);
+        recordCiStepExecuted(`${step.kind}:${step.check}:${step.dir}`);
       },
       16 * 60_000,
     );

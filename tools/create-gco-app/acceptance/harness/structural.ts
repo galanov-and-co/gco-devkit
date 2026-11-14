@@ -12,10 +12,14 @@
  *    exist on disk (Dockerfile `COPY`, `extends`, workflow `uses: ./…`).
  */
 
-import { readFile, stat } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { lstat, readFile, readlink, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
+import type { Scenario } from '../scenarios.js';
 import { runCommand } from './exec.js';
+import { generateViaCreate } from './generate.js';
+import { cleanupDir, listScaffoldFiles } from './workspace.js';
 
 /** Parsed `docker compose config` output. */
 export interface ComposeConfig {
@@ -416,4 +420,43 @@ export async function workspacePackageDirs(
     }
   }
   return byName;
+}
+
+/**
+ * One scaffold-list line for a generated entry, in git's terms, because git is
+ * how a project receives the tree: `<path> 100644 <sha256>` for a file,
+ * `<path> 100755 <sha256>` for an executable one, `<path> 120000 -> <target>`
+ * for a symlink. Only the owner's exec bit is read, as git does, so a host's
+ * umask changes no line.
+ */
+export async function scaffoldEntryLine(root: string, file: string): Promise<string> {
+  const absolute = path.join(root, file);
+  const info = await lstat(absolute);
+  if (info.isSymbolicLink()) return `${file} 120000 -> ${await readlink(absolute)}`;
+  const mode = info.mode & 0o100 ? '100755' : '100644';
+  const bytes = await readFile(absolute);
+  return `${file} ${mode} ${createHash('sha256').update(bytes).digest('hex')}`;
+}
+
+/**
+ * Every file a scenario's create path generates, as {@link scaffoldEntryLine}
+ * lines sorted by path — the parity scaffold list's entry for the scenario.
+ *
+ * Taken BEFORE the harness rewrites any dependency to a local `link:` path
+ * (`linkLocalDeps: false`), so the list holds the generator's own output and no
+ * checkout path. `go mod tidy` is off: its `go.sum` and its `go.mod` rewrite
+ * depend on the host's Go toolchain and the module proxy, so with it a runner
+ * without Go lists different bytes from a laptop with it. The scaffold is
+ * removed before this returns.
+ */
+export async function generatedFileHashes(scenario: Scenario): Promise<string[]> {
+  const scaffold = await generateViaCreate(scenario, { linkLocalDeps: false, goModTidy: false });
+  try {
+    const files = await listScaffoldFiles(scaffold.projectDir);
+    const lines: string[] = [];
+    for (const file of files) lines.push(await scaffoldEntryLine(scaffold.projectDir, file));
+    return lines;
+  } finally {
+    await cleanupDir(scaffold.scenarioDir);
+  }
 }

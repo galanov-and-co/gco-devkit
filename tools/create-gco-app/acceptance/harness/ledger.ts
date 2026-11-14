@@ -1,0 +1,217 @@
+/**
+ * The acceptance run ledger: what each test file actually did.
+ *
+ * Each worker fork records, per file, the CI steps `t3-ci-execution` discovered
+ * and executed, the scaffold copies it made and the tests that passed, and
+ * writes that as a part file when the file ends (`harness/setup.ts`). The
+ * run's teardown (`global-setup.ts`) merges the parts into
+ * `acceptance/.out/ledger-<shard>.json`. `acceptance:ledger:check` reads one or
+ * more ledgers and checks their UNION, so a run split into shards is checked
+ * as one run.
+ *
+ * A green run proves each test's assertions held; it does not prove a CI-step
+ * slot executed anything. An empty slot passes by design (the slot count is
+ * static), so the ledger is what turns "a required step went missing" or "a
+ * discovered step ran in no shard" into a failure.
+ *
+ * Imports nothing from vitest: the check runs from a plain script.
+ */
+
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import path from 'node:path';
+
+/** A CI step other coverage in this suite depends on, keyed `<kind>:<check>:<dir>`. */
+export interface RequiredCiStep {
+  readonly key: string;
+  readonly why: string;
+}
+
+/**
+ * CI steps this suite DEPENDS ON being discovered and executed, pinned by
+ * MEMBERSHIP. `t3-ci-execution` fails when discovery stops producing one; the
+ * parity inventory lists them; the ledger check fails when no run executed one.
+ *
+ * The §6.7 halving deleted go instance 2's `fmt-check`, `lint` and `test-cover`
+ * POSITIVES against exactly one surviving cover — `make quality` @
+ * `server/worker`, whose target chains all three. That cover could disappear
+ * without anything else going red.
+ */
+export const REQUIRED_CI_STEPS: readonly RequiredCiStep[] = [
+  {
+    key: 'make:quality:server/worker',
+    why:
+      "the SOLE cover for go instance 2's deleted fmt-check / lint / " +
+      'test-cover positives (phase-4-prune-coverage.md §C, rows G1/G3/G5) — ' +
+      'instance-specific to `server/worker`',
+  },
+  {
+    key: 'make:quality:server/server',
+    why: "the first Go instance's aggregate quality target",
+  },
+];
+
+/** What one test file did in one run. */
+export interface LedgerEntry {
+  readonly ciStepsDiscovered: readonly string[];
+  readonly ciStepsExecuted: readonly string[];
+  readonly copies: number;
+  readonly testsPassed: number;
+}
+
+/** A run's ledger, keyed by test file relative to the package root. */
+export type Ledger = Record<string, LedgerEntry>;
+
+const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..', '..');
+/** Where ledgers are written; gitignored. */
+export const LEDGER_DIR = path.join(PACKAGE_ROOT, 'acceptance', '.out');
+/** One directory of part files per run, named by the run's main process id. */
+export const LEDGER_PARTS_ROOT = path.join(LEDGER_DIR, 'ledger-parts');
+/**
+ * The run id the worker forks write their parts under. `startLedgerRun` sets it
+ * in the main process, and the forks inherit it, so two runs in one checkout (a
+ * suite run and an inventory check's listing) never touch each other's parts.
+ */
+export const LEDGER_RUN_ENV = 'GCO_ACCEPTANCE_LEDGER_RUN';
+
+function partsDir(): string {
+  return path.join(LEDGER_PARTS_ROOT, process.env[LEDGER_RUN_ENV] ?? String(process.pid));
+}
+
+function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    // EPERM: the process exists but is not ours.
+    return (err as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+const current = {
+  discovered: new Set<string>(),
+  executed: new Set<string>(),
+  passed: 0,
+};
+
+/** Record the CI steps a file discovered. */
+export function recordCiStepsDiscovered(keys: Iterable<string>): void {
+  for (const key of keys) current.discovered.add(key);
+}
+
+/** Record that a CI step ran and exited 0. */
+export function recordCiStepExecuted(key: string): void {
+  current.executed.add(key);
+}
+
+/** Record one passed test. */
+export function recordTestPassed(): void {
+  current.passed += 1;
+}
+
+/** Write the current file's entry as a part file and reset the recorder. */
+export function flushLedgerPart(filepath: string, copies: number): void {
+  const file = path.relative(PACKAGE_ROOT, filepath);
+  const entry: LedgerEntry = {
+    ciStepsDiscovered: [...current.discovered].sort(),
+    ciStepsExecuted: [...current.executed].sort(),
+    copies,
+    testsPassed: current.passed,
+  };
+  const dir = partsDir();
+  mkdirSync(dir, { recursive: true });
+  const name = `${process.pid}-${file.replaceAll(/[^\w.-]/g, '_')}.json`;
+  writeFileSync(path.join(dir, name), JSON.stringify({ [file]: entry }));
+  current.discovered.clear();
+  current.executed.clear();
+  current.passed = 0;
+}
+
+/**
+ * Start this process's run: key the parts by its pid, and drop the parts of
+ * runs whose process is gone (an interrupted run). A run still in progress
+ * keeps its parts.
+ */
+export function startLedgerRun(): void {
+  process.env[LEDGER_RUN_ENV] = String(process.pid);
+  if (!existsSync(LEDGER_PARTS_ROOT)) return;
+  for (const name of readdirSync(LEDGER_PARTS_ROOT)) {
+    const pid = Number(name);
+    if (pid === process.pid || !Number.isInteger(pid) || pid <= 0 || !isRunning(pid)) {
+      rmSync(path.join(LEDGER_PARTS_ROOT, name), { recursive: true, force: true });
+    }
+  }
+}
+
+/** `ledger-<shard>.json`; a vitest shard `2/4` becomes `2-of-4`, no shard is `all`. */
+export function ledgerFileName(shard: string | undefined): string {
+  const name = shard ? shard.replace('/', '-of-') : 'all';
+  return `ledger-${name.replaceAll(/[^\w-]/g, '_')}.json`;
+}
+
+/**
+ * Merge the part files into one ledger and remove the parts. Writes nothing
+ * when no file ran (a `vitest list` collection), and returns the path written.
+ */
+export function mergeLedgerParts(shard: string | undefined): string | undefined {
+  const dir = partsDir();
+  if (!existsSync(dir)) return undefined;
+  const ledger: Ledger = {};
+  try {
+    for (const name of readdirSync(dir).sort()) {
+      const text = readFileSync(path.join(dir, name), 'utf8');
+      try {
+        Object.assign(ledger, JSON.parse(text) as Ledger);
+      } catch (err) {
+        throw new Error(`ledger part ${name} is not JSON: ${(err as Error).message}`);
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  if (Object.keys(ledger).length === 0) return undefined;
+  const out = path.join(LEDGER_DIR, ledgerFileName(shard));
+  writeFileSync(out, `${JSON.stringify(sortedLedger(ledger), null, 2)}\n`);
+  return out;
+}
+
+function sortedLedger(ledger: Ledger): Ledger {
+  return Object.fromEntries(
+    Object.keys(ledger)
+      .sort()
+      .map((file) => [file, ledger[file]!]),
+  );
+}
+
+/**
+ * Check the union of one or more ledgers: every required CI step executed, and
+ * every discovered CI step executed by some file. Returns one line per problem.
+ */
+export function ledgerProblems(
+  ledgers: readonly Ledger[],
+  requiredSteps: readonly string[],
+): string[] {
+  const discovered = new Set<string>();
+  const executed = new Set<string>();
+  for (const ledger of ledgers) {
+    for (const entry of Object.values(ledger)) {
+      for (const key of entry.ciStepsDiscovered) discovered.add(key);
+      for (const key of entry.ciStepsExecuted) executed.add(key);
+    }
+  }
+  const problems = requiredSteps
+    .filter((key) => !executed.has(key))
+    .map((key) => `required CI step ${key} was executed by no run`);
+  for (const key of [...discovered].sort()) {
+    if (!executed.has(key) && !requiredSteps.includes(key)) {
+      problems.push(`CI step ${key} was discovered but no slot executed it`);
+    }
+  }
+  return problems;
+}

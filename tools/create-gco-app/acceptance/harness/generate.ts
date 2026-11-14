@@ -91,6 +91,12 @@ export interface GenerateOptions {
    * scaffolder must refuse).
    */
   i18n?: I18nBlock;
+  /**
+   * Run `go mod tidy` in each go component, as `create` does. Default true.
+   * False only where the tree must not depend on the host's Go toolchain or the
+   * module proxy: the parity scaffold list.
+   */
+  goModTidy?: boolean;
 }
 
 // ─── Lockfile (§6.8) ─────────────────────────────────────────────────────────
@@ -232,6 +238,7 @@ export async function generateViaCreate(
     components: groupComponents(scenario),
     databases: groupDatabases(scenario),
     ...(opts.i18n ? { i18n: opts.i18n } : {}),
+    ...(opts.goModTidy === false ? { goModTidy: false } : {}),
     install: false,
     git: false,
     seedWiki: false,

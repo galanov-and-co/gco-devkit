@@ -18,6 +18,8 @@ import {
   ALL_CAPABILITIES,
   CAPABILITIES_ENV,
   evaluateCapabilityGate,
+  GATE_REASON_PLACEHOLDER,
+  normalizeGateReasons,
   parseDeclaredCapabilities,
   probeCommand,
   probeCommandKey,
@@ -128,6 +130,34 @@ describe('evaluateCapabilityGate', () => {
     expect(evaluateCapabilityGate(['go'], '', env([], [])).reason).toBe(
       'SKIP: missing capability — Go toolchain',
     );
+  });
+});
+
+describe('normalizeGateReasons', () => {
+  // Every wording a gate gives, met and skipped, for a tier and the ad-hoc form.
+  const reasons = [
+    evaluateCapabilityGate(T3, 'T3', env([], T3)).reason,
+    evaluateCapabilityGate(T3, 'T3', env([], ['node', 'pnpm'])).reason,
+    evaluateCapabilityGate(T3, 'T3', env([], [])).reason,
+    evaluateCapabilityGate(['go'], '', env([], ['go'])).reason,
+    evaluateCapabilityGate(['go'], '', env([], [])).reason,
+    evaluateCapabilityGate([...ALL_CAPABILITIES], '', env([], [])).reason,
+  ];
+
+  it('titles a test the same whatever this host has', () => {
+    for (const reason of reasons) {
+      expect(normalizeGateReasons(`make build passes [Phase 2] (${reason})`)).toBe(
+        `make build passes [Phase 2] (${GATE_REASON_PLACEHOLDER})`,
+      );
+      expect(normalizeGateReasons(`${reason} — the block is present`)).toBe(
+        `${GATE_REASON_PLACEHOLDER} — the block is present`,
+      );
+    }
+  });
+
+  it('leaves a title with no gate reason as it is', () => {
+    const title = 'protects edge/d1/main/migrations (Docker daemon (running) aside)';
+    expect(normalizeGateReasons(title)).toBe(title);
   });
 });
 

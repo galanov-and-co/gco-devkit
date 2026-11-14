@@ -60,6 +60,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { generateViaCreate } from './harness/generate.js';
 import { runCommand } from './harness/exec.js';
 import { pseudoFill } from './harness/pseudo-fill.js';
+import { mergeLedgerParts, startLedgerRun } from './harness/ledger.js';
 import { SHARED_SCAFFOLDS_FIXTURE_PATH as FIXTURE_PATH } from './harness/fixture-path.js';
 import {
   digestProtectedSet,
@@ -167,6 +168,8 @@ async function exportCopyTier(): Promise<void> {
 }
 
 export async function setup(): Promise<void> {
+  // This run's parts go under its own id; an interrupted run's parts are dropped.
+  startLedgerRun();
   if (process.env['GCO_SKIP_SHARED_SCAFFOLDS'] === '1') {
     console.log(
       '[globalSetup] GCO_SKIP_SHARED_SCAFFOLDS=1 — skipping shared scaffold ' +
@@ -270,6 +273,15 @@ async function verifyProtectedSets(): Promise<string | undefined> {
 }
 
 export async function teardown(): Promise<void> {
+  // The run ledger: each file's part, merged into `acceptance/.out/ledger-<shard>.json`.
+  // A merge that throws fails the run at the end; it must not skip the verification and cleanup below.
+  let ledgerError: string | undefined;
+  try {
+    const ledger = mergeLedgerParts(process.env['GCO_VITEST_SHARD']);
+    if (ledger) console.log(`[globalSetup] run ledger written to ${ledger}`);
+  } catch (err) {
+    ledgerError = `[acceptance] the run ledger could not be written: ${(err as Error).message}`;
+  }
   // Verify BEFORE cleanup — `cleanupAll` deletes the very trees being checked.
   let violations: string | undefined;
   try {
@@ -279,6 +291,7 @@ export async function teardown(): Promise<void> {
       (err as Error).message
     }`;
   }
+  violations = [violations, ledgerError].filter((r) => r !== undefined).join('\n') || undefined;
   // `finishIntegrityCheck` sets `process.exitCode` before running cleanup, so a
   // cleanup failure cannot convert a violation into a green run — see its
   // docstring for why each half is load-bearing.
