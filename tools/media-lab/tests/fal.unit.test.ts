@@ -1298,6 +1298,13 @@ describe('queueTimeoutMs', () => {
       expect(calls.length, 'the exchange ran away instead of ending').toBeLessThanOrEqual(
         RUNAWAY_REQUESTS,
       );
+      // Each request before the stall costs 1 ms, so an exchange that now makes
+      // more requests runs out of fake deadline before the stall, as does one
+      // that never reaches the stalled phase. Say both, not a deadline bug.
+      expect(
+        spent,
+        'the exchange spent the whole deadline before the stalled read: it makes more requests than QUEUE_TIMEOUT_MS covers (raise it), or it never reaches the stalled phase',
+      ).toBeLessThan(QUEUE_TIMEOUT_MS);
       expect(reachedStall, 'the exchange ended before the stalled read started').toBe(true);
       const left = QUEUE_TIMEOUT_MS - spent;
       await vi.advanceTimersByTimeAsync(left - 1);
@@ -1345,7 +1352,17 @@ describe('queueTimeoutMs', () => {
       queueTimeoutMs: QUEUE_TIMEOUT_MS,
     });
 
-    const result = await timed.submit(request(), budget);
+    let settled = false;
+    const pending = timed.submit(request(), budget).finally(() => {
+      settled = true;
+    });
+    // Fake time never moves here, so a poll loop that waits on a timer instead
+    // of the injected sleep stalls; real event-loop turns bound the wait.
+    for (let turn = 0; turn < 1000 && !settled; turn += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    expect(settled, 'the poll loop waited on a timer instead of the injected sleep').toBe(true);
+    const result = await pending;
 
     expect(polls, 'the poll loop ran away instead of ending').toBeLessThanOrEqual(
       RUNAWAY_REQUESTS,
