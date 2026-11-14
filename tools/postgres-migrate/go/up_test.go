@@ -10,10 +10,12 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -528,52 +530,87 @@ func TestALockWaitEndedEarlyNamesItsCause(t *testing.T) {
 	})
 }
 
-// cancelAtQuery cancels the run's context as the first query whose SQL holds match starts: after database/sql has
-// checked the context, before pgx sends the query. pgx then reports the query as never sent, and its database/sql
-// driver turns that into driver.ErrBadConn, which carries no cancellation.
+// cancelAtQuery cancels the run's context, once, as the first query whose SQL holds match starts: after the last
+// context check (database/sql runs none before a query on a held *sql.Conn), before pgx sends the query. pgx then
+// reports the query as never sent, and its database/sql driver turns that into driver.ErrBadConn, which carries no
+// cancellation.
 type cancelAtQuery struct {
 	match  string
-	cancel context.CancelFunc
+	cancel func()
+	once   sync.Once
 }
 
-func (c cancelAtQuery) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+func (c *cancelAtQuery) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
 	if strings.Contains(data.SQL, c.match) {
-		c.cancel()
+		c.once.Do(c.cancel)
 	}
 
 	return ctx
 }
 
-func (cancelAtQuery) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+func (*cancelAtQuery) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
 // TestACancelAsAQueryStartsIsNamedAsTheCancellation: SIGTERM landing just as a query starts, whichever query,
-// ends the run with the cancellation in its error, never with a bad connection alone, and releases the lock.
+// ends the run with the cancellation in its error, never with a bad connection alone, and releases the lock. The
+// SIGTERM is real, caught by the context main builds (signal.NotifyContext), so the error names the signal; a plain
+// cancel names context.Canceled. Either way errors.Is(err, context.Canceled) holds.
 func TestACancelAsAQueryStartsIsNamedAsTheCancellation(t *testing.T) {
 	dbURL := pgURL(t, "app")
 	exec(t, dbURL, "CREATE SCHEMA main")
 
 	root := holdingPackage(t, "main")
 
-	for _, c := range []struct{ name, match, prefix string }{
+	sigterm := func(t *testing.T) (context.Context, func()) {
+		ctx, stop := signal.NotifyContext(t.Context(), syscall.SIGTERM)
+		t.Cleanup(stop)
+
+		return ctx, func() {
+			if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
+				t.Errorf("send SIGTERM: %v", err)
+
+				return
+			}
+
+			<-ctx.Done()
+		}
+	}
+
+	plain := func(t *testing.T) (context.Context, func()) {
+		ctx, cancel := context.WithCancel(t.Context())
+		t.Cleanup(cancel)
+
+		return ctx, cancel
+	}
+
+	for _, at := range []struct{ name, match, prefix string }{
 		{"the lock's", "pg_try_advisory_lock", "wait for lock app/web ended: "},
 		{"goose's version-table check", "FROM pg_tables", "Schema main: "},
 	} {
-		t.Run(c.name, func(t *testing.T) {
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
+		for _, by := range []struct {
+			name   string
+			cancel func(*testing.T) (context.Context, func())
+			cause  string
+		}{
+			{"SIGTERM", sigterm, "\nrun cancelled: terminated signal received"},
+			{"cancel", plain, "\nrun cancelled: context canceled"},
+		} {
+			t.Run(at.name+" by "+by.name, func(t *testing.T) {
+				ctx, cancel := by.cancel(t)
 
-			config, err := pgx.ParseConfig(dbURL)
-			require.NoError(t, err)
+				config, err := pgx.ParseConfig(dbURL)
+				require.NoError(t, err)
 
-			config.Tracer = cancelAtQuery{match: c.match, cancel: cancel}
-			db := stdlib.OpenDB(*config)
+				config.Tracer = &cancelAtQuery{match: at.match, cancel: cancel}
+				db := stdlib.OpenDB(*config)
 
-			t.Cleanup(func() { _ = db.Close() })
+				t.Cleanup(func() { _ = db.Close() })
 
-			err = up(ctx, db, migration{dbRoot: root, schemas: []string{"main"}, lockKey: "app/web", out: io.Discard})
-			require.ErrorIs(t, err, context.Canceled)
-			assert.True(t, strings.HasPrefix(err.Error(), c.prefix), "the error names where the run ended: %v", err)
-			assert.Zero(t, advisoryLocks(t, openDB(t, dbURL)), "the cancelled run left the lock held")
-		})
+				err = up(ctx, db, migration{dbRoot: root, schemas: []string{"main"}, lockKey: "app/web", out: io.Discard})
+				require.ErrorIs(t, err, context.Canceled)
+				assert.True(t, strings.HasPrefix(err.Error(), at.prefix), "the error names where the run ended: %v", err)
+				assert.True(t, strings.HasSuffix(err.Error(), by.cause), "the error ends with the cancellation: %v", err)
+				assert.Zero(t, advisoryLocks(t, openDB(t, dbURL)), "the cancelled run left the lock held")
+			})
+		}
 	}
 }

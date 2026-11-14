@@ -142,12 +142,14 @@ type migration struct {
 // up applies each schema's migrations in name order, all under one session lock on one held connection,
 // each schema's version table inside it (<schema>.goose_version). A schema with no migration yet is skipped.
 func up(ctx context.Context, db *sql.DB, m migration) (retErr error) {
-	// A cancellation that lands as a query starts, after database/sql has checked the context and before pgx sends
-	// the query, comes back as driver.ErrBadConn, which drops it. Whatever the error, once the run is cancelled
-	// the error names the cancellation.
+	// database/sql runs no context check before a query on a held *sql.Conn. A cancellation that lands after the
+	// last check (go-retry's before each lock attempt, or the pool acquisition in db.Conn before goose's queries)
+	// and before pgx sends the query comes back as driver.ErrBadConn (pgx v5.10.0 stdlib/sql.go:518), which drops
+	// it. So once the run is cancelled, an error that does not carry the cancellation gets its cause on a line of
+	// its own, after the whole error: under SIGTERM, "run cancelled: terminated signal received".
 	defer func() {
 		if retErr != nil && ctx.Err() != nil && !errors.Is(retErr, ctx.Err()) {
-			retErr = fmt.Errorf("%w: %w", retErr, context.Cause(ctx))
+			retErr = errors.Join(retErr, fmt.Errorf("run cancelled: %w", context.Cause(ctx)))
 		}
 	}()
 
