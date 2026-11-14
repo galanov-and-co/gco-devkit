@@ -2807,7 +2807,7 @@ describe('createProject — project-wide lefthook hooks', () => {
  * RUNNING THAT RULE rather than by restating its logic here.
  *
  * WHY THIS EXISTS. Two assertions covered the halves and neither covered the
- * pair: the T3 `gco-doctor` row runs against `full-multi-stack`, which HAS a
+ * pair: the run-tier `gco-doctor` row runs against `full-multi-stack`, which HAS a
  * mobile component, and the workflow test above asserts the caller is absent
  * from a non-mobile scaffold but never ran the rule. So a scaffold that emitted
  * the catalog unconditionally while gating the caller on mobile satisfied both

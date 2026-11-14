@@ -58,13 +58,17 @@ const PARITY_STEPS: readonly { name: string; run: string; env?: Record<string, s
     run: 'pnpm -C tools/create-gco-app test:acceptance:collect',
   },
   {
+    name: 'Fetch main for the mapped inventory check',
+    run: 'git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main',
+  },
+  {
     name: 'Check the acceptance inventory and scaffold list',
-    run: 'pnpm -C tools/create-gco-app acceptance:inventory:check',
+    run: 'pnpm -C tools/create-gco-app acceptance:inventory:check --base origin/main',
   },
   { name: 'Lint the acceptance files', run: 'pnpm -C tools/create-gco-app exec eslint acceptance' },
   {
     name: 'Run the structure tier',
-    run: 'pnpm -C tools/create-gco-app exec vitest run --config vitest.acceptance.config.ts acceptance/tests/t1-',
+    run: 'pnpm -C tools/create-gco-app exec vitest run --config vitest.acceptance.config.ts acceptance/tests/structure-',
     // Every capability declared: the skip check allows no skip, and an absent Docker throws in its gate.
     env: {
       GCO_ACCEPTANCE_CAPS: 'node,pnpm,go,docker,docker-dind,browsers',
@@ -309,7 +313,7 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
       scripts: Record<string, string>;
     };
     expect(parityScriptProblems(pkg)).toEqual([]);
-    // Negative control: a collection that lists nothing would pass every T3_ROWS check.
+    // Negative control: a collection that lists nothing would pass every RUN_ROWS check.
     const emptied = { scripts: { ...pkg.scripts, 'test:acceptance:collect': 'true' } };
     expect(parityScriptProblems(emptied)).toEqual([
       'create-gco-app script test:acceptance:collect does not run its pinned body',
@@ -411,7 +415,7 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     const narrowed = doc();
     parityStep(narrowed, 'Run the structure tier').run = String(
       parityStep(narrowed, 'Run the structure tier').run,
-    ).replace('acceptance/tests/t1-', 'acceptance/tests/t1-ci-');
+    ).replace('acceptance/tests/structure-', 'acceptance/tests/structure-ci-');
     expect(shardWiringProblems(narrowed, keys)).toEqual([
       'acceptance parity step "Run the structure tier" does not run its pinned command',
     ]);

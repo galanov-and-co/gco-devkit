@@ -1,5 +1,5 @@
 /**
- * UNIT — `secretsMapProblems`, the rule T1 (d) applies to a caller's explicit
+ * UNIT — `secretsMapProblems`, the rule structure (d) applies to a caller's explicit
  * `secrets:` map into a fleet-routed reusable (`portfolio/rules/secrets.md` §4).
  *
  * The callee side of every case is inlined: no rendered scaffold carries a
@@ -62,7 +62,7 @@ describe('secretsMapProblems', () => {
 });
 
 describe('declaredSecretsOf', () => {
-  // The path T1 (d) takes: a callee's YAML → `extractInterface` (what
+  // The path structure (d) takes: a callee's YAML → `extractInterface` (what
   // `interfaceFor` runs on the file) → `declaredSecretsOf` → `secretsMapProblems`.
   const CALLEE = `
 on:

@@ -6,12 +6,12 @@
  * installs or reads a scaffold. Two of the four assertions read `DEVKIT_ROOT` —
  * devkit's own `.github/workflows/gco-*.yml` — and two exercise pure functions
  * against inlined fixtures. They tested devkit, not the scaffolder, while living
- * in `t1-reusable-workflow-contract.acceptance.test.ts`, where they ran only
+ * in `structure-reusable-workflow-contract.acceptance.test.ts`, where they ran only
  * when someone invoked the acceptance suite by hand. Here they gate every PR.
  *
  * The scaffold-facing half — every EMITTED thin-caller is flat and satisfies its
  * callee's declared interface, across all 14 scenarios — stays in
- * `t1-reusable-workflow-contract`, and both halves share one copy of the rules
+ * `structure-reusable-workflow-contract`, and both halves share one copy of the rules
  * (`harness/reusable-contract.ts`).
  *
  * Leaf imports only (`harness/reusable-contract.js`, `harness/ci-secrets.js`),

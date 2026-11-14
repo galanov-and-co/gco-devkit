@@ -3,42 +3,42 @@
  *
  * Two layers, by cost (execution plan §6):
  *
- *  - T1 (structural, no install) iterates **all 13** entries of `SCENARIOS` —
+ *  - structure (structural, no install) iterates **all 13** entries of `SCENARIOS` —
  *    the 12 §9 verification scenarios:
  *
  *      root-only, single-worker, worker-plus-d1, multi-worker, go-only, multi-go,
  *      frontend-only, multi-frontend, single-postgres, multi-schema-d1,
  *      mobile-only, full-stack
  *
- *    plus `full-multi-stack`, which T1 sweeps as well because it is the only
+ *    plus `full-multi-stack`, which structure sweeps as well because it is the only
  *    scenario with two instances of every multi-instance type.
  *
  *    The 13th §9 shape, `multi-postgres`, is in `REFUSED_SCENARIOS`: a project
  *    has one Postgres database, so the scaffolder must refuse it by name. So is
  *    `full-multi-stack-two-postgres`, the superset's shape before that rule.
  *
- *    T1 is essentially free (scaffold-only), so broad scenario coverage there
+ *    structure is essentially free (scaffold-only), so broad scenario coverage there
  *    catches per-shape conditional-generation bugs (a root-only parity audit
  *    surfaced several of these).
  *
- *  - T2/T3 (install + execution, minutes-slow per scaffold) collapse to a
+ *  - build/run (install + execution, minutes-slow per scaffold) collapse to a
  *    **2-scenario set**: `root-only` (the absence sentinel — catches "scaffold
  *    works with nothing selected" bugs) plus `full-multi-stack` (the superset:
  *    every component type ×2, D1 ×2 and the one Postgres database both Go
  *    services share, exercising every
- *    per-instance assertion §6.7 needs in a single installed scaffold). T2 and
- *    T3 share these two pre-installed scaffolds via the suite's `globalSetup`
+ *    per-instance assertion §6.7 needs in a single installed scaffold). build and
+ *    run share these two pre-installed scaffolds via the suite's `globalSetup`
  *    — paying the ~12-min `pnpm install` cost once each instead of 12 + 6
  *    times across files.
  *
- *    Rationale: T3 check tests are scenario-agnostic — `worker eslint` doesn't
+ *    Rationale: run check tests are scenario-agnostic — `worker eslint` doesn't
  *    care if there are 1 or 3 other components in the scaffold, only that a
  *    worker exists to lint. The per-instance assertions F13/F15 need ≥2
  *    instances of each multi-type, which `full-multi-stack` provides.
  *
  * The last slot is `full-multi-stack`, NOT the `one-schema-d1` placeholder
  * earlier audits considered — `multi-schema-d1` already exercises the
- * multi-schema path at T1, and the T2/T3 economics make a single superset
+ * multi-schema path at the structure tier, and the build/run economics make a single superset
  * scaffold the right tool.
  */
 
@@ -79,8 +79,8 @@ export interface Scenario {
 }
 
 /**
- * The 12 §9 verification scenarios the scaffolder accepts (T1 structural
- * matrix) plus `full-multi-stack` (the T2/T3 superset) — **13** in total. Re-scaffold each
+ * The 12 §9 verification scenarios the scaffolder accepts (structure structural
+ * matrix) plus `full-multi-stack` (the build/run superset) — **13** in total. Re-scaffold each
  * into its own isolated temp dir (NOT the shared `.scaffolded-dev-app/`).
  *
  * `scenarios.unit.test.ts` pins that count against the array, so these comments
@@ -196,11 +196,11 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     slug: 'full-multi-stack',
     description:
-      'Superset scenario for the shared T2/T3 install: 2 frontends + 2 ' +
+      'Superset scenario for the shared build/run install: 2 frontends + 2 ' +
       'workers + 2 Go services + 2 mobile apps + 2 D1 databases + the one ' +
       'postgres database, which both Go services bind. Realistic dual-runtime ' +
       'shape (edge workers w/ D1, Go services sharing postgres, native mobile ' +
-      'clients) used by both T2 and T3 so they pay one install cost between ' +
+      'clients) used by both build and run so they pay one install cost between ' +
       'them. Multi-instance everywhere so per-instance assertions (F13/F15 + ' +
       'distinct mobile bundle IDs) fire ' +
       'without needing a separate multi-* scaffold. The 2 mobile apps ' +
@@ -238,8 +238,8 @@ export interface RefusedScenario {
 }
 
 /**
- * Shapes the scaffolder refuses by name. T1 asserts each entry point refuses
- * them (`t1-refused-scenarios`), so the refusal cannot regress into a scaffold.
+ * Shapes the scaffolder refuses by name. structure asserts each entry point refuses
+ * them (`structure-refused-scenarios`), so the refusal cannot regress into a scaffold.
  */
 export const REFUSED_SCENARIOS: readonly RefusedScenario[] = [
   {

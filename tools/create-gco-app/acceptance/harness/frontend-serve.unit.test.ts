@@ -1,5 +1,5 @@
 /**
- * Unit coverage for what `t3-frontend-modes` reads out of a server's log, and
+ * Unit coverage for what `run-frontend-modes` reads out of a server's log, and
  * for the environment its servers and builds run in (gco-devkit#552).
  *
  * The package name is on one line only, `dependency optimized: <pkg>` (Vite 8);

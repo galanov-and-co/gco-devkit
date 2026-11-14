@@ -2,7 +2,7 @@
  * Public API of the scaffold-and-execute acceptance harness.
  *
  * Per-check test files (added by later agents) import from here. The harness
- * is organized so a T1/T2/T3 per-check test never needs to touch the
+ * is organized so a structure/build/run per-check test never needs to touch the
  * scaffolder internals directly — generation, tiering, capability detection,
  * the three-phase wrappers, mutation isolation, and structural assertions are
  * all surfaced through this barrel.
@@ -14,8 +14,8 @@
  *     runThreePhase, type GeneratedScaffold,
  *   } from '../harness/index.js';
  *
- *   describe('worker lint:tsc [T2]', () => {
- *     const gate = requireTier(Tier.T2);
+ *   describe('worker lint:tsc [build]', () => {
+ *     const gate = requireTier(Tier.Build);
  *     let scaffold: GeneratedScaffold;
  *     beforeAll(async () => {
  *       if (gate.skip) return;
@@ -40,7 +40,7 @@ export {
   type ScenarioDatabase,
 } from '../scenarios.js';
 
-// Pre-built shared scaffolds (globalSetup) — T2/T3 read from here.
+// Pre-built shared scaffolds (globalSetup) — build/run read from here.
 export {
   loadSharedScaffolds,
   type SharedScaffolds,
@@ -121,14 +121,14 @@ export {
 } from './integrity.js';
 
 
-// §6.2 / §6.4 — T2 (install + typecheck) "did real work" helpers.
+// §6.2 / §6.4 — build (install + typecheck) "did real work" helpers.
 export {
   countSourceFiles,
   countTsSources,
   countGoSources,
   countFilesUnder,
   isFile,
-} from './t2.js';
+} from './build.js';
 
 // Subprocess execution + no-op assertions (§6.4).
 export {
@@ -164,7 +164,7 @@ export {
   listScaffoldFiles,
 } from './workspace.js';
 
-// T1 structural assertions (§6.2, §6.4).
+// structure structural assertions (§6.2, §6.4).
 export {
   dockerComposeConfig,
   assertComposeServices,
@@ -215,7 +215,7 @@ export {
   type MappingHit,
 } from './ci-mapping.js';
 
-// §6.2 / §6.3 / §6.4 / §6.7 — T3 (full-execution) no-op parsers + scenario→check matrix.
+// §6.2 / §6.3 / §6.4 / §6.7 — run (full-execution) no-op parsers + scenario→check matrix.
 export {
   frontendDir,
   workerDir,
@@ -253,7 +253,7 @@ export {
   rowGate,
   type InstanceBattery,
   type RowGate,
-  type T3Row,
+  type RunRow,
   type PageWeightCategory,
   type PageWeightIsland,
   type PageWeightPage,
@@ -261,13 +261,13 @@ export {
   type A11yReport,
   type PerInstanceFamily,
   type RowRegistrar,
-  type T3Check,
+  type RunTierCheck,
   type LicenseViolation,
   type PlaywrightFailure,
-} from './t3.js';
+} from './run.js';
 
-// §6.3 — Phase-3 negative-fixture mutations for the T3 tier.
-export * as mutations from './t3-mutations.js';
+// §6.3 — negative-fixture mutations for the run tier.
+export * as mutations from './run-mutations.js';
 
 // §6.3 — the incompressible payload both `performance:page-weight` negatives
 // breach the budget with (the lefthook fixture builds its page directly).

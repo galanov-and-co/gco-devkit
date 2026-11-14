@@ -290,7 +290,7 @@ describe('exclusion list ↔ template gitignores (drift gate)', () => {
   });
 
   it('catches the .seo regression specifically', () => {
-    // `seo:check`'s Phase-2 positive runs against the SHARED scaffold and
+    // `seo:check`'s positive runs against the SHARED scaffold and
     // writes `<cwd>/.seo/seo-validation-{<ts>,latest}.json` unconditionally.
     expect(isProtectedPath('frontend/web/.seo/seo-validation-latest.json')).toBe(
       false,

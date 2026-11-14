@@ -1,8 +1,8 @@
 /**
  * Unit coverage for `copyScaffold`'s copy contract — the symlink half, and the
- * tier ladder that produces the copy.
+ * copy ladder that produces the copy.
  *
- * A Phase-3 copy is only isolated if its `node_modules` still resolves inside
+ * A negative copy is only isolated if its `node_modules` still resolves inside
  * ITSELF. `fs.cp` does not do that by default: it resolves every relative
  * symlink against the source directory and writes an ABSOLUTE path into the
  * copy, so a copied pnpm store points back at the scaffold it came from. The
@@ -14,15 +14,15 @@
  *
  * `copyScaffold` now picks between three mechanisms (directory `clonefile(2)`,
  * a per-file reflink `cp`, `fs.cp`), so every invariant below is proven PER
- * TIER: a tier that quietly followed a symlink, dropped an exec bit or reset an
+ * METHOD: a method that quietly followed a symlink, dropped an exec bit or reset an
  * mtime would otherwise only surface on the subset of hosts that select it.
- * The tier set is PROBED rather than assumed — a host without APFS has no
- * tier 1 to prove, and asserting one would red the suite on a tier it
+ * The method set is PROBED rather than assumed — a host without APFS has no
+ * the `clonefile` method to prove, and asserting one would red the suite on a method it
  * structurally lacks.
  *
  * These tests are deliberately not acceptance tests: the invariants are a
  * handful of flags on a handful of calls, and they must be guarded by something
- * that runs in seconds on every `pnpm test`, not by a 20-minute T3 row.
+ * that runs in seconds on every `pnpm test`, not by a 20-minute run row.
  */
 
 import { execFile } from 'node:child_process';
@@ -50,18 +50,18 @@ import {
   collectCopySamples,
   copyScaffold,
   copyStats,
-  COPY_TIER_ENV,
-  COPY_TIER_FAIL_ENV,
-  COPY_TIER_PROBED_ENV,
+  COPY_METHOD_ENV,
+  COPY_METHOD_FAIL_ENV,
+  COPY_METHOD_PROBED_ENV,
   makeScenarioDir,
-  probeCopyTiers,
+  probeCopyMethods,
   projectDirFor,
-  resolveCopyTier,
+  resolveCopyMethod,
   trackForCleanup,
   verifyCopy,
   withMutatedCopy,
   type CopySamples,
-  type CopyTier,
+  type CopyMethod,
 } from './workspace.js';
 
 const run = promisify(execFile);
@@ -145,18 +145,18 @@ async function addEscapingLink(
 }
 
 /**
- * The tiers this host can actually run, probed once at collection time. Every
- * tier's rows are registered, and a tier this host lacks is a visible skip, so
- * a Docker-less/HFS+/linux host proves the tiers it has instead of failing on
+ * The methods this host can actually run, probed once at collection time. Every
+ * method's rows are registered, and a method this host lacks is a visible skip, so
+ * a Docker-less/HFS+/linux host proves the methods it has instead of failing on
  * one it cannot reach, and lists the same tests as any other host.
  */
-const SUPPORTED_TIERS: CopyTier[] = await probeCopyTiers();
+const SUPPORTED_METHODS: CopyMethod[] = await probeCopyMethods();
 
-/** Every copy tier, whatever this host supports. */
-const ALL_TIERS: readonly CopyTier[] = [1, 2, 3];
+/** Every copy method, whatever this host supports. */
+const ALL_METHODS: readonly CopyMethod[] = ['clonefile', 'reflink', 'copy'];
 
-/** The tier the ladder picks here — the head of `SUPPORTED_TIERS`. */
-const BEST_TIER: CopyTier = SUPPORTED_TIERS[0] ?? 3;
+/** The method the ladder picks here — the head of `SUPPORTED_METHODS`. */
+const BEST_METHOD: CopyMethod = SUPPORTED_METHODS[0] ?? 'copy';
 
 /** An mtime far enough in the past that "preserved" and "now" cannot be confused. */
 const OLD_MTIME = new Date('2021-03-04T05:06:07.000Z');
@@ -182,9 +182,9 @@ async function withCopyEnv<T>(
   }
 }
 
-/** Pin one tier, with fault injection explicitly off (they never combine). */
-function pin(tier: CopyTier): Record<string, string | undefined> {
-  return { [COPY_TIER_ENV]: String(tier), [COPY_TIER_FAIL_ENV]: undefined };
+/** Pin one method, with fault injection explicitly off (they never combine). */
+function pin(method: CopyMethod): Record<string, string | undefined> {
+  return { [COPY_METHOD_ENV]: String(method), [COPY_METHOD_FAIL_ENV]: undefined };
 }
 
 interface InvariantScaffold {
@@ -351,7 +351,7 @@ describe('copyScaffold', () => {
   it('leaves no orphan directory behind when the depth guard rejects', async () => {
     // The guard runs BEFORE `mkdtemp`, so a rejected copy must not have
     // created a temp dir — `withMutatedCopy`'s `finally` cannot reach one,
-    // since the throw happens outside its `try`. It also runs before the tier
+    // since the throw happens outside its `try`. It also runs before the method
     // probe and before `.trash` is ever created, so nothing else may appear in
     // the suite root either.
     const shallowSource = await makeScenarioDir('workspace-unit-orphan');
@@ -363,54 +363,54 @@ describe('copyScaffold', () => {
   });
 });
 
-describe('copy tier probe', () => {
+describe('copy method probe', () => {
   afterAll(async () => {
     await cleanupAll();
   });
 
-  it('finds at least the tier-3 floor and agrees with the ladder head', async () => {
-    // Tier 3 is `fs.cp` — always available, and the fallback every other tier
+  it('finds at least the copy floor and agrees with the ladder head', async () => {
+    // The `copy` method is `fs.cp` — always available, and the fallback every other method
     // demotes to. A probe that cannot confirm it means the probe is broken, not
     // the host.
-    expect(SUPPORTED_TIERS).toContain(3);
-    // `resolveCopyTier` short-circuits at the first working tier while
-    // `probeCopyTiers` checks all three; they share `attemptTier`, so a
-    // disagreement means the ladder would run a tier the proof rows never see.
-    await expect(resolveCopyTier()).resolves.toBe(BEST_TIER);
+    expect(SUPPORTED_METHODS).toContain('copy');
+    // `resolveCopyMethod` short-circuits at the first working method while
+    // `probeCopyMethods` checks all three; they share `attemptMethod`, so a
+    // disagreement means the ladder would run a method the proof rows never see.
+    await expect(resolveCopyMethod()).resolves.toBe(BEST_METHOD);
   });
 
-  it('takes the tier globalSetup handed over instead of probing again', async () => {
+  it('takes the method globalSetup handed over instead of probing again', async () => {
     // `pool: 'forks'` starts one process per test FILE, so this handoff is the
-    // whole reason the probe stays once per RUN. Handing over a tier this host
+    // whole reason the probe stays once per RUN. Handing over a method this host
     // would NOT have chosen is what makes the row discriminating.
-    const handedOver: CopyTier = BEST_TIER === 3 ? 1 : 3;
+    const handedOver: CopyMethod = BEST_METHOD === 'copy' ? 'clonefile' : 'copy';
     await expect(
-      withCopyEnv({ [COPY_TIER_PROBED_ENV]: String(handedOver) }, () =>
-        resolveCopyTier(),
+      withCopyEnv({ [COPY_METHOD_PROBED_ENV]: String(handedOver) }, () =>
+        resolveCopyMethod(),
       ),
     ).resolves.toBe(handedOver);
     // …and the handover is not sticky: unset, the host's own probe is back.
-    await expect(resolveCopyTier()).resolves.toBe(BEST_TIER);
+    await expect(resolveCopyMethod()).resolves.toBe(BEST_METHOD);
   });
 });
 
-for (const tier of ALL_TIERS) describe.skipIf(!SUPPORTED_TIERS.includes(tier))(`copyScaffold — invariants under tier ${String(tier)}`, () => {
+for (const method of ALL_METHODS) describe.skipIf(!SUPPORTED_METHODS.includes(method))(`copyScaffold — invariants under method ${String(method)}`, () => {
   let source: string;
   let copy: string;
   let external: string;
-  let tierDelta = 0;
+  let methodDelta = 0;
   let demotionDelta = 0;
 
   beforeAll(async () => {
-    const built = await makeInvariantScaffold(`tier-${tier}`);
+    const built = await makeInvariantScaffold(`method-${method}`);
     source = built.projectDir;
     external = built.external;
     const before = copyStats();
-    copy = await withCopyEnv(pin(tier), () =>
-      copyScaffold(source, { label: `tier-${tier}` }),
+    copy = await withCopyEnv(pin(method), () =>
+      copyScaffold(source, { label: `method-${method}` }),
     );
     const after = copyStats();
-    tierDelta = after.byTier[tier] - before.byTier[tier];
+    methodDelta = after.byMethod[method] - before.byMethod[method];
     demotionDelta = after.demotions - before.demotions;
   });
 
@@ -418,18 +418,18 @@ for (const tier of ALL_TIERS) describe.skipIf(!SUPPORTED_TIERS.includes(tier))(`
     await cleanupAll();
   });
 
-  it('is produced by the pinned tier, with no demotion', () => {
-    // Without this row every assertion below would pass on whatever tier the
-    // ladder happened to select, and "proven per tier" would be a claim rather
+  it('is produced by the pinned method, with no demotion', () => {
+    // Without this row every assertion below would pass on whatever method the
+    // ladder happened to select, and "proven per method" would be a claim rather
     // than a fact.
-    expect(tierDelta).toBe(1);
+    expect(methodDelta).toBe(1);
     expect(demotionDelta).toBe(0);
   });
 
-  it('rejects a mis-depthed source before the tier runs (invariant 1)', async () => {
-    const shallow = await makeScenarioDir(`tier-${tier}-depth`);
+  it('rejects a mis-depthed source before the method runs (invariant 1)', async () => {
+    const shallow = await makeScenarioDir(`method-${method}-depth`);
     await expect(
-      withCopyEnv(pin(tier), () => copyScaffold(shallow, { label: 'depth' })),
+      withCopyEnv(pin(method), () => copyScaffold(shallow, { label: 'depth' })),
     ).rejects.toThrow(/must equal the copy's depth/);
   });
 
@@ -473,7 +473,7 @@ for (const tier of ALL_TIERS) describe.skipIf(!SUPPORTED_TIERS.includes(tier))(`
   });
 
   it('preserves file mtime (invariant 5)', async () => {
-    // Tiers 1 and 2 preserve it; tier 3 only does because `copyScaffold` passes
+    // the clonefile and reflink methods preserve it; the `copy` method only does because `copyScaffold` passes
     // `preserveTimestamps: true`. Without agreement, eslint's `metadata` cache
     // strategy, `make`, and `readNewestPageWeightReport` — which SELECTS BY
     // mtime — run under two different semantics depending on the host.
@@ -489,7 +489,7 @@ for (const tier of ALL_TIERS) describe.skipIf(!SUPPORTED_TIERS.includes(tier))(`
   });
 });
 
-describe('copyScaffold — tier ladder', () => {
+describe('copyScaffold — copy ladder', () => {
   afterAll(async () => {
     await cleanupAll();
   });
@@ -498,28 +498,28 @@ describe('copyScaffold — tier ladder', () => {
     const built = await makeInvariantScaffold('demote');
     const before = copyStats();
 
-    if (SUPPORTED_TIERS.length < 2) {
+    if (SUPPORTED_METHODS.length < 2) {
       // Only the floor is available here, so an injected failure at it has
       // nowhere to demote to — the ladder must say so rather than return a
       // half-copy. Asserted rather than skipped: a silent hole is the vacuous
       // pass this suite exists to catch.
       await expect(
-        withCopyEnv({ [COPY_TIER_FAIL_ENV]: '3', [COPY_TIER_ENV]: undefined }, () =>
+        withCopyEnv({ [COPY_METHOD_FAIL_ENV]: 'copy', [COPY_METHOD_ENV]: undefined }, () =>
           copyScaffold(built.projectDir, { label: 'demote' }),
         ),
-      ).rejects.toThrow(/every tier in the ladder \[3\] failed/);
+      ).rejects.toThrow(/every method in the ladder \[copy\] failed/);
       return;
     }
 
     const copy = await withCopyEnv(
-      { [COPY_TIER_FAIL_ENV]: String(BEST_TIER), [COPY_TIER_ENV]: undefined },
+      { [COPY_METHOD_FAIL_ENV]: String(BEST_METHOD), [COPY_METHOD_ENV]: undefined },
       () => copyScaffold(built.projectDir, { label: 'demote' }),
     );
     const after = copyStats();
 
     expect(after.demotions - before.demotions).toBe(1);
-    expect(after.lastDemotion?.from).toBe(BEST_TIER);
-    expect(after.lastDemotion?.to).toBe(SUPPORTED_TIERS[1]);
+    expect(after.lastDemotion?.from).toBe(BEST_METHOD);
+    expect(after.lastDemotion?.to).toBe(SUPPORTED_METHODS[1]);
     // The injected failure is raised AFTER the mechanism ran, so the abandoned
     // destination was populated. That is what makes this a NESTING proof: `cp`
     // into an existing destination creates `DEST/basename(SRC)` and exits 0,
@@ -530,7 +530,7 @@ describe('copyScaffold — tier ladder', () => {
       lstat(path.join(copy, path.basename(built.projectDir))),
       'the copy must not contain a nested copy of itself',
     ).rejects.toThrow();
-    // …and it is a real copy, not the debris of the failed tier.
+    // …and it is a real copy, not the debris of the failed method.
     await expect(readlink(path.join(copy, ESCAPING_LINK))).resolves.toContain('..');
     await expect(readdir(copy)).resolves.toEqual(
       (await readdir(built.projectDir)).sort(),
@@ -557,10 +557,10 @@ describe('copyScaffold — tier ladder', () => {
     ).resolves.toBe(true);
   });
 
-  it('treats a pinned tier as STRICT: it fails hard instead of demoting', async () => {
+  it('treats a pinned method as STRICT: it fails hard instead of demoting', async () => {
     // `fs.cp` REFUSES a tree containing a FIFO while `clonefile(2)` and `cp`
-    // copy it — a property of the TREE, not of the tier. Pinned to the floor
-    // that is a hard error; it must not read as "tier 3 is broken", and it must
+    // copy it — a property of the TREE, not of the method. Pinned to the floor
+    // that is a hard error; it must not read as "the `copy` method is broken", and it must
     // not quietly demote, or a pinned run would go green having exercised a
     // different mechanism.
     const scenarioDir = await makeScenarioDir('strict-pin');
@@ -570,34 +570,34 @@ describe('copyScaffold — tier ladder', () => {
     await run('mkfifo', [path.join(projectDir, 'nested', 'pipe')]);
 
     const before = copyStats();
-    const failure = await withCopyEnv(pin(3), () =>
+    const failure = await withCopyEnv(pin('copy'), () =>
       copyScaffold(projectDir, { label: 'strict' }).then(
         () => undefined,
         (err: unknown) => err as Error,
       ),
     );
     expect(failure?.message).toBeDefined();
-    // The message names the PIN and the tier that RAN — step 2.8 reads this
+    // The message names the PIN and the method that RAN — step 2.8 reads this
     // line to tell a flake from a regression.
-    expect(failure?.message).toMatch(/GCO_COPY_TIER=3 pinned; tier 3 ran and failed/);
-    // …and it carries the tree-not-tier note, so a FIFO in the source is not
-    // filed as "tier 3 is broken".
-    expect(failure?.message).toMatch(/property of the SOURCE TREE, not of tier 3/);
+    expect(failure?.message).toMatch(/GCO_COPY_METHOD=copy pinned; method copy ran and failed/);
+    // …and it carries the tree-not-method note, so a FIFO in the source is not
+    // filed as "the `copy` method is broken".
+    expect(failure?.message).toMatch(/property of the SOURCE TREE, not of method copy/);
     expect(copyStats().demotions - before.demotions).toBe(0);
 
-    if (BEST_TIER !== 3) {
+    if (BEST_METHOD !== 'copy') {
       // The same tree copies cleanly with the ladder active, which is what
-      // makes the failure above a property of tier 3's mechanism rather than of
+      // makes the failure above a property of the `copy` method's mechanism rather than of
       // the source.
       const copy = await copyScaffold(projectDir, { label: 'strict-ladder' });
       await expect(readdir(copy)).resolves.toEqual(['keep.txt', 'nested']);
     }
   });
 
-  it('never accepts a tier-2 copy `cp` warned about — the NESTED socket', async () => {
+  it('never accepts a reflink copy `cp` warned about — the NESTED socket', async () => {
     // The hole verification structurally cannot see: `cp -ac` skips a unix
     // socket at any depth, says so on stderr and exits 0, and `verifyCopy`
-    // compares TOP-LEVEL names only. Tier 2 therefore has to refuse on stderr.
+    // compares TOP-LEVEL names only. The `reflink` method therefore has to refuse on stderr.
     // Short names keep the socket path under the 104-byte `sun_path` limit.
     const scenarioDir = await makeScenarioDir('sk');
     const projectDir = projectDirFor(scenarioDir, 'a');
@@ -612,19 +612,19 @@ describe('copyScaffold — tier ladder', () => {
 
     try {
       const before = copyStats();
-      const outcome = await withCopyEnv(pin(2), () =>
+      const outcome = await withCopyEnv(pin('reflink'), () =>
         copyScaffold(projectDir, { label: 'sk' }).then(
           (copy) => ({ copy }),
           (err: unknown) => ({ err: err as Error }),
         ),
       );
 
-      if (!SUPPORTED_TIERS.includes(2)) {
-        // No tier 2 on this host, so the pin fails for the ordinary reason —
+      if (!SUPPORTED_METHODS.includes('reflink')) {
+        // No the `reflink` method on this host, so the pin fails for the ordinary reason —
         // still a hard error rather than a demotion. Guarded the same way as
-        // the tier-1 stderr row below, so an odd host cannot produce a false
+        // the clonefile stderr row below, so an odd host cannot produce a false
         // red from either.
-        expect('err' in outcome && outcome.err.message).toMatch(/tier 2 .* failed/);
+        expect('err' in outcome && outcome.err.message).toMatch(/method reflink .* failed/);
       } else if ('err' in outcome) {
         // darwin: `cp -ac` dropped the socket and warned. The attempt is
         // refused rather than returning a tree missing `n/d.sock`.
@@ -643,20 +643,20 @@ describe('copyScaffold — tier ladder', () => {
     }
   });
 
-  it('names the PIN and the tier that RAN when they differ', async () => {
-    // The strict-pin row above pins tier 3, where `pinned === tier` and the
+  it('names the PIN and the method that RAN when they differ', async () => {
+    // The strict-pin row above pins the `copy` method, where `pinned === method` and the
     // message is character-identical whether or not it distinguishes them. A
     // FILTERED copy is the one shape that separates the two: `ladderFor` forces
-    // tier 3 whatever the pin says. Step 2.8 reads exactly this line to decide
+    // the `copy` method whatever the pin says. Step 2.8 reads exactly this line to decide
     // whether a failure is a flake or a regression, so it is asserted.
     const scenarioDir = await makeScenarioDir('pin-ran');
     const projectDir = projectDirFor(scenarioDir, 'a');
     await mkdir(path.join(projectDir, 'n'), { recursive: true });
     await writeFile(path.join(projectDir, 'keep.txt'), 'x\n');
-    // A FIFO makes tier 3 — the only tier a filtered copy can use — throw.
+    // A FIFO makes the `copy` method — the only method a filtered copy can use — throw.
     await run('mkfifo', [path.join(projectDir, 'n', 'pipe')]);
 
-    const failure = await withCopyEnv(pin(1), () =>
+    const failure = await withCopyEnv(pin('clonefile'), () =>
       copyScaffold(projectDir, {
         label: 'pin-ran',
         excludeNodeModules: true,
@@ -667,34 +667,34 @@ describe('copyScaffold — tier ladder', () => {
     );
 
     expect(failure?.message).toMatch(
-      /GCO_COPY_TIER=1 pinned; tier 3 ran and failed \(the pin does not apply to this copy\)/,
+      /GCO_COPY_METHOD=clonefile pinned; method copy ran and failed \(the pin does not apply to this copy\)/,
     );
   });
 
-  it('never accepts a tier-1 copy that wrote to stderr', async () => {
-    // The symmetric rule to tier 2's nested-socket case, and the reason it
-    // exists: chatter on stderr means the FFI path is not the one this tier was
+  it('never accepts a clonefile copy that wrote to stderr', async () => {
+    // The symmetric rule to the `reflink` method's nested-socket case, and the reason it
+    // exists: chatter on stderr means the FFI path is not the one this method was
     // verified against, so the clone is not trusted even though it exited 0.
     // `PYTHONVERBOSE=1` is a faithful stand-in — an ordinary developer
     // environment variable that makes `python3` write ~17 kB to stderr while
     // succeeding and producing a correct destination.
-    const built = await makeInvariantScaffold('t1-stderr');
+    const built = await makeInvariantScaffold('clonefile-stderr');
     const before = copyStats();
-    const failure = await withCopyEnv({ ...pin(1), PYTHONVERBOSE: '1' }, () =>
-      copyScaffold(built.projectDir, { label: 't1-stderr' }).then(
+    const failure = await withCopyEnv({ ...pin('clonefile'), PYTHONVERBOSE: '1' }, () =>
+      copyScaffold(built.projectDir, { label: 'clonefile-stderr' }).then(
         () => undefined,
         (err: unknown) => err as Error,
       ),
     );
 
     expect(failure?.message).toBeDefined();
-    if (SUPPORTED_TIERS.includes(1)) {
+    if (SUPPORTED_METHODS.includes('clonefile')) {
       // The discriminating form: exit 0, but refused anyway.
-      expect(failure?.message).toMatch(/tier 1 .*exit 0 but wrote to stderr/s);
+      expect(failure?.message).toMatch(/method clonefile .*exit 0 but wrote to stderr/s);
     } else {
-      // No tier 1 on this host, so the pin fails for the ordinary reason —
+      // No the `clonefile` method on this host, so the pin fails for the ordinary reason —
       // still a hard error rather than a demotion.
-      expect(failure?.message).toMatch(/tier 1 .* failed/);
+      expect(failure?.message).toMatch(/method clonefile .* failed/);
     }
     expect(copyStats().demotions - before.demotions).toBe(0);
   });
@@ -702,19 +702,19 @@ describe('copyScaffold — tier ladder', () => {
   it('rejects pinning and fault injection together', async () => {
     const built = await makeInvariantScaffold('both-envs');
     await expect(
-      withCopyEnv({ [COPY_TIER_ENV]: '3', [COPY_TIER_FAIL_ENV]: '3' }, () =>
+      withCopyEnv({ [COPY_METHOD_ENV]: 'copy', [COPY_METHOD_FAIL_ENV]: 'copy' }, () =>
         copyScaffold(built.projectDir, { label: 'both' }),
       ),
     ).rejects.toThrow(/never combined/);
   });
 
-  it('rejects a tier value that is not 1, 2 or 3', async () => {
-    const built = await makeInvariantScaffold('bad-tier');
+  it('rejects a method value that is not clonefile, reflink or copy', async () => {
+    const built = await makeInvariantScaffold('bad-method');
     await expect(
-      withCopyEnv({ [COPY_TIER_ENV]: '4', [COPY_TIER_FAIL_ENV]: undefined }, () =>
+      withCopyEnv({ [COPY_METHOD_ENV]: 'bogus', [COPY_METHOD_FAIL_ENV]: undefined }, () =>
         copyScaffold(built.projectDir, { label: 'bad' }),
       ),
-    ).rejects.toThrow(/is not a copy tier/);
+    ).rejects.toThrow(/is not a copy method/);
   });
 });
 
@@ -723,9 +723,9 @@ describe('copyScaffold — filtered copy', () => {
     await cleanupAll();
   });
 
-  it('drops node_modules and stays on tier 3 even when a faster tier is available', async () => {
+  it('drops node_modules and stays on method copy even when a faster method is available', async () => {
     // `excludeNodeModules` is an `fs.cp` `filter` callback and neither
-    // `clonefile(2)` nor shell `cp` has an equivalent. It is live at four T3
+    // `clonefile(2)` nor shell `cp` has an equivalent. It is live at four run
     // sites and had NO default-suite coverage before this row.
     const built = await makeInvariantScaffold('filtered');
     const before = copyStats();
@@ -736,10 +736,10 @@ describe('copyScaffold — filtered copy', () => {
     });
     const after = copyStats();
 
-    expect(after.byTier[3] - before.byTier[3]).toBe(1);
-    expect(after.byTier[1] - before.byTier[1]).toBe(0);
-    expect(after.byTier[2] - before.byTier[2]).toBe(0);
-    // Choosing tier 3 for a filter is structural, not a failure.
+    expect(after.byMethod.copy - before.byMethod.copy).toBe(1);
+    expect(after.byMethod.clonefile - before.byMethod.clonefile).toBe(0);
+    expect(after.byMethod.reflink - before.byMethod.reflink).toBe(0);
+    // Choosing the `copy` method for a filter is structural, not a failure.
     expect(after.demotions - before.demotions).toBe(0);
     await expect(lstat(path.join(copy, 'node_modules'))).rejects.toThrow();
     await expect(readFile(path.join(copy, 'src/dated.txt'), 'utf-8')).resolves.toBe(
@@ -747,11 +747,11 @@ describe('copyScaffold — filtered copy', () => {
     );
   });
 
-  it('still lands on tier 3 under a pin to a faster tier', async () => {
+  it('still lands on method copy under a pin to a faster method', async () => {
     const built = await makeInvariantScaffold('filtered-pinned');
     const before = copyStats();
 
-    await withCopyEnv(pin(1), () =>
+    await withCopyEnv(pin('clonefile'), () =>
       copyScaffold(built.projectDir, {
         label: 'filtered-pinned',
         excludeNodeModules: true,
@@ -759,8 +759,8 @@ describe('copyScaffold — filtered copy', () => {
     );
     const after = copyStats();
 
-    expect(after.byTier[3] - before.byTier[3]).toBe(1);
-    expect(after.byTier[1] - before.byTier[1]).toBe(0);
+    expect(after.byMethod.copy - before.byMethod.copy).toBe(1);
+    expect(after.byMethod.clonefile - before.byMethod.clonefile).toBe(0);
   });
 });
 
@@ -1000,7 +1000,7 @@ describe('the per-copy verification set', () => {
     });
 
     it('rejects a MISSING top-level entry — the silently-skipped shape', async () => {
-      // `cp -ac` exits 0 while skipping a unix socket, so a tier can report
+      // `cp -ac` exits 0 while skipping a unix socket, so a method can report
       // success on an incomplete tree. This is what catches it.
       const { samples, copy } = await pair('verify-dropped');
       await rm(path.join(copy, 'src'), { recursive: true, force: true });

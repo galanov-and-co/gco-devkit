@@ -2,7 +2,7 @@
  * Faithfulness proof for `harness/glob.ts` — the gobwas-equivalent matcher the
  * §6.5 lefthook glob check depends on.
  *
- * RELOCATED from `acceptance/tests/t1-lefthook-globs.acceptance.test.ts`
+ * RELOCATED from `acceptance/tests/structure-lefthook-globs.acceptance.test.ts`
  * (plan 20260727-acceptance-suite-runtime, step 4.10). These three rows read no
  * scaffold and spawn no process — they are pure in-memory pattern matching over
  * literal path strings — so gating them behind an acceptance run that no CI
@@ -15,7 +15,7 @@
  * a run that sets no `GCO_ACCEPTANCE_CAPS`. `workspace.unit.test.ts` sets the
  * same precedent.
  *
- * WHAT THESE PROVE. `t1-lefthook-globs` asserts every hook `glob:` matches ≥1
+ * WHAT THESE PROVE. `structure-lefthook-globs` asserts every hook `glob:` matches ≥1
  * scaffold file. If the matcher were a plain single-level globber (minimatch /
  * picomatch semantics, where `*` stops at `/`), the css-glob assertion there
  * would report zero matches for a file that lefthook really does match — a

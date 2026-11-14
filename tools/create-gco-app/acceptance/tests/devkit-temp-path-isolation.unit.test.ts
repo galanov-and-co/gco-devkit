@@ -13,8 +13,8 @@
  *     that path before doing anything else — on both branches, the
  *     `GCO_SKIP_SHARED_SCAFFOLDS=1` early return included, which deletes and
  *     returns in under a second. One fixed name meant every checkout on the host
- *     aimed that `rm` at the same file, so a two-second T1 iteration loop in one
- *     worktree destroyed a 46-minute T3 run's fixture in another. The victim
+ *     aimed that `rm` at the same file, so a two-second structure-tier iteration loop in one
+ *     worktree destroyed a 46-minute run-tier fixture in another. The victim
  *     failed in its own `teardown()`, naming nothing about the cause.
  *
  *   C-6 — `gco-iam/utils/tests/capture-animation.unit.test.ts` built
@@ -28,7 +28,7 @@
  * inlined PRE-FIX fixtures too. A positive without a negative is the
  * vacuous-pass shape the suite exists to catch.
  *
- * WHY `.unit.test.ts` AND NOT `t1-…acceptance.test.ts`. It reads DEVKIT_ROOT and
+ * WHY `.unit.test.ts` AND NOT `structure-…acceptance.test.ts`. It reads DEVKIT_ROOT and
  * generates no scaffold, so under `vitest.acceptance.config.ts` it would run
  * only when someone invoked the acceptance suite by hand — and devkit's CI
  * (`devkit-ci.yml` → `pnpm -r --workspace-concurrency=1 --if-present run test`) does not. Under the

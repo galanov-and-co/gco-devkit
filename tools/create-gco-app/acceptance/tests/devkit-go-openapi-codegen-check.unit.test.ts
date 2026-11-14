@@ -7,8 +7,8 @@
  * a file changed, added and removed; `pkg/api` absent and created by codegen; codegen failing partway; an interrupt.
  *
  * HOW. `Makefile.eta` is rendered as a scaffold renders it and run with the real `make`, against a fixture service with
- * an `oapi-codegen` stand-in on PATH that runs a fixture script. The real codegen's drift is T3's
- * `openapi-codegen-check:p3` in `t3-go-checks`.
+ * an `oapi-codegen` stand-in on PATH that runs a fixture script. The real codegen's drift is the run tier's
+ * `openapi-codegen-check:negative` in `run-go-checks`.
  *
  * WHY `.unit.test.ts`. It renders one template and scaffolds nothing, so the default config runs it on every PR.
  */

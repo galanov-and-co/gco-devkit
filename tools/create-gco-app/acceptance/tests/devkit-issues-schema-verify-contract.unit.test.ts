@@ -2,7 +2,7 @@
  * UNIT — the `issues-schema` pair's own contract (plan step 3.6).
  *
  * `gco-issues-schema-verify.yml` is an INTERNAL reusable: the scaffolder emits no caller
- * for it, so none of the scaffold-facing guards reach it. `t1-reusable-workflow-contract`
+ * for it, so none of the scaffold-facing guards reach it. `structure-reusable-workflow-contract`
  * validates emitted callers; `devkit-reusable-workflow-contract` derives its set from the
  * workflow TEMPLATES. Neither would notice if this caller grew a `run:` step, dropped its
  * path filter, or started passing `pending` on `push`. The runner-class inventory covers
@@ -21,7 +21,7 @@
  *
  * WHY A UNIT TEST AND NOT AN ACCEPTANCE ONE. Nothing here generates, installs or reads a
  * scaffold; every assertion reads `DEVKIT_ROOT`. `devkit/how-to/update-acceptance-suite.md`:
- * a test that never reads a generated scaffold is not a T1 acceptance test, and belongs
+ * a test that never reads a generated scaffold is not a structure-tier acceptance test, and belongs
  * where the default `pnpm test` gates it on every pull request.
  *
  * Leaf imports only (`harness/devkit-root.js`, `harness/reusable-contract.js`,

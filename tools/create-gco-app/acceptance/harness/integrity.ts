@@ -1,11 +1,11 @@
 /**
  * Shared-scaffold read-only contract, made enforceable.
  *
- * `global-setup.ts` builds two scaffolds that every T2/T3 file reads. The
+ * `global-setup.ts` builds two scaffolds that every build/run file reads. The
  * contract says tests must not mutate their sources, configs, `package.json`,
- * lockfiles or `pnpm-workspace.yaml` — Phase-3 negatives copy first. That
+ * lockfiles or `pnpm-workspace.yaml` — negatives copy first. That
  * contract used to be prose only, so a positive that wrote into the shared tree
- * (T2's d1 `db:check` injecting a `probe_<ts>` column) polluted the fixture
+ * (build's d1 `db:check` injecting a `probe_<ts>` column) polluted the fixture
  * every later test read, and the whole run still reported green.
  *
  * This module turns the contract into a checksum: `global-setup.ts` digests the
@@ -118,7 +118,7 @@ export const EXCLUDED_DIR_NAMES: ReadonlySet<string> = new Set([
   '.lighthouseci',
   '.visual-validation',
   // `seo:check` writes `<cwd>/.seo/seo-validation-{<ts>,latest}.json`
-  // unconditionally (`generateJson` defaults true), and its Phase-2 positive
+  // unconditionally (`generateJson` defaults true), and its positive
   // runs against the SHARED scaffold's frontend dir.
   '.seo',
   'test-results',
@@ -436,9 +436,9 @@ export function formatProtectedSetViolations(
     '',
     ...reports,
     '',
-    'Every T2/T3 file reads these scaffolds, so a write here silently changes',
-    'what every later test validates. Phase-3 negatives must mutate a COPY',
-    '(`withMutatedCopy`), and a Phase-2 positive that needs to write must copy too.',
+    'Every build/run file reads these scaffolds, so a write here silently changes',
+    'what every later test validates. negatives must mutate a COPY',
+    '(`withMutatedCopy`), and a positive that needs to write must copy too.',
     'If the path above is a legitimately-generated artifact, add it to the',
     'exclusion list in `acceptance/harness/integrity.ts` — do not widen an',
     'existing entry to make the run green.',

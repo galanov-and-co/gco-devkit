@@ -1,8 +1,8 @@
 /**
  * Tier + capability matrix for the acceptance suite (execution plan §6.2, §6.8).
  *
- * A *tier* governs how much of Phases 2-3 runs; a *capability* is an external
- * prerequisite (a tool/daemon being present).
+ * A *tier* governs how much of the positive and negative phases runs; a
+ * *capability* is an external prerequisite (a tool/daemon being present).
  *
  * ── The declared-capability contract ─────────────────────────────────────────
  * A skip is only honest when the host was never expected to have the
@@ -28,8 +28,8 @@
  *
  *   import { requireTier, Tier } from '../harness/capabilities.js';
  *
- *   describe('worker build [T2]', () => {
- *     const gate = requireTier(Tier.T2);
+ *   describe('worker build [build]', () => {
+ *     const gate = requireTier(Tier.Build);
  *     it.skipIf(gate.skip)(gate.reason ?? 'runs', async () => { ... });
  *   });
  *
@@ -40,14 +40,14 @@
 import { execFileSync } from 'node:child_process';
 import type { SkipAllowEntry } from '@galanov-and-co/vitest-no-skips';
 
-/** The three cost tiers. Every tier always runs Phase 1 (generate). */
+/** The three cost tiers. Every tier always generates. */
 export enum Tier {
   /** Structural — seconds, no install. */
-  T1 = 'T1',
+  Structure = 'structure',
   /** Install + typecheck — minutes. Needs Node/pnpm + Go. */
-  T2 = 'T2',
+  Build = 'build',
   /** Full execution — slow. Needs Go + Docker (incl. DinD) + browsers. */
-  T3 = 'T3',
+  Run = 'run',
 }
 
 /** Named external capabilities a tier may require. */
@@ -130,7 +130,7 @@ const PROBES: readonly CapabilityProbe[] = [
   {
     id: 'docker-dind',
     label: 'Docker-in-Docker (privileged container nesting)',
-    // T3 containers (semgrep, osv, d1-migrate, Playwright) need a usable
+    // run containers (semgrep, osv, d1-migrate, Playwright) need a usable
     // daemon. We treat a reachable daemon as the DinD signal; a dedicated
     // privileged-nesting probe is environment-specific and is left to the
     // CI runner config (§7 — DinD runner unspecified). When a finer probe is
@@ -148,11 +148,11 @@ const PROBES: readonly CapabilityProbe[] = [
   },
 ];
 
-/** Capabilities each tier requires. T1 requires nothing. */
+/** Capabilities each tier requires. structure requires nothing. */
 const TIER_REQUIREMENTS: Record<Tier, readonly Capability[]> = {
-  [Tier.T1]: [],
-  [Tier.T2]: ['node', 'pnpm', 'go'],
-  [Tier.T3]: ['node', 'pnpm', 'go', 'docker', 'docker-dind', 'browsers'],
+  [Tier.Structure]: [],
+  [Tier.Build]: ['node', 'pnpm', 'go'],
+  [Tier.Run]: ['node', 'pnpm', 'go', 'docker', 'docker-dind', 'browsers'],
 };
 
 /** Every capability the suite knows about. */
@@ -297,7 +297,7 @@ function declaredButAbsentMessage(
  * Evaluate one gate against `env`: THROW when a declared capability is absent,
  * skip when an undeclared one is, otherwise run.
  *
- * `scope` names the gate in messages — a tier id (`T2`) for `requireTier`, or
+ * `scope` names the gate in messages — a tier id (`build`) for `requireTier`, or
  * `''` for the ad-hoc `requireCapabilities` form.
  */
 export function evaluateCapabilityGate(
@@ -381,7 +381,7 @@ export function requireTier(tier: Tier): TierGate {
 
 /**
  * Same as `requireTier` but for an ad-hoc capability set (e.g. a single check
- * that needs Docker without the rest of T3). Returns a `TierGate`-shaped
+ * that needs Docker without the rest of the run tier). Returns a `TierGate`-shaped
  * object so it slots into `it.skipIf` identically.
  */
 export function requireCapabilities(...capabilities: Capability[]): Omit<TierGate, 'tier'> {

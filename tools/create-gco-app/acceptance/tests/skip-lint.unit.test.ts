@@ -32,7 +32,7 @@ tester.run('acceptance/no-skips', noAcceptanceSkips, {
     // A row registrar gated on the registration.
     "const rows = rowGate('worker', battery, it); rows('k').skipIf(gate.skip)('t', async () => { await run(); });",
     // Gate conditions the suite uses: a name that says skip, gate or has.
-    "it.skipIf(boundSkip)('x', () => {}); it.skipIf(t2Gate.skip)('y', () => {}); it.runIf(hasDocker)('z', () => {});",
+    "it.skipIf(boundSkip)('x', () => {}); it.skipIf(buildGate.skip)('y', () => {}); it.runIf(hasDocker)('z', () => {});",
     "describe.runIf(gate.missing.length === 0)('d', () => {});",
     // A named function that is not a test body may return on a gate.
     "function helper() { if (gate.skip) return; } it('x', () => { helper(); });",

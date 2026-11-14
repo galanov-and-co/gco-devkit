@@ -808,7 +808,7 @@ describe('deploy-workers — the wrangler it runs comes from the lockfile', () =
     // wrangler-action, whose own installer is the original defect. An install
     // here would need PACKAGES_READ_TOKEN declared, mapped and passed on the
     // three callers that carry none (see `acceptance/harness/ci-secrets.ts` and
-    // `t1-ci-born-compliance.acceptance.test.ts`).
+    // `structure-ci-born-compliance.acceptance.test.ts`).
     //
     // `resolve-locked-tool` is not an exception to this: it installs the pnpm
     // lockfile READER, in $RUNNER_TEMP, from its own committed lockfile — never

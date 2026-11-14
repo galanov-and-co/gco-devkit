@@ -20,7 +20,7 @@ import { gooseVersionRule } from './rules/goose-version.js';
  * and that carries no `schedule:`-triggered caller of `gco-mobile-expo-adoptable.yml`.
  * Every scaffold `create-gco-app` emitted with a mobile component was in exactly that
  * state until the caller template shipped, so registering it any earlier turned devkit's
- * OWN acceptance suite red — observed: `t3-root-checks.acceptance.test.ts > gco-doctor —
+ * OWN acceptance suite red — observed: `run-root-checks.acceptance.test.ts > gco-doctor —
  * PASSES once placeholders are replaced` failed with `catalogs.mobile pins expo, but no
  * workflow schedules the adoptable-SDK notifier`, on a scaffold that had done nothing
  * wrong.

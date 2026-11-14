@@ -9,7 +9,7 @@
  * reusable to validate its interface.
  *
  * WHY THIS IS A SHARED MODULE. These helpers were file-local to
- * `t1-reusable-workflow-contract.acceptance.test.ts`. Two files need them now:
+ * `structure-reusable-workflow-contract.acceptance.test.ts`. Two files need them now:
  * that test (which validates every SCAFFOLD-emitted caller against its callee)
  * and `devkit-reusable-workflow-contract.unit.test.ts` (which validates devkit's
  * own reusables and exercises the pure rules against inlined fixtures). The
@@ -185,7 +185,7 @@ export async function interfaceFor(
   try {
     iface = extractInterface(parseYaml(await readFile(file, 'utf-8')));
   } catch {
-    // Unresolved on disk — existence is `t1-ci-command-mapping`'s concern.
+    // Unresolved on disk — existence is `structure-ci-command-mapping`'s concern.
     iface = undefined;
   }
   interfaceCache.set(file, iface);

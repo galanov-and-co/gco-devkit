@@ -1,6 +1,6 @@
 <!--
-  The T3 probe island: the smallest runes-only Svelte 5 island whose state lives in the client.
-  The Phase-3 mutators in `acceptance/harness/t3-mutations.ts` anchor on its lines; keep them in step.
+  The run-tier probe island: the smallest runes-only Svelte 5 island whose state lives in the client.
+  The negative mutators in `acceptance/harness/run-mutations.ts` anchor on its lines; keep them in step.
 -->
 <script lang="ts">
   import type { CounterProps } from '../types';

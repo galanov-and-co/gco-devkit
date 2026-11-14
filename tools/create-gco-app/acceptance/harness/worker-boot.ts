@@ -84,7 +84,7 @@ const FAILED_TO_START = 'The Workers runtime failed to start';
  * caller's bind. For wrangler the window is short, and losing it produces a
  * loud `EADDRINUSE` in `output` rather than a wrong verdict.
  *
- * `t3-i18n-frontend-runtime` uses it for `astro preview` under Playwright,
+ * `run-i18n-frontend-runtime` uses it for `astro preview` under Playwright,
  * where the window is seconds: config writes, Playwright start-up and its
  * pre-launch probe all come before Astro binds. What the row reports depends
  * on how the port's holder answers that probe, and every outcome is red:

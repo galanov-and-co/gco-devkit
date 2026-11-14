@@ -5,7 +5,7 @@
  * WHY. gco-devkit#552: a vite `ssr.optimizeDeps.include` in the shared
  * `astro.config.ts` made `astro dev` answer every page with 500 in static mode,
  * while `astro build` and `astro preview` stayed green. Only the e2e smoke,
- * inside the Docker live stack, saw it. This helper lets a T3 row run every
+ * inside the Docker live stack, saw it. This helper lets a run row run every
  * server a frontend has, in each mode, on the host, and read what each route
  * answers.
  *

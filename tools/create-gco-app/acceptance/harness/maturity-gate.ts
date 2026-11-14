@@ -6,7 +6,7 @@ export const ACCEPTANCE_MINIMUM_RELEASE_AGE_ENV = 'GCO_ACCEPTANCE_MINIMUM_RELEAS
 
 /**
  * Read the temporary acceptance maturity age in minutes. The default stays 0
- * so ordinary T2/T3 runs keep their existing behavior; callers opt into a
+ * so ordinary build/run runs keep their existing behavior; callers opt into a
  * nonzero floor only to avoid a known-bad just-published registry release.
  */
 export function acceptanceMinimumReleaseAge(

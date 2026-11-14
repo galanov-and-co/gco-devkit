@@ -17,7 +17,7 @@
  * offender rather than a skip: a floor this test cannot read is not a floor it
  * has checked.
  *
- * A devkit-owned unit test rather than a T1 acceptance test: it reads
+ * A devkit-owned unit test rather than a structure-tier acceptance test: it reads
  * `DEVKIT_ROOT` only and never a generated scaffold, so it belongs where the
  * default `pnpm test` gates it on every pull request
  * (`devkit/how-to/update-acceptance-suite.md`, "Tiering"). It imports the LEAF

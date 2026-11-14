@@ -1,7 +1,7 @@
 /**
  * The acceptance run ledger: what each test file actually did.
  *
- * Each worker fork records, per file, the CI steps `t3-ci-execution` discovered
+ * Each worker fork records, per file, the CI steps `run-ci-execution` discovered
  * and executed, the scaffold copies it made and the tests that passed, and
  * writes that as a part file when the file ends (`harness/setup.ts`). The
  * run's teardown (`global-setup.ts`) merges the parts into
@@ -35,7 +35,7 @@ export interface RequiredCiStep {
 
 /**
  * CI steps this suite DEPENDS ON being discovered and executed, pinned by
- * MEMBERSHIP. `t3-ci-execution` fails when discovery stops producing one; the
+ * MEMBERSHIP. `run-ci-execution` fails when discovery stops producing one; the
  * parity inventory lists them; the ledger check fails when no run executed one.
  *
  * The §6.7 halving deleted go instance 2's `fmt-check`, `lint` and `test-cover`
