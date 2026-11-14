@@ -12,7 +12,10 @@
  * | push           | `github.event.before`         | that commit, not the moved main      |
  * | push           | all zeros, or empty           | none; the step fails                 |
  * | pull_request   | (merge commit on disk)        | the merge commit's first parent      |
+ * | pull_request   | (a non-merge commit on disk)  | none; the step fails                 |
  * | anything else  | —                             | none; the step fails                 |
+ *
+ * A refs/parity/base left by an earlier run in a reused workspace is deleted first, so a failed step leaves none.
  *
  * The origin sets `uploadpack.allowAnySHA1InWant`, as GitHub serves a fetch by commit ID.
  */
@@ -169,7 +172,30 @@ describe('acceptance parity base (gco-devkit#1230)', () => {
     expect(result.base).not.toBe(sha.feature);
   });
 
-  it.each(['workflow_dispatch', 'merge_group', ''])('a %s event fails and fetches no base', (event) => {
+  it('a pull request whose checkout is not a merge commit fails and fetches no base', () => {
+    // Without a second parent, `^1` would be the PR head's own parent: a check of the last commit only.
+    const dir = checkout('pull-request-not-merge', sha.feature);
+    const result = runStep(dir, { EVENT_NAME: 'pull_request', PUSH_BEFORE: sha.later });
+    expect(result.status).toBe(1);
+    expect(result.out).toContain(
+      `::error title=Acceptance parity::the pull_request checkout ${sha.feature} is not a merge commit`,
+    );
+    expect(result.base).toBe('');
+  });
+
+  it('a failed step leaves no refs/parity/base from an earlier run in the workspace', () => {
+    const dir = checkout('stale-base', sha.tested);
+    git(dir, ['update-ref', 'refs/parity/base', sha.tested]);
+    const result = runStep(dir, { EVENT_NAME: 'push', PUSH_BEFORE: '' });
+    expect(result.status).toBe(1);
+    expect(result.base).toBe('');
+  });
+
+  it.each([
+    ['workflow_dispatch', 'workflow_dispatch'],
+    ['merge_group', 'merge_group'],
+    ['nameless', ''],
+  ])('a %s event fails and fetches no base', (_label, event) => {
     const dir = checkout(`event-${event || 'none'}`, sha.tested);
     const result = runStep(dir, { EVENT_NAME: event, PUSH_BEFORE: sha.parent });
     expect(result.status).toBe(1);

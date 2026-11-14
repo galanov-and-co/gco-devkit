@@ -56,11 +56,16 @@ const PARITY_IF = '${{ !cancelled() }}';
 const PARITY_BASE_STEP = 'Fetch the base commit for the mapped inventory check';
 /** Its `run`, pinned whole: a fetch of `refs/heads/main` here compares a run with a main that moved after it. */
 const PARITY_BASE_RUN = [
+  'git update-ref -d refs/parity/base',
   'case "$EVENT_NAME" in',
   '  push) base="$PUSH_BEFORE" ;;',
   '  pull_request)',
   '    head="$(git rev-parse HEAD)"',
   '    git fetch --no-tags --depth=2 origin "$head"',
+  '    if ! git rev-parse --verify --quiet "${head}^2" >/dev/null; then',
+  '      echo "::error title=Acceptance parity::the pull_request checkout ${head} is not a merge commit"',
+  '      exit 1',
+  '    fi',
   '    base="$(git rev-parse --verify "${head}^1")"',
   '    ;;',
   '  *)',
