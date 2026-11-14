@@ -6,8 +6,8 @@
  * a test script is in exactly one shard. This file holds the workflow to the map: the
  * `test` job's matrix is exactly the map's shard keys, with no `include` or `exclude`, the
  * shard step runs the pinned command that selects its packages from the map, and the `ci`
- * job, the one named `Build & Test`, needs `setup` and `test`, runs whatever they returned
- * and fails unless both succeeded. No `defaults` reach the pinned steps. A shard key
+ * job, the one named `Build & Test`, needs `setup`, `test` and `acceptance-parity`, runs
+ * whatever they returned and fails unless all three succeeded. No `defaults` reach the pinned steps. A shard key
  * missing from the matrix would drop its packages' tests without a red anywhere.
  *
  * Leaf imports only: importing the acceptance harness barrel installs process signal
@@ -23,12 +23,12 @@ import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
 const CI = '.github/workflows/devkit-ci.yml';
 const MAP = 'ci-test-shards.json';
-const GATE_STEP = 'Require setup and every test shard to succeed';
+const GATE_STEP = 'Require setup, every test shard and acceptance parity to succeed';
 /** The gate's `run`, pinned whole: any edit to it, such as an early `exit 0` or `= failure`, is a contract change. */
 const GATE_RUN = [
-  'echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}"',
-  'if [ "$SETUP_RESULT" != success ] || [ "$TEST_RESULT" != success ]; then',
-  '  echo "::error title=Build & Test::setup is ${SETUP_RESULT} and the test shards are ${TEST_RESULT}; both must be success"',
+  'echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}; acceptance parity: ${PARITY_RESULT}"',
+  'if [ "$SETUP_RESULT" != success ] || [ "$TEST_RESULT" != success ] || [ "$PARITY_RESULT" != success ]; then',
+  '  echo "::error title=Build & Test::setup is ${SETUP_RESULT}, the test shards are ${TEST_RESULT} and acceptance parity is ${PARITY_RESULT}; all must be success"',
   '  exit 1',
   'fi',
   '',
@@ -118,7 +118,7 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
 
   if (aggregate.name !== 'Build & Test') problems.push('the ci job is not named Build & Test');
   const needs = Array.isArray(aggregate.needs) ? aggregate.needs : [];
-  for (const need of ['setup', 'test']) {
+  for (const need of ['setup', 'test', 'acceptance-parity']) {
     if (!needs.includes(need)) problems.push(`Build & Test does not need ${need}`);
   }
   if (aggregate.if !== '${{ always() }}') {
@@ -131,6 +131,7 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
   for (const [need, variable] of [
     ['setup', 'SETUP_RESULT'],
     ['test', 'TEST_RESULT'],
+    ['acceptance-parity', 'PARITY_RESULT'],
   ] as const) {
     if (gate?.env?.[variable] !== `\${{ needs.${need}.result }}`) {
       problems.push(`Build & Test does not read needs.${need}.result into ${variable}`);
@@ -143,7 +144,7 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
       problems.push(`Build & Test step "${String(step.name)}" carries ${key}`);
   }
 
-  for (const id of ['setup', 'test', 'ci']) {
+  for (const id of ['setup', 'test', 'acceptance-parity', 'ci']) {
     if (typeof jobs[id]?.['timeout-minutes'] !== 'number')
       problems.push(`job ${id} sets no timeout-minutes`);
   }
@@ -192,7 +193,7 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     ]);
 
     const noTestNeed = doc();
-    noTestNeed.jobs['ci']!.needs = ['setup'];
+    noTestNeed.jobs['ci']!.needs = ['setup', 'acceptance-parity'];
     expect(shardWiringProblems(noTestNeed, keys)).toEqual(['Build & Test does not need test']);
 
     const noTimeout = doc();
@@ -200,8 +201,21 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     expect(shardWiringProblems(noTimeout, keys)).toEqual(['job test sets no timeout-minutes']);
 
     const noSetupNeed = doc();
-    noSetupNeed.jobs['ci']!.needs = ['test'];
+    noSetupNeed.jobs['ci']!.needs = ['test', 'acceptance-parity'];
     expect(shardWiringProblems(noSetupNeed, keys)).toEqual(['Build & Test does not need setup']);
+
+    // The acceptance parity guard dropped from the aggregate: its red would no longer block a merge.
+    const noParityNeed = doc();
+    noParityNeed.jobs['ci']!.needs = ['setup', 'test'];
+    expect(shardWiringProblems(noParityNeed, keys)).toEqual([
+      'Build & Test does not need acceptance-parity',
+    ]);
+
+    const noParityTimeout = doc();
+    delete noParityTimeout.jobs['acceptance-parity']!['timeout-minutes'];
+    expect(shardWiringProblems(noParityTimeout, keys)).toEqual([
+      'job acceptance-parity sets no timeout-minutes',
+    ]);
 
     const renamed = doc();
     renamed.jobs['ci']!.name = 'Build and Test';
@@ -214,6 +228,12 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     delete gateOf(noTestRead).env!['TEST_RESULT'];
     expect(shardWiringProblems(noTestRead, keys)).toEqual([
       'Build & Test does not read needs.test.result into TEST_RESULT',
+    ]);
+
+    const noParityRead = doc();
+    delete gateOf(noParityRead).env!['PARITY_RESULT'];
+    expect(shardWiringProblems(noParityRead, keys)).toEqual([
+      'Build & Test does not read needs.acceptance-parity.result into PARITY_RESULT',
     ]);
 
     const failureForm = doc();

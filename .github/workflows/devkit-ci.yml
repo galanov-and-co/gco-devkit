@@ -20,7 +20,7 @@ permissions:
 env:
   FFMPEG_BIN: /usr/bin/false
 
-# Build & Test is three jobs (gco-devkit#1149). `setup` runs the checks that need doing once: the
+# Build & Test is three jobs (gco-devkit#1149), plus the acceptance parity guard it also needs. `setup` runs the checks that need doing once: the
 # dependency guards, the shard-map check, the branch guards, the deps-sync warning, type-check and the
 # i18n benchmark. `test` runs the workspace's tests as parallel shards, one per key of
 # ci-test-shards.json, which assigns every package with a test script to exactly one shard. `ci` keeps
@@ -273,26 +273,80 @@ jobs:
           export GCO_VITEST_SHARD
           pnpm -r --workspace-concurrency=1 --filter "$SHARD_FILTER" --if-present run test
 
+  # The acceptance parity guard (create-gco-app's update-acceptance-suite how-to): what the acceptance suite holds
+  # cannot shrink without a red line in the PR. No step installs or runs a scaffold: collection lists the suite
+  # without the shared scaffolds, the inventory check generates the structure scenarios without installing them,
+  # and the structure tier (t1-) reads no shared scaffold. Each guard step runs even when an earlier one failed,
+  # so one red guard does not hide another.
+  acceptance-parity:
+    name: Acceptance parity
+    # runner-class: fleet — the job owns its route.
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    # Stops a hung guard. No run history yet (reusable-workflows.md §13): derived from setup's measured install
+    # plus the local guard steps (collection 21 s, inventory check 37 s, lint 7 s, structure tier ~60 s) at 3x
+    # for a fleet slot; the derived worst case is 15 minutes.
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      # Hosted-only Actions caches (reusable-workflows.md §11): the fleet binds
+      # its pnpm store from the host, so a cache there only restores and tars
+      # what is already on disk.
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 26.9.0
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Fails on an undeclared, duplicate or unregistered T3_ROWS key, without building a scaffold.
+      - name: Collect the acceptance suite
+        if: ${{ !cancelled() }}
+        run: pnpm -C tools/create-gco-app test:acceptance:collect
+
+      # A removed or renamed test, T3 row, required CI step or scenario, or a changed generated file, is a line here.
+      - name: Check the acceptance inventory and scaffold list
+        if: ${{ !cancelled() }}
+        run: pnpm -C tools/create-gco-app acceptance:inventory:check
+
+      # .skip, .only, .todo and a gate early return inside a test (acceptance/harness/skip-lint.ts).
+      - name: Lint the acceptance files
+        if: ${{ !cancelled() }}
+        run: pnpm -C tools/create-gco-app exec eslint acceptance
+
+      - name: Run the structure tier
+        if: ${{ !cancelled() }}
+        env:
+          GCO_SKIP_SHARED_SCAFFOLDS: '1'
+        run: pnpm -C tools/create-gco-app exec vitest run --config vitest.acceptance.config.ts acceptance/tests/t1-
+
   # The one check the ruleset requires (tools/gh-repo-config/required-checks.json). `always()` makes it
   # report even when a job it needs failed or was cancelled, so a red shard is a red Build & Test and
   # never a skipped one.
   ci:
     name: Build & Test
-    needs: [setup, test]
+    needs: [setup, test, acceptance-parity]
     if: ${{ always() }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # Stops a hung gate: 2 x its longest measured run, rounded up to 5 (reusable-workflows.md §13); the samples are in gco-devkit#1150.
     timeout-minutes: 5
     steps:
-      - name: Require setup and every test shard to succeed
+      - name: Require setup, every test shard and acceptance parity to succeed
         env:
           SETUP_RESULT: ${{ needs.setup.result }}
           TEST_RESULT: ${{ needs.test.result }}
+          PARITY_RESULT: ${{ needs.acceptance-parity.result }}
         run: |
-          echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}"
-          if [ "$SETUP_RESULT" != success ] || [ "$TEST_RESULT" != success ]; then
-            echo "::error title=Build & Test::setup is ${SETUP_RESULT} and the test shards are ${TEST_RESULT}; both must be success"
+          echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}; acceptance parity: ${PARITY_RESULT}"
+          if [ "$SETUP_RESULT" != success ] || [ "$TEST_RESULT" != success ] || [ "$PARITY_RESULT" != success ]; then
+            echo "::error title=Build & Test::setup is ${SETUP_RESULT}, the test shards are ${TEST_RESULT} and acceptance parity is ${PARITY_RESULT}; all must be success"
             exit 1
           fi
 
