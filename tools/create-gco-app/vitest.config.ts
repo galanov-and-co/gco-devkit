@@ -54,7 +54,20 @@ function templateSrcAlias(): Plugin {
 
 export default defineConfig({
   test: {
-    reporters: ['default', new NoUnexpectedSkips()],
+    reporters: [
+      'default',
+      new NoUnexpectedSkips({
+        allow: [
+          // A copy tier the host's filesystem cannot run (tier 1 needs a
+          // clone-capable volume): every tier is registered, so every host
+          // lists the same tests, and the missing one skips here.
+          {
+            file: '**/acceptance/harness/workspace.unit.test.ts',
+            fullName: 'copyScaffold — invariants under tier *',
+          },
+        ],
+      }),
+    ],
     projects: [
       {
         test: {
