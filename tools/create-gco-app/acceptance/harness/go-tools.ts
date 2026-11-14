@@ -3,7 +3,7 @@
  * `golangci-lint`, `oapi-codegen` and `sqlc`, installed into `$GOPATH/bin`
  * when missing.
  *
- * `t3-go-checks` installs all four before its checks. `primeGeneratedClients`
+ * `run-go-checks` and `run-lefthook` install all four before their checks. `primeGeneratedClients`
  * installs `oapi-codegen` alone before the root `openapi:codegen`, whose Go
  * half (`make openapi-codegen`) needs it, so a host with Go but without the
  * tools still primes.
@@ -29,7 +29,7 @@ export const GO_TOOLS = {
 export type GoTool = keyof typeof GO_TOOLS;
 
 /** `$GOPATH/bin` — where `go install` drops the pinned tool binaries. */
-function goBin(): string {
+export function goBin(): string {
   const gopath = execFileSync('go', ['env', 'GOPATH'], {
     encoding: 'utf-8',
   }).trim();
