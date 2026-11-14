@@ -6,6 +6,7 @@ import {
 import local from "@galanov-and-co/eslint-rules";
 import { defineConfig } from "eslint/config";
 import globals from "globals";
+import { acceptanceLintPlugin } from "./acceptance/harness/skip-lint.ts";
 
 /** Use explicit tsconfig.eslint.json so scripts and config files are included. */
 function withEslintTsConfig(base) {
@@ -79,6 +80,15 @@ export default defineConfig([
       // `lastIndex` across calls and silently skips subjects (the 5d0f012 bug).
       "local/no-global-regex-test-predicate": "error",
     },
+  },
+
+  // ============================================================================
+  // Acceptance files: the skip lint (acceptance/harness/skip-lint.ts)
+  // ============================================================================
+  {
+    files: ["acceptance/**/*.acceptance.test.ts", "acceptance/**/*.contract.test.ts"],
+    plugins: { acceptance: acceptanceLintPlugin },
+    rules: { "acceptance/no-skips": "error" },
   },
 
   // ============================================================================
