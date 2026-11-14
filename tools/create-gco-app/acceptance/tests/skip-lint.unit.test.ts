@@ -29,6 +29,15 @@ tester.run('acceptance/no-skips', noAcceptanceSkips, {
     "it('x', () => { const f = () => { if (gate.skip) return; }; f(); });",
     // `.skip` on something that is not a test API.
     "it.skipIf(caps.skip)('x', () => { expect(gate.skip).toBe(false); });",
+    // A row registrar gated on the registration.
+    "const rows = rowGate('worker', battery, it); rows('k').skipIf(gate.skip)('t', async () => { await run(); });",
+    // Gate conditions the suite uses: a name that says skip, gate or has.
+    "it.skipIf(boundSkip)('x', () => {}); it.skipIf(t2Gate.skip)('y', () => {}); it.runIf(hasDocker)('z', () => {});",
+    "describe.runIf(gate.missing.length === 0)('d', () => {});",
+    // A named function that is not a test body may return on a gate.
+    "function helper() { if (gate.skip) return; } it('x', () => { helper(); });",
+    // `.skipIf` on something that is not a test API.
+    'rollout.skipIf(true);',
   ],
   invalid: [
     {
@@ -52,8 +61,64 @@ tester.run('acceptance/no-skips', noAcceptanceSkips, {
       errors: [{ messageId: 'gateReturn' }],
     },
     {
-      code: "it.skipIf(x)('builds', function () { if (!docker || skipDocker) { return; } });",
+      code: "it.skipIf(gate.skip)('builds', function () { if (!docker || skipDocker) { return; } });",
       errors: [{ messageId: 'gateReturn' }],
+    },
+    // A row registrar: the gate return, and a banned modifier, on `rows(...)`.
+    {
+      code: "const rows = rowGate('worker', battery, it); rows('k').skipIf(gate.skip)('t', () => { if (gate.skip) return; });",
+      errors: [{ messageId: 'gateReturn' }],
+    },
+    {
+      code: "const rows = rowGate('worker', battery, it); rows('k').skip('t', () => {});",
+      errors: [{ messageId: 'banned', data: { name: 'it.skip' } }],
+    },
+    // The `.runIf` forms.
+    {
+      code: "it.runIf(hasDocker)('t', () => { if (!hasDocker) return; });",
+      errors: [{ messageId: 'gateReturn' }],
+    },
+    // skipIf and runIf whose condition reads no gate.
+    {
+      code: "it.skipIf(true)('builds', () => {});",
+      errors: [{ messageId: 'ungated', data: { name: 'skipIf' } }],
+    },
+    {
+      code: "describe.runIf(false)('docker', () => {});",
+      errors: [{ messageId: 'ungated', data: { name: 'runIf' } }],
+    },
+    {
+      code: "it.skipIf(process.env['CI'] === 'true')('x', () => {});",
+      errors: [{ messageId: 'ungated', data: { name: 'skipIf' } }],
+    },
+    {
+      code: "const rows = rowGate('worker', battery, it); rows('k').skipIf(x)('t', () => {});",
+      errors: [{ messageId: 'ungated', data: { name: 'skipIf' } }],
+    },
+    // Gates whose names do not say skip, and the else branch.
+    {
+      code: "it('t', () => { if (gate.missing.length > 0) return; run(); });",
+      errors: [{ messageId: 'gateReturn' }],
+    },
+    {
+      code: "it('t', () => { if (!gate.skip) { run(); } else { return; } });",
+      errors: [{ messageId: 'gateReturn' }],
+    },
+    // A named body, a const body, and an aliased test API.
+    {
+      code: "function body() { if (gate.skip) return; run(); } it('t', body);",
+      errors: [{ messageId: 'gateReturn' }],
+    },
+    {
+      code: "const body = async () => { if (skip) return; }; test('t', body);",
+      errors: [{ messageId: 'gateReturn' }],
+    },
+    {
+      code: "const t = it; t.skip('x', () => {}); t('y', () => { if (gate.skip) return; });",
+      errors: [
+        { messageId: 'banned', data: { name: 'it.skip' } },
+        { messageId: 'gateReturn' },
+      ],
     },
   ],
 });

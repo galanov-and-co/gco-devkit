@@ -3,20 +3,27 @@
  *
  * A test that does not run must say so where the reporter sees it. The suite
  * already has two guards for that: `NoUnexpectedSkips` in every vitest config,
- * and the declared capability gates of `GCO_ACCEPTANCE_CAPS`. Four patterns
+ * and the declared capability gates of `GCO_ACCEPTANCE_CAPS`. These patterns
  * get past both, because each turns a test off in the source, not at run time:
  *
- * - `.skip` and `.todo` on `it`, `test`, `describe` or `suite`;
+ * - `.skip` and `.todo` on `it`, `test`, `describe`, `suite` or a row
+ *   registrar (`const rows = rowGate(…)`);
  * - `.only`, which turns every other test in the file off;
- * - an early `return` on a capability gate inside a test body, which reports
- *   the test as PASSED while it ran nothing.
+ * - `.skipIf(…)` or `.runIf(…)` whose condition reads no gate: `skipIf(true)`
+ *   is a `.skip`;
+ * - an early `return` on a gate inside a test body, which reports the test as
+ *   PASSED while it ran nothing.
  *
- * A gate is an `if` whose condition reads a `.skip` member or a name that says
- * skip (`gate.skip`, `skipDocker`). The gate belongs on the registration,
+ * A gate is an expression that reads a `.skip` member, a member of a name that
+ * says gate (`gate.missing`), or a name that says skip, gate or has
+ * (`skipDocker`, `t2Gate`, `hasDocker`). The gate belongs on the registration,
  * `it.skipIf(gate.skip)(…)` or `it.runIf(…)(…)`, where a skipped test is a
- * visible skip; this rule allows both. An early return in a hook
- * (`beforeAll`) is allowed: the hook has no result of its own and the gated
- * tests still report as skipped.
+ * visible skip. An early return in a hook (`beforeAll`) is allowed: the hook
+ * has no result of its own and the gated tests still report as skipped.
+ *
+ * A test body is a function passed to a test registration: inline, by name
+ * (`it('x', body)`), through an alias (`const t = it`), or through a curried
+ * registrar (`rows('k').skipIf(gate.skip)(name, fn)`).
  *
  * No devkit catalog carries the vitest ESLint plugin, so the rule is local. It
  * is plain ESTree: no type information, so it runs on any parser.
@@ -25,7 +32,7 @@
  * imports nothing at run time.
  */
 
-import type { Rule } from 'eslint';
+import type { Rule, Scope } from 'eslint';
 
 // ESTree's node types, reached through eslint's own types: `@types/estree` is
 // eslint's dependency, not this package's.
@@ -34,19 +41,11 @@ type NodeOf<T extends Node['type']> = Extract<Node, { type: T }>;
 
 const TEST_APIS = new Set(['it', 'test', 'describe', 'suite']);
 const BANNED = new Set(['skip', 'only', 'todo']);
+const CONDITIONAL = new Set(['skipIf', 'runIf']);
 const TEST_CALLS = new Set(['it', 'test']);
+/** The harness factory whose result registers tests like `it` (`harness/t3.ts`). */
+const ROW_REGISTRAR_FACTORY = 'rowGate';
 const FUNCTIONS = new Set(['FunctionExpression', 'ArrowFunctionExpression', 'FunctionDeclaration']);
-
-/** The identifier a member chain starts from: `it` for `it.concurrent.skip`. */
-function rootName(node: Node): string | undefined {
-  let current: Node = node;
-  for (;;) {
-    if (current.type === 'Identifier') return current.name;
-    if (current.type === 'MemberExpression') current = current.object as Node;
-    else if (current.type === 'CallExpression') current = current.callee as Node;
-    else return undefined;
-  }
-}
 
 function propertyName(node: NodeOf<'MemberExpression'>): string | undefined {
   const property = node.property as Node;
@@ -55,10 +54,79 @@ function propertyName(node: NodeOf<'MemberExpression'>): string | undefined {
   return undefined;
 }
 
-/** Whether an expression reads a gate: a `.skip` member or a name that says skip. */
+/** The identifier a member chain starts from: `it` for `it.concurrent.skip`. */
+function rootIdentifier(node: Node): NodeOf<'Identifier'> | undefined {
+  let current: Node = node;
+  for (;;) {
+    if (current.type === 'Identifier') return current;
+    if (current.type === 'MemberExpression') current = current.object as Node;
+    else if (current.type === 'CallExpression') current = current.callee as Node;
+    else return undefined;
+  }
+}
+
+/** The variable an identifier refers to, searched up the scope chain. */
+function resolveVariable(
+  context: Rule.RuleContext,
+  identifier: NodeOf<'Identifier'>,
+): Scope.Variable | undefined {
+  let scope: Scope.Scope | null = context.sourceCode.getScope(identifier);
+  while (scope) {
+    const variable = scope.set.get(identifier.name);
+    if (variable) return variable;
+    scope = scope.upper;
+  }
+  return undefined;
+}
+
+/**
+ * The test API an identifier stands for: `it` for `it`, for `const t = it`,
+ * and for `const rows = rowGate(…, it)`. Undefined for anything else.
+ */
+function testApiOf(context: Rule.RuleContext, identifier: NodeOf<'Identifier'>): string | undefined {
+  const variable = resolveVariable(context, identifier);
+  if (variable === undefined || variable.defs.length === 0) {
+    // An unresolved global: vitest's globals, or an import resolved by name below.
+    return TEST_APIS.has(identifier.name) ? identifier.name : undefined;
+  }
+  const def = variable.defs[0]!;
+  if (def.type === 'ImportBinding') {
+    const imported = (def.node as { imported?: { name?: string } }).imported?.name;
+    return imported !== undefined && TEST_APIS.has(imported) ? imported : undefined;
+  }
+  if (def.type !== 'Variable') return undefined;
+  const init = (def.node as { init?: Node | null }).init;
+  if (!init) return undefined;
+  if (init.type === 'Identifier' && init !== identifier) return testApiOf(context, init);
+  if (
+    init.type === 'CallExpression' &&
+    (init.callee as Node).type === 'Identifier' &&
+    (init.callee as NodeOf<'Identifier'>).name === ROW_REGISTRAR_FACTORY
+  ) {
+    return 'it';
+  }
+  return undefined;
+}
+
+/** The test API a member chain or call starts from, through aliases. */
+function rootApi(context: Rule.RuleContext, node: Node): string | undefined {
+  const root = rootIdentifier(node);
+  return root === undefined ? undefined : testApiOf(context, root);
+}
+
+/** Whether a name says it is a gate: `skip`, `goSkip`, `t2Gate`, `hasDocker`. */
+function isGateName(name: string): boolean {
+  return /skip|gate/i.test(name) || /^has[A-Z_]/.test(name);
+}
+
+/** Whether an expression reads a gate. */
 function readsGate(node: Node): boolean {
-  if (node.type === 'Identifier') return /skip/i.test(node.name);
-  if (node.type === 'MemberExpression' && propertyName(node) === 'skip') return true;
+  if (node.type === 'Identifier') return isGateName(node.name);
+  if (node.type === 'MemberExpression') {
+    if (propertyName(node) === 'skip') return true;
+    const root = rootIdentifier(node);
+    if (root !== undefined && isGateName(root.name)) return true;
+  }
   return Object.entries(node).some(([key, value]) => {
     if (key === 'parent') return false;
     const children: unknown[] = Array.isArray(value) ? value : [value];
@@ -72,12 +140,48 @@ function readsGate(node: Node): boolean {
   });
 }
 
-/** Whether a function is the body of an `it`/`test` registration. */
-function isTestBody(fn: Node): boolean {
+/** Whether a call registers a test (`it`, `test`, an alias, a curried registrar). */
+function isTestRegistration(context: Rule.RuleContext, call: NodeOf<'CallExpression'>): boolean {
+  const callee = call.callee as Node;
+  // `rows('k').skipIf(gate.skip)(name, fn)` and `it.skipIf(…)(name, fn)`.
+  if (
+    callee.type === 'CallExpression' &&
+    (callee.callee as Node).type === 'MemberExpression' &&
+    CONDITIONAL.has(propertyName(callee.callee as NodeOf<'MemberExpression'>) ?? '')
+  ) {
+    const api = rootApi(context, callee);
+    return api !== undefined && TEST_CALLS.has(api);
+  }
+  const api = rootApi(context, callee);
+  return api !== undefined && TEST_CALLS.has(api);
+}
+
+/** The variables a function is bound to: `function body() {}` or `const body = () => {}`. */
+function boundVariables(context: Rule.RuleContext, fn: Node): Scope.Variable[] {
+  if (fn.type === 'FunctionDeclaration') return [...context.sourceCode.getDeclaredVariables(fn)];
+  const parent = fn.parent;
+  if (parent?.type === 'VariableDeclarator' && parent.init === fn) {
+    return [...context.sourceCode.getDeclaredVariables(parent)];
+  }
+  return [];
+}
+
+/** Whether a function is the body of a test registration, inline or by name. */
+function isTestBody(context: Rule.RuleContext, fn: Node): boolean {
   const call = fn.parent;
-  if (call?.type !== 'CallExpression' || !(call.arguments as Node[]).includes(fn)) return false;
-  const root = rootName(call.callee as Node);
-  return root !== undefined && TEST_CALLS.has(root);
+  if (call?.type === 'CallExpression' && (call.arguments as Node[]).includes(fn)) {
+    return isTestRegistration(context, call);
+  }
+  return boundVariables(context, fn).some((variable) =>
+    variable.references.some((reference) => {
+      const parent = (reference.identifier as Node).parent;
+      return (
+        parent?.type === 'CallExpression' &&
+        (parent.arguments as Node[]).includes(reference.identifier as Node) &&
+        isTestRegistration(context, parent)
+      );
+    }),
+  );
 }
 
 function enclosingFunction(node: Node): Node | undefined {
@@ -86,11 +190,13 @@ function enclosingFunction(node: Node): Node | undefined {
   return current ?? undefined;
 }
 
-/** The `if` whose consequent is, or directly holds, the return. */
+/** The `if` whose consequent or alternate is, or directly holds, the return. */
 function guardingIf(node: Node): NodeOf<'IfStatement'> | undefined {
   const holder = node.parent?.type === 'BlockStatement' ? node.parent : node;
   const parent = holder.parent;
-  return parent?.type === 'IfStatement' && parent.consequent === holder ? parent : undefined;
+  return parent?.type === 'IfStatement' && (parent.consequent === holder || parent.alternate === holder)
+    ? parent
+    : undefined;
 }
 
 export const noAcceptanceSkips: Rule.RuleModule = {
@@ -98,13 +204,16 @@ export const noAcceptanceSkips: Rule.RuleModule = {
     type: 'problem',
     docs: {
       description:
-        'Ban .skip, .only, .todo and a gate early return inside a test in the acceptance suite',
+        'Ban .skip, .only, .todo, an ungated skipIf/runIf and a gate early return inside a test in the acceptance suite',
     },
     schema: [],
     messages: {
       banned:
         '`{{name}}` turns tests off in the source, where no reporter sees it. Gate the ' +
         'registration with `.skipIf(gate.skip)` or `.runIf(…)`, or delete the test.',
+      ungated:
+        '`{{name}}` reads no gate, so it is a skip in the source. Pass a capability gate ' +
+        '(`gate.skip`), or delete the test.',
       gateReturn:
         'An early return on a gate inside a test reports it PASSED while it ran nothing. ' +
         'Gate the registration with `.skipIf(gate.skip)` instead.',
@@ -115,15 +224,25 @@ export const noAcceptanceSkips: Rule.RuleModule = {
       MemberExpression(node) {
         const name = propertyName(node);
         if (name === undefined || !BANNED.has(name)) return;
-        const root = rootName(node.object as Node);
-        if (root === undefined || !TEST_APIS.has(root)) return;
-        context.report({ node, messageId: 'banned', data: { name: `${root}.${name}` } });
+        const api = rootApi(context, node.object as Node);
+        if (api === undefined) return;
+        context.report({ node, messageId: 'banned', data: { name: `${api}.${name}` } });
+      },
+      CallExpression(node) {
+        const callee = node.callee as Node;
+        if (callee.type !== 'MemberExpression') return;
+        const name = propertyName(callee);
+        if (name === undefined || !CONDITIONAL.has(name)) return;
+        if (rootApi(context, callee.object as Node) === undefined) return;
+        const condition = node.arguments[0] as Node | undefined;
+        if (condition !== undefined && readsGate(condition)) return;
+        context.report({ node, messageId: 'ungated', data: { name } });
       },
       ReturnStatement(node) {
         const guard = guardingIf(node);
         if (guard === undefined || !readsGate(guard.test as Node)) return;
         const fn = enclosingFunction(node);
-        if (fn !== undefined && isTestBody(fn)) {
+        if (fn !== undefined && isTestBody(context, fn)) {
           context.report({ node, messageId: 'gateReturn' });
         }
       },
