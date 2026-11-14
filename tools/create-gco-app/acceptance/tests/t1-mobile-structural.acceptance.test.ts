@@ -194,12 +194,14 @@ async function assertMobileInstance(
       `package '${bundleId}'`,
   ).toContain(`package: '${bundleId}'`);
 
-  // (7b) release.yml excludes this mobile path from the artifact + staging
-  // matrices via `strategy.matrix.exclude` — NOT a job-level `if:`, where the
-  // `matrix` context is unavailable and `!startsWith(matrix.path, 'mobile/')`
-  // silently never fires (a native Expo app has no build artifact; it ships via
-  // EAS/store from mobile-deploy.yml). A project whose every release package is
-  // mobile emits neither job: nothing it releases ships an archive or image.
+  // (7b) release.yml excludes this mobile path from the artifact matrix via
+  // `strategy.matrix.exclude` — NOT a job-level `if:`, where the `matrix`
+  // context is unavailable and `!startsWith(matrix.path, 'mobile/')` silently
+  // never fires — and from the staging dispatch's `EXCLUDED` list, which
+  // `deploy-staging` filters the released paths through (a native Expo app has
+  // no build artifact; it ships via EAS/store from mobile-deploy.yml). A project
+  // whose every release package is mobile emits neither job: nothing it
+  // releases ships an archive or image.
   const releaseRaw = await readFile(
     path.join(projectDir, '.github', 'workflows', 'release.yml'),
     'utf-8',
@@ -215,7 +217,10 @@ async function assertMobileInstance(
   )) as {
     jobs?: Record<
       string,
-      { strategy?: { matrix?: { exclude?: { path?: string }[] } } }
+      {
+        strategy?: { matrix?: { exclude?: { path?: string }[] } };
+        steps?: { env?: Record<string, string> }[];
+      }
     >;
   };
   const shipsArtifacts = Object.values(releaseConfig.packages ?? {}).some(
@@ -229,9 +234,15 @@ async function assertMobileInstance(
       ).toBeUndefined();
       continue;
     }
-    const excluded = (
-      releaseDoc.jobs?.[job]?.strategy?.matrix?.exclude ?? []
-    ).map((e) => e.path);
+    const dispatchExcluded = releaseDoc.jobs?.[job]?.steps?.find(
+      (step) => step.env?.['EXCLUDED'] !== undefined,
+    )?.env?.['EXCLUDED'];
+    const excluded =
+      job === 'deploy-staging'
+        ? (JSON.parse(dispatchExcluded ?? '[]') as string[])
+        : (releaseDoc.jobs?.[job]?.strategy?.matrix?.exclude ?? []).map(
+            (e) => e.path,
+          );
     expect(
       excluded,
       `${scaffold.mode}: release.yml job "${job}" must exclude mobile/${name}`,
