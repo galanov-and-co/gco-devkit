@@ -45,10 +45,11 @@ export async function dockerComposeConfig(
   composeFile = 'compose.yaml',
 ): Promise<ComposeConfig> {
   const composePath = path.join(projectDir, composeFile);
-  const result = await runCommand('docker', ['compose', '-f', composePath, 'config'], {
-    cwd: projectDir,
-    timeout: 60_000,
-  });
+  const result = await runCommand(
+    'docker',
+    ['compose', '-f', composePath, 'config'],
+    { cwd: projectDir, timeout: 60_000 },
+  );
   if (result.exitCode !== 0) {
     throw new Error(
       `docker compose config failed for ${composePath} ` +
@@ -75,7 +76,10 @@ export async function dockerComposeConfig(
  * (set equality). Throws a descriptive error listing missing/unexpected keys.
  * This is the §6.4 "expected service keys present, not just valid YAML" rule.
  */
-export function assertComposeServices(config: ComposeConfig, expected: readonly string[]): void {
+export function assertComposeServices(
+  config: ComposeConfig,
+  expected: readonly string[],
+): void {
   const actual = new Set(config.serviceKeys);
   const want = new Set(expected);
   const missing = [...want].filter((k) => !actual.has(k));
@@ -192,7 +196,9 @@ export async function findDanglingComposeBuildRefs(
 ): Promise<DanglingRef[]> {
   let composeDoc: unknown;
   try {
-    composeDoc = parseYaml(await readFile(path.join(projectDir, composeFile), 'utf-8'));
+    composeDoc = parseYaml(
+      await readFile(path.join(projectDir, composeFile), 'utf-8'),
+    );
   } catch {
     return [];
   }
@@ -211,9 +217,14 @@ export async function findDanglingComposeBuildRefs(
     // The build context dir, project-relative; the Dockerfile path is relative
     // to the project root in these scaffolds (`dockerfile:` is repo-rooted).
     const contextDir = path.join(projectDir, context);
-    const dfRel = typeof dockerfile === 'string' ? dockerfile : 'Dockerfile';
-    const dockerfileAbs = path.isAbsolute(dfRel) ? dfRel : path.join(projectDir, dfRel);
-    dangling.push(...(await scanDockerfileCopy(dockerfileAbs, contextDir, dfRel, opts)));
+    const dfRel =
+      typeof dockerfile === 'string' ? dockerfile : 'Dockerfile';
+    const dockerfileAbs = path.isAbsolute(dfRel)
+      ? dfRel
+      : path.join(projectDir, dfRel);
+    dangling.push(
+      ...(await scanDockerfileCopy(dockerfileAbs, contextDir, dfRel, opts)),
+    );
   }
   return dangling;
 }
@@ -258,7 +269,10 @@ async function scanDockerfileCopy(
  * Read + JSON-parse a file from a scaffold (typed-`unknown` return; caller
  * narrows). Convenience for structural assertions over `package.json` etc.
  */
-export async function readJsonFile(projectDir: string, relPath: string): Promise<unknown> {
+export async function readJsonFile(
+  projectDir: string,
+  relPath: string,
+): Promise<unknown> {
   const content = await readFile(path.join(projectDir, relPath), 'utf-8');
   return JSON.parse(content);
 }
@@ -267,13 +281,19 @@ export async function readJsonFile(projectDir: string, relPath: string): Promise
  * Read + YAML-parse a file from a scaffold. Convenience for structural
  * assertions over workflow files / `compose.yaml` / `lefthook.yml`.
  */
-export async function readYamlFile(projectDir: string, relPath: string): Promise<unknown> {
+export async function readYamlFile(
+  projectDir: string,
+  relPath: string,
+): Promise<unknown> {
   const content = await readFile(path.join(projectDir, relPath), 'utf-8');
   return parseYaml(content);
 }
 
 /** True when a path exists inside a scaffold (relative to its project root). */
-export async function scaffoldHas(projectDir: string, relPath: string): Promise<boolean> {
+export async function scaffoldHas(
+  projectDir: string,
+  relPath: string,
+): Promise<boolean> {
   return exists(path.join(projectDir, relPath));
 }
 
@@ -342,7 +362,9 @@ export async function readMakefileTargets(
  * `pnpm build` step keyed on `matrix.path` runs once per released package.
  * Returned scaffold-relative; empty for a root-only scaffold.
  */
-export async function releasePackagePaths(projectDir: string): Promise<string[]> {
+export async function releasePackagePaths(
+  projectDir: string,
+): Promise<string[]> {
   let doc: unknown;
   try {
     doc = await readJsonFile(projectDir, '.github/release-please-config.json');
@@ -365,7 +387,9 @@ export async function releasePackagePaths(projectDir: string): Promise<string[]>
  * check. Reads `pnpm-workspace.yaml` for the member globs, then each member's
  * `package.json` `name`.
  */
-export async function workspacePackageDirs(projectDir: string): Promise<Map<string, string>> {
+export async function workspacePackageDirs(
+  projectDir: string,
+): Promise<Map<string, string>> {
   const byName = new Map<string, string>();
   let wsDoc: unknown;
   try {

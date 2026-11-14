@@ -45,7 +45,7 @@ function withDefaultTests(inventory: Inventory, tests: readonly string[]): Inven
 describe('the inventory', () => {
   it('reads every vitest config in the package, the contract config included', () => {
     const onDisk = readdirSync(PACKAGE_ROOT)
-      .filter((name) => /^vitest(\..+)?\.config\.ts$/.test(name))
+      .filter((name) => /^vitest(\..+)?\.config\.(c|m)?(t|j)s$/.test(name))
       .sort();
     expect(Object.values(VITEST_CONFIGS).sort()).toEqual(onDisk);
     const inventory = committedInventory();
@@ -54,20 +54,27 @@ describe('the inventory', () => {
     }
   });
 
-  it('lists a test the host gates off, under the same ID on every host', async () => {
-    const config = path.join('acceptance', 'inventory', 'fixtures', 'gated.config.ts');
-    const file = path.join('acceptance', 'inventory', 'fixtures', 'gated.fixture.ts');
-    expect(await listTests(config)).toEqual([
-      `${file} > a gated block > is inside it`,
-      `${file} > is gated off (<gate>)`,
-      `${file} > runs`,
-    ]);
-  }, 60_000);
+  it(
+    'lists a test the host gates off, under the same ID on every host',
+    async () => {
+      const config = path.join('acceptance', 'inventory', 'fixtures', 'gated.config.ts');
+      const file = path.join('acceptance', 'inventory', 'fixtures', 'gated.fixture.ts');
+      expect(await listTests(config)).toEqual([
+        `${file} > a gated block > is inside it`,
+        `${file} > is gated off (<gate>)`,
+        `${file} > runs`,
+      ]);
+    },
+    60_000,
+  );
 
   it('shows a deleted test as one removed line', () => {
     const committed = committedInventory();
     const [deleted, ...kept] = committed.tests.default;
-    const diff = diffLines(recordLines(committed), recordLines(withDefaultTests(committed, kept)));
+    const diff = diffLines(
+      recordLines(committed),
+      recordLines(withDefaultTests(committed, kept)),
+    );
     expect(diff).toEqual([`- tests.default: ${deleted}`]);
   });
 
@@ -111,12 +118,16 @@ describe('the scaffold list', () => {
     }
   }
 
-  it('is the same with the clock moved a day', async () => {
-    const today = await generateAt(new Date('2026-11-14T12:00:00Z'));
-    const tomorrow = await generateAt(new Date('2026-11-15T12:00:00Z'));
-    expect(today.length).toBeGreaterThan(1000);
-    expect(diffLines(today, tomorrow)).toEqual([]);
-  }, 120_000);
+  it(
+    'is the same with the clock moved a day',
+    async () => {
+      const today = await generateAt(new Date('2026-11-14T12:00:00Z'));
+      const tomorrow = await generateAt(new Date('2026-11-15T12:00:00Z'));
+      expect(today.length).toBeGreaterThan(1000);
+      expect(diffLines(today, tomorrow)).toEqual([]);
+    },
+    120_000,
+  );
 
   it('runs no go mod tidy, which a scaffold made for a project does', async () => {
     const go = getScenario('go-only');
@@ -180,9 +191,7 @@ describe('the run ledger check', () => {
   }
 
   it('passes a ledger that executed every required and discovered step', () => {
-    const ledger: Ledger = {
-      'acceptance/tests/t3-ci-execution.acceptance.test.ts': entry(REQUIRED),
-    };
+    const ledger: Ledger = { 'acceptance/tests/t3-ci-execution.acceptance.test.ts': entry(REQUIRED) };
     expect(ledgerProblems([ledger], REQUIRED)).toEqual([]);
   });
 
