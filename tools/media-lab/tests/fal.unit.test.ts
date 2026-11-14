@@ -1196,9 +1196,12 @@ describe('queueTimeoutMs', () => {
    * A fake exchange past this many requests is a regression that never ends.
    * With `sleep` stubbed and `pollIntervalMs: 0` such a loop is microtask-only,
    * so it starves the event loop and vitest's own timeout could never fire; the
-   * fake fetch throws instead, and the case names what happened.
+   * fake fetch throws instead, and the case names what happened. Derived from
+   * the deadline because the poll case makes QUEUE_TIMEOUT_MS + 1 polls: a
+   * fixed cap would call a correct provider a runaway once QUEUE_TIMEOUT_MS is
+   * raised to meet it.
    */
-  const RUNAWAY_REQUESTS = 50;
+  const RUNAWAY_REQUESTS = 5 * QUEUE_TIMEOUT_MS;
 
   afterEach(() => {
     vi.useRealTimers();
@@ -1356,8 +1359,9 @@ describe('queueTimeoutMs', () => {
     const pending = timed.submit(request(), budget).finally(() => {
       settled = true;
     });
-    // Fake time never moves here, so a poll loop that waits on a timer instead
-    // of the injected sleep stalls; real event-loop turns bound the wait.
+    // The test never advances fake time; only the injected sleep moves it. So a
+    // poll loop that waits on a timer instead of the injected sleep stalls, and
+    // real event-loop turns bound the wait.
     for (let turn = 0; turn < 1000 && !settled; turn += 1) {
       await new Promise((resolve) => setImmediate(resolve));
     }
