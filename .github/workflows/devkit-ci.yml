@@ -310,17 +310,45 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm -C tools/create-gco-app test:acceptance:collect
 
-      # The mapped check below reads main's inventory; a depth-1 checkout has no other ref.
-      - name: Fetch main for the mapped inventory check
+      # The mapped check below compares against the commit this run's tree was built on (gco-devkit#1230), fetched to
+      # refs/parity/base. A push compares with the main it replaced (`github.event.before`: the parent of a squash or a
+      # merge commit, the old tip under a rebase merge). A pull request compares with the first parent of the merge
+      # commit it checked out, which is the main that commit was built on. Never `refs/heads/main` as it reads when the
+      # job runs: main may have moved since, so a later rename would be compared against a tree that never held it.
+      # Any other event, or a missing or all-zero base, fails the step, and the check below then cannot find its base.
+      - name: Fetch the base commit for the mapped inventory check
         if: ${{ !cancelled() }}
-        run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT_NAME" in
+            push) base="$PUSH_BEFORE" ;;
+            pull_request)
+              head="$(git rev-parse HEAD)"
+              git fetch --no-tags --depth=2 origin "$head"
+              base="$(git rev-parse --verify "${head}^1")"
+              ;;
+            *)
+              echo "::error title=Acceptance parity::no parity base is defined for a ${EVENT_NAME} event"
+              exit 1
+              ;;
+          esac
+          case "$base" in
+            '' | 0000000000000000000000000000000000000000)
+              echo "::error title=Acceptance parity::the ${EVENT_NAME} event names no base commit"
+              exit 1
+              ;;
+          esac
+          git fetch --no-tags --depth=1 origin "+${base}:refs/parity/base"
+          echo "Parity base: ${base} (${EVENT_NAME})"
 
       # A removed or renamed test, per-instance row, required CI step or scenario, or a changed generated file, is a line
-      # here. `--base` also maps main's inventory through the `renames` map: a PR that changes the map must add, remove
+      # here. `--base` also maps the base's inventory through the `renames` map: a change to the map must add, remove
       # and reflag nothing.
       - name: Check the acceptance inventory and scaffold list
         if: ${{ !cancelled() }}
-        run: pnpm -C tools/create-gco-app acceptance:inventory:check --base origin/main
+        run: pnpm -C tools/create-gco-app acceptance:inventory:check --base refs/parity/base
 
       # .skip, .only, .todo and a gate early return inside a test (acceptance/harness/skip-lint.ts).
       - name: Lint the acceptance files

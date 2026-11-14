@@ -52,18 +52,49 @@ const RUN_TESTS_RUN = [
  * guard after an earlier one went red, so one run names every break.
  */
 const PARITY_IF = '${{ !cancelled() }}';
+/** The step that fetches the commit the run's tree was built on to refs/parity/base (gco-devkit#1230). */
+const PARITY_BASE_STEP = 'Fetch the base commit for the mapped inventory check';
+/** Its `run`, pinned whole: a fetch of `refs/heads/main` here compares a run with a main that moved after it. */
+const PARITY_BASE_RUN = [
+  'case "$EVENT_NAME" in',
+  '  push) base="$PUSH_BEFORE" ;;',
+  '  pull_request)',
+  '    head="$(git rev-parse HEAD)"',
+  '    git fetch --no-tags --depth=2 origin "$head"',
+  '    base="$(git rev-parse --verify "${head}^1")"',
+  '    ;;',
+  '  *)',
+  '    echo "::error title=Acceptance parity::no parity base is defined for a ${EVENT_NAME} event"',
+  '    exit 1',
+  '    ;;',
+  'esac',
+  'case "$base" in',
+  "  '' | 0000000000000000000000000000000000000000)",
+  '    echo "::error title=Acceptance parity::the ${EVENT_NAME} event names no base commit"',
+  '    exit 1',
+  '    ;;',
+  'esac',
+  'git fetch --no-tags --depth=1 origin "+${base}:refs/parity/base"',
+  'echo "Parity base: ${base} (${EVENT_NAME})"',
+  '',
+].join('\n');
 const PARITY_STEPS: readonly { name: string; run: string; env?: Record<string, string> }[] = [
   {
     name: 'Collect the acceptance suite',
     run: 'pnpm -C tools/create-gco-app test:acceptance:collect',
   },
   {
-    name: 'Fetch main for the mapped inventory check',
-    run: 'git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main',
+    // Its behaviour per event is executed in devkit-parity-base.unit.test.ts (gco-devkit#1230).
+    name: PARITY_BASE_STEP,
+    run: PARITY_BASE_RUN,
+    env: {
+      EVENT_NAME: '${{ github.event_name }}',
+      PUSH_BEFORE: '${{ github.event.before }}',
+    },
   },
   {
     name: 'Check the acceptance inventory and scaffold list',
-    run: 'pnpm -C tools/create-gco-app acceptance:inventory:check --base origin/main',
+    run: 'pnpm -C tools/create-gco-app acceptance:inventory:check --base refs/parity/base',
   },
   { name: 'Lint the acceptance files', run: 'pnpm -C tools/create-gco-app exec eslint acceptance' },
   {
