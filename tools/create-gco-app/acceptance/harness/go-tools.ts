@@ -3,10 +3,10 @@
  * `golangci-lint`, `oapi-codegen` and `sqlc`, installed into `$GOPATH/bin`
  * when missing.
  *
- * `run-go-checks` and `run-lefthook` install all four before their checks. `primeGeneratedClients`
- * installs `oapi-codegen` alone before the root `openapi:codegen`, whose Go
- * half (`make openapi-codegen`) needs it, so a host with Go but without the
- * tools still primes.
+ * `run-go-checks` and `run-lefthook` install all four before their checks.
+ * `primeGeneratedClients` installs `oapi-codegen` alone before the root
+ * `openapi:codegen`, whose Go half (`make openapi-codegen`) needs it, so a host
+ * with Go but without the tools still primes.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -34,6 +34,19 @@ export function goBin(): string {
     encoding: 'utf-8',
   }).trim();
   return path.join(gopath, 'bin');
+}
+
+/**
+ * An env overlay appending `$GOPATH/bin` to `PATH`: the root `openapi:codegen`
+ * drives each Go surface owner's `make openapi-codegen`, which needs the pinned
+ * `oapi-codegen`. `runCommand` merges it over `process.env`. Empty without Go.
+ */
+export function goEnv(): Record<string, string> {
+  try {
+    return { PATH: `${process.env['PATH'] ?? ''}:${goBin()}` };
+  } catch {
+    return {};
+  }
 }
 
 /** Whether a binary already resolves on the current PATH (+ $GOPATH/bin). */

@@ -16,32 +16,13 @@
  * run.
  */
 
-import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import type { Scenario } from '../scenarios.js';
 import { requireCapabilities } from './capabilities.js';
 import { runCommand, type CommandResult } from './exec.js';
 import type { GeneratedScaffold } from './generate.js';
-import { installGoTools } from './go-tools.js';
+import { goEnv, installGoTools } from './go-tools.js';
 import { countFilesUnder } from './build.js';
-
-/**
- * An env overlay adding `$GOPATH/bin` to `PATH`: the root `openapi:codegen`
- * drives each Go surface owner's `make openapi-codegen`, which needs the pinned
- * `oapi-codegen`. `runCommand` merges it over `process.env`. Empty without Go.
- */
-export function goEnv(): Record<string, string> {
-  try {
-    const gopath = execFileSync('go', ['env', 'GOPATH'], {
-      encoding: 'utf-8',
-    }).trim();
-    return {
-      PATH: `${process.env['PATH'] ?? ''}:${path.join(gopath, 'bin')}`,
-    };
-  } catch {
-    return {};
-  }
-}
 
 /**
  * The client directories a mobile app of `scenario` imports, under
