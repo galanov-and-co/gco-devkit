@@ -13,11 +13,16 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  applyRenames,
   diffLines,
   INVENTORY_PATH,
   type Inventory,
   listTests,
+  mappedDiff,
   recordLines,
+  renameProblems,
+  type Renames,
+  ROWS_SECTION,
   SCAFFOLD_LIST_PATH,
   VITEST_CONFIGS,
 } from '../../scripts/acceptance-inventory.js';
@@ -96,6 +101,120 @@ describe('the inventory', () => {
   it('matches the committed inventory line for line when nothing changed', () => {
     const lines = recordLines(committedInventory());
     expect(diffLines(lines, [...lines].reverse())).toEqual([]);
+  });
+});
+
+describe('the mapped check', () => {
+  // A base inventory written under old names, and the same suite read under new ones.
+  const base = {
+    tests: {
+      default: ['scaffolder|acceptance/harness/old.unit.test.ts > old > keeps'],
+      contract: [],
+      acceptance: ['acceptance/tests/old-a.acceptance.test.ts > A [old] > runs'],
+    },
+    oldRows: ['frontend/build:one laterInstances=true', 'worker/lint:one laterInstances=false'],
+    requiredCiSteps: ['make:quality:server/server'],
+    scenarios: ['root-only'],
+  };
+  const renames: Renames = {
+    sections: { oldRows: ROWS_SECTION },
+    tests: {
+      'scaffolder|acceptance/harness/old.unit.test.ts > old > keeps':
+        'scaffolder|acceptance/harness/new.unit.test.ts > new > keeps',
+      'acceptance/tests/old-a.acceptance.test.ts > A [old] > runs':
+        'acceptance/tests/new-a.acceptance.test.ts > A [new] > runs',
+    },
+    rows: { 'frontend/build:one': 'frontend/build:uno', 'worker/lint:one': 'worker/lint:uno' },
+  };
+  const fresh = {
+    tests: {
+      default: ['scaffolder|acceptance/harness/new.unit.test.ts > new > keeps'],
+      contract: [],
+      acceptance: ['acceptance/tests/new-a.acceptance.test.ts > A [new] > runs'],
+    },
+    [ROWS_SECTION]: ['frontend/build:uno laterInstances=true', 'worker/lint:uno laterInstances=false'],
+    requiredCiSteps: ['make:quality:server/server'],
+    scenarios: ['root-only'],
+  };
+
+  function without<T extends Record<string, string>>(map: T, key: string): Record<string, string> {
+    return Object.fromEntries(Object.entries(map).filter(([k]) => k !== key));
+  }
+
+  it('lists nothing when every old test ID and row key maps to the one the suite now holds', () => {
+    expect(mappedDiff(applyRenames(base, renames), fresh)).toEqual([]);
+  });
+
+  it('lists an old test ID the map leaves out as removed, and its new ID as added', () => {
+    const old = 'acceptance/tests/old-a.acceptance.test.ts > A [old] > runs';
+    const partial = { ...renames, tests: without(renames.tests ?? {}, old) };
+    expect(mappedDiff(applyRenames(base, partial), fresh)).toEqual([
+      '+ tests.acceptance: acceptance/tests/new-a.acceptance.test.ts > A [new] > runs',
+      `- tests.acceptance: ${old}`,
+    ]);
+  });
+
+  it('lists an old row key the map leaves out as removed, and its new key as added', () => {
+    const partial = { ...renames, rows: without(renames.rows ?? {}, 'worker/lint:one') };
+    expect(mappedDiff(applyRenames(base, partial), fresh)).toEqual([
+      `- ${ROWS_SECTION}: worker/lint:one`,
+      `+ ${ROWS_SECTION}: worker/lint:uno`,
+    ]);
+  });
+
+  it('lists a changed later-instance flag as a changed row, not a removed and an added one', () => {
+    const flipped = {
+      ...fresh,
+      [ROWS_SECTION]: ['frontend/build:uno laterInstances=false', 'worker/lint:uno laterInstances=false'],
+    };
+    expect(mappedDiff(applyRenames(base, renames), flipped)).toEqual([
+      `~ ${ROWS_SECTION}: frontend/build:uno laterInstances true -> false`,
+    ]);
+  });
+
+  it('lists a test the suite no longer holds, whatever the map says', () => {
+    const lost = { ...fresh, tests: { ...fresh.tests, default: [] } };
+    expect(mappedDiff(applyRenames(base, renames), lost)).toEqual([
+      '- tests.default: scaffolder|acceptance/harness/new.unit.test.ts > new > keeps',
+    ]);
+  });
+
+  it('lists an added test, row, CI step or scenario', () => {
+    const grown = {
+      ...fresh,
+      [ROWS_SECTION]: [...fresh[ROWS_SECTION], 'go/lint:negative laterInstances=true'],
+      scenarios: ['frontend-only', 'root-only'],
+    };
+    expect(mappedDiff(applyRenames(base, renames), grown).sort()).toEqual(
+      [`+ ${ROWS_SECTION}: go/lint:negative`, '+ scenarios: frontend-only'].sort(),
+    );
+  });
+
+  it('accepts a map that names each old ID once and each new one once', () => {
+    expect(renameProblems(renames, fresh)).toEqual([]);
+  });
+
+  it('refuses two old IDs mapped to one new one, an ID mapped to itself, and an old ID the suite still holds', () => {
+    const bad: Renames = {
+      tests: {
+        'a > x': 'b > x',
+        'c > x': 'b > x',
+        'd > x': 'd > x',
+        'scaffolder|acceptance/harness/new.unit.test.ts > new > keeps': 'e > x',
+      },
+      rows: { 'frontend/build:uno': 'frontend/build:dos' },
+    };
+    expect(renameProblems(bad, fresh)).toEqual([
+      'renames.tests: a > x and c > x both map to b > x',
+      'renames.tests: d > x maps to itself',
+      'renames.tests: scaffolder|acceptance/harness/new.unit.test.ts > new > keeps is an old ID the suite still holds',
+      `renames.rows: frontend/build:uno is an old key the suite still holds`,
+    ]);
+  });
+
+  it('keeps the committed map one-to-one against the committed inventory', () => {
+    const committed = committedInventory();
+    expect(renameProblems(committed.renames ?? {}, committed)).toEqual([]);
   });
 });
 

@@ -3,6 +3,8 @@
  * The acceptance parity guard's committed records, read fresh and compared.
  *
  *   tsx scripts/acceptance-inventory.ts check            fail on any line that differs
+ *   tsx scripts/acceptance-inventory.ts check --base <ref>
+ *                                                        also compare <ref>'s inventory through the renames map
  *   tsx scripts/acceptance-inventory.ts write            rewrite both records
  *   tsx scripts/acceptance-inventory.ts ledger-check <ledger.json>...
  *
@@ -16,13 +18,22 @@
  * A removed test is a `-` line in the check's output and in the PR's diff; a
  * renamed one is a `-` and a `+`. Never hand-merge either file: rebase and run
  * `write`.
+ *
+ * The inventory's `renames` section maps each old test ID and row key to its
+ * new one (and an old section name to its new one). `write` keeps it as
+ * committed. `check --base <ref>` applies it to `<ref>`'s inventory and lists
+ * every test ID, row key, CI step or scenario added or removed, and every
+ * changed later-instance flag, so a rename's diff shows only what really
+ * changed. A PR that changes the map fails on any such line: a rename moves
+ * names and nothing else. A PR that leaves the map as `<ref>` holds it gets
+ * the list as a report.
  */
 
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
+import { isDeepStrictEqual, promisify } from 'node:util';
 import { normalizeGateReasons } from '../acceptance/harness/capabilities.js';
 import { ledgerProblems, REQUIRED_CI_STEPS, type Ledger } from '../acceptance/harness/ledger.js';
 import { generatedFileHashes } from '../acceptance/harness/structural.js';
@@ -34,6 +45,19 @@ const INVENTORY_DIR = path.join(PACKAGE_ROOT, 'acceptance', 'inventory');
 export const INVENTORY_PATH = path.join(INVENTORY_DIR, 'inventory.json');
 export const SCAFFOLD_LIST_PATH = path.join(INVENTORY_DIR, 'scaffold-list.json');
 
+/** The inventory section that holds the row keys, each as `<family>/<key> laterInstances=<flag>`. */
+export const ROWS_SECTION = 't3Rows';
+
+/** Old name → new name, per kind. Only the committed inventory carries it; the suite does not produce it. */
+export interface Renames {
+  /** Inventory section names. */
+  readonly sections?: Readonly<Record<string, string>>;
+  /** Test IDs, in any `tests` section. */
+  readonly tests?: Readonly<Record<string, string>>;
+  /** Row keys, `<family>/<key>`. */
+  readonly rows?: Readonly<Record<string, string>>;
+}
+
 /** What the suite holds. Every array is sorted. */
 export interface Inventory {
   readonly tests: {
@@ -44,6 +68,15 @@ export interface Inventory {
   readonly t3Rows: readonly string[];
   readonly requiredCiSteps: readonly string[];
   readonly scenarios: readonly string[];
+  readonly renames?: Renames;
+}
+
+/** An inventory-shaped record: sections of string arrays, or of named string arrays. */
+export type InventoryRecord = object;
+
+/** A record's sections by name. */
+function sectionsOf(doc: InventoryRecord): Record<string, unknown> {
+  return doc as Record<string, unknown>;
 }
 
 /** Per scenario slug, `<path> <sha256>` for every generated file. */
@@ -150,6 +183,121 @@ export function diffLines(committed: readonly string[], fresh: readonly string[]
   return out;
 }
 
+/** `<family>/<key> laterInstances=<flag>` split into the key and the flag. */
+function splitRow(line: string): [key: string, flag: string] {
+  const at = line.lastIndexOf(' laterInstances=');
+  return at < 0 ? [line, ''] : [line.slice(0, at), line.slice(at + ' laterInstances='.length)];
+}
+
+function mapItems(value: unknown, map: (item: string) => string): unknown {
+  if (Array.isArray(value)) return value.map((item) => map(String(item)));
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, mapItems(v, map)]));
+  }
+  return value;
+}
+
+/**
+ * `base` with every section name, test ID and row key the map names replaced
+ * by its new one. Its own `renames` section is dropped: the map applied is the
+ * one passed in.
+ */
+export function applyRenames(base: InventoryRecord, renames: Renames): InventoryRecord {
+  const sections = renames.sections ?? {};
+  const tests = renames.tests ?? {};
+  const rows = renames.rows ?? {};
+  const out: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(sectionsOf(base))) {
+    if (name === 'renames') continue;
+    const section = sections[name] ?? name;
+    if (section === 'tests') {
+      out[section] = mapItems(value, (id) => tests[id] ?? id);
+    } else if (section === ROWS_SECTION) {
+      out[section] = mapItems(value, (line) => {
+        const [key, flag] = splitRow(line);
+        return flag ? `${rows[key] ?? key} laterInstances=${flag}` : (rows[key] ?? key);
+      });
+    } else {
+      out[section] = value;
+    }
+  }
+  return out;
+}
+
+/** The row section's keys alone, so a changed flag is not read as a removed and an added row. */
+function rowKeysOnly(record: InventoryRecord): [Record<string, unknown>, Map<string, string>] {
+  const flags = new Map<string, string>();
+  const doc = sectionsOf(record);
+  const rows = doc[ROWS_SECTION];
+  if (!Array.isArray(rows)) return [doc, flags];
+  const keys = rows.map((line) => {
+    const [key, flag] = splitRow(String(line));
+    flags.set(key, flag);
+    return key;
+  });
+  return [{ ...doc, [ROWS_SECTION]: keys }, flags];
+}
+
+/**
+ * What `fresh` holds that the mapped `base` does not, and the reverse: `- ` a
+ * removed and `+ ` an added test ID, row key, CI step or scenario, and `~ ` a
+ * row whose later-instance flag changed. Empty when the two hold the same.
+ */
+export function mappedDiff(mappedBase: InventoryRecord, fresh: InventoryRecord): string[] {
+  const strip = (record: InventoryRecord): InventoryRecord =>
+    Object.fromEntries(Object.entries(sectionsOf(record)).filter(([name]) => name !== 'renames'));
+  const [baseKeys, baseFlags] = rowKeysOnly(strip(mappedBase));
+  const [freshKeys, freshFlags] = rowKeysOnly(strip(fresh));
+  const lines = diffLines(recordLines(baseKeys), recordLines(freshKeys));
+  for (const [key, flag] of [...freshFlags].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    const before = baseFlags.get(key);
+    if (before !== undefined && before !== flag) {
+      lines.push(`~ ${ROWS_SECTION}: ${key} laterInstances ${before} -> ${flag}`);
+    }
+  }
+  return lines;
+}
+
+/**
+ * Why the map is not one-to-one against the suite: two old names mapped to one
+ * new name, a name mapped to itself, or an old name the suite still holds
+ * (the map would then hide a test that is still there under its old name).
+ */
+export function renameProblems(renames: Renames, fresh: InventoryRecord): string[] {
+  const [freshKeys] = rowKeysOnly(fresh);
+  const held = {
+    tests: new Set(
+      recordLines(freshKeys['tests']).map((line) => line.slice(line.indexOf(': ') + 2)),
+    ),
+    rows: new Set((freshKeys[ROWS_SECTION] as string[] | undefined) ?? []),
+  };
+  const problems: string[] = [];
+  for (const kind of ['tests', 'rows'] as const) {
+    const noun = kind === 'tests' ? 'ID' : 'key';
+    const firstOld = new Map<string, string>();
+    for (const [old, now] of Object.entries(renames[kind] ?? {})) {
+      const earlier = firstOld.get(now);
+      if (earlier !== undefined) problems.push(`renames.${kind}: ${earlier} and ${old} both map to ${now}`);
+      else firstOld.set(now, old);
+      if (old === now) problems.push(`renames.${kind}: ${old} maps to itself`);
+      else if (held[kind].has(old)) {
+        problems.push(`renames.${kind}: ${old} is an old ${noun} the suite still holds`);
+      }
+    }
+  }
+  return problems;
+}
+
+/** The inventory `ref` holds, read with `git show`. */
+async function readBaseInventory(ref: string): Promise<InventoryRecord> {
+  const spec = `${ref}:./${path.relative(PACKAGE_ROOT, INVENTORY_PATH)}`;
+  const { stdout } = await run('git', ['show', spec], {
+    cwd: PACKAGE_ROOT,
+    maxBuffer: 256 * 1024 * 1024,
+  });
+  return JSON.parse(stdout) as InventoryRecord;
+}
+
 function serialize(doc: unknown): string {
   return `${JSON.stringify(doc, null, 2)}\n`;
 }
@@ -163,14 +311,18 @@ async function readCommitted(file: string): Promise<unknown> {
   }
 }
 
-async function check(): Promise<number> {
+async function check(base?: string): Promise<number> {
   let failed = false;
-  const records: [string, unknown][] = [
-    [INVENTORY_PATH, await readInventory()],
-    [SCAFFOLD_LIST_PATH, await readScaffoldList()],
+  const committed = (await readCommitted(INVENTORY_PATH)) as Partial<Inventory>;
+  const renames = committed.renames ?? {};
+  const fresh = await readInventory();
+  // The map is committed data the suite does not produce, so the fresh read carries the committed one.
+  const records: [string, unknown, unknown][] = [
+    [INVENTORY_PATH, committed, { ...fresh, ...(committed.renames ? { renames } : {}) }],
+    [SCAFFOLD_LIST_PATH, await readCommitted(SCAFFOLD_LIST_PATH), await readScaffoldList()],
   ];
-  for (const [file, fresh] of records) {
-    const diff = diffLines(recordLines(await readCommitted(file)), recordLines(fresh));
+  for (const [file, before, now] of records) {
+    const diff = diffLines(recordLines(before), recordLines(now));
     const name = path.relative(PACKAGE_ROOT, file);
     if (diff.length === 0) {
       console.log(`${name}: matches the suite`);
@@ -185,11 +337,40 @@ async function check(): Promise<number> {
       'If the change is intended, run `pnpm acceptance:inventory:write` and commit the result.',
     );
   }
+  const problems = renameProblems(renames, fresh);
+  for (const problem of problems) console.error(problem);
+  if (problems.length > 0) failed = true;
+  if (base !== undefined && (await mappedCheck(base, renames, fresh)) !== 0) failed = true;
   return failed ? 1 : 0;
 }
 
+/** The `--base` half of `check`: 0 when it passes, 1 when a renaming PR lists a line. */
+async function mappedCheck(ref: string, renames: Renames, fresh: Inventory): Promise<number> {
+  const baseDoc = await readBaseInventory(ref);
+  const lines = mappedDiff(applyRenames(baseDoc, renames), fresh);
+  const renaming = !isDeepStrictEqual(sectionsOf(baseDoc)['renames'] ?? {}, renames);
+  const header = `${ref}'s inventory through the renames map, against the suite`;
+  if (lines.length === 0) {
+    console.log(`${header}: no test, row, CI step or scenario added or removed, and no later-instance flag changed`);
+    return 0;
+  }
+  const log = renaming ? console.error : console.log;
+  log(`${header}: ${lines.length} line(s) (- removed, + added, ~ flag changed):`);
+  for (const line of lines) log(`  ${line}`);
+  if (!renaming) {
+    console.log(`The renames map is as ${ref} holds it, so these lines are a report, not a failure.`);
+    return 0;
+  }
+  console.error(
+    'This change edits the renames map, so it may move names only: map every old ID and key ' +
+      'to its new one, and move any other change to a PR of its own.',
+  );
+  return 1;
+}
+
 async function write(): Promise<number> {
-  await writeFile(INVENTORY_PATH, serialize(await readInventory()));
+  const { renames } = (await readCommitted(INVENTORY_PATH)) as Partial<Inventory>;
+  await writeFile(INVENTORY_PATH, serialize({ ...(await readInventory()), ...(renames ? { renames } : {}) }));
   await writeFile(SCAFFOLD_LIST_PATH, serialize(await readScaffoldList()));
   console.log(`wrote ${path.relative(PACKAGE_ROOT, INVENTORY_PATH)} and ${path.relative(PACKAGE_ROOT, SCAFFOLD_LIST_PATH)}`);
   return 0;
@@ -224,10 +405,15 @@ export async function ledgerCheck(
 
 async function main(argv: readonly string[]): Promise<number> {
   const [mode, ...rest] = argv;
-  if (mode === 'check') return check();
+  if (mode === 'check') {
+    if (rest.length === 0) return check();
+    if (rest.length === 2 && rest[0] === '--base' && rest[1]) return check(rest[1]);
+  }
   if (mode === 'write') return write();
   if (mode === 'ledger-check') return ledgerCheck(rest);
-  console.error('usage: acceptance-inventory.ts check | write | ledger-check <ledger.json>...');
+  console.error(
+    'usage: acceptance-inventory.ts check [--base <ref>] | write | ledger-check <ledger.json>...',
+  );
   return 2;
 }
 
