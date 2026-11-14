@@ -285,7 +285,7 @@ describe('the staging reusable deploys the docker route through the deploy actio
     const call = staging.on['workflow_call'];
     // Read, not vacuous: the inputs and secrets it does declare are there.
     expect(call?.inputs).toHaveProperty('service-path');
-    expect(call?.secrets).toHaveProperty('CLOUDFLARE_API_TOKEN');
+    expect(call?.secrets).toHaveProperty('CLOUDFLARE__CI__WORKERS_RW_TOKEN');
     expect(call?.inputs).not.toHaveProperty('vps-host');
     expect(call?.secrets).not.toHaveProperty('DEPLOY_SSH_KEY');
   });

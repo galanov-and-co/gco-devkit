@@ -1,8 +1,7 @@
 /**
- * UNIT — the first of 13.1's two gco-devkit releases (hub host plan; `portfolio/rules/secrets.md` §7): every
- * `gco-*` reusable accepts each renamed CI secret under its old name and its full name, so consumers move one
- * repository at a time, and `gco-workers-deploy.yml` reads its Cloudflare token and account id by a name its caller
- * may set. That such a read reaches an environment secret the reusable does not declare, when the caller passes
+ * UNIT — the second of 13.1's two gco-devkit releases (hub host plan; `portfolio/rules/secrets.md` §7): every
+ * `gco-*` reusable declares and reads each renamed CI secret under its full name alone, with no old-name fallback,
+ * and `gco-workers-deploy.yml` reads its Cloudflare token and account id by a name its caller may set. That such a read reaches an environment secret the reusable does not declare, when the caller passes
  * `secrets: inherit`, was measured once: a one-off proof run in gco-devkit on 2026-11-13 (the PR that added this
  * file cites the run) read both an undeclared and a declared stub of the environment its job bound. The proof
  * workflows were then removed; this file holds the read shape that relies on it.
@@ -43,71 +42,65 @@ interface Workflow {
 }
 const load = (name: string) => parseYaml(read(name)) as Workflow;
 
-describe('every gco-* reusable accepts a renamed secret under both names', () => {
+describe('every gco-* reusable reads a renamed secret by its full name alone', () => {
   it('reads the reusables', () => {
     // A scan that found nothing would pass every assertion below.
     expect(reusables.length).toBeGreaterThanOrEqual(30);
     const declaring = reusables.filter((f) =>
-      Object.keys(load(f).on.workflow_call?.secrets ?? {}).some((name) => name in FULL_NAMES),
+      Object.keys(load(f).on.workflow_call?.secrets ?? {}).some((name) => Object.values(FULL_NAMES).includes(name)),
     );
     expect(declaring.length).toBeGreaterThan(15);
   });
 
-  it.each(reusables)('%s declares each renamed secret under its full name too, both optional', (file) => {
+  it.each(reusables)('%s declares no old name, and each full name optional', (file) => {
     expect(declarationProblems(read(file))).toEqual([]);
   });
 
-  it.each(reusables)('%s reads each renamed secret by its full name first', (file) => {
+  it.each(reusables)('%s reads no old name', (file) => {
     expect(readProblems(read(file))).toEqual([]);
-  });
-
-  it('declares no full name without its old name, so a mapping caller can still pass the old one', () => {
-    for (const file of reusables) {
-      const declared = Object.keys(load(file).on.workflow_call?.secrets ?? {});
-      for (const [old, full] of Object.entries(FULL_NAMES))
-        if (declared.includes(full)) expect(declared, `${file}: ${full} without ${old}`).toContain(old);
-    }
   });
 
   it("keeps AUTH_SECRET's name: one caller supplies it", () => {
     const secrets = load('gco-e2e-ci.yml').on.workflow_call?.secrets ?? {};
-    expect(Object.keys(secrets).sort()).toEqual([
-      'AUTH_SECRET',
-      'GH__CI__PACKAGES_R_TOKEN',
-      'PACKAGES_READ_TOKEN',
-    ]);
+    expect(Object.keys(secrets).sort()).toEqual(['AUTH_SECRET', 'GH__CI__PACKAGES_R_TOKEN']);
   });
 });
 
 describe('the checks reject the shapes they claim to', () => {
   const reusable = (secrets: string, body: string) =>
     `on:\n  workflow_call:\n    secrets:\n${secrets}\njobs:\n  a:\n    steps:\n      - run: x\n        env:\n          T: ${body}\n`;
-  const both = '      EXPO_TOKEN:\n        required: false\n      EXPO__CI__RW_TOKEN:\n        required: false';
+  const full = '      EXPO__CI__RW_TOKEN:\n        required: false';
+  const both = '      EXPO_TOKEN:\n        required: false\n' + full;
 
-  it('passes the release-1 shape', () => {
-    const text = reusable(both, '${{ secrets.EXPO__CI__RW_TOKEN || secrets.EXPO_TOKEN }}');
+  it('passes the release-2 shape', () => {
+    const text = reusable(full, '${{ secrets.EXPO__CI__RW_TOKEN }}');
     expect(declarationProblems(text)).toEqual([]);
     expect(readProblems(text)).toEqual([]);
   });
 
-  it('flags an old name declared alone, and a required one', () => {
-    expect(declarationProblems(reusable('      EXPO_TOKEN:\n        required: true', '${{ secrets.EXPO_TOKEN }}')))
-      .toEqual([
-        'declares EXPO_TOKEN but not its full name EXPO__CI__RW_TOKEN',
-        'EXPO_TOKEN must be required: false',
-      ]);
+  it('flags the release-1 shape: the old name declared and read as a fallback', () => {
+    const text = reusable(both, '${{ secrets.EXPO__CI__RW_TOKEN || secrets.EXPO_TOKEN }}');
+    expect(declarationProblems(text)).toEqual(['declares the old name EXPO_TOKEN; declare EXPO__CI__RW_TOKEN alone']);
+    expect(readProblems(text)).toEqual([
+      'reads the old name EXPO_TOKEN in `secrets.EXPO__CI__RW_TOKEN || secrets.EXPO_TOKEN`',
+    ]);
   });
 
-  it('flags an old name read alone or before the full name, and ignores comments', () => {
-    expect(readProblems(reusable(both, '${{ secrets.EXPO_TOKEN }}'))).toHaveLength(1);
-    expect(readProblems(reusable(both, '${{ secrets.EXPO_TOKEN || secrets.EXPO__CI__RW_TOKEN }}'))).toHaveLength(1);
+  it('flags a required full name', () => {
+    expect(declarationProblems(reusable('      EXPO__CI__RW_TOKEN:\n        required: true', '${{ secrets.EXPO__CI__RW_TOKEN }}')))
+      .toEqual(['EXPO__CI__RW_TOKEN must be required: false']);
+  });
+
+  it('flags an old name read alone, and ignores comments', () => {
+    expect(readProblems(reusable(full, '${{ secrets.EXPO_TOKEN }}'))).toHaveLength(1);
     expect(readProblems('# token: ${{ secrets.EXPO_TOKEN }}\n')).toEqual([]);
   });
 
-  it('accepts the input-indexed read only for a secret that has a name input', () => {
+  it('accepts the input-indexed read alone, and flags any fallback after it', () => {
+    expect(readProblems('x: ${{ secrets[inputs.cloudflare-api-token-secret] }}')).toEqual([]);
     expect(readProblems('x: ${{ secrets[inputs.cloudflare-api-token-secret] || secrets.CLOUDFLARE_API_TOKEN }}'))
-      .toEqual([]);
-    expect(readProblems('x: ${{ secrets[inputs.expo-token-secret] || secrets.EXPO_TOKEN }}')).toHaveLength(1);
+      .toHaveLength(2);
+    expect(readProblems("x: ${{ secrets[inputs.cloudflare-account-id-secret] || 'x' }}")).toHaveLength(1);
   });
 });
 
@@ -120,10 +113,6 @@ describe('gco-workers-deploy.yml reads its Cloudflare secrets by a name its call
       type: 'string',
       default: FULL_NAMES[old],
     });
-  });
-
-  it('CLOUDFLARE_API_TOKEN is no longer required', () => {
-    expect(workflow.on.workflow_call?.secrets?.['CLOUDFLARE_API_TOKEN']).toEqual({ required: false });
   });
 
   it('reads through the inputs only in the jobs that bind an environment, and in each of them', () => {
@@ -140,12 +129,12 @@ describe('gco-workers-deploy.yml reads its Cloudflare secrets by a name its call
 });
 
 describe('gco-mobile-deploy.yml refuses a missing token before anything ships', () => {
-  // EXPO_TOKEN and SENTRY_AUTH_TOKEN were required until they took their full names; now a caller that passes
-  // neither name gets past the call. Each job that ships before its Sentry step must refuse an empty pair first.
+  // EXPO_TOKEN and SENTRY_AUTH_TOKEN were required until they took their full names, which are optional, so a caller
+  // that passes neither gets past the call. Each job that ships before its Sentry step must refuse an empty pair first.
   const workflow = load('gco-mobile-deploy.yml');
   const GUARD_ENV = {
-    EXPO_TOKEN: '${{ secrets.EXPO__CI__RW_TOKEN || secrets.EXPO_TOKEN }}',
-    SENTRY_AUTH_TOKEN: '${{ secrets.SENTRY__CI__RW_TOKEN || secrets.SENTRY_AUTH_TOKEN }}',
+    EXPO_TOKEN: '${{ secrets.EXPO__CI__RW_TOKEN }}',
+    SENTRY_AUTH_TOKEN: '${{ secrets.SENTRY__CI__RW_TOKEN }}',
   };
   interface Step {
     name?: string;

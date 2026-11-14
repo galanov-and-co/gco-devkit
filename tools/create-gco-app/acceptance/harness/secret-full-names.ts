@@ -2,9 +2,9 @@
  * The CI secrets' move to their full names (`portfolio/rules/secrets.md` §7, hub host plan 13.1), as data and pure
  * checks over a reusable's text.
  *
- * Two gco-devkit releases carry the move. In the first, every `gco-*` reusable that declares a renamed secret also
- * declares its full name, both `required: false`, and reads `secrets.<FULL> || secrets.<OLD>`, so each consumer
- * moves on its own. The second drops the old names.
+ * Two gco-devkit releases carried the move. In the first, every `gco-*` reusable that declared a renamed secret also
+ * declared its full name, both `required: false`, and read `secrets.<FULL> || secrets.<OLD>`, so each consumer
+ * moved on its own. The second dropped the old names: a reusable declares and reads the full name alone.
  *
  * A leaf: `yaml` alone, so the default `pnpm test` imports nothing that builds a scaffold.
  */
@@ -30,7 +30,7 @@ export const FULL_NAMES: Readonly<Record<string, string>> = {
 
 /**
  * The inputs through which `gco-workers-deploy.yml` reads a Cloudflare secret by name, keyed by the old name each
- * falls back to. Each defaults to that secret's full name.
+ * replaced. Each defaults to that secret's full name.
  */
 export const SECRET_NAME_INPUTS: Readonly<Record<string, string>> = {
   CLOUDFLARE_API_TOKEN: 'cloudflare-api-token-secret',
@@ -47,19 +47,15 @@ function workflowCall(text: string): Rec | undefined {
 }
 
 /**
- * What is wrong with a reusable's declarations: a renamed secret declared without its full name, or either of the
- * pair not `required: false`.
+ * What is wrong with a reusable's declarations: an old name still declared, or a full name not `required: false`.
  */
 export function declarationProblems(text: string): string[] {
   const secrets = rec(workflowCall(text)?.['secrets']) ?? {};
   const problems: string[] = [];
   for (const [old, full] of Object.entries(FULL_NAMES)) {
-    if (!(old in secrets)) continue;
-    if (!(full in secrets)) problems.push(`declares ${old} but not its full name ${full}`);
-    for (const name of [old, full]) {
-      if (name in secrets && rec(secrets[name])?.['required'] !== false)
-        problems.push(`${name} must be required: false`);
-    }
+    if (old in secrets) problems.push(`declares the old name ${old}; declare ${full} alone`);
+    if (full in secrets && rec(secrets[full])?.['required'] !== false)
+      problems.push(`${full} must be required: false`);
   }
   return problems;
 }
@@ -73,19 +69,18 @@ function expressions(text: string): string[] {
 }
 
 /**
- * What is wrong with a reusable's reads: an expression naming a renamed secret that is not exactly
- * `secrets.<FULL> || secrets.<OLD>`, or, for a secret read through a name input,
- * `secrets[inputs.<input>] || secrets.<OLD>`.
+ * What is wrong with a reusable's reads: an expression that names an old secret name, or a read through a name input
+ * that is not exactly `secrets[inputs.<input>]`.
  */
 export function readProblems(text: string): string[] {
   const problems: string[] = [];
   for (const expr of expressions(text)) {
-    for (const [old, full] of Object.entries(FULL_NAMES)) {
-      if (!new RegExp(`\\bsecrets\\.${old}\\b`).test(expr)) continue;
-      const allowed = [`secrets.${full} || secrets.${old}`];
-      const input = SECRET_NAME_INPUTS[old];
-      if (input) allowed.push(`secrets[inputs.${input}] || secrets.${old}`);
-      if (!allowed.includes(expr)) problems.push(`reads ${old} as \`${expr}\`, not the full name first`);
+    for (const old of Object.keys(FULL_NAMES)) {
+      if (new RegExp(`\\bsecrets\\.${old}\\b`).test(expr)) problems.push(`reads the old name ${old} in \`${expr}\``);
+    }
+    for (const input of Object.values(SECRET_NAME_INPUTS)) {
+      if (expr.includes(`secrets[inputs.${input}]`) && expr !== `secrets[inputs.${input}]`)
+        problems.push(`reads ${input} as \`${expr}\`, not \`secrets[inputs.${input}]\` alone`);
     }
   }
   return problems;

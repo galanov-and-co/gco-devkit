@@ -18,7 +18,7 @@ on:
       #
       # The criterion (`portfolio/rules/devops/cicd.md` §7) is "does it hold a credential that can
       # WRITE" — to production, to a package registry, or to app-store distribution.
-      # `GOOGLE_PSI_API_KEY` is a Google API key restricted to the PageSpeed Insights API: it buys
+      # `GOOGLE__CI__PSI_R_TOKEN` is a Google API key restricted to the PageSpeed Insights API: it buys
       # read-only quota against a public analysis endpoint and grants no write anywhere, so it is
       # not write-capable under that criterion and this job stays fleet-eligible. Its worst case on
       # a compromised host is quota exhaustion against one Google project.
@@ -33,16 +33,10 @@ on:
       # a check proved it. Closing that needs the guard to read `on.workflow_call.secrets` against a
       # list of which organisation secrets are write-capable — a list the repository does not
       # currently hold.
-      GOOGLE_PSI_API_KEY:
-        required: false
-      # GOOGLE_PSI_API_KEY's full name (secrets rule §7), read first; GOOGLE_PSI_API_KEY is the fallback until it is retired.
       GOOGLE__CI__PSI_R_TOKEN:
         required: false
-      PACKAGES_READ_TOKEN:
-        description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
-        required: false
-      # PACKAGES_READ_TOKEN's full name (secrets rule §7), read first; PACKAGES_READ_TOKEN is the fallback until it is retired.
       GH__CI__PACKAGES_R_TOKEN:
+        description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
         required: false
   workflow_dispatch: {}
 
@@ -52,7 +46,7 @@ permissions:
 # setup-node-pnpm reads GH_PACKAGES_TOKEN from the inherited job env — a composite cannot
 # read `secrets`. Workflow-level `env:` admits the `secrets` context; `jobs.<id>.with:` does not.
 env:
-  GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN || secrets.PACKAGES_READ_TOKEN }}
+  GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
 
 # Keyed on `frontend-path` as well as the ref (`devkit/rules/reusable-workflows.md` §8). §8's
 # two-calls condition applies here through separate workflows rather than a matrix: the scaffolder
@@ -110,7 +104,7 @@ jobs:
 
       - name: Run PSI for configured URLs
         env:
-          GOOGLE_PSI_API_KEY: ${{ secrets.GOOGLE__CI__PSI_R_TOKEN || secrets.GOOGLE_PSI_API_KEY }}
+          GOOGLE_PSI_API_KEY: ${{ secrets.GOOGLE__CI__PSI_R_TOKEN }}
         run: pnpm run performance:psi
 
       - name: Upload PSI reports
