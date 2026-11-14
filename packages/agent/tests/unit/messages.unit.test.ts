@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resetBreaker } from '../../src/breaker.js';
 import { errorSentence } from '../../src/errors.js';
 import type { LogEvent } from '../../src/events.js';
+import { onEvent } from '../../src/log.js';
 import { messageText } from '../../src/messages.js';
 import { fakeDeclaration, type FakeCall } from '../../src/testing/harness.js';
 import {
@@ -765,15 +766,24 @@ describe('the step cap on messages (D27)', () => {
     expect(ofType(logged, 'run.stopped')).toEqual([expect.objectContaining({ outcome: 'error' })]);
   });
 
-  /** A top session creating two children, each creating a grandchild whose report reaches it mid-turn. */
+  /**
+   * A top session creating two children, each creating a grandchild whose report reaches it mid-turn. A child answers
+   * its `message()` on an event, never on a delay: how far apart the grandchildren report is the scheduler's choice,
+   * so an answer timed from one report can land on either side of the other report and of `run.stopped`.
+   */
   function twoReports(options: {
     maxSteps: number;
-    delayMs: number;
+    answers: 'once both are sent' | 'after run.stopped';
     hold: boolean;
     closeMs?: number;
   }) {
+    let sent = 0;
+    let release!: () => void;
+    const answered = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     const child: FakeAttempt = {
-      messages: [{ accepted: true, delayMs: options.delayMs }],
+      messages: [{ accepted: true, after: answered }],
       ...(options.closeMs === undefined ? {} : { close: { delayMs: options.closeMs } }),
       turns: [
         [
@@ -798,12 +808,27 @@ describe('the step cap on messages (D27)', () => {
         oneShot('ga'),
         oneShot('gb'),
       ],
-      config: { tools: [sessionTools], maxSteps: options.maxSteps },
+      config: {
+        tools: [sessionTools],
+        maxSteps: options.maxSteps,
+        // `message.sent` is logged as the core calls `message()`.
+        eventLog: [
+          onEvent((event) => {
+            if (options.answers === 'once both are sent') {
+              if (event.type === 'message.sent' && (sent += 1) === 2) release();
+            } else if (event.type === 'run.stopped') release();
+          }),
+        ],
+      },
     });
   }
 
   it('two reports to two mid-turn sessions with one step left make one message(); the late answer is dropped unlogged', async () => {
-    const { agent, fake, logged } = twoReports({ maxSteps: 6, delayMs: 100, hold: true });
+    const { agent, fake, logged } = twoReports({
+      maxSteps: 6,
+      answers: 'after run.stopped',
+      hold: true,
+    });
     const events = await collect(agent.run({ input: 'x', model: exact(), runId: 'cap-r' }));
     expect(final(events)).toMatchObject({
       type: 'error',
@@ -822,13 +847,13 @@ describe('the step cap on messages (D27)', () => {
   it('an accepted answer that lands after run.stopped, while the final event waits for close(), is dropped unlogged', async () => {
     const { agent, fake, logged } = twoReports({
       maxSteps: 6,
-      delayMs: 100,
+      answers: 'after run.stopped',
       hold: true,
       closeMs: 300,
     });
     const started = Date.now();
     const events = await collect(agent.run({ input: 'x', model: exact() }));
-    // The final event waited for the children's close(), past the answer at 100 ms.
+    // The final event waited for the children's close(), past the answer at run.stopped.
     expect(Date.now() - started).toBeGreaterThanOrEqual(250);
     expect(final(events)).toMatchObject({ type: 'error', kind: 'max_steps' });
     expect(fake.callsOf('message')).toHaveLength(1);
@@ -837,7 +862,11 @@ describe('the step cap on messages (D27)', () => {
   });
 
   it('with two steps left both message() calls are made before either answer, and both are accepted', async () => {
-    const { agent, fake, logged, timeline } = twoReports({ maxSteps: 7, delayMs: 30, hold: false });
+    const { agent, fake, logged, timeline } = twoReports({
+      maxSteps: 7,
+      answers: 'once both are sent',
+      hold: false,
+    });
     const events = await collect(agent.run({ input: 'x', model: exact() }));
     expect(final(events)).toMatchObject({ type: 'error', kind: 'max_steps' });
     expect(fake.callsOf('message')).toHaveLength(2);
