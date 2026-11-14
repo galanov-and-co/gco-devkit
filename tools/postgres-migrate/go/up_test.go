@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
@@ -524,4 +526,54 @@ func TestALockWaitEndedEarlyNamesItsCause(t *testing.T) {
 			t.Fatal("the run whose connection was lost kept waiting")
 		}
 	})
+}
+
+// cancelAtQuery cancels the run's context as the first query whose SQL holds match starts: after database/sql has
+// checked the context, before pgx sends the query. pgx then reports the query as never sent, and its database/sql
+// driver turns that into driver.ErrBadConn, which carries no cancellation.
+type cancelAtQuery struct {
+	match  string
+	cancel context.CancelFunc
+}
+
+func (c cancelAtQuery) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	if strings.Contains(data.SQL, c.match) {
+		c.cancel()
+	}
+
+	return ctx
+}
+
+func (cancelAtQuery) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+// TestACancelAsAQueryStartsIsNamedAsTheCancellation: SIGTERM landing just as a query starts, whichever query,
+// ends the run with the cancellation in its error, never with a bad connection alone, and releases the lock.
+func TestACancelAsAQueryStartsIsNamedAsTheCancellation(t *testing.T) {
+	dbURL := pgURL(t, "app")
+	exec(t, dbURL, "CREATE SCHEMA main")
+
+	root := holdingPackage(t, "main")
+
+	for _, c := range []struct{ name, match, prefix string }{
+		{"the lock's", "pg_try_advisory_lock", "wait for lock app/web ended: "},
+		{"goose's version-table check", "FROM pg_tables", "Schema main: "},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+
+			config, err := pgx.ParseConfig(dbURL)
+			require.NoError(t, err)
+
+			config.Tracer = cancelAtQuery{match: c.match, cancel: cancel}
+			db := stdlib.OpenDB(*config)
+
+			t.Cleanup(func() { _ = db.Close() })
+
+			err = up(ctx, db, migration{dbRoot: root, schemas: []string{"main"}, lockKey: "app/web", out: io.Discard})
+			require.ErrorIs(t, err, context.Canceled)
+			assert.True(t, strings.HasPrefix(err.Error(), c.prefix), "the error names where the run ended: %v", err)
+			assert.Zero(t, advisoryLocks(t, openDB(t, dbURL)), "the cancelled run left the lock held")
+		})
+	}
 }

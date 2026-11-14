@@ -142,6 +142,15 @@ type migration struct {
 // up applies each schema's migrations in name order, all under one session lock on one held connection,
 // each schema's version table inside it (<schema>.goose_version). A schema with no migration yet is skipped.
 func up(ctx context.Context, db *sql.DB, m migration) (retErr error) {
+	// A cancellation that lands as a query starts, after database/sql has checked the context and before pgx sends
+	// the query, comes back as driver.ErrBadConn, which drops it. Whatever the error, once the run is cancelled
+	// the error names the cancellation.
+	defer func() {
+		if retErr != nil && ctx.Err() != nil && !errors.Is(retErr, ctx.Err()) {
+			retErr = fmt.Errorf("%w: %w", retErr, context.Cause(ctx))
+		}
+	}()
+
 	locker, err := lock.NewPostgresSessionLocker(
 		lock.WithLockID(lockID(m.lockKey)),
 		lock.WithLockTimeout(uint64(lockPoll/time.Second), uint64(lockTimeout/lockPoll)),

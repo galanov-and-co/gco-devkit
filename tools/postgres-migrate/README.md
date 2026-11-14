@@ -99,7 +99,7 @@ migrate up --schemas a,b [--lock-key <db>/<service>]
   it applies none.
 - It exits 0 when done, 2 on a usage error (an unknown flag or argument, a missing `--schemas`, a
   malformed schema list or an empty `--lock-key`), and 1 on any other failure. SIGTERM cancels the run:
-  it exits 1 and releases the lock.
+  it exits 1, its error names the cancellation wherever it landed, and it releases the lock.
 - Its `go.mod` requires goose at the version `goose-version` pins: `toolchain-alignment.test.ts` fails
   when they differ, and Renovate moves goose's pins together in one PR. Its `go` line is the lowest Go
   its dependencies allow, at or below the scaffold's; its `toolchain` line is the scaffold's Go, which
