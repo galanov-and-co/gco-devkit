@@ -38,7 +38,7 @@
  *    `run-ci-execution` executes `make quality` per Go service and
  *    `Makefile.eta`'s `quality` chains `fmt-check lint openapi-codegen-check
  *    test-cover build`.
- *  - their negative NEGATIVES are an ACCEPTED LOSS on later instances. The
+ *  - their NEGATIVES are an ACCEPTED LOSS on later instances. The
  *    golangci-lint and 90%-coverage gates are exercised on `api`, and the only
  *    per-service artifact they run through — the rendered `Makefile.eta` — is
  *    still exercised here by `openapi-codegen-check`.
