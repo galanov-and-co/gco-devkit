@@ -249,11 +249,23 @@ describe('runningCommand and innermost (a sandbox wraps the shell, and its `$$` 
     children.push(child);
     return child;
   };
+  /**
+   * The outer and the inner shell, once the inner one has exec'd. Forked but not yet exec'd, the inner
+   * shell still shows the outer one's argv, which ends with the command too, so a count alone can catch it.
+   */
+  const settled = async (): Promise<ReturnType<typeof runningCommand>> => {
+    let running: ReturnType<typeof runningCommand> = [];
+    const ready = await until(() => {
+      running = runningCommand(process.pid, command);
+      return running.length === 2 && running.some((entry) => entry.command === `sh -c ${command}`);
+    }, 5_000);
+    expect(ready).toBe(true);
+    return running;
+  };
 
   it("lists the root's descendants whose command ends with it, and innermost keeps the one that runs it", async () => {
     const child = wrapped();
-    expect(await until(() => runningCommand(process.pid, command).length === 2, 5_000)).toBe(true);
-    const running = runningCommand(process.pid, command);
+    const running = await settled();
     expect(running.map((entry) => entry.pid)).toContain(child.pid);
     const inner = innermost(running);
     expect(inner).toHaveLength(1);
@@ -262,9 +274,8 @@ describe('runningCommand and innermost (a sandbox wraps the shell, and its `$$` 
 
   it('lists none under another root, and none once the command has exited', async () => {
     const child = wrapped();
-    expect(await until(() => runningCommand(process.pid, command).length === 2, 5_000)).toBe(true);
+    const captured = await settled();
     expect(runningCommand(child.pid! + 1_000_000, command)).toEqual([]);
-    const captured = runningCommand(process.pid, command);
     // The inner shell and its `sleep`, by pid; the outer shell then runs its `:` and exits by itself.
     const inner = innermost(captured)[0]!;
     // The inner shell forks its `sleep` after it is listed: killed before then, the shell's `sleep` would be orphaned.
