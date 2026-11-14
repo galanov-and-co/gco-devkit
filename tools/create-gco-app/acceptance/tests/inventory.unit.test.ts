@@ -19,12 +19,14 @@ import {
   type Inventory,
   listTests,
   mappedDiff,
+  mappedVerdict,
   recordLines,
   renameProblems,
   type Renames,
   ROWS_SECTION,
   SCAFFOLD_LIST_PATH,
   VITEST_CONFIGS,
+  withCommittedRenames,
 } from '../../scripts/acceptance-inventory.js';
 import { runGoModTidy } from '../../src/scaffold/go-mod-tidy.js';
 import { generateViaCreate } from '../harness/generate.js';
@@ -179,15 +181,52 @@ describe('the mapped check', () => {
     ]);
   });
 
-  it('lists an added test, row, CI step or scenario', () => {
+  it('lists an added test, row, CI step or scenario, and a removed scenario', () => {
+    const added = 'scaffolder|acceptance/harness/new.unit.test.ts > new > adds';
     const grown = {
       ...fresh,
+      tests: { ...fresh.tests, default: [...fresh.tests.default, added] },
       [ROWS_SECTION]: [...fresh[ROWS_SECTION], 'go/lint:negative laterInstances=true'],
-      scenarios: ['frontend-only', 'root-only'],
+      requiredCiSteps: [...fresh.requiredCiSteps, 'make:quality:go/go'],
+      scenarios: ['frontend-only'],
     };
     expect(mappedDiff(applyRenames(base, renames), grown).sort()).toEqual(
-      [`+ ${ROWS_SECTION}: go/lint:negative`, '+ scenarios: frontend-only'].sort(),
+      [
+        `+ tests.default: ${added}`,
+        `+ ${ROWS_SECTION}: go/lint:negative`,
+        '+ requiredCiSteps: make:quality:go/go',
+        '+ scenarios: frontend-only',
+        '- scenarios: root-only',
+      ].sort(),
     );
+  });
+
+  it('fails a PR that changes the map when it lists a line', () => {
+    const lost = { ...fresh, tests: { ...fresh.tests, default: [] } };
+    expect(mappedVerdict(base, renames, lost)).toEqual({
+      lines: ['- tests.default: scaffolder|acceptance/harness/new.unit.test.ts > new > keeps'],
+      renaming: true,
+      exit: 1,
+    });
+  });
+
+  it('reports, and passes, the lines of a PR that leaves the map as the base holds it', () => {
+    const lost = { ...fresh, tests: { ...fresh.tests, default: [] } };
+    expect(mappedVerdict({ ...fresh, renames }, renames, lost)).toEqual({
+      lines: ['- tests.default: scaffolder|acceptance/harness/new.unit.test.ts > new > keeps'],
+      renaming: false,
+      exit: 0,
+    });
+  });
+
+  it('passes a PR that changes the map when it lists no line', () => {
+    expect(mappedVerdict(base, renames, fresh)).toEqual({ lines: [], renaming: true, exit: 0 });
+  });
+
+  it('keeps the committed map when the inventory is rewritten', () => {
+    const suite = fresh as unknown as Inventory;
+    expect(withCommittedRenames(suite, { renames })).toEqual({ ...fresh, renames });
+    expect(withCommittedRenames(suite, {})).toEqual(fresh);
   });
 
   it('accepts a map that names each old ID once and each new one once', () => {

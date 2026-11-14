@@ -311,6 +311,11 @@ async function readCommitted(file: string): Promise<unknown> {
   }
 }
 
+/** The fresh inventory with the committed `renames` map kept: the suite does not produce the map. */
+export function withCommittedRenames(fresh: Inventory, committed: Partial<Inventory>): Inventory {
+  return committed.renames ? { ...fresh, renames: committed.renames } : fresh;
+}
+
 async function check(base?: string): Promise<number> {
   let failed = false;
   const committed = (await readCommitted(INVENTORY_PATH)) as Partial<Inventory>;
@@ -318,7 +323,7 @@ async function check(base?: string): Promise<number> {
   const fresh = await readInventory();
   // The map is committed data the suite does not produce, so the fresh read carries the committed one.
   const records: [string, unknown, unknown][] = [
-    [INVENTORY_PATH, committed, { ...fresh, ...(committed.renames ? { renames } : {}) }],
+    [INVENTORY_PATH, committed, withCommittedRenames(fresh, committed)],
     [SCAFFOLD_LIST_PATH, await readCommitted(SCAFFOLD_LIST_PATH), await readScaffoldList()],
   ];
   for (const [file, before, now] of records) {
@@ -344,33 +349,48 @@ async function check(base?: string): Promise<number> {
   return failed ? 1 : 0;
 }
 
-/** The `--base` half of `check`: 0 when it passes, 1 when a renaming PR lists a line. */
-async function mappedCheck(ref: string, renames: Renames, fresh: Inventory): Promise<number> {
-  const baseDoc = await readBaseInventory(ref);
+/** What the mapped check found: its lines, whether the PR changes the map, and the exit code. */
+export interface MappedVerdict {
+  readonly lines: readonly string[];
+  readonly renaming: boolean;
+  readonly exit: 0 | 1;
+}
+
+/**
+ * The `--base` decision. A PR whose map differs from the base's is a renaming
+ * PR and fails on any line; any other PR gets the lines as a report.
+ */
+export function mappedVerdict(baseDoc: InventoryRecord, renames: Renames, fresh: InventoryRecord): MappedVerdict {
   const lines = mappedDiff(applyRenames(baseDoc, renames), fresh);
   const renaming = !isDeepStrictEqual(sectionsOf(baseDoc)['renames'] ?? {}, renames);
+  return { lines, renaming, exit: renaming && lines.length > 0 ? 1 : 0 };
+}
+
+/** The `--base` half of `check`: 0 when it passes, 1 when a renaming PR lists a line. */
+async function mappedCheck(ref: string, renames: Renames, fresh: Inventory): Promise<number> {
+  const { lines, renaming, exit } = mappedVerdict(await readBaseInventory(ref), renames, fresh);
   const header = `${ref}'s inventory through the renames map, against the suite`;
   if (lines.length === 0) {
     console.log(`${header}: no test, row, CI step or scenario added or removed, and no later-instance flag changed`);
-    return 0;
+    return exit;
   }
   const log = renaming ? console.error : console.log;
   log(`${header}: ${lines.length} line(s) (- removed, + added, ~ flag changed):`);
   for (const line of lines) log(`  ${line}`);
-  if (!renaming) {
+  if (renaming) {
+    console.error(
+      'This change edits the renames map, so it may move names only: map every old ID and key ' +
+        'to its new one, and move any other change to a PR of its own.',
+    );
+  } else {
     console.log(`The renames map is as ${ref} holds it, so these lines are a report, not a failure.`);
-    return 0;
   }
-  console.error(
-    'This change edits the renames map, so it may move names only: map every old ID and key ' +
-      'to its new one, and move any other change to a PR of its own.',
-  );
-  return 1;
+  return exit;
 }
 
 async function write(): Promise<number> {
-  const { renames } = (await readCommitted(INVENTORY_PATH)) as Partial<Inventory>;
-  await writeFile(INVENTORY_PATH, serialize({ ...(await readInventory()), ...(renames ? { renames } : {}) }));
+  const committed = (await readCommitted(INVENTORY_PATH)) as Partial<Inventory>;
+  await writeFile(INVENTORY_PATH, serialize(withCommittedRenames(await readInventory(), committed)));
   await writeFile(SCAFFOLD_LIST_PATH, serialize(await readScaffoldList()));
   console.log(`wrote ${path.relative(PACKAGE_ROOT, INVENTORY_PATH)} and ${path.relative(PACKAGE_ROOT, SCAFFOLD_LIST_PATH)}`);
   return 0;
