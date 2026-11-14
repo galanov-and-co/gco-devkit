@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   ATTEMPT_CEILINGS,
@@ -1190,6 +1190,10 @@ describe('deriveQueueUrls', () => {
 });
 
 describe('queueTimeoutMs', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it.each([
     'submit-fetch', 'submit-body',
     'status-fetch', 'status-body',
@@ -1198,10 +1202,22 @@ describe('queueTimeoutMs', () => {
   ] as const)(
     'aborts the request signal for a never-settling %s and never re-submits the generation',
     async (phase) => {
+      // The clock moves only when the test moves it, so the queue timeout expires in
+      // the stalled phase and at exactly queueTimeoutMs. On real time, a loaded runner
+      // could spend the 5 ms in an earlier phase, or outlast a 100 ms watchdog.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
       const queue = fakeQueue(['ok']);
       const baseFetch = queue.fetchImpl;
       const calls: Array<{ url: string; method: string }> = [];
       let timedSignal: AbortSignal | undefined;
+      let reached!: () => void;
+      const stalled = new Promise<void>((resolve) => {
+        reached = resolve;
+      });
+      const never = <T>(): Promise<T> => {
+        reached();
+        return new Promise<T>(() => undefined);
+      };
       const fetchImpl: typeof globalThis.fetch = async (input, init) => {
         const url = typeof input === 'string' ? input : input.toString();
         const method = (init?.method ?? 'GET').toUpperCase();
@@ -1220,19 +1236,19 @@ describe('queueTimeoutMs', () => {
         ];
         if (requestPhase === target) {
           timedSignal = init?.signal ?? undefined;
-          if (stalledPart === 'fetch') return await new Promise<Response>(() => undefined);
+          if (stalledPart === 'fetch') return await never<Response>();
           if (target === 'download') {
             return {
               ok: true,
               status: 200,
-              arrayBuffer: () => new Promise<ArrayBuffer>(() => undefined),
+              arrayBuffer: () => never<ArrayBuffer>(),
             } as Response;
           }
           return {
             ok: true,
             status: 200,
             headers: new Headers(),
-            json: () => new Promise<unknown>(() => undefined),
+            json: () => never<unknown>(),
           } as Response;
         }
         return baseFetch(input, init);
@@ -1246,12 +1262,17 @@ describe('queueTimeoutMs', () => {
         queueTimeoutMs: 5,
       });
 
-      const result = await Promise.race([
-        timed.submit(request(), budget),
-        new Promise<never>((_resolve, reject) => {
-          setTimeout(() => reject(new Error('watchdog')), 100);
-        }),
-      ]);
+      let settled = false;
+      const pending = timed.submit(request(), budget).finally(() => {
+        settled = true;
+      });
+      // The stalled read has started, and its timer with it.
+      await stalled;
+      await vi.advanceTimersByTimeAsync(4);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(settled).toBe(true);
+      const result = await pending;
 
       expect(result.attempts.map((attempt) => attempt.outcome)).toEqual(['error']);
       expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1);
