@@ -433,9 +433,26 @@ jobs:
       # validator runs is the one this step's npm install laid out. Tarballs still come from npm's cache,
       # which checks each one against its integrity hash. The major stays a range because production's
       # `renovate-version: "43"` is one too.
+      #
+      # THE CHECKOUT'S `.npmrc` IS COPIED INTO THE PREFIX. With `--prefix` npm reads its project config
+      # from `<prefix>/.npmrc`, not from the checkout, so without the copy the install drops
+      # `min-release-age=7` — the npm half of the dependency-maturity gate — and resolves transitive
+      # ranges to releases younger than 7 days. Copying the file keeps EVERY repository-level npm setting
+      # (the gate, its `min-release-age-exclude`, the scope registry) at the same config layer and from its
+      # single source; passing `--min-release-age` on the command line would carry one key and silently
+      # drop any key added to `.npmrc` later. The readback below proves the gate in this job's own log
+      # and fails the step if the install context does not hold the checkout's value.
       - name: Validate the Renovate configs
         run: |
           prefix="$(mktemp -d "${RUNNER_TEMP}/renovate-validator.XXXXXX")"
+          cp .npmrc "${prefix}/.npmrc"
+          gate="$(npm config get min-release-age)"
+          held="$(npm config get min-release-age --prefix "$prefix")"
+          echo "min-release-age: checkout ${gate}, install context ${held}"
+          if [ "$held" != "$gate" ]; then
+            echo "::error title=Renovate validator::the install context holds min-release-age=${held}, the checkout ${gate}"
+            exit 1
+          fi
           npm install --prefix "$prefix" --no-save --no-package-lock --no-audit --no-fund renovate@43
           "${prefix}/node_modules/.bin/renovate-config-validator" \
             configs/renovate/default.json \
