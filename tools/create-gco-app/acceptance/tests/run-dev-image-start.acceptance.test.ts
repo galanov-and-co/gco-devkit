@@ -9,17 +9,22 @@
  * reinstalls as `node`, which cannot write /app: the Worker exited at start (Phase 11's full run, after a prebuild).
  * Every Node image turns that check off (`pnpm_config_verify_deps_before_run=false`).
  *
- * Per image the row builds, sets the component's `package.json` mtime to now with its content unchanged, adds one
- * file beside it, rebuilds, and starts it. The Worker and the frontend must answer HTTP; the Postgres migration
- * image (`postgres-migrate-main`) runs its own entrypoint, `postgres-migrate up` with the service's `--schemas`, as
- * its `node` user: it reads the URL from its mounted secret, and the starter's schemas have no migration yet, so it
- * skips each one and exits 0 without a database.
- *
- * Only the Worker row proves the defect on its own: it also reads the stale stamp out of its image, so it cannot
- * pass on a build that never produced it. The frontend re-links after its COPY and the Postgres migration image
- * copies its package before installing, so neither image holds that state; their rows show only that each starts.
- * They count toward the fix together with the static test that every Node image sets the ENV
+ * Per Node image the row builds, sets the component's `package.json` mtime to now with its content unchanged, adds
+ * one file beside it, rebuilds, and starts it; the Worker and the frontend must answer HTTP. Only the Worker row
+ * proves the defect on its own: it also reads the stale stamp out of its image, so it cannot pass on a build that
+ * never produced it. The frontend re-links after its COPY, so its image does not hold that state; its row shows
+ * only that it starts, and counts toward the fix with the static test that every Node image sets the ENV
  * (`src/toolchain-alignment.test.ts`).
+ *
+ * The Postgres migration image (`postgres-migrate-main`) is outside the defect: its final stage is Alpine with the
+ * Go `migrate` binary, and the pnpm install happens only in a build stage. Its row proves that premise instead. In
+ * the built image `migrate` resolves on PATH, and neither `node` nor `pnpm` does, and there is no
+ * `/app/node_modules` or package `package.json`. A revert to a Node-based migration image fails that probe. The row
+ * then runs the image's entrypoint, `migrate up` with the service's `--schemas`, as the dev stack runs it: after
+ * `postgres-main` is healthy and `schemas-main` has created the schemas. It reads the URL from its mounted secret
+ * and takes the database's session lock before it reads any schema, so it needs the database even when there is
+ * nothing to apply; the starter's schemas have no migration yet, so it skips each one under the lock and exits 0.
+ * `postgres-main` publishes a free loopback port, never the host's 5432.
  */
 
 import { readFile, utimes, writeFile } from 'node:fs/promises';
@@ -30,6 +35,7 @@ import {
   composeBuildEnv,
   cleanupDir,
   copyScaffold,
+  freeLoopbackPort,
   liveStackProjectName,
   loadSharedScaffolds,
   prepareLiveStack,
@@ -50,25 +56,43 @@ interface DevImage {
   readonly service: string;
   /** The directory the image copies after its install, relative to the project root. */
   readonly dir: string;
-  /** How the started image is probed: an HTTP URL inside the container, or a run of its own entrypoint. */
-  readonly probe: { readonly url: string } | 'entrypoint';
+  /** The URL the started image answers inside its container. */
+  readonly url: string;
 }
 
 const IMAGES: readonly DevImage[] = [
-  { service: 'worker-api', dir: 'edge/workers/api', probe: { url: 'http://127.0.0.1:8787/edge/api/health' } },
-  { service: 'frontend-main', dir: 'frontend/main', probe: { url: 'http://127.0.0.1:4321/' } },
-  { service: 'postgres-migrate-main', dir: 'server/postgres/main', probe: 'entrypoint' },
+  { service: 'worker-api', dir: 'edge/workers/api', url: 'http://127.0.0.1:8787/edge/api/health' },
+  { service: 'frontend-main', dir: 'frontend/main', url: 'http://127.0.0.1:4321/' },
 ];
+
+const MIGRATE_SERVICE = 'postgres-migrate-main';
+const MIGRATE_BARE = 'migration image: migrate on PATH; no node, pnpm, node_modules or package.json';
+
+/**
+ * Exits 1 naming what it found when the migration image holds a Node runtime or an install: `node` or `pnpm` on
+ * PATH, `/app/node_modules`, or the database package's `package.json`. Exits 2 when `migrate` is not on PATH (not
+ * the migration image). Prints `MIGRATE_BARE` only when it reached the end.
+ */
+const MIGRATE_BARE_PROBE = [
+  'command -v migrate >/dev/null || { echo "migrate is not on PATH: not the migration image"; exit 2; }',
+  'found=""',
+  'for bin in node pnpm; do p=$(command -v "$bin") && found="$found $bin=$p"; done',
+  'for f in /app/node_modules /app/server/postgres/main/package.json; do [ -e "$f" ] && found="$found $f"; done',
+  'if [ -n "$found" ]; then echo "migration image holds:$found"; exit 1; fi',
+  `echo ${JSON.stringify(MIGRATE_BARE)}`,
+].join('\n');
 
 describe('run — dev images start after a warm rebuild with a newer package.json mtime [run]', () => {
   let projectDir: string;
   let project: string | undefined;
+  /** postgres-main's host port: a free loopback port, so the row never needs the host's 5432. */
+  let postgresPort: string;
 
   const compose = (args: string[], timeout = 10 * 60_000): Promise<CommandResult> =>
     runCommand('docker', ['compose', '-p', project!, '-f', 'compose.yaml', '-f', 'compose.acceptance.yaml', ...args], {
       cwd: projectDir,
       timeout,
-      env: { COMPOSE_BAKE: 'false', ...composeBuildEnv() },
+      env: { COMPOSE_BAKE: 'false', HOST_POSTGRES_MAIN_PORT: postgresPort, ...composeBuildEnv() },
     });
 
   const build = async (service: string): Promise<void> => {
@@ -114,6 +138,7 @@ describe('run — dev images start after a warm rebuild with a newer package.jso
     const shared = await loadSharedScaffolds();
     projectDir = await copyScaffold(shared.fullMultiStack.projectDir, { label: 'dev-image-start', excludeNodeModules: true });
     project = `${liveStackProjectName(projectDir)}-devstart`;
+    postgresPort = String(await freeLoopbackPort());
     await prepareLiveStack(projectDir);
   }, 10 * 60_000);
 
@@ -138,23 +163,39 @@ describe('run — dev images start after a warm rebuild with a newer package.jso
 
         if (image.service === 'worker-api') {
           // Non-vacuity: the rebuilt image holds a manifest newer than its install's stamp, the state pnpm 11
-          // reinstalls on. Only the Worker carries it (see the header): the frontend and the Postgres migration
-          // image (`postgres-migrate-main`) rows rest on the static ENV test.
+          // reinstalls on. Only the Worker carries it (see the header): the frontend row rests on the static ENV
+          // test.
           const { manifest: mtime, validated } = await staleness(image);
           expect(mtime, 'the Worker image must carry the newer manifest the check reacts to').toBeGreaterThan(validated);
         }
 
-        if (image.probe === 'entrypoint') {
-          const run = await compose(['run', '--rm', '--no-deps', '-T', image.service]);
-          expect(run.exitCode, `${image.service} entrypoint:\n${run.output.slice(-3000)}`).toBe(0);
-          // Non-vacuity: the entrypoint read its secret and reached each schema.
-          expect(run.output).toMatch(/Schema main: no migrations yet; skipped\./);
-          expect(run.output).not.toMatch(/EACCES|pnpm install/);
-        } else {
-          await answers(image.service, image.probe.url);
-        }
+        await answers(image.service, image.url);
       },
       25 * 60_000,
     );
   }
+
+  it.skipIf(skip)(
+    `${MIGRATE_SERVICE} holds no node, pnpm or install and migrates the starter under its database's lock ` +
+      `[positive] (${skipReason})`,
+    async () => {
+      await build(MIGRATE_SERVICE);
+
+      // The premise that keeps this image out of the reinstall defect: no Node runtime, no pnpm, no install.
+      const bare = await compose([
+        'run', '--rm', '--no-deps', '-T', '--entrypoint', 'sh', MIGRATE_SERVICE, '-c', MIGRATE_BARE_PROBE,
+      ]);
+      expect(bare.exitCode, `${MIGRATE_SERVICE} bare-image probe:\n${bare.output.slice(-2000)}`).toBe(0);
+      expect(bare.stdout, 'the probe must reach its last line').toContain(MIGRATE_BARE);
+
+      // With its dependencies: `up` holds the database's session lock before it reads a schema.
+      const run = await compose(['run', '--rm', '-T', MIGRATE_SERVICE]);
+      expect(run.exitCode, `${MIGRATE_SERVICE} entrypoint:\n${run.output.slice(-3000)}`).toBe(0);
+      // Non-vacuity: the entrypoint read its secret, took the lock on the database it names, and reached each
+      // schema.
+      expect(run.output).toMatch(/lock taken postgres-migrate-main_dev/);
+      expect(run.output).toMatch(/Schema main: no migrations yet; skipped\./);
+    },
+    25 * 60_000,
+  );
 });
