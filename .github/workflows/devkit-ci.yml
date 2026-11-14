@@ -282,9 +282,9 @@ jobs:
     name: Acceptance parity
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung guard. No run history yet (reusable-workflows.md §13): derived from setup's measured install
-    # plus the local guard steps (collection 21 s, inventory check 37 s, lint 7 s, structure tier ~60 s) at 3x
-    # for a fleet slot; the derived worst case is 15 minutes.
+    # Stops a hung guard. Measured on the fleet (reusable-workflows.md §13): n=3 runs that ran every step,
+    # 2026-11-14, maximum 12m50s (install ~3 min, inventory check ~2.5 min, structure tier ~5 min); 2x that,
+    # rounded up to 5 minutes.
     timeout-minutes: 30
     steps:
       - name: Checkout
