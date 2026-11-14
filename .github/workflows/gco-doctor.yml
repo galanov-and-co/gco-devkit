@@ -8,11 +8,8 @@ on:
         type: boolean
         default: false
     secrets:
-      PACKAGES_READ_TOKEN:
-        description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
-        required: false
-      # PACKAGES_READ_TOKEN's full name (secrets rule §7), read first; PACKAGES_READ_TOKEN is the fallback until it is retired.
       GH__CI__PACKAGES_R_TOKEN:
+        description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
         required: false
 
 permissions:
@@ -21,7 +18,7 @@ permissions:
 # setup-node-pnpm reads GH_PACKAGES_TOKEN from the inherited job env — a composite cannot
 # read `secrets`. Workflow-level `env:` admits the `secrets` context; `jobs.<id>.with:` does not.
 env:
-  GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN || secrets.PACKAGES_READ_TOKEN }}
+  GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
 
 # NO `concurrency` GROUP, by design (`devkit/rules/reusable-workflows.md` §8 permits omitting
 # it with a recorded reason). This job backs a required check, and a required check must never

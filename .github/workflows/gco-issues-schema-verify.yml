@@ -11,11 +11,11 @@
 #
 # ─── Two credentials, and they are not interchangeable ────────────────────────────────
 #
-# `PACKAGES_READ_TOKEN`  → the REGISTRY. A classic PAT scoped `read:packages`; it installs
+# `GH__CI__PACKAGES_R_TOKEN`  → the REGISTRY. A classic PAT scoped `read:packages`; it installs
 #                          `@galanov-and-co/issues` from npm.pkg.github.com. The registry
 #                          accepts ONLY classic PATs, so an App installation token cannot
 #                          stand in for it — see `devkit/how-to/read-github-packages-in-ci.md`.
-# `GCO_APP_PRIVATE_KEY`  → the STORE. `GITHUB_TOKEN` has no reach into organization-level
+# `GH__CI__ORG_BOT_PRIVATE_KEY`  → the STORE. `GITHUB_TOKEN` has no reach into organization-level
 #   + `vars.GCO_APP_ID`    Projects v2 or issue fields at any permission setting, so the
 #                          store read cannot run on the built-in token at all. The App's
 #                          installation token is minted per run and narrowed to the five
@@ -94,23 +94,17 @@ on:
         type: string
         required: true
     secrets:
-      GCO_APP_PRIVATE_KEY:
+      GH__CI__ORG_BOT_PRIVATE_KEY:
         description: >-
           Organization secret — the GCO App's private key. The installation token minted
           from it is the only credential that reaches organization Projects v2 and issue
           fields.
         required: false
-      # GCO_APP_PRIVATE_KEY's full name (secrets rule §7), read first; GCO_APP_PRIVATE_KEY is the fallback until it is retired.
-      GH__CI__ORG_BOT_PRIVATE_KEY:
-        required: false
-      PACKAGES_READ_TOKEN:
+      GH__CI__PACKAGES_R_TOKEN:
         description: >-
           Organization secret (classic PAT, `read:packages`) for installing
           `@galanov-and-co/issues`. Optional so the missing-credential case is ANNOUNCED by
           the auth step's warning rather than arriving as an opaque registry 401.
-        required: false
-      # PACKAGES_READ_TOKEN's full name (secrets rule §7), read first; PACKAGES_READ_TOKEN is the fallback until it is retired.
-      GH__CI__PACKAGES_R_TOKEN:
         required: false
 
 # The built-in token does nothing here but check out the repository for the schema file and
@@ -127,7 +121,7 @@ permissions:
 # consumed by the token-minting action's own `private-key:` input and must not be exported
 # into the environment of every `run:` block in the job.
 env:
-  GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN || secrets.PACKAGES_READ_TOKEN }}
+  GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
 
 # `devkit/rules/reusable-workflows.md` §8. Keyed on the caller's ref, on the EVENT, and on
 # both inputs. Inside a called workflow `github.ref` resolves to the CALLER's ref, so on
@@ -147,7 +141,7 @@ jobs:
   verify:
     name: Issues Schema Verify
     # runner-class: credential-bearing — pinned by a WRITE-CAPABLE ORGANIZATION SECRET,
-    # `GCO_APP_PRIVATE_KEY` (`devkit/rules/reusable-workflows.md` §10,
+    # `GH__CI__ORG_BOT_PRIVATE_KEY` (`devkit/rules/reusable-workflows.md` §10,
     # `portfolio/rules/devops/cicd.md` §7).
     #
     # The narrowing this workflow performs does not make the job read-only. The SECRET is
@@ -235,9 +229,9 @@ jobs:
         # `portfolio/rules/secrets.md` §4, and is in scope here.
         run: |
           if [ -z "${GH_PACKAGES_TOKEN:-}" ]; then
-            echo "::warning::PACKAGES_READ_TOKEN is empty — @galanov-and-co/issues cannot be installed. Expect a 401 from npm.pkg.github.com on the next step."
+            echo "::warning::GH__CI__PACKAGES_R_TOKEN is empty — @galanov-and-co/issues cannot be installed. Expect a 401 from npm.pkg.github.com on the next step."
           else
-            echo "Authenticating to npm.pkg.github.com with GH__CI__PACKAGES_R_TOKEN or PACKAGES_READ_TOKEN."
+            echo "Authenticating to npm.pkg.github.com with GH__CI__PACKAGES_R_TOKEN."
           fi
           NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}"
           touch "$NPMRC_PATH"; chmod 0600 "$NPMRC_PATH"
@@ -268,7 +262,7 @@ jobs:
         uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ vars.GCO_APP_ID }}
-          private-key: ${{ secrets.GH__CI__ORG_BOT_PRIVATE_KEY || secrets.GCO_APP_PRIVATE_KEY }}
+          private-key: ${{ secrets.GH__CI__ORG_BOT_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           # `contents` stays READ in both modes: apply never writes a file, and this is only
           # here so `bot_label_missing` can read the bot configurations at all.

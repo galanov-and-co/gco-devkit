@@ -18,9 +18,6 @@ on:
         type: string
         default: '.release-please-manifest.json'
     secrets:
-      RELEASE_PLEASE_TOKEN:
-        required: false
-      # RELEASE_PLEASE_TOKEN's full name (secrets rule §7), read first; RELEASE_PLEASE_TOKEN is the fallback until it is retired.
       GH__CI__RELEASE_PLEASE_RW_TOKEN:
         required: false
     outputs:
@@ -48,7 +45,7 @@ jobs:
   release-please:
     name: Release Please
     # runner-class: credential-bearing (write-capable organisation secret AND write-scoped built-in token)
-    #   Both kinds at once, and they revoke differently. `RELEASE_PLEASE_TOKEN` is a
+    #   Both kinds at once, and they revoke differently. `GH__CI__RELEASE_PLEASE_RW_TOKEN` is a
     #   write-capable organisation secret — hand-rotated, unbounded until it is. The
     #   workflow-level block also grants `contents: write` — that one expires with
     #   the job. Either alone pins this job.
@@ -84,6 +81,6 @@ jobs:
         id: release
         uses: googleapis/release-please-action@v5
         with:
-          token: ${{ secrets.GH__CI__RELEASE_PLEASE_RW_TOKEN || secrets.RELEASE_PLEASE_TOKEN }}
+          token: ${{ secrets.GH__CI__RELEASE_PLEASE_RW_TOKEN }}
           config-file: ${{ inputs.config-file }}
           manifest-file: ${{ inputs.manifest-file }}

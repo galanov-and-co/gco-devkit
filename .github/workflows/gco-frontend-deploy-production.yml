@@ -16,7 +16,7 @@ on:
         description: >-
           Before the deploy, scan a production-env wrangler dry run of the release artifact for a pseudo-locale
           (gco-i18n pseudo-scan) and deploy only if it is clean. The product installs @galanov-and-co/i18n-cli,
-          so the caller maps PACKAGES_READ_TOKEN.
+          so the caller maps GH__CI__PACKAGES_R_TOKEN.
         required: false
         type: boolean
         default: false
@@ -39,16 +39,13 @@ on:
         type: boolean
         default: false
     secrets:
+      # Kept until every repository can read CLOUDFLARE__CI__WORKERS_RW_TOKEN: one outside its selected list cannot.
       CLOUDFLARE_API_TOKEN:
         required: false
-      # CLOUDFLARE_API_TOKEN's full name (secrets rule §7), read first; CLOUDFLARE_API_TOKEN is the fallback until it is retired.
       CLOUDFLARE__CI__WORKERS_RW_TOKEN:
         required: false
-      PACKAGES_READ_TOKEN:
-        description: 'Organization secret (classic PAT, read:packages) for the pseudo scan to install private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
-        required: false
-      # PACKAGES_READ_TOKEN's full name (secrets rule §7), read first; PACKAGES_READ_TOKEN is the fallback until it is retired.
       GH__CI__PACKAGES_R_TOKEN:
+        description: 'Organization secret (classic PAT, read:packages) for the pseudo scan to install private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
         required: false
   workflow_dispatch:
     inputs:
@@ -90,7 +87,7 @@ permissions:
 # setup-node-pnpm reads GH_PACKAGES_TOKEN from the inherited job env — a composite cannot
 # read `secrets`. Only the pseudo-scan job installs anything.
 env:
-  GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN || secrets.PACKAGES_READ_TOKEN }}
+  GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
 
 # portfolio/rules/devops/cicd.md §12 — one deploy per service+environment at a time; never cancel
 # an in-progress deploy. This reusable always targets production (no environment input), so the
@@ -103,7 +100,7 @@ jobs:
   validate-inputs:
     name: Validate Frontend Release
     # runner-class: credential-bearing (write-capable organisation secret)
-    #   Every job in this workflow is pinned: `CLOUDFLARE_API_TOKEN` is declared at
+    #   Every job in this workflow is pinned: `CLOUDFLARE__CI__WORKERS_RW_TOKEN` is declared at
     #   workflow-call level and deploys arbitrary code to production Workers. It is
     #   rotated by hand and is unbounded until somebody does — unlike the built-in token,
     #   which expires by itself.
@@ -258,7 +255,7 @@ jobs:
     needs: validate-inputs
     if: needs.validate-inputs.outputs.is-valid == 'true'
     # runner-class: credential-bearing (write-capable organisation secret)
-    #   As `validate-inputs` above — `CLOUDFLARE_API_TOKEN`, hand-rotated, unbounded.
+    #   As `validate-inputs` above — `CLOUDFLARE__CI__WORKERS_RW_TOKEN`, hand-rotated, unbounded.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -318,7 +315,7 @@ jobs:
     needs: [validate-inputs, check-release-exists]
     if: inputs.enable-pseudo-scan && needs.check-release-exists.outputs.release-exists == 'true'
     # runner-class: credential-bearing (write-capable organisation secret)
-    #   As `validate-inputs` above: every job in this workflow is pinned by `CLOUDFLARE_API_TOKEN`.
+    #   As `validate-inputs` above: every job in this workflow is pinned by `CLOUDFLARE__CI__WORKERS_RW_TOKEN`.
     #   This job installs the product, so it is a job of its own: the deploy job installs nothing.
     runs-on: ubuntu-latest
     # §13, no run history: the job has never run (every caller's run of it, in gco-iam and nightale, is skipped).
@@ -388,7 +385,7 @@ jobs:
       !cancelled() && needs.check-release-exists.outputs.release-exists == 'true' &&
       (needs.pseudo-scan.result == 'success' || needs.pseudo-scan.result == 'skipped')
     # runner-class: credential-bearing (write-capable organisation secret)
-    #   Consumes `CLOUDFLARE_API_TOKEN` directly. A CI compromise here escalates
+    #   Consumes `CLOUDFLARE__CI__WORKERS_RW_TOKEN` directly. A CI compromise here escalates
     #   straight into a production one, which is what settles it.
     runs-on: ubuntu-latest
     # An environment with no protection rules: the deployment is recorded per environment, and a
@@ -465,6 +462,7 @@ jobs:
           service-path: ${{ inputs.frontend-path }}
           environment: production
           route-change: ${{ inputs.route-change }}
+          # Kept until every repository can read CLOUDFLARE__CI__WORKERS_RW_TOKEN: one outside its selected list cannot.
           cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
 
       - name: Verify the live site
@@ -478,6 +476,7 @@ jobs:
           # The probe requests `/` under the site URL's path: the root a sole frontend serves, or
           # https://example.com/admin/ for a frontend that serves a path (several on one host).
           version-probe-path: /
+          # Kept until every repository can read CLOUDFLARE__CI__WORKERS_RW_TOKEN: one outside its selected list cannot.
           cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
 
       - name: Production deployment summary

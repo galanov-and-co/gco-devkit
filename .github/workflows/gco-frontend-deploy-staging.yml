@@ -21,9 +21,9 @@ on:
         type: string
         default: ''
     secrets:
+      # Kept until every repository can read CLOUDFLARE__CI__WORKERS_RW_TOKEN: one outside its selected list cannot.
       CLOUDFLARE_API_TOKEN:
         required: false
-      # CLOUDFLARE_API_TOKEN's full name (secrets rule §7), read first; CLOUDFLARE_API_TOKEN is the fallback until it is retired.
       CLOUDFLARE__CI__WORKERS_RW_TOKEN:
         required: false
 
@@ -42,7 +42,7 @@ jobs:
   validate-inputs:
     name: Validate Deployment Inputs
     # runner-class: credential-bearing (write-capable organisation secret)
-    #   Every job in this workflow is pinned: `CLOUDFLARE_API_TOKEN` at workflow-call level
+    #   Every job in this workflow is pinned: `CLOUDFLARE__CI__WORKERS_RW_TOKEN` at workflow-call level
     #   can deploy to Cloudflare, hand-rotated and unbounded until it is.
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -116,7 +116,7 @@ jobs:
     name: Deploy Frontend to Staging
     needs: validate-inputs
     # runner-class: credential-bearing (write-capable organisation secret)
-    #   Consumes `CLOUDFLARE_API_TOKEN` directly.
+    #   Consumes `CLOUDFLARE__CI__WORKERS_RW_TOKEN` directly.
     runs-on: ubuntu-latest
     # An environment with no protection rules: the deployment is recorded per environment, and a
     # later per-environment token is a secrets-only change.
@@ -205,6 +205,7 @@ jobs:
         with:
           service-path: ${{ inputs.frontend-path }}
           environment: staging
+          # Kept until every repository can read CLOUDFLARE__CI__WORKERS_RW_TOKEN: one outside its selected list cannot.
           cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
 
       - name: Verify the live site
@@ -218,6 +219,7 @@ jobs:
           # The probe requests `/` under the site URL's path: the root a sole frontend serves, or
           # https://example.com/admin/ for a frontend that serves a path (several on one host).
           version-probe-path: /
+          # Kept until every repository can read CLOUDFLARE__CI__WORKERS_RW_TOKEN: one outside its selected list cannot.
           cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
 
       - name: Publish summary

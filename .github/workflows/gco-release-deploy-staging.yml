@@ -49,16 +49,16 @@ on:
         type: string
         default: ''
     secrets:
+      # Kept until every repository can read CLOUDFLARE__CI__WORKERS_RW_TOKEN: one outside its selected list cannot.
       CLOUDFLARE_API_TOKEN:
         required: false
-      # CLOUDFLARE_API_TOKEN's full name (secrets rule §7), read first; CLOUDFLARE_API_TOKEN is the fallback until it is retired.
       CLOUDFLARE__CI__WORKERS_RW_TOKEN:
         required: false
 
 permissions:
   contents: read
   # The `deploy` action reads each image's digest from GHCR: images the CALLING REPO ITSELF
-  # published — repo-linked, so the built-in token reads them and no PACKAGES_READ_TOKEN is
+  # published — repo-linked, so the built-in token reads them and no GH__CI__PACKAGES_R_TOKEN is
   # involved. Read-only: this workflow moves no tag.
   packages: read
   # GitHub's OIDC token for the deploy door's audience `svc-deploy`. A reusable's `id-token` is at
@@ -76,7 +76,7 @@ jobs:
   deploy:
     name: Deploy (${{ inputs.service-path }} -> ${{ inputs.environment }})
     # runner-class: credential-bearing (write-capable organisation secret)
-    #   Consumes `CLOUDFLARE_API_TOKEN` (required) — write-capable to production infrastructure,
+    #   Consumes `CLOUDFLARE__CI__WORKERS_RW_TOKEN` (required) — write-capable to production infrastructure,
     #   hand-rotated — and, on the docker route, the deploy door's Access token (environment secrets).
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
@@ -298,6 +298,7 @@ jobs:
         with:
           service-path: ${{ inputs.service-path }}
           environment: ${{ env.WRANGLER_ENV }}
+          # Kept until every repository can read CLOUDFLARE__CI__WORKERS_RW_TOKEN: one outside its selected list cannot.
           cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
 
       - name: Verify the live site
@@ -311,6 +312,7 @@ jobs:
           # The probe requests `/` under the site URL's path: the root a sole frontend serves, or
           # https://example.com/admin/ for a frontend that serves a path (several on one host).
           version-probe-path: /
+          # Kept until every repository can read CLOUDFLARE__CI__WORKERS_RW_TOKEN: one outside its selected list cannot.
           cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
 
       - name: Post-deploy smoke check

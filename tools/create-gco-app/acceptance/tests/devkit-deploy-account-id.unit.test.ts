@@ -2,12 +2,14 @@
  * UNIT — the Cloudflare account id reaches every wrangler step of `gco-workers-deploy.yml`, and only those.
  *
  * Without `CLOUDFLARE_ACCOUNT_ID` wrangler has to look the account up; Cloudflare documents the variable with
- * account-owned tokens. So the reusable takes an optional `CLOUDFLARE_ACCOUNT_ID` secret and hands it to the two
+ * account-owned tokens. So the reusable takes an optional account-id secret, `CLOUDFLARE__CI_PROD__ACCOUNT_ID`, and
+ * hands it to the two
  * actions that run wrangler against the API: `deploy-workers` sets it on the deploy and the read-back, and
  * `apply-d1-migrations` gives it to wrangler-action as `accountId`, the one place wrangler-action reads it from.
  * The route guard addresses zones, never the account, so neither guard step nor `check-routes` takes it. Unset,
  * the value is empty, and wrangler treats an empty value as unset. The secret is read by the name the input
- * `cloudflare-account-id-secret` gives, falling back to `CLOUDFLARE_ACCOUNT_ID` (hub host plan 13.1).
+ * `cloudflare-account-id-secret` gives, which defaults to that full name; no old-name fallback remains (hub host
+ * plan 13.1, second release).
  */
 
 import { readFileSync } from 'node:fs';
@@ -30,7 +32,7 @@ interface Input {
 
 const WORKFLOW = '.github/workflows/gco-workers-deploy.yml';
 const TAKERS = ['apply-d1-migrations', 'deploy-workers'];
-const SECRET = '${{ secrets[inputs.cloudflare-account-id-secret] || secrets.CLOUDFLARE_ACCOUNT_ID }}';
+const SECRET = '${{ secrets[inputs.cloudflare-account-id-secret] }}';
 const INPUT = '${{ inputs.cloudflare-account-id }}';
 
 const load = <T>(rel: string): T =>
@@ -47,7 +49,7 @@ const namesIt = (env: Record<string, string> | undefined): boolean =>
   Object.entries(env ?? {}).some(
     ([key, value]) =>
       key === 'CLOUDFLARE_ACCOUNT_ID' ||
-      /CLOUDFLARE_ACCOUNT_ID|cloudflare-account-id/.test(String(value)),
+      /CLOUDFLARE_ACCOUNT_ID|CLOUDFLARE__CI_PROD__ACCOUNT_ID|cloudflare-account-id/.test(String(value)),
   );
 
 const action = (name: string) =>
@@ -58,8 +60,9 @@ const action = (name: string) =>
 const actionOf = (step: Step) => step.uses?.replace(/^.*\/actions\/([^@]+)@.*$/, '$1');
 
 describe('gco-workers-deploy.yml', () => {
-  it('declares CLOUDFLARE_ACCOUNT_ID as an optional secret', () => {
-    expect(workflow.on.workflow_call.secrets['CLOUDFLARE_ACCOUNT_ID']).toEqual({ required: false });
+  it('declares the account id under its full name alone, optional', () => {
+    expect(workflow.on.workflow_call.secrets['CLOUDFLARE__CI_PROD__ACCOUNT_ID']).toEqual({ required: false });
+    expect(workflow.on.workflow_call.secrets['CLOUDFLARE_ACCOUNT_ID']).toBeUndefined();
   });
 
   it('passes the secret to the actions that run wrangler, and to no other', () => {
@@ -108,7 +111,7 @@ it('no run: script reads it: only env and wrangler-action carry it', () => {
   ].filter((step) => step.run !== undefined);
   expect(runs.length).toBeGreaterThan(0);
   for (const step of runs)
-    expect(step.run, step.name).not.toMatch(/CLOUDFLARE_ACCOUNT_ID|cloudflare-account-id/);
+    expect(step.run, step.name).not.toMatch(/CLOUDFLARE_ACCOUNT_ID|CLOUDFLARE__CI_PROD__ACCOUNT_ID|cloudflare-account-id/);
 });
 
 it('deploy-workers sets it on the deploy and the read-back alone, never on the route guard', () => {

@@ -1,5 +1,5 @@
 /**
- * UNIT — `gco-publish-npm.yml` installs with `PACKAGES_READ_TOKEN` when its caller
+ * UNIT — `gco-publish-npm.yml` installs with `GH__CI__PACKAGES_R_TOKEN` when its caller
  * delivers it, publishes with the built-in token, and installs exactly as before when
  * nothing is delivered.
  *
@@ -86,7 +86,7 @@ function installScript(doc: Workflow): string {
 // ─── The rows, as predicates over a parsed workflow (calibrated below) ──────
 
 function declaresOptionalReadSecret(text: string): boolean {
-  const spec = parse(text).on?.workflow_call?.secrets?.['PACKAGES_READ_TOKEN'];
+  const spec = parse(text).on?.workflow_call?.secrets?.['GH__CI__PACKAGES_R_TOKEN'];
   return declaresPackagesSecret(text) && spec?.required === false;
 }
 
@@ -148,7 +148,7 @@ const text = readFileSync(path.join(DEVKIT_ROOT, PUBLISH_NPM), 'utf-8');
 const doc = parse(text);
 
 describe('interface — the read secret is declared optional and mapped once at workflow level', () => {
-  it('declares PACKAGES_READ_TOKEN under on.workflow_call.secrets with required: false', () => {
+  it('declares GH__CI__PACKAGES_R_TOKEN under on.workflow_call.secrets with required: false', () => {
     expect(declaresOptionalReadSecret(text)).toBe(true);
   });
 
@@ -161,13 +161,13 @@ describe('install — the step’s own body, executed', () => {
   it('a delivered token is the credential pnpm installs with', () => {
     const out = runInstall(installScript(doc), 'read-token-value');
     expect(pnpmLine(out)).toBe('token=read-token-value args=install --frozen-lockfile');
-    expect(out).toContain('with PACKAGES_READ_TOKEN');
+    expect(out).toContain('with GH__CI__PACKAGES_R_TOKEN');
   });
 
   it('an EMPTY token (an undelivered secret) leaves setup-node’s NODE_AUTH_TOKEN untouched', () => {
     const out = runInstall(installScript(doc), '');
     expect(pnpmLine(out)).toBe(`token=${SETUP_NODE_PLACEHOLDER} args=install --frozen-lockfile`);
-    expect(out).toContain('No PACKAGES_READ_TOKEN delivered');
+    expect(out).toContain('No GH__CI__PACKAGES_R_TOKEN delivered');
   });
 
   it('an UNSET token behaves as an empty one', () => {
@@ -199,8 +199,8 @@ describe('calibration — each row above goes red on the mutation it exists to c
 
   it('required: true reddens the interface row', () => {
     const bad = mutate(
-      "PACKAGES_READ_TOKEN:\n        description: Classic PAT with read:packages, for installing other repositories' private @galanov-and-co/* packages.\n        required: false",
-      "PACKAGES_READ_TOKEN:\n        description: Classic PAT with read:packages, for installing other repositories' private @galanov-and-co/* packages.\n        required: true",
+      "GH__CI__PACKAGES_R_TOKEN:\n        description: Classic PAT with read:packages, for installing other repositories' private @galanov-and-co/* packages.\n        required: false",
+      "GH__CI__PACKAGES_R_TOKEN:\n        description: Classic PAT with read:packages, for installing other repositories' private @galanov-and-co/* packages.\n        required: true",
     );
     expect(declaresOptionalReadSecret(bad)).toBe(false);
   });

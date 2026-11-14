@@ -104,13 +104,10 @@ describe('gco-issues-schema-verify — the reusable', () => {
     // Two credentials, declared separately because neither can do the other's job: the npm
     // registry accepts only a classic PAT, and the built-in token reaches no organization
     // Projects v2 or issue field at any permission setting.
-    // Each under its old name and its full name (13.1's first release), every one optional so a
-    // caller passes either.
+    // Each under its full name alone (13.1's second release dropped the old names).
     expect(iface.secrets && [...iface.secrets.keys()].sort()).toEqual([
-      'GCO_APP_PRIVATE_KEY',
       'GH__CI__ORG_BOT_PRIVATE_KEY',
       'GH__CI__PACKAGES_R_TOKEN',
-      'PACKAGES_READ_TOKEN',
     ]);
     // `required: false` keeps the missing-credential case ANNOUNCED by the auth step's
     // warning instead of arriving as an opaque registry 401.
@@ -152,14 +149,14 @@ describe('gco-issues-schema-verify — the reusable', () => {
     expect(routes).toEqual([['verify', 'HOSTED']]);
 
     // The exclusion must be NAMED, and §10 requires a credential-bearing one to say which
-    // kind of credential pins it. `GCO_APP_PRIVATE_KEY` is a write-capable organization
+    // kind of credential pins it. `GH__CI__ORG_BOT_PRIVATE_KEY` is a write-capable organization
     // secret: the installation it authenticates carries write on contents, issues, pull
     // requests, checks, issue fields, issue types and organization projects across every
     // repository. The narrowing this workflow does bounds what the job ASKS for, never what
     // the runner is handed.
     const body = await text(REUSABLE);
     expect(body).toMatch(/runner-class: credential-bearing/);
-    expect(body).toMatch(/GCO_APP_PRIVATE_KEY/);
+    expect(body).toMatch(/GH__CI__ORG_BOT_PRIVATE_KEY/);
   });
 
   it('runs the PUBLISHED CLI and builds nothing from the checkout', async () => {

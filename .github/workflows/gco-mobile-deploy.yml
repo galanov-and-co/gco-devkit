@@ -6,7 +6,7 @@ name: Reusable Mobile Deploy
 #
 # Store releases are the DEFAULT path (portfolio/how-to/mobile/release.md); OTA
 # (EAS Update) is an explicit opt-in for urgent JS/asset-only fixes. Binaries
-# build on EAS infrastructure (portfolio/rules/mobile/tech-stack.md §2) — this workflow needs the EXPO_TOKEN and SENTRY_AUTH_TOKEN secrets.
+# build on EAS infrastructure (portfolio/rules/mobile/tech-stack.md §2) — this workflow needs the EXPO__CI__RW_TOKEN and SENTRY__CI__RW_TOKEN secrets.
 # The Sentry org/project are PUBLIC CONFIG (portfolio/rules/secrets.md §2), so they
 # arrive as `sentry-org` / `sentry-project` INPUTS — the caller feeds them from
 # its repo `vars.*` — never as secrets. Production store submission uses EAS
@@ -44,21 +44,12 @@ on:
         required: true
         type: string
     secrets:
-      EXPO_TOKEN:
-        required: false
-      # EXPO_TOKEN's full name (secrets rule §7), read first; EXPO_TOKEN is the fallback until it is retired.
       EXPO__CI__RW_TOKEN:
         required: false
-      SENTRY_AUTH_TOKEN:
-        required: false
-      # SENTRY_AUTH_TOKEN's full name (secrets rule §7), read first; SENTRY_AUTH_TOKEN is the fallback until it is retired.
       SENTRY__CI__RW_TOKEN:
         required: false
-      PACKAGES_READ_TOKEN:
-        description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
-        required: false
-      # PACKAGES_READ_TOKEN's full name (secrets rule §7), read first; PACKAGES_READ_TOKEN is the fallback until it is retired.
       GH__CI__PACKAGES_R_TOKEN:
+        description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
         required: false
 
 permissions:
@@ -78,14 +69,14 @@ concurrency:
 # Expo's servers, which see no GitHub secret — that path needs an EAS environment secret.
 # See infra/overview/shared-config-and-secrets.md.
 env:
-  GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN || secrets.PACKAGES_READ_TOKEN }}
+  GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
 
 jobs:
   store-release:
     name: Store build & submit
     if: ${{ !inputs.publish-ota }}
     # runner-class: credential-bearing (write-capable organisation secret)
-    #   Consumes `EXPO_TOKEN` and `SENTRY_AUTH_TOKEN` — app-store distribution.
+    #   Consumes `EXPO__CI__RW_TOKEN` and `SENTRY__CI__RW_TOKEN` — app-store distribution.
     #   Both are hand-rotated organisation secrets, unbounded until somebody rotates them.
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -122,8 +113,8 @@ jobs:
       - name: Refuse a missing Expo or Sentry token
         working-directory: ${{ github.workspace }}
         env:
-          EXPO_TOKEN: ${{ secrets.EXPO__CI__RW_TOKEN || secrets.EXPO_TOKEN }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY__CI__RW_TOKEN || secrets.SENTRY_AUTH_TOKEN }}
+          EXPO_TOKEN: ${{ secrets.EXPO__CI__RW_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY__CI__RW_TOKEN }}
         run: |
           missing=""
           [ -n "$EXPO_TOKEN" ] || missing="$missing EXPO__CI__RW_TOKEN"
@@ -160,7 +151,7 @@ jobs:
           npm_config_ignore_scripts: 'true'
         with:
           eas-version: 24.12.1
-          token: ${{ secrets.EXPO__CI__RW_TOKEN || secrets.EXPO_TOKEN }}
+          token: ${{ secrets.EXPO__CI__RW_TOKEN }}
           packager: npm
 
       # staging → `preview` profile, internal distribution (TestFlight / Play
@@ -172,8 +163,8 @@ jobs:
           # `inputs.*` go through env (never interpolated inline into the shell)
           # so the workflow is not a shell-injection sink (GHA hardening).
           ENVIRONMENT: ${{ inputs.environment }}
-          EXPO_TOKEN: ${{ secrets.EXPO__CI__RW_TOKEN || secrets.EXPO_TOKEN }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY__CI__RW_TOKEN || secrets.SENTRY_AUTH_TOKEN }}
+          EXPO_TOKEN: ${{ secrets.EXPO__CI__RW_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY__CI__RW_TOKEN }}
         run: |
           if [ "$ENVIRONMENT" = "production" ]; then
             eas build --platform all --profile production --non-interactive --auto-submit
@@ -193,7 +184,7 @@ jobs:
       - name: Create Sentry release
         uses: getsentry/action-release@v3
         env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY__CI__RW_TOKEN || secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY__CI__RW_TOKEN }}
           SENTRY_ORG: ${{ inputs.sentry-org }}
           SENTRY_PROJECT: ${{ inputs.sentry-project }}
         with:
@@ -211,7 +202,7 @@ jobs:
     name: OTA update (EAS Update)
     if: ${{ inputs.publish-ota }}
     # runner-class: credential-bearing (write-capable organisation secret)
-    #   Consumes `EXPO_TOKEN`: an OTA update ships code to installed devices without
+    #   Consumes `EXPO__CI__RW_TOKEN`: an OTA update ships code to installed devices without
     #   passing a store review.
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -248,8 +239,8 @@ jobs:
       - name: Refuse a missing Expo or Sentry token
         working-directory: ${{ github.workspace }}
         env:
-          EXPO_TOKEN: ${{ secrets.EXPO__CI__RW_TOKEN || secrets.EXPO_TOKEN }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY__CI__RW_TOKEN || secrets.SENTRY_AUTH_TOKEN }}
+          EXPO_TOKEN: ${{ secrets.EXPO__CI__RW_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY__CI__RW_TOKEN }}
         run: |
           missing=""
           [ -n "$EXPO_TOKEN" ] || missing="$missing EXPO__CI__RW_TOKEN"
@@ -289,7 +280,7 @@ jobs:
           npm_config_ignore_scripts: 'true'
         with:
           eas-version: 24.12.1
-          token: ${{ secrets.EXPO__CI__RW_TOKEN || secrets.EXPO_TOKEN }}
+          token: ${{ secrets.EXPO__CI__RW_TOKEN }}
           packager: npm
 
       # `eas.json`'s per-profile `env` reaches `eas build` only, so the export `eas update`
@@ -323,7 +314,7 @@ jobs:
           # `inputs.*` via env (not interpolated inline) — GHA injection hardening.
           ENVIRONMENT: ${{ inputs.environment }}
           VERSION: ${{ inputs.version }}
-          EXPO_TOKEN: ${{ secrets.EXPO__CI__RW_TOKEN || secrets.EXPO_TOKEN }}
+          EXPO_TOKEN: ${{ secrets.EXPO__CI__RW_TOKEN }}
         run: eas update --channel "$ENVIRONMENT" --message "Deploy $VERSION" --non-interactive
 
       # EAS Update source maps are NOT uploaded by the build plugin
@@ -335,7 +326,7 @@ jobs:
       # no version drift. `dist` is the default `eas update` export directory.
       - name: Upload EAS Update source maps to Sentry
         env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY__CI__RW_TOKEN || secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY__CI__RW_TOKEN }}
           SENTRY_ORG: ${{ inputs.sentry-org }}
           SENTRY_PROJECT: ${{ inputs.sentry-project }}
         run: pnpm exec sentry-expo-upload-sourcemaps dist

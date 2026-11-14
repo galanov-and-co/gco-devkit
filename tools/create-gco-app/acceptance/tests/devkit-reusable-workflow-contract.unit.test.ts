@@ -34,7 +34,7 @@ import {
 } from '../harness/ci-secrets.js';
 
 describe('devkit reusable workflows — the published caller↔callee contract', () => {
-  it('interface extraction is real — gco-mobile-deploy declares its 6 inputs + 6 secrets', async () => {
+  it('interface extraction is real — gco-mobile-deploy declares its 6 inputs + 3 secrets', async () => {
     const iface = await interfaceFor(
       'galanov-and-co/gco-devkit/.github/workflows/gco-mobile-deploy.yml@v1',
     );
@@ -49,22 +49,19 @@ describe('devkit reusable workflows — the published caller↔callee contract',
       'service-path',
       'version',
     ]);
-    // PACKAGES_READ_TOKEN joins the interface because this reusable INSTALLS —
+    // GH__CI__PACKAGES_R_TOKEN joins the interface because this reusable INSTALLS —
     // it is the organization secret that authenticates the private
     // @galanov-and-co/* read (the built-in token cannot: those packages are
-    // unlinked). Each secret is declared under its old name and its full name (13.1's first
-    // release).
+    // unlinked). Each secret is declared under its full name alone (13.1's second
+    // release dropped the old names).
     expect(iface!.secrets && [...iface!.secrets.keys()].sort()).toEqual([
-      'EXPO_TOKEN',
       'EXPO__CI__RW_TOKEN',
       'GH__CI__PACKAGES_R_TOKEN',
-      'PACKAGES_READ_TOKEN',
-      'SENTRY_AUTH_TOKEN',
       'SENTRY__CI__RW_TOKEN',
     ]);
   });
 
-  it('every INSTALLING reusable declares PACKAGES_READ_TOKEN as required: false', async () => {
+  it('every INSTALLING reusable declares GH__CI__PACKAGES_R_TOKEN as required: false', async () => {
     // The callee half of the transport. `secrets: inherit` cannot be checked
     // statically against a declared interface (the contract checker skips it by
     // design), so this covers the other end: the reusable must DECLARE the
@@ -100,15 +97,15 @@ describe('devkit reusable workflows — the published caller↔callee contract',
     for (const file of installing) {
       const iface = await interfaceFor(devkitReusableRef(file));
       expect(iface, `${file}: no workflow_call interface`).toBeDefined();
-      const declared = iface!.secrets?.get('PACKAGES_READ_TOKEN');
+      const declared = iface!.secrets?.get('GH__CI__PACKAGES_R_TOKEN');
       expect(
         declared,
-        `${file} installs @galanov-and-co/* but does not declare PACKAGES_READ_TOKEN — ` +
+        `${file} installs @galanov-and-co/* but does not declare GH__CI__PACKAGES_R_TOKEN — ` +
           'a caller that maps secrets explicitly can pass only a declared one',
       ).toBeDefined();
       expect(
         declared?.required ?? false,
-        `${file}: PACKAGES_READ_TOKEN must be required: false — a required secret breaks ` +
+        `${file}: GH__CI__PACKAGES_R_TOKEN must be required: false — a required secret breaks ` +
           'every non-inheriting caller and removes the github.token backout',
       ).toBe(false);
     }
