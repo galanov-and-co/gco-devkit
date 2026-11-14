@@ -1190,6 +1190,16 @@ describe('deriveQueueUrls', () => {
 });
 
 describe('queueTimeoutMs', () => {
+  /** The whole exchange's deadline: every request, poll and read shares it. */
+  const QUEUE_TIMEOUT_MS = 10;
+  /**
+   * A fake exchange past this many requests is a regression that never ends.
+   * With `sleep` stubbed and `pollIntervalMs: 0` such a loop is microtask-only,
+   * so it starves the event loop and vitest's own timeout could never fire; the
+   * fake fetch throws instead, and the case names what happened.
+   */
+  const RUNAWAY_REQUESTS = 50;
+
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -1202,17 +1212,28 @@ describe('queueTimeoutMs', () => {
   ] as const)(
     'aborts the request signal for a never-settling %s and never re-submits the generation',
     async (phase) => {
-      // The clock moves only when the test moves it, so the queue timeout expires in
-      // the stalled phase and at exactly queueTimeoutMs. On real time, a loaded runner
-      // could spend the 5 ms in an earlier phase, or outlast a 100 ms watchdog.
+      // The clock moves only when the test moves it, so a loaded runner cannot
+      // decide where the timeout fires. Each request before the stalled read
+      // costs 1 ms, so that read's timer is due at what is left of the whole
+      // exchange's deadline, not at a fresh queueTimeoutMs per request.
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
       const queue = fakeQueue(['ok']);
       const baseFetch = queue.fetchImpl;
       const calls: Array<{ url: string; method: string }> = [];
       let timedSignal: AbortSignal | undefined;
+      let stalledCalls = 0;
+      let spent = 0;
+      const spend = (): void => {
+        vi.advanceTimersByTime(1);
+        spent += 1;
+      };
+      let reachedStall = false;
       let reached!: () => void;
       const stalled = new Promise<void>((resolve) => {
-        reached = resolve;
+        reached = () => {
+          reachedStall = true;
+          resolve();
+        };
       });
       const never = <T>(): Promise<T> => {
         reached();
@@ -1222,6 +1243,7 @@ describe('queueTimeoutMs', () => {
         const url = typeof input === 'string' ? input : input.toString();
         const method = (init?.method ?? 'GET').toUpperCase();
         calls.push({ url, method });
+        if (calls.length > RUNAWAY_REQUESTS) throw new Error('runaway exchange');
         const requestPhase =
           method === 'POST'
             ? 'submit'
@@ -1236,7 +1258,10 @@ describe('queueTimeoutMs', () => {
         ];
         if (requestPhase === target) {
           timedSignal = init?.signal ?? undefined;
+          if (stalledCalls === 0) stalledCalls = calls.length;
           if (stalledPart === 'fetch') return await never<Response>();
+          // The response headers took 1 ms, so the body read gets what is left.
+          spend();
           if (target === 'download') {
             return {
               ok: true,
@@ -1251,6 +1276,7 @@ describe('queueTimeoutMs', () => {
             json: () => never<unknown>(),
           } as Response;
         }
+        spend();
         return baseFetch(input, init);
       };
       const budget = budgetOf(99);
@@ -1259,21 +1285,30 @@ describe('queueTimeoutMs', () => {
         fetchImpl,
         sleep: async () => {},
         pollIntervalMs: 0,
-        queueTimeoutMs: 5,
+        queueTimeoutMs: QUEUE_TIMEOUT_MS,
       });
 
       let settled = false;
       const pending = timed.submit(request(), budget).finally(() => {
         settled = true;
       });
-      // The stalled read has started, and its timer with it.
-      await stalled;
-      await vi.advanceTimersByTimeAsync(4);
-      expect(settled).toBe(false);
+      // Either the stalled read has started, and its timer with it, or the
+      // exchange ended before reaching it.
+      await Promise.race([stalled, pending]);
+      expect(calls.length, 'the exchange ran away instead of ending').toBeLessThanOrEqual(
+        RUNAWAY_REQUESTS,
+      );
+      expect(reachedStall, 'the exchange ended before the stalled read started').toBe(true);
+      const left = QUEUE_TIMEOUT_MS - spent;
+      await vi.advanceTimersByTimeAsync(left - 1);
+      expect(settled, 'the stalled read timed out before the exchange deadline').toBe(false);
       await vi.advanceTimersByTimeAsync(1);
-      expect(settled).toBe(true);
+      expect(settled, 'the stalled read outlived the exchange deadline').toBe(true);
       const result = await pending;
 
+      // A timed-out read is never retried: past the deadline a retry would only
+      // spend another request, and a retried submit could pay twice.
+      expect(calls.slice(stalledCalls), 'a request followed the timed-out read').toEqual([]);
       expect(result.attempts.map((attempt) => attempt.outcome)).toEqual(['error']);
       expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1);
       expect(budget.taken).toBe(1);
@@ -1281,6 +1316,50 @@ describe('queueTimeoutMs', () => {
       expect(timedSignal?.aborted).toBe(true);
     },
   );
+
+  it('ends an exchange whose status never reaches COMPLETED at the deadline, without re-submitting', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const queue = fakeQueue(['ok']);
+    let polls = 0;
+    const fetchImpl: typeof globalThis.fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (!url.endsWith('/status')) return queue.fetchImpl(input, init);
+      polls += 1;
+      if (polls > RUNAWAY_REQUESTS) throw new Error('runaway poll loop');
+      // The live queue answers every non-terminal poll with HTTP 202.
+      return new Response(JSON.stringify(loadFixture('queue-status-in-queue')), {
+        status: 202,
+        headers: { 'content-type': 'application/json' },
+      });
+    };
+    const budget = budgetOf(99);
+    const timed = createFalProvider({
+      credentials: SYNTHETIC_KEY,
+      fetchImpl,
+      // Time passes only between polls, so no request timer can end the exchange
+      // first: the poll loop's own deadline check is the only way out.
+      sleep: async (ms) => {
+        vi.advanceTimersByTime(ms);
+      },
+      pollIntervalMs: 1,
+      queueTimeoutMs: QUEUE_TIMEOUT_MS,
+    });
+
+    const result = await timed.submit(request(), budget);
+
+    expect(polls, 'the poll loop ran away instead of ending').toBeLessThanOrEqual(
+      RUNAWAY_REQUESTS,
+    );
+    expect(result.attempts.map((attempt) => attempt.outcome)).toEqual(['error']);
+    expect(result.attempts[0]?.error).toBe(
+      `queue did not reach COMPLETED within ${String(QUEUE_TIMEOUT_MS)} ms`,
+    );
+    expect(result.attempts[0]?.accepted).toBe(true);
+    // One poll at each millisecond from the submit to the deadline, inclusive.
+    expect(polls).toBe(QUEUE_TIMEOUT_MS + 1);
+    expect(queue.calls.filter((call) => call.method === 'POST')).toHaveLength(1);
+    expect(budget.taken).toBe(1);
+  });
 });
 
 describe('billableUnits', () => {
