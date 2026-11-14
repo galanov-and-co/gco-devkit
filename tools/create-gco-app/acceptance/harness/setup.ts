@@ -34,7 +34,9 @@ beforeEach(({ onTestFinished }) => {
   });
 });
 
-afterAll(async (_context, suite) => {
+// vitest parses a hook's first parameter as a fixture pattern, so it must be a
+// destructuring one; the suite is the second.
+afterAll(async ({}, suite) => {
   flushLedgerPart(suite.file.filepath, copyStats().copies - copiesAtStart);
   // Reap BEFORE cleanup: a surviving child still writing into a scaffold dir
   // races `fs.rm` into an ENOTEMPTY, which reads as a flaky teardown rather
