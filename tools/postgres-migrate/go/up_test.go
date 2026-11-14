@@ -550,15 +550,18 @@ func (c *cancelAtQuery) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data p
 
 func (*cancelAtQuery) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
-// TestACancelAsAQueryStartsIsNamedAsTheCancellation: SIGTERM landing just as a query starts, whichever query,
-// ends the run with the cancellation in its error, never with a bad connection alone, and releases the lock. The
+// TestACancelAsAQueryStartsIsNamedAsTheCancellation: SIGTERM landing just as a query starts ends the run with the
+// cancellation in its error, never with a bad connection alone, and releases the lock. It lands at the lock query,
+// at goose's version-table check, and at goose's closing version read, after the migration has committed. The
 // SIGTERM is real, caught by the context main builds (signal.NotifyContext), so the error names the signal; a plain
 // cancel names context.Canceled. Either way errors.Is(err, context.Canceled) holds.
 func TestACancelAsAQueryStartsIsNamedAsTheCancellation(t *testing.T) {
 	dbURL := pgURL(t, "app")
-	exec(t, dbURL, "CREATE SCHEMA main")
 
-	root := holdingPackage(t, "main")
+	root := t.TempDir()
+	schemaDir(t, root, "main", map[string]string{
+		"20260101000000_main__one.sql": "-- +goose Up\nCREATE TABLE main.one (id integer);\n\n-- +goose Down\nDROP TABLE main.one;\n",
+	})
 
 	sigterm := func(t *testing.T) (context.Context, func()) {
 		ctx, stop := signal.NotifyContext(t.Context(), syscall.SIGTERM)
@@ -582,9 +585,13 @@ func TestACancelAsAQueryStartsIsNamedAsTheCancellation(t *testing.T) {
 		return ctx, cancel
 	}
 
-	for _, at := range []struct{ name, match, prefix string }{
-		{"the lock's", "pg_try_advisory_lock", "wait for lock app/web ended: "},
-		{"goose's version-table check", "FROM pg_tables", "Schema main: "},
+	for _, at := range []struct {
+		name, match, prefix string
+		committed           bool
+	}{
+		{"the lock's", "pg_try_advisory_lock", "wait for lock app/web ended: ", false},
+		{"goose's version-table check", "FROM pg_tables", "Schema main: ", false},
+		{"goose's closing version read", "max(version_id)", "Schema main: ", true},
 	} {
 		for _, by := range []struct {
 			name   string
@@ -595,6 +602,9 @@ func TestACancelAsAQueryStartsIsNamedAsTheCancellation(t *testing.T) {
 			{"cancel", plain, "\nrun cancelled: context canceled"},
 		} {
 			t.Run(at.name+" by "+by.name, func(t *testing.T) {
+				// The closing read comes after the migration commits, so each case starts from an empty schema.
+				exec(t, dbURL, "DROP SCHEMA IF EXISTS main CASCADE; CREATE SCHEMA main")
+
 				ctx, cancel := by.cancel(t)
 
 				config, err := pgx.ParseConfig(dbURL)
@@ -610,6 +620,11 @@ func TestACancelAsAQueryStartsIsNamedAsTheCancellation(t *testing.T) {
 				assert.True(t, strings.HasPrefix(err.Error(), at.prefix), "the error names where the run ended: %v", err)
 				assert.True(t, strings.HasSuffix(err.Error(), by.cause), "the error ends with the cancellation: %v", err)
 				assert.Zero(t, advisoryLocks(t, openDB(t, dbURL)), "the cancelled run left the lock held")
+
+				var committed bool
+				require.NoError(t, openDB(t, dbURL).QueryRowContext(t.Context(),
+					"SELECT to_regclass('main.one') IS NOT NULL").Scan(&committed))
+				assert.Equal(t, at.committed, committed, "whether the migration had committed when the run ended")
 			})
 		}
 	}

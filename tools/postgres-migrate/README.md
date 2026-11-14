@@ -95,12 +95,13 @@ migrate up --schemas a,b [--lock-key <db>/<service>]
   `<db>` the database the URL names. It waits at most 10 minutes for the lock, gco-platform's deployer
   migration deadline; a wait that ends sooner, on SIGTERM or a lost connection, names that cause.
 - It prints `waiting for lock <key>` before it asks for the lock, `lock taken <key>` once it holds it,
-  each migration it applies (those applied before a failing one too), and `no migrations to apply` when
-  it applies none.
+  each migration it applies, and `no migrations to apply` when it succeeds having applied none. A failed
+  migration still prints the schema's migrations applied before it; a goose failure outside a migration,
+  such as its closing version read, prints none of that schema's, though they stay applied.
 - It exits 0 when done, 2 on a usage error (an unknown flag or argument, a missing `--schemas`, a
-  malformed schema list or an empty `--lock-key`), and 1 on any other failure. A SIGTERM before the
-  last migration ends cancels the run: it exits 1, its error names the cancellation wherever it landed,
-  and it releases the lock. A SIGTERM after the last migration exits 0.
+  malformed schema list or an empty `--lock-key`), and 1 on any other failure. A SIGTERM cancels the run
+  unless it lands after goose's last query (or the lock query, when goose sends none): it exits 1, its
+  error names the cancellation, and no lock stays held. Migrations committed before it stay applied; the next run applies the rest.
 - Its `go.mod` requires goose at the version `goose-version` pins: `toolchain-alignment.test.ts` fails
   when they differ, and Renovate moves goose's pins together in one PR. Its `go` line is the lowest Go
   its dependencies allow, at or below the scaffold's; its `toolchain` line is the scaffold's Go, which
