@@ -38,6 +38,8 @@ tester.run('acceptance/no-skips', noAcceptanceSkips, {
     "function helper() { if (gate.skip) return; } it('x', () => { helper(); });",
     // `.skipIf` on something that is not a test API.
     'rollout.skipIf(true);',
+    // The right way round: run where the capability is present.
+    "it.runIf(!gate.skip)('x', () => {}); it.skipIf(!hasDocker)('y', () => {});",
   ],
   invalid: [
     {
@@ -77,6 +79,19 @@ tester.run('acceptance/no-skips', noAcceptanceSkips, {
     {
       code: "it.runIf(hasDocker)('t', () => { if (!hasDocker) return; });",
       errors: [{ messageId: 'gateReturn' }],
+    },
+    // A gate condition that turns the test off on every capable host.
+    {
+      code: "it.skipIf(!gate.skip)('x', () => {});",
+      errors: [{ messageId: 'inverted', data: { name: 'skipIf' } }],
+    },
+    {
+      code: "it.runIf(dockerGate.skip)('x', () => {});",
+      errors: [{ messageId: 'inverted', data: { name: 'runIf' } }],
+    },
+    {
+      code: "it.skipIf(gate.skip || true)('x', () => {});",
+      errors: [{ messageId: 'constant', data: { name: 'skipIf' } }],
     },
     // skipIf and runIf whose condition reads no gate.
     {

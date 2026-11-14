@@ -9,14 +9,18 @@
  * - `.skip` and `.todo` on `it`, `test`, `describe`, `suite` or a row
  *   registrar (`const rows = rowGate(…)`);
  * - `.only`, which turns every other test in the file off;
- * - `.skipIf(…)` or `.runIf(…)` whose condition reads no gate: `skipIf(true)`
- *   is a `.skip`;
+ * - `.skipIf(…)` or `.runIf(…)` whose condition names no gate (`skipIf(true)`
+ *   is a `.skip`), holds a boolean literal (`gate.skip || true`), or inverts a
+ *   skip (`skipIf(!gate.skip)`, `runIf(gate.skip)`), each of which turns the
+ *   test off on every capable host;
  * - an early `return` on a gate inside a test body, which reports the test as
  *   PASSED while it ran nothing.
  *
- * A gate is an expression that reads a `.skip` member, a member of a name that
- * says gate (`gate.missing`), or a name that says skip, gate or has
- * (`skipDocker`, `t2Gate`, `hasDocker`). The gate belongs on the registration,
+ * The rule reads names only. A gate is an expression that reads a `.skip`
+ * member, a member of a name that says gate (`gate.missing`), or a name that
+ * says skip, gate or has (`skipDocker`, `t2Gate`, `hasDocker`). A constant bound
+ * to such a name (`const skipNow = true`) passes, so a reviewer checks the
+ * binding. The gate belongs on the registration,
  * `it.skipIf(gate.skip)(…)` or `it.runIf(…)(…)`, where a skipped test is a
  * visible skip. An early return in a hook (`beforeAll`) is allowed: the hook
  * has no result of its own and the gated tests still report as skipped.
@@ -140,6 +144,40 @@ function readsGate(node: Node): boolean {
   });
 }
 
+/** Whether an expression holds a `true` or `false` literal. */
+function holdsBooleanLiteral(node: Node): boolean {
+  if (node.type === 'Literal') return typeof node.value === 'boolean';
+  return Object.entries(node).some(([key, value]) => {
+    if (key === 'parent') return false;
+    const children: unknown[] = Array.isArray(value) ? value : [value];
+    return children.some(
+      (child) =>
+        child !== null &&
+        typeof child === 'object' &&
+        typeof (child as { type?: unknown }).type === 'string' &&
+        holdsBooleanLiteral(child as Node),
+    );
+  });
+}
+
+/** Whether an expression is a skip read: `gate.skip`, `skip`, `goSkip`. */
+function isSkipRead(node: Node): boolean {
+  if (node.type === 'Identifier') return /skip/i.test(node.name);
+  if (node.type === 'MemberExpression') {
+    const name = propertyName(node);
+    return name !== undefined && /skip/i.test(name);
+  }
+  return false;
+}
+
+/** Whether the condition turns the test off where the capability is present. */
+function invertsSkip(api: string, condition: Node): boolean {
+  if (api === 'skipIf') {
+    return condition.type === 'UnaryExpression' && condition.operator === '!' && isSkipRead(condition.argument as Node);
+  }
+  return isSkipRead(condition);
+}
+
 /** Whether a call registers a test (`it`, `test`, an alias, a curried registrar). */
 function isTestRegistration(context: Rule.RuleContext, call: NodeOf<'CallExpression'>): boolean {
   const callee = call.callee as Node;
@@ -214,6 +252,12 @@ export const noAcceptanceSkips: Rule.RuleModule = {
       ungated:
         '`{{name}}` reads no gate, so it is a skip in the source. Pass a capability gate ' +
         '(`gate.skip`), or delete the test.',
+      constant:
+        '`{{name}}` holds a boolean literal, so it is a skip in the source. Pass the capability ' +
+        'gate alone (`gate.skip`).',
+      inverted:
+        '`{{name}}` inverts the skip, so the test runs only where the capability is absent. ' +
+        'Use `skipIf(gate.skip)` or `runIf(!gate.skip)`.',
       gateReturn:
         'An early return on a gate inside a test reports it PASSED while it ran nothing. ' +
         'Gate the registration with `.skipIf(gate.skip)` instead.',
@@ -235,8 +279,13 @@ export const noAcceptanceSkips: Rule.RuleModule = {
         if (name === undefined || !CONDITIONAL.has(name)) return;
         if (rootApi(context, callee.object as Node) === undefined) return;
         const condition = node.arguments[0] as Node | undefined;
-        if (condition !== undefined && readsGate(condition)) return;
-        context.report({ node, messageId: 'ungated', data: { name } });
+        if (condition === undefined || !readsGate(condition)) {
+          context.report({ node, messageId: 'ungated', data: { name } });
+        } else if (holdsBooleanLiteral(condition)) {
+          context.report({ node, messageId: 'constant', data: { name } });
+        } else if (invertsSkip(name, condition)) {
+          context.report({ node, messageId: 'inverted', data: { name } });
+        }
       },
       ReturnStatement(node) {
         const guard = guardingIf(node);
