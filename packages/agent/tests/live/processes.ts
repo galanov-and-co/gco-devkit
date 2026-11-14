@@ -119,7 +119,8 @@ export async function until(check: () => boolean, ms: number): Promise<boolean> 
 /**
  * Waits until every listed process has exited, for a teardown about to remove a folder they write to. One still
  * running after `ms` is killed if its pid still runs the listed command from the listed start (a recycled pid is left
- * alone), then given 2 s to go. Returns those still running at `ms`.
+ * alone), then given 2 s to go; one that exits between that check and its kill is not an error. Returns those still
+ * running at `ms`.
  */
 export async function untilExited(
   entries: readonly ProcessEntry[],
@@ -129,7 +130,14 @@ export async function untilExited(
   for (let waited = 0; running().length > 0 && waited < ms; waited += 50) await pause(50);
   const late = running();
   if (late.length === 0) return [];
-  for (const entry of stillRunning(late)) process.kill(entry.pid, 'SIGKILL');
+  for (const entry of stillRunning(late)) {
+    try {
+      process.kill(entry.pid, 'SIGKILL');
+    } catch (error) {
+      // Exited since the listing, as a shell does once the loop has killed the child it was waiting on.
+      if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+    }
+  }
   for (let waited = 0; running().length > 0 && waited < 2_000; waited += 50) await pause(50);
   return late;
 }
