@@ -4799,7 +4799,6 @@
       "scaffolder|acceptance/tests/skip-lint.unit.test.ts > acceptance/no-skips > valid > it.skipIf(boundSkip)('x', () => {}); it.skipIf(t2Gate.skip)('y', () => {}); it.runIf(hasDocker)('z', () => {});": "scaffolder|acceptance/tests/skip-lint.unit.test.ts > acceptance/no-skips > valid > it.skipIf(boundSkip)('x', () => {}); it.skipIf(buildGate.skip)('y', () => {}); it.runIf(hasDocker)('z', () => {});"
     },
     "rows": {
-      "frontend/a11y:p2": "frontend/a11y:positive",
       "frontend/a11y:p3": "frontend/a11y:negative",
       "frontend/a11y:target-size:p3": "frontend/a11y:target-size:negative",
       "frontend/build:assert:p3": "frontend/build:assert:negative",
