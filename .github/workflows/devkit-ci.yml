@@ -423,9 +423,21 @@ jobs:
       # minimumReleaseAge among them. Until this line named it, nothing validated it at
       # all: a malformed edit there landed on main and was discovered by Renovate
       # skipping the repository on its next run.
+      #
+      # INSTALLED FRESH INTO A JOB-OWNED DIRECTORY, NEVER THROUGH `npx` (gco-devkit#1231). On the fleet
+      # /root/.npm is bound from the host per runner pair, so npx's install directory
+      # /root/.npm/_npx/<hash of the spec> outlives the job, and npx reuses a tree there once the top-level
+      # package is present without checking the rest of it. On 2026-11-14 (job 132584271474) such a tree
+      # lacked @opentelemetry/sdk-metrics, which renovate pins exactly, and the validator died with
+      # "Cannot find module". `mktemp -d` under $RUNNER_TEMP is empty at the start of every job, so npm
+      # resolves and lays out the whole tree each time. Tarballs still come from npm's cache, which checks
+      # each one against its integrity hash. The major stays a range because production's
+      # `renovate-version: "43"` is one too.
       - name: Validate the Renovate configs
         run: |
-          npx --yes --package renovate@43 renovate-config-validator \
+          prefix="$(mktemp -d "${RUNNER_TEMP}/renovate-validator.XXXXXX")"
+          npm install --prefix "$prefix" --no-save --no-package-lock --no-audit --no-fund renovate@43
+          "${prefix}/node_modules/.bin/renovate-config-validator" \
             configs/renovate/default.json \
             renovate.json
 
