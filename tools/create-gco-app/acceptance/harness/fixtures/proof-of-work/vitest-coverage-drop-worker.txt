@@ -1,0 +1,39 @@
+$ pnpm run i18n:sync && vitest run --config vitest.unit.config.ts --coverage
+$ gco-i18n sync --root ../../.. --component api
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - import "./tests/helpers/architecture" without a file extension (vitest.unit.config.ts:9:8). Add the file extension
+  - import "./tests/helpers/product-catalog" without a file extension (vitest.unit.config.ts:10:36). Add the file extension
+  - import "./tests/helpers/vitest-helpers" without a file extension (vitest.unit.config.ts:11:41). Add the file extension
+  - import "./tests/helpers/vitest-runtime-helpers" without a file extension (vitest.unit.config.ts:12:44). Add the file extension
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+ERROR: Coverage for lines (79.38%) does not meet global threshold (90%)
+ERROR: Coverage for functions (85%) does not meet global threshold (90%)
+ERROR: Coverage for statements (75%) does not meet global threshold (90%)
+ERROR: Coverage for branches (67.56%) does not meet global threshold (90%)
+i18n sync: 0 written, 0 removed
+
+ RUN  v4.1.12 /tmp/acceptance-app/edge/workers/api
+      Coverage enabled with istanbul
+
+
+ Test Files  10 passed (10)
+      Tests  92 passed (92)
+   Start at  04:57:27
+   Duration  7.91s (transform 6.71s, setup 0ms, import 16.92s, tests 240ms, environment 1ms)
+
+ % Coverage report from istanbul
+-------------------|---------|----------|---------|---------|-------------------
+File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
+-------------------|---------|----------|---------|---------|-------------------
+All files          |      75 |    67.56 |      85 |   79.38 |                   
+ src               |   45.45 |    36.84 |   66.66 |      50 |                   
+  t3-uncovered.ts  |       0 |        0 |       0 |       0 | 7-35              
+-------------------|---------|----------|---------|---------|-------------------
+
+=============================== Coverage summary ===============================
+Statements   : 75% ( 90/120 )
+Branches     : 67.56% ( 50/74 )
+Functions    : 85% ( 17/20 )
+Lines        : 79.38% ( 77/97 )
+================================================================================
+[ELIFECYCLE] Command failed with exit code 1.

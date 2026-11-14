@@ -1,0 +1,4 @@
+$ d1-migrate check
+drizzle-kit check: public
+Reading config file '/tmp/acceptance-app/edge/d1/audit/public/drizzle.config.ts'
+Everything's fine 🐶🔥

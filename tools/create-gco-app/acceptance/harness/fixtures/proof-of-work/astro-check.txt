@@ -1,0 +1,8 @@
+$ dotenv -- astro check
+04:54:07 [types] Generated 271ms
+04:54:07 [check] Getting diagnostics for Astro files in /tmp/acceptance-app/frontend/main...
+Result (209 files): 
+- 0 errors
+- 0 warnings
+- 0 hints
+

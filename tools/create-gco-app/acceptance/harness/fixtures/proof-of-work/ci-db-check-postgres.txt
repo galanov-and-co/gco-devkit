@@ -1,0 +1,2 @@
+$ postgres-migrate generate --check
+main/schema.sql, tables.ts: up to date with the migrations

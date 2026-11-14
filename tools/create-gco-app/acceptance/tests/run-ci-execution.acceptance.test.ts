@@ -12,7 +12,9 @@
  *  - reuses the §6.6 analyzer (`analyzeScaffoldCi` / `checkCiMapping`) to
  *    extract every classified `project-script` / `make` step,
  *  - dedupes them to the distinct (check, workspace) pairs,
- *  - RUNS each one and asserts exit 0.
+ *  - RUNS each one and asserts exit 0 AND its proof of work: a line its tool
+ *    prints only after it ran (`harness/ci-step-proofs.ts`). An exit code
+ *    alone catches "always fails", never "checks nothing".
  *
  * The Go `make` steps need the pinned Go toolchain; openapi steps need the
  * codegen prerequisites. The runner resolves a step's working directory from
@@ -64,6 +66,7 @@ import {
   goEnv,
   type GeneratedScaffold,
 } from '../harness/index.js';
+import { ciStepProofsFor } from '../harness/ci-step-proofs.js';
 import {
   recordCiStepExecuted,
   recordCiStepsDiscovered,
@@ -209,6 +212,42 @@ async function ciStepsToRun(
   };
 }
 
+/**
+ * Create the compose project's default network, labelled as compose labels its
+ * own, so `stack:down` has the stack's leftover to remove — the state CI runs it
+ * in, after `stack:up` — and prints its `Network … Removed` line. With nothing
+ * up, `docker compose down` prints nothing, and its proof could not tell a run
+ * from an emptied script. Returns the network's name.
+ */
+async function createComposeDefaultNetwork(dir: string): Promise<string> {
+  const config = await runCommand('docker', ['compose', 'config', '--format', 'json'], {
+    cwd: dir,
+    env: goEnv(),
+    timeout: 2 * 60_000,
+  });
+  expect(config.exitCode, `docker compose config failed:\n${config.output.slice(-2000)}`).toBe(0);
+  const parsed = JSON.parse(config.stdout) as {
+    name: string;
+    networks?: { default?: { name?: string } };
+  };
+  const network = parsed.networks?.default?.name ?? `${parsed.name}_default`;
+  const created = await runCommand(
+    'docker',
+    [
+      'network',
+      'create',
+      '--label',
+      `com.docker.compose.project=${parsed.name}`,
+      '--label',
+      'com.docker.compose.network=default',
+      network,
+    ],
+    { cwd: dir, timeout: 2 * 60_000 },
+  );
+  expect(created.exitCode, `docker network create failed:\n${created.output}`).toBe(0);
+  return network;
+}
+
 /** Shorten an absolute workflow path to its `.github/...` tail. */
 function relWorkflow(absPath: string): string {
   const idx = absPath.indexOf('/.github/');
@@ -344,7 +383,8 @@ describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {
   );
 
   // One `it` per distinct CI step — each EXECUTES the step CI runs and asserts
-  // exit 0. Generated lazily after `beforeAll`; vitest runs the body then.
+  // exit 0 and its proof of work (`harness/ci-step-proofs.ts`). Generated
+  // lazily after `beforeAll`; vitest runs the body then.
   for (let i = 0; i < CI_STEP_SLOTS; i++) {
     it.skipIf(gate.skip)(
       `§6.6 — CI step #${i + 1} executes and passes`,
@@ -366,6 +406,18 @@ describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {
           step.dir === '.' || step.dir === ''
             ? scaffold.projectDir
             : path.join(scaffold.projectDir, step.dir);
+        const label =
+          `CI step \`${step.kind === 'make' ? 'make' : 'pnpm run'} ` +
+          `${step.check}\` @ ${step.dir} (${step.origin})`;
+        // Chosen before running, so an undeclared step fails without its cost.
+        const proofs = ciStepProofsFor(step);
+        expect(
+          proofs.length,
+          `${label} has ${proofs.length} proofs of work in harness/ci-step-proofs.ts; ` +
+            `it needs exactly one — a line its tool prints only after running`,
+        ).toBe(1);
+        const network =
+          step.check === 'stack:down' ? await createComposeDefaultNetwork(dir) : undefined;
         const result =
           step.kind === 'make'
             ? await runCommand('make', [step.check], {
@@ -378,12 +430,19 @@ describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {
                 env: goEnv(),
                 timeout: 12 * 60_000,
               });
+        if (network !== undefined) {
+          // Best effort: a step that did not remove it must not leave it behind.
+          await runCommand('docker', ['network', 'rm', network], { cwd: dir, timeout: 60_000 });
+        }
         expect(
           result.exitCode,
-          `CI step \`${step.kind === 'make' ? 'make' : 'pnpm run'} ` +
-            `${step.check}\` @ ${step.dir} (${step.origin}) FAILED when run ` +
-            `against the scaffold:\n` + result.output.slice(-3000),
+          `${label} FAILED when run against the scaffold:\n` + result.output.slice(-3000),
         ).toBe(0);
+        expect(
+          proofs[0]!.proves(result.output),
+          `${label} exited 0 without its proof of work — ${proofs[0]!.expects}:\n` +
+            result.output.slice(-3000),
+        ).toBe(true);
         recordCiStepExecuted(`${step.kind}:${step.check}:${step.dir}`);
       },
       16 * 60_000,

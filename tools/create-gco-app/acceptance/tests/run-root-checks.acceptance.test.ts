@@ -41,7 +41,7 @@
  *                             gco-doctor's "negative" IS this lifecycle.
  *  - `openapi:codegen:check` (root) — generated artifacts non-empty (§6.4).
  *                             Negative: edit a generated consumer artifact.
- *  - `openapi:manifest:check` — runs.
+ *  - `openapi:manifest:check` — runs, and its summary covers every worker and Go service the scaffold holds.
  *
  * THREE PHASES (§6.1): Phase 1 generate+install; positive + no-op
  * proof; negative mutation on a FRESH COPY (`withMutatedCopy`).
@@ -64,7 +64,9 @@ import {
   describeLicenseOutcome,
   initGitHistory,
   licenseResolutionRan,
+  goDir,
   loadSharedScaffolds,
+  manifestCoverageSummary,
   mutations,
   negativeCheck,
   overridesSectionVerdicts,
@@ -74,6 +76,7 @@ import {
   Tier,
   withMutatedCopy,
   withoutCommandEcho,
+  workerDir,
   goEnv,
   type GeneratedScaffold,
 } from '../harness/index.js';
@@ -1109,17 +1112,33 @@ describe('run — root checks (full-multi-stack) [run]', () => {
         ['run', 'openapi:manifest:check'],
         { cwd: scaffold.projectDir, env: goEnv(), timeout: 6 * 60_000 },
       );
-      // The manifest check must reach a definitive verdict (did real work).
-      expect(
-        /manifest|coverage|config\.yaml|component/i.test(result.output),
-        `openapi:manifest:check produced no output — it may not have run:\n` +
-          result.output.slice(-2000),
-      ).toBe(true);
       expect(
         result.exitCode,
         `openapi:manifest:check should pass on a consistent scaffold:\n` +
           result.output.slice(-2000),
       ).toBe(0);
+      // Proof of work: the check's own summary, naming every service it
+      // discovered — each worker and Go service of the scaffold, all COVERED.
+      // pnpm's echo carries only the command, so an emptied or missing check
+      // prints none of it.
+      const services = scaffold.scenario.components
+        .flatMap((c) =>
+          c.type === 'worker' ? [workerDir(c.name)] : c.type === 'go' ? [goDir(c.name)] : [],
+        )
+        .sort();
+      const summary = manifestCoverageSummary(result.output);
+      expect(
+        summary,
+        `openapi:manifest:check printed no coverage summary — it did not run:\n` +
+          result.output.slice(-2000),
+      ).toBeDefined();
+      expect(services.length).toBeGreaterThan(0);
+      expect({ ...summary, covered: [...summary!.covered].sort() }).toEqual({
+        discovered: services.length,
+        covered: services,
+        missing: [],
+        allCovered: true,
+      });
     },
     8 * 60_000,
   );

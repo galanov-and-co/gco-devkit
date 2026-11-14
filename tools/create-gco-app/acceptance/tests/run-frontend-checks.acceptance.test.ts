@@ -141,7 +141,7 @@
  * per-page BUDGET-KEY property above stays covered.
  */
 
-import { readdir, readFile, rm } from 'node:fs/promises';
+import { readdir, readFile, realpath, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -152,17 +152,24 @@ import {
   countSvelteCheckFiles,
   countTestsForFile,
   countTotalTests,
+  astroCheckSummary,
+  builtHtmlPages,
+  eslintMessages,
   frontendDir,
   loadSharedScaffolds,
   mutations,
   pageWeightPage,
+  readLighthouseRuns,
   readNewestA11yReport,
   readNewestPageWeightReport,
+  readSeoReport,
+  readUnitCoverageFile,
   requireCapabilities,
   requireTier,
   rowGate,
   runCommand,
   Tier,
+  vitestThresholdBreaches,
   withMutatedCopy,
   type CommandResult,
   type GeneratedScaffold,
@@ -773,6 +780,30 @@ function frontendChecks(
         result.exitCode,
         `frontend ${name} lint:astro failed:\n` + result.output.slice(-2000),
       ).toBe(0);
+      // Proof of work: `astro check`'s summary, read from the frontend itself and
+      // counting at least every `.astro` source. Pointed at no files (an empty
+      // `--root`) it exits 0 the same, still counting the tsconfig's 208 files;
+      // the root it names is what differs.
+      const fe = feDir(getScaffold());
+      const astroSources = (await readdir(path.join(fe, 'src'), { recursive: true })).filter((rel) =>
+        rel.endsWith('.astro'),
+      ).length;
+      expect(astroSources, `frontend ${name} src/ holds no .astro file`).toBeGreaterThan(0);
+      const summary = astroCheckSummary(result.output);
+      expect(
+        summary,
+        `frontend ${name} lint:astro printed no \`Result (N files)\` summary:\n` +
+          result.output.slice(-2000),
+      ).toBeDefined();
+      expect(
+        summary!.root && (await realpath(summary!.root).catch(() => summary!.root)),
+        `astro check read another root than frontend ${name}:\n` + result.output.slice(-2000),
+      ).toBe(await realpath(fe));
+      expect(
+        summary!.files,
+        `astro check read ${summary!.files} files; src/ alone holds ${astroSources} .astro files`,
+      ).toBeGreaterThanOrEqual(astroSources);
+      expect(summary!.errors).toBe(0);
     }, 8 * 60_000);
 
     rows('lint:astro:negative').skipIf(gate.skip)('lint:astro — fails on an astro type error [negative]', async () => {
@@ -1013,10 +1044,11 @@ function frontendChecks(
     const lintIslandBeforeAndAfter = (
       label: string,
       mutate: (copy: string) => Promise<void>,
+      args: readonly string[] = [],
     ): Promise<{ clean: CommandResult; mutated: CommandResult }> =>
       withIslandCopy(label, async (copy, fe) => {
         const lint = () =>
-          runCommand('pnpm', ['run', 'lint:code'], { cwd: fe, timeout: 6 * 60_000 });
+          runCommand('pnpm', ['run', 'lint:code', ...args], { cwd: fe, timeout: 6 * 60_000 });
         const clean = await lint();
         await mutate(copy);
         return { clean, mutated: await lint() };
@@ -1055,9 +1087,11 @@ function frontendChecks(
     rows('lint:code:svelte-a11y:negative').skipIf(gate.skip)(
       'lint:code — fails on a .svelte a11y violation [negative svelte/valid-compile]',
       async () => {
+        // eslint's JSON report, so the finding is read by file and rule.
         const { clean, mutated: result } = await lintIslandBeforeAndAfter(
           `fe-${name}-svelte-a11y-neg`,
           (copy) => mutations.mutateFrontendSvelteA11y(copy, name),
+          ['--format', 'json'],
         );
         expect(
           clean.exitCode,
@@ -1070,11 +1104,23 @@ function frontendChecks(
             `(svelte/valid-compile promotes compiler a11y_* warnings to errors):\n` +
             result.output.slice(-2000),
         ).not.toBe(0);
-        // Attribute the failure to the compiler-a11y gate, not an incidental error.
+        // Attribute the failure to the compiler-a11y gate, from the report: every
+        // error is `svelte/valid-compile` on the island, carrying the compiler's
+        // `a11y_missing_attribute` code. A needle over the whole output cannot
+        // do this — the copy's label puts `a11y` in every reported path.
+        const errors = eslintMessages(result).filter((m) => m.severity === 2);
+        const attributed = errors.filter(
+          (m) =>
+            m.filePath.endsWith(`/${mutations.SVELTE_ISLAND_FILE}`) &&
+            m.ruleId === 'svelte/valid-compile' &&
+            m.message.includes('(a11y_missing_attribute)'),
+        );
         expect(
-          /valid-compile|a11y|alt attribute/i.test(result.output),
-          `the failure must be the svelte/valid-compile a11y gate firing:\n` +
-            result.output.slice(-2000),
+          attributed.length > 0 && attributed.length === errors.length,
+          `the failure must be the svelte/valid-compile a11y gate firing on the ` +
+            `island, and nothing else — errors in the report:\n` +
+            JSON.stringify(errors, null, 2).slice(0, 2000) +
+            `\n` + result.stderr.slice(-1000),
         ).toBe(true);
       },
       10 * 60_000,
@@ -1135,14 +1181,20 @@ function frontendChecks(
       'test:unit — fails on a coverage-drop fixture [negative coverage-drop]',
       async () => {
         const scaffold = getScaffold();
-        const result = await withMutatedCopy(
+        const { result, uncovered } = await withMutatedCopy(
           scaffold.projectDir,
           async (copy) => {
             await mutations.mutateFrontendCoverageDrop(copy, name);
-            return runCommand('pnpm', ['run', 'test:unit'], {
-              cwd: path.join(copy, frontendDir(name)),
+            const fe = path.join(copy, frontendDir(name));
+            const run = await runCommand('pnpm', ['run', 'test:unit'], {
+              cwd: fe,
               timeout: 8 * 60_000,
             });
+            // The copy is discarded on return: read istanbul's report inside it.
+            return {
+              result: run,
+              uncovered: await readUnitCoverageFile(fe, mutations.UNCOVERED_TS_FILE),
+            };
           },
           { label: `fe-${name}-cov-neg`, excludeNodeModules: false },
         );
@@ -1151,10 +1203,22 @@ function frontendChecks(
           `frontend ${name} test:unit must FAIL when an uncovered module ` +
             `drops coverage below the 90% gate:\n` + result.output.slice(-2000),
         ).not.toBe(0);
+        // Attribute the failure to the threshold, on lines vitest prints only
+        // after the suite passed and coverage was measured — never to
+        // `/coverage/`, which pnpm's echo of `vitest run --coverage` carries on
+        // every run, a broken test included.
         expect(
-          /coverage|threshold/i.test(result.output),
-          `the failure must be a COVERAGE-threshold failure`,
-        ).toBe(true);
+          vitestThresholdBreaches(result.output),
+          `the failure must be vitest's 90% global-threshold gate refusing a ` +
+            `metric:\n` + result.output.slice(-2000),
+        ).toContainEqual(expect.objectContaining({ threshold: 90 }));
+        // …and to the injected module: measured, and never run.
+        expect(
+          uncovered,
+          `istanbul's report must hold the injected ${mutations.UNCOVERED_TS_FILE} ` +
+            `with no statement run — it is what dropped coverage`,
+        ).toMatchObject({ covered: 0 });
+        expect(uncovered!.statements).toBeGreaterThan(0);
       },
       12 * 60_000,
     );
@@ -1355,11 +1419,30 @@ function frontendChecks(
     rows('seo:check:positive').skipIf(gate.skip)('seo:check — passes against the built dist/ [positive]', async () => {
       const scaffold = getScaffold();
       await ensureBuilt();
+      const fe = feDir(scaffold);
+      const startedAt = new Date();
       const result = await feScript(scaffold, name, 'seo:check');
       expect(
         result.exitCode,
         `frontend ${name} seo:check failed:\n` + result.output.slice(-2500),
       ).toBe(0);
+      // Proof of work: the report it saves only after validating pages, from
+      // this run, counting every built page plus the sitemap result. With no
+      // page to read the check warns and exits 0 without writing it.
+      const pages = await builtHtmlPages(path.join(fe, 'dist'));
+      expect(pages.length, `frontend ${name} dist/ holds no HTML page`).toBeGreaterThan(0);
+      const report = await readSeoReport(fe);
+      expect(
+        report,
+        `frontend ${name} seo:check wrote no .seo/seo-validation-latest.json — ` +
+          `it validated nothing:\n` + result.output.slice(-2500),
+      ).toBeDefined();
+      expect(Date.parse(report!.timestamp)).toBeGreaterThanOrEqual(startedAt.getTime());
+      expect(
+        report!.totalFiles,
+        `seo:check validated ${report!.totalFiles} results; dist/ holds ${pages.length} ` +
+          `pages, and the sitemap is one more`,
+      ).toBe(pages.length + 1);
     }, 10 * 60_000);
 
     rows('seo:check:negative').skipIf(gate.skip)('seo:check — fails on a broken <title> [negative]', async () => {
@@ -2077,6 +2160,7 @@ function frontendChecks(
       async () => {
         const scaffold = getScaffold();
         await ensureBuilt();
+        const startedAt = Date.now();
         const result = await feScript(
           scaffold,
           name,
@@ -2085,13 +2169,36 @@ function frontendChecks(
           12 * 60_000,
         );
         // §6.3 flags performance:lighthouse as threshold/environment sensitive
-        // with NO clean deterministic negative — assert only that lighthouse
-        // RAN (did real work), not a specific exit code.
+        // with NO clean deterministic negative; the positive still asserts the
+        // exit code and that Lighthouse did the work. Never a word in the
+        // output: pnpm echoes the script name and `lhci` with it, so a deleted
+        // script or a failed healthcheck matched `/lighthouse|lhci/`.
         expect(
-          /lighthouse|lhci|lhr|category|score/i.test(result.output),
-          `frontend ${name} performance:lighthouse produced no output — ` +
-            `it may not have run:\n` + result.output.slice(-2000),
-        ).toBe(true);
+          result.exitCode,
+          `frontend ${name} performance:lighthouse failed:\n` + result.output.slice(-3000),
+        ).toBe(0);
+        // The results `lhci collect` saved in THIS run: one per configured run
+        // (`numberOfRuns: 3` in `.lighthouserc.cjs`), each of the page the
+        // config names — the frontend's base plus its default locale — and
+        // each with every category scored.
+        const runs = await readLighthouseRuns(feDir(scaffold), startedAt);
+        expect(
+          runs.length,
+          `frontend ${name} performance:lighthouse saved no Lighthouse result ` +
+            `this run:\n` + result.output.slice(-3000),
+        ).toBe(3);
+        // `.lighthouserc.cjs.eta`: a sole frontend serves at `/`, one of several at `/<name>/`.
+        const frontends = scaffold.scenario.components.filter((c) => c.type === 'frontend');
+        const page = frontends.length === 1 ? '/en/' : `/${name}/en/`;
+        for (const run of runs) {
+          expect(new URL(run.requestedUrl).pathname, run.file).toBe(page);
+          expect(Object.keys(run.scores), run.file).toEqual(
+            expect.arrayContaining(['performance', 'accessibility', 'best-practices', 'seo']),
+          );
+          for (const [id, score] of Object.entries(run.scores)) {
+            expect(score, `${run.file}: ${id} was not scored`).toEqual(expect.any(Number));
+          }
+        }
       },
       16 * 60_000,
     );

@@ -756,6 +756,16 @@ export async function mutateFrontendTestUnit(
 }
 
 /**
+ * The file the TypeScript coverage-drop mutations write: the frontend's under
+ * `src/utils/`, the worker's under `src/`. Its rows find it in istanbul's report
+ * by this name, so the drop is attributed to it.
+ */
+export const UNCOVERED_TS_FILE = 't3-uncovered.ts';
+
+/** The file `mutateGoCoverageDrop` writes under `modules/health/`. */
+export const UNCOVERED_GO_FILE = 't3_uncovered.go';
+
+/**
  * FE `test:unit` coverage-drop ← an uncovered exported function. The frontend
  * vitest config enforces a 90% istanbul threshold over non-excluded production
  * code. Adding a sizeable exported function that NO test exercises drops
@@ -774,7 +784,7 @@ export async function mutateFrontendCoverageDrop(
       frontendDir(name),
       'src',
       'utils',
-      't3-uncovered.ts',
+      UNCOVERED_TS_FILE,
     ),
     UNCOVERED_TS_MODULE,
     'utf-8',
@@ -1285,13 +1295,12 @@ export async function mutateCopyleftLockfileEntry(
 // installs into its copy first (`installProbeIsland`). `patchFile` throws when
 // the island is absent, so a caller that forgot the install fails loudly.
 
+/** The probe island's `.svelte` source, relative to its frontend. */
+export const SVELTE_ISLAND_FILE = 'src/modules/counter/components/Counter.svelte';
+
 /** Path to the probe island's `.svelte` source in a frontend. */
 function svelteIsland(projectDir: string, name: string): string {
-  return path.join(
-    projectDir,
-    frontendDir(name),
-    'src/modules/counter/components/Counter.svelte',
-  );
+  return path.join(projectDir, frontendDir(name), SVELTE_ISLAND_FILE);
 }
 
 /** Path to the probe island's co-located `@testing-library/svelte` unit test. */
@@ -1638,7 +1647,7 @@ export async function mutateWorkerCoverageDrop(
       projectDir,
       workerDir(name),
       'src',
-      't3-uncovered.ts',
+      UNCOVERED_TS_FILE,
     ),
     UNCOVERED_TS_MODULE,
     'utf-8',
@@ -2379,7 +2388,7 @@ export async function mutateGoCoverageDrop(
       goDir(name),
       'modules',
       'health',
-      't3_uncovered.go',
+      UNCOVERED_GO_FILE,
     ),
     fns.join('\n'),
     'utf-8',

@@ -76,10 +76,12 @@ import {
   loadSharedScaffolds,
   mutations,
   parseBundleSizeKb,
+  readUnitCoverageFile,
   requireTier,
   rowGate,
   runCommand,
   Tier,
+  vitestThresholdBreaches,
   withMutatedCopy,
   workerDir,
   type GeneratedScaffold,
@@ -694,14 +696,20 @@ function workerChecks(
         const scaffold = getScaffold();
         // The worker vitest config enforces a 90% istanbul threshold. An
         // uncovered exported module drops coverage below it.
-        const result = await withMutatedCopy(
+        const { result, uncovered } = await withMutatedCopy(
           scaffold.projectDir,
           async (copy) => {
             await mutations.mutateWorkerCoverageDrop(copy, name);
-            return runCommand('pnpm', ['run', 'test:unit'], {
-              cwd: path.join(copy, workerDir(name)),
+            const worker = path.join(copy, workerDir(name));
+            const run = await runCommand('pnpm', ['run', 'test:unit'], {
+              cwd: worker,
               timeout: 8 * 60_000,
             });
+            // The copy is discarded on return: read istanbul's report inside it.
+            return {
+              result: run,
+              uncovered: await readUnitCoverageFile(worker, mutations.UNCOVERED_TS_FILE),
+            };
           },
           { label: `worker-${name}-cov-neg`, excludeNodeModules: false },
         );
@@ -710,10 +718,22 @@ function workerChecks(
           `worker ${name} test:unit must FAIL when an uncovered module drops ` +
             `coverage below the 90% gate:\n` + result.output.slice(-2000),
         ).not.toBe(0);
+        // Attribute the failure to the threshold, on lines vitest prints only
+        // after the suite passed and coverage was measured — never to
+        // `/coverage/`, which pnpm's echo of `vitest run --coverage` carries on
+        // every run, a broken test included.
         expect(
-          /coverage|threshold/i.test(result.output),
-          `the failure must be a COVERAGE-threshold failure`,
-        ).toBe(true);
+          vitestThresholdBreaches(result.output),
+          `the failure must be vitest's 90% global-threshold gate refusing a ` +
+            `metric:\n` + result.output.slice(-2000),
+        ).toContainEqual(expect.objectContaining({ threshold: 90 }));
+        // …and to the injected module: measured, and never run.
+        expect(
+          uncovered,
+          `istanbul's report must hold the injected ${mutations.UNCOVERED_TS_FILE} ` +
+            `with no statement run — it is what dropped coverage`,
+        ).toMatchObject({ covered: 0 });
+        expect(uncovered!.statements).toBeGreaterThan(0);
       },
       12 * 60_000,
     );
