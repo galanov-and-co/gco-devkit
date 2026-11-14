@@ -60,6 +60,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { generateViaCreate } from './harness/generate.js';
 import { runCommand } from './harness/exec.js';
 import { pseudoFill } from './harness/pseudo-fill.js';
+import { clearLedgerParts, mergeLedgerParts } from './harness/ledger.js';
 import { SHARED_SCAFFOLDS_FIXTURE_PATH as FIXTURE_PATH } from './harness/fixture-path.js';
 import {
   digestProtectedSet,
@@ -167,6 +168,8 @@ async function exportCopyTier(): Promise<void> {
 }
 
 export async function setup(): Promise<void> {
+  // A part left by an interrupted run would be merged into this run's ledger.
+  clearLedgerParts();
   if (process.env['GCO_SKIP_SHARED_SCAFFOLDS'] === '1') {
     console.log(
       '[globalSetup] GCO_SKIP_SHARED_SCAFFOLDS=1 — skipping shared scaffold ' +
@@ -270,6 +273,9 @@ async function verifyProtectedSets(): Promise<string | undefined> {
 }
 
 export async function teardown(): Promise<void> {
+  // The run ledger: each file's part, merged into `acceptance/.out/ledger-<shard>.json`.
+  const ledger = mergeLedgerParts(process.env['GCO_VITEST_SHARD']);
+  if (ledger) console.log(`[globalSetup] run ledger written to ${ledger}`);
   // Verify BEFORE cleanup — `cleanupAll` deletes the very trees being checked.
   let violations: string | undefined;
   try {

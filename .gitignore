@@ -24,3 +24,7 @@ osv-scan.log
 # recovery copy of a file stripped of every justification comment: ignored so it is never
 # committed, kept on disk so it can be restored by hand.
 *.override-check-backup
+
+# The acceptance run ledger (`acceptance/harness/ledger.ts`): written by every acceptance run, read by
+# `acceptance:ledger:check`. Per-run output, never committed.
+tools/create-gco-app/acceptance/.out/
