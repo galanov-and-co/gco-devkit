@@ -49,6 +49,9 @@ on:
         type: string
         default: ''
     secrets:
+      # Kept until 13.6(b): a repository outside the selected list cannot read the full-name copy.
+      CLOUDFLARE_API_TOKEN:
+        required: false
       CLOUDFLARE__CI__WORKERS_RW_TOKEN:
         required: false
 
@@ -295,7 +298,8 @@ jobs:
         with:
           service-path: ${{ inputs.service-path }}
           environment: ${{ env.WRANGLER_ENV }}
-          cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN }}
+          # Kept until 13.6(b): a repository outside the selected list cannot read the full-name copy.
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
 
       - name: Verify the live site
         if: inputs.verify-url != '' && steps.route.outputs.target == 'workers' && steps.route.outputs.frontend == 'true'
@@ -308,7 +312,8 @@ jobs:
           # The probe requests `/` under the site URL's path: the root a sole frontend serves, or
           # https://example.com/admin/ for a frontend that serves a path (several on one host).
           version-probe-path: /
-          cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN }}
+          # Kept until 13.6(b): a repository outside the selected list cannot read the full-name copy.
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
 
       - name: Post-deploy smoke check
         if: inputs.smoke-check-urls != '' && steps.route.outputs.target != 'skip'

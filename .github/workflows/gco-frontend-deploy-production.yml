@@ -39,6 +39,9 @@ on:
         type: boolean
         default: false
     secrets:
+      # Kept until 13.6(b): a repository outside the selected list cannot read the full-name copy.
+      CLOUDFLARE_API_TOKEN:
+        required: false
       CLOUDFLARE__CI__WORKERS_RW_TOKEN:
         required: false
       GH__CI__PACKAGES_R_TOKEN:
@@ -459,7 +462,8 @@ jobs:
           service-path: ${{ inputs.frontend-path }}
           environment: production
           route-change: ${{ inputs.route-change }}
-          cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN }}
+          # Kept until 13.6(b): a repository outside the selected list cannot read the full-name copy.
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
 
       - name: Verify the live site
         uses: galanov-and-co/gco-devkit/.github/actions/verify-deployment@v1
@@ -472,7 +476,8 @@ jobs:
           # The probe requests `/` under the site URL's path: the root a sole frontend serves, or
           # https://example.com/admin/ for a frontend that serves a path (several on one host).
           version-probe-path: /
-          cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN }}
+          # Kept until 13.6(b): a repository outside the selected list cannot read the full-name copy.
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
 
       - name: Production deployment summary
         env:

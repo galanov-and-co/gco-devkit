@@ -286,6 +286,8 @@ describe('the staging reusable deploys the docker route through the deploy actio
     // Read, not vacuous: the inputs and secrets it does declare are there.
     expect(call?.inputs).toHaveProperty('service-path');
     expect(call?.secrets).toHaveProperty('CLOUDFLARE__CI__WORKERS_RW_TOKEN');
+    // Kept until 13.6(b): a repository outside the full name's selected list reads the token by this name.
+    expect(call?.secrets).toHaveProperty('CLOUDFLARE_API_TOKEN');
     expect(call?.inputs).not.toHaveProperty('vps-host');
     expect(call?.secrets).not.toHaveProperty('DEPLOY_SSH_KEY');
   });

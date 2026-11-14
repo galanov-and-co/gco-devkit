@@ -58,7 +58,8 @@ on:
           The name of the secret holding the Cloudflare token, read in the jobs that set `environment:`. A caller
           whose token is its own environment's secret names it here (gco-platform) and calls with `secrets: inherit`:
           a job bound to an environment reads that environment's secret by this name though this workflow does not
-          declare it (measured by a one-off `secrets: inherit` run in gco-devkit, 2026-11-13).
+          declare it (measured by a one-off `secrets: inherit` run in gco-devkit, 2026-11-13). Falls back to
+          `CLOUDFLARE_API_TOKEN` until hub plan step 13.6(b).
         required: false
         type: string
         default: CLOUDFLARE__CI__WORKERS_RW_TOKEN
@@ -69,6 +70,9 @@ on:
         type: string
         default: CLOUDFLARE__CI_PROD__ACCOUNT_ID
     secrets:
+      # Kept until 13.6(b): a repository outside the selected list cannot read the full-name copy.
+      CLOUDFLARE_API_TOKEN:
+        required: false
       CLOUDFLARE__CI__WORKERS_RW_TOKEN:
         required: false
       # `migrate-d1` and `pseudo-scan` install workspace dependencies (apply-d1-migrations needs the
@@ -259,7 +263,8 @@ jobs:
           service-path: ${{ inputs.service-path }}
           environment: ${{ inputs.environment }}
           route-change: ${{ inputs.route-change }}
-          cloudflare-api-token: ${{ secrets[inputs.cloudflare-api-token-secret] }}
+          # Kept until 13.6(b): a repository outside the selected list cannot read the full-name copy.
+          cloudflare-api-token: ${{ secrets[inputs.cloudflare-api-token-secret] || secrets.CLOUDFLARE_API_TOKEN }}
 
       - name: Apply D1 migrations
         uses: galanov-and-co/gco-devkit/.github/actions/apply-d1-migrations@v1
@@ -267,7 +272,8 @@ jobs:
           database-name: ${{ inputs.database-name }}
           environment: ${{ inputs.environment }}
           migrations-path: ${{ inputs.migrations-path }}
-          cloudflare-api-token: ${{ secrets[inputs.cloudflare-api-token-secret] }}
+          # Kept until 13.6(b): a repository outside the selected list cannot read the full-name copy.
+          cloudflare-api-token: ${{ secrets[inputs.cloudflare-api-token-secret] || secrets.CLOUDFLARE_API_TOKEN }}
           cloudflare-account-id: ${{ secrets[inputs.cloudflare-account-id-secret] }}
 
   pseudo-scan:
@@ -417,7 +423,8 @@ jobs:
           service-path: ${{ inputs.service-path }}
           environment: ${{ inputs.environment }}
           route-change: ${{ inputs.route-change }}
-          cloudflare-api-token: ${{ secrets[inputs.cloudflare-api-token-secret] }}
+          # Kept until 13.6(b): a repository outside the selected list cannot read the full-name copy.
+          cloudflare-api-token: ${{ secrets[inputs.cloudflare-api-token-secret] || secrets.CLOUDFLARE_API_TOKEN }}
           cloudflare-account-id: ${{ secrets[inputs.cloudflare-account-id-secret] }}
 
       - name: Post-deploy smoke check

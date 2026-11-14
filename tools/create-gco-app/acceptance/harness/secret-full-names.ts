@@ -37,6 +37,39 @@ export const SECRET_NAME_INPUTS: Readonly<Record<string, string>> = {
   CLOUDFLARE_ACCOUNT_ID: 'cloudflare-account-id-secret',
 };
 
+/**
+ * The old names the second release keeps as a fallback, each in exactly the reusables listed, until the hub plan
+ * step named. `CLOUDFLARE__CI__WORKERS_RW_TOKEN` is shared only with the repositories selected for it, so a repository
+ * outside that list (any new scaffold) reads an empty token without `|| secrets.CLOUDFLARE_API_TOKEN`.
+ */
+export const KEPT = {
+  step: '13.6(b)',
+  files: {
+    CLOUDFLARE_API_TOKEN: [
+      'gco-frontend-deploy-production.yml',
+      'gco-frontend-deploy-staging.yml',
+      'gco-release-deploy-staging.yml',
+      'gco-workers-deploy.yml',
+    ],
+  } as Readonly<Record<string, readonly string[]>>,
+} as const;
+
+/** The old names `KEPT` allows in the reusable `file`. */
+export const keptIn = (file: string): string[] =>
+  Object.entries(KEPT.files)
+    .filter(([, files]) => files.includes(file))
+    .map(([old]) => old);
+
+/** The one read shape a kept old name may take: its full name, or the input naming it, then the old name. */
+const keptReads = (old: string): string[] => {
+  const fallback = ` || secrets.${old}`;
+  const input = SECRET_NAME_INPUTS[old];
+  return [
+    `secrets.${FULL_NAMES[old]}${fallback}`,
+    ...(input ? [`secrets[inputs.${input}]${fallback}`] : []),
+  ];
+};
+
 type Rec = Record<string, unknown>;
 const rec = (v: unknown): Rec | undefined =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Rec) : undefined;
@@ -47,41 +80,69 @@ function workflowCall(text: string): Rec | undefined {
 }
 
 /**
- * What is wrong with a reusable's declarations: an old name still declared, or a full name not `required: false`.
+ * What is wrong with a reusable's declarations: an old name declared that `kept` does not allow, or a full name (or
+ * kept old name) not `required: false`.
  */
-export function declarationProblems(text: string): string[] {
+export function declarationProblems(text: string, kept: readonly string[] = []): string[] {
   const secrets = rec(workflowCall(text)?.['secrets']) ?? {};
   const problems: string[] = [];
+  const optional = (name: string) => {
+    if (name in secrets && rec(secrets[name])?.['required'] !== false)
+      problems.push(`${name} must be required: false`);
+  };
   for (const [old, full] of Object.entries(FULL_NAMES)) {
-    if (old in secrets) problems.push(`declares the old name ${old}; declare ${full} alone`);
-    if (full in secrets && rec(secrets[full])?.['required'] !== false)
-      problems.push(`${full} must be required: false`);
+    if (kept.includes(old)) optional(old);
+    else if (old in secrets) problems.push(`declares the old name ${old}; declare ${full} alone`);
+    optional(full);
   }
   return problems;
 }
 
-/** Every `${{ … }}` expression on a line that is not a comment, trimmed. */
-function expressions(text: string): string[] {
-  return text
+/**
+ * Every `${{ … }}` expression in the text, outside comment lines, whitespace collapsed. The whole text is scanned, so
+ * an expression that spans lines is read whole.
+ */
+export function expressions(text: string): string[] {
+  const code = text
     .split('\n')
     .filter((line) => !line.trimStart().startsWith('#'))
-    .flatMap((line) => [...line.matchAll(/\$\{\{([^}]*)\}\}/g)].map((m) => m[1]!.trim()));
+    .join('\n');
+  return [...code.matchAll(/\$\{\{([\s\S]*?)\}\}/g)].map((m) => m[1]!.replace(/\s+/g, ' ').trim());
 }
 
+/** Whether an expression names the secret `name`, as `secrets.NAME`, `secrets['NAME']` or `secrets["NAME"]`. */
+const names = (expr: string, name: string) =>
+  new RegExp(`\\bsecrets\\s*(?:\\.\\s*${name}\\b|\\[\\s*(['"])${name}\\1\\s*\\])`).test(expr);
+
 /**
- * What is wrong with a reusable's reads: an expression that names an old secret name, or a read through a name input
- * that is not exactly `secrets[inputs.<input>]`.
+ * What is wrong with a reusable's reads: an expression that names an old secret name, save a kept one in its one
+ * fallback shape, or a read through a name input that is not exactly `secrets[inputs.<input>]` (or, for a kept old
+ * name, that read and its fallback).
  */
-export function readProblems(text: string): string[] {
+export function readProblems(text: string, kept: readonly string[] = []): string[] {
   const problems: string[] = [];
   for (const expr of expressions(text)) {
     for (const old of Object.keys(FULL_NAMES)) {
-      if (new RegExp(`\\bsecrets\\.${old}\\b`).test(expr)) problems.push(`reads the old name ${old} in \`${expr}\``);
+      if (names(expr, old) && !(kept.includes(old) && keptReads(old).includes(expr)))
+        problems.push(`reads the old name ${old} in \`${expr}\``);
     }
-    for (const input of Object.values(SECRET_NAME_INPUTS)) {
-      if (expr.includes(`secrets[inputs.${input}]`) && expr !== `secrets[inputs.${input}]`)
+    for (const [old, input] of Object.entries(SECRET_NAME_INPUTS)) {
+      const allowed = [
+        `secrets[inputs.${input}]`,
+        ...(kept.includes(old) ? keptReads(old).slice(1) : []),
+      ];
+      if (expr.includes(`secrets[inputs.${input}]`) && !allowed.includes(expr))
         problems.push(`reads ${input} as \`${expr}\`, not \`secrets[inputs.${input}]\` alone`);
     }
   }
   return problems;
+}
+
+/** The old names a reusable declares or reads at all. */
+export function oldNamesUsed(text: string): string[] {
+  const secrets = rec(workflowCall(text)?.['secrets']) ?? {};
+  const exprs = expressions(text);
+  return Object.keys(FULL_NAMES).filter(
+    (old) => old in secrets || exprs.some((e) => names(e, old)),
+  );
 }
