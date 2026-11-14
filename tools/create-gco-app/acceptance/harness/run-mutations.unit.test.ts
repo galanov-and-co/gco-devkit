@@ -15,7 +15,7 @@
  * staleness verdict, and the row goes non-zero without ever grading the defect
  * it claims to inject (gco-devkit#501). The mutation must therefore write the
  * workspace half and ONLY the workspace half, and that is cheap to assert here,
- * on every `pnpm test`, instead of once inside a multi-hour run run.
+ * on every `pnpm test`, instead of once inside a multi-hour run-tier run.
  *
  * The absent-workspace case is asserted too: the old form skipped the write
  * silently when `pnpm-workspace.yaml` was missing, which produced an unmutated

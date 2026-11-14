@@ -16,7 +16,7 @@
  * branches including the `GCO_SKIP_SHARED_SCAFFOLDS=1` early return. Under the
  * old fixed name — `$TMPDIR/cga-acceptance-shared-scaffolds.json` — every
  * checkout on the host aimed that `rm` at the SAME file, so a two-second structure
- * iteration loop in one worktree destroyed a 46-minute run run's fixture in
+ * iteration loop in one worktree destroyed a 46-minute run-tier run's fixture in
  * another. The victim's forks held the fixture in memory and carried on; its
  * `teardown()` then found nothing to compare and failed, correctly but on the
  * innocent run, naming nothing about the cause.

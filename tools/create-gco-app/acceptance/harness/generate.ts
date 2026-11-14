@@ -78,7 +78,7 @@ export interface GenerateOptions {
   /**
    * When true, generate a `pnpm-lock.yaml` after scaffolding so build/run can
    * `pnpm install --frozen-lockfile` deterministically (§6.8). Default false —
-   * structure (structural) never installs, so it skips the (slow) lockfile step.
+   * the structure tier never installs, so it skips the (slow) lockfile step.
    * build/run generation helpers pass `true`.
    */
   generateLockfile?: boolean;

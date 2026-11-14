@@ -1,5 +1,5 @@
 /**
- * Shared payload generators for the `performance:page-weight` negative
+ * Shared payload generators for the `performance:page-weight`
  * negatives — `mutateFrontendPerfBudget` (run-frontend-checks),
  * `buildPerfBudgetBreachingPage` (run-lefthook) and, on the island-graph axis,
  * `mutateFrontendIslandPayload` (run-frontend-checks).
@@ -224,7 +224,7 @@ export function buildIslandPayloadModule(): string {
     defaultTransferBudgetBytes('script') * BREACH_FACTOR,
     (payload) =>
       [
-        '// negative fixture — high-entropy island payload.',
+        '// Phase-3 negative fixture — high-entropy island payload.',
         `export const ISLAND_PAYLOAD = ${JSON.stringify(payload)};`,
         '',
         'export function islandPayloadChecksum(seed: number): number {',

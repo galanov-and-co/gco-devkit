@@ -458,7 +458,7 @@ const BAD_ASTRO_PAGE = [
   '---',
   '<html>',
   '  <head>',
-  '    <title>run astro probe</title>',
+  '    <title>T3 astro probe</title>',
   '  </head>',
   '  <body>',
   `    <p>{t3AstroProbe}</p>`,
@@ -474,7 +474,7 @@ const CLEAN_ASTRO_PAGE = [
   '---',
   '<html>',
   '  <head>',
-  '    <title>run astro probe</title>',
+  '    <title>T3 astro probe</title>',
   '  </head>',
   '  <body>',
   `    <p>{t3AstroProbe}</p>`,
@@ -503,7 +503,7 @@ const BAD_SVELTE_COMPONENT = [
 /** A clean svelte component — Svelte 5 runes, no script type errors. */
 const CLEAN_SVELTE_COMPONENT = [
   '<script lang="ts">',
-  '  // run lefthook svelte probe — runes only, no type errors.',
+  '  // T3 lefthook svelte probe — runes only, no type errors.',
   '  let count = $state(0);',
   '  function increment(): void {',
   '    count += 1;',
@@ -622,7 +622,7 @@ const CLEAN_GO = `package health
 
 import "testing"
 
-// run lefthook Go probe — gofmt-clean; uses t3Probe so the unused linter is satisfied.
+// T3 lefthook Go probe — gofmt-clean; uses t3Probe so the unused linter is satisfied.
 func TestT3Probe(t *testing.T) {
 \tif got := t3Probe(); got != 1 {
 \t\tt.Fatalf("t3Probe = %d, want 1", got)
@@ -673,7 +673,7 @@ func   TestT3BadProbe( t *testing.T )   {
  * Title/version are kept verbatim from the template so the FIRES test's
  * "prepend a comment" path stays a syntactic-only mutation.
  */
-const DRIFTED_OPENAPI_EDGE_YAML = `# Edge API spec — run lefthook BLOCKS drift probe (overwritten by the
+const DRIFTED_OPENAPI_EDGE_YAML = `# Edge API spec — T3 lefthook BLOCKS drift probe (overwritten by the
 # acceptance test; baseline is restored on per-hook reset).
 #
 # The 2xx response carries an inline application/json schema. Earlier
@@ -692,7 +692,7 @@ paths:
   /t3-probe:
     get:
       operationId: getT3EdgeProbe
-      summary: run lefthook negative — drift probe path.
+      summary: T3 lefthook negative — drift probe path.
       responses:
         "200":
           description: ok
@@ -724,7 +724,7 @@ function buildPerfBudgetBreachingPage(): string {
     'const t3PerfProbe = "bloat";',
     '---',
     '<html>',
-    '  <head><title>run perf probe</title></head>',
+    '  <head><title>T3 perf probe</title></head>',
     '  <body>',
     '    <main>',
     `      ${bloat}`,
@@ -753,9 +753,9 @@ const PERF_PROBE_META_TS = [
   "import type { PageMeta } from '@/utils/og-image-options.ts';",
   '',
   'export const meta = {',
-  "  title: () => 'run perf probe',",
+  "  title: () => 'T3 perf probe',",
   "  description: () =>",
-  "    'run lefthook page-weight probe page — co-located OG metadata " +
+  "    'T3 lefthook page-weight probe page — co-located OG metadata " +
     "sibling so the astro build OG-meta gate clears and the budget assertion " +
     "runs.',",
   '} satisfies PageMeta;',
@@ -1662,7 +1662,7 @@ function registerGlobbedHookTests(
           path.join(getProjectDir(), fixture.matching),
           'utf-8',
         );
-        content = `# run lefthook FIRES probe — benign spec comment.\n${baseline}`;
+        content = `# T3 lefthook FIRES probe — benign spec comment.\n${baseline}`;
       } else {
         content = fixture.cleanContent;
       }
@@ -2093,7 +2093,7 @@ function registerGloblessPrePushTests(
  * `commitlint`, and recorded here with the rigour
  * `devkit/how-to/update-acceptance-suite.md` demands rather than skipped. Counted
  * separately from the four exemptions that how-to lists (`performance:lighthouse`,
- * `osv-scan`, `gco-doctor`, `expo-doctor`): those excuse a §6.4 NEGATIVE NEGATIVE,
+ * `osv-scan`, `gco-doctor`, `expo-doctor`): those excuse a §6.4 NEGATIVE,
  * which this hook has — a real staged credential, asserted red. What is exempted
  * here is only the §6.5 NO-OP-SAFE dimension, and only because the hook is
  * deliberately globless. Verified against the emitted `lefthook.yml`: `secret-scan`,

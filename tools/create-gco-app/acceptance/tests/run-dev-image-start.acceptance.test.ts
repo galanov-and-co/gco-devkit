@@ -132,7 +132,7 @@ describe('run — dev images start after a warm rebuild with a newer package.jso
 
         const now = new Date();
         await utimes(manifest, now, now);
-        await writeFile(path.join(projectDir, image.dir, 'run-dev-image-start.txt'), `${now.toISOString()}\n`, 'utf-8');
+        await writeFile(path.join(projectDir, image.dir, 't3-dev-image-start.txt'), `${now.toISOString()}\n`, 'utf-8');
         expect(await readFile(manifest, 'utf-8'), 'the manifest content must not change').toBe(before);
         await build(image.service);
 

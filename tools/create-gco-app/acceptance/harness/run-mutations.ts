@@ -1362,7 +1362,7 @@ export async function mutateFrontendSvelteBoundary(
     content.replace(
       "import type { CounterProps } from '../types';",
       "import type { CounterProps } from '../types';\n" +
-        '  // run negative -- forbidden deep cross-module import (module-boundary).\n' +
+        '  // T3 Phase-3 negative -- forbidden deep cross-module import (module-boundary).\n' +
         "  import '@/modules/orders/internal';",
     ),
   );
@@ -1684,7 +1684,7 @@ export async function mutateWorkerBundleBloat(
   const bloat = 'A'.repeat(1_600 * 1024);
   await writeFile(
     path.join(wk, 'src', 't3-bloat.ts'),
-    `// run negative — oversized worker bundle.\n` +
+    `// T3 Phase-3 negative — oversized worker bundle.\n` +
       `export const T3_BLOAT = "${bloat}";\n`,
     'utf-8',
   );
@@ -2319,7 +2319,7 @@ export async function mutateGoTestFail(
       'import "testing"',
       '',
       'func TestT3NegativeFailure(t *testing.T) {',
-      '\tt.Fatal("run negative — deliberately failing Go test")',
+      '\tt.Fatal("T3 Phase-3 negative — deliberately failing Go test")',
       '}',
       '',
     ].join('\n'),
@@ -2408,7 +2408,7 @@ export async function mutateFrontendVrtStyle(
       '<main class="mx-auto max-w-4xl p-8">\n    ' +
         '<div style="background:#ff00ff;color:#00ff00;height:400px;' +
         'width:100%;font-size:96px;padding:40px;">' +
-        'run VRT NEGATIVE PROBE' +
+        'T3 VRT NEGATIVE PROBE' +
         '</div>',
     ),
   );
@@ -2432,7 +2432,7 @@ export async function mutateWorkerHealthBroken(
   await patchFile(index, (content) =>
     content.replace(
       "app.get('/health'",
-      "app.get('/health-DISABLED-FOR-run-NEGATIVE'",
+      "app.get('/health-DISABLED-FOR-T3-NEGATIVE'",
     ),
   );
 }
@@ -2476,7 +2476,7 @@ export async function mutateE2eLintCode(projectDir: string): Promise<void> {
  */
 const UNCOVERED_TS_MODULE = [
   '/**',
-  ' * run negative coverage-drop fixture — an exported module NO test exercises.',
+  ' * T3 Phase-3 coverage-drop fixture — an exported module NO test exercises.',
   ' * Its many uncovered branches drop istanbul coverage below the 90% gate.',
   ' */',
   '',

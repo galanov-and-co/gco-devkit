@@ -726,7 +726,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           await appendFile(
             path.join(copy, 'osv-scanner.toml'),
             `\n[[PackageOverrides]]\nname = "${LEDGER_STALE_PROBE}"\nlicense.ignore = true\n` +
-              `reason = "run probe: names a package no scaffold installs, so it fires no line."\n`,
+              `reason = "T3 probe: names a package no scaffold installs, so it fires no line."\n`,
           );
           const scan = await runCommand('pnpm', ['run', 'scan:osv'], {
             cwd: copy,
@@ -1248,7 +1248,7 @@ async function replacePlaceholders(projectDir: string): Promise<void> {
           abs,
           entry.name.endsWith('.svg')
             ? '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>\n'
-            : `run non-template image placeholder for ${entry.name}\n`,
+            : `T3 non-template image placeholder for ${entry.name}\n`,
           'utf-8',
         );
         continue;
