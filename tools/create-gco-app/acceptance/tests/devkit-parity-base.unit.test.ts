@@ -161,7 +161,8 @@ describe('acceptance parity base (gco-devkit#1230)', () => {
   it('a pull request compares with its merge commit’s first parent, not with the main the job finds', () => {
     const dir = checkout('pull-request', 'refs/pull/1/merge');
     expect(git(dir, ['rev-parse', 'HEAD'])).toBe(sha.merge);
-    // PUSH_BEFORE is what a pull_request event leaves empty; a stray value must not be read.
+    // A pull_request synchronize event sets `before` to the previous PR head, which is not a base: the arm must not
+    // read it, so the row passes a value that differs from the right base.
     const result = runStep(dir, { EVENT_NAME: 'pull_request', PUSH_BEFORE: sha.later });
     expect(result.status).toBe(0);
     expect(result.base).toBe(sha.parent);
