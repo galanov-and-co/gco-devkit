@@ -69,10 +69,11 @@ beforeEach(() => {
   spawned.calls.length = 0;
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.unstubAllEnvs();
   vi.useRealTimers();
   // The whole tree, children first: a killed parent's children would leave its descendants and outlive the test.
+  const exits: Promise<unknown>[] = [];
   for (const child of children.splice(0)) {
     if (child.pid !== undefined)
       for (const entry of descendants(child.pid).reverse()) {
@@ -82,8 +83,14 @@ afterEach(() => {
           // Exited since the listing.
         }
       }
+    if (child.pid !== undefined && child.exitCode === null && child.signalCode === null)
+      exits.push(new Promise((resolve) => child.once('exit', resolve)));
     child.kill('SIGKILL');
   }
+  // A signalled child is listed until it dies and is reaped, which a loaded host can defer past the next test's first
+  // `ps`; that test would then list it beside its own (`sleep 30` twice). Its descendants are no longer this
+  // process's once it has gone.
+  await Promise.all(exits);
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -200,6 +207,37 @@ describe('untilExited (a teardown waits for what a child left running)', () => {
     expect(alive(entry.pid)).toBe(false);
   });
 
+  it('kills the rest when one exits between the listing and its kill, and names both', async () => {
+    const gone = entryOf(sleeper());
+    const kept = entryOf(sleeper());
+    const kill = process.kill.bind(process);
+    // The first exits on its own just before its kill arrives: the kill finds no such process.
+    const spy = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+      if (pid !== gone.pid || signal !== 'SIGKILL') return kill(pid, signal);
+      kill(pid, 'SIGKILL');
+      throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' });
+    });
+    try {
+      expect(await untilExited([gone, kept], 100)).toEqual([gone, kept]);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(alive(kept.pid)).toBe(false);
+  });
+
+  it('throws a kill refused for any reason but a process gone', async () => {
+    const entry = entryOf(sleeper());
+    const spy = vi.spyOn(process, 'kill').mockImplementation((_pid, signal) => {
+      if (signal !== 'SIGKILL') return true;
+      throw Object.assign(new Error('kill EPERM'), { code: 'EPERM' });
+    });
+    try {
+      await expect(untilExited([entry], 100)).rejects.toThrow('kill EPERM');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('kills no process whose pid now runs another command', async () => {
     const child = sleeper();
     const entry = { ...entryOf(child), command: 'another command' };
@@ -285,7 +323,9 @@ describe('runningCommand and innermost (a sandbox wraps the shell, and its `$$` 
         5_000,
       ),
     ).toBe(true);
-    const killed = [...descendants(inner.pid), inner];
+    // The inner shell before its `sleep`: a `sleep` killed first lets the inner shell run its `:` and exit, and the
+    // outer shell reap it, before the shell's own kill arrives (ESRCH). An orphaned `sleep 30` ends only by its kill.
+    const killed = [inner, ...descendants(inner.pid)];
     for (const entry of killed) process.kill(entry.pid, 'SIGKILL');
     expect(await until(() => stillRunning([...captured, ...killed]).length === 0, 5_000)).toBe(
       true,
