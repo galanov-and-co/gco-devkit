@@ -282,10 +282,10 @@ jobs:
     name: Acceptance parity
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung guard. Measured on the fleet (reusable-workflows.md §13): n=3 runs that ran every step,
-    # 2026-11-14, maximum 12m50s (install ~3 min, inventory check ~2.5 min, structure tier ~5 min); 2x that,
-    # rounded up to 5 minutes.
-    timeout-minutes: 30
+    # Stops a hung guard. Measured on the fleet (reusable-workflows.md §13): n=7 runs that ran every step,
+    # 2026-11-14, maximum 18m20s (job 132298034908: install ~3.5 min, inventory check ~3 min, structure
+    # tier ~9.5 min); 2x that, rounded up to 5 minutes.
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -320,9 +320,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm -C tools/create-gco-app exec eslint acceptance
 
+      # Every structure-tier gate reads docker alone, so declaring it makes a Docker outage a thrown gate,
+      # not a skip (acceptance/harness/capabilities.ts). No Setup Go: no structure-tier test runs Go.
       - name: Run the structure tier
         if: ${{ !cancelled() }}
         env:
+          GCO_ACCEPTANCE_CAPS: docker
           GCO_SKIP_SHARED_SCAFFOLDS: '1'
         run: pnpm -C tools/create-gco-app exec vitest run --config vitest.acceptance.config.ts acceptance/tests/t1-
 

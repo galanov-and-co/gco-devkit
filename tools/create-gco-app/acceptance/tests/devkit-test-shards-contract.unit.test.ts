@@ -45,6 +45,32 @@ const RUN_TESTS_RUN = [
   'pnpm -r --workspace-concurrency=1 --filter "$SHARD_FILTER" --if-present run test',
   '',
 ].join('\n');
+/**
+ * The acceptance parity guards, each pinned whole: a dropped step, a narrowed filter, a changed `if`
+ * or a dropped capability declaration each lets a parity break through. `if: !cancelled()` runs every
+ * guard after an earlier one went red, so one run names every break.
+ */
+const PARITY_IF = '${{ !cancelled() }}';
+const PARITY_STEPS: readonly { name: string; run: string; env?: Record<string, string> }[] = [
+  {
+    name: 'Collect the acceptance suite',
+    run: 'pnpm -C tools/create-gco-app test:acceptance:collect',
+  },
+  {
+    name: 'Check the acceptance inventory and scaffold list',
+    run: 'pnpm -C tools/create-gco-app acceptance:inventory:check',
+  },
+  { name: 'Lint the acceptance files', run: 'pnpm -C tools/create-gco-app exec eslint acceptance' },
+  {
+    name: 'Run the structure tier',
+    run: 'pnpm -C tools/create-gco-app exec vitest run --config vitest.acceptance.config.ts acceptance/tests/t1-',
+    // Declared, so an absent Docker throws in the gate instead of skipping.
+    env: { GCO_ACCEPTANCE_CAPS: 'docker', GCO_SKIP_SHARED_SCAFFOLDS: '1' },
+  },
+];
+/** The keys a parity guard step may carry. */
+const PARITY_STEP_KEYS = new Set(['name', 'if', 'env', 'run']);
+
 /** The only keys the gate and test steps may carry: an `if`, `shell` or `continue-on-error` could each turn a red into a pass. */
 const STEP_KEYS = new Set(['name', 'env', 'run']);
 
@@ -84,7 +110,7 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
   // A `defaults.run.shell` such as `bash -c true {0}` would run neither pinned step's text.
   if ((doc as { defaults?: unknown }).defaults !== undefined)
     problems.push('the workflow sets defaults');
-  for (const id of ['test', 'ci']) {
+  for (const id of ['test', 'ci', 'acceptance-parity']) {
     if (jobs[id]?.defaults !== undefined) problems.push(`job ${id} sets defaults`);
   }
   const test = jobs['test'];
@@ -147,6 +173,30 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
   for (const id of ['setup', 'test', 'acceptance-parity', 'ci']) {
     if (typeof jobs[id]?.['timeout-minutes'] !== 'number')
       problems.push(`job ${id} sets no timeout-minutes`);
+  }
+  problems.push(...parityStepProblems(jobs['acceptance-parity']));
+  return problems;
+}
+
+/** Every way the acceptance-parity job's guard steps depart from their pins. */
+function parityStepProblems(job: Job | undefined): string[] {
+  if (job === undefined) return ['no `acceptance-parity` job'];
+  const problems: string[] = [];
+  for (const pin of PARITY_STEPS) {
+    const steps = (job.steps ?? []).filter((s) => s.name === pin.name);
+    if (steps.length !== 1) {
+      problems.push(`acceptance parity runs "${pin.name}" ${String(steps.length)} times, not once`);
+      continue;
+    }
+    const step = steps[0]!;
+    if (step.run !== pin.run)
+      problems.push(`acceptance parity step "${pin.name}" does not run its pinned command`);
+    if (step.if !== PARITY_IF)
+      problems.push(`acceptance parity step "${pin.name}" does not run if !cancelled()`);
+    if (JSON.stringify(step.env ?? {}) !== JSON.stringify(pin.env ?? {}))
+      problems.push(`acceptance parity step "${pin.name}" does not set its pinned env`);
+    for (const key of Object.keys(step).filter((k) => !PARITY_STEP_KEYS.has(k)))
+      problems.push(`acceptance parity step "${pin.name}" carries ${key}`);
   }
   return problems;
 }
@@ -215,6 +265,45 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     delete noParityTimeout.jobs['acceptance-parity']!['timeout-minutes'];
     expect(shardWiringProblems(noParityTimeout, keys)).toEqual([
       'job acceptance-parity sets no timeout-minutes',
+    ]);
+
+    const parityStep = (d: { jobs: Record<string, Job> }, name: string) =>
+      d.jobs['acceptance-parity']!.steps!.find((s) => s.name === name)!;
+
+    const noLint = doc();
+    noLint.jobs['acceptance-parity']!.steps = noLint.jobs['acceptance-parity']!.steps!.filter(
+      (s) => s.name !== 'Lint the acceptance files',
+    );
+    expect(shardWiringProblems(noLint, keys)).toEqual([
+      'acceptance parity runs "Lint the acceptance files" 0 times, not once',
+    ]);
+
+    const narrowed = doc();
+    parityStep(narrowed, 'Run the structure tier').run = String(
+      parityStep(narrowed, 'Run the structure tier').run,
+    ).replace('acceptance/tests/t1-', 'acceptance/tests/t1-ci-');
+    expect(shardWiringProblems(narrowed, keys)).toEqual([
+      'acceptance parity step "Run the structure tier" does not run its pinned command',
+    ]);
+
+    const undeclared = doc();
+    delete parityStep(undeclared, 'Run the structure tier').env!['GCO_ACCEPTANCE_CAPS'];
+    expect(shardWiringProblems(undeclared, keys)).toEqual([
+      'acceptance parity step "Run the structure tier" does not set its pinned env',
+    ]);
+
+    const afterRed = doc();
+    delete parityStep(afterRed, 'Check the acceptance inventory and scaffold list').if;
+    expect(shardWiringProblems(afterRed, keys)).toEqual([
+      'acceptance parity step "Check the acceptance inventory and scaffold list" does not run if !cancelled()',
+    ]);
+
+    const tolerated = doc();
+    (parityStep(tolerated, 'Collect the acceptance suite') as Record<string, unknown>)[
+      'continue-on-error'
+    ] = true;
+    expect(shardWiringProblems(tolerated, keys)).toEqual([
+      'acceptance parity step "Collect the acceptance suite" carries continue-on-error',
     ]);
 
     const renamed = doc();
