@@ -42,6 +42,7 @@ tester.run('acceptance/no-skips', noAcceptanceSkips, {
     "it.runIf(!gate.skip)('x', () => {}); it.skipIf(!hasDocker)('y', () => {});",
     // A name that says neither absence nor presence, and a call's own literal argument.
     "it.runIf(noSkip)('x', () => {}); it.skipIf(need(gate, { strict: true }) && gate.skip)('y', () => {});",
+    "it.skipIf(gate.skip || rows.length === 0)('x', () => {});",
   ],
   invalid: [
     {
