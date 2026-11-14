@@ -54,7 +54,6 @@
  * images. This is a slow nightly file by design.
  */
 
-import { execFileSync } from 'node:child_process';
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -75,6 +74,7 @@ import {
   Tier,
   withMutatedCopy,
   withoutCommandEcho,
+  goEnv,
   type GeneratedScaffold,
 } from '../harness/index.js';
 import { prepareLedgerFiring, type LedgerFiring } from '../harness/ledger-firing.js';
@@ -177,21 +177,6 @@ function isInRangeBelowFloor(version: string): boolean {
     if (v[i]! !== f[i]!) return v[i]! < f[i]!;
   }
   return false;
-}
-
-/**
- * An env-overlay adding `$GOPATH/bin` to `PATH` — `openapi:codegen` drives the
- * Go service's `make openapi-codegen`, which needs the pinned `oapi-codegen`.
- */
-function goEnv(): Record<string, string> {
-  try {
-    const gopath = execFileSync('go', ['env', 'GOPATH'], {
-      encoding: 'utf-8',
-    }).trim();
-    return { PATH: `${process.env['PATH'] ?? ''}:${gopath}/bin` };
-  } catch {
-    return {};
-  }
 }
 
 /**

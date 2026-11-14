@@ -52,7 +52,6 @@
  * `read_replica.sql` both ways. It needs Docker on top of the run gate.
  */
 
-import { execFileSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -70,6 +69,7 @@ import {
   withMutatedCopy,
   goDir,
   generateViaCreate,
+  installGoTools,
   requireCapabilities,
   SCENARIOS,
   type CommandResult,
@@ -78,76 +78,6 @@ import {
 } from '../harness/index.js';
 
 const gate = requireTier(Tier.Run);
-
-// ─── Pinned Go tool installs (§6.8) ──────────────────────────────────────────
-
-/**
- * The Go tools the Go CI installs, version-pinned exactly as
- * `.github/workflows/gco-go-ci.yml` does — so local ↔ CI ↔ test use the
- * same versions (§6.8 pinned-versions rule).
- */
-const GO_TOOLS: readonly string[] = [
-  'golang.org/x/tools/cmd/goimports@v0.33.0',
-  'github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.8',
-  'github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.6.0',
-  'github.com/sqlc-dev/sqlc/cmd/sqlc@v1.29.0',
-];
-
-/** `$GOPATH/bin` — where `go install` drops the pinned tool binaries. */
-function goBin(): string {
-  const gopath = execFileSync('go', ['env', 'GOPATH'], {
-    encoding: 'utf-8',
-  }).trim();
-  return path.join(gopath, 'bin');
-}
-
-/** Whether a binary already resolves on the current PATH (+ $GOPATH/bin). */
-function toolPresent(bin: string, env: NodeJS.ProcessEnv): boolean {
-  try {
-    execFileSync(bin, ['--version'], { stdio: 'ignore', env });
-    return true;
-  } catch {
-    try {
-      execFileSync(bin, ['version'], { stdio: 'ignore', env });
-      return true;
-    } catch {
-      return false;
-    }
-  }
-}
-
-/**
- * Ensure the pinned Go tools are installed and return an env with `$GOPATH/bin`
- * on `PATH` so `make` finds them. Installs only the missing ones — idempotent
- * across files in one run.
- */
-async function installGoTools(): Promise<NodeJS.ProcessEnv> {
-  const bin = goBin();
-  const env: NodeJS.ProcessEnv = {
-    ...process.env,
-    PATH: `${process.env["PATH"] ?? ''}:${bin}`,
-  };
-  const want: [string, string][] = [
-    ['goimports', GO_TOOLS[0]!],
-    ['golangci-lint', GO_TOOLS[1]!],
-    ['oapi-codegen', GO_TOOLS[2]!],
-    ['sqlc', GO_TOOLS[3]!],
-  ];
-  for (const [name, spec] of want) {
-    if (toolPresent(path.join(bin, name), env)) continue;
-    const result = await runCommand('go', ['install', spec], {
-      cwd: process.cwd(),
-      timeout: 8 * 60_000,
-    });
-    if (result.exitCode !== 0) {
-      throw new Error(
-        `go install ${spec} failed (exit ${result.exitCode}):\n` +
-          result.output,
-      );
-    }
-  }
-  return env;
-}
 
 /**
  * The SHARED scaffold's root `openapi:codegen` — the `test-cover` positive

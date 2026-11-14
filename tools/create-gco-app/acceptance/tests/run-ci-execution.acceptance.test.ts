@@ -47,7 +47,6 @@
  * VISIBLE skip.
  */
 
-import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -62,6 +61,7 @@ import {
   scaffoldHas,
   Tier,
   workspacePackageDirs,
+  goEnv,
   type GeneratedScaffold,
 } from '../harness/index.js';
 import {
@@ -213,24 +213,6 @@ async function ciStepsToRun(
 function relWorkflow(absPath: string): string {
   const idx = absPath.indexOf('/.github/');
   return idx === -1 ? absPath : absPath.slice(idx + 1);
-}
-
-/**
- * An env-overlay (`Record<string,string>`) adding `$GOPATH/bin` to `PATH` so
- * `make` finds the pinned Go tools. `runCommand` merges this over
- * `process.env`, so only the delta is returned.
- */
-function goEnv(): Record<string, string> {
-  try {
-    const gopath = execFileSync('go', ['env', 'GOPATH'], {
-      encoding: 'utf-8',
-    }).trim();
-    return {
-      PATH: `${process.env['PATH'] ?? ''}:${path.join(gopath, 'bin')}`,
-    };
-  } catch {
-    return {};
-  }
 }
 
 describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {

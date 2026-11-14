@@ -1,0 +1,95 @@
+/**
+ * The pinned Go tools a scaffold's Go half runs (§6.8): `goimports`,
+ * `golangci-lint`, `oapi-codegen` and `sqlc`, installed into `$GOPATH/bin`
+ * when missing.
+ *
+ * `run-go-checks` and `run-lefthook` install all four before their checks.
+ * `primeGeneratedClients` installs `oapi-codegen` alone before the root
+ * `openapi:codegen`, whose Go half (`make openapi-codegen`) needs it, so a host
+ * with Go but without the tools still primes.
+ */
+
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { runCommand } from './exec.js';
+
+/**
+ * The Go tools the Go CI installs, version-pinned exactly as
+ * `.github/workflows/gco-go-ci.yml` does — so local ↔ CI ↔ test use the
+ * same versions (§6.8 pinned-versions rule).
+ */
+export const GO_TOOLS = {
+  goimports: 'golang.org/x/tools/cmd/goimports@v0.33.0',
+  'golangci-lint': 'github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.8',
+  'oapi-codegen': 'github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.6.0',
+  sqlc: 'github.com/sqlc-dev/sqlc/cmd/sqlc@v1.29.0',
+} as const;
+
+/** A pinned Go tool, by binary name. */
+export type GoTool = keyof typeof GO_TOOLS;
+
+/** `$GOPATH/bin` — where `go install` drops the pinned tool binaries. */
+export function goBin(): string {
+  const gopath = execFileSync('go', ['env', 'GOPATH'], {
+    encoding: 'utf-8',
+  }).trim();
+  return path.join(gopath, 'bin');
+}
+
+/**
+ * An env overlay appending `$GOPATH/bin` to `PATH`: the root `openapi:codegen`
+ * drives each Go surface owner's `make openapi-codegen`, which needs the pinned
+ * `oapi-codegen`. `runCommand` merges it over `process.env`. Empty without Go.
+ */
+export function goEnv(): Record<string, string> {
+  try {
+    return { PATH: `${process.env['PATH'] ?? ''}:${goBin()}` };
+  } catch {
+    return {};
+  }
+}
+
+/** Whether a binary already resolves on the current PATH (+ $GOPATH/bin). */
+function toolPresent(bin: string, env: NodeJS.ProcessEnv): boolean {
+  try {
+    execFileSync(bin, ['--version'], { stdio: 'ignore', env });
+    return true;
+  } catch {
+    try {
+      execFileSync(bin, ['version'], { stdio: 'ignore', env });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+/**
+ * Ensure the pinned Go tools in `tools` (all four by default) are installed
+ * and return an env with `$GOPATH/bin` on `PATH` so `make` finds them.
+ * Installs only the missing ones — idempotent across files in one run.
+ */
+export async function installGoTools(
+  tools: readonly GoTool[] = Object.keys(GO_TOOLS) as GoTool[],
+): Promise<NodeJS.ProcessEnv> {
+  const bin = goBin();
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    PATH: `${process.env['PATH'] ?? ''}:${bin}`,
+  };
+  for (const name of tools) {
+    const spec = GO_TOOLS[name];
+    if (toolPresent(path.join(bin, name), env)) continue;
+    const result = await runCommand('go', ['install', spec], {
+      cwd: process.cwd(),
+      timeout: 8 * 60_000,
+    });
+    if (result.exitCode !== 0) {
+      throw new Error(
+        `go install ${spec} failed (exit ${result.exitCode}):\n` +
+          result.output,
+      );
+    }
+  }
+  return env;
+}

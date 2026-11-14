@@ -47,7 +47,8 @@
  *
  * NEGATIVE MUTATIONS:
  *  - TS typecheck — append `const x: string = 1;` (exported, so `noUnusedLocals`
- *    does not pre-empt the type error) → `tsc` must fail TS2322.
+ *    does not pre-empt the type error) → `tsc` must fail with that TS2322,
+ *    in the mutated file, as its only diagnostic.
  *  - `go build` — append a non-declaration statement to `cmd/main.go` → a Go
  *    syntax error → `go build` must fail.
  *  - d1 `db:check` — generate ≥2 migrations, then set the SECOND snapshot's
@@ -76,8 +77,10 @@ import {
   has,
   isFile,
   loadSharedScaffolds,
+  mobileNeedsClients,
   negativeCheck,
   positiveCheck,
+  primeGeneratedClients,
   requireCapabilities,
   requireTier,
   runCheck,
@@ -112,6 +115,14 @@ interface TsWorkspace {
    * scaffold sources.
    */
   readonly mutationTarget: string;
+  /**
+   * True when the workspace's own source imports generated API clients
+   * (`src/generated/clients/**`), which no template ships: `create` writes them
+   * with the root `openapi:codegen` after its install, and the shared scaffolds
+   * are built without that step. Such a workspace is typechecked after
+   * `primeGeneratedClients`, as a real project is.
+   */
+  readonly needsClients: boolean;
 }
 
 /** One Go component whose `go build ./...` build runs. */
@@ -149,6 +160,7 @@ function workItemsFor(scenario: Scenario): {
     script: 'lint:tsc',
     emitsDist: false,
     mutationTarget: 'helpers/e2e-helpers.ts',
+    needsClients: false,
   });
 
   for (const comp of scenario.components) {
@@ -160,6 +172,7 @@ function workItemsFor(scenario: Scenario): {
         script: 'lint:tsc',
         emitsDist: false,
         mutationTarget: 'src/utils/seo.ts',
+        needsClients: false,
       });
     } else if (comp.type === 'worker') {
       // worker tsconfig includes only `src/**` + `tests/**`; `src/index.ts` is
@@ -170,6 +183,7 @@ function workItemsFor(scenario: Scenario): {
         script: 'lint:tsc',
         emitsDist: false,
         mutationTarget: 'src/index.ts',
+        needsClients: false,
       });
     } else if (comp.type === 'go') {
       goComponents.push({
@@ -184,12 +198,15 @@ function workItemsFor(scenario: Scenario): {
       // always-present source and the negative mutation target. This is the ONLY
       // tier that typechecks mobile — `lint:tsc` is deliberately NOT duplicated
       // in the run tier (run-mobile-checks covers format/lint/test only).
+      // `src/utils/api-clients.ts` imports the generated client of every API
+      // in `packages/openapi/config.yaml`, so the clients must exist first.
       tsWorkspaces.push({
         id: `mobile:${comp.name}`,
         relDir: `mobile/${comp.name}`,
         script: 'lint:tsc',
         emitsDist: false,
         mutationTarget: 'src/utils/env.ts',
+        needsClients: mobileNeedsClients(scenario),
       });
     }
   }
@@ -207,6 +224,7 @@ function workItemsFor(scenario: Scenario): {
         script: 'build',
         emitsDist: true,
         mutationTarget: 'public/schema.ts',
+        needsClients: false,
       });
     }
   }
@@ -454,6 +472,8 @@ describe('build — install + typecheck (shared scaffolds) [build]', () => {
                 `typecheck here would be a no-op`,
             ).toBeGreaterThan(0);
 
+            if (ws.needsClients) await primeGeneratedClients(scaffold);
+
             // Run the real script; assert exit 0 (the no-op proof above is
             // already enforced, so `positiveCheck`'s proof is `true`).
             const result = await positiveCheck(scaffold, spec, () => true);
@@ -477,6 +497,7 @@ describe('build — install + typecheck (shared scaffolds) [build]', () => {
           `${ws.id} — ${ws.script} (tsc) catches a type error [negative]`,
           async () => {
             const scaffold = scaffolds.get(scenario.slug)!;
+            if (ws.needsClients) await primeGeneratedClients(scaffold);
             // `negativeCheck` copies the scaffold, applies the mutation to the
             // COPY, runs ONLY this check, asserts non-zero, discards the copy —
             // and THROWS if the mutated check exits 0 (a check that does not
@@ -488,12 +509,21 @@ describe('build — install + typecheck (shared scaffolds) [build]', () => {
               );
             });
             expect(result.exitCode).not.toBe(0);
-            // The failure must be a TYPE error, not an unrelated crash.
+            // The injected TS2322 must be the ONLY diagnostic. tsc reports every
+            // error, so a tree that already failed (a missing generated client
+            // fails TS2307 with or without the mutation) prints the TS2322 too;
+            // only an exact list tells the two apart.
+            const diagnostics = result.output
+              .split('\n')
+              .filter((line) => /\berror TS\d+/.test(line))
+              .map((line) =>
+                line.replace(/^(\S+?)\(\d+,\d+\): error (TS\d+):.*$/, '$1 $2'),
+              );
             expect(
-              /error TS\d+/.test(result.output),
-              `${scenario.slug}/${ws.id}: expected a tsc type error, got:\n` +
+              diagnostics,
+              `${scenario.slug}/${ws.id}: expected the injected TS2322 alone, got:\n` +
                 result.output.slice(-1500),
-            ).toBe(true);
+            ).toEqual([`${ws.mutationTarget} TS2322`]);
           },
         );
       }

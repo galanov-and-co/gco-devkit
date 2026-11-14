@@ -131,7 +131,7 @@
  * file, Docker/Go-gated (the Go pre-push hook runs `make quality`).
  */
 
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -171,6 +171,8 @@ import {
   type GitScaffold,
   withMutatedCopy,
   withUnpushedCommit,
+  goBin,
+  installGoTools,
 } from '../harness/index.js';
 import { pseudoFill } from '../harness/pseudo-fill.js';
 
@@ -190,60 +192,16 @@ const mobileHookGate = requireCapabilities('node', 'pnpm');
 // `golangci-lint`, `oapi-codegen`. The CI installs these at pinned versions
 // (`.github/workflows/gco-go-ci.yml`); a missing tool would silently mask
 // the hook as a "could not run" rather than a real BLOCKS. Install on the host
-// (idempotent — `go install` is a no-op when the binary is current) and
-// prepend `$GOPATH/bin` to `PATH` for the duration of the test process so
-// every spawned `lefthook` / `git commit` / `git push` subprocess inherits it.
-const GO_TOOLS: readonly string[] = [
-  'golang.org/x/tools/cmd/goimports@v0.33.0',
-  'github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.8',
-  'github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.6.0',
-  'github.com/sqlc-dev/sqlc/cmd/sqlc@v1.29.0',
-];
-
-function goBin(): string {
-  const gopath = execFileSync('go', ['env', 'GOPATH'], {
-    encoding: 'utf-8',
-  }).trim();
-  return path.join(gopath, 'bin');
-}
-
-function toolPresent(bin: string): boolean {
-  try {
-    execFileSync(bin, ['--version'], { stdio: 'ignore' });
-    return true;
-  } catch {
-    try {
-      execFileSync(bin, ['version'], { stdio: 'ignore' });
-      return true;
-    } catch {
-      return false;
-    }
-  }
-}
-
+// through the harness `installGoTools` (idempotent — it installs only a missing
+// binary) and append `$GOPATH/bin` to `PATH` for the duration of the test
+// process so every spawned `lefthook` / `git commit` / `git push` subprocess
+// inherits it.
 async function ensureGoToolsOnPath(): Promise<void> {
   const bin = goBin();
   if (!process.env['PATH']?.includes(bin)) {
     process.env['PATH'] = `${process.env['PATH'] ?? ''}:${bin}`;
   }
-  const want: [string, string][] = [
-    ['goimports', GO_TOOLS[0]!],
-    ['golangci-lint', GO_TOOLS[1]!],
-    ['oapi-codegen', GO_TOOLS[2]!],
-    ['sqlc', GO_TOOLS[3]!],
-  ];
-  for (const [name, spec] of want) {
-    if (toolPresent(path.join(bin, name))) continue;
-    const result = await runCommand('go', ['install', spec], {
-      cwd: process.cwd(),
-      timeout: 8 * 60_000,
-    });
-    if (result.exitCode !== 0) {
-      throw new Error(
-        `go install ${spec} failed (exit ${result.exitCode}):\n${result.output}`,
-      );
-    }
-  }
+  await installGoTools();
 }
 
 // ─── Hook spec table (§6.5) ──────────────────────────────────────────────────
