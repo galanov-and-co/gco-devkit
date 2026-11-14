@@ -84,6 +84,7 @@ import {
   type DependencyOverride,
   overridesFor,
 } from '../../src/dependencies/sources.js';
+import { readManifest } from '../../src/manifest/read.js';
 
 const gate = requireTier(Tier.Run);
 
@@ -97,15 +98,15 @@ const TEMPLATE_OVERRIDE = DEPENDENCY_OVERRIDES.find((o) => o.selector === 'undic
 
 /**
  * The floors `create` emitted for this project, from the rule it applied
- * (`overridesFor`) and the shape its manifest records, in emission order.
+ * (`overridesFor`) and the shape its manifest records, in emission order. The
+ * manifest is read by the scaffolder's own reader: `.gco.spec.json` is flat on
+ * disk, and only `readManifest` nests it under `spec`.
  * Every one besides undici must be parent-scoped: a bare or `name@range` floor
  * gets a decidable verdict and has to be reasoned about in these rows.
  */
 async function emittedOverrides(projectDir: string): Promise<DependencyOverride[]> {
-  const manifest = JSON.parse(await readFile(path.join(projectDir, '.gco.spec.json'), 'utf-8')) as {
-    spec: { components: { type: string }[]; databases?: { type: string }[] };
-  };
-  const emitted = overridesFor(manifest.spec.components, manifest.spec.databases ?? []);
+  const { spec } = await readManifest(projectDir);
+  const emitted = overridesFor(spec.components, spec.databases);
   expect(emitted.map((o) => o.selector)).toContain(TEMPLATE_OVERRIDE.selector);
   expect(emitted.filter((o) => o !== TEMPLATE_OVERRIDE && !o.selector.includes('>'))).toEqual([]);
   return emitted;
