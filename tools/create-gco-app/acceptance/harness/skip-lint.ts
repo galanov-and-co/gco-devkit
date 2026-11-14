@@ -10,17 +10,21 @@
  *   registrar (`const rows = rowGate(…)`);
  * - `.only`, which turns every other test in the file off;
  * - `.skipIf(…)` or `.runIf(…)` whose condition names no gate (`skipIf(true)`
- *   is a `.skip`), holds a boolean literal (`gate.skip || true`), or inverts a
- *   skip (`skipIf(!gate.skip)`, `runIf(gate.skip)`), each of which turns the
- *   test off on every capable host;
- * - an early `return` on a gate inside a test body, which reports the test as
- *   PASSED while it ran nothing.
+ *   is a `.skip`), holds a constant (`gate.skip || true`, `gate.skip || 1`),
+ *   or inverts the gate (`skipIf(!gate.skip)`, `skipIf(hasDocker)`,
+ *   `runIf(gate.skip)`, `runIf(gate.missing.length > 0)`), at the top or as an
+ *   operand of `&&`, `||` or `??`, each of which turns the test off on every
+ *   capable host;
+ * - an early `return` directly under an `if` that names a gate, inside a test
+ *   body, which reports the test as PASSED while it ran nothing.
  *
  * The rule reads names only. A gate is an expression that reads a `.skip`
- * member, a member of a name that says gate (`gate.missing`), or a name that
- * says skip, gate or has (`skipDocker`, `t2Gate`, `hasDocker`). A constant bound
- * to such a name (`const skipNow = true`) passes, so a reviewer checks the
- * binding. The gate belongs on the registration,
+ * member, a member of a name that says gate (`gate.missing`), or a name
+ * anywhere in the condition, a property too, that contains skip or gate in any
+ * case or starts with has (`skipDocker`, `t2Gate`, `hasDocker`, and
+ * `process.env.SKIP_E2E`). A constant bound to such a name
+ * (`const skipNow = true`) passes, so a reviewer checks every name in the
+ * condition. The gate belongs on the registration,
  * `it.skipIf(gate.skip)(…)` or `it.runIf(…)(…)`, where a skipped test is a
  * visible skip. An early return in a hook (`beforeAll`) is allowed: the hook
  * has no result of its own and the gated tests still report as skipped.
@@ -144,9 +148,25 @@ function readsGate(node: Node): boolean {
   });
 }
 
-/** Whether an expression holds a `true` or `false` literal. */
-function holdsBooleanLiteral(node: Node): boolean {
+/** Whether an expression is a literal, or `!`/`-` over one: `1`, `!0`, `'x'`. */
+function isLiteral(node: Node): boolean {
+  if (node.type === 'Literal') return true;
+  return node.type === 'UnaryExpression' && isLiteral(node.argument as Node);
+}
+
+/**
+ * Whether an expression holds a constant: a `true` or `false` anywhere, or a
+ * literal operand of `||`, `&&` or `??` (`gate.skip || 1`). A call's arguments
+ * and a function's body are its own, so neither is looked into.
+ */
+function holdsConstant(node: Node): boolean {
   if (node.type === 'Literal') return typeof node.value === 'boolean';
+  if (node.type === 'CallExpression' || FUNCTIONS.has(node.type)) return false;
+  if (
+    node.type === 'LogicalExpression' &&
+    (isLiteral(node.left as Node) || isLiteral(node.right as Node))
+  )
+    return true;
   return Object.entries(node).some(([key, value]) => {
     if (key === 'parent') return false;
     const children: unknown[] = Array.isArray(value) ? value : [value];
@@ -155,27 +175,50 @@ function holdsBooleanLiteral(node: Node): boolean {
         child !== null &&
         typeof child === 'object' &&
         typeof (child as { type?: unknown }).type === 'string' &&
-        holdsBooleanLiteral(child as Node),
+        holdsConstant(child as Node),
     );
   });
 }
 
-/** Whether an expression is a skip read: `gate.skip`, `skip`, `goSkip`. */
-function isSkipRead(node: Node): boolean {
-  if (node.type === 'Identifier') return /skip/i.test(node.name);
-  if (node.type === 'MemberExpression') {
-    const name = propertyName(node);
-    return name !== undefined && /skip/i.test(name);
+/**
+ * 1 when the expression is true where the capability is absent (`gate.skip`,
+ * `goSkip`, `gate.missing.length > 0`), -1 where it is present (`hasDocker`,
+ * `!gate.skip`), 0 when the name says neither (`noSkip`, `gate`).
+ */
+function polarity(node: Node): number {
+  if (node.type === 'UnaryExpression' && node.operator === '!')
+    return -polarity(node.argument as Node);
+  if (
+    node.type === 'BinaryExpression' &&
+    ['>', '!==', '!='].includes(node.operator) &&
+    (node.right as Node).type === 'Literal' &&
+    (node.right as NodeOf<'Literal'>).value === 0
+  ) {
+    return polarity(node.left as Node);
   }
-  return false;
+  if (node.type === 'MemberExpression' && propertyName(node) === 'length') {
+    return polarity(node.object as Node) === 1 ? 1 : 0;
+  }
+  const name =
+    node.type === 'Identifier'
+      ? node.name
+      : node.type === 'MemberExpression'
+        ? propertyName(node)
+        : undefined;
+  if (name === undefined) return 0;
+  if ((/skip/i.test(name) && !/^no[A-Z_]/.test(name)) || name === 'missing') return 1;
+  return /^has[A-Z_]/.test(name) ? -1 : 0;
 }
 
-/** Whether the condition turns the test off where the capability is present. */
+/**
+ * Whether the condition, or an operand of its `&&`, `||` or `??`, turns the
+ * test off where the capability is present.
+ */
 function invertsSkip(api: string, condition: Node): boolean {
-  if (api === 'skipIf') {
-    return condition.type === 'UnaryExpression' && condition.operator === '!' && isSkipRead(condition.argument as Node);
+  if (condition.type === 'LogicalExpression') {
+    return invertsSkip(api, condition.left as Node) || invertsSkip(api, condition.right as Node);
   }
-  return isSkipRead(condition);
+  return polarity(condition) === (api === 'skipIf' ? -1 : 1);
 }
 
 /** Whether a call registers a test (`it`, `test`, an alias, a curried registrar). */
@@ -253,11 +296,11 @@ export const noAcceptanceSkips: Rule.RuleModule = {
         '`{{name}}` reads no gate, so it is a skip in the source. Pass a capability gate ' +
         '(`gate.skip`), or delete the test.',
       constant:
-        '`{{name}}` holds a boolean literal, so it is a skip in the source. Pass the capability ' +
+        '`{{name}}` holds a constant, so it is a skip in the source. Pass the capability ' +
         'gate alone (`gate.skip`).',
       inverted:
         '`{{name}}` inverts the skip, so the test runs only where the capability is absent. ' +
-        'Use `skipIf(gate.skip)` or `runIf(!gate.skip)`.',
+        'Use `skipIf(gate.skip)`, `skipIf(!hasX)` or `runIf(!gate.skip)`.',
       gateReturn:
         'An early return on a gate inside a test reports it PASSED while it ran nothing. ' +
         'Gate the registration with `.skipIf(gate.skip)` instead.',
@@ -281,7 +324,7 @@ export const noAcceptanceSkips: Rule.RuleModule = {
         const condition = node.arguments[0] as Node | undefined;
         if (condition === undefined || !readsGate(condition)) {
           context.report({ node, messageId: 'ungated', data: { name } });
-        } else if (holdsBooleanLiteral(condition)) {
+        } else if (holdsConstant(condition)) {
           context.report({ node, messageId: 'constant', data: { name } });
         } else if (invertsSkip(name, condition)) {
           context.report({ node, messageId: 'inverted', data: { name } });

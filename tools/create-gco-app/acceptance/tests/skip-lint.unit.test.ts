@@ -40,6 +40,8 @@ tester.run('acceptance/no-skips', noAcceptanceSkips, {
     'rollout.skipIf(true);',
     // The right way round: run where the capability is present.
     "it.runIf(!gate.skip)('x', () => {}); it.skipIf(!hasDocker)('y', () => {});",
+    // A name that says neither absence nor presence, and a call's own literal argument.
+    "it.runIf(noSkip)('x', () => {}); it.skipIf(need(gate, { strict: true }) && gate.skip)('y', () => {});",
   ],
   invalid: [
     {
@@ -93,6 +95,18 @@ tester.run('acceptance/no-skips', noAcceptanceSkips, {
       code: "it.skipIf(gate.skip || true)('x', () => {});",
       errors: [{ messageId: 'constant', data: { name: 'skipIf' } }],
     },
+    ...[
+      "it.skipIf(gate.skip || 1)('x', () => {});",
+      "it.skipIf(gate.skip || !0)('x', () => {});",
+    ].map((code) => ({ code, errors: [{ messageId: 'constant', data: { name: 'skipIf' } }] })),
+    ...[
+      "it.skipIf(hasDocker)('x', () => {});",
+      "it.skipIf(!gate.skip && ready)('x', () => {});",
+    ].map((code) => ({ code, errors: [{ messageId: 'inverted', data: { name: 'skipIf' } }] })),
+    ...[
+      "it.runIf(!hasDocker)('x', () => {});",
+      "it.runIf(gate.missing.length > 0)('x', () => {});",
+    ].map((code) => ({ code, errors: [{ messageId: 'inverted', data: { name: 'runIf' } }] })),
     // skipIf and runIf whose condition reads no gate.
     {
       code: "it.skipIf(true)('builds', () => {});",

@@ -2,7 +2,7 @@
  * The skip lint is on where it has to be: the package's ESLint config puts
  * `acceptance/no-skips` at error for the acceptance and contract files. The
  * rule's own cases (skip-lint.unit.test.ts) prove nothing if the config stops
- * applying it.
+ * applying it, or lets an `eslint-disable` comment turn it off.
  */
 
 import path from 'node:path';
@@ -24,4 +24,13 @@ describe('the ESLint config', () => {
     const setting = config.rules?.['acceptance/no-skips'];
     expect(Array.isArray(setting) ? setting[0] : setting).toBe(2);
   });
+
+  it('ignores an eslint-disable comment in an acceptance file', async () => {
+    const file = path.join(PACKAGE_ROOT, 'acceptance/tests/t1-compose-config.acceptance.test.ts');
+    const [result] = await new ESLint({ cwd: PACKAGE_ROOT }).lintText(
+      "import { it } from 'vitest';\n// eslint-disable-next-line acceptance/no-skips\nit.skip('x', () => {});\n",
+      { filePath: file },
+    );
+    expect(result?.messages.filter((m) => m.ruleId === 'acceptance/no-skips')).toHaveLength(1);
+  }, 30_000);
 });
