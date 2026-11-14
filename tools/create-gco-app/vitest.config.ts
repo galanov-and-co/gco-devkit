@@ -59,12 +59,14 @@ export default defineConfig({
       new NoUnexpectedSkips({
         allow: [
           // A copy tier the host's filesystem cannot run (tier 1 needs a
-          // clone-capable volume): every tier is registered, so every host
-          // lists the same tests, and the missing one skips here.
-          {
+          // clone-capable volume, tier 2 a reflink-capable one): every tier is
+          // registered, so every host lists the same tests, and the missing one
+          // skips here. Tier 3 (a plain copy) runs on every host, so a skip
+          // under it stays a failure.
+          ...([1, 2] as const).map((tier) => ({
             file: '**/acceptance/harness/workspace.unit.test.ts',
-            fullName: 'copyScaffold — invariants under tier *',
-          },
+            fullName: `copyScaffold — invariants under tier ${String(tier)} > *`,
+          })),
         ],
       }),
     ],
