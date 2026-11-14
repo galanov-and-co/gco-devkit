@@ -64,10 +64,37 @@ const PARITY_STEPS: readonly { name: string; run: string; env?: Record<string, s
   {
     name: 'Run the structure tier',
     run: 'pnpm -C tools/create-gco-app exec vitest run --config vitest.acceptance.config.ts acceptance/tests/t1-',
-    // Declared, so an absent Docker throws in the gate instead of skipping.
-    env: { GCO_ACCEPTANCE_CAPS: 'docker', GCO_SKIP_SHARED_SCAFFOLDS: '1' },
+    // Every capability declared: the skip check allows no skip, and an absent Docker throws in its gate.
+    env: {
+      GCO_ACCEPTANCE_CAPS: 'node,pnpm,go,docker,docker-dind,browsers',
+      GCO_SKIP_SHARED_SCAFFOLDS: '1',
+    },
   },
 ];
+/**
+ * The job's steps, by name and in order: an extra step, such as one running `acceptance:inventory:write`
+ * before the check, would make a guard pass by construction.
+ */
+const PARITY_STEP_NAMES = [
+  'Checkout',
+  'Setup pnpm',
+  'Setup Node.js',
+  'Install dependencies',
+  ...PARITY_STEPS.map((step) => step.name),
+];
+/** What the pinned guard commands run: `tools/create-gco-app/package.json`'s script bodies. */
+const PARITY_SCRIPTS: Readonly<Record<string, string>> = {
+  'test:acceptance:collect':
+    'GCO_SKIP_SHARED_SCAFFOLDS=1 vitest list --config vitest.acceptance.config.ts',
+  'acceptance:inventory:check': 'tsx scripts/acceptance-inventory.ts check',
+};
+
+/** Every parity script whose body departs from its pin. */
+function parityScriptProblems(pkg: { scripts?: Record<string, unknown> }): string[] {
+  return Object.entries(PARITY_SCRIPTS)
+    .filter(([name, body]) => pkg.scripts?.[name] !== body)
+    .map(([name]) => `create-gco-app script ${name} does not run its pinned body`);
+}
 /** The keys a parity guard step may carry. */
 const PARITY_STEP_KEYS = new Set(['name', 'if', 'env', 'run']);
 
@@ -182,6 +209,9 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
 function parityStepProblems(job: Job | undefined): string[] {
   if (job === undefined) return ['no `acceptance-parity` job'];
   const problems: string[] = [];
+  const names = (job.steps ?? []).map((s) => String(s.name));
+  if (names.join('\n') !== PARITY_STEP_NAMES.join('\n'))
+    problems.push(`acceptance parity runs steps ${names.join(', ')}, not the pinned list`);
   for (const pin of PARITY_STEPS) {
     const steps = (job.steps ?? []).filter((s) => s.name === pin.name);
     if (steps.length !== 1) {
@@ -219,6 +249,18 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
       }
     }
     expect(named).toEqual([`${CI}#ci`]);
+  });
+
+  it('the guard scripts run their pinned bodies', async () => {
+    const pkg = JSON.parse(await read('tools/create-gco-app/package.json')) as {
+      scripts: Record<string, string>;
+    };
+    expect(parityScriptProblems(pkg)).toEqual([]);
+    // Negative control: a collection that lists nothing would pass every T3_ROWS check.
+    const emptied = { scripts: { ...pkg.scripts, 'test:acceptance:collect': 'true' } };
+    expect(parityScriptProblems(emptied)).toEqual([
+      'create-gco-app script test:acceptance:collect does not run its pinned body',
+    ]);
   });
 
   it('negative controls: each wiring break is named', async () => {
@@ -275,7 +317,18 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
       (s) => s.name !== 'Lint the acceptance files',
     );
     expect(shardWiringProblems(noLint, keys)).toEqual([
+      `acceptance parity runs steps ${PARITY_STEP_NAMES.filter((n) => n !== 'Lint the acceptance files').join(', ')}, not the pinned list`,
       'acceptance parity runs "Lint the acceptance files" 0 times, not once',
+    ]);
+
+    // A step that rewrites the records before the check would pass it by construction.
+    const extraStep = doc();
+    extraStep.jobs['acceptance-parity']!.steps!.splice(4, 0, {
+      name: 'Refresh the records',
+      run: 'pnpm -C tools/create-gco-app acceptance:inventory:write',
+    });
+    expect(shardWiringProblems(extraStep, keys)).toEqual([
+      `acceptance parity runs steps ${[...PARITY_STEP_NAMES.slice(0, 4), 'Refresh the records', ...PARITY_STEP_NAMES.slice(4)].join(', ')}, not the pinned list`,
     ]);
 
     const narrowed = doc();

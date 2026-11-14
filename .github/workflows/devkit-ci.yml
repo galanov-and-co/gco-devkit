@@ -283,7 +283,7 @@ jobs:
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # Stops a hung guard. Measured on the fleet (reusable-workflows.md §13): n=7 runs that ran every step,
-    # 2026-11-14, maximum 18m20s (job 132298034908: install ~3.5 min, inventory check ~3 min, structure
+    # 2026-11-14, maximum 18m20s (job 132298034908: install ~3.3 min, inventory check ~3 min, structure
     # tier ~9.5 min); 2x that, rounded up to 5 minutes.
     timeout-minutes: 40
     steps:
@@ -320,12 +320,14 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm -C tools/create-gco-app exec eslint acceptance
 
-      # Every structure-tier gate reads docker alone, so declaring it makes a Docker outage a thrown gate,
-      # not a skip (acceptance/harness/capabilities.ts). No Setup Go: no structure-tier test runs Go.
+      # Every capability is declared, so the skip check allows no skip (acceptance/harness/capabilities.ts:
+      # any capability both undeclared and absent opens it to every test). A declared capability throws only
+      # in a gate that reads it, and the structure tier's gates read docker alone, so a Docker outage throws
+      # and the absent Go throws nothing. No Setup Go: with Go present every scaffold runs `go mod tidy`.
       - name: Run the structure tier
         if: ${{ !cancelled() }}
         env:
-          GCO_ACCEPTANCE_CAPS: docker
+          GCO_ACCEPTANCE_CAPS: node,pnpm,go,docker,docker-dind,browsers
           GCO_SKIP_SHARED_SCAFFOLDS: '1'
         run: pnpm -C tools/create-gco-app exec vitest run --config vitest.acceptance.config.ts acceptance/tests/t1-
 
