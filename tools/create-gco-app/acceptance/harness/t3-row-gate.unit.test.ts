@@ -1,7 +1,8 @@
 /**
- * `rowGate`'s three collection-time throws (harness/t3.ts): a key declared
- * twice, a key registered but not declared, a key registered twice, and a
- * declared row the file never registers.
+ * `rowGate` (harness/t3.ts): which rows each battery registers, and its four
+ * collection-time refusals: a key declared twice, a key registered but not
+ * declared, a key registered twice, and a declared row the file never
+ * registers.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -28,10 +29,14 @@ describe('rowGate', () => {
     expect(() => full.assertComplete()).not.toThrow();
     expect(registered).toEqual(['p2', 'p3']);
 
+    registered.length = 0;
     const later = rowGate('frontend', 'per-instance', testApi, ROWS);
-    expect(later.runs('build:p2')).toBe(true);
-    expect(later.runs('build:p3')).toBe(false);
+    later('build:p2').skipIf(false)('p2', () => undefined);
+    later('build:p3').skipIf(false)('p3', () => undefined);
     expect(() => later.assertComplete()).not.toThrow();
+    // The later instance registers its later-instance row and nothing for the other.
+    expect(registered).toEqual(['p2']);
+    expect(rowGate('frontend', 'per-instance', testApi, ROWS).runs('build:p3')).toBe(false);
   });
 
   it('refuses a table that declares a key twice', () => {
