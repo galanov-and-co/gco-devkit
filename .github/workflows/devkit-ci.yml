@@ -425,13 +425,13 @@ jobs:
       # skipping the repository on its next run.
       #
       # INSTALLED FRESH INTO A JOB-OWNED DIRECTORY, NEVER THROUGH `npx` (gco-devkit#1231). On the fleet
-      # /root/.npm is bound from the host per runner pair, so npx's install directory
-      # /root/.npm/_npx/<hash of the spec> outlives the job, and npx reuses a tree there once the top-level
-      # package is present without checking the rest of it. On 2026-11-14 (job 132584271474) such a tree
-      # lacked @opentelemetry/sdk-metrics, which renovate pins exactly, and the validator died with
-      # "Cannot find module". `mktemp -d` under $RUNNER_TEMP is empty at the start of every job, so npm
-      # resolves and lays out the whole tree each time. Tarballs still come from npm's cache, which checks
-      # each one against its integrity hash. The major stays a range because production's
+      # /root/.npm is bound from the host per runner pair, so npx's tree /root/.npm/_npx/<hash of the spec>
+      # carries whatever earlier jobs on the pair left there, and the host's reclaimer ages and empties it.
+      # On 2026-11-14 (job 132584271474) npx installed renovate into such a directory and then ran a tree
+      # that lacked @opentelemetry/sdk-metrics, which renovate pins exactly: "Cannot find module". A
+      # `mktemp -d` under $RUNNER_TEMP starts empty in every job and nothing else writes it, so the tree the
+      # validator runs is the one this step's npm install laid out. Tarballs still come from npm's cache,
+      # which checks each one against its integrity hash. The major stays a range because production's
       # `renovate-version: "43"` is one too.
       - name: Validate the Renovate configs
         run: |

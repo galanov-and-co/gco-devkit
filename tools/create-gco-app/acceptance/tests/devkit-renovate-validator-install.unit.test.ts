@@ -1,10 +1,10 @@
 /**
  * UNIT — devkit-ci's Renovate validator installs into a directory the job owns (gco-devkit#1231).
  *
- * `npx` keeps its install in /root/.npm/_npx/<hash>, which the fleet binds from the host per runner pair,
- * so it outlives the job. npx reuses a tree there once the top-level package is present. On 2026-11-14
- * (job 132584271474) such a tree lacked @opentelemetry/sdk-metrics and the validator died. The step now
- * installs into a fresh `mktemp -d` under $RUNNER_TEMP and runs the validator from that directory. The
+ * `npx` keeps its tree in /root/.npm/_npx/<hash>, which the fleet binds from the host per runner pair: it
+ * carries what earlier jobs left there and the host's reclaimer ages it. On 2026-11-14 (job 132584271474)
+ * the tree npx ran lacked @opentelemetry/sdk-metrics and the validator died. The step now installs into a
+ * fresh `mktemp -d` under $RUNNER_TEMP and runs the validator from that directory. The
  * step is EXECUTED here with a stub `npm` on PATH, to show where the install goes and what runs.
  */
 
