@@ -193,9 +193,9 @@ const mobileHookGate = requireCapabilities('node', 'pnpm');
 // (`.github/workflows/gco-go-ci.yml`); a missing tool would silently mask
 // the hook as a "could not run" rather than a real BLOCKS. Install on the host
 // through the harness `installGoTools` (idempotent — it installs only a missing
-// binary) and
-// prepend `$GOPATH/bin` to `PATH` for the duration of the test process so
-// every spawned `lefthook` / `git commit` / `git push` subprocess inherits it.
+// binary) and append `$GOPATH/bin` to `PATH` for the duration of the test
+// process so every spawned `lefthook` / `git commit` / `git push` subprocess
+// inherits it.
 async function ensureGoToolsOnPath(): Promise<void> {
   const bin = goBin();
   if (!process.env['PATH']?.includes(bin)) {
