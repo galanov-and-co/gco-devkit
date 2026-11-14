@@ -116,8 +116,9 @@ const names = (expr: string, name: string) =>
 
 /**
  * What is wrong with a reusable's reads: an expression that names an old secret name, save a kept one in its one
- * fallback shape, or a read through a name input that is not exactly `secrets[inputs.<input>]` (or, for a kept old
- * name, that read and its fallback).
+ * fallback shape; where an old name is kept, a read of its full name (or its name input) without that fallback; or a
+ * read through a name input that is not exactly `secrets[inputs.<input>]` (or, for a kept old name, that read and its
+ * fallback).
  */
 export function readProblems(text: string, kept: readonly string[] = []): string[] {
   const problems: string[] = [];
@@ -125,12 +126,15 @@ export function readProblems(text: string, kept: readonly string[] = []): string
     for (const old of Object.keys(FULL_NAMES)) {
       if (names(expr, old) && !(kept.includes(old) && keptReads(old).includes(expr)))
         problems.push(`reads the old name ${old} in \`${expr}\``);
+      else if (
+        kept.includes(old) &&
+        names(expr, FULL_NAMES[old]!) &&
+        !keptReads(old).includes(expr)
+      )
+        problems.push(`reads ${FULL_NAMES[old]} without its kept fallback in \`${expr}\``);
     }
     for (const [old, input] of Object.entries(SECRET_NAME_INPUTS)) {
-      const allowed = [
-        `secrets[inputs.${input}]`,
-        ...(kept.includes(old) ? keptReads(old).slice(1) : []),
-      ];
+      const allowed = kept.includes(old) ? keptReads(old).slice(1) : [`secrets[inputs.${input}]`];
       if (expr.includes(`secrets[inputs.${input}]`) && !allowed.includes(expr))
         problems.push(`reads ${input} as \`${expr}\`, not \`secrets[inputs.${input}]\` alone`);
     }

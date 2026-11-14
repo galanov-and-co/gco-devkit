@@ -183,6 +183,17 @@ describe('the checks reject the shapes they claim to', () => {
     expect(readProblems(indexed, kept)).toEqual([]);
     expect(readProblems(fallback)).toHaveLength(1);
     expect(readProblems(indexed)).toHaveLength(2);
+    // Where the old name is kept, its full name or name input read without the fallback is refused.
+    expect(readProblems('x: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN }}', kept)).toHaveLength(
+      1,
+    );
+    expect(
+      readProblems("x: ${{ secrets['CLOUDFLARE__CI__WORKERS_RW_TOKEN'] }}", kept),
+    ).toHaveLength(1);
+    expect(
+      readProblems('x: ${{ secrets[inputs.cloudflare-api-token-secret] }}', kept),
+    ).toHaveLength(1);
+    expect(readProblems('x: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN }}')).toEqual([]);
     // Alone, in brackets, or the account id's fallback: refused even where the token's is kept.
     expect(readProblems('x: ${{ secrets.CLOUDFLARE_API_TOKEN }}', kept)).toHaveLength(1);
     expect(readProblems("x: ${{ secrets['CLOUDFLARE_API_TOKEN'] }}", kept)).toHaveLength(1);
