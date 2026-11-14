@@ -310,7 +310,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm -C tools/create-gco-app test:acceptance:collect
 
-      # A removed or renamed test, T3 row, required CI step or scenario, or a changed generated file, is a line here.
+      # A removed or renamed test, per-instance row, required CI step or scenario, or a changed generated file, is a line here.
       - name: Check the acceptance inventory and scaffold list
         if: ${{ !cancelled() }}
         run: pnpm -C tools/create-gco-app acceptance:inventory:check
