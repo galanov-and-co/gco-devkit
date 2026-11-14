@@ -195,7 +195,11 @@ async function write(): Promise<number> {
   return 0;
 }
 
-async function ledgerCheck(files: readonly string[]): Promise<number> {
+/** The `ledger-check` mode: 0 when the union passes, 1 on a problem, 2 on a usage or inventory error. */
+export async function ledgerCheck(
+  files: readonly string[],
+  inventoryPath: string = INVENTORY_PATH,
+): Promise<number> {
   if (files.length === 0) {
     console.error('acceptance:ledger:check: name one or more ledger files');
     return 2;
@@ -204,9 +208,9 @@ async function ledgerCheck(files: readonly string[]): Promise<number> {
   for (const file of files) {
     ledgers.push(JSON.parse(await readFile(file, 'utf8')) as Ledger);
   }
-  const { requiredCiSteps } = (await readCommitted(INVENTORY_PATH)) as Partial<Inventory>;
+  const { requiredCiSteps } = (await readCommitted(inventoryPath)) as Partial<Inventory>;
   if (!requiredCiSteps) {
-    console.error(`${path.relative(PACKAGE_ROOT, INVENTORY_PATH)} lists no requiredCiSteps`);
+    console.error(`${path.relative(PACKAGE_ROOT, inventoryPath)} lists no requiredCiSteps`);
     return 2;
   }
   const problems = ledgerProblems(ledgers, requiredCiSteps);

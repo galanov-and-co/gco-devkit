@@ -11,8 +11,8 @@
  *
  * A green run proves each test's assertions held; it does not prove a CI-step
  * slot executed anything. An empty slot passes by design (the slot count is
- * static), so the ledger is what turns "the step list shrank" or "no shard ran
- * the step" into a failure.
+ * static), so the ledger is what turns "a required step went missing" or "a
+ * discovered step ran in no shard" into a failure.
  *
  * Imports nothing from vitest: the check runs from a plain script.
  */
@@ -71,7 +71,28 @@ export type Ledger = Record<string, LedgerEntry>;
 const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..', '..');
 /** Where ledgers are written; gitignored. */
 export const LEDGER_DIR = path.join(PACKAGE_ROOT, 'acceptance', '.out');
-const PARTS_DIR = path.join(LEDGER_DIR, 'ledger-parts');
+/** One directory of part files per run, named by the run's main process id. */
+export const LEDGER_PARTS_ROOT = path.join(LEDGER_DIR, 'ledger-parts');
+/**
+ * The run id the worker forks write their parts under. `startLedgerRun` sets it
+ * in the main process, and the forks inherit it, so two runs in one checkout (a
+ * suite run and an inventory check's listing) never touch each other's parts.
+ */
+export const LEDGER_RUN_ENV = 'GCO_ACCEPTANCE_LEDGER_RUN';
+
+function partsDir(): string {
+  return path.join(LEDGER_PARTS_ROOT, process.env[LEDGER_RUN_ENV] ?? String(process.pid));
+}
+
+function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    // EPERM: the process exists but is not ours.
+    return (err as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
 
 const current = {
   discovered: new Set<string>(),
@@ -103,17 +124,29 @@ export function flushLedgerPart(filepath: string, copies: number): void {
     copies,
     testsPassed: current.passed,
   };
-  mkdirSync(PARTS_DIR, { recursive: true });
+  const dir = partsDir();
+  mkdirSync(dir, { recursive: true });
   const name = `${process.pid}-${file.replaceAll(/[^\w.-]/g, '_')}.json`;
-  writeFileSync(path.join(PARTS_DIR, name), JSON.stringify({ [file]: entry }));
+  writeFileSync(path.join(dir, name), JSON.stringify({ [file]: entry }));
   current.discovered.clear();
   current.executed.clear();
   current.passed = 0;
 }
 
-/** Drop part files a previous run left behind. */
-export function clearLedgerParts(): void {
-  rmSync(PARTS_DIR, { recursive: true, force: true });
+/**
+ * Start this process's run: key the parts by its pid, and drop the parts of
+ * runs whose process is gone (an interrupted run). A run still in progress
+ * keeps its parts.
+ */
+export function startLedgerRun(): void {
+  process.env[LEDGER_RUN_ENV] = String(process.pid);
+  if (!existsSync(LEDGER_PARTS_ROOT)) return;
+  for (const name of readdirSync(LEDGER_PARTS_ROOT)) {
+    const pid = Number(name);
+    if (pid === process.pid || !Number.isInteger(pid) || pid <= 0 || !isRunning(pid)) {
+      rmSync(path.join(LEDGER_PARTS_ROOT, name), { recursive: true, force: true });
+    }
+  }
 }
 
 /** `ledger-<shard>.json`; a vitest shard `2/4` becomes `2-of-4`, no shard is `all`. */
@@ -127,15 +160,21 @@ export function ledgerFileName(shard: string | undefined): string {
  * when no file ran (a `vitest list` collection), and returns the path written.
  */
 export function mergeLedgerParts(shard: string | undefined): string | undefined {
-  if (!existsSync(PARTS_DIR)) return undefined;
+  const dir = partsDir();
+  if (!existsSync(dir)) return undefined;
   const ledger: Ledger = {};
-  for (const name of readdirSync(PARTS_DIR).sort()) {
-    Object.assign(
-      ledger,
-      JSON.parse(readFileSync(path.join(PARTS_DIR, name), 'utf8')) as Ledger,
-    );
+  try {
+    for (const name of readdirSync(dir).sort()) {
+      const text = readFileSync(path.join(dir, name), 'utf8');
+      try {
+        Object.assign(ledger, JSON.parse(text) as Ledger);
+      } catch (err) {
+        throw new Error(`ledger part ${name} is not JSON: ${(err as Error).message}`);
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
-  clearLedgerParts();
   if (Object.keys(ledger).length === 0) return undefined;
   const out = path.join(LEDGER_DIR, ledgerFileName(shard));
   writeFileSync(out, `${JSON.stringify(sortedLedger(ledger), null, 2)}\n`);
