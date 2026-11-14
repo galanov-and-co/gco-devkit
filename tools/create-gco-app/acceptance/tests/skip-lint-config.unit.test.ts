@@ -27,7 +27,15 @@ describe('the ESLint config', () => {
 
   it('ignores an eslint-disable comment in an acceptance file', async () => {
     const file = path.join(PACKAGE_ROOT, 'acceptance/tests/t1-compose-config.acceptance.test.ts');
-    const [result] = await new ESLint({ cwd: PACKAGE_ROOT }).lintText(
+    // Under CI=true typescript-eslint infers a single run and parses the file as it is on disk,
+    // not the text given here; turning the inference off lints this text.
+    const eslint = new ESLint({
+      cwd: PACKAGE_ROOT,
+      overrideConfig: {
+        languageOptions: { parserOptions: { disallowAutomaticSingleRunInference: true } },
+      },
+    });
+    const [result] = await eslint.lintText(
       "import { it } from 'vitest';\n// eslint-disable-next-line acceptance/no-skips\nit.skip('x', () => {});\n",
       { filePath: file },
     );
