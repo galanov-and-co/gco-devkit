@@ -81,8 +81,13 @@ strictPeerDependencies: true
 #
 # `overrides` holds emergency vulnerability floors
 # (portfolio/rules/frontend/security.md §3): each forces a transitive that a
-# parent pins EXACTLY, so no range admits the fix, up to a patched release. This
-# file is the only place pnpm 11 reads overrides from.
+# parent pins EXACTLY, so no range admits the fix, up to a patched release. The
+# one other kind is a peer-pair hold: two packages one parent declares, where
+# the gate admits one partner's new minor before the other's, so the pair would
+# resolve apart and `strictPeerDependencies` would fail the install. The hold
+# keeps both on the minor they agree on, and its RETIRE line names the moment
+# the lagging partner clears the gate. This file is the only place pnpm 11
+# reads overrides from.
 #
 # `pnpm deps:overrides:check` REACHES THESE, and reports one that suppresses
 # nothing. `check-stale-overrides` reads THIS file — the `overrides` block and
