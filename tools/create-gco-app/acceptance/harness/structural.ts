@@ -12,10 +12,14 @@
  *    exist on disk (Dockerfile `COPY`, `extends`, workflow `uses: ./…`).
  */
 
+import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
+import type { Scenario } from '../scenarios.js';
 import { runCommand } from './exec.js';
+import { generateViaCreate } from './generate.js';
+import { cleanupDir, listScaffoldFiles } from './workspace.js';
 
 /** Parsed `docker compose config` output. */
 export interface ComposeConfig {
@@ -416,4 +420,27 @@ export async function workspacePackageDirs(
     }
   }
   return byName;
+}
+
+/**
+ * Every file a scenario's create path generates, as `<path> <sha256>` sorted by
+ * path — the parity scaffold list's entry for the scenario.
+ *
+ * Taken BEFORE the harness rewrites any dependency to a local `link:` path
+ * (`linkLocalDeps: false`), so the list holds the generator's own output and no
+ * checkout path. The scaffold is removed before this returns.
+ */
+export async function generatedFileHashes(scenario: Scenario): Promise<string[]> {
+  const scaffold = await generateViaCreate(scenario, { linkLocalDeps: false });
+  try {
+    const files = await listScaffoldFiles(scaffold.projectDir);
+    const lines: string[] = [];
+    for (const file of files) {
+      const bytes = await readFile(path.join(scaffold.projectDir, file));
+      lines.push(`${file} ${createHash('sha256').update(bytes).digest('hex')}`);
+    }
+    return lines;
+  } finally {
+    await cleanupDir(scaffold.scenarioDir);
+  }
 }
