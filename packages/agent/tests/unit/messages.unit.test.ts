@@ -639,6 +639,14 @@ describe('late answers to message() (D27)', () => {
   );
 
   it('an accepted answer that lands during the wait, after its target’s turn was aborted and before run.stopped, is dropped unlogged', async () => {
+    let sent!: () => void;
+    const messaged = new Promise<void>((resolve) => {
+      sent = resolve;
+    });
+    let release!: () => void;
+    const aborted = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     const { agent, fake, logged } = fakeSetup({
       attempts: [
         {
@@ -654,22 +662,32 @@ describe('late answers to message() (D27)', () => {
         },
         {
           turns: [[{ type: 'builtinToolCall' }, { type: 'hold' }]],
-          messages: [{ accepted: true, delayMs: 100 }],
+          messages: [{ accepted: true, after: aborted }],
         },
       ],
-      config: { tools: [sessionTools] },
+      config: {
+        tools: [sessionTools],
+        // The answer lands as the child's turn is aborted; run.stopped waits for the top session's confirmation.
+        eventLog: [
+          onEvent((event) => {
+            if (event.type === 'message.sent') sent();
+            if (
+              event.type === 'turn.finished' &&
+              event.sessionId === sessionIds(logged)[1] &&
+              event.outcome === 'aborted'
+            )
+              release();
+          }),
+        ],
+      },
     });
     const run = agent.run({ input: 'x', model: exact() });
     const reader = reading(run);
-    await sleep(30);
+    await messaged;
     expect(fake.callsOf('message')).toHaveLength(1);
     const settled = run.stop();
-    await sleep(150);
+    await aborted;
     // The answer is in; the child's turn is aborted and run.stopped is not logged yet.
-    const [, child] = sessionIds(logged);
-    expect(ofType(logged, 'turn.finished').find((e) => e.sessionId === child)).toMatchObject({
-      outcome: 'aborted',
-    });
     expect(ofType(logged, 'run.stopped')).toHaveLength(0);
     await reader.done;
     await settled;
@@ -677,6 +695,18 @@ describe('late answers to message() (D27)', () => {
   });
 
   it('an accepted answer that lands after run.stopped, for a turn that ended in error, is dropped unlogged', async () => {
+    let sent!: () => void;
+    const messaged = new Promise<void>((resolve) => {
+      sent = resolve;
+    });
+    let ended!: () => void;
+    const errored = new Promise<void>((resolve) => {
+      ended = resolve;
+    });
+    let release!: () => void;
+    const stopped = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     const { agent, fake, logged } = fakeSetup({
       attempts: [
         {
@@ -693,26 +723,39 @@ describe('late answers to message() (D27)', () => {
           turns: [
             [
               { type: 'builtinToolCall' },
-              { type: 'delay', ms: 20 },
+              { type: 'hold' },
               { type: 'error', kind: 'transient', message: 'went away' },
             ],
           ],
-          messages: [{ accepted: true, delayMs: 100 }],
+          messages: [{ accepted: true, after: stopped }],
           close: { delayMs: 300 },
         },
       ],
-      config: { tools: [sessionTools] },
+      config: {
+        tools: [sessionTools],
+        eventLog: [
+          onEvent((event) => {
+            if (event.type === 'message.sent') sent();
+            if (event.type === 'turn.finished' && event.sessionId === sessionIds(logged)[1])
+              ended();
+            if (event.type === 'run.stopped') release();
+          }),
+        ],
+      },
     });
     const run = agent.run({ input: 'x', model: exact() });
     const reader = reading(run);
-    await sleep(50);
+    // The child's turn ends in error once the message is handed over, its answer still to come.
+    await messaged;
+    fake.release(1);
+    await errored;
     const [, child] = sessionIds(logged);
     expect(ofType(logged, 'turn.finished').find((e) => e.sessionId === child)).toMatchObject({
       outcome: 'error',
     });
     const settled = run.stop();
-    await sleep(150);
-    // run.stopped is logged and the final event waits for the child's close(); the answer came at about 110 ms.
+    await stopped;
+    // run.stopped is logged and the final event waits for the child's close(); the answer lands now.
     expect(ofType(logged, 'run.stopped')).toHaveLength(1);
     expect(ofSession(fake.callsOf('message'), 1)).toHaveLength(1);
     await reader.done;
@@ -811,7 +854,8 @@ describe('the step cap on messages (D27)', () => {
       config: {
         tools: [sessionTools],
         maxSteps: options.maxSteps,
-        // `message.sent` is logged as the core calls `message()`.
+        // `message.sent` is logged when a report is sent. With a step left, `message()` follows in the same call,
+        // before the released answer can land.
         eventLog: [
           onEvent((event) => {
             if (options.answers === 'once both are sent') {
