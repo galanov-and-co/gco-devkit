@@ -11,13 +11,16 @@
  *
  * Per image the row builds, sets the component's `package.json` mtime to now with its content unchanged, adds one
  * file beside it, rebuilds, and starts it. The Worker and the frontend must answer HTTP; the Postgres migration
- * image (`postgres-migrate-main`) runs its own entrypoint, `postgres-migrate up` with the service's `--schemas`, as
- * its `node` user: it reads the URL from its mounted secret, and the starter's schemas have no migration yet, so it
- * skips each one and exits 0 without a database.
+ * image (`postgres-migrate-main`) runs its own entrypoint, `migrate up` (postgres-migrate's Go program) with the
+ * service's `--schemas`, as the dev stack runs it: after `postgres-main` is healthy and `schemas-main` has created
+ * the schemas. It reads the URL from its mounted secret and takes the database's session lock before it reads any
+ * schema, so it needs the database even when there is nothing to apply; the starter's schemas have no migration
+ * yet, so it skips each one under the lock and exits 0.
  *
  * Only the Worker row proves the defect on its own: it also reads the stale stamp out of its image, so it cannot
- * pass on a build that never produced it. The frontend re-links after its COPY and the Postgres migration image
- * copies its package before installing, so neither image holds that state; their rows show only that each starts.
+ * pass on a build that never produced it. The frontend re-links after its COPY, and the Postgres migration image's
+ * final stage holds neither pnpm nor node_modules, so neither image holds that state; their rows show only that each
+ * starts.
  * They count toward the fix together with the static test that every Node image sets the ENV
  * (`src/toolchain-alignment.test.ts`).
  */
@@ -145,9 +148,12 @@ describe('run — dev images start after a warm rebuild with a newer package.jso
         }
 
         if (image.probe === 'entrypoint') {
-          const run = await compose(['run', '--rm', '--no-deps', '-T', image.service]);
+          // With its dependencies: `up` holds the database's session lock before it reads a schema.
+          const run = await compose(['run', '--rm', '-T', image.service]);
           expect(run.exitCode, `${image.service} entrypoint:\n${run.output.slice(-3000)}`).toBe(0);
-          // Non-vacuity: the entrypoint read its secret and reached each schema.
+          // Non-vacuity: the entrypoint read its secret, took the lock on the database it names, and reached each
+          // schema.
+          expect(run.output).toMatch(/lock taken postgres-migrate-main_dev/);
           expect(run.output).toMatch(/Schema main: no migrations yet; skipped\./);
           expect(run.output).not.toMatch(/EACCES|pnpm install/);
         } else {
