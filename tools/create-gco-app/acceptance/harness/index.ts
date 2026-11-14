@@ -138,6 +138,9 @@ export {
   primeGeneratedClients,
 } from './generated-clients.js';
 
+// The pinned Go tools a scaffold's Go half runs (§6.8), installed when missing.
+export { GO_TOOLS, installGoTools, type GoTool } from './go-tools.js';
+
 // Subprocess execution + no-op assertions (§6.4).
 export {
   runCommand,

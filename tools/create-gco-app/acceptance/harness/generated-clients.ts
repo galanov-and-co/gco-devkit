@@ -22,6 +22,7 @@ import type { Scenario } from '../scenarios.js';
 import { requireCapabilities } from './capabilities.js';
 import { runCommand, type CommandResult } from './exec.js';
 import type { GeneratedScaffold } from './generate.js';
+import { installGoTools } from './go-tools.js';
 import { countFilesUnder } from './build.js';
 
 /**
@@ -73,26 +74,35 @@ const codegenByProject = new Map<string, Promise<CommandResult>>();
  * which `harness/integrity.ts` excludes as committed-but-regenerated.
  *
  * Memoized per project (the script is project-wide), rejection included, and
- * returns the `CommandResult`. The exit code must be 0 when Go is present. A
- * host without Go lacks `oapi-codegen`, so there the Go half fails and only
- * the clients, written after it either way, are proved.
+ * returns the `CommandResult`. With Go present it first installs the pinned
+ * `oapi-codegen` when missing (`installGoTools`), which the Go half's
+ * `make openapi-codegen` needs, and the exit code must then be 0. A host
+ * without Go cannot run the Go half, so there it fails and only the clients,
+ * written after it either way, are proved.
  */
 export async function primeGeneratedClients(
   scaffold: GeneratedScaffold,
 ): Promise<CommandResult> {
+  const goPresent = !requireCapabilities('go').skip;
   let codegen = codegenByProject.get(scaffold.projectDir);
   if (!codegen) {
-    codegen = runCommand('pnpm', ['run', 'openapi:codegen'], {
-      cwd: scaffold.projectDir,
-      env: goEnv(),
-      timeout: 10 * 60_000,
-    });
+    codegen = (async () => {
+      // `runCommand` merges the overlay over `process.env`: only PATH moves.
+      const env = goPresent
+        ? { PATH: (await installGoTools(['oapi-codegen']))['PATH'] ?? '' }
+        : goEnv();
+      return runCommand('pnpm', ['run', 'openapi:codegen'], {
+        cwd: scaffold.projectDir,
+        env,
+        timeout: 10 * 60_000,
+      });
+    })();
     codegenByProject.set(scaffold.projectDir, codegen);
   }
   const result = await codegen;
   const tail = (): string => result.output.slice(-2500);
 
-  if (!requireCapabilities('go').skip && result.exitCode !== 0) {
+  if (goPresent && result.exitCode !== 0) {
     throw new Error(
       `root openapi:codegen exited ${result.exitCode} in ${scaffold.projectDir}:\n${tail()}`,
     );
