@@ -38,6 +38,7 @@
     "test": "vitest run ${GCO_VITEST_SHARD:+--shard=$GCO_VITEST_SHARD}",
     "test:acceptance": "vitest run --config vitest.acceptance.config.ts",
     "test:contract": "vitest run --config vitest.contract.config.ts",
+    "test:acceptance:collect": "GCO_SKIP_SHARED_SCAFFOLDS=1 vitest list --config vitest.acceptance.config.ts",
     "lint": "eslint .",
     "format:check:templates": "tsx scripts/check-template-formatting.ts",
     "quality:local": "pnpm lint:tsc && pnpm sync:issues-scripts:check && pnpm sync:template-i18n:check && pnpm lint && pnpm format:check:templates && pnpm test"

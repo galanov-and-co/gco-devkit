@@ -1256,6 +1256,16 @@ export function rowGate(
   testApi: RowRegistrar,
 ): RowGate {
   const declared = new Map(T3_ROWS[family].map((row) => [row.key, row]));
+  if (declared.size !== T3_ROWS[family].length) {
+    const seen = new Set<string>();
+    const twice = T3_ROWS[family]
+      .map((row) => row.key)
+      .filter((key) => seen.has(key) || (seen.add(key), false));
+    throw new Error(
+      `[§6.7] T3_ROWS.${family} declares ${twice.join(', ')} more than once; ` +
+        `a key names exactly one row.`,
+    );
+  }
   const queried = new Set<string>();
 
   const runs = (key: string): boolean => {
@@ -1309,6 +1319,15 @@ export function rowGate(
  */
 export function laterInstanceRows(family: PerInstanceFamily): string[] {
   return T3_ROWS[family].filter((row) => row.laterInstances).map((row) => row.key);
+}
+
+/** Every declared row, as `<family>/<key>` with its later-instance flag — the parity inventory reads this. */
+export function t3RowKeys(): string[] {
+  return (Object.keys(T3_ROWS) as PerInstanceFamily[]).flatMap((family) =>
+    T3_ROWS[family].map(
+      (row) => `${family}/${row.key} laterInstances=${String(row.laterInstances)}`,
+    ),
+  );
 }
 
 /** The distinct checks one battery of a family exercises, in row order. */
