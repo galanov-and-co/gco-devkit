@@ -184,4 +184,23 @@ describe('devkit-ci Renovate validator install (gco-devkit#1231)', () => {
     const r = runStep(freshRunnerTemp('runner-temp-gate'));
     expect(r.installGate).toBe(checkoutGate);
   });
+
+  it('a failing validator fails the step', () => {
+    const r = runStep(freshRunnerTemp('runner-temp-fail'), { validatorExit: 3 });
+    expect(r.validatorDir).not.toBe('');
+    expect(r.status).not.toBe(0);
+  });
+
+  it('fails when re2 does not load, rather than validate with JS RegExp', () => {
+    const r = runStep(freshRunnerTemp('runner-temp-no-re2'), { re2: false });
+    expect(r.status).not.toBe(0);
+    expect(r.validatorDir).toBe('');
+  });
+
+  it('refuses to run with RUNNER_TEMP unset, before installing anything', () => {
+    const r = runStep(undefined);
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain('RUNNER_TEMP');
+    expect(r.npmArgs).toEqual([]);
+  });
 });
