@@ -615,7 +615,8 @@ func TestACancelAsAQueryStartsIsNamedAsTheCancellation(t *testing.T) {
 
 				t.Cleanup(func() { _ = db.Close() })
 
-				err = up(ctx, db, migration{dbRoot: root, schemas: []string{"main"}, lockKey: "app/web", out: io.Discard})
+				out := &lineLog{}
+				err = up(ctx, db, migration{dbRoot: root, schemas: []string{"main"}, lockKey: "app/web", out: out})
 				require.ErrorIs(t, err, context.Canceled)
 				assert.True(t, strings.HasPrefix(err.Error(), at.prefix), "the error names where the run ended: %v", err)
 				assert.True(t, strings.HasSuffix(err.Error(), by.cause), "the error ends with the cancellation: %v", err)
@@ -625,6 +626,10 @@ func TestACancelAsAQueryStartsIsNamedAsTheCancellation(t *testing.T) {
 				require.NoError(t, openDB(t, dbURL).QueryRowContext(t.Context(),
 					"SELECT to_regclass('main.one') IS NOT NULL").Scan(&committed))
 				assert.Equal(t, at.committed, committed, "whether the migration had committed when the run ended")
+				// A goose failure outside a migration prints none of the schema's, even one that committed.
+				assert.False(t, slices.ContainsFunc(out.texts(), func(text string) bool {
+					return strings.HasPrefix(text, "main: applied ")
+				}), "the run printed an applied migration: %v", out.texts())
 			})
 		}
 	}
