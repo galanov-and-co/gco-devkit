@@ -289,6 +289,8 @@ export interface AddComponentOptions {
   skipWorkflowRender?: boolean;
   /** Skip `gco-i18n sync` (used by createProject(), which syncs once at the end) */
   skipI18nSync?: boolean;
+  /** Skip `go mod tidy` for a go component (createProject() passes its `goModTidy: false`) */
+  skipGoModTidy?: boolean;
   /**
    * Explicit database bindings for this component. Workers bind D1 names;
    * go services bind postgres names. If omitted, the component inherits
@@ -573,7 +575,7 @@ export async function addComponent(
   // `go mod tidy` now so transitive deps (pgx/v5/pgxpool, otel/semconv,
   // caarlos0/env/v11, …) are downloaded before the first `make quality`.
   // Tolerant: missing `go` warns and continues.
-  if (component.type === 'go') {
+  if (component.type === 'go' && !(options.skipGoModTidy ?? false)) {
     await runGoModTidy(path.join(projectRoot, componentPath));
   }
 

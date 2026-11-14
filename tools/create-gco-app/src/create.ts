@@ -109,6 +109,12 @@ export interface CreateOptions {
    */
   seedWiki?: boolean;
   /**
+   * Run `go mod tidy` in each go component (default: true). Set false where the
+   * tree must be the generator's output alone: tidy's `go.sum` and `go.mod`
+   * rewrite depend on the host's Go toolchain and the module proxy.
+   */
+  goModTidy?: boolean;
+  /**
    * The command runner step 12 hands to `applyIssueSchema`. Injected by tests;
    * production passes nothing and the module shells out for real.
    *
@@ -675,6 +681,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
       skipInstall: true,
       skipWorkflowRender: true,
       skipI18nSync: true,
+      skipGoModTidy: !(options.goModTidy ?? true),
     });
   }
 

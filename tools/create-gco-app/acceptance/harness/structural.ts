@@ -428,10 +428,13 @@ export async function workspacePackageDirs(
  *
  * Taken BEFORE the harness rewrites any dependency to a local `link:` path
  * (`linkLocalDeps: false`), so the list holds the generator's own output and no
- * checkout path. The scaffold is removed before this returns.
+ * checkout path. `go mod tidy` is off: its `go.sum` and its `go.mod` rewrite
+ * depend on the host's Go toolchain and the module proxy, so with it a runner
+ * without Go lists different bytes from a laptop with it. The scaffold is
+ * removed before this returns.
  */
 export async function generatedFileHashes(scenario: Scenario): Promise<string[]> {
-  const scaffold = await generateViaCreate(scenario, { linkLocalDeps: false });
+  const scaffold = await generateViaCreate(scenario, { linkLocalDeps: false, goModTidy: false });
   try {
     const files = await listScaffoldFiles(scaffold.projectDir);
     const lines: string[] = [];

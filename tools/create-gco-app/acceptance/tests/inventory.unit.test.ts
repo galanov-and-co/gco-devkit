@@ -14,13 +14,21 @@ import {
   diffLines,
   INVENTORY_PATH,
   type Inventory,
+  listTests,
   recordLines,
   SCAFFOLD_LIST_PATH,
   VITEST_CONFIGS,
 } from '../../scripts/acceptance-inventory.js';
+import { runGoModTidy } from '../../src/scaffold/go-mod-tidy.js';
+import { generateViaCreate } from '../harness/generate.js';
 import { ledgerProblems, type Ledger, type LedgerEntry } from '../harness/ledger.js';
 import { generatedFileHashes } from '../harness/structural.js';
+import { cleanupDir } from '../harness/workspace.js';
 import { getScenario } from '../scenarios.js';
+
+// `go mod tidy` reaches the host's Go toolchain and the module proxy; here it
+// only records that it was called.
+vi.mock('../../src/scaffold/go-mod-tidy.js', () => ({ runGoModTidy: vi.fn() }));
 
 const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..', '..');
 
@@ -43,6 +51,20 @@ describe('the inventory', () => {
       expect(inventory.tests[section].length, `tests.${section} is empty`).toBeGreaterThan(0);
     }
   });
+
+  it(
+    'lists a test the host gates off, under the same ID on every host',
+    async () => {
+      const config = path.join('acceptance', 'inventory', 'fixtures', 'gated.config.ts');
+      const file = path.join('acceptance', 'inventory', 'fixtures', 'gated.fixture.ts');
+      expect(await listTests(config)).toEqual([
+        `${file} > a gated block > is inside it`,
+        `${file} > is gated off (<gate>)`,
+        `${file} > runs`,
+      ]);
+    },
+    60_000,
+  );
 
   it('shows a deleted test as one removed line', () => {
     const committed = committedInventory();
@@ -104,6 +126,21 @@ describe('the scaffold list', () => {
     },
     120_000,
   );
+
+  it('runs no go mod tidy, which a scaffold made for a project does', async () => {
+    const go = getScenario('go-only');
+    vi.mocked(runGoModTidy).mockClear();
+    const lines = await generatedFileHashes(go);
+    expect(lines.some((line) => line.startsWith('server/api/go.mod '))).toBe(true);
+    expect(runGoModTidy).not.toHaveBeenCalled();
+
+    const scaffold = await generateViaCreate(go, { linkLocalDeps: false });
+    try {
+      expect(runGoModTidy).toHaveBeenCalledWith(path.join(scaffold.projectDir, 'server', 'api'));
+    } finally {
+      await cleanupDir(scaffold.scenarioDir);
+    }
+  });
 
   it('holds no absolute path', () => {
     const text = readFileSync(SCAFFOLD_LIST_PATH, 'utf8');

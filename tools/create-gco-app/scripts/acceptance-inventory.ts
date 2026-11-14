@@ -23,6 +23,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { normalizeGateReasons } from '../acceptance/harness/capabilities.js';
 import { ledgerProblems, REQUIRED_CI_STEPS, type Ledger } from '../acceptance/harness/ledger.js';
 import { generatedFileHashes } from '../acceptance/harness/structural.js';
 import { t3RowKeys } from '../acceptance/harness/t3.js';
@@ -56,13 +57,21 @@ interface ListedTest {
 
 const run = promisify(execFile);
 
-/** Test IDs a vitest config lists: `[<project>|]<file> > <full name>`, sorted. */
-async function listTests(config: string, env: NodeJS.ProcessEnv = {}): Promise<string[]> {
+/**
+ * Test IDs a vitest config collects: `[<project>|]<file> > <full name>`, sorted.
+ *
+ * Two things would make the IDs depend on the host, and both are taken out:
+ * `vitest list` drops a test gated off by a missing capability, so the
+ * listing goes through `vitest-list-all.ts`, which keeps skipped tests; and a
+ * title carries its gate's reason, which names what the host lacks, so every
+ * reason reads `<gate>`.
+ */
+export async function listTests(config: string, env: NodeJS.ProcessEnv = {}): Promise<string[]> {
   // A private directory: the JSON never lands on a path another run writes.
   const dir = await mkdtemp(path.join(tmpdir(), 'cga-acceptance-inventory-'));
   try {
     const out = path.join(dir, 'list.json');
-    await run('pnpm', ['exec', 'vitest', 'list', '--config', config, `--json=${out}`], {
+    await run('pnpm', ['exec', 'tsx', path.join('scripts', 'vitest-list-all.ts'), config, out], {
       cwd: PACKAGE_ROOT,
       env: { ...process.env, ...env },
       maxBuffer: 256 * 1024 * 1024,
@@ -70,7 +79,7 @@ async function listTests(config: string, env: NodeJS.ProcessEnv = {}): Promise<s
     const listed = JSON.parse(await readFile(out, 'utf8')) as ListedTest[];
     return listed
       .map((test) => {
-        const id = `${path.relative(PACKAGE_ROOT, test.file)} > ${test.name}`;
+        const id = `${path.relative(PACKAGE_ROOT, test.file)} > ${normalizeGateReasons(test.name)}`;
         return test.projectName ? `${test.projectName}|${id}` : id;
       })
       .sort();
