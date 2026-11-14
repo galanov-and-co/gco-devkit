@@ -87,6 +87,10 @@ describe('the inventory', () => {
     expect(diff).toEqual([`- tests.default: ${old}`, `+ tests.default: ${renamed}`]);
   });
 
+  it('counts a test ID listed twice as its own line', () => {
+    expect(diffLines(['a: x'], ['a: x', 'a: x'])).toEqual(['+ a: x']);
+  });
+
   it('matches the committed inventory line for line when nothing changed', () => {
     const lines = recordLines(committedInventory());
     expect(diffLines(lines, [...lines].reverse())).toEqual([]);

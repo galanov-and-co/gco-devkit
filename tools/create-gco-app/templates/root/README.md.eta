@@ -1,4 +1,4 @@
-# <%= it.projectName %> (planted red run)
+# <%= it.projectName %>
 
 <!-- mcp:project-description -->
 A production-ready monorepo for <%= it.org %>.

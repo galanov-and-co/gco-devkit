@@ -45,17 +45,6 @@ function createInput(scenario: RefusedScenario, targetDir: string): Parameters<t
   };
 }
 
-describe('planted skip-lint red run', () => {
-  const gate = { skip: true };
-  it.skip('planted .skip', () => undefined);
-  it.only('planted .only', () => undefined);
-  it.todo('planted .todo');
-  it('planted gate early return', () => {
-    if (gate.skip) return;
-    expect(gate.skip).toBe(false);
-  });
-});
-
 describe('T1 — refused scenarios [T1]', () => {
   for (const scenario of REFUSED_SCENARIOS) {
     it(`${scenario.slug} — create refuses it before writing the project`, async () => {
