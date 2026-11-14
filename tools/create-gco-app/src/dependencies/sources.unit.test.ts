@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import semver from 'semver';
 import { describe, expect, it } from 'vitest';
+import * as yaml from 'yaml';
 import {
   DEPENDENCY_OVERRIDES,
   PEER_ALLOWANCES,
@@ -219,17 +220,63 @@ describe('dependency sources', () => {
     '@typescript-eslint/typescript-estree>minimatch',
   ];
   const EXPO = ['@expo/fingerprint>minimatch', '@expo/fingerprint>glob'];
+  // orval: frontend, mobile and worker declare it, go reaches it through the
+  // root's openapi-toolkit, and no database brings it.
+  const COMMANDER = ['orval>commander', 'orval>@commander-js/extra-typings'];
   it.each([
     ['nothing', [], [], []],
     ['a postgres database alone', [], [{ type: 'postgres' }], ESLINT],
     ['a d1 database alone', [], [{ type: 'd1' }], [...UNDICI, ...ESLINT]],
     ['a d1 and a postgres database', [], [{ type: 'postgres' }, { type: 'd1' }], [...UNDICI, ...ESLINT]],
-    ['a worker alone', [{ type: 'worker' }], [], [...UNDICI, ...ESLINT]],
-    ['a mobile app alone', [{ type: 'mobile' }], [], [...UNDICI, ...ESLINT, ...EXPO]],
-    ['a frontend and a postgres database', [{ type: 'frontend' }], [{ type: 'postgres' }], [...UNDICI, ...ESLINT]],
-    ['a go service and a d1 database', [{ type: 'go' }], [{ type: 'd1' }], [...UNDICI, ...ESLINT]],
+    ['a worker alone', [{ type: 'worker' }], [], [...UNDICI, ...ESLINT, ...COMMANDER]],
+    ['a mobile app alone', [{ type: 'mobile' }], [], [...UNDICI, ...ESLINT, ...EXPO, ...COMMANDER]],
+    [
+      'a frontend and a postgres database',
+      [{ type: 'frontend' }],
+      [{ type: 'postgres' }],
+      [...UNDICI, ...ESLINT, ...COMMANDER],
+    ],
+    ['a go service and a d1 database', [{ type: 'go' }], [{ type: 'd1' }], [...UNDICI, ...ESLINT, ...COMMANDER]],
   ] as const)('overridesFor %s', (_label, components, databases, selectors) => {
     expect(overridesFor(components, databases).map((o) => o.selector)).toEqual(selectors);
+  });
+
+  // The orval commander pair must stay a PAIR: every extra-typings the hold
+  // admits must peer every commander the commander hold admits, or the scaffold
+  // fails `strictPeerDependencies` again. The published peer ranges are read
+  // from devkit's own lockfile, which records them for the extra-typings that
+  // devkit's orval resolves. This catches a hold edited out of step (the
+  // registry event that made the pair needed is the expo-doctor canary's to
+  // see: it is the one job that installs a fresh scaffold). If devkit's
+  // lockfile moves past 15.0.x, the hold is due to retire or move with it.
+  it('holds orval commander and extra-typings on a minor that satisfies the peer', async () => {
+    const hold = (child: string): string =>
+      DEPENDENCY_OVERRIDES.find((o) => o.selector === `orval>${child}`)?.floor ?? '';
+    const commanderHold = hold('commander');
+    const typingsHold = hold('@commander-js/extra-typings');
+    expect(semver.validRange(commanderHold)).not.toBeNull();
+    expect(semver.validRange(typingsHold)).not.toBeNull();
+
+    const lock = yaml.parse(await readFile(path.join(REPO_ROOT, 'pnpm-lock.yaml'), 'utf8')) as {
+      packages: Record<string, { peerDependencies?: Record<string, string> }>;
+    };
+    const prefix = '@commander-js/extra-typings@';
+    const peers = Object.entries(lock.packages)
+      .filter(([key]) => key.startsWith(prefix))
+      .map(([key, entry]) => [key.slice(prefix.length), entry] as const)
+      .filter(([version]) => semver.valid(version) !== null && semver.satisfies(version, typingsHold))
+      .map(([version, entry]) => [version, entry.peerDependencies?.['commander'] ?? ''] as const);
+    // Non-vacuity: the lockfile holds at least one extra-typings inside the hold.
+    expect(peers.length).toBeGreaterThan(0);
+    for (const [version, peer] of peers) {
+      expect({ version, peer, coherent: semver.subset(commanderHold, peer) }).toEqual({
+        version,
+        peer,
+        coherent: true,
+      });
+    }
+    // Non-vacuity of the check: the pair that broke the scaffold fails it.
+    expect(semver.subset('~15.1.0', '~15.0.0')).toBe(false);
   });
 
   // gco-devkit#1098. Every @opentelemetry 2.x SDK package caps its api peer
