@@ -16,7 +16,7 @@
  *
  * The disk a run takes is bounded per test file, not per run:
  * - Each file's first image build checks the Docker disk first ({@link reserveDiskForImageFile}): it
- *   needs {@link IMAGE_FILE_NEED_GB} free, plus as much again for every older run building images
+ *   needs {@link IMAGE_FILE_NEED_GB} free, plus as much again for every other run building images
  *   on the same daemon. It waits for those runs, then fails with the shortfall.
  * - When a file ends, {@link pruneAcceptanceBuilder} empties and stops the builder, so the cache
  *   holds one file's layers at most. Within a file every layer stays: the e2e row rebuilds its
@@ -72,7 +72,7 @@ export const BUILDER_MIN_FREE_MB = 0;
  */
 export const IMAGE_FILE_NEED_GB = 30;
 
-/** How long a file's first build waits for older runs' image files before it fails. */
+/** How long a file's first build waits for other runs' image files before it fails. */
 export const DISK_WAIT_MS = 30 * 60_000;
 
 /** How often a waiting file reads the disk and the running builders again. */
@@ -619,6 +619,7 @@ export interface ReserveDiskOptions {
   readonly freeGb?: (name: string) => Promise<number>;
   readonly running?: () => Promise<string[]>;
   readonly isRunning?: (name: string) => Promise<boolean>;
+  readonly stop?: (name: string) => Promise<void>;
   readonly sleep?: (ms: number) => Promise<void>;
   readonly now?: () => number;
   readonly needGb?: number;
@@ -626,15 +627,19 @@ export interface ReserveDiskOptions {
   readonly pollMs?: number;
 }
 
+/** How much sooner than {@link DISK_POLL_MS} the oldest waiting run looks again. */
+export const OLDEST_POLL_DIVISOR = 6;
+
 /**
  * Before a file's first image build, make sure the Docker disk can hold it. A no-op while the
  * builder runs (a later build of the same file) and for a builder this harness did not name.
  *
- * Needs {@link IMAGE_FILE_NEED_GB} free, plus as much again for each older run whose builder runs:
- * it is inside an image file and may still grow by that much. Only older runs count, so two runs
- * that start together never wait for each other. While older runs hold the disk it waits, up to
- * {@link DISK_WAIT_MS}; then, or at once when no older run could free anything, it throws with
- * the need and what is free.
+ * Needs {@link IMAGE_FILE_NEED_GB} free, plus as much again for every other run whose builder
+ * runs: it is inside an image file and may still grow by that much. While those runs hold the disk
+ * it waits, up to {@link DISK_WAIT_MS}, with its own builder stopped, so a waiting run never counts
+ * against the others. The oldest waiter looks again sooner, so two runs that met at the check do
+ * not keep meeting there. With no other run that could free anything, or at the deadline, it
+ * stops its builder and throws with the need and what is free.
  */
 export async function reserveDiskForImageFile(
   builder: string,
@@ -647,39 +652,48 @@ export async function reserveDiskForImageFile(
   if (await isRunning(builder)) return;
   const freeGb = opts.freeGb ?? ((name: string) => builderDiskFreeGb(name, run));
   const running = opts.running ?? (() => runningAcceptanceBuilders(run));
+  const stop =
+    opts.stop ??
+    (async (name: string) => {
+      await run(['buildx', 'stop', name], DOCKER_CALL_TIMEOUT_MS);
+    });
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const now = opts.now ?? Date.now;
   const fileNeed = opts.needGb ?? IMAGE_FILE_NEED_GB;
+  const pollMs = opts.pollMs ?? DISK_POLL_MS;
   const deadline = now() + (opts.waitMs ?? DISK_WAIT_MS);
   for (;;) {
     const free = await freeGb(builder);
-    const older = (await running()).filter((name) => {
-      const owner = parseBuilderOwner(name);
-      return owner !== undefined && name !== builder && startedBefore(owner, self);
-    });
-    const need = fileNeed * (1 + older.length);
+    const others = (await running()).filter(
+      (name) => name !== builder && parseBuilderOwner(name) !== undefined,
+    );
+    const need = fileNeed * (1 + others.length);
     const counted =
-      older.length === 0 ? '' : ` (${fileNeed} GB each for this file and ${older.join(', ')})`;
+      others.length === 0 ? '' : ` (${fileNeed} GB each for this file and ${others.join(', ')})`;
     if (free >= need) {
       console.log(
         `[build-cache] ${free} GB free on the Docker disk; an image file needs ${need} GB${counted}`,
       );
       return;
     }
-    if (older.length === 0 || now() >= deadline) {
+    if (others.length === 0 || now() >= deadline) {
+      // Reading the disk started the builder; a run that gives up must not count against the others.
+      await stop(builder);
       throw new Error(
         `[build-cache] need ${need} GB free on the Docker disk${counted}, have ${free} GB. ` +
-          (older.length === 0
+          (others.length === 0
             ? ''
-            : `Waited ${Math.round((opts.waitMs ?? DISK_WAIT_MS) / 60_000)} min for the older runs. `) +
+            : `Waited ${Math.round((opts.waitMs ?? DISK_WAIT_MS) / 60_000)} min for the other runs. `) +
           'Free space first: `docker buildx ls` lists builders left by other runs, and ' +
           "`docker system df` shows what the images and the default builder's cache hold.",
       );
     }
+    const oldest = others.every((name) => startedBefore(self, parseBuilderOwner(name)!));
     console.log(
-      `[build-cache] need ${need} GB free${counted}, have ${free} GB; waiting for the older runs`,
+      `[build-cache] need ${need} GB free${counted}, have ${free} GB; waiting for the other runs`,
     );
-    await sleep(opts.pollMs ?? DISK_POLL_MS);
+    await stop(builder);
+    await sleep(oldest ? pollMs / OLDEST_POLL_DIVISOR : pollMs);
   }
 }
 

@@ -9,6 +9,7 @@ import {
   DISK_WAIT_MS,
   DOCKER_CALL_TIMEOUT_MS,
   IMAGE_FILE_NEED_GB,
+  OLDEST_POLL_DIVISOR,
   KEPT_LIVE,
   REMOVE_TIMEOUT_MS,
   UNRESOLVABLE_BUILDER,
@@ -496,60 +497,106 @@ describe('the Docker disk check', () => {
   /** A disk check with every reader injected; `free` and `running` answer per poll. */
   const check = (free: number[], running: string[][], isRunning = false) => {
     const sleep = vi.fn<(ms: number) => Promise<void>>(() => Promise.resolve());
+    const stop = vi.fn<(name: string) => Promise<void>>(() => Promise.resolve());
     let t = 0;
     let poll = 0;
     const opts = {
       isRunning: () => Promise.resolve(isRunning),
       freeGb: vi.fn(() => Promise.resolve(free[Math.min(poll, free.length - 1)] ?? 0)),
       running: () => Promise.resolve(running[Math.min(poll++, running.length - 1)] ?? []),
+      stop,
       sleep: async (ms: number) => {
         t += ms;
         await sleep(ms);
       },
       now: () => t,
     };
-    return { opts, sleep };
+    return { opts, sleep, stop };
   };
 
-  it('needs one file of free disk, and fails at once when nothing older could free it', async () => {
+  it('needs one file of free disk, and fails at once when no other run could free it', async () => {
     quiet();
     expect(IMAGE_FILE_NEED_GB).toBe(30);
     const enough = check([30], [[SELF_NAME]]);
     await reserveDiskForImageFile(SELF_NAME, enough.opts);
     expect(enough.sleep).not.toHaveBeenCalled();
-    const short = check([29.9], [[SELF_NAME, YOUNGER]]);
+    const short = check([29.9], [[SELF_NAME]]);
     await expect(reserveDiskForImageFile(SELF_NAME, short.opts)).rejects.toThrow(
       'need 30 GB free on the Docker disk, have 29.9 GB',
     );
     expect(short.sleep).not.toHaveBeenCalled();
+    // Reading the disk started the builder; giving up stops it again.
+    expect(short.stop.mock.calls).toEqual([[SELF_NAME]]);
+    expect(enough.stop).not.toHaveBeenCalled();
   });
 
-  it('counts older runs building images, waits for them, and never waits for a younger one', async () => {
+  it('counts every other run building images, a younger one too', async () => {
+    quiet();
+    // A younger run that reached its first build earlier is inside an image file all the same.
+    const younger = check([59], [[SELF_NAME, YOUNGER]]);
+    await expect(
+      reserveDiskForImageFile(SELF_NAME, { ...younger.opts, waitMs: 0 }),
+    ).rejects.toThrow(
+      `need 60 GB free on the Docker disk (30 GB each for this file and ${YOUNGER}), have 59 GB`,
+    );
+    const both = check([89], [[OLDER, SELF_NAME, YOUNGER]]);
+    await expect(reserveDiskForImageFile(SELF_NAME, { ...both.opts, waitMs: 0 })).rejects.toThrow(
+      `need 90 GB free on the Docker disk (30 GB each for this file and ${OLDER}, ${YOUNGER}), have 89 GB`,
+    );
+    const fits = check([60], [[SELF_NAME, YOUNGER]]);
+    await reserveDiskForImageFile(SELF_NAME, fits.opts);
+    expect(fits.sleep).not.toHaveBeenCalled();
+  });
+
+  it('waits with its own builder stopped, and goes once the other runs stop', async () => {
     quiet();
     const waits = check(
       [45, 45],
       [
         [OLDER, SELF_NAME, YOUNGER],
-        [SELF_NAME, YOUNGER],
+        [SELF_NAME],
       ],
     );
     await reserveDiskForImageFile(SELF_NAME, waits.opts);
-    expect(waits.sleep).toHaveBeenCalledTimes(1);
-    expect(waits.sleep).toHaveBeenCalledWith(DISK_POLL_MS);
+    expect(waits.stop.mock.calls).toEqual([[SELF_NAME]]);
+    expect(waits.sleep.mock.calls).toEqual([[DISK_POLL_MS]]);
     expect(DISK_POLL_MS).toBe(30_000);
-    // Same start second: the lower pid is the older run.
-    const tie = check([59], [[TIE_LOWER_PID, SELF_NAME]]);
-    await expect(reserveDiskForImageFile(SELF_NAME, { ...tie.opts, waitMs: 0 })).rejects.toThrow(
-      `need 60 GB free on the Docker disk (30 GB each for this file and ${TIE_LOWER_PID}), have 59 GB`,
-    );
   });
 
-  it('fails after waiting thirty minutes for an older run', async () => {
+  it('the oldest waiter looks again sooner, so two runs that met do not meet again', async () => {
+    quiet();
+    expect(OLDEST_POLL_DIVISOR).toBe(6);
+    const oldest = check([45, 45], [[SELF_NAME, YOUNGER], [SELF_NAME]]);
+    await reserveDiskForImageFile(SELF_NAME, oldest.opts);
+    expect(oldest.sleep.mock.calls).toEqual([[DISK_POLL_MS / OLDEST_POLL_DIVISOR]]);
+    // Same start second: the lower pid is the older run, so this one waits the full poll.
+    const tie = check([45, 45], [[TIE_LOWER_PID, SELF_NAME], [SELF_NAME]]);
+    await reserveDiskForImageFile(SELF_NAME, tie.opts);
+    expect(tie.sleep.mock.calls).toEqual([[DISK_POLL_MS]]);
+  });
+
+  it('fails after waiting thirty minutes for another run', async () => {
     quiet();
     expect(DISK_WAIT_MS).toBe(30 * 60_000);
     const stuck = check([40], [[OLDER, SELF_NAME]]);
     await expect(reserveDiskForImageFile(SELF_NAME, stuck.opts)).rejects.toThrow('Waited 30 min');
     expect(stuck.sleep).toHaveBeenCalledTimes(DISK_WAIT_MS / DISK_POLL_MS);
+    // Once per wait, and once more on giving up.
+    expect(stuck.stop).toHaveBeenCalledTimes(DISK_WAIT_MS / DISK_POLL_MS + 1);
+  });
+
+  it('stops its own builder through docker buildx stop by default', async () => {
+    quiet();
+    let polls = 0;
+    const docker = fakeDocker();
+    await reserveDiskForImageFile(SELF_NAME, {
+      run: docker.run,
+      isRunning: () => Promise.resolve(false),
+      freeGb: () => Promise.resolve(45),
+      running: () => Promise.resolve(polls++ === 0 ? [OLDER, SELF_NAME] : [SELF_NAME]),
+      sleep: () => Promise.resolve(),
+    });
+    expect(docker.calls).toEqual([['buildx', 'stop', SELF_NAME]]);
   });
 
   it('checks nothing while the builder runs, or for a builder the harness did not name', async () => {
