@@ -49,6 +49,7 @@
  * VISIBLE skip.
  */
 
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -64,6 +65,7 @@ import {
   Tier,
   workspacePackageDirs,
   goEnv,
+  type CommandResult,
   type GeneratedScaffold,
 } from '../harness/index.js';
 import { ciStepProofsFor } from '../harness/ci-step-proofs.js';
@@ -217,12 +219,17 @@ async function ciStepsToRun(
  * own, so `stack:down` has the stack's leftover to remove — the state CI runs it
  * in, after `stack:up` — and prints its `Network … Removed` line. With nothing
  * up, `docker compose down` prints nothing, and its proof could not tell a run
- * from an emptied script. Returns the network's name.
+ * from an emptied script. `stepEnv` carries the slot's own
+ * `COMPOSE_PROJECT_NAME`, so the network is this slot's alone on a shared Docker
+ * daemon. Returns the network's name.
  */
-async function createComposeDefaultNetwork(dir: string): Promise<string> {
+async function createComposeDefaultNetwork(
+  dir: string,
+  stepEnv: Record<string, string>,
+): Promise<string> {
   const config = await runCommand('docker', ['compose', 'config', '--format', 'json'], {
     cwd: dir,
-    env: goEnv(),
+    env: stepEnv,
     timeout: 2 * 60_000,
   });
   expect(config.exitCode, `docker compose config failed:\n${config.output.slice(-2000)}`).toBe(0);
@@ -230,6 +237,9 @@ async function createComposeDefaultNetwork(dir: string): Promise<string> {
     name: string;
     networks?: { default?: { name?: string } };
   };
+  expect(parsed.name, 'compose resolved another project than the slot named').toBe(
+    stepEnv['COMPOSE_PROJECT_NAME'],
+  );
   const network = parsed.networks?.default?.name ?? `${parsed.name}_default`;
   const created = await runCommand(
     'docker',
@@ -416,30 +426,39 @@ describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {
           `${label} has ${proofs.length} proofs of work in harness/ci-step-proofs.ts; ` +
             `it needs exactly one — a line its tool prints only after running`,
         ).toBe(1);
-        const network =
-          step.check === 'stack:down' ? await createComposeDefaultNetwork(dir) : undefined;
-        const result =
-          step.kind === 'make'
-            ? await runCommand('make', [step.check], {
-                cwd: dir,
-                env: goEnv(),
-                timeout: 12 * 60_000,
-              })
-            : await runCommand('pnpm', ['run', step.check], {
-                cwd: dir,
-                env: goEnv(),
-                timeout: 12 * 60_000,
-              });
-        if (network !== undefined) {
-          // Best effort: a step that did not remove it must not leave it behind.
-          await runCommand('docker', ['network', 'rm', network], { cwd: dir, timeout: 60_000 });
+        // `stack:down` runs under a compose project of its own: every copy of
+        // the scaffold shares the basename `acceptance-app`, so a fixed project
+        // name would collide with a concurrent run, or a leftover, on one daemon.
+        const stepEnv =
+          step.check === 'stack:down'
+            ? { ...goEnv(), COMPOSE_PROJECT_NAME: `acceptance-ci-${randomUUID().slice(0, 8)}` }
+            : goEnv();
+        let composeNetwork: string | undefined;
+        let result: CommandResult;
+        try {
+          if (step.check === 'stack:down') {
+            composeNetwork = await createComposeDefaultNetwork(dir, stepEnv);
+          }
+          result =
+            step.kind === 'make'
+              ? await runCommand('make', [step.check], { cwd: dir, env: stepEnv, timeout: 12 * 60_000 })
+              : await runCommand('pnpm', ['run', step.check], {
+                  cwd: dir,
+                  env: stepEnv,
+                  timeout: 12 * 60_000,
+                });
+        } finally {
+          if (composeNetwork !== undefined) {
+            // Best effort: a step that did not remove it must not leave it behind.
+            await runCommand('docker', ['network', 'rm', composeNetwork], { cwd: dir, timeout: 60_000 });
+          }
         }
         expect(
           result.exitCode,
           `${label} FAILED when run against the scaffold:\n` + result.output.slice(-3000),
         ).toBe(0);
         expect(
-          proofs[0]!.proves(result.output),
+          proofs[0]!.proves(result.output, { composeNetwork }),
           `${label} exited 0 without its proof of work — ${proofs[0]!.expects}:\n` +
             result.output.slice(-3000),
         ).toBe(true);

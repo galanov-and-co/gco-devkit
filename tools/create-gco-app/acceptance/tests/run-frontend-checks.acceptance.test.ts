@@ -15,7 +15,9 @@
  *  |                           |                              | deep `.svelte`    |
  *  |                           |                              | boundary import;  |
  *  |                           |                              | `.svelte` a11y    |
- *  | lint:astro                | runs                         | astro type error  |
+ *  | lint:astro                | astro check's summary: root  | astro type error  |
+ *  |                           | is this frontend, files >=   |                   |
+ *  |                           | `.astro` sources, 0 errors   |                   |
  *  | lint:svelte               | `.svelte` sources > 0;       | `.svelte` type err|
  *  |                           | completed diagnostics run    |                   |
  *  | test:unit (+coverage)     | tests > 0                    | failing test;     |
@@ -29,7 +31,9 @@
  *  |                           | all served 200; NO preview   | stacked 40px      |
  *  |                           | daemon left listening        | buttons (REPORT:  |
  *  |                           |                              | `target-size`)    |
- *  | seo:check                 | runs                         | break a <title>   |
+ *  | seo:check                 | REPORT from this run:        | break a <title>   |
+ *  |                           | totalFiles = built pages + 1 |                   |
+ *  |                           | (the sitemap)                |                   |
  *  | test:build                | both build test FILES        | head title kept   |
  *  |                           | collected (file-attributed)  | with its isolation|
  *  |                           |                              | marks; a          |
@@ -42,7 +46,9 @@
  *  |                           |                              | a React island    |
  *  |                           |                              | page (decisions   |
  *  |                           |                              | §4)               |
- *  | performance:lighthouse    | runs — POSITIVE+NO-OP ONLY   | (no clean neg)    |
+ *  | performance:lighthouse    | exit 0; this run saved one   | (no clean neg)    |
+ *  |                           | scored lhr per configured    |                   |
+ *  |                           | run, of the configured page  |                   |
  *
  * PAGE WEIGHT (island hydration JS). `performance:page-weight` reported
  * `javascript: 0 B` on every hydrated page for its whole life before this plan:
@@ -94,7 +100,12 @@
  * scanner's `.svelte`-coverage proof.
  *
  * §6.3 flags `performance:lighthouse` as positive+no-op only (threshold /
- * environment sensitive) — no negative mutation. `vrt:check` runs in the pinned
+ * environment sensitive) — no negative mutation. Its positive still gates on
+ * exit 0, so lhci's `error`-level assertions (category scores >= 0.95 on
+ * mobile, LCP, TBT, unused and unminified JS/CSS, font-display) fail the row.
+ * That is safe on a fresh scaffold: its static `dist/` scored 1.0 in every
+ * category on recorded run-tier runs, against 0.95 thresholds, and a template
+ * change that breaches one is what the row should report. `vrt:check` runs in the pinned
  * Playwright Docker image and needs baseline snapshots a fresh scaffold lacks;
  * it is covered as a positive-only "the pinned container runs" probe.
  *
@@ -142,6 +153,7 @@
  */
 
 import { readdir, readFile, realpath, rm } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -2178,15 +2190,23 @@ function frontendChecks(
           `frontend ${name} performance:lighthouse failed:\n` + result.output.slice(-3000),
         ).toBe(0);
         // The results `lhci collect` saved in THIS run: one per configured run
-        // (`numberOfRuns: 3` in `.lighthouserc.cjs`), each of the page the
-        // config names — the frontend's base plus its default locale — and
-        // each with every category scored.
+        // (`ci.collect.numberOfRuns` in the frontend's `.lighthouserc.cjs`),
+        // each of the page the config names — the frontend's base plus its
+        // default locale — and each with every category scored.
+        const lhrc = createRequire(import.meta.url)(
+          path.join(feDir(scaffold), '.lighthouserc.cjs'),
+        ) as { ci?: { collect?: { numberOfRuns?: unknown } } };
+        const numberOfRuns = lhrc.ci?.collect?.numberOfRuns;
+        expect(numberOfRuns, `.lighthouserc.cjs sets no ci.collect.numberOfRuns`).toEqual(
+          expect.any(Number),
+        );
+        expect(numberOfRuns as number).toBeGreaterThan(0);
         const runs = await readLighthouseRuns(feDir(scaffold), startedAt);
         expect(
           runs.length,
-          `frontend ${name} performance:lighthouse saved no Lighthouse result ` +
-            `this run:\n` + result.output.slice(-3000),
-        ).toBe(3);
+          `frontend ${name} performance:lighthouse saved ${runs.length} Lighthouse ` +
+            `results this run, not one per configured run:\n` + result.output.slice(-3000),
+        ).toBe(numberOfRuns);
         // `.lighthouserc.cjs.eta`: a sole frontend serves at `/`, one of several at `/<name>/`.
         const frontends = scaffold.scenario.components.filter((c) => c.type === 'frontend');
         const page = frontends.length === 1 ? '/en/' : `/${name}/en/`;

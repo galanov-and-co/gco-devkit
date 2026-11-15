@@ -14,7 +14,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { CI_STEP_PROOFS, ciStepProofsFor, type CiStepRef } from './ci-step-proofs.js';
+import { CI_STEP_PROOFS, ciStepProofsFor, type CiStepContext, type CiStepRef } from './ci-step-proofs.js';
 import type { CommandResult } from './exec.js';
 import {
   astroCheckSummary,
@@ -246,54 +246,84 @@ describe('report-file readers', () => {
 });
 
 describe('CI step proofs', () => {
-  const cases: { step: CiStepRef; ran: string; emptied: string }[] = [
+  // `notProven`: the step emptied (`$ true`), emptied with its echo still naming
+  // the tool (`$ : <command>`), and, where the tool has one, its output when it
+  // read nothing. None may satisfy the proof.
+  const cases: { step: CiStepRef; ran: string; notProven: string[]; context?: CiStepContext }[] = [
     {
       step: { kind: 'project-script', check: 'db:check', dir: 'edge/d1/audit' },
       ran: 'ci-db-check-d1.txt',
-      emptied: 'ci-db-check-d1-emptied.txt',
+      notProven: ['ci-db-check-d1-emptied.txt', 'ci-db-check-d1-echo.txt'],
     },
     {
       step: { kind: 'project-script', check: 'db:check', dir: 'server/postgres/main' },
       ran: 'ci-db-check-postgres.txt',
-      emptied: 'ci-db-check-postgres-emptied.txt',
+      notProven: ['ci-db-check-postgres-emptied.txt', 'ci-db-check-postgres-echo.txt'],
     },
     {
       step: { kind: 'project-script', check: 'stack:down', dir: '.' },
       ran: 'ci-stack-down.txt',
-      emptied: 'ci-stack-down-emptied.txt',
+      notProven: ['ci-stack-down-emptied.txt', 'ci-stack-down-echo.txt'],
+      context: { composeNetwork: 'acceptance-app_default' },
     },
     {
       step: { kind: 'make', check: 'quality', dir: 'server/server' },
       ran: 'ci-make-quality.txt',
-      emptied: 'ci-make-quality-emptied.txt',
+      notProven: ['ci-make-quality-emptied.txt', 'ci-make-quality-echo.txt'],
     },
     {
       step: { kind: 'project-script', check: 'i18n:sync', dir: 'frontend/main' },
       ran: 'ci-i18n-sync.txt',
-      emptied: 'ci-i18n-sync-emptied.txt',
+      notProven: ['ci-i18n-sync-emptied.txt', 'ci-i18n-sync-echo.txt'],
     },
     {
       step: { kind: 'project-script', check: 'build:check', dir: 'packages/openapi' },
       ran: 'ci-build-check.txt',
-      emptied: 'ci-build-check-emptied.txt',
+      notProven: ['ci-build-check-emptied.txt', 'ci-build-check-echo.txt', 'ci-build-check-zero-spec.txt'],
     },
     {
       step: { kind: 'project-script', check: 'openapi:manifest:check', dir: '.' },
       ran: 'manifest-check.txt',
-      emptied: 'manifest-check-emptied.txt',
+      notProven: ['manifest-check-emptied.txt'],
     },
     {
       step: { kind: 'project-script', check: 'scan:semgrep', dir: '.' },
       ran: 'ci-scan-semgrep.txt',
-      emptied: 'ci-scan-semgrep-emptied.txt',
+      notProven: ['ci-scan-semgrep-emptied.txt', 'ci-scan-semgrep-echo.txt'],
     },
   ];
 
-  it.each(cases)('$step.check @ $step.dir: proven by its run, not by its emptied step', (c) => {
+  it.each(cases)('$step.check @ $step.dir: proven by its run, never by a step that did nothing', (c) => {
     const proofs = ciStepProofsFor(c.step);
     expect(proofs).toHaveLength(1);
-    expect(proofs[0]!.proves(fixture(c.ran))).toBe(true);
-    expect(proofs[0]!.proves(fixture(c.emptied))).toBe(false);
+    const context = c.context ?? {};
+    expect(proofs[0]!.proves(fixture(c.ran), context)).toBe(true);
+    for (const name of c.notProven) {
+      expect(proofs[0]!.proves(fixture(name), context), name).toBe(false);
+    }
+  });
+
+  it('build:check is not proven by a config with no spec, whose verdict line is the same', () => {
+    const [proof] = ciStepProofsFor({ kind: 'project-script', check: 'build:check', dir: 'packages/openapi' });
+    const zeroSpec = fixture('ci-build-check-zero-spec.txt');
+    expect(zeroSpec).toMatch(/^generated OpenAPI artifacts are up to date$/m);
+    expect(proof!.proves(zeroSpec, {})).toBe(false);
+  });
+
+  it('stack:down is proven only by removing the network the slot created', () => {
+    const [proof] = ciStepProofsFor({ kind: 'project-script', check: 'stack:down', dir: '.' });
+    const ran = fixture('ci-stack-down.txt');
+    expect(proof!.proves(ran, { composeNetwork: 'acceptance-app_default' })).toBe(true);
+    expect(proof!.proves(ran, { composeNetwork: 'acceptance-ci-1234-abcdef_default' })).toBe(false);
+    expect(proof!.proves(ran, {})).toBe(false);
+  });
+
+  it('make quality is not proven by sqlc-check, which prints its verdict over zero files', () => {
+    const [proof] = ciStepProofsFor({ kind: 'make', check: 'quality', dir: 'server/server' });
+    const withoutSqlc = fixture('ci-make-quality.txt').replace(/^read_replica\.sql files hold reads only\n/m, '');
+    expect(proof!.proves(withoutSqlc, {})).toBe(true);
+    const sqlcOnly = 'read_replica.sql files hold reads only\n';
+    expect(proof!.proves(sqlcOnly, {})).toBe(false);
   });
 
   it('every proof is exercised above', () => {

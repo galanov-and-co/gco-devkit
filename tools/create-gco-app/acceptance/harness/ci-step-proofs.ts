@@ -6,9 +6,12 @@
  * was emptied, or whose tool found nothing to read, exits 0 the same. Each proof
  * below is anchored to a whole line the tool writes after doing its work, so the
  * runner's echo of the command (`$ <script body>`, make's recipe lines) never
- * satisfies it. `proof-of-work.unit.test.ts` runs every proof against the
- * captured output of its step (`fixtures/proof-of-work/`) and against that
- * step emptied, which must not satisfy it.
+ * satisfies it, and is never a line the tool also prints when it read nothing.
+ * `proof-of-work.unit.test.ts` runs every proof against the captured output of
+ * its step (`fixtures/proof-of-work/`), and against outputs that must not
+ * satisfy it: the step emptied (`$ true`), the step emptied with its echo still
+ * naming the tool (`$ : <command>`), and, where the tool has one, its output
+ * when it read nothing.
  *
  * The step set is DISCOVERED from the scaffold's workflows, so it can grow. A
  * step with no entry here fails its slot by name: add its proof, never a skip.
@@ -24,6 +27,12 @@ export interface CiStepRef {
   readonly dir: string;
 }
 
+/** What the slot set up for a step, which some proofs are tied to. */
+export interface CiStepContext {
+  /** The compose network the slot created for `stack:down` to remove. */
+  readonly composeNetwork?: string;
+}
+
 /** One step family's proof. */
 export interface CiStepProof {
   /** What the proof reads, for the failure message. */
@@ -31,8 +40,10 @@ export interface CiStepProof {
   /** Which discovered steps this proof is for. */
   readonly appliesTo: (step: CiStepRef) => boolean;
   /** True when `output` carries the proof. */
-  readonly proves: (output: string) => boolean;
+  readonly proves: (output: string, context: CiStepContext) => boolean;
 }
+
+const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const lines = (output: string, re: RegExp): RegExpMatchArray[] => [
   ...withoutAnsi(output).matchAll(new RegExp(re.source, 'gm')),
@@ -58,19 +69,25 @@ export const CI_STEP_PROOFS: readonly CiStepProof[] = [
     // `docker compose down` prints nothing when nothing is up; the slot creates
     // the project's default network first (see `run-ci-execution`), so the step
     // has the stack's leftover to remove, as it does in CI after `stack:up`.
-    expects: "compose's `Network <project>_default Removed` line",
+    // Tied to that network's name, so another project's removal never proves it.
+    expects: "compose's `Network <network> Removed` line for the network the slot created",
     appliesTo: (s) => s.kind === 'project-script' && s.check === 'stack:down',
-    proves: (out) => lines(out, /^\s*Network \S+_default\s+Removed\s*$/).length > 0,
+    proves: (out, { composeNetwork }) =>
+      composeNetwork !== undefined &&
+      lines(out, new RegExp(`^\\s*Network ${escapeRegExp(composeNetwork)}\\s+Removed\\s*$`)).length > 0,
   },
   {
+    // Proves `test-cover` and `openapi-codegen-check` only. `fmt-check`, `lint`
+    // and `build` print no line of their own when they pass (golangci-lint has
+    // its own row in `run-go-checks`), and `sqlc-check` prints `read_replica.sql
+    // files hold reads only` over zero files, which is every fresh scaffold: no
+    // template ships a `read_replica.sql`.
     expects:
-      '`go test` package results with coverage, `generated code is up to date` (openapi-codegen-check) ' +
-      'and `read_replica.sql files hold reads only` (sqlc-check)',
+      '`go test` package results with coverage and `generated code is up to date` (openapi-codegen-check)',
     appliesTo: (s) => s.kind === 'make' && s.check === 'quality',
     proves: (out) =>
       lines(out, /^ok\s+\S+\s+\S+\s+coverage: /).length > 0 &&
-      lines(out, /^generated code is up to date$/).length > 0 &&
-      lines(out, /^read_replica\.sql files hold reads only$/).length > 0,
+      lines(out, /^generated code is up to date$/).length > 0,
   },
   {
     expects: "gco-i18n's `i18n sync: N written, N removed` summary",
@@ -78,9 +95,14 @@ export const CI_STEP_PROOFS: readonly CiStepProof[] = [
     proves: (out) => lines(out, /^i18n sync: \d+ written, \d+ removed$/).length === 1,
   },
   {
-    expects: "openapi-build's `generated OpenAPI artifacts are up to date` verdict",
+    // The verdict alone is also what a config with no spec prints: an empty dist
+    // equals an empty dist. Redocly's bundle lines show a spec was built.
+    expects:
+      "redocly's `Created a bundle for <spec>` and openapi-build's `generated OpenAPI artifacts are up to date`",
     appliesTo: (s) => s.kind === 'project-script' && s.check === 'build:check',
-    proves: (out) => lines(out, /^generated OpenAPI artifacts are up to date$/).length > 0,
+    proves: (out) =>
+      lines(out, /^(?:📦 )?Created a bundle for \S+ at \S+/).length > 0 &&
+      lines(out, /^generated OpenAPI artifacts are up to date$/).length > 0,
   },
   {
     expects: "the manifest check's summary: services discovered, all covered",
