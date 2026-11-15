@@ -35,9 +35,10 @@ jobs:
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # Stops a hung setup: 2 x its longest measured run, rounded up to 5 (reusable-workflows.md §13); the samples are in gco-devkit#1150.
-    # With ci-install.mjs's one retry, a stall costs at most 120 s of silence, ~15 s of diagnosis and a second
-    # install. Measured 2026-11-12 to 11-15 (30 green setups: job max 479 s, install max 237 s), one stall ends by
-    # ~14 min and a second stall fails the step by ~17 min, both inside this limit (gco-devkit#1236).
+    # With ci-install.mjs's one retry, a stall costs up to 125 s of silence (it checks every 5 s), about 5 s of
+    # diagnosis plus up to 15 s for each computing node, and a second install. Measured 2026-11-12 to 11-15 (30 green
+    # setups: job max 479 s, install max 237 s), with one computing node a stall ends the job by ~14.5 min and a
+    # second stall fails the step by ~17 min, both inside this limit (gco-devkit#1236).
     timeout-minutes: 20
     steps:
       - name: Checkout

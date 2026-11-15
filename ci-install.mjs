@@ -12,10 +12,12 @@
  *
  * So when the install has written nothing for `GCO_INSTALL_STALL_S` seconds (120 by default), this:
  *   1. prints pnpm and every process under it: state, kernel wait channel, CPU time per thread, and command;
- *   2. asks each node process for a diagnostic report and prints its active libuv handles in full (fd, endpoint,
- *      path, timer), which say what an idle process waits on; an idle process has no JavaScript stack to give;
- *   3. prints the processes again 5 s later: a node whose CPU time grew is computing, and for each one it opens the
- *      inspector (SIGUSR1), pauses the JavaScript and prints the stack it was running;
+ *   2. asks each node process that catches SIGUSR2 for a diagnostic report, and prints its active libuv handles in
+ *      full (fd, endpoint, path, timer), which say what a process idle in its event loop waits on. A node that
+ *      writes none is busy in JavaScript or blocked in a synchronous call; step 3 tells which;
+ *   3. prints the processes again 5 s later and says, from CPU time, state and wait channel, what each did: computing
+ *      (CPU time grew), waiting (with its wait channel, current syscall and open files), or gone. For each computing
+ *      node that catches SIGUSR1 it opens the inspector, pauses the JavaScript and prints the stack it was running;
  *   4. kills the install's process group, removes every node_modules the install wrote, and installs again once.
  * A second stall fails the step.
  *
@@ -122,12 +124,65 @@ export function describe(processes, proc = '/proc') {
 }
 
 /**
- * The pids, among `before`, that used at least `minTicks` of CPU by `after` (clock ticks, 100 a second on Linux):
- * the ones computing rather than waiting. An idle node still wakes for its timers, so a tick or two is not busy.
+ * Whether `pid` catches `signal`, from the SigCgt mask in /proc/<pid>/status. A node started without the diagnostic
+ * flags does not catch SIGUSR2, and sending it one would end the install, so only a catching process is signalled.
  */
-export function busyPids(before, after, minTicks = 100) {
-  const was = new Map(before.map((p) => [p.pid, p.utime + p.stime]));
-  return after.filter((p) => was.has(p.pid) && p.utime + p.stime - was.get(p.pid) >= minTicks).map((p) => p.pid);
+export function catches(pid, signal, proc = '/proc') {
+  const mask = /^SigCgt:\s*([0-9a-f]+)$/m.exec(read(join(proc, String(pid), 'status')))?.[1];
+  if (!mask) return false;
+  return ((BigInt(`0x${mask}`) >> BigInt(constants.signals[signal] - 1)) & 1n) === 1n;
+}
+
+const MAX_FDS = 40;
+
+/** What a process that is not computing waits on: its wait channel, its current syscall and its open files. */
+export function waitingOn(pid, proc = '/proc') {
+  const base = join(proc, String(pid));
+  const fds = [];
+  try {
+    for (const fd of readdirSync(join(base, 'fd')).sort((a, b) => a - b)) {
+      try {
+        fds.push(`${fd}->${readlinkSync(join(base, 'fd', fd))}`);
+      } catch {
+        /* closed meanwhile */
+      }
+    }
+  } catch {
+    /* gone, or not ours to read */
+  }
+  return { wchan: read(join(base, 'wchan')) || '?', syscall: read(join(base, 'syscall')).trim() || '?', fds };
+}
+
+/**
+ * What each process in `before` did by `after`, from evidence alone: `gone`; `computing`, when its CPU time grew by
+ * at least `minTicks` clock ticks (100 a second on Linux; an idle node still wakes for its timers, so a tick or two
+ * is not computing); or `waiting`, with what it waits on.
+ */
+export function classify(before, after, { proc = '/proc', minTicks = 100 } = {}) {
+  const now = new Map(after.map((p) => [p.pid, p]));
+  return before.map(({ pid, comm, utime, stime }) => {
+    const q = now.get(pid);
+    if (!q || q.state === 'Z' || q.state === 'X') return { pid, comm, kind: 'gone' };
+    const ticks = q.utime + q.stime - (utime + stime);
+    if (ticks >= minTicks) return { pid, comm, kind: 'computing', ticks, state: q.state };
+    return { pid, comm, kind: 'waiting', ticks, state: q.state, ...waitingOn(pid, proc) };
+  });
+}
+
+/** classify's verdicts, one line per process, and the open files of each waiting one. */
+export function describeActivity(activity) {
+  const lines = [];
+  for (const a of activity) {
+    const head = `pid=${a.pid} ${a.comm}`;
+    if (a.kind === 'gone') lines.push(`${head}: gone`);
+    else if (a.kind === 'computing') lines.push(`${head}: computing (+${a.ticks} CPU ticks, state=${a.state})`);
+    else {
+      lines.push(`${head}: waiting (+${a.ticks} CPU ticks, state=${a.state}) wchan=${a.wchan} syscall=${a.syscall}`);
+      const more = a.fds.length > MAX_FDS ? ` (+${a.fds.length - MAX_FDS} more)` : '';
+      lines.push(`  fds ${a.fds.slice(0, MAX_FDS).join(' ') || 'none readable'}${more}`);
+    }
+  }
+  return lines;
 }
 
 /** What a node diagnostic report says about where its process waits: its JS stack if any, and its live handles. */
@@ -198,7 +253,8 @@ export async function inspectorStack(pid, { timeoutMs = 5000 } = {}) {
   process.kill(pid, 'SIGUSR1');
   const port = await until(() => listeningPorts(pid).find((p) => !before.has(p)), timeoutMs);
   if (!port) return [`inspector pid=${pid}: no inspector port opened within ${timeoutMs} ms`];
-  const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+  const list = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(timeoutMs) });
+  const targets = await list.json();
   const url = targets[0]?.webSocketDebuggerUrl;
   if (!url) return [`inspector pid=${pid}: port ${port} lists no target`];
   const ws = new WebSocket(url);
@@ -239,25 +295,34 @@ export function removeNodeModules(root) {
   for (const dir of nodeModulesDirs(root)) rmSync(dir, { recursive: true, force: true });
 }
 
-function group(title, lines) {
-  console.log(`::group::${title}`);
-  for (const line of lines) console.log(line);
-  console.log('::endgroup::');
+function group(title, lines, log) {
+  log(`::group::${title}`);
+  for (const line of lines) log(line);
+  log('::endgroup::');
 }
 
-/** Ask every node process for a report, then print what each says. */
-async function reports(processes, dir) {
+const alive = (pid, proc) => !['', 'Z', 'X'].includes(parseStat(read(join(proc, String(pid), 'stat')) || '0 () ').state);
+
+/** Ask every node process that catches SIGUSR2 for a report, then print what each says. */
+export async function reports(processes, dir, { proc = '/proc', waitMs = 5000 } = {}) {
   const before = new Set(readdirSync(dir));
+  const lines = [];
+  const asked = [];
   for (const p of processes) {
     if (!p.comm.startsWith('node')) continue;
+    if (!catches(p.pid, 'SIGUSR2', proc)) {
+      lines.push(`report pid=${p.pid}: not asked; it does not catch SIGUSR2, so the signal would end it`);
+      continue;
+    }
     try {
       process.kill(p.pid, 'SIGUSR2');
+      asked.push(p.pid);
     } catch {
-      /* gone */
+      lines.push(`report pid=${p.pid}: gone before it was asked`);
     }
   }
-  await sleep(5000);
-  const lines = [];
+  // The wait also spaces the two looks at CPU time, so it runs even when no node was asked.
+  await sleep(waitMs);
   const answered = new Set();
   for (const name of readdirSync(dir)) {
     if (before.has(name) || !name.endsWith('.json')) continue;
@@ -269,25 +334,39 @@ async function reports(processes, dir) {
       lines.push(`report ${name} unreadable: ${err.message}`);
     }
   }
-  for (const p of processes) {
-    if (p.comm.startsWith('node') && !answered.has(p.pid)) {
-      lines.push(`report pid=${p.pid}: none written; a node busy in synchronous JavaScript cannot write one`);
-    }
+  for (const pid of asked) {
+    if (answered.has(pid)) continue;
+    lines.push(
+      alive(pid, proc)
+        ? `report pid=${pid}: none written; its JavaScript thread is busy or blocked in a synchronous call (what each process did, below, says which)`
+        : `report pid=${pid}: none written; the process is gone`,
+    );
   }
   return lines.length > 0 ? lines : ['no node process to ask'];
 }
 
 /** Print everything that says where the stalled install under `pid` waits. */
-export async function diagnose(pid, reportDir) {
-  const before = processTree(pid);
-  group(`ci-install: the stalled install's processes (pnpm is pid ${pid})`, describe(before));
-  group('ci-install: node diagnostic reports (active handles, and a JS stack if one was running)', await reports(before, reportDir));
-  const after = processTree(pid);
-  group('ci-install: the same processes 5 s later (CPU time grows only if one is computing)', describe(after));
-  const busy = busyPids(before, after).filter((p) => after.find((q) => q.pid === p)?.comm.startsWith('node'));
+export async function diagnose(pid, reportDir, { log = console.log, proc = '/proc', waitMs = 5000 } = {}) {
+  const before = processTree(pid, proc);
+  group(`ci-install: the stalled install's processes (pnpm is pid ${pid})`, describe(before, proc), log);
+  group(
+    'ci-install: node diagnostic reports (active handles, and a JS stack if one was running)',
+    await reports(before, reportDir, { proc, waitMs }),
+    log,
+  );
+  const after = processTree(pid, proc);
+  group(`ci-install: the same processes ${waitMs / 1000} s later`, describe(after, proc), log);
+  const activity = classify(before, after, { proc });
+  group('ci-install: what each process did in between (computing, waiting and on what, or gone)', describeActivity(activity), log);
   const stacks = [];
-  for (const busyPid of busy) stacks.push(...(await inspectorStack(busyPid).catch((err) => [`inspector pid=${busyPid}: ${err.message}`])));
-  group('ci-install: JS stacks of the computing node processes (inspector)', stacks.length > 0 ? stacks : ['no node process was computing']);
+  for (const { pid: busy } of activity.filter((a) => a.kind === 'computing' && a.comm.startsWith('node'))) {
+    if (!catches(busy, 'SIGUSR1', proc)) {
+      stacks.push(`inspector pid=${busy}: not opened; it does not catch SIGUSR1`);
+      continue;
+    }
+    stacks.push(...(await inspectorStack(busy).catch((err) => [`inspector pid=${busy}: ${err.message}`])));
+  }
+  group('ci-install: JS stacks of the computing node processes (inspector)', stacks.length > 0 ? stacks : ['no node process was computing'], log);
 }
 
 const exitCode = (code, signal) => code ?? 128 + (constants.signals[signal] ?? 0);
@@ -357,11 +436,11 @@ export async function installWithRetry({ attempt, clean, attempts = ATTEMPTS, lo
 }
 
 /** A stall as an annotation, and as a line on the run's summary page when there is one. */
-function recordStall(attempt, silentS) {
+export function recordStall(attempt, silentS, { env = process.env, log = console.log } = {}) {
   const text = `pnpm install wrote nothing for ${silentS} s (attempt ${attempt} of ${ATTEMPTS}); process states and stacks follow in the log`;
-  console.log(`::error title=Install stalled::${text}`);
-  if (process.env.GITHUB_STEP_SUMMARY) {
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `**Install stalled**: ${text}. See gco-devkit#1236.\n`);
+  log(`::error title=Install stalled::${text}`);
+  if (env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(env.GITHUB_STEP_SUMMARY, `**Install stalled**: ${text}. See gco-devkit#1236.\n`);
   }
 }
 

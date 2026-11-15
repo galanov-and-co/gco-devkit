@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { constants, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test } from 'node:test';
 
 import {
   ATTEMPTS,
-  busyPids,
+  catches,
+  classify,
+  describeActivity,
+  diagnose,
   diagnosticNodeOptions,
   formatFrame,
   inspectorStack,
@@ -17,9 +20,12 @@ import {
   nodeModulesDirs,
   parseStat,
   processTree,
+  recordStall,
   removeNodeModules,
+  reports,
   seconds,
   summariseReport,
+  waitingOn,
 } from './ci-install.mjs';
 
 const node = process.execPath;
@@ -100,19 +106,58 @@ test('processTree lists the root, then each process below it, and nothing else',
   assert.deepEqual(processTree(10, join(proc, 'absent')), []);
 });
 
-test('busyPids names the processes that used a second of CPU, not one woken by a timer, and none that ended', () => {
-  const before = [
-    { pid: 1, utime: 10, stime: 1 },
-    { pid: 2, utime: 10, stime: 1 },
-    { pid: 3, utime: 10, stime: 1 },
-  ];
-  const after = [
-    { pid: 1, utime: 12, stime: 1 },
-    { pid: 2, utime: 450, stime: 1 },
-    { pid: 4, utime: 999, stime: 0 },
-  ];
-  assert.deepEqual(busyPids(before, after), [2]);
-  assert.deepEqual(busyPids(before, after, 2), [1, 2]);
+test('catches reads the signal bit from SigCgt, and says no when the mask or the process is missing', () => {
+  const proc = tmp();
+  const bit = (signal) => 1n << BigInt(constants.signals[signal] - 1);
+  mkdirSync(join(proc, '5'));
+  writeFileSync(join(proc, '5', 'status'), `Name:\tnode\nSigCgt:\t${bit('SIGUSR2').toString(16).padStart(16, '0')}\n`);
+  assert.equal(catches(5, 'SIGUSR2', proc), true);
+  assert.equal(catches(5, 'SIGUSR1', proc), false);
+  assert.equal(catches(6, 'SIGUSR2', proc), false);
+});
+
+test('classify says computing, waiting and on what, or gone, from CPU time and state alone', () => {
+  const proc = tmp();
+  mkdirSync(join(proc, '2', 'fd'), { recursive: true });
+  writeFileSync(join(proc, '2', 'wchan'), 'pipe_read');
+  writeFileSync(join(proc, '2', 'syscall'), '63 0x13 0xffff 0x10000 0x0 0x0 0x0 0xffff 0xffff\n');
+  symlinkSync('/dev/null', join(proc, '2', 'fd', '0'));
+  symlinkSync('pipe:[4242]', join(proc, '2', 'fd', '19'));
+  const p = (pid, utime, state = 'S') => ({ pid, comm: 'node', state, utime, stime: 1 });
+  const activity = classify([p(1, 10), p(2, 10), p(3, 10), p(4, 10)], [p(1, 450, 'R'), p(2, 12), p(4, 10, 'Z')], { proc });
+  assert.deepEqual(activity, [
+    { pid: 1, comm: 'node', kind: 'computing', ticks: 440, state: 'R' },
+    {
+      pid: 2,
+      comm: 'node',
+      kind: 'waiting',
+      ticks: 2,
+      state: 'S',
+      wchan: 'pipe_read',
+      syscall: '63 0x13 0xffff 0x10000 0x0 0x0 0x0 0xffff 0xffff',
+      fds: ['0->/dev/null', '19->pipe:[4242]'],
+    },
+    { pid: 3, comm: 'node', kind: 'gone' },
+    { pid: 4, comm: 'node', kind: 'gone' },
+  ]);
+  assert.deepEqual(describeActivity(activity), [
+    'pid=1 node: computing (+440 CPU ticks, state=R)',
+    'pid=2 node: waiting (+2 CPU ticks, state=S) wchan=pipe_read syscall=63 0x13 0xffff 0x10000 0x0 0x0 0x0 0xffff 0xffff',
+    '  fds 0->/dev/null 19->pipe:[4242]',
+    'pid=3 node: gone',
+    'pid=4 node: gone',
+  ]);
+  assert.deepEqual(waitingOn(9, proc), { wchan: '?', syscall: '?', fds: [] });
+});
+
+test('recordStall writes the annotation, and a job summary line when the run has a summary', () => {
+  const lines = [];
+  const summary = join(tmp(), 'summary.md');
+  recordStall(1, 121, { env: { GITHUB_STEP_SUMMARY: summary }, log: (line) => lines.push(line) });
+  const text = `pnpm install wrote nothing for 121 s (attempt 1 of ${ATTEMPTS}); process states and stacks follow in the log`;
+  assert.deepEqual(lines, [`::error title=Install stalled::${text}`]);
+  assert.equal(readFileSync(summary, 'utf8'), `**Install stalled**: ${text}. See gco-devkit#1236.\n`);
+  recordStall(2, 130, { env: {}, log: () => {} });
 });
 
 test('summariseReport prints the JS stack, or says none ran, and every active handle in full', () => {
@@ -226,9 +271,9 @@ test('installOnce reports a command that cannot start as exit 1', { timeout: 15_
 });
 
 /** A silent install whose grandchild stands in for the stuck tsc under pnpm. */
-const SILENT_TREE = (pidFile, parentEnd) =>
+const SILENT_TREE = (pidFile, parentEnd, stdio = 'ignore') =>
   "const { spawn } = await import('node:child_process'); const { writeFileSync } = await import('node:fs');" +
-  "const c = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });" +
+  `const c = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: '${stdio}' });` +
   `writeFileSync(${JSON.stringify(pidFile)}, String(c.pid)); ${parentEnd}`;
 
 test('installOnce diagnoses, then kills the whole group of, an install that goes silent', { timeout: 15_000 }, async () => {
@@ -260,7 +305,7 @@ test('installOnce keeps the exit code of an install that ends during the diagnos
   let grandchild;
   try {
     // pnpm exits 0 while the diagnosis runs, but a grandchild still holds the output pipe.
-    const script = SILENT_TREE(pidFile, "process.on('SIGUSR2', () => process.exit(0)); setInterval(() => {}, 1000);");
+    const script = SILENT_TREE(pidFile, "process.on('SIGUSR2', () => process.exit(0)); setInterval(() => {}, 1000);", 'inherit');
     const result = await install({
       command: node,
       args: ['--input-type=module', '-e', script],
@@ -307,24 +352,93 @@ test('inspectorStack prints the JavaScript a busy node is running', { skip: !has
 test('a cancelled wrapper takes the install it started with it', { timeout: 15_000 }, async () => {
   const bin = tmp();
   const pidFile = join(bin, 'pnpm.pid');
-  writeFileSync(join(bin, 'pnpm'), `#!/bin/sh\necho $$ > ${JSON.stringify(pidFile)}\necho started\nexec sleep 60\n`, {
-    mode: 0o755,
-  });
+  const childFile = join(bin, 'child.pid');
+  // A fake pnpm with a child, as the real one has: forwarding the cancel to the pid alone would leave the child.
+  writeFileSync(
+    join(bin, 'pnpm'),
+    `#!/bin/sh\necho $$ > ${JSON.stringify(pidFile)}\nsleep 60 &\necho $! > ${JSON.stringify(childFile)}\necho started\nwait\n`,
+    { mode: 0o755 },
+  );
   const wrapper = spawn(node, [join(import.meta.dirname, 'ci-install.mjs')], {
     env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   let pnpm;
+  let child;
   try {
     await new Promise((resolve) => wrapper.stdout.on('data', (chunk) => String(chunk).includes('started') && resolve()));
     pnpm = Number(readFileSync(pidFile, 'utf8'));
+    child = Number(readFileSync(childFile, 'utf8'));
     wrapper.kill('SIGTERM');
     const [code] = await new Promise((resolve) => wrapper.on('close', (...end) => resolve(end)));
     assert.equal(code, 143);
     await new Promise((r) => setTimeout(r, 200));
     assert.equal(gone(pnpm), true, 'the install outlived its cancelled wrapper');
+    assert.equal(gone(child), true, "the install's child outlived its cancelled wrapper");
   } finally {
     wrapper.kill('SIGKILL');
     if (pnpm) kill(pnpm);
+    if (child) kill(child);
   }
 });
+
+/** A fake pnpm for diagnose: a node with the diagnostic flags that starts `children` and records their pids. */
+async function fakeInstall(children) {
+  const dir = tmp();
+  const reportDir = join(dir, 'reports');
+  mkdirSync(reportDir);
+  const script =
+    "const { spawn } = require('node:child_process'); const { writeFileSync } = require('node:fs');" +
+    `for (const [name, code, env] of ${JSON.stringify(children)}) {` +
+    "  const c = spawn(process.execPath, ['-e', code], { stdio: 'ignore', env: { ...process.env, ...env } });" +
+    `  writeFileSync(${JSON.stringify(dir)} + '/' + name, String(c.pid)); }` +
+    'setInterval(() => {}, 1000);';
+  const root = spawn(node, ['-e', script], {
+    stdio: 'ignore',
+    detached: true,
+    env: { ...process.env, NODE_OPTIONS: diagnosticNodeOptions('', reportDir) },
+  });
+  spawned.push(root.pid);
+  const pids = {};
+  for (const [name] of children) {
+    for (let n = 0; n < 50 && !existsSync(join(dir, name)); n++) await new Promise((r) => setTimeout(r, 100));
+    pids[name] = Number(readFileSync(join(dir, name), 'utf8'));
+  }
+  await new Promise((r) => setTimeout(r, 1000)); // until each child has set its signal handlers
+  return { dir, reportDir, root: root.pid, pids };
+}
+
+test('diagnose prints the JavaScript a computing node runs', { skip: !hasProc, timeout: 30_000 }, async () => {
+  const { reportDir, root, pids } = await fakeInstall([
+    ['busy', 'function spinInTheRegexScanner() { for (;;) {} } spinInTheRegexScanner()', {}],
+  ]);
+  const lines = [];
+  await diagnose(root, reportDir, { log: (line) => lines.push(line), waitMs: 2000 });
+  const out = lines.join('\n');
+  assert.match(out, new RegExp(`report pid=${pids.busy}: none written; its JavaScript thread is busy or blocked`));
+  assert.match(out, new RegExp(`pid=${pids.busy} node\\S*: computing`));
+  assert.match(out, new RegExp(`inspector pid=${pids.busy}:\\n {2}js at spinInTheRegexScanner `), out);
+});
+
+test(
+  'diagnose names what a blocked node waits on, reports an idle one, and leaves one without the flags unsignalled',
+  { skip: !hasProc, timeout: 30_000 },
+  async () => {
+    const fifo = join(tmp(), 'fifo');
+    spawnSync('mkfifo', [fifo]);
+    const { reportDir, root, pids } = await fakeInstall([
+      // tsc reads its files synchronously: a read that never returns blocks the thread without using CPU.
+      ['blocked', `require('node:fs').readFileSync(${JSON.stringify(fifo)})`, {}],
+      ['noflags', 'setInterval(() => {}, 1000)', { NODE_OPTIONS: '' }],
+    ]);
+    const lines = [];
+    await diagnose(root, reportDir, { log: (line) => lines.push(line), waitMs: 2000 });
+    const out = lines.join('\n');
+    assert.match(out, new RegExp(`report pid=${root} cmd=`), out);
+    assert.match(out, new RegExp(`report pid=${pids.blocked}: none written; its JavaScript thread is busy or blocked`));
+    assert.match(out, new RegExp(`pid=${pids.blocked} node\\S*: waiting \\(\\+\\d+ CPU ticks, state=S\\) wchan=\\w+ syscall=\\d+`), out);
+    assert.match(out, new RegExp(`report pid=${pids.noflags}: not asked; it does not catch SIGUSR2`));
+    assert.match(out, /no node process was computing/);
+    assert.equal(gone(pids.noflags), false, 'the diagnosis ended a node that does not catch SIGUSR2');
+  },
+);
