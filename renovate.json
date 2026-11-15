@@ -61,6 +61,28 @@
         "toolchain"
       ],
       "enabled": false
+    },
+    {
+      "description": "The Renovate image the validate-renovate-config action runs moves on the day of a release, not after the preset's 7-day minimumReleaseAge. The age gate cannot work here: GHCR gives Renovate no release timestamps, and Docker Hub's tag listing for this image answers 403 past its tenth page, so under `minimumReleaseAgeBehaviour: timestamp-required` every release would stay pending for good (both measured with renovate 43.288.0, 2026-11-16). Production Renovate already runs every release of its major on the day it ships (devkit-renovate.yml, `renovate-version`), so the gate would only make the validator lag the Renovate it stands in for. A major arrives as its own PR, which `devkit-renovate-validator-action.unit.test.ts` keeps red until the same PR moves `renovate-version` to that major.",
+      "matchDatasources": ["docker"],
+      "matchDepNames": ["ghcr.io/renovatebot/renovate"],
+      "matchFileNames": [".github/actions/validate-renovate-config/validate.sh"],
+      "minimumReleaseAgeBehaviour": "timestamp-optional",
+      "prBodyNotes": [
+        "A major also moves `renovate-version` in `.github/workflows/devkit-renovate.yml` to the same major, in this PR."
+      ]
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The Renovate image the validate-renovate-config action runs (`IMAGE=` in `.github/actions/validate-renovate-config/validate.sh`), pinned by tag and digest. Renovate's github-actions manager reads `uses:` refs and not a script, so this manager is what keeps the pin current, moving the tag and the digest together. `devkit-renovate-validator-action.unit.test.ts` asserts it still captures the pin.",
+      "managerFilePatterns": ["/^\\.github/actions/validate-renovate-config/validate\\.sh$/"],
+      "matchStrings": [
+        "IMAGE='(?<depName>ghcr\\.io/renovatebot/renovate):(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)@(?<currentDigest>sha256:[a-f0-9]{64})'"
+      ],
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
     }
   ]
 }

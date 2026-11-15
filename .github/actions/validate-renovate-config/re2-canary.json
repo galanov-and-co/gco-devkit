@@ -1,0 +1,12 @@
+{
+  "description": "RE2 canary for validate.sh: the lookbehind below is valid JavaScript RegExp and invalid RE2, so renovate-config-validator rejects this file only while RE2 is active.",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^canary\\.txt$/"],
+      "matchStrings": ["(?<=version: )(?<currentValue>[0-9.]+)"],
+      "datasourceTemplate": "npm",
+      "depNameTemplate": "canary"
+    }
+  ]
+}

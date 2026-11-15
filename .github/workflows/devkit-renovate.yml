@@ -38,9 +38,10 @@ jobs:
         with:
           # Pin the Renovate major EXPLICITLY (was the action's implicit default). This is
           # the single source of truth for which Renovate processes this repo's config;
-          # devkit-ci.yml's `renovate-config` job validates the shared preset against the
-          # SAME major, so a bump here is a deliberate, greppable two-line change that keeps
-          # validation and production aligned. Major-only, so it floats to the latest 43.x.
+          # the validate-renovate-config action validates configs with the image pinned in
+          # its validate.sh, and devkit-renovate-validator-action.unit.test.ts fails while
+          # that pin's major differs from this one, so a major moves both in one PR.
+          # Major-only, so it floats to the latest 43.x.
           renovate-version: "43"
           # Repo/PR access (branches, pull requests). GH__CI__RENOVATE_RW_TOKEN is a fine-grained
           # PAT, which is the right shape for that — and cannot read GitHub Packages at

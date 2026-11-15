@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Validates Renovate config files with renovate-config-validator from Renovate's own image (action.yml).
+# Environment: FILES (whitespace-separated paths relative to GITHUB_WORKSPACE), STRICT (true|false),
+# GITHUB_WORKSPACE, GITHUB_ACTION_PATH.
+set -euo pipefail
+
+# THE IMAGE, pinned by digest: the image production Renovate runs (devkit-renovate.yml's renovatebot/github-action
+# pulls ghcr.io/renovatebot/renovate at `renovate-version`), with its native `re2` built in, so nothing is installed
+# or compiled here. A custom manager in gco-devkit's renovate.json moves the tag and the digest together, and
+# `devkit-renovate-validator-action.unit.test.ts` fails while this major differs from `renovate-version`.
+IMAGE='ghcr.io/renovatebot/renovate:43.288.0@sha256:3b72fc4274c56f65f53dcd4dcbed3143289358e0a2d96f7af215e6cf1923e5f6'
+
+# LIMITS, so a stalled registry or validator fails this step in minutes and names what stalled. PULL_LIMIT_S is set
+# from the pulls measured on the fleet and locally; RUN_LIMIT_S from the validations.
+PULL_LIMIT_S=300
+RUN_LIMIT_S=120
+
+fail() {
+  echo "::error title=Renovate validator::$1"
+  exit 1
+}
+
+workspace="${GITHUB_WORKSPACE:?GITHUB_WORKSPACE is unset - this action runs on a GitHub Actions runner}"
+action_dir="${GITHUB_ACTION_PATH:?GITHUB_ACTION_PATH is unset - this script runs as the validate-renovate-config action}"
+
+case "${STRICT:-false}" in
+  true) strict=(--strict) ;;
+  false) strict=() ;;
+  *) fail "strict must be true or false, not '${STRICT}'" ;;
+esac
+
+read -r -a files <<<"${FILES:-}"
+if [ "${#files[@]}" -eq 0 ]; then
+  fail 'files names no config file'
+fi
+for file in "${files[@]}"; do
+  case "$file" in
+    /* | .. | ../* | */.. | */../*) fail "${file}: name a path inside the workspace, relative to it" ;;
+  esac
+  [ -f "${workspace}/${file}" ] || fail "${file}: no such file in the workspace"
+done
+
+# A host that holds the image already (the fleet keeps each runner pair's images between jobs) pulls nothing.
+if docker image inspect "$IMAGE" >/dev/null 2>&1; then
+  echo "${IMAGE} is already on this host"
+else
+  started=$SECONDS
+  if ! timeout --kill-after=10 "$PULL_LIMIT_S" docker pull --quiet "$IMAGE"; then
+    fail "pulling ${IMAGE} failed or did not finish in ${PULL_LIMIT_S} s"
+  fi
+  echo "pulled ${IMAGE} in $((SECONDS - started)) s"
+fi
+
+# NO NETWORK, and the workspace read-only: the validator reads the files and nothing else. Only the variables named
+# here reach the container, so a RENOVATE_* variable set on the runner cannot change what is validated.
+started=$SECONDS
+set +e
+docker run --rm --pull never --network none \
+  --volume "${workspace}:/workspace:ro" --workdir /workspace \
+  --volume "${action_dir}:/action:ro" \
+  "$IMAGE" \
+  timeout --kill-after=10 "$RUN_LIMIT_S" bash /action/in-container.sh /action/re2-canary.json \
+  ${strict[@]+"${strict[@]}"} "${files[@]}"
+status=$?
+set -e
+echo "validation took $((SECONDS - started)) s"
+case "$status" in
+  0) ;;
+  124 | 137) fail "the validator did not finish in ${RUN_LIMIT_S} s" ;;
+  3) exit 1 ;;
+  *) fail "renovate-config-validator rejected ${files[*]} (exit ${status})" ;;
+esac
