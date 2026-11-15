@@ -587,22 +587,6 @@ export function parseBundleSizeKb(result: CommandResult): number {
   return 0;
 }
 
-// ─── §6.4 no-op proof: semgrep ───────────────────────────────────────────────
-
-/**
- * Read the count of files semgrep scanned from a `semgrep.json` report blob.
- * semgrep's JSON output carries `paths.scanned` — the resolved scan-paths. An
- * empty `paths.scanned` is the §6.4 "scanned nothing" no-op. Returns 0 when no
- * parseable report or scanned list is found.
- */
-export function countSemgrepScanned(reportJson: unknown): number {
-  if (!reportJson || typeof reportJson !== 'object') return 0;
-  const paths = (reportJson as { paths?: unknown }).paths;
-  if (!paths || typeof paths !== 'object') return 0;
-  const scanned = (paths as { scanned?: unknown }).scanned;
-  return Array.isArray(scanned) ? scanned.length : 0;
-}
-
 // ─── Command-echo hygiene ────────────────────────────────────────────────────
 
 /**

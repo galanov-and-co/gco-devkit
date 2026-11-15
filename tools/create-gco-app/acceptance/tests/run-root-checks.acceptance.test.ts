@@ -16,7 +16,11 @@
  *                             Negative: an override in `pnpm-workspace.yaml`
  *                             that reaches nothing, asserted at EXIT 1 with its
  *                             verdict pinned.
- *  - `scan:semgrep`         — scans; resolved scan-paths non-empty (§6.4).
+ *  - `scan:semgrep`         — scans; resolved scan-paths non-empty (§6.4) and
+ *                             include the first worker's generated code, so the
+ *                             positive runs below the `openapi:codegen:check`
+ *                             positive (the suite's one semgrep run over the
+ *                             project; run-ci-execution skips its step).
  *                             Negative: inject `eval(userInput)` (ERROR pattern).
  *  - `scan:osv`             — scans, and its LICENCE half is gated three-phase.
  *                             positive asserts licence resolution ran AND the
@@ -60,7 +64,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import {
   countGitleaksCommitsScanned,
-  countSemgrepScanned,
   describeLicenseOutcome,
   initGitHistory,
   licenseResolutionRan,
@@ -225,7 +228,7 @@ const LEDGER_STALE_PROBE = 'gco-ledger-firing-stale-probe';
 /** Where root `openapi:codegen` writes the `api` worker's generated code, relative to the project. */
 const GENERATED_WORKER_DIR = 'edge/workers/api/src/generated/';
 
-/** `semgrep.json`'s `paths.scanned`, or none when the report carries no such list. */
+/** `semgrep.json`'s `paths.scanned`, or none when the report carries no such list: the file's one reader of it. */
 function semgrepScannedPaths(report: unknown): string[] {
   const scanned = (report as { paths?: { scanned?: unknown } } | undefined)?.paths?.scanned;
   return Array.isArray(scanned) ? scanned.filter((p): p is string => typeof p === 'string') : [];
@@ -1058,11 +1061,13 @@ describe('run — root checks (full-multi-stack) [run]', () => {
   );
 
   // ── scan:semgrep, after codegen ────────────────────────────────────────
-  // Below the `openapi:codegen:check` positive, which runs `openapi:codegen`
-  // into the shared scaffold: this is the suite's one semgrep run over the
-  // project (`run-ci-execution` skips its `scan:semgrep` step, naming this row
-  // as its cover), so it must show semgrep reads the generated code as well as
-  // the hand-written. `paths.scanned > 0` holds before codegen too; only the
+  // Below the `openapi:codegen:check` positive, which runs root
+  // `openapi:codegen` into the shared scaffold: this is the suite's one semgrep
+  // run over the project (`run-ci-execution` skips its `scan:semgrep` step,
+  // naming this row as its cover), so it must show semgrep reads the generated
+  // code as well as the hand-written. Root codegen writes the first worker's
+  // and the first Go service's output; the later instances' copies are the same
+  // generator's output from the same surface, and stay ungenerated here. `paths.scanned > 0` holds before codegen too; only the
   // named generated path pins the order.
   it.skipIf(gate.skip)(
     'scan:semgrep — scans the scaffold; resolved scan-paths non-empty [positive]',
@@ -1092,14 +1097,13 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       } catch {
         report = undefined;
       }
-      const scanned = countSemgrepScanned(report);
+      const scannedPaths = semgrepScannedPaths(report);
       expect(
-        scanned,
+        scannedPaths.length,
         `semgrep scanned 0 files — the scan was a no-op (§6.4)`,
       ).toBeGreaterThan(0);
       // A substring, not a prefix: whether semgrep reports `./edge/…` or
       // `edge/…` for a `.` target is its own business.
-      const scannedPaths = semgrepScannedPaths(report);
       expect(
         scannedPaths.some((p) => p.includes(GENERATED_WORKER_DIR)),
         `semgrep scanned nothing under ${GENERATED_WORKER_DIR}: it ran before ` +
