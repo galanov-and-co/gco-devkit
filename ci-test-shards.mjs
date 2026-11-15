@@ -2,13 +2,24 @@
 /**
  * The Build & Test shard map, ci-test-shards.json (gco-devkit#1149).
  *
- *   node ci-test-shards.mjs check                 every workspace package with a test script is in exactly one shard
- *   node ci-test-shards.mjs filter <shard>        the pnpm --filter value that selects that shard's packages
- *   node ci-test-shards.mjs vitest-shard <shard>  the vitest --shard value for a split package's shard, or nothing
+ *   node ci-test-shards.mjs check                   every workspace package with a test script is in exactly one shard
+ *   node ci-test-shards.mjs filter <shard>          the pnpm --filter value that selects that shard's packages
+ *   node ci-test-shards.mjs vitest-shard <shard>    the vitest --shard value for a split package's shard, or nothing
+ *   node ci-test-shards.mjs vitest-file <shard>     the file of a `<dir>:<file>` shard, or nothing
+ *   node ci-test-shards.mjs vitest-exclude <shard>  the file every other shard holding that `<dir>` leaves out, or nothing
  *
  * A package too slow for one shard is split: `"packages/x@1/2"` in one shard and `"packages/x@2/2"` in another,
  * each the only entry of its shard. Its test script passes `GCO_VITEST_SHARD` to vitest's `--shard`, so the
  * shards run disjoint halves of its test files.
+ *
+ * One test file that would set a shard's time on its own runs alone: `"tools/x:src/slow.test.ts"` is the only entry
+ * of its shard, which `filter` reads as `tools/x`, and the rest of `tools/x` keeps a plain or split entry elsewhere.
+ * devkit-ci.yml's "Run tests" step exports `GCO_VITEST_FILE` (`vitest-file`) and `GCO_VITEST_EXCLUDE`
+ * (`vitest-exclude`) beside `GCO_VITEST_SHARD`. The package's test script appends `${GCO_VITEST_FILE}` as vitest's
+ * positional file filter, so that shard runs only the file; its vitest config appends `GCO_VITEST_EXCLUDE`, when set,
+ * to the `exclude` of the project holding the file, so every other shard leaves it out. vitest's CLI `--exclude` would
+ * not do: it reaches only the root config's `exclude`, never an inline project's. A `dir` has at most one such entry,
+ * and a shard holds at most one `dir` that has one, so `GCO_VITEST_EXCLUDE` names one file.
  *
  * Node built-ins only, so CI can run the check before pnpm install.
  */
@@ -86,8 +97,13 @@ export function readShards(map) {
   return shards;
 }
 
-/** `packages/x@1/2` → { dir: 'packages/x', part: 1, of: 2 }; a plain entry has no part. */
+/**
+ * `packages/x@1/2` → { dir: 'packages/x', part: 1, of: 2 }; `tools/x:src/a.test.ts` → { dir: 'tools/x', file:
+ * 'src/a.test.ts' }; a plain entry has neither.
+ */
 export function parseEntry(entry) {
+  const single = /^([^:@]+):([^:@]+)$/.exec(entry);
+  if (single) return { dir: single[1], file: single[2] };
   const split = /^(.+)@([1-9]\d*)\/([1-9]\d*)$/.exec(entry);
   if (!split) return { dir: entry };
   return { dir: split[1], part: Number(split[2]), of: Number(split[3]) };
@@ -101,6 +117,8 @@ export function shardProblems(testable, map, scripts = {}) {
   const shards = readShards(map);
   const problems = [];
   const owners = new Map();
+  /** `dir` → its `<dir>:<file>` entries, each with its shard. */
+  const singles = new Map();
   for (const [name, entries] of Object.entries(shards)) {
     if (entries.length === 0) problems.push(`shard "${name}" lists no packages`);
     for (const entry of entries) {
@@ -110,13 +128,49 @@ export function shardProblems(testable, map, scripts = {}) {
           `shard "${name}" holds the split entry ${entry} and others; a split entry is alone in its shard`,
         );
       }
+      if (parsed.file !== undefined) {
+        if (entries.length > 1) {
+          problems.push(
+            `shard "${name}" holds the file entry ${entry} and others; a file entry is alone in its shard`,
+          );
+        }
+        singles.set(parsed.dir, [...(singles.get(parsed.dir) ?? []), { name, entry }]);
+        continue;
+      }
       owners.set(parsed.dir, [...(owners.get(parsed.dir) ?? []), { name, ...parsed }]);
+    }
+  }
+  for (const [dir, found] of singles) {
+    if (found.length > 1) {
+      problems.push(
+        `${dir} has ${found.length} file entries (${found.map((f) => f.entry).join(', ')}); a package has at most one, so GCO_VITEST_EXCLUDE names one file`,
+      );
+    }
+    if (!owners.has(dir)) {
+      problems.push(
+        `${dir} has only the file entry ${found[0].entry}; the rest of ${dir} needs a plain or split entry in another shard`,
+      );
+    }
+  }
+  for (const [name, entries] of Object.entries(shards)) {
+    const carved = [
+      ...new Set(
+        entries
+          .map(parseEntry)
+          .filter((p) => p.file === undefined && singles.has(p.dir))
+          .map((p) => p.dir),
+      ),
+    ];
+    if (carved.length > 1) {
+      problems.push(
+        `shard "${name}" holds ${carved.join(', ')}, which each have a file entry; a shard holds at most one, so GCO_VITEST_EXCLUDE names one file`,
+      );
     }
   }
   for (const dir of testable) {
     const found = owners.get(dir) ?? [];
     if (found.length === 0) {
-      problems.push(`${dir} has a test script and is in no shard`);
+      if (!singles.has(dir)) problems.push(`${dir} has a test script and is in no shard`);
       continue;
     }
     const plain = found.filter((f) => f.part === undefined);
@@ -144,9 +198,23 @@ export function shardProblems(testable, map, scripts = {}) {
       );
     }
   }
-  for (const dir of owners.keys()) {
+  for (const dir of new Set([...owners.keys(), ...singles.keys()])) {
     if (!testable.includes(dir))
       problems.push(`${dir} is in a shard but is no workspace package with a test script`);
+  }
+  return problems;
+}
+
+/** Every `<dir>:<file>` entry whose file does not exist under `root`. */
+export function fileEntryProblems(map, root) {
+  const problems = [];
+  for (const entries of Object.values(readShards(map))) {
+    for (const entry of entries) {
+      const { dir, file } = parseEntry(entry);
+      if (file !== undefined && !existsSync(join(root, dir, file))) {
+        problems.push(`${entry} names a file that is not in ${dir}`);
+      }
+    }
   }
   return problems;
 }
@@ -168,12 +236,48 @@ export function vitestShard(map, name) {
   return parsed ? `${parsed.part}/${parsed.of}` : '';
 }
 
+/** The file of a `<dir>:<file>` shard, relative to its `dir`, or '' for any other shard. */
+export function vitestFile(map, name) {
+  const dirs = readShards(map)[name];
+  if (dirs === undefined) throw new ShardError(`ci-test-shards.json has no shard "${name}"`);
+  return dirs.map(parseEntry).find((p) => p.file !== undefined)?.file ?? '';
+}
+
+/**
+ * The file a shard leaves out because a `<dir>:<file>` shard runs it: the file of the one `dir` in this shard that
+ * has such an entry elsewhere, or ''. A shard that would need two is refused, as `check` refuses the map.
+ */
+export function vitestExclude(map, name) {
+  const shards = readShards(map);
+  const dirs = shards[name];
+  if (dirs === undefined) throw new ShardError(`ci-test-shards.json has no shard "${name}"`);
+  const files = new Map();
+  for (const entry of Object.values(shards).flat()) {
+    const { dir, file } = parseEntry(entry);
+    if (file !== undefined) files.set(dir, file);
+  }
+  const carved = [
+    ...new Set(
+      dirs
+        .map(parseEntry)
+        .filter((p) => p.file === undefined && files.has(p.dir))
+        .map((p) => p.dir),
+    ),
+  ];
+  if (carved.length > 1) {
+    throw new ShardError(
+      `shard "${name}" holds ${carved.join(', ')}, which each have a file entry; GCO_VITEST_EXCLUDE names one file`,
+    );
+  }
+  return carved.length === 1 ? files.get(carved[0]) : '';
+}
+
 function main([command, arg]) {
   const map = JSON.parse(readFileSync(join(ROOT, 'ci-test-shards.json'), 'utf8'));
   if (command === 'check') {
     const scripts = testScripts(ROOT);
     const testable = Object.keys(scripts).sort();
-    const problems = shardProblems(testable, map, scripts);
+    const problems = [...shardProblems(testable, map, scripts), ...fileEntryProblems(map, ROOT)];
     if (problems.length > 0) {
       for (const p of problems) console.error(`ci-test-shards: ${p}`);
       console.error(
@@ -194,7 +298,17 @@ function main([command, arg]) {
     console.log(vitestShard(map, arg));
     return 0;
   }
-  console.error('usage: node ci-test-shards.mjs check | filter <shard> | vitest-shard <shard>');
+  if (command === 'vitest-file' && arg) {
+    console.log(vitestFile(map, arg));
+    return 0;
+  }
+  if (command === 'vitest-exclude' && arg) {
+    console.log(vitestExclude(map, arg));
+    return 0;
+  }
+  console.error(
+    'usage: node ci-test-shards.mjs check | filter <shard> | vitest-shard <shard> | vitest-file <shard> | vitest-exclude <shard>',
+  );
   return 2;
 }
 

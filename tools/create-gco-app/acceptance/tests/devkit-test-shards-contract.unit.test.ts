@@ -10,10 +10,16 @@
  * whatever they returned and fails unless all three succeeded. No `defaults` reach the pinned steps. A shard key
  * missing from the matrix would drop its packages' tests without a red anywhere.
  *
+ * A `<dir>:<file>` entry runs one file in a shard of its own. Whether the other shards holding its `dir` leave the
+ * file out is decided by where vitest applies `GCO_VITEST_FILE` and `GCO_VITEST_EXCLUDE`, so it is held by behaviour,
+ * not by text: the `dir`'s own test script runs as `vitest list --filesOnly` under each shard's variables, as the
+ * "Run tests" step's calls print them, and the lists must divide the package's files with the file in exactly one.
+ *
  * Leaf imports only: importing the acceptance harness barrel installs process signal
  * handlers and would turn this fast PR gate into an acceptance run.
  */
 
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -42,7 +48,9 @@ const RUN_TESTS_STEP = 'Run tests (if test scripts exist)';
 const RUN_TESTS_RUN = [
   'SHARD_FILTER="$(node ci-test-shards.mjs filter "$SHARD")"',
   'GCO_VITEST_SHARD="$(node ci-test-shards.mjs vitest-shard "$SHARD")"',
-  'export GCO_VITEST_SHARD',
+  'GCO_VITEST_FILE="$(node ci-test-shards.mjs vitest-file "$SHARD")"',
+  'GCO_VITEST_EXCLUDE="$(node ci-test-shards.mjs vitest-exclude "$SHARD")"',
+  'export GCO_VITEST_SHARD GCO_VITEST_FILE GCO_VITEST_EXCLUDE',
   'pnpm -r --workspace-concurrency=1 --filter "$SHARD_FILTER" --if-present run test',
   '',
 ].join('\n');
@@ -329,7 +337,13 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     const keys = Object.keys((JSON.parse(await read(MAP)) as { shards: object }).shards);
     // Non-vacuity: the map has the shards the split was measured for.
     expect(keys).toEqual(
-      expect.arrayContaining(['create-gco-app-1', 'create-gco-app-2', 'i18n-1', 'i18n-2']),
+      expect.arrayContaining([
+        'create-gco-app-1',
+        'create-gco-app-2',
+        'create-gco-app-cli-e2e',
+        'i18n-1',
+        'i18n-2',
+      ]),
     );
     expect(shardWiringProblems(parseYamlDocument(await read(CI)), keys)).toEqual([]);
   });
@@ -586,4 +600,108 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
       'the test matrix does not set fail-fast: false',
     ]);
   });
+});
+
+/** The variables the "Run tests" step exports, each from the `ci-test-shards.mjs` subcommand it calls. */
+const SHARD_VARIABLES = {
+  GCO_VITEST_SHARD: 'vitest-shard',
+  GCO_VITEST_FILE: 'vitest-file',
+  GCO_VITEST_EXCLUDE: 'vitest-exclude',
+} as const;
+
+/** The three variables for `shard`, printed by the CLI the step runs, so the case covers its dispatch too. */
+function shardVariables(shard: string): Record<string, string> {
+  const vars: Record<string, string> = {};
+  for (const [name, command] of Object.entries(SHARD_VARIABLES)) {
+    vars[name] = execFileSync(process.execPath, ['ci-test-shards.mjs', command, shard], {
+      cwd: DEVKIT_ROOT,
+      encoding: 'utf8',
+    }).trim();
+  }
+  return vars;
+}
+
+/**
+ * The `project|file` list `dir`'s test script selects under `vars` (every variable set or unset, so the CI
+ * shard's own values never leak in): the script with its leading `vitest run` replaced by `vitest list --filesOnly`.
+ */
+function listFiles(
+  dir: string,
+  script: string,
+  vars: Record<string, string> | undefined,
+): string[] {
+  if (!script.startsWith('vitest run '))
+    throw new Error(`${dir}'s test script does not start with "vitest run ": ${script}`);
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  // The parent vitest's own worker variables would make the child think it runs inside a vitest worker.
+  for (const name of Object.keys(env)) if (name.startsWith('VITEST')) delete env[name];
+  for (const name of Object.keys(SHARD_VARIABLES)) {
+    if (vars === undefined) delete env[name];
+    else env[name] = vars[name];
+  }
+  const cwd = path.join(DEVKIT_ROOT, dir);
+  env['PATH'] = `${path.join(cwd, 'node_modules', '.bin')}${path.delimiter}${env['PATH'] ?? ''}`;
+  const result = spawnSync(
+    'sh',
+    ['-c', `vitest list --filesOnly ${script.slice('vitest run '.length)}`],
+    {
+      cwd,
+      env,
+      encoding: 'utf8',
+    },
+  );
+  if (result.status !== 0)
+    throw new Error(`vitest list in ${dir} exited ${String(result.status)}:\n${result.stderr}`);
+  return result.stdout
+    .split('\n')
+    .map((line) => /^\[([\w-]+)\] (\S+)$/.exec(line.trim()))
+    .filter((m): m is RegExpExecArray => m !== null)
+    .map((m) => `${m[1]}|${m[2]}`);
+}
+
+describe('a <dir>:<file> shard runs its file alone and every other shard of its dir leaves it out', () => {
+  it('the per-shard vitest list divides the package with the file in exactly one shard', async () => {
+    const shards = (JSON.parse(await read(MAP)) as { shards: Record<string, string[]> }).shards;
+    const singles = Object.entries(shards).flatMap(([name, entries]) =>
+      entries
+        .map((entry) => /^([^:@]+):([^:@]+)$/.exec(entry))
+        .filter((m): m is RegExpExecArray => m !== null)
+        .map((m) => ({ name, dir: m[1]!, file: m[2]! })),
+    );
+    // Non-vacuity: the entry the shard map exists for.
+    expect(singles).toContainEqual({
+      name: 'create-gco-app-cli-e2e',
+      dir: 'tools/create-gco-app',
+      file: 'src/cli.e2e.test.ts',
+    });
+    for (const { name, dir, file } of singles) {
+      const pkg = JSON.parse(await read(path.join(dir, 'package.json'))) as {
+        scripts: Record<string, string>;
+      };
+      const script = pkg.scripts['test']!;
+      const all = listFiles(dir, script, undefined);
+      const isFile = (id: string) => id.endsWith(`|${file}`);
+      expect(all.filter(isFile), `${dir} with no variable set lists ${file} once`).toHaveLength(1);
+      expect(new Set(all).size, `${dir} with no variable set lists no file twice`).toBe(all.length);
+
+      expect(listFiles(dir, script, shardVariables(name)), `shard ${name}`).toEqual(
+        all.filter(isFile),
+      );
+
+      const others = Object.entries(shards)
+        .filter(
+          ([other, entries]) => other !== name && entries.some((e) => e.split(/[:@]/)[0] === dir),
+        )
+        .map(([other]) => other);
+      expect(others.length, `${dir} has another shard`).toBeGreaterThan(0);
+      const union = new Set<string>();
+      for (const other of others) {
+        const listed = listFiles(dir, script, shardVariables(other));
+        expect(listed.filter(isFile), `shard ${other} lists ${file}`).toEqual([]);
+        expect(new Set(listed).size, `shard ${other} lists no file twice`).toBe(listed.length);
+        for (const id of listed) union.add(id);
+      }
+      expect([...all.filter(isFile), ...union].sort()).toEqual([...all].sort());
+    }
+  }, 180_000);
 });

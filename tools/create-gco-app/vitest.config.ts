@@ -11,6 +11,16 @@ import {
 
 const PACKAGE_ROOT = path.dirname(fileURLToPath(import.meta.url));
 
+/**
+ * The file the `scaffolder` project leaves out in a CI shard that does not run it: `src/cli.e2e.test.ts` runs in a
+ * shard of its own, and devkit-ci.yml's "Run tests" step sets `GCO_VITEST_EXCLUDE` to it in every other shard holding
+ * this package (`node ci-test-shards.mjs vitest-exclude <shard>`, whose header has the whole scheme). It is read here,
+ * not passed as the CLI `--exclude`: vitest merges a CLI `--exclude` only into the root config's `exclude`, and each
+ * inline project below globs with its own, so the CLI flag would leave the file in. Unset (local runs, the acceptance
+ * inventory, collection), nothing is left out.
+ */
+const CI_SHARD_EXCLUDE = process.env['GCO_VITEST_EXCLUDE'] ? [process.env['GCO_VITEST_EXCLUDE']] : [];
+
 /** Applies to both projects: the scaffolder, and the templates it ships. */
 const SHARED = {
   environment: 'node',
@@ -87,7 +97,7 @@ export default defineConfig({
             'acceptance/**/*.unit.test.ts',
           ],
           // A fixture's own unit test runs inside the generated project it is copied into, never here.
-          exclude: [...defaultExclude, 'acceptance/fixtures/**'],
+          exclude: [...defaultExclude, 'acceptance/fixtures/**', ...CI_SHARD_EXCLUDE],
         },
       },
       {

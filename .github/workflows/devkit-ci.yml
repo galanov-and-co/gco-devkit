@@ -110,7 +110,7 @@ jobs:
       fail-fast: false
       matrix:
         # The keys of ci-test-shards.json; devkit-test-shards-contract.unit.test.ts holds them equal.
-        shard: [create-gco-app-1, create-gco-app-2, i18n-1, i18n-2, agent-pi-i18n-cli, others]
+        shard: [create-gco-app-1, create-gco-app-2, create-gco-app-cli-e2e, i18n-1, i18n-2, agent-pi-i18n-cli, others]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -267,10 +267,15 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
         # GCO_VITEST_SHARD is set only for a split package's shard, whose test script hands it to vitest --shard.
+        # GCO_VITEST_FILE is set only for a `<dir>:<file>` shard, whose test script hands it to vitest as the positional
+        # file filter, so the shard runs that file alone. GCO_VITEST_EXCLUDE is set to that file in every other shard
+        # holding its dir, whose vitest config leaves it out of the project that holds it (ci-test-shards.mjs header).
         run: |
           SHARD_FILTER="$(node ci-test-shards.mjs filter "$SHARD")"
           GCO_VITEST_SHARD="$(node ci-test-shards.mjs vitest-shard "$SHARD")"
-          export GCO_VITEST_SHARD
+          GCO_VITEST_FILE="$(node ci-test-shards.mjs vitest-file "$SHARD")"
+          GCO_VITEST_EXCLUDE="$(node ci-test-shards.mjs vitest-exclude "$SHARD")"
+          export GCO_VITEST_SHARD GCO_VITEST_FILE GCO_VITEST_EXCLUDE
           pnpm -r --workspace-concurrency=1 --filter "$SHARD_FILTER" --if-present run test
 
   # The acceptance parity guard (create-gco-app's update-acceptance-suite how-to): what the acceptance suite holds
