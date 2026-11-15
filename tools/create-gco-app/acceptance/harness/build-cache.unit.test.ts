@@ -1,12 +1,22 @@
-import { describe, expect, it, vi } from 'vitest';
+import { EventEmitter } from 'node:events';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  ACCEPTANCE_BUILDER_PREFIX,
+  BUILDER_CREATE_ARGS,
   BUILDX_BUILDER_ENV,
   acceptanceBuilderName,
+  hostTag,
   parseBuilderNames,
-  staleAcceptanceBuilders,
+  parseBuilderOwner,
+  parseEtime,
+  processIsAlive,
+  processStartedAt,
+  removeBuilderOnExit,
+  selfOwner,
   startAcceptanceBuilder,
   stopAcceptanceBuilder,
+  sweepAcceptanceBuilders,
+  type BuilderOwner,
+  type DetachedSpawn,
   type DockerResult,
 } from './build-cache.js';
 
@@ -22,97 +32,217 @@ function fakeDocker(
   return { calls, run };
 }
 
+const OK: DockerResult = { exitCode: 0, output: '' };
+
+/** Answers `buildx ls` with `names`, and every other call from `rest`. */
+const withBuilders =
+  (names: readonly string[], rest: (args: readonly string[]) => DockerResult = () => OK) =>
+  (args: readonly string[]): DockerResult =>
+    args[1] === 'ls' ? { exitCode: 0, output: names.map(lsLine).join('\n') } : rest(args);
+
 const lsLine = (name: string): string =>
   JSON.stringify({ Name: name, Driver: 'docker-container', Nodes: [{ Name: `${name}0` }] });
 
+const SELF: BuilderOwner = { host: 'aaaaaa', pid: 33, start: 1_000 };
+const SELF_NAME = 'gco-acceptance-aaaaaa-33-1000';
+
+const quiet = () => {
+  vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  return vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+};
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
+
 describe('parseBuilderNames', () => {
   it('reads builder names and never a node name', () => {
-    const output = [lsLine('gco-acceptance-42'), lsLine('default'), ''].join('\n');
-    expect(parseBuilderNames(output)).toEqual(['gco-acceptance-42', 'default']);
+    const output = [lsLine('gco-acceptance-aaaaaa-1-2'), lsLine('default'), ''].join('\n');
+    expect(parseBuilderNames(output)).toEqual(['gco-acceptance-aaaaaa-1-2', 'default']);
   });
 });
 
-describe('staleAcceptanceBuilders', () => {
-  it("selects only this harness's builders whose process is gone", () => {
-    const alive = new Set([7]);
-    const stale = staleAcceptanceBuilders(
+describe('builder names', () => {
+  it('carry host, pid and start time, and read back from the name alone', () => {
+    expect(acceptanceBuilderName(SELF)).toBe(SELF_NAME);
+    expect(parseBuilderOwner(SELF_NAME)).toEqual(SELF);
+    for (const other of ['default', 'gco-acceptance-42', 'my-gco-acceptance-aaaaaa-1-2']) {
+      expect(parseBuilderOwner(other)).toBeUndefined();
+    }
+  });
+
+  it('tag the host with six hex characters', () => {
+    expect(hostTag('box-606.example')).toMatch(/^[0-9a-f]{6}$/);
+    expect(hostTag('box-606.example')).toBe(hostTag('box-606.example'));
+    expect(hostTag('box-606.example')).not.toBe(hostTag('box-607.example'));
+  });
+});
+
+describe('process identity', () => {
+  it('parses every ps etime form', () => {
+    expect(parseEtime('  00:07\n')).toBe(7);
+    expect(parseEtime('02:03:04')).toBe(2 * 3600 + 3 * 60 + 4);
+    expect(parseEtime('1-00:00:10')).toBe(86_400 + 10);
+    expect(parseEtime('')).toBeUndefined();
+  });
+
+  it('counts EPERM as alive and ESRCH as gone', () => {
+    const throwing = (code: string) => () => {
+      throw Object.assign(new Error(code), { code });
+    };
+    expect(processIsAlive(1, () => true)).toBe(true);
+    expect(processIsAlive(1, throwing('EPERM'))).toBe(true);
+    expect(processIsAlive(1, throwing('ESRCH'))).toBe(false);
+  });
+
+  it("reads this process's start time from ps within the reaper's tolerance", async () => {
+    const started = await processStartedAt(process.pid);
+    expect(started).toBeDefined();
+    expect(Math.abs((started ?? 0) - selfOwner().start)).toBeLessThanOrEqual(3);
+    expect(await processStartedAt(2 ** 22 + 1)).toBeUndefined();
+  });
+});
+
+describe('sweepAcceptanceBuilders', () => {
+  it("removes this host's builders of dead or replaced processes and keeps the rest", async () => {
+    const isAlive = vi.fn((pid: number) => pid !== 8);
+    const sweep = await sweepAcceptanceBuilders(
       [
         'default',
-        'desktop-linux',
-        'gco-acceptance-7',
-        'gco-acceptance-8',
-        'gco-acceptance-9',
-        'gco-acceptance-x',
-        'my-gco-acceptance-8',
+        'gco-acceptance-42',
+        'gco-acceptance-aaaaaa-7-500', // live, same start: another run
+        'gco-acceptance-aaaaaa-8-500', // dead
+        'gco-acceptance-aaaaaa-9-500', // pid reused by a process started later
+        'gco-acceptance-aaaaaa-10-500', // pid not visible to ps
+        'gco-acceptance-bbbbbb-8-500', // another host: its pids mean nothing here
+        SELF_NAME, // a leftover with this run's own name
       ],
-      'gco-acceptance-9',
-      (pid) => alive.has(pid),
+      SELF,
+      isAlive,
+      (pid) => Promise.resolve({ 7: 501, 9: 900 }[pid]),
     );
-    expect(stale).toEqual(['gco-acceptance-8']);
+    expect(sweep.stale).toEqual([
+      'gco-acceptance-aaaaaa-8-500',
+      'gco-acceptance-aaaaaa-9-500',
+      'gco-acceptance-aaaaaa-10-500',
+      SELF_NAME,
+    ]);
+    expect(sweep.kept).toEqual(['gco-acceptance-aaaaaa-7-500', 'gco-acceptance-bbbbbb-8-500']);
+    expect(isAlive).not.toHaveBeenCalledWith(33);
   });
 });
 
 describe('startAcceptanceBuilder', () => {
-  it('creates a docker-container builder for this run and exports it in BUILDX_BUILDER', async () => {
+  it('creates a loading, GC-capped docker-container builder and exports it', async () => {
+    quiet();
     const env: NodeJS.ProcessEnv = {};
-    const docker = fakeDocker((args) =>
-      args[1] === 'ls'
-        ? { exitCode: 0, output: `${lsLine('default')}\n` }
-        : { exitCode: 0, output: '' },
-    );
-    const name = await startAcceptanceBuilder({ run: docker.run, env, pid: 1234 });
-    expect(name).toBe(`${ACCEPTANCE_BUILDER_PREFIX}1234`);
+    const docker = fakeDocker(withBuilders(['default']));
+    const name = await startAcceptanceBuilder({ run: docker.run, env, self: SELF });
+    expect(name).toBe(SELF_NAME);
     expect(env[BUILDX_BUILDER_ENV]).toBe(name);
     expect(docker.calls).toEqual([
+      ['info', '--format', '{{.ServerVersion}}'],
+      ['buildx', 'version'],
       ['buildx', 'ls', '--format', 'json'],
-      ['buildx', 'create', '--name', 'gco-acceptance-1234', '--driver', 'docker-container'],
+      ['buildx', 'create', '--name', SELF_NAME, ...BUILDER_CREATE_ARGS],
+    ]);
+    expect(BUILDER_CREATE_ARGS).toEqual([
+      '--driver',
+      'docker-container',
+      // Without it a plain `docker build` leaves its image in the builder only.
+      '--driver-opt',
+      'default-load=true',
+      '--buildkitd-flags',
+      '--allow-insecure-entitlement=network.host --oci-worker-gc --oci-worker-gc-keepstorage=1000,0,10000',
     ]);
   });
 
-  it("removes a killed run's builder and leaves a live run's alone", async () => {
-    const docker = fakeDocker((args) =>
-      args[1] === 'ls'
-        ? {
-            exitCode: 0,
-            output: [lsLine('gco-acceptance-11'), lsLine('gco-acceptance-22')].join('\n'),
-          }
-        : { exitCode: 0, output: '' },
-    );
-    await startAcceptanceBuilder({
+  it('exports the builder in process.env, which the worker forks inherit', async () => {
+    quiet();
+    vi.stubEnv(BUILDX_BUILDER_ENV, 'default');
+    const docker = fakeDocker(withBuilders([]));
+    const name = await startAcceptanceBuilder({ run: docker.run, self: SELF });
+    expect(process.env[BUILDX_BUILDER_ENV]).toBe(name);
+  });
+
+  it('caps and removes only its own builder, and never prunes', async () => {
+    quiet();
+    const docker = fakeDocker(withBuilders(['default', 'gco-acceptance-aaaaaa-8-500']));
+    const name = await startAcceptanceBuilder({
       run: docker.run,
       env: {},
-      pid: 33,
-      isAlive: (pid) => pid === 22,
+      self: SELF,
+      isAlive: () => false,
     });
-    expect(docker.calls).toContainEqual(['buildx', 'rm', '--force', 'gco-acceptance-11']);
-    expect(docker.calls.flat()).not.toContain('gco-acceptance-22');
-  });
-
-  it('never prunes the shared build cache', async () => {
-    const docker = fakeDocker((args) =>
-      args[1] === 'ls'
-        ? { exitCode: 0, output: lsLine('gco-acceptance-5') }
-        : { exitCode: 0, output: '' },
-    );
-    await startAcceptanceBuilder({ run: docker.run, env: {}, pid: 6, isAlive: () => false });
-    await stopAcceptanceBuilder(acceptanceBuilderName(6), docker.run);
+    await stopAcceptanceBuilder(name ?? '', docker.run);
     expect(docker.calls.flat()).not.toContain('prune');
+    expect(docker.calls.flat()).not.toContain('default');
+    // The GC cap rides only on the create of this run's builder; removal reaches only harness builders.
+    const gcCalls = docker.calls.filter((c) => c.some((a) => a.includes('--oci-worker-gc')));
+    expect(gcCalls.map((c) => c.slice(0, 4))).toEqual([['buildx', 'create', '--name', SELF_NAME]]);
+    expect(docker.calls.filter((c) => c[1] === 'rm').map((c) => c[3])).toEqual([
+      'gco-acceptance-aaaaaa-8-500',
+      SELF_NAME,
+    ]);
   });
 
-  it('creates nothing on a host without Buildx', async () => {
+  it("removes a stale builder with the run's own name before creating it", async () => {
+    quiet();
+    const docker = fakeDocker(withBuilders([SELF_NAME]));
+    await startAcceptanceBuilder({ run: docker.run, env: {}, self: SELF });
+    const rm = docker.calls.findIndex((c) => c[1] === 'rm' && c[3] === SELF_NAME);
+    const create = docker.calls.findIndex((c) => c[1] === 'create');
+    expect(rm).toBeGreaterThan(-1);
+    expect(rm).toBeLessThan(create);
+  });
+
+  it('creates nothing when the daemon is unreachable, even where create would fail', async () => {
+    quiet();
     const env: NodeJS.ProcessEnv = {};
-    const docker = fakeDocker(() => ({ exitCode: 127, output: 'docker: not found' }));
-    expect(await startAcceptanceBuilder({ run: docker.run, env, pid: 1 })).toBeUndefined();
+    // What a CLI with no daemon answers: `info` fails, `ls` exits 0, `create` exits 1.
+    const docker = fakeDocker((args) =>
+      args[0] === 'info' || args[1] === 'create'
+        ? { exitCode: 1, output: 'Cannot connect to the Docker daemon' }
+        : OK,
+    );
+    await expect(
+      startAcceptanceBuilder({ run: docker.run, env, self: SELF }),
+    ).resolves.toBeUndefined();
     expect(env[BUILDX_BUILDER_ENV]).toBeUndefined();
-    expect(docker.calls).toHaveLength(1);
+    expect(docker.calls).toEqual([['info', '--format', '{{.ServerVersion}}']]);
+  });
+
+  it('creates nothing when Buildx is missing', async () => {
+    quiet();
+    const env: NodeJS.ProcessEnv = {};
+    const docker = fakeDocker((args) =>
+      args[0] === 'buildx' ? { exitCode: 1, output: "'buildx' is not a docker command" } : OK,
+    );
+    expect(await startAcceptanceBuilder({ run: docker.run, env, self: SELF })).toBeUndefined();
+    expect(env[BUILDX_BUILDER_ENV]).toBeUndefined();
+    expect(docker.calls.map((c) => c[1])).toEqual(['--format', 'version']);
+  });
+
+  it('still creates its own builder, without a sweep, when buildx ls fails', async () => {
+    const warn = quiet();
+    const env: NodeJS.ProcessEnv = {};
+    const docker = fakeDocker((args) =>
+      args[1] === 'ls' ? { exitCode: 1, output: 'unknown flag: --format' } : OK,
+    );
+    expect(await startAcceptanceBuilder({ run: docker.run, env, self: SELF })).toBe(SELF_NAME);
+    expect(env[BUILDX_BUILDER_ENV]).toBe(SELF_NAME);
+    expect(docker.calls.some((c) => c[1] === 'rm')).toBe(false);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('buildx ls failed'));
   });
 
   it('throws rather than fall back to the default builder when create fails', async () => {
+    quiet();
     const env: NodeJS.ProcessEnv = {};
-    const docker = fakeDocker((args) =>
-      args[1] === 'create' ? { exitCode: 1, output: 'boom' } : { exitCode: 0, output: '' },
+    const docker = fakeDocker(
+      withBuilders([], (args) => (args[1] === 'create' ? { exitCode: 1, output: 'boom' } : OK)),
     );
-    await expect(startAcceptanceBuilder({ run: docker.run, env, pid: 1 })).rejects.toThrow(
+    await expect(startAcceptanceBuilder({ run: docker.run, env, self: SELF })).rejects.toThrow(
       'could not create',
     );
     expect(env[BUILDX_BUILDER_ENV]).toBeUndefined();
@@ -121,17 +251,39 @@ describe('startAcceptanceBuilder', () => {
 
 describe('stopAcceptanceBuilder', () => {
   it('removes the builder with its state, and reports a failure without throwing', async () => {
+    quiet();
     const ok = fakeDocker();
-    expect(await stopAcceptanceBuilder('gco-acceptance-3', ok.run)).toBe(true);
+    expect(await stopAcceptanceBuilder(SELF_NAME, ok.run)).toBe(true);
     // No `--keep-state`: the state volume IS the build cache.
-    expect(ok.calls).toEqual([['buildx', 'rm', '--force', 'gco-acceptance-3']]);
+    expect(ok.calls).toEqual([['buildx', 'rm', '--force', SELF_NAME]]);
 
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const warn = quiet();
     const failing = fakeDocker(() => ({ exitCode: 1, output: 'in use' }));
-    expect(await stopAcceptanceBuilder('gco-acceptance-3', failing.run)).toBe(false);
+    expect(await stopAcceptanceBuilder(SELF_NAME, failing.run)).toBe(false);
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining('docker buildx rm --force gco-acceptance-3'),
+      expect.stringContaining(`docker buildx rm --force ${SELF_NAME}`),
     );
-    warn.mockRestore();
+  });
+});
+
+describe('removeBuilderOnExit', () => {
+  it('starts a detached removal on exit until it is cancelled', () => {
+    const unref = vi.fn();
+    const spawnDetached = vi.fn<DetachedSpawn>(() => ({ unref }));
+    const target = new EventEmitter();
+
+    const cancel = removeBuilderOnExit(SELF_NAME, spawnDetached, target);
+    target.emit('exit');
+    expect(spawnDetached).toHaveBeenCalledWith('docker', ['buildx', 'rm', '--force', SELF_NAME], {
+      detached: true,
+      stdio: 'ignore',
+    });
+    expect(unref).toHaveBeenCalled();
+
+    spawnDetached.mockClear();
+    removeBuilderOnExit(SELF_NAME, spawnDetached, target)();
+    cancel();
+    target.emit('exit');
+    expect(spawnDetached).not.toHaveBeenCalled();
   });
 });

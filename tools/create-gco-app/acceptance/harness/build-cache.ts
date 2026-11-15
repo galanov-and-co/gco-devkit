@@ -1,6 +1,5 @@
 /**
- * The run's own BuildKit builder, so the build cache its image rows create goes away with the run
- * (gco-devkit#1249).
+ * The run's own BuildKit builder, so the build cache its image rows create goes away with the run.
  *
  * `stopLiveStack`'s `--rmi local` removes the images a row builds, but not their build cache. On the
  * shared default builder that cache stayed behind: one `run-e2e-checks` run grew it by about 14 GB
@@ -8,29 +7,54 @@
  * built a record — its prune filters have no label — and a global `docker builder prune` would take
  * every other session's cache on the same Docker with it.
  *
- * So `globalSetup` creates a `docker-container` builder named for its own process and points
- * `BUILDX_BUILDER` at it. The worker forks inherit the variable, and every `docker compose build`,
- * `docker build` and bake under them builds there. `teardown()` removes the builder, which removes
- * its state volume and with it the whole cache. Compose loads each image it builds into the
- * daemon's store, so `up`, `run` and `--rmi local` see the images as before.
+ * So `globalSetup` creates a `docker-container` builder of its own and points `BUILDX_BUILDER` at
+ * it. The worker forks inherit the variable, and every `docker compose build` (bake or not),
+ * `docker build` and `docker buildx build` under them builds there. The builder is created with
+ * `default-load=true`, so every build is loaded into the daemon's image store, a plain `docker build`
+ * included; `up`, `run` and `--rmi local` see the images as before. `teardown()` removes the builder,
+ * which removes its state volume and with it the whole cache.
  *
- * A run killed before `teardown()` leaves its builder behind. The next run's `setup()` removes every
- * `gco-acceptance-<pid>` builder whose process is gone, so the leak is bounded by one run. A live
- * process's builder is never touched: a concurrent run in another checkout keeps its own.
+ * Between builds, BuildKit's own garbage collector trims the builder to {@link BUILDER_MAX_USED_MB}:
+ * rows still share recent layers, and the cache no longer grows by every row's images.
  *
- * Cost: each run starts cold. Base images are pulled into the builder and every layer is built once
- * per run. Within a run, the rows share the builder's cache as they shared the default one.
+ * The name is `gco-acceptance-<host>-<pid>-<start>`: a hash of the hostname, the pid and the
+ * process start time in epoch seconds. A run killed before `teardown()` leaves its builder behind;
+ * the next run on the same host removes every such builder whose process is gone or whose pid now
+ * belongs to a process started at another time. A builder of another host (a container sharing the
+ * socket) or of a live run is kept and logged.
+ *
+ * Cost: each run starts cold. Base images are pulled into the builder, which ignores the daemon's
+ * image store and its `registry-mirrors`; a mirror goes in `$BUILDX_CONFIG/buildkitd.default.toml`.
  *
  * A leaf module: it imports nothing from the harness barrel.
  */
 
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { hostname } from 'node:os';
 
-/** Every builder this harness creates is named `<prefix><pid>`. */
+/** Every builder this harness creates starts with this prefix. */
 export const ACCEPTANCE_BUILDER_PREFIX = 'gco-acceptance-';
 
 /** The Buildx variable that selects the builder for `docker build`, bake and `docker compose build`. */
 export const BUILDX_BUILDER_ENV = 'BUILDX_BUILDER';
+
+/** The most cache the run's builder keeps between builds, in MB. One e2e row alone built ~14 GB. */
+export const BUILDER_MAX_USED_MB = 10_000;
+
+/** The `buildx create` arguments after `--name <name>`. */
+export const BUILDER_CREATE_ARGS: readonly string[] = [
+  '--driver',
+  'docker-container',
+  '--driver-opt',
+  'default-load=true',
+  '--buildkitd-flags',
+  // The first flag is the docker-container driver's default, which a custom flag list replaces.
+  `--allow-insecure-entitlement=network.host --oci-worker-gc --oci-worker-gc-keepstorage=1000,0,${BUILDER_MAX_USED_MB}`,
+];
+
+/** A start time in a name and one read back from `ps` may differ by rounding. */
+const START_TOLERANCE_S = 3;
 
 /** What a `docker` invocation returned. `exitCode` is non-zero when the binary could not start. */
 export interface DockerResult {
@@ -40,11 +64,11 @@ export interface DockerResult {
 
 export type DockerRunner = (args: readonly string[], timeoutMs: number) => Promise<DockerResult>;
 
-/** Runs `docker <args>`; never rejects. */
-export const runDocker: DockerRunner = (args, timeoutMs) =>
-  new Promise((resolve) => {
+/** Runs `<file> <args>`; never rejects. */
+function runFile(file: string, args: readonly string[], timeoutMs: number): Promise<DockerResult> {
+  return new Promise((resolve) => {
     execFile(
-      'docker',
+      file,
       [...args],
       { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 },
       (error, stdout, stderr) => {
@@ -58,20 +82,76 @@ export const runDocker: DockerRunner = (args, timeoutMs) =>
       },
     );
   });
+}
 
-export function acceptanceBuilderName(pid: number = process.pid): string {
-  return `${ACCEPTANCE_BUILDER_PREFIX}${pid}`;
+/** Runs `docker <args>`; never rejects. */
+export const runDocker: DockerRunner = (args, timeoutMs) => runFile('docker', args, timeoutMs);
+
+/** The identity a builder name carries. */
+export interface BuilderOwner {
+  readonly host: string;
+  readonly pid: number;
+  readonly start: number;
+}
+
+/** Six hex characters of the hostname's SHA-256: names stay short and valid for any hostname. */
+export function hostTag(name: string = hostname()): string {
+  return createHash('sha256').update(name).digest('hex').slice(0, 6);
+}
+
+/** This process, in epoch seconds since it started. */
+export function selfOwner(): BuilderOwner {
+  return {
+    host: hostTag(),
+    pid: process.pid,
+    start: Math.round(Date.now() / 1000 - process.uptime()),
+  };
+}
+
+export function acceptanceBuilderName(owner: BuilderOwner): string {
+  return `${ACCEPTANCE_BUILDER_PREFIX}${owner.host}-${owner.pid}-${owner.start}`;
+}
+
+/** The owner a harness builder name carries, or `undefined` for any other builder. */
+export function parseBuilderOwner(name: string): BuilderOwner | undefined {
+  const match = new RegExp(`^${ACCEPTANCE_BUILDER_PREFIX}([0-9a-f]{6})-(\\d+)-(\\d+)$`).exec(name);
+  const [, host, pid, start] = match ?? [];
+  if (host === undefined || pid === undefined || start === undefined) return undefined;
+  return { host, pid: Number(pid), start: Number(start) };
 }
 
 /** True while `pid` names a live process. `EPERM` is a live process owned by someone else. */
-export function processIsAlive(pid: number): boolean {
+export function processIsAlive(
+  pid: number,
+  kill: (pid: number, signal: number) => unknown = (p, signal) => process.kill(p, signal),
+): boolean {
   try {
-    process.kill(pid, 0);
+    kill(pid, 0);
     return true;
   } catch (err) {
     return (err as NodeJS.ErrnoException).code === 'EPERM';
   }
 }
+
+/** Seconds in a `ps -o etime=` value: `[[dd-]hh:]mm:ss`. `undefined` when it is not one. */
+export function parseEtime(etime: string): number | undefined {
+  const match = /^(?:(?:(\d+)-)?(\d+):)?(\d+):(\d+)$/.exec(etime.trim());
+  if (match === null) return undefined;
+  const [, days, hours, minutes, seconds] = match;
+  return (
+    Number(days ?? 0) * 86_400 + Number(hours ?? 0) * 3_600 + Number(minutes) * 60 + Number(seconds)
+  );
+}
+
+/** When `pid` started, in epoch seconds, or `undefined` when no such process is visible. */
+export type StartLookup = (pid: number) => Promise<number | undefined>;
+
+export const processStartedAt: StartLookup = async (pid) => {
+  const result = await runFile('ps', ['-o', 'etime=', '-p', String(pid)], 10_000);
+  if (result.exitCode !== 0) return undefined;
+  const elapsed = parseEtime(result.output);
+  return elapsed === undefined ? undefined : Math.round(Date.now() / 1000) - elapsed;
+};
 
 /**
  * The builder names in `docker buildx ls --format json` output: one JSON object per line. Node
@@ -88,17 +168,45 @@ export function parseBuilderNames(lsJson: string): string[] {
   return names;
 }
 
-/** This harness's builders whose creating process is gone, never `self`. */
-export function staleAcceptanceBuilders(
+export interface BuilderSweep {
+  /** Builders to remove: this host's, whose process is gone or was replaced by another. */
+  readonly stale: string[];
+  /** Harness builders left alone: a live run's, or another host's. */
+  readonly kept: string[];
+}
+
+/**
+ * Sort this harness's builders into stale and kept, relative to `self`. A builder named exactly
+ * `self` is stale: this process has not created its builder yet, so that one is a leftover.
+ */
+export async function sweepAcceptanceBuilders(
   names: readonly string[],
-  self: string,
+  self: BuilderOwner,
   isAlive: (pid: number) => boolean = processIsAlive,
-): string[] {
-  const pattern = new RegExp(`^${ACCEPTANCE_BUILDER_PREFIX}(\\d+)$`);
-  return names.filter((name) => {
-    const pid = pattern.exec(name)?.[1];
-    return pid !== undefined && name !== self && !isAlive(Number(pid));
-  });
+  startedAt: StartLookup = processStartedAt,
+): Promise<BuilderSweep> {
+  const stale: string[] = [];
+  const kept: string[] = [];
+  for (const name of names) {
+    const owner = parseBuilderOwner(name);
+    if (owner === undefined) continue;
+    if (owner.host !== self.host) {
+      kept.push(name);
+      continue;
+    }
+    if (name === acceptanceBuilderName(self)) {
+      stale.push(name);
+      continue;
+    }
+    if (!isAlive(owner.pid)) {
+      stale.push(name);
+      continue;
+    }
+    const start = await startedAt(owner.pid);
+    if (start === undefined || Math.abs(start - owner.start) > START_TOLERANCE_S) stale.push(name);
+    else kept.push(name);
+  }
+  return { stale, kept };
 }
 
 /** Removing a builder deletes its state volume, which can hold tens of GB. */
@@ -125,45 +233,111 @@ export async function stopAcceptanceBuilder(
   return false;
 }
 
+/** The part of `process` the exit hook uses. */
+export interface ExitTarget {
+  once(event: 'exit', listener: () => void): unknown;
+  off(event: 'exit', listener: () => void): unknown;
+}
+
+export type DetachedSpawn = (
+  command: string,
+  args: readonly string[],
+  options: { detached: true; stdio: 'ignore' },
+) => { unref(): void };
+
+/**
+ * Remove `name` when the process exits without `teardown()`, as on Ctrl-C, where vitest calls
+ * `process.exit()` without closing. The `exit` handler must be synchronous, so it starts a detached
+ * `docker buildx rm` that outlives this process. Returns the function that unregisters it.
+ */
+export function removeBuilderOnExit(
+  name: string,
+  spawnDetached: DetachedSpawn = spawn,
+  target: ExitTarget = process,
+): () => void {
+  const onExit = (): void => {
+    try {
+      spawnDetached('docker', ['buildx', 'rm', '--force', name], {
+        detached: true,
+        stdio: 'ignore',
+      }).unref();
+    } catch {
+      // The next run reaps the builder.
+    }
+  };
+  target.once('exit', onExit);
+  return () => {
+    target.off('exit', onExit);
+  };
+}
+
 export interface StartBuilderOptions {
   readonly run?: DockerRunner;
   readonly env?: NodeJS.ProcessEnv;
-  readonly pid?: number;
+  readonly self?: BuilderOwner;
   readonly isAlive?: (pid: number) => boolean;
+  readonly startedAt?: StartLookup;
 }
 
 /**
- * Remove stale builders from killed runs, create this run's builder and export it in
- * `BUILDX_BUILDER`. Returns the builder name, or `undefined` on a host without Buildx, where no
- * image row can build anyway. Throws when Buildx is there but the builder cannot be created:
- * building on the default builder instead would bring the leak back without a word.
+ * Create this run's builder and export it in `BUILDX_BUILDER`, after removing stale builders of
+ * killed runs. Returns the builder name, or `undefined` when the Docker daemon is unreachable or
+ * Buildx is missing: no image row can build then, and every other row runs as before.
+ *
+ * With the daemon up and Buildx present, a failed create throws: building on the default builder
+ * instead would bring the leak back without a word. A failed `buildx ls` only skips the sweep — the
+ * run still gets its own builder, and a later run reaps what this one could not see.
  */
 export async function startAcceptanceBuilder(
   opts: StartBuilderOptions = {},
 ): Promise<string | undefined> {
   const run = opts.run ?? runDocker;
   const env = opts.env ?? process.env;
-  const name = acceptanceBuilderName(opts.pid);
+  const self = opts.self ?? selfOwner();
+  const name = acceptanceBuilderName(self);
 
-  const ls = await run(['buildx', 'ls', '--format', 'json'], 60_000);
-  if (ls.exitCode !== 0) {
+  const info = await run(['info', '--format', '{{.ServerVersion}}'], 60_000);
+  if (info.exitCode !== 0) {
     console.log(
-      `[build-cache] docker buildx is not available (exit ${ls.exitCode}); no builder created, ` +
-        'and no image row can build on this host',
+      `[build-cache] the Docker daemon is not reachable (exit ${info.exitCode}); no builder ` +
+        'created, and no image row can build on this host',
     );
     return undefined;
   }
-  for (const stale of staleAcceptanceBuilders(parseBuilderNames(ls.output), name, opts.isAlive)) {
+  const version = await run(['buildx', 'version'], 60_000);
+  if (version.exitCode !== 0) {
     console.log(
-      `[build-cache] removing builder ${stale}, left by a run that ended without teardown`,
+      `[build-cache] docker buildx is not available (exit ${version.exitCode}); no builder ` +
+        'created, and no image row can build on this host',
     );
-    await stopAcceptanceBuilder(stale, run);
+    return undefined;
   }
 
-  const create = await run(
-    ['buildx', 'create', '--name', name, '--driver', 'docker-container'],
-    60_000,
-  );
+  const ls = await run(['buildx', 'ls', '--format', 'json'], 60_000);
+  if (ls.exitCode === 0) {
+    const sweep = await sweepAcceptanceBuilders(
+      parseBuilderNames(ls.output),
+      self,
+      opts.isAlive,
+      opts.startedAt,
+    );
+    for (const stale of sweep.stale) {
+      console.log(
+        `[build-cache] removing builder ${stale}, left by a run that ended without teardown`,
+      );
+      await stopAcceptanceBuilder(stale, run);
+    }
+    for (const kept of sweep.kept) {
+      console.log(`[build-cache] keeping builder ${kept}: a live run's, or another host's`);
+    }
+  } else {
+    console.warn(
+      `[build-cache] docker buildx ls failed (exit ${ls.exitCode}); stale builders of killed runs ` +
+        `are not removed this run:\n${ls.output.slice(-2000)}`,
+    );
+  }
+
+  const create = await run(['buildx', 'create', '--name', name, ...BUILDER_CREATE_ARGS], 60_000);
   if (create.exitCode !== 0) {
     throw new Error(
       `[build-cache] could not create the run's builder ${name} (exit ${create.exitCode}):\n` +

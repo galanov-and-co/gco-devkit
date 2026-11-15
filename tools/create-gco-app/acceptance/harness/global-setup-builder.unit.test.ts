@@ -1,6 +1,7 @@
 /**
- * Pins the build-cache cleanup in `global-setup.ts` (gco-devkit#1249): `teardown()` removes the
- * builder `setup()` created. Delete that call and the first test goes red.
+ * Pins the build-cache cleanup in `global-setup.ts`: `teardown()` removes the builder `setup()`
+ * created, also after a setup that failed half-way or a read-only contract violation, and the exit
+ * hook covers a run that ends without `teardown()`.
  */
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -15,17 +16,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const hoisted = vi.hoisted(() => ({
   start: vi.fn<() => Promise<string | undefined>>(),
   stop: vi.fn<(name: string) => Promise<boolean>>(),
+  onExit: vi.fn<(name: string) => () => void>(),
+  cancelExit: vi.fn<() => void>(),
+  generate: vi.fn<() => Promise<{ projectDir: string; scenarioDir: string }>>(),
+  digest: vi.fn<() => Promise<Record<string, string>>>(),
   dir: { value: '' },
 }));
 
 vi.mock('./build-cache.js', () => ({
   startAcceptanceBuilder: hoisted.start,
   stopAcceptanceBuilder: hoisted.stop,
+  removeBuilderOnExit: hoisted.onExit,
 }));
 vi.mock('./generate.js', () => ({
-  generateViaCreate: vi.fn(() =>
-    Promise.resolve({ projectDir: hoisted.dir.value, scenarioDir: hoisted.dir.value }),
-  ),
+  generateViaCreate: hoisted.generate,
 }));
 vi.mock('./exec.js', () => ({
   runCommand: vi.fn(() => Promise.resolve({ exitCode: 0, output: '' })),
@@ -51,7 +55,7 @@ vi.mock('./workspace.js', () => ({
 }));
 vi.mock('./integrity.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./integrity.js')>()),
-  digestProtectedSet: vi.fn(() => Promise.resolve({ 'package.json': 'digest' })),
+  digestProtectedSet: hoisted.digest,
 }));
 
 describe('global-setup owns the builder for the run', () => {
@@ -59,6 +63,12 @@ describe('global-setup owns the builder for the run', () => {
     hoisted.dir.value = await mkdtemp(path.join(tmpdir(), 'build-cache-unit-'));
     hoisted.start.mockReset().mockResolvedValue('gco-acceptance-4242');
     hoisted.stop.mockReset().mockResolvedValue(true);
+    hoisted.cancelExit.mockReset();
+    hoisted.onExit.mockReset().mockReturnValue(hoisted.cancelExit);
+    hoisted.generate
+      .mockReset()
+      .mockResolvedValue({ projectDir: hoisted.dir.value, scenarioDir: hoisted.dir.value });
+    hoisted.digest.mockReset().mockResolvedValue({ 'package.json': 'digest' });
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
   });
   afterEach(async () => {
@@ -79,6 +89,38 @@ describe('global-setup owns the builder for the run', () => {
     expect(process.exitCode ?? 0).toBe(0);
   });
 
+  it('registers the exit hook for the builder and cancels it in teardown()', async () => {
+    vi.stubEnv('GCO_SKIP_SHARED_SCAFFOLDS', undefined);
+    const { setup, teardown } = await import('../global-setup.js');
+    await setup();
+    expect(hoisted.onExit).toHaveBeenCalledWith('gco-acceptance-4242');
+    expect(hoisted.cancelExit).not.toHaveBeenCalled();
+    await teardown();
+    expect(hoisted.cancelExit).toHaveBeenCalledTimes(1);
+  });
+
+  it('teardown() removes the builder after a setup that failed past its creation', async () => {
+    vi.stubEnv('GCO_SKIP_SHARED_SCAFFOLDS', undefined);
+    hoisted.generate.mockRejectedValue(new Error('scaffold failed'));
+    const { setup, teardown } = await import('../global-setup.js');
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await expect(setup()).rejects.toThrow('scaffold failed');
+    // No fixture was written, so teardown() fails the run too, and still removes the builder.
+    await expect(teardown()).rejects.toThrow('fixture is missing');
+    expect(hoisted.stop).toHaveBeenCalledWith('gco-acceptance-4242');
+  });
+
+  it('teardown() removes the builder when the read-only contract was broken', async () => {
+    vi.stubEnv('GCO_SKIP_SHARED_SCAFFOLDS', undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { setup, teardown } = await import('../global-setup.js');
+    await setup();
+    hoisted.digest.mockResolvedValue({ 'package.json': 'changed' });
+    await expect(teardown()).rejects.toThrow();
+    expect(process.exitCode).toBe(1);
+    expect(hoisted.stop).toHaveBeenCalledWith('gco-acceptance-4242');
+  });
+
   it('a structure-only run (GCO_SKIP_SHARED_SCAFFOLDS=1) creates no builder', async () => {
     vi.stubEnv('GCO_SKIP_SHARED_SCAFFOLDS', '1');
     const { setup, teardown } = await import('../global-setup.js');
@@ -86,5 +128,6 @@ describe('global-setup owns the builder for the run', () => {
     await teardown();
     expect(hoisted.start).not.toHaveBeenCalled();
     expect(hoisted.stop).not.toHaveBeenCalled();
+    expect(hoisted.onExit).not.toHaveBeenCalled();
   });
 });

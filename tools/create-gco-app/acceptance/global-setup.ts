@@ -31,7 +31,8 @@
  *    after `setup()` has returned. A stale or missing value is also harmless
  *    here — the fork falls back to probing for itself.
  *  - **The run's BuildKit builder goes over `process.env` too** (`BUILDX_BUILDER`, see
- *    `harness/build-cache.ts`). `teardown()` removes it, and the build cache with it.
+ *    `harness/build-cache.ts`). `teardown()` removes it, and the build cache with it; an
+ *    exit hook removes it when vitest exits without `teardown()`, as on Ctrl-C.
  *
  * READ-ONLY CONTRACT: tests must NOT mutate the shared scaffolds directly.
  * Positives read the installed state; negatives COPY the
@@ -87,10 +88,16 @@ import {
   resolveCopyMethod,
 } from './harness/workspace.js';
 import { getScenario } from './scenarios.js';
-import { startAcceptanceBuilder, stopAcceptanceBuilder } from './harness/build-cache.js';
+import {
+  removeBuilderOnExit,
+  startAcceptanceBuilder,
+  stopAcceptanceBuilder,
+} from './harness/build-cache.js';
 
 /** This run's BuildKit builder (`harness/build-cache.ts`); `teardown()` removes it. */
 let builder: string | undefined;
+/** Unregisters the exit hook that removes `builder` when vitest exits without `teardown()`. */
+let cancelBuilderExitHook: (() => void) | undefined;
 
 interface FixtureEntry {
   readonly slug: string;
@@ -190,8 +197,9 @@ export async function setup(): Promise<void> {
   await exportCopyMethod();
 
   // Every image this run builds goes to a builder of its own, so `teardown()` can remove the
-  // build cache with it (gco-devkit#1249). After the skip guard: a structure-only run builds no image.
+  // build cache with it. After the skip guard: a structure-only run builds no image.
   builder = await startAcceptanceBuilder();
+  if (builder !== undefined) cancelBuilderExitHook = removeBuilderOnExit(builder);
 
   // A stale fixture from a previous aborted run would point at a deleted
   // scaffold; remove it before we (re)write.
@@ -288,6 +296,8 @@ export async function teardown(): Promise<void> {
     await stopAcceptanceBuilder(builder);
     builder = undefined;
   }
+  cancelBuilderExitHook?.();
+  cancelBuilderExitHook = undefined;
   // The run ledger: each file's part, merged into `acceptance/.out/ledger-<shard>.json`.
   // A merge that throws fails the run at the end; it must not skip the verification and cleanup below.
   let ledgerError: string | undefined;
