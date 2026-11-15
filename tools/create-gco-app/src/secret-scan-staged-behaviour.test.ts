@@ -627,7 +627,7 @@ describe('scan:secrets:staged, run against the staged state git handed the hook'
     } finally {
       vi.unstubAllEnvs();
     }
-    expect(readFileSync(seen, 'utf8')).toBe('github_harness-check');
+    expect(readFileSync(seen, 'utf8'), 'the run did not carry RUNNER_TRACKING_ID').toBe('github_harness-check');
   });
 
   it(
