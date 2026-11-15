@@ -14,7 +14,7 @@ import type {
 } from '../../src/contracts.js';
 import type { LogEvent, RunStreamEvent } from '../../src/events.js';
 import { serverInternals } from '../../src/host.server.js';
-import { onEvent } from '../../src/log.js';
+import { onEvent, type EventSink } from '../../src/log.js';
 import { FakeHarness, fakeDeclaration, type FakeOptions } from '../../src/testing/harness.js';
 import type { FakeAttempt } from '../../src/testing/script.js';
 import { fakeRegistry } from './registry.js';
@@ -143,6 +143,34 @@ export async function waitFor(check: () => boolean, what: string, tries = 500): 
     await new Promise((resolve) => setImmediate(resolve));
   }
   throw new Error(`timed out waiting for ${what}`);
+}
+
+/**
+ * An event sink that blocks the thread for `ms` at each event `matches` picks: a GC pause or a starved CI runner at
+ * that point. A test whose order rests on a timer racing the core fails under it; one that waits on a signal does not.
+ */
+export const stallAt = (matches: (event: LogEvent) => boolean, ms: number): EventSink =>
+  onEvent((event) => {
+    if (matches(event)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  });
+
+/**
+ * Releases the manual gate, or the first-turn `hold`, of fake session `held` once fake session `ended` was closed: the
+ * core closes a session whose events ended while it was idle, so a message sent after the release must resume it
+ * (D29 S2).
+ */
+export async function releaseAfterClose(
+  fake: FakeHarness,
+  sessions: { ended: number; held: number },
+): Promise<void> {
+  const { ended, held } = sessions;
+  await waitFor(
+    () =>
+      fake.callsOf('close').some((call) => call.session === ended) &&
+      fake.callsOf('start').some((call) => call.session === held),
+    `fake session ${ended} closed`,
+  );
+  fake.release(held);
 }
 
 /** A tool result's text parsed as JSON. */
