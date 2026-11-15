@@ -1,0 +1,4 @@
+golangci-lint run --config .golangci.yml
+generated code is up to date
+read_replica.sql files hold reads only
+go build -o bin/server ./cmd/...

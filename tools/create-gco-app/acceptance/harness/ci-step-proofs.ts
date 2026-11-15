@@ -4,14 +4,17 @@
  *
  * An exit code catches "always fails", not "checks nothing": a step whose script
  * was emptied, or whose tool found nothing to read, exits 0 the same. Each proof
- * below is anchored to a whole line the tool writes after doing its work, so the
- * runner's echo of the command (`$ <script body>`, make's recipe lines) never
- * satisfies it, and is never a line the tool also prints when it read nothing.
+ * below is anchored at the start of a line (`^…`, multiline) and names what the
+ * tool writes after doing its work, never the command, and is never a line the
+ * tool also prints when it read nothing. The start anchor keeps pnpm's echo
+ * (`$ <script body>`) out; make echoes its recipe lines with no prefix, so for
+ * `make` steps it is the needle naming tool output that keeps the echo out.
  * `proof-of-work.unit.test.ts` runs every proof against the captured output of
  * its step (`fixtures/proof-of-work/`), and against outputs that must not
  * satisfy it: the step emptied (`$ true`), the step emptied with its echo still
- * naming the tool (`$ : <command>`), and, where the tool has one, its output
- * when it read nothing.
+ * naming the tool (`$ : <command>`), where the tool has one, its output when it
+ * read nothing, and, for a proof of several lines, the output with each proven
+ * part cut.
  *
  * The step set is DISCOVERED from the scaffold's workflows, so it can grow. A
  * step with no entry here fails its slot by name: add its proof, never a skip.

@@ -48,7 +48,9 @@
  *  |                           |                              | §4)               |
  *  | performance:lighthouse    | exit 0; this run saved one   | (no clean neg)    |
  *  |                           | scored lhr per configured    |                   |
- *  |                           | run, of the configured page  |                   |
+ *  |                           | run × configured URL, each   |                   |
+ *  |                           | of a configured page, the    |                   |
+ *  |                           | frontend's own among them    |                   |
  *
  * PAGE WEIGHT (island hydration JS). `performance:page-weight` reported
  * `javascript: 0 B` on every hydrated page for its whole life before this plan:
@@ -2189,29 +2191,35 @@ function frontendChecks(
           result.exitCode,
           `frontend ${name} performance:lighthouse failed:\n` + result.output.slice(-3000),
         ).toBe(0);
-        // The results `lhci collect` saved in THIS run: one per configured run
-        // (`ci.collect.numberOfRuns` in the frontend's `.lighthouserc.cjs`),
-        // each of the page the config names — the frontend's base plus its
-        // default locale — and each with every category scored.
+        // The results `lhci collect` saved in THIS run: `ci.collect.numberOfRuns`
+        // per URL in `ci.collect.url` (the frontend's `.lighthouserc.cjs`), the
+        // frontend's own page — its base plus its default locale — among them,
+        // and each result with every category scored.
         const lhrc = createRequire(import.meta.url)(
           path.join(feDir(scaffold), '.lighthouserc.cjs'),
-        ) as { ci?: { collect?: { numberOfRuns?: unknown } } };
+        ) as { ci?: { collect?: { numberOfRuns?: unknown; url?: unknown } } };
         const numberOfRuns = lhrc.ci?.collect?.numberOfRuns;
         expect(numberOfRuns, `.lighthouserc.cjs sets no ci.collect.numberOfRuns`).toEqual(
           expect.any(Number),
         );
         expect(numberOfRuns as number).toBeGreaterThan(0);
+        const urls = lhrc.ci?.collect?.url;
+        expect(urls, `.lighthouserc.cjs sets no ci.collect.url list`).toEqual(
+          expect.arrayContaining([expect.any(String)]),
+        );
+        const pages = (urls as string[]).map((u) => new URL(u).pathname);
+        // `.lighthouserc.cjs.eta`: a sole frontend serves at `/`, one of several at `/<name>/`.
+        const frontends = scaffold.scenario.components.filter((c) => c.type === 'frontend');
+        expect(pages).toContain(frontends.length === 1 ? '/en/' : `/${name}/en/`);
         const runs = await readLighthouseRuns(feDir(scaffold), startedAt);
         expect(
           runs.length,
           `frontend ${name} performance:lighthouse saved ${runs.length} Lighthouse ` +
-            `results this run, not one per configured run:\n` + result.output.slice(-3000),
-        ).toBe(numberOfRuns);
-        // `.lighthouserc.cjs.eta`: a sole frontend serves at `/`, one of several at `/<name>/`.
-        const frontends = scaffold.scenario.components.filter((c) => c.type === 'frontend');
-        const page = frontends.length === 1 ? '/en/' : `/${name}/en/`;
+            `results this run, not ${numberOfRuns as number} per configured URL ` +
+            `(${pages.join(', ')}):\n` + result.output.slice(-3000),
+        ).toBe((numberOfRuns as number) * pages.length);
         for (const run of runs) {
-          expect(new URL(run.requestedUrl).pathname, run.file).toBe(page);
+          expect(pages, run.file).toContain(new URL(run.requestedUrl).pathname);
           expect(Object.keys(run.scores), run.file).toEqual(
             expect.arrayContaining(['performance', 'accessibility', 'best-practices', 'seo']),
           );

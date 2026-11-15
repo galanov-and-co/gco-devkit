@@ -247,8 +247,9 @@ describe('report-file readers', () => {
 
 describe('CI step proofs', () => {
   // `notProven`: the step emptied (`$ true`), emptied with its echo still naming
-  // the tool (`$ : <command>`), and, where the tool has one, its output when it
-  // read nothing. None may satisfy the proof.
+  // the tool (`$ : <command>`), where the tool has one, its output when it read
+  // nothing, and, for a proof of several lines, the output with each proven part
+  // cut. None may satisfy the proof.
   const cases: { step: CiStepRef; ran: string; notProven: string[]; context?: CiStepContext }[] = [
     {
       step: { kind: 'project-script', check: 'db:check', dir: 'edge/d1/audit' },
@@ -269,10 +270,15 @@ describe('CI step proofs', () => {
     {
       step: { kind: 'make', check: 'quality', dir: 'server/server' },
       ran: 'ci-make-quality.txt',
-      notProven: ['ci-make-quality-emptied.txt', 'ci-make-quality-echo.txt'],
+      notProven: [
+        'ci-make-quality-emptied.txt',
+        'ci-make-quality-echo.txt',
+        'ci-make-quality-no-test-cover.txt',
+        'ci-make-quality-no-codegen-check.txt',
+      ],
     },
     {
-      step: { kind: 'project-script', check: 'i18n:sync', dir: 'frontend/main' },
+      step: { kind: 'project-script', check: 'i18n:sync', dir: 'edge/workers/api' },
       ran: 'ci-i18n-sync.txt',
       notProven: ['ci-i18n-sync-emptied.txt', 'ci-i18n-sync-echo.txt'],
     },
@@ -284,7 +290,7 @@ describe('CI step proofs', () => {
     {
       step: { kind: 'project-script', check: 'openapi:manifest:check', dir: '.' },
       ran: 'manifest-check.txt',
-      notProven: ['manifest-check-emptied.txt'],
+      notProven: ['manifest-check-true.txt', 'manifest-check-emptied.txt'],
     },
     {
       step: { kind: 'project-script', check: 'scan:semgrep', dir: '.' },
@@ -324,6 +330,19 @@ describe('CI step proofs', () => {
     expect(proof!.proves(withoutSqlc, {})).toBe(true);
     const sqlcOnly = 'read_replica.sql files hold reads only\n';
     expect(proof!.proves(sqlcOnly, {})).toBe(false);
+  });
+
+  it('make quality needs both halves: each target cut alone still exits 0 with the other line', () => {
+    const [proof] = ciStepProofsFor({ kind: 'make', check: 'quality', dir: 'server/server' });
+    // Captured: `quality` with `test-cover` cut, as a run printed it (exit 0).
+    const noTestCover = fixture('ci-make-quality-no-test-cover.txt');
+    expect(noTestCover).toMatch(/^generated code is up to date$/m);
+    expect(proof!.proves(noTestCover, {})).toBe(false);
+    // `openapi-codegen-check` is `@`-silent but for its verdict, so cutting it
+    // leaves the run's output less that one line.
+    const noCodegenCheck = fixture('ci-make-quality-no-codegen-check.txt');
+    expect(noCodegenCheck).toMatch(/^ok\s+\S+\s+\S+\s+coverage: /m);
+    expect(proof!.proves(noCodegenCheck, {})).toBe(false);
   });
 
   it('every proof is exercised above', () => {
