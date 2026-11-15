@@ -22,6 +22,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { ALL_CAPABILITIES, ALLOW_SKIPS_ENV, CAPABILITIES_ENV } from '../harness/capabilities.js';
@@ -602,6 +603,18 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
   });
 });
 
+/** The map's own entry reader, so this file and `ci-test-shards.mjs` never read a `<dir>:<file>` entry two ways. */
+async function entryParser(): Promise<
+  (entry: string) => { dir: string; file?: string; part?: number; of?: number }
+> {
+  const module = (await import(
+    pathToFileURL(path.join(DEVKIT_ROOT, 'ci-test-shards.mjs')).href
+  )) as {
+    parseEntry: (entry: string) => { dir: string; file?: string; part?: number; of?: number };
+  };
+  return module.parseEntry;
+}
+
 /** The variables the "Run tests" step exports, each from the `ci-test-shards.mjs` subcommand it calls. */
 const SHARD_VARIABLES = {
   GCO_VITEST_SHARD: 'vitest-shard',
@@ -662,11 +675,11 @@ function listFiles(
 describe('a <dir>:<file> shard runs its file alone and every other shard of its dir leaves it out', () => {
   it('the per-shard vitest list divides the package with the file in exactly one shard', async () => {
     const shards = (JSON.parse(await read(MAP)) as { shards: Record<string, string[]> }).shards;
+    const parseEntry = await entryParser();
     const singles = Object.entries(shards).flatMap(([name, entries]) =>
       entries
-        .map((entry) => /^([^:@]+):([^:@]+)$/.exec(entry))
-        .filter((m): m is RegExpExecArray => m !== null)
-        .map((m) => ({ name, dir: m[1]!, file: m[2]! })),
+        .map(parseEntry)
+        .flatMap(({ dir, file }) => (file === undefined ? [] : [{ name, dir, file }])),
     );
     // Non-vacuity: the entry the shard map exists for.
     expect(singles).toContainEqual({
@@ -690,7 +703,7 @@ describe('a <dir>:<file> shard runs its file alone and every other shard of its 
 
       const others = Object.entries(shards)
         .filter(
-          ([other, entries]) => other !== name && entries.some((e) => e.split(/[:@]/)[0] === dir),
+          ([other, entries]) => other !== name && entries.some((e) => parseEntry(e).dir === dir),
         )
         .map(([other]) => other);
       expect(others.length, `${dir} has another shard`).toBeGreaterThan(0);

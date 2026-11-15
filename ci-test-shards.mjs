@@ -205,18 +205,33 @@ export function shardProblems(testable, map, scripts = {}) {
   return problems;
 }
 
-/** Every `<dir>:<file>` entry whose file does not exist under `root`. */
+/**
+ * Every `<dir>:<file>` entry whose file does not exist under `root`, or whose path holds a character outside
+ * `[A-Za-z0-9_./-]`: the package's test script appends `${GCO_VITEST_FILE}` unquoted, so a space would split it and
+ * a glob character would expand.
+ */
 export function fileEntryProblems(map, root) {
   const problems = [];
   for (const entries of Object.values(readShards(map))) {
     for (const entry of entries) {
       const { dir, file } = parseEntry(entry);
-      if (file !== undefined && !existsSync(join(root, dir, file))) {
+      if (file === undefined) continue;
+      if (!/^[\w./-]+$/.test(file)) {
+        problems.push(
+          `${entry} names a file with a character outside [A-Za-z0-9_./-]; the test script passes it unquoted`,
+        );
+      } else if (!existsSync(join(root, dir, file))) {
         problems.push(`${entry} names a file that is not in ${dir}`);
       }
     }
   }
   return problems;
+}
+
+/** Everything `check` reports for the workspace at `root` and `map`: the shard rules and the file entries. */
+export function checkProblems(root, map) {
+  const scripts = testScripts(root);
+  return [...shardProblems(Object.keys(scripts).sort(), map, scripts), ...fileEntryProblems(map, root)];
 }
 
 /** The pnpm --filter value that selects exactly one shard's packages. */
@@ -275,9 +290,8 @@ export function vitestExclude(map, name) {
 function main([command, arg]) {
   const map = JSON.parse(readFileSync(join(ROOT, 'ci-test-shards.json'), 'utf8'));
   if (command === 'check') {
-    const scripts = testScripts(ROOT);
-    const testable = Object.keys(scripts).sort();
-    const problems = [...shardProblems(testable, map, scripts), ...fileEntryProblems(map, ROOT)];
+    const testable = testablePackages(ROOT);
+    const problems = checkProblems(ROOT, map);
     if (problems.length > 0) {
       for (const p of problems) console.error(`ci-test-shards: ${p}`);
       console.error(

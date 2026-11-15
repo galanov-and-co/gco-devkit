@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import {
+  checkProblems,
   fileEntryProblems,
   parseEntry,
   shardFilter,
@@ -240,14 +241,18 @@ test('a <dir>:<file> entry is alone in its shard, one per dir, one carved dir pe
       'packages/b has only the file entry packages/b:src/x.test.ts; the rest of packages/b needs a plain or split entry in another shard',
     ],
   );
-  // A file entry for a dir that is no testable package.
+  // A file entry for a dir that is no testable package, and no other entry names that dir: only the file entry
+  // reaches the stale check.
   assert.deepEqual(
     shardProblems(
       testable,
-      { shards: { gone: ['packages/gone:src/x.test.ts'], rest: ['packages/a', 'packages/b', 'packages/c', 'packages/gone'] } },
+      { shards: { gone: ['packages/gone:src/x.test.ts'], rest: ['packages/a', 'packages/b', 'packages/c'] } },
       scripts,
     ),
-    ['packages/gone is in a shard but is no workspace package with a test script'],
+    [
+      'packages/gone has only the file entry packages/gone:src/x.test.ts; the rest of packages/gone needs a plain or split entry in another shard',
+      'packages/gone is in a shard but is no workspace package with a test script',
+    ],
   );
 });
 
@@ -259,6 +264,18 @@ test("a <dir>:<file> entry's file must exist in its dir", () => {
     const map = (file) => ({ shards: { one: [`packages/a:${file}`], rest: ['packages/a'] } });
     assert.deepEqual(fileEntryProblems(map('src/real.test.ts'), root), []);
     assert.deepEqual(fileEntryProblems(map('src/gone.test.ts'), root), [
+      'packages/a:src/gone.test.ts names a file that is not in packages/a',
+    ]);
+    // The test script passes the file unquoted, so a space or a glob character is refused even when the file exists.
+    for (const file of ['src/two words.test.ts', 'src/*.test.ts']) {
+      writeFileSync(join(root, 'packages/a', file.replace('*', 'star')), '');
+      assert.deepEqual(fileEntryProblems(map(file), root), [
+        `packages/a:${file} names a file with a character outside [A-Za-z0-9_./-]; the test script passes it unquoted`,
+      ]);
+    }
+    // check reports the file entries beside the shard rules.
+    assert.deepEqual(checkProblems(root, map('src/real.test.ts')), []);
+    assert.deepEqual(checkProblems(root, map('src/gone.test.ts')), [
       'packages/a:src/gone.test.ts names a file that is not in packages/a',
     ]);
   } finally {
