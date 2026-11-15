@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Validates Renovate config files with renovate-config-validator from Renovate's own image (action.yml).
-# Environment: FILES (whitespace-separated paths relative to GITHUB_WORKSPACE), STRICT (true|false),
-# GITHUB_WORKSPACE, GITHUB_ACTION_PATH.
+# Environment: FILES (whitespace-separated paths relative to GITHUB_WORKSPACE), STRICT (true|false), EXPECT_MAJOR
+# (empty, or the Renovate major the caller runs in production), GITHUB_WORKSPACE, GITHUB_ACTION_PATH.
 set -euo pipefail
 
 # THE IMAGE, pinned by digest: the image production Renovate runs (devkit-renovate.yml's renovatebot/github-action
@@ -28,6 +28,14 @@ case "${STRICT:-false}" in
   false) strict=() ;;
   *) fail "strict must be true or false, not '${STRICT}'" ;;
 esac
+
+# A caller whose production Renovate runs another major than this image validates against the wrong schema, so it
+# names its major and the step fails until the two agree.
+image_major="${IMAGE#*:}"
+image_major="${image_major%%.*}"
+if [ -n "${EXPECT_MAJOR:-}" ] && [ "$EXPECT_MAJOR" != "$image_major" ]; then
+  fail "this action validates with Renovate ${image_major}, and the caller runs Renovate ${EXPECT_MAJOR} in production"
+fi
 
 read -r -a files <<<"${FILES:-}"
 if [ "${#files[@]}" -eq 0 ]; then

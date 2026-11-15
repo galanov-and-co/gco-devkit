@@ -144,6 +144,7 @@ interface RunOptions {
   reject?: string[];
   pullExit?: number;
   expire?: number[];
+  expectMajor?: string;
 }
 
 interface Run {
@@ -164,6 +165,7 @@ const run = (opts: RunOptions = {}): Run => {
       GITHUB_ACTION_PATH: ACTION_DIR,
       FILES: opts.files ?? 'configs/preset.json renovate.json',
       STRICT: opts.strict ?? 'false',
+      EXPECT_MAJOR: opts.expectMajor ?? '',
       STUB_LOG: log,
       STUB_IMAGE: pin.ref,
       STUB_HAVE_IMAGE: opts.haveImage === false ? '0' : '1',
@@ -354,6 +356,16 @@ describe('validate-renovate-config: what it runs and when it fails', () => {
     expect(stalled.calls.some((c) => c.tool === 'docker' && c.args[0] === 'run')).toBe(false);
   });
 
+  it("fails before docker runs when the caller's production major differs from the image's", () => {
+    expect(run({ expectMajor: pin.major }).status).toBe(0);
+    const r = run({ expectMajor: String(Number(pin.major) + 1) });
+    expect(r.status).toBe(1);
+    expect(r.out).toContain(
+      `validates with Renovate ${pin.major}, and the caller runs Renovate ${Number(pin.major) + 1}`,
+    );
+    expect(r.calls.filter((c) => c.tool === 'docker')).toEqual([]);
+  });
+
   it('fails a validation that outlives its limit and says so', () => {
     const r = run({ expire: [120] });
     expect(r.status).toBe(1);
@@ -374,7 +386,11 @@ describe('validate-renovate-config: wiring', () => {
     expect(action.runs.steps[0]).toMatchObject({
       shell: 'bash',
       run: 'bash "$GITHUB_ACTION_PATH/validate.sh"',
-      env: { FILES: '${{ inputs.files }}', STRICT: '${{ inputs.strict }}' },
+      env: {
+        FILES: '${{ inputs.files }}',
+        STRICT: '${{ inputs.strict }}',
+        EXPECT_MAJOR: '${{ inputs.renovate-major }}',
+      },
     });
     const ci = parseYaml(
       readFileSync(path.join(DEVKIT_ROOT, '.github/workflows/devkit-ci.yml'), 'utf-8'),

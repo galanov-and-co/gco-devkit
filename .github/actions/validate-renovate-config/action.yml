@@ -12,6 +12,12 @@ inputs:
     description: '`true` also fails a config that needs migration (renovate-config-validator --strict)'
     required: false
     default: 'false'
+  renovate-major:
+    description: >-
+      The Renovate major the caller runs in production (its renovate-version). When set, the step fails unless the
+      action's image is that major. Empty (the default): no check.
+    required: false
+    default: ''
 
 runs:
   using: 'composite'
@@ -21,4 +27,5 @@ runs:
       env:
         FILES: ${{ inputs.files }}
         STRICT: ${{ inputs.strict }}
+        EXPECT_MAJOR: ${{ inputs.renovate-major }}
       run: bash "$GITHUB_ACTION_PATH/validate.sh"
