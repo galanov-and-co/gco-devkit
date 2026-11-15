@@ -151,47 +151,6 @@ export async function mutateStaleOverride(projectDir: string): Promise<void> {
   await writeFile(wsPath, doc.toString(), 'utf-8');
 }
 
-/** The cooldown the template ships: 7 days, in minutes. */
-export const SHIPPED_MINIMUM_RELEASE_AGE = 10080;
-
-/**
- * Undo the HARNESS's own relaxation of the supply-chain cooldown.
- *
- * Not a mutation in the negative sense — it removes a fixture artefact rather than
- * injecting a defect, and BOTH phases of the `deps:maturity-gate:check` rows need it.
- * `relaxMaturityGate` in `harness/generate.ts` rewrites every throwaway scaffold's
- * `minimumReleaseAge` to `GCO_ACCEPTANCE_MINIMUM_RELEASE_AGE` (default 0) so the suite
- * can install packages published minutes ago. That is right for the fixture and wrong
- * for this check, which grades exactly the value the harness overwrote: run against the
- * scaffold as built it reports `minimumReleaseAge is 0 min; the floor is 10080` — the
- * harness's doing, not the scaffolder's.
- *
- * So the rows run on a copy carrying `SHIPPED_MINIMUM_RELEASE_AGE`, a harness constant
- * equal to the shipped value. It overwrites any integer the template emitted, so a row
- * that calls this grades the constant, not the template's value; the template's value is
- * guarded by `structure-workspace-maturity-gate`, which builds without the relaxation. The
- * alternative — asserting the check fails on the relaxed fixture — would pin the
- * harness's behaviour, and would stay green if the scaffolder stopped emitting a cooldown
- * at all (this function throws then, finding no integer key).
- */
-export async function restoreShippedMaturityGate(projectDir: string): Promise<void> {
-  const wsPath = path.join(projectDir, 'pnpm-workspace.yaml');
-  await patchFile(wsPath, (content) => {
-    const restored = content.replace(
-      /^(\s*)minimumReleaseAge:\s*\d+\s*$/m,
-      `$1minimumReleaseAge: ${String(SHIPPED_MINIMUM_RELEASE_AGE)}`,
-    );
-    if (restored === content) {
-      throw new Error(
-        `restoreShippedMaturityGate: ${wsPath} carries no integer \`minimumReleaseAge\` key to ` +
-          'restore — the scaffolder stopped emitting one, or emitted it in a shape this cannot ' +
-          'read. Either way the rows below would grade nothing.',
-      );
-    }
-    return restored;
-  });
-}
-
 /**
  * `deps:maturity-gate:check` ← re-add an `@expo/*` exemption.
  *

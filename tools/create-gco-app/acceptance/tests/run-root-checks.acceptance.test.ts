@@ -74,6 +74,7 @@ import {
   negativeCheck,
   overridesSectionVerdicts,
   parseLicenseViolations,
+  readYamlFile,
   requireTier,
   runCommand,
   Tier,
@@ -266,29 +267,33 @@ describe('run — root checks (full-multi-stack) [run]', () => {
 
   // ── deps:maturity-gate:check ───────────────────────────────────────────
   //
-  // BOTH PHASES RUN ON A COPY, and the reason is a fixture artefact rather than a
-  // property of the check. `relaxMaturityGate` rewrites every throwaway scaffold's
-  // `minimumReleaseAge` to 0 (by default) so the suite can install packages published
-  // minutes ago; this check grades exactly that value, so against the scaffold as built
-  // it reports the harness's own doing. `restoreShippedMaturityGate` writes the harness
-  // constant 10080 back, equal to the shipped value, and the rows grade the check against
-  // it. The constant overwrites whatever the template emitted, so these rows do not guard
-  // the template's own value: `structure-workspace-maturity-gate` does.
+  // globalSetup resolved the shared scaffold's lockfile under its workspace exactly
+  // as the scaffolder emitted it (owner 2026-11-15: test the setup the user gets),
+  // so both rows grade the template's own `minimumReleaseAge` and exclude list.
   it.skipIf(gate.skip)(
     `deps:maturity-gate:check — passes; names what it graded (${gate.reason}) [positive]`,
     async () => {
-      const result = await withMutatedCopy(
-        scaffold.projectDir,
-        async (copy) => {
-          await mutations.restoreShippedMaturityGate(copy);
-          return runCommand('pnpm', ['run', 'deps:maturity-gate:check'], {
-            cwd: copy,
-            timeout: 2 * 60_000,
-          });
-        },
-        // The guard reads one YAML file and installs nothing.
-        { excludeNodeModules: true },
+      // The gate the suite resolved under is the one the template ships. Read from
+      // the resolved scaffold, not a fresh generation, so a harness step that
+      // rewrote either key before resolution fails here.
+      const lockfile = await readFile(path.join(scaffold.projectDir, 'pnpm-lock.yaml'), 'utf-8');
+      expect(lockfile, 'the shared scaffold resolved a lockfile under that gate').toMatch(
+        /^lockfileVersion:/m,
       );
+      const ws = (await readYamlFile(scaffold.projectDir, 'pnpm-workspace.yaml')) as {
+        minimumReleaseAge?: unknown;
+        minimumReleaseAgeExclude?: unknown;
+      } | null;
+      expect(ws?.minimumReleaseAge, 'the scaffold keeps the shipped 7-day gate').toBe(10080);
+      expect(ws?.minimumReleaseAgeExclude, 'the scaffold keeps the shipped exclude list').toEqual([
+        '@galanov-and-co/*',
+      ]);
+      // The guard reads one YAML file and installs nothing, so it runs on the
+      // shared scaffold as built.
+      const result = await runCommand('pnpm', ['run', 'deps:maturity-gate:check'], {
+        cwd: scaffold.projectDir,
+        timeout: 2 * 60_000,
+      });
       expect(
         result.exitCode,
         `deps:maturity-gate:check failed on the shipped policy:\n${result.output.slice(-2000)}`,
@@ -320,11 +325,6 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       const result = await withMutatedCopy(
         scaffold.projectDir,
         async (copy) => {
-          // The harness's relaxation goes first: the guard checks the floor BEFORE
-          // it reads the exemption list, so on the relaxed fixture it would exit 1
-          // on `minimumReleaseAge is 0` and never reach the entry this row injects
-          // — a green row proving the wrong failure.
-          await mutations.restoreShippedMaturityGate(copy);
           await mutations.mutateMaturityGateExemption(copy);
           return runCommand('pnpm', ['run', 'deps:maturity-gate:check'], {
             cwd: copy,
@@ -1004,12 +1004,6 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           const real = Object.keys(lock.entries).find((tag) => tag !== 'en-XA' && tag !== 'ar-XB');
           expect(real, 'the scaffold ships a real language').toBeDefined();
           expect(lock.entries[real ?? '']?.['seo.home.description']?.kind, `${real}: seo.home.description`).toBe('model');
-          // gco-doctor grades `minimumReleaseAge` against its floor, and the fixture's
-          // value is the harness's own (`relaxMaturityGate`, 0 by default). Write the
-          // harness constant back, as the deps:maturity-gate rows above do. It equals the
-          // shipped value, but it overwrites whatever the template emitted, so this row
-          // grades the constant; `structure-workspace-maturity-gate` guards the template's value.
-          await mutations.restoreShippedMaturityGate(copy);
           return runCommand('pnpm', ['exec', 'gco-doctor'], {
             cwd: copy,
             timeout: 4 * 60_000,
