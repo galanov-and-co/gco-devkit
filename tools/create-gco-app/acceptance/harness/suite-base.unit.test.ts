@@ -163,7 +163,8 @@ describe('reapStaleSuiteRoots', () => {
   });
 
   it('moves out a dead run’s and an over-age root, keeps a live one, this run’s and anything unattributed', async () => {
-    const base = await mkdtemp(path.join(suiteBase().dir, 'reap-fixture-'));
+    // Named like this process's root, so a crash before `afterAll` leaves a dir a later run reaps.
+    const base = await mkdtemp(path.join(suiteBase().dir, suiteRootPrefix(process.pid)));
     made.push(base);
     const dead = 'cga-acceptance-111-aaaaaa';
     const old = 'cga-acceptance-222-bbbbbb';
@@ -190,7 +191,7 @@ describe('reapStaleSuiteRoots', () => {
   });
 
   it('moves nothing when nothing is stale', async () => {
-    const base = await mkdtemp(path.join(suiteBase().dir, 'reap-empty-'));
+    const base = await mkdtemp(path.join(suiteBase().dir, suiteRootPrefix(process.pid)));
     made.push(base);
     expect(await reapStaleSuiteRoots(base, { isAlive: () => true })).toEqual([]);
   });
