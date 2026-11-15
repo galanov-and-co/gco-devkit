@@ -23,14 +23,15 @@
  *  - `test-cover` parses Go test output for "ok" package lines / coverage %.
  *
  * §6.7 — runs against the shared `full-multi-stack` scaffold (2 Go services:
- * `api`, `worker`); both instances assert independently.
+ * `server`, `worker`); both instances assert independently.
  *
- * PER-INSTANCE BATTERY (§6.7). The FIRST Go service (`api`) runs every row
+ * PER-INSTANCE BATTERY (§6.7). The FIRST Go service (`server`) runs every row
  * above. The SECOND (`worker`) runs `openapi-codegen-check` only — positive and
- * negative — because that is the one property that is genuinely per-service: the
- * root `openapi:codegen` orchestrates only the surface-owner Go service, so a
- * non-first multi-go service must regenerate its own `pkg/api` or the check
- * sees drift (the positive body below spells this out).
+ * negative — because that is the one property that is genuinely per-service:
+ * each service generates into its own `pkg/api`, which its own check diffs.
+ * The positive regenerates the service with its own `make openapi-codegen`, so
+ * it does not depend on whether another row ran the root `openapi:codegen`
+ * first (which regenerates every Go service, gco-devkit#1142).
  *
  * What that costs, stated rather than netted away:
  *
@@ -278,10 +279,10 @@ function goChecks(
         const scaffold = getScaffold();
         // §6.4 codegen no-op rule — the openapi dist + pkg/api must exist and
         // be CURRENT before the diff. Build the openapi dist, then regenerate
-        // THIS service's pkg/api via its own `make openapi-codegen` (the root
-        // `openapi:codegen` only orchestrates the surface-owner Go service, so
-        // a non-first multi-go service must regenerate itself — otherwise its
-        // pkg/api stays the stale static scaffold and the check sees drift).
+        // THIS service's pkg/api via its own `make openapi-codegen`, so the
+        // row does not depend on whether another row ran the root
+        // `openapi:codegen` first — otherwise its pkg/api may still be the
+        // stale static scaffold and the check sees drift.
         const build = await runCommand(
           'pnpm',
           ['--filter', '@packages/openapi', 'run', 'build'],

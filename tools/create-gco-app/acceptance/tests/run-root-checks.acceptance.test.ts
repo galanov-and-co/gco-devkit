@@ -17,9 +17,9 @@
  *                             that reaches nothing, asserted at EXIT 1 with its
  *                             verdict pinned.
  *  - `scan:semgrep`         — scans; resolved scan-paths non-empty (§6.4) and
- *                             include the first worker's generated code, so the
- *                             positive runs below the `openapi:codegen:check`
- *                             positive (the suite's one semgrep run over the
+ *                             include every Worker's and Go service's generated
+ *                             code, so the positive runs below the
+ *                             `openapi:codegen:check` positive (the suite's one semgrep run over the
  *                             project; run-ci-execution skips its step).
  *                             Negative: inject `eval(userInput)` (ERROR pattern).
  *  - `scan:osv`             — scans, and its LICENCE half is gated three-phase.
@@ -225,8 +225,19 @@ const LEDGER_NOTICE_HAND_AUTHORED =
 /** A package no scaffold installs, so an override naming it can fire no line. */
 const LEDGER_STALE_PROBE = 'gco-ledger-firing-stale-probe';
 
-/** Where root `openapi:codegen` writes the `api` worker's generated code, relative to the project. */
-const GENERATED_WORKER_DIR = 'edge/workers/api/src/generated/';
+/**
+ * Where root `openapi:codegen` writes each Worker's and Go service's generated code, relative to the project: it
+ * regenerates every one of them (gco-devkit#1142), not only the first of each type.
+ */
+function generatedDirs(components: readonly { type: string; name: string }[]): string[] {
+  return components.flatMap((c) =>
+    c.type === 'worker'
+      ? [`${workerDir(c.name)}/src/generated/`]
+      : c.type === 'go'
+        ? [`${goDir(c.name)}/pkg/api/`]
+        : [],
+  );
+}
 
 /** `semgrep.json`'s `paths.scanned`, or none when the report carries no such list: the file's one reader of it. */
 function semgrepScannedPaths(report: unknown): string[] {
@@ -1065,10 +1076,11 @@ describe('run — root checks (full-multi-stack) [run]', () => {
   // `openapi:codegen` into the shared scaffold: this is the suite's one semgrep
   // run over the project (`run-ci-execution` skips its `scan:semgrep` step,
   // naming this row as its cover), so it must show semgrep reads the generated
-  // code as well as the hand-written. Root codegen writes the first worker's
-  // and the first Go service's output; the later instances' copies are the same
-  // generator's output from the same surface, and stay ungenerated here. `paths.scanned > 0` holds before codegen too; only the
-  // named generated path pins the order.
+  // code as well as the hand-written. Root codegen writes every Worker's and Go
+  // service's generated code, and the row asserts semgrep scanned each of those
+  // directories, so nothing generated is left unscanned. `paths.scanned > 0`
+  // holds before codegen too; the Workers' `src/generated/` paths, which only
+  // codegen writes, pin the order.
   it.skipIf(gate.skip)(
     'scan:semgrep — scans the scaffold; resolved scan-paths non-empty [positive]',
     async () => {
@@ -1104,12 +1116,23 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       ).toBeGreaterThan(0);
       // A substring, not a prefix: whether semgrep reports `./edge/…` or
       // `edge/…` for a `.` target is its own business.
+      const dirs = generatedDirs(scaffold.scenario.components);
+      // Non-vacuity: the scenario has a later Worker and a later Go service.
+      expect(dirs).toEqual(
+        expect.arrayContaining([
+          'edge/workers/api/src/generated/',
+          'edge/workers/edge/src/generated/',
+          'server/server/pkg/api/',
+          'server/worker/pkg/api/',
+        ]),
+      );
+      const unscanned = dirs.filter((dir) => !scannedPaths.some((p) => p.includes(dir)));
       expect(
-        scannedPaths.some((p) => p.includes(GENERATED_WORKER_DIR)),
-        `semgrep scanned nothing under ${GENERATED_WORKER_DIR}: it ran before ` +
+        unscanned,
+        `semgrep scanned nothing under ${unscanned.join(', ')}: it ran before ` +
           `openapi:codegen wrote the generated code, or skipped it ` +
           `(${String(scannedPaths.length)} paths scanned)`,
-      ).toBe(true);
+      ).toEqual([]);
     },
     14 * 60_000,
   );
