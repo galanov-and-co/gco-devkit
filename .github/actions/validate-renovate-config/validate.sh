@@ -10,10 +10,11 @@ set -euo pipefail
 # `devkit-renovate-validator-action.unit.test.ts` fails while this major differs from `renovate-version`.
 IMAGE='ghcr.io/renovatebot/renovate:43.288.0@sha256:3b72fc4274c56f65f53dcd4dcbed3143289358e0a2d96f7af215e6cf1923e5f6'
 
-# LIMITS, so a stalled registry or validator fails this step in minutes and names what stalled. PULL_LIMIT_S is set
-# from the pulls measured on the fleet and locally; RUN_LIMIT_S from the validations.
-PULL_LIMIT_S=300
-RUN_LIMIT_S=120
+# LIMITS, so a stalled registry or validator fails this step in minutes and names what stalled. About 4 times the
+# slowest pull measured (48 s locally; 35 s and 41 s on cold fleet runners, 2026-11-15) and 10 times the slowest
+# validation (6 s locally, 4 s on the fleet).
+PULL_LIMIT_S=180
+RUN_LIMIT_S=60
 
 fail() {
   echo "::error title=Renovate validator::$1"

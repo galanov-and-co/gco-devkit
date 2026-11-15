@@ -234,8 +234,8 @@ describe('validate-renovate-config: the image and its pin', () => {
 
   it('runs the pinned image with no network, read-only mounts, no runner variables and the pinned limits', () => {
     // The limits are pinned: a new value needs a new measurement, and devkit-ci's timeout-minutes is derived from them.
-    expect(limit('PULL_LIMIT_S')).toBe(300);
-    expect(limit('RUN_LIMIT_S')).toBe(120);
+    expect(limit('PULL_LIMIT_S')).toBe(180);
+    expect(limit('RUN_LIMIT_S')).toBe(60);
     const r = run();
     expect(r.status, r.out).toBe(0);
     const dockerRun = r.calls.find((c) => c.tool === 'docker' && c.args[0] === 'run')?.args ?? [];
@@ -258,7 +258,7 @@ describe('validate-renovate-config: the image and its pin', () => {
       [
         'timeout',
         '--kill-after=10',
-        '120',
+        '60',
         'bash',
         '/action/in-container.sh',
         '/action/re2-canary.json',
@@ -348,11 +348,11 @@ describe('validate-renovate-config: what it runs and when it fails', () => {
     expect(cold.calls[pullAt]?.args).toEqual(['pull', '--quiet', pin.ref]);
     expect(cold.calls[pullAt - 1]).toEqual({
       tool: 'timeout',
-      args: ['--kill-after=10', '300', 'docker', 'pull', '--quiet', pin.ref],
+      args: ['--kill-after=10', '180', 'docker', 'pull', '--quiet', pin.ref],
     });
-    const stalled = run({ haveImage: false, expire: [300] });
+    const stalled = run({ haveImage: false, expire: [180] });
     expect(stalled.status).toBe(1);
-    expect(stalled.out).toContain(`pulling ${pin.ref} failed or did not finish in 300 s`);
+    expect(stalled.out).toContain(`pulling ${pin.ref} failed or did not finish in 180 s`);
     expect(stalled.calls.some((c) => c.tool === 'docker' && c.args[0] === 'run')).toBe(false);
   });
 
@@ -367,9 +367,9 @@ describe('validate-renovate-config: what it runs and when it fails', () => {
   });
 
   it('fails a validation that outlives its limit and says so', () => {
-    const r = run({ expire: [120] });
+    const r = run({ expire: [60] });
     expect(r.status).toBe(1);
-    expect(r.out).toContain('the validator did not finish in 120 s');
+    expect(r.out).toContain('the validator did not finish in 60 s');
   });
 });
 
@@ -406,10 +406,10 @@ describe('validate-renovate-config: wiring', () => {
       'configs/renovate/default.json',
       'renovate.json',
     ]);
-    // The job must outlast a pull and a validation that both run to their limits, so the action, not the job
-    // limit, names what stalled.
-    expect((job['timeout-minutes'] ?? 0) * 60).toBeGreaterThan(
-      limit('PULL_LIMIT_S') + limit('RUN_LIMIT_S') + 20,
+    // The job must outlast a pull and a validation that both run to their limits and their 10 s kill grace, plus a
+    // minute for setup and checkout (8 s measured), so the action, not the job limit, names what stalled.
+    expect((job['timeout-minutes'] ?? 0) * 60).toBeGreaterThanOrEqual(
+      limit('PULL_LIMIT_S') + 10 + limit('RUN_LIMIT_S') + 10 + 60,
     );
   });
 });
