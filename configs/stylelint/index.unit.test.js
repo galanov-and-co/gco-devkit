@@ -6,6 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import stylelint from 'stylelint';
 
@@ -112,6 +113,18 @@ describe('exclusion comments', () => {
       JSON.stringify(warnings),
     );
   });
+});
+
+test('a project extending the package gets the unit rule and the report flags', async () => {
+  // Projects load the package through `extends`, where top-level flags must survive the merge.
+  const { results } = await stylelint.lint({
+    code: `.title {\n  /* stylelint-disable-next-line ${PX_RULE} */\n  font-size: 13px;\n  font: 16px/1.5 serif;\n}\n`,
+    codeFilename: 'src/styles/sample.css',
+    config: { extends: [fileURLToPath(new URL('./index.js', import.meta.url))] },
+  });
+  const rules = results[0].warnings.map((w) => w.rule);
+  assert.ok(rules.includes('--report-descriptionless-disables'), JSON.stringify(rules));
+  assert.ok(rules.includes(PX_RULE), JSON.stringify(rules));
 });
 
 test('the browser-support check loads its baseline browser list', async () => {
