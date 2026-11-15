@@ -121,6 +121,22 @@ peerDependencyRules:
     '<%= allowance.selector %>': '<%= allowance.allowed %>'
 <% } -%>
 
+# `packageExtensions` adds a dependency a published package needs and does not
+# declare. Each selector names only the broken versions, so a release that
+# fixes its manifest upstream leaves the entry inert. Renovate does not read
+# this block and `pnpm deps:overrides:check` does not judge it: when an entry's
+# RETIRE condition holds, delete the entry by hand.
+packageExtensions:
+<% for (const extension of it.dependencies.packageExtensions) { -%>
+  # <%= extension.reason %>
+  # RETIRE: <%= extension.expiry %>
+  '<%= extension.selector %>':
+    dependencies:
+<% for (const [name, version] of Object.entries(extension.dependencies)) { -%>
+      '<%= name %>': '<%= version %>'
+<% } -%>
+<% } -%>
+
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   # THE ONLY PERMITTED ENTRY: the first-party scope. No Expo / React-Native

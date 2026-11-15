@@ -316,6 +316,57 @@ export function overridesFor(
   return DEPENDENCY_OVERRIDES.filter((o) => o.appliesTo(components, databases));
 }
 
+/**
+ * One `packageExtensions` entry emitted into the generated workspace: a
+ * dependency a published package needs and does not declare, added through
+ * pnpm's documented mechanism for exactly that.
+ *
+ * EMITTED UNCONDITIONALLY, for the reason `allowBuilds` and the peer allowances
+ * are: the file is rendered before any component exists and the `add` path
+ * never re-renders it. An entry is inert where nothing resolves its selector,
+ * and each selector names only the broken versions, so a release that fixes the
+ * manifest upstream takes the entry out of play on its own.
+ *
+ * RETIREMENT IS BY HAND, HERE, when `expiry` holds. Renovate does not read
+ * `packageExtensions`, and `check-stale-overrides` judges `overrides` and
+ * `allowedVersions` only.
+ */
+export interface PackageExtension {
+  /** The `packageExtensions` key pnpm matches: `name@range`, scoped to the broken versions. */
+  selector: string;
+  /** The `dependencies` the selected versions should have declared. */
+  dependencies: Record<string, string>;
+  /** Which manifest is wrong, and what fails because of it. */
+  reason: string;
+  /** The external fact whose change retires this entry. */
+  expiry: string;
+}
+
+/** The package extensions, in emission order. */
+export const PACKAGE_EXTENSIONS: readonly PackageExtension[] = [
+  {
+    // Upstream's own fix, 0.1.4, declares the same pair: `@emnapi/core` and
+    // `@emnapi/runtime`, both 1.11.3.
+    selector: '@astrojs/astro2tsx@<0.1.4',
+    dependencies: { '@emnapi/runtime': '1.11.3' },
+    reason:
+      '@astrojs/astro2tsx 0.1.0 to 0.1.3 (reached through @astrojs/check -> @astrojs/language-server) ' +
+      'declare @emnapi/core 1.11.3 and @napi-rs/wasm-runtime but not @emnapi/runtime, a required ' +
+      "peer of @napi-rs/wasm-runtime ('^1.7.1 || ^2.0.0-alpha.4'). pnpm fills the peer with the " +
+      'highest version in the graph that satisfies it. Once rolldown 1.3 cleared the gate, astro 7.4.7 ' +
+      "and below took it (their rolldown range is '^1.2.x'; 7.4.8 narrows it to '~1.2.16'), and its " +
+      'wasm binding brings @emnapi/runtime 2.0.0-beta.2 into the graph, so the peer became the beta. Runtime 2 ' +
+      'against core 1 throws on load (`this.bridge.setLastError is not a function`), astro check ' +
+      'reads the failed import as @astrojs/check missing and prompts to install it: lint:astro hangs ' +
+      'with stdin open and crashes with it closed (gco-devkit#1135).',
+    expiry:
+      'retire when a fresh, gated, extension-free scaffold with a frontend resolves ' +
+      '@astrojs/astro2tsx >= 0.1.4 (published 2026-11-09T13:46Z, so from 2026-11-16T13:46Z) and ' +
+      'its pnpm-lock.yaml binds every @napi-rs/wasm-runtime to an @emnapi/runtime of the same ' +
+      'version as its @emnapi/core.',
+  },
+];
+
 export interface TemplateDependencies {
   catalog: Record<string, string>;
   /**
@@ -337,6 +388,12 @@ export interface TemplateDependencies {
    * See {@link DEPENDENCY_OVERRIDES} for why each one exists and what retires it.
    */
   overrides: DependencyOverride[];
+  /**
+   * `packageExtensions` entries emitted into the generated workspace,
+   * unconditionally. See {@link PACKAGE_EXTENSIONS} for why each one exists and
+   * what retires it.
+   */
+  packageExtensions: PackageExtension[];
   /**
    * The corepack version every Node `Dockerfile.eta` installs into its base
    * image. A toolchain pin for the image builder rather than a project
@@ -410,6 +467,7 @@ async function loadDependencySources(): Promise<TemplateDependencies> {
     catalogs,
     peerAllowances: [...PEER_ALLOWANCES],
     overrides: [...DEPENDENCY_OVERRIDES],
+    packageExtensions: [...PACKAGE_EXTENSIONS],
     corepackVersion: COREPACK_VERSION,
     go,
     catalogVersion: (packageName) => requireCatalogVersion(catalog, packageName),
