@@ -82,7 +82,7 @@ import {
   COPY_METHOD_ENV,
   COPY_METHOD_PROBED_ENV,
   parseCopyMethod,
-  reapStaleSuiteRoots,
+  reapStaleSuiteRootsIfRelocated,
   resolveCopyMethod,
 } from './harness/workspace.js';
 import { suiteBase } from './harness/suite-base.js';
@@ -187,11 +187,9 @@ export async function setup(): Promise<void> {
 
   // Out of `os.tmpdir()`, nothing but the suite deletes what a crashed run left (gco-devkit#536).
   const base = suiteBase();
-  if (base.relocated) {
-    const reaped = await reapStaleSuiteRoots(base.dir);
-    if (reaped.length > 0) {
-      console.log(`[globalSetup] reaping ${reaped.length} stale suite root(s) in ${base.dir} in the background`);
-    }
+  const reaped = await reapStaleSuiteRootsIfRelocated(base);
+  if (reaped.length > 0) {
+    console.log(`[globalSetup] reaping ${reaped.length} stale suite root(s) in ${base.dir} in the background`);
   }
 
   // A stale fixture from a previous aborted run would point at a deleted

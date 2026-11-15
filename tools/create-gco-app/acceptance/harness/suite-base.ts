@@ -5,19 +5,23 @@
  * `CLEAN_FILES_OLDER_THAN_DAYS=3`). It unlinks every regular file under `/private/var/folders/<a>/<b>/T` and
  * `…/TemporaryItems` whose birthtime AND atime are both older than three days. pnpm imports a scaffold's
  * `node_modules` from its store by clone or hard link, and both keep the store file's birthtime and atime; reading
- * the file does not refresh its atime. So a scaffold built minutes before 03:35 under `os.tmpdir()` loses files
- * mid-run, and unrelated rows fail with `Cannot find module` or Metro's `Unable to resolve module`.
+ * the file does not refresh its atime. So a scaffold built under `os.tmpdir()` before a 03:35 run loses every
+ * store-imported file whose store copy is over three days old by both clocks, and unrelated rows fail with
+ * `Cannot find module` or `Cannot find package`.
  *
  * The suite therefore roots its scaffolds outside that scope whenever `os.tmpdir()` is inside it: in
- * `~/Library/Caches/gco-devkit-acceptance`, which no system cleaner walks and Time Machine excludes. Any other
+ * `~/Library/Caches/gco-devkit-acceptance`, which neither dirhelper nor `com.apple.tmp_cleaner` reaches, and which
+ * Time Machine excludes. (CacheDelete's low-disk app-cache purge is keyed on app bundle records, not on any
+ * directory under `~/Library/Caches`.) Any other
  * `os.tmpdir()` is used as it is, so a `TMPDIR` pointed elsewhere is still honoured, and Linux CI runners, whose
  * temp dir no age cleaner touches mid-run, keep `os.tmpdir()` unchanged.
  *
- * Out of the cleaner's reach, a root that a crashed or killed run left behind is never hollowed and would keep
- * its ~2 GB forever. Each root's name carries the pid of the process that made it, and `global-setup.ts` reaps
- * the roots in the relocated base whose process is gone ({@link isStaleSuiteRoot}).
+ * Out of the cleaner's reach, a root that a crashed or killed run left behind is never hollowed, and a reboot no
+ * longer clears it: it would keep its ~2.5 GB forever. Each root's name carries the pid of the process that made
+ * it, and `global-setup.ts` reaps the roots in the relocated base whose process is gone ({@link isStaleSuiteRoot}).
  */
 
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, realpathSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
@@ -29,10 +33,10 @@ export const SUITE_ROOT_PREFIX = 'cga-acceptance-';
 export const RELOCATED_BASE_SEGMENTS = ['Library', 'Caches', 'gco-devkit-acceptance'] as const;
 
 /**
- * A root whose process still answers is reaped anyway once it has been untouched this long. No run takes a day,
- * so a root this old belongs to a process that died and whose pid was reused.
+ * How far a live pid's start time may trail its root's birth and still be the root's maker. `ps` reports elapsed
+ * time in whole seconds, so a start time read from it is up to a second late.
  */
-export const STALE_ROOT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+export const PID_START_SLACK_MS = 2000;
 
 /**
  * The directories dirhelper's calendar run cleans: `<b>/T` and `<b>/TemporaryItems` under
@@ -100,20 +104,54 @@ export function processIsAlive(pid: number): boolean {
   }
 }
 
+const ELAPSED = /^(?:(?:(\d+)-)?(\d+):)?(\d+):(\d+)$/;
+
+/** `ps -o etime=` output, `[[dd-]hh:]mm:ss`, in milliseconds; undefined for anything else. */
+export function parseElapsedMs(etime: string): number | undefined {
+  const match = ELAPSED.exec(etime.trim());
+  if (match === null) return undefined;
+  const [days = 0, hours = 0, minutes = 0, seconds = 0] = match.slice(1).map((part) => Number(part ?? 0));
+  return (((days * 24 + hours) * 60 + minutes) * 60 + seconds) * 1000;
+}
+
+/**
+ * When `pid`'s process started, in wall-clock epoch milliseconds, or undefined when `ps` cannot say (the process
+ * has exited, or `ps` is missing). It is wall-clock time, sleep included, like a directory's birthtime.
+ */
+export function processStartedAtMs(pid: number): number | undefined {
+  try {
+    const etime = execFileSync('ps', ['-o', 'etime=', '-p', String(pid)], {
+      encoding: 'utf-8',
+      env: { ...process.env, LC_ALL: 'C' },
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    const elapsed = parseElapsedMs(etime);
+    return elapsed === undefined ? undefined : Date.now() - elapsed;
+  } catch {
+    return undefined;
+  }
+}
+
 export interface StaleCheck {
-  readonly now: number;
   /** This process's pid: its own roots are never stale. */
   readonly self: number;
   readonly isAlive: (pid: number) => boolean;
+  /** When a live pid's process started, or undefined when that cannot be read. */
+  readonly startedAtMs: (pid: number) => number | undefined;
 }
 
 /**
  * Whether a directory in the base is a root a later run may delete. A name that records no pid is never touched;
- * this process's own roots never are; a root is stale when its process is gone, or when it has been untouched for
- * longer than {@link STALE_ROOT_MAX_AGE_MS}.
+ * this process's own roots never are. A root is stale when its process is gone, or when the process now holding
+ * its pid started after the root was born: that process reused the pid and cannot have made the root.
+ *
+ * A live maker is kept however old its root is: a run may last for hours, or sleep with the laptop for days, and
+ * never touch its shared-scaffold root after setup. A start time that cannot be read keeps the root too.
  */
-export function isStaleSuiteRoot(entry: { name: string; mtimeMs: number }, check: StaleCheck): boolean {
+export function isStaleSuiteRoot(entry: { name: string; birthtimeMs: number }, check: StaleCheck): boolean {
   const pid = ownerPid(entry.name);
   if (pid === undefined || pid === check.self) return false;
-  return !check.isAlive(pid) || check.now - entry.mtimeMs > STALE_ROOT_MAX_AGE_MS;
+  if (!check.isAlive(pid)) return true;
+  const started = check.startedAtMs(pid);
+  return started !== undefined && started > entry.birthtimeMs + PID_START_SLACK_MS;
 }

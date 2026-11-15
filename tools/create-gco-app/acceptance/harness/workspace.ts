@@ -36,7 +36,14 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import path from 'node:path';
-import { isStaleSuiteRoot, processIsAlive, suiteBase, suiteRootPrefix } from './suite-base.js';
+import {
+  isStaleSuiteRoot,
+  processIsAlive,
+  processStartedAtMs,
+  type SuiteBase,
+  suiteBase,
+  suiteRootPrefix,
+} from './suite-base.js';
 
 /** Suite-scoped root for every acceptance temp dir created this process. */
 let suiteRootPromise: Promise<string> | undefined;
@@ -990,8 +997,9 @@ async function probeBestMethod(): Promise<CopyMethod> {
  * `vitest list` — which runs no `afterAll`, hence no `cleanupAll` — left one empty
  * root behind per listing. The probe dir is named like a root, so a crash between
  * its creation and the caller's `rm` leaves a dir `reapStaleSuiteRoots` collects.
+ * Exported for that test only.
  */
-async function makeProbeTree(): Promise<string> {
+export async function makeProbeTree(): Promise<string> {
   const dir = await mkdtemp(path.join(suiteBase().dir, suiteRootPrefix(process.pid)));
   const src = path.join(dir, 'src');
   await mkdir(path.join(src, 'nested'), { recursive: true });
@@ -1172,24 +1180,28 @@ async function discardCopy(parent: string): Promise<void> {
  * Move every stale suite root in `base` into this process's `.trash` and delete it in the background, with the
  * reaps `cleanupAll` drains (gco-devkit#536).
  *
- * `global-setup.ts` calls this when the base is relocated out of `os.tmpdir()`: there nothing else ever cleans a
+ * `global-setup.ts` calls this through {@link reapStaleSuiteRootsIfRelocated}: out of `os.tmpdir()` nothing else cleans a
  * root a crashed or killed run left behind. Which roots are stale is `isStaleSuiteRoot`'s rule. The move is a
  * `rename` into a directory only this process owns, so two runs reaping at once never delete one tree twice; the
  * loser's `rename` fails and it moves on. A root this process fails to move stays for the next run, and is named
  * on stderr. Should this process die mid-reap, its own root is stale in turn, `.trash` with it.
  *
- * Returns the names moved.
+ * Returns the names moved. `options` replaces the process probes and the `rename`, for tests only.
  */
-export async function reapStaleSuiteRoots(
-  base: string,
-  check: { now?: number; isAlive?: (pid: number) => boolean } = {},
-): Promise<string[]> {
-  const stale = { now: check.now ?? Date.now(), self: process.pid, isAlive: check.isAlive ?? processIsAlive };
+export async function reapStaleSuiteRoots(base: string, options: ReapOptions = {}): Promise<string[]> {
+  const stale = {
+    self: process.pid,
+    isAlive: options.isAlive ?? processIsAlive,
+    startedAtMs: options.startedAtMs ?? processStartedAtMs,
+  };
+  const move = options.rename ?? rename;
   const candidates: string[] = [];
   for (const entry of await readdir(base, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
     const info = await stat(path.join(base, entry.name)).catch(() => undefined);
-    if (info !== undefined && isStaleSuiteRoot({ name: entry.name, mtimeMs: info.mtimeMs }, stale)) {
+    // A filesystem that records no birthtime reports 0; the mtime is then the latest the root can have been born.
+    const birthtimeMs = info === undefined ? 0 : info.birthtimeMs > 0 ? info.birthtimeMs : info.mtimeMs;
+    if (info !== undefined && isStaleSuiteRoot({ name: entry.name, birthtimeMs }, stale)) {
       candidates.push(entry.name);
     }
   }
@@ -1200,7 +1212,7 @@ export async function reapStaleSuiteRoots(
   for (const name of candidates) {
     const target = path.join(trash, `${name}-${randomBytes(6).toString('hex')}`);
     try {
-      await rename(path.join(base, name), target);
+      await move(path.join(base, name), target);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
         console.warn(`[workspace] could not move stale suite root ${name} aside: ${(error as Error).message}`);
@@ -1211,6 +1223,21 @@ export async function reapStaleSuiteRoots(
     scheduleReap(target);
   }
   return moved;
+}
+
+export interface ReapOptions {
+  readonly isAlive?: (pid: number) => boolean;
+  readonly startedAtMs?: (pid: number) => number | undefined;
+  readonly rename?: (from: string, to: string) => Promise<void>;
+}
+
+/**
+ * `global-setup.ts`'s reap: {@link reapStaleSuiteRoots} on a relocated base, and nothing on `os.tmpdir()`. There
+ * the platform's own cleaner owns leftovers, and on a Linux runner box whose job containers share `/tmp` across
+ * pid namespaces a pid says nothing about another job's root.
+ */
+export async function reapStaleSuiteRootsIfRelocated(base: SuiteBase, options: ReapOptions = {}): Promise<string[]> {
+  return base.relocated ? reapStaleSuiteRoots(base.dir, options) : [];
 }
 
 function scheduleReap(target: string): void {

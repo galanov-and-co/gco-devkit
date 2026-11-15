@@ -8,22 +8,31 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, realpathSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   isDirhelperCleaned,
   isStaleSuiteRoot,
   ownerPid,
+  parseElapsedMs,
+  PID_START_SLACK_MS,
   processIsAlive,
+  processStartedAtMs,
   RELOCATED_BASE_SEGMENTS,
   selectSuiteBase,
-  STALE_ROOT_MAX_AGE_MS,
   suiteBase,
   suiteRootPrefix,
 } from './suite-base.js';
-import { cleanupAll, copyStats, makeScenarioDir, reapStaleSuiteRoots } from './workspace.js';
+import {
+  cleanupAll,
+  copyStats,
+  makeProbeTree,
+  makeScenarioDir,
+  reapStaleSuiteRoots,
+  reapStaleSuiteRootsIfRelocated,
+} from './workspace.js';
 
 const T = '/private/var/folders/7w/ms0sfyh12b90z7np9fpsz6hm0000gn/T';
 const HOME = '/Users/someone';
@@ -76,7 +85,16 @@ describe('suiteBase on this host', () => {
     expect(existsSync(base.dir)).toBe(true);
     expect(realpathSync.native(base.dir)).toBe(base.dir);
     expect(isDirhelperCleaned(base.dir)).toBe(false);
-    expect(base.relocated).toBe(base.dir !== realpathSync.native(tmpdir()));
+  });
+
+  // The exact base for this host's platform and temp dir: on Linux CI this proves `os.tmpdir()` is kept, on a Mac
+  // whose temp dir is the cleaned T dir it proves the relocation.
+  it('is os.tmpdir() unless this is macOS with os.tmpdir() in the cleaner’s scope', () => {
+    const tmp = realpathSync.native(tmpdir());
+    const relocated = process.platform === 'darwin' && isDirhelperCleaned(tmp);
+    const base = suiteBase();
+    expect(base.relocated).toBe(relocated);
+    expect(base.dir).toBe(relocated ? realpathSync.native(path.join(homedir(), ...RELOCATED_BASE_SEGMENTS)) : tmp);
   });
 
   it('roots a scenario dir in it, under a name recording this pid', async () => {
@@ -85,6 +103,16 @@ describe('suiteBase on this host', () => {
     expect(path.dirname(root)).toBe(suiteBase().dir);
     expect(ownerPid(path.basename(root))).toBe(process.pid);
     expect(isDirhelperCleaned(scenario)).toBe(false);
+  });
+
+  it('names the copy-method probe dir like a root of this pid, so a crash mid-probe leaves a reapable dir', async () => {
+    const probe = await makeProbeTree();
+    try {
+      expect(path.dirname(probe)).toBe(suiteBase().dir);
+      expect(ownerPid(path.basename(probe))).toBe(process.pid);
+    } finally {
+      await rm(probe, { recursive: true, force: true });
+    }
   });
 });
 
@@ -113,6 +141,7 @@ describe('ownerPid', () => {
     ['cga-acceptance-AbC9z1', undefined],
     ['cga-acceptance-fixture-9a5cdd88.json', undefined],
     ['cga-acceptance-4242-AbC9z1-extra', undefined],
+    ['old-cga-acceptance-4242-AbC9z1', undefined],
     ['.trash', undefined],
   ])('%s → %s', (name, pid) => {
     expect(ownerPid(name)).toBe(pid);
@@ -120,26 +149,71 @@ describe('ownerPid', () => {
 });
 
 describe('isStaleSuiteRoot', () => {
-  const now = 1_800_000_000_000;
-  const check = (alive: boolean) => ({ now, self: 1, isAlive: () => alive });
+  const born = 1_800_000_000_000;
+  const name = 'cga-acceptance-99-aaaaaa';
+  const check = (alive: boolean, startedAtMs?: number) => ({
+    self: 1,
+    isAlive: () => alive,
+    startedAtMs: () => startedAtMs,
+  });
 
   it('is stale when its process is gone', () => {
-    expect(isStaleSuiteRoot({ name: 'cga-acceptance-99-aaaaaa', mtimeMs: now }, check(false))).toBe(true);
+    expect(isStaleSuiteRoot({ name, birthtimeMs: born }, check(false))).toBe(true);
   });
 
-  it('is kept while its process lives and it is younger than the age cap', () => {
-    const mtimeMs = now - STALE_ROOT_MAX_AGE_MS + 1000;
-    expect(isStaleSuiteRoot({ name: 'cga-acceptance-99-aaaaaa', mtimeMs }, check(true))).toBe(false);
+  // A run's shared-scaffold root is not touched after setup, and a laptop may sleep for days mid-run.
+  it('is kept while the process that made it lives, however old the root is', () => {
+    const yearsAgo = born - 3 * 365 * 24 * 60 * 60 * 1000;
+    expect(isStaleSuiteRoot({ name, birthtimeMs: born }, check(true, yearsAgo))).toBe(false);
+    expect(isStaleSuiteRoot({ name, birthtimeMs: born }, check(true, born - 1))).toBe(false);
+    // `ps` elapsed time is whole seconds, so a maker may read as starting up to the slack after its root.
+    expect(isStaleSuiteRoot({ name, birthtimeMs: born }, check(true, born + PID_START_SLACK_MS))).toBe(false);
   });
 
-  it('is stale past the age cap even when its pid answers (a reused pid)', () => {
-    const mtimeMs = now - STALE_ROOT_MAX_AGE_MS - 1000;
-    expect(isStaleSuiteRoot({ name: 'cga-acceptance-99-aaaaaa', mtimeMs }, check(true))).toBe(true);
+  it('is stale when the process now holding its pid started after the root was born (a reused pid)', () => {
+    expect(isStaleSuiteRoot({ name, birthtimeMs: born }, check(true, born + PID_START_SLACK_MS + 1))).toBe(true);
+    expect(isStaleSuiteRoot({ name, birthtimeMs: born }, check(true, born + 60_000))).toBe(true);
+  });
+
+  it('is kept when a live pid’s start time cannot be read', () => {
+    expect(isStaleSuiteRoot({ name, birthtimeMs: born }, check(true, undefined))).toBe(false);
   });
 
   it('never touches this process’s own root or a name recording no pid', () => {
-    expect(isStaleSuiteRoot({ name: 'cga-acceptance-1-aaaaaa', mtimeMs: 0 }, check(false))).toBe(false);
-    expect(isStaleSuiteRoot({ name: 'cga-acceptance-aaaaaa', mtimeMs: 0 }, check(false))).toBe(false);
+    expect(isStaleSuiteRoot({ name: 'cga-acceptance-1-aaaaaa', birthtimeMs: 0 }, check(false))).toBe(false);
+    expect(isStaleSuiteRoot({ name: 'cga-acceptance-aaaaaa', birthtimeMs: 0 }, check(false))).toBe(false);
+  });
+});
+
+describe('parseElapsedMs — ps -o etime=', () => {
+  it.each([
+    ['00:07', 7_000],
+    ['  12:34\n', (12 * 60 + 34) * 1000],
+    ['01:02:03', ((1 * 60 + 2) * 60 + 3) * 1000],
+    ['3-04:05:06', (((3 * 24 + 4) * 60 + 5) * 60 + 6) * 1000],
+    ['', undefined],
+    ['7', undefined],
+    ['abc', undefined],
+  ])('%j → %s', (etime, ms) => {
+    expect(parseElapsedMs(etime)).toBe(ms);
+  });
+});
+
+describe('processStartedAtMs', () => {
+  it('reads this process’s start: before now, and before anything it made', async () => {
+    const started = processStartedAtMs(process.pid);
+    expect(started).toBeDefined();
+    expect(started).toBeLessThanOrEqual(Date.now());
+    const scenario = await makeScenarioDir('suite-base-started');
+    const { birthtimeMs } = await stat(path.dirname(scenario));
+    expect(started).toBeLessThanOrEqual(birthtimeMs + PID_START_SLACK_MS);
+  });
+
+  it('is undefined for a process that has exited', () => {
+    const child = spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))'], {
+      encoding: 'utf-8',
+    });
+    expect(processStartedAtMs(Number(child.stdout))).toBeUndefined();
   });
 });
 
@@ -162,28 +236,34 @@ describe('reapStaleSuiteRoots', () => {
     await Promise.all(made.map((d) => rm(d, { recursive: true, force: true })));
   });
 
-  it('moves out a dead run’s and an over-age root, keeps a live one, this run’s and anything unattributed', async () => {
-    // Named like this process's root, so a crash before `afterAll` leaves a dir a later run reaps.
+  /** A fake base beside the real roots, named like this process's root so a crash leaves a dir a later run reaps. */
+  async function fakeBase(entries: readonly string[]): Promise<string> {
     const base = await mkdtemp(path.join(suiteBase().dir, suiteRootPrefix(process.pid)));
     made.push(base);
-    const dead = 'cga-acceptance-111-aaaaaa';
-    const old = 'cga-acceptance-222-bbbbbb';
-    const live = 'cga-acceptance-333-cccccc';
-    const own = `${suiteRootPrefix(process.pid)}dddddd`;
-    const legacy = 'cga-acceptance-eeeeee';
-    for (const name of [dead, old, live, own, legacy]) {
+    for (const name of entries) {
       await mkdir(path.join(base, name, 'scenario', 'node_modules'), { recursive: true });
       await writeFile(path.join(base, name, 'scenario', 'node_modules', 'index.js'), '');
     }
+    return base;
+  }
+
+  it('moves out a dead run’s and a reused pid’s root, keeps a live maker’s, this run’s and anything unattributed', async () => {
+    const dead = 'cga-acceptance-111-aaaaaa';
+    const reused = 'cga-acceptance-222-bbbbbb';
+    const live = 'cga-acceptance-333-cccccc';
+    const own = `${suiteRootPrefix(process.pid)}dddddd`;
+    const legacy = 'cga-acceptance-eeeeee';
+    const base = await fakeBase([dead, reused, live, own, legacy]);
     await writeFile(path.join(base, 'cga-acceptance-444-ffffff'), 'a file, not a root');
-    const longAgo = new Date(Date.now() - STALE_ROOT_MAX_AGE_MS - 60_000);
-    await utimes(path.join(base, old), longAgo, longAgo);
 
     const isAlive = (pid: number): boolean => pid === 222 || pid === 333;
+    // 222 started an hour from now, after its root; 333 started long before its root (a live run that slept).
+    const startedAtMs = (pid: number): number | undefined =>
+      pid === 222 ? Date.now() + 3_600_000 : pid === 333 ? 0 : undefined;
     const reapedBefore = copyStats().reaped;
-    const moved = await reapStaleSuiteRoots(base, { isAlive });
+    const moved = await reapStaleSuiteRoots(base, { isAlive, startedAtMs });
 
-    expect(moved.sort()).toEqual([dead, old]);
+    expect(moved.sort()).toEqual([dead, reused]);
     expect((await readdir(base)).sort()).toEqual(['cga-acceptance-444-ffffff', legacy, live, own].sort());
     // The reap runs in the background; `cleanupAll` drains it and removes this process's root, `.trash` included.
     await cleanupAll();
@@ -191,8 +271,59 @@ describe('reapStaleSuiteRoots', () => {
   });
 
   it('moves nothing when nothing is stale', async () => {
-    const base = await mkdtemp(path.join(suiteBase().dir, suiteRootPrefix(process.pid)));
-    made.push(base);
-    expect(await reapStaleSuiteRoots(base, { isAlive: () => true })).toEqual([]);
+    const base = await fakeBase(['cga-acceptance-333-cccccc']);
+    expect(await reapStaleSuiteRoots(base, { isAlive: () => true, startedAtMs: () => 0 })).toEqual([]);
+  });
+
+  it('leaves a root it cannot move in place, names it on stderr, and neither counts nor reaps it', async () => {
+    const blocked = 'cga-acceptance-111-aaaaaa';
+    const raced = 'cga-acceptance-222-bbbbbb';
+    const base = await fakeBase([blocked, raced]);
+    const rename = (from: string): Promise<void> => {
+      const code = path.basename(from) === blocked ? 'EXDEV' : 'ENOENT';
+      return Promise.reject(Object.assign(new Error(`${code}: cannot move ${from}`), { code }));
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const reapedBefore = copyStats().reaped;
+      expect(await reapStaleSuiteRoots(base, { isAlive: () => false, rename })).toEqual([]);
+      await cleanupAll();
+      expect(copyStats().reaped - reapedBefore).toBe(0);
+      // Another run moving the root first (ENOENT) is not worth a warning; anything else is.
+      expect(warn.mock.calls.map(([message]) => String(message))).toEqual([
+        expect.stringContaining(`could not move stale suite root ${blocked} aside`),
+      ]);
+      expect((await readdir(base)).sort()).toEqual([blocked, raced]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});
+
+describe('reapStaleSuiteRootsIfRelocated — the global-setup reap', () => {
+  const made: string[] = [];
+  afterAll(async () => {
+    await cleanupAll();
+    await Promise.all(made.map((d) => rm(d, { recursive: true, force: true })));
+  });
+
+  async function baseWithDeadRoot(): Promise<{ dir: string; dead: string }> {
+    const dir = await mkdtemp(path.join(suiteBase().dir, suiteRootPrefix(process.pid)));
+    made.push(dir);
+    const dead = 'cga-acceptance-111-aaaaaa';
+    await mkdir(path.join(dir, dead));
+    return { dir, dead };
+  }
+
+  it('reaps a relocated base', async () => {
+    const { dir, dead } = await baseWithDeadRoot();
+    expect(await reapStaleSuiteRootsIfRelocated({ dir, relocated: true }, { isAlive: () => false })).toEqual([dead]);
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it('never reaps os.tmpdir(), where the platform cleans and a pid may belong to another container', async () => {
+    const { dir, dead } = await baseWithDeadRoot();
+    expect(await reapStaleSuiteRootsIfRelocated({ dir, relocated: false }, { isAlive: () => false })).toEqual([]);
+    expect(await readdir(dir)).toEqual([dead]);
   });
 });
