@@ -168,6 +168,7 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
     // A bare `ghcr.io` mention is NEITHER — `ghcr.io/google/osv-scanner` is
     // public and needs no credential, so matching it would over-demand auth.
     expect(installsPrivateNpmPackages('      - run: pnpm install --frozen-lockfile')).toBe(true);
+    expect(installsPrivateNpmPackages('        run: node ci-install.mjs --frozen-lockfile')).toBe(true);
     expect(installsPrivateNpmPackages('      - run: go build ./...')).toBe(false);
     expect(pullsPrivateGhcrImage('      - run: pnpm install')).toBe(false);
 

@@ -60,10 +60,10 @@ export function testablePackages(root) {
   return Object.keys(testScripts(root)).sort();
 }
 
-/** Each workspace package directory with a non-empty test script, mapped to that script. */
-export function testScripts(root) {
+/** The directories (relative) that pnpm-workspace.yaml's `packages:` globs match. */
+export function workspaceDirs(root) {
   const globs = workspaceGlobs(readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8'));
-  const dirs = globs.flatMap((glob) => {
+  return globs.flatMap((glob) => {
     if (!glob.endsWith('/*')) return [glob];
     const parent = glob.slice(0, -2);
     if (!existsSync(join(root, parent))) return [];
@@ -71,8 +71,12 @@ export function testScripts(root) {
       .filter((entry) => entry.isDirectory())
       .map((entry) => `${parent}/${entry.name}`);
   });
+}
+
+/** Each workspace package directory with a non-empty test script, mapped to that script. */
+export function testScripts(root) {
   const scripts = {};
-  for (const dir of dirs) {
+  for (const dir of workspaceDirs(root)) {
     const file = join(root, dir, 'package.json');
     if (!existsSync(file)) continue;
     const test = JSON.parse(readFileSync(file, 'utf8')).scripts?.test;
