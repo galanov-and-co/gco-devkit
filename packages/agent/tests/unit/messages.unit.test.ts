@@ -23,6 +23,8 @@ import {
   final,
   ofType,
   reading,
+  releaseAfterClose,
+  stallAt,
   waitFor,
   parsed,
   type FakeSetup,
@@ -493,12 +495,19 @@ describe('a session whose events ended while idle (D29)', () => {
     const { agent, fake, logged } = fakeSetup({
       attempts: [
         { turns: [[create({ prompt: 'child', model: 'review' }), ...answer('delegated'), ended]] },
-        { turns: [[{ type: 'acknowledged' }, { type: 'delay', ms: 60 }, ...answer('report')]] },
+        // Reports only once the top session's events have ended: a timer here raced the core.
+        { turns: [[{ type: 'acknowledged' }, { type: 'hold' }, ...answer('report')]] },
         oneShot('final'),
       ],
-      config: { tools: [sessionTools] },
+      config: {
+        tools: [sessionTools],
+        // A runner starved while the top session's turn is applied: the order must hold through it.
+        eventLog: [stallAt((e) => e.type === 'turn.finished' && e.sessionId === 'fake-a-s0', 80)],
+      },
     });
-    const events = await ending(agent.run({ input: 'x', model: exact() }));
+    const finished = ending(agent.run({ input: 'x', model: exact() }));
+    await releaseAfterClose(fake, { ended: 0, held: 1 });
+    const events = await finished;
     expect(final(events)).toMatchObject({ type: 'done', text: 'final' });
     const [, child] = sessionIds(logged);
     const restart = fake.callsOf('start')[2]!;
