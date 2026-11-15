@@ -505,9 +505,11 @@ describe('a session whose events ended while idle (D29)', () => {
         eventLog: [stallAt((e) => e.type === 'turn.finished' && e.sessionId === 'fake-a-s0', 80)],
       },
     });
-    const finished = ending(agent.run({ input: 'x', model: exact() }));
-    await releaseAfterClose(fake, { ended: 0, held: 1 });
-    const events = await finished;
+    // Awaited together, so a release that times out leaves no unhandled rejection from the reading.
+    const [events] = await Promise.all([
+      ending(agent.run({ input: 'x', model: exact() })),
+      releaseAfterClose(fake, { ended: 0, held: 1 }),
+    ]);
     expect(final(events)).toMatchObject({ type: 'done', text: 'final' });
     const [, child] = sessionIds(logged);
     const restart = fake.callsOf('start')[2]!;
