@@ -277,8 +277,13 @@ async function rewriteOverridesToVendored(
 /**
  * Regenerate the lockfile against the rewritten `overrides:`. Must run in the
  * scaffold root so pnpm sees the workspace declaration.
+ *
+ * It resolves under the scaffold's own maturity gate: no `--config.*` flag and
+ * no environment of its own, either of which would relax the gate for this one
+ * command where no row can see it afterwards. `live-stack-lockfile.unit.test.ts`
+ * pins the call.
  */
-async function regenerateLockfile(projectDir: string): Promise<void> {
+export async function regenerateLockfile(projectDir: string): Promise<void> {
   const result = await runCapture(
     'pnpm',
     ['install', '--lockfile-only', '--ignore-scripts'],

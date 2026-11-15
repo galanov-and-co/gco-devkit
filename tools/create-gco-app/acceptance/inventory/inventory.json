@@ -146,6 +146,7 @@
       "scaffolder|acceptance/harness/integrity.unit.test.ts > unverifiableFixtureError > accepts a missing fixture when the skip WAS requested",
       "scaffolder|acceptance/harness/integrity.unit.test.ts > unverifiableFixtureError > fails on a missing fixture when the skip was NOT requested",
       "scaffolder|acceptance/harness/integrity.unit.test.ts > unverifiableFixtureError > fails on an entry with no digest, naming it",
+      "scaffolder|acceptance/harness/live-stack-lockfile.unit.test.ts > regenerateLockfile resolves under the scaffold's own maturity gate > passes pnpm no config flag and no environment of its own",
       "scaffolder|acceptance/harness/live-stack-routes.unit.test.ts > routedHealthPaths > is empty for a compose file with no services",
       "scaffolder|acceptance/harness/live-stack-routes.unit.test.ts > routedHealthPaths > names the health path of every routed service with an HTTP healthcheck, and only those",
       "scaffolder|acceptance/harness/live-stack-routes.unit.test.ts > routedHealthPaths > reads map-form labels, and ignores a service whose router is disabled",
