@@ -9,8 +9,8 @@
  *
  * THREE HALVES, each able to lapse on its own:
  *   - `setup-node-pnpm` exports FFMPEG_BIN, and keeps a value a job already set. Run, not read.
- *   - every job or composite here whose `run:` calls `pnpm install`, `pnpm i` or `pnpm add`
- *     without `--ignore-scripts` on one line, after only the `-C`/`--dir`/`--filter`/`-F`
+ *   - every job or composite here whose `run:` calls `pnpm install`, `pnpm i`, `pnpm add` or this
+ *     repo's install wrapper `node ci-install.mjs` without `--ignore-scripts` on one line, after only the `-C`/`--dir`/`--filter`/`-F`
  *     options and `-r`/`-w` flags, has FFMPEG_BIN in effect, through `setup-node-pnpm` or an
  *     `env:` of its own. A new install path of that shape that has neither goes red. Not
  *     covered: other options before the command (`pnpm --silent install`), a command split
@@ -76,8 +76,13 @@ const isSetupNodePnpm = (step: Step): boolean =>
 const INSTALL_COMMAND =
   /\bpnpm(?:\s+(?:(?:-C|--dir|--filter|-F)(?:\s+|=)\S+|-r|--recursive|-w|--workspace-root))*\s+(?:install|i|add)(?=\s|$|[;&|)])([^\n]*)/g;
 
+/** This repo's CI install wrapper (`ci-install.mjs`), which runs `pnpm install` with its arguments. */
+const CI_INSTALL_COMMAND = /\bnode\s+(?:\.\/)?ci-install\.mjs(?=\s|$|[;&|)])([^\n]*)/g;
+
 const runsInstallScripts = (script: string): boolean =>
-  [...script.matchAll(INSTALL_COMMAND)].some((match) => !/--ignore-scripts\b/.test(match[1] ?? ''));
+  [...script.matchAll(INSTALL_COMMAND), ...script.matchAll(CI_INSTALL_COMMAND)].some(
+    (match) => !/--ignore-scripts\b/.test(match[1] ?? ''),
+  );
 
 const runsPnpmInstall = (step: Step): boolean => runsInstallScripts(step.run ?? '');
 
@@ -123,6 +128,9 @@ describe('setup-node-pnpm exports FFMPEG_BIN', () => {
 describe('the install matcher', () => {
   it.each([
     ['pnpm install --frozen-lockfile', true],
+    ['node ci-install.mjs --frozen-lockfile', true],
+    ['node ci-install.mjs --frozen-lockfile --ignore-scripts', false],
+    ['node ci-install.mjs.bak', false],
     ['pnpm i', true],
     ['pnpm add left-pad', true],
     ['pnpm add --ignore-scripts left-pad', false],

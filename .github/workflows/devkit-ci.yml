@@ -60,8 +60,14 @@ jobs:
       - name: Check exact release-age exceptions
         run: node check-maturity-gate.mjs
 
+      - name: Test the install stall watchdog
+        run: node --test ci-install.test.mjs
+
+      # ci-install.mjs runs `pnpm install` and, if it writes nothing for 2 minutes, prints the stalled processes'
+      # states and stacks, then installs once more from a clean tree. Every install in this file goes through it:
+      # a tsc under install's `prepare` sometimes never exits on the fleet (see the script's header).
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: node ci-install.mjs --frozen-lockfile
 
       # Every workspace package with a test script is in exactly one shard of ci-test-shards.json, or no
       # `test` job would run its tests. A package added without an assignment fails here.
@@ -247,7 +253,7 @@ jobs:
           cache: ${{ runner.environment == 'github-hosted' }}
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: node ci-install.mjs --frozen-lockfile
 
       # The tests of packages/agent and of its harness packages read process start times with `ps`. The fleet image is
       # bookworm-slim, which ships no procps until gco-infra#474; the hosted fallback has it.
@@ -316,7 +322,7 @@ jobs:
           cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: node ci-install.mjs --frozen-lockfile
 
       # Fails on an undeclared, duplicate or unregistered RUN_ROWS key, without building a scaffold.
       - name: Collect the acceptance suite
@@ -591,7 +597,7 @@ jobs:
           echo "NPM_CONFIG_USERCONFIG=${NPMRC_PATH}" >> "$GITHUB_ENV"
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: node ci-install.mjs --frozen-lockfile
 
       # MOBILE-ONLY, and the shape is load-bearing. The canary needs exactly one
       # mobile importer — the script refuses any other count rather than guessing —
