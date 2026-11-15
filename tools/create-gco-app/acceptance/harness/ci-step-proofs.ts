@@ -19,6 +19,14 @@
  * when every service it discovered is `COVERED`, so its fixture (a service
  * missing) lacks both, and deleting only one of the two clauses stays green.
  *
+ * One proof also reads what the slot set up. drizzle-kit's `check` prints the
+ * same `Everything's fine` over an empty `migrations/` as over real ones, and
+ * nothing per snapshot it read, so no line of its output shows a migration was
+ * checked. The slot generates one per schema first and counts each schema's
+ * `*_snapshot.json` (`d1Snapshots`); the d1 proof needs every schema the tool
+ * names to have one. Its zero-migration fixture is the tool's real output with
+ * a count of 0: the same text, not proven.
+ *
  * The step set is DISCOVERED from the scaffold's workflows, so it can grow. A
  * step with no entry here fails its slot by name: add its proof, never a skip.
  */
@@ -37,6 +45,11 @@ export interface CiStepRef {
 export interface CiStepContext {
   /** The compose network the slot created for `stack:down` to remove. */
   readonly composeNetwork?: string;
+  /**
+   * Migration snapshots (`<schema>/migrations/meta/*_snapshot.json`) per schema
+   * of the d1 package `db:check` ran in, counted by the slot before running it.
+   */
+  readonly d1Snapshots?: Readonly<Record<string, number>>;
 }
 
 /** One step family's proof. */
@@ -58,11 +71,16 @@ const lines = (output: string, re: RegExp): RegExpMatchArray[] => [
 export const CI_STEP_PROOFS: readonly CiStepProof[] = [
   {
     expects:
-      "one `Everything's fine` from drizzle-kit per `drizzle-kit check: <schema>` d1-migrate ran",
+      "one `Everything's fine` from drizzle-kit per `drizzle-kit check: <schema>` d1-migrate ran, " +
+      'each schema holding a migration snapshot the slot counted',
     appliesTo: (s) => s.kind === 'project-script' && s.check === 'db:check' && s.dir.startsWith('edge/d1/'),
-    proves: (out) => {
-      const schemas = lines(out, /^drizzle-kit check: \S+$/).length;
-      return schemas > 0 && lines(out, /^Everything's fine\b/).length === schemas;
+    proves: (out, { d1Snapshots }) => {
+      const schemas = lines(out, /^drizzle-kit check: (\S+)$/);
+      return (
+        schemas.length > 0 &&
+        lines(out, /^Everything's fine\b/).length === schemas.length &&
+        schemas.every((m) => (d1Snapshots?.[m[1]!] ?? 0) > 0)
+      );
     },
   },
   {

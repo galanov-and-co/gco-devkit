@@ -260,6 +260,8 @@ describe('CI step proofs', () => {
         'ci-db-check-d1-bare-drizzle-kit.txt',
         'ci-db-check-d1-second-schema-fails.txt',
       ],
+      // What the slot counted before the captured run: one snapshot in `public`.
+      context: { d1Snapshots: { public: 1 } },
     },
     {
       step: { kind: 'project-script', check: 'db:check', dir: 'server/postgres/main' },
@@ -365,15 +367,32 @@ describe('CI step proofs', () => {
   it("d1 db:check needs one `Everything's fine` per `drizzle-kit check:` line, and that line", () => {
     const [proof] = ciStepProofsFor({ kind: 'project-script', check: 'db:check', dir: 'edge/d1/audit' });
     // Captured: the step as bare `drizzle-kit check`, without d1-migrate (exit 0).
+    // Every schema is given a snapshot, so only the part under test can fail.
+    const snapshots = { d1Snapshots: { public: 1, 'zz-capture': 1 } };
     const bare = fixture('ci-db-check-d1-bare-drizzle-kit.txt');
     expect(bare).toMatch(/^Everything's fine\b/m);
     expect(bare).not.toMatch(/^drizzle-kit check: /m);
-    expect(proof!.proves(bare, {})).toBe(false);
+    expect(proof!.proves(bare, snapshots)).toBe(false);
     // Captured: a second schema whose drizzle config is empty, checked after `public` passed.
     const secondFails = fixture('ci-db-check-d1-second-schema-fails.txt');
     expect(secondFails.match(/^drizzle-kit check: \S+$/gm)).toHaveLength(2);
     expect(secondFails.match(/^Everything's fine\b/gm)).toHaveLength(1);
-    expect(proof!.proves(secondFails, {})).toBe(false);
+    expect(proof!.proves(secondFails, snapshots)).toBe(false);
+  });
+
+  it('d1 db:check needs a migration snapshot in every schema drizzle-kit checked', () => {
+    const [proof] = ciStepProofsFor({ kind: 'project-script', check: 'db:check', dir: 'edge/d1/audit' });
+    // Captured: the step over `public` with no migration (the slot counted 0 snapshots).
+    const zero = fixture('ci-db-check-d1-zero-migrations.txt');
+    // drizzle-kit prints the same lines over no migration as over one, so the
+    // output alone cannot tell them apart: the slot's count is what does.
+    expect(zero.match(/^drizzle-kit check: \S+$/gm)).toEqual(['drizzle-kit check: public']);
+    expect(zero.match(/^Everything's fine\b/gm)).toHaveLength(1);
+    expect(proof!.proves(zero, { d1Snapshots: { public: 1 } })).toBe(true);
+    expect(proof!.proves(zero, { d1Snapshots: { public: 0 } })).toBe(false);
+    expect(proof!.proves(zero, {})).toBe(false);
+    // A count for another schema does not stand in for the one checked.
+    expect(proof!.proves(zero, { d1Snapshots: { main: 1 } })).toBe(false);
   });
 
   it('build:check needs the up-to-date verdict as well as the bundles', () => {
