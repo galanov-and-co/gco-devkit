@@ -15,9 +15,9 @@
  * which removes its state volume and with it the whole cache.
  *
  * The disk a run takes is bounded per test file, not per run:
- * - Each file's first image build checks the Docker disk first ({@link reserveDiskForImageFile}): it
- *   needs {@link IMAGE_FILE_NEED_GB} free, plus as much again for every other run building images
- *   on the same daemon. It waits for those runs, then fails with the shortfall.
+ * - One image file builds at a time per Docker engine, and its first build checks the Docker disk
+ *   ({@link reserveDiskForImageFile}): it waits while another run is inside an image file, then
+ *   needs {@link IMAGE_FILE_NEED_GB} free or fails with the shortfall.
  * - When a file ends, {@link pruneAcceptanceBuilder} empties and stops the builder, so the cache
  *   holds one file's layers at most. Within a file every layer stays: the e2e row rebuilds its
  *   frontend from its own `pnpm install` layer, and evicting that layer re-ran the install and ran
@@ -68,11 +68,12 @@ export const BUILDER_MIN_FREE_MB = 0;
 
 /**
  * The free Docker disk one image-building file needs, in GB: its builder cache plus the images
- * `default-load` keeps a second copy of. Measured on the largest, the e2e row (see the PR for #1249).
+ * `default-load` keeps a second copy of. The largest, the e2e row's file, took 27.3 and 27.4 GB in
+ * two runs (see the PR for #1249).
  */
 export const IMAGE_FILE_NEED_GB = 30;
 
-/** How long a file's first build waits for other runs' image files before it fails. */
+/** How long a file's first build waits for another run's image file before it fails. */
 export const DISK_WAIT_MS = 30 * 60_000;
 
 /** How often a waiting file reads the disk and the running builders again. */
@@ -631,15 +632,19 @@ export interface ReserveDiskOptions {
 export const OLDEST_POLL_DIVISOR = 6;
 
 /**
- * Before a file's first image build, make sure the Docker disk can hold it. A no-op while the
- * builder runs (a later build of the same file) and for a builder this harness did not name.
+ * Before a file's first image build: one image file at a time per Docker engine, and the disk
+ * must hold it. A no-op while the builder runs (a later build of the same file) and for a builder
+ * this harness did not name.
  *
- * Needs {@link IMAGE_FILE_NEED_GB} free, plus as much again for every other run whose builder
- * runs: it is inside an image file and may still grow by that much. While those runs hold the disk
- * it waits, up to {@link DISK_WAIT_MS}, with its own builder stopped, so a waiting run never counts
- * against the others. The oldest waiter looks again sooner, so two runs that met at the check do
- * not keep meeting there. With no other run that could free anything, or at the deadline, it
- * stops its builder and throws with the need and what is free.
+ * While another run's builder runs, that run is inside an image file, so this one waits, up to
+ * {@link DISK_WAIT_MS}, with its own builder stopped so it never blocks the others. One BuildKit
+ * at a time keeps the Docker VM's memory to one file's builder (the e2e row's peaked at 2.4 GiB of
+ * a 4.8 GiB VM, beside its 13-container stack). Alone, it needs {@link IMAGE_FILE_NEED_GB} free,
+ * or throws at once: nothing else could free it.
+ *
+ * Reading the disk starts this run's builder, and the running builders are listed again after
+ * that: of two runs that reach the check together, the later one always sees the earlier. Two
+ * that see each other both wait, and the oldest looks again sooner, so it goes first.
  */
 export async function reserveDiskForImageFile(
   builder: string,
@@ -659,40 +664,48 @@ export async function reserveDiskForImageFile(
     });
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const now = opts.now ?? Date.now;
-  const fileNeed = opts.needGb ?? IMAGE_FILE_NEED_GB;
+  const need = opts.needGb ?? IMAGE_FILE_NEED_GB;
   const pollMs = opts.pollMs ?? DISK_POLL_MS;
-  const deadline = now() + (opts.waitMs ?? DISK_WAIT_MS);
+  const waitMs = opts.waitMs ?? DISK_WAIT_MS;
+  const deadline = now() + waitMs;
+  const othersIn = (names: string[]) =>
+    names.filter((name) => name !== builder && parseBuilderOwner(name) !== undefined);
   for (;;) {
-    const free = await freeGb(builder);
-    const others = (await running()).filter(
-      (name) => name !== builder && parseBuilderOwner(name) !== undefined,
-    );
-    const need = fileNeed * (1 + others.length);
-    const counted =
-      others.length === 0 ? '' : ` (${fileNeed} GB each for this file and ${others.join(', ')})`;
-    if (free >= need) {
-      console.log(
-        `[build-cache] ${free} GB free on the Docker disk; an image file needs ${need} GB${counted}`,
-      );
-      return;
+    let others = othersIn(await running());
+    let started = false;
+    if (others.length === 0) {
+      const free = await freeGb(builder);
+      started = true;
+      others = othersIn(await running());
+      if (others.length === 0) {
+        if (free >= need) {
+          console.log(
+            `[build-cache] ${free} GB free on the Docker disk; an image file needs ${need} GB`,
+          );
+          return;
+        }
+        // Reading the disk started the builder; a run that gives up must not block the others.
+        await stop(builder);
+        throw new Error(
+          `[build-cache] need ${need} GB free on the Docker disk, have ${free} GB. Free space ` +
+            'first: `docker buildx ls` lists builders left by other runs, and `docker system df` ' +
+            "shows what the images and the default builder's cache hold.",
+        );
+      }
     }
-    if (others.length === 0 || now() >= deadline) {
-      // Reading the disk started the builder; a run that gives up must not count against the others.
-      await stop(builder);
+    if (started) await stop(builder);
+    if (now() >= deadline) {
       throw new Error(
-        `[build-cache] need ${need} GB free on the Docker disk${counted}, have ${free} GB. ` +
-          (others.length === 0
-            ? ''
-            : `Waited ${Math.round((opts.waitMs ?? DISK_WAIT_MS) / 60_000)} min for the other runs. `) +
-          'Free space first: `docker buildx ls` lists builders left by other runs, and ' +
-          "`docker system df` shows what the images and the default builder's cache hold.",
+        `[build-cache] waited ${Math.round(waitMs / 60_000)} min for the image file of ` +
+          `${others.join(', ')}; one image file builds at a time per Docker engine. If that run ` +
+          'is gone, `docker buildx rm --force <name>` frees the engine.',
       );
     }
     const oldest = others.every((name) => startedBefore(self, parseBuilderOwner(name)!));
     console.log(
-      `[build-cache] need ${need} GB free${counted}, have ${free} GB; waiting for the other runs`,
+      `[build-cache] waiting for the image file of ${others.join(', ')}: one image file at a ` +
+        'time per Docker engine',
     );
-    await stop(builder);
     await sleep(oldest ? pollMs / OLDEST_POLL_DIVISOR : pollMs);
   }
 }
