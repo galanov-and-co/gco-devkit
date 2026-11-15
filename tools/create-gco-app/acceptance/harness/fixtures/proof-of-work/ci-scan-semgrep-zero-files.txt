@@ -1,0 +1,29 @@
+$ docker run --rm -v "$PWD":/src -w /src semgrep/semgrep:1.177.0 sh -c 'semgrep scan --config auto --exclude-rule yaml.github-actions.security.secrets-inherit.secrets-inherit --json --json-output=semgrep.json "$@"; SC=$?; [ "$SC" -le 1 ] || { echo "scan:semgrep: the scan did not run - semgrep exited $SC" >&2; exit 1; }; [ -f semgrep.json ] || { echo "scan:semgrep: the scan did not run - no semgrep.json report was written" >&2; exit 1; }; ERR=$(jq "[.results[] | select(.extra.severity == \"ERROR\")] | length" semgrep.json) || { echo "scan:semgrep: the scan did not run - semgrep.json is not parseable" >&2; exit 1; }; case "$ERR" in ""|*[!0-9]*) echo "scan:semgrep: the scan did not run - no finding count in semgrep.json" >&2; exit 1 ;; esac; SCANNED=$(jq ".paths.scanned | length" semgrep.json) || { echo "scan:semgrep: the scan did not run - semgrep.json is not parseable" >&2; exit 1; }; case "$SCANNED" in ""|*[!0-9]*) echo "scan:semgrep: the scan did not run - no scanned-path count in semgrep.json" >&2; exit 1 ;; esac; [ "$SCANNED" -gt 0 ] || { echo "scan:semgrep: the scan did not run - 0 paths scanned" >&2; exit 1; }; if [ "$ERR" -gt 0 ]; then echo "semgrep: $ERR ERROR-level finding(s)" >&2; exit 1; fi' sh
+               
+               
+┌─────────────┐
+│ Scan Status │
+└─────────────┘
+  Scanning 0 files tracked by git with 1073 Code rules:
+  Nothing to scan.
+{"version":"1.177.0","results":[],"errors":[],"paths":{"scanned":[]},"time":{"rules":[],"rules_parse_time":0.21477890014648438,"profiling_times":{"config_time":1.445427656173706,"core_time":0.3907191753387451,"ignores_time":0.0007054805755615234,"total_time":1.8410115242004395},"fixpoint_timeouts":[],"targets":[],"total_bytes":0,"max_memory_bytes":753048448},"engine_requested":"OSS","skipped_rules":[],"profiling_results":[]}
+                
+                
+┌──────────────┐
+│ Scan Summary │
+└──────────────┘
+✅ Scan completed successfully.
+ • Findings: 0 (0 blocking)
+ • Rules run: 1073
+ • Targets scanned: 0
+ • Parsed lines: an unknown percentage
+ • Scan was limited to files tracked by git
+ • For a detailed list of skipped files and lines, run semgrep with the --verbose flag
+Ran 1073 rules on 0 files: 0 findings.
+
+A new version of Semgrep is available. See https://semgrep.dev/docs/upgrading
+If Semgrep missed a finding, please send us feedback to let us know!
+See https://semgrep.dev/docs/reporting-false-negatives/
+scan:semgrep: the scan did not run - 0 paths scanned
+[ELIFECYCLE] Command failed with exit code 1.
+[WARN]  Local package.json exists, but node_modules missing, did you mean to install?

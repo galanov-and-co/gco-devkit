@@ -1,0 +1,3 @@
+$ cd public && drizzle-kit check --config ./drizzle.config.ts
+Reading config file '/tmp/acceptance-app/edge/d1/audit/public/drizzle.config.ts'
+Everything's fine 🐶🔥

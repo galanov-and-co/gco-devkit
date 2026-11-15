@@ -248,13 +248,18 @@ describe('report-file readers', () => {
 describe('CI step proofs', () => {
   // `notProven`: the step emptied (`$ true`), emptied with its echo still naming
   // the tool (`$ : <command>`), where the tool has one, its output when it read
-  // nothing, and, for a proof of several lines, the output with each proven part
-  // cut. None may satisfy the proof.
+  // nothing, and, for a proof of several parts, the tool's output with each part
+  // missing. None may satisfy the proof.
   const cases: { step: CiStepRef; ran: string; notProven: string[]; context?: CiStepContext }[] = [
     {
       step: { kind: 'project-script', check: 'db:check', dir: 'edge/d1/audit' },
       ran: 'ci-db-check-d1.txt',
-      notProven: ['ci-db-check-d1-emptied.txt', 'ci-db-check-d1-echo.txt'],
+      notProven: [
+        'ci-db-check-d1-emptied.txt',
+        'ci-db-check-d1-echo.txt',
+        'ci-db-check-d1-bare-drizzle-kit.txt',
+        'ci-db-check-d1-second-schema-fails.txt',
+      ],
     },
     {
       step: { kind: 'project-script', check: 'db:check', dir: 'server/postgres/main' },
@@ -285,17 +290,27 @@ describe('CI step proofs', () => {
     {
       step: { kind: 'project-script', check: 'build:check', dir: 'packages/openapi' },
       ran: 'ci-build-check.txt',
-      notProven: ['ci-build-check-emptied.txt', 'ci-build-check-echo.txt', 'ci-build-check-zero-spec.txt'],
+      notProven: [
+        'ci-build-check-emptied.txt',
+        'ci-build-check-echo.txt',
+        'ci-build-check-zero-spec.txt',
+        'ci-build-check-out-of-date.txt',
+      ],
     },
     {
       step: { kind: 'project-script', check: 'openapi:manifest:check', dir: '.' },
       ran: 'manifest-check.txt',
-      notProven: ['manifest-check-true.txt', 'manifest-check-emptied.txt'],
+      notProven: [
+        'manifest-check-true.txt',
+        'manifest-check-emptied.txt',
+        'manifest-check-zero.txt',
+        'manifest-check-missing.txt',
+      ],
     },
     {
       step: { kind: 'project-script', check: 'scan:semgrep', dir: '.' },
       ran: 'ci-scan-semgrep.txt',
-      notProven: ['ci-scan-semgrep-emptied.txt', 'ci-scan-semgrep-echo.txt'],
+      notProven: ['ci-scan-semgrep-emptied.txt', 'ci-scan-semgrep-echo.txt', 'ci-scan-semgrep-zero-files.txt'],
     },
   ];
 
@@ -343,6 +358,51 @@ describe('CI step proofs', () => {
     const noCodegenCheck = fixture('ci-make-quality-no-codegen-check.txt');
     expect(noCodegenCheck).toMatch(/^ok\s+\S+\s+\S+\s+coverage: /m);
     expect(proof!.proves(noCodegenCheck, {})).toBe(false);
+  });
+
+  // Each fixture below is a real run with one proven part missing. It must
+  // still hold the other parts, or it would not prove that part is checked.
+  it("d1 db:check needs one `Everything's fine` per `drizzle-kit check:` line, and that line", () => {
+    const [proof] = ciStepProofsFor({ kind: 'project-script', check: 'db:check', dir: 'edge/d1/audit' });
+    // Captured: the step as bare `drizzle-kit check`, without d1-migrate (exit 0).
+    const bare = fixture('ci-db-check-d1-bare-drizzle-kit.txt');
+    expect(bare).toMatch(/^Everything's fine\b/m);
+    expect(bare).not.toMatch(/^drizzle-kit check: /m);
+    expect(proof!.proves(bare, {})).toBe(false);
+    // Captured: a second schema whose drizzle config is empty, checked after `public` passed.
+    const secondFails = fixture('ci-db-check-d1-second-schema-fails.txt');
+    expect(secondFails.match(/^drizzle-kit check: \S+$/gm)).toHaveLength(2);
+    expect(secondFails.match(/^Everything's fine\b/gm)).toHaveLength(1);
+    expect(proof!.proves(secondFails, {})).toBe(false);
+  });
+
+  it('build:check needs the up-to-date verdict as well as the bundles', () => {
+    const [proof] = ciStepProofsFor({ kind: 'project-script', check: 'build:check', dir: 'packages/openapi' });
+    // Captured: a dist file drifted, so the build ran and the verdict is the out-of-date one.
+    const outOfDate = fixture('ci-build-check-out-of-date.txt');
+    expect(outOfDate).toMatch(/^(?:📦 )?Created a bundle for \S+ at \S+/m);
+    expect(outOfDate).not.toMatch(/^generated OpenAPI artifacts are up to date$/m);
+    expect(proof!.proves(outOfDate, {})).toBe(false);
+  });
+
+  it('openapi:manifest:check needs a service discovered, and every one covered', () => {
+    const [proof] = ciStepProofsFor({ kind: 'project-script', check: 'openapi:manifest:check', dir: '.' });
+    // Captured: no service to discover; the verdict still prints.
+    const zero = fixture('manifest-check-zero.txt');
+    expect(manifestCoverageSummary(zero)).toEqual({ discovered: 0, covered: [], missing: [], allCovered: true });
+    expect(proof!.proves(zero, {})).toBe(false);
+    // Captured: a worker the config does not list.
+    const missing = manifestCoverageSummary(fixture('manifest-check-missing.txt'));
+    expect(missing).toMatchObject({ discovered: 5, missing: ['edge/workers/zz-capture'], allCovered: false });
+    expect(proof!.proves(fixture('manifest-check-missing.txt'), {})).toBe(false);
+  });
+
+  it('scan:semgrep needs a file scanned, not only its summary line', () => {
+    const [proof] = ciStepProofsFor({ kind: 'project-script', check: 'scan:semgrep', dir: '.' });
+    // Captured: the root script in a git repo that tracks no file.
+    const zeroFiles = fixture('ci-scan-semgrep-zero-files.txt');
+    expect(zeroFiles).toMatch(/^Ran \d+ rules on 0 files\b/m);
+    expect(proof!.proves(zeroFiles, {})).toBe(false);
   });
 
   it('every proof is exercised above', () => {

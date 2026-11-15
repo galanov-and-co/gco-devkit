@@ -13,8 +13,11 @@
  * its step (`fixtures/proof-of-work/`), and against outputs that must not
  * satisfy it: the step emptied (`$ true`), the step emptied with its echo still
  * naming the tool (`$ : <command>`), where the tool has one, its output when it
- * read nothing, and, for a proof of several lines, the output with each proven
- * part cut.
+ * read nothing, and, for a proof of several parts, the tool's own output with
+ * each part missing, so deleting a part's clause turns a test red. One pair
+ * cannot be split: the manifest check prints its all-covered verdict exactly
+ * when every service it discovered is `COVERED`, so its fixture (a service
+ * missing) lacks both, and deleting only one of the two clauses stays green.
  *
  * The step set is DISCOVERED from the scaffold's workflows, so it can grow. A
  * step with no entry here fails its slot by name: add its proof, never a skip.

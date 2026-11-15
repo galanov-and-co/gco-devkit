@@ -2212,12 +2212,23 @@ function frontendChecks(
         const frontends = scaffold.scenario.components.filter((c) => c.type === 'frontend');
         expect(pages).toContain(frontends.length === 1 ? '/en/' : `/${name}/en/`);
         const runs = await readLighthouseRuns(feDir(scaffold), startedAt);
+        const expected = (numberOfRuns as number) * pages.length;
         expect(
           runs.length,
           `frontend ${name} performance:lighthouse saved ${runs.length} Lighthouse ` +
-            `results this run, not ${numberOfRuns as number} per configured URL ` +
-            `(${pages.join(', ')}):\n` + result.output.slice(-3000),
-        ).toBe((numberOfRuns as number) * pages.length);
+            `results this run; expected ${numberOfRuns as number} runs × ${pages.length} ` +
+            `configured URLs = ${expected} (${pages.join(', ')}):\n` + result.output.slice(-3000),
+        ).toBe(expected);
+        // The total alone passes when one page took another's share.
+        for (const page of new Set(pages)) {
+          const listed = pages.filter((p) => p === page).length;
+          const measured = runs.filter((r) => new URL(r.requestedUrl).pathname === page).length;
+          expect(
+            measured,
+            `frontend ${name} performance:lighthouse saved ${measured} results of ${page}; ` +
+              `expected ${numberOfRuns as number} runs × ${listed} = ${(numberOfRuns as number) * listed}`,
+          ).toBe((numberOfRuns as number) * listed);
+        }
         for (const run of runs) {
           expect(pages, run.file).toContain(new URL(run.requestedUrl).pathname);
           expect(Object.keys(run.scores), run.file).toEqual(
