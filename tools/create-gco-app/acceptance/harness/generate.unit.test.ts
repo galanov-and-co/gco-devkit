@@ -22,6 +22,10 @@ describe("runLockfileOnly resolves under the scaffold's own maturity gate", () =
   it('passes pnpm no config flag and no environment of its own', async () => {
     const runEnv = { ...process.env };
     await runLockfileOnly('/scaffold');
+    // The whole call, pinned: a `--config.minimum-release-age=0` in the argv, an
+    // `env` in the options or a write to `process.env`, even one restored after the
+    // call, would relax the gate for this command alone, and no row can observe that
+    // once the lockfile is written.
     expect(vi.mocked(runCommand).mock.calls).toEqual([
       [
         'pnpm',
