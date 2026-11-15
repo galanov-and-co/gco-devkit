@@ -38,6 +38,7 @@ import {
   acceptanceLiveStackTimeoutMs,
 } from './live-stack-timeout.js';
 import { composeBuildEnv } from './compose-build-env.js';
+import { composeHostPortVars, freeComposeHostPorts } from './free-port.js';
 
 /** Stat-or-undefined: returns `undefined` on any error (file missing, …). */
 async function statOrUndefined(target: string): Promise<Awaited<ReturnType<typeof stat>> | undefined> {
@@ -592,6 +593,14 @@ export interface StartedLiveStack {
   readonly projectName: string;
   /** What the routed-health poll saw for each path after `up --wait`. */
   readonly routes: readonly RouteWait[];
+  /**
+   * The host port behind every `${HOST_…PORT:-…}` the compose file publishes,
+   * as environment. Pass it to every later `docker compose` call on this
+   * project, and to anything that reaches the stack (`HOST_PORT` is Traefik's).
+   */
+  readonly hostPorts: Readonly<Record<string, string>>;
+  /** Traefik's origin on the host: `http://localhost:<HOST_PORT>`. */
+  readonly origin: string;
 }
 
 /**
@@ -676,14 +685,35 @@ function failure(result: { timedOut: boolean }): string {
  * in between gets Traefik's 404 (gco-devkit#552). So this then polls every
  * routed health path in `compose.yaml` through Traefik until each answers
  * 2xx, and throws naming the paths that did not within `routeTimeoutMs`.
- * Traefik listens on `HOST_PORT` (default 3000), as the compose file and
- * the e2e package's global setup both read it.
+ *
+ * No port is fixed: every `${HOST_…PORT:-<default>}` the compose file
+ * publishes gets a free host port (`opts.hostPorts`, or chosen here), so two
+ * stacks on one box never collide. Traefik listens on `HOST_PORT`, as the
+ * compose file and the e2e package's global setup both read it.
  */
 export async function startLiveStack(
   projectDir: string,
-  opts: { timeoutMs?: number; routeTimeoutMs?: number } = {},
+  opts: {
+    timeoutMs?: number;
+    routeTimeoutMs?: number;
+    /** Host ports to publish on; default: a free one per variable. */
+    hostPorts?: Readonly<Record<string, string>>;
+  } = {},
 ): Promise<StartedLiveStack> {
   const projectName = liveStackProjectName(projectDir);
+  const composeText = await readFile(path.join(projectDir, 'compose.yaml'), 'utf-8');
+  const hostPorts = opts.hostPorts ?? (await freeComposeHostPorts(composeText));
+  // A variable left to its default binds the fixed port this exists to avoid.
+  // `HOST_PORT` is required: the route poll below reaches Traefik on it.
+  const unmapped = [...new Set(['HOST_PORT', ...composeHostPortVars(composeText)])].filter(
+    (name) => hostPorts[name] === undefined,
+  );
+  if (unmapped.length > 0) {
+    throw new Error(
+      `live-stack: no host port for ${unmapped.join(', ')} in ${projectDir}/compose.yaml; ` +
+        'every published port must be a free one, never its default',
+    );
+  }
   const deadline = Date.now() + (opts.timeoutMs ?? acceptanceLiveStackTimeoutMs());
   const compose = [
     'compose',
@@ -700,6 +730,7 @@ export async function startLiveStack(
   const result = await runCapture('docker', [...compose, 'up', '-d', '--wait', '--no-build'], {
     cwd: projectDir,
     timeoutMs: Math.max(deadline - Date.now(), 1),
+    env: { ...hostPorts },
   });
   if (result.exitCode !== 0) {
     // `docker compose up --wait` reports only the service lifecycle in its
@@ -750,7 +781,7 @@ export async function startLiveStack(
         formatDiagnostic('migration logs --tail 200', logs, 12_000),
     );
   }
-  const paths = routedHealthPaths(await readFile(path.join(projectDir, 'compose.yaml'), 'utf-8'));
+  const paths = routedHealthPaths(composeText);
   if (paths.length === 0) {
     // Every live-stack scenario routes a healthchecked service. An empty set
     // means the derivation no longer reads this compose file, and waiting on
@@ -760,16 +791,13 @@ export async function startLiveStack(
         'cannot wait for routes before the smoke run',
     );
   }
-  // Unset or empty means the compose default, as `${HOST_PORT:-3000}` reads it.
-  // Compose also reads `HOST_PORT` from the project's `.env`, which this does
-  // not; no scaffold writes one (`.env.example` has it commented out). If one
-  // ever did, the poll would time out naming every path, not pass.
-  const hostPortEnv = process.env['HOST_PORT'];
-  const hostPort = hostPortEnv === undefined || hostPortEnv === '' ? '3000' : hostPortEnv;
-  const routes = await waitForRoutedHealth(`http://localhost:${hostPort}`, paths, {
+  // The process environment wins over the project's `.env` in Compose, so a
+  // `.env` naming `HOST_PORT` cannot move Traefik off the port polled here.
+  const origin = `http://localhost:${hostPorts['HOST_PORT']}`;
+  const routes = await waitForRoutedHealth(origin, paths, {
     timeoutMs: opts.routeTimeoutMs ?? 60_000,
   });
-  return { projectName, routes };
+  return { projectName, routes, hostPorts, origin };
 }
 
 /**

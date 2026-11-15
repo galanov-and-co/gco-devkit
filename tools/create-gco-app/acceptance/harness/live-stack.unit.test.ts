@@ -11,7 +11,8 @@ import { liveStackProjectName, publishedPeerRange, startLiveStack } from './live
 // `version --short` prints FAKE_COMPOSE_VERSION and is not logged,
 // `config` prints the services, a `build` naming FAKE_DOCKER_FAIL fails, one
 // naming FAKE_DOCKER_HANG sleeps until the harness kills it, the rest succeed.
-// Every build also logs BUILDX_BAKE_ENTITLEMENTS_FS as it saw it (gco-devkit#1100).
+// Every build also logs BUILDX_BAKE_ENTITLEMENTS_FS as it saw it (gco-devkit#1100),
+// and every `up` the host ports it was given.
 const FAKE_DOCKER = `#!/bin/sh
 if [ "$*" = "compose version --short" ]; then
   echo "$FAKE_COMPOSE_VERSION"
@@ -20,6 +21,7 @@ fi
 printf '%s\\n' "$*" >> "$FAKE_DOCKER_LOG"
 case " $* " in
   *" build "*) printf '%s | %s\\n' "$*" "\${BUILDX_BAKE_ENTITLEMENTS_FS-<unset>}" >> "$FAKE_DOCKER_ENV_LOG" ;;
+  *" up "*) printf 'HOST_PORT=%s HOST_POSTGRES_MAIN_PORT=%s\\n' "\${HOST_PORT-<unset>}" "\${HOST_POSTGRES_MAIN_PORT-<unset>}" >> "$FAKE_DOCKER_UP_LOG" ;;
 esac
 case " $* " in
   *" config "*) cat "$FAKE_DOCKER_CONFIG" ;;
@@ -44,9 +46,16 @@ const SERVICES = {
 };
 
 // One routed, healthchecked service, so the route wait after `up` has a path to
-// poll: /server/health, from its router PathPrefix.
+// poll: /server/health, from its router PathPrefix. Traefik and Postgres publish
+// host ports as the scaffold's compose file does.
 const COMPOSE = `
 services:
+  traefik:
+    ports:
+      - "\${HOST_PORT:-3000}:80"
+  postgres-main:
+    ports:
+      - "\${HOST_POSTGRES_MAIN_PORT:-5432}:5432"
   go-server:
     labels:
       - traefik.enable=true
@@ -58,6 +67,8 @@ services:
 let dir: string;
 let projectDir: string;
 let server: Server;
+/** The host ports every start is given: Traefik's is the fake route server's. */
+let hostPorts: Record<string, string>;
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(tmpdir(), 'live-stack-unit-'));
@@ -78,7 +89,13 @@ beforeEach(async () => {
   vi.stubEnv('FAKE_DOCKER_ENV_LOG', path.join(dir, 'env.log'));
   vi.stubEnv('FAKE_COMPOSE_VERSION', '5.7.0');
   vi.stubEnv('BUILDX_BAKE_ENTITLEMENTS_FS', undefined);
-  vi.stubEnv('HOST_PORT', String((server.address() as AddressInfo).port));
+  vi.stubEnv('FAKE_DOCKER_UP_LOG', path.join(dir, 'up.log'));
+  // A caller's own `HOST_PORT` must never reach Compose or the route poll.
+  vi.stubEnv('HOST_PORT', '3000');
+  hostPorts = {
+    HOST_PORT: String((server.address() as AddressInfo).port),
+    HOST_POSTGRES_MAIN_PORT: '45432',
+  };
   vi.stubEnv('GCO_ACCEPTANCE_LIVE_STACK_BUILD_CONCURRENCY', '1');
 });
 
@@ -99,7 +116,7 @@ async function calls(): Promise<string[]> {
 
 describe('startLiveStack builds before it starts', () => {
   it('builds each built service on its own, then starts without building', async () => {
-    await startLiveStack(projectDir, { timeoutMs: 30_000, routeTimeoutMs: 5_000 });
+    await startLiveStack(projectDir, { hostPorts, timeoutMs: 30_000, routeTimeoutMs: 5_000 });
     expect(await calls()).toEqual([
       'config --format json',
       'build frontend-main',
@@ -116,7 +133,7 @@ describe('startLiveStack builds before it starts', () => {
     ['5.7.0', '<unset>'],
   ])('on Compose %s every build sees BUILDX_BAKE_ENTITLEMENTS_FS=%s', async (version, seen) => {
     vi.stubEnv('FAKE_COMPOSE_VERSION', version);
-    await startLiveStack(projectDir, { timeoutMs: 30_000, routeTimeoutMs: 5_000 });
+    await startLiveStack(projectDir, { hostPorts, timeoutMs: 30_000, routeTimeoutMs: 5_000 });
     const envLog = (await readFile(path.join(dir, 'env.log'), 'utf-8')).trim().split('\n');
     expect(envLog).toHaveLength(3);
     for (const line of envLog) expect(line.endsWith(` | ${seen}`), line).toBe(true);
@@ -124,7 +141,7 @@ describe('startLiveStack builds before it starts', () => {
 
   it('builds in batches of the configured concurrency', async () => {
     vi.stubEnv('GCO_ACCEPTANCE_LIVE_STACK_BUILD_CONCURRENCY', '2');
-    await startLiveStack(projectDir, { timeoutMs: 30_000, routeTimeoutMs: 5_000 });
+    await startLiveStack(projectDir, { hostPorts, timeoutMs: 30_000, routeTimeoutMs: 5_000 });
     expect(await calls()).toEqual([
       'config --format json',
       'build frontend-main worker-api',
@@ -135,7 +152,7 @@ describe('startLiveStack builds before it starts', () => {
 
   it('stops at a failed build, naming the service, and never starts the stack', async () => {
     vi.stubEnv('FAKE_DOCKER_FAIL', 'worker-api');
-    await expect(startLiveStack(projectDir, { timeoutMs: 30_000 })).rejects.toThrow(
+    await expect(startLiveStack(projectDir, { hostPorts, timeoutMs: 30_000 })).rejects.toThrow(
       /docker compose build worker-api failed in .*\(exit 1\):\nfailed to solve: worker-api/s,
     );
     expect(await calls()).toEqual([
@@ -148,16 +165,48 @@ describe('startLiveStack builds before it starts', () => {
   it('says a build killed at the deadline timed out, naming the variable that sets it', async () => {
     // The first build hangs, so the deadline is the only thing that ends it, however slow the host.
     vi.stubEnv('FAKE_DOCKER_HANG', 'frontend-main');
-    await expect(startLiveStack(projectDir, { timeoutMs: 3_000 })).rejects.toThrow(
+    await expect(startLiveStack(projectDir, { hostPorts, timeoutMs: 3_000 })).rejects.toThrow(
       /docker compose build frontend-main hit the live-stack setup deadline \(GCO_ACCEPTANCE_LIVE_STACK_TIMEOUT_MINUTES\) and was killed/,
     );
     expect(await calls()).toEqual(['config --format json', 'build frontend-main']);
   });
 
+  it('publishes every host port on the one it was given, and polls Traefik there', async () => {
+    const started = await startLiveStack(projectDir, { hostPorts, timeoutMs: 30_000, routeTimeoutMs: 5_000 });
+    expect((await readFile(path.join(dir, 'up.log'), 'utf-8')).trim()).toBe(
+      `HOST_PORT=${hostPorts['HOST_PORT']} HOST_POSTGRES_MAIN_PORT=45432`,
+    );
+    expect(started.origin).toBe(`http://localhost:${hostPorts['HOST_PORT']}`);
+    expect(started.hostPorts).toEqual(hostPorts);
+    expect(started.routes.map((route) => route.path)).toEqual(['/server/health']);
+  });
+
+  it('refuses to leave a published port on its default, before any call', async () => {
+    const partial = { HOST_PORT: hostPorts['HOST_PORT']! };
+    await expect(startLiveStack(projectDir, { hostPorts: partial, timeoutMs: 30_000 })).rejects.toThrow(
+      /no host port for HOST_POSTGRES_MAIN_PORT in .*compose\.yaml/,
+    );
+    await expect(readFile(path.join(dir, 'calls.log'), 'utf-8')).rejects.toThrow(/ENOENT/);
+  });
+
+  it('chooses a free host port for each variable when the caller gives none', async () => {
+    // No server listens on the chosen HOST_PORT, so the route poll fails after `up`.
+    const failure = startLiveStack(projectDir, { timeoutMs: 30_000, routeTimeoutMs: 1_000 });
+    await expect(failure).rejects.toThrow(/did not answer 2xx through Traefik at http:\/\/localhost:\d+/);
+    const [line] = (await readFile(path.join(dir, 'up.log'), 'utf-8')).trim().split('\n');
+    const match = /^HOST_PORT=(\d+) HOST_POSTGRES_MAIN_PORT=(\d+)$/.exec(line ?? '');
+    expect(match, line).not.toBeNull();
+    const [traefik, postgres] = [Number(match![1]), Number(match![2])];
+    // The poll went to the port Compose was given, not the caller's own HOST_PORT.
+    await expect(failure).rejects.toThrow(`http://localhost:${traefik}`);
+    expect(traefik).not.toBe(postgres);
+    for (const port of [traefik, postgres]) expect([3000, 5432]).not.toContain(port);
+  });
+
   it('takes the deadline from the environment when the caller sets none', async () => {
     // An invalid value is refused only if the environment is read, and it is refused before any call.
     vi.stubEnv('GCO_ACCEPTANCE_LIVE_STACK_TIMEOUT_MINUTES', 'nope');
-    await expect(startLiveStack(projectDir, { routeTimeoutMs: 5_000 })).rejects.toThrow(
+    await expect(startLiveStack(projectDir, { hostPorts, routeTimeoutMs: 5_000 })).rejects.toThrow(
       /GCO_ACCEPTANCE_LIVE_STACK_TIMEOUT_MINUTES must be a positive integer/,
     );
     await expect(readFile(path.join(dir, 'calls.log'), 'utf-8')).rejects.toThrow(/ENOENT/);

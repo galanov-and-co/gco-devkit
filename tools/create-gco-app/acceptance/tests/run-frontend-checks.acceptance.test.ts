@@ -320,55 +320,74 @@ async function installBrowsers(
   }
 }
 
-/** The port the scaffolded a11y check asks Astro for. */
-const A11Y_PREVIEW_PORT = 4321;
-
-/**
- * The pids, if any, holding the a11y preview port.
- *
- * `lsof -ti` is used rather than a process-name match because the daemon's
- * command line is `node …/astro.mjs preview` — the shape that `pkill -f "astro
- * preview"`, the scaffolded script's original cleanup, could never match.
- */
-async function pidsOnPreviewPort(): Promise<string[]> {
-  const result = await runCommand(
-    'sh',
-    ['-c', `lsof -ti :${A11Y_PREVIEW_PORT} || true`],
-    { cwd: '/tmp', timeout: 10_000 },
-  );
-  return result.output
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => /^\d+$/.test(line));
+/** `s` as a literal inside a regular expression. */
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /**
- * Kill anything bound to the a11y preview port — a SAFETY NET, not the
- * mechanism under test.
+ * The pids of the `astro preview` servers the a11y check left for ONE frontend
+ * directory, found by process, never by port.
  *
- * The scaffolded script now stops its own daemon (`astro preview stop`, then a
- * SIGKILL escalation if the port survives), and the positive row asserts the
- * port is free BEFORE this runs. That ordering matters: leak detection has to
- * happen before the net catches anything, or this helper would hide the very
- * regression it was written for.
- *
- * It stays because the alternative is worse. Historically the script signalled
- * the `pnpm` wrapper rather than the `node …/astro.mjs preview` grandchild and
- * then fell back to a `pkill` pattern that matched neither, so every run leaked
- * a listener; the next invocation adopted it and scanned STALE content — a
- * negative against a mutated copy passing because the surviving server
- * still served the unmutated original (a §6.4 false-positive). A crashed or
- * timed-out run can still leave a daemon behind, and this keeps that from
- * poisoning the rest of the file.
- *
- * Idempotent: a no-match `kill` is a no-op.
+ * The port says nothing about whose server it is: Astro moves past a taken
+ * port, so two checkouts or lanes running at once each get their own, and a
+ * port-based sweep would kill the other run's server. A server belongs to this
+ * directory when its command line carries `--root <dir>` (the scaffolded
+ * script starts Astro that way) or when this directory's `.astro/preview.json`
+ * names it (the daemon Astro forks under an agent records itself there).
+ * `ps` rather than a `pkill -f "astro preview"` pattern: the daemon's command
+ * line is `node …/astro.mjs preview`, which that pattern never matched.
  */
-async function killPreviewPort(): Promise<void> {
-  await runCommand(
-    'sh',
-    ['-c', `lsof -ti :${A11Y_PREVIEW_PORT} | xargs -r kill -9 2>/dev/null || true`],
-    { cwd: '/tmp', timeout: 10_000 },
-  );
+async function previewPids(frontendDir: string): Promise<string[]> {
+  const roots = [...new Set([frontendDir, await realpath(frontendDir).catch(() => frontendDir)])];
+  const listing = await runCommand('ps', ['-axww', '-o', 'pid=,command='], { cwd: '/tmp', timeout: 10_000 });
+  const previews = new Map<string, string>();
+  for (const line of listing.stdout.split('\n')) {
+    const match = /^\s*(\d+)\s+(.*)$/.exec(line);
+    if (match && /\bastro\b/.test(match[2]!) && /\spreview(\s|$)/.test(match[2]!)) {
+      previews.set(match[1]!, match[2]!);
+    }
+  }
+  const owned = new Set<string>();
+  for (const [pid, command] of previews) {
+    if (roots.some((root) => new RegExp(`--root[ =]${escapeRegExp(root)}/?(\\s|$)`).test(command))) owned.add(pid);
+  }
+  for (const root of roots) {
+    try {
+      const lock = JSON.parse(await readFile(path.join(root, '.astro', 'preview.json'), 'utf-8')) as { pid?: unknown };
+      // Only while that pid is still an astro preview: a stale lock can name a reused pid.
+      if (typeof lock.pid === 'number' && previews.has(String(lock.pid))) owned.add(String(lock.pid));
+    } catch {
+      // No lock: this Astro wrote none, or no server ran here.
+    }
+  }
+  return [...owned];
+}
+
+/**
+ * Stop every preview server {@link previewPids} finds for `frontendDir` — a
+ * SAFETY NET, not the mechanism under test.
+ *
+ * The scaffolded script stops its own daemon (`astro preview stop`, then a
+ * SIGKILL escalation), and the positive row reads the leak BEFORE this runs.
+ * That ordering matters: leak detection has to happen before the net catches
+ * anything, or this helper would hide the very regression it was written for.
+ *
+ * It stays because a crashed or timed-out run can still leave a daemon behind,
+ * and the next run in that directory adopts it through the lock file and scans
+ * STALE content: a negative against a mutated copy passing because the
+ * surviving server still served the unmutated original (a §6.4 false-positive).
+ * A copy carries its source's lock, so the shared directory's servers are
+ * stopped before each copy is made.
+ */
+async function stopPreviews(frontendDir: string): Promise<void> {
+  for (const pid of await previewPids(frontendDir)) {
+    try {
+      process.kill(Number(pid), 'SIGKILL');
+    } catch {
+      // Already gone.
+    }
+  }
 }
 
 /**
@@ -1291,14 +1310,14 @@ function frontendChecks(
     rows('a11y:positive').skipIf(gate.skip)('a11y — passes against the built dist/ [positive]', async () => {
       const scaffold = getScaffold();
       await ensureBuilt();
-      // Guard against a leaked preview server from a crashed prior run (e.g.
-      // the other frontend instance's positive). See `killPreviewPort`.
-      await killPreviewPort();
+      // Guard against a leaked preview server from a crashed prior run in this
+      // directory. See `stopPreviews`.
+      await stopPreviews(feDir(scaffold));
       const result = await feScript(scaffold, name, 'a11y', [], 10 * 60_000);
-      // Read the leak BEFORE the safety net fires — `killPreviewPort` below
+      // Read the leak BEFORE the safety net fires — `stopPreviews` below
       // would erase the evidence.
-      const leaked = await pidsOnPreviewPort();
-      await killPreviewPort();
+      const leaked = await previewPids(feDir(scaffold));
+      await stopPreviews(feDir(scaffold));
       expect(
         result.exitCode,
         `frontend ${name} a11y failed:\n` + result.output.slice(-2500),
@@ -1338,7 +1357,7 @@ function frontendChecks(
       // PREVIOUS build. Exit 0 says nothing about this either way.
       expect(
         leaked,
-        `a11y left a preview server listening on ${A11Y_PREVIEW_PORT} ` +
+        `a11y left a preview server running for ${feDir(scaffold)} ` +
           `(pids ${leaked.join(', ')}) — the next run would scan it instead of ` +
           `its own build`,
       ).toEqual([]);
@@ -1348,7 +1367,7 @@ function frontendChecks(
       'a11y — fails on an <img> without alt [negative]',
       async () => {
         const scaffold = getScaffold();
-        await killPreviewPort();
+        await stopPreviews(feDir(scaffold));
         const result = await withMutatedCopy(
           scaffold.projectDir,
           async (copy) => {
@@ -1360,14 +1379,17 @@ function frontendChecks(
             if (built.exitCode !== 0) {
               throw new Error('a11y-neg build failed:\n' + built.output);
             }
-            return runCommand('pnpm', ['run', 'a11y'], {
-              cwd: path.join(copy, frontendDir(name)),
-              timeout: 10 * 60_000,
-            });
+            try {
+              return await runCommand('pnpm', ['run', 'a11y'], {
+                cwd: path.join(copy, frontendDir(name)),
+                timeout: 10 * 60_000,
+              });
+            } finally {
+              await stopPreviews(path.join(copy, frontendDir(name)));
+            }
           },
           { label: `fe-${name}-a11y-neg`, excludeNodeModules: false },
         );
-        await killPreviewPort();
         expect(
           result.exitCode,
           `frontend ${name} a11y must FAIL on a missing-alt <img>:\n` +
@@ -1385,7 +1407,7 @@ function frontendChecks(
       'a11y — fails on stacked 40px buttons at the 44px floor [negative]',
       async () => {
         const scaffold = getScaffold();
-        await killPreviewPort();
+        await stopPreviews(feDir(scaffold));
         const { result, violationIds } = await withMutatedCopy(
           scaffold.projectDir,
           async (copy) => {
@@ -1404,13 +1426,12 @@ function frontendChecks(
             const run = await runCommand('pnpm', ['run', 'a11y'], {
               cwd: fe,
               timeout: 10 * 60_000,
-            });
+            }).finally(() => stopPreviews(fe));
             const report = await readNewestA11yReport(fe);
             return { result: run, violationIds: report.violations.map((v) => v.id) };
           },
           { label: `fe-${name}-a11y-target-size-neg`, excludeNodeModules: false },
         );
-        await killPreviewPort();
         expect(
           result.exitCode,
           `frontend ${name} a11y must FAIL on stacked 40px buttons:\n` +

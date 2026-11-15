@@ -90,6 +90,7 @@ function e2eScript(
 async function waitForBrokenWorkerToStart(
   projectDir: string,
   projectName: string,
+  hostPorts: Readonly<Record<string, string>>,
 ): Promise<void> {
   let lastOutput = '';
   for (let attempt = 0; attempt < 40; attempt++) {
@@ -110,7 +111,7 @@ async function waitForBrokenWorkerToStart(
         '-e',
         "fetch('http://127.0.0.1:8787/edge/api/health').then(() => process.exit(0)).catch(() => process.exit(1))",
       ],
-      { cwd: projectDir, timeout: 10_000 },
+      { cwd: projectDir, timeout: 10_000, env: { ...hostPorts } },
     );
     if (probe.exitCode === 0) return;
     lastOutput = probe.output;
@@ -176,12 +177,6 @@ async function catalogMessage(projectDir: string, tag: string, key: string): Pro
 /** Text as Astro writes it into an element. */
 function htmlText(text: string): string {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-}
-
-/** Traefik's host port, as `startLiveStack` reads it. */
-function liveStackOrigin(): string {
-  const hostPort = process.env['HOST_PORT'];
-  return `http://localhost:${hostPort === undefined || hostPort === '' ? '3000' : hostPort}`;
 }
 
 /**
@@ -433,6 +428,8 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
         {
           cwd: path.join(scaffold.projectDir, 'e2e'),
           timeout: 10 * 60_000,
+          // The e2e package reaches the stack through Traefik on HOST_PORT.
+          env: { HOST_PORT: started!.hostPorts['HOST_PORT']! },
         },
       );
       expect(result.exitCode, smokeFailureMessage('live smoke run failed:', result)).toBe(0);
@@ -452,7 +449,7 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
       const english = await catalogMessage(scaffold.projectDir, 'en', TAGLINE_KEY);
       expect(localized).not.toBe(english);
       for (const frontend of LIVE_FRONTENDS) {
-        const url = `${liveStackOrigin()}/${frontend}/${LIVE_LOCALE}/`;
+        const url = `${started!.origin}/${frontend}/${LIVE_LOCALE}/`;
         const page = await fetchServedPage(url);
         expect(page.status, `GET ${url}:\n${page.body.slice(-2000)}`).toBe(200);
         expect(page.body, url).toContain(`<html lang="${LIVE_LOCALE}"`);
@@ -482,7 +479,7 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
             `id -un && stat -c '%U %n' public/_i18n/${LIVE_LOCALE}.json src/i18n/locales.ts && ` +
               `node -e "process.stdout.write(String(Object.keys(JSON.parse(require('fs').readFileSync('public/_i18n/${LIVE_LOCALE}.json','utf8'))).length))"`,
           ],
-          { cwd: scaffold.projectDir, timeout: 60_000 },
+          { cwd: scaffold.projectDir, timeout: 60_000, env: { ...started!.hostPorts } },
         );
         console.log(`[live-stack] frontend-${frontend} i18n files:\n${inspect.output}`);
         expect(inspect.exitCode, inspect.output.slice(-2000)).toBe(0);
@@ -567,7 +564,9 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
         {
           cwd: scaffold.projectDir,
           timeout: 8 * 60_000,
-          env: composeBuildEnv(),
+          // The stack's own host ports: on the defaults, Compose would re-create
+          // Traefik on 3000 as a dependency of the service it starts.
+          env: { ...composeBuildEnv(), ...started!.hostPorts },
         },
       );
       expect(
@@ -579,7 +578,7 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
       // only for an HTTP response (including the expected 404) before running
       // Playwright; the reporter assertion below proves the named route probe,
       // not a startup race, is what failed.
-      await waitForBrokenWorkerToStart(scaffold.projectDir, liveProject!);
+      await waitForBrokenWorkerToStart(scaffold.projectDir, liveProject!, started!.hostPorts);
 
       const result = await runCommand(
         'pnpm',
@@ -595,6 +594,8 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
         {
           cwd: path.join(scaffold.projectDir, 'e2e'),
           timeout: 10 * 60_000,
+          // The e2e package reaches the stack through Traefik on HOST_PORT.
+          env: { HOST_PORT: started!.hostPorts['HOST_PORT']! },
         },
       );
       expect(

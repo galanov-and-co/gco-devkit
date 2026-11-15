@@ -21,7 +21,7 @@
 import { spawn } from 'node:child_process';
 
 import { killProcessGroup, trackProcessGroup, untrackProcessGroup } from './exec.js';
-import { freeLoopbackPort } from './worker-boot.js';
+import { freeLoopbackPort } from './free-port.js';
 
 /**
  * vite's log lines for a dependency re-optimization that reloads the program.

@@ -27,9 +27,9 @@
  */
 
 import { spawn } from 'node:child_process';
-import { createServer } from 'node:net';
 
 import { killProcessGroup, trackProcessGroup, untrackProcessGroup } from './exec.js';
+import { freeLoopbackPort } from './free-port.js';
 
 /** What a boot attempt produced. */
 export interface WorkerBootResult {
@@ -74,47 +74,6 @@ export interface WorkerBootOptions {
 
 /** wrangler's own start-up failure banner. */
 const FAILED_TO_START = 'The Workers runtime failed to start';
-
-/**
- * Ask the OS for a free loopback port.
- *
- * A hardcoded port makes two acceptance files that both boot a Worker collide
- * under vitest's parallel files, and the collision reads as "the Worker failed
- * to start". Another listener can take the port between this close and the
- * caller's bind. For wrangler the window is short, and losing it produces a
- * loud `EADDRINUSE` in `output` rather than a wrong verdict.
- *
- * `run-i18n-frontend-runtime` uses it for `astro preview` under Playwright,
- * where the window is seconds: config writes, Playwright start-up and its
- * pre-launch probe all come before Astro binds. What the row reports depends
- * on how the port's holder answers that probe, and every outcome is red:
- *
- *  - HTTP 200–399: `… is already used …`, at once.
- *  - HTTP 404 or above: Astro starts and, finding the port taken, binds the
- *    next one, so `Timed out waiting …ms from config.webServer`, with Astro's
- *    own URL in the output.
- *  - Accepts and never answers: the probe has no timeout, so the row hangs
- *    until the harness kills the command (12 min). The command prints nothing;
- *    the failure message names the harness timeout.
- */
-export async function freeLoopbackPort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createServer();
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      if (address === null || typeof address === 'string') {
-        server.close();
-        reject(new Error('could not resolve an ephemeral loopback port'));
-        return;
-      }
-      const { port } = address;
-      server.close(() => {
-        resolve(port);
-      });
-    });
-  });
-}
 
 export async function bootWorker(
   options: WorkerBootOptions,
