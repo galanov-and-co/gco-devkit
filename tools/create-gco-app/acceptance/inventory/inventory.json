@@ -1583,6 +1583,8 @@
       "scaffolder|acceptance/tests/devkit-verify-deployment.unit.test.ts > project hook > runs with the site URL and an allowlisted environment: no TOKEN or SECRET variable reaches it",
       "scaffolder|acceptance/tests/devkit-verify-deployment.unit.test.ts > status > a 200 passes",
       "scaffolder|acceptance/tests/devkit-verify-deployment.unit.test.ts > status > a 503 for the whole window fails and retries",
+      "scaffolder|acceptance/tests/devkit-verify-deployment.unit.test.ts > status > a 503 that turns into a 200 inside the window passes",
+      "scaffolder|acceptance/tests/devkit-verify-deployment.unit.test.ts > status > a request that throws for the whole window fails with the error, after the same attempts",
       "scaffolder|acceptance/tests/devkit-verify-deployment.unit.test.ts > verify.mjs as the composite runs it > accepts an origin and a path",
       "scaffolder|acceptance/tests/devkit-verify-deployment.unit.test.ts > verify.mjs as the composite runs it > refuses a site URL with a query or fragment, or no scheme",
       "scaffolder|acceptance/tests/devkit-verify-deployment.unit.test.ts > verify.mjs as the composite runs it > runs every check, lists every failure and exits 1 at the end",

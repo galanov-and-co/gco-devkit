@@ -3,9 +3,16 @@
  *
  * `.github/actions/verify-deployment/verify.mjs` runs against a local HTTP server. The www
  * check's `https://www.<host>/…` request is rewritten onto that server by an injected
- * `fetch`. The version probe's `wrangler tail` is a stub node process that "connects" after a
- * delay and then prints a JSON event for every marked request the server received after
- * that moment, which is what a real tail filtered by version does.
+ * `fetch`. The version probe's `wrangler tail` is a stub node process that prints a JSON event
+ * for every marked request the server received once it is connected, which is what a real
+ * tail filtered by version does.
+ *
+ * The status window is counted on an injected clock that moves only when the script sleeps,
+ * so it holds a fixed number of attempts however long each request takes. The other waits
+ * are failure guards set far beyond any startup a loaded runner needs: the version probe's
+ * timeout and the wait for a killed process to be reaped. A passing check ends before them,
+ * so the bounds cost nothing. Only the test of the probe's timeout runs a short one, and its
+ * outcome does not depend on the speed of the machine.
  *
  * The last block runs the script as the composite does, and requires a run with several
  * failures to list every one and exit 1.
@@ -114,8 +121,14 @@ const wwwFetch: typeof fetch = (input, init) => {
   return fetch(rewritten, init);
 };
 
-/** A stub `wrangler tail`: connects after `connectMs`, then prints events seen since then. */
-function stubTailCode(mode: 'events' | 'silent' | 'auth-fail', connectMs: number): string {
+/**
+ * A stub `wrangler tail`. `events` prints every marked request. `late` connects after the first
+ * marked request went out, so it never sees that one: only a resend can reach it, whatever the
+ * timing. `silent` prints events that carry no marker; `auth-fail` exits as an API refusal does.
+ */
+type TailMode = 'events' | 'late' | 'silent' | 'auth-fail';
+
+function stubTailCode(mode: TailMode): string {
   return `
     const mode = ${JSON.stringify(mode)};
     if (mode === 'auth-fail') {
@@ -123,14 +136,12 @@ function stubTailCode(mode: 'events' | 'silent' | 'auth-fail', connectMs: number
       console.error('  Authentication error [code: 10000]');
       process.exit(1);
     }
-    const connected = Date.now() + ${connectMs};
     const printed = new Set();
     setInterval(async () => {
-      if (Date.now() < connected) return;
       if (mode === 'silent') { console.log(JSON.stringify({ event: { request: { url: '/other' } } }, null, 2)); return; }
       const seen = await (await fetch(${JSON.stringify(origin)} + '/__seen')).json();
-      for (const s of seen) {
-        if (s.at < connected || printed.has(s.marker + s.at)) continue;
+      for (const [i, s] of seen.entries()) {
+        if ((mode === 'late' && i === 0) || printed.has(s.marker + s.at)) continue;
         printed.add(s.marker + s.at);
         console.log(JSON.stringify({ event: { request: { headers: { 'x-deploy-check': s.marker } } } }, null, 2));
       }
@@ -139,8 +150,8 @@ function stubTailCode(mode: 'events' | 'silent' | 'auth-fail', connectMs: number
   `;
 }
 
-function stubTail(mode: 'events' | 'silent' | 'auth-fail', connectMs: number) {
-  const code = stubTailCode(mode, connectMs);
+function stubTail(mode: TailMode) {
+  const code = stubTailCode(mode);
   return () => spawn(process.execPath, ['-e', code], { stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
@@ -153,7 +164,76 @@ function alive(pid: number): boolean {
   }
 }
 
-const FAST = { statusDeadlineMs: 600, statusIntervalMs: 100, tailTimeoutMs: 3000, probeIntervalMs: 400, pollMs: 50 };
+/**
+ * Short windows, so a failing check ends quickly. The tail timeout is a failure guard for the
+ * passing probes: they end when the marker arrives, and must not fail because a loaded runner
+ * took seconds to start the stub. It stays well below the 60 s test timeout, so a probe that
+ * really fails reports its own detail rather than a Vitest timeout.
+ */
+const FAST = { statusDeadlineMs: 600, statusIntervalMs: 100, tailTimeoutMs: 20_000, probeIntervalMs: 400, pollMs: 50 };
+
+/**
+ * A correct status loop reads the clock at most twice between sleeps. A script that sleeps
+ * some other way (100 ms a loop in these tests) passes this bound in about a second.
+ */
+const MAX_READS_WITHOUT_SLEEP = 10;
+
+/** A correct status window of these tests sleeps at most 6 times. */
+const MAX_SLEEPS = 100;
+
+/**
+ * A clock that moves only when the script sleeps. A request takes no time on it, so a status
+ * window of `statusDeadlineMs` holds exactly `statusDeadlineMs / statusIntervalMs + 1`
+ * attempts, however slow the machine. A script that bypasses either injected function would
+ * loop forever on it: one that waits some other way never moves the clock, and one that takes
+ * its deadline from the real clock never reaches it. So reading the clock too often without a
+ * sleep throws, and sleeping too often rejects, and the test fails at once with that cause
+ * instead of a Vitest timeout or a worker out of memory.
+ *
+ * A sleep resolves on a later macrotask, and `awake` wraps the script's fetch to reject any
+ * request sent before then, so a script that does not await its sleep fails too.
+ */
+function fakeClock() {
+  let t = 0;
+  let reads = 0;
+  let sleeping = false;
+  const sleeps: number[] = [];
+  return {
+    sleeps,
+    awake:
+      (inner: typeof fetch): typeof fetch =>
+      (input, init) =>
+        sleeping
+          ? Promise.reject(new Error('request sent while the script should be sleeping'))
+          : inner(input, init),
+    now: () => {
+      reads += 1;
+      if (reads > MAX_READS_WITHOUT_SLEEP) {
+        throw new Error(
+          `fake clock read ${MAX_READS_WITHOUT_SLEEP} times without the injected sleep: the script never advanced the clock`,
+        );
+      }
+      return t;
+    },
+    sleep: (ms: number) => {
+      if (sleeps.length >= MAX_SLEEPS) {
+        return Promise.reject(
+          new Error(`fake clock slept ${MAX_SLEEPS} times: the script never reached its deadline on the injected clock`),
+        );
+      }
+      reads = 0;
+      sleeps.push(ms);
+      t += ms;
+      sleeping = true;
+      return new Promise<void>((resolve) => {
+        setImmediate(() => {
+          sleeping = false;
+          resolve();
+        });
+      });
+    },
+  };
+}
 
 function service(name: string, hook?: string): string {
   const dir = path.join(work, name);
@@ -165,11 +245,24 @@ function service(name: string, hook?: string): string {
   return dir;
 }
 
+/**
+ * Runs every check and returns the named row. The version probe sends its requests without
+ * awaiting them, so one can still be in flight when the check returns; every request is
+ * awaited here, so none reaches the server during the next test and lands in its record.
+ */
 async function check(name: string, options: Partial<Options>, deps: Record<string, unknown> = {}): Promise<Row> {
+  const inner = (deps['fetch'] ?? wwwFetch) as typeof fetch;
+  const inFlight: Promise<unknown>[] = [];
+  const tracked: typeof fetch = (input, init) => {
+    const response = inner(input, init);
+    inFlight.push(response.catch(() => undefined));
+    return response;
+  };
   const rows = await verify.runChecks(
     { siteUrl: origin, environment: 'production', servicePath: service('plain'), marker: 'run-1-1', ...options },
-    { fetch: wwwFetch, ...FAST, ...deps },
+    { ...FAST, ...deps, fetch: tracked },
   );
+  await Promise.all(inFlight);
   const row = rows.find((r) => r.check === name);
   if (row === undefined) throw new Error(`no row ${name}`);
   return row;
@@ -184,10 +277,39 @@ describe('status', () => {
 
   it('a 503 for the whole window fails and retries', async () => {
     site.status = 503;
-    const row = await check('Status', {});
-    expect(row).toMatchObject({ result: 'fail' });
-    expect(row.detail).toContain('HTTP 503');
-    expect(seenHeaders.length).toBeGreaterThan(2);
+    const { sleeps, awake, now, sleep } = fakeClock();
+    const row = await check('Status', {}, { fetch: awake(wwwFetch), now, sleep });
+    expect(row).toEqual({ check: 'Status', result: 'fail', detail: `${origin}/ gave HTTP 503 for 0.6 s` });
+    // A 600 ms window at 100 ms intervals: attempts at 0, 100, …, 600 ms, a sleep between each pair.
+    expect(seenHeaders.length).toBe(7);
+    expect(sleeps).toEqual(Array.from({ length: 6 }, () => 100));
+  });
+
+  it('a 503 that turns into a 200 inside the window passes', async () => {
+    site.status = 503;
+    const { sleeps, awake, now, sleep } = fakeClock();
+    const recovering: typeof fetch = (url, init) => {
+      if (seenHeaders.length === 3) site.status = 200;
+      return wwwFetch(url, init);
+    };
+    const row = await check('Status', {}, { fetch: awake(recovering), now, sleep });
+    expect(row).toEqual({ check: 'Status', result: 'pass', detail: `${origin}/ answered 200` });
+    expect(seenHeaders.length).toBe(4);
+    // The pass came inside the window on the injected clock: three sleeps, at 300 of 600 ms.
+    expect(sleeps).toEqual([100, 100, 100]);
+  });
+
+  it('a request that throws for the whole window fails with the error, after the same attempts', async () => {
+    const { sleeps, awake, now, sleep } = fakeClock();
+    let calls = 0;
+    const refused = () => {
+      calls += 1;
+      return Promise.reject(new TypeError('fetch failed', { cause: new Error('connect ECONNREFUSED') }));
+    };
+    const row = await check('Status', {}, { fetch: awake(refused), now, sleep });
+    expect(row).toEqual({ check: 'Status', result: 'fail', detail: `${origin}/ gave connect ECONNREFUSED for 0.6 s` });
+    expect(calls).toBe(7);
+    expect(sleeps).toHaveLength(6);
   });
 });
 
@@ -258,7 +380,7 @@ describe('version probe', () => {
     const row = await check(
       'Version probe',
       { versionId: 'v1', hasMain: true, marker: 'run-late-1' },
-      { spawnTail: stubTail('events', 1000) },
+      { spawnTail: stubTail('late') },
     );
     expect(row.result, row.detail).toBe('pass');
     // The first request went out before the tail connected and was not seen.
@@ -270,14 +392,14 @@ describe('version probe', () => {
     const row = await check(
       'Version probe',
       { versionId: 'v1', hasMain: true },
-      { spawnTail: stubTail('silent', 0), tailTimeoutMs: 1200 },
+      { spawnTail: stubTail('silent'), tailTimeoutMs: 1200 },
     );
     expect(row.result).toBe('fail');
     expect(row.detail).toMatch(/no tail event from version v1 carried the marker within 1\.2 s/);
   });
 
   it('a tail that exits names the failing command and its output, without asserting the cause', async () => {
-    const row = await check('Version probe', { versionId: 'v1', hasMain: true }, { spawnTail: stubTail('auth-fail', 0) });
+    const row = await check('Version probe', { versionId: 'v1', hasMain: true }, { spawnTail: stubTail('auth-fail') });
     expect(row.result).toBe('fail');
     expect(row.detail).toMatch(/wrangler tail exited 1[\s\S]*code: 10000[\s\S]*`wrangler tail --env production --version-id v1`/);
     expect(row.detail).not.toMatch(/lacks|Workers Tail › Read/);
@@ -285,9 +407,9 @@ describe('version probe', () => {
 
   // npx leaves wrangler as a grandchild sharing the output pipe. The proof run hung for the
   // job's whole timeout after every check had passed, because that grandchild outlived the probe.
-  it('stops the whole tail process tree, grandchildren included', { timeout: 30_000 }, async () => {
+  it('stops the whole tail process tree, grandchildren included', async () => {
     const pidFile = path.join(work, 'grandchild.pid');
-    const code = stubTailCode('events', 0);
+    const code = stubTailCode('events');
     // bash ignores SIGINT for its background job, as npx's grandchild may; only SIGKILL to the group ends it.
     const script = `sleep 300 & echo $! > '${pidFile}'; exec '${process.execPath}' -e "$STUB_CODE"`;
     const row = await check(
@@ -302,7 +424,9 @@ describe('version probe', () => {
     );
     expect(row.result, row.detail).toBe('pass');
     const pid = Number(readFileSync(pidFile, 'utf-8').trim());
-    for (let i = 0; i < 40 && alive(pid); i += 1) await new Promise((r) => setTimeout(r, 50));
+    // SIGKILL is sent before the check returns; the wait only covers the reaping, which takes
+    // milliseconds. 5 s keeps the `survived` message well inside the test timeout.
+    for (let i = 0; i < 100 && alive(pid); i += 1) await new Promise((r) => setTimeout(r, 50));
     expect(alive(pid), `grandchild ${pid} survived`).toBe(false);
   });
 
@@ -315,7 +439,7 @@ describe('version probe', () => {
     await check(
       'Version probe',
       { versionId: 'v1', hasMain: true, expectWwwRedirect: true, marker: 'run-signal-1' },
-      { fetch: recording, spawnTail: stubTail('events', 0) },
+      { fetch: recording, spawnTail: stubTail('events') },
     );
     expect(signals.length).toBeGreaterThanOrEqual(3);
     expect(signals.every((s) => s instanceof AbortSignal)).toBe(true);
@@ -339,7 +463,7 @@ describe('version probe', () => {
     await check(
       'Version probe',
       { versionId: 'v1', hasMain: true, marker: 'run-path-1', versionProbePath: '/en/' },
-      { spawnTail: stubTail('events', 0) },
+      { spawnTail: stubTail('events') },
     );
     expect(seenHeaders.some((h) => h['x-deploy-check'] === 'run-path-1')).toBe(true);
   });
@@ -376,7 +500,7 @@ describe('a site URL with a path (several frontends on one host)', () => {
       await check(
         'Version probe',
         { siteUrl: `${origin}/admin/`, versionId: 'v1', hasMain: true, marker: `run-join-${probe}`, versionProbePath: probe },
-        { spawnTail: stubTail('events', 0) },
+        { spawnTail: stubTail('events') },
       );
       expect(seenPaths).toContain(want);
     }
