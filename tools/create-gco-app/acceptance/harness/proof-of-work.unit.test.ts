@@ -309,11 +309,6 @@ describe('CI step proofs', () => {
         'manifest-check-missing.txt',
       ],
     },
-    {
-      step: { kind: 'project-script', check: 'scan:semgrep', dir: '.' },
-      ran: 'ci-scan-semgrep.txt',
-      notProven: ['ci-scan-semgrep-emptied.txt', 'ci-scan-semgrep-echo.txt', 'ci-scan-semgrep-zero-files.txt'],
-    },
   ];
 
   it.each(cases)('$step.check @ $step.dir: proven by its run, never by a step that did nothing', (c) => {
@@ -432,14 +427,6 @@ describe('CI step proofs', () => {
     const missing = manifestCoverageSummary(fixture('manifest-check-missing.txt'));
     expect(missing).toMatchObject({ discovered: 5, missing: ['edge/workers/zz-capture'], allCovered: false });
     expect(proof!.proves(fixture('manifest-check-missing.txt'), {})).toBe(false);
-  });
-
-  it('scan:semgrep needs a file scanned, not only its summary line', () => {
-    const [proof] = ciStepProofsFor({ kind: 'project-script', check: 'scan:semgrep', dir: '.' });
-    // Captured: the root script in a git repo that tracks no file.
-    const zeroFiles = fixture('ci-scan-semgrep-zero-files.txt');
-    expect(zeroFiles).toMatch(/^Ran \d+ rules on 0 files\b/m);
-    expect(proof!.proves(zeroFiles, {})).toBe(false);
   });
 
   it('every proof is exercised above', () => {

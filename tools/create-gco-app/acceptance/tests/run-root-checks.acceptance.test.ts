@@ -222,6 +222,15 @@ const LEDGER_NOTICE_HAND_AUTHORED =
 /** A package no scaffold installs, so an override naming it can fire no line. */
 const LEDGER_STALE_PROBE = 'gco-ledger-firing-stale-probe';
 
+/** Where root `openapi:codegen` writes the `api` worker's generated code, relative to the project. */
+const GENERATED_WORKER_DIR = 'edge/workers/api/src/generated/';
+
+/** `semgrep.json`'s `paths.scanned`, or none when the report carries no such list. */
+function semgrepScannedPaths(report: unknown): string[] {
+  const scanned = (report as { paths?: { scanned?: unknown } } | undefined)?.paths?.scanned;
+  return Array.isArray(scanned) ? scanned.filter((p): p is string => typeof p === 'string') : [];
+}
+
 describe('run — root checks (full-multi-stack) [run]', () => {
   let scaffold: GeneratedScaffold;
   // Installed on first use, not in `beforeAll`: `npm ci` reaches the registry, and only
@@ -519,43 +528,9 @@ describe('run — root checks (full-multi-stack) [run]', () => {
   );
 
   // ── scan:semgrep ───────────────────────────────────────────────────────
-  it.skipIf(gate.skip)(
-    'scan:semgrep — scans the scaffold; resolved scan-paths non-empty [positive]',
-    async () => {
-      // `.` LITERALLY, not a bare `pnpm run scan:semgrep`. Both scan the same
-      // tree — semgrep with no positional target defaults to the working
-      // directory — but only this form executes the string the emitted caller
-      // actually ships (`scan-paths: "."` → `pnpm scan:semgrep $SCAN_PATHS`).
-      // With the bare form, the evidence that the shipped value is born green
-      // rests on semgrep's default-target behaviour never changing, which is a
-      // dependency on a vendor default that nothing in this repo would notice
-      // breaking.
-      const result = await runCommand('pnpm', ['run', 'scan:semgrep', '.'], {
-        cwd: scaffold.projectDir,
-        timeout: 10 * 60_000,
-      });
-      expect(
-        result.exitCode,
-        `scan:semgrep should pass (no ERROR findings) on a clean scaffold:\n` +
-          result.output.slice(-2000),
-      ).toBe(0);
-      // §6.4 no-op proof — semgrep.json's `paths.scanned` must be non-empty.
-      const reportPath = path.join(scaffold.projectDir, 'semgrep.json');
-      let report: unknown;
-      try {
-        report = JSON.parse(await readFile(reportPath, 'utf-8'));
-      } catch {
-        report = undefined;
-      }
-      const scanned = countSemgrepScanned(report);
-      expect(
-        scanned,
-        `semgrep scanned 0 files — the scan was a no-op (§6.4)`,
-      ).toBeGreaterThan(0);
-    },
-    14 * 60_000,
-  );
-
+  // The positive runs below the `openapi:codegen:check` positive, after codegen
+  // has written the generated code into the shared scaffold, so it proves
+  // semgrep reads that code too.
   it.skipIf(gate.skip)(
     'scan:semgrep — fails on an injected eval() ERROR pattern [negative]',
     async () => {
@@ -1080,6 +1055,59 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       ).toBe(0);
     },
     20 * 60_000,
+  );
+
+  // ── scan:semgrep, after codegen ────────────────────────────────────────
+  // Below the `openapi:codegen:check` positive, which runs `openapi:codegen`
+  // into the shared scaffold: this is the suite's one semgrep run over the
+  // project (`run-ci-execution` skips its `scan:semgrep` step, naming this row
+  // as its cover), so it must show semgrep reads the generated code as well as
+  // the hand-written. `paths.scanned > 0` holds before codegen too; only the
+  // named generated path pins the order.
+  it.skipIf(gate.skip)(
+    'scan:semgrep — scans the scaffold; resolved scan-paths non-empty [positive]',
+    async () => {
+      // `.` LITERALLY, not a bare `pnpm run scan:semgrep`. Both scan the same
+      // tree — semgrep with no positional target defaults to the working
+      // directory — but only this form executes the string the emitted caller
+      // actually ships (`scan-paths: "."` → `pnpm scan:semgrep $SCAN_PATHS`).
+      // With the bare form, the evidence that the shipped value is born green
+      // rests on semgrep's default-target behaviour never changing, which is a
+      // dependency on a vendor default that nothing in this repo would notice
+      // breaking.
+      const result = await runCommand('pnpm', ['run', 'scan:semgrep', '.'], {
+        cwd: scaffold.projectDir,
+        timeout: 10 * 60_000,
+      });
+      expect(
+        result.exitCode,
+        `scan:semgrep should pass (no ERROR findings) on a clean scaffold:\n` +
+          result.output.slice(-2000),
+      ).toBe(0);
+      // §6.4 no-op proof — semgrep.json's `paths.scanned` must be non-empty.
+      const reportPath = path.join(scaffold.projectDir, 'semgrep.json');
+      let report: unknown;
+      try {
+        report = JSON.parse(await readFile(reportPath, 'utf-8'));
+      } catch {
+        report = undefined;
+      }
+      const scanned = countSemgrepScanned(report);
+      expect(
+        scanned,
+        `semgrep scanned 0 files — the scan was a no-op (§6.4)`,
+      ).toBeGreaterThan(0);
+      // A substring, not a prefix: whether semgrep reports `./edge/…` or
+      // `edge/…` for a `.` target is its own business.
+      const scannedPaths = semgrepScannedPaths(report);
+      expect(
+        scannedPaths.some((p) => p.includes(GENERATED_WORKER_DIR)),
+        `semgrep scanned nothing under ${GENERATED_WORKER_DIR}: it ran before ` +
+          `openapi:codegen wrote the generated code, or skipped it ` +
+          `(${String(scannedPaths.length)} paths scanned)`,
+      ).toBe(true);
+    },
+    14 * 60_000,
   );
 
   it.skipIf(gate.skip)(

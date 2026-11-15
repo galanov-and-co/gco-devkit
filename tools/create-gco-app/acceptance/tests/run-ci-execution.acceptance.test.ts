@@ -128,6 +128,12 @@ const SKIP_CHECKS = new Set<string>([
   'performance:page-weight',
   'seo:check',
   'a11y',
+  // Covered by run-root-checks' `scan:semgrep` positive, which runs the same
+  // root script over `.` after `openapi:codegen`, asserts a non-empty
+  // `paths.scanned` that includes the generated code, and pairs with a negative
+  // that plants an ERROR finding. The step is discovered at `.` alone, so this
+  // entry drops only that step.
+  'scan:semgrep',
   // Intrinsically environment-bound (documented in the dedicated files):
   //  - vrt:check / vrt:update need the pinned Playwright image + a committed
   //    baseline set a fresh scaffold lacks (D3).
