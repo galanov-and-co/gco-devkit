@@ -11,6 +11,7 @@
 
 import { mkdtemp, rm, readFile, stat, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -73,6 +74,51 @@ async function evaluateAppConfig(appDir: string): Promise<Record<string, unknown
   const compiled = path.join(appDir, 'app.config.test-eval.cjs');
   await writeFile(compiled, outputText, 'utf-8');
   return (createRequire(compiled)(compiled) as { default: Record<string, unknown> }).default;
+}
+
+/**
+ * Evaluate the rendered `metro.config.js` with every `@galanov-and-co/*`
+ * entry it resolves linked into a fake devkit checkout OUTSIDE the workspace,
+ * as `use-local-deps` links them: each package's `package.json` sits above the
+ * resolved file (`dist/index.js`, `src/client.ts` style). Expo and Uniwind are
+ * stubbed to pass the config through. Returns the config's `watchFolders` and
+ * the real root of each package it resolved, by package name.
+ */
+async function evaluateMetroConfig(
+  appDir: string,
+): Promise<{ watchFolders: unknown; linkedRoots: Map<string, string> }> {
+  const devkit = await mkdtemp(path.join(tmpdir(), 'cga-metro-devkit-'));
+  tempDirs.push(devkit);
+  const linkedRoots = new Map<string, string>();
+  const resolveEntry = (entry: string): string => {
+    if (!entry.startsWith('@galanov-and-co/')) return requireFromTest.resolve(entry);
+    const name = entry.split('/').slice(0, 2).join('/');
+    const root = path.join(devkit, 'packages', name.split('/')[1] ?? '');
+    linkedRoots.set(name, root);
+    const file = path.join(root, 'deep', 'entry', 'index.js');
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name }), 'utf-8');
+    writeFileSync(file, '', 'utf-8');
+    return file;
+  };
+  const stubs: Record<string, unknown> = {
+    'expo/metro-config': { getDefaultConfig: () => ({ resolver: {} }) },
+    'uniwind/metro': { withUniwindConfig: (config: unknown) => config },
+  };
+  const fakeRequire = Object.assign(
+    (id: string): unknown => (id in stubs ? stubs[id] : requireFromTest(id)),
+    { resolve: resolveEntry },
+  );
+  const module = { exports: {} as { watchFolders?: unknown } };
+  const source = await readText(path.join(appDir, 'metro.config.js'));
+  // eslint-disable-next-line @typescript-eslint/no-implied-eval -- evaluating the rendered CommonJS config is the test
+  const evaluate = new Function('require', 'module', '__dirname', source) as (
+    req: typeof fakeRequire,
+    mod: typeof module,
+    dirname: string,
+  ) => void;
+  evaluate(fakeRequire, module, appDir);
+  return { watchFolders: module.exports.watchFolders, linkedRoots };
 }
 
 /** Run the exact local rule the rendered mobile ESLint config enables. */
@@ -186,12 +232,20 @@ describe('createProject — mobile component', () => {
     expect(await fileExists(path.join(base, 'eslint.config.mjs.eta'))).toBe(false);
   });
 
-  it('makes the linked i18n package visible to Metro outside the generated workspace', async () => {
+  it('watches the real root of every linked first-party runtime package (gco-devkit#1274)', async () => {
     const targetDir = await scaffoldMobileOnly();
-    const metro = await readText(path.join(targetDir, 'mobile', 'app', 'metro.config.js'));
+    const appDir = path.join(targetDir, 'mobile', 'app');
+    const { watchFolders, linkedRoots } = await evaluateMetroConfig(appDir);
 
-    expect(metro).toContain("require.resolve('@galanov-and-co/i18n')");
-    expect(metro).toContain('config.watchFolders = [monorepoRoot, i18nPackageRoot]');
+    // Every `@galanov-and-co/*` package the bundle imports, linked into a
+    // devkit checkout outside the workspace as `use-local-deps` links it. Read
+    // from the rendered package.json, so a first-party runtime dependency added
+    // to the template without a watch root fails here, not at bundle time.
+    const deps = Object.keys(
+      (await readJson(path.join(appDir, 'package.json')))['dependencies'] as Record<string, string>,
+    ).filter((name) => name.startsWith('@galanov-and-co/'));
+    expect(deps).toEqual(['@galanov-and-co/i18n', '@galanov-and-co/openapi-toolkit']);
+    expect(watchFolders).toEqual([targetDir, ...deps.map((name) => linkedRoots.get(name))]);
   });
 
   it('joins the pnpm workspace as a package member', async () => {
