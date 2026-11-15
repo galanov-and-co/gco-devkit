@@ -1223,26 +1223,49 @@ export interface RowGate {
 }
 
 /**
+ * The `vrt:check` rows of {@link RUN_ROWS}.frontend. `run-frontend-visual`
+ * registers them (`{ only: VISUAL_ROW_KEYS }`) and `run-frontend-checks` the
+ * rest (`{ except: VISUAL_ROW_KEYS }`), so the slow Docker-run rows time, and
+ * run, on their own while the family stays one table.
+ */
+export const VISUAL_ROW_KEYS: readonly string[] = ['vrt:check:positive', 'vrt:check:negative'];
+
+/**
+ * The part of a family's rows one file registers: `only` these keys, or all
+ * `except` these. Several files can then split one family's table between
+ * them, and each file's {@link RowGate.assertComplete} still covers its part.
+ */
+export interface RowScope {
+  readonly only?: readonly string[];
+  readonly except?: readonly string[];
+}
+
+/**
  * Bind a `run-<family>-checks` file's registrations to {@link RUN_ROWS}.
  *
  * `testApi` is the caller's `it` — passed in rather than imported so the
- * harness stays free of a vitest import.
+ * harness stays free of a vitest import. `scope` narrows the rows to the ones
+ * this file registers ({@link RowScope}).
  *
- * Three throws, all at COLLECTION time, which is what makes the table and the
+ * Four throws, all at COLLECTION time, which is what makes the table and the
  * file provably the same set: an undeclared key (the matrix could not see that
- * row's check), a key registered twice (a copy-paste that would silently give
- * one row two batteries), and — via {@link RowGate.assertComplete} — a declared
- * row the file never registers (the matrix would declare coverage nothing runs).
+ * row's check), a key outside the file's scope, a key registered twice (a
+ * copy-paste that would silently give one row two batteries), and — via
+ * {@link RowGate.assertComplete} — a declared row in scope the file never
+ * registers (the matrix would declare coverage nothing runs). A scope naming a
+ * key the table does not declare throws too, so a renamed row cannot drop out
+ * of every file's scope unseen.
  */
 export function rowGate(
   family: PerInstanceFamily,
   battery: InstanceBattery,
   testApi: RowRegistrar,
+  scope: RowScope = {},
   /** The family's declared rows; a unit test passes its own table. */
   rows: readonly RunRow[] = RUN_ROWS[family],
 ): RowGate {
-  const declared = new Map(rows.map((row) => [row.key, row]));
-  if (declared.size !== rows.length) {
+  const all = new Map(rows.map((row) => [row.key, row]));
+  if (all.size !== rows.length) {
     const seen = new Set<string>();
     const twice = rows
       .map((row) => row.key)
@@ -1252,9 +1275,29 @@ export function rowGate(
         `a key names exactly one row.`,
     );
   }
+  if (scope.only !== undefined && scope.except !== undefined) {
+    throw new Error(`[§6.7] a ${family} row scope takes \`only\` or \`except\`, not both.`);
+  }
+  const scoped = scope.only ?? scope.except ?? [];
+  const unknown = scoped.filter((key) => !all.has(key));
+  if (unknown.length > 0) {
+    throw new Error(
+      `[§6.7] the ${family} row scope names ${unknown.join(', ')}, which ` +
+        `RUN_ROWS.${family} does not declare.`,
+    );
+  }
+  const inScope = (key: string): boolean =>
+    scope.only !== undefined ? scope.only.includes(key) : !(scope.except ?? []).includes(key);
+  const declared = new Map([...all].filter(([key]) => inScope(key)));
   const queried = new Set<string>();
 
   const runs = (key: string): boolean => {
+    if (all.has(key) && !declared.has(key)) {
+      throw new Error(
+        `[§6.7] run row "${family}/${key}" is registered outside this file's ` +
+          `scope; the file the scope assigns it to registers it.`,
+      );
+    }
     const row = declared.get(key);
     if (row === undefined) {
       throw new Error(

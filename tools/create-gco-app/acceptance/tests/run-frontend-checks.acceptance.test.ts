@@ -107,9 +107,11 @@
  * mobile, LCP, TBT, unused and unminified JS/CSS, font-display) fail the row.
  * That is safe on a fresh scaffold: its static `dist/` scored 1.0 in every
  * category on recorded run-tier runs, against 0.95 thresholds, and a template
- * change that breaches one is what the row should report. `vrt:check` runs in the pinned
- * Playwright Docker image and needs baseline snapshots a fresh scaffold lacks;
- * it is covered as a positive-only "the pinned container runs" probe.
+ * change that breaches one is what the row should report.
+ *
+ * `vrt:check` is a frontend row too, but `run-frontend-visual` registers its two
+ * keys (`VISUAL_ROW_KEYS`), so the Docker-run rows run and are timed on their
+ * own; this file registers every other frontend row (`{ except: VISUAL_ROW_KEYS }`).
  *
  * §6.4 NO-OP RULES:
  *  - lint:css / lint:code run with a JSON formatter → files-linted > 0.
@@ -178,10 +180,10 @@ import {
   readNewestPageWeightReport,
   readSeoReport,
   readUnitCoverageFile,
-  requireCapabilities,
   requireTier,
   rowGate,
   runCommand,
+  VISUAL_ROW_KEYS,
   Tier,
   vitestThresholdBreaches,
   withMutatedCopy,
@@ -195,7 +197,7 @@ import {
   PROBE_ISLAND_TEST_SUFFIX,
   probeIslandPagePath,
 } from '../harness/probe-island.js';
-import { vrtDockerExtraArgs } from '../harness/vrt-mount.js';
+import { feScript, frontendBuildOnce } from '../harness/frontend-build.js';
 
 /**
  * Reported-path suffix of the scaffolded architecture fitness test. Attributing
@@ -266,26 +268,6 @@ async function emittedCss(distDir: string): Promise<string> {
  */
 function probeSelector(utility: string): string {
   return `.${utility.replace(/[[\]]/g, (bracket) => `\\${bracket}`)}`;
-}
-
-/** Run a frontend `package.json` script; never throws. */
-function feScript(
-  scaffold: GeneratedScaffold,
-  name: string,
-  script: string,
-  args: string[] = [],
-  timeout = 8 * 60_000,
-  env: Record<string, string> = {},
-) {
-  return runCommand(
-    'pnpm',
-    ['run', script, ...args],
-    {
-      cwd: path.join(scaffold.projectDir, frontendDir(name)),
-      timeout,
-      env,
-    },
-  );
 }
 
 /**
@@ -415,65 +397,25 @@ function frontendChecks(
      * configs and `tsconfig.json` ship verbatim — so a second execution repeats
      * work rather than covering a second thing.
      */
-    const rows = rowGate('frontend', battery, it);
+    const rows = rowGate('frontend', battery, it, { except: VISUAL_ROW_KEYS });
 
     const feDir = (scaffold: GeneratedScaffold) =>
       path.join(scaffold.projectDir, frontendDir(name));
 
-    /** Memo for {@link ensureBuilt}. Per instance — this `describe` runs twice. */
-    let buildOnce: Promise<void> | undefined;
-
     /**
-     * Build the frontend once — many checks (a11y, seo, test:build) need dist/.
+     * Build the frontend once (`harness/frontend-build.ts`) — many checks
+     * (a11y, seo, test:build) need dist/. Per instance: this `describe` runs
+     * twice.
      *
-     * **Six call sites** on the FULL battery, on a Docker-capable host: the
-     * Tailwind positive, `a11y`, `seo:check`, `test:build` and
-     * `performance:lighthouse` directly, plus `ensureVrtBaselines`. The
-     * page-weight positive builds its own probe-island copy instead: the shared
-     * scaffold has no island to measure. The Astro build is deterministic against an unmutated
-     * shared scaffold, so every build after the first is duplicated work, not
-     * coverage. The `build` positive above deliberately does NOT route
-     * through here: it is an assertion about the build, not a prerequisite for
-     * one.
-     *
-     * On the PER-INSTANCE battery all six call sites are unregistered, so this
-     * memo has ZERO callers there. Being lazily initialised is what makes that
-     * free: a later frontend never builds through it, and the retained `build`
-     * row does its own. It stays defined rather than being conditionally
-     * declared because the rows that use it are still in this file — for the
-     * first instance.
-     *
-     * Not a `beforeAll`. A `beforeAll` runs even when every `it` in the
-     * `describe` is skipped, so a gate-skipped host would pay a full Astro build
-     * — measured at 13.7 s cold and 4.2 s warm — to produce nothing.
-     *
-     * The memo caches the REJECTION as well, deliberately diverging from the
-     * house pattern at `harness/workspace.ts:229-237`, which clears its memo on
-     * failure. That pattern guards a transient `$TMPDIR` operation, where a
-     * retry can legitimately succeed. This is deterministic in-process work: a
-     * broken build fails identically every time, so a cleared memo would buy
-     * six identical failures instead of one. A build that HANGS rather than
-     * failing fast pays the 8-minute timeout on each of them — that is the case
-     * this guards, in the phase whose whole purpose is runtime.
+     * **Five call sites** on the FULL battery: the Tailwind positive, `a11y`,
+     * `seo:check`, `test:build` and `performance:lighthouse`. The page-weight
+     * positive builds its own probe-island copy instead: the shared scaffold
+     * has no island to measure. The `build` positive below deliberately does
+     * NOT route through here: it is an assertion about the build, not a
+     * prerequisite for one. On the PER-INSTANCE battery all five call sites are
+     * unregistered, so this memo has ZERO callers there, and costs nothing.
      */
-    const ensureBuilt = (): Promise<void> => {
-      buildOnce ??= (async () => {
-        const result = await feScript(
-          getScaffold(),
-          name,
-          'build',
-          [],
-          8 * 60_000,
-        );
-        if (result.exitCode !== 0) {
-          throw new Error(
-            `frontend ${name} build (prerequisite) failed:\n` +
-              result.output.slice(-2500),
-          );
-        }
-      })();
-      return buildOnce;
-    };
+    const ensureBuilt = frontendBuildOnce(getScaffold, name);
 
     /**
      * Run `body` on a `withMutatedCopy` copy that carries the probe island
@@ -2060,135 +2002,6 @@ function frontendChecks(
       20 * 60_000,
     );
 
-    // ── vrt:check ────────────────────────────────────────────────────────
-    // §6.3 row: positive (runs in pinned PW image via
-    // `ghcr.io/galanov-and-co/vrt-runner`) + negative (change a
-    // styled component). Gated on Capability.Docker.
-    //
-    // Both keys are queried FIRST and unconditionally — `rows.runs` is what
-    // records a row as registered-or-not, and `assertComplete()` below requires
-    // every declared row to have been asked about. The whole block then hangs
-    // off the answer, because `requireCapabilities` THROWS at collection when a
-    // DECLARED capability is missing: evaluating it for an instance that
-    // registers no vrt row would fail the file over a check that instance does
-    // not run. `ensureVrtBaselines` — whose only callers are these two rows —
-    // lives in here for the same reason.
-    const runsVrtPositive = rows.runs('vrt:check:positive');
-    const runsVrtNegative = rows.runs('vrt:check:negative');
-    if (runsVrtPositive || runsVrtNegative) {
-      const vrtDocker = requireCapabilities('docker');
-      const vrtSkip = gate.skip || vrtDocker.skip;
-      const vrtReason = gate.skip ? gate.reason : vrtDocker.reason;
-
-      /**
-       * The vrt-runner's devkit mounts, read off the shared scaffold's `link:` to the
-       * Playwright config package (`harness/vrt-mount.ts`): the relative link lands on
-       * the devkit path only when the scaffold and the devkit share no ancestor below `/`.
-       */
-      let vrtEnvOnce: Promise<Record<string, string>> | undefined;
-      const vrtEnv = (): Promise<Record<string, string>> =>
-        (vrtEnvOnce ??= vrtDockerExtraArgs(getScaffold().projectDir, frontendDir(name)).then(
-          (args) => {
-            console.log(`[vrt] frontend ${name} VRT_DOCKER_EXTRA_ARGS=${args}`);
-            return { VRT_DOCKER_EXTRA_ARGS: args };
-          },
-        ));
-
-      /** Memo for {@link ensureVrtBaselines}. Per instance, like `buildOnce`. */
-      let vrtBaselinesOnce: Promise<void> | undefined;
-
-      /**
-       * Bootstrap baselines via the scaffold's own `vrt:update` script (which
-       * shells out to the published `ghcr.io/galanov-and-co/vrt-runner:v2`
-       * image). Idempotent — a second `--update-snapshots` on already-matching
-       * baselines is a no-op. Positive and negative both call this so the order
-       * they run in does not matter.
-       *
-       * Memoized rather than dropped from the negative caller. Dropping it would
-       * not merely make that negative order-dependent — it would make it VACUOUS.
-       * The negative asserts only `exitCode !== 0`, and with no baselines in the
-       * copy `vrt:check` exits non-zero for "no snapshot to compare against";
-       * that satisfies the assertion whether or not the styled-component change
-       * is ever detected. The negative would pass while testing nothing.
-       *
-       * Caches the rejection, for the reason spelled out on `ensureBuilt`.
-       */
-      const ensureVrtBaselines = (): Promise<void> => {
-        vrtBaselinesOnce ??= (async () => {
-          await ensureBuilt();
-          const result = await feScript(
-            getScaffold(),
-            name,
-            'vrt:update',
-            [],
-            16 * 60_000,
-            await vrtEnv(),
-          );
-          if (result.exitCode !== 0) {
-            throw new Error(
-              `vrt:update bootstrap failed:\n` + result.output.slice(-2500),
-            );
-          }
-        })();
-        return vrtBaselinesOnce;
-      };
-
-      if (runsVrtPositive) it.skipIf(vrtSkip)(
-        `vrt:check — passes against baseline-matching dist/ [positive] (${vrtReason})`,
-        async () => {
-          const scaffold = getScaffold();
-          await ensureVrtBaselines();
-          const result = await feScript(
-            scaffold,
-            name,
-            'vrt:check',
-            [],
-            16 * 60_000,
-            await vrtEnv(),
-          );
-          expect(
-            result.exitCode,
-            `frontend ${name} vrt:check failed on baseline-matching dist/:\n` +
-              result.output.slice(-2500),
-          ).toBe(0);
-        },
-        24 * 60_000,
-      );
-
-      if (runsVrtNegative) it.skipIf(vrtSkip)(
-        'vrt:check — fails on a styled-component change [negative]',
-        async () => {
-          const scaffold = getScaffold();
-          await ensureVrtBaselines();
-          const result = await withMutatedCopy(
-            scaffold.projectDir,
-            async (copy) => {
-              await mutations.mutateFrontendVrtStyle(copy, name);
-              const built = await runCommand('pnpm', ['run', 'build'], {
-                cwd: path.join(copy, frontendDir(name)),
-                timeout: 8 * 60_000,
-              });
-              if (built.exitCode !== 0) {
-                throw new Error('vrt-neg build failed:\n' + built.output);
-              }
-              return runCommand('pnpm', ['run', 'vrt:check'], {
-                cwd: path.join(copy, frontendDir(name)),
-                timeout: 16 * 60_000,
-                env: await vrtEnv(),
-              });
-            },
-            { label: `fe-${name}-vrt-neg`, excludeNodeModules: false },
-          );
-          expect(
-            result.exitCode,
-            `frontend ${name} vrt:check must FAIL when a styled component ` +
-              `changes:\n` + result.output.slice(-2500),
-          ).not.toBe(0);
-        },
-        32 * 60_000,
-      );
-    }
-
     // ── performance:lighthouse — POSITIVE + NO-OP ONLY (§6.3) ─────────────
     rows('performance:lighthouse:positive').skipIf(gate.skip)(
       'performance:lighthouse — runs [positive, no-op only — §6.3 no clean negative]',
@@ -2263,8 +2076,8 @@ function frontendChecks(
       16 * 60_000,
     );
 
-    // Every row `RUN_ROWS.frontend` declares has now been registered or gated by
-    // key. Throws here — at collection — if the table names a row this file
+    // Every row `RUN_ROWS.frontend` declares outside `VISUAL_ROW_KEYS` has now
+    // been registered or gated by key. Throws here — at collection — if the table names a row this file
     // does not, because the scenario→check matrix derives frontend's checks
     // from that table and a stale entry would declare coverage nothing runs.
     rows.assertComplete();

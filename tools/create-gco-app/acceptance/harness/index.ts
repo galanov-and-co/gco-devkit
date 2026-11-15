@@ -279,6 +279,8 @@ export {
   scenarioCheckMatrix,
   laterInstanceRows,
   rowGate,
+  VISUAL_ROW_KEYS,
+  type RowScope,
   type InstanceBattery,
   type RowGate,
   type RunRow,
