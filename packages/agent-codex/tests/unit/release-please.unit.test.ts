@@ -40,6 +40,7 @@ describe('release-please registration of packages/agent-codex', () => {
       component: 'agent-codex',
       'changelog-path': 'CHANGELOG.md',
       'extra-files': ['src/version.ts'],
+      'exclude-paths': ['packages/agent-codex/tests'],
     });
   });
 

@@ -39,6 +39,7 @@ describe('release-please registration of packages/agent-claude', () => {
       'release-type': 'node',
       component: 'agent-claude',
       'changelog-path': 'CHANGELOG.md',
+      'exclude-paths': ['packages/agent-claude/tests'],
     });
   });
 
