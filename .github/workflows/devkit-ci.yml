@@ -444,9 +444,17 @@ jobs:
       # ranges to releases younger than 7 days. Copying the file keeps EVERY repository-level npm setting
       # (the gate, its `min-release-age-exclude`, the scope registry) at the same config layer and from its
       # single source; passing `--min-release-age` on the command line would carry one key and silently
-      # drop any key added to `.npmrc` later. The readback below proves that this npm defines the key
-      # (npm 11.10.0 or later: an older npm echoes the file's value and ignores it) and that the install
-      # context holds the checkout's value, a positive number of days. It fails the step otherwise.
+      # drop any key added to `.npmrc` later.
+      #
+      # THE GATE IS CHECKED BEFORE THE INSTALL. npm decides the cutoff from three keys: `min-release-age`,
+      # `before` (which wins over it) and `min-release-age-exclude`. The step fails unless:
+      # - npm is 11.10.0 or later (an older npm echoes `min-release-age` and ignores it);
+      # - no `npm_config_*` variable, in any case, names one of the three keys. The environment ranks above
+      #   every `.npmrc`, and `npm_config_before=null` turns the gate off while `npm config get before`
+      #   still reads null, so no readback can catch it;
+      # - the checkout's `.npmrc` sets no `before`, for the same reason;
+      # - the install context reads the checkout's `min-release-age`, a positive number of days, and its
+      #   `min-release-age-exclude`.
       #
       # WHICH NPM. The job has no setup-node step. On the fleet npm comes from gco-infra's runner image
       # (`node:26.5.0`, so npm 11.17.0); on the hosted fallback it is whatever the image ships.
@@ -463,13 +471,24 @@ jobs:
           cp .npmrc "${prefix}/.npmrc"
           printf '\nallow-scripts=re2\n' >> "${prefix}/.npmrc"
           npm_version="$(npm --version)"
-          gate="$(npm config get min-release-age)"
-          held="$(npm config get min-release-age --prefix "$prefix")"
-          echo "npm ${npm_version}; min-release-age: checkout ${gate}, install context ${held}"
           if [ "$(printf '%s\n' 11.10.0 "$npm_version" | sort -V | head -n 1)" != 11.10.0 ]; then
             echo "::error title=Renovate validator::npm ${npm_version} predates min-release-age (npm 11.10.0) and would ignore the gate"
             exit 1
           fi
+          overrides="$(node -e 'console.log(Object.keys(process.env).filter((k) => /^npm_config_(before|min[-_]release[-_]age([-_]exclude)?)$/i.test(k)).join(" "))')"
+          if [ -n "$overrides" ]; then
+            echo "::error title=Renovate validator::the environment sets ${overrides}, which overrides the checkout's maturity gate"
+            exit 1
+          fi
+          if grep -Eq "^[[:space:]]*[\"']?before([[:space:]\"'=[]|\$)" .npmrc; then
+            echo "::error title=Renovate validator::.npmrc sets before, which overrides min-release-age"
+            exit 1
+          fi
+          gate="$(npm config get min-release-age)"
+          held="$(npm config get min-release-age --prefix "$prefix")"
+          exclude="$(npm config get min-release-age-exclude)"
+          held_exclude="$(npm config get min-release-age-exclude --prefix "$prefix")"
+          echo "npm ${npm_version}; min-release-age: checkout ${gate}, install context ${held}; min-release-age-exclude: checkout ${exclude}, install context ${held_exclude}"
           for days in "$gate" "$held"; do
             case "$days" in
               '' | 0 | *[!0-9]*)
@@ -478,8 +497,8 @@ jobs:
                 ;;
             esac
           done
-          if [ "$held" != "$gate" ]; then
-            echo "::error title=Renovate validator::the install context holds min-release-age=${held}, the checkout ${gate}"
+          if [ "$held" != "$gate" ] || [ "$held_exclude" != "$exclude" ]; then
+            echo "::error title=Renovate validator::the install context holds min-release-age=${held} excluding ${held_exclude}, the checkout ${gate} excluding ${exclude}"
             exit 1
           fi
           npm install --prefix "$prefix" --no-save --no-package-lock --no-audit --no-fund renovate@43
