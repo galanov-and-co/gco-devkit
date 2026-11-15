@@ -7,12 +7,12 @@
  * for every marked request the server received once it is connected, which is what a real
  * tail filtered by version does.
  *
- * No assertion depends on how fast this machine runs. The status window is counted on an
- * injected clock that moves only when the script sleeps, so it holds a fixed number of
- * attempts however long each request takes. The version probe's timeout is a failure guard,
- * set far beyond any startup a loaded runner needs; a passing probe ends at the marker, so
- * the bound costs nothing. Only the test of that timeout runs a short one, and its outcome
- * does not depend on the speed of the machine.
+ * The status window is counted on an injected clock that moves only when the script sleeps,
+ * so it holds a fixed number of attempts however long each request takes. The other waits
+ * are failure guards set far beyond any startup a loaded runner needs: the version probe's
+ * timeout and the wait for a killed process to be reaped. A passing check ends before them,
+ * so the bounds cost nothing. Only the test of the probe's timeout runs a short one, and its
+ * outcome does not depend on the speed of the machine.
  *
  * The last block runs the script as the composite does, and requires a run with several
  * failures to list every one and exit 1.
@@ -167,23 +167,41 @@ function alive(pid: number): boolean {
 /**
  * Short windows, so a failing check ends quickly. The tail timeout is a failure guard for the
  * passing probes: they end when the marker arrives, and must not fail because a loaded runner
- * took seconds to start the stub. It stays below every test timeout in this file (30 s at the
- * least), so a probe that really fails reports its own detail rather than a Vitest timeout.
+ * took seconds to start the stub. It stays well below the 60 s test timeout, so a probe that
+ * really fails reports its own detail rather than a Vitest timeout.
  */
 const FAST = { statusDeadlineMs: 600, statusIntervalMs: 100, tailTimeoutMs: 20_000, probeIntervalMs: 400, pollMs: 50 };
 
 /**
+ * A correct status loop reads the clock at most twice between sleeps. A script that sleeps
+ * some other way (100 ms a loop in these tests) passes this bound in about half a second.
+ */
+const MAX_READS_WITHOUT_SLEEP = 10;
+
+/**
  * A clock that moves only when the script sleeps. A request takes no time on it, so a status
  * window of `statusDeadlineMs` holds exactly `statusDeadlineMs / statusIntervalMs + 1`
- * attempts, however slow the machine.
+ * attempts, however slow the machine. A script that waits some other way would loop forever
+ * on it, so reading it too often without a sleep throws, and the test fails at once with
+ * that cause instead of a Vitest timeout.
  */
 function fakeClock() {
   let t = 0;
+  let reads = 0;
   const sleeps: number[] = [];
   return {
     sleeps,
-    now: () => t,
+    now: () => {
+      reads += 1;
+      if (reads > MAX_READS_WITHOUT_SLEEP) {
+        throw new Error(
+          `fake clock read ${MAX_READS_WITHOUT_SLEEP} times without the injected sleep: the script never advanced the clock`,
+        );
+      }
+      return t;
+    },
     sleep: (ms: number) => {
+      reads = 0;
       sleeps.push(ms);
       t += ms;
       return Promise.resolve();
@@ -243,7 +261,7 @@ describe('status', () => {
 
   it('a 503 that turns into a 200 inside the window passes', async () => {
     site.status = 503;
-    const { now, sleep } = fakeClock();
+    const { sleeps, now, sleep } = fakeClock();
     const recovering = (url: string, init?: RequestInit) => {
       if (seenHeaders.length === 3) site.status = 200;
       return wwwFetch(url, init);
@@ -251,6 +269,8 @@ describe('status', () => {
     const row = await check('Status', {}, { fetch: recovering, now, sleep });
     expect(row).toEqual({ check: 'Status', result: 'pass', detail: `${origin}/ answered 200` });
     expect(seenHeaders.length).toBe(4);
+    // The pass came inside the window on the injected clock: three sleeps, at 300 of 600 ms.
+    expect(sleeps).toEqual([100, 100, 100]);
   });
 
   it('a request that throws for the whole window fails with the error, after the same attempts', async () => {
@@ -361,7 +381,7 @@ describe('version probe', () => {
 
   // npx leaves wrangler as a grandchild sharing the output pipe. The proof run hung for the
   // job's whole timeout after every check had passed, because that grandchild outlived the probe.
-  it('stops the whole tail process tree, grandchildren included', { timeout: 30_000 }, async () => {
+  it('stops the whole tail process tree, grandchildren included', async () => {
     const pidFile = path.join(work, 'grandchild.pid');
     const code = stubTailCode('events');
     // bash ignores SIGINT for its background job, as npx's grandchild may; only SIGKILL to the group ends it.
@@ -378,8 +398,9 @@ describe('version probe', () => {
     );
     expect(row.result, row.detail).toBe('pass');
     const pid = Number(readFileSync(pidFile, 'utf-8').trim());
-    // SIGKILL is sent before the check returns; the wait only covers the reaping, bounded generously.
-    for (let i = 0; i < 400 && alive(pid); i += 1) await new Promise((r) => setTimeout(r, 50));
+    // SIGKILL is sent before the check returns; the wait only covers the reaping, which takes
+    // milliseconds. 5 s keeps the `survived` message well inside the test timeout.
+    for (let i = 0; i < 100 && alive(pid); i += 1) await new Promise((r) => setTimeout(r, 50));
     expect(alive(pid), `grandchild ${pid} survived`).toBe(false);
   });
 
