@@ -279,10 +279,12 @@ describe('devkit-ci Renovate validator install (gco-devkit#1231)', () => {
     expect(r.installGate).toBe(checkoutGate);
     expect(r.installExclude).toBe(checkoutExclude);
     expect(r.installBefore).toBe('null');
-    // No gate key reaches the install from its environment or its command line; either would rank above the
-    // copied .npmrc, and `before=null` from either reads back as the default.
+    // No gate key reaches the install from its environment, and its command line carries only the flags the
+    // step passes. Either source ranks above the copied .npmrc, and `before=null` from either reads back as the
+    // default; an allowlist also catches `--no-before` and npm 11's abbreviation `--befor=null`.
     expect(r.installGateEnv).toBe('');
-    expect(r.npmArgs.filter((a) => /^--(before|enjoy-by|min-release-age)/.test(a))).toEqual([]);
+    const installFlags = ['--prefix', '--no-save', '--no-package-lock', '--no-audit', '--no-fund'];
+    expect(r.npmArgs.filter((a) => a.startsWith('-') && !installFlags.includes(a))).toEqual([]);
   });
 
   // Each case runs the step for real against the real npm's config; none may reach the install.
