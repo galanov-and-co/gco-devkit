@@ -134,9 +134,10 @@ export async function readInventory(): Promise<Inventory> {
     tests: {
       default: await listTests(VITEST_CONFIGS.default),
       contract: await listTests(VITEST_CONFIGS.contract),
-      // Collection only: no shared scaffold is built for a list.
+      // Collection only: no shared scaffold is built for a list. No lane, so every file is listed.
       acceptance: await listTests(VITEST_CONFIGS.acceptance, {
         GCO_SKIP_SHARED_SCAFFOLDS: '1',
+        GCO_ACCEPTANCE_LANE: '',
       }),
     },
     runRows: runRowKeys().sort(),

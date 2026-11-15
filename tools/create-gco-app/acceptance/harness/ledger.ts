@@ -26,6 +26,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
+import type { AcceptanceLane } from './lanes.js';
 
 /** A CI step other coverage in this suite depends on, keyed `<kind>:<check>:<dir>`. */
 export interface RequiredCiStep {
@@ -149,9 +150,14 @@ export function startLedgerRun(): void {
   }
 }
 
-/** `ledger-<shard>.json`; a vitest shard `2/4` becomes `2-of-4`, no shard is `all`. */
-export function ledgerFileName(shard: string | undefined): string {
-  const name = shard ? shard.replace('/', '-of-') : 'all';
+/**
+ * `ledger-<shard>.json`; a vitest shard `2/4` becomes `2-of-4`, no shard is `all`.
+ * A lane (`harness/lanes.ts`) prefixes it, `ledger-private-all.json`: the two
+ * lanes of one checkout run at once, and on one name the second to finish
+ * would overwrite the first's ledger.
+ */
+export function ledgerFileName(shard: string | undefined, lane?: AcceptanceLane): string {
+  const name = `${lane ? `${lane}-` : ''}${shard ? shard.replace('/', '-of-') : 'all'}`;
   return `ledger-${name.replaceAll(/[^\w-]/g, '_')}.json`;
 }
 
@@ -159,7 +165,7 @@ export function ledgerFileName(shard: string | undefined): string {
  * Merge the part files into one ledger and remove the parts. Writes nothing
  * when no file ran (a `vitest list` collection), and returns the path written.
  */
-export function mergeLedgerParts(shard: string | undefined): string | undefined {
+export function mergeLedgerParts(shard: string | undefined, lane?: AcceptanceLane): string | undefined {
   const dir = partsDir();
   if (!existsSync(dir)) return undefined;
   const ledger: Ledger = {};
@@ -176,7 +182,7 @@ export function mergeLedgerParts(shard: string | undefined): string | undefined 
     rmSync(dir, { recursive: true, force: true });
   }
   if (Object.keys(ledger).length === 0) return undefined;
-  const out = path.join(LEDGER_DIR, ledgerFileName(shard));
+  const out = path.join(LEDGER_DIR, ledgerFileName(shard, lane));
   writeFileSync(out, `${JSON.stringify(sortedLedger(ledger), null, 2)}\n`);
   return out;
 }
