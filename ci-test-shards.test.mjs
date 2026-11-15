@@ -268,7 +268,7 @@ test("a <dir>:<file> entry's file must exist in its dir", () => {
     ]);
     // The test script passes the file unquoted, so a space or a glob character is refused even when the file exists.
     for (const file of ['src/two words.test.ts', 'src/*.test.ts']) {
-      writeFileSync(join(root, 'packages/a', file.replace('*', 'star')), '');
+      writeFileSync(join(root, 'packages/a', file), '');
       assert.deepEqual(fileEntryProblems(map(file), root), [
         `packages/a:${file} names a file with a character outside [A-Za-z0-9_./-]; the test script passes it unquoted`,
       ]);
