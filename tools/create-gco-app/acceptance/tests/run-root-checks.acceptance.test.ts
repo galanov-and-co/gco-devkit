@@ -84,6 +84,7 @@ import {
   type DependencyOverride,
   overridesFor,
 } from '../../src/dependencies/sources.js';
+import { readManifest } from '../../src/manifest/read.js';
 
 const gate = requireTier(Tier.Run);
 
@@ -97,15 +98,32 @@ const TEMPLATE_OVERRIDE = DEPENDENCY_OVERRIDES.find((o) => o.selector === 'undic
 
 /**
  * The floors `create` emitted for this project, from the rule it applied
- * (`overridesFor`) and the shape its manifest records, in emission order.
+ * (`overridesFor`) and the shape its manifest records, in emission order. The
+ * manifest is read by the scaffolder's own reader: `.gco.spec.json` is flat on
+ * disk, and only `readManifest` nests it under `spec`.
+ *
+ * The manifest must record exactly the components and databases the scenario
+ * scaffolded. `readManifest` defaults an absent key to `[]`, and `undici@7`
+ * still applies to the D1 databases alone, so a manifest that lost its
+ * components would pass the undici check below while the rows graded a smaller
+ * set (no mobile floors) without a failure.
+ *
  * Every one besides undici must be parent-scoped: a bare or `name@range` floor
  * gets a decidable verdict and has to be reasoned about in these rows.
  */
-async function emittedOverrides(projectDir: string): Promise<DependencyOverride[]> {
-  const manifest = JSON.parse(await readFile(path.join(projectDir, '.gco.spec.json'), 'utf-8')) as {
-    spec: { components: { type: string }[]; databases?: { type: string }[] };
-  };
-  const emitted = overridesFor(manifest.spec.components, manifest.spec.databases ?? []);
+async function emittedOverrides(scaffold: GeneratedScaffold): Promise<DependencyOverride[]> {
+  const { spec } = await readManifest(scaffold.projectDir);
+  const shape = (entries: readonly { type: string; name: string }[]): string[] =>
+    entries.map((e) => `${e.type}:${e.name}`).sort();
+  expect(
+    { components: shape(spec.components), databases: shape(spec.databases) },
+    `.gco.spec.json does not record the ${scaffold.scenario.slug} shape, so the floors ` +
+      `derived from it are not the ones create emitted for this scaffold`,
+  ).toEqual({
+    components: shape(scaffold.scenario.components),
+    databases: shape(scaffold.scenario.databases),
+  });
+  const emitted = overridesFor(spec.components, spec.databases);
   expect(emitted.map((o) => o.selector)).toContain(TEMPLATE_OVERRIDE.selector);
   expect(emitted.filter((o) => o !== TEMPLATE_OVERRIDE && !o.selector.includes('>'))).toEqual([]);
   return emitted;
@@ -371,11 +389,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           result.output.slice(-2000),
       ).toBeGreaterThan(0);
 
-      const scopedAt = scopedOverridesAt(
-        section,
-        await emittedOverrides(scaffold.projectDir),
-        result.output,
-      );
+      const scopedAt = scopedOverridesAt(section, await emittedOverrides(scaffold), result.output);
       const at = templateOverrideAt(section);
       expect(
         section[at],
@@ -453,7 +467,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
         },
         { label: 'deps-overrides-neg', excludeNodeModules: false },
       );
-      const emitted = await emittedOverrides(scaffold.projectDir);
+      const emitted = await emittedOverrides(scaffold);
       expect(overrideKeys).toEqual([...emitted.map((o) => o.selector), mutations.STALE_OVERRIDE_NAME]);
       // EXACT CODE, NOT `not.toBe(0)`. The check has a three-way contract and
       // reserves 2 for "could not run", so a bare non-zero is satisfied by a
