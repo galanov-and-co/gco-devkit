@@ -160,8 +160,14 @@ describe('startLiveStack builds before it starts', () => {
 
   it('on a failed up, prints the logs of the database, its schemas job and its migration job (gco-devkit#1255)', async () => {
     vi.stubEnv('FAKE_DOCKER_UP_FAIL', '1');
+    // `up`'s own error first, then the status, then the logs: diagnostics never mask the failure.
     await expect(startLiveStack(projectDir, { timeoutMs: 30_000 })).rejects.toThrow(
-      /postgres, schemas and migration logs --tail 200 \(exit 0\):\nlogs of: postgres-main schemas-main postgres-migrate-main/,
+      new RegExp(
+        String.raw`docker compose up failed in .*\(exit 1\):\nservice "schemas-main" didn't complete successfully: exit 2\n` +
+          String.raw`.*compose ps --all \(exit 0\):` +
+          String.raw`.*postgres, schemas and migration logs --tail 200 \(exit 0\):\nlogs of: postgres-main schemas-main postgres-migrate-main`,
+        's',
+      ),
     );
     expect((await calls()).slice(4).sort()).toEqual([
       'logs --no-color --tail 200 postgres-main schemas-main postgres-migrate-main',
