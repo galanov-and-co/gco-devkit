@@ -14,14 +14,18 @@
  * included; `up`, `run` and `--rmi local` see the images as before. `teardown()` removes the builder,
  * which removes its state volume and with it the whole cache.
  *
- * Between builds, BuildKit's own garbage collector trims the builder to {@link BUILDER_MAX_USED_MB}:
- * rows still share recent layers, and the cache no longer grows by every row's images.
+ * After each build, BuildKit's own garbage collector trims the builder to {@link BUILDER_MAX_USED_MB},
+ * and toward its reserve once the disk has less than {@link BUILDER_MIN_FREE_MB} free: rows still
+ * share recent layers, and the cache no longer grows by every row's images. A single build can
+ * still exceed the cap, since GC never runs mid-build.
  *
- * The name is `gco-acceptance-<host>-<pid>-<start>`: a hash of the hostname, the pid and the
- * process start time in epoch seconds. A run killed before `teardown()` leaves its builder behind;
- * the next run on the same host removes every such builder whose process is gone or whose pid now
- * belongs to a process started at another time. A builder of another host (a container sharing the
- * socket) or of a live run is kept and logged.
+ * The name is `gco-acceptance-<host>-<pid>-<start>`: a tag of the pid namespace (see
+ * {@link hostIdentity}), the pid and the process start time in epoch seconds. A run killed before
+ * `teardown()` and its exit hook leaves its builder behind; the next run in the same pid namespace
+ * removes every such builder whose process is gone or whose pid now belongs to a process started
+ * at another time. It keeps, and logs, a live run's builder, another namespace's, and one whose
+ * process start `ps` cannot read: a wrong keep leaks until a later run, a wrong removal breaks a
+ * live run.
  *
  * Cost: each run starts cold. Base images are pulled into the builder, which ignores the daemon's
  * image store and its `registry-mirrors`; a mirror goes in `$BUILDX_CONFIG/buildkitd.default.toml`.
@@ -29,8 +33,9 @@
  * A leaf module: it imports nothing from the harness barrel.
  */
 
-import { execFile, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { readFileSync, readlinkSync } from 'node:fs';
 import { hostname } from 'node:os';
 
 /** Every builder this harness creates starts with this prefix. */
@@ -42,6 +47,12 @@ export const BUILDX_BUILDER_ENV = 'BUILDX_BUILDER';
 /** The most cache the run's builder keeps between builds, in MB. One e2e row alone built ~14 GB. */
 export const BUILDER_MAX_USED_MB = 10_000;
 
+/** Below this much free disk, GC trims toward the reserve. BuildKit v0.34's own default. */
+export const BUILDER_MIN_FREE_MB = 16_000;
+
+/** What GC never trims below, in MB. */
+export const BUILDER_RESERVED_MB = 1_000;
+
 /** The `buildx create` arguments after `--name <name>`. */
 export const BUILDER_CREATE_ARGS: readonly string[] = [
   '--driver',
@@ -50,13 +61,18 @@ export const BUILDER_CREATE_ARGS: readonly string[] = [
   'default-load=true',
   '--buildkitd-flags',
   // The first flag is the docker-container driver's default, which a custom flag list replaces.
-  `--allow-insecure-entitlement=network.host --oci-worker-gc --oci-worker-gc-keepstorage=1000,0,${BUILDER_MAX_USED_MB}`,
+  `--allow-insecure-entitlement=network.host --oci-worker-gc --oci-worker-gc-keepstorage=${BUILDER_RESERVED_MB},${BUILDER_MIN_FREE_MB},${BUILDER_MAX_USED_MB}`,
 ];
 
-/** A start time in a name and one read back from `ps` may differ by rounding. */
-const START_TOLERANCE_S = 3;
+/**
+ * How far a start time in a name and one read back from `ps` may differ and still name the same
+ * process. Rounding needs ~1 s, but Linux `ps` derives wall time from the boot clock, so a clock
+ * step between two runs shifts it. A reused pid belongs to a process that started after the
+ * original died, so a wide margin stays safe against reuse.
+ */
+export const START_TOLERANCE_S = 60;
 
-/** What a `docker` invocation returned. `exitCode` is non-zero when the binary could not start. */
+/** What a `docker` invocation returned. `exitCode` is 1 when the binary could not start or timed out. */
 export interface DockerResult {
   readonly exitCode: number;
   readonly output: string;
@@ -78,7 +94,10 @@ function runFile(file: string, args: readonly string[], timeoutMs: number): Prom
           return;
         }
         const code = (error as { code?: unknown }).code;
-        resolve({ exitCode: typeof code === 'number' ? code : 1, output: output || error.message });
+        // An exit code means the program ran, and its (possibly empty) output is the answer. Without
+        // one (ENOENT, a timeout) the error is all there is to report.
+        if (typeof code === 'number') resolve({ exitCode: code, output });
+        else resolve({ exitCode: 1, output: output || error.message });
       },
     );
   });
@@ -94,15 +113,59 @@ export interface BuilderOwner {
   readonly start: number;
 }
 
-/** Six hex characters of the hostname's SHA-256: names stay short and valid for any hostname. */
-export function hostTag(name: string = hostname()): string {
-  return createHash('sha256').update(name).digest('hex').slice(0, 6);
+/** Where a pid's meaning comes from: the machine, and on Linux the pid namespace. */
+export interface IdentitySources {
+  readonly machineId: () => string | undefined;
+  readonly pidNamespace: () => string | undefined;
+  readonly hostname: () => string;
+}
+
+const attempt = (read: () => string): string | undefined => {
+  try {
+    return read().trim() || undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+export const defaultIdentitySources: IdentitySources = {
+  machineId: () =>
+    attempt(() => readFileSync('/etc/machine-id', 'utf8')) ??
+    attempt(
+      () =>
+        /"IOPlatformUUID" = "([^"]+)"/.exec(
+          execFileSync('ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice'], {
+            encoding: 'utf8',
+            timeout: 10_000,
+            stdio: ['ignore', 'pipe', 'ignore'],
+          }),
+        )?.[1] ?? '',
+    ),
+  pidNamespace: () => attempt(() => readlinkSync('/proc/self/ns/pid')),
+  hostname,
+};
+
+/**
+ * What scopes this process's pids: the machine (`/etc/machine-id`, or `IOPlatformUUID` on macOS;
+ * the hostname only when neither exists) plus, on Linux, the pid-namespace inode. A pid means the
+ * same process only within one namespace on one machine. The machine part separates hosts sharing
+ * a remote daemon, whose initial namespaces all have the same inode; the namespace part separates
+ * containers on one machine. The daemon's own ID scopes neither, since every client of the daemon
+ * shares it.
+ */
+export function hostIdentity(sources: IdentitySources = defaultIdentitySources): string {
+  return `${sources.machineId() ?? sources.hostname()}|${sources.pidNamespace() ?? ''}`;
+}
+
+/** Six hex characters of the identity's SHA-256: names stay short and valid. */
+export function hostTag(identity: string = hostIdentity()): string {
+  return createHash('sha256').update(identity).digest('hex').slice(0, 6);
 }
 
 /** This process, in epoch seconds since it started. */
-export function selfOwner(): BuilderOwner {
+export function selfOwner(host: string = hostTag()): BuilderOwner {
   return {
-    host: hostTag(),
+    host,
     pid: process.pid,
     start: Math.round(Date.now() / 1000 - process.uptime()),
   };
@@ -143,15 +206,28 @@ export function parseEtime(etime: string): number | undefined {
   );
 }
 
-/** When `pid` started, in epoch seconds, or `undefined` when no such process is visible. */
-export type StartLookup = (pid: number) => Promise<number | undefined>;
+/**
+ * When `pid` started, in epoch seconds; `'gone'` when `ps` reports no such process (exit 1, no
+ * output); `'unknown'` when `ps` could not answer (missing, or BusyBox without `-p`).
+ */
+export type StartLookup = (pid: number) => Promise<number | 'gone' | 'unknown'>;
 
-export const processStartedAt: StartLookup = async (pid) => {
-  const result = await runFile('ps', ['-o', 'etime=', '-p', String(pid)], 10_000);
-  if (result.exitCode !== 0) return undefined;
-  const elapsed = parseEtime(result.output);
-  return elapsed === undefined ? undefined : Math.round(Date.now() / 1000) - elapsed;
-};
+export type FileRunner = (
+  file: string,
+  args: readonly string[],
+  timeoutMs: number,
+) => Promise<DockerResult>;
+
+export function makeProcessStartedAt(run: FileRunner = runFile): StartLookup {
+  return async (pid) => {
+    const result = await run('ps', ['-o', 'etime=', '-p', String(pid)], 10_000);
+    if (result.exitCode === 1 && result.output.trim() === '') return 'gone';
+    const elapsed = result.exitCode === 0 ? parseEtime(result.output) : undefined;
+    return elapsed === undefined ? 'unknown' : Math.round(Date.now() / 1000) - elapsed;
+  };
+}
+
+export const processStartedAt: StartLookup = makeProcessStartedAt();
 
 /**
  * The builder names in `docker buildx ls --format json` output: one JSON object per line. Node
@@ -171,7 +247,7 @@ export function parseBuilderNames(lsJson: string): string[] {
 export interface BuilderSweep {
   /** Builders to remove: this host's, whose process is gone or was replaced by another. */
   readonly stale: string[];
-  /** Harness builders left alone: a live run's, or another host's. */
+  /** Harness builders left alone: a live run's, another namespace's, or one `ps` cannot read. */
   readonly kept: string[];
 }
 
@@ -203,7 +279,9 @@ export async function sweepAcceptanceBuilders(
       continue;
     }
     const start = await startedAt(owner.pid);
-    if (start === undefined || Math.abs(start - owner.start) > START_TOLERANCE_S) stale.push(name);
+    if (start === 'unknown') kept.push(name);
+    else if (start === 'gone' || Math.abs(start - owner.start) > START_TOLERANCE_S)
+      stale.push(name);
     else kept.push(name);
   }
   return { stale, kept };
@@ -328,7 +406,10 @@ export async function startAcceptanceBuilder(
       await stopAcceptanceBuilder(stale, run);
     }
     for (const kept of sweep.kept) {
-      console.log(`[build-cache] keeping builder ${kept}: a live run's, or another host's`);
+      console.log(
+        `[build-cache] keeping builder ${kept}: a live run's, another pid namespace's, or one ` +
+          'whose process start ps could not read',
+      );
     }
   } else {
     console.warn(

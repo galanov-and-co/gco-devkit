@@ -97,6 +97,20 @@ describe('global-setup owns the builder for the run', () => {
     expect(hoisted.cancelExit).not.toHaveBeenCalled();
     await teardown();
     expect(hoisted.cancelExit).toHaveBeenCalledTimes(1);
+    // Removal first: a Ctrl-C during `rm` still has the hook as a backstop.
+    expect(hoisted.stop.mock.invocationCallOrder[0]).toBeLessThan(
+      hoisted.cancelExit.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it('keeps the exit hook when teardown() could not remove the builder', async () => {
+    vi.stubEnv('GCO_SKIP_SHARED_SCAFFOLDS', undefined);
+    hoisted.stop.mockResolvedValue(false);
+    const { setup, teardown } = await import('../global-setup.js');
+    await setup();
+    await teardown();
+    expect(hoisted.stop).toHaveBeenCalledWith('gco-acceptance-4242');
+    expect(hoisted.cancelExit).not.toHaveBeenCalled();
   });
 
   it('teardown() removes the builder after a setup that failed past its creation', async () => {

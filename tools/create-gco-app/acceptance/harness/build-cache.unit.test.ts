@@ -1,10 +1,14 @@
+import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BUILDER_CREATE_ARGS,
+  START_TOLERANCE_S,
   BUILDX_BUILDER_ENV,
   acceptanceBuilderName,
+  hostIdentity,
   hostTag,
+  makeProcessStartedAt,
   parseBuilderNames,
   parseBuilderOwner,
   parseEtime,
@@ -72,10 +76,26 @@ describe('builder names', () => {
     }
   });
 
-  it('tag the host with six hex characters', () => {
+  it('tag the identity with six hex characters', () => {
     expect(hostTag('box-606.example')).toMatch(/^[0-9a-f]{6}$/);
     expect(hostTag('box-606.example')).toBe(hostTag('box-606.example'));
     expect(hostTag('box-606.example')).not.toBe(hostTag('box-607.example'));
+  });
+
+  it('scope pids by machine and pid namespace, with the hostname only as a fallback', () => {
+    const sources = (machineId?: string, pidNamespace?: string, host = 'laptop') => ({
+      machineId: () => machineId,
+      pidNamespace: () => pidNamespace,
+      hostname: () => host,
+    });
+    // A renamed host keeps its identity; a container on the same machine gets its own.
+    expect(hostIdentity(sources('m1', 'pid:[1]', 'a'))).toBe(
+      hostIdentity(sources('m1', 'pid:[1]', 'b')),
+    );
+    expect(hostIdentity(sources('m1', 'pid:[1]'))).not.toBe(hostIdentity(sources('m1', 'pid:[2]')));
+    // Two machines sharing a remote daemon: same initial-namespace inode, different machines.
+    expect(hostIdentity(sources('m1', 'pid:[1]'))).not.toBe(hostIdentity(sources('m2', 'pid:[1]')));
+    expect(hostIdentity(sources(undefined, undefined, 'laptop'))).toBe('laptop|');
   });
 });
 
@@ -96,17 +116,43 @@ describe('process identity', () => {
     expect(processIsAlive(1, throwing('ESRCH'))).toBe(false);
   });
 
-  it("reads this process's start time from ps within the reaper's tolerance", async () => {
+  it("reads this process's start time from the real ps, and a dead pid as gone", async () => {
     const started = await processStartedAt(process.pid);
-    expect(started).toBeDefined();
-    expect(Math.abs((started ?? 0) - selfOwner().start)).toBeLessThanOrEqual(3);
-    expect(await processStartedAt(2 ** 22 + 1)).toBeUndefined();
+    expect(typeof started).toBe('number');
+    expect(Math.abs(Number(started) - selfOwner('aaaaaa').start)).toBeLessThanOrEqual(3);
+    const exited = spawnSync('true');
+    expect(await processStartedAt(exited.pid ?? 0)).toBe('gone');
+  });
+
+  it('tells a missing process from a ps that cannot answer', async () => {
+    const ps = (exitCode: number, output: string) =>
+      makeProcessStartedAt(() => Promise.resolve({ exitCode, output }));
+    expect(await ps(1, '')(5)).toBe('gone');
+    expect(await ps(1, 'ps: unrecognized option: p\nBusyBox v1.37.0')(5)).toBe('unknown');
+    expect(await ps(127, 'ps: not found')(5)).toBe('unknown');
+    expect(await ps(0, 'garbage')(5)).toBe('unknown');
+    const now = Math.round(Date.now() / 1000);
+    expect(Math.abs(Number(await ps(0, '  01:00\n')(5)) - (now - 60))).toBeLessThanOrEqual(1);
+  });
+
+  it('dates this process from its start, not from now', () => {
+    vi.spyOn(process, 'uptime').mockReturnValue(1_000);
+    const expected = Date.now() / 1000 - 1_000;
+    expect(Math.abs(selfOwner('aaaaaa').start - expected)).toBeLessThanOrEqual(1);
   });
 });
 
 describe('sweepAcceptanceBuilders', () => {
   it("removes this host's builders of dead or replaced processes and keeps the rest", async () => {
     const isAlive = vi.fn((pid: number) => pid !== 8);
+    const starts: Partial<Record<number, number | 'gone' | 'unknown'>> = {
+      7: 501,
+      9: 900,
+      10: 'gone',
+      11: 'unknown',
+      12: 500 + START_TOLERANCE_S,
+      13: 500 + START_TOLERANCE_S + 1,
+    };
     const sweep = await sweepAcceptanceBuilders(
       [
         'default',
@@ -114,21 +160,31 @@ describe('sweepAcceptanceBuilders', () => {
         'gco-acceptance-aaaaaa-7-500', // live, same start: another run
         'gco-acceptance-aaaaaa-8-500', // dead
         'gco-acceptance-aaaaaa-9-500', // pid reused by a process started later
-        'gco-acceptance-aaaaaa-10-500', // pid not visible to ps
+        'gco-acceptance-aaaaaa-10-500', // gone by the time ps looked
+        'gco-acceptance-aaaaaa-11-500', // ps cannot answer: keep, never reap on an unreadable start
+        'gco-acceptance-aaaaaa-12-500', // start read back at the tolerance's edge: same process
+        'gco-acceptance-aaaaaa-13-500', // one second past it: a reused pid
         'gco-acceptance-bbbbbb-8-500', // another host: its pids mean nothing here
         SELF_NAME, // a leftover with this run's own name
       ],
       SELF,
       isAlive,
-      (pid) => Promise.resolve({ 7: 501, 9: 900 }[pid]),
+      (pid) => Promise.resolve(starts[pid] ?? 'gone'),
     );
     expect(sweep.stale).toEqual([
       'gco-acceptance-aaaaaa-8-500',
       'gco-acceptance-aaaaaa-9-500',
       'gco-acceptance-aaaaaa-10-500',
+      'gco-acceptance-aaaaaa-13-500',
       SELF_NAME,
     ]);
-    expect(sweep.kept).toEqual(['gco-acceptance-aaaaaa-7-500', 'gco-acceptance-bbbbbb-8-500']);
+    expect(sweep.kept).toEqual([
+      'gco-acceptance-aaaaaa-7-500',
+      'gco-acceptance-aaaaaa-11-500',
+      'gco-acceptance-aaaaaa-12-500',
+      'gco-acceptance-bbbbbb-8-500',
+    ]);
+    expect(START_TOLERANCE_S).toBe(60);
     expect(isAlive).not.toHaveBeenCalledWith(33);
   });
 });
@@ -154,7 +210,7 @@ describe('startAcceptanceBuilder', () => {
       '--driver-opt',
       'default-load=true',
       '--buildkitd-flags',
-      '--allow-insecure-entitlement=network.host --oci-worker-gc --oci-worker-gc-keepstorage=1000,0,10000',
+      '--allow-insecure-entitlement=network.host --oci-worker-gc --oci-worker-gc-keepstorage=1000,16000,10000',
     ]);
   });
 

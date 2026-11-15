@@ -293,11 +293,13 @@ async function verifyProtectedSets(): Promise<string | undefined> {
 export async function teardown(): Promise<void> {
   // First, so nothing below can stop it: the cache it holds is what fills the Docker VM.
   if (builder !== undefined) {
-    await stopAcceptanceBuilder(builder);
+    // A failed removal keeps the exit hook, which retries it from a detached process.
+    if (await stopAcceptanceBuilder(builder)) {
+      cancelBuilderExitHook?.();
+      cancelBuilderExitHook = undefined;
+    }
     builder = undefined;
   }
-  cancelBuilderExitHook?.();
-  cancelBuilderExitHook = undefined;
   // The run ledger: each file's part, merged into `acceptance/.out/ledger-<shard>.json`.
   // A merge that throws fails the run at the end; it must not skip the verification and cleanup below.
   let ledgerError: string | undefined;
