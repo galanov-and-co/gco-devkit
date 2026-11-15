@@ -82,8 +82,10 @@ import {
   COPY_METHOD_ENV,
   COPY_METHOD_PROBED_ENV,
   parseCopyMethod,
+  reapStaleSuiteRoots,
   resolveCopyMethod,
 } from './harness/workspace.js';
+import { suiteBase } from './harness/suite-base.js';
 import { getScenario } from './scenarios.js';
 
 interface FixtureEntry {
@@ -182,6 +184,15 @@ export async function setup(): Promise<void> {
   // AFTER the skip guard: a structure-only run copies no scaffold, so probing would
   // build a suite root and spawn `python3`/`cp` for a method it never uses.
   await exportCopyMethod();
+
+  // Out of `os.tmpdir()`, nothing but the suite deletes what a crashed run left (gco-devkit#536).
+  const base = suiteBase();
+  if (base.relocated) {
+    const reaped = await reapStaleSuiteRoots(base.dir);
+    if (reaped.length > 0) {
+      console.log(`[globalSetup] reaping ${reaped.length} stale suite root(s) in ${base.dir} in the background`);
+    }
+  }
 
   // A stale fixture from a previous aborted run would point at a deleted
   // scaffold; remove it before we (re)write.

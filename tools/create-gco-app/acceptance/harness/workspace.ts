@@ -8,7 +8,9 @@
  *  - cleanup on success AND failure.
  *
  * All temp dirs live under a single suite-scoped root so a crashed run leaves
- * exactly one prunable directory. Tests should funnel every directory they
+ * exactly one prunable directory. The root's base is `suite-base.ts`'s: outside
+ * the macOS `/var/folders` age cleaner, which hollows scaffolds mid-run
+ * (gco-devkit#536); {@link reapStaleSuiteRoots} prunes what crashed runs left. Tests should funnel every directory they
  * create through `makeScenarioDir` / `copyScaffold` so cleanup is centralized.
  *
  * COPY COST is the suite's dominant term: a full-multi-stack scaffold is
@@ -33,8 +35,8 @@ import {
   symlink,
   writeFile,
 } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { isStaleSuiteRoot, processIsAlive, suiteBase, suiteRootPrefix } from './suite-base.js';
 
 /** Suite-scoped root for every acceptance temp dir created this process. */
 let suiteRootPromise: Promise<string> | undefined;
@@ -211,7 +213,8 @@ export function copyStats(): CopyStats {
  * Lazily create (once) the suite-scoped temp root.
  *
  * The path is REALPATH-resolved: on macOS `os.tmpdir()` returns a path under
- * the `/var` (and `/tmp`) symlinks (`/var/folders/...` → `/private/var/...`).
+ * the `/var` (and `/tmp`) symlinks (`/var/folders/...` → `/private/var/...`),
+ * and a `TMPDIR` or home may be reached through a link of its own.
  * Phase 1's `useLocalDeps` writes `pnpm-workspace.yaml` `overrides:` entries as
  * `link:` paths RELATIVE to the project dir; pnpm later resolves those links against the project's REAL
  * path. If the suite root keeps the symlinked form, every `link:` resolves one
@@ -222,8 +225,8 @@ export function copyStats(): CopyStats {
  * The memo is the in-flight PROMISE, not the resolved value. Memoizing the
  * value leaves an `await` between the `undefined` check and the assignment, so
  * two concurrent first callers — `global-setup.ts` builds both shared scaffolds
- * under one `Promise.all` — each create a root and one is orphaned in `$TMPDIR`
- * for the life of the machine. That also breaks the "no scaffold directory
+ * under one `Promise.all` — each create a root and one is orphaned in the
+ * base until a later run reaps it. That also breaks the "no scaffold directory
  * outside the single suite root" invariant this module exists to hold.
  */
 function ensureSuiteRoot(): Promise<string> {
@@ -237,7 +240,8 @@ function ensureSuiteRoot(): Promise<string> {
 }
 
 async function createSuiteRoot(): Promise<string> {
-  const created = await mkdtemp(path.join(tmpdir(), 'cga-acceptance-'));
+  // The pid in the name is what lets a later run tell a crashed run's root from a live one.
+  const created = await mkdtemp(path.join(suiteBase().dir, suiteRootPrefix(process.pid)));
   return realpath(created);
 }
 
@@ -1158,6 +1162,51 @@ async function discardCopy(parent: string): Promise<void> {
   } finally {
     stats.trashMs += Date.now() - started;
   }
+}
+
+/**
+ * Move every stale suite root in `base` into this process's `.trash` and delete it in the background, with the
+ * reaps `cleanupAll` drains (gco-devkit#536).
+ *
+ * `global-setup.ts` calls this when the base is relocated out of `os.tmpdir()`: there nothing else ever cleans a
+ * root a crashed or killed run left behind. Which roots are stale is `isStaleSuiteRoot`'s rule. The move is a
+ * `rename` into a directory only this process owns, so two runs reaping at once never delete one tree twice; the
+ * loser's `rename` fails and it moves on. A root this process fails to move stays for the next run, and is named
+ * on stderr. Should this process die mid-reap, its own root is stale in turn, `.trash` with it.
+ *
+ * Returns the names moved.
+ */
+export async function reapStaleSuiteRoots(
+  base: string,
+  check: { now?: number; isAlive?: (pid: number) => boolean } = {},
+): Promise<string[]> {
+  const stale = { now: check.now ?? Date.now(), self: process.pid, isAlive: check.isAlive ?? processIsAlive };
+  const candidates: string[] = [];
+  for (const entry of await readdir(base, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const info = await stat(path.join(base, entry.name)).catch(() => undefined);
+    if (info !== undefined && isStaleSuiteRoot({ name: entry.name, mtimeMs: info.mtimeMs }, stale)) {
+      candidates.push(entry.name);
+    }
+  }
+  if (candidates.length === 0) return [];
+  const trash = path.join(await ensureSuiteRoot(), TRASH_DIR);
+  await mkdir(trash, { recursive: true });
+  const moved: string[] = [];
+  for (const name of candidates) {
+    const target = path.join(trash, `${name}-${randomBytes(6).toString('hex')}`);
+    try {
+      await rename(path.join(base, name), target);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        console.warn(`[workspace] could not move stale suite root ${name} aside: ${(error as Error).message}`);
+      }
+      continue;
+    }
+    moved.push(name);
+    scheduleReap(target);
+  }
+  return moved;
 }
 
 function scheduleReap(target: string): void {
