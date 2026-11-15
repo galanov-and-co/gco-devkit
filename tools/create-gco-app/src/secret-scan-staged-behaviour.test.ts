@@ -362,12 +362,14 @@ const q = (value: string): string => `'${value}'`;
  * A host `git` that stalls the script at its first command, with a child of
  * its own. Its command-substitution subshell holds stderr open, so a kill that
  * missed the tree would leave the run open until the child's 60 s sleep ends.
+ * It writes both pids to a temporary name and renames that into place, so the
+ * pids file never exists half-written (`>` creates it empty first).
  */
 function makeStall(sandbox: Sandbox): { hostEnv: Record<string, string>; pids: string } {
   const stallBin = path.join(sandbox.root, 'stall-bin');
   const pids = path.join(sandbox.root, 'stall-pids');
   mkdirSync(stallBin);
-  writeFileSync(path.join(stallBin, 'git'), `#!/bin/sh\nsleep 60 &\necho "$$ $!" > ${q(pids)}\nwait\n`);
+  writeFileSync(path.join(stallBin, 'git'), `#!/bin/sh\nsleep 60 &\necho "$$ $!" > ${q(`${pids}.tmp`)} && mv ${q(`${pids}.tmp`)} ${q(pids)}\nwait\n`);
   chmodSync(path.join(stallBin, 'git'), 0o755);
   return { hostEnv: { PATH: `${stallBin}:${process.env['PATH'] ?? '/usr/bin:/bin'}` }, pids };
 }
@@ -378,8 +380,12 @@ function stalledPids(pids: string): number[] {
     existsSync(pids),
     'the stall never started before the run ended, so this cell proves nothing',
   ).toBe(true);
-  const stalled = readFileSync(pids, 'utf8').trim().split(' ').map(Number);
-  expect(stalled).toHaveLength(2);
+  const written = readFileSync(pids, 'utf8');
+  const stalled = written.trim().split(' ').map(Number);
+  expect(
+    stalled.length === 2 && stalled.every((pid) => pid > 0),
+    `the stall's pids file was read incomplete (${JSON.stringify(written)})`,
+  ).toBe(true);
   return stalled;
 }
 
@@ -582,7 +588,9 @@ describe('scan:secrets:staged, run against the staged state git handed the hook'
     const straggler = path.join(sandbox.root, 'straggler-pid');
 
     expectScanned(
-      await runStaged(sandbox, { hook: `sleep 60 >/dev/null 2>&1 & echo $! > ${q(straggler)}` }),
+      await runStaged(sandbox, {
+        hook: `sleep 60 >/dev/null 2>&1 & echo $! > ${q(`${straggler}.tmp`)} && mv ${q(`${straggler}.tmp`)} ${q(straggler)}`,
+      }),
       { leaks: true },
     );
     const pid = Number(readFileSync(straggler, 'utf8'));
