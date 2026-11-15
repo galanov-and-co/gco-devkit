@@ -626,6 +626,7 @@ async function buildLiveStackImages(
   projectDir: string,
   compose: readonly string[],
   deadline: number,
+  timings: string[],
 ): Promise<void> {
   const config = await runCapture(
     'docker',
@@ -647,18 +648,25 @@ async function buildLiveStackImages(
   const concurrency = acceptanceLiveStackBuildConcurrency();
   for (let i = 0; i < built.length; i += concurrency) {
     const batch = built.slice(i, i + concurrency);
+    const started = Date.now();
     const result = await runCapture('docker', [...compose, 'build', ...batch], {
       cwd: projectDir,
       timeoutMs: Math.max(deadline - Date.now(), 1),
       env: composeBuildEnv(),
     });
+    timings.push(`build ${batch.join(' ')} ${seconds(started)}`);
     if (result.exitCode !== 0) {
       throw new Error(
         `live-stack: docker compose build ${batch.join(' ')} ${failure(result)} in ` +
-          `${projectDir} (exit ${result.exitCode}):\n${result.output.slice(-3000)}`,
+          `${projectDir} (exit ${result.exitCode}; ${timings.join(', ')}):\n${result.output.slice(-3000)}`,
       );
     }
   }
+}
+
+/** Whole seconds since `started`, as `<n> s`. */
+function seconds(started: number): string {
+  return `${String(Math.round((Date.now() - started) / 1000))} s`;
 }
 
 /** How a setup step ended: killed at the live-stack deadline, or failed on its own. */
@@ -714,7 +722,11 @@ export async function startLiveStack(
         'every published port must be a free one, never its default',
     );
   }
-  const deadline = Date.now() + (opts.timeoutMs ?? acceptanceLiveStackTimeoutMs());
+  const setupStarted = Date.now();
+  const budgetMs = opts.timeoutMs ?? acceptanceLiveStackTimeoutMs();
+  const deadline = setupStarted + budgetMs;
+  // Each step's duration, so a setup killed at the deadline shows where the time went.
+  const timings: string[] = [];
   const compose = [
     'compose',
     '-p',
@@ -724,14 +736,16 @@ export async function startLiveStack(
     '-f',
     'compose.acceptance.yaml',
   ];
-  await buildLiveStackImages(projectDir, compose, deadline);
+  await buildLiveStackImages(projectDir, compose, deadline, timings);
   // `--no-build`: an image the loop above did not build fails here by name,
   // rather than Compose building it alongside the stack's other services.
+  const upStarted = Date.now();
   const result = await runCapture('docker', [...compose, 'up', '-d', '--wait', '--no-build'], {
     cwd: projectDir,
     timeoutMs: Math.max(deadline - Date.now(), 1),
     env: { ...hostPorts },
   });
+  timings.push(`up ${seconds(upStarted)}`);
   if (result.exitCode !== 0) {
     // `docker compose up --wait` reports only the service lifecycle in its
     // own failure output (for example, "postgres-migrate-main ... exit 1").
@@ -776,7 +790,7 @@ export async function startLiveStack(
     };
     throw new Error(
       `live-stack: docker compose up ${failure(result)} in ${projectDir} ` +
-        `(exit ${result.exitCode}):\n${result.output.slice(-3000)}\n\n` +
+        `(exit ${result.exitCode}; ${timings.join(', ')}):\n${result.output.slice(-3000)}\n\n` +
         `${formatDiagnostic('compose ps --all', status, 3000)}\n\n` +
         formatDiagnostic('migration logs --tail 200', logs, 12_000),
     );
@@ -797,6 +811,10 @@ export async function startLiveStack(
   const routes = await waitForRoutedHealth(origin, paths, {
     timeoutMs: opts.routeTimeoutMs ?? 60_000,
   });
+  console.info(
+    `live-stack: ${projectName} set up in ${seconds(setupStarted)} of a ` +
+      `${String(Math.round(budgetMs / 1000))} s budget (${timings.join(', ')})`,
+  );
   return { projectName, routes, hostPorts, origin };
 }
 

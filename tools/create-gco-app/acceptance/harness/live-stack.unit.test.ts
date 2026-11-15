@@ -126,6 +126,19 @@ describe('startLiveStack builds before it starts', () => {
     ]);
   });
 
+  it('reports how long each step took against the budget', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    try {
+      await startLiveStack(projectDir, { hostPorts, timeoutMs: 30_000, routeTimeoutMs: 5_000 });
+      expect(info).toHaveBeenCalledTimes(1);
+      expect(String(info.mock.calls[0]?.[0])).toMatch(
+        /^live-stack: \S+ set up in \d+ s of a 30 s budget \(build frontend-main \d+ s, build worker-api \d+ s, build go-server \d+ s, up \d+ s\)$/,
+      );
+    } finally {
+      info.mockRestore();
+    }
+  });
+
   // TEMPORARY with the workaround (gco-devkit#1100), retired by gco-devkit#1109.
   it.each([
     ['5.6.1', '0'],
@@ -153,7 +166,7 @@ describe('startLiveStack builds before it starts', () => {
   it('stops at a failed build, naming the service, and never starts the stack', async () => {
     vi.stubEnv('FAKE_DOCKER_FAIL', 'worker-api');
     await expect(startLiveStack(projectDir, { hostPorts, timeoutMs: 30_000 })).rejects.toThrow(
-      /docker compose build worker-api failed in .*\(exit 1\):\nfailed to solve: worker-api/s,
+      /docker compose build worker-api failed in .*\(exit 1; build frontend-main \d+ s, build worker-api \d+ s\):\nfailed to solve: worker-api/s,
     );
     expect(await calls()).toEqual([
       'config --format json',
