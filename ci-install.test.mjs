@@ -38,8 +38,25 @@ const gone = (pid) => {
   } catch (err) {
     return err.code === 'ESRCH';
   }
-  return hasProc && parseStat(readFileSync(`/proc/${pid}/stat`, 'utf8')).state === 'Z';
+  if (!hasProc) return false;
+  try {
+    return parseStat(readFileSync(`/proc/${pid}/stat`, 'utf8')).state === 'Z';
+  } catch (err) {
+    // Reaped between the two looks.
+    if (err.code === 'ENOENT' || err.code === 'ESRCH') return true;
+    throw err;
+  }
 };
+/**
+ * `check()` polled until it holds, or false after `ms`. Every wait in this file is on an event, never a fixed sleep:
+ * the suite gates Build setup on loaded fleet runners, and a sleep long enough there is slow everywhere else.
+ */
+async function until(check, ms = 20_000) {
+  for (const end = Date.now() + ms; ; await new Promise((r) => setTimeout(r, 20))) {
+    if (check()) return true;
+    if (Date.now() >= end) return false;
+  }
+}
 const kill = (pid) => {
   try {
     process.kill(pid, 'SIGKILL');
@@ -65,6 +82,8 @@ afterEach(() => {
 });
 const install = (options) =>
   installOnce({ cwd: process.cwd(), env: process.env, onSpawn: (c) => spawned.push(c.pid), ...options });
+
+const SPIN = 'function spinInTheRegexScanner() { for (;;) {} } spinInTheRegexScanner()';
 
 test('seconds takes a positive whole number, or the fallback when unset', () => {
   assert.equal(seconds(undefined, 300), 300);
@@ -260,15 +279,19 @@ test('installWithRetry: an install that fails without stalling is not retried', 
   assert.deepEqual(await retry([{ code: 0 }]), { code: 0, calls: ['attempt 1'] });
 });
 
-test('installOnce passes through the exit code of an install that keeps writing', { timeout: 15_000 }, async () => {
-  const script = 'for (let i = 0; i < 3; i++) { process.stderr.write(" "); await new Promise((r) => setTimeout(r, 300)); } process.exit(3)';
+test('installOnce passes through the exit code of an install that keeps writing', { timeout: 30_000 }, async () => {
+  // The install writes every 50 ms until at least 500 ms past stallMs, so it outlives stallMs only because each write
+  // resets the timer. A shell starts in a few milliseconds, where a node takes ~50 ms of CPU, which a loaded box
+  // stretches towards a second; the start is silence the watchdog counts. On one CPU shared with 16 busy loops the
+  // longest gap, start included, was 209 ms, so stallMs leaves room for a whole-VM pause of more than a second too.
+  const stallMs = 2000;
+  const everyMs = 50;
+  const writes = (stallMs + 500) / everyMs;
+  const script = `i=0; while [ $i -lt ${writes} ]; do printf ' ' >&2; sleep ${everyMs / 1000}; i=$((i + 1)); done; exit 3`;
   let stalls = 0;
-  const result = await install({
-    command: node,
-    args: ['--input-type=module', '-e', script],
-    stallMs: 700,
-    onStall: async () => stalls++,
-  });
+  const start = Date.now();
+  const result = await install({ command: 'sh', args: ['-c', script], stallMs, onStall: async () => stalls++ });
+  assert.ok(Date.now() - start > stallMs, 'the install ended before stallMs, so it never needed a write to reset the timer');
   assert.deepEqual(result, { code: 3 });
   assert.equal(stalls, 0);
 });
@@ -277,23 +300,31 @@ test('installOnce reports a command that cannot start as exit 1', { timeout: 15_
   const result = await install({
     command: join(tmp(), 'no-such-pnpm'),
     args: [],
-    stallMs: 1000,
+    // Far past any start-up delay: this install ends on its own, so a stall check never fires and costs nothing.
+    stallMs: 60_000,
     onStall: async () => {},
   });
   assert.deepEqual(result, { code: 1 });
 });
 
-/** A silent install whose grandchild stands in for the stuck tsc under pnpm. */
-/** The pid in `file`, once the fake install has written it: on a loaded box that can take longer than its stallMs. */
+/**
+ * The pid in `file`, once its writer has written it whole: on a loaded box that can take longer than a stallMs, and the
+ * file exists, empty, before the write.
+ */
 async function pidFrom(file) {
-  for (let n = 0; n < 200 && !existsSync(file); n++) await new Promise((r) => setTimeout(r, 50));
-  return Number(readFileSync(file, 'utf8'));
+  const pid = () => (existsSync(file) ? Number(readFileSync(file, 'utf8')) : 0);
+  assert.ok(await until(() => pid() > 0), `${file} never held a pid`);
+  return pid();
 }
 
-const SILENT_TREE = (pidFile, parentEnd, stdio = 'ignore') =>
+/**
+ * A silent install whose grandchild stands in for the stuck tsc under pnpm. `parentSetup` runs before the pid file is
+ * written, so a test that acts once the file exists finds the install's signal handlers already set.
+ */
+const SILENT_TREE = (pidFile, parentSetup, stdio = 'ignore') =>
   "const { spawn } = await import('node:child_process'); const { writeFileSync } = await import('node:fs');" +
-  `const c = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: '${stdio}' });` +
-  `writeFileSync(${JSON.stringify(pidFile)}, String(c.pid)); ${parentEnd}`;
+  `${parentSetup} const c = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: '${stdio}' });` +
+  `writeFileSync(${JSON.stringify(pidFile)}, String(c.pid));`;
 
 test('installOnce diagnoses, then kills the whole group of, an install that goes silent', { timeout: 30_000 }, async () => {
   const pidFile = join(tmp(), 'grandchild');
@@ -312,8 +343,7 @@ test('installOnce diagnoses, then kills the whole group of, an install that goes
     });
     assert.deepEqual(result, { stalled: true });
     assert.equal(seen.length, 1);
-    await new Promise((r) => setTimeout(r, 200));
-    assert.equal(gone(grandchild), true, 'the grandchild outlived the kill');
+    assert.equal(await until(() => gone(grandchild)), true, 'the grandchild outlived the kill');
   } finally {
     if (grandchild) kill(grandchild);
   }
@@ -325,19 +355,25 @@ test('installOnce keeps the exit code of an install that ends during the diagnos
   try {
     // pnpm exits 0 while the diagnosis runs, but a grandchild still holds the output pipe.
     const script = SILENT_TREE(pidFile, "process.on('SIGUSR2', () => process.exit(0)); setInterval(() => {}, 1000);", 'inherit');
+    let child;
     const result = await install({
       command: node,
       args: ['--input-type=module', '-e', script],
       stallMs: 500,
+      onSpawn: (c) => {
+        spawned.push(c.pid);
+        child = c;
+      },
       onStall: async (pid) => {
         grandchild = await pidFrom(pidFile);
+        const exited = new Promise((r) => child.once('exit', r));
         process.kill(pid, 'SIGUSR2');
-        await new Promise((r) => setTimeout(r, 500));
+        // The diagnosis ends once the install has exited, however long a loaded box takes to run its handler.
+        await exited;
       },
     });
     assert.deepEqual(result, { code: 0 });
-    await new Promise((r) => setTimeout(r, 200));
-    assert.equal(gone(grandchild), true, 'the grandchild outlived the kill');
+    assert.equal(await until(() => gone(grandchild)), true, 'the grandchild outlived the kill');
   } finally {
     if (grandchild) kill(grandchild);
   }
@@ -347,20 +383,23 @@ test('installOnce gives a signal-killed install the shell exit code', { timeout:
   const result = await install({
     command: node,
     args: ['-e', "process.kill(process.pid, 'SIGKILL')"],
-    stallMs: 5000,
+    // Far past a loaded box's node start-up: the install ends on its own, so this costs nothing.
+    stallMs: 60_000,
     onStall: async () => {},
   });
   assert.deepEqual(result, { code: 137 });
 });
 
 test('inspectorStack prints the JavaScript a busy node is running', { skip: !hasProc, timeout: 30_000 }, async () => {
-  const busy = spawn(node, ['--inspect-port=0', '-e', 'function spinInTheRegexScanner() { for (;;) {} } spinInTheRegexScanner()'], {
-    stdio: 'ignore',
+  const busy = spawn(node, ['--inspect-port=0', '-e', `process.stdout.write('spinning\\n'); ${SPIN}`], {
+    stdio: ['ignore', 'pipe', 'ignore'],
   });
   try {
-    await new Promise((r) => setTimeout(r, 300));
+    // Its own code runs only after node has set its SIGUSR1 handler, and the line comes just before the loop.
+    await new Promise((resolve) => busy.stdout.on('data', (chunk) => String(chunk).includes('spinning') && resolve()));
     assert.deepEqual(listeningPorts(busy.pid), []);
-    const lines = await inspectorStack(busy.pid);
+    // A wait limit far past a loaded box's inspector start: the call returns as soon as the stack is in.
+    const lines = await inspectorStack(busy.pid, { timeoutMs: 20_000 });
     assert.equal(lines[0], `inspector pid=${busy.pid}:`, lines.join('\n'));
     assert.match(lines[1], /^ {2}js at spinInTheRegexScanner \(.*:1:\d+\)$/);
   } finally {
@@ -368,7 +407,7 @@ test('inspectorStack prints the JavaScript a busy node is running', { skip: !has
   }
 });
 
-test('a cancelled wrapper takes the install it started with it', { timeout: 15_000 }, async () => {
+test('a cancelled wrapper takes the install it started with it', { timeout: 30_000 }, async () => {
   const bin = tmp();
   const pidFile = join(bin, 'pnpm.pid');
   const childFile = join(bin, 'child.pid');
@@ -391,9 +430,8 @@ test('a cancelled wrapper takes the install it started with it', { timeout: 15_0
     wrapper.kill('SIGTERM');
     const [code] = await new Promise((resolve) => wrapper.on('close', (...end) => resolve(end)));
     assert.equal(code, 143);
-    await new Promise((r) => setTimeout(r, 200));
-    assert.equal(gone(pnpm), true, 'the install outlived its cancelled wrapper');
-    assert.equal(gone(child), true, "the install's child outlived its cancelled wrapper");
+    assert.equal(await until(() => gone(pnpm)), true, 'the install outlived its cancelled wrapper');
+    assert.equal(await until(() => gone(child)), true, "the install's child outlived its cancelled wrapper");
   } finally {
     wrapper.kill('SIGKILL');
     if (pnpm) kill(pnpm);
@@ -402,8 +440,10 @@ test('a cancelled wrapper takes the install it started with it', { timeout: 15_0
 });
 
 /**
- * A fake pnpm for diagnose: a node with the diagnostic flags that starts `children` and records their pids. Each child
- * is `[name, code, env, extra NODE_OPTIONS]`; it inherits the diagnostic flags unless `env` sets NODE_OPTIONS.
+ * A fake pnpm for diagnose: a node with the diagnostic flags that starts `children`. Each child is `[name, code, env,
+ * extra NODE_OPTIONS]`; it inherits the diagnostic flags unless `env` sets NODE_OPTIONS. Each child writes its own pid
+ * as the first thing its code does, which node runs only after it has set its SIGUSR1 and report handlers, so a
+ * written pid is a child ready to diagnose.
  */
 async function fakeInstall(children) {
   const dir = tmp();
@@ -413,8 +453,8 @@ async function fakeInstall(children) {
     "const { spawn } = require('node:child_process'); const { writeFileSync } = require('node:fs');" +
     `for (const [name, code, env = {}, extra = ''] of ${JSON.stringify(children)}) {` +
     "  const NODE_OPTIONS = env.NODE_OPTIONS ?? [process.env.NODE_OPTIONS, extra].filter(Boolean).join(' ');" +
-    "  const c = spawn(process.execPath, ['-e', code], { stdio: 'ignore', env: { ...process.env, ...env, NODE_OPTIONS } });" +
-    `  writeFileSync(${JSON.stringify(dir)} + '/' + name, String(c.pid)); }` +
+    `  const ready = "require('node:fs').writeFileSync(" + JSON.stringify(${JSON.stringify(dir)} + '/' + name) + ', String(process.pid));';` +
+    "  spawn(process.execPath, ['-e', ready + code], { stdio: 'ignore', env: { ...process.env, ...env, NODE_OPTIONS } }); }" +
     'setInterval(() => {}, 1000);';
   const root = spawn(node, ['-e', script], {
     stdio: 'ignore',
@@ -423,15 +463,11 @@ async function fakeInstall(children) {
   });
   spawned.push(root.pid);
   const pids = {};
-  for (const [name] of children) {
-    for (let n = 0; n < 50 && !existsSync(join(dir, name)); n++) await new Promise((r) => setTimeout(r, 100));
-    pids[name] = Number(readFileSync(join(dir, name), 'utf8'));
-  }
-  await new Promise((r) => setTimeout(r, 1000)); // until each child has set its signal handlers
+  for (const [name] of children) pids[name] = await pidFrom(join(dir, name));
+  // The root writes no pid; its report handler is set once it catches SIGUSR2.
+  assert.ok(await until(() => catches(root.pid, 'SIGUSR2')), 'the fake pnpm never caught SIGUSR2');
   return { dir, reportDir, root: root.pid, pids };
 }
-
-const SPIN = 'function spinInTheRegexScanner() { for (;;) {} } spinInTheRegexScanner()';
 
 test(
   'diagnose prints the JavaScript a computing node runs, says when one cannot be inspected, and when one is gone',
@@ -443,12 +479,20 @@ test(
       ['vanishing', SPIN],
     ]);
     const lines = [];
-    // The vanishing node is asked for a report, then dies during the wait, as a crashing tsc would.
-    const vanish = setTimeout(() => kill(pids.vanishing), 500);
+    // The vanishing node dies right after it is asked for a report, as a crashing tsc would: during the wait, however
+    // long a loaded box takes to get there.
+    const send = process.kill;
+    process.kill = (pid, signal) => {
+      send(pid, signal);
+      if (pid === pids.vanishing && signal === 'SIGUSR2') send(pid, 'SIGKILL');
+      return true;
+    };
     try {
-      await diagnose(root, reportDir, { log: (line) => lines.push(line), waitMs: 2000 });
+      // Each wait limit is far past what a loaded box takes: the report (84 ms at most, one CPU shared with 16 busy
+      // loops) and the inspector (1.8 s at most); the inspector call returns as soon as the stack is in.
+      await diagnose(root, reportDir, { log: (line) => lines.push(line), waitMs: 2000, inspectMs: 20_000 });
     } finally {
-      clearTimeout(vanish);
+      process.kill = send;
     }
     const out = lines.join('\n');
     assert.match(out, new RegExp(`report pid=${pids.busy}: none written; its JavaScript thread is busy or blocked`));

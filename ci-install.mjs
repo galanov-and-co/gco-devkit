@@ -348,8 +348,12 @@ export async function reports(processes, dir, { proc = '/proc', waitMs = 5000 } 
   return lines.length > 0 ? lines : ['no node process to ask'];
 }
 
-/** Print everything that says where the stalled install under `pid` waits. */
-export async function diagnose(pid, reportDir, { log = console.log, proc = '/proc', waitMs = 5000 } = {}) {
+/** Print everything that says where the stalled install under `pid` waits. `inspectMs` limits each inspector wait. */
+export async function diagnose(
+  pid,
+  reportDir,
+  { log = console.log, proc = '/proc', waitMs = 5000, inspectMs = 5000 } = {},
+) {
   const before = processTree(pid, proc);
   group(`ci-install: the stalled install's processes (pnpm is pid ${pid})`, describe(before, proc), log);
   group(
@@ -367,7 +371,8 @@ export async function diagnose(pid, reportDir, { log = console.log, proc = '/pro
       stacks.push(`inspector pid=${busy}: not opened; it does not catch SIGUSR1`);
       continue;
     }
-    stacks.push(...(await inspectorStack(busy).catch((err) => [`inspector pid=${busy}: ${err.message}`])));
+    const stack = inspectorStack(busy, { timeoutMs: inspectMs });
+    stacks.push(...(await stack.catch((err) => [`inspector pid=${busy}: ${err.message}`])));
   }
   group('ci-install: JS stacks of the computing node processes (inspector)', stacks.length > 0 ? stacks : ['no node process was computing'], log);
 }
