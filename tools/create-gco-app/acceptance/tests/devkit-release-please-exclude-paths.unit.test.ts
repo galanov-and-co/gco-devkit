@@ -1,20 +1,27 @@
 /**
  * release-please counts a `fix:` or `feat:` commit toward every package whose path it touches. A
- * commit that changes only a package's tests therefore cut an empty patch release with a misleading
- * changelog line: the tests are not in the package's `files`, so the published tarball was identical.
- * Two pull requests had to be retitled by hand to dodge it (gco-devkit#1243, #1248;
- * gco-portfolio#183).
+ * commit that changed only a folder the package does not ship (create-gco-app's `acceptance/`, as in
+ * gco-devkit#1243) cut an empty patch release with a misleading changelog line
+ * (gco-portfolio#183).
  *
  * Each package's `exclude-paths` closes that. release-please 17.6.0 (bundled by
- * release-please-action v5.0.0) drops a commit from a package only when EVERY file it changes inside
- * that package sits under an excluded path, and the paths are repo-relative. A commit touching
- * `src/` and `tests/` together still releases.
+ * release-please-action v5.0.0) drops a commit from a package when every file it changes inside that
+ * package sits under an excluded path. The paths are repo-relative and match as folder prefixes only.
+ * A commit touching `src/` and `tests/` together still releases, and so does a commit touching only
+ * a test colocated in a shipped or built folder (`src/**\/*.test.ts`): no folder prefix can exclude it.
+ * A commit with no file in the package is dropped too, so a `Release-As:` footer must ride a commit
+ * that changes a non-excluded file of the package (portfolio/how-to/releases.md).
  *
- * This asserts the list both ways: every excluded path exists and ships nothing, and every
- * test-only top-level folder of a released package is excluded, so a new package or folder cannot
- * silently reopen the gap.
+ * What this guarantees, per released package with a `files` list:
+ * - every excluded path is an existing folder inside the package, and nothing under it ships;
+ * - every top-level folder (tracked or untracked, not gitignored) that `files` does not ship is
+ *   excluded, unless it is a build input listed below;
+ * - every folder `files` negates (`!src/__tests__`) is excluded.
+ * A new unshipped folder of any name therefore fails here until it is excluded or declared a build
+ * input. A folder that ships is never demanded.
  */
 
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
@@ -24,16 +31,17 @@ import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
 const CONFIG = '.github/release-please-config.json';
 
-/** Top-level package folders that hold only tests, fixtures, benchmarks or drills — never shipped. */
-const TEST_ONLY_DIR_NAMES = [
-  'acceptance',
-  'bench',
-  'drill',
-  'parity',
-  'test',
-  'test-fixtures',
-  'tests',
-];
+/**
+ * Unshipped top-level folders whose changes alter what ships, so a commit touching only them must
+ * still release. `src` is the build input of every package that ships `dist`.
+ */
+const BUILD_INPUTS: Record<string, string[]> = {
+  // registry-build.ts writes src/registry/*.generated.ts from registry/; probe-engines/ pins the
+  // engines the registry probe measures.
+  'packages/i18n': ['scripts', 'registry', 'probe-engines'],
+  // scripts/gen-codex-protocol.mjs generates src/protocol.
+  'packages/agent-codex': ['scripts'],
+};
 
 interface PackageEntry {
   'exclude-paths'?: unknown;
@@ -55,20 +63,56 @@ const excludePathsOf = (packagePath: string): string[] => {
   return Array.isArray(value) ? (value as string[]) : [];
 };
 
-/** The package's `files`, as repo-relative paths; negations (`!src/__tests__`) ship nothing and are dropped. */
-const shippedPathsOf = (packagePath: string): string[] | undefined => {
+/** The package's `files`, split into shipped and negated repo-relative paths; undefined when it has none. */
+const filesOf = (packagePath: string): { shipped: string[]; negated: string[] } | undefined => {
   const manifest = path.join(DEVKIT_ROOT, packagePath, 'package.json');
   if (!existsSync(manifest)) return undefined;
   const files = (JSON.parse(readFileSync(manifest, 'utf8')) as { files?: unknown }).files;
   if (!Array.isArray(files)) return undefined;
-  return (files as string[])
-    .filter((entry) => !entry.startsWith('!'))
-    .map((entry) => path.posix.join(packagePath, entry.replace(/\/+$/, '')));
+  const toRepo = (entry: string): string => path.posix.join(packagePath, entry.replace(/\/+$/, ''));
+  const entries = files as string[];
+  return {
+    shipped: entries.filter((entry) => !entry.startsWith('!')).map(toRepo),
+    negated: entries
+      .filter((entry) => entry.startsWith('!'))
+      .map((entry) => toRepo(entry.slice(1))),
+  };
 };
 
-const overlaps = (a: string, b: string): boolean =>
-  a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+const within = (child: string, parent: string): boolean =>
+  child === parent || child.startsWith(`${parent}/`);
 
+/** Shipped files under `folder`: a shipped entry covering it or inside it, unless a negation removes that part. */
+const shippedUnder = (
+  folder: string,
+  files: { shipped: string[]; negated: string[] },
+): string[] => {
+  const negated = (p: string): boolean => files.negated.some((n) => within(p, n));
+  return files.shipped.filter((entry) =>
+    within(folder, entry) ? !negated(folder) : within(entry, folder) && !negated(entry),
+  );
+};
+
+/** Top-level folders git sees in the package: tracked, plus untracked ones not gitignored. */
+const topLevelFoldersOf = (packagePath: string): string[] => {
+  const listed = execFileSync(
+    'git',
+    ['ls-files', '--cached', '--others', '--exclude-standard', '--', packagePath],
+    {
+      cwd: DEVKIT_ROOT,
+      encoding: 'utf8',
+    },
+  );
+  const folders = listed
+    .split('\n')
+    .filter((file) => file.startsWith(`${packagePath}/`))
+    .map((file) => file.slice(packagePath.length + 1))
+    .filter((rest) => rest.includes('/'))
+    .map((rest) => `${packagePath}/${rest.split('/')[0]}`);
+  return [...new Set(folders)].sort();
+};
+
+const withFiles = Object.keys(packages).filter((packagePath) => filesOf(packagePath) !== undefined);
 const withExcludes = Object.keys(packages).filter(
   (packagePath) => excludePathsOf(packagePath).length > 0,
 );
@@ -91,24 +135,46 @@ describe(`${CONFIG} exclude-paths`, () => {
     },
   );
 
-  it.each(withExcludes)('%s: no excluded path ships in the package files', (packagePath) => {
-    const shipped = shippedPathsOf(packagePath);
+  it.each(withExcludes)('%s: nothing under an excluded path ships', (packagePath) => {
+    const files = filesOf(packagePath);
     expect(
-      shipped,
+      files,
       `${packagePath}/package.json declares no files, so everything in it ships`,
     ).toBeDefined();
     for (const excluded of excludePathsOf(packagePath)) {
-      const overlapping = (shipped ?? []).filter((entry) => overlaps(entry, excluded));
-      expect(overlapping, `${excluded} overlaps shipped files`).toEqual([]);
+      expect(
+        shippedUnder(excluded, files ?? { shipped: [], negated: [] }),
+        `${excluded} ships`,
+      ).toEqual([]);
     }
   });
 
-  it.each(Object.keys(packages))(
-    '%s: every test-only top-level folder is excluded',
+  it.each(withFiles)(
+    '%s: every unshipped top-level folder is excluded or a declared build input',
     (packagePath) => {
-      const testOnly = TEST_ONLY_DIR_NAMES.map((name) => `${packagePath}/${name}`).filter(isDir);
+      const files = filesOf(packagePath) ?? { shipped: [], negated: [] };
       const excluded = excludePathsOf(packagePath);
-      expect(testOnly.filter((folder) => !excluded.includes(folder))).toEqual([]);
+      const buildInputs = [
+        ...(files.shipped.includes(`${packagePath}/dist`) ? ['src'] : []),
+        ...(BUILD_INPUTS[packagePath] ?? []),
+      ].map((name) => `${packagePath}/${name}`);
+      const unshipped = topLevelFoldersOf(packagePath).filter(
+        (folder) => shippedUnder(folder, files).length === 0,
+      );
+      const undecided = unshipped.filter(
+        (folder) => !excluded.includes(folder) && !buildInputs.includes(folder),
+      );
+      expect(
+        undecided,
+        'exclude each folder, or add it to BUILD_INPUTS if changing it changes what ships',
+      ).toEqual([]);
     },
   );
+
+  it.each(withFiles)('%s: every folder files negates is excluded', (packagePath) => {
+    const files = filesOf(packagePath) ?? { shipped: [], negated: [] };
+    const excluded = excludePathsOf(packagePath);
+    const negatedFolders = files.negated.filter(isDir);
+    expect(negatedFolders.filter((folder) => !excluded.includes(folder))).toEqual([]);
+  });
 });
