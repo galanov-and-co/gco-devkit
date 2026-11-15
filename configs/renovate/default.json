@@ -20,7 +20,7 @@
   },
   "packageRules": [
     {
-      "description": "First-party npm packages and container images skip the release-age delay. Each is reviewed and gated in its own repository before it publishes, so a cooldown on it delays a reviewed artefact and ages nothing. Both globs are safe because only the org can publish into them: `@galanov-and-co/**` is an npm org scope, and `ghcr.io/galanov-and-co/**` is the org's GHCR namespace (the gco-platform deployer images gco-infra pins, `vrt-runner`).",
+      "description": "First-party npm packages and container images skip the release-age delay. Each is reviewed and gated in its own repository before it publishes, so a cooldown on it delays a reviewed artefact and ages nothing. Both globs are safe because only the org can publish into them: `@galanov-and-co/**` is an npm org scope, and `ghcr.io/galanov-and-co/**` is the org's GHCR namespace (the gco-platform deployer images gco-infra pins, `vrt-runner`). For these images the gate is not a delay but a block: GHCR gives Renovate no release timestamp, and under Renovate 43's default `minimumReleaseAgeBehaviour: timestamp-required` every such release stays pending for good (measured with renovate 43.288.0 on gco-infra's deployer pins, 2026-11-15).",
       "matchPackageNames": ["@galanov-and-co/**", "ghcr.io/galanov-and-co/**"],
       "minimumReleaseAge": "0 days"
     },
