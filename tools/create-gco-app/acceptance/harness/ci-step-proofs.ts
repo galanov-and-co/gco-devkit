@@ -141,12 +141,6 @@ export const CI_STEP_PROOFS: readonly CiStepProof[] = [
       );
     },
   },
-  {
-    expects: "semgrep's `Ran N rules on M files` with M > 0",
-    appliesTo: (s) => s.kind === 'project-script' && s.check === 'scan:semgrep',
-    proves: (out) =>
-      lines(out, /^Ran \d+ rules on (\d+) files\b/).some((m) => Number(m[1]) > 0),
-  },
 ];
 
 /** The proofs that apply to `step`; a step needs exactly one. */

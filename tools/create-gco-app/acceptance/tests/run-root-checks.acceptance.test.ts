@@ -16,7 +16,11 @@
  *                             Negative: an override in `pnpm-workspace.yaml`
  *                             that reaches nothing, asserted at EXIT 1 with its
  *                             verdict pinned.
- *  - `scan:semgrep`         — scans; resolved scan-paths non-empty (§6.4).
+ *  - `scan:semgrep`         — scans; resolved scan-paths non-empty (§6.4) and
+ *                             include the four pinned generated dirs, so the
+ *                             positive runs below the `openapi:codegen:check`
+ *                             positive (the suite's one semgrep run over the
+ *                             project; run-ci-execution skips its step).
  *                             Negative: inject `eval(userInput)` (ERROR pattern).
  *  - `scan:osv`             — scans, and its LICENCE half is gated three-phase.
  *                             positive asserts licence resolution ran AND the
@@ -60,7 +64,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import {
   countGitleaksCommitsScanned,
-  countSemgrepScanned,
   describeLicenseOutcome,
   initGitHistory,
   licenseResolutionRan,
@@ -221,6 +224,26 @@ const LEDGER_NOTICE_HAND_AUTHORED =
   'is checked by the run that adds it.\n';
 /** A package no scaffold installs, so an override naming it can fire no line. */
 const LEDGER_STALE_PROBE = 'gco-ledger-firing-stale-probe';
+
+/**
+ * Where root `openapi:codegen` writes each Worker's and Go service's generated code, relative to the project: it
+ * regenerates every one of them (gco-devkit#1142), not only the first of each type.
+ */
+function generatedDirs(components: readonly { type: string; name: string }[]): string[] {
+  return components.flatMap((c) =>
+    c.type === 'worker'
+      ? [`${workerDir(c.name)}/src/generated/`]
+      : c.type === 'go'
+        ? [`${goDir(c.name)}/pkg/api/`]
+        : [],
+  );
+}
+
+/** `semgrep.json`'s `paths.scanned`, or none when the report carries no such list: the file's one reader of it. */
+function semgrepScannedPaths(report: unknown): string[] {
+  const scanned = (report as { paths?: { scanned?: unknown } } | undefined)?.paths?.scanned;
+  return Array.isArray(scanned) ? scanned.filter((p): p is string => typeof p === 'string') : [];
+}
 
 describe('run — root checks (full-multi-stack) [run]', () => {
   let scaffold: GeneratedScaffold;
@@ -519,43 +542,9 @@ describe('run — root checks (full-multi-stack) [run]', () => {
   );
 
   // ── scan:semgrep ───────────────────────────────────────────────────────
-  it.skipIf(gate.skip)(
-    'scan:semgrep — scans the scaffold; resolved scan-paths non-empty [positive]',
-    async () => {
-      // `.` LITERALLY, not a bare `pnpm run scan:semgrep`. Both scan the same
-      // tree — semgrep with no positional target defaults to the working
-      // directory — but only this form executes the string the emitted caller
-      // actually ships (`scan-paths: "."` → `pnpm scan:semgrep $SCAN_PATHS`).
-      // With the bare form, the evidence that the shipped value is born green
-      // rests on semgrep's default-target behaviour never changing, which is a
-      // dependency on a vendor default that nothing in this repo would notice
-      // breaking.
-      const result = await runCommand('pnpm', ['run', 'scan:semgrep', '.'], {
-        cwd: scaffold.projectDir,
-        timeout: 10 * 60_000,
-      });
-      expect(
-        result.exitCode,
-        `scan:semgrep should pass (no ERROR findings) on a clean scaffold:\n` +
-          result.output.slice(-2000),
-      ).toBe(0);
-      // §6.4 no-op proof — semgrep.json's `paths.scanned` must be non-empty.
-      const reportPath = path.join(scaffold.projectDir, 'semgrep.json');
-      let report: unknown;
-      try {
-        report = JSON.parse(await readFile(reportPath, 'utf-8'));
-      } catch {
-        report = undefined;
-      }
-      const scanned = countSemgrepScanned(report);
-      expect(
-        scanned,
-        `semgrep scanned 0 files — the scan was a no-op (§6.4)`,
-      ).toBeGreaterThan(0);
-    },
-    14 * 60_000,
-  );
-
+  // The positive runs below the `openapi:codegen:check` positive, after codegen
+  // has written the generated code into the shared scaffold, so it proves
+  // semgrep reads that code too.
   it.skipIf(gate.skip)(
     'scan:semgrep — fails on an injected eval() ERROR pattern [negative]',
     async () => {
@@ -1080,6 +1069,70 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       ).toBe(0);
     },
     20 * 60_000,
+  );
+
+  // ── scan:semgrep, after codegen ────────────────────────────────────────
+  // Below the `openapi:codegen:check` positive, which runs root
+  // `openapi:codegen` into the shared scaffold: this is the suite's one semgrep
+  // run over the project (`run-ci-execution` skips its `scan:semgrep` step,
+  // naming this row as its cover). It asserts semgrep's `paths.scanned`
+  // includes each Worker's `src/generated/` and each Go service's `pkg/api/`.
+  // `paths.scanned > 0` holds before codegen too; the Workers'
+  // `src/generated/` paths, which only codegen writes, pin the order.
+  it.skipIf(gate.skip)(
+    'scan:semgrep — scans the scaffold; resolved scan-paths non-empty [positive]',
+    async () => {
+      // `.` LITERALLY, not a bare `pnpm run scan:semgrep`. Both scan the same
+      // tree — semgrep with no positional target defaults to the working
+      // directory — but only this form executes the string the emitted caller
+      // actually ships (`scan-paths: "."` → `pnpm scan:semgrep $SCAN_PATHS`).
+      // With the bare form, the evidence that the shipped value is born green
+      // rests on semgrep's default-target behaviour never changing, which is a
+      // dependency on a vendor default that nothing in this repo would notice
+      // breaking.
+      const result = await runCommand('pnpm', ['run', 'scan:semgrep', '.'], {
+        cwd: scaffold.projectDir,
+        timeout: 10 * 60_000,
+      });
+      expect(
+        result.exitCode,
+        `scan:semgrep should pass (no ERROR findings) on a clean scaffold:\n` +
+          result.output.slice(-2000),
+      ).toBe(0);
+      // §6.4 no-op proof — semgrep.json's `paths.scanned` must be non-empty.
+      const reportPath = path.join(scaffold.projectDir, 'semgrep.json');
+      let report: unknown;
+      try {
+        report = JSON.parse(await readFile(reportPath, 'utf-8'));
+      } catch {
+        report = undefined;
+      }
+      const scannedPaths = semgrepScannedPaths(report);
+      expect(
+        scannedPaths.length,
+        `semgrep scanned 0 files — the scan was a no-op (§6.4)`,
+      ).toBeGreaterThan(0);
+      // A substring, not a prefix: whether semgrep reports `./edge/…` or
+      // `edge/…` for a `.` target is its own business.
+      const dirs = generatedDirs(scaffold.scenario.components);
+      // Non-vacuity: the scenario has a later Worker and a later Go service.
+      expect(dirs).toEqual(
+        expect.arrayContaining([
+          'edge/workers/api/src/generated/',
+          'edge/workers/edge/src/generated/',
+          'server/server/pkg/api/',
+          'server/worker/pkg/api/',
+        ]),
+      );
+      const unscanned = dirs.filter((dir) => !scannedPaths.some((p) => p.includes(dir)));
+      expect(
+        unscanned,
+        `semgrep scanned nothing under ${unscanned.join(', ')}: it ran before ` +
+          `openapi:codegen wrote the generated code, or skipped it ` +
+          `(${String(scannedPaths.length)} paths scanned)`,
+      ).toEqual([]);
+    },
+    14 * 60_000,
   );
 
   it.skipIf(gate.skip)(

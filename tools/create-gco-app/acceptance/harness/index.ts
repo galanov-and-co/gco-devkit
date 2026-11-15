@@ -252,7 +252,6 @@ export {
   looksLikeLicenseNetworkFailure,
   describeLicenseOutcome,
   parseBundleSizeKb,
-  countSemgrepScanned,
   countGitleaksCommitsScanned,
   withoutCommandEcho,
   headAndTail,

@@ -128,6 +128,12 @@ const SKIP_CHECKS = new Set<string>([
   'performance:page-weight',
   'seo:check',
   'a11y',
+  // Covered by run-root-checks' `scan:semgrep` positive: the same root script
+  // over `.`, after the same root `openapi:codegen`, under the same
+  // `.semgrepignore`. It asserts `paths.scanned` includes the four generated
+  // dirs it pins, and pairs with a negative that plants an ERROR finding. The
+  // step is discovered at `.` alone, so this entry drops only that step.
+  'scan:semgrep',
   // Intrinsically environment-bound (documented in the dedicated files):
   //  - vrt:check / vrt:update need the pinned Playwright image + a committed
   //    baseline set a fresh scaffold lacks (D3).
@@ -363,11 +369,11 @@ describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {
     ({ steps, ciChecks } = await ciStepsToRun(scaffold));
     recordCiStepsDiscovered(steps.map((s) => `${s.kind}:${s.check}:${s.dir}`));
     // openapi codegen is a prerequisite for the worker/go codegen-check CI
-    // steps. Root-level `openapi:codegen` orchestrates the FIRST surface-owner
-    // of each type; per-component codegen (bare-entry multi-instance
-    // components) must be triggered per-service. Populate everything up front
-    // so each `openapi-codegen-check` CI step sees a non-empty pkg/api / src/
-    // generated dir before the diff.
+    // steps: each must see a non-empty pkg/api / src/generated dir before the
+    // diff. Root-level `openapi:codegen` regenerates every Worker and Go
+    // service (gco-devkit#1142), so the per-component runs below repeat it on a
+    // fresh tree; they stay so each component's own codegen target is run as
+    // its CI step would find it.
     await runCommand('pnpm', ['run', 'openapi:codegen'], {
       cwd: scaffold.projectDir,
       env: goEnv(),

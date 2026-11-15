@@ -38,10 +38,9 @@
  *  | kept on a later worker | why it is per-instance                          |
  *  |------------------------|-------------------------------------------------|
  *  | `openapi:codegen:check`| every worker shares the `edge.yaml` surface but |
- *  | (positive + negative)    | generates into its OWN `src/generated`, and the |
- *  |                        | root `openapi:codegen` orchestrates only the    |
- *  |                        | surface owner (see `populateWorkerGenerated`) — |
- *  |                        | so a later worker must regenerate itself        |
+ *  | (positive + negative)    | generates into its OWN `src/generated`, which   |
+ *  |                        | its own check diffs; this file regenerates each |
+ *  |                        | worker itself (see `populateWorkerGenerated`)   |
  *  | `bundle-size:check`    | the MAX is per-worker config, and               |
  *  | (positive + negative)    | `check-bundle-size.js` runs the wrangler build  |
  *  |                        | ITSELF and exits 1 when it fails, before any    |
@@ -135,8 +134,8 @@ function workerScript(
  * Builds the shared OpenAPI dist (`@packages/openapi` → `dist/edge.yaml`),
  * then runs the WORKER's OWN `openapi:codegen` — per-worker, because every
  * worker shares the `edge.yaml` surface but generates into its own
- * `src/generated` independently (only the surface-owner worker is codegen-
- * orchestrated by the root `openapi:codegen`). Throws on failure.
+ * `src/generated`, and this file never runs the root `openapi:codegen` (which
+ * regenerates every worker, gco-devkit#1142). Throws on failure.
  */
 async function populateWorkerGenerated(
   scaffold: { projectDir: string },

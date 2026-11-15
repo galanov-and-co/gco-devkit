@@ -35,7 +35,7 @@
     "sync:template-i18n": "tsx scripts/sync-template-i18n.ts",
     "sync:template-i18n:check": "tsx scripts/sync-template-i18n.ts --check",
     "lint:tsc": "tsc --noEmit",
-    "test": "vitest run ${GCO_VITEST_SHARD:+--shard=$GCO_VITEST_SHARD}",
+    "test": "vitest run ${GCO_VITEST_SHARD:+--shard=$GCO_VITEST_SHARD} ${GCO_VITEST_FILE}",
     "test:acceptance": "vitest run --config vitest.acceptance.config.ts",
     "test:contract": "vitest run --config vitest.contract.config.ts",
     "test:acceptance:collect": "GCO_SKIP_SHARED_SCAFFOLDS=1 vitest list --config vitest.acceptance.config.ts",
