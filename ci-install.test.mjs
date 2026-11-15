@@ -124,7 +124,11 @@ test('classify says computing, waiting and on what, or gone, from CPU time and s
   symlinkSync('/dev/null', join(proc, '2', 'fd', '0'));
   symlinkSync('pipe:[4242]', join(proc, '2', 'fd', '19'));
   const p = (pid, utime, state = 'S') => ({ pid, comm: 'node', state, utime, stime: 1 });
-  const activity = classify([p(1, 10), p(2, 10), p(3, 10), p(4, 10)], [p(1, 450, 'R'), p(2, 12), p(4, 10, 'Z')], { proc });
+  const activity = classify(
+    [p(1, 10), p(2, 10), p(3, 10), p(4, 10), p(5, 10, 'R'), p(6, 10, 'R'), p(7, 10)],
+    [p(1, 450, 'R'), p(2, 12), p(4, 10, 'Z'), p(5, 89, 'R'), p(6, 10, 'R'), p(7, 11, 'R')],
+    { proc },
+  );
   assert.deepEqual(activity, [
     { pid: 1, comm: 'node', kind: 'computing', ticks: 440, state: 'R' },
     {
@@ -139,8 +143,13 @@ test('classify says computing, waiting and on what, or gone, from CPU time and s
     },
     { pid: 3, comm: 'node', kind: 'gone' },
     { pid: 4, comm: 'node', kind: 'gone' },
+    // Running at both looks and gaining CPU, but starved of it on a loaded box: still computing.
+    { pid: 5, comm: 'node', kind: 'computing', ticks: 79, state: 'R' },
+    // Running at both looks with no CPU gained, or caught running once after a timer wakeup: not computing.
+    { pid: 6, comm: 'node', kind: 'waiting', ticks: 0, state: 'R', wchan: '?', syscall: '?', fds: [] },
+    { pid: 7, comm: 'node', kind: 'waiting', ticks: 1, state: 'R', wchan: '?', syscall: '?', fds: [] },
   ]);
-  assert.deepEqual(describeActivity(activity), [
+  assert.deepEqual(describeActivity(activity.slice(0, 4)), [
     'pid=1 node: computing (+440 CPU ticks, state=R)',
     'pid=2 node: waiting (+2 CPU ticks, state=S) wchan=pipe_read syscall=63 0x13 0xffff 0x10000 0x0 0x0 0x0 0xffff 0xffff',
     '  fds 0->/dev/null 19->pipe:[4242]',
@@ -382,15 +391,19 @@ test('a cancelled wrapper takes the install it started with it', { timeout: 15_0
   }
 });
 
-/** A fake pnpm for diagnose: a node with the diagnostic flags that starts `children` and records their pids. */
+/**
+ * A fake pnpm for diagnose: a node with the diagnostic flags that starts `children` and records their pids. Each child
+ * is `[name, code, env, extra NODE_OPTIONS]`; it inherits the diagnostic flags unless `env` sets NODE_OPTIONS.
+ */
 async function fakeInstall(children) {
   const dir = tmp();
   const reportDir = join(dir, 'reports');
   mkdirSync(reportDir);
   const script =
     "const { spawn } = require('node:child_process'); const { writeFileSync } = require('node:fs');" +
-    `for (const [name, code, env] of ${JSON.stringify(children)}) {` +
-    "  const c = spawn(process.execPath, ['-e', code], { stdio: 'ignore', env: { ...process.env, ...env } });" +
+    `for (const [name, code, env = {}, extra = ''] of ${JSON.stringify(children)}) {` +
+    "  const NODE_OPTIONS = env.NODE_OPTIONS ?? [process.env.NODE_OPTIONS, extra].filter(Boolean).join(' ');" +
+    "  const c = spawn(process.execPath, ['-e', code], { stdio: 'ignore', env: { ...process.env, ...env, NODE_OPTIONS } });" +
     `  writeFileSync(${JSON.stringify(dir)} + '/' + name, String(c.pid)); }` +
     'setInterval(() => {}, 1000);';
   const root = spawn(node, ['-e', script], {
@@ -408,17 +421,35 @@ async function fakeInstall(children) {
   return { dir, reportDir, root: root.pid, pids };
 }
 
-test('diagnose prints the JavaScript a computing node runs', { skip: !hasProc, timeout: 30_000 }, async () => {
-  const { reportDir, root, pids } = await fakeInstall([
-    ['busy', 'function spinInTheRegexScanner() { for (;;) {} } spinInTheRegexScanner()', {}],
-  ]);
-  const lines = [];
-  await diagnose(root, reportDir, { log: (line) => lines.push(line), waitMs: 2000 });
-  const out = lines.join('\n');
-  assert.match(out, new RegExp(`report pid=${pids.busy}: none written; its JavaScript thread is busy or blocked`));
-  assert.match(out, new RegExp(`pid=${pids.busy} node\\S*: computing`));
-  assert.match(out, new RegExp(`inspector pid=${pids.busy}:\\n {2}js at spinInTheRegexScanner `), out);
-});
+const SPIN = 'function spinInTheRegexScanner() { for (;;) {} } spinInTheRegexScanner()';
+
+test(
+  'diagnose prints the JavaScript a computing node runs, says when one cannot be inspected, and when one is gone',
+  { skip: !hasProc, timeout: 30_000 },
+  async () => {
+    const { reportDir, root, pids } = await fakeInstall([
+      ['busy', SPIN],
+      ['uninspectable', SPIN, {}, '--disable-sigusr1'],
+      ['vanishing', SPIN],
+    ]);
+    const lines = [];
+    // The vanishing node is asked for a report, then dies during the wait, as a crashing tsc would.
+    const vanish = setTimeout(() => kill(pids.vanishing), 500);
+    try {
+      await diagnose(root, reportDir, { log: (line) => lines.push(line), waitMs: 2000 });
+    } finally {
+      clearTimeout(vanish);
+    }
+    const out = lines.join('\n');
+    assert.match(out, new RegExp(`report pid=${pids.busy}: none written; its JavaScript thread is busy or blocked`));
+    assert.match(out, new RegExp(`pid=${pids.busy} node\\S*: computing`), out);
+    assert.match(out, new RegExp(`inspector pid=${pids.busy}:\\n {2}js at spinInTheRegexScanner `), out);
+    assert.match(out, new RegExp(`pid=${pids.uninspectable} node\\S*: computing`), out);
+    assert.match(out, new RegExp(`inspector pid=${pids.uninspectable}: not opened; it does not catch SIGUSR1`), out);
+    assert.match(out, new RegExp(`report pid=${pids.vanishing}: none written; the process is gone`), out);
+    assert.match(out, new RegExp(`pid=${pids.vanishing} node\\S*: gone`), out);
+  },
+);
 
 test(
   'diagnose names what a blocked node waits on, reports an idle one, and leaves one without the flags unsignalled',
@@ -427,8 +458,9 @@ test(
     const fifo = join(tmp(), 'fifo');
     spawnSync('mkfifo', [fifo]);
     const { reportDir, root, pids } = await fakeInstall([
-      // tsc reads its files synchronously: a read that never returns blocks the thread without using CPU.
-      ['blocked', `require('node:fs').readFileSync(${JSON.stringify(fifo)})`, {}],
+      // tsc reads its files synchronously: a read that never returns blocks the thread without using CPU. Opening
+      // the FIFO for reading and writing returns at once, so the thread waits in read() with the FIFO open.
+      ['blocked', `const fs = require('node:fs'); fs.readSync(fs.openSync(${JSON.stringify(fifo)}, 'r+'), Buffer.alloc(1))`],
       ['noflags', 'setInterval(() => {}, 1000)', { NODE_OPTIONS: '' }],
     ]);
     const lines = [];
@@ -437,6 +469,7 @@ test(
     assert.match(out, new RegExp(`report pid=${root} cmd=`), out);
     assert.match(out, new RegExp(`report pid=${pids.blocked}: none written; its JavaScript thread is busy or blocked`));
     assert.match(out, new RegExp(`pid=${pids.blocked} node\\S*: waiting \\(\\+\\d+ CPU ticks, state=S\\) wchan=\\w+ syscall=\\d+`), out);
+    assert.match(out, new RegExp(` \\d+->${fifo}( |$)`, 'm'), out);
     assert.match(out, new RegExp(`report pid=${pids.noflags}: not asked; it does not catch SIGUSR2`));
     assert.match(out, /no node process was computing/);
     assert.equal(gone(pids.noflags), false, 'the diagnosis ended a node that does not catch SIGUSR2');

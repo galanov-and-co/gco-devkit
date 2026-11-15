@@ -155,16 +155,19 @@ export function waitingOn(pid, proc = '/proc') {
 
 /**
  * What each process in `before` did by `after`, from evidence alone: `gone`; `computing`, when its CPU time grew by
- * at least `minTicks` clock ticks (100 a second on Linux; an idle node still wakes for its timers, so a tick or two
- * is not computing); or `waiting`, with what it waits on.
+ * at least `minTicks` clock ticks (100 a second on Linux), or when it grew at all and the process was running (R) at
+ * both looks, which is how a process starved of CPU on a loaded box looks; or `waiting`, with what it waits on. An
+ * idle node still wakes for its timers, so a tick or two while sleeping is not computing.
  */
 export function classify(before, after, { proc = '/proc', minTicks = 100 } = {}) {
   const now = new Map(after.map((p) => [p.pid, p]));
-  return before.map(({ pid, comm, utime, stime }) => {
+  return before.map(({ pid, comm, state, utime, stime }) => {
     const q = now.get(pid);
     if (!q || q.state === 'Z' || q.state === 'X') return { pid, comm, kind: 'gone' };
     const ticks = q.utime + q.stime - (utime + stime);
-    if (ticks >= minTicks) return { pid, comm, kind: 'computing', ticks, state: q.state };
+    if (ticks >= minTicks || (state === 'R' && q.state === 'R' && ticks > 0)) {
+      return { pid, comm, kind: 'computing', ticks, state: q.state };
+    }
     return { pid, comm, kind: 'waiting', ticks, state: q.state, ...waitingOn(pid, proc) };
   });
 }
