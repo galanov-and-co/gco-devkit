@@ -1,6 +1,15 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -55,14 +64,15 @@ const BRANCH = 'work';
  * retry budget, some 300 short-lived processes, before it refuses, so their
  * time grows with CPU contention. Measured (gco-devkit#673): 96 CI runs of
  * (a) and (c) took 8.1 s median, 11.4 s p95, 16.9 s max, and one was killed
- * at the old 25 s; in the CI runner image on 0.25 of a CPU shared with eight
- * busy loops they took 62-100 s.
+ * at the old 25 s; in a Linux container on 0.25 of a CPU shared with eight
+ * busy loops they took 52-100 s over two sweeps.
  */
 const SCRIPT_TIMEOUT = 120_000;
 /**
- * One script run plus its sandbox. Vitest fails a synchronous test that
- * overran its timeout only after it returns, so this stays above
- * SCRIPT_TIMEOUT: a slow run then fails with runStaged's message, not vitest's.
+ * The budget of a whole cell: its sandbox plus one script run. Vitest fails a
+ * cell that runs past it, however its run ended, so it stays above
+ * SCRIPT_TIMEOUT: below it, a slow but correct run would fail again as in
+ * gco-devkit#673, and a run past SCRIPT_TIMEOUT would lose runStaged's message.
  */
 const CELL_TIMEOUT = SCRIPT_TIMEOUT + 30_000;
 
@@ -148,10 +158,12 @@ interface CellOptions {
   dropEnv?: string[];
   /** Sourced by the `gitleaks` shim before its `git diff`. */
   scannerHook?: string;
+  /** Overrides SCRIPT_TIMEOUT (the timeout cell only). */
+  timeout?: number;
 }
 
 interface Outcome {
-  status: number | null;
+  status: number;
   stderr: string;
   refusals: string[];
   containerRan: boolean;
@@ -162,6 +174,8 @@ interface Outcome {
 let stagedScript = '';
 let gitDirectory = '';
 const sandboxes: string[] = [];
+/** Process groups of runs still in flight: a cell vitest timed out leaves its run going. */
+const liveGroups = new Set<number>();
 
 beforeAll(async () => {
   const rendered = await renderTemplate(
@@ -173,9 +187,41 @@ beforeAll(async () => {
   gitDirectory = path.dirname(execFileSync('/bin/sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim());
 });
 
-afterEach(() => {
+afterEach(async () => {
+  for (const pid of liveGroups) {
+    killGroup(pid);
+    await groupGone(pid);
+  }
+  liveGroups.clear();
   for (const root of sandboxes.splice(0)) rmSync(root, { recursive: true, force: true });
 });
+
+/** SIGKILL the process group `pid` leads; false when nothing of it was left (ESRCH). */
+function killGroup(pid: number): boolean {
+  try {
+    process.kill(-pid, 'SIGKILL');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Wait until the group `pid` leads has no member left, for at most 5 s: a
+ * killed process lingers as a zombie until its new parent reaps it. The same
+ * bound as `groupGone` in `cli.e2e.test.ts`.
+ */
+async function groupGone(pid: number): Promise<void> {
+  const deadline = Date.now() + 5_000;
+  while (Date.now() < deadline) {
+    try {
+      process.kill(-pid, 0);
+    } catch {
+      return;
+    }
+    await new Promise((done) => setTimeout(done, 20));
+  }
+}
 
 function hostEnvironment(root: string): Record<string, string> {
   // Nothing git-shaped leaks in from the process running the suite (a hook's
@@ -241,7 +287,7 @@ function makeSandbox({ unborn = false, stageFixture = true } = {}): Sandbox {
   return sandbox;
 }
 
-function runStaged(sandbox: Sandbox, options: CellOptions = {}): Outcome {
+async function runStaged(sandbox: Sandbox, options: CellOptions = {}): Promise<Outcome> {
   if (options.scannerHook !== undefined) writeFileSync(sandbox.scannerHook, options.scannerHook);
   const shimOptions = {
     containerPath: sandbox.containerPath,
@@ -249,8 +295,13 @@ function runStaged(sandbox: Sandbox, options: CellOptions = {}): Outcome {
     hook: options.hook,
     dropEnv: options.dropEnv,
   };
+  const timeout = options.timeout ?? SCRIPT_TIMEOUT;
   const started = performance.now();
-  const run = spawnSync('/bin/sh', ['-c', stagedScript], {
+  // A process group of its own, killed whole on timeout: killing only
+  // `/bin/sh` would leave the docker shim and the body's retry loop running
+  // in the sandbox `afterEach` removes. The pattern of `runTree` in
+  // `cli.e2e.test.ts`.
+  const child = spawn('/bin/sh', ['-c', stagedScript], {
     cwd: sandbox.repo,
     env: {
       ...hostEnvironment(sandbox.root),
@@ -258,22 +309,46 @@ function runStaged(sandbox: Sandbox, options: CellOptions = {}): Outcome {
       GCO_DOCKER_SHIM_OPTIONS: JSON.stringify(shimOptions),
       ...options.hostEnv,
     },
-    encoding: 'utf8',
-    timeout: SCRIPT_TIMEOUT,
+    detached: true,
+    stdio: ['ignore', 'ignore', 'pipe'],
   });
+  const { pid } = child;
+  if (pid !== undefined) liveGroups.add(pid);
+  let stderr = '';
+  child.stderr.setEncoding('utf8').on('data', (text: string) => (stderr += text));
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    if (pid === undefined) child.kill('SIGKILL');
+    else killGroup(pid);
+  }, timeout);
+  const { code, signal } = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
+    (resolve, reject) => {
+      child.on('error', reject);
+      child.on('close', (exitCode, exitSignal) => resolve({ code: exitCode, signal: exitSignal }));
+    },
+  ).finally(() => clearTimeout(timer));
   const elapsed = Math.round(performance.now() - started);
-  // A run the timeout killed exits with no status, so it would read as a run
-  // that never printed its refusal (gco-devkit#673). Say what happened instead.
-  if (run.error !== undefined || run.signal !== null) {
-    const timedOut = run.error !== undefined && 'code' in run.error && run.error.code === 'ETIMEDOUT';
-    const why = timedOut
-      ? `was killed by the harness timeout of ${SCRIPT_TIMEOUT} ms after ${elapsed} ms`
-      : `did not finish normally after ${elapsed} ms (signal ${run.signal ?? 'none'}, ${String(run.error ?? 'no error')})`;
-    throw new Error(`scan:secrets:staged ${why}; stderr so far:\n${run.stderr ?? ''}`);
+  if (pid !== undefined) {
+    // Anything of the run still going once `/bin/sh` closed.
+    killGroup(pid);
+    await groupGone(pid);
+    liveGroups.delete(pid);
   }
-  const stderr = run.stderr;
+  // A killed run has no exit status, so it would read as a run that never
+  // printed its refusal (gco-devkit#673). Say what happened instead.
+  if (timedOut) {
+    throw new Error(
+      `scan:secrets:staged was killed by the harness timeout of ${timeout} ms after ${elapsed} ms; stderr so far:\n${stderr}`,
+    );
+  }
+  if (code === null) {
+    throw new Error(
+      `scan:secrets:staged was killed by ${signal ?? 'an unknown signal'} after ${elapsed} ms; stderr so far:\n${stderr}`,
+    );
+  }
   return {
-    status: run.status,
+    status: code,
     stderr,
     refusals: [...stderr.matchAll(REFUSAL)].map((match) => match[1] ?? ''),
     containerRan: existsSync(sandbox.containerMarker),
@@ -283,6 +358,15 @@ function runStaged(sandbox: Sandbox, options: CellOptions = {}): Outcome {
 }
 
 const q = (value: string): string => `'${value}'`;
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** Swap the index under the forwarded path for the pre-add copy: the stale view. */
 function staleIndexHook(sandbox: Sandbox): string {
@@ -304,30 +388,30 @@ function expectRefused(outcome: Outcome, message: string, { scannerRan = false }
 }
 
 describe('scan:secrets:staged, run against the staged state git handed the hook', { timeout: CELL_TIMEOUT }, () => {
-  it('positive control: a matching index scans, and the scanner sees the staged fixture', () => {
+  it('positive control: a matching index scans, and the scanner sees the staged fixture', async () => {
     const sandbox = makeSandbox();
 
-    expectScanned(runStaged(sandbox), { leaks: true });
+    expectScanned(await runStaged(sandbox), { leaks: true });
   });
 
-  it('positive control, clean: a matching clean index scans and passes', () => {
+  it('positive control, clean: a matching clean index scans and passes', async () => {
     const sandbox = makeSandbox({ stageFixture: false });
 
-    expectScanned(runStaged(sandbox), { leaks: false });
+    expectScanned(await runStaged(sandbox), { leaks: false });
   });
 
   it(
     '(a) a stale index that never heals is refused, and the scanner never runs',
-    () => {
+    async () => {
       const sandbox = makeSandbox();
 
-      expectRefused(runStaged(sandbox, { hook: staleIndexHook(sandbox) }), MESSAGE.index);
+      expectRefused(await runStaged(sandbox, { hook: staleIndexHook(sandbox) }), MESSAGE.index);
     },
   );
 
   it(
     '(b) a stale index that heals within the budget is scanned once it heals',
-    () => {
+    async () => {
       const sandbox = makeSandbox();
       const index = path.join(sandbox.repo, '.git/index');
       const healed = `${index}.heal`;
@@ -336,22 +420,22 @@ describe('scan:secrets:staged, run against the staged state git handed the hook'
       // measured on a loaded host, so the plan's 0.3 s healed before it looked).
       const heal = `(sleep 1.5; cp ${q(path.join(sandbox.root, 'real-index'))} ${q(healed)} && mv ${q(healed)} ${q(index)}) &`;
 
-      expectScanned(runStaged(sandbox, { hook: `${staleIndexHook(sandbox)} && ${heal}` }), { leaks: true });
+      expectScanned(await runStaged(sandbox, { hook: `${staleIndexHook(sandbox)} && ${heal}` }), { leaks: true });
     },
   );
 
   it(
     '(c) a stale branch ref (HEAD unborn in the container) is refused, never scanned against the empty tree',
-    () => {
+    async () => {
       const sandbox = makeSandbox();
       const reference = path.join(sandbox.repo, '.git/refs/heads', BRANCH);
       expect(existsSync(reference)).toBe(true);
 
-      expectRefused(runStaged(sandbox, { hook: `rm ${q(reference)}` }), MESSAGE.index);
+      expectRefused(await runStaged(sandbox, { hook: `rm ${q(reference)}` }), MESSAGE.index);
     },
   );
 
-  it('(d) a git read error after the identity matches is refused, whatever the scanner exits', () => {
+  it('(d) a git read error after the identity matches is refused, whatever the scanner exits', async () => {
     const sandbox = makeSandbox();
     const blob = git(sandbox, ['rev-parse', ':secret.txt']).trim();
     const object = path.join(sandbox.repo, '.git/objects', blob.slice(0, 2), blob.slice(2));
@@ -363,18 +447,18 @@ describe('scan:secrets:staged, run against the staged state git handed the hook'
     // removes HEAD's blob instead, which no work-tree file can stand in for.
     rmSync(path.join(sandbox.repo, 'secret.txt'));
 
-    expectRefused(runStaged(sandbox), MESSAGE.gitRead, { scannerRan: true });
+    expectRefused(await runStaged(sandbox), MESSAGE.gitRead, { scannerRan: true });
   });
 
-  it('(e) no staged-state identity in the container is refused at once', () => {
+  it('(e) no staged-state identity in the container is refused at once', async () => {
     const sandbox = makeSandbox();
 
-    expectRefused(runStaged(sandbox, { dropEnv: ['GL_STATE_ID'] }), MESSAGE.emptyIdentity);
+    expectRefused(await runStaged(sandbox, { dropEnv: ['GL_STATE_ID'] }), MESSAGE.emptyIdentity);
   });
 
-  it('(f) an index the host cannot read is refused before any container runs', () => {
+  it('(f) an index the host cannot read is refused before any container runs', async () => {
     const sandbox = makeSandbox();
-    const outcome = runStaged(sandbox, {
+    const outcome = await runStaged(sandbox, {
       hostEnv: { GIT_INDEX_FILE: path.join(sandbox.repo, '.git/missing-index') },
     });
 
@@ -384,10 +468,10 @@ describe('scan:secrets:staged, run against the staged state git handed the hook'
 
   it(
     '(g) an inherited empty GIT_INDEX_FILE is treated as unset on the host too',
-    () => {
+    async () => {
       const sandbox = makeSandbox();
 
-      expectScanned(runStaged(sandbox, { hostEnv: { GIT_INDEX_FILE: '' } }), { leaks: true });
+      expectScanned(await runStaged(sandbox, { hostEnv: { GIT_INDEX_FILE: '' } }), { leaks: true });
     },
   );
 
@@ -398,46 +482,74 @@ describe('scan:secrets:staged, run against the staged state git handed the hook'
     ['removes the index', (sandbox: Sandbox) => `rm ${q(path.join(sandbox.repo, '.git/index'))}`],
   ])(
     '(i) an index writer that %s after the identity matched still leaves the staged fixture scanned',
-    (_name, writer) => {
+    async (_name, writer) => {
       const sandbox = makeSandbox();
 
-      expectScanned(runStaged(sandbox, { scannerHook: `${writer(sandbox)}\n` }), { leaks: true });
+      expectScanned(await runStaged(sandbox, { scannerHook: `${writer(sandbox)}\n` }), { leaks: true });
     },
   );
 
-  it('(j) a scanner that exits 2 blocks the commit with its own status', () => {
+  it('(j) a scanner that exits 2 blocks the commit with its own status', async () => {
     const sandbox = makeSandbox({ stageFixture: false });
-    const outcome = runStaged(sandbox, { scannerHook: "echo '6:00AM WRN unexpected' >&2; exit 2\n" });
+    const outcome = await runStaged(sandbox, { scannerHook: "echo '6:00AM WRN unexpected' >&2; exit 2\n" });
 
     expect(outcome.refusals, outcome.stderr).toEqual([]);
     expect(outcome.scannerRan, outcome.stderr).toBe(true);
     expect(outcome.status, outcome.stderr).toBe(2);
   });
 
-  it('(k) a bare git `fatal:` line in the scanner output is refused, whatever the scanner exits', () => {
+  it('(k) a bare git `fatal:` line in the scanner output is refused, whatever the scanner exits', async () => {
     const sandbox = makeSandbox({ stageFixture: false });
-    const outcome = runStaged(sandbox, {
+    const outcome = await runStaged(sandbox, {
       scannerHook: "echo 'fatal: unable to read tree' >&2; echo '6:00AM INF no leaks found' >&2; exit 0\n",
     });
 
     expectRefused(outcome, MESSAGE.gitRead, { scannerRan: true });
   });
 
-  it('(l) no private copy of the index is refused before the scanner runs', () => {
+  it('(l) no private copy of the index is refused before the scanner runs', async () => {
     const sandbox = makeSandbox();
     const mktemp = path.join(sandbox.containerBin, 'mktemp');
     writeFileSync(mktemp, "#!/bin/sh\necho 'mktemp: No space left on device' >&2\nexit 1\n");
     chmodSync(mktemp, 0o755);
 
-    expectRefused(runStaged(sandbox), MESSAGE.snapshot);
+    expectRefused(await runStaged(sandbox), MESSAGE.snapshot);
+  });
+
+  it('harness: a run past its timeout fails as a timeout, never as a missing refusal, and leaves no process behind', async () => {
+    const sandbox = makeSandbox();
+    // A host `git` that stalls the script at its first command, with a child of
+    // its own: the timeout fires while both run, however loaded the host. Its
+    // command-substitution subshell holds stderr open, so a kill that missed
+    // the tree would leave the run open until the child's 60 s sleep ends.
+    const stallBin = path.join(sandbox.root, 'stall-bin');
+    const pids = path.join(sandbox.root, 'stall-pids');
+    mkdirSync(stallBin);
+    writeFileSync(path.join(stallBin, 'git'), `#!/bin/sh\nsleep 60 &\necho "$$ $!" > ${q(pids)}\nwait\n`);
+    chmodSync(path.join(stallBin, 'git'), 0o755);
+
+    const failure = await runStaged(sandbox, {
+      hostEnv: { PATH: `${stallBin}:${process.env['PATH'] ?? '/usr/bin:/bin'}` },
+      timeout: 1_000,
+    }).then(
+      () => '',
+      (error: unknown) => String(error),
+    );
+
+    const killed = /^Error: scan:secrets:staged was killed by the harness timeout of 1000 ms after (\d+) ms/.exec(failure);
+    expect(killed, failure || 'the run finished instead of failing as a timeout').not.toBeNull();
+    expect(Number(killed?.[1]), 'the run stayed open after the timeout fired').toBeLessThan(30_000);
+    const stalled = readFileSync(pids, 'utf8').trim().split(' ').map(Number);
+    expect(stalled).toHaveLength(2);
+    for (const pid of stalled) expect(isAlive(pid), `process ${pid} outlived the timeout`).toBe(false);
   });
 
   it(
     '(h) a root commit (HEAD unborn on both sides) scans the staged fixture',
-    () => {
+    async () => {
       const sandbox = makeSandbox({ unborn: true });
 
-      expectScanned(runStaged(sandbox), { leaks: true });
+      expectScanned(await runStaged(sandbox), { leaks: true });
     },
   );
 });
