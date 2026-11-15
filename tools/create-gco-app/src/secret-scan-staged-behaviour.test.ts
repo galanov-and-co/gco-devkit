@@ -49,8 +49,22 @@ const MESSAGE = {
   snapshot: 'no private copy of the index could be made inside the container',
 } as const;
 const BRANCH = 'work';
-// Every stale cell runs the whole 50 x 0.1 s budget before it refuses.
-const CELL_TIMEOUT = 30_000;
+/**
+ * How long one run of the script may take before the harness kills it. The
+ * stale cells ((a), (c)) are the slowest: the body runs its whole 50 x 0.1 s
+ * retry budget, some 300 short-lived processes, before it refuses, so their
+ * time grows with CPU contention. Measured (gco-devkit#673): 96 CI runs of
+ * (a) and (c) took 8.1 s median, 11.4 s p95, 16.9 s max, and one was killed
+ * at the old 25 s; in the CI runner image on 0.25 of a CPU shared with eight
+ * busy loops they took 62-100 s.
+ */
+const SCRIPT_TIMEOUT = 120_000;
+/**
+ * One script run plus its sandbox. Vitest fails a synchronous test that
+ * overran its timeout only after it returns, so this stays above
+ * SCRIPT_TIMEOUT: a slow run then fails with runStaged's message, not vitest's.
+ */
+const CELL_TIMEOUT = SCRIPT_TIMEOUT + 30_000;
 
 const DOCKER_SHIM = `
 import { spawnSync } from 'node:child_process';
@@ -235,6 +249,7 @@ function runStaged(sandbox: Sandbox, options: CellOptions = {}): Outcome {
     hook: options.hook,
     dropEnv: options.dropEnv,
   };
+  const started = performance.now();
   const run = spawnSync('/bin/sh', ['-c', stagedScript], {
     cwd: sandbox.repo,
     env: {
@@ -244,8 +259,18 @@ function runStaged(sandbox: Sandbox, options: CellOptions = {}): Outcome {
       ...options.hostEnv,
     },
     encoding: 'utf8',
-    timeout: 25_000,
+    timeout: SCRIPT_TIMEOUT,
   });
+  const elapsed = Math.round(performance.now() - started);
+  // A run the timeout killed exits with no status, so it would read as a run
+  // that never printed its refusal (gco-devkit#673). Say what happened instead.
+  if (run.error !== undefined || run.signal !== null) {
+    const timedOut = run.error !== undefined && 'code' in run.error && run.error.code === 'ETIMEDOUT';
+    const why = timedOut
+      ? `was killed by the harness timeout of ${SCRIPT_TIMEOUT} ms after ${elapsed} ms`
+      : `did not finish normally after ${elapsed} ms (signal ${run.signal ?? 'none'}, ${String(run.error ?? 'no error')})`;
+    throw new Error(`scan:secrets:staged ${why}; stderr so far:\n${run.stderr ?? ''}`);
+  }
   const stderr = run.stderr;
   return {
     status: run.status,
@@ -278,7 +303,7 @@ function expectRefused(outcome: Outcome, message: string, { scannerRan = false }
   expect(outcome.scannerRan, outcome.stderr).toBe(scannerRan);
 }
 
-describe('scan:secrets:staged, run against the staged state git handed the hook', () => {
+describe('scan:secrets:staged, run against the staged state git handed the hook', { timeout: CELL_TIMEOUT }, () => {
   it('positive control: a matching index scans, and the scanner sees the staged fixture', () => {
     const sandbox = makeSandbox();
 
@@ -298,7 +323,6 @@ describe('scan:secrets:staged, run against the staged state git handed the hook'
 
       expectRefused(runStaged(sandbox, { hook: staleIndexHook(sandbox) }), MESSAGE.index);
     },
-    CELL_TIMEOUT,
   );
 
   it(
@@ -314,7 +338,6 @@ describe('scan:secrets:staged, run against the staged state git handed the hook'
 
       expectScanned(runStaged(sandbox, { hook: `${staleIndexHook(sandbox)} && ${heal}` }), { leaks: true });
     },
-    CELL_TIMEOUT,
   );
 
   it(
@@ -326,7 +349,6 @@ describe('scan:secrets:staged, run against the staged state git handed the hook'
 
       expectRefused(runStaged(sandbox, { hook: `rm ${q(reference)}` }), MESSAGE.index);
     },
-    CELL_TIMEOUT,
   );
 
   it('(d) a git read error after the identity matches is refused, whatever the scanner exits', () => {
@@ -367,7 +389,6 @@ describe('scan:secrets:staged, run against the staged state git handed the hook'
 
       expectScanned(runStaged(sandbox, { hostEnv: { GIT_INDEX_FILE: '' } }), { leaks: true });
     },
-    CELL_TIMEOUT,
   );
 
   it.each([
@@ -382,7 +403,6 @@ describe('scan:secrets:staged, run against the staged state git handed the hook'
 
       expectScanned(runStaged(sandbox, { scannerHook: `${writer(sandbox)}\n` }), { leaks: true });
     },
-    CELL_TIMEOUT,
   );
 
   it('(j) a scanner that exits 2 blocks the commit with its own status', () => {
@@ -419,6 +439,5 @@ describe('scan:secrets:staged, run against the staged state git handed the hook'
 
       expectScanned(runStaged(sandbox), { leaks: true });
     },
-    CELL_TIMEOUT,
   );
 });
