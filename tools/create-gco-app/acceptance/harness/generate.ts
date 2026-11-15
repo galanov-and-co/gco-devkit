@@ -17,7 +17,6 @@
  * The `install` flag drives the lockfile decision — see `generateLockfile`.
  */
 
-import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createProject } from '../../src/create.js';
 import {
@@ -33,7 +32,6 @@ import { makeScenarioDir, projectDirFor } from './workspace.js';
 import { runCommand } from './exec.js';
 import type { CommandResult } from './exec.js';
 import { DEVKIT_ROOT, PACKAGE_ROOT } from './devkit-root.js';
-import { acceptanceMinimumReleaseAge } from './maturity-gate.js';
 
 // Re-exported so the harness barrel and its existing consumers are unchanged.
 // The definition lives in `devkit-root.js` because the devkit-only tests that
@@ -116,8 +114,13 @@ export interface GenerateOptions {
  * `--ignore-scripts` keeps lockfile generation side-effect-free (no postinstall
  * codegen). Throws on failure — a scaffold whose deps cannot resolve is a
  * generation/template bug, exactly what Phase 1 must catch.
+ *
+ * It resolves under the scaffold's own maturity gate: no `--config.*` flag and
+ * no environment of its own, either of which would relax the gate for this one
+ * command where no row can see it afterwards. `generate.unit.test.ts` pins the
+ * call.
  */
-async function runLockfileOnly(projectDir: string): Promise<void> {
+export async function runLockfileOnly(projectDir: string): Promise<void> {
   const result = await runCommand(
     'pnpm',
     ['install', '--lockfile-only', '--ignore-scripts'],
@@ -129,57 +132,6 @@ async function runLockfileOnly(projectDir: string): Promise<void> {
         `(exit ${result.exitCode}):\n${result.output}`,
     );
   }
-}
-
-/**
- * Neutralize the template's dependency-maturity gate in a THROWAWAY scaffold
- * ONLY — never in the template.
- *
- * The generated `pnpm-workspace.yaml` pins `minimumReleaseAge: 10080` (7 days)
- * so a freshly-published transitive dependency cannot silently enter a real
- * project (a genuine supply-chain guardrail worth keeping in the emitted
- * template). But a throwaway acceptance install is meant to prove the scaffold's
- * CHECKS work, not to police dependency freshness — and the Expo toolchain
- * publishes very frequently, so a fresh pin routinely trips
- * `ERR_PNPM_NO_MATURE_MATCHING_VERSION` during lockfile resolution / frozen
- * install, aborting the whole run (globalSetup) before a single test executes.
- *
- * So: in the throwaway ONLY, default the gate to zero before install. A frozen
- * run may set `GCO_ACCEPTANCE_MINIMUM_RELEASE_AGE` to a small nonzero number
- * of minutes when a just-published registry release is itself broken. The
- * template's value is unchanged; unit/snapshot tests assert the template
- * directly and never route through this generation path.
- *
- * WHAT THIS COSTS — read before citing an acceptance run as evidence. A gate
- * trip here is NOT necessarily "a transient environment failure, not a scaffold
- * defect": that error is exactly what a real scaffold defect looks like when the
- * emitted `minimumReleaseAgeExclude` fails to cover a package the template
- * drags in. Such a defect IS intermittent — the gate only bites inside a
- * version's 7-day window, so it fires for about a week after an upstream release
- * and self-heals in between — and intermittence is what makes it read as
- * environmental. Both diagnoses fit the same symptom; only the exclude list
- * tells them apart.
- *
- * Because this runs before EVERY acceptance install, `globalSetup`'s shared
- * scaffolds included, no build or run row can observe the gate at all. A green tier
- * is therefore not evidence that a freshly scaffolded project installs. The only
- * instrument that sees it is a real `scaffold:dev` plus a hand-run `pnpm install`
- * with the emitted `minimumReleaseAge: 10080` left intact.
- */
-async function relaxMaturityGate(projectDir: string): Promise<void> {
-  const wsPath = path.join(projectDir, 'pnpm-workspace.yaml');
-  let content: string;
-  try {
-    content = await readFile(wsPath, 'utf-8');
-  } catch {
-    return; // no workspace file (shouldn't happen) — nothing to relax.
-  }
-  const age = acceptanceMinimumReleaseAge();
-  const relaxed = content.replace(
-    /^(\s*)minimumReleaseAge:\s*\d+\s*$/m,
-    `$1minimumReleaseAge: ${age}`,
-  );
-  if (relaxed !== content) await writeFile(wsPath, relaxed, 'utf-8');
 }
 
 /** Link the current devkit checkout into the scaffold (`useLocalDeps`). */
@@ -208,9 +160,9 @@ async function finalize(
   }
   let hasLockfile = false;
   if (opts.generateLockfile) {
-    // Throwaway-only: keep the maturity gate from aborting the install on a
-    // freshly-published (Expo) transitive pin — see `relaxMaturityGate`.
-    await relaxMaturityGate(projectDir);
+    // Resolved under the scaffold's own `minimumReleaseAge` and
+    // `minimumReleaseAgeExclude`, exactly as emitted: the suite installs the tree a
+    // user's project installs, never one the shipped gate would refuse.
     await runLockfileOnly(projectDir);
     hasLockfile = true;
   }
