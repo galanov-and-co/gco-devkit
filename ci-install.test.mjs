@@ -58,7 +58,9 @@ const LIMIT_MS = 10_000;
  */
 const INSPECT_MS = 30_000;
 // Each test's timeout is above the sum of every limit it can wait out, so a regression fails on the named limit, not
-// on the timeout.
+// on the timeout. Diagnose on a blocked node counts 15 s of inspector waits per misclassed node, and one such node:
+// 47 s under 60 s. All three misclassed would be 77 s; only a broken classify causes that, and the test's own
+// assertion fails first.
 /**
  * `check()` polled until it holds, or false after `ms`. Every wait in this file is on an event, never a fixed sleep:
  * the suite gates Build setup on loaded fleet runners, and a sleep long enough there is slow everywhere else.
