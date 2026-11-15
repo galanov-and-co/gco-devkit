@@ -104,7 +104,11 @@ jobs:
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # Stops a hung shard: 2 x the longest measured shard run, rounded up to 5 (reusable-workflows.md §13).
-    # n=73 shard jobs, 2026-11-14 to 2026-11-15 (11 main runs + this split's first PR run); longest 1060 s (others) -> 2 x 17.7 min -> 40.
+    # n=138 shard jobs, every attempt, 2026-11-14 to 2026-11-15: 131 from 19 main runs + 7 from this split's first
+    # PR run (43682970837); longest 1149 s (others, run 43571983963) -> 2 x 19.2 min -> 40.
+    # Departure from §13: the window's one timeout kill (run 43587425905 attempt 1, i18n-2, at the old 35 m) is not
+    # counted as a 35 m run. It hung in "Install dependencies" for 2093 s, a step that takes 103-204 s in run
+    # 43682970837's shards, so it measures an install hang, the thing this budget exists to stop, not test duration.
     timeout-minutes: 40
     strategy:
       # Every shard reports, so one red shard does not hide another.
