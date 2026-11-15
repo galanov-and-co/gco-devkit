@@ -24,17 +24,21 @@ describe("regenerateLockfile resolves under the scaffold's own maturity gate", (
 
   it('passes pnpm no config flag and no environment of its own', async () => {
     spawn.mockImplementation(exitingChild);
+    // Taken before the call, so a write to `process.env` inside it shows up as a
+    // difference instead of moving the expectation along with it.
+    const runEnv = { ...process.env };
     await regenerateLockfile('/scaffold');
-    // The whole call, pinned: a `--config.minimum-release-age=0` in the argv or an
-    // `env` option would relax the gate for this command alone, and no row can
-    // observe that once the lockfile is written. The child gets the run's own
-    // environment, unchanged.
+    // The whole call, pinned: a `--config.minimum-release-age=0` in the argv, an
+    // `env` option or a write to `process.env` would relax the gate for this
+    // command alone, and no row can observe that once the lockfile is written. The
+    // child gets the run's own environment, unchanged.
     expect(spawn.mock.calls).toEqual([
       [
         'pnpm',
         ['install', '--lockfile-only', '--ignore-scripts'],
-        { cwd: '/scaffold', env: { ...process.env }, shell: false },
+        { cwd: '/scaffold', env: runEnv, shell: false },
       ],
     ]);
+    expect(process.env).toEqual(runEnv);
   });
 });
