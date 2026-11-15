@@ -25,7 +25,17 @@ import { messageText } from '../../src/messages.js';
 import { fakeDeclaration, type FakeCall } from '../../src/testing/harness.js';
 import { answer, failsBeforeAck, oneShot, type FakeAttempt } from '../../src/testing/script.js';
 import { sessionTools, taskTools } from '../../src/tools/presets.js';
-import { collect, exact, fakeSetup, final, ofType, reading, waitFor } from '../fake/agent.js';
+import {
+  collect,
+  exact,
+  fakeSetup,
+  final,
+  ofType,
+  reading,
+  releaseAfterClose,
+  stallAt,
+  waitFor,
+} from '../fake/agent.js';
 
 const scratch = mkdtempSync(join(tmpdir(), 'agent-continue-test-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
@@ -147,7 +157,11 @@ function agentOn(dir: string, options: Agent2Options) {
     ...(options.attempts ? { attempts: options.attempts } : {}),
     ...(options.harnesses ? { harnesses: options.harnesses } : {}),
     ...(options.table ? { table: options.table } : {}),
-    config: { tools: [sessionTools, taskTools], ...options.config, eventLog: [eventLogDir(dir)] },
+    config: {
+      tools: [sessionTools, taskTools],
+      ...options.config,
+      eventLog: [eventLogDir(dir), ...(options.config?.eventLog ?? [])],
+    },
   });
 }
 
@@ -557,7 +571,8 @@ describe('a woken session whose events end while idle (D4, D29)', () => {
         {
           turns: [
             [
-              { type: 'delay', ms: 60 },
+              // Messages c1 only once its events have ended: a timer here raced the core.
+              { type: 'hold' },
               {
                 type: 'toolCall',
                 name: 'session_message',
@@ -573,8 +588,14 @@ describe('a woken session whose events end while idle (D4, D29)', () => {
         { turns: [[...answer('c1 report'), { type: 'endEvents' }]] },
         oneShot('c1 again'),
       ],
+      // A runner starved while c1's turn is applied: the order must hold through it.
+      config: {
+        eventLog: [stallAt((e) => e.type === 'turn.finished' && e.sessionId === 'c1', 80)],
+      },
     });
-    const events = await collect(agent.run({ input: 'go on', model: exact(), runId: 'ei1' }));
+    const { events, done } = reading(agent.run({ input: 'go on', model: exact(), runId: 'ei1' }));
+    await releaseAfterClose(fake, { ended: 1, held: 0 });
+    await done;
     expect(final(events)).toMatchObject({ type: 'done', text: 'top two' });
     const delivered = ofType(logged, 'message.delivered').map((d) => d.messageId);
     expect(delivered.filter((id) => id === 'm1')).toHaveLength(1);

@@ -137,7 +137,7 @@ const PARITY_SETUP: readonly Record<string, unknown>[] = [
       cache: "${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}",
     },
   },
-  { name: 'Install dependencies', run: 'pnpm install --frozen-lockfile' },
+  { name: 'Install dependencies', run: 'node ci-install.mjs --frozen-lockfile' },
 ];
 /** A setup step with its Renovate-moved versions blanked, for comparison with its pin. */
 function setupShape(step: Record<string, unknown>): Record<string, unknown> {
@@ -442,7 +442,7 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     // A write appended to the install rewrites the records before the check reads them.
     const appended = doc();
     parityStep(appended, 'Install dependencies').run =
-      'pnpm install --frozen-lockfile && pnpm -C tools/create-gco-app acceptance:inventory:write';
+      'node ci-install.mjs --frozen-lockfile && pnpm -C tools/create-gco-app acceptance:inventory:write';
     expect(shardWiringProblems(appended, keys)).toEqual([
       'acceptance parity setup step "Install dependencies" departs from its pin',
     ]);

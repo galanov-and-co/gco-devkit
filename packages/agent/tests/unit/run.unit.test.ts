@@ -26,7 +26,17 @@ import {
   type FakeStep,
 } from '../../src/testing/script.js';
 import { defineTool, sessionTools } from '../../src/tools/presets.js';
-import { collect, exact, fakeSetup, final, reading, types, waitFor } from '../fake/agent.js';
+import {
+  collect,
+  exact,
+  fakeSetup,
+  final,
+  reading,
+  releaseAfterClose,
+  stallAt,
+  types,
+  waitFor,
+} from '../fake/agent.js';
 
 const scratch = mkdtempSync(join(tmpdir(), 'agent-run-test-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
@@ -1412,16 +1422,22 @@ describe('failed resume and error sentences (D29 S2, S4, S10, S11)', () => {
           ],
         },
         ending('first'),
+        // Acknowledged, and so messaging, only once the child's events have ended: a timer here raced the core.
         {
           sessionId: 'sibling-1',
-          gate: { delayMs: 20 },
+          gate: 'manual',
           turns: [[message(() => ids2[0]!, 'from sibling'), ...answer('sibling')]],
         },
         failsBeforeAck('invalid'),
       ],
-      config: { tools: [sessionTools] },
+      config: {
+        tools: [sessionTools],
+        // A runner starved while the child's turn is applied: the order must hold through it.
+        eventLog: [stallAt((e) => e.type === 'turn.finished' && e.sessionId === ids2[0], 50)],
+      },
     });
     const { events, done } = reading(agent.run({ input: 'x', model: exact() }));
+    await releaseAfterClose(fake, { ended: 1, held: 2 });
     await done;
     const [child, sibling] = ids2 as [string, string];
     const sentence = errorSentence(child, { kind: 'invalid', message: '' });

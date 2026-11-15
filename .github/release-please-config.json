@@ -12,7 +12,8 @@
     "configs/eslint": {
       "release-type": "node",
       "component": "config-eslint",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["configs/eslint/test-fixtures"]
     },
     "configs/prettier": {
       "release-type": "node",
@@ -24,6 +25,11 @@
       "component": "config-playwright",
       "changelog-path": "CHANGELOG.md"
     },
+    "configs/stylelint": {
+      "release-type": "node",
+      "component": "config-stylelint",
+      "changelog-path": "CHANGELOG.md"
+    },
     "packages/workers-logging": {
       "release-type": "node",
       "component": "workers-logging",
@@ -32,58 +38,74 @@
     "packages/eslint-rules": {
       "release-type": "node",
       "component": "eslint-rules",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["packages/eslint-rules/tests"]
     },
     "packages/i18n": {
       "release-type": "node",
       "component": "i18n",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": [
+        "packages/i18n/probe-engines",
+        "packages/i18n/registry",
+        "packages/i18n/scripts",
+        "packages/i18n/test"
+      ]
     },
     "packages/openapi-toolkit": {
       "release-type": "node",
       "component": "openapi-toolkit",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["packages/openapi-toolkit/src/__tests__"]
     },
     "packages/issues": {
       "release-type": "node",
       "component": "issues",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["packages/issues/tests"]
     },
     "packages/llm": {
       "release-type": "node",
       "component": "llm",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["packages/llm/tests"]
     },
     "packages/agent": {
       "release-type": "node",
       "component": "agent",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["packages/agent/tests"]
     },
     "packages/agent-pi": {
       "release-type": "node",
       "component": "agent-pi",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["packages/agent-pi/tests"]
     },
     "packages/agent-claude": {
       "release-type": "node",
       "component": "agent-claude",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["packages/agent-claude/tests"]
     },
     "packages/agent-codex": {
       "release-type": "node",
       "component": "agent-codex",
       "changelog-path": "CHANGELOG.md",
-      "extra-files": ["src/version.ts"]
+      "extra-files": ["src/version.ts"],
+      "exclude-paths": ["packages/agent-codex/scripts", "packages/agent-codex/tests"]
     },
     "tools/start-stack": {
       "release-type": "node",
       "component": "start-stack",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["tools/start-stack/tests"]
     },
     "tools/check-stale-overrides": {
       "release-type": "node",
       "component": "check-stale-overrides",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["tools/check-stale-overrides/tests"]
     },
     "tools/capture-animation": {
       "release-type": "node",
@@ -93,22 +115,26 @@
     "tools/create-worktree": {
       "release-type": "node",
       "component": "create-worktree",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["tools/create-worktree/tests"]
     },
     "tools/create-gco-app": {
       "release-type": "node",
       "component": "create-gco-app",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["tools/create-gco-app/acceptance", "tools/create-gco-app/parity"]
     },
     "tools/gco-doctor": {
       "release-type": "node",
       "component": "gco-doctor",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["tools/gco-doctor/tests"]
     },
     "tools/i18n-cli": {
       "release-type": "node",
       "component": "i18n-cli",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["tools/i18n-cli/bench", "tools/i18n-cli/drill", "tools/i18n-cli/test"]
     },
     "tools/d1-migrate": {
       "release-type": "node",
@@ -118,7 +144,8 @@
     "tools/postgres-migrate": {
       "release-type": "node",
       "component": "postgres-migrate",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["tools/postgres-migrate/tests"]
     },
     "packages/vrt-runner": {
       "release-type": "simple",

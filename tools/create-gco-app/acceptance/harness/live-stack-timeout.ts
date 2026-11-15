@@ -9,9 +9,8 @@ export const ACCEPTANCE_CONCURRENT_LANES_ENV = 'GCO_ACCEPTANCE_CONCURRENT_LANES'
 
 // A hang detector, not a performance gate. Uncontended, the setup took about
 // 6.6 min (2026-10-04); with another suite loading the shared Docker Desktop
-// VM it ran past 10 min twice (2026-10-05). Alone it took about 15 min on
-// 2026-11-15; with the other lane on the same host its image builds stretched
-// until the 20 min deadline killed it mid-build, so the default is per lane.
+// VM it ran past 10 min twice (2026-10-05). The default is per lane, as
+// headroom for two lanes building on one host at once.
 const DEFAULT_LIVE_STACK_TIMEOUT_MINUTES = 20;
 export const ACCEPTANCE_LIVE_STACK_HOOK_GRACE_MS = 5 * 60_000;
 const MAX_TIMER_MS = 2_147_483_647;
@@ -21,8 +20,8 @@ const MAX_TIMER_MS = 2_147_483_647;
  * `up --wait`. The builds run `acceptanceLiveStackBuildConcurrency()` at a
  * time, one by default: slower, but within a shared Docker Desktop VM's memory.
  * The default is twenty minutes per concurrent lane
- * (`ACCEPTANCE_CONCURRENT_LANES_ENV`): lanes share the host's CPU, so each
- * lane's builds take longer. An explicit minute value wins.
+ * (`ACCEPTANCE_CONCURRENT_LANES_ENV`), as headroom for lanes sharing one host.
+ * An explicit minute value wins.
  */
 export function acceptanceLiveStackTimeoutMs(
   env: NodeJS.ProcessEnv = process.env,

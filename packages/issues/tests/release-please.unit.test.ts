@@ -40,6 +40,7 @@ describe('release-please registration of packages/issues', () => {
       'release-type': 'node',
       component: 'issues',
       'changelog-path': 'CHANGELOG.md',
+      'exclude-paths': ['packages/issues/tests'],
     });
   });
 

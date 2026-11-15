@@ -9,6 +9,7 @@
     "agent-pi-i18n-cli": ["packages/agent-pi", "tools/i18n-cli"],
     "others": [
       "configs/eslint",
+      "configs/stylelint",
       "packages/agent",
       "packages/agent-claude",
       "packages/agent-codex",

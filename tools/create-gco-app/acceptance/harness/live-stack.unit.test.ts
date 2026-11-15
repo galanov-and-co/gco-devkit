@@ -10,7 +10,9 @@ import { liveStackProjectName, publishedPeerRange, startLiveStack } from './live
 // A `docker` on PATH that logs each call and answers it from the environment:
 // `version --short` prints FAKE_COMPOSE_VERSION and is not logged,
 // `config` prints the services, a `build` naming FAKE_DOCKER_FAIL fails, one
-// naming FAKE_DOCKER_HANG sleeps until the harness kills it, the rest succeed.
+// naming FAKE_DOCKER_HANG sleeps until the harness kills it, one naming
+// FAKE_DOCKER_SLOW takes a second, `up` fails when
+// FAKE_DOCKER_UP_FAIL is set, `logs` prints its services, the rest succeed.
 // Every build also logs BUILDX_BAKE_ENTITLEMENTS_FS as it saw it (gco-devkit#1100),
 // and every `up` the host ports it was given.
 const FAKE_DOCKER = `#!/bin/sh
@@ -25,10 +27,13 @@ case " $* " in
 esac
 case " $* " in
   *" config "*) cat "$FAKE_DOCKER_CONFIG" ;;
+  *" up "*) [ -n "$FAKE_DOCKER_UP_FAIL" ] && { echo 'service "schemas-main" didn'"'"'t complete successfully: exit 2' >&2; exit 1; } ;;
+  *" logs "*) echo "logs of: $(echo "$*" | sed 's/.* --tail 200 //')" ;;
   *" build "*)
     for a in "$@"; do
       [ "$a" = "$FAKE_DOCKER_FAIL" ] && { echo "failed to solve: $a" >&2; exit 1; }
       [ "$a" = "$FAKE_DOCKER_HANG" ] && exec sleep 30
+      [ "$a" = "$FAKE_DOCKER_SLOW" ] && sleep 1
     done ;;
 esac
 exit 0
@@ -86,6 +91,7 @@ beforeEach(async () => {
   vi.stubEnv('FAKE_DOCKER_CONFIG', path.join(dir, 'config.json'));
   vi.stubEnv('FAKE_DOCKER_FAIL', '');
   vi.stubEnv('FAKE_DOCKER_HANG', '');
+  vi.stubEnv('FAKE_DOCKER_UP_FAIL', '');
   vi.stubEnv('FAKE_DOCKER_ENV_LOG', path.join(dir, 'env.log'));
   vi.stubEnv('FAKE_COMPOSE_VERSION', '5.7.0');
   vi.stubEnv('BUILDX_BAKE_ENTITLEMENTS_FS', undefined);
@@ -126,14 +132,21 @@ describe('startLiveStack builds before it starts', () => {
     ]);
   });
 
-  it('reports how long each step took against the budget', async () => {
+  it('reports how long each step took against the budget, in seconds', async () => {
+    vi.stubEnv('FAKE_DOCKER_SLOW', 'worker-api');
     const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
     try {
       await startLiveStack(projectDir, { hostPorts, timeoutMs: 30_000, routeTimeoutMs: 5_000 });
       expect(info).toHaveBeenCalledTimes(1);
-      expect(String(info.mock.calls[0]?.[0])).toMatch(
-        /^live-stack: \S+ set up in \d+ s of a 30 s budget \(build frontend-main \d+ s, build worker-api \d+ s, build go-server \d+ s, up \d+ s\)$/,
-      );
+      const report = String(info.mock.calls[0]?.[0]);
+      const match =
+        /^live-stack: \S+ set up in (\d+) s of a 30 s budget \(build frontend-main \d+ s, build worker-api (\d+) s, build go-server \d+ s, up \d+ s\)$/.exec(
+          report,
+        );
+      expect(match, report).not.toBeNull();
+      // The one-second build reads 1 or 2, never a millisecond count.
+      for (const value of [match![1], match![2]]) expect(Number(value)).toBeGreaterThanOrEqual(1);
+      for (const value of [match![1], match![2]]) expect(Number(value)).toBeLessThanOrEqual(5);
     } finally {
       info.mockRestore();
     }
@@ -214,6 +227,24 @@ describe('startLiveStack builds before it starts', () => {
     await expect(failure).rejects.toThrow(`http://localhost:${traefik}`);
     expect(traefik).not.toBe(postgres);
     for (const port of [traefik, postgres]) expect([3000, 5432]).not.toContain(port);
+  });
+
+  it('on a failed up, prints the logs of the database, its schemas job and its migration job (gco-devkit#1255)', async () => {
+    vi.stubEnv('FAKE_DOCKER_UP_FAIL', '1');
+    // `up`'s own error first, then the status, then the logs: diagnostics never mask the failure.
+    await expect(startLiveStack(projectDir, { timeoutMs: 30_000 })).rejects.toThrow(
+      new RegExp(
+        String.raw`docker compose up failed in .*\(exit 1; build frontend-main \d+ s, build worker-api \d+ s, build go-server \d+ s, up \d+ s\):\nservice "schemas-main" didn't complete successfully: exit 2\n` +
+          String.raw`.*compose ps --all \(exit 0\):` +
+          String.raw`.*postgres, schemas and migration logs --tail 200 \(exit 0\):\nlogs of: postgres-main schemas-main postgres-migrate-main`,
+        's',
+      ),
+    );
+    expect((await calls()).slice(4).sort()).toEqual([
+      'logs --no-color --tail 200 postgres-main schemas-main postgres-migrate-main',
+      'ps --all',
+      'up -d --wait --no-build',
+    ]);
   });
 
   it('takes the deadline from the environment when the caller sets none', async () => {

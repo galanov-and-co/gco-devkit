@@ -8,8 +8,8 @@
  * line of their output prefixed with its lane, and exits non-zero when either
  * lane does. The private lane skips the shared build, so its files run while
  * the shared lane is still building. Each lane is told how many run at once
- * (`ACCEPTANCE_CONCURRENT_LANES_ENV`), so its live-stack setup budget allows
- * for the other lane's load on the same Docker VM.
+ * (`ACCEPTANCE_CONCURRENT_LANES_ENV`), which gives its live-stack setup budget
+ * headroom for the other lane on the same host.
  *
  * Takes no arguments: a file filter given to both lanes would leave one of
  * them with no file to run. Run one lane's script to filter.
