@@ -7,8 +7,10 @@
  * - run the pinned image with no network, the workspace and the action read-only, and no runner variable passed in;
  * - prove RE2 is active (the canary's lookbehind is rejected) before it validates, and fail when it is not;
  * - fail a rejected config, a missing or out-of-workspace path, and a pull or a validation that outlives its limit;
- * - keep its image pin one Renovate moves (the custom manager in renovate.json still captures tag and digest) and on
- *   the major production Renovate runs (`renovate-version` in devkit-renovate.yml).
+ * - keep its image pin one Renovate moves after the preset's release-age gate (the custom manager in renovate.json
+ *   captures tag and digest and looks them up on Docker Hub, which gives timestamps, within the page cap Docker Hub
+ *   allows; no rule exempts the dep from the gate) and on the major production Renovate runs (`renovate-version` in
+ *   devkit-renovate.yml), with the shared preset's manager moving every `renovate-version` in the same PR.
  *
  * HOW. `validate.sh` is EXECUTED with stand-ins on PATH: `docker` records its arguments and, for `docker run`, runs the
  * container's command on the host with `/action` mapped to the action directory and the workspace as the working
@@ -45,6 +47,45 @@ const pin = ((): { ref: string; name: string; version: string; major: string; di
   return { ref: `${name}:${version}@${digest}`, name, version, major, digest };
 })();
 
+const PRESET = 'configs/renovate/default.json';
+
+interface RenovateConfig {
+  customManagers?: {
+    managerFilePatterns?: string[];
+    matchStrings: string[];
+    datasourceTemplate?: string;
+    versioningTemplate?: string;
+    packageNameTemplate?: string;
+    depNameTemplate?: string;
+  }[];
+  packageRules: {
+    description?: string;
+    matchManagers?: string[];
+    matchDepNames?: string[];
+    matchPackageNames?: string[];
+    groupName?: string;
+  }[];
+}
+
+const readJson = <T>(file: string): T =>
+  JSON.parse(readFileSync(path.join(DEVKIT_ROOT, file), 'utf-8')) as T;
+
+/** The `renovatebot/github-action` step of devkit-renovate.yml: production Renovate for this repository. */
+const productionStep = ():
+  { uses?: string; with?: Record<string, unknown>; env?: Record<string, unknown> } | undefined => {
+  const workflow = parseYaml(
+    readFileSync(path.join(DEVKIT_ROOT, '.github/workflows/devkit-renovate.yml'), 'utf-8'),
+  ) as {
+    jobs: Record<
+      string,
+      { steps?: { uses?: string; with?: Record<string, unknown>; env?: Record<string, unknown> }[] }
+    >;
+  };
+  return Object.values(workflow.jobs)
+    .flatMap((j) => j.steps ?? [])
+    .find((s) => s.uses?.startsWith('renovatebot/github-action@'));
+};
+
 const limit = (name: string): number => {
   const m = new RegExp(`^${name}=([0-9]+)$`, 'm').exec(script);
   if (!m) throw new Error(`validate.sh sets no ${name}`);
@@ -70,7 +111,7 @@ case "$1" in
           shift 2 ;;
         --workdir) workdir="$2"; shift 2 ;;
         --rm) shift ;;
-        --pull | --network) shift 2 ;;
+        --pull | --network | --cap-drop | --security-opt) shift 2 ;;
         -*) echo "stub docker: unexpected run option $1" >&2; exit 125 ;;
         *) break ;;
       esac
@@ -80,6 +121,7 @@ case "$1" in
     [ "$workdir" = /workspace ] && [ -n "$workspace" ] && [ -n "$action" ] || { echo "stub docker: mounts or workdir missing" >&2; exit 125; }
     args=()
     for a in "$@"; do args+=("${'$'}{a/#\/action/$action}"); done
+    [ -z "$STUB_RUN_EXIT" ] || exit "$STUB_RUN_EXIT"
     cd "$workspace" && exec "${'$'}{args[@]}"
     ;;
   *) echo "stub docker: unexpected $1" >&2; exit 125 ;;
@@ -90,7 +132,7 @@ const STUB_TIMEOUT = String.raw`#!/usr/bin/env bash
 printf 'timeout' >>"$STUB_LOG"; printf '\x1f%s' "$@" >>"$STUB_LOG"; printf '\n' >>"$STUB_LOG"
 [ "$1" = --kill-after=10 ] || { echo "stub timeout: no --kill-after=10" >&2; exit 125; }
 limit="$2"; shift 2
-case " $STUB_TIMEOUT_EXPIRE " in *" $limit "*) exit 124 ;; esac
+case " $STUB_TIMEOUT_EXPIRE " in *" $limit "*) exit "${'$'}{STUB_TIMEOUT_STATUS:-124}" ;; esac
 exec "$@"
 `;
 
@@ -100,7 +142,7 @@ for a in "$@"; do
   case "$a" in
     */re2-canary.json)
       if [ "$STUB_RE2" = on ]; then echo 'ERROR: Invalid regExp for customManagers'; exit 1; fi
-      if [ "$STUB_RE2" = unreadable ]; then echo 'ERROR: Found errors in configuration (cannot read the file)'; exit 1; fi
+      if [ "$STUB_RE2" = unreadable ]; then echo 'ERROR: Invalid configuration option: customManagers[0].x'; exit 1; fi
       echo ' INFO: Config validated successfully'; exit 0 ;;
   esac
 done
@@ -144,6 +186,8 @@ interface RunOptions {
   reject?: string[];
   pullExit?: number;
   expire?: number[];
+  expireStatus?: number;
+  runExit?: number;
   expectMajor?: string;
 }
 
@@ -173,6 +217,8 @@ const run = (opts: RunOptions = {}): Run => {
       STUB_REJECT: (opts.reject ?? []).join(' '),
       STUB_PULL_EXIT: String(opts.pullExit ?? 0),
       STUB_TIMEOUT_EXPIRE: (opts.expire ?? []).join(' '),
+      STUB_TIMEOUT_STATUS: String(opts.expireStatus ?? 124),
+      STUB_RUN_EXIT: opts.runExit === undefined ? '' : String(opts.runExit),
     },
   });
   const calls = readFileSync(log, 'utf-8')
@@ -190,29 +236,11 @@ const validations = (r: Run): string[][] =>
 
 describe('validate-renovate-config: the image and its pin', () => {
   it('pins the Renovate image by tag and digest, on the major production Renovate runs', () => {
-    const workflow = parseYaml(
-      readFileSync(path.join(DEVKIT_ROOT, '.github/workflows/devkit-renovate.yml'), 'utf-8'),
-    ) as { jobs: Record<string, { steps?: { uses?: string; with?: Record<string, unknown> }[] }> };
-    const production = Object.values(workflow.jobs)
-      .flatMap((j) => j.steps ?? [])
-      .find((s) => s.uses?.startsWith('renovatebot/github-action@'));
-    expect(String(production?.with?.['renovate-version'])).toBe(pin.major);
+    expect(String(productionStep()?.with?.['renovate-version'])).toBe(pin.major);
   });
 
-  it("renovate.json's custom manager captures the pin's tag and digest, and its package rule matches the dep", () => {
-    const config = JSON.parse(readFileSync(path.join(DEVKIT_ROOT, 'renovate.json'), 'utf-8')) as {
-      customManagers?: {
-        managerFilePatterns?: string[];
-        matchStrings: string[];
-        datasourceTemplate?: string;
-        versioningTemplate?: string;
-      }[];
-      packageRules: {
-        matchDepNames?: string[];
-        matchFileNames?: string[];
-        matchDatasources?: string[];
-      }[];
-    };
+  it("renovate.json's custom manager captures the pin, looks it up on Docker Hub, and no rule lifts the age gate", () => {
+    const config = readJson<RenovateConfig>('renovate.json');
     const rel = path.relative(DEVKIT_ROOT, VALIDATE_SH);
     const managers = (config.customManagers ?? []).filter((m) =>
       (m.managerFilePatterns ?? []).some((p) => new RegExp(p.slice(1, -1)).test(rel)),
@@ -221,15 +249,75 @@ describe('validate-renovate-config: the image and its pin', () => {
     const manager = managers[0]!;
     expect(manager.datasourceTemplate).toBe('docker');
     expect(manager.versioningTemplate).toBe('docker');
+    // Docker Hub carries the release timestamps GHCR does not give, so the preset's 7-day gate can apply.
+    expect(manager.packageNameTemplate).toBe('docker.io/renovate/renovate');
     const captured = manager.matchStrings
       .map((s) => new RegExp(s).exec(script)?.groups)
       .filter(Boolean);
     expect(captured).toEqual([
       { depName: pin.name, currentValue: pin.version, currentDigest: pin.digest },
     ]);
-    const rule = config.packageRules.find((r) => r.matchDepNames?.includes(pin.name));
-    expect(rule?.matchDatasources).toEqual(['docker']);
-    expect(rule?.matchFileNames).toEqual([rel]);
+    // Docker Hub answers 403 on page 11 of this image's tags; Renovate keeps the 10 pages it fetched before then.
+    const renovateEnv = productionStep()?.env ?? {};
+    expect(renovateEnv['RENOVATE_DOCKER_MAX_PAGES']).toBe('10');
+    // No exemption: neither repository's rules nor the preset's touch the gate for this dep.
+    for (const file of ['renovate.json', PRESET]) {
+      for (const rule of readJson<RenovateConfig>(file).packageRules) {
+        const names = [...(rule.matchDepNames ?? []), ...(rule.matchPackageNames ?? [])];
+        const reaches = names.some((n) =>
+          n.endsWith('**')
+            ? [pin.name, 'docker.io/renovate/renovate', 'renovate'].some((d) =>
+                d.startsWith(n.slice(0, -2)),
+              )
+            : [pin.name, 'docker.io/renovate/renovate', 'renovate'].includes(n),
+        );
+        if (!reaches) continue;
+        expect(rule, `${file}: ${rule.description ?? ''}`).not.toHaveProperty('minimumReleaseAge');
+        expect(rule, `${file}: ${rule.description ?? ''}`).not.toHaveProperty(
+          'minimumReleaseAgeBehaviour',
+        );
+      }
+    }
+  });
+
+  it("the preset's manager moves every renovate-version, after the gate, in one PR with the image pin", () => {
+    const preset = readJson<RenovateConfig>(PRESET);
+    const managers = (preset.customManagers ?? []).filter((m) =>
+      m.matchStrings.some((s) => s.startsWith('renovate-version')),
+    );
+    expect(managers).toHaveLength(1);
+    const manager = managers[0]!;
+    // npm, not docker: the npm package carries a timestamp per release, while the image's major tag is re-pushed
+    // with every release and never clears the gate.
+    expect(manager).toMatchObject({
+      datasourceTemplate: 'npm',
+      depNameTemplate: 'renovate',
+      versioningTemplate: 'npm',
+    });
+    const watched = (file: string): boolean =>
+      (manager.managerFilePatterns ?? []).some((p) => new RegExp(p.slice(1, -1)).test(file));
+    const capture = (text: string): string[] =>
+      manager.matchStrings.flatMap((s) =>
+        [...text.matchAll(new RegExp(s, 'g'))].map((m) => m.groups?.['currentValue'] ?? ''),
+      );
+    for (const file of [
+      '.github/workflows/devkit-renovate.yml',
+      'tools/create-gco-app/templates/.github/workflows/common/renovate.yml',
+    ]) {
+      expect(watched(file), file).toBe(true);
+      expect(capture(readFileSync(path.join(DEVKIT_ROOT, file), 'utf-8')), file).toEqual([
+        pin.major,
+      ]);
+    }
+    // A scaffold's and gco-infra's workflow, which quotes with single quotes.
+    expect(watched('.github/workflows/renovate.yml')).toBe(true);
+    expect(capture("          renovate-version: '43'\n")).toEqual(['43']);
+    // gco-devkit groups the two deps, so a major moves the pin and every renovate-version in one green PR.
+    const group = readJson<RenovateConfig>('renovate.json').packageRules.find(
+      (r) => r.matchDepNames?.includes(pin.name) && r.matchDepNames.includes('renovate'),
+    );
+    expect(group?.groupName).toBeTruthy();
+    expect(group?.matchManagers).toEqual(['custom.regex']);
   });
 
   it('runs the pinned image with no network, read-only mounts, no runner variables and the pinned limits', () => {
@@ -246,6 +334,10 @@ describe('validate-renovate-config: the image and its pin', () => {
       'never',
       '--network',
       'none',
+      '--cap-drop',
+      'ALL',
+      '--security-opt',
+      'no-new-privileges',
       '--volume',
       `${workspace}:/workspace:ro`,
       '--workdir',
@@ -366,10 +458,23 @@ describe('validate-renovate-config: what it runs and when it fails', () => {
     expect(r.calls.filter((c) => c.tool === 'docker')).toEqual([]);
   });
 
-  it('fails a validation that outlives its limit and says so', () => {
-    const r = run({ expire: [90] });
-    expect(r.status).toBe(1);
-    expect(r.out).toContain('the validator did not finish in 90 s');
+  it('fails a validation that outlives its limit, or its kill grace, and says so', () => {
+    for (const expireStatus of [124, 137]) {
+      const r = run({ expire: [90], expireStatus });
+      expect(r.status, String(expireStatus)).toBe(1);
+      expect(r.out, String(expireStatus)).toContain('the validator did not finish in 90 s');
+    }
+  });
+
+  it('names docker, not the config, when the container cannot run the validator', () => {
+    for (const runExit of [125, 126, 127]) {
+      const r = run({ runExit });
+      expect(r.status, String(runExit)).toBe(1);
+      expect(r.out, String(runExit)).toContain(
+        `docker could not run the validator in ${pin.ref} (exit ${runExit})`,
+      );
+      expect(r.out, String(runExit)).not.toContain('rejected');
+    }
   });
 });
 
@@ -397,12 +502,15 @@ describe('validate-renovate-config: wiring', () => {
     ) as {
       jobs: Record<
         string,
-        { 'timeout-minutes'?: number; steps?: { uses?: string; with?: Record<string, string> }[] }
+        { 'timeout-minutes'?: number; steps?: { uses?: string; with?: Record<string, unknown> }[] }
       >;
     };
     const job = ci.jobs['renovate-config'] ?? {};
     const step = job.steps?.find((s) => s.uses === './.github/actions/validate-renovate-config');
-    expect(step?.with?.['files']?.split(/\s+/)).toEqual([
+    // The workspace is mounted into the container, so the checkout leaves no token in .git/config.
+    const checkout = job.steps?.find((s) => s.uses?.startsWith('actions/checkout@'));
+    expect(checkout?.with?.['persist-credentials']).toBe(false);
+    expect(String(step?.with?.['files']).split(/\s+/)).toEqual([
       'configs/renovate/default.json',
       'renovate.json',
     ]);

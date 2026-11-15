@@ -63,24 +63,22 @@
       "enabled": false
     },
     {
-      "description": "The Renovate image the validate-renovate-config action runs moves on the day of a release, not after the preset's 7-day minimumReleaseAge. The age gate cannot work here: GHCR gives Renovate no release timestamps, and Docker Hub's tag listing for this image answers 403 past its tenth page, so under `minimumReleaseAgeBehaviour: timestamp-required` every release would stay pending for good (both measured with renovate 43.288.0, 2026-11-16). Production Renovate already runs every release of its major on the day it ships (devkit-renovate.yml, `renovate-version`), so the gate would only make the validator lag the Renovate it stands in for. A major arrives as its own PR, which `devkit-renovate-validator-action.unit.test.ts` keeps red until the same PR moves `renovate-version` to that major.",
-      "matchDatasources": ["docker"],
-      "matchDepNames": ["ghcr.io/renovatebot/renovate"],
-      "matchFileNames": [".github/actions/validate-renovate-config/validate.sh"],
-      "minimumReleaseAgeBehaviour": "timestamp-optional",
-      "prBodyNotes": [
-        "A major also moves `renovate-version` in `.github/workflows/devkit-renovate.yml` to the same major, in this PR."
-      ]
+      "description": "One PR for a Renovate major: the validator image pin (`IMAGE=` in `.github/actions/validate-renovate-config/validate.sh`, renovate.json's manager below) and every `renovate-version` (`devkit-renovate.yml` and create-gco-app's template `renovate.yml`, the shared preset's manager) move together. `devkit-renovate-validator-action.unit.test.ts` and `create.integration.test.ts` fail while their majors differ, so a split PR would be red. Both deps keep the preset's 7-day release-age gate. Scoped to the regex managers: `renovate` names no other dependency here, and the npm manager must not join this group.",
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["ghcr.io/renovatebot/renovate", "renovate"],
+      "groupName": "renovate",
+      "groupSlug": "renovate"
     }
   ],
   "customManagers": [
     {
       "customType": "regex",
-      "description": "The Renovate image the validate-renovate-config action runs (`IMAGE=` in `.github/actions/validate-renovate-config/validate.sh`), pinned by tag and digest. Renovate's github-actions manager reads `uses:` refs and not a script, so this manager is what keeps the pin current, moving the tag and the digest together. `devkit-renovate-validator-action.unit.test.ts` asserts it still captures the pin.",
+      "description": "The Renovate image the validate-renovate-config action runs (`IMAGE=` in `.github/actions/validate-renovate-config/validate.sh`), pinned by tag and digest. Renovate's github-actions manager reads `uses:` refs and not a script, so this manager is what keeps the pin current, moving the tag and the digest together. LOOKED UP ON DOCKER HUB, PULLED FROM GHCR: GHCR gives Renovate no release timestamps, so under the preset's 7-day `minimumReleaseAge` (default `timestamp-required`) every release would stay pending; `renovate/renovate` on Docker Hub carries the same releases with the same index digests, and `RENOVATE_DOCKER_MAX_PAGES: \"10\"` in devkit-renovate.yml stops before the 403 its tag listing answers on page 11. The replaced line stays the GHCR ref, and a digest that ever differed between the two would fail the bump PR's cold pull. `devkit-renovate-validator-action.unit.test.ts` asserts the capture, the lookup name and the page cap.",
       "managerFilePatterns": ["/^\\.github/actions/validate-renovate-config/validate\\.sh$/"],
       "matchStrings": [
         "IMAGE='(?<depName>ghcr\\.io/renovatebot/renovate):(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)@(?<currentDigest>sha256:[a-f0-9]{64})'"
       ],
+      "packageNameTemplate": "docker.io/renovate/renovate",
       "datasourceTemplate": "docker",
       "versioningTemplate": "docker"
     }

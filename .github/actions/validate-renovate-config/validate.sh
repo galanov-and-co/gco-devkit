@@ -6,8 +6,10 @@ set -euo pipefail
 
 # THE IMAGE, pinned by digest: the image production Renovate runs (devkit-renovate.yml's renovatebot/github-action
 # pulls ghcr.io/renovatebot/renovate at `renovate-version`), with its native `re2` built in, so nothing is installed
-# or compiled here. A custom manager in gco-devkit's renovate.json moves the tag and the digest together, and
-# `devkit-renovate-validator-action.unit.test.ts` fails while this major differs from `renovate-version`.
+# or compiled here. A custom manager in gco-devkit's renovate.json moves the tag and the digest together, after the
+# preset's release-age gate: it looks the tag up on Docker Hub (renovate/renovate, the same digests), which gives
+# Renovate release timestamps where GHCR gives none. A major moves `renovate-version` in the same PR (the shared
+# preset's manager), and `devkit-renovate-validator-action.unit.test.ts` fails while the two majors differ.
 IMAGE='ghcr.io/renovatebot/renovate:43.288.0@sha256:3b72fc4274c56f65f53dcd4dcbed3143289358e0a2d96f7af215e6cf1923e5f6'
 
 # LIMITS, so a stalled registry or validator fails this step in minutes and names what stalled. About 4 times the
@@ -64,7 +66,7 @@ fi
 # here reach the container, so a RENOVATE_* variable set on the runner cannot change what is validated.
 started=$SECONDS
 set +e
-docker run --rm --pull never --network none \
+docker run --rm --pull never --network none --cap-drop ALL --security-opt no-new-privileges \
   --volume "${workspace}:/workspace:ro" --workdir /workspace \
   --volume "${action_dir}:/action:ro" \
   "$IMAGE" \
@@ -73,9 +75,13 @@ docker run --rm --pull never --network none \
 status=$?
 set -e
 echo "validation took $((SECONDS - started)) s"
+# 124 is timeout's own expiry and 137 its SIGKILL after the grace; 125 to 127 are docker's or the container's (no
+# container, an unrunnable or missing command), so they name the runtime, not the config; 3 is the canary, which
+# printed its own error.
 case "$status" in
   0) ;;
   124 | 137) fail "the validator did not finish in ${RUN_LIMIT_S} s" ;;
   3) exit 1 ;;
+  125 | 126 | 127) fail "docker could not run the validator in ${IMAGE} (exit ${status})" ;;
   *) fail "renovate-config-validator rejected ${files[*]} (exit ${status})" ;;
 esac

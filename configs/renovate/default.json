@@ -240,6 +240,15 @@
       ],
       "datasourceTemplate": "go",
       "depNameTemplate": "github.com/pressly/goose/v3"
+    },
+    {
+      "customType": "regex",
+      "description": "The Renovate major a repository runs: `renovate-version` in its Renovate workflow (`renovatebot/github-action`'s input, major-only, such as `\"43\"`). Renovate's github-actions manager reads `uses:` refs and not a step's `with:` inputs, so without this manager a major is a hand edit in every repository. Looked up as the npm package `renovate`, which carries release timestamps, so the preset's 7-day `minimumReleaseAge` applies; the major-only value is an npm range, so Renovate proposes the next major once a release of it clears the gate and leaves minors alone. Not the docker datasource: the image's major tag (`44`) is re-pushed with every release of that major, so its timestamp stays younger than the gate while releases come weekly or faster, and the major would stay pending (renovate 43.288.0 dry run, 2026-11-16). Matches the scaffolded `.github/workflows/renovate.yml`, gco-devkit's `devkit-renovate.yml` and create-gco-app's template under `templates/.github/workflows/`. gco-devkit's renovate.json groups it with the validate-renovate-config image pin, whose major must match; a caller that passes `renovate-major` to that action fails between gco-devkit's merge of a major and its own. `devkit-renovate-validator-action.unit.test.ts` asserts this manager still captures each pin.",
+      "managerFilePatterns": ["/(^|/)\\.github/workflows/(.+/)?[^/]+\\.ya?ml$/"],
+      "matchStrings": ["renovate-version: [\"']?(?<currentValue>[0-9]+)[\"']?"],
+      "datasourceTemplate": "npm",
+      "depNameTemplate": "renovate",
+      "versioningTemplate": "npm"
     }
   ]
 }

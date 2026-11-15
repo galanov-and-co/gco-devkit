@@ -2,7 +2,8 @@ name: Validate Renovate Config
 description: >-
   Validate Renovate config files with renovate-config-validator from Renovate's own image, pinned by digest, after
   proving its RE2 is active. Nothing is installed or built; the validator runs with no network and a read-only
-  workspace. Needs docker on the runner (the fleet's sidecar or a hosted runner's).
+  workspace. Needs docker on the runner (the fleet's sidecar or a hosted runner's). The image is 432 MB to pull and
+  1.93 GB on disk, kept once per fleet runner pair between jobs.
 
 inputs:
   files:
@@ -15,7 +16,9 @@ inputs:
   renovate-major:
     description: >-
       The Renovate major the caller runs in production (its renovate-version). When set, the step fails unless the
-      action's image is that major. Empty (the default): no check.
+      action's image is that major. Empty (the default): no check. On a Renovate major the shared preset's manager
+      opens a renovate-version PR in each repository in the same weekly run; between gco-devkit's merge (which moves
+      v1 to the new image) and the caller's own merge, the caller's step fails, naming both majors.
     required: false
     default: ''
 

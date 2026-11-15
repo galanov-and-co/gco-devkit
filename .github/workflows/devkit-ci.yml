@@ -442,8 +442,11 @@ jobs:
     permissions:
       contents: read
     steps:
+      # No token left in .git/config: the validator mounts the workspace, and nothing here pushes or fetches.
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # BOTH FILES, not just the preset. `renovate.json` is this repository's own
       # config and it carries the rules that decide what Renovate may propose for the
