@@ -13,7 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
   killProcessGroup,
@@ -204,21 +204,32 @@ afterEach(async () => {
 });
 
 /**
- * Wait until the group `pid` leads has no member left, for at most 5 s: a
- * killed process lingers as a zombie until its new parent reaps it. The same
- * bound as `groupGone` in `cli.e2e.test.ts`.
+ * Wait until signal 0 to `target` fails, for at most 5 s, and say whether it
+ * did. A killed process still answers signal 0 until it is reaped. On macOS a
+ * group can stop answering while a killed member still does, so each process
+ * is waited out on its own as well. The same bound as `groupGone` in
+ * `cli.e2e.test.ts`.
  */
-async function groupGone(pid: number): Promise<void> {
+async function signalFails(target: number): Promise<boolean> {
   const deadline = Date.now() + 5_000;
-  while (Date.now() < deadline) {
+  for (;;) {
     try {
-      process.kill(-pid, 0);
+      process.kill(target, 0);
     } catch {
-      return;
+      return true;
     }
+    if (Date.now() >= deadline) return false;
     await new Promise((done) => setTimeout(done, 20));
   }
 }
+
+/** Wait until the group `pid` leads has no member left (see `signalFails`). */
+async function groupGone(pid: number): Promise<void> {
+  await signalFails(-pid);
+}
+
+/** Wait until process `pid` is gone, reaped included (see `signalFails`). */
+const pidGone = (pid: number): Promise<boolean> => signalFails(pid);
 
 function hostEnvironment(root: string): Record<string, string> {
   // Nothing git-shaped leaks in from the process running the suite (a hook's
@@ -306,6 +317,9 @@ async function runStaged(sandbox: Sandbox, options: CellOptions = {}): Promise<O
       ...hostEnvironment(sandbox.root),
       PATH: `${sandbox.dockerBin}:${process.env['PATH'] ?? '/usr/bin:/bin'}`,
       GCO_DOCKER_SHIM_OPTIONS: JSON.stringify(shimOptions),
+      // At job end, cancelled jobs included, the Actions runner kills every
+      // process that carries the job's RUNNER_TRACKING_ID.
+      ...(process.env['RUNNER_TRACKING_ID'] === undefined ? {} : { RUNNER_TRACKING_ID: process.env['RUNNER_TRACKING_ID'] }),
       ...options.hostEnv,
     },
     detached: true,
@@ -362,19 +376,26 @@ const q = (value: string): string => `'${value}'`;
  * A host `git` that stalls the script at its first command, with a child of
  * its own. Its command-substitution subshell holds stderr open, so a kill that
  * missed the tree would leave the run open until the child's 60 s sleep ends.
- * It writes both pids to a temporary name and renames that into place, so the
- * pids file never exists half-written (`>` creates it empty first).
+ * `>` creates the pids file empty before `echo` writes it, so a reader that
+ * polls it waits for both pids (`writtenPids`).
  */
 function makeStall(sandbox: Sandbox): { hostEnv: Record<string, string>; pids: string } {
   const stallBin = path.join(sandbox.root, 'stall-bin');
   const pids = path.join(sandbox.root, 'stall-pids');
   mkdirSync(stallBin);
-  writeFileSync(path.join(stallBin, 'git'), `#!/bin/sh\nsleep 60 &\necho "$$ $!" > ${q(`${pids}.tmp`)} && mv ${q(`${pids}.tmp`)} ${q(pids)}\nwait\n`);
+  writeFileSync(path.join(stallBin, 'git'), `#!/bin/sh\nsleep 60 &\necho "$$ $!" > ${q(pids)}\nwait\n`);
   chmodSync(path.join(stallBin, 'git'), 0o755);
   return { hostEnv: { PATH: `${stallBin}:${process.env['PATH'] ?? '/usr/bin:/bin'}` }, pids };
 }
 
-/** The stall's two pids: the stalled `git` and its child. */
+/** The pids the stall's pids file holds so far, in full. */
+function writtenPids(pids: string): number[] {
+  if (!existsSync(pids)) return [];
+  const stalled = readFileSync(pids, 'utf8').trim().split(' ').map(Number);
+  return stalled.length === 2 && stalled.every((pid) => pid > 0) ? stalled : [];
+}
+
+/** The stall's two pids, the stalled `git` and its child, read after the run ended. */
 function stalledPids(pids: string): number[] {
   expect(
     existsSync(pids),
@@ -389,14 +410,6 @@ function stalledPids(pids: string): number[] {
   return stalled;
 }
 
-function isAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /** Swap the index under the forwarded path for the pre-add copy: the stale view. */
 function staleIndexHook(sandbox: Sandbox): string {
@@ -560,7 +573,7 @@ describe('scan:secrets:staged, run against the staged state git handed the hook'
     const killed = /^Error: scan:secrets:staged was killed by the harness timeout of 3000 ms after (\d+) ms/.exec(failure);
     expect(killed, failure || 'the run finished instead of failing as a timeout').not.toBeNull();
     expect(Number(killed?.[1]), 'the run stayed open after the timeout fired').toBeLessThan(30_000);
-    for (const pid of stalledPids(stall.pids)) expect(isAlive(pid), `process ${pid} outlived the timeout`).toBe(false);
+    for (const pid of stalledPids(stall.pids)) expect(await pidGone(pid), `process ${pid} outlived the timeout`).toBe(true);
   });
 
   it('harness: a run in flight is enrolled with the reapers exec.ts runs on SIGINT, SIGTERM and exit', async () => {
@@ -571,8 +584,17 @@ describe('scan:secrets:staged, run against the staged state git handed the hook'
       (error: unknown) => String(error),
     );
     const deadline = Date.now() + 20_000;
-    while (!existsSync(stall.pids) && Date.now() < deadline) await new Promise((done) => setTimeout(done, 20));
-    const stalled = stalledPids(stall.pids);
+    let stalled = writtenPids(stall.pids);
+    while (stalled.length === 0 && Date.now() < deadline) {
+      await new Promise((done) => setTimeout(done, 20));
+      stalled = writtenPids(stall.pids);
+    }
+    expect(
+      stalled,
+      existsSync(stall.pids)
+        ? `the stall's pids file still held ${JSON.stringify(readFileSync(stall.pids, 'utf8'))}, not 2 pids, after 20 s`
+        : 'the stall wrote no pids file within 20 s',
+    ).toHaveLength(2);
     const group = Number(execFileSync('ps', ['-o', 'pgid=', '-p', String(stalled[0])], { encoding: 'utf8' }).trim());
 
     expect(liveProcessGroupPids(), 'the run was not enrolled with the reapers').toContain(group);
@@ -580,7 +602,7 @@ describe('scan:secrets:staged, run against the staged state git handed the hook'
     reapChildProcessGroups();
 
     expect(await run).toMatch(/^Error: scan:secrets:staged was killed by SIGKILL after \d+ ms/);
-    for (const pid of stalled) expect(isAlive(pid), `process ${pid} outlived the reaper`).toBe(false);
+    for (const pid of stalled) expect(await pidGone(pid), `process ${pid} outlived the reaper`).toBe(true);
   });
 
   it('harness: a run that exits leaves no process of its tree behind', async () => {
@@ -588,14 +610,24 @@ describe('scan:secrets:staged, run against the staged state git handed the hook'
     const straggler = path.join(sandbox.root, 'straggler-pid');
 
     expectScanned(
-      await runStaged(sandbox, {
-        hook: `sleep 60 >/dev/null 2>&1 & echo $! > ${q(`${straggler}.tmp`)} && mv ${q(`${straggler}.tmp`)} ${q(straggler)}`,
-      }),
+      await runStaged(sandbox, { hook: `sleep 60 >/dev/null 2>&1 & echo $! > ${q(straggler)}` }),
       { leaks: true },
     );
     const pid = Number(readFileSync(straggler, 'utf8'));
     expect(pid).toBeGreaterThan(0);
-    expect(isAlive(pid), `process ${pid} of the run outlived it`).toBe(false);
+    expect(await pidGone(pid), `process ${pid} of the run outlived it`).toBe(true);
+  });
+
+  it("harness: a run carries the runner's RUNNER_TRACKING_ID, so the runner's job-end cleanup finds what it leaves", async () => {
+    const sandbox = makeSandbox();
+    const seen = path.join(sandbox.root, 'tracking-id');
+    vi.stubEnv('RUNNER_TRACKING_ID', 'github_harness-check');
+    try {
+      expectScanned(await runStaged(sandbox, { hook: `printf %s "$RUNNER_TRACKING_ID" > ${q(seen)}` }), { leaks: true });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(readFileSync(seen, 'utf8')).toBe('github_harness-check');
   });
 
   it(
