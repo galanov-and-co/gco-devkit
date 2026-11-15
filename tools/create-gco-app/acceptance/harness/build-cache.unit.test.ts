@@ -5,7 +5,20 @@ import {
   BUILDER_CREATE_ARGS,
   START_TOLERANCE_S,
   BUILDX_BUILDER_ENV,
+  DISK_POLL_MS,
+  DISK_WAIT_MS,
+  DOCKER_CALL_TIMEOUT_MS,
+  IMAGE_FILE_NEED_GB,
   KEPT_LIVE,
+  REMOVE_TIMEOUT_MS,
+  UNRESOLVABLE_BUILDER,
+  builderContainer,
+  builderDiskFreeGb,
+  builderIsRunning,
+  parseDfAvailableGb,
+  pruneAcceptanceBuilder,
+  reserveDiskForImageFile,
+  runningAcceptanceBuilders,
   KEPT_OTHER_HOST,
   KEPT_UNREADABLE,
   acceptanceBuilderName,
@@ -38,11 +51,13 @@ function fakeDocker(
   answer: (args: readonly string[]) => DockerResult = () => ({ exitCode: 0, output: '' }),
 ) {
   const calls: string[][] = [];
-  const run = vi.fn((args: readonly string[]) => {
+  const timeouts: number[] = [];
+  const run = vi.fn((args: readonly string[], timeoutMs: number) => {
     calls.push([...args]);
+    timeouts.push(timeoutMs);
     return Promise.resolve(answer(args));
   });
-  return { calls, run };
+  return { calls, timeouts, run };
 }
 
 const OK: DockerResult = { exitCode: 0, output: '' };
@@ -155,11 +170,13 @@ describe('identity readers', () => {
   it('reads the real sources of this OS: a UUID on macOS, a pid namespace on Linux', () => {
     const onDarwin = process.platform === 'darwin';
     const machine = defaultIdentitySources.machineId();
+    // On Linux the default reader must return /etc/machine-id whenever the host has a valid one.
+    const etc = readEtcMachineId();
     expect(machine?.source).toBe(
-      onDarwin ? 'IOPlatformUUID' : machine === undefined ? undefined : '/etc/machine-id',
+      onDarwin ? 'IOPlatformUUID' : etc === undefined ? undefined : '/etc/machine-id',
     );
     expect(machine?.value ?? '').toMatch(
-      onDarwin ? /^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$/ : /^([0-9a-f]{32})?$/,
+      onDarwin ? /^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$/ : new RegExp(`^${etc ?? ''}$`),
     );
     expect(defaultIdentitySources.pidNamespace() ?? '').toMatch(onDarwin ? /^$/ : /^pid:\[\d+\]$/);
   });
@@ -281,7 +298,7 @@ describe('startAcceptanceBuilder', () => {
       '--driver-opt',
       'default-load=true',
       '--buildkitd-flags',
-      '--allow-insecure-entitlement=network.host --oci-worker-gc --oci-worker-gc-keepstorage=1000,5000,20000',
+      '--allow-insecure-entitlement=network.host --oci-worker-gc --oci-worker-gc-keepstorage=1000,0,20000',
     ]);
   });
 
@@ -337,7 +354,9 @@ describe('startAcceptanceBuilder', () => {
     await expect(
       startAcceptanceBuilder({ run: docker.run, env, self: SELF, identity: IDENTITY }),
     ).resolves.toBeUndefined();
-    expect(env[BUILDX_BUILDER_ENV]).toBeUndefined();
+    // A daemon that was only slow may answer later: any build must then fail, not use the default.
+    expect(env[BUILDX_BUILDER_ENV]).toBe(UNRESOLVABLE_BUILDER);
+    expect(parseBuilderOwner(UNRESOLVABLE_BUILDER)).toBeUndefined();
     expect(docker.calls).toEqual([['info', '--format', '{{.ServerVersion}}']]);
   });
 
@@ -390,6 +409,189 @@ describe('startAcceptanceBuilder', () => {
     expect(lines).toContain(
       `[build-cache] keeping builder gco-acceptance-bbbbbb-8-500: ${KEPT_OTHER_HOST}`,
     );
+  });
+
+  it('gives quick calls a minute and removal five', async () => {
+    quiet();
+    const docker = fakeDocker(withBuilders(['gco-acceptance-aaaaaa-8-500']));
+    await startAcceptanceBuilder({
+      run: docker.run,
+      env: {},
+      self: SELF,
+      identity: IDENTITY,
+      isAlive: () => false,
+    });
+    expect(DOCKER_CALL_TIMEOUT_MS).toBe(60_000);
+    expect(REMOVE_TIMEOUT_MS).toBe(5 * 60_000);
+    expect(docker.calls.map((c, i) => `${c[0]} ${c[1]}:${docker.timeouts[i]}`)).toEqual([
+      'info --format:60000',
+      'buildx version:60000',
+      'buildx ls:60000',
+      'buildx rm:300000',
+      'buildx create:60000',
+    ]);
+  });
+});
+
+describe('the Docker disk check', () => {
+  const OLDER = 'gco-acceptance-aaaaaa-7-900';
+  const YOUNGER = 'gco-acceptance-aaaaaa-9-2000';
+  const TIE_LOWER_PID = 'gco-acceptance-bbbbbb-5-1000';
+
+  it("reads df's available column in GB and the builder's container name", () => {
+    const busybox = [
+      'Filesystem           1024-blocks    Used Available Capacity Mounted on',
+      '/dev/vda1             82249224  37079628  40958960  48% /etc/hostname',
+    ].join('\n');
+    expect(parseDfAvailableGb(busybox)).toBe(41.9);
+    expect(parseDfAvailableGb('df: /var/lib/buildkit: No such file')).toBeUndefined();
+    expect(builderContainer(SELF_NAME)).toBe(`buildx_buildkit_${SELF_NAME}0`);
+  });
+
+  it('boots the builder and reads df inside it; a failure throws', async () => {
+    const df = '1024-blocks Used Available Capacity Mounted on\n/dev/vda1 100 50 10485760 50% /x';
+    const docker = fakeDocker((args) => (args[0] === 'exec' ? { exitCode: 0, output: df } : OK));
+    expect(await builderDiskFreeGb(SELF_NAME, docker.run)).toBe(10.7);
+    expect(docker.calls).toEqual([
+      ['buildx', 'inspect', '--bootstrap', SELF_NAME],
+      ['exec', builderContainer(SELF_NAME), 'df', '-Pk', '/var/lib/buildkit'],
+    ]);
+    const down = fakeDocker(() => ({ exitCode: 1, output: 'boom' }));
+    await expect(builderDiskFreeGb(SELF_NAME, down.run)).rejects.toThrow('could not start');
+  });
+
+  it("lists running harness builders from their containers, and checks one builder's", async () => {
+    const ps = fakeDocker(() => ({
+      exitCode: 0,
+      output: [
+        `buildx_buildkit_${OLDER}0`,
+        'buildx_buildkit_gco-acceptance-none0',
+        'other',
+        '',
+      ].join('\n'),
+    }));
+    expect(await runningAcceptanceBuilders(ps.run)).toEqual([OLDER]);
+    expect(ps.calls[0]).toEqual([
+      'ps',
+      '--filter',
+      'name=buildx_buildkit_gco-acceptance-',
+      '--filter',
+      'status=running',
+      '--format',
+      '{{.Names}}',
+    ]);
+    const one = fakeDocker(() => ({ exitCode: 0, output: 'abc123\n' }));
+    expect(await builderIsRunning(SELF_NAME, one.run)).toBe(true);
+    expect(one.calls[0]).toEqual([
+      'ps',
+      '-q',
+      '--filter',
+      `name=^buildx_buildkit_${SELF_NAME}0$`,
+      '--filter',
+      'status=running',
+    ]);
+    expect(await builderIsRunning(SELF_NAME, fakeDocker().run)).toBe(false);
+  });
+
+  /** A disk check with every reader injected; `free` and `running` answer per poll. */
+  const check = (free: number[], running: string[][], isRunning = false) => {
+    const sleep = vi.fn<(ms: number) => Promise<void>>(() => Promise.resolve());
+    let t = 0;
+    let poll = 0;
+    const opts = {
+      isRunning: () => Promise.resolve(isRunning),
+      freeGb: vi.fn(() => Promise.resolve(free[Math.min(poll, free.length - 1)] ?? 0)),
+      running: () => Promise.resolve(running[Math.min(poll++, running.length - 1)] ?? []),
+      sleep: async (ms: number) => {
+        t += ms;
+        await sleep(ms);
+      },
+      now: () => t,
+    };
+    return { opts, sleep };
+  };
+
+  it('needs one file of free disk, and fails at once when nothing older could free it', async () => {
+    quiet();
+    expect(IMAGE_FILE_NEED_GB).toBe(30);
+    const enough = check([30], [[SELF_NAME]]);
+    await reserveDiskForImageFile(SELF_NAME, enough.opts);
+    expect(enough.sleep).not.toHaveBeenCalled();
+    const short = check([29.9], [[SELF_NAME, YOUNGER]]);
+    await expect(reserveDiskForImageFile(SELF_NAME, short.opts)).rejects.toThrow(
+      'need 30 GB free on the Docker disk, have 29.9 GB',
+    );
+    expect(short.sleep).not.toHaveBeenCalled();
+  });
+
+  it('counts older runs building images, waits for them, and never waits for a younger one', async () => {
+    quiet();
+    const waits = check(
+      [45, 45],
+      [
+        [OLDER, SELF_NAME, YOUNGER],
+        [SELF_NAME, YOUNGER],
+      ],
+    );
+    await reserveDiskForImageFile(SELF_NAME, waits.opts);
+    expect(waits.sleep).toHaveBeenCalledTimes(1);
+    expect(waits.sleep).toHaveBeenCalledWith(DISK_POLL_MS);
+    expect(DISK_POLL_MS).toBe(30_000);
+    // Same start second: the lower pid is the older run.
+    const tie = check([59], [[TIE_LOWER_PID, SELF_NAME]]);
+    await expect(reserveDiskForImageFile(SELF_NAME, { ...tie.opts, waitMs: 0 })).rejects.toThrow(
+      `need 60 GB free on the Docker disk (30 GB each for this file and ${TIE_LOWER_PID}), have 59 GB`,
+    );
+  });
+
+  it('fails after waiting thirty minutes for an older run', async () => {
+    quiet();
+    expect(DISK_WAIT_MS).toBe(30 * 60_000);
+    const stuck = check([40], [[OLDER, SELF_NAME]]);
+    await expect(reserveDiskForImageFile(SELF_NAME, stuck.opts)).rejects.toThrow('Waited 30 min');
+    expect(stuck.sleep).toHaveBeenCalledTimes(DISK_WAIT_MS / DISK_POLL_MS);
+  });
+
+  it('checks nothing while the builder runs, or for a builder the harness did not name', async () => {
+    const mid = check([0], [[]], true);
+    await reserveDiskForImageFile(SELF_NAME, mid.opts);
+    expect(mid.opts.freeGb).not.toHaveBeenCalled();
+    const foreign = check([0], [[]]);
+    await reserveDiskForImageFile(UNRESOLVABLE_BUILDER, foreign.opts);
+    await reserveDiskForImageFile('default', foreign.opts);
+    expect(foreign.opts.freeGb).not.toHaveBeenCalled();
+  });
+});
+
+describe('pruneAcceptanceBuilder', () => {
+  it("empties and stops only this run's running builder", async () => {
+    quiet();
+    const docker = fakeDocker((args) =>
+      args[0] === 'ps'
+        ? { exitCode: 0, output: 'abc\n' }
+        : args[1] === 'prune'
+          ? { exitCode: 0, output: 'ID\tRECLAIMABLE\nTotal:\t15.3GB\n' }
+          : OK,
+    );
+    await pruneAcceptanceBuilder(SELF_NAME, docker.run);
+    expect(docker.calls.slice(1)).toEqual([
+      ['buildx', 'prune', '--builder', SELF_NAME, '--all', '--force'],
+      ['buildx', 'stop', SELF_NAME],
+    ]);
+    expect(vi.mocked(console.log)).toHaveBeenCalledWith(
+      `[build-cache] pruned builder ${SELF_NAME} after the file: 15.3GB`,
+    );
+  });
+
+  it('does nothing for a stopped builder, an unset one, or one it did not name', async () => {
+    const stopped = fakeDocker();
+    await pruneAcceptanceBuilder(SELF_NAME, stopped.run);
+    expect(stopped.calls.map((c) => c[0])).toEqual(['ps']);
+    const none = fakeDocker(() => ({ exitCode: 0, output: 'abc' }));
+    await pruneAcceptanceBuilder(undefined, none.run);
+    await pruneAcceptanceBuilder('default', none.run);
+    await pruneAcceptanceBuilder(UNRESOLVABLE_BUILDER, none.run);
+    expect(none.calls).toEqual([]);
   });
 });
 

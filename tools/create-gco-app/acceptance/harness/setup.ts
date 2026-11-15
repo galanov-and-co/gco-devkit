@@ -15,9 +15,12 @@
  * It also keeps the run ledger (`ledger.ts`): it counts the file's passed
  * tests and the scaffold copies it made, and writes the file's ledger part
  * when the file ends. `global-setup.ts` merges the parts at teardown.
+ *
+ * And it empties and stops the run's builder when the file ends (`build-cache.ts`).
  */
 
 import { afterAll, beforeAll, beforeEach } from 'vitest';
+import { BUILDX_BUILDER_ENV, pruneAcceptanceBuilder } from './build-cache.js';
 import { reapChildProcessGroups } from './exec.js';
 import { flushLedgerPart, recordTestPassed } from './ledger.js';
 import { cleanupAll, copyStats } from './workspace.js';
@@ -43,4 +46,6 @@ afterAll(async ({}, suite) => {
   // than the leaked process it is.
   reapChildProcessGroups();
   await cleanupAll();
+  // The next file starts with an empty, stopped builder: a run's cache holds one file's layers.
+  await pruneAcceptanceBuilder(process.env[BUILDX_BUILDER_ENV]);
 });

@@ -7,6 +7,10 @@
  * every other Compose it is empty. Remove it once a Compose release carrying #14325 ships. The version check is start-stack's own, imported from source so the
  * harness and `pnpm stack:up` cannot disagree on which versions need it.
  *
+ * It is also where every image build checks the Docker disk first ({@link reserveDiskForImageFile}):
+ * the call that builds is the one place that knows a build is coming, in every file, a file split
+ * into shared modules included. That is why it is async: a synchronous call cannot skip the check.
+ *
  * A leaf module: it imports nothing from the harness barrel.
  */
 
@@ -14,11 +18,14 @@ import {
   bakeWorkaroundEnv,
   readComposeShortVersion,
 } from '../../../start-stack/src/compose-bake-workaround.js';
+import { BUILDX_BUILDER_ENV, reserveDiskForImageFile } from './build-cache.js';
 
 /**
  * Asks `docker compose version` on every call: a few dozen milliseconds beside a build that takes
  * minutes, and no per-process state for a test to reset.
  */
-export function composeBuildEnv(): Record<string, string> {
+export async function composeBuildEnv(): Promise<Record<string, string>> {
+  const builder = process.env[BUILDX_BUILDER_ENV];
+  if (builder !== undefined) await reserveDiskForImageFile(builder);
   return bakeWorkaroundEnv(readComposeShortVersion());
 }

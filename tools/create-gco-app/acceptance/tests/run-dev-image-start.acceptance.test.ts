@@ -88,11 +88,11 @@ describe('run — dev images start after a warm rebuild with a newer package.jso
   /** postgres-main's host port: a free loopback port, so the row never needs the host's 5432. */
   let postgresPort: string;
 
-  const compose = (args: string[], timeout = 10 * 60_000): Promise<CommandResult> =>
+  const compose = async (args: string[], timeout = 10 * 60_000): Promise<CommandResult> =>
     runCommand('docker', ['compose', '-p', project!, '-f', 'compose.yaml', '-f', 'compose.acceptance.yaml', ...args], {
       cwd: projectDir,
       timeout,
-      env: { COMPOSE_BAKE: 'false', HOST_POSTGRES_MAIN_PORT: postgresPort, ...composeBuildEnv() },
+      env: { COMPOSE_BAKE: 'false', HOST_POSTGRES_MAIN_PORT: postgresPort, ...(await composeBuildEnv()) },
     });
 
   const build = async (service: string): Promise<void> => {

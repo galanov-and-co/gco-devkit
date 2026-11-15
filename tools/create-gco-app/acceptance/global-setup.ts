@@ -167,9 +167,7 @@ async function buildSharedScaffold(slug: string): Promise<FixtureEntry> {
 async function exportCopyMethod(): Promise<void> {
   const pinned = parseCopyMethod(process.env[COPY_METHOD_ENV], COPY_METHOD_ENV);
   if (pinned !== undefined) {
-    console.log(
-      `[globalSetup] copy method pinned to ${pinned} (${COPY_METHOD_ENV}) — not probing`,
-    );
+    console.log(`[globalSetup] copy method pinned to ${pinned} (${COPY_METHOD_ENV}) — not probing`);
     return;
   }
   const method = await resolveCopyMethod();
@@ -183,6 +181,13 @@ async function exportCopyMethod(): Promise<void> {
 export async function setup(): Promise<void> {
   // This run's parts go under its own id; an interrupted run's parts are dropped.
   startLedgerRun();
+
+  // Every image this run builds goes to a builder of its own, so `teardown()` can remove the build
+  // cache with it. BEFORE the skip guard: a run that skips the shared scaffolds still builds images
+  // (the private lane's `run-postgres-database`). `buildx create` starts nothing until a build does.
+  builder = await startAcceptanceBuilder();
+  if (builder !== undefined) cancelBuilderExitHook = removeBuilderOnExit(builder);
+
   if (process.env['GCO_SKIP_SHARED_SCAFFOLDS'] === '1') {
     console.log(
       '[globalSetup] GCO_SKIP_SHARED_SCAFFOLDS=1 — skipping shared scaffold ' +
@@ -195,11 +200,6 @@ export async function setup(): Promise<void> {
   // AFTER the skip guard: a structure-only run copies no scaffold, so probing would
   // build a suite root and spawn `python3`/`cp` for a method it never uses.
   await exportCopyMethod();
-
-  // Every image this run builds goes to a builder of its own, so `teardown()` can remove the
-  // build cache with it. After the skip guard: a structure-only run builds no image.
-  builder = await startAcceptanceBuilder();
-  if (builder !== undefined) cancelBuilderExitHook = removeBuilderOnExit(builder);
 
   // A stale fixture from a previous aborted run would point at a deleted
   // scaffold; remove it before we (re)write.

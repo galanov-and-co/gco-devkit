@@ -83,11 +83,11 @@ describe('run — a Postgres database package with two schemas [run]', () => {
   const pnpm = (args: string[], timeout = 10 * 60_000): Promise<CommandResult> =>
     runCommand('pnpm', args, { cwd: dbDir(), timeout });
 
-  const compose = (args: string[], timeout = 10 * 60_000): Promise<CommandResult> =>
+  const compose = async (args: string[], timeout = 10 * 60_000): Promise<CommandResult> =>
     runCommand('docker', ['compose', '-p', project!, '-f', 'compose.yaml', '-f', 'compose.acceptance.yaml', ...args], {
       cwd: liveDir!,
       timeout,
-      env: { COMPOSE_BAKE: 'false', ...composeBuildEnv() },
+      env: { COMPOSE_BAKE: 'false', ...(await composeBuildEnv()) },
     });
 
   /** One psql statement against the dev database as its superuser `app`; returns the unaligned rows. */

@@ -135,13 +135,15 @@ describe('global-setup owns the builder for the run', () => {
     expect(hoisted.stop).toHaveBeenCalledWith('gco-acceptance-4242');
   });
 
-  it('a structure-only run (GCO_SKIP_SHARED_SCAFFOLDS=1) creates no builder', async () => {
+  it('a run that skips the shared scaffolds still creates and removes its builder', async () => {
+    // The private lane runs with GCO_SKIP_SHARED_SCAFFOLDS=1 and builds images (run-postgres-database).
     vi.stubEnv('GCO_SKIP_SHARED_SCAFFOLDS', '1');
     const { setup, teardown } = await import('../global-setup.js');
     await setup();
     await teardown();
-    expect(hoisted.start).not.toHaveBeenCalled();
-    expect(hoisted.stop).not.toHaveBeenCalled();
-    expect(hoisted.onExit).not.toHaveBeenCalled();
+    expect(hoisted.start).toHaveBeenCalledTimes(1);
+    expect(hoisted.onExit).toHaveBeenCalledWith('gco-acceptance-4242');
+    expect(hoisted.stop).toHaveBeenCalledWith('gco-acceptance-4242');
+    expect(hoisted.generate).not.toHaveBeenCalled();
   });
 });

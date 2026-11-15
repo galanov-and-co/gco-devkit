@@ -641,7 +641,7 @@ async function buildLiveStackImages(
     const result = await runCapture('docker', [...compose, 'build', ...batch], {
       cwd: projectDir,
       timeoutMs: Math.max(deadline - Date.now(), 1),
-      env: composeBuildEnv(),
+      env: await composeBuildEnv(),
     });
     if (result.exitCode !== 0) {
       throw new Error(

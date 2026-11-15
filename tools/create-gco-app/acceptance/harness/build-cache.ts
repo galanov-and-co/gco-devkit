@@ -14,12 +14,20 @@
  * included; `up`, `run` and `--rmi local` see the images as before. `teardown()` removes the builder,
  * which removes its state volume and with it the whole cache.
  *
- * After each build, BuildKit's own garbage collector trims the builder to {@link BUILDER_MAX_USED_MB},
- * and toward its reserve once the disk has less than {@link BUILDER_MIN_FREE_MB} free. Both limits
- * sit above a row's working set: a row rebuilds its images from layers it built minutes before, and
- * a cap or floor below that set evicted the e2e row's own `pnpm install` layer, whose rerun then ran
- * the 4.8 GB Docker VM out of memory. GC never runs mid-build, so the builder can pass the cap
- * between two collections.
+ * The disk a run takes is bounded per test file, not per run:
+ * - Each file's first image build checks the Docker disk first ({@link reserveDiskForImageFile}): it
+ *   needs {@link IMAGE_FILE_NEED_GB} free, plus as much again for every older run building images
+ *   on the same daemon. It waits for those runs, then fails with the shortfall.
+ * - When a file ends, {@link pruneAcceptanceBuilder} empties and stops the builder, so the cache
+ *   holds one file's layers at most. Within a file every layer stays: the e2e row rebuilds its
+ *   frontend from its own `pnpm install` layer, and evicting that layer re-ran the install and ran
+ *   the 4.8 GB Docker VM out of memory.
+ * - BuildKit's GC caps the builder at {@link BUILDER_MAX_USED_MB}, above the largest file's cache.
+ *   Its free-space floor is off: it counts every session's data on the disk, and when it acted it
+ *   would evict the oldest records, that same install layer first.
+ *
+ * `default-load=true` keeps a second copy of every image in the daemon's store, so a file takes its
+ * builder cache plus its loaded images; {@link IMAGE_FILE_NEED_GB} counts both.
  *
  * The name is `gco-acceptance-<host>-<pid>-<start>`: a tag of the pid namespace (see
  * {@link hostIdentity}), the pid and the process start time in epoch seconds. A run killed before
@@ -47,17 +55,38 @@ export const ACCEPTANCE_BUILDER_PREFIX = 'gco-acceptance-';
 export const BUILDX_BUILDER_ENV = 'BUILDX_BUILDER';
 
 /**
- * The most cache the run's builder keeps between builds, in MB: above the ~14 GB the e2e row builds,
- * so a row keeps its own layers, and low enough that one run never takes the VM's whole disk.
+ * The most cache the run's builder keeps between builds, in MB: a backstop above the largest file's
+ * cache (the e2e row's, about 15 GB), so GC never evicts a layer the file still uses.
  */
 export const BUILDER_MAX_USED_MB = 20_000;
 
 /**
- * Below this much free disk, GC trims toward the reserve, in MB. It counts every session's data on
- * the Docker disk, so BuildKit's 16 GB default trimmed this run's working set whenever other
- * sessions' cache filled the VM; 5 GB trims only when the disk is close to full.
+ * GC's free-space floor, in MB: 0 turns it off. Leaving the value out would bring back BuildKit's
+ * 16 GB default, which counts every session's data on the disk and evicted the e2e row's own layers.
  */
-export const BUILDER_MIN_FREE_MB = 5_000;
+export const BUILDER_MIN_FREE_MB = 0;
+
+/**
+ * The free Docker disk one image-building file needs, in GB: its builder cache plus the images
+ * `default-load` keeps a second copy of. Measured on the largest, the e2e row (see the PR for #1249).
+ */
+export const IMAGE_FILE_NEED_GB = 30;
+
+/** How long a file's first build waits for older runs' image files before it fails. */
+export const DISK_WAIT_MS = 30 * 60_000;
+
+/** How often a waiting file reads the disk and the running builders again. */
+export const DISK_POLL_MS = 30_000;
+
+/**
+ * Exported in `BUILDX_BUILDER` when the run could not create its own builder: no builder has this
+ * name, so a later build fails loudly instead of landing on the default builder, the leak of #1249.
+ * Commands that build nothing do not read it.
+ */
+export const UNRESOLVABLE_BUILDER = 'gco-acceptance-none';
+
+/** The timeout of every quick `docker` call: probes, `ls`, `create`, `ps`, `stop`. */
+export const DOCKER_CALL_TIMEOUT_MS = 60_000;
 
 /** What GC never trims below, in MB. */
 export const BUILDER_RESERVED_MB = 1_000;
@@ -362,8 +391,8 @@ export async function sweepAcceptanceBuilders(
   return { stale, kept };
 }
 
-/** Removing a builder deletes its state volume, which can hold tens of GB. */
-const REMOVE_TIMEOUT_MS = 5 * 60_000;
+/** Removing or pruning a builder deletes its cache, which can hold tens of GB. */
+export const REMOVE_TIMEOUT_MS = 5 * 60_000;
 
 /**
  * Remove the builder and its state, cache included. Never throws: a failure is logged with the
@@ -451,15 +480,17 @@ export async function startAcceptanceBuilder(
   const self = opts.self ?? selfOwner(hostTag(identity.identity));
   const name = acceptanceBuilderName(self);
 
-  const info = await run(['info', '--format', '{{.ServerVersion}}'], 60_000);
+  const info = await run(['info', '--format', '{{.ServerVersion}}'], DOCKER_CALL_TIMEOUT_MS);
   if (info.exitCode !== 0) {
+    // A daemon that was only slow may answer later: the unresolvable name makes any build fail then.
+    env[BUILDX_BUILDER_ENV] = UNRESOLVABLE_BUILDER;
     console.log(
-      `[build-cache] the Docker daemon is not reachable (exit ${info.exitCode}); no builder ` +
-        'created, and no image row can build on this host',
+      `[build-cache] the Docker daemon did not answer (exit ${info.exitCode}); no builder created, ` +
+        `and ${BUILDX_BUILDER_ENV}=${UNRESOLVABLE_BUILDER} makes any image build fail`,
     );
     return undefined;
   }
-  const version = await run(['buildx', 'version'], 60_000);
+  const version = await run(['buildx', 'version'], DOCKER_CALL_TIMEOUT_MS);
   if (version.exitCode !== 0) {
     console.log(
       `[build-cache] docker buildx is not available (exit ${version.exitCode}); no builder ` +
@@ -469,7 +500,7 @@ export async function startAcceptanceBuilder(
   }
 
   console.log(`[build-cache] host tag ${self.host} from ${identity.source}`);
-  const ls = await run(['buildx', 'ls', '--format', 'json'], 60_000);
+  const ls = await run(['buildx', 'ls', '--format', 'json'], DOCKER_CALL_TIMEOUT_MS);
   if (ls.exitCode === 0) {
     const sweep = await sweepAcceptanceBuilders(
       parseBuilderNames(ls.output),
@@ -493,7 +524,10 @@ export async function startAcceptanceBuilder(
     );
   }
 
-  const create = await run(['buildx', 'create', '--name', name, ...BUILDER_CREATE_ARGS], 60_000);
+  const create = await run(
+    ['buildx', 'create', '--name', name, ...BUILDER_CREATE_ARGS],
+    DOCKER_CALL_TIMEOUT_MS,
+  );
   if (create.exitCode !== 0) {
     throw new Error(
       `[build-cache] could not create the run's builder ${name} (exit ${create.exitCode}):\n` +
@@ -503,4 +537,179 @@ export async function startAcceptanceBuilder(
   env[BUILDX_BUILDER_ENV] = name;
   console.log(`[build-cache] builds go to ${name} (${BUILDX_BUILDER_ENV}); teardown removes it`);
   return name;
+}
+
+/** The container a `docker-container` builder runs in: its single node is `<name>0`. */
+export function builderContainer(name: string): string {
+  return `buildx_buildkit_${name}0`;
+}
+
+/** The available space in `df -Pk` output (its last line, fourth column), in GB. */
+export function parseDfAvailableGb(output: string): number | undefined {
+  const fields = output.trim().split('\n').at(-1)?.trim().split(/\s+/) ?? [];
+  const kb = Number(fields[3]);
+  return fields.length >= 6 && Number.isFinite(kb) ? Math.floor((kb * 1024) / 1e8) / 10 : undefined;
+}
+
+/** True while the builder's container runs: from its first build in a file until the file ends. */
+export async function builderIsRunning(
+  name: string,
+  run: DockerRunner = runDocker,
+): Promise<boolean> {
+  const result = await run(
+    ['ps', '-q', '--filter', `name=^${builderContainer(name)}$`, '--filter', 'status=running'],
+    DOCKER_CALL_TIMEOUT_MS,
+  );
+  return result.exitCode === 0 && result.output.trim() !== '';
+}
+
+/**
+ * Free space on the disk under the builder's cache, in GB. Boots the builder, which the file's first
+ * build would do anyway, and reads `df` inside it, so it measures the disk the cache grows on.
+ */
+export async function builderDiskFreeGb(
+  name: string,
+  run: DockerRunner = runDocker,
+): Promise<number> {
+  const boot = await run(['buildx', 'inspect', '--bootstrap', name], REMOVE_TIMEOUT_MS);
+  if (boot.exitCode !== 0) {
+    throw new Error(`[build-cache] could not start builder ${name}:\n${boot.output.slice(-2000)}`);
+  }
+  const df = await run(
+    ['exec', builderContainer(name), 'df', '-Pk', '/var/lib/buildkit'],
+    DOCKER_CALL_TIMEOUT_MS,
+  );
+  const free = df.exitCode === 0 ? parseDfAvailableGb(df.output) : undefined;
+  if (free === undefined) {
+    throw new Error(
+      `[build-cache] could not read the free disk in ${name}:\n${df.output.slice(-2000)}`,
+    );
+  }
+  return free;
+}
+
+/** This harness's builders whose container runs: runs inside an image-building file right now. */
+export async function runningAcceptanceBuilders(run: DockerRunner = runDocker): Promise<string[]> {
+  const result = await run(
+    [
+      'ps',
+      '--filter',
+      `name=buildx_buildkit_${ACCEPTANCE_BUILDER_PREFIX}`,
+      '--filter',
+      'status=running',
+      '--format',
+      '{{.Names}}',
+    ],
+    DOCKER_CALL_TIMEOUT_MS,
+  );
+  if (result.exitCode !== 0) return [];
+  return result.output
+    .split('\n')
+    .map((line) => /^buildx_buildkit_(.+)0$/.exec(line.trim())?.[1])
+    .filter((name): name is string => name !== undefined && parseBuilderOwner(name) !== undefined);
+}
+
+/** True when `a` started before `b`; the pid breaks a tie. */
+function startedBefore(a: BuilderOwner, b: BuilderOwner): boolean {
+  return a.start < b.start || (a.start === b.start && a.pid < b.pid);
+}
+
+export interface ReserveDiskOptions {
+  readonly run?: DockerRunner;
+  readonly freeGb?: (name: string) => Promise<number>;
+  readonly running?: () => Promise<string[]>;
+  readonly isRunning?: (name: string) => Promise<boolean>;
+  readonly sleep?: (ms: number) => Promise<void>;
+  readonly now?: () => number;
+  readonly needGb?: number;
+  readonly waitMs?: number;
+  readonly pollMs?: number;
+}
+
+/**
+ * Before a file's first image build, make sure the Docker disk can hold it. A no-op while the
+ * builder runs (a later build of the same file) and for a builder this harness did not name.
+ *
+ * Needs {@link IMAGE_FILE_NEED_GB} free, plus as much again for each older run whose builder runs:
+ * it is inside an image file and may still grow by that much. Only older runs count, so two runs
+ * that start together never wait for each other. While older runs hold the disk it waits, up to
+ * {@link DISK_WAIT_MS}; then, or at once when no older run could free anything, it throws with
+ * the need and what is free.
+ */
+export async function reserveDiskForImageFile(
+  builder: string,
+  opts: ReserveDiskOptions = {},
+): Promise<void> {
+  const self = parseBuilderOwner(builder);
+  if (self === undefined) return;
+  const run = opts.run ?? runDocker;
+  const isRunning = opts.isRunning ?? ((name: string) => builderIsRunning(name, run));
+  if (await isRunning(builder)) return;
+  const freeGb = opts.freeGb ?? ((name: string) => builderDiskFreeGb(name, run));
+  const running = opts.running ?? (() => runningAcceptanceBuilders(run));
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const now = opts.now ?? Date.now;
+  const fileNeed = opts.needGb ?? IMAGE_FILE_NEED_GB;
+  const deadline = now() + (opts.waitMs ?? DISK_WAIT_MS);
+  for (;;) {
+    const free = await freeGb(builder);
+    const older = (await running()).filter((name) => {
+      const owner = parseBuilderOwner(name);
+      return owner !== undefined && name !== builder && startedBefore(owner, self);
+    });
+    const need = fileNeed * (1 + older.length);
+    const counted =
+      older.length === 0 ? '' : ` (${fileNeed} GB each for this file and ${older.join(', ')})`;
+    if (free >= need) {
+      console.log(
+        `[build-cache] ${free} GB free on the Docker disk; an image file needs ${need} GB${counted}`,
+      );
+      return;
+    }
+    if (older.length === 0 || now() >= deadline) {
+      throw new Error(
+        `[build-cache] need ${need} GB free on the Docker disk${counted}, have ${free} GB. ` +
+          (older.length === 0
+            ? ''
+            : `Waited ${Math.round((opts.waitMs ?? DISK_WAIT_MS) / 60_000)} min for the older runs. `) +
+          'Free space first: `docker buildx ls` lists builders left by other runs, and ' +
+          "`docker system df` shows what the images and the default builder's cache hold.",
+      );
+    }
+    console.log(
+      `[build-cache] need ${need} GB free${counted}, have ${free} GB; waiting for the older runs`,
+    );
+    await sleep(opts.pollMs ?? DISK_POLL_MS);
+  }
+}
+
+/**
+ * When a file ends: empty the run's builder and stop its container, so the next file starts with
+ * no cache and the running containers name the runs inside an image file. A no-op for a builder
+ * this harness did not name, and while the container is not running (the file built nothing).
+ * Only ever `--builder <this run's builder>`: never the default builder or another run's.
+ */
+export async function pruneAcceptanceBuilder(
+  name: string | undefined,
+  run: DockerRunner = runDocker,
+): Promise<void> {
+  if (name === undefined || parseBuilderOwner(name) === undefined) return;
+  if (!(await builderIsRunning(name, run))) return;
+  const prune = await run(
+    ['buildx', 'prune', '--builder', name, '--all', '--force'],
+    REMOVE_TIMEOUT_MS,
+  );
+  const total = /Total:\s*(\S+)/.exec(prune.output)?.[1];
+  if (prune.exitCode === 0)
+    console.log(`[build-cache] pruned builder ${name} after the file: ${total ?? '?'}`);
+  else
+    console.warn(
+      `[build-cache] could not prune builder ${name} (exit ${prune.exitCode}):\n${prune.output.slice(-2000)}`,
+    );
+  const stop = await run(['buildx', 'stop', name], DOCKER_CALL_TIMEOUT_MS);
+  if (stop.exitCode !== 0) {
+    console.warn(
+      `[build-cache] could not stop builder ${name} (exit ${stop.exitCode}):\n${stop.output.slice(-2000)}`,
+    );
+  }
 }
