@@ -1,6 +1,12 @@
 /**
  * run — lefthook hook test protocol (execution plan §6.2, §6.5).
  *
+ * THE PROTOCOL, NOT A TEST FILE. Three files register it, one block each, so
+ * each runs alone and the suite can spread them: `run-lefthook-create`
+ * (`hookProtocol('create')`), `run-lefthook-add` (`hookProtocol('add')`) and
+ * `run-lefthook-mobile` (`mobileHookProtocol`, both entry points). The suffix
+ * keeps vitest from collecting this module and keeps the skip lint on it.
+ *
  * §6.5 requires EVERY lefthook hook to be tested INDIVIDUALLY in a REAL git repo
  * (`git init`, a clean baseline commit, a bare local remote for `pre-push`).
  * Per hook this asserts (where applicable) the five §6.5 properties:
@@ -1309,7 +1315,7 @@ async function resetWorktree(worktree: string): Promise<void> {
  * Run the full §6.5 hook protocol against ONE scaffold (a `create`-built or
  * `add`-built full-stack project). Registered as a nested `describe`.
  */
-function hookProtocol(mode: GenerationMode): void {
+export function hookProtocol(mode: GenerationMode): void {
   describe(`${mode}-built full-stack scaffold`, () => {
     let scaffold: GeneratedScaffold;
     let gitRepo: GitScaffold;
@@ -3249,7 +3255,7 @@ function registerCommitMsgMergeTest(
  * so the openapi-codegen prime + Go-tools setup the full-stack protocol needs
  * are irrelevant here — the beforeAll is just install + git init.
  */
-function mobileHookProtocol(mode: GenerationMode): void {
+export function mobileHookProtocol(mode: GenerationMode): void {
   describe(`${mode}-built mobile-only scaffold`, () => {
     let scaffold: GeneratedScaffold;
     let gitRepo: GitScaffold;
@@ -3344,15 +3350,3 @@ function mobileHookProtocol(mode: GenerationMode): void {
     }
   });
 }
-
-describe('run — lefthook hook protocol (§6.5) [run]', () => {
-  // §6.5 — run the full protocol on BOTH entry points (D7 add-vs-create drift).
-  hookProtocol('create');
-  hookProtocol('add');
-});
-
-describe('run — mobile lefthook hook protocol (§6.5) [run]', () => {
-  // §6.5 — the 4 mobile pre-commit hooks on BOTH entry points (D7 drift).
-  mobileHookProtocol('create');
-  mobileHookProtocol('add');
-});
