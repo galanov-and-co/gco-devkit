@@ -103,8 +103,9 @@ jobs:
     name: Test shard (${{ matrix.shard }})
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung shard: 2 x the longest measured shard run, rounded up to 5 (reusable-workflows.md §13); the samples are in gco-devkit#1150.
-    timeout-minutes: 35
+    # Stops a hung shard: 2 x the longest measured shard run, rounded up to 5 (reusable-workflows.md §13).
+    # n=73 shard jobs, 2026-11-14 to 2026-11-15 (11 main runs + this split's first PR run); longest 1060 s (others) -> 2 x 17.7 min -> 40.
+    timeout-minutes: 40
     strategy:
       # Every shard reports, so one red shard does not hide another.
       fail-fast: false
