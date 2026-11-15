@@ -154,7 +154,9 @@ export function effectivePermissions(doc: unknown, jobKey: string): unknown {
  * two different failure modes (an npm 403 vs a container-pull 403).
  */
 export function installsPrivateNpmPackages(text: string): boolean {
-  return withoutYamlComments(text).includes('pnpm install');
+  const code = withoutYamlComments(text);
+  // `node ci-install.mjs` is devkit's own CI install wrapper, which runs `pnpm install`.
+  return code.includes('pnpm install') || /\bnode\s+(?:\.\/)?ci-install\.mjs\b/.test(code);
 }
 
 /**
