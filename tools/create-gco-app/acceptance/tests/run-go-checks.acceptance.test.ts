@@ -40,7 +40,7 @@
  *    `Makefile.eta`'s `quality` chains `fmt-check lint openapi-codegen-check
  *    test-cover build`.
  *  - their NEGATIVES are an ACCEPTED LOSS on later instances. The
- *    golangci-lint and 90%-coverage gates are exercised on `api`, and the only
+ *    golangci-lint and 90%-coverage gates are exercised on `server`, and the only
  *    per-service artifact they run through — the rendered `Makefile.eta` — is
  *    still exercised here by `openapi-codegen-check`.
  *
@@ -138,7 +138,7 @@ function primeRootCodegen(
 
 /** Which Go instance to register, and with which §6.7 battery. */
 interface GoInstance {
-  /** The Go component's name (`api`, `worker`, …). */
+  /** The Go component's name (`server`, `worker`, …). */
   readonly name: string;
   /** `full` for the first Go service, `per-instance` for every later one. */
   readonly battery: InstanceBattery;

@@ -17,9 +17,9 @@
  *                             that reaches nothing, asserted at EXIT 1 with its
  *                             verdict pinned.
  *  - `scan:semgrep`         — scans; resolved scan-paths non-empty (§6.4) and
- *                             include every Worker's and Go service's generated
- *                             code, so the positive runs below the
- *                             `openapi:codegen:check` positive (the suite's one semgrep run over the
+ *                             include the four pinned generated dirs, so the
+ *                             positive runs below the `openapi:codegen:check`
+ *                             positive (the suite's one semgrep run over the
  *                             project; run-ci-execution skips its step).
  *                             Negative: inject `eval(userInput)` (ERROR pattern).
  *  - `scan:osv`             — scans, and its LICENCE half is gated three-phase.
@@ -1075,12 +1075,10 @@ describe('run — root checks (full-multi-stack) [run]', () => {
   // Below the `openapi:codegen:check` positive, which runs root
   // `openapi:codegen` into the shared scaffold: this is the suite's one semgrep
   // run over the project (`run-ci-execution` skips its `scan:semgrep` step,
-  // naming this row as its cover), so it must show semgrep reads the generated
-  // code as well as the hand-written. Root codegen writes every Worker's and Go
-  // service's generated code, and the row asserts semgrep scanned each of those
-  // directories, so nothing generated is left unscanned. `paths.scanned > 0`
-  // holds before codegen too; the Workers' `src/generated/` paths, which only
-  // codegen writes, pin the order.
+  // naming this row as its cover). It asserts semgrep's `paths.scanned`
+  // includes each Worker's `src/generated/` and each Go service's `pkg/api/`.
+  // `paths.scanned > 0` holds before codegen too; the Workers'
+  // `src/generated/` paths, which only codegen writes, pin the order.
   it.skipIf(gate.skip)(
     'scan:semgrep — scans the scaffold; resolved scan-paths non-empty [positive]',
     async () => {

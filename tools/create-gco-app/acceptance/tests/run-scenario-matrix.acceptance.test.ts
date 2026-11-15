@@ -67,8 +67,8 @@ interface PerInstanceExpectation {
   /**
    * Checks the LATER instance MUST still carry. Each names the property that
    * is genuinely per-instance and has no other cover:
-   *  - worker / go codegen — the root `openapi:codegen` orchestrates only the
-   *    surface owner, so a non-first service must regenerate its own output.
+   *  - worker / go codegen — each service generates into its own output,
+   *    which only that service's own check diffs.
    *  - frontend / mobile `build` — the only per-instance interpolated config
    *    (`astro.config.ts`'s `base`/`outDir`; the app's Metro/`app.config`
    *    identity) is exercised by building THAT instance.

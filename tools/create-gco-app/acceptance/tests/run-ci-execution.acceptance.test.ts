@@ -128,12 +128,11 @@ const SKIP_CHECKS = new Set<string>([
   'performance:page-weight',
   'seo:check',
   'a11y',
-  // Covered by run-root-checks' `scan:semgrep` positive, which runs the same
-  // root script over `.` after root `openapi:codegen` has written every
-  // Worker's `src/generated/` and every Go service's `pkg/api/`, asserts
-  // `paths.scanned` includes each of those directories, and pairs with a
-  // negative that plants an ERROR finding. Nothing generated is left unscanned.
-  // The step is discovered at `.` alone, so this entry drops only that step.
+  // Covered by run-root-checks' `scan:semgrep` positive: the same root script
+  // over `.`, after the same root `openapi:codegen`, under the same
+  // `.semgrepignore`. It asserts `paths.scanned` includes the four generated
+  // dirs it pins, and pairs with a negative that plants an ERROR finding. The
+  // step is discovered at `.` alone, so this entry drops only that step.
   'scan:semgrep',
   // Intrinsically environment-bound (documented in the dedicated files):
   //  - vrt:check / vrt:update need the pinned Playwright image + a committed
