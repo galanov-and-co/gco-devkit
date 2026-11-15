@@ -42,6 +42,16 @@ describe('ownedPreviewPids', () => {
     expect(ownedPreviewPids(listing, [DIR, REAL], [])).toEqual([]);
   });
 
+  it('leaves a preview that is not astro alone, even under this --root', () => {
+    expect(
+      ownedPreviewPids(
+        ps(`601 ${NODE} ${DIR}/node_modules/vite/bin/vite.js preview --root ${DIR}`),
+        [DIR],
+        [601],
+      ),
+    ).toEqual([]);
+  });
+
   it('ignores a lock whose pid is no longer an astro preview', () => {
     const listing = ps(`401 /usr/bin/vim notes.txt`, `402 ${NODE} ${ASTRO} dev --root ${DIR}`);
     expect(ownedPreviewPids(listing, [DIR], [401, 402, 499])).toEqual([]);
