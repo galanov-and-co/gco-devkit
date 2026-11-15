@@ -3,7 +3,7 @@
   "configs/eslint": "4.0.1",
   "configs/prettier": "2.0.1",
   "configs/playwright": "2.0.1",
-  "configs/stylelint": "0.0.0",
+  "configs/stylelint": "1.0.0",
   "packages/workers-logging": "2.0.1",
   "packages/eslint-rules": "3.0.0",
   "packages/i18n": "3.4.2",
