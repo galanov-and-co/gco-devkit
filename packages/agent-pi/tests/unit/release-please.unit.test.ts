@@ -39,6 +39,7 @@ describe('release-please registration of packages/agent-pi', () => {
       'release-type': 'node',
       component: 'agent-pi',
       'changelog-path': 'CHANGELOG.md',
+      'exclude-paths': ['packages/agent-pi/tests'],
     });
   });
 
