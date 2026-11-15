@@ -74,7 +74,6 @@ import {
   negativeCheck,
   overridesSectionVerdicts,
   parseLicenseViolations,
-  readYamlFile,
   requireTier,
   runCommand,
   Tier,
@@ -267,27 +266,36 @@ describe('run — root checks (full-multi-stack) [run]', () => {
 
   // ── deps:maturity-gate:check ───────────────────────────────────────────
   //
-  // globalSetup resolved the shared scaffold's lockfile under its workspace exactly
-  // as the scaffolder emitted it (owner 2026-11-15: test the setup the user gets),
-  // so both rows grade the template's own `minimumReleaseAge` and exclude list.
+  // globalSetup resolved the shared scaffold's lockfile under the maturity gate the
+  // scaffolder emitted, `minimumReleaseAge` and its exclude list untouched (owner
+  // 2026-11-15: test the setup the user gets), so both rows grade the template's own
+  // values.
   it.skipIf(gate.skip)(
     `deps:maturity-gate:check — passes; names what it graded (${gate.reason}) [positive]`,
     async () => {
-      // The gate the suite resolved under is the one the template ships. Read from
-      // the resolved scaffold, not a fresh generation, so a harness step that
-      // rewrote either key before resolution fails here.
-      const lockfile = await readFile(path.join(scaffold.projectDir, 'pnpm-lock.yaml'), 'utf-8');
-      expect(lockfile, 'the shared scaffold resolved a lockfile under that gate').toMatch(
-        /^lockfileVersion:/m,
+      // The gate pnpm actually applies in the scaffold, under the harness's own
+      // environment. pnpm layers config (environment, CLI flags, `.npmrc`, global
+      // config) over `pnpm-workspace.yaml`, so a `pnpm_config_minimum_release_age=0`
+      // in the run's environment resolves every scaffold at 0 while the file still
+      // reads 10080. The guard below reads only the file; this reads the effective
+      // value, the same pairing devkit-ci's Renovate validator uses for npm's gate.
+      const age = await runCommand('pnpm', ['config', 'get', 'minimumReleaseAge'], {
+        cwd: scaffold.projectDir,
+        timeout: 60_000,
+      });
+      expect(age.exitCode, age.output.slice(-1000)).toBe(0);
+      expect(age.stdout.trim(), 'the effective gate in the scaffold is the shipped 7 days').toBe(
+        '10080',
       );
-      const ws = (await readYamlFile(scaffold.projectDir, 'pnpm-workspace.yaml')) as {
-        minimumReleaseAge?: unknown;
-        minimumReleaseAgeExclude?: unknown;
-      } | null;
-      expect(ws?.minimumReleaseAge, 'the scaffold keeps the shipped 7-day gate').toBe(10080);
-      expect(ws?.minimumReleaseAgeExclude, 'the scaffold keeps the shipped exclude list').toEqual([
-        '@galanov-and-co/*',
-      ]);
+      const exclude = await runCommand('pnpm', ['config', 'get', 'minimumReleaseAgeExclude'], {
+        cwd: scaffold.projectDir,
+        timeout: 60_000,
+      });
+      expect(exclude.exitCode, exclude.output.slice(-1000)).toBe(0);
+      expect(
+        JSON.parse(exclude.stdout) as unknown,
+        'the effective exclude list in the scaffold is the shipped one',
+      ).toEqual(['@galanov-and-co/*']);
       // The guard reads one YAML file and installs nothing, so it runs on the
       // shared scaffold as built.
       const result = await runCommand('pnpm', ['run', 'deps:maturity-gate:check'], {
