@@ -57,6 +57,17 @@ async function until(check, ms = 20_000) {
     if (Date.now() >= end) return false;
   }
 }
+/** `promise`, or a failure that names `what` once `ms` has passed, so a regression fails as itself, not as a timeout. */
+function within(promise, what, ms = 20_000) {
+  let timer;
+  const limit = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${what} within ${ms} ms`)), ms);
+  });
+  return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
+}
+/** Resolves once `stream` has carried `text`. */
+const lineFrom = (stream, text) =>
+  new Promise((resolve) => stream.on('data', (chunk) => String(chunk).includes(text) && resolve()));
 const kill = (pid) => {
   try {
     process.kill(pid, 'SIGKILL');
@@ -280,18 +291,20 @@ test('installWithRetry: an install that fails without stalling is not retried', 
 });
 
 test('installOnce passes through the exit code of an install that keeps writing', { timeout: 30_000 }, async () => {
-  // The install writes every 50 ms until at least 500 ms past stallMs, so it outlives stallMs only because each write
-  // resets the timer. A shell starts in a few milliseconds, where a node takes ~50 ms of CPU, which a loaded box
-  // stretches towards a second; the start is silence the watchdog counts. On one CPU shared with 16 busy loops the
-  // longest gap, start included, was 209 ms, so stallMs leaves room for a whole-VM pause of more than a second too.
+  // The install writes every 50 ms until at least 500 ms past twice stallMs. The watchdog checks every stallMs, so at
+  // least two checks fall inside the install, the second one past stallMs after any start: an install outlives them
+  // only because each write resets the timer. A shell starts in a few milliseconds, where a node takes ~50 ms of CPU,
+  // which a loaded box stretches towards a second; the start is silence the watchdog counts. On one CPU shared with
+  // 16 busy loops the longest gap, start included, was 209 ms, so stallMs leaves room for a whole-VM pause of more
+  // than a second too.
   const stallMs = 2000;
   const everyMs = 50;
-  const writes = (stallMs + 500) / everyMs;
+  const writes = (2 * stallMs + 500) / everyMs;
   const script = `i=0; while [ $i -lt ${writes} ]; do printf ' ' >&2; sleep ${everyMs / 1000}; i=$((i + 1)); done; exit 3`;
   let stalls = 0;
   const start = Date.now();
   const result = await install({ command: 'sh', args: ['-c', script], stallMs, onStall: async () => stalls++ });
-  assert.ok(Date.now() - start > stallMs, 'the install ended before stallMs, so it never needed a write to reset the timer');
+  assert.ok(Date.now() - start > 2 * stallMs, 'the install ended before two stall checks, so it proves no timer reset');
   assert.deepEqual(result, { code: 3 });
   assert.equal(stalls, 0);
 });
@@ -369,7 +382,7 @@ test('installOnce keeps the exit code of an install that ends during the diagnos
         const exited = new Promise((r) => child.once('exit', r));
         process.kill(pid, 'SIGUSR2');
         // The diagnosis ends once the install has exited, however long a loaded box takes to run its handler.
-        await exited;
+        await within(exited, 'the install did not exit on SIGUSR2');
       },
     });
     assert.deepEqual(result, { code: 0 });
@@ -396,7 +409,7 @@ test('inspectorStack prints the JavaScript a busy node is running', { skip: !has
   });
   try {
     // Its own code runs only after node has set its SIGUSR1 handler, and the line comes just before the loop.
-    await new Promise((resolve) => busy.stdout.on('data', (chunk) => String(chunk).includes('spinning') && resolve()));
+    await within(lineFrom(busy.stdout, 'spinning'), 'the busy node never started its loop');
     assert.deepEqual(listeningPorts(busy.pid), []);
     // A wait limit far past a loaded box's inspector start: the call returns as soon as the stack is in.
     const lines = await inspectorStack(busy.pid, { timeoutMs: 20_000 });
@@ -424,11 +437,14 @@ test('a cancelled wrapper takes the install it started with it', { timeout: 30_0
   let pnpm;
   let child;
   try {
-    await new Promise((resolve) => wrapper.stdout.on('data', (chunk) => String(chunk).includes('started') && resolve()));
+    await within(lineFrom(wrapper.stdout, 'started'), 'the wrapper never started the fake pnpm');
     pnpm = Number(readFileSync(pidFile, 'utf8'));
     child = Number(readFileSync(childFile, 'utf8'));
     wrapper.kill('SIGTERM');
-    const [code] = await new Promise((resolve) => wrapper.on('close', (...end) => resolve(end)));
+    const [code] = await within(
+      new Promise((resolve) => wrapper.on('close', (...end) => resolve(end))),
+      'the cancelled wrapper did not exit',
+    );
     assert.equal(code, 143);
     assert.equal(await until(() => gone(pnpm)), true, 'the install outlived its cancelled wrapper');
     assert.equal(await until(() => gone(child)), true, "the install's child outlived its cancelled wrapper");
@@ -529,3 +545,40 @@ test(
     assert.equal(gone(pids.noflags), false, 'the diagnosis ended a node that does not catch SIGUSR2');
   },
 );
+
+test('each inspector wait runs to its limit and names it: inspectMs, its 5 s default, and the inspectorStack default', { timeout: 30_000 }, async () => {
+  // A shell that catches SIGUSR1 but never opens an inspector port, so every wait on it runs to its limit.
+  const sh = spawn('sh', ['-c', 'trap : USR1; echo ready; while :; do sleep 1; done'], {
+    stdio: ['ignore', 'pipe', 'ignore'],
+    detached: true,
+  });
+  spawned.push(sh.pid);
+  await within(lineFrom(sh.stdout, 'ready'), 'the shell never set its trap');
+  const stat = (utime) => `${sh.pid} (node) R 1 0 0 0 -1 0 0 0 0 0 ${utime} 1 0`;
+  const usr1 = (1n << BigInt(constants.signals.SIGUSR1 - 1)).toString(16).padStart(16, '0');
+  /** diagnose on a fake /proc that lists the shell as a node catching SIGUSR1 (not SIGUSR2) and computing. */
+  const run = async (options) => {
+    const proc = tmp();
+    const dir = join(proc, String(sh.pid));
+    mkdirSync(dir);
+    writeFileSync(join(dir, 'stat'), stat(10));
+    writeFileSync(join(dir, 'status'), `SigCgt:\t${usr1}\n`);
+    const lines = [];
+    let looked = false;
+    const log = (line) => {
+      lines.push(line);
+      // The first look is printed before the wait; CPU time gained after it is what the second look sees.
+      if (!looked && line === '::endgroup::') {
+        looked = true;
+        writeFileSync(join(dir, 'stat'), stat(50));
+      }
+    };
+    await diagnose(sh.pid, tmp(), { proc, waitMs: 300, ...options, log });
+    return lines.join('\n');
+  };
+  const [limited, byDefault, direct] = await Promise.all([run({ inspectMs: 1 }), run({}), inspectorStack(sh.pid)]);
+  assert.match(limited, new RegExp(`pid=${sh.pid} node: computing \\(\\+40 CPU ticks, state=R\\)`), limited);
+  assert.match(limited, new RegExp(`inspector pid=${sh.pid}: no inspector port opened within 1 ms`), limited);
+  assert.match(byDefault, new RegExp(`inspector pid=${sh.pid}: no inspector port opened within 5000 ms`), byDefault);
+  assert.deepEqual(direct, [`inspector pid=${sh.pid}: no inspector port opened within 5000 ms`]);
+});
