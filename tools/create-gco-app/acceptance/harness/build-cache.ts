@@ -15,9 +15,11 @@
  * which removes its state volume and with it the whole cache.
  *
  * After each build, BuildKit's own garbage collector trims the builder to {@link BUILDER_MAX_USED_MB},
- * and toward its reserve once the disk has less than {@link BUILDER_MIN_FREE_MB} free: rows still
- * share recent layers, and the cache no longer grows by every row's images. A single build can
- * still exceed the cap, since GC never runs mid-build.
+ * and toward its reserve once the disk has less than {@link BUILDER_MIN_FREE_MB} free. Both limits
+ * sit above a row's working set: a row rebuilds its images from layers it built minutes before, and
+ * a cap or floor below that set evicted the e2e row's own `pnpm install` layer, whose rerun then ran
+ * the 4.8 GB Docker VM out of memory. GC never runs mid-build, so the builder can pass the cap
+ * between two collections.
  *
  * The name is `gco-acceptance-<host>-<pid>-<start>`: a tag of the pid namespace (see
  * {@link hostIdentity}), the pid and the process start time in epoch seconds. A run killed before
@@ -44,11 +46,18 @@ export const ACCEPTANCE_BUILDER_PREFIX = 'gco-acceptance-';
 /** The Buildx variable that selects the builder for `docker build`, bake and `docker compose build`. */
 export const BUILDX_BUILDER_ENV = 'BUILDX_BUILDER';
 
-/** The most cache the run's builder keeps between builds, in MB. One e2e row alone built ~14 GB. */
-export const BUILDER_MAX_USED_MB = 10_000;
+/**
+ * The most cache the run's builder keeps between builds, in MB: above the ~14 GB the e2e row builds,
+ * so a row keeps its own layers, and low enough that one run never takes the VM's whole disk.
+ */
+export const BUILDER_MAX_USED_MB = 20_000;
 
-/** Below this much free disk, GC trims toward the reserve. BuildKit v0.34's own default. */
-export const BUILDER_MIN_FREE_MB = 16_000;
+/**
+ * Below this much free disk, GC trims toward the reserve, in MB. It counts every session's data on
+ * the Docker disk, so BuildKit's 16 GB default trimmed this run's working set whenever other
+ * sessions' cache filled the VM; 5 GB trims only when the disk is close to full.
+ */
+export const BUILDER_MIN_FREE_MB = 5_000;
 
 /** What GC never trims below, in MB. */
 export const BUILDER_RESERVED_MB = 1_000;
@@ -113,9 +122,15 @@ export interface BuilderOwner {
   readonly start: number;
 }
 
+/** A machine identifier and where it was read from. */
+export interface MachineId {
+  readonly value: string;
+  readonly source: string;
+}
+
 /** Where a pid's meaning comes from: the machine, and on Linux the pid namespace. */
 export interface IdentitySources {
-  readonly machineId: () => string | undefined;
+  readonly machineId: () => MachineId | undefined;
   readonly pidNamespace: () => string | undefined;
   readonly hostname: () => string;
 }
@@ -128,22 +143,59 @@ const attempt = (read: () => string): string | undefined => {
   }
 };
 
+export const MACHINE_ID_PATH = '/etc/machine-id';
+
+/**
+ * `/etc/machine-id`, or `undefined` unless it holds 32 lowercase hex characters: an image can ship
+ * the file empty or as `uninitialized`, and every container from that image would share it.
+ */
+export function readEtcMachineId(
+  read: (path: string) => string = (path) => readFileSync(path, 'utf8'),
+): string | undefined {
+  const id = attempt(() => read(MACHINE_ID_PATH));
+  return id !== undefined && /^[0-9a-f]{32}$/.test(id) ? id : undefined;
+}
+
+/** The `IOPlatformUUID` in `ioreg -rd1 -c IOPlatformExpertDevice` output. */
+export function parsePlatformUuid(ioreg: string): string | undefined {
+  return /"IOPlatformUUID" = "([^"]+)"/.exec(ioreg)?.[1];
+}
+
+/** macOS's hardware UUID; `undefined` where `ioreg` is missing. */
+export function readPlatformUuid(
+  ioreg: () => string = () =>
+    execFileSync('ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice'], {
+      encoding: 'utf8',
+      timeout: 10_000,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }),
+): string | undefined {
+  return parsePlatformUuid(attempt(ioreg) ?? '');
+}
+
+/** This process's pid namespace on Linux, as `pid:[<inode>]`; `undefined` elsewhere. */
+export function readPidNamespace(
+  readlink: (path: string) => string = (path) => readlinkSync(path),
+): string | undefined {
+  return attempt(() => readlink('/proc/self/ns/pid'));
+}
+
 export const defaultIdentitySources: IdentitySources = {
-  machineId: () =>
-    attempt(() => readFileSync('/etc/machine-id', 'utf8')) ??
-    attempt(
-      () =>
-        /"IOPlatformUUID" = "([^"]+)"/.exec(
-          execFileSync('ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice'], {
-            encoding: 'utf8',
-            timeout: 10_000,
-            stdio: ['ignore', 'pipe', 'ignore'],
-          }),
-        )?.[1] ?? '',
-    ),
-  pidNamespace: () => attempt(() => readlinkSync('/proc/self/ns/pid')),
+  machineId: () => {
+    const etc = readEtcMachineId();
+    if (etc !== undefined) return { value: etc, source: MACHINE_ID_PATH };
+    const uuid = readPlatformUuid();
+    return uuid === undefined ? undefined : { value: uuid, source: 'IOPlatformUUID' };
+  },
+  pidNamespace: () => readPidNamespace(),
   hostname,
 };
+
+/** The identity string a host tag hashes, and a description of where it came from, for the log. */
+export interface HostIdentity {
+  readonly identity: string;
+  readonly source: string;
+}
 
 /**
  * What scopes this process's pids: the machine (`/etc/machine-id`, or `IOPlatformUUID` on macOS;
@@ -153,8 +205,21 @@ export const defaultIdentitySources: IdentitySources = {
  * containers on one machine. The daemon's own ID scopes neither, since every client of the daemon
  * shares it.
  */
+export function resolveHostIdentity(
+  sources: IdentitySources = defaultIdentitySources,
+): HostIdentity {
+  const machine = sources.machineId();
+  const namespace = sources.pidNamespace();
+  return {
+    identity: `${machine?.value ?? sources.hostname()}|${namespace ?? ''}`,
+    source:
+      (machine?.source ?? 'hostname (no machine id)') +
+      (namespace === undefined ? '' : ` and ${namespace}`),
+  };
+}
+
 export function hostIdentity(sources: IdentitySources = defaultIdentitySources): string {
-  return `${sources.machineId() ?? sources.hostname()}|${sources.pidNamespace() ?? ''}`;
+  return resolveHostIdentity(sources).identity;
 }
 
 /** Six hex characters of the identity's SHA-256: names stay short and valid. */
@@ -244,11 +309,21 @@ export function parseBuilderNames(lsJson: string): string[] {
   return names;
 }
 
+/** A harness builder left alone, and why. */
+export interface KeptBuilder {
+  readonly name: string;
+  readonly reason: string;
+}
+
+export const KEPT_OTHER_HOST = 'another host or pid namespace owns it';
+export const KEPT_LIVE = 'its run is still live';
+export const KEPT_UNREADABLE = 'ps could not read its process start';
+
 export interface BuilderSweep {
   /** Builders to remove: this host's, whose process is gone or was replaced by another. */
   readonly stale: string[];
   /** Harness builders left alone: a live run's, another namespace's, or one `ps` cannot read. */
-  readonly kept: string[];
+  readonly kept: KeptBuilder[];
 }
 
 /**
@@ -262,12 +337,12 @@ export async function sweepAcceptanceBuilders(
   startedAt: StartLookup = processStartedAt,
 ): Promise<BuilderSweep> {
   const stale: string[] = [];
-  const kept: string[] = [];
+  const kept: KeptBuilder[] = [];
   for (const name of names) {
     const owner = parseBuilderOwner(name);
     if (owner === undefined) continue;
     if (owner.host !== self.host) {
-      kept.push(name);
+      kept.push({ name, reason: KEPT_OTHER_HOST });
       continue;
     }
     if (name === acceptanceBuilderName(self)) {
@@ -279,10 +354,10 @@ export async function sweepAcceptanceBuilders(
       continue;
     }
     const start = await startedAt(owner.pid);
-    if (start === 'unknown') kept.push(name);
+    if (start === 'unknown') kept.push({ name, reason: KEPT_UNREADABLE });
     else if (start === 'gone' || Math.abs(start - owner.start) > START_TOLERANCE_S)
       stale.push(name);
-    else kept.push(name);
+    else kept.push({ name, reason: KEPT_LIVE });
   }
   return { stale, kept };
 }
@@ -352,6 +427,7 @@ export function removeBuilderOnExit(
 export interface StartBuilderOptions {
   readonly run?: DockerRunner;
   readonly env?: NodeJS.ProcessEnv;
+  readonly identity?: HostIdentity;
   readonly self?: BuilderOwner;
   readonly isAlive?: (pid: number) => boolean;
   readonly startedAt?: StartLookup;
@@ -371,7 +447,8 @@ export async function startAcceptanceBuilder(
 ): Promise<string | undefined> {
   const run = opts.run ?? runDocker;
   const env = opts.env ?? process.env;
-  const self = opts.self ?? selfOwner();
+  const identity = opts.identity ?? resolveHostIdentity();
+  const self = opts.self ?? selfOwner(hostTag(identity.identity));
   const name = acceptanceBuilderName(self);
 
   const info = await run(['info', '--format', '{{.ServerVersion}}'], 60_000);
@@ -391,6 +468,7 @@ export async function startAcceptanceBuilder(
     return undefined;
   }
 
+  console.log(`[build-cache] host tag ${self.host} from ${identity.source}`);
   const ls = await run(['buildx', 'ls', '--format', 'json'], 60_000);
   if (ls.exitCode === 0) {
     const sweep = await sweepAcceptanceBuilders(
@@ -406,10 +484,7 @@ export async function startAcceptanceBuilder(
       await stopAcceptanceBuilder(stale, run);
     }
     for (const kept of sweep.kept) {
-      console.log(
-        `[build-cache] keeping builder ${kept}: a live run's, another pid namespace's, or one ` +
-          'whose process start ps could not read',
-      );
+      console.log(`[build-cache] keeping builder ${kept.name}: ${kept.reason}`);
     }
   } else {
     console.warn(

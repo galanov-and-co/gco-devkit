@@ -5,7 +5,11 @@ import {
   BUILDER_CREATE_ARGS,
   START_TOLERANCE_S,
   BUILDX_BUILDER_ENV,
+  KEPT_LIVE,
+  KEPT_OTHER_HOST,
+  KEPT_UNREADABLE,
   acceptanceBuilderName,
+  defaultIdentitySources,
   hostIdentity,
   hostTag,
   makeProcessStartedAt,
@@ -14,7 +18,11 @@ import {
   parseEtime,
   processIsAlive,
   processStartedAt,
+  readEtcMachineId,
+  readPidNamespace,
+  readPlatformUuid,
   removeBuilderOnExit,
+  resolveHostIdentity,
   selfOwner,
   startAcceptanceBuilder,
   stopAcceptanceBuilder,
@@ -22,6 +30,7 @@ import {
   type BuilderOwner,
   type DetachedSpawn,
   type DockerResult,
+  type HostIdentity,
 } from './build-cache.js';
 
 /** A `docker` stand-in that records every call and answers from `answer`. */
@@ -49,6 +58,7 @@ const lsLine = (name: string): string =>
 
 const SELF: BuilderOwner = { host: 'aaaaaa', pid: 33, start: 1_000 };
 const SELF_NAME = 'gco-acceptance-aaaaaa-33-1000';
+const IDENTITY: HostIdentity = { identity: 'm1|', source: 'IOPlatformUUID' };
 
 const quiet = () => {
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -84,7 +94,7 @@ describe('builder names', () => {
 
   it('scope pids by machine and pid namespace, with the hostname only as a fallback', () => {
     const sources = (machineId?: string, pidNamespace?: string, host = 'laptop') => ({
-      machineId: () => machineId,
+      machineId: () => (machineId === undefined ? undefined : { value: machineId, source: 'x' }),
       pidNamespace: () => pidNamespace,
       hostname: () => host,
     });
@@ -96,6 +106,62 @@ describe('builder names', () => {
     // Two machines sharing a remote daemon: same initial-namespace inode, different machines.
     expect(hostIdentity(sources('m1', 'pid:[1]'))).not.toBe(hostIdentity(sources('m2', 'pid:[1]')));
     expect(hostIdentity(sources(undefined, undefined, 'laptop'))).toBe('laptop|');
+    expect(resolveHostIdentity(sources(undefined, undefined)).source).toBe(
+      'hostname (no machine id)',
+    );
+    expect(resolveHostIdentity(sources('m1', 'pid:[4026531836]')).source).toBe(
+      'x and pid:[4026531836]',
+    );
+  });
+});
+
+describe('identity readers', () => {
+  const ID = '0123456789abcdef0123456789abcdef';
+
+  it('reads /etc/machine-id, and counts an empty or uninitialized one as missing', () => {
+    const read = vi.fn<(path: string) => string>(() => `${ID}\n`);
+    expect(readEtcMachineId(read)).toBe(ID);
+    expect(read).toHaveBeenCalledWith('/etc/machine-id');
+    for (const content of ['', '  \n', 'uninitialized\n', ID.toUpperCase(), `${ID}0`]) {
+      expect(readEtcMachineId(() => content)).toBeUndefined();
+    }
+    expect(
+      readEtcMachineId(() => {
+        throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+      }),
+    ).toBeUndefined();
+  });
+
+  it('reads IOPlatformUUID from ioreg output, and nothing without ioreg', () => {
+    const ioreg = [
+      '+-o J316sAP  <class IOPlatformExpertDevice, id 0x100000202>',
+      '    "IOPlatformSerialNumber" = "XYZ"',
+      '    "IOPlatformUUID" = "9F3A2B1C-0D4E-4F5A-8B6C-7D8E9F0A1B2C"',
+    ].join('\n');
+    expect(readPlatformUuid(() => ioreg)).toBe('9F3A2B1C-0D4E-4F5A-8B6C-7D8E9F0A1B2C');
+    expect(
+      readPlatformUuid(() => {
+        throw new Error('spawnSync ioreg ENOENT');
+      }),
+    ).toBeUndefined();
+  });
+
+  it('reads the pid namespace from /proc/self/ns/pid', () => {
+    const readlink = vi.fn<(path: string) => string>(() => 'pid:[4026531836]');
+    expect(readPidNamespace(readlink)).toBe('pid:[4026531836]');
+    expect(readlink).toHaveBeenCalledWith('/proc/self/ns/pid');
+  });
+
+  it('reads the real sources of this OS: a UUID on macOS, a pid namespace on Linux', () => {
+    const onDarwin = process.platform === 'darwin';
+    const machine = defaultIdentitySources.machineId();
+    expect(machine?.source).toBe(
+      onDarwin ? 'IOPlatformUUID' : machine === undefined ? undefined : '/etc/machine-id',
+    );
+    expect(machine?.value ?? '').toMatch(
+      onDarwin ? /^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$/ : /^([0-9a-f]{32})?$/,
+    );
+    expect(defaultIdentitySources.pidNamespace() ?? '').toMatch(onDarwin ? /^$/ : /^pid:\[\d+\]$/);
   });
 });
 
@@ -179,10 +245,10 @@ describe('sweepAcceptanceBuilders', () => {
       SELF_NAME,
     ]);
     expect(sweep.kept).toEqual([
-      'gco-acceptance-aaaaaa-7-500',
-      'gco-acceptance-aaaaaa-11-500',
-      'gco-acceptance-aaaaaa-12-500',
-      'gco-acceptance-bbbbbb-8-500',
+      { name: 'gco-acceptance-aaaaaa-7-500', reason: KEPT_LIVE },
+      { name: 'gco-acceptance-aaaaaa-11-500', reason: KEPT_UNREADABLE },
+      { name: 'gco-acceptance-aaaaaa-12-500', reason: KEPT_LIVE },
+      { name: 'gco-acceptance-bbbbbb-8-500', reason: KEPT_OTHER_HOST },
     ]);
     expect(START_TOLERANCE_S).toBe(60);
     expect(isAlive).not.toHaveBeenCalledWith(33);
@@ -194,7 +260,12 @@ describe('startAcceptanceBuilder', () => {
     quiet();
     const env: NodeJS.ProcessEnv = {};
     const docker = fakeDocker(withBuilders(['default']));
-    const name = await startAcceptanceBuilder({ run: docker.run, env, self: SELF });
+    const name = await startAcceptanceBuilder({
+      run: docker.run,
+      env,
+      self: SELF,
+      identity: IDENTITY,
+    });
     expect(name).toBe(SELF_NAME);
     expect(env[BUILDX_BUILDER_ENV]).toBe(name);
     expect(docker.calls).toEqual([
@@ -210,7 +281,7 @@ describe('startAcceptanceBuilder', () => {
       '--driver-opt',
       'default-load=true',
       '--buildkitd-flags',
-      '--allow-insecure-entitlement=network.host --oci-worker-gc --oci-worker-gc-keepstorage=1000,16000,10000',
+      '--allow-insecure-entitlement=network.host --oci-worker-gc --oci-worker-gc-keepstorage=1000,5000,20000',
     ]);
   });
 
@@ -218,7 +289,7 @@ describe('startAcceptanceBuilder', () => {
     quiet();
     vi.stubEnv(BUILDX_BUILDER_ENV, 'default');
     const docker = fakeDocker(withBuilders([]));
-    const name = await startAcceptanceBuilder({ run: docker.run, self: SELF });
+    const name = await startAcceptanceBuilder({ run: docker.run, self: SELF, identity: IDENTITY });
     expect(process.env[BUILDX_BUILDER_ENV]).toBe(name);
   });
 
@@ -229,6 +300,7 @@ describe('startAcceptanceBuilder', () => {
       run: docker.run,
       env: {},
       self: SELF,
+      identity: IDENTITY,
       isAlive: () => false,
     });
     await stopAcceptanceBuilder(name ?? '', docker.run);
@@ -246,7 +318,7 @@ describe('startAcceptanceBuilder', () => {
   it("removes a stale builder with the run's own name before creating it", async () => {
     quiet();
     const docker = fakeDocker(withBuilders([SELF_NAME]));
-    await startAcceptanceBuilder({ run: docker.run, env: {}, self: SELF });
+    await startAcceptanceBuilder({ run: docker.run, env: {}, self: SELF, identity: IDENTITY });
     const rm = docker.calls.findIndex((c) => c[1] === 'rm' && c[3] === SELF_NAME);
     const create = docker.calls.findIndex((c) => c[1] === 'create');
     expect(rm).toBeGreaterThan(-1);
@@ -263,7 +335,7 @@ describe('startAcceptanceBuilder', () => {
         : OK,
     );
     await expect(
-      startAcceptanceBuilder({ run: docker.run, env, self: SELF }),
+      startAcceptanceBuilder({ run: docker.run, env, self: SELF, identity: IDENTITY }),
     ).resolves.toBeUndefined();
     expect(env[BUILDX_BUILDER_ENV]).toBeUndefined();
     expect(docker.calls).toEqual([['info', '--format', '{{.ServerVersion}}']]);
@@ -275,7 +347,9 @@ describe('startAcceptanceBuilder', () => {
     const docker = fakeDocker((args) =>
       args[0] === 'buildx' ? { exitCode: 1, output: "'buildx' is not a docker command" } : OK,
     );
-    expect(await startAcceptanceBuilder({ run: docker.run, env, self: SELF })).toBeUndefined();
+    expect(
+      await startAcceptanceBuilder({ run: docker.run, env, self: SELF, identity: IDENTITY }),
+    ).toBeUndefined();
     expect(env[BUILDX_BUILDER_ENV]).toBeUndefined();
     expect(docker.calls.map((c) => c[1])).toEqual(['--format', 'version']);
   });
@@ -286,7 +360,9 @@ describe('startAcceptanceBuilder', () => {
     const docker = fakeDocker((args) =>
       args[1] === 'ls' ? { exitCode: 1, output: 'unknown flag: --format' } : OK,
     );
-    expect(await startAcceptanceBuilder({ run: docker.run, env, self: SELF })).toBe(SELF_NAME);
+    expect(
+      await startAcceptanceBuilder({ run: docker.run, env, self: SELF, identity: IDENTITY }),
+    ).toBe(SELF_NAME);
     expect(env[BUILDX_BUILDER_ENV]).toBe(SELF_NAME);
     expect(docker.calls.some((c) => c[1] === 'rm')).toBe(false);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('buildx ls failed'));
@@ -298,10 +374,22 @@ describe('startAcceptanceBuilder', () => {
     const docker = fakeDocker(
       withBuilders([], (args) => (args[1] === 'create' ? { exitCode: 1, output: 'boom' } : OK)),
     );
-    await expect(startAcceptanceBuilder({ run: docker.run, env, self: SELF })).rejects.toThrow(
-      'could not create',
-    );
+    await expect(
+      startAcceptanceBuilder({ run: docker.run, env, self: SELF, identity: IDENTITY }),
+    ).rejects.toThrow('could not create');
     expect(env[BUILDX_BUILDER_ENV]).toBeUndefined();
+  });
+
+  it('logs where its host tag came from and why it keeps a builder', async () => {
+    quiet();
+    const log = vi.mocked(console.log);
+    const docker = fakeDocker(withBuilders(['gco-acceptance-bbbbbb-8-500']));
+    await startAcceptanceBuilder({ run: docker.run, env: {}, identity: IDENTITY });
+    const lines = log.mock.calls.map((c) => String(c[0]));
+    expect(lines).toContain(`[build-cache] host tag ${hostTag('m1|')} from IOPlatformUUID`);
+    expect(lines).toContain(
+      `[build-cache] keeping builder gco-acceptance-bbbbbb-8-500: ${KEPT_OTHER_HOST}`,
+    );
   });
 });
 
