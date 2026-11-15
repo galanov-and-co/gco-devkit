@@ -20,8 +20,14 @@
   },
   "packageRules": [
     {
-      "description": "Internal @galanov-and-co packages: skip release-age delay (we trust our own scope)",
-      "matchPackageNames": ["@galanov-and-co/**"],
+      "description": "First-party npm packages and container images skip the release-age delay. Each is reviewed and gated in its own repository before it publishes, so a cooldown on it delays a reviewed artefact and ages nothing. Both globs are safe because only the org can publish into them: `@galanov-and-co/**` is an npm org scope, and `ghcr.io/galanov-and-co/**` is the org's GHCR namespace (the gco-platform deployer images gco-infra pins, `vrt-runner`).",
+      "matchPackageNames": ["@galanov-and-co/**", "ghcr.io/galanov-and-co/**"],
+      "minimumReleaseAge": "0 days"
+    },
+    {
+      "description": "First-party GitHub Actions and reusable workflows (`uses: galanov-and-co/gco-devkit/...@v1`) skip the release-age delay, for the reason the rule above gives. The github-actions manager looks them up on the `github-tags` datasource as `galanov-and-co/<repo>`. Scoped to that datasource because only there does a bare `galanov-and-co/` name mean the org's own repositories; on Docker Hub the same name is a namespace the org does not hold.",
+      "matchDatasources": ["github-tags"],
+      "matchPackageNames": ["galanov-and-co/**"],
       "minimumReleaseAge": "0 days"
     },
     {
