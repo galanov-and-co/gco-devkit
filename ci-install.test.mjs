@@ -3,7 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { constants, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, test } from 'node:test';
+import { afterEach, mock, test } from 'node:test';
 
 import {
   ATTEMPTS,
@@ -48,17 +48,23 @@ const gone = (pid) => {
   }
 };
 /**
+ * How long any one wait on an event may take: five times the slowest seen on one CPU shared with 16 busy loops (an
+ * inspector start, 1.8 s). Each test's timeout is above the sum of its own waits, so a regression fails on the named
+ * limit, not on the timeout.
+ */
+const LIMIT_MS = 10_000;
+/**
  * `check()` polled until it holds, or false after `ms`. Every wait in this file is on an event, never a fixed sleep:
  * the suite gates Build setup on loaded fleet runners, and a sleep long enough there is slow everywhere else.
  */
-async function until(check, ms = 20_000) {
+async function until(check, ms = LIMIT_MS) {
   for (const end = Date.now() + ms; ; await new Promise((r) => setTimeout(r, 20))) {
     if (check()) return true;
     if (Date.now() >= end) return false;
   }
 }
 /** `promise`, or a failure that names `what` once `ms` has passed, so a regression fails as itself, not as a timeout. */
-function within(promise, what, ms = 20_000) {
+function within(promise, what, ms = LIMIT_MS) {
   let timer;
   const limit = new Promise((_, reject) => {
     timer = setTimeout(() => reject(new Error(`${what} within ${ms} ms`)), ms);
@@ -362,13 +368,14 @@ test('installOnce diagnoses, then kills the whole group of, an install that goes
   }
 });
 
-test('installOnce keeps the exit code of an install that ends during the diagnosis', { timeout: 30_000 }, async () => {
+test('installOnce keeps the exit code of an install that ends during the diagnosis', { timeout: 45_000 }, async () => {
   const pidFile = join(tmp(), 'grandchild');
   let grandchild;
   try {
     // pnpm exits 0 while the diagnosis runs, but a grandchild still holds the output pipe.
     const script = SILENT_TREE(pidFile, "process.on('SIGUSR2', () => process.exit(0)); setInterval(() => {}, 1000);", 'inherit');
     let child;
+    let failure;
     const result = await install({
       command: node,
       args: ['--input-type=module', '-e', script],
@@ -382,10 +389,13 @@ test('installOnce keeps the exit code of an install that ends during the diagnos
         const exited = new Promise((r) => child.once('exit', r));
         process.kill(pid, 'SIGUSR2');
         // The diagnosis ends once the install has exited, however long a loaded box takes to run its handler.
-        await within(exited, 'the install did not exit on SIGUSR2');
+        await within(exited, 'the install did not exit on SIGUSR2').catch((err) => {
+          failure = err;
+          throw err;
+        });
       },
     });
-    assert.deepEqual(result, { code: 0 });
+    assert.deepEqual(result, { code: 0 }, failure?.message);
     assert.equal(await until(() => gone(grandchild)), true, 'the grandchild outlived the kill');
   } finally {
     if (grandchild) kill(grandchild);
@@ -412,7 +422,7 @@ test('inspectorStack prints the JavaScript a busy node is running', { skip: !has
     await within(lineFrom(busy.stdout, 'spinning'), 'the busy node never started its loop');
     assert.deepEqual(listeningPorts(busy.pid), []);
     // A wait limit far past a loaded box's inspector start: the call returns as soon as the stack is in.
-    const lines = await inspectorStack(busy.pid, { timeoutMs: 20_000 });
+    const lines = await inspectorStack(busy.pid, { timeoutMs: LIMIT_MS });
     assert.equal(lines[0], `inspector pid=${busy.pid}:`, lines.join('\n'));
     assert.match(lines[1], /^ {2}js at spinInTheRegexScanner \(.*:1:\d+\)$/);
   } finally {
@@ -420,7 +430,7 @@ test('inspectorStack prints the JavaScript a busy node is running', { skip: !has
   }
 });
 
-test('a cancelled wrapper takes the install it started with it', { timeout: 30_000 }, async () => {
+test('a cancelled wrapper takes the install it started with it', { timeout: 60_000 }, async () => {
   const bin = tmp();
   const pidFile = join(bin, 'pnpm.pid');
   const childFile = join(bin, 'child.pid');
@@ -487,7 +497,7 @@ async function fakeInstall(children) {
 
 test(
   'diagnose prints the JavaScript a computing node runs, says when one cannot be inspected, and when one is gone',
-  { skip: !hasProc, timeout: 30_000 },
+  { skip: !hasProc, timeout: 60_000 },
   async () => {
     const { reportDir, root, pids } = await fakeInstall([
       ['busy', SPIN],
@@ -506,7 +516,7 @@ test(
     try {
       // Each wait limit is far past what a loaded box takes: the report (84 ms at most, one CPU shared with 16 busy
       // loops) and the inspector (1.8 s at most); the inspector call returns as soon as the stack is in.
-      await diagnose(root, reportDir, { log: (line) => lines.push(line), waitMs: 2000, inspectMs: 20_000 });
+      await diagnose(root, reportDir, { log: (line) => lines.push(line), waitMs: 2000, inspectMs: LIMIT_MS });
     } finally {
       process.kill = send;
     }
@@ -523,7 +533,7 @@ test(
 
 test(
   'diagnose names what a blocked node waits on, reports an idle one, and leaves one without the flags unsignalled',
-  { skip: !hasProc, timeout: 30_000 },
+  { skip: !hasProc, timeout: 60_000 },
   async () => {
     const fifo = join(tmp(), 'fifo');
     spawnSync('mkfifo', [fifo]);
@@ -547,7 +557,8 @@ test(
 );
 
 test('each inspector wait runs to its limit and names it: inspectMs, its 5 s default, and the inspectorStack default', { timeout: 30_000 }, async () => {
-  // A shell that catches SIGUSR1 but never opens an inspector port, so every wait on it runs to its limit.
+  // A shell that catches SIGUSR1 but never opens an inspector port, so every wait on it runs to its limit. The limits
+  // run on a mocked clock, so the two 5 s defaults cost milliseconds; the signals, /proc and the shell stay real.
   const sh = spawn('sh', ['-c', 'trap : USR1; echo ready; while :; do sleep 1; done'], {
     stdio: ['ignore', 'pipe', 'ignore'],
     detached: true,
@@ -576,7 +587,21 @@ test('each inspector wait runs to its limit and names it: inspectMs, its 5 s def
     await diagnose(sh.pid, tmp(), { proc, waitMs: 300, ...options, log });
     return lines.join('\n');
   };
-  const [limited, byDefault, direct] = await Promise.all([run({ inspectMs: 1 }), run({}), inspectorStack(sh.pid)]);
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  let results;
+  try {
+    const all = Promise.all([run({ inspectMs: 1 }), run({}), inspectorStack(sh.pid)]).then((r) => (results = r));
+    // 50 ms steps up to 60 s of mocked time; each step lets the woken code run before the next.
+    for (let step = 0; step < 1200 && !results; step++) {
+      mock.timers.tick(50);
+      await new Promise((r) => setImmediate(r));
+    }
+    assert.ok(results, 'the inspector waits did not end within 60 s of mocked time');
+    await all;
+  } finally {
+    mock.timers.reset();
+  }
+  const [limited, byDefault, direct] = results;
   assert.match(limited, new RegExp(`pid=${sh.pid} node: computing \\(\\+40 CPU ticks, state=R\\)`), limited);
   assert.match(limited, new RegExp(`inspector pid=${sh.pid}: no inspector port opened within 1 ms`), limited);
   assert.match(byDefault, new RegExp(`inspector pid=${sh.pid}: no inspector port opened within 5000 ms`), byDefault);
