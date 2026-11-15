@@ -70,6 +70,7 @@
       "scaffolder|acceptance/harness/frontend-serve.unit.test.ts > optimizedDependencies > splits the plural line into its packages",
       "scaffolder|acceptance/harness/frontend-serve.unit.test.ts > the test runner environment is not the servers’ environment > names vitest’s variables and nothing a user shell sets",
       "scaffolder|acceptance/harness/frontend-serve.unit.test.ts > the test runner environment is not the servers’ environment > runCommand drops what unsetEnv names and keeps the rest",
+      "scaffolder|acceptance/harness/generate.unit.test.ts > runLockfileOnly resolves under the scaffold's own maturity gate > passes pnpm no config flag and no environment of its own",
       "scaffolder|acceptance/harness/git.unit.test.ts > lefthookNoOpExitAccepted > accepts exit 0",
       "scaffolder|acceptance/harness/git.unit.test.ts > lefthookNoOpExitAccepted > accepts exit 1 carrying exactly the #1512 line for this job and hook",
       "scaffolder|acceptance/harness/git.unit.test.ts > lefthookNoOpExitAccepted > refuses any other exit code, even with the #1512 line",

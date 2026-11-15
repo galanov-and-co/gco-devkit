@@ -114,8 +114,13 @@ export interface GenerateOptions {
  * `--ignore-scripts` keeps lockfile generation side-effect-free (no postinstall
  * codegen). Throws on failure — a scaffold whose deps cannot resolve is a
  * generation/template bug, exactly what Phase 1 must catch.
+ *
+ * It resolves under the scaffold's own maturity gate: no `--config.*` flag and
+ * no environment of its own, either of which would relax the gate for this one
+ * command where no row can see it afterwards. `generate.unit.test.ts` pins the
+ * call.
  */
-async function runLockfileOnly(projectDir: string): Promise<void> {
+export async function runLockfileOnly(projectDir: string): Promise<void> {
   const result = await runCommand(
     'pnpm',
     ['install', '--lockfile-only', '--ignore-scripts'],

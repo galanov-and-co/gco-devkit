@@ -273,12 +273,12 @@ describe('run — root checks (full-multi-stack) [run]', () => {
   it.skipIf(gate.skip)(
     `deps:maturity-gate:check — passes; names what it graded (${gate.reason}) [positive]`,
     async () => {
-      // The gate pnpm actually applies in the scaffold, under the harness's own
-      // environment. pnpm layers config (environment, CLI flags, `.npmrc`, global
-      // config) over `pnpm-workspace.yaml`, so a `pnpm_config_minimum_release_age=0`
-      // in the run's environment resolves every scaffold at 0 while the file still
-      // reads 10080. The guard below reads only the file; this reads the effective
-      // value, the same pairing devkit-ci's Renovate validator uses for npm's gate.
+      // The gate pnpm applies in the scaffold under the run's own environment. A
+      // `pnpm_config_minimum_release_age` (or `_exclude`) set there overrides
+      // `pnpm-workspace.yaml`, so every scaffold would resolve relaxed while the file,
+      // and the guard below that reads only the file, still say 10080. This reads the
+      // effective value under the same environment. A flag passed to the resolving
+      // install itself is not visible here; `generate.unit.test.ts` pins that call.
       const age = await runCommand('pnpm', ['config', 'get', 'minimumReleaseAge'], {
         cwd: scaffold.projectDir,
         timeout: 60_000,
@@ -292,8 +292,16 @@ describe('run — root checks (full-multi-stack) [run]', () => {
         timeout: 60_000,
       });
       expect(exclude.exitCode, exclude.output.slice(-1000)).toBe(0);
+      // pnpm prints a list as JSON and a scalar (or an unset key) bare, so parse
+      // leniently and let the assertion name the failure.
+      let effectiveExclude: unknown = exclude.stdout.trim();
+      try {
+        effectiveExclude = JSON.parse(exclude.stdout) as unknown;
+      } catch {
+        // not JSON: compared as the raw string, which never equals the list
+      }
       expect(
-        JSON.parse(exclude.stdout) as unknown,
+        effectiveExclude,
         'the effective exclude list in the scaffold is the shipped one',
       ).toEqual(['@galanov-and-co/*']);
       // The guard reads one YAML file and installs nothing, so it runs on the
