@@ -189,13 +189,23 @@ const MAX_SLEEPS = 100;
  * its deadline from the real clock never reaches it. So reading the clock too often without a
  * sleep throws, and sleeping too often rejects, and the test fails at once with that cause
  * instead of a Vitest timeout or a worker out of memory.
+ *
+ * A sleep resolves on a later macrotask, and `awake` wraps the script's fetch to reject any
+ * request sent before then, so a script that does not await its sleep fails too.
  */
 function fakeClock() {
   let t = 0;
   let reads = 0;
+  let sleeping = false;
   const sleeps: number[] = [];
   return {
     sleeps,
+    awake:
+      (inner: typeof fetch): typeof fetch =>
+      (input, init) =>
+        sleeping
+          ? Promise.reject(new Error('request sent while the script should be sleeping'))
+          : inner(input, init),
     now: () => {
       reads += 1;
       if (reads > MAX_READS_WITHOUT_SLEEP) {
@@ -214,7 +224,13 @@ function fakeClock() {
       reads = 0;
       sleeps.push(ms);
       t += ms;
-      return Promise.resolve();
+      sleeping = true;
+      return new Promise<void>((resolve) => {
+        setImmediate(() => {
+          sleeping = false;
+          resolve();
+        });
+      });
     },
   };
 }
@@ -261,8 +277,8 @@ describe('status', () => {
 
   it('a 503 for the whole window fails and retries', async () => {
     site.status = 503;
-    const { sleeps, now, sleep } = fakeClock();
-    const row = await check('Status', {}, { now, sleep });
+    const { sleeps, awake, now, sleep } = fakeClock();
+    const row = await check('Status', {}, { fetch: awake(wwwFetch), now, sleep });
     expect(row).toEqual({ check: 'Status', result: 'fail', detail: `${origin}/ gave HTTP 503 for 0.6 s` });
     // A 600 ms window at 100 ms intervals: attempts at 0, 100, …, 600 ms, a sleep between each pair.
     expect(seenHeaders.length).toBe(7);
@@ -271,12 +287,12 @@ describe('status', () => {
 
   it('a 503 that turns into a 200 inside the window passes', async () => {
     site.status = 503;
-    const { sleeps, now, sleep } = fakeClock();
-    const recovering = (url: string, init?: RequestInit) => {
+    const { sleeps, awake, now, sleep } = fakeClock();
+    const recovering: typeof fetch = (url, init) => {
       if (seenHeaders.length === 3) site.status = 200;
       return wwwFetch(url, init);
     };
-    const row = await check('Status', {}, { fetch: recovering, now, sleep });
+    const row = await check('Status', {}, { fetch: awake(recovering), now, sleep });
     expect(row).toEqual({ check: 'Status', result: 'pass', detail: `${origin}/ answered 200` });
     expect(seenHeaders.length).toBe(4);
     // The pass came inside the window on the injected clock: three sleeps, at 300 of 600 ms.
@@ -284,13 +300,13 @@ describe('status', () => {
   });
 
   it('a request that throws for the whole window fails with the error, after the same attempts', async () => {
-    const { sleeps, now, sleep } = fakeClock();
+    const { sleeps, awake, now, sleep } = fakeClock();
     let calls = 0;
     const refused = () => {
       calls += 1;
       return Promise.reject(new TypeError('fetch failed', { cause: new Error('connect ECONNREFUSED') }));
     };
-    const row = await check('Status', {}, { fetch: refused, now, sleep });
+    const row = await check('Status', {}, { fetch: awake(refused), now, sleep });
     expect(row).toEqual({ check: 'Status', result: 'fail', detail: `${origin}/ gave connect ECONNREFUSED for 0.6 s` });
     expect(calls).toBe(7);
     expect(sleeps).toHaveLength(6);
