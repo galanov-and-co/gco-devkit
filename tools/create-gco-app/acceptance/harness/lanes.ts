@@ -12,10 +12,10 @@
  * `GCO_ACCEPTANCE_LANE` selects the lane. Unset, a run sees every file, as a
  * single-file run, `test:acceptance:collect` and the inventory need it to.
  *
- * Two runs of one checkout at once need their own run-wide files, so a lane
- * names its ledger (`ledger.ts`) and the private lane its fixture path
- * (`fixture-path.ts`): `global-setup.ts` deletes the fixture on entry and at
- * teardown, and in the private lane that must never be the shared lane's.
+ * Two runs of one checkout at once need their own run-wide files, so each lane
+ * names its ledger (`ledger.ts`) and its fixture path (`fixture-path.ts`), and a
+ * run outside both lanes keeps the bare fixture path: `global-setup.ts` deletes
+ * the fixture on entry and at teardown, so no run may share another's.
  *
  * A leaf module: the vitest config and `global-setup.ts` import it.
  */
