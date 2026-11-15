@@ -138,7 +138,7 @@ function jobSteps(doc: unknown, id: 'setup' | 'test'): { name?: string; run?: st
 }
 
 const TYPE_CHECK_RUN = 'pnpm -r --if-present run type-check';
-const INSTALL_RUN = 'pnpm install --frozen-lockfile';
+const INSTALL_RUN = 'node ci-install.mjs --frozen-lockfile';
 
 /**
  * A package with no `build` (packages/openapi-toolkit) is type-checked in CI by
@@ -162,7 +162,7 @@ describe('Build & Test — every package type-check runs after the build (gco-de
   it('T6: setup and every shard install with scripts on, so prepare builds the workspace', async () => {
     const doc = parseYamlDocument(await read(CI));
     for (const id of ['setup', 'test'] as const) {
-      const installs = jobSteps(doc, id).filter((s) => s.run?.includes('pnpm install'));
+      const installs = jobSteps(doc, id).filter((s) => /pnpm install|ci-install\.mjs/.test(s.run ?? ''));
       expect(installs.map((s) => s.run?.trim())).toEqual([INSTALL_RUN]);
     }
   });

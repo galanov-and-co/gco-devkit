@@ -239,8 +239,8 @@ describe('dependency sources', () => {
   // The ranges below were copied by hand from the core, resources, sdk-trace and
   // sdk-trace-base 2.12.0 manifests on 2026-10-25 (the same across the 2.x
   // line), so this test cannot see a new release change them. The registry
-  // guard is acceptance global setup at GCO_ACCEPTANCE_MINIMUM_RELEASE_AGE=0,
-  // which resolves the real tree under strictPeerDependencies. Each consumer needs
+  // guard is acceptance global setup, which resolves the real tree under the
+  // shipped 7-day gate and strictPeerDependencies. Each consumer needs
   // its own allowance: pnpm matches `<consumer>><peer>`, and removing any one
   // of the four alone fails resolution again (measured on a full-multi-stack
   // scaffold, 2026-10-25).

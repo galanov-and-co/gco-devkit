@@ -277,8 +277,13 @@ async function rewriteOverridesToVendored(
 /**
  * Regenerate the lockfile against the rewritten `overrides:`. Must run in the
  * scaffold root so pnpm sees the workspace declaration.
+ *
+ * It resolves under the scaffold's own maturity gate: no `--config.*` flag and
+ * no environment of its own, either of which would relax the gate for this one
+ * command where no row can see it afterwards. `live-stack-lockfile.unit.test.ts`
+ * pins the call.
  */
-async function regenerateLockfile(projectDir: string): Promise<void> {
+export async function regenerateLockfile(projectDir: string): Promise<void> {
   const result = await runCapture(
     'pnpm',
     ['install', '--lockfile-only', '--ignore-scripts'],
@@ -720,7 +725,11 @@ export async function startLiveStack(
           // D1s make every worker binding ambiguous, so no worker migrates a
           // D1 and no `worker-d1-migrate-*` service exists here — naming one
           // would make `compose logs` exit non-zero and cost us the postgres
-          // logs too, which is the diagnostic we actually need.
+          // logs too, which is the diagnostic we actually need. The database
+          // and its schemas job come first: a failed `schemas-main` printed
+          // nothing of its own without them (gco-devkit#1255).
+          'postgres-main',
+          'schemas-main',
           'postgres-migrate-main',
         ],
         { cwd: projectDir, timeoutMs: 30_000 },
@@ -742,7 +751,7 @@ export async function startLiveStack(
       `live-stack: docker compose up ${failure(result)} in ${projectDir} ` +
         `(exit ${result.exitCode}):\n${result.output.slice(-3000)}\n\n` +
         `${formatDiagnostic('compose ps --all', status, 3000)}\n\n` +
-        formatDiagnostic('migration logs --tail 200', logs, 12_000),
+        formatDiagnostic('postgres, schemas and migration logs --tail 200', logs, 12_000),
     );
   }
   const paths = routedHealthPaths(await readFile(path.join(projectDir, 'compose.yaml'), 'utf-8'));

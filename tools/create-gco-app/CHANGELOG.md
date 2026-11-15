@@ -1,5 +1,12 @@
 # Changelog
 
+## [8.2.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v8.2.0...create-gco-app-v8.2.1) (2026-11-15)
+
+
+### Bug Fixes
+
+* **create-gco-app:** probe the scaffolded Postgres healthcheck over TCP ([#1256](https://github.com/galanov-and-co/gco-devkit/issues/1256)) ([f90378c](https://github.com/galanov-and-co/gco-devkit/commit/f90378c954d9929ab1f8ecc48699d9ec1d652bec))
+
 ## [8.2.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v8.1.0...create-gco-app-v8.2.0) (2026-11-15)
 
 
