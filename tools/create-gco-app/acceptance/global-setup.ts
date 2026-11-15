@@ -30,6 +30,8 @@
  *    vitest composes each fork's environment when the fork starts, which is
  *    after `setup()` has returned. A stale or missing value is also harmless
  *    here — the fork falls back to probing for itself.
+ *  - **The run's BuildKit builder goes over `process.env` too** (`BUILDX_BUILDER`, see
+ *    `harness/build-cache.ts`). `teardown()` removes it, and the build cache with it.
  *
  * READ-ONLY CONTRACT: tests must NOT mutate the shared scaffolds directly.
  * Positives read the installed state; negatives COPY the
@@ -85,6 +87,10 @@ import {
   resolveCopyMethod,
 } from './harness/workspace.js';
 import { getScenario } from './scenarios.js';
+import { startAcceptanceBuilder, stopAcceptanceBuilder } from './harness/build-cache.js';
+
+/** This run's BuildKit builder (`harness/build-cache.ts`); `teardown()` removes it. */
+let builder: string | undefined;
 
 interface FixtureEntry {
   readonly slug: string;
@@ -183,6 +189,10 @@ export async function setup(): Promise<void> {
   // build a suite root and spawn `python3`/`cp` for a method it never uses.
   await exportCopyMethod();
 
+  // Every image this run builds goes to a builder of its own, so `teardown()` can remove the
+  // build cache with it (gco-devkit#1249). After the skip guard: a structure-only run builds no image.
+  builder = await startAcceptanceBuilder();
+
   // A stale fixture from a previous aborted run would point at a deleted
   // scaffold; remove it before we (re)write.
   await rm(FIXTURE_PATH, { force: true });
@@ -273,6 +283,11 @@ async function verifyProtectedSets(): Promise<string | undefined> {
 }
 
 export async function teardown(): Promise<void> {
+  // First, so nothing below can stop it: the cache it holds is what fills the Docker VM.
+  if (builder !== undefined) {
+    await stopAcceptanceBuilder(builder);
+    builder = undefined;
+  }
   // The run ledger: each file's part, merged into `acceptance/.out/ledger-<shard>.json`.
   // A merge that throws fails the run at the end; it must not skip the verification and cleanup below.
   let ledgerError: string | undefined;

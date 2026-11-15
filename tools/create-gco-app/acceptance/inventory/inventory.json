@@ -1,6 +1,14 @@
 {
   "tests": {
     "default": [
+      "scaffolder|acceptance/harness/build-cache.unit.test.ts > parseBuilderNames > reads builder names and never a node name",
+      "scaffolder|acceptance/harness/build-cache.unit.test.ts > staleAcceptanceBuilders > selects only this harness's builders whose process is gone",
+      "scaffolder|acceptance/harness/build-cache.unit.test.ts > startAcceptanceBuilder > creates a docker-container builder for this run and exports it in BUILDX_BUILDER",
+      "scaffolder|acceptance/harness/build-cache.unit.test.ts > startAcceptanceBuilder > creates nothing on a host without Buildx",
+      "scaffolder|acceptance/harness/build-cache.unit.test.ts > startAcceptanceBuilder > never prunes the shared build cache",
+      "scaffolder|acceptance/harness/build-cache.unit.test.ts > startAcceptanceBuilder > removes a killed run's builder and leaves a live run's alone",
+      "scaffolder|acceptance/harness/build-cache.unit.test.ts > startAcceptanceBuilder > throws rather than fall back to the default builder when create fails",
+      "scaffolder|acceptance/harness/build-cache.unit.test.ts > stopAcceptanceBuilder > removes the builder with its state, and reports a failure without throwing",
       "scaffolder|acceptance/harness/built-page-paths.unit.test.ts > builtPagePaths > anchors on the whole final segment: a route that merely contains it does not count",
       "scaffolder|acceptance/harness/built-page-paths.unit.test.ts > builtPagePaths > finds a locale nobody declared — the list comes from the build",
       "scaffolder|acceptance/harness/built-page-paths.unit.test.ts > builtPagePaths > ignores a same-route file that is not HTML",
@@ -93,6 +101,8 @@
       "scaffolder|acceptance/harness/glob.unit.test.ts > gobwas matcher faithfulness (matcher choice proof) > `*` crosses `/` (no-separator gobwas semantics)",
       "scaffolder|acceptance/harness/glob.unit.test.ts > gobwas matcher faithfulness (matcher choice proof) > counts only matching paths",
       "scaffolder|acceptance/harness/glob.unit.test.ts > gobwas matcher faithfulness (matcher choice proof) > does not match outside the glob prefix / extension set",
+      "scaffolder|acceptance/harness/global-setup-builder.unit.test.ts > global-setup owns the builder for the run > a structure-only run (GCO_SKIP_SHARED_SCAFFOLDS=1) creates no builder",
+      "scaffolder|acceptance/harness/global-setup-builder.unit.test.ts > global-setup owns the builder for the run > teardown() removes the builder setup() created",
       "scaffolder|acceptance/harness/integrity.unit.test.ts > digestProtectedSet > digests a symlink by its link text, never by following it",
       "scaffolder|acceptance/harness/integrity.unit.test.ts > digestProtectedSet > digests sources and skips generated artifacts",
       "scaffolder|acceptance/harness/integrity.unit.test.ts > digestProtectedSet > is stable across repeated digests of an untouched tree",
