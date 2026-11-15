@@ -45,7 +45,12 @@
       "release-type": "node",
       "component": "i18n",
       "changelog-path": "CHANGELOG.md",
-      "exclude-paths": ["packages/i18n/test"]
+      "exclude-paths": [
+        "packages/i18n/probe-engines",
+        "packages/i18n/registry",
+        "packages/i18n/scripts",
+        "packages/i18n/test"
+      ]
     },
     "packages/openapi-toolkit": {
       "release-type": "node",
@@ -88,7 +93,7 @@
       "component": "agent-codex",
       "changelog-path": "CHANGELOG.md",
       "extra-files": ["src/version.ts"],
-      "exclude-paths": ["packages/agent-codex/tests"]
+      "exclude-paths": ["packages/agent-codex/scripts", "packages/agent-codex/tests"]
     },
     "tools/start-stack": {
       "release-type": "node",

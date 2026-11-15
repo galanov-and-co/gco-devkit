@@ -13,12 +13,13 @@
  * that changes a non-excluded file of the package (portfolio/how-to/releases.md).
  *
  * What this guarantees, per released package with a `files` list:
- * - every excluded path is an existing folder inside the package, and nothing under it ships;
+ * - every excluded path is an existing folder inside the package, nothing under it ships, and it
+ *   neither is, contains nor sits under a build input (unless `files` negates it);
  * - every top-level folder (tracked or untracked, not gitignored) that `files` does not ship is
- *   excluded, unless it is a build input listed below;
+ *   excluded, unless it is a build input;
  * - every folder `files` negates (`!src/__tests__`) is excluded.
  * A new unshipped folder of any name therefore fails here until it is excluded or declared a build
- * input. A folder that ships is never demanded.
+ * input. A folder that ships is never demanded, and a build input is never excluded.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -32,16 +33,23 @@ import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 const CONFIG = '.github/release-please-config.json';
 
 /**
- * Unshipped top-level folders whose changes alter what ships, so a commit touching only them must
- * still release. `src` is the build input of every package that ships `dist`.
+ * Unshipped top-level folders, beyond `src`, whose changes alter what ships without touching any
+ * shipped or built file — so a commit touching only them must still release. `src` is the build
+ * input of every package that ships `dist` and is added per package below.
+ *
+ * Empty today. A generator whose output is checked into `src` and held by a drift test in CI is not
+ * one: a change that alters the output must also change `src`, which releases. That is why i18n's
+ * `scripts/` and `registry/` (drift test: test/registry/registry.integration.test.ts) and
+ * agent-codex's `scripts/` (tests/integration/codex-protocol.integration.test.ts) are excluded, as
+ * is i18n's `probe-engines/`, which only pins the engines the probe and engine tests run on.
  */
-const BUILD_INPUTS: Record<string, string[]> = {
-  // registry-build.ts writes src/registry/*.generated.ts from registry/; probe-engines/ pins the
-  // engines the registry probe measures.
-  'packages/i18n': ['scripts', 'registry', 'probe-engines'],
-  // scripts/gen-codex-protocol.mjs generates src/protocol.
-  'packages/agent-codex': ['scripts'],
-};
+const BUILD_INPUTS: Record<string, string[]> = {};
+
+const buildInputsOf = (packagePath: string, files: { shipped: string[] }): string[] =>
+  [
+    ...(files.shipped.includes(`${packagePath}/dist`) ? ['src'] : []),
+    ...(BUILD_INPUTS[packagePath] ?? []),
+  ].map((name) => `${packagePath}/${name}`);
 
 interface PackageEntry {
   'exclude-paths'?: unknown;
@@ -149,15 +157,30 @@ describe(`${CONFIG} exclude-paths`, () => {
     }
   });
 
+  it.each(withExcludes)(
+    '%s: no excluded path is, contains or sits under a build input',
+    (packagePath) => {
+      const files = filesOf(packagePath) ?? { shipped: [], negated: [] };
+      const buildInputs = buildInputsOf(packagePath, files);
+      for (const excluded of excludePathsOf(packagePath)) {
+        if (files.negated.some((negation) => within(excluded, negation))) continue;
+        const clashing = buildInputs.filter(
+          (input) => within(excluded, input) || within(input, excluded),
+        );
+        expect(
+          clashing,
+          `${excluded} overlaps a build input: a commit changing only that input would no longer release`,
+        ).toEqual([]);
+      }
+    },
+  );
+
   it.each(withFiles)(
     '%s: every unshipped top-level folder is excluded or a declared build input',
     (packagePath) => {
       const files = filesOf(packagePath) ?? { shipped: [], negated: [] };
       const excluded = excludePathsOf(packagePath);
-      const buildInputs = [
-        ...(files.shipped.includes(`${packagePath}/dist`) ? ['src'] : []),
-        ...(BUILD_INPUTS[packagePath] ?? []),
-      ].map((name) => `${packagePath}/${name}`);
+      const buildInputs = buildInputsOf(packagePath, files);
       const unshipped = topLevelFoldersOf(packagePath).filter(
         (folder) => shippedUnder(folder, files).length === 0,
       );
@@ -166,7 +189,8 @@ describe(`${CONFIG} exclude-paths`, () => {
       );
       expect(
         undecided,
-        'exclude each folder, or add it to BUILD_INPUTS if changing it changes what ships',
+        'exclude each folder, or add it to BUILD_INPUTS if changing it alone changes what ships;' +
+          ' an untracked folder of local output: delete or gitignore it',
       ).toEqual([]);
     },
   );
