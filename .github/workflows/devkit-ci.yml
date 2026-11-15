@@ -411,7 +411,9 @@ jobs:
   renovate-config:
     name: Validate Renovate preset
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Twice the slowest run on record (364 s over 40 runs), rounded up.
+    # Twice the slowest run on record, rounded up: 364 s, the maximum of 40 runs on 2026-11-14
+    # 09:25-21:28Z (that run 11:51-11:57Z). The sample is of the previous `npx` step, whose cold runs did
+    # the same full install this step does on every run.
     timeout-minutes: 15
     permissions:
       contents: read
@@ -442,28 +444,51 @@ jobs:
       # ranges to releases younger than 7 days. Copying the file keeps EVERY repository-level npm setting
       # (the gate, its `min-release-age-exclude`, the scope registry) at the same config layer and from its
       # single source; passing `--min-release-age` on the command line would carry one key and silently
-      # drop any key added to `.npmrc` later. The readback below proves the gate in this job's own log
-      # and fails the step if the install context does not hold the checkout's value.
+      # drop any key added to `.npmrc` later. The readback below proves that this npm defines the key
+      # (npm 11.10.0 or later: an older npm echoes the file's value and ignores it) and that the install
+      # context holds the checkout's value, a positive number of days. It fails the step otherwise.
+      #
+      # WHICH NPM. The job has no setup-node step. On the fleet npm comes from gco-infra's runner image
+      # (`node:26.5.0`, so npm 11.17.0); on the hosted fallback it is whatever the image ships.
       #
       # RE2 MUST LOAD. Renovate falls back to JS RegExp with no message when the native `re2` module does
       # not load, and then accepts patterns production's RE2 rejects. Its install script builds the
-      # binding, so a blocked or failed script would weaken the validator silently; the check fails the
-      # job instead.
+      # binding. npm 11.17.0 runs that script; npm 12 blocks install scripts that are not allow-listed, so
+      # `allow-scripts=re2` is appended to the copied `.npmrc` (npm 11.17.0 defines the key too). If the
+      # script is blocked or fails anyway, the check fails the job instead of validating with JS RegExp.
+      # `RENOVATE_X_IGNORE_RE2` would make renovate skip RE2 after the check passed, so it is unset.
       - name: Validate the Renovate configs
         run: |
           prefix="$(mktemp -d "${RUNNER_TEMP:?RUNNER_TEMP is unset - this step must run on a GitHub Actions runner}/renovate-validator.XXXXXX")"
           cp .npmrc "${prefix}/.npmrc"
+          printf '\nallow-scripts=re2\n' >> "${prefix}/.npmrc"
+          npm_version="$(npm --version)"
           gate="$(npm config get min-release-age)"
           held="$(npm config get min-release-age --prefix "$prefix")"
-          echo "min-release-age: checkout ${gate}, install context ${held}"
+          echo "npm ${npm_version}; min-release-age: checkout ${gate}, install context ${held}"
+          if [ "$(printf '%s\n' 11.10.0 "$npm_version" | sort -V | head -n 1)" != 11.10.0 ]; then
+            echo "::error title=Renovate validator::npm ${npm_version} predates min-release-age (npm 11.10.0) and would ignore the gate"
+            exit 1
+          fi
+          for days in "$gate" "$held"; do
+            case "$days" in
+              '' | 0 | *[!0-9]*)
+                echo "::error title=Renovate validator::no positive min-release-age (checkout ${gate}, install context ${held})"
+                exit 1
+                ;;
+            esac
+          done
           if [ "$held" != "$gate" ]; then
             echo "::error title=Renovate validator::the install context holds min-release-age=${held}, the checkout ${gate}"
             exit 1
           fi
           npm install --prefix "$prefix" --no-save --no-package-lock --no-audit --no-fund renovate@43
-          node -e 'const RE2 = require(require.resolve("re2", { paths: [process.argv[1]] })); new RE2(".*");' \
-            "${prefix}/node_modules/renovate"
-          "${prefix}/node_modules/.bin/renovate-config-validator" \
+          if ! node -e 'const RE2 = require(require.resolve("re2", { paths: [process.argv[1]] })); new RE2(".*").exec("test");' \
+            "${prefix}/node_modules/renovate"; then
+            echo "::error title=Renovate validator::re2's native binding did not load (its install script was blocked or failed)"
+            exit 1
+          fi
+          env -u RENOVATE_X_IGNORE_RE2 "${prefix}/node_modules/.bin/renovate-config-validator" \
             configs/renovate/default.json \
             renovate.json
 

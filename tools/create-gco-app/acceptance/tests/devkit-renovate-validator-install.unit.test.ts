@@ -8,8 +8,9 @@
  * with a stub `npm` on PATH, to show where the install goes and what runs.
  *
  * The stub hands every `npm config` call to the real npm, and at `install` it asks the real npm for
- * `min-release-age` with the install's own working directory and flags. That reads the gate the install would
- * honour, without the network: a `--prefix` install reads `<prefix>/.npmrc`, not the checkout's.
+ * `min-release-age` and `allow-scripts` with the install's own working directory and flags. That reads the
+ * config the install would honour, without the network: a `--prefix` install reads `<prefix>/.npmrc`, not the
+ * checkout's. The stub refuses to write anywhere outside this suite's scratch directory.
  */
 
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -19,6 +20,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -28,22 +30,39 @@ import { parse as parseYaml } from 'yaml';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
-const stepRun = ((): string => {
+const step = ((): { run: string; shell?: string } => {
   const doc = parseYaml(
     readFileSync(path.join(DEVKIT_ROOT, '.github/workflows/devkit-ci.yml'), 'utf-8'),
-  ) as { jobs: Record<string, { steps?: { name?: string; run?: string }[] }> };
-  const step = doc.jobs['renovate-config']?.steps?.find(
+  ) as { jobs: Record<string, { steps?: { name?: string; run?: string; shell?: string }[] }> };
+  const found = doc.jobs['renovate-config']?.steps?.find(
     (s) => s.name === 'Validate the Renovate configs',
   );
-  return step?.run ?? '';
+  return { run: found?.run ?? '', shell: found?.shell };
 })();
+
+/**
+ * The shell Actions runs the step under. With no `shell:` on a Linux runner it is `bash -e {0}`: errexit, no
+ * pipefail (job 132625419072 logs `shell: /usr/bin/bash -e {0}`). A step that sets `shell:` must be mapped here.
+ */
+const shellArgs = ((): string[] => {
+  if (step.shell === undefined) return ['-e'];
+  throw new Error(`the step sets shell: ${step.shell}; give the harness that shell's flags`);
+})();
+
+const checkoutNpmrc = readFileSync(path.join(DEVKIT_ROOT, '.npmrc'), 'utf-8');
+/** The checkout's `.npmrc` with its `min-release-age` line replaced, or removed when `line` is empty. */
+const npmrcWithGate = (line: string): string => {
+  expect(checkoutNpmrc).toMatch(/^min-release-age=.*$/m);
+  return checkoutNpmrc.replace(/^min-release-age=.*\n?/m, line ? `${line}\n` : '');
+};
 
 let scratch = '';
 let realNpm = '';
+let realNpmVersion = '';
 /** The environment every npm here runs in: no inherited npm config, and a HOME of its own. */
 let cleanEnv: NodeJS.ProcessEnv = {};
 beforeAll(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'gco-renovate-validator-'));
+  scratch = realpathSync(mkdtempSync(path.join(tmpdir(), 'gco-renovate-validator-')));
   realNpm = execFileSync('bash', ['-c', 'command -v npm'], { encoding: 'utf-8' }).trim();
   const home = path.join(scratch, 'home');
   mkdirSync(home);
@@ -53,6 +72,10 @@ beforeAll(() => {
     Object.entries(process.env).filter(([k]) => !k.toLowerCase().startsWith('npm_config_')),
   );
   cleanEnv['HOME'] = home;
+  realNpmVersion = execFileSync(realNpm, ['--version'], {
+    encoding: 'utf-8',
+    env: cleanEnv,
+  }).trim();
 });
 afterAll(() => {
   if (scratch) rmSync(scratch, { recursive: true, force: true });
@@ -60,24 +83,57 @@ afterAll(() => {
 
 interface StepResult {
   status: number | null;
+  stdout: string;
   stderr: string;
   npmArgs: string[];
   /** The directory npm installed into: `--prefix`, or its working directory without one. */
   installDir: string;
   /** `min-release-age` as the real npm resolves it in the install's own context. */
   installGate: string;
+  /** `allow-scripts` as the real npm resolves it in the install's own context. */
+  installAllowScripts: string;
   validatorDir: string;
+  /** `RENOVATE_X_IGNORE_RE2` as the validator saw it, or `<unset>`. */
+  validatorIgnoreRe2: string;
   /** The validator's arguments, resolved against its working directory. */
   validatorFiles: string[];
 }
 
+interface StepOptions {
+  /**
+   * What the install leaves in `node_modules/re2`: a module that loads; the real failure when re2's install
+   * script was blocked or failed (the package is there, its `build/Release/re2.node` is not); or nothing.
+   */
+  re2?: 'loads' | 'binding-missing' | 'absent';
+  validatorExit?: number;
+  /** Variables set for the step after the clean environment, as a job `env:` or the runner would. */
+  env?: Record<string, string>;
+  /** Run in a scratch checkout holding this `.npmrc`, instead of the repository root. */
+  npmrc?: string;
+  /** What `npm --version` answers; the real npm's version by default. */
+  npmVersion?: string;
+}
+
+let runs = 0;
+
 /**
  * Runs the step with a stub `npm` that records its arguments and lays out a validator that records its own.
  */
-function runStep(
-  runnerTemp: string | undefined,
-  opts: { re2?: boolean; validatorExit?: number } = {},
-): StepResult {
+function runStep(runnerTemp: string | undefined, opts: StepOptions = {}): StepResult {
+  runs += 1;
+  let cwd = DEVKIT_ROOT;
+  if (opts.npmrc !== undefined) {
+    cwd = path.join(scratch, `checkout-${String(runs)}`);
+    mkdirSync(cwd);
+    writeFileSync(path.join(cwd, '.npmrc'), opts.npmrc);
+  }
+  const re2 = opts.re2 ?? 'loads';
+  const re2Module = {
+    loads: 'module.exports = class RE2 { exec() { return null; } };',
+    'binding-missing':
+      "const e = new Error(\"Cannot find module './build/Release/re2.node'\"); e.code = 'MODULE_NOT_FOUND'; throw e;",
+    absent: '',
+  }[re2];
   const bin = path.join(scratch, 'bin');
   mkdirSync(bin, { recursive: true });
   const log = path.join(scratch, 'log');
@@ -88,6 +144,7 @@ function runStep(
       '#!/bin/bash',
       'set -e',
       `if [ "$1" = config ]; then exec '${realNpm}' "$@"; fi`,
+      `if [ "$1" = --version ] || [ "$1" = -v ]; then echo '${opts.npmVersion ?? realNpmVersion}'; exit 0; fi`,
       `printf 'npm %s\\n' "$*" >> '${log}'`,
       // The install directory is --prefix's value, or the working directory; the flags go to the gate read.
       'prefix="$PWD"; fwd=()',
@@ -101,14 +158,20 @@ function runStep(
       'done',
       `printf 'dir %s\\n' "$prefix" >> '${log}'`,
       `printf 'gate %s\\n' "$('${realNpm}' config get min-release-age "\${fwd[@]}")" >> '${log}'`,
+      `printf 'allow %s\\n' "$('${realNpm}' config get allow-scripts "\${fwd[@]}")" >> '${log}'`,
+      // Never write outside the scratch directory: a step that installs without --prefix would otherwise
+      // lay this fake tree into the developer's checkout.
+      'real="$(cd "$prefix" && pwd -P)"',
+      `case "$real/" in '${scratch}'/*) ;; *) echo "stub npm: refusing to write outside the scratch directory: $real" >&2; exit 98 ;; esac`,
       'mkdir -p "$prefix/node_modules/.bin" "$prefix/node_modules/renovate"',
       'echo "{}" > "$prefix/node_modules/renovate/package.json"',
-      opts.re2 === false
-        ? ':'
-        : 'mkdir -p "$prefix/node_modules/re2" && echo "module.exports = class RE2 {};" > "$prefix/node_modules/re2/index.js"',
+      re2Module
+        ? `mkdir -p "$prefix/node_modules/re2" && cat > "$prefix/node_modules/re2/index.js" <<'RE2'\n${re2Module}\nRE2`
+        : ':',
       'cat > "$prefix/node_modules/.bin/renovate-config-validator" <<STUB',
       '#!/bin/bash',
       `printf 'validator %s %s %s\\n' "$prefix" "\\$PWD" "\\$*" >> '${log}'`,
+      `printf 'ignore-re2 %s\\n' "\\\${RENOVATE_X_IGNORE_RE2-<unset>}" >> '${log}'`,
       `exit ${String(opts.validatorExit ?? 0)}`,
       'STUB',
       'chmod +x "$prefix/node_modules/.bin/renovate-config-validator"',
@@ -118,26 +181,31 @@ function runStep(
   // A stub npx that fails loudly: the step must not reach it.
   writeFileSync(path.join(bin, 'npx'), '#!/bin/bash\necho "npx was called" >&2\nexit 97\n');
   chmodSync(path.join(bin, 'npx'), 0o755);
-  const env: NodeJS.ProcessEnv = { ...cleanEnv, PATH: `${bin}:${process.env['PATH'] ?? ''}` };
+  const env: NodeJS.ProcessEnv = {
+    ...cleanEnv,
+    ...opts.env,
+    PATH: `${bin}:${process.env['PATH'] ?? ''}`,
+  };
   if (runnerTemp === undefined) delete env['RUNNER_TEMP'];
   else env['RUNNER_TEMP'] = runnerTemp;
-  // Actions runs a `run:` block as `bash -e -o pipefail`.
-  const res = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', stepRun], {
-    cwd: DEVKIT_ROOT,
-    encoding: 'utf-8',
-    env,
-  });
+  // Actions writes the `run:` block to a file and runs it as `bash -e {0}`; so does this.
+  const script = path.join(scratch, 'step.sh');
+  writeFileSync(script, step.run);
+  const res = spawnSync('bash', [...shellArgs, script], { cwd, encoding: 'utf-8', env });
   const lines = readFileSync(log, 'utf-8').trim().split('\n');
   const field = (tag: string): string =>
     (lines.find((l) => l.startsWith(`${tag} `)) ?? '').slice(tag.length + 1);
   const [validatorDir = '', validatorCwd = '', ...validatorArgs] = field('validator').split(' ');
   return {
     status: res.status,
+    stdout: res.stdout,
     stderr: res.stderr,
     npmArgs: field('npm').split(' ').filter(Boolean),
     installDir: field('dir'),
     installGate: field('gate'),
+    installAllowScripts: field('allow'),
     validatorDir,
+    validatorIgnoreRe2: field('ignore-re2'),
     validatorFiles: validatorArgs.filter(Boolean).map((a) => path.resolve(validatorCwd, a)),
   };
 }
@@ -153,6 +221,7 @@ describe('devkit-ci Renovate validator install (gco-devkit#1231)', () => {
     const runnerTemp = freshRunnerTemp('runner-temp');
     const r = runStep(runnerTemp);
     expect(r.stderr).not.toContain('npx was called');
+    expect(r.stderr).not.toContain('stub npm: refusing');
     expect(r.status).toBe(0);
     expect(r.npmArgs[0]).toBe('install');
     expect(path.dirname(r.installDir)).toBe(runnerTemp);
@@ -185,16 +254,63 @@ describe('devkit-ci Renovate validator install (gco-devkit#1231)', () => {
     expect(r.installGate).toBe(checkoutGate);
   });
 
+  // The readback fails the step unless both sides read a positive whole number of days. Each case runs the
+  // step for real against the real npm's config; none may reach the install.
+  it.each([
+    ['min-release-age=0 in the checkout', { npmrc: npmrcWithGate('min-release-age=0') }],
+    ['an empty min-release-age in the checkout', { npmrc: npmrcWithGate('min-release-age=') }],
+    ['no min-release-age in the checkout (null)', { npmrc: npmrcWithGate('') }],
+    [
+      'npm_config_min_release_age=0 in the environment',
+      { env: { npm_config_min_release_age: '0' } },
+    ],
+  ] satisfies [string, StepOptions][])('fails before installing with %s', (_name, opts) => {
+    const r = runStep(freshRunnerTemp(`runner-temp-gate-off-${String(runs)}`), opts);
+    expect(r.status).not.toBe(0);
+    expect(r.stdout).toContain('::error title=Renovate validator::no positive min-release-age');
+    expect(r.npmArgs).toEqual([]);
+  });
+
+  it('fails before installing under an npm that does not define min-release-age (before 11.10.0)', () => {
+    const r = runStep(freshRunnerTemp('runner-temp-old-npm'), { npmVersion: '11.9.0' });
+    expect(r.status).not.toBe(0);
+    expect(r.stdout).toContain('npm 11.9.0 predates min-release-age');
+    expect(r.npmArgs).toEqual([]);
+    // The boundary itself passes.
+    expect(
+      runStep(freshRunnerTemp('runner-temp-npm-11.10.0'), { npmVersion: '11.10.0' }).status,
+    ).toBe(0);
+  });
+
+  it("allows re2's install script in the install context, which npm 12 otherwise blocks", () => {
+    const r = runStep(freshRunnerTemp('runner-temp-allow-scripts'));
+    expect(r.installAllowScripts.split(/[\s,]+/)).toContain('re2');
+  });
+
   it('a failing validator fails the step', () => {
     const r = runStep(freshRunnerTemp('runner-temp-fail'), { validatorExit: 3 });
     expect(r.validatorDir).not.toBe('');
     expect(r.status).not.toBe(0);
   });
 
-  it('fails when re2 does not load, rather than validate with JS RegExp', () => {
-    const r = runStep(freshRunnerTemp('runner-temp-no-re2'), { re2: false });
-    expect(r.status).not.toBe(0);
-    expect(r.validatorDir).toBe('');
+  it.each(['binding-missing', 'absent'] as const)(
+    'fails when re2 does not load (%s), rather than validate with JS RegExp',
+    (re2) => {
+      const r = runStep(freshRunnerTemp(`runner-temp-re2-${re2}`), { re2 });
+      expect(r.status).not.toBe(0);
+      expect(r.stdout).toContain(
+        "::error title=Renovate validator::re2's native binding did not load",
+      );
+      expect(r.validatorDir).toBe('');
+    },
+  );
+
+  it('runs the validator with RENOVATE_X_IGNORE_RE2 unset, so renovate cannot skip RE2', () => {
+    const r = runStep(freshRunnerTemp('runner-temp-ignore-re2'), {
+      env: { RENOVATE_X_IGNORE_RE2: 'true' },
+    });
+    expect(r.status).toBe(0);
+    expect(r.validatorIgnoreRe2).toBe('<unset>');
   });
 
   it('refuses to run with RUNNER_TEMP unset, before installing anything', () => {
