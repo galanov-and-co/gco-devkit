@@ -14,7 +14,8 @@
  *
  * What this guarantees, per released package with a `files` list:
  * - every excluded path is an existing folder inside the package, nothing under it ships, and it
- *   neither is, contains nor sits under a build input (unless `files` negates it);
+ *   neither is, contains nor sits under a build input (unless a `files` negation strictly inside the
+ *   input, such as `!src/__tests__`, covers it);
  * - every top-level folder (tracked or untracked, not gitignored) that `files` does not ship is
  *   excluded, unless it is a build input;
  * - every folder `files` negates (`!src/__tests__`) is excluded.
@@ -34,8 +35,9 @@ const CONFIG = '.github/release-please-config.json';
 
 /**
  * Unshipped top-level folders, beyond `src`, whose changes alter what ships without touching any
- * shipped or built file — so a commit touching only them must still release. `src` is the build
- * input of every package that ships `dist` and is added per package below.
+ * shipped or built file — so a commit touching only them must still release. `src` is a build
+ * input of every released package — shipped as is, or built into `dist`, `lib` or any other output —
+ * unless the package is listed in SRC_IS_NOT_A_BUILD_INPUT.
  *
  * Empty today. A generator whose output is checked into `src` and held by a drift test in CI is not
  * one: a change that alters the output must also change `src`, which releases. That is why i18n's
@@ -45,9 +47,12 @@ const CONFIG = '.github/release-please-config.json';
  */
 const BUILD_INPUTS: Record<string, string[]> = {};
 
-const buildInputsOf = (packagePath: string, files: { shipped: string[] }): string[] =>
+/** Released packages whose `src` feeds nothing that ships. Empty today. */
+const SRC_IS_NOT_A_BUILD_INPUT: string[] = [];
+
+const buildInputsOf = (packagePath: string): string[] =>
   [
-    ...(files.shipped.includes(`${packagePath}/dist`) ? ['src'] : []),
+    ...(SRC_IS_NOT_A_BUILD_INPUT.includes(packagePath) ? [] : ['src']),
     ...(BUILD_INPUTS[packagePath] ?? []),
   ].map((name) => `${packagePath}/${name}`);
 
@@ -161,11 +166,17 @@ describe(`${CONFIG} exclude-paths`, () => {
     '%s: no excluded path is, contains or sits under a build input',
     (packagePath) => {
       const files = filesOf(packagePath) ?? { shipped: [], negated: [] };
-      const buildInputs = buildInputsOf(packagePath, files);
+      const buildInputs = buildInputsOf(packagePath);
       for (const excluded of excludePathsOf(packagePath)) {
-        if (files.negated.some((negation) => within(excluded, negation))) continue;
+        // A negation strictly inside a build input (`!src/__tests__`) unlocks excluding that part;
+        // a negation of the whole input (`!src`) unlocks nothing.
         const clashing = buildInputs.filter(
-          (input) => within(excluded, input) || within(input, excluded),
+          (input) =>
+            (within(excluded, input) || within(input, excluded)) &&
+            !files.negated.some(
+              (negation) =>
+                negation !== input && within(negation, input) && within(excluded, negation),
+            ),
         );
         expect(
           clashing,
@@ -180,7 +191,7 @@ describe(`${CONFIG} exclude-paths`, () => {
     (packagePath) => {
       const files = filesOf(packagePath) ?? { shipped: [], negated: [] };
       const excluded = excludePathsOf(packagePath);
-      const buildInputs = buildInputsOf(packagePath, files);
+      const buildInputs = buildInputsOf(packagePath);
       const unshipped = topLevelFoldersOf(packagePath).filter(
         (folder) => shippedUnder(folder, files).length === 0,
       );
