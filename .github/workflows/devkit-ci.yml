@@ -433,11 +433,11 @@ jobs:
   renovate-config:
     name: Validate Renovate preset
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Departs from 2 x the longest run (reusable-workflows.md §13). Runs on the action: 61 s and 50 s, both pulling
-    # the image cold (jobs 132942228759 and 132944242303, 2026-11-15), so 2 x 61 s gives 5 min. That is below the
-    # action's own worst case, a pull and a validation that both run to their limits (180 + 10 s and 60 + 10 s) plus
-    # setup and checkout (under a minute): 320 s. The job must outlast it so the action, not this limit, names what
-    # stalled. Rounded up to the next 5: 10.
+    # Departs from 2 x the longest run (reusable-workflows.md §13). Runs on the action, 2026-11-15: 46 to 62 s with
+    # a cold pull (n=4, jobs 132942228759, 132944242303, 132946359388, 132950191775) and 28 s with the image already
+    # on the host (job 132950205708), so 2 x 62 s gives 5 min. That is below the action's own worst case, a pull and
+    # a validation that both run to their limits (180 + 10 s and 90 + 10 s) plus setup and checkout (under a
+    # minute): 350 s. The job must outlast it so the action, not this limit, names what stalled. Rounded up: 10.
     timeout-minutes: 10
     permissions:
       contents: read

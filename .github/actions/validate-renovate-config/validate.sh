@@ -11,10 +11,10 @@ set -euo pipefail
 IMAGE='ghcr.io/renovatebot/renovate:43.288.0@sha256:3b72fc4274c56f65f53dcd4dcbed3143289358e0a2d96f7af215e6cf1923e5f6'
 
 # LIMITS, so a stalled registry or validator fails this step in minutes and names what stalled. About 4 times the
-# slowest pull measured (48 s locally; 35 s and 41 s on cold fleet runners, 2026-11-15) and 10 times the slowest
-# validation (6 s locally, 4 s on the fleet).
+# slowest pull measured (48 s locally; 32 to 41 s on four cold fleet runners, 2026-11-15) and 5 times the slowest
+# validation (4 to 7 s on the fleet, 17 s on one loaded runner).
 PULL_LIMIT_S=180
-RUN_LIMIT_S=60
+RUN_LIMIT_S=90
 
 fail() {
   echo "::error title=Renovate validator::$1"

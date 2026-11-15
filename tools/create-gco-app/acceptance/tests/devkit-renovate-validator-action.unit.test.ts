@@ -235,7 +235,7 @@ describe('validate-renovate-config: the image and its pin', () => {
   it('runs the pinned image with no network, read-only mounts, no runner variables and the pinned limits', () => {
     // The limits are pinned: a new value needs a new measurement, and devkit-ci's timeout-minutes is derived from them.
     expect(limit('PULL_LIMIT_S')).toBe(180);
-    expect(limit('RUN_LIMIT_S')).toBe(60);
+    expect(limit('RUN_LIMIT_S')).toBe(90);
     const r = run();
     expect(r.status, r.out).toBe(0);
     const dockerRun = r.calls.find((c) => c.tool === 'docker' && c.args[0] === 'run')?.args ?? [];
@@ -258,7 +258,7 @@ describe('validate-renovate-config: the image and its pin', () => {
       [
         'timeout',
         '--kill-after=10',
-        '60',
+        '90',
         'bash',
         '/action/in-container.sh',
         '/action/re2-canary.json',
@@ -367,9 +367,9 @@ describe('validate-renovate-config: what it runs and when it fails', () => {
   });
 
   it('fails a validation that outlives its limit and says so', () => {
-    const r = run({ expire: [60] });
+    const r = run({ expire: [90] });
     expect(r.status).toBe(1);
-    expect(r.out).toContain('the validator did not finish in 60 s');
+    expect(r.out).toContain('the validator did not finish in 90 s');
   });
 });
 
