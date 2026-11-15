@@ -55,10 +55,11 @@ const WORKSPACE_DIGEST_LENGTH = 8;
  * The fixture path for a given workspace root. Exported as a pure function so
  * the guard can prove two roots produce two paths without spawning two suites.
  *
- * The private lane gets a path of its own (`-private`). It builds no shared
- * scaffold, but `setup()` and `teardown()` still delete the fixture, and the
- * two lanes of one checkout run at once: on one path, the private lane would
- * delete the fixture the shared lane's files are about to read.
+ * Each lane gets a path of its own (`-shared`, `-private`), and a run outside
+ * both lanes keeps the bare one. `setup()` and `teardown()` delete the fixture
+ * whatever the run, and the lanes of one checkout run at once, beside any
+ * single-file run started meanwhile: on one path, any of them would delete the
+ * fixture another's files are about to read.
  */
 export function sharedScaffoldsFixturePath(workspaceRoot: string, lane?: AcceptanceLane): string {
   const absolute = path.resolve(workspaceRoot);
@@ -67,7 +68,7 @@ export function sharedScaffoldsFixturePath(workspaceRoot: string, lane?: Accepta
     .digest('hex')
     .slice(0, WORKSPACE_DIGEST_LENGTH);
   const label = path.basename(absolute).replace(UNSAFE_NAME_CHARS, '-');
-  const suffix = lane === 'private' ? '-private' : '';
+  const suffix = lane === undefined ? '' : `-${lane}`;
   return path.join(tmpdir(), `cga-acceptance-shared-scaffolds-${label}-${digest}${suffix}.json`);
 }
 
@@ -76,4 +77,7 @@ export function sharedScaffoldsFixturePath(workspaceRoot: string, lane?: Accepta
  * read by `loadSharedScaffolds()`. Both resolve this module, so they cannot
  * disagree.
  */
-export const SHARED_SCAFFOLDS_FIXTURE_PATH = sharedScaffoldsFixturePath(DEVKIT_ROOT, acceptanceLane());
+export const SHARED_SCAFFOLDS_FIXTURE_PATH = sharedScaffoldsFixturePath(
+  DEVKIT_ROOT,
+  acceptanceLane(),
+);

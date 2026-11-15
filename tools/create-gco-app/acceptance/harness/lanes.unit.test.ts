@@ -86,11 +86,13 @@ describe('laneFileFilter', () => {
 });
 
 describe('the fixture path per lane', () => {
-  it('gives the private lane its own path, and the shared lane the unlaned one', () => {
+  it('gives each lane and a run outside both lanes three different paths', () => {
     const unlaned = sharedScaffoldsFixturePath('/w/gco-devkit');
-    expect(sharedScaffoldsFixturePath('/w/gco-devkit', 'shared')).toBe(unlaned);
-    const priv = sharedScaffoldsFixturePath('/w/gco-devkit', 'private');
-    expect(priv).not.toBe(unlaned);
-    expect(priv).toBe(unlaned.replace(/\.json$/, '-private.json'));
+    expect(sharedScaffoldsFixturePath('/w/gco-devkit', 'shared')).toBe(
+      unlaned.replace(/\.json$/, '-shared.json'),
+    );
+    expect(sharedScaffoldsFixturePath('/w/gco-devkit', 'private')).toBe(
+      unlaned.replace(/\.json$/, '-private.json'),
+    );
   });
 });
