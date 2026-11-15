@@ -104,12 +104,15 @@ jobs:
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # Stops a hung shard: 2 x the longest measured shard run, rounded up to 5 (reusable-workflows.md §13).
-    # n=138 shard jobs, every attempt, 2026-11-14 to 2026-11-15: 131 from 19 main runs + 7 from this split's first
-    # PR run (43682970837); longest 1149 s (others, run 43571983963) -> 2 x 19.2 min -> 40.
-    # Departure from §13: the window's one timeout kill (run 43587425905 attempt 1, i18n-2, at the old 35 m) is not
-    # counted as a 35 m run. It hung in "Install dependencies" for 2093 s, a step that takes 103-204 s in run
-    # 43682970837's shards, so it measures an install hang, the thing this budget exists to stop, not test duration.
-    timeout-minutes: 40
+    # Sample: every attempt of the 56 devkit-ci.yml runs on main since this shard layout landed (ef02a3a2, #1150),
+    # 2026-11-09 to 2026-11-15, plus the first two PR runs of the cli-e2e split (43682970837, 43684604543): n=351
+    # distinct executions (374 job records less 20 copies a failed-jobs re-run carried into its next attempt, less
+    # 3 timeout kills); longest 1384 s (others, run 43359102698) -> 2 x 23.1 min -> 50.
+    # Departure from §13: the 3 timeout kills at the old 35 m (jobs 131442386047 2026-11-12, 131668502032
+    # 2026-11-13, 132424818130 2026-11-14) are not counted as 35 m runs. Each hung in "Install dependencies" for
+    # 2077-2093 s, a step that takes 103-204 s in the 14 PR-run shards, so they measure an install hang, the thing
+    # this budget exists to stop, not test duration.
+    timeout-minutes: 50
     strategy:
       # Every shard reports, so one red shard does not hide another.
       fail-fast: false
