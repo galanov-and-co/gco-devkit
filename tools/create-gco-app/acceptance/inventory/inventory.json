@@ -2807,6 +2807,8 @@
       "scaffolder|src/scaffold/postgres-schemas.test.ts > the Drizzle tables of empty schemas > writes one pgSchema line per schema, in name order, as generate does",
       "scaffolder|src/scaffold/postgres-schemas.test.ts > the names tables.ts imports from Drizzle > are every lower-case export of drizzle-orm/pg-core, and drizzle-orm's sql",
       "scaffolder|src/scaffold/postgres-schemas.test.ts > the names tables.ts imports from Drizzle > are read from the drizzle-orm the scaffold's catalog asks for",
+      "scaffolder|src/scaffold/project-files/compose.test.ts > the scaffolded Postgres healthcheck > is what the schemas job waits on before it connects",
+      "scaffolder|src/scaffold/project-files/compose.test.ts > the scaffolded Postgres healthcheck > probes the dev database and role over TCP, which the init-time server never listens on",
       "scaffolder|src/scaffold/project-files/lefthook.test.ts > 'frontend' -test-unit hook > passes the staged files to a related-tests script the template ships",
       "scaffolder|src/scaffold/project-files/lefthook.test.ts > 'frontend' -test-unit hook > runs the architecture test the template ships on every commit",
       "scaffolder|src/scaffold/project-files/lefthook.test.ts > 'mobile' -test-unit hook > passes the staged files to a related-tests script the template ships",
