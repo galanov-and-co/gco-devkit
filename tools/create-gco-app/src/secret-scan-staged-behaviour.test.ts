@@ -15,6 +15,13 @@ import path from 'node:path';
 
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
+import {
+  killProcessGroup,
+  liveProcessGroupPids,
+  reapChildProcessGroups,
+  trackProcessGroup,
+  untrackProcessGroup,
+} from '../acceptance/harness/exec.js';
 import { fixtureContext } from './engine/template-fixture.js';
 import { renderTemplate } from './engine/template.js';
 
@@ -65,7 +72,8 @@ const BRANCH = 'work';
  * time grows with CPU contention. Measured (gco-devkit#673): 96 CI runs of
  * (a) and (c) took 8.1 s median, 11.4 s p95, 16.9 s max, and one was killed
  * at the old 25 s; in a Linux container on 0.25 of a CPU shared with eight
- * busy loops they took 52-100 s over two sweeps.
+ * busy loops they took 52-65 s (the scripted sweep) and up to 100 s (an
+ * earlier sweep run by hand).
  */
 const SCRIPT_TIMEOUT = 120_000;
 /**
@@ -174,8 +182,6 @@ interface Outcome {
 let stagedScript = '';
 let gitDirectory = '';
 const sandboxes: string[] = [];
-/** Process groups of runs still in flight: a cell vitest timed out leaves its run going. */
-const liveGroups = new Set<number>();
 
 beforeAll(async () => {
   const rendered = await renderTemplate(
@@ -188,23 +194,14 @@ beforeAll(async () => {
 });
 
 afterEach(async () => {
-  for (const pid of liveGroups) {
-    killGroup(pid);
+  // A cell vitest timed out leaves its run going.
+  for (const pid of liveProcessGroupPids()) {
+    killProcessGroup(pid);
     await groupGone(pid);
+    untrackProcessGroup(pid);
   }
-  liveGroups.clear();
   for (const root of sandboxes.splice(0)) rmSync(root, { recursive: true, force: true });
 });
-
-/** SIGKILL the process group `pid` leads; false when nothing of it was left (ESRCH). */
-function killGroup(pid: number): boolean {
-  try {
-    process.kill(-pid, 'SIGKILL');
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Wait until the group `pid` leads has no member left, for at most 5 s: a
@@ -299,8 +296,10 @@ async function runStaged(sandbox: Sandbox, options: CellOptions = {}): Promise<O
   const started = performance.now();
   // A process group of its own, killed whole on timeout: killing only
   // `/bin/sh` would leave the docker shim and the body's retry loop running
-  // in the sandbox `afterEach` removes. The pattern of `runTree` in
-  // `cli.e2e.test.ts`.
+  // in the sandbox `afterEach` removes. `detached` also takes the run out of
+  // reach of a terminal Ctrl-C, so the group is enrolled with the reapers
+  // `exec.ts` installs for SIGINT, SIGTERM and exit. The pattern of `runTree`
+  // in `cli.e2e.test.ts`.
   const child = spawn('/bin/sh', ['-c', stagedScript], {
     cwd: sandbox.repo,
     env: {
@@ -313,14 +312,14 @@ async function runStaged(sandbox: Sandbox, options: CellOptions = {}): Promise<O
     stdio: ['ignore', 'ignore', 'pipe'],
   });
   const { pid } = child;
-  if (pid !== undefined) liveGroups.add(pid);
+  if (pid !== undefined) trackProcessGroup(pid);
   let stderr = '';
   child.stderr.setEncoding('utf8').on('data', (text: string) => (stderr += text));
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
     if (pid === undefined) child.kill('SIGKILL');
-    else killGroup(pid);
+    else killProcessGroup(pid);
   }, timeout);
   const { code, signal } = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
     (resolve, reject) => {
@@ -331,9 +330,9 @@ async function runStaged(sandbox: Sandbox, options: CellOptions = {}): Promise<O
   const elapsed = Math.round(performance.now() - started);
   if (pid !== undefined) {
     // Anything of the run still going once `/bin/sh` closed.
-    killGroup(pid);
+    killProcessGroup(pid);
     await groupGone(pid);
-    liveGroups.delete(pid);
+    untrackProcessGroup(pid);
   }
   // A killed run has no exit status, so it would read as a run that never
   // printed its refusal (gco-devkit#673). Say what happened instead.
@@ -358,6 +357,31 @@ async function runStaged(sandbox: Sandbox, options: CellOptions = {}): Promise<O
 }
 
 const q = (value: string): string => `'${value}'`;
+
+/**
+ * A host `git` that stalls the script at its first command, with a child of
+ * its own. Its command-substitution subshell holds stderr open, so a kill that
+ * missed the tree would leave the run open until the child's 60 s sleep ends.
+ */
+function makeStall(sandbox: Sandbox): { hostEnv: Record<string, string>; pids: string } {
+  const stallBin = path.join(sandbox.root, 'stall-bin');
+  const pids = path.join(sandbox.root, 'stall-pids');
+  mkdirSync(stallBin);
+  writeFileSync(path.join(stallBin, 'git'), `#!/bin/sh\nsleep 60 &\necho "$$ $!" > ${q(pids)}\nwait\n`);
+  chmodSync(path.join(stallBin, 'git'), 0o755);
+  return { hostEnv: { PATH: `${stallBin}:${process.env['PATH'] ?? '/usr/bin:/bin'}` }, pids };
+}
+
+/** The stall's two pids: the stalled `git` and its child. */
+function stalledPids(pids: string): number[] {
+  expect(
+    existsSync(pids),
+    'the stall never started before the run ended, so this cell proves nothing',
+  ).toBe(true);
+  const stalled = readFileSync(pids, 'utf8').trim().split(' ').map(Number);
+  expect(stalled).toHaveLength(2);
+  return stalled;
+}
 
 function isAlive(pid: number): boolean {
   try {
@@ -518,30 +542,52 @@ describe('scan:secrets:staged, run against the staged state git handed the hook'
 
   it('harness: a run past its timeout fails as a timeout, never as a missing refusal, and leaves no process behind', async () => {
     const sandbox = makeSandbox();
-    // A host `git` that stalls the script at its first command, with a child of
-    // its own: the timeout fires while both run, however loaded the host. Its
-    // command-substitution subshell holds stderr open, so a kill that missed
-    // the tree would leave the run open until the child's 60 s sleep ends.
-    const stallBin = path.join(sandbox.root, 'stall-bin');
-    const pids = path.join(sandbox.root, 'stall-pids');
-    mkdirSync(stallBin);
-    writeFileSync(path.join(stallBin, 'git'), `#!/bin/sh\nsleep 60 &\necho "$$ $!" > ${q(pids)}\nwait\n`);
-    chmodSync(path.join(stallBin, 'git'), 0o755);
+    const stall = makeStall(sandbox);
 
-    const failure = await runStaged(sandbox, {
-      hostEnv: { PATH: `${stallBin}:${process.env['PATH'] ?? '/usr/bin:/bin'}` },
-      timeout: 1_000,
-    }).then(
+    // The stall starts in 0.4-1.1 s (measured on macOS, idle and under 60 busy
+    // loops); 3 s leaves it margin, and stalledPids names a lost race.
+    const failure = await runStaged(sandbox, { hostEnv: stall.hostEnv, timeout: 3_000 }).then(
       () => '',
       (error: unknown) => String(error),
     );
 
-    const killed = /^Error: scan:secrets:staged was killed by the harness timeout of 1000 ms after (\d+) ms/.exec(failure);
+    const killed = /^Error: scan:secrets:staged was killed by the harness timeout of 3000 ms after (\d+) ms/.exec(failure);
     expect(killed, failure || 'the run finished instead of failing as a timeout').not.toBeNull();
     expect(Number(killed?.[1]), 'the run stayed open after the timeout fired').toBeLessThan(30_000);
-    const stalled = readFileSync(pids, 'utf8').trim().split(' ').map(Number);
-    expect(stalled).toHaveLength(2);
-    for (const pid of stalled) expect(isAlive(pid), `process ${pid} outlived the timeout`).toBe(false);
+    for (const pid of stalledPids(stall.pids)) expect(isAlive(pid), `process ${pid} outlived the timeout`).toBe(false);
+  });
+
+  it('harness: a run in flight is enrolled with the reapers exec.ts runs on SIGINT, SIGTERM and exit', async () => {
+    const sandbox = makeSandbox();
+    const stall = makeStall(sandbox);
+    const run = runStaged(sandbox, { hostEnv: stall.hostEnv }).then(
+      () => '',
+      (error: unknown) => String(error),
+    );
+    const deadline = Date.now() + 20_000;
+    while (!existsSync(stall.pids) && Date.now() < deadline) await new Promise((done) => setTimeout(done, 20));
+    const stalled = stalledPids(stall.pids);
+    const group = Number(execFileSync('ps', ['-o', 'pgid=', '-p', String(stalled[0])], { encoding: 'utf8' }).trim());
+
+    expect(liveProcessGroupPids(), 'the run was not enrolled with the reapers').toContain(group);
+    // What the SIGINT, SIGTERM and exit handlers call.
+    reapChildProcessGroups();
+
+    expect(await run).toMatch(/^Error: scan:secrets:staged was killed by SIGKILL after \d+ ms/);
+    for (const pid of stalled) expect(isAlive(pid), `process ${pid} outlived the reaper`).toBe(false);
+  });
+
+  it('harness: a run that exits leaves no process of its tree behind', async () => {
+    const sandbox = makeSandbox();
+    const straggler = path.join(sandbox.root, 'straggler-pid');
+
+    expectScanned(
+      await runStaged(sandbox, { hook: `sleep 60 >/dev/null 2>&1 & echo $! > ${q(straggler)}` }),
+      { leaks: true },
+    );
+    const pid = Number(readFileSync(straggler, 'utf8'));
+    expect(pid).toBeGreaterThan(0);
+    expect(isAlive(pid), `process ${pid} of the run outlived it`).toBe(false);
   });
 
   it(
