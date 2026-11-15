@@ -120,6 +120,7 @@ peerDependencyRules:
     # RETIRE: <%= allowance.expiry %>
     '<%= allowance.selector %>': '<%= allowance.allowed %>'
 <% } -%>
+<% if (it.dependencies.packageExtensions.length > 0) { -%>
 
 # `packageExtensions` adds a dependency a published package needs and does not
 # declare. Each selector names only the broken versions, so a release that
@@ -134,6 +135,7 @@ packageExtensions:
     dependencies:
 <% for (const [name, version] of Object.entries(extension.dependencies)) { -%>
       '<%= name %>': '<%= version %>'
+<% } -%>
 <% } -%>
 <% } -%>
 

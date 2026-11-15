@@ -22,6 +22,7 @@ const WORKSPACE_TEMPLATE = path.resolve(__dirname, '../../templates/root/pnpm-wo
 
 /** `dependencies` of each published @astrojs/astro2tsx with a binding (npm view, 2026-11-16). */
 const ASTRO2TSX_DEPENDENCIES: Record<string, Record<string, string>> = {
+  '0.0.1': {},
   '0.1.0': { '@emnapi/core': '1.11.3', '@napi-rs/wasm-runtime': '1.2.4' },
   '0.1.1': { '@emnapi/core': '1.11.3', '@napi-rs/wasm-runtime': '1.2.4' },
   '0.1.2': { '@emnapi/core': '1.11.3', '@napi-rs/wasm-runtime': '1.2.4' },
@@ -77,16 +78,20 @@ describe('scaffold packageExtensions (gco-devkit#1135)', () => {
       .map(([, extension]) => extension.dependencies?.['@emnapi/runtime']);
     expect(runtimes.length).toBeGreaterThan(0);
     for (const runtime of runtimes) {
-      expect(runtime && semver.valid(runtime) && semver.prerelease(runtime)).toBeNull();
+      expect(semver.valid(runtime ?? ''), `${runtime} is not an exact version`).not.toBeNull();
+      expect(semver.prerelease(runtime ?? '')).toBeNull();
       expect(semver.satisfies(runtime ?? '', WASM_RUNTIME_RUNTIME_PEER)).toBe(true);
     }
   });
 
-  it('leaves the fixed releases alone', async () => {
+  it('extends only the releases that leave the runtime out', async () => {
     const extensions = await renderedExtensions();
-    for (const selector of Object.keys(extensions).filter((s) => s.startsWith('@astrojs/astro2tsx@'))) {
-      const range = selector.slice(selector.lastIndexOf('@') + 1);
-      expect(semver.satisfies('0.1.4', range), selector).toBe(false);
-    }
+    const selected = Object.keys(ASTRO2TSX_DEPENDENCIES).filter((version) =>
+      Object.keys(extensions).some((selector) => {
+        const at = selector.lastIndexOf('@');
+        return selector.slice(0, at) === '@astrojs/astro2tsx' && semver.satisfies(version, selector.slice(at + 1));
+      }),
+    );
+    expect(selected).toEqual(['0.1.0', '0.1.1', '0.1.2', '0.1.3']);
   });
 });
