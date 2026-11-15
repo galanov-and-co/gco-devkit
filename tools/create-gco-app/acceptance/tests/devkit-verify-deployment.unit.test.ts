@@ -174,16 +174,21 @@ const FAST = { statusDeadlineMs: 600, statusIntervalMs: 100, tailTimeoutMs: 20_0
 
 /**
  * A correct status loop reads the clock at most twice between sleeps. A script that sleeps
- * some other way (100 ms a loop in these tests) passes this bound in about half a second.
+ * some other way (100 ms a loop in these tests) passes this bound in about a second.
  */
 const MAX_READS_WITHOUT_SLEEP = 10;
+
+/** A correct status window of these tests sleeps at most 6 times. */
+const MAX_SLEEPS = 100;
 
 /**
  * A clock that moves only when the script sleeps. A request takes no time on it, so a status
  * window of `statusDeadlineMs` holds exactly `statusDeadlineMs / statusIntervalMs + 1`
- * attempts, however slow the machine. A script that waits some other way would loop forever
- * on it, so reading it too often without a sleep throws, and the test fails at once with
- * that cause instead of a Vitest timeout.
+ * attempts, however slow the machine. A script that bypasses either injected function would
+ * loop forever on it: one that waits some other way never moves the clock, and one that takes
+ * its deadline from the real clock never reaches it. So reading the clock too often without a
+ * sleep throws, and sleeping too often rejects, and the test fails at once with that cause
+ * instead of a Vitest timeout or a worker out of memory.
  */
 function fakeClock() {
   let t = 0;
@@ -201,6 +206,11 @@ function fakeClock() {
       return t;
     },
     sleep: (ms: number) => {
+      if (sleeps.length >= MAX_SLEEPS) {
+        return Promise.reject(
+          new Error(`fake clock slept ${MAX_SLEEPS} times: the script never reached its deadline on the injected clock`),
+        );
+      }
       reads = 0;
       sleeps.push(ms);
       t += ms;
