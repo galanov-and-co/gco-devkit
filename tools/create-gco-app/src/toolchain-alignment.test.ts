@@ -137,6 +137,7 @@ const CHECKOUT_USES = /uses:\s*actions\/checkout@(\S+)/g;
 /** The workflow templates that pin `actions/checkout`, by path. */
 const CHECKOUT_TEMPLATES = [
   '.github/workflows/common/release.yml.eta',
+  '.github/workflows/common/renovate-config.yml',
   '.github/workflows/common/renovate.yml',
 ] as const;
 

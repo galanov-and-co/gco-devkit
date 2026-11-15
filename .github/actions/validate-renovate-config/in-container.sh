@@ -10,7 +10,7 @@ set -uo pipefail
 canary="$1"
 shift
 
-canary_log="$(renovate-config-validator "$canary" 2>&1)"
+canary_log="$(renovate-config-validator --no-global "$canary" 2>&1)"
 canary_exit=$?
 if [ "$canary_exit" -eq 0 ] || ! grep -q 'Invalid regExp' <<<"$canary_log"; then
   printf '%s\n' "$canary_log"
@@ -19,4 +19,7 @@ if [ "$canary_exit" -eq 0 ] || ! grep -q 'Invalid regExp' <<<"$canary_log"; then
 fi
 echo "RE2 is active: the canary's lookbehind was rejected."
 
-exec renovate-config-validator "$@"
+# --no-global: the files are repository configs and presets, so an option only Renovate's global (self-hosted)
+# config accepts, such as dockerMaxPages, is an error in them. Without the flag the validator reads each named file
+# as global config and passes it, and Renovate then rejects the repository config at run time.
+exec renovate-config-validator --no-global "$@"

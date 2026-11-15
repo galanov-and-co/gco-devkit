@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Validates Renovate config files with renovate-config-validator from Renovate's own image (action.yml).
 # Environment: FILES (whitespace-separated paths relative to GITHUB_WORKSPACE), STRICT (true|false), EXPECT_MAJOR
-# (empty, or the Renovate major the caller runs in production), GITHUB_WORKSPACE, GITHUB_ACTION_PATH.
+# (empty, or the Renovate major the caller runs in production), RENOVATE_WORKFLOW (empty, or the caller's Renovate
+# workflow, relative to GITHUB_WORKSPACE, to read that major from), GITHUB_WORKSPACE, GITHUB_ACTION_PATH.
 set -euo pipefail
 
 # THE IMAGE, pinned by digest: the image production Renovate runs (devkit-renovate.yml's renovatebot/github-action
@@ -32,11 +33,35 @@ case "${STRICT:-false}" in
   *) fail "strict must be true or false, not '${STRICT}'" ;;
 esac
 
-# A caller whose production Renovate runs another major than this image validates against the wrong schema, so it
-# names its major and the step fails until the two agree.
+inside_workspace() {
+  case "$1" in
+    /* | .. | ../* | */.. | */../*) fail "${1}: name a path inside the workspace, relative to it" ;;
+  esac
+  [ -f "${workspace}/${1}" ] || fail "${1}: no such file in the workspace"
+}
+
+# THE CALLER'S PRODUCTION MAJOR, from renovate-major or read from its Renovate workflow's single `renovate-version`
+# value. The read refuses a missing file, no value, or more than one: a guessed major validates the wrong schema.
+if [ -n "${RENOVATE_WORKFLOW:-}" ]; then
+  [ -z "${EXPECT_MAJOR:-}" ] || fail 'set renovate-major or renovate-workflow, not both'
+  inside_workspace "$RENOVATE_WORKFLOW"
+  majors="$(awk '$1 == "renovate-version:" { v = $2; gsub(/["\047]/, "", v); print v }' \
+    "${workspace}/${RENOVATE_WORKFLOW}" | sort -u)"
+  case "$majors" in
+    '' | *[!0-9]*) fail "${RENOVATE_WORKFLOW}: expected one major-only renovate-version value, found '$(printf '%s' "$majors" | tr '\n' ' ')'" ;;
+  esac
+  EXPECT_MAJOR="$majors"
+fi
+
+# A caller whose production Renovate runs another major than this image validates against the wrong schema, so the
+# step fails until the two agree. On a Renovate major the caller's own bump PR fails here until gco-devkit has merged
+# its bump, which moves this action's image and validates the shared preset on that major first.
 image_major="${IMAGE#*:}"
 image_major="${image_major%%.*}"
 if [ -n "${EXPECT_MAJOR:-}" ] && [ "$EXPECT_MAJOR" != "$image_major" ]; then
+  if [ "$EXPECT_MAJOR" -gt "$image_major" ] 2>/dev/null; then
+    fail "this action validates with Renovate ${image_major}, and the caller runs Renovate ${EXPECT_MAJOR} in production. Re-run this job once gco-devkit has merged its Renovate ${EXPECT_MAJOR} PR, which validates the shared preset on ${EXPECT_MAJOR} and moves this action to it"
+  fi
   fail "this action validates with Renovate ${image_major}, and the caller runs Renovate ${EXPECT_MAJOR} in production"
 fi
 
@@ -45,10 +70,7 @@ if [ "${#files[@]}" -eq 0 ]; then
   fail 'files names no config file'
 fi
 for file in "${files[@]}"; do
-  case "$file" in
-    /* | .. | ../* | */.. | */../*) fail "${file}: name a path inside the workspace, relative to it" ;;
-  esac
-  [ -f "${workspace}/${file}" ] || fail "${file}: no such file in the workspace"
+  inside_workspace "$file"
 done
 
 # A host that holds the image already (the fleet keeps each runner pair's images between jobs) pulls nothing.

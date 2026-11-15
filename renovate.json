@@ -68,6 +68,13 @@
       "matchDepNames": ["ghcr.io/renovatebot/renovate", "renovate"],
       "groupName": "renovate",
       "groupSlug": "renovate"
+    },
+    {
+      "description": "Renovate majors open as pull requests here, without the shared preset's Dependency Dashboard approval: this repository's \"Validate Renovate preset\" job is the one that validates the preset on the new major, and the validate-renovate-config action it runs reads `renovate-version` from devkit-renovate.yml (`renovate-workflow`) and fails while the image and that line differ.",
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["renovate"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": false
     }
   ],
   "customManagers": [

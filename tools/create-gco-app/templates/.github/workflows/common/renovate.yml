@@ -48,7 +48,8 @@ jobs:
           # The Renovate major, pinned. gco-devkit's `devkit-ci.yml` validates the shared
           # preset against this same major, so a scaffold on another major would run a
           # config nobody validated. The shared preset's `renovate-version` manager opens
-          # the PR that moves it, after the 7-day release-age gate.
+          # the PR that moves it, after the 7-day release-age gate, and
+          # `renovate-config.yml` holds that PR red until gco-devkit runs the same major.
           renovate-version: "43"
           token: ${{ secrets.GH__CI__RENOVATE_RW_TOKEN }}
         env:

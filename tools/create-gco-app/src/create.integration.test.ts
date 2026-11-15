@@ -674,6 +674,8 @@ describe('createProject — full create (all component types)', () => {
       'mobile-app-ci.yml': true,
       // The OpenAPI contract and the code generated from it.
       'openapi-ci.yml': false,
+      // Renovate's own config and workflows: no job reads a catalog.
+      'renovate-config.yml': false,
       'worker-api-ci.yml': true,
     });
   });

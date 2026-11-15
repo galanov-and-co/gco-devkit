@@ -1,0 +1,49 @@
+# Renovate Config
+#
+# Validates this repository's `renovate.json` with gco-devkit's validate-renovate-config action: Renovate's
+# own image, pinned by digest, with RE2 proven active, `--strict`, and the file read as repository config. A
+# config Renovate rejects otherwise lands silently: Renovate skips the repository on its next run and reports
+# it only on the Dependency Dashboard.
+#
+# THE RENOVATE MAJOR IS READ FROM `renovate.yml` (`renovate-workflow`), and the step fails while the action's
+# image runs another major. So the pull request that moves `renovate-version` to a new major stays red until
+# gco-devkit has merged the same major, which is what validates the shared preset this repository extends on
+# it; the error says to re-run this job then. `renovate.json` turns off the preset's Dependency Dashboard
+# approval for Renovate majors because this job holds them; delete both together.
+#
+# FILTERED to the files it validates or reads. It is not a required check, so a pull request touching none of
+# them skips it rather than waiting on it.
+
+name: Common - Renovate Config
+
+on:
+  pull_request:
+    paths:
+      - renovate.json
+      - .github/workflows/renovate.yml
+      - .github/workflows/renovate-config.yml
+
+permissions:
+  contents: read
+
+jobs:
+  renovate-config:
+    name: Validate Renovate config
+    # runner-class: fleet -- checkout plus a docker run of a pinned image; read-only token, no secrets.
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    # The action bounds its own pull (180 s) and validation (90 s); the job outlasts both, so the action names
+    # what stalled (gco-devkit's devkit-ci.yml records the measurements).
+    timeout-minutes: 10
+    steps:
+      # No token left in .git/config: the action mounts the workspace into the validator's container.
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Validate renovate.json
+        uses: galanov-and-co/gco-devkit/.github/actions/validate-renovate-config@v1
+        with:
+          files: renovate.json
+          strict: 'true'
+          renovate-workflow: .github/workflows/renovate.yml

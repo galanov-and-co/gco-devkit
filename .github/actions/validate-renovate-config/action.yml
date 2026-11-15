@@ -15,10 +15,16 @@ inputs:
     default: 'false'
   renovate-major:
     description: >-
-      The Renovate major the caller runs in production (its renovate-version). When set, the step fails unless the
-      action's image is that major. Empty (the default): no check. On a Renovate major the shared preset's manager
-      opens a renovate-version PR in each repository in the same weekly run; between gco-devkit's merge (which moves
-      v1 to the new image) and the caller's own merge, the caller's step fails, naming both majors.
+      The Renovate major the caller runs in production. When set, the step fails unless the action's image is that
+      major. Empty (the default): no check. Prefer renovate-workflow, which reads the major instead of repeating it.
+    required: false
+    default: ''
+  renovate-workflow:
+    description: >-
+      The caller's Renovate workflow, relative to the workspace (e.g. .github/workflows/renovate.yml). The step reads
+      its single renovate-version value as the production major and fails unless the action's image is that major,
+      so a Renovate-major bump PR stays red until gco-devkit has merged the same major, which validates the shared
+      preset on it and moves this action's image; the error says to re-run then. Empty (the default): no read.
     required: false
     default: ''
 
@@ -31,4 +37,5 @@ runs:
         FILES: ${{ inputs.files }}
         STRICT: ${{ inputs.strict }}
         EXPECT_MAJOR: ${{ inputs.renovate-major }}
+        RENOVATE_WORKFLOW: ${{ inputs.renovate-workflow }}
       run: bash "$GITHUB_ACTION_PATH/validate.sh"

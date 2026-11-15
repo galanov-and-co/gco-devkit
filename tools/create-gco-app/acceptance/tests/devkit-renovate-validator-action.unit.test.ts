@@ -48,6 +48,9 @@ const pin = ((): { ref: string; name: string; version: string; major: string; di
 })();
 
 const PRESET = 'configs/renovate/default.json';
+const TEMPLATE_RENOVATE_JSON = 'tools/create-gco-app/templates/root/renovate.json';
+const TEMPLATE_RENOVATE_CONFIG_WORKFLOW =
+  'tools/create-gco-app/templates/.github/workflows/common/renovate-config.yml';
 
 interface RenovateConfig {
   customManagers?: {
@@ -63,7 +66,9 @@ interface RenovateConfig {
     matchManagers?: string[];
     matchDepNames?: string[];
     matchPackageNames?: string[];
+    matchUpdateTypes?: string[];
     groupName?: string;
+    dependencyDashboardApproval?: boolean;
   }[];
 }
 
@@ -138,6 +143,9 @@ exec "$@"
 
 const STUB_VALIDATOR = String.raw`#!/usr/bin/env bash
 printf 'renovate-config-validator' >>"$STUB_LOG"; printf '\x1f%s' "$@" >>"$STUB_LOG"; printf '\n' >>"$STUB_LOG"
+# Like the real validator: without --no-global it reads every file as global config, where dockerMaxPages is valid.
+global=1
+if [ "$1" = --no-global ]; then global=0; shift; fi
 for a in "$@"; do
   case "$a" in
     */re2-canary.json)
@@ -148,6 +156,9 @@ for a in "$@"; do
 done
 for a in "$@"; do
   case " $STUB_REJECT " in *" $a "*) echo "ERROR: Found errors in configuration ($a)"; exit 1 ;; esac
+  if [ "$global" = 0 ] && [ -f "$a" ] && grep -q '"dockerMaxPages"' "$a"; then
+    echo "ERROR: The \"dockerMaxPages\" option is a global option reserved only for Renovate's global configuration"; exit 1
+  fi
 done
 echo ' INFO: Config validated successfully'
 `;
@@ -164,6 +175,15 @@ beforeAll(() => {
   mkdirSync(path.join(workspace, 'configs'), { recursive: true });
   writeFileSync(path.join(workspace, 'renovate.json'), '{}\n');
   writeFileSync(path.join(workspace, 'configs/preset.json'), '{}\n');
+  writeFileSync(path.join(workspace, 'global-only.json'), '{ "dockerMaxPages": 10 }\n');
+  mkdirSync(path.join(workspace, 'wf'));
+  const step = (value: string): string =>
+    `      - uses: renovatebot/github-action@v46\n        with:\n          # renovate-version: "1" in a comment is not read\n          renovate-version: ${value}\n`;
+  writeFileSync(path.join(workspace, 'wf/current.yml'), step(`"${pin.major}"`));
+  writeFileSync(path.join(workspace, 'wf/next.yml'), step(`'${Number(pin.major) + 1}'`));
+  writeFileSync(path.join(workspace, 'wf/none.yml'), 'jobs: {}\n');
+  writeFileSync(path.join(workspace, 'wf/two.yml'), step('"43"') + step('"44"'));
+  writeFileSync(path.join(workspace, 'wf/exact.yml'), step('43.1.2'));
   for (const [name, body] of [
     ['docker', STUB_DOCKER],
     ['timeout', STUB_TIMEOUT],
@@ -189,6 +209,7 @@ interface RunOptions {
   expireStatus?: number;
   runExit?: number;
   expectMajor?: string;
+  renovateWorkflow?: string;
 }
 
 interface Run {
@@ -210,6 +231,7 @@ const run = (opts: RunOptions = {}): Run => {
       FILES: opts.files ?? 'configs/preset.json renovate.json',
       STRICT: opts.strict ?? 'false',
       EXPECT_MAJOR: opts.expectMajor ?? '',
+      RENOVATE_WORKFLOW: opts.renovateWorkflow ?? '',
       STUB_LOG: log,
       STUB_IMAGE: pin.ref,
       STUB_HAVE_IMAGE: opts.haveImage === false ? '0' : '1',
@@ -260,30 +282,84 @@ describe('validate-renovate-config: the image and its pin', () => {
     // Docker Hub answers 403 on page 11 of this image's tags; Renovate keeps the 10 pages it fetched before then.
     const renovateEnv = productionStep()?.env ?? {};
     expect(renovateEnv['RENOVATE_DOCKER_MAX_PAGES']).toBe('10');
-    // No exemption: neither repository's rules nor the preset's touch the gate for this dep.
-    for (const file of ['renovate.json', PRESET]) {
-      for (const rule of readJson<RenovateConfig>(file).packageRules) {
-        const names = [...(rule.matchDepNames ?? []), ...(rule.matchPackageNames ?? [])];
-        const reaches = names.some((n) =>
-          n.endsWith('**')
-            ? [pin.name, 'docker.io/renovate/renovate', 'renovate'].some((d) =>
-                d.startsWith(n.slice(0, -2)),
-              )
-            : [pin.name, 'docker.io/renovate/renovate', 'renovate'].includes(n),
-        );
-        if (!reaches) continue;
-        expect(rule, `${file}: ${rule.description ?? ''}`).not.toHaveProperty('minimumReleaseAge');
-        expect(rule, `${file}: ${rule.description ?? ''}`).not.toHaveProperty(
-          'minimumReleaseAgeBehaviour',
-        );
+  });
+
+  it('sets the release-age gate only where the allowlist says, so nothing lifts it for the image or renovate-version', () => {
+    // Every place either config, or the template's, sets a gate key, at any depth, with the matchers beside it. A
+    // new entry (a top-level key, a rule matched by manager, datasource, file or regex, `internalChecksFilter`)
+    // fails here until a reviewer adds it, having checked it reaches neither dep.
+    const GATE_KEYS = ['minimumReleaseAge', 'minimumReleaseAgeBehaviour', 'internalChecksFilter'];
+    const found: {
+      file: string;
+      key: string;
+      value: unknown;
+      matchers: Record<string, unknown>;
+    }[] = [];
+    const walk = (file: string, node: unknown): void => {
+      if (Array.isArray(node)) {
+        for (const item of node) walk(file, item);
+        return;
       }
-    }
+      if (node === null || typeof node !== 'object') return;
+      const entries = Object.entries(node as Record<string, unknown>);
+      const matchers = Object.fromEntries(entries.filter(([k]) => /^(match|exclude)/.test(k)));
+      for (const [key, value] of entries) {
+        if (GATE_KEYS.includes(key)) found.push({ file, key, value, matchers });
+        walk(file, value);
+      }
+    };
+    const files = [PRESET, 'renovate.json', TEMPLATE_RENOVATE_JSON];
+    for (const file of files) walk(file, readJson<unknown>(file));
+    expect(found).toEqual([
+      { file: PRESET, key: 'minimumReleaseAge', value: '7 days', matchers: {} },
+      {
+        file: PRESET,
+        key: 'minimumReleaseAge',
+        value: '0 days',
+        matchers: { matchPackageNames: ['@galanov-and-co/**', 'ghcr.io/galanov-and-co/**'] },
+      },
+      {
+        file: PRESET,
+        key: 'minimumReleaseAge',
+        value: '0 days',
+        matchers: { matchDatasources: ['github-tags'], matchPackageNames: ['galanov-and-co/**'] },
+      },
+      {
+        file: 'renovate.json',
+        key: 'minimumReleaseAge',
+        value: '8 days',
+        matchers: {
+          matchDepTypes: ['pnpm.catalog.expo'],
+          matchFileNames: ['tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml'],
+        },
+      },
+      {
+        file: 'renovate.json',
+        key: 'minimumReleaseAge',
+        value: '7 days',
+        matchers: {
+          matchFileNames: [
+            'packages/agent/package.json',
+            'packages/agent-pi/package.json',
+            'packages/agent-claude/package.json',
+            'packages/agent-codex/package.json',
+          ],
+          matchDepTypes: ['dependencies'],
+        },
+      },
+    ]);
+    // A preset pulled in by `extends` can set the same keys, so the extends lists are pinned too.
+    expect(files.map((f) => readJson<{ extends?: string[] }>(f).extends)).toEqual([
+      ['config:recommended', ':dependencyDashboard', ':disableRateLimiting', 'group:monorepos'],
+      ['local>galanov-and-co/gco-devkit//configs/renovate/default'],
+      ['local>galanov-and-co/gco-devkit//configs/renovate/default'],
+    ]);
   });
 
   it("the preset's manager moves every renovate-version, after the gate, in one PR with the image pin", () => {
     const preset = readJson<RenovateConfig>(PRESET);
     const managers = (preset.customManagers ?? []).filter((m) =>
-      m.matchStrings.some((s) => s.startsWith('renovate-version')),
+      m.matchStrings.some((s) => s.includes('renovate-version')),
     );
     expect(managers).toHaveLength(1);
     const manager = managers[0]!;
@@ -294,6 +370,8 @@ describe('validate-renovate-config: the image and its pin', () => {
       depNameTemplate: 'renovate',
       versioningTemplate: 'npm',
     });
+    // The public npm registry: a registryUrlTemplate elsewhere would find no release and propose no major.
+    expect(manager).not.toHaveProperty('registryUrlTemplate');
     const watched = (file: string): boolean =>
       (manager.managerFilePatterns ?? []).some((p) => new RegExp(p.slice(1, -1)).test(file));
     const capture = (text: string): string[] =>
@@ -311,7 +389,12 @@ describe('validate-renovate-config: the image and its pin', () => {
     }
     // A scaffold's and gco-infra's workflow, which quotes with single quotes.
     expect(watched('.github/workflows/renovate.yml')).toBe(true);
-    expect(capture("          renovate-version: '43'\n")).toEqual(['43']);
+    expect(capture("        with:\n          renovate-version: '43'\n")).toEqual(['43']);
+    // Line-anchored: a comment quoting the key is left alone, and an exact pin is not half-moved to 44.1.2.
+    expect(
+      capture("\n  # `renovate-version: '43'` in renovate.yml runs the newest 43.x\n"),
+    ).toEqual([]);
+    expect(capture('\n          renovate-version: 43.1.2\n')).toEqual([]);
     // gco-devkit groups the two deps, so a major moves the pin and every renovate-version in one green PR.
     const group = readJson<RenovateConfig>('renovate.json').packageRules.find(
       (r) => r.matchDepNames?.includes(pin.name) && r.matchDepNames.includes('renovate'),
@@ -364,8 +447,8 @@ describe('validate-renovate-config: what it runs and when it fails', () => {
     const r = run();
     expect(r.status, r.out).toBe(0);
     expect(validations(r)).toEqual([
-      [`${ACTION_DIR}/re2-canary.json`],
-      ['configs/preset.json', 'renovate.json'],
+      ['--no-global', `${ACTION_DIR}/re2-canary.json`],
+      ['--no-global', 'configs/preset.json', 'renovate.json'],
     ]);
     expect(r.out).toContain('RE2 is active');
   });
@@ -393,6 +476,13 @@ describe('validate-renovate-config: what it runs and when it fails', () => {
     expect(new RegExp(pattern).exec('version: 1.2.3')?.groups?.['currentValue']).toBe('1.2.3');
   });
 
+  it('validates the files as repository config, so a global-only option in one fails the step', () => {
+    const r = run({ files: 'global-only.json' });
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('The "dockerMaxPages" option is a global option');
+    expect(r.out).toContain('renovate-config-validator rejected global-only.json');
+  });
+
   it('fails the step when the validator rejects a config', () => {
     const r = run({ reject: ['renovate.json'] });
     expect(r.status).toBe(1);
@@ -401,11 +491,13 @@ describe('validate-renovate-config: what it runs and when it fails', () => {
 
   it('passes --strict only when strict is true, and refuses any other value', () => {
     expect(validations(run({ strict: 'true' }))[1]).toEqual([
+      '--no-global',
       '--strict',
       'configs/preset.json',
       'renovate.json',
     ]);
     expect(validations(run({ strict: 'false' }))[1]).toEqual([
+      '--no-global',
       'configs/preset.json',
       'renovate.json',
     ]);
@@ -433,7 +525,13 @@ describe('validate-renovate-config: what it runs and when it fails', () => {
   });
 
   it('pulls only when the host lacks the image, under the pull limit, and fails a pull that outlives it', () => {
-    expect(run().calls.some((c) => c.tool === 'docker' && c.args[0] === 'pull')).toBe(false);
+    const warm = run();
+    expect(warm.calls.find((c) => c.tool === 'docker' && c.args[0] === 'image')?.args).toEqual([
+      'image',
+      'inspect',
+      pin.ref,
+    ]);
+    expect(warm.calls.some((c) => c.tool === 'docker' && c.args[0] === 'pull')).toBe(false);
     const cold = run({ haveImage: false });
     expect(cold.status, cold.out).toBe(0);
     const pullAt = cold.calls.findIndex((c) => c.tool === 'docker' && c.args[0] === 'pull');
@@ -456,6 +554,35 @@ describe('validate-renovate-config: what it runs and when it fails', () => {
       `validates with Renovate ${pin.major}, and the caller runs Renovate ${Number(pin.major) + 1}`,
     );
     expect(r.calls.filter((c) => c.tool === 'docker')).toEqual([]);
+  });
+
+  it("reads the caller's production major from its Renovate workflow, and refuses a guess", () => {
+    const ok = run({ renovateWorkflow: 'wf/current.yml' });
+    expect(ok.status, ok.out).toBe(0);
+    const ahead = run({ renovateWorkflow: 'wf/next.yml' });
+    expect(ahead.status).toBe(1);
+    expect(ahead.out).toContain(
+      `validates with Renovate ${pin.major}, and the caller runs Renovate ${Number(pin.major) + 1} in production. Re-run this job once gco-devkit has merged its Renovate ${Number(pin.major) + 1} PR`,
+    );
+    expect(ahead.calls.filter((c) => c.tool === 'docker')).toEqual([]);
+    for (const [renovateWorkflow, message] of [
+      ['wf/none.yml', "expected one major-only renovate-version value, found ''"],
+      ['wf/two.yml', 'expected one major-only renovate-version value'],
+      ['wf/exact.yml', 'expected one major-only renovate-version value'],
+      ['wf/missing.yml', 'no such file in the workspace'],
+      ['../wf/current.yml', 'name a path inside the workspace'],
+    ] as const) {
+      const r = run({ renovateWorkflow });
+      expect(r.status, renovateWorkflow).toBe(1);
+      expect(r.out, renovateWorkflow).toContain(message);
+      expect(
+        r.calls.filter((c) => c.tool === 'docker'),
+        renovateWorkflow,
+      ).toEqual([]);
+    }
+    const both = run({ renovateWorkflow: 'wf/current.yml', expectMajor: pin.major });
+    expect(both.status).toBe(1);
+    expect(both.out).toContain('set renovate-major or renovate-workflow, not both');
   });
 
   it('fails a validation that outlives its limit, or its kill grace, and says so', () => {
@@ -495,6 +622,7 @@ describe('validate-renovate-config: wiring', () => {
         FILES: '${{ inputs.files }}',
         STRICT: '${{ inputs.strict }}',
         EXPECT_MAJOR: '${{ inputs.renovate-major }}',
+        RENOVATE_WORKFLOW: '${{ inputs.renovate-workflow }}',
       },
     });
     const ci = parseYaml(
@@ -514,10 +642,59 @@ describe('validate-renovate-config: wiring', () => {
       'configs/renovate/default.json',
       'renovate.json',
     ]);
+    expect(step?.with?.['renovate-workflow']).toBe('.github/workflows/devkit-renovate.yml');
     // The job must outlast a pull and a validation that both run to their limits and their 10 s kill grace, plus a
     // minute for setup and checkout (8 s measured), so the action, not the job limit, names what stalled.
     expect((job['timeout-minutes'] ?? 0) * 60).toBeGreaterThanOrEqual(
       limit('PULL_LIMIT_S') + 10 + limit('RUN_LIMIT_S') + 10 + 60,
     );
+  });
+});
+
+describe('validate-renovate-config: a Renovate major reaches no repository before gco-devkit validates the preset on it', () => {
+  type Rule = RenovateConfig['packageRules'][number];
+  const isRenovateMajor = (r: Rule): boolean =>
+    JSON.stringify(r.matchManagers) === '["custom.regex"]' &&
+    JSON.stringify(r.matchDepNames) === '["renovate"]' &&
+    JSON.stringify(r.matchUpdateTypes) === '["major"]';
+
+  it('the preset holds every Renovate major for Dependency Dashboard approval by default', () => {
+    const rules = readJson<RenovateConfig>(PRESET).packageRules.filter(isRenovateMajor);
+    expect(rules.map((r) => r.dependencyDashboardApproval)).toEqual([true]);
+  });
+
+  it('only a repository whose CI holds the bump turns the approval off: gco-devkit and the scaffold template', () => {
+    // gco-devkit: its renovate-config job runs the action with renovate-workflow (asserted above).
+    const devkit = readJson<RenovateConfig>('renovate.json').packageRules.filter(isRenovateMajor);
+    expect(devkit.map((r) => r.dependencyDashboardApproval)).toEqual([false]);
+    // The template: renovate.json turns it off, and renovate-config.yml runs the action with renovate-workflow on
+    // every pull request that touches renovate.yml, so the bump stays red until gco-devkit runs the same major.
+    const template =
+      readJson<RenovateConfig>(TEMPLATE_RENOVATE_JSON).packageRules.filter(isRenovateMajor);
+    expect(template.map((r) => r.dependencyDashboardApproval)).toEqual([false]);
+    const workflow = parseYaml(
+      readFileSync(path.join(DEVKIT_ROOT, TEMPLATE_RENOVATE_CONFIG_WORKFLOW), 'utf-8'),
+    ) as {
+      on: { pull_request?: { paths?: string[] } };
+      jobs: Record<string, { steps?: { uses?: string; with?: Record<string, unknown> }[] }>;
+    };
+    expect(workflow.on.pull_request?.paths).toEqual(
+      expect.arrayContaining(['renovate.json', '.github/workflows/renovate.yml']),
+    );
+    const steps = Object.values(workflow.jobs).flatMap((j) => j.steps ?? []);
+    const action = steps.find((st) =>
+      st.uses?.startsWith('galanov-and-co/gco-devkit/.github/actions/validate-renovate-config@'),
+    );
+    expect(action?.uses).toBe(
+      'galanov-and-co/gco-devkit/.github/actions/validate-renovate-config@v1',
+    );
+    expect(action?.with).toEqual({
+      files: 'renovate.json',
+      strict: 'true',
+      'renovate-workflow': '.github/workflows/renovate.yml',
+    });
+    expect(
+      steps.find((st) => st.uses?.startsWith('actions/checkout@'))?.with?.['persist-credentials'],
+    ).toBe(false);
   });
 });
