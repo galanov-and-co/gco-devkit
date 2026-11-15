@@ -2233,7 +2233,6 @@
       "scaffolder|src/dependencies/sources.unit.test.ts > dependency sources > floors @expo/fingerprint glob at the first release clear of GHSA-3g3m-2fjr-6pw4",
       "scaffolder|src/dependencies/sources.unit.test.ts > dependency sources > floors minimatch at 11.0.1 under the ESLint and Expo parents only",
       "scaffolder|src/dependencies/sources.unit.test.ts > dependency sources > floors undici 7 at the first release clear of every published 7.x advisory",
-      "scaffolder|src/dependencies/sources.unit.test.ts > dependency sources > holds orval commander and extra-typings on a minor that satisfies the peer",
       "scaffolder|src/dependencies/sources.unit.test.ts > dependency sources > keeps first-party shared packages on published floor ranges",
       "scaffolder|src/dependencies/sources.unit.test.ts > dependency sources > keeps generated dependency templates source-backed",
       "scaffolder|src/dependencies/sources.unit.test.ts > dependency sources > keeps the catalog FormatJS and the i18n README on the versions packages/i18n tests",

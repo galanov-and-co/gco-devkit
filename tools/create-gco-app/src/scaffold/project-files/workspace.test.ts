@@ -110,8 +110,7 @@ describe('ensureDependencyOverrides', () => {
 
   // gco-devkit#637: wrangler's miniflare 5 pins undici 7.29.1, below the floor,
   // so the first D1 database of a root-only project brings it too, with
-  // ESLint's minimatch floors (gco-devkit#1172). It brings no orval, so not the
-  // orval commander pair a worker carries.
+  // ESLint's minimatch floors (gco-devkit#1172).
   it('appends the floor for a project whose only resource is a d1 database', async () => {
     const { root, wsPath } = await workspaceWith('packages:\n  - e2e\n');
 
@@ -119,7 +118,6 @@ describe('ensureDependencyOverrides', () => {
 
     const expected = overridesFor([], [{ type: 'd1' }]);
     expect(expected.map((o) => o.selector)).toContain('undici@7');
-    expect(expected.map((o) => o.selector)).not.toContain('orval>commander');
     expect(await readFile(wsPath, 'utf-8')).toBe(
       `packages:\n  - e2e\noverrides:\n${render(expected)}`,
     );

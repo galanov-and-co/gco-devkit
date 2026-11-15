@@ -170,9 +170,7 @@ export const PEER_ALLOWANCES: readonly PeerAllowance[] = [
  * A top-level `overrides` entry emitted into the generated workspace: an
  * emergency vulnerability floor under portfolio/rules/frontend/security.md §3,
  * used only where a parent pins the vulnerable version EXACTLY, so no range in
- * the scaffold admits the fix — or a peer-pair hold on two packages one parent
- * declares, while the maturity gate admits one partner's new minor before the
- * other's ({@link COMMANDER_PAIR_REASON}).
+ * the scaffold admits the fix.
  *
  * EMITTED ONLY TO A PROJECT THAT RESOLVES THE VULNERABLE COPY, NOT
  * UNCONDITIONALLY — each entry's `appliesTo` says which shapes do, and
@@ -191,10 +189,7 @@ export const PEER_ALLOWANCES: readonly PeerAllowance[] = [
 export interface DependencyOverride {
   /** The override key pnpm matches, `name` or `name@range`. */
   selector: string;
-  /**
-   * The range the selector is forced to: a floor for a vulnerability override,
-   * the agreed minor for a peer-pair hold ({@link COMMANDER_PAIR_REASON}).
-   */
+  /** The version floor the selector is forced up to. */
   floor: string;
   /** Why the override exists and why no range can fix it. */
   reason: string;
@@ -225,35 +220,6 @@ const MINIMATCH_REASON =
   'admit 10 only. Scoped to parents that call nothing minimatch 11 removed (`makeRe`, ' +
   '`Minimatch#regexp`, `AST`, `debug`): a bare `minimatch` key would also move ' +
   'eslint-plugin-import-x 4.17.1, which calls `makeRe` (gco-devkit#1172).';
-
-/** Any component: every shape that resolves orval (frontend, mobile and worker directly, go through openapi-toolkit). */
-const anyComponent = (components: readonly { type: string }[]): boolean => components.length > 0;
-
-/**
- * The orval commander pair. orval declares `commander` and
- * `@commander-js/extra-typings` both at `^15.0.0`, and every extra-typings
- * release peers the commander minor it was cut for with a tilde. The 7-day gate
- * ages the two independently, so between a commander minor clearing the gate
- * and the matching extra-typings clearing it a fresh scaffold resolves them
- * apart and `strictPeerDependencies` fails `pnpm install`. Measured 2026-11-14:
- * commander 15.1.0 (published 2026-11-07T01:27Z) was mature, extra-typings
- * 15.1.0 (2026-11-08T01:17Z, peer `~15.1.0`) was not, so 15.0.0 (peer
- * `~15.0.0`) met commander 15.1.0. Both halves are held, because holding only
- * commander would break the other way once extra-typings 15.1.0 clears.
- * `sources.unit.test.ts` checks the pair against the installed extra-typings.
- */
-export const COMMANDER_PAIR_REASON =
-  'orval declares commander and @commander-js/extra-typings at ^15.0.0, and extra-typings peers ' +
-  'commander at its own minor (~15.0.0 for 15.0.0). The maturity gate admitted commander 15.1.0 ' +
-  '(published 2026-11-07T01:27Z) a day before extra-typings 15.1.0 (2026-11-08T01:17Z), so a fresh ' +
-  'scaffold paired extra-typings 15.0.0 with commander 15.1.0 and strictPeerDependencies failed ' +
-  'the install. Both are held on 15.0.x, the minor they agree on.';
-
-/** The commander pair's RETIRE line: the moment the lagging partner clears the 7-day gate. */
-export const COMMANDER_PAIR_EXPIRY =
-  'retire both entries once @commander-js/extra-typings 15.1.0 clears the 7-day maturity gate at ' +
-  '2026-11-15T01:17Z and a fresh, gated, override-free scaffold resolves orval with commander and ' +
-  'extra-typings on the same minor.';
 
 /** The overrides, in emission order. */
 export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
@@ -312,15 +278,6 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
       '@expo/fingerprint with glob >= 14.0.2.',
     appliesTo: (components) => components.some((c) => c.type === 'mobile'),
   },
-  ...['commander', '@commander-js/extra-typings'].map(
-    (child): DependencyOverride => ({
-      selector: `orval>${child}`,
-      floor: '~15.0.0',
-      reason: COMMANDER_PAIR_REASON,
-      expiry: COMMANDER_PAIR_EXPIRY,
-      appliesTo: anyComponent,
-    }),
-  ),
 ];
 
 /**
@@ -350,9 +307,7 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
  * @eslint/config-array 0.23 and typescript-estree with minimatch 10, so those
  * three arrive with the first component or database (`anyComponentOrDatabase`).
  * A root-only project carries no ESLint. The @expo/fingerprint minimatch and
- * glob floors arrive with a mobile app only. The orval commander pair arrives
- * with the first component: frontend, mobile and worker declare orval, and a go
- * service brings it through the root's openapi-toolkit. No database does.
+ * glob floors arrive with a mobile app only.
  */
 export function overridesFor(
   components: readonly { type: string }[],
