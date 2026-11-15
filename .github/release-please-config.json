@@ -24,6 +24,11 @@
       "component": "config-playwright",
       "changelog-path": "CHANGELOG.md"
     },
+    "configs/stylelint": {
+      "release-type": "node",
+      "component": "config-stylelint",
+      "changelog-path": "CHANGELOG.md"
+    },
     "packages/workers-logging": {
       "release-type": "node",
       "component": "workers-logging",
