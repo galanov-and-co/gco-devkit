@@ -198,6 +198,8 @@ import {
   probeIslandPagePath,
 } from '../harness/probe-island.js';
 import { feScript, frontendBuildOnce } from '../harness/frontend-build.js';
+import { freeLoopbackPort } from '../harness/free-port.js';
+import { ownedPreviewPids } from '../harness/preview-pids.js';
 
 /**
  * Reported-path suffix of the scaffolded architecture fitness test. Attributing
@@ -302,48 +304,35 @@ async function installBrowsers(
   }
 }
 
-/** `s` as a literal inside a regular expression. */
-function escapeRegExp(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 /**
  * The pids of the `astro preview` servers the a11y check left for ONE frontend
- * directory, found by process, never by port.
- *
- * The port says nothing about whose server it is: Astro moves past a taken
- * port, so two checkouts or lanes running at once each get their own, and a
- * port-based sweep would kill the other run's server. A server belongs to this
- * directory when its command line carries `--root <dir>` (the scaffolded
- * script starts Astro that way) or when this directory's `.astro/preview.json`
- * names it (the daemon Astro forks under an agent records itself there).
- * `ps` rather than a `pkill -f "astro preview"` pattern: the daemon's command
- * line is `node …/astro.mjs preview`, which that pattern never matched.
+ * directory, by process, never by port: {@link ownedPreviewPids} over `ps` and
+ * the directory's `.astro/preview.json`. `ps` rather than a `pkill -f "astro
+ * preview"` pattern: the daemon's command line is `node …/astro.mjs preview`,
+ * which that pattern never matched.
  */
 async function previewPids(frontendDir: string): Promise<string[]> {
   const roots = [...new Set([frontendDir, await realpath(frontendDir).catch(() => frontendDir)])];
   const listing = await runCommand('ps', ['-axww', '-o', 'pid=,command='], { cwd: '/tmp', timeout: 10_000 });
-  const previews = new Map<string, string>();
-  for (const line of listing.stdout.split('\n')) {
-    const match = /^\s*(\d+)\s+(.*)$/.exec(line);
-    if (match && /\bastro\b/.test(match[2]!) && /\spreview(\s|$)/.test(match[2]!)) {
-      previews.set(match[1]!, match[2]!);
-    }
-  }
-  const owned = new Set<string>();
-  for (const [pid, command] of previews) {
-    if (roots.some((root) => new RegExp(`--root[ =]${escapeRegExp(root)}/?(\\s|$)`).test(command))) owned.add(pid);
-  }
+  const lockPids: number[] = [];
   for (const root of roots) {
     try {
       const lock = JSON.parse(await readFile(path.join(root, '.astro', 'preview.json'), 'utf-8')) as { pid?: unknown };
-      // Only while that pid is still an astro preview: a stale lock can name a reused pid.
-      if (typeof lock.pid === 'number' && previews.has(String(lock.pid))) owned.add(String(lock.pid));
+      if (typeof lock.pid === 'number') lockPids.push(lock.pid);
     } catch {
       // No lock: this Astro wrote none, or no server ran here.
     }
   }
-  return [...owned];
+  return ownedPreviewPids(listing.stdout, roots, lockPids);
+}
+
+/**
+ * The env for one `pnpm run a11y`: a free loopback port as `PREVIEW_PORT`, so
+ * the check's preview server never binds the default 4321 another lane or
+ * checkout may be using.
+ */
+async function a11yEnv(): Promise<Record<string, string>> {
+  return { PREVIEW_PORT: String(await freeLoopbackPort()) };
 }
 
 /**
@@ -1255,7 +1244,8 @@ function frontendChecks(
       // Guard against a leaked preview server from a crashed prior run in this
       // directory. See `stopPreviews`.
       await stopPreviews(feDir(scaffold));
-      const result = await feScript(scaffold, name, 'a11y', [], 10 * 60_000);
+      const env = await a11yEnv();
+      const result = await feScript(scaffold, name, 'a11y', [], 10 * 60_000, env);
       // Read the leak BEFORE the safety net fires — `stopPreviews` below
       // would erase the evidence.
       const leaked = await previewPids(feDir(scaffold));
@@ -1292,6 +1282,12 @@ function frontendChecks(
         report.scannedPages.map((p) => p.httpStatus),
         `every scanned page must have been served a 200 by the preview server`,
       ).toEqual(report.scannedPages.map(() => 200));
+      // The free port reached Astro: every page came from the port this row
+      // passed as PREVIEW_PORT, not the default 4321 another run may hold.
+      expect(
+        report.scannedPages.map((p) => new URL(p.url).port),
+        `the a11y check must serve on the PREVIEW_PORT it was given (${env['PREVIEW_PORT']!})`,
+      ).toEqual(report.scannedPages.map(() => env['PREVIEW_PORT']));
 
       // The check must not outlive itself. Astro 7 daemonizes `astro preview`
       // under an agentic environment, so a harness that does not stop the
@@ -1325,6 +1321,7 @@ function frontendChecks(
               return await runCommand('pnpm', ['run', 'a11y'], {
                 cwd: path.join(copy, frontendDir(name)),
                 timeout: 10 * 60_000,
+                env: await a11yEnv(),
               });
             } finally {
               await stopPreviews(path.join(copy, frontendDir(name)));
@@ -1368,6 +1365,7 @@ function frontendChecks(
             const run = await runCommand('pnpm', ['run', 'a11y'], {
               cwd: fe,
               timeout: 10 * 60_000,
+              env: await a11yEnv(),
             }).finally(() => stopPreviews(fe));
             const report = await readNewestA11yReport(fe);
             return { result: run, violationIds: report.violations.map((v) => v.id) };
