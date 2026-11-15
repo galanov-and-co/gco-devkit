@@ -1,0 +1,13 @@
+$ dotenv -- astro check --root $(mktemp -d)
+00:00:00 [WARN] Missing pages directory: src/pages
+00:00:00 [WARN] [vite] Failed to resolve dependency: astro > aria-query, present in client 'optimizeDeps.include'
+00:00:00 [WARN] [vite] Failed to resolve dependency: astro > axobject-query, present in client 'optimizeDeps.include'
+00:00:00 [WARN] [vite] Failed to resolve dependency: astro > html-escaper, present in client 'optimizeDeps.include'
+00:00:00 [WARN] [vite] Failed to resolve dependency: astro/runtime/client/dev-toolbar/entrypoint.js, present in client 'optimizeDeps.include'
+00:00:00 [types] Generated 28ms
+00:00:00 [check] Getting diagnostics for Astro files in /tmp/tmp.empty...
+Result (0 files): 
+- 0 errors
+- 0 warnings
+- 0 hints
+

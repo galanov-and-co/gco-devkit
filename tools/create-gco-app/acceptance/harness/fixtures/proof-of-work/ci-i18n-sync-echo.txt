@@ -1,0 +1,1 @@
+$ : gco-i18n sync --root ../../.. --component api

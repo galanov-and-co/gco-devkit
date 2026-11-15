@@ -1,0 +1,16 @@
+$ pnpm exec openapi-manifest-check
+Manifest coverage check
+────────────────────────────────────────────────────────────
+Discovered services with openapi codegen targets: 5
+  COVERED  edge/workers/api
+  COVERED  edge/workers/edge
+  MISSING  edge/workers/zz-capture
+  COVERED  server/server
+  COVERED  server/worker
+────────────────────────────────────────────────────────────
+
+ERROR: 1 service(s) have openapi codegen targets but are not listed in packages/openapi/config.yaml:
+  - edge/workers/zz-capture
+
+Add each missing service to packages/openapi/config.yaml.
+[ELIFECYCLE] Command failed with exit code 1.

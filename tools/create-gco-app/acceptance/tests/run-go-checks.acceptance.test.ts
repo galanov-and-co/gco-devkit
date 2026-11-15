@@ -52,7 +52,7 @@
  * `read_replica.sql` both ways. It needs Docker on top of the run gate.
  */
 
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -60,6 +60,8 @@ import {
   countFilesRecursive,
   countGoSources,
   golangciLintRan,
+  goCoverageGateBreach,
+  goProfileFileBlocks,
   loadSharedScaffolds,
   mutations,
   requireTier,
@@ -426,7 +428,7 @@ function goChecks(
         const env = getEnv();
         // `make test-cover` enforces a 90% total-coverage gate; an uncovered
         // exported function drops total coverage below it.
-        const result = await withMutatedCopy(
+        const { result, uncovered } = await withMutatedCopy(
           scaffold.projectDir,
           async (copy) => {
             const gen = await runCommand('pnpm', ['run', 'openapi:codegen'], {
@@ -445,11 +447,18 @@ function goChecks(
                 `without ever measuring coverage:\n` + gen.output.slice(-2000),
             ).toBe(0);
             await mutations.mutateGoCoverageDrop(copy, name);
-            return runCommand('make', ['test-cover'], {
-              cwd: path.join(copy, goDir(name)),
+            const service = path.join(copy, goDir(name));
+            const run = await runCommand('make', ['test-cover'], {
+              cwd: service,
               env: { PATH: env["PATH"] ?? '' },
               timeout: 10 * 60_000,
             });
+            // The copy is discarded on return: read the cover profile inside it.
+            const profile = await readFile(path.join(service, 'coverage.out'), 'utf-8').catch(() => '');
+            return {
+              result: run,
+              uncovered: goProfileFileBlocks(profile, mutations.UNCOVERED_GO_FILE),
+            };
           },
           { label: `go-${name}-cov-neg`, excludeNodeModules: false },
         );
@@ -459,10 +468,22 @@ function goChecks(
             `drops total coverage below the 90% gate:\n` +
             result.output.slice(-2000),
         ).not.toBe(0);
+        // Attribute the failure to the gate's own verdict line, which the
+        // recipe prints only after \`go test\` passed — never to \`/coverage/\`,
+        // which make's echo of \`-coverprofile=coverage.out\` carries on every
+        // run, a broken test included.
         expect(
-          /coverage|below 90/i.test(result.output),
-          `the failure must be a COVERAGE-gate failure`,
-        ).toBe(true);
+          goCoverageGateBreach(result.output),
+          `the failure must be the 90% total-coverage gate's verdict line:\n` +
+            result.output.slice(-2000),
+        ).toMatchObject({ threshold: 90 });
+        // …and to the injected file: measured, and never run.
+        expect(
+          uncovered,
+          `the cover profile must hold the injected ${mutations.UNCOVERED_GO_FILE} ` +
+            `with no block run — it is what dropped coverage`,
+        ).toMatchObject({ covered: 0 });
+        expect(uncovered!.blocks).toBeGreaterThan(0);
       },
       28 * 60_000,
     );

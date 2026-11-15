@@ -12,7 +12,9 @@
  *  - reuses the §6.6 analyzer (`analyzeScaffoldCi` / `checkCiMapping`) to
  *    extract every classified `project-script` / `make` step,
  *  - dedupes them to the distinct (check, workspace) pairs,
- *  - RUNS each one and asserts exit 0.
+ *  - RUNS each one and asserts exit 0 AND its proof of work: a line its tool
+ *    prints only after it ran (`harness/ci-step-proofs.ts`). An exit code
+ *    alone catches "always fails", never "checks nothing".
  *
  * The Go `make` steps need the pinned Go toolchain; openapi steps need the
  * codegen prerequisites. The runner resolves a step's working directory from
@@ -38,6 +40,11 @@
  * ladder's slowest method sets the ceiling), and its `node_modules` comes along so
  * the steps stay runnable without a re-install.
  *
+ * The d1 `db:check` slot generates each schema's first migration before the
+ * step (`generateD1Migrations`) and puts `migrations/` back after it: a fresh
+ * scaffold ships none, and drizzle-kit's verdict over none is the same line as
+ * over real ones, so without it the step checked nothing.
+ *
  * The codegen prerequisites below run in that same copy. Splitting them off
  * would reintroduce both halves of the bug it fixes: the shared scaffold gets
  * written to anyway, and the `openapi-codegen-check` steps would read the
@@ -47,6 +54,8 @@
  * VISIBLE skip.
  */
 
+import { randomUUID } from 'node:crypto';
+import { cp, mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -62,8 +71,10 @@ import {
   Tier,
   workspacePackageDirs,
   goEnv,
+  type CommandResult,
   type GeneratedScaffold,
 } from '../harness/index.js';
+import { ciStepProofsFor } from '../harness/ci-step-proofs.js';
 import {
   recordCiStepExecuted,
   recordCiStepsDiscovered,
@@ -209,6 +220,118 @@ async function ciStepsToRun(
   };
 }
 
+/**
+ * Create the compose project's default network, labelled as compose labels its
+ * own, so `stack:down` has the stack's leftover to remove — the state CI runs it
+ * in, after `stack:up` — and prints its `Network … Removed` line. With nothing
+ * up, `docker compose down` prints nothing, and its proof could not tell a run
+ * from an emptied script. `stepEnv` carries the slot's own
+ * `COMPOSE_PROJECT_NAME`, so the network is this slot's alone on a shared Docker
+ * daemon. Returns the network's name.
+ */
+async function createComposeDefaultNetwork(
+  dir: string,
+  stepEnv: Record<string, string>,
+): Promise<string> {
+  const config = await runCommand('docker', ['compose', 'config', '--format', 'json'], {
+    cwd: dir,
+    env: stepEnv,
+    timeout: 2 * 60_000,
+  });
+  expect(config.exitCode, `docker compose config failed:\n${config.output.slice(-2000)}`).toBe(0);
+  const parsed = JSON.parse(config.stdout) as {
+    name: string;
+    networks?: { default?: { name?: string } };
+  };
+  expect(parsed.name, 'compose resolved another project than the slot named').toBe(
+    stepEnv['COMPOSE_PROJECT_NAME'],
+  );
+  const network = parsed.networks?.default?.name ?? `${parsed.name}_default`;
+  const created = await runCommand(
+    'docker',
+    [
+      'network',
+      'create',
+      '--label',
+      `com.docker.compose.project=${parsed.name}`,
+      '--label',
+      'com.docker.compose.network=default',
+      network,
+    ],
+    { cwd: dir, timeout: 2 * 60_000 },
+  );
+  expect(created.exitCode, `docker network create failed:\n${created.output}`).toBe(0);
+  return network;
+}
+
+/** The schema dirs `d1-migrate` discovers in a d1 package: `schema.ts`, `drizzle.config.ts` and `migrations/`. */
+async function d1SchemaDirs(d1Dir: string): Promise<string[]> {
+  const has = (p: string): Promise<boolean> => stat(p).then(() => true, () => false);
+  const out: string[] = [];
+  for (const entry of await readdir(d1Dir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const schemaDir = path.join(d1Dir, entry.name);
+    const parts = ['schema.ts', 'drizzle.config.ts', 'migrations'].map((f) => has(path.join(schemaDir, f)));
+    if ((await Promise.all(parts)).every(Boolean)) out.push(entry.name);
+  }
+  return out.sort();
+}
+
+/**
+ * Give each schema of the d1 package at `d1Dir` a migration, as a project's
+ * schemas have in CI, and count each schema's snapshots for the proof.
+ *
+ * A fresh scaffold ships `migrations/.gitkeep` only, and drizzle-kit's `check`
+ * prints the same `Everything's fine` over an empty `migrations/` as over real
+ * ones (`harness/ci-step-proofs.ts`), so the step would check nothing. The
+ * scaffold's own `db:generate` writes each schema's first migration from its
+ * `schema.ts`. Snapshots are counted as `build-install-and-typecheck` counts
+ * them: `*_snapshot.json` in `migrations/meta/`.
+ *
+ * Each schema's `migrations/` is copied aside, under this slot's own name in the
+ * file's copy, before anything is written, and `restore` puts it back, so the
+ * copy's later slots see the tree they would have seen without this one.
+ */
+async function generateD1Migrations(
+  d1Dir: string,
+  backupRoot: string,
+  stepEnv: Record<string, string>,
+): Promise<{ snapshots: Record<string, number>; restore: () => Promise<void> }> {
+  const schemas = await d1SchemaDirs(d1Dir);
+  const saved: string[] = [];
+  const restore = async (): Promise<void> => {
+    for (const schema of saved) {
+      const migrations = path.join(d1Dir, schema, 'migrations');
+      await rm(migrations, { recursive: true, force: true });
+      await rename(path.join(backupRoot, schema), migrations);
+    }
+    await rm(backupRoot, { recursive: true, force: true });
+  };
+  try {
+    await mkdir(backupRoot, { recursive: true });
+    for (const schema of schemas) {
+      await cp(path.join(d1Dir, schema, 'migrations'), path.join(backupRoot, schema), { recursive: true });
+      saved.push(schema);
+    }
+    const generated = await runCommand('pnpm', ['run', 'db:generate'], {
+      cwd: d1Dir,
+      env: stepEnv,
+      timeout: 3 * 60_000,
+    });
+    expect(generated.exitCode, `d1 db:generate failed in ${d1Dir}:\n${generated.output.slice(-3000)}`).toBe(0);
+    const snapshots: Record<string, number> = {};
+    for (const schema of schemas) {
+      const meta = path.join(d1Dir, schema, 'migrations', 'meta');
+      const files = await readdir(meta).catch(() => [] as string[]);
+      snapshots[schema] = files.filter((f) => f.endsWith('_snapshot.json')).length;
+    }
+    return { snapshots, restore };
+  } catch (err) {
+    await restore();
+    throw err;
+  }
+}
+
 /** Shorten an absolute workflow path to its `.github/...` tail. */
 function relWorkflow(absPath: string): string {
   const idx = absPath.indexOf('/.github/');
@@ -344,7 +467,8 @@ describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {
   );
 
   // One `it` per distinct CI step — each EXECUTES the step CI runs and asserts
-  // exit 0. Generated lazily after `beforeAll`; vitest runs the body then.
+  // exit 0 and its proof of work (`harness/ci-step-proofs.ts`). Generated
+  // lazily after `beforeAll`; vitest runs the body then.
   for (let i = 0; i < CI_STEP_SLOTS; i++) {
     it.skipIf(gate.skip)(
       `§6.6 — CI step #${i + 1} executes and passes`,
@@ -366,24 +490,63 @@ describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {
           step.dir === '.' || step.dir === ''
             ? scaffold.projectDir
             : path.join(scaffold.projectDir, step.dir);
-        const result =
-          step.kind === 'make'
-            ? await runCommand('make', [step.check], {
-                cwd: dir,
-                env: goEnv(),
-                timeout: 12 * 60_000,
-              })
-            : await runCommand('pnpm', ['run', step.check], {
-                cwd: dir,
-                env: goEnv(),
-                timeout: 12 * 60_000,
-              });
+        const label =
+          `CI step \`${step.kind === 'make' ? 'make' : 'pnpm run'} ` +
+          `${step.check}\` @ ${step.dir} (${step.origin})`;
+        // Chosen before running, so an undeclared step fails without its cost.
+        const proofs = ciStepProofsFor(step);
+        expect(
+          proofs.length,
+          `${label} has ${proofs.length} proofs of work in harness/ci-step-proofs.ts; ` +
+            `it needs exactly one — a line its tool prints only after running`,
+        ).toBe(1);
+        // `stack:down` runs under a compose project of its own: every copy of
+        // the scaffold shares the basename `acceptance-app`, so a fixed project
+        // name would collide with a concurrent run, or a leftover, on one daemon.
+        const stepEnv =
+          step.check === 'stack:down'
+            ? { ...goEnv(), COMPOSE_PROJECT_NAME: `acceptance-ci-${randomUUID().slice(0, 8)}` }
+            : goEnv();
+        let composeNetwork: string | undefined;
+        let d1Snapshots: Record<string, number> | undefined;
+        let restoreD1: (() => Promise<void>) | undefined;
+        let result: CommandResult;
+        try {
+          if (step.check === 'stack:down') {
+            composeNetwork = await createComposeDefaultNetwork(dir, stepEnv);
+          }
+          if (step.check === 'db:check' && step.dir.startsWith('edge/d1/')) {
+            const backupRoot = path.join(
+              path.dirname(scaffold.projectDir),
+              `ci-step-${i + 1}-d1-migrations-${randomUUID().slice(0, 8)}`,
+            );
+            ({ snapshots: d1Snapshots, restore: restoreD1 } = await generateD1Migrations(dir, backupRoot, stepEnv));
+          }
+          result =
+            step.kind === 'make'
+              ? await runCommand('make', [step.check], { cwd: dir, env: stepEnv, timeout: 12 * 60_000 })
+              : await runCommand('pnpm', ['run', step.check], {
+                  cwd: dir,
+                  env: stepEnv,
+                  timeout: 12 * 60_000,
+                });
+        } finally {
+          if (composeNetwork !== undefined) {
+            // Best effort: a step that did not remove it must not leave it behind.
+            await runCommand('docker', ['network', 'rm', composeNetwork], { cwd: dir, timeout: 60_000 });
+          }
+          if (restoreD1 !== undefined) await restoreD1();
+        }
         expect(
           result.exitCode,
-          `CI step \`${step.kind === 'make' ? 'make' : 'pnpm run'} ` +
-            `${step.check}\` @ ${step.dir} (${step.origin}) FAILED when run ` +
-            `against the scaffold:\n` + result.output.slice(-3000),
+          `${label} FAILED when run against the scaffold:\n` + result.output.slice(-3000),
         ).toBe(0);
+        expect(
+          proofs[0]!.proves(result.output, { composeNetwork, d1Snapshots }),
+          `${label} exited 0 without its proof of work — ${proofs[0]!.expects}` +
+            (d1Snapshots === undefined ? '' : ` (snapshots per schema: ${JSON.stringify(d1Snapshots)})`) +
+            `:\n${result.output.slice(-3000)}`,
+        ).toBe(true);
         recordCiStepExecuted(`${step.kind}:${step.check}:${step.dir}`);
       },
       16 * 60_000,

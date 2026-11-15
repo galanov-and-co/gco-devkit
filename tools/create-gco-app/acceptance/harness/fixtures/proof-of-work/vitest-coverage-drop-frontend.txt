@@ -1,0 +1,43 @@
+$ pnpm i18n:sync && vitest run --coverage --config vitest.unit.config.ts
+$ gco-i18n sync --root ../.. --component main
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - import "./tests/helpers/vitest-helpers" without a file extension (vitest.unit.config.ts:3:42). Add the file extension
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+ERROR: Coverage for lines (87.03%) does not meet global threshold (90%)
+ERROR: Coverage for statements (83.06%) does not meet global threshold (90%)
+ERROR: Coverage for branches (79.86%) does not meet global threshold (90%)
+i18n sync: 0 written, 0 removed
+4:55:28 AM [vite-plugin-svelte] no Svelte config found at /tmp/acceptance-app/frontend/main - using default configuration.
+
+ RUN  v4.1.12 /tmp/acceptance-app/frontend/main
+      Coverage enabled with istanbul
+
+
+ Test Files  37 passed (37)
+      Tests  482 passed (482)
+   Start at  04:55:29
+   Duration  19.51s (transform 6.34s, setup 12.55s, import 7.83s, tests 23.52s, environment 40.34s)
+
+ % Coverage report from istanbul
+-------------------|---------|----------|---------|---------|-------------------
+File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
+-------------------|---------|----------|---------|---------|-------------------
+All files          |   83.06 |    79.86 |   93.47 |   87.03 |                   
+ i18n              |   98.75 |     94.2 |     100 |     100 |                   
+  fonts.ts         |     100 |       75 |     100 |     100 | 58,77             
+  locale-path.ts   |   95.23 |       95 |     100 |     100 | 73                
+ og/shared         |     100 |    88.88 |     100 |     100 |                   
+  ...-page-meta.ts |     100 |    88.88 |     100 |     100 | 16                
+ utils             |   64.36 |    64.78 |   78.57 |   71.62 |                   
+  seo.ts           |     100 |    97.67 |     100 |     100 | 201               
+  site.ts          |       0 |      100 |     100 |       0 | 8                 
+  t3-uncovered.ts  |       0 |        0 |       0 |       0 | 7-35              
+-------------------|---------|----------|---------|---------|-------------------
+
+=============================== Coverage summary ===============================
+Statements   : 83.06% ( 157/189 )
+Branches     : 79.86% ( 119/149 )
+Functions    : 93.47% ( 43/46 )
+Lines        : 87.03% ( 141/162 )
+================================================================================
+[ELIFECYCLE] Command failed with exit code 1.

@@ -1569,3 +1569,284 @@ export function overridesSectionVerdicts(output: string): string[] {
   }
   return collected;
 }
+
+// ─── Proof-of-work readers ───────────────────────────────────────────────────
+//
+// Each reader returns what only a check that DID its work can emit — a report
+// it wrote, a count it got by reading, a verdict line its tool prints after
+// running — and returns nothing for the no-op shapes: the runner's command echo,
+// a missing script, a tool that inspected nothing. The committed fixtures under
+// `fixtures/proof-of-work/` hold both halves, and `proof-of-work.unit.test.ts`
+// runs every reader against each, so the proof is proven without a scaffold.
+
+/** Strip ANSI colour codes, which a tool may emit even without a TTY. */
+export function withoutAnsi(text: string): string {
+  return text.replace(/\x1b\[[0-9;]*m/g, '');
+}
+
+/** One metric vitest's coverage gate refused. */
+export interface CoverageThresholdBreach {
+  readonly metric: 'lines' | 'functions' | 'statements' | 'branches';
+  readonly actual: number;
+  readonly threshold: number;
+}
+
+/**
+ * The metrics vitest's coverage provider refused, from its global-threshold
+ * lines (`ERROR: Coverage for lines (85.7%) does not meet global threshold (90%)`).
+ *
+ * The provider prints them only after the tests passed and coverage was
+ * measured (`coverage.reportOnFailure` is off by default), so a failing test,
+ * a crash or a missing script yields `[]` — while a bare `/coverage/` matches
+ * the `--coverage` flag in pnpm's echo of the script in every one of those.
+ */
+export function vitestThresholdBreaches(output: string): CoverageThresholdBreach[] {
+  const breaches: CoverageThresholdBreach[] = [];
+  const re =
+    /^ERROR: Coverage for (lines|functions|statements|branches) \((\d+(?:\.\d+)?)%\) does not meet global threshold \((\d+(?:\.\d+)?)%\)$/gm;
+  for (const m of withoutAnsi(output).matchAll(re)) {
+    breaches.push({
+      metric: m[1] as CoverageThresholdBreach['metric'],
+      actual: Number(m[2]),
+      threshold: Number(m[3]),
+    });
+  }
+  return breaches;
+}
+
+/**
+ * The total `make test-cover`'s gate refused, from the one line its recipe
+ * prints (`Coverage 85.3% is below 90%`), or undefined.
+ *
+ * The recipe prints it after `go test` passed and `go tool cover` read the
+ * profile; make stops at a failing `go test` before reaching it. The recipe line
+ * that prints it is `@`-silenced, so make's echo never carries it — unlike
+ * `coverage`, which the echoed `-coverprofile=coverage.out` and every
+ * `coverage: N% of statements` line of a passing package both contain.
+ */
+export function goCoverageGateBreach(
+  output: string,
+): { readonly actual: number; readonly threshold: number } | undefined {
+  const m = /^Coverage (\d+(?:\.\d+)?)% is below (\d+)%$/m.exec(withoutAnsi(output));
+  return m ? { actual: Number(m[1]), threshold: Number(m[2]) } : undefined;
+}
+
+/**
+ * Statement hits istanbul recorded for the one file whose path ends in
+ * `/<suffix>`, from a `coverage-final.json` report; undefined when the report
+ * does not hold that file.
+ */
+export function istanbulFileStatements(
+  report: unknown,
+  suffix: string,
+): { readonly file: string; readonly statements: number; readonly covered: number } | undefined {
+  if (!report || typeof report !== 'object') return undefined;
+  const file = Object.keys(report).find((key) => key.endsWith(`/${suffix}`));
+  if (file === undefined) return undefined;
+  const s = (report as Record<string, { s?: Record<string, number> }>)[file]?.s ?? {};
+  const hits = Object.values(s);
+  return { file, statements: hits.length, covered: hits.filter((n) => n > 0).length };
+}
+
+/** What `openapi-manifest-check` reported, read from its own summary. */
+export interface ManifestCoverageSummary {
+  /** The count on its `Discovered services …: N` line. */
+  readonly discovered: number;
+  /** Service paths it listed as `COVERED`. */
+  readonly covered: readonly string[];
+  /** Service paths it listed as `MISSING`. */
+  readonly missing: readonly string[];
+  /** It printed its closing all-covered verdict. */
+  readonly allCovered: boolean;
+}
+
+/**
+ * The manifest check's summary, or undefined when it printed none — the
+ * script missing, emptied or crashed before discovery. pnpm echoes only the
+ * command (`openapi-manifest-check`), never these lines.
+ */
+export function manifestCoverageSummary(output: string): ManifestCoverageSummary | undefined {
+  const text = withoutAnsi(output);
+  const count = /^Discovered services with openapi codegen targets: (\d+)$/m.exec(text);
+  if (!count) return undefined;
+  const listed = (state: string) =>
+    [...text.matchAll(new RegExp(`^  ${state}  (\\S+)$`, 'gm'))].map((m) => m[1]!);
+  return {
+    discovered: Number(count[1]),
+    covered: listed('COVERED'),
+    missing: listed('MISSING'),
+    allCovered: /^All services with openapi codegen targets are covered by the config\.$/m.test(text),
+  };
+}
+
+/** One message from an `eslint --format json` report. */
+export interface EslintMessage {
+  readonly filePath: string;
+  readonly ruleId: string | null;
+  readonly message: string;
+  readonly severity: number;
+}
+
+/** Every message in an `eslint --format json` report, with the file it is in. */
+export function eslintMessages(result: CommandResult): EslintMessage[] {
+  return extractJsonArray(result.stdout).flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') return [];
+    const { filePath, messages } = entry as { filePath?: unknown; messages?: unknown };
+    if (typeof filePath !== 'string' || !Array.isArray(messages)) return [];
+    return (messages as { ruleId?: unknown; message?: unknown; severity?: unknown }[]).map((m) => ({
+      filePath,
+      ruleId: typeof m.ruleId === 'string' ? m.ruleId : null,
+      message: typeof m.message === 'string' ? m.message : '',
+      severity: typeof m.severity === 'number' ? m.severity : 0,
+    }));
+  });
+}
+
+/**
+ * Blocks a Go cover profile (`coverage.out`) records for files whose path ends
+ * in `/<suffix>`, and how many of them ran; undefined when the profile holds no
+ * block of that file — `go test` never measured it.
+ */
+export function goProfileFileBlocks(
+  profile: string,
+  suffix: string,
+): { readonly blocks: number; readonly covered: number } | undefined {
+  let blocks = 0;
+  let covered = 0;
+  // `<import path>/<file>.go:<start>,<end> <statements> <count>`
+  for (const m of profile.matchAll(/^(\S+):\d+\.\d+,\d+\.\d+ \d+ (\d+)$/gm)) {
+    if (!m[1]!.endsWith(`/${suffix}`)) continue;
+    blocks++;
+    if (Number(m[2]) > 0) covered++;
+  }
+  return blocks === 0 ? undefined : { blocks, covered };
+}
+
+/**
+ * {@link istanbulFileStatements} over the `coverage-final.json` a component's
+ * unit run wrote (`reportsDirectory: './.unit-tests'` in both the frontend and
+ * the worker unit configs); undefined when the run wrote no report.
+ */
+export async function readUnitCoverageFile(
+  componentDir: string,
+  suffix: string,
+): Promise<ReturnType<typeof istanbulFileStatements>> {
+  let text: string;
+  try {
+    text = await readFile(path.join(componentDir, '.unit-tests', 'coverage-final.json'), 'utf-8');
+  } catch {
+    return undefined;
+  }
+  return istanbulFileStatements(JSON.parse(text) as unknown, suffix);
+}
+
+/** The HTML pages under a built `dist/`, the way `seo:check` finds them: dot-dirs skipped. */
+export async function builtHtmlPages(distDir: string): Promise<string[]> {
+  let entries: string[];
+  try {
+    entries = await readdir(distDir, { recursive: true });
+  } catch {
+    return [];
+  }
+  return entries
+    .filter((rel) => rel.endsWith('.html'))
+    .filter((rel) => !rel.split(path.sep).some((seg) => seg.startsWith('.') || seg === 'node_modules'))
+    .sort();
+}
+
+/** The summary `seo:check` saves in `.seo/seo-validation-latest.json`. */
+export interface SeoReportSummary {
+  readonly totalFiles: number;
+  readonly totalIssues: number;
+  readonly totalWarnings: number;
+  /** When the run that wrote it finished (ISO). */
+  readonly timestamp: string;
+}
+
+/**
+ * The summary `seo:check` wrote into a frontend's `.seo/`, or undefined when
+ * it wrote none: the check saves it only after validating at least one page —
+ * with no HTML under `dist/` it warns and exits 0 having written nothing.
+ */
+export async function readSeoReport(frontendDir: string): Promise<SeoReportSummary | undefined> {
+  let text: string;
+  try {
+    text = await readFile(path.join(frontendDir, '.seo', 'seo-validation-latest.json'), 'utf-8');
+  } catch {
+    return undefined;
+  }
+  return (JSON.parse(text) as { summary?: SeoReportSummary }).summary;
+}
+
+/**
+ * The root `astro check` read and the counts on its closing summary
+ * (`[check] Getting diagnostics for Astro files in <root>...`, then
+ * `Result (209 files): ` and `- 0 errors` / `- 0 warnings` / `- 0 hints`), or
+ * undefined when it printed no summary. Both are printed only by a run that got
+ * as far as diagnostics, and pnpm's echo carries only `dotenv -- astro check`.
+ *
+ * The count alone is no proof: pointed at an empty `--root` inside the
+ * frontend, astro still counts every file the frontend's tsconfig includes (208
+ * of 209 in a scaffolded frontend) and exits 0. The root it names is what
+ * differs.
+ */
+export function astroCheckSummary(output: string):
+  | {
+      readonly root: string | undefined;
+      readonly files: number;
+      readonly errors: number;
+      readonly warnings: number;
+    }
+  | undefined {
+  const text = withoutAnsi(output);
+  const m = /^Result \((\d+) files?\):\s*\n- (\d+) errors?\n- (\d+) warnings?$/m.exec(text);
+  if (!m) return undefined;
+  const root = /^(?:\S+ )?\[check\] Getting diagnostics for Astro files in (.+?)\.\.\.$/m.exec(text)?.[1];
+  return { root, files: Number(m[1]), errors: Number(m[2]), warnings: Number(m[3]) };
+}
+
+/** One Lighthouse result `lhci collect` saved as `.lighthouseci/lhr-<ms>.json`. */
+export interface LighthouseRun {
+  readonly file: string;
+  /** The `<ms>` in the file name: when lhci saved it. */
+  readonly savedAt: number;
+  readonly requestedUrl: string;
+  /** Category id → score (0–1), or null where Lighthouse could not score it. */
+  readonly scores: Readonly<Record<string, number | null>>;
+}
+
+/**
+ * The Lighthouse results under a frontend's `.lighthouseci/` saved at or after
+ * `sinceMs`. Only Lighthouse writes these: a missing script, a failed
+ * healthcheck or a server that never started leaves none from this run.
+ */
+export async function readLighthouseRuns(frontendDir: string, sinceMs: number): Promise<LighthouseRun[]> {
+  const dir = path.join(frontendDir, '.lighthouseci');
+  let names: string[];
+  try {
+    names = await readdir(dir);
+  } catch {
+    return [];
+  }
+  const runs: LighthouseRun[] = [];
+  for (const name of names.sort()) {
+    const m = /^lhr-(\d+)\.json$/.exec(name);
+    if (!m || Number(m[1]) < sinceMs) continue;
+    const lhr = JSON.parse(await readFile(path.join(dir, name), 'utf-8')) as {
+      requestedUrl?: unknown;
+      categories?: Record<string, { score?: unknown }>;
+    };
+    runs.push({
+      file: name,
+      savedAt: Number(m[1]),
+      requestedUrl: typeof lhr.requestedUrl === 'string' ? lhr.requestedUrl : '',
+      scores: Object.fromEntries(
+        Object.entries(lhr.categories ?? {}).map(([id, c]) => [
+          id,
+          typeof c.score === 'number' ? c.score : null,
+        ]),
+      ),
+    });
+  }
+  return runs;
+}

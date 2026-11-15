@@ -1,0 +1,40 @@
+$ docker run --rm -v "$PWD":/src -w /src semgrep/semgrep:1.177.0 sh -c 'semgrep scan --config auto --exclude-rule yaml.github-actions.security.secrets-inherit.secrets-inherit --json --json-output=semgrep.json "$@"; SC=$?; [ "$SC" -le 1 ] || { echo "scan:semgrep: the scan did not run - semgrep exited $SC" >&2; exit 1; }; [ -f semgrep.json ] || { echo "scan:semgrep: the scan did not run - no semgrep.json report was written" >&2; exit 1; }; ERR=$(jq "[.results[] | select(.extra.severity == \"ERROR\")] | length" semgrep.json) || { echo "scan:semgrep: the scan did not run - semgrep.json is not parseable" >&2; exit 1; }; case "$ERR" in ""|*[!0-9]*) echo "scan:semgrep: the scan did not run - no finding count in semgrep.json" >&2; exit 1 ;; esac; SCANNED=$(jq ".paths.scanned | length" semgrep.json) || { echo "scan:semgrep: the scan did not run - semgrep.json is not parseable" >&2; exit 1; }; case "$SCANNED" in ""|*[!0-9]*) echo "scan:semgrep: the scan did not run - no scanned-path count in semgrep.json" >&2; exit 1 ;; esac; [ "$SCANNED" -gt 0 ] || { echo "scan:semgrep: the scan did not run - 0 paths scanned" >&2; exit 1; }; if [ "$ERR" -gt 0 ]; then echo "semgrep: $ERR ERROR-level finding(s)" >&2; exit 1; fi' sh
+               
+               
+┌─────────────┐
+│ Scan Status │
+└─────────────┘
+  Scanning 1454 files tracked by git with 1073 Code rules:
+                                                                                                                        
+  Language      Rules   Files          Origin      Rules                                                                
+ ─────────────────────────────        ───────────────────                                                               
+  <multilang>      63    1454          Community    1073                                                                
+  json              5     684                                                                                           
+  ts              163     314                                                                                           
+  js              153     196                                                                                           
+  go               84     108                                                                                           
+  yaml             37      53                                                                                           
+  dockerfile        6       9                                                                                           
+  html              1       4                                                                                           
+  bash              4       2                                                                                           
+                                                                                                                        
+                
+                
+┌──────────────┐
+│ Scan Summary │
+└──────────────┘
+✅ Scan completed successfully.
+ • Findings: 411 (411 blocking)
+ • Rules run: 358
+ • Targets scanned: 1454
+ • Parsed lines: ~99.9%
+ • Scan skipped: 
+   ◦ Files larger than  files 1.0 MB: 2
+   ◦ Files matching .semgrepignore patterns: 477
+ • For a detailed list of skipped files and lines, run semgrep with the --verbose flag
+Ran 358 rules on 1454 files: 411 findings.
+
+A new version of Semgrep is available. See https://semgrep.dev/docs/upgrading
+
+📢 Too many findings? Try Semgrep Pro for more powerful queries and less noise.
+   See https://sg.run/false-positives.

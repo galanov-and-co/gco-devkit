@@ -1,0 +1,3 @@
+$ docker compose down
+ Network acceptance-app_default Removing 
+ Network acceptance-app_default Removed 

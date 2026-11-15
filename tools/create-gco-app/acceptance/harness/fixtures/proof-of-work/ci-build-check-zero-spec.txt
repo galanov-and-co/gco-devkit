@@ -1,0 +1,7 @@
+$ openapi-build --package-dir . --check
+validating common.yaml...
+common.yaml: validated in <test>ms
+
+Woohoo! Your API description is valid. 🎉
+
+generated OpenAPI artifacts are up to date

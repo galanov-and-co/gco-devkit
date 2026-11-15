@@ -1,0 +1,2 @@
+$ gco-i18n sync --root ../../.. --component api
+i18n sync: 0 written, 0 removed

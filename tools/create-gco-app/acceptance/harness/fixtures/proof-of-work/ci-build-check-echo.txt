@@ -1,0 +1,1 @@
+$ : openapi-build --package-dir . --check

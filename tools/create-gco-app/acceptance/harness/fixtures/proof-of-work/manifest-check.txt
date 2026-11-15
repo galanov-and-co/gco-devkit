@@ -1,0 +1,10 @@
+$ pnpm exec openapi-manifest-check
+Manifest coverage check
+────────────────────────────────────────────────────────────
+Discovered services with openapi codegen targets: 4
+  COVERED  edge/workers/api
+  COVERED  edge/workers/edge
+  COVERED  server/server
+  COVERED  server/worker
+────────────────────────────────────────────────────────────
+All services with openapi codegen targets are covered by the config.
