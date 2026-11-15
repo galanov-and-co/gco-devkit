@@ -286,6 +286,7 @@
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > ownerPid > cga-acceptance-7-xxxxxx → 7",
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > ownerPid > cga-acceptance-AbC9z1 → undefined",
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > ownerPid > cga-acceptance-fixture-9a5cdd88.json → undefined",
+      "scaffolder|acceptance/harness/suite-base.unit.test.ts > probeCopyMethods leaves nothing in the base > a process that only probes, as `vitest list` of workspace.unit.test.ts does, leaves no root behind",
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > processIsAlive > answers for this process and not for one that has exited",
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > reapStaleSuiteRoots > moves nothing when nothing is stale",
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > reapStaleSuiteRoots > moves out a dead run’s and an over-age root, keeps a live one, this run’s and anything unattributed",

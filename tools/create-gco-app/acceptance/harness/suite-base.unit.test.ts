@@ -7,7 +7,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -86,6 +86,23 @@ describe('suiteBase on this host', () => {
     expect(ownerPid(path.basename(root))).toBe(process.pid);
     expect(isDirhelperCleaned(scenario)).toBe(false);
   });
+});
+
+describe('probeCopyMethods leaves nothing in the base', () => {
+  it('a process that only probes, as `vitest list` of workspace.unit.test.ts does, leaves no root behind', () => {
+    const workspace = JSON.stringify(path.join(import.meta.dirname, 'workspace.ts'));
+    const script =
+      `void import(${workspace}).then(async ({ probeCopyMethods }) => {` +
+      ' const methods = await probeCopyMethods();' +
+      ' process.stdout.write(JSON.stringify({ pid: process.pid, methods }));' +
+      ' });';
+    const child = spawnSync('pnpm', ['exec', 'tsx', '--eval', script], { cwd: import.meta.dirname, encoding: 'utf-8' });
+    expect(child.status, child.stderr).toBe(0);
+    const { pid, methods } = JSON.parse(child.stdout) as { pid: number; methods: string[] };
+    expect(methods).toContain('copy');
+    const left = readdirSync(suiteBase().dir).filter((name) => ownerPid(name) === pid);
+    expect(left).toEqual([]);
+  }, 60_000);
 });
 
 describe('ownerPid', () => {

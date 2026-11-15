@@ -982,13 +982,17 @@ async function probeBestMethod(): Promise<CopyMethod> {
 }
 
 /**
- * A synthetic 3-file tree INSIDE the suite root. The location is the point: a
- * probe run elsewhere cannot predict APFS/reflink support at the actual
- * destination volume. Never probe by cloning the real 1.8 GB tree.
+ * A synthetic 3-file tree in the suite base, beside the suite roots. The location
+ * is the point: a probe run elsewhere cannot predict APFS/reflink support at the
+ * actual destination volume. Never probe by cloning the real 1.8 GB tree.
+ *
+ * Not inside the suite root: `workspace.unit.test.ts` probes at module load, so
+ * `vitest list` — which runs no `afterAll`, hence no `cleanupAll` — left one empty
+ * root behind per listing. The probe dir is named like a root, so a crash between
+ * its creation and the caller's `rm` leaves a dir `reapStaleSuiteRoots` collects.
  */
 async function makeProbeTree(): Promise<string> {
-  const root = await ensureSuiteRoot();
-  const dir = await mkdtemp(path.join(root, 'copy-probe-'));
+  const dir = await mkdtemp(path.join(suiteBase().dir, suiteRootPrefix(process.pid)));
   const src = path.join(dir, 'src');
   await mkdir(path.join(src, 'nested'), { recursive: true });
   await writeFile(path.join(src, 'file.txt'), 'probe\n');
