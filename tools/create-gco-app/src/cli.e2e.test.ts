@@ -27,21 +27,30 @@ const ENTRYPOINT_PATH = path.join(import.meta.dirname, 'index.ts');
 const TSX_BIN = path.join(import.meta.dirname, '../node_modules/.bin/tsx');
 
 /**
- * The budget of one `create` that installs from the registry (6.4, 6.5, inside another repository).
- * Measured from the fleet's Build & Test jobs 2026-10-24/25 (48 jobs that reached this file, 8 runner slots on 3 boxes;
- * vitest's test duration, hooks included): 6.4 passed 41 times, median 78.7 s, max 185.2 s (run 40118543865 attempt 3),
- * and was killed at the previous 180 s budget 7 times, so those creates took at least 180 s. Budget: 2 x 185.2 s,
- * rounded up to the next 30 s.
+ * The budget of the one `create` that installs from the registry ("create — inside another repository", which also
+ * makes the install and tsc proofs). Measured from the fleet's Build & Test jobs 2026-10-24/25 (48 jobs that reached
+ * this file, 8 runner slots on 3 boxes; vitest's test duration, hooks included), when the install was a `--no-git`
+ * create of its own: it passed 41 times, median 78.7 s, max 185.2 s (run 40118543865 attempt 3), and was killed at the
+ * previous 180 s budget 7 times, so those creates took at least 180 s. Budget: 2 x 185.2 s, rounded up to the next
+ * 30 s. The merged create also runs `git init`, the initial commit and `lefthook install`, which take seconds, so the
+ * budget still holds.
  */
 const CREATE_INSTALL_TIMEOUT = 390_000;
 /**
+ * The budget of `tsc --noEmit` across the generated workspaces, unchanged from runPnpm's default. The logs time the
+ * typecheck test whole, not its tsc: in the CREATE_INSTALL_TIMEOUT sample, when it was a create and tsc of its own, it
+ * passed all 48 times, max 208.9 s for create, tsc and teardown together, and tsc never failed it.
+ */
+const TSC_TIMEOUT = 180_000;
+/**
  * A test's own budget above the commands it awaits: what runs between them (stat, readdir, `git init`) takes
- * milliseconds. The three registry-install tests (6.4, 6.5, inside another repository) set their budget to the sum of
- * their command budgets plus this, so a slow create fails first, with `killedLine`. Elsewhere a command fails first only
- * where its budget plus the kill and settle fits well inside the test's: the `runCLI` and `runPnpm` timeout rows and
- * the two 8 s `runTree` timeout rows. Every other test either sets no budget and keeps vitest's 60 s `testTimeout`,
- * which fires before `runCLI`'s own 60 s default, started later, or gives its commands a budget at or above its own;
- * there a slow command ends in "Test timed out" and `afterEach`'s `settleChildren` kills its tree.
+ * milliseconds. The registry-install test ("create — inside another repository") sets its budget to the sum of its
+ * command budgets (create, then tsc) plus this, so a slow create or tsc fails first, with `killedLine`. Elsewhere a
+ * command fails first only where its budget plus the kill and settle fits well inside the test's: the `runCLI` and
+ * `runPnpm` timeout rows and the two 8 s `runTree` timeout rows. Every other test either sets no budget and keeps
+ * vitest's 60 s `testTimeout`, which fires before `runCLI`'s own 60 s default, started later, or gives its commands a
+ * budget at or above its own; there a slow command ends in "Test timed out" and `afterEach`'s `settleChildren` kills
+ * its tree.
  */
 const TEST_SLACK = 30_000;
 
@@ -445,7 +454,7 @@ describe('create — wiki seeding resolution and opt-out', () => {
   });
 });
 
-// ─── 6.4 create install test ──────────────────────────────────────────────────
+// ─── runPnpm ──────────────────────────────────────────────────────────────────
 /**
  * Run `pnpm <args>` in `cwd`; never throws, callers assert on exitCode. A pnpm the timeout killed is a failure whose
  * stderr opens with `killedLine`.
@@ -624,40 +633,22 @@ describe('runTree', () => {
   }, 30_000);
 });
 
+// ─── create — one registry install: node_modules, tsc, and inside another repository (gco-devkit#1037) ─────────
 // Installs @galanov-and-co/* from the GitHub Packages registry. Auth resolves
 // from the `//npm.pkg.github.com/:_authToken` line in npm's userconfig. In CI
 // that is the file NPM_CONFIG_USERCONFIG names, under $RUNNER_TEMP, written from
 // GH__CI__PACKAGES_R_TOKEN (.github/workflows/devkit-ci.yml, "Authenticate to GitHub
 // Packages (npm)"), never ~/.npmrc. Locally it is the developer's own ~/.npmrc.
 // Run unconditionally so local and CI have testing parity.
-
-describe('6.4 create — pnpm install succeeds', () => {
-  it('runs pnpm install and produces node_modules/', async () => {
-    // Frontend-only for speed — avoids Go dependency resolution
-    const create = await runCLI(
-      [
-        'create', 'install-test',
-        '--org', 'test-org',
-        '--domain', 'test.dev',
-        '--frontend', 'main',
-        '--no-git',
-      ],
-      { cwd: tmpDir, timeout: CREATE_INSTALL_TIMEOUT },
-    );
-
-    expect(create.exitCode, `stderr: ${create.stderr}\nstdout: ${create.stdout}`).toBe(0);
-
-    const projectDir = path.join(tmpDir, 'install-test');
-    expect(await dirExists(path.join(projectDir, 'node_modules')), 'node_modules should exist').toBe(true);
-    expect(await isDirEmpty(path.join(projectDir, 'node_modules'))).toBe(false);
-  }, CREATE_INSTALL_TIMEOUT + TEST_SLACK);
-});
-
-// ─── create inside another repository (gco-devkit#1037) ──────────────────────
-// Installs from the registry as 6.4 does. lefthook's npm postinstall runs `lefthook install` in the directory the
+//
+// One create serves three proofs: the install produced `node_modules/`, `tsc --noEmit` passes across the generated
+// workspaces, and a create inside another repository leaves that repository's hooks alone. It is the enclosing
+// test's create, not `--no-git`: the scaffold's own `.git/hooks` must be lefthook's, so tsc runs on a git-initialised
+// scaffold inside an enclosing repository. lefthook's npm postinstall runs `lefthook install` in the directory the
 // install was started from (2.1.x passes `-f`; 2.2.x passes nothing and overwrites the hooks all the same), and
 // returns early only when `CI` is set and `LEFTHOOK` is not; `LEFTHOOK=1` makes it run here in CI too, as it does on
-// a developer machine.
+// a developer machine. Frontend-only for speed, which avoids Go dependency resolution; `--no-seed-wiki` loses
+// nothing, since none of the three proofs reads the wiki seed.
 
 describe('create — inside another repository', () => {
   const HOOKS = ['pre-commit', 'commit-msg', 'pre-push'];
@@ -670,7 +661,7 @@ describe('create — inside another repository', () => {
     return files;
   }
 
-  it("leaves the enclosing repository's hooks unchanged and installs the scaffold's own", async () => {
+  it("installs node_modules, passes tsc --noEmit, leaves the enclosing repository's hooks unchanged and installs the scaffold's own", async () => {
     // The commit needs an identity, and git must not read this machine's config: a `core.hooksPath` there would
     // move where any hook is written.
     const globalConfig = path.join(tmpDir, 'gitconfig');
@@ -713,13 +704,23 @@ describe('create — inside another repository', () => {
       { cwd: enclosing, timeout: CREATE_INSTALL_TIMEOUT, env },
     );
     expect(create.exitCode, `stderr: ${create.stderr}\nstdout: ${create.stdout}`).toBe(0);
+    const projectDir = path.join(enclosing, 'nested-app');
 
+    // The install produced a populated node_modules/.
+    expect(await dirExists(path.join(projectDir, 'node_modules')), 'node_modules should exist').toBe(true);
+    expect(await isDirEmpty(path.join(projectDir, 'node_modules'))).toBe(false);
+
+    // The enclosing repository is as it was; the scaffold's own hooks are lefthook's.
     expect(await hookFiles(enclosing)).toEqual(before);
     expect((await readdir(enclosing)).sort()).toEqual(['.git', 'lefthook.yml', 'nested-app']);
     expect(await readText(path.join(enclosing, 'lefthook.yml'))).toBe(enclosingConfig);
-    const own = await hookFiles(path.join(enclosing, 'nested-app'));
+    const own = await hookFiles(projectDir);
     for (const name of HOOKS) expect(own[name], `nested-app/.git/hooks/${name}`).toMatch(/lefthook/);
-  }, CREATE_INSTALL_TIMEOUT + TEST_SLACK);
+
+    // tsc across all workspaces of the generated project.
+    const tscResult = await runPnpm(projectDir, ['-r', 'exec', 'tsc', '--noEmit'], TSC_TIMEOUT);
+    expect(tscResult.exitCode, `tsc failed:\nstdout: ${tscResult.stdout}\nstderr: ${tscResult.stderr}`).toBe(0);
+  }, CREATE_INSTALL_TIMEOUT + TSC_TIMEOUT + TEST_SLACK);
 });
 
 describe('create --no-install --no-git', () => {
@@ -743,38 +744,6 @@ describe('create --no-install --no-git', () => {
     );
     expect(flat).toMatch(/GIT_CEILING_DIRECTORIES=\S+ pnpm install/);
   });
-});
-
-// ─── 6.5 create typecheck test ────────────────────────────────────────────────
-// Installs @galanov-and-co/* from the GitHub Packages registry (see 6.4).
-
-// Unchanged from runPnpm's default. The logs time 6.5 whole, not its tsc: in the CREATE_INSTALL_TIMEOUT sample it
-// passed all 48 times, max 208.9 s for create, tsc and teardown together, and tsc never failed it.
-const TSC_TIMEOUT = 180_000;
-
-describe('6.5 create — pnpm typecheck passes in generated project', () => {
-  it('tsc --noEmit passes across all workspaces', async () => {
-    // Create and install first
-    const create = await runCLI(
-      [
-        'create', 'typecheck-test',
-        '--org', 'test-org',
-        '--domain', 'test.dev',
-        '--frontend', 'main',
-        '--no-git',
-      ],
-      { cwd: tmpDir, timeout: CREATE_INSTALL_TIMEOUT },
-    );
-
-    expect(create.exitCode, `create failed: ${create.stderr}`).toBe(0);
-
-    const projectDir = path.join(tmpDir, 'typecheck-test');
-
-    // Run tsc across all workspaces
-    const tscResult = await runPnpm(projectDir, ['-r', 'exec', 'tsc', '--noEmit'], TSC_TIMEOUT);
-
-    expect(tscResult.exitCode, `tsc failed:\nstdout: ${tscResult.stdout}\nstderr: ${tscResult.stderr}`).toBe(0);
-  }, CREATE_INSTALL_TIMEOUT + TSC_TIMEOUT + TEST_SLACK);
 });
 
 // ─── 6.6 add test ─────────────────────────────────────────────────────────────
