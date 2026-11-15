@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.2.3](https://github.com/galanov-and-co/gco-devkit/compare/postgres-migrate-v3.2.2...postgres-migrate-v3.2.3) (2026-11-15)
+
+
+### Bug Fixes
+
+* **deps:** bump otel to 1.47.0 to clear GHSA-q7gw-24fr-5p69 ([#1202](https://github.com/galanov-and-co/gco-devkit/issues/1202)) ([c5b76e2](https://github.com/galanov-and-co/gco-devkit/commit/c5b76e20de2fc91f2d1189fa45c69bd8fdd9baaa))
+* **postgres-migrate:** name the cancellation when SIGTERM lands as a query starts ([#1218](https://github.com/galanov-and-co/gco-devkit/issues/1218)) ([756de44](https://github.com/galanov-and-co/gco-devkit/commit/756de4425f039212224e317bca45b8468aa99be4)), closes [#1217](https://github.com/galanov-and-co/gco-devkit/issues/1217)
+
 ## [3.2.2](https://github.com/galanov-and-co/gco-devkit/compare/postgres-migrate-v3.2.1...postgres-migrate-v3.2.2) (2026-11-13)
 
 

@@ -1,5 +1,31 @@
 # Changelog
 
+## [8.2.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v8.1.0...create-gco-app-v8.2.0) (2026-11-15)
+
+
+### Features
+
+* **create-gco-app:** add the Go identity middleware for gateway login routes ([#1191](https://github.com/galanov-and-co/gco-devkit/issues/1191)) ([319e835](https://github.com/galanov-and-co/gco-devkit/commit/319e835cc1f001a4dc12a02f838dd2a30693c7fa))
+* **deploy:** deploy Go services and database packages through the deploy door ([#1175](https://github.com/galanov-and-co/gco-devkit/issues/1175)) ([347d8a7](https://github.com/galanov-and-co/gco-devkit/commit/347d8a7e1c42f90b5ad8a5366032a519dd25ca1c))
+* **publish-image:** run the platform guard on each pushed image ([#1163](https://github.com/galanov-and-co/gco-devkit/issues/1163)) ([3459987](https://github.com/galanov-and-co/gco-devkit/commit/34599873841098eec27c0f28ab3bf0ff66cc3e29))
+* **workflows:** accept CI secrets under their full names beside the old ones ([#1193](https://github.com/galanov-and-co/gco-devkit/issues/1193)) ([bdcec8f](https://github.com/galanov-and-co/gco-devkit/commit/bdcec8f9f1cbd2e7892d83504f3494e93c785a01))
+
+
+### Bug Fixes
+
+* **ci:** compare acceptance parity with the commit the run was built on ([#1233](https://github.com/galanov-and-co/gco-devkit/issues/1233)) ([f24728d](https://github.com/galanov-and-co/gco-devkit/commit/f24728d1190414e321886c08399f60ab46d9af62)), closes [#1230](https://github.com/galanov-and-co/gco-devkit/issues/1230)
+* **ci:** install the Renovate validator into a job-owned directory, not npx's cache ([#1234](https://github.com/galanov-and-co/gco-devkit/issues/1234)) ([d4932d2](https://github.com/galanov-and-co/gco-devkit/commit/d4932d2de4d93018e6f5575ac8c9b7bd2006e72e)), closes [#1231](https://github.com/galanov-and-co/gco-devkit/issues/1231)
+* **create-gco-app:** allow FSL-1.1-ALv2 in the licence allowlist ([#1171](https://github.com/galanov-and-co/gco-devkit/issues/1171)) ([41ab9b6](https://github.com/galanov-and-co/gco-devkit/commit/41ab9b64d7a13136f1a909ea6e9256bed200cebe))
+* **create-gco-app:** delete the SSH deploy path: vps-host, DEPLOY_SSH_KEY and deploy-docker ([#1187](https://github.com/galanov-and-co/gco-devkit/issues/1187)) ([8dccc92](https://github.com/galanov-and-co/gco-devkit/commit/8dccc92c32124f7377a1bcc56b40e97075644eeb))
+* **create-gco-app:** probe a backend's health path in a frontend-less e2e-ci.yml ([#1183](https://github.com/galanov-and-co/gco-devkit/issues/1183)) ([79dfeee](https://github.com/galanov-and-co/gco-devkit/commit/79dfeee108a3cdf3a64f79a5b29b6aff0c5af1d6))
+* **create-gco-app:** scaffold Go services on Go 1.26.11 ([#1184](https://github.com/galanov-and-co/gco-devkit/issues/1184)) ([a51bf9d](https://github.com/galanov-and-co/gco-devkit/commit/a51bf9dcd3f169a0fd9171f74babea9ba9c6c232))
+* **deps:** bump otel to 1.47.0 to clear GHSA-q7gw-24fr-5p69 ([#1202](https://github.com/galanov-and-co/gco-devkit/issues/1202)) ([c5b76e2](https://github.com/galanov-and-co/gco-devkit/commit/c5b76e20de2fc91f2d1189fa45c69bd8fdd9baaa))
+* **deps:** clear the OSV scan findings on main ([#1172](https://github.com/galanov-and-co/gco-devkit/issues/1172)) ([309c429](https://github.com/galanov-and-co/gco-devkit/commit/309c42997b2cff04e20e02b65035cf9fcb627793))
+* **deps:** hold orval's commander and extra-typings on 15.0.x in scaffolds ([#1203](https://github.com/galanov-and-co/gco-devkit/issues/1203)) ([bd7de0f](https://github.com/galanov-and-co/gco-devkit/commit/bd7de0fcff9d908f9f9b3625f3da1b44d54b99c4))
+* **deps:** move hono to 4.13.16 and @hono/node-server to 2.1.6 ([#1189](https://github.com/galanov-and-co/gco-devkit/issues/1189)) ([972be78](https://github.com/galanov-and-co/gco-devkit/commit/972be782a3a6b1bc04699d4be9fcc5ee5ad5b361))
+* **deps:** retire the orval commander pair hold in scaffolds ([#1238](https://github.com/galanov-and-co/gco-devkit/issues/1238)) ([4978502](https://github.com/galanov-and-co/gco-devkit/commit/497850235ce956cf72a95518fd8f30ea968dd94a)), closes [#1221](https://github.com/galanov-and-co/gco-devkit/issues/1221)
+* **workflows:** never cancel a run of a required-check reusable ([#1196](https://github.com/galanov-and-co/gco-devkit/issues/1196)) ([16a4b22](https://github.com/galanov-and-co/gco-devkit/commit/16a4b22f0004891e4c1b4578c06ddfb7470531d6))
+
 ## [8.1.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v8.0.1...create-gco-app-v8.1.0) (2026-11-10)
 
 

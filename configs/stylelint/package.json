@@ -1,0 +1,37 @@
+{
+  "name": "@galanov-and-co/config-stylelint",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Shared Stylelint configuration for GCO web frontends",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
+    "directory": "configs/stylelint"
+  },
+  "main": "index.js",
+  "types": "index.d.ts",
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test index.unit.test.js"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "peerDependencies": {
+    "browserslist-config-baseline": "^0.5.0",
+    "postcss-html": "^1.0.0",
+    "stylelint": "^17.10.0",
+    "stylelint-config-html": "^1.1.0",
+    "stylelint-config-standard": "^40.0.0",
+    "stylelint-declaration-strict-value": "^1.11.1",
+    "stylelint-high-performance-animation": "^2.0.0",
+    "stylelint-no-unsupported-browser-features": "^8.1.1",
+    "stylelint-order": "^8.1.1",
+    "stylelint-use-logical": "^2.1.3"
+  }
+}

@@ -318,6 +318,19 @@ license.override = ["MIT"]
 reason = "MIT per its bundled LICENCE (the standard MIT permission notice, Copyright (c) 2012 Raynos), declared through npm's deprecated `licenses` array so deps.dev reports UNKNOWN. Reached only as @pnpm/lockfile.fs -> @pnpm/logger -> bole -> individual, from .github/actions/resolve-locked-tool/package-lock.json."
 effectiveUntil = 2027-02-28T00:00:00Z
 
+# `svg-tags@1.0.0`, a dependency of `stylelint` itself, reached from the
+# `configs/stylelint` peers. Same shape as `individual` above: MIT in its bundled
+# LICENSE ("Copyright (c) 2014 Athan Reines"), declared through npm's deprecated
+# `licenses` array, so deps.dev reports UNKNOWN. Scaffolded frontends carry the
+# same entry in their template-managed region; this one is hand-authored, so it
+# carries a review date (`licenses.md` §5). svg-tags last shipped 1.0.0.
+
+[[PackageOverrides]]
+name = "svg-tags"
+license.override = ["MIT"]
+reason = "MIT per its bundled LICENSE (Copyright (c) 2014 Athan Reines), declared through npm's deprecated `licenses` array so deps.dev reports UNKNOWN. Reached as stylelint -> svg-tags, from the configs/stylelint peers."
+effectiveUntil = 2027-05-31T00:00:00Z
+
 # @anthropic-ai/claude-agent-sdk (and its 8 per-platform optional-dependency
 # binaries, @anthropic-ai/claude-agent-sdk-<platform>), reached from
 # packages/llm/package.json — a direct, required dependency added in Phase 2
