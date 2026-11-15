@@ -395,6 +395,24 @@ describe('CI step proofs', () => {
     expect(proof!.proves(zero, { d1Snapshots: { main: 1 } })).toBe(false);
   });
 
+  it('d1 db:check is not proven when one of two passing schemas has no snapshot', () => {
+    const [proof] = ciStepProofsFor({ kind: 'project-script', check: 'db:check', dir: 'edge/d1/audit' });
+    // Derived from the captured pass: a second schema, `other`, checked and fine as well.
+    const ran = fixture('ci-db-check-d1.txt');
+    const twoSchemas = ran.replace(
+      /^(drizzle-kit check: public\n[\s\S]*?^Everything's fine\b.*\n)/m,
+      '$1' + ran.slice(ran.indexOf('drizzle-kit check: public')).replaceAll('public', 'other'),
+    );
+    expect(twoSchemas.match(/^drizzle-kit check: \S+$/gm)).toEqual([
+      'drizzle-kit check: public',
+      'drizzle-kit check: other',
+    ]);
+    expect(twoSchemas.match(/^Everything's fine\b/gm)).toHaveLength(2);
+    expect(proof!.proves(twoSchemas, { d1Snapshots: { public: 1, other: 1 } })).toBe(true);
+    expect(proof!.proves(twoSchemas, { d1Snapshots: { public: 1, other: 0 } })).toBe(false);
+    expect(proof!.proves(twoSchemas, { d1Snapshots: { public: 0, other: 1 } })).toBe(false);
+  });
+
   it('build:check needs the up-to-date verdict as well as the bundles', () => {
     const [proof] = ciStepProofsFor({ kind: 'project-script', check: 'build:check', dir: 'packages/openapi' });
     // Captured: a dist file drifted, so the build ran and the verdict is the out-of-date one.

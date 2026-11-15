@@ -212,6 +212,7 @@
       "scaffolder|acceptance/harness/proof-of-work.unit.test.ts > CI step proofs > a step nobody declared has no proof, so its slot fails by name",
       "scaffolder|acceptance/harness/proof-of-work.unit.test.ts > CI step proofs > build:check is not proven by a config with no spec, whose verdict line is the same",
       "scaffolder|acceptance/harness/proof-of-work.unit.test.ts > CI step proofs > build:check needs the up-to-date verdict as well as the bundles",
+      "scaffolder|acceptance/harness/proof-of-work.unit.test.ts > CI step proofs > d1 db:check is not proven when one of two passing schemas has no snapshot",
       "scaffolder|acceptance/harness/proof-of-work.unit.test.ts > CI step proofs > d1 db:check needs a migration snapshot in every schema drizzle-kit checked",
       "scaffolder|acceptance/harness/proof-of-work.unit.test.ts > CI step proofs > d1 db:check needs one `Everything's fine` per `drizzle-kit check:` line, and that line",
       "scaffolder|acceptance/harness/proof-of-work.unit.test.ts > CI step proofs > every proof is exercised above",
