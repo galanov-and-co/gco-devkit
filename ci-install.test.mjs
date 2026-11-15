@@ -125,8 +125,8 @@ test('classify says computing, waiting and on what, or gone, from CPU time and s
   symlinkSync('pipe:[4242]', join(proc, '2', 'fd', '19'));
   const p = (pid, utime, state = 'S') => ({ pid, comm: 'node', state, utime, stime: 1 });
   const activity = classify(
-    [p(1, 10), p(2, 10), p(3, 10), p(4, 10), p(5, 10, 'R'), p(6, 10, 'R'), p(7, 10)],
-    [p(1, 450, 'R'), p(2, 12), p(4, 10, 'Z'), p(5, 89, 'R'), p(6, 10, 'R'), p(7, 11, 'R')],
+    [p(1, 10), p(2, 10), p(3, 10), p(4, 10), p(5, 10, 'R'), p(6, 10, 'R'), p(7, 10), p(8, 10, 'R'), p(9, 10, 'R')],
+    [p(1, 450, 'R'), p(2, 12), p(4, 10, 'Z'), p(5, 89, 'R'), p(6, 10, 'R'), p(7, 11, 'R'), p(8, 12), p(9, 11, 'R')],
     { proc },
   );
   assert.deepEqual(activity, [
@@ -148,6 +148,10 @@ test('classify says computing, waiting and on what, or gone, from CPU time and s
     // Running at both looks with no CPU gained, or caught running once after a timer wakeup: not computing.
     { pid: 6, comm: 'node', kind: 'waiting', ticks: 0, state: 'R', wchan: '?', syscall: '?', fds: [] },
     { pid: 7, comm: 'node', kind: 'waiting', ticks: 1, state: 'R', wchan: '?', syscall: '?', fds: [] },
+    // Running at the first look, then asleep at the second: it stopped computing, so it is waiting.
+    { pid: 8, comm: 'node', kind: 'waiting', ticks: 2, state: 'S', wchan: '?', syscall: '?', fds: [] },
+    // Running at both looks: a single tick gained is enough.
+    { pid: 9, comm: 'node', kind: 'computing', ticks: 1, state: 'R' },
   ]);
   assert.deepEqual(describeActivity(activity.slice(0, 4)), [
     'pid=1 node: computing (+440 CPU ticks, state=R)',
@@ -280,12 +284,18 @@ test('installOnce reports a command that cannot start as exit 1', { timeout: 15_
 });
 
 /** A silent install whose grandchild stands in for the stuck tsc under pnpm. */
+/** The pid in `file`, once the fake install has written it: on a loaded box that can take longer than its stallMs. */
+async function pidFrom(file) {
+  for (let n = 0; n < 200 && !existsSync(file); n++) await new Promise((r) => setTimeout(r, 50));
+  return Number(readFileSync(file, 'utf8'));
+}
+
 const SILENT_TREE = (pidFile, parentEnd, stdio = 'ignore') =>
   "const { spawn } = await import('node:child_process'); const { writeFileSync } = await import('node:fs');" +
   `const c = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: '${stdio}' });` +
   `writeFileSync(${JSON.stringify(pidFile)}, String(c.pid)); ${parentEnd}`;
 
-test('installOnce diagnoses, then kills the whole group of, an install that goes silent', { timeout: 15_000 }, async () => {
+test('installOnce diagnoses, then kills the whole group of, an install that goes silent', { timeout: 30_000 }, async () => {
   const pidFile = join(tmp(), 'grandchild');
   let grandchild;
   try {
@@ -295,7 +305,7 @@ test('installOnce diagnoses, then kills the whole group of, an install that goes
       args: ['--input-type=module', '-e', SILENT_TREE(pidFile, 'setInterval(() => {}, 1000);')],
       stallMs: 500,
       onStall: async (pid) => {
-        grandchild = Number(readFileSync(pidFile, 'utf8'));
+        grandchild = await pidFrom(pidFile);
         seen.push(pid);
         throw new Error('a failing diagnosis must still end in the kill');
       },
@@ -309,7 +319,7 @@ test('installOnce diagnoses, then kills the whole group of, an install that goes
   }
 });
 
-test('installOnce keeps the exit code of an install that ends during the diagnosis', { timeout: 15_000 }, async () => {
+test('installOnce keeps the exit code of an install that ends during the diagnosis', { timeout: 30_000 }, async () => {
   const pidFile = join(tmp(), 'grandchild');
   let grandchild;
   try {
@@ -320,7 +330,7 @@ test('installOnce keeps the exit code of an install that ends during the diagnos
       args: ['--input-type=module', '-e', script],
       stallMs: 500,
       onStall: async (pid) => {
-        grandchild = Number(readFileSync(pidFile, 'utf8'));
+        grandchild = await pidFrom(pidFile);
         process.kill(pid, 'SIGUSR2');
         await new Promise((r) => setTimeout(r, 500));
       },
