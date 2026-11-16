@@ -64,6 +64,10 @@ describe('the go stand-in', () => {
     }
   });
 
+  it('finds the real go for version, which names a Go release', () => {
+    expect(go(['version'], { cwd: dir, pathValue: process.env['PATH'] ?? '' }).stdout).toMatch(/^go version go\d/);
+  });
+
   it.each([
     ['version', ['version']],
     ['`go mod` with no subcommand', ['mod']],
@@ -72,6 +76,8 @@ describe('the go stand-in', () => {
   ])('hands %s to the real go, which answers as it does without the stand-in', (_name, args) => {
     const viaStandIn = go(args, { cwd: dir, pathValue: process.env['PATH'] ?? '' });
     const direct = go(args, { cwd: dir, pathValue: REAL_PATH });
+    // With no real go both sides are sh's 127 and agree vacuously; CI's Build & Test sets Go up (devkit-ci.yml).
+    expect(direct.status, 'no real go on PATH, so the stand-in cannot be shown to hand anything to it').not.toBe(127);
     expect(viaStandIn).toEqual(direct);
     // Each of these is a command the real go refuses or answers with output, so a stand-in that only exits 0 differs.
     expect(direct).not.toEqual({ status: 0, stdout: '' });

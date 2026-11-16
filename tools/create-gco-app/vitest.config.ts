@@ -24,7 +24,8 @@ const CI_SHARD_EXCLUDE = process.env['GCO_VITEST_EXCLUDE'] ? [process.env['GCO_V
 /**
  * The directory whose `go` the scaffolder project finds first on PATH, so its scaffolds, in process or through the
  * CLI, never download a Go module graph (gco-devkit#919). That `go` stands in for `go mod tidy` alone and runs the
- * real go for every other command; its header has the measurements. `go-stand-in.test.ts` proves both.
+ * real go for every other command; its header has the measurements. `go-stand-in.test.ts` proves both, and
+ * `go-mod-tidy.real.test.ts`, which takes the stand-in off its own PATH, proves the real tidy on a generated service.
  */
 const GO_STAND_IN_DIR = path.join(PACKAGE_ROOT, 'test-support', 'go-stand-in');
 
@@ -33,7 +34,8 @@ const SHARED = {
   environment: 'node',
   // Integration tests write whole scaffolds and the e2e tests start the CLI
   // under tsx, which on a loaded runner take several times their quiet time
-  // (a full create: 1.9 s quiet on a laptop, 12.6 s beside 30 busy loops).
+  // (a full create with no real tidy, gco-devkit#919: 1.8 s quiet on a laptop,
+  // 12.0 s for its test beside 30 busy loops on 10 cores, 20.1 s beside 60).
   // Vitest's 5s default is too tight for that; 60s is a safe ceiling that
   // still surfaces a genuine hang. Per-test timeouts (e.g. the create/install
   // e2e tests) override this where they need more.
