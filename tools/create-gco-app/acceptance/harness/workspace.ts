@@ -9,7 +9,7 @@
  *
  * All temp dirs live under a single suite-scoped root so a crashed run leaves
  * exactly one prunable directory. The root's base is `suite-base.ts`'s
- * (gco-devkit#536). In a relocated base, {@link reapStaleSuiteRoots} prunes what crashed runs left.
+ * (gco-devkit#536).
  * Tests should funnel every directory they create through `makeScenarioDir` /
  * `copyScaffold` so cleanup is centralized.
  *
@@ -995,8 +995,8 @@ async function probeBestMethod(): Promise<CopyMethod> {
  *
  * Not inside the suite root: `workspace.unit.test.ts` probes at module load, so
  * `vitest list` — which runs no `afterAll`, hence no `cleanupAll` — left one empty
- * root behind per listing. The probe dir is named like a root.
- * Exported for that test only.
+ * root behind per listing. The probe dir is named like a root, so {@link isStaleSuiteRoot} judges a leftover
+ * probe dir as it judges a root. Exported for `suite-base.unit.test.ts` only.
  */
 export async function makeProbeTree(): Promise<string> {
   const dir = await mkdtemp(path.join(suiteBase().dir, suiteRootPrefix(process.pid)));

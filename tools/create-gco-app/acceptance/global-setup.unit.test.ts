@@ -1,6 +1,7 @@
 /**
- * `setup()` deletes a stale fixture, then refuses a suite base with a `node_modules` in or above it, in every mode,
- * then reaps the base before it builds anything (gco-devkit#536).
+ * `setup()` deletes a stale fixture, then refuses a suite base with a `node_modules` in or above it, in every mode.
+ * Without `GCO_SKIP_SHARED_SCAFFOLDS=1` it then calls the reap, which acts only on a relocated base, before it builds
+ * anything (gco-devkit#536).
  *
  * CI never relocates the base, and this host has no `node_modules` above it, so no acceptance run would notice either
  * call going missing. Each is replaced by a spy that can throw, so `setup()` stops at it. Should a call go missing,

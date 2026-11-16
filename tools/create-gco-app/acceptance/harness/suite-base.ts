@@ -15,8 +15,7 @@
  * undeclared imports, so global setup refuses a run if one is there ({@link refuseNodeModulesAboveBase}). Any other
  * `os.tmpdir()`, and every other platform, is used as it is.
  *
- * Each root's name carries the pid of the process that made it, and `global-setup.ts` reaps the relocated base's
- * roots whose process is gone ({@link isStaleSuiteRoot}).
+ * Each root's name carries the pid of the process that made it ({@link isStaleSuiteRoot}).
  */
 
 import { execFileSync } from 'node:child_process';
@@ -55,7 +54,7 @@ export interface SuiteBaseInputs {
 
 export interface SuiteBase {
   readonly dir: string;
-  /** True when the base is not `os.tmpdir()`; global setup then reaps its stale roots. */
+  /** True when the base is not `os.tmpdir()`. */
   readonly relocated: boolean;
 }
 
@@ -178,8 +177,8 @@ export interface StaleCheck {
 }
 
 /**
- * Whether a directory in the base is a stale root. A name that records no pid is never touched;
- * this process's own roots never are. A root is stale when its process is gone, or when the process now holding
+ * Whether a directory in the base is a stale root. A name that records no pid is never stale, nor is one of this
+ * process's own roots. A root is stale when its process is gone, or when the process now holding
  * its pid started after the root was born: that process reused the pid and cannot have made the root.
  *
  * A live maker's root is not stale however old it is: a run may last for hours, or sleep with the laptop for days,
