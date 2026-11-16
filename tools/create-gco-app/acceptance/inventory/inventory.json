@@ -3369,6 +3369,7 @@
       "templates|templates/components/frontend/scripts/a11y/server-manager.unit.test.ts > ServerManager > checkExistingServer > returns null when the recorded process is gone",
       "templates|templates/components/frontend/scripts/a11y/server-manager.unit.test.ts > ServerManager > checkExistingServer > returns null when there is no lock file",
       "templates|templates/components/frontend/scripts/a11y/server-manager.unit.test.ts > ServerManager > cleanup > daemonized server > does not throw when `astro preview stop` fails",
+      "templates|templates/components/frontend/scripts/a11y/server-manager.unit.test.ts > ServerManager > cleanup > daemonized server > ends the stdin of `astro preview stop`, so a prompt sees EOF",
       "templates|templates/components/frontend/scripts/a11y/server-manager.unit.test.ts > ServerManager > cleanup > daemonized server > force-kills the recorded daemon pid when the port survives stop",
       "templates|templates/components/frontend/scripts/a11y/server-manager.unit.test.ts > ServerManager > cleanup > daemonized server > stops the daemon with `astro preview stop`",
       "templates|templates/components/frontend/scripts/a11y/server-manager.unit.test.ts > ServerManager > cleanup > does nothing when no server was ever started",
