@@ -180,7 +180,7 @@ catalogs:
     # blessed closure the gate cannot resolve. >= 7 days was measured
     # insufficient in 10 of 11 releases; the driver is publish skew inside one
     # release wave, reproduced at 57.98 min.
-    expo: '57.0.20'
+    expo: '57.0.32'
     expo-constants: '~57.0.17'
     expo-file-system: '~57.0.6'
     expo-linking: '~57.0.9'
@@ -200,16 +200,16 @@ catalogs:
     # `dependencies`, so `expo install --fix` never sees it and never realigns
     # it: on 57 -> 58 it must be moved BY HAND, in the same edit as `expo`.
     '@expo/html-elements': '57.0.0'
-    react: '19.2.3'
-    react-dom: '19.2.3'
-    react-native: '0.86.3'
-    react-native-reanimated: '4.5.1'
-    react-native-safe-area-context: '~5.7.0'
-    react-native-screens: '~4.26.0'
-    react-native-svg: '15.15.4'
+    react: '19.3.1'
+    react-dom: '19.3.1'
+    react-native: '0.88.1'
+    react-native-reanimated: '4.7.1'
+    react-native-safe-area-context: '~5.11.0'
+    react-native-screens: '~4.30.0'
+    react-native-svg: '15.16.1'
     react-native-web: '~0.21.0'
-    react-native-worklets: '0.10.1'
-    '@sentry/react-native': '~7.11.0'
+    react-native-worklets: '0.13.1'
+    '@sentry/react-native': '~7.13.0'
     # Pinned EXACTLY by `@sentry/react-native@7.11.0`'s own dependencies (rule
     # R4). The app declares it because the release build's Sentry upload steps
     # look for it from the app directory: the Android Gradle task runs
@@ -222,7 +222,7 @@ catalogs:
     # Drop the declaration once the pinned `@sentry/react-native` resolves the
     # CLI from its own location in every upload step: both Xcode scripts and the
     # Gradle task. Upstream main does this in both Xcode scripts.
-    '@sentry/cli': '2.58.4'
+    '@sentry/cli': '2.58.6'
     # Read from `expo`'s own `dependencies`, not from the manifest (rule R3), so
     # `bundled-natives.test.ts` does not judge it. Assertion [1] of the
     # catalog-boundary test is what holds this spec, and it compares the SPEC and
@@ -234,7 +234,7 @@ catalogs:
     # why it cannot move to the default catalog: a floor there resolves to
     # 19.2.8, whose `react ^19.2.8` peer Expo's `react@19.2.3` cannot satisfy,
     # and the tree ends up with three copies of React.
-    react-test-renderer: '19.2.3'
+    react-test-renderer: '19.3.1'
 
   # ── catalog:mobile — mobile-only, and Expo does not decide it ─────────────
   #
