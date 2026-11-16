@@ -353,31 +353,28 @@ describe('createProject — full create (all component types)', () => {
       Object.hasOwn(renovateSteps[credentialCheck] ?? {}, 'if'),
       'warning step carries no if:',
     ).toBe(false);
-    // The Renovate major (gco-devkit#1051): devkit-ci.yml's `renovate-config` job validates
-    // the shared preset against `renovate@NN`, so the scaffold must run that same major.
-    // Parsed, and read from the validator step's `run:` only, so the file's comments
-    // cannot stand in for the command; a bump there fails this test until the template
-    // follows.
-    const devkitCi = parseYaml(
-      await readText(
-        fileURLToPath(new URL('../../../.github/workflows/devkit-ci.yml', import.meta.url)),
+    // The Renovate version (gco-devkit#1051): the validate-renovate-config action validates
+    // configs with the Renovate image pinned in its validate.sh (gco-devkit#1236), so the
+    // scaffold must run that same version, exactly: a major-only value runs releases younger
+    // than the 7-day gate. Read from the `IMAGE=` assignment only, so the
+    // file's comments cannot stand in for the pin; a bump there fails this test until the
+    // template follows.
+    const validateScript = await readText(
+      fileURLToPath(
+        new URL(
+          '../../../.github/actions/validate-renovate-config/validate.sh',
+          import.meta.url,
+        ),
       ),
-    ) as { jobs?: Record<string, { steps?: { name?: string; run?: string }[] }> };
-    const validateStep = devkitCi.jobs?.['renovate-config']?.steps?.find(
-      (step) => step.name === 'Validate the Renovate configs',
     );
-    expect(
-      validateStep?.run,
-      "devkit-ci.yml jobs.renovate-config 'Validate the Renovate configs' run:",
-    ).toBeTypeOf('string');
-    const validatedMajors = [
-      ...new Set([...(validateStep?.run ?? '').matchAll(/\brenovate@(\d+)\b/g)].map((m) => m[1])),
-    ];
-    expect(validatedMajors, 'exactly one renovate@NN in the validator step').toHaveLength(1);
+    const validatedVersions = [
+      ...validateScript.matchAll(/^IMAGE='ghcr\.io\/renovatebot\/renovate:(\d+\.\d+\.\d+)@sha256:[a-f0-9]{64}'$/gm),
+    ].map((m) => m[1]);
+    expect(validatedVersions, "exactly one pinned IMAGE= in validate-renovate-config's validate.sh").toHaveLength(1);
     expect(
       (runRenovate as { with?: Record<string, unknown> } | undefined)?.with?.['renovate-version'],
       'Run Renovate renovate-version',
-    ).toBe(validatedMajors[0]);
+    ).toBe(validatedVersions[0]);
 
     // The `Issue Reference` caller (gco-devkit#272). Every key that decides the reported
     // context or whether the check re-runs, compared whole: the job id is half the
@@ -678,6 +675,8 @@ describe('createProject — full create (all component types)', () => {
       'mobile-app-ci.yml': true,
       // The OpenAPI contract and the code generated from it.
       'openapi-ci.yml': false,
+      // Renovate's own config and workflows: no job reads a catalog.
+      'renovate-config.yml': false,
       'worker-api-ci.yml': true,
     });
   });
