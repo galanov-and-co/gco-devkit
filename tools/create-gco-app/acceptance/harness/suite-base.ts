@@ -1,5 +1,5 @@
 /**
- * Where the acceptance suite roots its scaffolds, and which roots a later run may reap (gco-devkit#536).
+ * Where the acceptance suite roots its scaffolds, and which of its roots are stale (gco-devkit#536).
  *
  * macOS's dirhelper deletes, daily at 03:35, every regular file under `/var/folders/<a>/<b>/T` and `…/TemporaryItems`
  * whose birthtime and atime are both more than three days old. A scaffold holds such files however fresh it is:
@@ -178,7 +178,7 @@ export interface StaleCheck {
 }
 
 /**
- * Whether a directory in the base is a root a later run may delete. A name that records no pid is never touched;
+ * Whether a directory in the base is a stale root. A name that records no pid is never touched;
  * this process's own roots never are. A root is stale when its process is gone, or when the process now holding
  * its pid started after the root was born: that process reused the pid and cannot have made the root.
  *

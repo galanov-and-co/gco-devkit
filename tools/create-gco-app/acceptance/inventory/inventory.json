@@ -447,7 +447,7 @@
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > selectSuiteBase > the relocated base is itself outside the cleaner’s scope",
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > suiteBase on this host > exists, is a real path, and is outside the cleaner’s scope",
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > suiteBase on this host > is os.tmpdir() unless this is macOS with os.tmpdir() in the cleaner’s scope",
-      "scaffolder|acceptance/harness/suite-base.unit.test.ts > suiteBase on this host > names the copy-method probe dir like a root of this pid, so a crash mid-probe leaves a reapable dir",
+      "scaffolder|acceptance/harness/suite-base.unit.test.ts > suiteBase on this host > names the copy-method probe dir like a root of this pid",
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > suiteBase on this host > roots a scenario dir in it, under a name recording this pid",
       "scaffolder|acceptance/harness/vrt-mount.unit.test.ts > devkitMountPoint > cuts the ancestor the link never climbed above: /private/tmp devkit, /private/var scaffold",
       "scaffolder|acceptance/harness/vrt-mount.unit.test.ts > devkitMountPoint > is the devkit path itself when the shared ancestor is /",

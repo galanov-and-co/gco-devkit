@@ -1,5 +1,5 @@
 /**
- * Where the acceptance suite roots its scaffolds, and which roots a later run reaps (gco-devkit#536).
+ * Where the acceptance suite roots its scaffolds, and which of its roots are stale (gco-devkit#536).
  *
  * The root selection is a pure function of platform and `os.tmpdir()`, so every cell of that table is
  * driven here, on any host. The reap is driven on the real base `suiteBase()` picks on this host, in a fake base
@@ -165,7 +165,7 @@ describe('suiteBase on this host', () => {
     expect(isDirhelperCleaned(scenario)).toBe(false);
   });
 
-  it('names the copy-method probe dir like a root of this pid, so a crash mid-probe leaves a reapable dir', async () => {
+  it('names the copy-method probe dir like a root of this pid', async () => {
     const probe = await makeProbeTree();
     try {
       expect(path.dirname(probe)).toBe(suiteBase().dir);
@@ -310,7 +310,7 @@ describe('reapStaleSuiteRoots', () => {
     await Promise.all(made.map((d) => rm(d, { recursive: true, force: true })));
   });
 
-  /** A fake base beside the real roots, named like this process's root so a crash leaves a dir a later run reaps. */
+  /** A fake base beside the real roots, named like this process's root. */
   async function fakeBase(entries: readonly string[]): Promise<string> {
     const base = await mkdtemp(path.join(suiteBase().dir, suiteRootPrefix(process.pid)));
     made.push(base);

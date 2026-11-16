@@ -247,7 +247,7 @@ function ensureSuiteRoot(): Promise<string> {
 }
 
 async function createSuiteRoot(): Promise<string> {
-  // The pid in the name is what lets a later run tell a crashed run's root from a live one.
+  // The pid in the name is what tells a crashed run's root from a live one.
   const created = await mkdtemp(path.join(suiteBase().dir, suiteRootPrefix(process.pid)));
   return realpath(created);
 }
@@ -995,8 +995,7 @@ async function probeBestMethod(): Promise<CopyMethod> {
  *
  * Not inside the suite root: `workspace.unit.test.ts` probes at module load, so
  * `vitest list` — which runs no `afterAll`, hence no `cleanupAll` — left one empty
- * root behind per listing. The probe dir is named like a root, so a crash between
- * its creation and the caller's `rm` leaves a dir that, in a relocated base, `reapStaleSuiteRoots` collects.
+ * root behind per listing. The probe dir is named like a root.
  * Exported for that test only.
  */
 export async function makeProbeTree(): Promise<string> {
