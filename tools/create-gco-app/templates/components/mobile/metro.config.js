@@ -8,29 +8,33 @@ const { withUniwindConfig } = require('uniwind/metro');
 const projectRoot = __dirname;
 const monorepoRoot = path.resolve(projectRoot, '../..');
 
-// Every `@galanov-and-co/*` package in this app's `dependencies`, by an entry
-// point it exports. `use-local-deps` links them to a devkit checkout outside
-// this monorepo; watching each one's real root makes Metro pick up edits made
-// there, and lets @expo/metro-file-map <= 57.0.4 resolve them at all (it
-// refuses paths above the `../..` monorepo root). A registry install sits
-// inside the monorepo, so the extra root is harmless. Add a new first-party
-// runtime dependency here too.
-const FIRST_PARTY_RUNTIME_ENTRIES = [
-  '@galanov-and-co/i18n',
-  '@galanov-and-co/openapi-toolkit/client',
-];
-
-/** The directory holding the `package.json` of the package `entry` resolves into. */
-function packageRoot(entry) {
-  let dir = path.dirname(require.resolve(entry));
-  while (!fs.existsSync(path.join(dir, 'package.json'))) dir = path.dirname(dir);
-  return dir;
-}
+// The real root of every `@galanov-and-co/*` package in this app's
+// `dependencies`, read from package.json so a first-party package added later
+// is covered too. `use-local-deps` links them to a devkit checkout outside this
+// monorepo; watching each root makes Metro pick up edits made there, and lets
+// @expo/metro-file-map 57.0.4 and older (58.0.5 and older on SDK 58) resolve
+// them at all: they refuse paths above the `../..` monorepo root. A registry
+// install sits inside the monorepo, so its root is a harmless duplicate.
+// `devDependencies` are tooling Metro never bundles, so they are left out.
+const { dependencies = {} } = JSON.parse(
+  fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf-8'),
+);
+const firstPartyRoots = Object.keys(dependencies)
+  .filter((name) => name.startsWith('@galanov-and-co/'))
+  .map((name) => {
+    const installed = path.join(projectRoot, 'node_modules', name);
+    if (!fs.existsSync(installed)) {
+      throw new Error(
+        `metro.config.js: ${name} is in dependencies but not installed; run pnpm install`,
+      );
+    }
+    return fs.realpathSync(installed);
+  });
 
 const config = getDefaultConfig(projectRoot);
 
 // 1. Watch all files within the monorepo, and every first-party package's real root.
-config.watchFolders = [monorepoRoot, ...FIRST_PARTY_RUNTIME_ENTRIES.map(packageRoot)];
+config.watchFolders = [monorepoRoot, ...firstPartyRoots];
 
 // 2. Resolve packages from the app's own store AND the workspace root store
 //    (pnpm hoists shared deps to the root `node_modules`).

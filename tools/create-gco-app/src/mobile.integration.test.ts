@@ -101,22 +101,30 @@ function exportTargets(value: unknown): string[] {
  * real package's `name`, `type` and `exports` keys, so Node accepts exactly the
  * entries the real package exports. Each target is moved two directories deeper
  * than the real one (`lib/deep/`), so a fixed-depth root guess cannot pass.
- * Returns the fake package's real root.
+ * A package the devkit does not have (a product's own later addition) takes
+ * `manifest` in place of the real one. Returns the fake package's real root.
  */
-async function linkFakeDevkitPackage(appDir: string, devkit: string, name: string): Promise<string> {
+async function linkFakeDevkitPackage(
+  appDir: string,
+  devkit: string,
+  name: string,
+  manifestOverride?: { name: string; exports: unknown },
+): Promise<string> {
   const short = name.split('/')[1] ?? name;
-  const real = (await readJson(path.join(DEVKIT_CHECKOUT, 'packages', short, 'package.json'))) as {
-    name: string;
-    type?: string;
-    exports?: unknown;
-    main?: string;
-  };
+  const real =
+    manifestOverride ??
+    ((await readJson(path.join(DEVKIT_CHECKOUT, 'packages', short, 'package.json'))) as {
+      name: string;
+      type?: string;
+      exports?: unknown;
+      main?: string;
+    });
   expect(real.name).toBe(name);
   const root = path.join(devkit, 'packages', short);
   const manifest = {
     name: real.name,
-    ...(real.type ? { type: real.type } : {}),
-    ...(real.main ? { main: deepenTargets(real.main, 'lib/deep') } : {}),
+    ...('type' in real && real.type ? { type: real.type } : {}),
+    ...('main' in real && real.main ? { main: deepenTargets(real.main, 'lib/deep') } : {}),
     exports: deepenTargets(real.exports, 'lib/deep'),
   };
   mkdirSync(root, { recursive: true });
@@ -139,18 +147,22 @@ async function linkFakeDevkitPackage(appDir: string, devkit: string, name: strin
  * symlinked into the app's `node_modules` from a fake devkit checkout outside
  * the workspace (`linkFakeDevkitPackage`), and the config's own `require` is a
  * real `createRequire` rooted at the app. Only `expo/metro-config` and
- * `uniwind/metro` are stubbed, to pass the config through. An entry the
- * package does not export throws here, as it does when Metro loads the config.
- * Returns the config's `watchFolders` and each linked package's real root.
+ * `uniwind/metro` are stubbed, to pass the config through. `extra` links a
+ * product's own first-party package by its manifest. Returns the config's
+ * `watchFolders` and each linked package's real root.
  */
 async function evaluateMetroConfig(
   appDir: string,
   deps: readonly string[],
+  extra: readonly { name: string; exports: unknown }[] = [],
 ): Promise<{ watchFolders: unknown; linkedRoots: Map<string, string> }> {
   const devkit = await mkdtemp(path.join(tmpdir(), 'cga-metro-devkit-'));
   tempDirs.push(devkit);
   const linkedRoots = new Map<string, string>();
   for (const name of deps) linkedRoots.set(name, await linkFakeDevkitPackage(appDir, devkit, name));
+  for (const manifest of extra) {
+    linkedRoots.set(manifest.name, await linkFakeDevkitPackage(appDir, devkit, manifest.name, manifest));
+  }
   const configPath = path.join(appDir, 'metro.config.js');
   const appRequire = createRequire(configPath);
   const stubs: Record<string, unknown> = {
@@ -289,14 +301,45 @@ describe('createProject — mobile component', () => {
     const appDir = path.join(targetDir, 'mobile', 'app');
     // The `@galanov-and-co/*` packages the bundle imports, read from the rendered
     // package.json and linked from outside the workspace as `use-local-deps`
-    // links them. A first-party runtime dependency the config does not watch,
-    // or an entry its package does not export, fails here.
+    // links them. A first-party runtime dependency the config does not watch
+    // fails here. The first-party devDependencies are not linked: watching
+    // them would throw, as they are not installed.
     const deps = Object.keys(
       (await readJson(path.join(appDir, 'package.json')))['dependencies'] as Record<string, string>,
     ).filter((name) => name.startsWith('@galanov-and-co/'));
     expect(deps).toEqual(['@galanov-and-co/i18n', '@galanov-and-co/openapi-toolkit']);
     const { watchFolders, linkedRoots } = await evaluateMetroConfig(appDir, deps);
     expect(watchFolders).toEqual([targetDir, ...deps.map((name) => linkedRoots.get(name))]);
+  });
+
+  it('watches a first-party runtime package the product adds after scaffolding (gco-devkit#1274)', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const appDir = path.join(targetDir, 'mobile', 'app');
+    const pkgPath = path.join(appDir, 'package.json');
+    const pkg = await readJson(pkgPath);
+    const added = '@galanov-and-co/product-later-client';
+    pkg['dependencies'] = { ...(pkg['dependencies'] as Record<string, string>), [added]: 'link:../x' };
+    await writeFile(pkgPath, JSON.stringify(pkg, null, 2), 'utf-8');
+    const deps = ['@galanov-and-co/i18n', '@galanov-and-co/openapi-toolkit'];
+    const { watchFolders, linkedRoots } = await evaluateMetroConfig(appDir, deps, [
+      { name: added, exports: { './client': './dist/client.js' } },
+    ]);
+    expect(watchFolders).toEqual([targetDir, ...[...deps, added].map((name) => linkedRoots.get(name))]);
+  });
+
+  it('refuses a first-party dependency that is not installed (gco-devkit#1274)', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const appDir = path.join(targetDir, 'mobile', 'app');
+    const pkgPath = path.join(appDir, 'package.json');
+    const pkg = await readJson(pkgPath);
+    pkg['dependencies'] = {
+      ...(pkg['dependencies'] as Record<string, string>),
+      '@galanov-and-co/not-installed': 'catalog:',
+    };
+    await writeFile(pkgPath, JSON.stringify(pkg, null, 2), 'utf-8');
+    await expect(
+      evaluateMetroConfig(appDir, ['@galanov-and-co/i18n', '@galanov-and-co/openapi-toolkit']),
+    ).rejects.toThrow('@galanov-and-co/not-installed is in dependencies but not installed');
   });
 
   it('joins the pnpm workspace as a package member', async () => {
