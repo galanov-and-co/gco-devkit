@@ -148,7 +148,7 @@ func up(ctx context.Context, db *sql.DB, m migration) (retErr error) {
 	// sends the query comes back as driver.ErrBadConn (pgx v5.10.0 stdlib/sql.go:518), which drops it. So once the
 	// run is cancelled, an error that does not carry the cancellation gets its cause on a line of its own, after
 	// the whole error: under SIGTERM, "run cancelled: terminated signal received". The lock wait names a
-	// cancellation itself, so this reaches goose's queries.
+	// cancellation itself, so this line now serves only goose's queries.
 	defer func() {
 		if retErr != nil && ctx.Err() != nil && !errors.Is(retErr, ctx.Err()) {
 			retErr = errors.Join(retErr, fmt.Errorf("run cancelled: %w", context.Cause(ctx)))
@@ -170,7 +170,8 @@ func up(ctx context.Context, db *sql.DB, m migration) (retErr error) {
 
 	defer func() {
 		// Close fails only with sql.ErrConnDone: database/sql already dropped the connection after a bad-connection
-		// error, which the run's error names. It adds nothing, so it is not repeated as a line of its own.
+		// error. The run's error already names that error, or, on a cancelled lock wait, the cancellation behind it,
+		// so the close error adds nothing and is not repeated as a line of its own.
 		if err := conn.Close(); !errors.Is(err, sql.ErrConnDone) {
 			retErr = errors.Join(retErr, err)
 		}

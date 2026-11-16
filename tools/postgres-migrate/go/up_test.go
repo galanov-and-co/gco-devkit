@@ -525,7 +525,7 @@ func TestALockWaitEndedEarlyNamesItsCause(t *testing.T) {
 			setup: func(t *testing.T, cancel func(), out io.Writer) (*sql.DB, io.Writer, func() bool) {
 				hook := &cancelAt{match: "pg_try_advisory_lock", point: prepared, cancel: cancel}
 
-				return tracedDB(t, dbURL, hook, nil), out, hook.fired.Load
+				return tracedDB(t, dbURL, hook, nil), out, hook.reached
 			},
 		},
 		{
@@ -533,7 +533,7 @@ func TestALockWaitEndedEarlyNamesItsCause(t *testing.T) {
 			setup: func(t *testing.T, cancel func(), out io.Writer) (*sql.DB, io.Writer, func() bool) {
 				hook := &cancelAt{match: "pg_try_advisory_lock", point: ended, cancel: cancel}
 
-				return tracedDB(t, dbURL, hook, nil), out, hook.fired.Load
+				return tracedDB(t, dbURL, hook, nil), out, hook.reached
 			},
 		},
 		{
@@ -541,7 +541,7 @@ func TestALockWaitEndedEarlyNamesItsCause(t *testing.T) {
 			setup: func(t *testing.T, cancel func(), out io.Writer) (*sql.DB, io.Writer, func() bool) {
 				hook := &cancelAt{match: "pg_try_advisory_lock", point: started, nth: 2, cancel: cancel}
 
-				return tracedDB(t, dbURL, hook, nil), out, hook.fired.Load
+				return tracedDB(t, dbURL, hook, nil), out, hook.reached
 			},
 		},
 	} {
@@ -620,7 +620,7 @@ const (
 )
 
 // cancelAt cancels the run's context, once, at point in the nth query whose SQL holds match (the first when nth
-// is 0), and records that it fired.
+// is 0), and records the point it fired at.
 type cancelAt struct {
 	match  string
 	point  cancelPoint
@@ -628,15 +628,23 @@ type cancelAt struct {
 	cancel func()
 	seen   atomic.Int32
 	fired  atomic.Bool
+	// firedAt is the point it fired at, plus one; 0 until it fires.
+	firedAt atomic.Int32
 }
 
 // cancelAtKey marks a query's context as the one cancelAt cancels in.
 type cancelAtKey struct{}
 
-func (c *cancelAt) fire() {
+func (c *cancelAt) fire(at cancelPoint) {
 	if c.fired.CompareAndSwap(false, true) {
+		c.firedAt.Store(int32(at) + 1)
 		c.cancel()
 	}
+}
+
+// reached reports whether cancelAt fired, and at its own point.
+func (c *cancelAt) reached() bool {
+	return c.firedAt.Load() == int32(c.point)+1
 }
 
 // at reports whether sql is the query cancelAt cancels in, counting it.
@@ -650,7 +658,7 @@ func (c *cancelAt) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.Tr
 	}
 
 	if c.point == started {
-		c.fire()
+		c.fire(started)
 	}
 
 	return context.WithValue(ctx, cancelAtKey{}, c)
@@ -658,7 +666,7 @@ func (c *cancelAt) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.Tr
 
 func (c *cancelAt) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryEndData) {
 	if c.point == ended && ctx.Value(cancelAtKey{}) == c {
-		c.fire()
+		c.fire(ended)
 	}
 }
 
@@ -671,8 +679,9 @@ func (c *cancelAt) TracePrepareStart(ctx context.Context, _ *pgx.Conn, data pgx.
 }
 
 func (c *cancelAt) TracePrepareEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TracePrepareEndData) {
-	if ctx.Value(cancelAtKey{}) == c {
-		c.fire()
+	// A query not yet prepared is prepared under its own context, which TraceQueryStart may have marked for ended.
+	if c.point == prepared && ctx.Value(cancelAtKey{}) == c {
+		c.fire(prepared)
 	}
 }
 
@@ -845,7 +854,7 @@ func TestACancelAsAQueryStartsIsNamedAsTheCancellation(t *testing.T) {
 				out := &lineLog{}
 				err = up(ctx, db, migration{dbRoot: root, schemas: []string{"main"}, lockKey: "app/web", out: out})
 				require.ErrorIs(t, err, context.Canceled)
-				assert.True(t, hook.fired.Load(), "the hook cancelled as the query started")
+				assert.True(t, hook.reached(), "the hook cancelled as the query started")
 
 				if at.lockWait {
 					assert.EqualError(t, err, at.prefix+by.cause)
