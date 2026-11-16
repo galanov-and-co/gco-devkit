@@ -33,6 +33,9 @@ let dir: string;
 beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), 'cga-go-stand-in-'));
   writeFileSync(path.join(dir, 'go.mod'), 'module example.com/standin\n\ngo 1.26\n\nrequire github.com/google/uuid v1.6.0\n');
+  // A package whose import has no go.sum entry: the real `go list ./...` refuses it at once, offline, as it refuses a
+  // scaffolded service whose tidy the stand-in skipped, where a stand-in that ran no real go would print nothing.
+  writeFileSync(path.join(dir, 'main.go'), 'package main\n\nimport "github.com/google/uuid"\n\nfunc main() { _ = uuid.New() }\n');
 });
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
@@ -70,5 +73,7 @@ describe('the go stand-in', () => {
     const viaStandIn = go(args, { cwd: dir, pathValue: process.env['PATH'] ?? '' });
     const direct = go(args, { cwd: dir, pathValue: REAL_PATH });
     expect(viaStandIn).toEqual(direct);
+    // Each of these is a command the real go refuses or answers with output, so a stand-in that only exits 0 differs.
+    expect(direct).not.toEqual({ status: 0, stdout: '' });
   });
 });

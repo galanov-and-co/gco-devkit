@@ -94,7 +94,7 @@ export default defineConfig({
           ...SHARED,
           name: 'scaffolder',
           root: PACKAGE_ROOT,
-          env: { PATH: [GO_STAND_IN_DIR, process.env['PATH'] ?? ''].join(path.delimiter) },
+          env: { PATH: [GO_STAND_IN_DIR, ...(process.env['PATH'] ? [process.env['PATH']] : [])].join(path.delimiter) },
           // `acceptance/**/*.unit.test.ts` is the harness's OWN fast coverage —
           // the scaffold-and-execute rows are `*.acceptance.test.ts` and belong
           // to `vitest.acceptance.config.ts`, which globs only those. A harness
