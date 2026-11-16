@@ -250,6 +250,7 @@ describe('startLiveStack builds before it starts', () => {
     turn.before = () => {
       vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 60_000);
     };
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
     await startLiveStack(projectDir, { hostPorts, timeoutMs: 30_000, routeTimeoutMs: 5_000 });
     expect(await calls()).toEqual([
       'config --format json',
@@ -258,6 +259,12 @@ describe('startLiveStack builds before it starts', () => {
       'build go-server',
       'up -d --wait --no-build',
     ]);
+    // Nor does the setup report count it: counted, it would read 60 s or more.
+    expect(info).toHaveBeenCalledTimes(1);
+    const report = String(info.mock.calls[0]?.[0]);
+    const match = /^live-stack: \S+ set up in (\d+) s of a 30 s budget /.exec(report);
+    expect(match, report).not.toBeNull();
+    expect(Number(match![1])).toBeLessThanOrEqual(5);
   });
 
   it('on a failed up, prints the logs of the database, its schemas job and its migration job (gco-devkit#1255)', async () => {
