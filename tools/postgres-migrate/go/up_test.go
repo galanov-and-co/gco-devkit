@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"fmt"
 	"io"
+	"net"
 	"net/url"
 	"os"
 	"os/signal"
@@ -15,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -482,23 +484,49 @@ func TestALockWaitEndedEarlyNamesItsCause(t *testing.T) {
 	_, err := holder.ExecContext(t.Context(), "SELECT pg_advisory_lock($1)", lockID(key))
 	require.NoError(t, err)
 
-	t.Run("cancelled", func(t *testing.T) {
-		db := openDB(t, dbURL)
-		ctx, cancel := context.WithCancel(t.Context())
-		out := &lineLog{}
-		errc := make(chan error, 1)
+	// A cancellation ends the wait whenever it lands, and the error says so. Each moment is reached exactly, not by
+	// timing: goose's SessionLock reports go-retry's own context check bare and wraps a cancelled query in its
+	// "failed to execute pg_try_advisory_lock: " (gco-devkit#1285). The moment a query starts, before pgx sends it, is
+	// TestACancelAsAQueryStartsIsNamedAsTheCancellation's.
+	for _, at := range []struct {
+		name, want string
+		// setup returns the database the run is given and the writer it prints to, each cancelling at its moment.
+		setup func(t *testing.T, cancel func(), out io.Writer) (*sql.DB, io.Writer)
+	}{
+		{
+			name: "before the first attempt",
+			want: "wait for lock " + key + " ended: context canceled",
+			setup: func(t *testing.T, cancel func(), out io.Writer) (*sql.DB, io.Writer) {
+				return openDB(t, dbURL), &cancelOnLine{Writer: out, text: "waiting for lock " + key, cancel: cancel}
+			},
+		},
+		{
+			name: "while the lock query is in flight",
+			want: "wait for lock " + key + " ended: failed to execute pg_try_advisory_lock: context canceled",
+			setup: func(t *testing.T, cancel func(), out io.Writer) (*sql.DB, io.Writer) {
+				return tracedDB(t, dbURL, nil, &cancelInFlight{match: "pg_try_advisory_lock", cancel: cancel}), out
+			},
+		},
+		{
+			name: "between attempts",
+			want: "wait for lock " + key + " ended: context canceled",
+			setup: func(t *testing.T, cancel func(), out io.Writer) (*sql.DB, io.Writer) {
+				return tracedDB(t, dbURL, &cancelAtQueryEnd{match: "pg_try_advisory_lock", cancel: cancel}, nil), out
+			},
+		},
+	} {
+		t.Run("cancelled "+at.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			t.Cleanup(cancel)
 
-		go func() {
-			errc <- up(ctx, db, migration{dbRoot: root, schemas: []string{"main"}, lockKey: key, out: out})
-		}()
+			db, out := at.setup(t, cancel, &lineLog{})
 
-		waitFor(t, out, "waiting for lock "+key, time.Minute)
-		cancel()
-
-		err := <-errc
-		require.ErrorIs(t, err, context.Canceled)
-		assert.EqualError(t, err, "wait for lock "+key+" ended: context canceled")
-	})
+			err := up(ctx, db, migration{dbRoot: root, schemas: []string{"main"}, lockKey: key, out: out})
+			require.ErrorIs(t, err, context.Canceled)
+			assert.EqualError(t, err, at.want)
+			assert.Equal(t, 1, advisoryLocks(t, holder), "only the holder's lock is held")
+		})
+	}
 
 	t.Run("connection lost", func(t *testing.T) {
 		db := openDB(t, dbURL)
@@ -528,6 +556,117 @@ func TestALockWaitEndedEarlyNamesItsCause(t *testing.T) {
 			t.Fatal("the run whose connection was lost kept waiting")
 		}
 	})
+}
+
+// cancelOnLine cancels the run's context, once, as the run prints text: before it next checks the context.
+type cancelOnLine struct {
+	io.Writer
+	text   string
+	cancel func()
+	once   sync.Once
+}
+
+func (c *cancelOnLine) Write(p []byte) (int, error) {
+	n, err := c.Writer.Write(p)
+	if strings.Contains(string(p), c.text) {
+		c.once.Do(c.cancel)
+	}
+
+	return n, err
+}
+
+// cancelAtQueryEnd cancels the run's context, once, as the first query whose SQL holds match has returned its rows:
+// the lock query has answered "not taken", and the cancellation lands before go-retry's next context check.
+type cancelAtQueryEnd struct {
+	match  string
+	cancel func()
+	once   sync.Once
+}
+
+func (c *cancelAtQueryEnd) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	if strings.Contains(data.SQL, c.match) {
+		return context.WithValue(ctx, c, true)
+	}
+
+	return ctx
+}
+
+func (c *cancelAtQueryEnd) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryEndData) {
+	if ctx.Value(c) != nil {
+		c.once.Do(c.cancel)
+	}
+}
+
+// cancelInFlight cancels the run's context, once, just after the first write carrying match has gone to the server,
+// and holds that write until pgx has answered the cancellation by setting the connection's deadline. The query is
+// then in flight, and its reply can only be read past that deadline, so pgx reports the cancellation itself.
+type cancelInFlight struct {
+	match    string
+	cancel   func()
+	once     sync.Once
+	set      sync.Once
+	deadline chan struct{}
+	armed    atomic.Bool
+}
+
+// dial is a pgconn DialFunc whose connections cancel as cancelInFlight describes.
+func (c *cancelInFlight) dial(ctx context.Context, network, addr string) (net.Conn, error) {
+	conn, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+	if err != nil {
+		return nil, err
+	}
+
+	return &inFlightConn{Conn: conn, c: c}, nil
+}
+
+type inFlightConn struct {
+	net.Conn
+	c *cancelInFlight
+}
+
+func (i *inFlightConn) Write(p []byte) (int, error) {
+	n, err := i.Conn.Write(p)
+	if bytes.Contains(p, []byte(i.c.match)) {
+		i.c.once.Do(func() {
+			i.c.armed.Store(true)
+			i.c.cancel()
+			<-i.c.deadline
+		})
+	}
+
+	return n, err
+}
+
+func (i *inFlightConn) SetDeadline(t time.Time) error {
+	err := i.Conn.SetDeadline(t)
+	if !t.IsZero() && i.c.armed.Load() {
+		i.c.set.Do(func() { close(i.c.deadline) })
+	}
+
+	return err
+}
+
+// tracedDB opens the database at dbURL for the length of the test, with tracer on its queries and, when inFlight
+// is given, its connections dialled through it.
+func tracedDB(t *testing.T, dbURL string, tracer pgx.QueryTracer, inFlight *cancelInFlight) *sql.DB {
+	t.Helper()
+
+	config, err := pgx.ParseConfig(dbURL)
+	require.NoError(t, err)
+
+	if tracer != nil {
+		config.Tracer = tracer
+	}
+
+	if inFlight != nil {
+		inFlight.deadline = make(chan struct{})
+		config.DialFunc = inFlight.dial
+	}
+
+	db := stdlib.OpenDB(*config)
+	t.Cleanup(func() { _ = db.Close() })
+
+	return db
 }
 
 // cancelAtQuery cancels the run's context, once, as the first query whose SQL holds match starts: after the last
