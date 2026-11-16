@@ -424,11 +424,11 @@ jobs:
   # `local>galanov-and-co/gco-devkit//configs/renovate/default` with NO ref, so a
   # malformed edit fails at PR time instead of landing portfolio-wide on merge.
   # Deliberately isolated: no pnpm/Node-deps/Go/packages-auth — just checkout + the
-  # validator, from the Renovate image the action pins. Its major MUST match
-  # `devkit-renovate.yml`'s explicit `renovate-version` (the source of truth for the
-  # Renovate major that processes this config in production): the action reads it
-  # (`renovate-workflow`) and fails while they differ, and so does
-  # devkit-renovate-validator-action.unit.test.ts. No `--strict`:
+  # validator, from the Renovate image the action pins. It MUST be
+  # `devkit-renovate.yml`'s exact `renovate-version` (the source of truth for the
+  # Renovate version that processes this config in production): the action reads it
+  # (`renovate-workflow`) and fails while the majors differ, and
+  # devkit-renovate-validator-action.unit.test.ts fails while the versions differ. No `--strict`:
   # the preset deliberately keeps `fileMatch` (Renovate 43 auto-migrates it correctly — see
   # the corepack decisions doc), and `--strict` would fail on that deliberate choice.
   renovate-config:

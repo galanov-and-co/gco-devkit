@@ -16,8 +16,8 @@ inputs:
   renovate-workflow:
     description: >-
       The caller's Renovate workflow, relative to the workspace (e.g. .github/workflows/renovate.yml). The step reads
-      its single renovate-version value, written as the shared preset's Renovate manager moves it (a major-only number
-      alone on its line), as the production major, and fails unless the action's image is that major. Ahead of the
+      its single renovate-version value, written as the shared preset's Renovate manager moves it (an exact version
+      alone on its line), takes its major as the production major, and fails unless the action's image is that major. Ahead of the
       image, the step stays red until gco-devkit has merged the same major, which validates the shared preset on it
       and moves this action's image; the error says to re-run then. Behind it, the error says to merge the caller's
       own Renovate bump. Empty (the default): no read and no major check.

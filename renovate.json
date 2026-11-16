@@ -63,7 +63,7 @@
       "enabled": false
     },
     {
-      "description": "One PR for a Renovate major: the validator image pin (`IMAGE=` in `.github/actions/validate-renovate-config/validate.sh`, renovate.json's manager below) and every `renovate-version` (`devkit-renovate.yml` and create-gco-app's template `renovate.yml`, the shared preset's manager) move together. `devkit-renovate-validator-action.unit.test.ts` and `create.integration.test.ts` fail while their majors differ, so a split PR would be red. Both deps keep the preset's 7-day release-age gate. Scoped to the regex managers: `renovate` names no other dependency here, and the npm manager must not join this group.",
+      "description": "One PR for every Renovate bump, major or not: the validator image pin (`IMAGE=` in `.github/actions/validate-renovate-config/validate.sh`, renovate.json's manager below) and every `renovate-version` (`devkit-renovate.yml` and create-gco-app's template `renovate.yml`, the shared preset's manager) move together. `devkit-renovate-validator-action.unit.test.ts` and `create.integration.test.ts` fail while their versions differ, so a split PR would be red. Both look up the same release (npm and Docker Hub carry the same versions), so the two gated picks agree unless a release crosses the 7-day mark between its npm publish and its image push; that PR is red and the next run fixes it. Both deps keep the preset's 7-day release-age gate. Scoped to the regex managers: `renovate` names no other dependency here, and the npm manager must not join this group.",
       "matchManagers": ["custom.regex"],
       "matchDepNames": ["ghcr.io/renovatebot/renovate", "renovate"],
       "groupName": "renovate",

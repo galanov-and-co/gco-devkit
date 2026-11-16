@@ -9,8 +9,9 @@
  * - fail a rejected config, a missing or out-of-workspace path, and a pull or a validation that outlives its limit;
  * - keep its image pin one Renovate moves after the preset's release-age gate (the custom manager in renovate.json
  *   captures tag and digest and looks them up on Docker Hub, which gives timestamps, within the page cap Docker Hub
- *   allows; no rule exempts the dep from the gate) and on the major production Renovate runs (`renovate-version` in
- *   devkit-renovate.yml), with the shared preset's manager moving every `renovate-version` in the same PR.
+ *   allows; no rule exempts the dep from the gate) and on the exact version production Renovate runs (`renovate-version` in
+ *   devkit-renovate.yml and the scaffold's renovate.yml, never major-only), with the shared preset's manager moving
+ *   every `renovate-version` in the same PR.
  *
  * HOW. `validate.sh` is EXECUTED with stand-ins on PATH: `docker` records its arguments and, for `docker run`, runs the
  * container's command on the host with `/action` mapped to the action directory and the workspace as the working
@@ -217,16 +218,17 @@ beforeAll(() => {
   mkdirSync(path.join(workspace, 'wf'));
   const step = (value: string): string =>
     `      - uses: renovatebot/github-action@v46\n        with:\n          # renovate-version: "1" in a comment is not read\n          renovate-version: ${value}\n`;
-  writeFileSync(path.join(workspace, 'wf/current.yml'), step(`"${pin.major}"`));
-  writeFileSync(path.join(workspace, 'wf/next.yml'), step(`'${Number(pin.major) + 1}'`));
-  writeFileSync(path.join(workspace, 'wf/prev.yml'), step(`"${Number(pin.major) - 1}"`));
+  writeFileSync(path.join(workspace, 'wf/current.yml'), step(`"${pin.version}"`));
+  writeFileSync(path.join(workspace, 'wf/minor.yml'), step(`${pin.major}.0.0`));
+  writeFileSync(path.join(workspace, 'wf/next.yml'), step(`'${Number(pin.major) + 1}.0.0'`));
+  writeFileSync(path.join(workspace, 'wf/prev.yml'), step(`"${Number(pin.major) - 1}.0.0"`));
   writeFileSync(
     path.join(workspace, 'wf/comment.yml'),
-    step(`"${pin.major}" # the production major`),
+    step(`"${pin.version}" # the production version`),
   );
   writeFileSync(path.join(workspace, 'wf/none.yml'), 'jobs: {}\n');
-  writeFileSync(path.join(workspace, 'wf/two.yml'), step('"43"') + step('"44"'));
-  writeFileSync(path.join(workspace, 'wf/exact.yml'), step('43.1.2'));
+  writeFileSync(path.join(workspace, 'wf/two.yml'), step('"43.1.2"') + step('"43.2.0"'));
+  writeFileSync(path.join(workspace, 'wf/floating.yml'), step(`"${pin.major}"`));
   for (const [name, body] of [
     ['docker', STUB_DOCKER],
     ['timeout', STUB_TIMEOUT],
@@ -300,8 +302,9 @@ const validations = (r: Run): string[][] =>
   r.calls.filter((c) => c.tool === 'renovate-config-validator').map((c) => c.args);
 
 describe('validate-renovate-config: the image and its pin', () => {
-  it('pins the Renovate image by tag and digest, on the major production Renovate runs', () => {
-    expect(String(productionStep()?.with?.['renovate-version'])).toBe(pin.major);
+  it('pins the Renovate image by tag and digest, on the exact version production Renovate runs', () => {
+    // Exact, never major-only: `"43"` runs the newest 43.x the day it ships, past the 7-day gate.
+    expect(String(productionStep()?.with?.['renovate-version'])).toBe(pin.version);
   });
 
   it("renovate.json's custom manager captures the pin, looks it up on Docker Hub, and no rule lifts the age gate", () => {
@@ -412,17 +415,17 @@ describe('validate-renovate-config: the image and its pin', () => {
     ]) {
       expect(watched(file), file).toBe(true);
       expect(capture(readFileSync(path.join(DEVKIT_ROOT, file), 'utf-8')), file).toEqual([
-        pin.major,
+        pin.version,
       ]);
     }
     // A scaffold's and gco-infra's workflow, which quotes with single quotes.
     expect(watched('.github/workflows/renovate.yml')).toBe(true);
-    expect(capture("        with:\n          renovate-version: '43'\n")).toEqual(['43']);
-    // Line-anchored: a comment quoting the key is left alone, and an exact pin is not half-moved to 44.1.2.
-    expect(
-      capture("\n  # `renovate-version: '43'` in renovate.yml runs the newest 43.x\n"),
-    ).toEqual([]);
-    expect(capture('\n          renovate-version: 43.1.2\n')).toEqual([]);
+    expect(capture("        with:\n          renovate-version: '43.1.2'\n")).toEqual(['43.1.2']);
+    // A major-only value is not moved: it would run releases younger than the gate.
+    expect(capture('\n          renovate-version: "43"\n')).toEqual([]);
+    // Line-anchored: a comment quoting the key, or a value followed by a comment, is left alone.
+    expect(capture("\n  # `renovate-version: '43.1.2'` in renovate.yml\n")).toEqual([]);
+    expect(capture('\n          renovate-version: 43.1.2 # pinned\n')).toEqual([]);
     // gco-devkit groups the two deps, so a major moves the pin and every renovate-version in one green PR.
     const group = readJson<RenovateConfig>('renovate.json').packageRules.find(
       (r) => r.matchDepNames?.includes(pin.name) && r.matchDepNames.includes('renovate'),
@@ -578,6 +581,9 @@ describe('validate-renovate-config: what it runs and when it fails', () => {
     const ok = run({ renovateWorkflow: 'wf/current.yml' });
     expect(ok.status, ok.out).toBe(0);
     expect(validations(ok)).toHaveLength(2);
+    // Another minor of the same major runs the same config grammar; its own gated bump moves it.
+    const minor = run({ renovateWorkflow: 'wf/minor.yml' });
+    expect(minor.status, minor.out).toBe(0);
     // No workflow named: no major check (an ambient EXPECT_MAJOR is ignored).
     expect(run().status).toBe(0);
   });
@@ -606,15 +612,15 @@ describe('validate-renovate-config: what it runs and when it fails', () => {
 
   it('refuses a workflow it cannot read one major from, or a renovate-version line the preset would not move', () => {
     for (const [renovateWorkflow, message] of [
-      ['wf/none.yml', "expected one major-only renovate-version value, found ''"],
-      ['wf/two.yml', 'expected one major-only renovate-version value'],
+      ['wf/none.yml', "expected one exact renovate-version value, found ''"],
+      ['wf/two.yml', "expected one exact renovate-version value, found '43.1.2 43.2.0'"],
       [
-        'wf/exact.yml',
-        'wf/exact.yml line 4: write renovate-version as a major-only number alone on its line',
+        'wf/floating.yml',
+        `wf/floating.yml line 4: write renovate-version as an exact version alone on its line (renovate-version: "${pin.version}")`,
       ],
       [
         'wf/comment.yml',
-        'wf/comment.yml line 4: write renovate-version as a major-only number alone on its line',
+        'wf/comment.yml line 4: write renovate-version as an exact version alone on its line',
       ],
       ['wf/missing.yml', 'no such file in the workspace'],
       ['../wf/current.yml', 'name a path inside the workspace'],
@@ -642,11 +648,12 @@ describe('validate-renovate-config: what it runs and when it fails', () => {
       'wf/current.yml',
       'wf/next.yml',
       'wf/prev.yml',
-      'wf/exact.yml',
+      'wf/minor.yml',
+      'wf/floating.yml',
       'wf/comment.yml',
     ]) {
       const r = run({ renovateWorkflow: file });
-      const refused = r.out.includes('write renovate-version as a major-only number');
+      const refused = r.out.includes('write renovate-version as an exact version');
       expect(refused, file).toBe(captured(file) === undefined);
     }
   });

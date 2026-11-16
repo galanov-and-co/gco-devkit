@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Validates Renovate config files with renovate-config-validator from Renovate's own image (action.yml).
 # Environment: FILES (whitespace-separated paths relative to GITHUB_WORKSPACE), STRICT (true|false),
-# RENOVATE_WORKFLOW (empty, or the caller's Renovate workflow, relative to GITHUB_WORKSPACE, to read the Renovate major
+# RENOVATE_WORKFLOW (empty, or the caller's Renovate workflow, relative to GITHUB_WORKSPACE, to read the Renovate version
 # it runs in production from), GITHUB_WORKSPACE, GITHUB_ACTION_PATH.
 set -euo pipefail
 
@@ -9,8 +9,8 @@ set -euo pipefail
 # pulls ghcr.io/renovatebot/renovate at `renovate-version`), with its native `re2` built in, so nothing is installed
 # or compiled here. A custom manager in gco-devkit's renovate.json moves the tag and the digest together, after the
 # preset's release-age gate: it looks the tag up on Docker Hub (renovate/renovate, the same digests), which gives
-# Renovate release timestamps where GHCR gives none. A major moves `renovate-version` in the same PR (the shared
-# preset's manager), and `devkit-renovate-validator-action.unit.test.ts` fails while the two majors differ.
+# Renovate release timestamps where GHCR gives none. Every such bump moves `renovate-version` in the same PR (the
+# shared preset's manager), and `devkit-renovate-validator-action.unit.test.ts` fails while the two versions differ.
 IMAGE='ghcr.io/renovatebot/renovate:43.288.0@sha256:3b72fc4274c56f65f53dcd4dcbed3143289358e0a2d96f7af215e6cf1923e5f6'
 
 # LIMITS, so a stalled registry or validator fails this step in minutes and names what stalled. About 4 times the
@@ -42,24 +42,25 @@ inside_workspace() {
 
 # THE CALLER'S PRODUCTION MAJOR, read from its Renovate workflow's single `renovate-version` value. The read takes
 # exactly the lines the shared preset's `renovate-version` manager moves (configs/renovate/default.json: the key, then
-# a major-only number, optionally quoted, alone on its line) and refuses any other line carrying the key, such as an
-# exact pin or a trailing comment: Renovate would never move it, so the major read here would stay behind production's
-# or never reach the next one. It also refuses a missing file, no value, or more than one: a guessed major validates
-# the wrong schema.
-image_major="${IMAGE#*:}"
-image_major="${image_major%%.*}"
+# an exact version, optionally quoted, alone on its line) and refuses any other line carrying the key, such as a
+# major-only value, which runs releases younger than the gate, or a trailing comment, which Renovate would never move.
+# It also refuses a missing file, no value, or more than one: a guessed major validates the wrong schema. Only the
+# majors are compared: a caller on another minor runs the same config grammar, and its own gated bump moves it.
+image_version="${IMAGE#*:}"
+image_version="${image_version%%@*}"
+image_major="${image_version%%.*}"
 caller_major=''
 if [ -n "${RENOVATE_WORKFLOW:-}" ]; then
   inside_workspace "$RENOVATE_WORKFLOW"
-  unread="$(awk '$1 == "renovate-version:" && $0 !~ /^[ \t]+renovate-version: ["\047]?[0-9]+["\047]?[ \t\r]*$/ { printf "%s ", NR }' \
+  unread="$(awk '$1 == "renovate-version:" && $0 !~ /^[ \t]+renovate-version: ["\047]?[0-9]+\.[0-9]+\.[0-9]+["\047]?[ \t\r]*$/ { printf "%s ", NR }' \
     "${workspace}/${RENOVATE_WORKFLOW}")"
-  [ -z "$unread" ] || fail "${RENOVATE_WORKFLOW} line ${unread% }: write renovate-version as a major-only number alone on its line (renovate-version: \"${image_major}\"), the form the shared preset's Renovate manager moves"
-  majors="$(awk '$1 == "renovate-version:" { v = $2; gsub(/["\047\r]/, "", v); print v }' \
+  [ -z "$unread" ] || fail "${RENOVATE_WORKFLOW} line ${unread% }: write renovate-version as an exact version alone on its line (renovate-version: \"${image_version}\"), the form the shared preset's Renovate manager moves"
+  versions="$(awk '$1 == "renovate-version:" { v = $2; gsub(/["\047\r]/, "", v); print v }' \
     "${workspace}/${RENOVATE_WORKFLOW}" | sort -u)"
-  case "$majors" in
-    '' | *[!0-9]*) fail "${RENOVATE_WORKFLOW}: expected one major-only renovate-version value, found '$(printf '%s' "$majors" | tr '\n' ' ')'" ;;
+  case "$versions" in
+    '' | *[!0-9.]*) fail "${RENOVATE_WORKFLOW}: expected one exact renovate-version value, found '$(printf '%s' "$versions" | tr '\n' ' ')'" ;;
   esac
-  caller_major="$majors"
+  caller_major="${versions%%.*}"
 fi
 
 # A caller whose production Renovate runs another major than this image validates against the wrong schema, so the

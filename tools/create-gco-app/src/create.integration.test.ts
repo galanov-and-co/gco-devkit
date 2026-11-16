@@ -353,9 +353,10 @@ describe('createProject — full create (all component types)', () => {
       Object.hasOwn(renovateSteps[credentialCheck] ?? {}, 'if'),
       'warning step carries no if:',
     ).toBe(false);
-    // The Renovate major (gco-devkit#1051): the validate-renovate-config action validates
+    // The Renovate version (gco-devkit#1051): the validate-renovate-config action validates
     // configs with the Renovate image pinned in its validate.sh (gco-devkit#1236), so the
-    // scaffold must run that same major. Read from the `IMAGE=` assignment only, so the
+    // scaffold must run that same version, exactly: a major-only value runs releases younger
+    // than the 7-day gate. Read from the `IMAGE=` assignment only, so the
     // file's comments cannot stand in for the pin; a bump there fails this test until the
     // template follows.
     const validateScript = await readText(
@@ -366,14 +367,14 @@ describe('createProject — full create (all component types)', () => {
         ),
       ),
     );
-    const validatedMajors = [
-      ...validateScript.matchAll(/^IMAGE='ghcr\.io\/renovatebot\/renovate:(\d+)\.\d+\.\d+@sha256:[a-f0-9]{64}'$/gm),
+    const validatedVersions = [
+      ...validateScript.matchAll(/^IMAGE='ghcr\.io\/renovatebot\/renovate:(\d+\.\d+\.\d+)@sha256:[a-f0-9]{64}'$/gm),
     ].map((m) => m[1]);
-    expect(validatedMajors, "exactly one pinned IMAGE= in validate-renovate-config's validate.sh").toHaveLength(1);
+    expect(validatedVersions, "exactly one pinned IMAGE= in validate-renovate-config's validate.sh").toHaveLength(1);
     expect(
       (runRenovate as { with?: Record<string, unknown> } | undefined)?.with?.['renovate-version'],
       'Run Renovate renovate-version',
-    ).toBe(validatedMajors[0]);
+    ).toBe(validatedVersions[0]);
 
     // The `Issue Reference` caller (gco-devkit#272). Every key that decides the reported
     // context or whether the check re-runs, compared whole: the job id is half the
