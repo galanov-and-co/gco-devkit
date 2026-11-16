@@ -93,7 +93,9 @@ migrate up --schemas a,b [--lock-key <db>/<service>]
   runs with one lock key never migrate at once: the second waits, then applies nothing new. The lock
   id is the 64-bit FNV-1a of the lock key; without `--lock-key` the key is `postgres-migrate-<db>`,
   `<db>` the database the URL names. It waits at most 10 minutes for the lock, gco-platform's deployer
-  migration deadline; a wait that ends sooner, on SIGTERM or a lost connection, names that cause.
+  migration deadline. A wait that ends sooner names its cause: under SIGTERM the error reads
+  `wait for lock <key> ended: terminated signal received` whenever the signal lands, and a lost connection
+  is named by the driver's error.
 - It prints `waiting for lock <key>` before it asks for the lock, `lock taken <key>` once it holds it,
   each migration it applies, and `no migrations to apply` when it succeeds having applied none. A failed
   migration still prints the schema's migrations applied before it; a goose failure outside a migration,
