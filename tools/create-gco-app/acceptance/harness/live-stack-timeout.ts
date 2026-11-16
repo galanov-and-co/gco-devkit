@@ -10,7 +10,7 @@ export const ACCEPTANCE_CONCURRENT_LANES_ENV = 'GCO_ACCEPTANCE_CONCURRENT_LANES'
 // A hang detector, not a performance gate. Uncontended, the setup took about
 // 6.6 min (2026-10-04); with another suite loading the shared Docker Desktop
 // VM it ran past 10 min twice (2026-10-05). The default is per lane, as
-// headroom for two lanes building on one host at once.
+// headroom for lanes sharing one host.
 const DEFAULT_LIVE_STACK_TIMEOUT_MINUTES = 20;
 export const ACCEPTANCE_LIVE_STACK_HOOK_GRACE_MS = 5 * 60_000;
 const MAX_TIMER_MS = 2_147_483_647;
