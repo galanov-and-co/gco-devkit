@@ -102,13 +102,21 @@ function exportTargets(value: unknown): string[] {
  * entries the real package exports. Each target is moved two directories deeper
  * than the real one (`lib/deep/`), so a fixed-depth root guess cannot pass.
  * A package the devkit does not have (a product's own later addition) takes
- * `manifest` in place of the real one. Returns the fake package's real root.
+ * `manifest` in place of the real one. `placement` puts it where pnpm can:
+ * - `app`: a symlink in `appDir/node_modules` (pnpm's default isolated linker);
+ * - `root-link`: a symlink in the workspace root's `node_modules` only
+ *   (`dedupeDirectDeps: true` with the package also declared at the root);
+ * - `root-hoisted`: a real folder in the root's `node_modules` only
+ *   (`nodeLinker: hoisted`, registry install).
+ * The layouts are the ones measured with pnpm 11.1.2 in gco-devkit#1276's review.
+ * Returns the fake package's real root.
  */
 async function linkFakeDevkitPackage(
   appDir: string,
   devkit: string,
   name: string,
   manifestOverride?: { name: string; exports: unknown },
+  placement: Placement = 'app',
 ): Promise<string> {
   const short = name.split('/')[1] ?? name;
   const real =
@@ -120,7 +128,11 @@ async function linkFakeDevkitPackage(
       main?: string;
     });
   expect(real.name).toBe(name);
-  const root = path.join(devkit, 'packages', short);
+  const workspaceRoot = path.dirname(path.dirname(appDir));
+  const root =
+    placement === 'root-hoisted'
+      ? path.join(workspaceRoot, 'node_modules', name)
+      : path.join(devkit, 'packages', short);
   const manifest = {
     name: real.name,
     ...('type' in real && real.type ? { type: real.type } : {}),
@@ -135,11 +147,15 @@ async function linkFakeDevkitPackage(
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, '', 'utf-8');
   }
-  const link = path.join(appDir, 'node_modules', name);
-  mkdirSync(path.dirname(link), { recursive: true });
-  symlinkSync(root, link, 'dir');
+  if (placement !== 'root-hoisted') {
+    const link = path.join(placement === 'app' ? appDir : workspaceRoot, 'node_modules', name);
+    mkdirSync(path.dirname(link), { recursive: true });
+    symlinkSync(root, link, 'dir');
+  }
   return realpathSync(root);
 }
+
+type Placement = 'app' | 'root-link' | 'root-hoisted';
 
 /**
  * Evaluate the rendered `metro.config.js` against a real Node resolver: every
@@ -148,20 +164,30 @@ async function linkFakeDevkitPackage(
  * the workspace (`linkFakeDevkitPackage`), and the config's own `require` is a
  * real `createRequire` rooted at the app. Only `expo/metro-config` and
  * `uniwind/metro` are stubbed, to pass the config through. `extra` links a
- * product's own first-party package by its manifest. Returns the config's
- * `watchFolders` and each linked package's real root.
+ * product's own first-party package by its manifest. `placements` moves a
+ * named dependency out of the app's `node_modules` (see `Placement`). Returns
+ * the config's `watchFolders` and each linked package's real root.
  */
 async function evaluateMetroConfig(
   appDir: string,
   deps: readonly string[],
   extra: readonly { name: string; exports: unknown }[] = [],
+  placements: Readonly<Record<string, Placement>> = {},
 ): Promise<{ watchFolders: unknown; linkedRoots: Map<string, string> }> {
   const devkit = await mkdtemp(path.join(tmpdir(), 'cga-metro-devkit-'));
   tempDirs.push(devkit);
   const linkedRoots = new Map<string, string>();
-  for (const name of deps) linkedRoots.set(name, await linkFakeDevkitPackage(appDir, devkit, name));
+  for (const name of deps) {
+    linkedRoots.set(
+      name,
+      await linkFakeDevkitPackage(appDir, devkit, name, undefined, placements[name]),
+    );
+  }
   for (const manifest of extra) {
-    linkedRoots.set(manifest.name, await linkFakeDevkitPackage(appDir, devkit, manifest.name, manifest));
+    linkedRoots.set(
+      manifest.name,
+      await linkFakeDevkitPackage(appDir, devkit, manifest.name, manifest),
+    );
   }
   const configPath = path.join(appDir, 'metro.config.js');
   const appRequire = createRequire(configPath);
@@ -223,9 +249,7 @@ const USER_FACING_JSX_ATTRIBUTES: ReadonlySet<string> = new Set([
 const tempDirs: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(
-    tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })),
-  );
+  await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
 });
 
 // ─── Path resolution ─────────────────────────────────────────────────────────
@@ -259,7 +283,12 @@ describe('createProject — mobile component', () => {
   it('writes the manifest entry with the mobile/<name> path and no db binding', async () => {
     const targetDir = await scaffoldMobileOnly();
     const spec = await readJson(path.join(targetDir, '.gco.spec.json'));
-    const components = spec['components'] as { type: string; name: string; path: string; databases?: string[] }[];
+    const components = spec['components'] as {
+      type: string;
+      name: string;
+      path: string;
+      databases?: string[];
+    }[];
     expect(components).toHaveLength(1);
     expect(components[0]).toEqual({ type: 'mobile', name: 'app', path: 'mobile/app' });
   });
@@ -318,14 +347,36 @@ describe('createProject — mobile component', () => {
     const pkgPath = path.join(appDir, 'package.json');
     const pkg = await readJson(pkgPath);
     const added = '@galanov-and-co/product-later-client';
-    pkg['dependencies'] = { ...(pkg['dependencies'] as Record<string, string>), [added]: 'link:../x' };
+    pkg['dependencies'] = {
+      ...(pkg['dependencies'] as Record<string, string>),
+      [added]: 'link:../x',
+    };
     await writeFile(pkgPath, JSON.stringify(pkg, null, 2), 'utf-8');
     const deps = ['@galanov-and-co/i18n', '@galanov-and-co/openapi-toolkit'];
     const { watchFolders, linkedRoots } = await evaluateMetroConfig(appDir, deps, [
       { name: added, exports: { './client': './dist/client.js' } },
     ]);
-    expect(watchFolders).toEqual([targetDir, ...[...deps, added].map((name) => linkedRoots.get(name))]);
+    expect(watchFolders).toEqual([
+      targetDir,
+      ...[...deps, added].map((name) => linkedRoots.get(name)),
+    ]);
   });
+
+  it.each([
+    { placement: 'root-link', layout: 'dedupeDirectDeps: true' },
+    { placement: 'root-hoisted', layout: 'nodeLinker: hoisted' },
+  ] as const)(
+    'watches a first-party package installed only in the root store, $placement ($layout) (gco-devkit#1274)',
+    async ({ placement }) => {
+      const targetDir = await scaffoldMobileOnly();
+      const appDir = path.join(targetDir, 'mobile', 'app');
+      const deps = ['@galanov-and-co/i18n', '@galanov-and-co/openapi-toolkit'];
+      const { watchFolders, linkedRoots } = await evaluateMetroConfig(appDir, deps, [], {
+        '@galanov-and-co/openapi-toolkit': placement,
+      });
+      expect(watchFolders).toEqual([targetDir, ...deps.map((name) => linkedRoots.get(name))]);
+    },
+  );
 
   it('refuses a first-party dependency that is not installed (gco-devkit#1274)', async () => {
     const targetDir = await scaffoldMobileOnly();
@@ -553,7 +604,10 @@ describe('createProject — mobile component', () => {
   it('registers a release-please `node` package + 0.0.0 manifest entry', async () => {
     const targetDir = await scaffoldMobileOnly();
     const config = await readJson(path.join(targetDir, '.github', 'release-please-config.json'));
-    const packages = config['packages'] as Record<string, { 'release-type': string; component: string }>;
+    const packages = config['packages'] as Record<
+      string,
+      { 'release-type': string; component: string }
+    >;
     expect(packages['mobile/app']).toEqual({ 'release-type': 'node', component: 'mobile-app' });
 
     const manifest = await readJson(path.join(targetDir, '.release-please-manifest.json'));
@@ -682,23 +736,16 @@ describe('createProject — mobile component', () => {
     const mobileDir = path.join(targetDir, 'mobile', 'app');
     const base = await readText(path.join(mobileDir, 'jest.base.config.cjs'));
 
-    const allowlist = /node_modules\/\(\?!\(([^)]*)\)\)/
-      .exec(base)?.[1]
-      ?.split('|');
+    const allowlist = /node_modules\/\(\?!\(([^)]*)\)\)/.exec(base)?.[1]?.split('|');
     // The toolkit's client ships as TypeScript source, and every generated client imports it.
     expect(allowlist?.filter((entry) => entry.startsWith('@galanov-and-co'))).toEqual([
       '@galanov-and-co/i18n',
       '@galanov-and-co/openapi-toolkit',
     ]);
 
-    for (const configName of [
-      'jest.unit.config.js',
-      'jest.integration.config.js',
-    ]) {
+    for (const configName of ['jest.unit.config.js', 'jest.integration.config.js']) {
       const config = await readText(path.join(mobileDir, configName));
-      expect(config.match(/require\('\.\/jest\.base\.config\.cjs'\)/g)).toHaveLength(
-        1,
-      );
+      expect(config.match(/require\('\.\/jest\.base\.config\.cjs'\)/g)).toHaveLength(1);
       expect(config.match(/\.\.\.base,/g)).toHaveLength(1);
     }
   });
@@ -881,7 +928,9 @@ describe('createProject — mobile component', () => {
     const templateDir = path.join(import.meta.dirname, '..', 'templates', 'components', 'mobile');
     for (const file of committed) {
       for (const shipped of [file, `${file}.eta`]) {
-        expect(await fileExists(path.join(templateDir, shipped)), `template ships ${shipped}`).toBe(false);
+        expect(await fileExists(path.join(templateDir, shipped)), `template ships ${shipped}`).toBe(
+          false,
+        );
       }
     }
     // The pre-sync per-component catalogs are gone.
@@ -942,9 +991,7 @@ describe('createProject — mobile component', () => {
 
   it('leaves no user-facing string literal in the welcome screen', async () => {
     const targetDir = await scaffoldMobileOnly();
-    const screen = await readText(
-      path.join(targetDir, 'mobile', 'app', 'src', 'app', 'index.tsx'),
-    );
+    const screen = await readText(path.join(targetDir, 'mobile', 'app', 'src', 'app', 'index.tsx'));
 
     // i18n.md §2: every user-facing string resolves through the catalog. PARSE
     // the screen; do not grep it. A `not.toContain('>Welcome<')` needle passes
@@ -1061,9 +1108,9 @@ describe('createProject — mobile component', () => {
     // before the capability assert for the language it activates.
     const intlData = await readText(path.join(appDir, 'src', 'utils', 'i18n', 'intl-data.ts'));
     expect(intlData).toMatch(/export function loadIntlData/);
-    const modules = [...intlData.matchAll(/require\('(@formatjs\/intl-[^']+\/locale-data\/[^']+\.js)'\)/g)].map(
-      (match) => match[1]!,
-    );
+    const modules = [
+      ...intlData.matchAll(/require\('(@formatjs\/intl-[^']+\/locale-data\/[^']+\.js)'\)/g),
+    ].map((match) => match[1]!);
     expect(modules.length).toBeGreaterThan(0);
     for (const moduleName of modules) {
       expect(() => requireFromTest.resolve(moduleName)).not.toThrow();
@@ -1141,7 +1188,14 @@ describe('EAS registry credential — mobile', () => {
     const file = path.join(home, '.npmrc');
     const written = (await fileExists(file)) ? await readText(file) : undefined;
     const mode = written === undefined ? undefined : (await stat(file)).mode & 0o777;
-    return { status: result.status, stdout: result.stdout, stderr: result.stderr, written, mode, home };
+    return {
+      status: result.status,
+      stdout: result.stdout,
+      stderr: result.stderr,
+      written,
+      mode,
+      home,
+    };
   }
 
   it('the pre-install hook runs the script before its install', async () => {
@@ -1166,9 +1220,15 @@ describe('EAS registry credential — mobile', () => {
   // Every cell where the script must not write: not EAS, a local EAS build, EAS_BUILD alone.
   it.each([
     ['no EAS variables', { PACKAGES_READ_TOKEN: TOKEN }],
-    ['a local EAS build', { EAS_BUILD: 'true', EAS_BUILD_RUNNER: 'local-build-plugin', PACKAGES_READ_TOKEN: TOKEN }],
+    [
+      'a local EAS build',
+      { EAS_BUILD: 'true', EAS_BUILD_RUNNER: 'local-build-plugin', PACKAGES_READ_TOKEN: TOKEN },
+    ],
     ['EAS_BUILD without the cloud runner', { EAS_BUILD: 'true', PACKAGES_READ_TOKEN: TOKEN }],
-    ['the cloud runner without EAS_BUILD', { EAS_BUILD_RUNNER: 'eas-build', PACKAGES_READ_TOKEN: TOKEN }],
+    [
+      'the cloud runner without EAS_BUILD',
+      { EAS_BUILD_RUNNER: 'eas-build', PACKAGES_READ_TOKEN: TOKEN },
+    ],
   ])('writes nothing outside an EAS cloud build: %s', async (_cell, env) => {
     const run = await runAuth(env);
     expect(run.status, run.stderr).toBe(0);
@@ -1187,12 +1247,15 @@ describe('EAS registry credential — mobile', () => {
     ['unset', {}],
     ['empty', { PACKAGES_READ_TOKEN: '' }],
     ['whitespace', { PACKAGES_READ_TOKEN: '  ' }],
-  ])('fails on an EAS cloud build with the secret %s, naming it, and writes nothing', async (_cell, env) => {
-    const run = await runAuth({ ...CLOUD, ...env });
-    expect(run.status).toBe(1);
-    expect(run.stderr).toContain('EAS environment secret PACKAGES_READ_TOKEN');
-    expect(run.written).toBeUndefined();
-  });
+  ])(
+    'fails on an EAS cloud build with the secret %s, naming it, and writes nothing',
+    async (_cell, env) => {
+      const run = await runAuth({ ...CLOUD, ...env });
+      expect(run.status).toBe(1);
+      expect(run.stderr).toContain('EAS environment secret PACKAGES_READ_TOKEN');
+      expect(run.written).toBeUndefined();
+    },
+  );
 
   it('writes the scope and a credential reference, never the value, mode 0600', async () => {
     const run = await runAuth({ ...CLOUD, PACKAGES_READ_TOKEN: TOKEN });
@@ -1210,7 +1273,11 @@ describe('EAS registry credential — mobile', () => {
     const elsewhere = await mkdtemp(path.join(tmpdir(), 'cga-eas-userconfig-'));
     tempDirs.push(elsewhere);
     const userconfig = path.join(elsewhere, 'npmrc');
-    const run = await runAuth({ ...CLOUD, PACKAGES_READ_TOKEN: TOKEN, NPM_CONFIG_USERCONFIG: userconfig });
+    const run = await runAuth({
+      ...CLOUD,
+      PACKAGES_READ_TOKEN: TOKEN,
+      NPM_CONFIG_USERCONFIG: userconfig,
+    });
     expect(run.status, run.stderr).toBe(0);
     expect(run.written).toBeUndefined();
     expect(await readText(userconfig)).toBe(`${SCOPE_LINE}\n${AUTH_LINE}\n`);
@@ -1275,7 +1342,9 @@ describe('addComponent — mobile parity with create', () => {
     expect(addSpec['components']).toEqual(createSpec['components']);
 
     // Workspace membership parity.
-    const addWs = parseYaml(await readText(path.join(addDir, 'pnpm-workspace.yaml'))) as { packages: string[] };
+    const addWs = parseYaml(await readText(path.join(addDir, 'pnpm-workspace.yaml'))) as {
+      packages: string[];
+    };
     expect(addWs.packages).toContain('mobile/app');
 
     // release-please parity.
@@ -1294,7 +1363,9 @@ describe('addComponent — mobile parity with create', () => {
     const addCompose = parseYaml(await readText(path.join(addDir, 'compose.yaml'))) as {
       services?: Record<string, unknown>;
     };
-    expect(Object.keys(addCompose.services ?? {}).filter((k) => k.startsWith('mobile-'))).toEqual([]);
+    expect(Object.keys(addCompose.services ?? {}).filter((k) => k.startsWith('mobile-'))).toEqual(
+      [],
+    );
   });
 
   it('gives sibling mobile apps distinct bundle IDs (§6.7)', async () => {
@@ -1357,9 +1428,9 @@ describe('addComponent — mobile parity with create', () => {
     await addComponent('mobile', 'app', { projectRoot: dir, skipInstall: true });
 
     // config.yaml re-rendered with the mobile edge (react-query client + calls).
-    const cfg = parseYaml(
-      await readText(path.join(dir, 'packages', 'openapi', 'config.yaml')),
-    ) as { components: { name: string; path: string; clientMode?: string; calls?: string[] }[] };
+    const cfg = parseYaml(await readText(path.join(dir, 'packages', 'openapi', 'config.yaml'))) as {
+      components: { name: string; path: string; clientMode?: string; calls?: string[] }[];
+    };
     const mobile = cfg.components.find((c) => c.name === 'mobile-app');
     expect(mobile).toBeDefined();
     expect(mobile?.path).toBe('mobile/app');
@@ -1367,9 +1438,9 @@ describe('addComponent — mobile parity with create', () => {
     expect(mobile?.calls).toEqual(['worker-api']);
 
     // Add-path workflow parity: the per-instance mobile CI workflow rendered.
-    expect(
-      await fileExists(path.join(dir, '.github', 'workflows', 'mobile-app-ci.yml')),
-    ).toBe(true);
+    expect(await fileExists(path.join(dir, '.github', 'workflows', 'mobile-app-ci.yml'))).toBe(
+      true,
+    );
   });
 });
 
@@ -1464,7 +1535,15 @@ describe('lefthook — mobile pre-commit hooks', () => {
 
 interface WorkflowDoc {
   on?: Record<string, unknown>;
-  jobs?: Record<string, { uses?: string; if?: string; with?: Record<string, unknown>; secrets?: Record<string, unknown> | 'inherit' }>;
+  jobs?: Record<
+    string,
+    {
+      uses?: string;
+      if?: string;
+      with?: Record<string, unknown>;
+      secrets?: Record<string, unknown> | 'inherit';
+    }
+  >;
   concurrency?: { group?: string; 'cancel-in-progress'?: boolean };
 }
 
@@ -1520,7 +1599,12 @@ describe('mobile workflows — rendering', () => {
     const deploy = await readWorkflow(dir, 'mobile-deploy.yml');
     // Manual trigger ONLY — no push / schedule.
     expect(Object.keys(deploy.on ?? {})).toEqual(['workflow_dispatch']);
-    const inputs = (deploy.on?.['workflow_dispatch'] as { inputs?: Record<string, { type?: string; default?: unknown; options?: string[] }> })?.inputs ?? {};
+    const inputs =
+      (
+        deploy.on?.['workflow_dispatch'] as {
+          inputs?: Record<string, { type?: string; default?: unknown; options?: string[] }>;
+        }
+      )?.inputs ?? {};
     // Store-first: OTA defaults OFF.
     expect(inputs['publish-ota']?.type).toBe('boolean');
     expect(inputs['publish-ota']?.default).toBe(false);
@@ -1542,9 +1626,7 @@ describe('mobile workflows — rendering', () => {
     // one, which is why only the header's instruction was ever wrong (#259)
     // and this expression is correct for both planes.
     expect(deploy.jobs?.['deploy']?.with?.['sentry-org']).toBe('${{ vars.SENTRY_ORG }}');
-    expect(deploy.jobs?.['deploy']?.with?.['sentry-project']).toBe(
-      '${{ vars.SENTRY_PROJECT }}',
-    );
+    expect(deploy.jobs?.['deploy']?.with?.['sentry-project']).toBe('${{ vars.SENTRY_PROJECT }}');
   });
 
   it('deploy header never directs a repository SENTRY_ORG (gco-devkit#259)', async () => {
@@ -1554,9 +1636,7 @@ describe('mobile workflows — rendering', () => {
     // operator to create exactly that variable. Nothing in the `with:` block
     // could catch it: `${{ vars.SENTRY_ORG }}` is correct either way. So this
     // guards the INSTRUCTION, which is the only artifact the defect lived in.
-    const raw = await readText(
-      path.join(dir, '.github', 'workflows', 'mobile-deploy.yml'),
-    );
+    const raw = await readText(path.join(dir, '.github', 'workflows', 'mobile-deploy.yml'));
     const header = raw.split('\n').filter((l) => l.startsWith('#'));
     /**
      * The header's bullet for one variable — its line plus its continuations,
@@ -1568,12 +1648,8 @@ describe('mobile workflows — rendering', () => {
       // A bullet opens at exactly three spaces of indent; its continuation
       // lines are indented under the name, and the block ends at the next
       // bullet or the first blank comment line.
-      const start = header.findIndex((l) =>
-        new RegExp(`^#\\s{3}${variable}\\s`).test(l),
-      );
-      expect(start, `the header has no bullet for ${variable}`).toBeGreaterThan(
-        -1,
-      );
+      const start = header.findIndex((l) => new RegExp(`^#\\s{3}${variable}\\s`).test(l));
+      expect(start, `the header has no bullet for ${variable}`).toBeGreaterThan(-1);
       const rest = header.slice(start + 1);
       const end = rest.findIndex((l) => /^#\s{3}\S/.test(l) || /^#\s*$/.test(l));
       return [header[start]!, ...(end === -1 ? rest : rest.slice(0, end))]
@@ -1648,7 +1724,9 @@ describe('mobile workflows — rendering', () => {
     expect(excluded, 'upload-release-artifacts must exclude both mobile paths').toEqual(
       expect.arrayContaining(['mobile/rider', 'mobile/driver']),
     );
-    const dispatch = (doc.jobs?.['deploy-staging']?.steps ?? []).find((step) => step.env?.['EXCLUDED']);
+    const dispatch = (doc.jobs?.['deploy-staging']?.steps ?? []).find(
+      (step) => step.env?.['EXCLUDED'],
+    );
     expect(
       JSON.parse(dispatch?.env?.['EXCLUDED'] ?? '[]'),
       'the staging dispatch must exclude both mobile paths',
@@ -1684,9 +1762,9 @@ describe('mobile OpenAPI client — calls edge + react-query (Path B)', () => {
   });
 
   it('renders the mobile component into packages/openapi/config.yaml with clientMode: react-query + calls', async () => {
-    const cfg = parseYaml(
-      await readText(path.join(dir, 'packages', 'openapi', 'config.yaml')),
-    ) as { components: { name: string; path: string; clientMode?: string; calls?: string[] }[] };
+    const cfg = parseYaml(await readText(path.join(dir, 'packages', 'openapi', 'config.yaml'))) as {
+      components: { name: string; path: string; clientMode?: string; calls?: string[] }[];
+    };
     const mobile = cfg.components.find((c) => c.name === 'mobile-app');
     expect(mobile).toBeDefined();
     expect(mobile?.path).toBe('mobile/app');
@@ -1733,8 +1811,12 @@ describe('mobile API clients — one origin, each client under its own prefix', 
     const app = path.join(dir, 'mobile', 'app');
 
     const wiring = await readText(path.join(app, 'src', 'utils', 'api-clients.ts'));
-    expect(wiring).toContain("import * as goServerClient from '@/generated/clients/go-server/client';");
-    expect(wiring).toContain("import * as workerApiClient from '@/generated/clients/worker-api/client';");
+    expect(wiring).toContain(
+      "import * as goServerClient from '@/generated/clients/go-server/client';",
+    );
+    expect(wiring).toContain(
+      "import * as workerApiClient from '@/generated/clients/worker-api/client';",
+    );
     expect(wiring).toContain('= [goServerClient, workerApiClient];');
 
     const layout = await readText(path.join(app, 'src', 'app', '_layout.tsx'));
@@ -1789,7 +1871,10 @@ describe('mobile API clients — one origin, each client under its own prefix', 
       install: false,
       git: false,
     });
-    const files = ['mobile/app/src/utils/api-clients.ts', 'mobile/app/tests/api-clients.unit.test.ts'];
+    const files = [
+      'mobile/app/src/utils/api-clients.ts',
+      'mobile/app/tests/api-clients.unit.test.ts',
+    ];
     for (const file of files) {
       const full = path.join(dir, file);
       await writeFile(full, `${await readText(full)}// USER EDIT\n`);

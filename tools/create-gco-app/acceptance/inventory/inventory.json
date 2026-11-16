@@ -2737,6 +2737,8 @@
       "scaffolder|src/mobile.integration.test.ts > createProject — mobile component > scaffolds the core template subtree",
       "scaffolder|src/mobile.integration.test.ts > createProject — mobile component > substitutes app identity from org + project + component",
       "scaffolder|src/mobile.integration.test.ts > createProject — mobile component > transforms the published ESM i18n package and the openapi-toolkit client source in both Jest suites",
+      "scaffolder|src/mobile.integration.test.ts > createProject — mobile component > watches a first-party package installed only in the root store, 'root-hoisted' ('nodeLinker: hoisted') (gco-devkit#1274)",
+      "scaffolder|src/mobile.integration.test.ts > createProject — mobile component > watches a first-party package installed only in the root store, 'root-link' ('dedupeDirectDeps: true') (gco-devkit#1274)",
       "scaffolder|src/mobile.integration.test.ts > createProject — mobile component > watches a first-party runtime package the product adds after scaffolding (gco-devkit#1274)",
       "scaffolder|src/mobile.integration.test.ts > createProject — mobile component > watches the real root of every linked first-party runtime package (gco-devkit#1274)",
       "scaffolder|src/mobile.integration.test.ts > createProject — mobile component > writes the manifest entry with the mobile/<name> path and no db binding",

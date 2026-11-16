@@ -22,8 +22,12 @@ const { dependencies = {} } = JSON.parse(
 const firstPartyRoots = Object.keys(dependencies)
   .filter((name) => name.startsWith('@galanov-and-co/'))
   .map((name) => {
-    const installed = path.join(projectRoot, 'node_modules', name);
-    if (!fs.existsSync(installed)) {
+    // The same two stores the resolver reads below: pnpm's dedupeDirectDeps
+    // and nodeLinker: hoisted can leave a direct dependency only at the root.
+    const installed = [projectRoot, monorepoRoot]
+      .map((dir) => path.join(dir, 'node_modules', name))
+      .find((candidate) => fs.existsSync(candidate));
+    if (!installed) {
       throw new Error(
         `metro.config.js: ${name} is in dependencies but not installed; run pnpm install`,
       );
