@@ -1,8 +1,12 @@
 import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
+import { readFileSync } from 'node:fs';
+import { isAbsolute } from 'node:path';
+import { parse as parseToml } from 'smol-toml';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BUILDER_CREATE_ARGS,
+  BUILDKITD_CONFIG_PATH,
   START_TOLERANCE_S,
   BUILDX_BUILDER_ENV,
   DISK_POLL_MS,
@@ -327,9 +331,20 @@ describe('startAcceptanceBuilder', () => {
       // Without it a plain `docker build` leaves its image in the builder only.
       '--driver-opt',
       'default-load=true',
+      // Without it the builder pulls base images from Docker Hub's blob CDN (gco-devkit#1297).
+      '--buildkitd-config',
+      BUILDKITD_CONFIG_PATH,
       '--buildkitd-flags',
       '--allow-insecure-entitlement=network.host --oci-worker-gc --oci-worker-gc-keepstorage=1000,0,20000',
     ]);
+  });
+
+  it('reads its config from an absolute path whose TOML maps docker.io to mirror.gcr.io', () => {
+    // buildx resolves a relative path against its own cwd, so the path is absolute.
+    expect(isAbsolute(BUILDKITD_CONFIG_PATH)).toBe(true);
+    const config = parseToml(readFileSync(BUILDKITD_CONFIG_PATH, 'utf8'));
+    // BuildKit appends registry-1.docker.io after these, so a mirror miss falls back to Docker Hub.
+    expect(config).toEqual({ registry: { 'docker.io': { mirrors: ['mirror.gcr.io'] } } });
   });
 
   it('exports the builder in process.env, which the worker forks inherit', async () => {
