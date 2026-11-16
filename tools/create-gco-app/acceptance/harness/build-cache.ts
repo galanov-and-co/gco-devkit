@@ -37,8 +37,10 @@
  * process start `ps` cannot read: a wrong keep leaks until a later run, a wrong removal breaks a
  * live run.
  *
- * Cost: each run starts cold. Base images are pulled into the builder, which ignores the daemon's
- * image store and its `registry-mirrors`; a mirror goes in `$BUILDX_CONFIG/buildkitd.default.toml`.
+ * Cost: each image file starts cold. Base images are pulled into the builder, which ignores the
+ * daemon's image store and its `registry-mirrors`. The builder pulls `docker.io` through
+ * mirror.gcr.io ({@link BUILDKITD_CONFIG_PATH}) and falls back to Docker Hub on a miss: Docker Hub's
+ * blob CDN served 21-98 kB/s to the builder from the dev network, and timed out three builds.
  *
  * A leaf module: it imports nothing from the harness barrel.
  */
@@ -47,6 +49,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, readlinkSync } from 'node:fs';
 import { hostname } from 'node:os';
+import { fileURLToPath } from 'node:url';
 
 /** Every builder this harness creates starts with this prefix. */
 export const ACCEPTANCE_BUILDER_PREFIX = 'gco-acceptance-';
@@ -92,12 +95,20 @@ export const DOCKER_CALL_TIMEOUT_MS = 60_000;
 /** What GC never trims below, in MB. */
 export const BUILDER_RESERVED_MB = 1_000;
 
+/**
+ * The builder's BuildKit config: `docker.io` through mirror.gcr.io. An explicit config replaces the
+ * user's `buildkitd.default.toml` for this builder only, and `--buildkitd-flags` override it.
+ */
+export const BUILDKITD_CONFIG_PATH = fileURLToPath(new URL('./buildkitd.acceptance.toml', import.meta.url));
+
 /** The `buildx create` arguments after `--name <name>`. */
 export const BUILDER_CREATE_ARGS: readonly string[] = [
   '--driver',
   'docker-container',
   '--driver-opt',
   'default-load=true',
+  '--buildkitd-config',
+  BUILDKITD_CONFIG_PATH,
   '--buildkitd-flags',
   // The first flag is the docker-container driver's default, which a custom flag list replaces.
   `--allow-insecure-entitlement=network.host --oci-worker-gc --oci-worker-gc-keepstorage=${BUILDER_RESERVED_MB},${BUILDER_MIN_FREE_MB},${BUILDER_MAX_USED_MB}`,

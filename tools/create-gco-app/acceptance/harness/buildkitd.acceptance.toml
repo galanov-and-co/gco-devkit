@@ -1,0 +1,6 @@
+# BuildKit config of the acceptance run's own builder, passed by build-cache.ts at `buildx create`.
+# Docker Hub's blob CDN served base layers at 21-98 kB/s to that builder (gco-devkit#1297), and the
+# builder starts cold in every image file. BuildKit tries the mirror first and falls back to
+# registry-1.docker.io on a miss or an error.
+[registry."docker.io"]
+  mirrors = ["mirror.gcr.io"]
