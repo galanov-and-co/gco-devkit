@@ -648,10 +648,14 @@ export async function mutateFrontendLintCode(
   );
 }
 
+/** The one rule {@link mutateFrontendLintCss}'s payload trips under the shared config. */
+export const LINT_CSS_NEGATIVE_RULE = 'declaration-block-single-line-max-declarations';
+
 /**
- * FE `lint:css` ← a stylelint rule violation. `stylelint` flags a CSS block
- * that violates the shared standard config (here: an unknown property /
- * declaration-block error). We append an invalid declaration to `global.css`.
+ * FE `lint:css` ← a stylelint rule violation. We append a one-line rule with two
+ * declarations to `global.css`. Under the shared config it trips exactly one
+ * rule, {@link LINT_CSS_NEGATIVE_RULE}: the upper-case hex and property name are
+ * not reported.
  */
 export async function mutateFrontendLintCss(
   projectDir: string,

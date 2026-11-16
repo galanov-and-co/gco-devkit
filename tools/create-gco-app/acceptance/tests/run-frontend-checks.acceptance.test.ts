@@ -681,24 +681,15 @@ function frontendChecks(
       8 * 60_000,
     );
 
-    rows('lint:css:negative').skipIf(gate.skip)('lint:css — fails on a stylelint rule violation [negative]', async () => {
-      const scaffold = getScaffold();
-      const result = await withMutatedCopy(
-        scaffold.projectDir,
-        async (copy) => {
-          await mutations.mutateFrontendLintCss(copy, name);
-          return runCommand('pnpm', ['run', 'lint:css'], {
-            cwd: path.join(copy, frontendDir(name)),
-            timeout: 6 * 60_000,
-          });
-        },
-        { label: `fe-${name}-css-neg`, excludeNodeModules: false },
-      );
-      expect(
-        result.exitCode,
-        `frontend ${name} lint:css must FAIL on a stylelint rule violation`,
-      ).not.toBe(0);
-    }, 10 * 60_000);
+    /**
+     * A failure message for a `lint:css` row: the exit code and the problems
+     * stylelint reported, each source cut to its basename. The raw report is one
+     * long line that vitest truncates before the rule that fired.
+     */
+    const lintCssDigest = (result: CommandResult): string =>
+      `exit ${result.exitCode}, problems ${JSON.stringify(
+        stylelintWarnings(result).map((w) => ({ ...w, source: path.basename(w.source) })),
+      )}`;
 
     /**
      * `lint:css` with stylelint's JSON report, on a `withMutatedCopy` copy.
@@ -733,14 +724,12 @@ function frontendChecks(
       rule: string,
       text?: string,
     ): void => {
-      const report = withoutCommandEcho(result.output).slice(-3000);
-      expect(result.exitCode, `frontend ${name} lint:css must exit 2 on ${rule}:\n${report}`).toBe(
-        2,
-      );
+      const report = lintCssDigest(result);
+      expect(result.exitCode, `frontend ${name} lint:css must exit 2 on ${rule}: ${report}`).toBe(2);
       const problems = stylelintWarnings(result);
       expect(
         problems,
-        `frontend ${name} lint:css must report only ${rule}:\n${report}`,
+        `frontend ${name} lint:css must report only ${rule}: ${report}`,
       ).toHaveLength(1);
       const [problem] = problems;
       expect(problem!.rule).toBe(rule);
@@ -750,6 +739,15 @@ function frontendChecks(
       ).toBe(true);
       if (text !== undefined) expect(problem!.text).toBe(text);
     };
+
+    rows('lint:css:negative').skipIf(gate.skip)(
+      'lint:css — fails on a stylelint rule violation [negative]',
+      async () => {
+        const result = await lintCssJsonOnCopy('css-neg', mutations.mutateFrontendLintCss);
+        expectOnlyProblem(result, 'src/styles/global.css', mutations.LINT_CSS_NEGATIVE_RULE);
+      },
+      10 * 60_000,
+    );
 
     rows('lint:css:px-font-size-astro:negative').skipIf(gate.skip)(
       'lint:css — fails on a px font-size in an .astro <style> block [negative]',
@@ -814,8 +812,7 @@ function frontendChecks(
         );
         expect(
           result.exitCode,
-          `frontend ${name} lint:css refused a px token with a reasoned disable:\n` +
-            withoutCommandEcho(result.output).slice(-3000),
+          `frontend ${name} lint:css refused a px token with a reasoned disable: ${lintCssDigest(result)}`,
         ).toBe(0);
         // No-op proof: global.css was graded, and with nothing to report. The
         // disable comment is also proof the rule fired on the token: under

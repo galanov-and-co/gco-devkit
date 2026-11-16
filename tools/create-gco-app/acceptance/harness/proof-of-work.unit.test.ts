@@ -18,6 +18,7 @@ import { CI_STEP_PROOFS, ciStepProofsFor, type CiStepContext, type CiStepRef } f
 import type { CommandResult } from './exec.js';
 import {
   astroCheckSummary,
+  countStylelintFiles,
   eslintMessages,
   goCoverageGateBreach,
   goProfileFileBlocks,
@@ -181,8 +182,12 @@ describe('eslint JSON attribution', () => {
 });
 
 /**
- * Fixtures: stylelint 17's real `--formatter json` report (on stderr) under the
- * shared config, for the `lint:css` units rows, behind a pnpm-style script echo.
+ * Fixtures for the `lint:css` units rows. `stylelint-px-font-size.json.txt` is
+ * the stderr of a real pnpm 11 `lint:css --formatter json` run (stylelint 17,
+ * shared config), paths normalised: pnpm's `$ stylelint …` echo, every file
+ * entry, and `[ELIFECYCLE]` glued to the closing `]`. The other three carry
+ * stylelint's real report bodies behind a hand-written pnpm 10 `> main@0.0.0`
+ * echo.
  */
 describe('stylelint JSON attribution', () => {
   const asResult = (output: string): CommandResult => ({
@@ -196,7 +201,11 @@ describe('stylelint JSON attribution', () => {
   });
 
   it('names the px rule and the file it fired in', () => {
-    expect(stylelintWarnings(asResult(fixture('stylelint-px-font-size.json.txt')))).toEqual([
+    const result = asResult(fixture('stylelint-px-font-size.json.txt'));
+    // Every entry is read: the echo before the report and the `[ELIFECYCLE]`
+    // glued to its closing `]` stay outside the parsed span.
+    expect(countStylelintFiles(result)).toBe(3);
+    expect(stylelintWarnings(result)).toEqual([
       {
         source: '/tmp/acceptance-app/frontend/main/src/layouts/UnitsProbe.astro',
         line: 5,
