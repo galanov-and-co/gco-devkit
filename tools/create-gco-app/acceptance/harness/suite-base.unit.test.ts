@@ -46,7 +46,7 @@ describe('isDirhelperCleaned — the scope of dirhelper’s calendar run', () =>
     [`${T}/cga-acceptance-1-abcdef/x`, true],
     ['/var/folders/7w/ms0sfyh12b90z7np9fpsz6hm0000gn/T', true],
     ['/private/var/folders/7w/ms0sfyh12b90z7np9fpsz6hm0000gn/TemporaryItems/x', true],
-    // `C` is cleaned only at a safe boot, never at 03:35; `0` is the per-user root.
+    // `C` and `0` are outside the calendar run's scope.
     ['/private/var/folders/7w/ms0sfyh12b90z7np9fpsz6hm0000gn/C', false],
     ['/private/var/folders/7w/ms0sfyh12b90z7np9fpsz6hm0000gn/0', false],
     ['/private/var/folders/7w/ms0sfyh12b90z7np9fpsz6hm0000gn/Tx', false],
@@ -107,13 +107,18 @@ describe('node_modules in or above the base', () => {
     expect(nodeModulesAbove(RELOCATED, at(`${RELOCATED}/cga-acceptance-1-abcdef`, '/Users/someone'))).toBeUndefined();
   });
 
-  it('reads the real filesystem by default', async () => {
+  it('reads the real filesystem by default, counting only directories', async () => {
     const top = await mkdtemp(path.join(tmpdir(), 'nm-above-'));
     try {
       const deep = path.join(top, 'a', 'b');
       await mkdir(deep, { recursive: true });
       await mkdir(path.join(top, 'node_modules'));
       expect(nodeModulesAbove(deep)).toBe(path.join(top, 'node_modules'));
+      // A regular file named node_modules is no module directory: Node resolves nothing through it.
+      const fileOnly = path.join(top, 'f', 'g');
+      await mkdir(fileOnly, { recursive: true });
+      await writeFile(path.join(top, 'f', 'node_modules'), '');
+      expect(nodeModulesAbove(fileOnly)).toBe(path.join(top, 'node_modules'));
     } finally {
       await rm(top, { recursive: true, force: true });
     }

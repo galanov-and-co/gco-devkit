@@ -2,6 +2,7 @@
   "tests": {
     "default": [
       "scaffolder|acceptance/global-setup.unit.test.ts > global setup > reaps this host’s suite base before it builds a shared scaffold",
+      "scaffolder|acceptance/global-setup.unit.test.ts > global setup > refuses a relocated base with a node_modules above it when the shared scaffolds are skipped",
       "scaffolder|acceptance/global-setup.unit.test.ts > global setup > refuses this host’s suite base before it reaps or builds, when a node_modules is in or above it",
       "scaffolder|acceptance/harness/built-page-paths.unit.test.ts > builtPagePaths > anchors on the whole final segment: a route that merely contains it does not count",
       "scaffolder|acceptance/harness/built-page-paths.unit.test.ts > builtPagePaths > finds a locale nobody declared — the list comes from the build",
@@ -288,7 +289,7 @@
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > node_modules in or above the base > finds one in the base itself",
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > node_modules in or above the base > finds one in the filesystem root",
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > node_modules in or above the base > passes a relocated base with none above it, and never judges an unrelocated os.tmpdir()",
-      "scaffolder|acceptance/harness/suite-base.unit.test.ts > node_modules in or above the base > reads the real filesystem by default",
+      "scaffolder|acceptance/harness/suite-base.unit.test.ts > node_modules in or above the base > reads the real filesystem by default, counting only directories",
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > node_modules in or above the base > refuses a relocated base, naming the node_modules and the way out",
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > ownerPid > .trash → undefined",
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > ownerPid > cga-acceptance-4242-AbC9z1 → 4242",

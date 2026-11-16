@@ -9,16 +9,16 @@
  *   birthtime and atime until first read.
  *
  * So on macOS, when `os.tmpdir()` is in that scope, the suite roots its scaffolds in the same user's cache dir,
- * `/var/folders/<a>/<b>/C/gco-devkit-acceptance`, which dirhelper cleans only at a safe boot. A `node_modules` in it
- * or above it would resolve a scaffold's undeclared imports, so global setup refuses a run if one is there
- * ({@link refuseNodeModulesAboveBase}). Any other `os.tmpdir()`, and every other platform, is used as it is.
+ * `/var/folders/<a>/<b>/C/gco-devkit-acceptance`. A `node_modules` in it or above it would resolve a scaffold's
+ * undeclared imports, so global setup refuses a run if one is there ({@link refuseNodeModulesAboveBase}). Any other
+ * `os.tmpdir()`, and every other platform, is used as it is.
  *
- * Out of the cleaner's reach, a root that a crashed run left behind would stay. Each root's name carries the pid of
- * the process that made it, and `global-setup.ts` reaps the roots whose process is gone ({@link isStaleSuiteRoot}).
+ * Each root's name carries the pid of the process that made it, and `global-setup.ts` reaps the relocated base's
+ * roots whose process is gone ({@link isStaleSuiteRoot}).
  */
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, realpathSync } from 'node:fs';
+import { mkdirSync, realpathSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -80,14 +80,23 @@ export function suiteBase(): SuiteBase {
   return { dir: realpathSync.native(selected.dir), relocated: true };
 }
 
+/** Whether `file` is a directory, through symlinks; false when it is missing or cannot be read. */
+function isDirectory(file: string): boolean {
+  try {
+    return statSync(file).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 /**
- * The first `node_modules` in `dir` or in any directory above it, or undefined. Node and TypeScript resolve a bare
- * import through each of them.
+ * The first `node_modules` directory in `dir` or in any directory above it, or undefined. Node and TypeScript
+ * resolve a bare import through each of them.
  */
-export function nodeModulesAbove(dir: string, exists: (file: string) => boolean = existsSync): string | undefined {
+export function nodeModulesAbove(dir: string, isDir: (file: string) => boolean = isDirectory): string | undefined {
   for (let current = path.resolve(dir); ; current = path.dirname(current)) {
     const candidate = path.join(current, 'node_modules');
-    if (exists(candidate)) return candidate;
+    if (isDir(candidate)) return candidate;
     if (path.dirname(current) === current) return undefined;
   }
 }
@@ -96,9 +105,9 @@ export function nodeModulesAbove(dir: string, exists: (file: string) => boolean 
  * Throws when a relocated base has a `node_modules` in or above it: a scaffold's undeclared import would resolve
  * from it and pass. `os.tmpdir()` is left as it is on every other host.
  */
-export function refuseNodeModulesAboveBase(base: SuiteBase, exists: (file: string) => boolean = existsSync): void {
+export function refuseNodeModulesAboveBase(base: SuiteBase, isDir: (file: string) => boolean = isDirectory): void {
   if (!base.relocated) return;
-  const found = nodeModulesAbove(base.dir, exists);
+  const found = nodeModulesAbove(base.dir, isDir);
   if (found === undefined) return;
   throw new Error(
     `${found} is in or above the acceptance suite base ${base.dir}, so a scaffold's undeclared import would ` +

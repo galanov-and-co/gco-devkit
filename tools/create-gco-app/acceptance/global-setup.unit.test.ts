@@ -1,11 +1,11 @@
 /**
- * `setup()` refuses a suite base with a `node_modules` in or above it, then reaps the base, before it builds anything
- * (gco-devkit#536).
+ * `setup()` refuses a suite base with a `node_modules` in or above it, in every mode, then reaps the base before it
+ * builds anything (gco-devkit#536).
  *
- * Out of `os.tmpdir()` nothing but this call deletes what a crashed run left, and CI never relocates the base, so no
- * acceptance run there would notice the call going missing; nor would one notice the refusal going missing on a host
- * with no `node_modules` above the base. Each is replaced by a spy that can throw, so `setup()` stops at it. Should the call go missing, `setup()` runs on into a fixture path of its own and a scaffold builder that
- * throws: it fails fast and touches nothing a real run uses.
+ * CI never relocates the base, and this host has no `node_modules` above it, so no acceptance run would notice either
+ * call going missing. Each is replaced by a spy that can throw, so `setup()` stops at it. Should a call go missing,
+ * `setup()` runs on into a fixture path of its own and a scaffold builder that throws: it fails fast and touches
+ * nothing a real run uses.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -67,6 +67,18 @@ describe('global setup', () => {
       throw REFUSED;
     });
     await expect(setup()).rejects.toBe(REFUSED);
+    expect(vi.mocked(refuseNodeModulesAboveBase).mock.calls).toEqual([[suiteBase()]]);
+    expect(vi.mocked(reapStaleSuiteRootsIfRelocated)).not.toHaveBeenCalled();
+  });
+
+  it('refuses a relocated base with a node_modules above it when the shared scaffolds are skipped', async () => {
+    process.env['GCO_SKIP_SHARED_SCAFFOLDS'] = '1';
+    const real = await vi.importActual<typeof import('./harness/suite-base.js')>('./harness/suite-base.js');
+    // The real refusal, on this host's base as a relocated one, with a node_modules at the filesystem root.
+    vi.mocked(refuseNodeModulesAboveBase).mockImplementationOnce((base) => {
+      real.refuseNodeModulesAboveBase({ ...base, relocated: true }, (file) => file === '/node_modules');
+    });
+    await expect(setup()).rejects.toThrow(/^\/node_modules is in or above the acceptance suite base /);
     expect(vi.mocked(refuseNodeModulesAboveBase).mock.calls).toEqual([[suiteBase()]]);
     expect(vi.mocked(reapStaleSuiteRootsIfRelocated)).not.toHaveBeenCalled();
   });

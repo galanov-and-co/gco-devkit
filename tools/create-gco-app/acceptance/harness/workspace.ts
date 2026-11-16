@@ -8,10 +8,10 @@
  *  - cleanup on success AND failure.
  *
  * All temp dirs live under a single suite-scoped root so a crashed run leaves
- * exactly one prunable directory. The root's base is `suite-base.ts`'s: outside
- * the macOS `/var/folders` age cleaner, which hollows scaffolds mid-run
- * (gco-devkit#536); {@link reapStaleSuiteRoots} prunes what crashed runs left. Tests should funnel every directory they
- * create through `makeScenarioDir` / `copyScaffold` so cleanup is centralized.
+ * exactly one prunable directory. The root's base is `suite-base.ts`'s
+ * (gco-devkit#536), and {@link reapStaleSuiteRoots} prunes what crashed runs left.
+ * Tests should funnel every directory they create through `makeScenarioDir` /
+ * `copyScaffold` so cleanup is centralized.
  *
  * COPY COST is the suite's dominant term: a full-multi-stack scaffold is
  * ~172k entries / 1.8 GB and ~102 copies are taken per complete run, so the
@@ -238,8 +238,8 @@ export function copyStats(): CopyStats {
  */
 function ensureSuiteRoot(): Promise<string> {
   suiteRootPromise ??= createSuiteRoot().catch((err: unknown) => {
-    // Never memoize a rejection: a transient `$TMPDIR` failure would
-    // otherwise poison every later call in the process.
+    // Never memoize a rejection: a transient failure to make the suite root
+    // would otherwise poison every later call in the process.
     suiteRootPromise = undefined;
     throw err;
   });
@@ -1232,9 +1232,9 @@ export interface ReapOptions {
 }
 
 /**
- * `global-setup.ts`'s reap: {@link reapStaleSuiteRoots} on a relocated base, and nothing on `os.tmpdir()`. There
- * the platform's own cleaner owns leftovers, and on a Linux runner box whose job containers share `/tmp` across
- * pid namespaces a pid says nothing about another job's root.
+ * `global-setup.ts`'s reap: {@link reapStaleSuiteRoots} on a relocated base, and nothing on `os.tmpdir()`, as on
+ * `main`. On a Linux runner box whose job containers share `/tmp` across pid namespaces, a pid says nothing about
+ * another job's root.
  */
 export async function reapStaleSuiteRootsIfRelocated(base: SuiteBase, options: ReapOptions = {}): Promise<string[]> {
   return base.relocated ? reapStaleSuiteRoots(base.dir, options) : [];

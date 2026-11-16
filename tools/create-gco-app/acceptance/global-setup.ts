@@ -172,6 +172,8 @@ async function exportCopyMethod(): Promise<void> {
 export async function setup(): Promise<void> {
   // This run's parts go under its own id; an interrupted run's parts are dropped.
   startLedgerRun();
+  // Before the skip: a run that skips the shared scaffolds still installs and type-checks its own in the base.
+  refuseNodeModulesAboveBase(suiteBase());
   if (process.env['GCO_SKIP_SHARED_SCAFFOLDS'] === '1') {
     console.log(
       '[globalSetup] GCO_SKIP_SHARED_SCAFFOLDS=1 — skipping shared scaffold ' +
@@ -185,9 +187,8 @@ export async function setup(): Promise<void> {
   // build a suite root and spawn `python3`/`cp` for a method it never uses.
   await exportCopyMethod();
 
+  // The relocated base's stale roots are reaped here (gco-devkit#536).
   const base = suiteBase();
-  refuseNodeModulesAboveBase(base);
-  // Out of `os.tmpdir()`, nothing but the suite deletes what a crashed run left (gco-devkit#536).
   const reaped = await reapStaleSuiteRootsIfRelocated(base);
   if (reaped.length > 0) {
     console.log(`[globalSetup] reaping ${reaped.length} stale suite root(s) in ${base.dir} in the background`);
