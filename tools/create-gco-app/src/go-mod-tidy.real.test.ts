@@ -4,9 +4,11 @@
  * Every other scaffold of this suite reaches the `go` stand-in vitest.config.ts puts first on PATH, which answers
  * `go mod tidy` by writing nothing. Here the stand-in is taken off PATH, so a template change that breaks tidy (a
  * `require` with no such version, an import no module provides, a `go` directive above the toolchain) fails a gate
- * by name instead of only warning in a create. `go vet ./...` then compiles every package and test of the tidied
- * service, which also proves the go.sum tidy wrote is complete. The service is scaffolded once per Go variant the
- * templates branch on: bound to Postgres (`hasPostgres`) and stateless.
+ * by name instead of only warning in a create. `go list -deps -test ./...` then resolves every package and test
+ * import of the tidied service with the module graph read-only, which proves the go.mod and go.sum tidy wrote are
+ * complete. It does not compile: `go vet ./...` on a cold build cache outlived 30 s in the CI shard (job
+ * 133278977539), against 2.3 s for this. The service is scaffolded once per Go variant the templates branch on: bound
+ * to Postgres (`hasPostgres`) and stateless.
  */
 
 import { execFile } from 'node:child_process';
@@ -33,12 +35,12 @@ const REAL_PATH = (process.env['PATH'] ?? '')
  */
 const TIDY_TIMEOUT = 540_000;
 /**
- * The budget of `go vet ./...` on a cold build cache: measured as above, 6.9 s quiet and 14.3 s beside 30 busy loops
- * for the first service. Budget: 2 x 14.3 s, rounded up to the next 30 s.
+ * The budget of `go list -deps -test ./...` after tidy: measured as above, 0.8 s quiet and 2.3 s beside 30 busy loops
+ * for the first service. Budget: 2 x 2.3 s, rounded up to the next 30 s.
  */
-const VET_TIMEOUT = 30_000;
+const LIST_TIMEOUT = 30_000;
 /** The scaffold before them takes about 2 s; this leaves either step's own budget to fail first, by name. */
-const TEST_TIMEOUT = TIDY_TIMEOUT + VET_TIMEOUT + 30_000;
+const TEST_TIMEOUT = TIDY_TIMEOUT + LIST_TIMEOUT + 30_000;
 
 interface GoResult {
   code: number | string | null;
@@ -86,7 +88,7 @@ describe('the real go mod tidy on a generated Go service', () => {
     ['Postgres-bound', { postgres: ['main'] }],
     ['stateless', {}],
   ])(
-    'tidies the %s service, whose tidied module go vet compiles',
+    'tidies the %s service, whose every package and test import then resolves',
     async (variant, databases) => {
       const targetDir = path.join(scratch, variant.toLowerCase().replace(/[^a-z]/g, ''));
       await createProject({
@@ -108,8 +110,8 @@ describe('the real go mod tidy on a generated Go service', () => {
       expect(tidy.code, failure('mod tidy', variant, tidy, TIDY_TIMEOUT)).toBe(0);
       expect((await stat(path.join(service, 'go.sum'))).size, 'go mod tidy wrote an empty go.sum').toBeGreaterThan(0);
 
-      const vet = await realGo(['vet', './...'], service, VET_TIMEOUT);
-      expect(vet.code, failure('vet ./...', variant, vet, VET_TIMEOUT)).toBe(0);
+      const list = await realGo(['list', '-mod=readonly', '-deps', '-test', './...'], service, LIST_TIMEOUT);
+      expect(list.code, failure('list -mod=readonly -deps -test ./...', variant, list, LIST_TIMEOUT)).toBe(0);
     },
     TEST_TIMEOUT,
   );

@@ -245,7 +245,7 @@ jobs:
       # Pin Go to the version the scaffolded services declare
       # (tools/create-gco-app/dependencies/go/go.mod → `go 1.26.11`) so the
       # go the scaffolder tests run never triggers a slow GOTOOLCHAIN download:
-      # src/go-mod-tidy.real.test.ts runs the real `go mod tidy` and `go vet` on a
+      # src/go-mod-tidy.real.test.ts runs the real `go mod tidy` and `go list` on a
       # generated service, and fails without Go. Every other scaffold's tidy is a
       # stand-in that downloads nothing (tools/create-gco-app/test-support/go-stand-in/go).
       # The Go module cache is an Actions cache only on a hosted runner (§11).
