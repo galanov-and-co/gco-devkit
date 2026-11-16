@@ -613,11 +613,17 @@ export function liveStackProjectName(projectDir: string): string {
  * ignores `COMPOSE_PARALLEL_LIMIT`, so only the services named per
  * `compose build` call bound it.
  */
-async function buildLiveStackImages(
-  projectDir: string,
-  compose: readonly string[],
-  deadline: number,
-): Promise<void> {
+interface LiveStackBuild {
+  /** `docker compose` and its project and file flags. */
+  readonly compose: readonly string[];
+  /** When the stack's setup budget ends, in `Date.now()` time. */
+  readonly deadline: number;
+  /** The image file's build environment ({@link composeBuildEnv}). */
+  readonly env: Record<string, string>;
+}
+
+async function buildLiveStackImages(projectDir: string, build: LiveStackBuild): Promise<void> {
+  const { compose, deadline, env } = build;
   const config = await runCapture(
     'docker',
     [...compose, 'config', '--format', 'json'],
@@ -641,7 +647,7 @@ async function buildLiveStackImages(
     const result = await runCapture('docker', [...compose, 'build', ...batch], {
       cwd: projectDir,
       timeoutMs: Math.max(deadline - Date.now(), 1),
-      env: composeBuildEnv(),
+      env,
     });
     if (result.exitCode !== 0) {
       throw new Error(
@@ -684,6 +690,8 @@ export async function startLiveStack(
   opts: { timeoutMs?: number; routeTimeoutMs?: number } = {},
 ): Promise<StartedLiveStack> {
   const projectName = liveStackProjectName(projectDir);
+  // The engine turn first: whatever it takes never counts against the stack's deadline.
+  const buildEnv = await composeBuildEnv();
   const deadline = Date.now() + (opts.timeoutMs ?? acceptanceLiveStackTimeoutMs());
   const compose = [
     'compose',
@@ -694,7 +702,7 @@ export async function startLiveStack(
     '-f',
     'compose.acceptance.yaml',
   ];
-  await buildLiveStackImages(projectDir, compose, deadline);
+  await buildLiveStackImages(projectDir, { compose, deadline, env: buildEnv });
   // `--no-build`: an image the loop above did not build fails here by name,
   // rather than Compose building it alongside the stack's other services.
   const result = await runCapture('docker', [...compose, 'up', '-d', '--wait', '--no-build'], {
