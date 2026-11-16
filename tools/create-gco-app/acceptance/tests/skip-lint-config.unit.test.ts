@@ -1,6 +1,7 @@
 /**
  * The skip lint is on where it has to be: the package's ESLint config puts
- * `acceptance/no-skips` at error for the acceptance and contract files. The
+ * `acceptance/no-skips` at error for the acceptance and contract files, and for
+ * the shared modules acceptance files register tests from. The
  * rule's own cases (skip-lint.unit.test.ts) prove nothing if the config stops
  * applying it, or lets an `eslint-disable` comment turn it off.
  */
@@ -15,6 +16,7 @@ describe('the ESLint config', () => {
   it.each([
     'acceptance/tests/structure-compose-config.acceptance.test.ts',
     'acceptance/tests/run-worker-checks.acceptance.test.ts',
+    'acceptance/tests/run-lefthook.acceptance.shared.ts',
     'acceptance/tests/devkit-deploy-door.contract.test.ts',
   ])('applies acceptance/no-skips at error to %s', async (file) => {
     const eslint = new ESLint({ cwd: PACKAGE_ROOT });

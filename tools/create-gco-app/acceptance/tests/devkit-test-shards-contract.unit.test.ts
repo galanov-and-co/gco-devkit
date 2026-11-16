@@ -167,7 +167,7 @@ const PARITY_STEP_NAMES = [
 /** What the pinned guard commands run: `tools/create-gco-app/package.json`'s script bodies. */
 const PARITY_SCRIPTS: Readonly<Record<string, string>> = {
   'test:acceptance:collect':
-    'GCO_SKIP_SHARED_SCAFFOLDS=1 vitest list --config vitest.acceptance.config.ts',
+    'GCO_ACCEPTANCE_LANE= GCO_SKIP_SHARED_SCAFFOLDS=1 vitest list --config vitest.acceptance.config.ts',
   'acceptance:inventory:check': 'tsx scripts/acceptance-inventory.ts check',
 };
 

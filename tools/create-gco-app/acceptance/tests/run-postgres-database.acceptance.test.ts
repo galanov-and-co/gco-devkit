@@ -33,6 +33,7 @@ import {
   addSchemaTo,
   cleanupDir,
   copyScaffold,
+  freeComposeHostPorts,
   generateViaCreate,
   liveStackProjectName,
   prepareLiveStack,
@@ -78,6 +79,8 @@ describe('run — a Postgres database package with two schemas [run]', () => {
   /** A copy of the scaffold without its host install, for the images: `prepareLiveStack` re-locks it. */
   let liveDir: string | undefined;
   let project: string | undefined;
+  /** A free host port for each one `liveDir`'s compose file publishes (`postgres-main`'s among them). */
+  let hostPorts: Record<string, string> | undefined;
 
   const projectDir = (): string => scaffold!.projectDir;
   const dbDir = (root: string = projectDir()): string => path.join(root, DB_DIR);
@@ -89,7 +92,8 @@ describe('run — a Postgres database package with two schemas [run]', () => {
     runCommand('docker', ['compose', '-p', project!, '-f', 'compose.yaml', '-f', 'compose.acceptance.yaml', ...args], {
       cwd: liveDir!,
       timeout,
-      env: { COMPOSE_BAKE: 'false', ...(await composeBuildEnv()) },
+      // Never the published defaults: a fixed 5432 collides with any other Postgres on the host.
+      env: { COMPOSE_BAKE: 'false', ...(await composeBuildEnv()), ...hostPorts! },
     });
 
   /** One psql statement against the dev database as its superuser `app`; returns the unaligned rows. */
@@ -197,6 +201,8 @@ describe('run — a Postgres database package with two schemas [run]', () => {
       // overlay's re-lock would trip over.
       liveDir = await copyScaffold(projectDir(), { label: 'postgres-database-live', excludeNodeModules: true });
       project = `${liveStackProjectName(liveDir)}-pgdb`;
+      hostPorts = await freeComposeHostPorts(await readFile(path.join(liveDir, 'compose.yaml'), 'utf-8'));
+      expect(Object.keys(hostPorts), 'the host ports compose.yaml publishes').toContain('HOST_POSTGRES_MAIN_PORT');
       await prepareLiveStack(liveDir);
       const build = await compose(['build', 'postgres-migrate-main']);
       expect(build.exitCode, `build:\n${build.output.slice(-3000)}`).toBe(0);

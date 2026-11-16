@@ -18,15 +18,18 @@ import { CI_STEP_PROOFS, ciStepProofsFor, type CiStepContext, type CiStepRef } f
 import type { CommandResult } from './exec.js';
 import {
   astroCheckSummary,
+  countStylelintFiles,
   eslintMessages,
   goCoverageGateBreach,
   goProfileFileBlocks,
   builtHtmlPages,
   istanbulFileStatements,
+  lintCssDigest,
   manifestCoverageSummary,
   readLighthouseRuns,
   readSeoReport,
   readUnitCoverageFile,
+  stylelintWarnings,
   vitestThresholdBreaches,
 } from './run.js';
 
@@ -176,6 +179,141 @@ describe('eslint JSON attribution', () => {
     const messages = eslintMessages(asResult(output));
     expect(messages.filter((m) => m.severity === 2).length).toBeGreaterThan(0);
     expect(messages.some((m) => m.message.includes('(a11y_missing_attribute)'))).toBe(false);
+  });
+});
+
+/**
+ * Fixtures for the `lint:css` rows. `stylelint-px-font-size.json.txt` is the
+ * stderr of a real pnpm 11 `lint:css --formatter json` run (stylelint 17,
+ * shared config) over a probe tree, not a full scaffold, paths normalised:
+ * pnpm's `$ stylelint …` echo, the probe's three file entries
+ * (`BaseLayout.astro`, `UnitsProbe.astro`, `global.css`), and `[ELIFECYCLE]`
+ * glued to the closing `]`. `stylelint-config-error.txt` (an `extends` that does
+ * not resolve) and `stylelint-invalid-option.json.txt` (an invalid rule option)
+ * are real pnpm 12 runs over the frontend template's whole `src/`, normalised
+ * the same way. The other three carry stylelint's real report bodies behind a
+ * hand-written pnpm 10 `> main@0.0.0` echo.
+ */
+describe('stylelint JSON attribution', () => {
+  const asResult = (output: string, exitCode = 2): CommandResult => ({
+    exitCode,
+    stdout: '',
+    stderr: output,
+    output,
+    timedOut: false,
+    command: 'pnpm run lint:css --formatter json',
+    cwd: '/tmp/acceptance-app/frontend/main',
+  });
+
+  it('names the px rule and the file it fired in', () => {
+    const result = asResult(fixture('stylelint-px-font-size.json.txt'));
+    // Every entry is read: the echo before the report and the `[ELIFECYCLE]`
+    // glued to its closing `]` stay outside the parsed span.
+    expect(countStylelintFiles(result)).toBe(3);
+    expect(stylelintWarnings(result)).toEqual([
+      {
+        source: '/tmp/acceptance-app/frontend/main/src/layouts/UnitsProbe.astro',
+        line: 5,
+        rule: 'declaration-property-unit-disallowed-list',
+        text: expect.stringMatching(/^px font size: use rem/) as string,
+      },
+    ]);
+  });
+
+  it('reads a graded disable comment as a problem of its own', () => {
+    expect(
+      stylelintWarnings(asResult(fixture('stylelint-descriptionless-disable.json.txt'))),
+    ).toEqual([
+      {
+        source: '/tmp/acceptance-app/frontend/main/src/layouts/UnitsProbe.astro',
+        line: 5,
+        rule: '--report-descriptionless-disables',
+        text: 'Disable for "declaration-property-unit-disallowed-list" is missing a description',
+      },
+    ]);
+  });
+
+  it('keeps every problem, so a second rule cannot hide behind the first', () => {
+    const rules = stylelintWarnings(
+      asResult(fixture('stylelint-px-font-size-and-class-pattern.json.txt')),
+    ).map((w) => w.rule);
+    expect(rules).toEqual(['declaration-property-unit-disallowed-list', 'selector-class-pattern']);
+  });
+
+  it('reads no problem from a clean report, or from no report', () => {
+    expect(stylelintWarnings(asResult(fixture('stylelint-clean.json.txt')))).toEqual([]);
+    expect(stylelintWarnings(asResult('$ true\n'))).toEqual([]);
+  });
+});
+
+describe('lint:css failure digest', () => {
+  const asResult = (
+    output: string,
+    exitCode: number,
+    cwd = '/tmp/acceptance-app/frontend/main',
+  ): CommandResult => ({
+    exitCode,
+    stdout: '',
+    stderr: output,
+    output,
+    timedOut: false,
+    command: 'pnpm run lint:css --formatter json',
+    cwd,
+  });
+
+  it('keeps the cause of a config error, which writes no report', () => {
+    const digest = lintCssDigest(asResult(fixture('stylelint-config-error.txt'), 78));
+    expect(digest).toMatch(/^exit 78, files 0, problems \[\]\n/);
+    expect(digest).toContain(
+      'ConfigurationError: Could not find "/tmp/acceptance-app/node_modules/@galanov-and-co/config-stylelint/nope.js"',
+    );
+    expect(digest, 'the echo is not the cause').not.toContain('$ stylelint');
+  });
+
+  it('keeps an invalid option, which stylelint reports outside `warnings`', () => {
+    const digest = lintCssDigest(asResult(fixture('stylelint-invalid-option.json.txt'), 2));
+    expect(digest).toContain(
+      `invalid options ${JSON.stringify([
+        {
+          source: 'src/styles/global.css',
+          text: 'Invalid option value "bogus" for rule "color-hex-length"',
+        },
+      ])}`,
+    );
+    expect(digest).toContain('files 5, problems []');
+    expect(digest).toContain(
+      'output outside the report:\n[ELIFECYCLE] Command failed with exit code 2.',
+    );
+    expect(digest, 'the report itself stays out of the tail').not.toContain('deprecations');
+  });
+
+  it('keeps a parse error and names sources relative to the frontend', () => {
+    const report = JSON.stringify([
+      {
+        source: '/private/var/app/frontend/main/src/pages/[locale]/index.astro',
+        warnings: [],
+        parseErrors: [{ text: 'Unclosed block' }],
+      },
+    ]);
+    const digest = lintCssDigest(asResult(report, 2, '/var/app/frontend/main'));
+    expect(digest).toContain(
+      `parse errors ${JSON.stringify([{ source: 'src/pages/[locale]/index.astro', text: 'Unclosed block' }])}`,
+    );
+  });
+
+  it('names a problem by its path, and adds no tail when the report graded it', () => {
+    const digest = lintCssDigest(asResult(fixture('stylelint-px-font-size.json.txt'), 2));
+    expect(digest).toContain('"source":"src/layouts/UnitsProbe.astro","line":5');
+    expect(digest).not.toContain('output outside the report');
+  });
+
+  it('keeps the whole output, bounded, when no report parses', () => {
+    const noise = `ERR_PNPM_NO_SCRIPT Missing script: lint:css\n${'x'.repeat(4000)}\n`;
+    const digest = lintCssDigest(asResult(noise, 1), 1500);
+    expect(digest).toContain('exit 1, files 0, problems []');
+    expect(digest).toContain('ERR_PNPM_NO_SCRIPT Missing script: lint:css');
+    expect(digest).toContain('characters elided');
+    expect(digest.length).toBeLessThan(1700);
   });
 });
 

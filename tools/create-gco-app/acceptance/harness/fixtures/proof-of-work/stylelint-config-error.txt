@@ -1,0 +1,13 @@
+$ stylelint "src/**/*.{css,astro,html,mdx,svelte}" --cache --max-warnings 0 --formatter json
+ConfigurationError: Could not find "/tmp/acceptance-app/node_modules/@galanov-and-co/config-stylelint/nope.js". Do you need to install the package or use the "configBasedir" option?
+    at getModulePath (file:///tmp/acceptance-app/node_modules/.pnpm/stylelint@17.16.0_typescript@6.0.3/node_modules/stylelint/lib/utils/getModulePath.mjs:38:9)
+    at loadExtendedConfig (file:///tmp/acceptance-app/node_modules/.pnpm/stylelint@17.16.0_typescript@6.0.3/node_modules/stylelint/lib/augmentConfig.mjs:285:21)
+    at extendConfig (file:///tmp/acceptance-app/node_modules/.pnpm/stylelint@17.16.0_typescript@6.0.3/node_modules/stylelint/lib/augmentConfig.mjs:252:25)
+    at augmentConfigBasic (file:///tmp/acceptance-app/node_modules/.pnpm/stylelint@17.16.0_typescript@6.0.3/node_modules/stylelint/lib/augmentConfig.mjs:85:26)
+    at augmentConfigFull (file:///tmp/acceptance-app/node_modules/.pnpm/stylelint@17.16.0_typescript@6.0.3/node_modules/stylelint/lib/augmentConfig.mjs:138:30)
+    at getConfigForFile (file:///tmp/acceptance-app/node_modules/.pnpm/stylelint@17.16.0_typescript@6.0.3/node_modules/stylelint/lib/getConfigForFile.mjs:102:32)
+    at async isPathIgnored (file:///tmp/acceptance-app/node_modules/.pnpm/stylelint@17.16.0_typescript@6.0.3/node_modules/stylelint/lib/isPathIgnored.mjs:23:17)
+    at async lintSource (file:///tmp/acceptance-app/node_modules/.pnpm/stylelint@17.16.0_typescript@6.0.3/node_modules/stylelint/lib/lintSource.mjs:50:20)
+    at async file:///tmp/acceptance-app/node_modules/.pnpm/stylelint@17.16.0_typescript@6.0.3/node_modules/stylelint/lib/standalone.mjs:266:27
+    at async Promise.all (index 0)
+[ELIFECYCLE] Command failed with exit code 78.

@@ -63,6 +63,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { generateViaCreate } from './harness/generate.js';
 import { runCommand } from './harness/exec.js';
 import { pseudoFill } from './harness/pseudo-fill.js';
+import { acceptanceLane } from './harness/lanes.js';
 import { mergeLedgerParts, startLedgerRun } from './harness/ledger.js';
 import { SHARED_SCAFFOLDS_FIXTURE_PATH as FIXTURE_PATH } from './harness/fixture-path.js';
 import {
@@ -309,11 +310,11 @@ export async function teardown(): Promise<void> {
     }
     builder = undefined;
   }
-  // The run ledger: each file's part, merged into `acceptance/.out/ledger-<shard>.json`.
+  // The run ledger: each file's part, merged into `acceptance/.out/ledger-[<lane>-]<shard>.json`.
   // A merge that throws fails the run at the end; it must not skip the verification and cleanup below.
   let ledgerError: string | undefined;
   try {
-    const ledger = mergeLedgerParts(process.env['GCO_VITEST_SHARD']);
+    const ledger = mergeLedgerParts(process.env['GCO_VITEST_SHARD'], acceptanceLane());
     if (ledger) console.log(`[globalSetup] run ledger written to ${ledger}`);
   } catch (err) {
     ledgerError = `[acceptance] the run ledger could not be written: ${(err as Error).message}`;

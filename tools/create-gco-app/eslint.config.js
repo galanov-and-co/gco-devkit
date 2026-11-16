@@ -86,7 +86,12 @@ export default defineConfig([
   // Acceptance files: the skip lint (acceptance/harness/skip-lint.ts)
   // ============================================================================
   {
-    files: ["acceptance/**/*.acceptance.test.ts", "acceptance/**/*.contract.test.ts"],
+    // `*.acceptance.shared.ts`: a protocol several acceptance files register (`run-lefthook-*`).
+    files: [
+      "acceptance/**/*.acceptance.test.ts",
+      "acceptance/**/*.acceptance.shared.ts",
+      "acceptance/**/*.contract.test.ts",
+    ],
     plugins: { acceptance: acceptanceLintPlugin },
     // An `eslint-disable` comment would turn the skip lint off one line at a time; none is in use.
     linterOptions: { noInlineConfig: true },

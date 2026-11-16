@@ -14,7 +14,8 @@
  *    `tsc`, `docker compose`, …), so they need a generous timeout and run
  *    one-file-at-a-time to keep temp-dir / port usage bounded.
  *
- * Run via `pnpm test:acceptance`.
+ * Run via `pnpm test:acceptance` (both lanes at once, `harness/lanes.ts`),
+ * or one lane with `test:acceptance:shared` or `test:acceptance:private`.
  *
  * SKIP GUARD: the run declares the capabilities it expects in
  * `GCO_ACCEPTANCE_CAPS`; an absent DECLARED capability throws inside the gate,
@@ -27,12 +28,13 @@
  */
 
 import { NoUnexpectedSkips } from '@galanov-and-co/vitest-no-skips';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import {
   ALLOW_SKIPS_ENV,
   skipAllowList,
   undeclaredMissingCapabilities,
 } from './acceptance/harness/capabilities.js';
+import { acceptanceLane, laneFileFilter } from './acceptance/harness/lanes.js';
 import { confineGitBelowAcceptanceRoots } from './acceptance/harness/outside-any-repository.js';
 
 // Before anything spawns: no repository above `$TMPDIR` or the suite base is discoverable for the rest of the run,
@@ -51,12 +53,20 @@ const reporters = [
     : [new NoUnexpectedSkips({ allow: skipAllowList(undeclaredMissingCapabilities()) })]),
 ];
 
+/**
+ * The lane's files (`harness/lanes.ts`): `GCO_ACCEPTANCE_LANE=private` runs only
+ * the files that build their own scaffolds, `shared` every other one, and no
+ * lane every file.
+ */
+const lane = laneFileFilter(acceptanceLane());
+
 export default defineConfig({
   test: {
     environment: 'node',
     reporters,
     // ONLY acceptance tests — never the default `*.test.ts` suite.
-    include: ['acceptance/**/*.acceptance.test.ts'],
+    include: lane.include ? [...lane.include] : ['acceptance/**/*.acceptance.test.ts'],
+    exclude: [...configDefaults.exclude, ...(lane.exclude ?? [])],
     // Generous: a single acceptance test may generate a scaffold and run an
     // install + typecheck. Per-check tests can still tighten via `it`-level
     // timeouts; this is the ceiling.

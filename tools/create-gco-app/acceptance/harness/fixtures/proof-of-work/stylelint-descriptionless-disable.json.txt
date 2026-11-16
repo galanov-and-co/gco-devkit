@@ -1,0 +1,5 @@
+
+> main@0.0.0 lint:css /tmp/acceptance-app/frontend/main
+> stylelint "src/**/*.{css,astro,html,mdx,svelte}" --cache --max-warnings 0 --formatter json
+
+[{"source":"/tmp/acceptance-app/frontend/main/src/layouts/UnitsProbe.astro","deprecations":[],"invalidOptionWarnings":[],"parseErrors":[],"errored":true,"warnings":[{"line":5,"column":5,"endLine":5,"endColumn":79,"rule":"--report-descriptionless-disables","severity":"error","text":"Disable for \"declaration-property-unit-disallowed-list\" is missing a description"}]},{"source":"/tmp/acceptance-app/frontend/main/src/styles/global.css","deprecations":[],"invalidOptionWarnings":[],"parseErrors":[],"errored":false,"warnings":[]}]

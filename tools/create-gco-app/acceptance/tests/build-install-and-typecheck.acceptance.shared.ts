@@ -1,7 +1,15 @@
 /**
  * build — install + typecheck tier (execution plan §6.2, §6.3 build rows, §6.4).
  *
- * This is the SINGLE build file: it reuses the two scaffolds vitest's globalSetup
+ * THE CHECKS, NOT A TEST FILE. One file per component family registers them
+ * (`build-install-and-typecheck-<family>.acceptance.test.ts`, through
+ * `registerBuildChecks`), so each family runs, and is timed, on its own. Every
+ * file registers the same describe tree, so a test's name does not depend on
+ * the file it runs in. The `e2e` file also carries the shared-scaffold smoke
+ * check and the check inventory. The suffix keeps vitest from collecting this
+ * module and keeps the skip lint on it.
+ *
+ * The build files reuse the two scaffolds vitest's globalSetup
  * pre-builds (`root-only` + `full-multi-stack`) and runs every build-tagged check
  * against them — paying ZERO `pnpm install` cost per file. Previous design
  * iterated all 12 SCENARIOS with 12 fresh installs (~144 min); the superset
@@ -95,8 +103,16 @@ import {
 
 // ─── Per-scenario workspace discovery ────────────────────────────────────────
 
+/**
+ * The component families the build checks split by, one test file each. `e2e`
+ * also holds the shared-scaffold smoke check and the check inventory.
+ */
+export type BuildFamily = 'e2e' | 'frontend' | 'worker' | 'mobile' | 'go' | 'd1';
+
 /** One TypeScript workspace whose tsc-based check build runs. */
 interface TsWorkspace {
+  /** The family whose file registers its checks. */
+  readonly family: BuildFamily;
   /** Stable id, e.g. `worker:api`, `e2e`, `d1:main`. */
   readonly id: string;
   /** Project-relative directory. */
@@ -141,9 +157,12 @@ interface D1Database {
  * Derive the build work items for a scenario. Pure function of the scenario
  * shape — mirrors the scaffolder's path conventions (frontend `frontend/<n>`,
  * worker `edge/workers/<n>`, d1 `edge/d1/<n>`, go `server/<n>`, e2e always
- * `e2e`).
+ * `e2e`). With `family`, only that family's items.
  */
-function workItemsFor(scenario: Scenario): {
+function workItemsFor(
+  scenario: Scenario,
+  family?: BuildFamily,
+): {
   tsWorkspaces: TsWorkspace[];
   goComponents: GoComponent[];
   d1Databases: D1Database[];
@@ -155,6 +174,7 @@ function workItemsFor(scenario: Scenario): {
   // e2e — emitted for EVERY scenario (even root-only). Its tsconfig includes
   // `**/*.ts`; `helpers/e2e-helpers.ts` is an always-present source.
   tsWorkspaces.push({
+    family: 'e2e',
     id: 'e2e',
     relDir: 'e2e',
     script: 'lint:tsc',
@@ -167,6 +187,7 @@ function workItemsFor(scenario: Scenario): {
     if (comp.type === 'frontend') {
       // frontend tsconfig includes `**/*`; `src/utils/seo.ts` is always emitted.
       tsWorkspaces.push({
+        family: 'frontend',
         id: `frontend:${comp.name}`,
         relDir: `frontend/${comp.name}`,
         script: 'lint:tsc',
@@ -178,6 +199,7 @@ function workItemsFor(scenario: Scenario): {
       // worker tsconfig includes only `src/**` + `tests/**`; `src/index.ts` is
       // the always-present Hono entrypoint.
       tsWorkspaces.push({
+        family: 'worker',
         id: `worker:${comp.name}`,
         relDir: `edge/workers/${comp.name}`,
         script: 'lint:tsc',
@@ -201,6 +223,7 @@ function workItemsFor(scenario: Scenario): {
       // `src/utils/api-clients.ts` imports the generated client of every API
       // in `packages/openapi/config.yaml`, so the clients must exist first.
       tsWorkspaces.push({
+        family: 'mobile',
         id: `mobile:${comp.name}`,
         relDir: `mobile/${comp.name}`,
         script: 'lint:tsc',
@@ -219,6 +242,7 @@ function workItemsFor(scenario: Scenario): {
       // tsconfig includes ONLY `**/schema.ts`, so the mutation MUST land in a
       // schema file — `public/schema.ts` is the scaffolded default schema.
       tsWorkspaces.push({
+        family: 'd1',
         id: `d1:${db.name}`,
         relDir,
         script: 'build',
@@ -229,7 +253,12 @@ function workItemsFor(scenario: Scenario): {
     }
   }
 
-  return { tsWorkspaces, goComponents, d1Databases };
+  if (family === undefined) return { tsWorkspaces, goComponents, d1Databases };
+  return {
+    tsWorkspaces: tsWorkspaces.filter((ws) => ws.family === family),
+    goComponents: family === 'go' ? goComponents : [],
+    d1Databases: family === 'd1' ? d1Databases : [],
+  };
 }
 
 // ─── Mutations (negative) ─────────────────────────────────────────────────────
@@ -410,310 +439,316 @@ const goGate = requireCapabilities('go');
  */
 const BUILD_SCENARIO_SLUGS = ['root-only', 'full-multi-stack'] as const;
 
-describe('build — install + typecheck (shared scaffolds) [build]', () => {
-  // Shared scaffolds populated from globalSetup's fixture (no install here).
-  const scaffolds = new Map<string, GeneratedScaffold>();
+/** Register one family's build checks, under the describe tree every build file shares. */
+export function registerBuildChecks(family: BuildFamily): void {
+  describe('build — install + typecheck (shared scaffolds) [build]', () => {
+    // Shared scaffolds populated from globalSetup's fixture (no install here).
+    const scaffolds = new Map<string, GeneratedScaffold>();
 
-  beforeAll(async () => {
-    if (buildGate.skip) return;
-    const shared = await loadSharedScaffolds();
-    scaffolds.set('root-only', shared.rootOnly);
-    scaffolds.set('full-multi-stack', shared.fullMultiStack);
-  });
-
-  // No afterAll — globalSetup owns the shared scaffolds' lifecycle.
-
-  const buildScenarios: Scenario[] = BUILD_SCENARIO_SLUGS.map((slug) =>
-    getScenario(slug),
-  );
-
-  for (const scenario of buildScenarios) {
-    const { tsWorkspaces, goComponents, d1Databases } = workItemsFor(scenario);
-
-    describe(scenario.slug, () => {
-      // ── Phase 1 — shared scaffold smoke check ──────────────────────────
-      // globalSetup performed the actual `pnpm install --frozen-lockfile`
-      // before any test ran; here we just assert the fixture round-trip
-      // produced a usable scaffold for the suite that follows.
-      it.skipIf(buildGate.skip)(
-        `Phase 1 — shared scaffold ready (${buildGate.reason})`,
-        () => {
-          const scaffold = scaffolds.get(scenario.slug);
-          expect(scaffold, `scaffold for ${scenario.slug}`).toBeDefined();
-          expect(
-            scaffold!.hasLockfile,
-            `${scenario.slug}: Phase 1 must generate a pnpm-lock.yaml`,
-          ).toBe(true);
-        },
-      );
-
-      // ── positive/negative — TypeScript typecheck / build, per workspace ─────────
-      for (const ws of tsWorkspaces) {
-        const spec: CheckSpec = {
-          id: `${scenario.slug}:${ws.id}:${ws.script}`,
-          name: ws.script,
-          kind: 'script',
-          relDir: ws.relDir,
-          timeout: 6 * 60_000,
-        };
-
-        it.skipIf(buildGate.skip)(
-          `${ws.id} — ${ws.script} (tsc) passes + did real work [positive]`,
-          async () => {
-            const scaffold = scaffolds.get(scenario.slug)!;
-            const workspaceDir = path.join(scaffold.projectDir, ws.relDir);
-
-            // §6.4 no-op proof — the workspace must actually HAVE TS source to
-            // compile; a `tsc` over an empty workspace is a false pass.
-            const tsCount = await countTsSources(workspaceDir);
-            expect(
-              tsCount,
-              `${scenario.slug}/${ws.id}: workspace has no .ts source — a ` +
-                `typecheck here would be a no-op`,
-            ).toBeGreaterThan(0);
-
-            if (ws.needsClients) await primeGeneratedClients(scaffold);
-
-            // Run the real script; assert exit 0 (the no-op proof above is
-            // already enforced, so `positiveCheck`'s proof is `true`).
-            const result = await positiveCheck(scaffold, spec, () => true);
-            expect(result.exitCode).toBe(0);
-
-            // For the EMITTING d1 `build`, additionally prove `tsc` produced
-            // compiled output — the strongest "did real work" signal.
-            if (ws.emitsDist) {
-              const distFiles = await countFilesUnder(
-                path.join(workspaceDir, 'dist'),
-              );
-              expect(
-                distFiles,
-                `${scenario.slug}/${ws.id}: d1 build emitted no dist/ output`,
-              ).toBeGreaterThan(0);
-            }
-          },
-        );
-
-        it.skipIf(buildGate.skip)(
-          `${ws.id} — ${ws.script} (tsc) catches a type error [negative]`,
-          async () => {
-            const scaffold = scaffolds.get(scenario.slug)!;
-            if (ws.needsClients) await primeGeneratedClients(scaffold);
-            // `negativeCheck` copies the scaffold, applies the mutation to the
-            // COPY, runs ONLY this check, asserts non-zero, discards the copy —
-            // and THROWS if the mutated check exits 0 (a check that does not
-            // catch what it claims). The canonical scaffold is never touched.
-            const result = await negativeCheck(scaffold, spec, async (copy) => {
-              await injectTsViolation(
-                path.join(copy, ws.relDir),
-                ws.mutationTarget,
-              );
-            });
-            expect(result.exitCode).not.toBe(0);
-            // The injected TS2322 must be the ONLY diagnostic. tsc reports every
-            // error, so a tree that already failed (a missing generated client
-            // fails TS2307 with or without the mutation) prints the TS2322 too;
-            // only an exact list tells the two apart.
-            const diagnostics = result.output
-              .split('\n')
-              .filter((line) => /\berror TS\d+/.test(line))
-              .map((line) =>
-                line.replace(/^(\S+?)\(\d+,\d+\): error (TS\d+):.*$/, '$1 $2'),
-              );
-            expect(
-              diagnostics,
-              `${scenario.slug}/${ws.id}: expected the injected TS2322 alone, got:\n` +
-                result.output.slice(-1500),
-            ).toEqual([`${ws.mutationTarget} TS2322`]);
-          },
-        );
-      }
-
-      // ── positive/negative — Go build, per Go component ─────────────────────────
-      for (const go of goComponents) {
-        const spec: CheckSpec = {
-          id: `${scenario.slug}:${go.id}:go-build`,
-          name: 'go build ./...',
-          kind: 'exec',
-          relDir: go.relDir,
-          timeout: 6 * 60_000,
-        };
-        const goSkip = buildGate.skip || goGate.skip;
-        const goReason = buildGate.skip ? buildGate.reason : goGate.reason;
-
-        it.skipIf(goSkip)(
-          `${go.id} — go build ./... passes + did real work [positive] (${goReason})`,
-          async () => {
-            const scaffold = scaffolds.get(scenario.slug)!;
-            const componentDir = path.join(scaffold.projectDir, go.relDir);
-
-            // §6.4 no-op proof — the component must have ≥1 `.go` source.
-            const goCount = await countGoSources(componentDir);
-            expect(
-              goCount,
-              `${scenario.slug}/${go.id}: component has no .go source — a ` +
-                `go build here would be a no-op`,
-            ).toBeGreaterThan(0);
-
-            const result = await runCheck(componentDir, spec.name, 'exec', {
-              timeout: spec.timeout,
-            });
-            expect(
-              result.exitCode,
-              `${scenario.slug}/${go.id}: go build ./... failed:\n` +
-                result.output.slice(-2000),
-            ).toBe(0);
-          },
-        );
-
-        it.skipIf(goSkip)(
-          `${go.id} — go build ./... catches a syntax error [negative]`,
-          async () => {
-            const scaffold = scaffolds.get(scenario.slug)!;
-            const result = await negativeCheck(scaffold, spec, async (copy) => {
-              await injectGoViolation(path.join(copy, go.relDir));
-            });
-            expect(result.exitCode).not.toBe(0);
-            expect(
-              /syntax error/i.test(result.output),
-              `${scenario.slug}/${go.id}: expected a Go syntax error, got:\n` +
-                result.output.slice(-1500),
-            ).toBe(true);
-          },
-        );
-      }
-
-      // ── positive/negative — d1 db:check, per d1 database ───────────────────────
-      for (const d1 of d1Databases) {
-        const spec: CheckSpec = {
-          id: `${scenario.slug}:${d1.id}:db-check`,
-          name: 'db:check',
-          kind: 'script',
-          relDir: d1.relDir,
-          timeout: 4 * 60_000,
-        };
-
-        it.skipIf(buildGate.skip)(
-          `${d1.id} — db:check passes over REAL migrations [positive]`,
-          async () => {
-            const scaffold = scaffolds.get(scenario.slug)!;
-
-            // `drizzle-kit check` on ZERO migrations is vacuous ("Everything's
-            // fine"). §6.4 wants REAL migrations checked — but generating them
-            // WRITES: a column into `public/schema.ts`, a migration, a snapshot
-            // and a journal. So the whole positive runs on a COPY; the shared
-            // scaffold is read-only and every later test reads it.
-            //
-            // BOTH halves move together. Generating in the copy while checking
-            // the shared scaffold would be worse than the pollution it
-            // replaces: `positiveCheck` resolves its cwd from
-            // `scaffold.projectDir` (`harness/phases.ts`), so the check would
-            // inspect the shared scaffold's still-EMPTY `migrations/`, print
-            // "Everything's fine", exit 0 — a vacuous pass wearing the snapshot
-            // assertion's evidence.
-            await withMutatedCopy(
-              scaffold.projectDir,
-              async (copyProjectDir) => {
-                // Same scaffold, re-pointed at the copy — `positiveCheck`
-                // resolves `spec.relDir` against `projectDir`, so this is what
-                // moves the check into the directory the migrations live in.
-                const copied: GeneratedScaffold = {
-                  ...scaffold,
-                  projectDir: copyProjectDir,
-                };
-                const d1Dir = path.join(copyProjectDir, d1.relDir);
-
-                const metaDir = await ensureD1Migrations(d1Dir, 1);
-                const snapshots = (await readdir(metaDir)).filter((f) =>
-                  f.endsWith('_snapshot.json'),
-                );
-                expect(
-                  snapshots.length,
-                  `${scenario.slug}/${d1.id}: db:generate produced no ` +
-                    `snapshots — db:check would be a no-op`,
-                ).toBeGreaterThan(0);
-
-                // `did real work` = the wrapper discovered ≥1 schema. It exits 1
-                // with "No schema directories found" otherwise, and prints this
-                // line per schema BEFORE invoking drizzle-kit
-                // (`tools/d1-migrate/src/cli.ts`) — so it proves discovery, NOT
-                // that anything was validated. The cwd assertion below is what
-                // proves that.
-                const result = await positiveCheck(copied, spec, (r) =>
-                  /drizzle-kit check/i.test(r.output),
-                );
-                expect(result.exitCode).toBe(0);
-
-                // THE load-bearing assertion. `drizzle-kit check` over an empty
-                // `migrations/` prints "Everything's fine" and exits 0, so every
-                // other assertion here is satisfiable with the check running in
-                // the WRONG tree: the snapshots exist (in the copy), the
-                // wrapper announced itself, the exit code is 0 — and nothing was
-                // validated. Comparing against `d1Dir` rather than
-                // `copyProjectDir` is deliberate: `d1Dir` is where the snapshots
-                // were counted, so this ties the count and the check to one
-                // directory. Reverting `positiveCheck(copied, …)` to
-                // `positiveCheck(scaffold, …)` — decisions.md §7's exact
-                // regression — fails HERE and nowhere else.
-                expect(
-                  result.cwd,
-                  `${scenario.slug}/${d1.id}: db:check ran in ${result.cwd}, ` +
-                    `but the ${snapshots.length} snapshot(s) it claims to ` +
-                    `validate are in ${d1Dir}. A check over an empty ` +
-                    `migrations/ exits 0 — this positive would be vacuous.`,
-                ).toBe(d1Dir);
-              },
-              { label: `${spec.id}-pos` },
-            );
-          },
-        );
-
-        it.skipIf(buildGate.skip)(
-          `${d1.id} — db:check catches a corrupted journal [negative]`,
-          async () => {
-            const scaffold = scaffolds.get(scenario.slug)!;
-            // The mutation generates ≥2 migrations then collides two snapshots'
-            // `prevId` — `drizzle-kit check` must exit non-zero.
-            const result = await negativeCheck(scaffold, spec, async (copy) => {
-              await corruptD1Journal(path.join(copy, d1.relDir));
-            });
-            expect(result.exitCode).not.toBe(0);
-            expect(
-              /collision/i.test(result.output),
-              `${scenario.slug}/${d1.id}: expected a drizzle-kit collision ` +
-                `error, got:\n` + result.output.slice(-1500),
-            ).toBe(true);
-          },
-        );
-      }
+    beforeAll(async () => {
+      if (buildGate.skip) return;
+      const shared = await loadSharedScaffolds();
+      scaffolds.set('root-only', shared.rootOnly);
+      scaffolds.set('full-multi-stack', shared.fullMultiStack);
     });
-  }
 
-  // A single explicit no-op disproof for the suite: report the build check
-  // inventory so the run output proves build did real work, not vacuous skips.
-  it.skipIf(buildGate.skip)('build — reports a non-trivial check inventory', () => {
-    let tsCount = 0;
-    let goCount = 0;
-    let d1Count = 0;
-    for (const scenario of buildScenarios) {
-      const { tsWorkspaces, goComponents, d1Databases } =
-        workItemsFor(scenario);
-      tsCount += tsWorkspaces.length;
-      goCount += goComponents.length;
-      d1Count += d1Databases.length;
-    }
-    // Thresholds set to the OBSERVED counts on the 2-scenario shared set:
-    //  - root-only: 1 e2e ts ws, 0 go, 0 d1
-    //  - full-multi-stack: 1 e2e + 2 frontend + 2 worker + 2 mobile + 2 d1 ts
-    //    ws = 9 ts, 2 go, 2 d1
-    // Total: 10 ts / 2 go / 2 d1 — thresholds set one below to stay stable.
-    expect(tsCount).toBeGreaterThanOrEqual(9);
-    expect(goCount).toBeGreaterThanOrEqual(2);
-    expect(d1Count).toBeGreaterThanOrEqual(2);
-    console.log(
-      `[§6.3 build] check inventory across ${buildScenarios.length} shared scenarios — ` +
-        `ts-typecheck/build=${tsCount} go-build=${goCount} ` +
-        `d1-db-check=${d1Count} | scaffolds-loaded=${scaffolds.size} ` +
-        `go-capability=${has('go') ? 'present' : 'MISSING'}`,
+    // No afterAll — globalSetup owns the shared scaffolds' lifecycle.
+
+    const buildScenarios: Scenario[] = BUILD_SCENARIO_SLUGS.map((slug) =>
+      getScenario(slug),
     );
+
+    for (const scenario of buildScenarios) {
+      const { tsWorkspaces, goComponents, d1Databases } = workItemsFor(scenario, family);
+      // `root-only` has no component: only the `e2e` file registers anything under it.
+      const items = tsWorkspaces.length + goComponents.length + d1Databases.length;
+      if (family !== 'e2e' && items === 0) continue;
+
+      describe(scenario.slug, () => {
+        // ── Phase 1 — shared scaffold smoke check ──────────────────────────
+        // globalSetup performed the actual `pnpm install --frozen-lockfile`
+        // before any test ran; here we just assert the fixture round-trip
+        // produced a usable scaffold for the suite that follows.
+        if (family === 'e2e') it.skipIf(buildGate.skip)(
+          `Phase 1 — shared scaffold ready (${buildGate.reason})`,
+          () => {
+            const scaffold = scaffolds.get(scenario.slug);
+            expect(scaffold, `scaffold for ${scenario.slug}`).toBeDefined();
+            expect(
+              scaffold!.hasLockfile,
+              `${scenario.slug}: Phase 1 must generate a pnpm-lock.yaml`,
+            ).toBe(true);
+          },
+        );
+
+        // ── positive/negative — TypeScript typecheck / build, per workspace ─────────
+        for (const ws of tsWorkspaces) {
+          const spec: CheckSpec = {
+            id: `${scenario.slug}:${ws.id}:${ws.script}`,
+            name: ws.script,
+            kind: 'script',
+            relDir: ws.relDir,
+            timeout: 6 * 60_000,
+          };
+
+          it.skipIf(buildGate.skip)(
+            `${ws.id} — ${ws.script} (tsc) passes + did real work [positive]`,
+            async () => {
+              const scaffold = scaffolds.get(scenario.slug)!;
+              const workspaceDir = path.join(scaffold.projectDir, ws.relDir);
+
+              // §6.4 no-op proof — the workspace must actually HAVE TS source to
+              // compile; a `tsc` over an empty workspace is a false pass.
+              const tsCount = await countTsSources(workspaceDir);
+              expect(
+                tsCount,
+                `${scenario.slug}/${ws.id}: workspace has no .ts source — a ` +
+                  `typecheck here would be a no-op`,
+              ).toBeGreaterThan(0);
+
+              if (ws.needsClients) await primeGeneratedClients(scaffold);
+
+              // Run the real script; assert exit 0 (the no-op proof above is
+              // already enforced, so `positiveCheck`'s proof is `true`).
+              const result = await positiveCheck(scaffold, spec, () => true);
+              expect(result.exitCode).toBe(0);
+
+              // For the EMITTING d1 `build`, additionally prove `tsc` produced
+              // compiled output — the strongest "did real work" signal.
+              if (ws.emitsDist) {
+                const distFiles = await countFilesUnder(
+                  path.join(workspaceDir, 'dist'),
+                );
+                expect(
+                  distFiles,
+                  `${scenario.slug}/${ws.id}: d1 build emitted no dist/ output`,
+                ).toBeGreaterThan(0);
+              }
+            },
+          );
+
+          it.skipIf(buildGate.skip)(
+            `${ws.id} — ${ws.script} (tsc) catches a type error [negative]`,
+            async () => {
+              const scaffold = scaffolds.get(scenario.slug)!;
+              if (ws.needsClients) await primeGeneratedClients(scaffold);
+              // `negativeCheck` copies the scaffold, applies the mutation to the
+              // COPY, runs ONLY this check, asserts non-zero, discards the copy —
+              // and THROWS if the mutated check exits 0 (a check that does not
+              // catch what it claims). The canonical scaffold is never touched.
+              const result = await negativeCheck(scaffold, spec, async (copy) => {
+                await injectTsViolation(
+                  path.join(copy, ws.relDir),
+                  ws.mutationTarget,
+                );
+              });
+              expect(result.exitCode).not.toBe(0);
+              // The injected TS2322 must be the ONLY diagnostic. tsc reports every
+              // error, so a tree that already failed (a missing generated client
+              // fails TS2307 with or without the mutation) prints the TS2322 too;
+              // only an exact list tells the two apart.
+              const diagnostics = result.output
+                .split('\n')
+                .filter((line) => /\berror TS\d+/.test(line))
+                .map((line) =>
+                  line.replace(/^(\S+?)\(\d+,\d+\): error (TS\d+):.*$/, '$1 $2'),
+                );
+              expect(
+                diagnostics,
+                `${scenario.slug}/${ws.id}: expected the injected TS2322 alone, got:\n` +
+                  result.output.slice(-1500),
+              ).toEqual([`${ws.mutationTarget} TS2322`]);
+            },
+          );
+        }
+
+        // ── positive/negative — Go build, per Go component ─────────────────────────
+        for (const go of goComponents) {
+          const spec: CheckSpec = {
+            id: `${scenario.slug}:${go.id}:go-build`,
+            name: 'go build ./...',
+            kind: 'exec',
+            relDir: go.relDir,
+            timeout: 6 * 60_000,
+          };
+          const goSkip = buildGate.skip || goGate.skip;
+          const goReason = buildGate.skip ? buildGate.reason : goGate.reason;
+
+          it.skipIf(goSkip)(
+            `${go.id} — go build ./... passes + did real work [positive] (${goReason})`,
+            async () => {
+              const scaffold = scaffolds.get(scenario.slug)!;
+              const componentDir = path.join(scaffold.projectDir, go.relDir);
+
+              // §6.4 no-op proof — the component must have ≥1 `.go` source.
+              const goCount = await countGoSources(componentDir);
+              expect(
+                goCount,
+                `${scenario.slug}/${go.id}: component has no .go source — a ` +
+                  `go build here would be a no-op`,
+              ).toBeGreaterThan(0);
+
+              const result = await runCheck(componentDir, spec.name, 'exec', {
+                timeout: spec.timeout,
+              });
+              expect(
+                result.exitCode,
+                `${scenario.slug}/${go.id}: go build ./... failed:\n` +
+                  result.output.slice(-2000),
+              ).toBe(0);
+            },
+          );
+
+          it.skipIf(goSkip)(
+            `${go.id} — go build ./... catches a syntax error [negative]`,
+            async () => {
+              const scaffold = scaffolds.get(scenario.slug)!;
+              const result = await negativeCheck(scaffold, spec, async (copy) => {
+                await injectGoViolation(path.join(copy, go.relDir));
+              });
+              expect(result.exitCode).not.toBe(0);
+              expect(
+                /syntax error/i.test(result.output),
+                `${scenario.slug}/${go.id}: expected a Go syntax error, got:\n` +
+                  result.output.slice(-1500),
+              ).toBe(true);
+            },
+          );
+        }
+
+        // ── positive/negative — d1 db:check, per d1 database ───────────────────────
+        for (const d1 of d1Databases) {
+          const spec: CheckSpec = {
+            id: `${scenario.slug}:${d1.id}:db-check`,
+            name: 'db:check',
+            kind: 'script',
+            relDir: d1.relDir,
+            timeout: 4 * 60_000,
+          };
+
+          it.skipIf(buildGate.skip)(
+            `${d1.id} — db:check passes over REAL migrations [positive]`,
+            async () => {
+              const scaffold = scaffolds.get(scenario.slug)!;
+
+              // `drizzle-kit check` on ZERO migrations is vacuous ("Everything's
+              // fine"). §6.4 wants REAL migrations checked — but generating them
+              // WRITES: a column into `public/schema.ts`, a migration, a snapshot
+              // and a journal. So the whole positive runs on a COPY; the shared
+              // scaffold is read-only and every later test reads it.
+              //
+              // BOTH halves move together. Generating in the copy while checking
+              // the shared scaffold would be worse than the pollution it
+              // replaces: `positiveCheck` resolves its cwd from
+              // `scaffold.projectDir` (`harness/phases.ts`), so the check would
+              // inspect the shared scaffold's still-EMPTY `migrations/`, print
+              // "Everything's fine", exit 0 — a vacuous pass wearing the snapshot
+              // assertion's evidence.
+              await withMutatedCopy(
+                scaffold.projectDir,
+                async (copyProjectDir) => {
+                  // Same scaffold, re-pointed at the copy — `positiveCheck`
+                  // resolves `spec.relDir` against `projectDir`, so this is what
+                  // moves the check into the directory the migrations live in.
+                  const copied: GeneratedScaffold = {
+                    ...scaffold,
+                    projectDir: copyProjectDir,
+                  };
+                  const d1Dir = path.join(copyProjectDir, d1.relDir);
+
+                  const metaDir = await ensureD1Migrations(d1Dir, 1);
+                  const snapshots = (await readdir(metaDir)).filter((f) =>
+                    f.endsWith('_snapshot.json'),
+                  );
+                  expect(
+                    snapshots.length,
+                    `${scenario.slug}/${d1.id}: db:generate produced no ` +
+                      `snapshots — db:check would be a no-op`,
+                  ).toBeGreaterThan(0);
+
+                  // `did real work` = the wrapper discovered ≥1 schema. It exits 1
+                  // with "No schema directories found" otherwise, and prints this
+                  // line per schema BEFORE invoking drizzle-kit
+                  // (`tools/d1-migrate/src/cli.ts`) — so it proves discovery, NOT
+                  // that anything was validated. The cwd assertion below is what
+                  // proves that.
+                  const result = await positiveCheck(copied, spec, (r) =>
+                    /drizzle-kit check/i.test(r.output),
+                  );
+                  expect(result.exitCode).toBe(0);
+
+                  // THE load-bearing assertion. `drizzle-kit check` over an empty
+                  // `migrations/` prints "Everything's fine" and exits 0, so every
+                  // other assertion here is satisfiable with the check running in
+                  // the WRONG tree: the snapshots exist (in the copy), the
+                  // wrapper announced itself, the exit code is 0 — and nothing was
+                  // validated. Comparing against `d1Dir` rather than
+                  // `copyProjectDir` is deliberate: `d1Dir` is where the snapshots
+                  // were counted, so this ties the count and the check to one
+                  // directory. Reverting `positiveCheck(copied, …)` to
+                  // `positiveCheck(scaffold, …)` — decisions.md §7's exact
+                  // regression — fails HERE and nowhere else.
+                  expect(
+                    result.cwd,
+                    `${scenario.slug}/${d1.id}: db:check ran in ${result.cwd}, ` +
+                      `but the ${snapshots.length} snapshot(s) it claims to ` +
+                      `validate are in ${d1Dir}. A check over an empty ` +
+                      `migrations/ exits 0 — this positive would be vacuous.`,
+                  ).toBe(d1Dir);
+                },
+                { label: `${spec.id}-pos` },
+              );
+            },
+          );
+
+          it.skipIf(buildGate.skip)(
+            `${d1.id} — db:check catches a corrupted journal [negative]`,
+            async () => {
+              const scaffold = scaffolds.get(scenario.slug)!;
+              // The mutation generates ≥2 migrations then collides two snapshots'
+              // `prevId` — `drizzle-kit check` must exit non-zero.
+              const result = await negativeCheck(scaffold, spec, async (copy) => {
+                await corruptD1Journal(path.join(copy, d1.relDir));
+              });
+              expect(result.exitCode).not.toBe(0);
+              expect(
+                /collision/i.test(result.output),
+                `${scenario.slug}/${d1.id}: expected a drizzle-kit collision ` +
+                  `error, got:\n` + result.output.slice(-1500),
+              ).toBe(true);
+            },
+          );
+        }
+      });
+    }
+
+    // A single explicit no-op disproof for the suite: report the build check
+    // inventory so the run output proves build did real work, not vacuous skips.
+    if (family === 'e2e') it.skipIf(buildGate.skip)('build — reports a non-trivial check inventory', () => {
+      let tsCount = 0;
+      let goCount = 0;
+      let d1Count = 0;
+      for (const scenario of buildScenarios) {
+        const { tsWorkspaces, goComponents, d1Databases } =
+          workItemsFor(scenario);
+        tsCount += tsWorkspaces.length;
+        goCount += goComponents.length;
+        d1Count += d1Databases.length;
+      }
+      // Thresholds set to the OBSERVED counts on the 2-scenario shared set:
+      //  - root-only: 1 e2e ts ws, 0 go, 0 d1
+      //  - full-multi-stack: 1 e2e + 2 frontend + 2 worker + 2 mobile + 2 d1 ts
+      //    ws = 9 ts, 2 go, 2 d1
+      // Total: 10 ts / 2 go / 2 d1 — thresholds set one below to stay stable.
+      expect(tsCount).toBeGreaterThanOrEqual(9);
+      expect(goCount).toBeGreaterThanOrEqual(2);
+      expect(d1Count).toBeGreaterThanOrEqual(2);
+      console.log(
+        `[§6.3 build] check inventory across ${buildScenarios.length} shared scenarios — ` +
+          `ts-typecheck/build=${tsCount} go-build=${goCount} ` +
+          `d1-db-check=${d1Count} | scaffolds-loaded=${scaffolds.size} ` +
+          `go-capability=${has('go') ? 'present' : 'MISSING'}`,
+      );
+    });
   });
-});
+}

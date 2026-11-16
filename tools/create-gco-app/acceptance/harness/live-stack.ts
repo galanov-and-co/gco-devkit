@@ -38,6 +38,7 @@ import {
   acceptanceLiveStackTimeoutMs,
 } from './live-stack-timeout.js';
 import { composeBuildEnv } from './compose-build-env.js';
+import { composeHostPortVars, freeComposeHostPorts } from './free-port.js';
 
 /** Stat-or-undefined: returns `undefined` on any error (file missing, …). */
 async function statOrUndefined(target: string): Promise<Awaited<ReturnType<typeof stat>> | undefined> {
@@ -595,6 +596,14 @@ export interface StartedLiveStack {
   readonly projectName: string;
   /** What the routed-health poll saw for each path after `up --wait`. */
   readonly routes: readonly RouteWait[];
+  /**
+   * The host port behind every `${HOST_…PORT:-…}` the compose file publishes,
+   * as environment. Pass it to every later `docker compose` call on this
+   * project, and to anything that reaches the stack (`HOST_PORT` is Traefik's).
+   */
+  readonly hostPorts: Readonly<Record<string, string>>;
+  /** Traefik's origin on the host: `http://localhost:<HOST_PORT>`. */
+  readonly origin: string;
 }
 
 /**
@@ -623,10 +632,12 @@ interface LiveStackBuild {
   readonly deadline: number;
   /** The image file's build environment ({@link composeBuildEnv}). */
   readonly env: Record<string, string>;
+  /** Each build's duration is appended here, for the setup report. */
+  readonly timings: string[];
 }
 
 async function buildLiveStackImages(projectDir: string, build: LiveStackBuild): Promise<void> {
-  const { compose, deadline, env } = build;
+  const { compose, deadline, env, timings } = build;
   const config = await runCapture(
     'docker',
     [...compose, 'config', '--format', 'json'],
@@ -647,18 +658,25 @@ async function buildLiveStackImages(projectDir: string, build: LiveStackBuild): 
   const concurrency = acceptanceLiveStackBuildConcurrency();
   for (let i = 0; i < built.length; i += concurrency) {
     const batch = built.slice(i, i + concurrency);
+    const started = Date.now();
     const result = await runCapture('docker', [...compose, 'build', ...batch], {
       cwd: projectDir,
       timeoutMs: Math.max(deadline - Date.now(), 1),
       env,
     });
+    timings.push(`build ${batch.join(' ')} ${seconds(started)}`);
     if (result.exitCode !== 0) {
       throw new Error(
         `live-stack: docker compose build ${batch.join(' ')} ${failure(result)} in ` +
-          `${projectDir} (exit ${result.exitCode}):\n${result.output.slice(-3000)}`,
+          `${projectDir} (exit ${result.exitCode}; ${timings.join(', ')}):\n${result.output.slice(-3000)}`,
       );
     }
   }
+}
+
+/** Whole seconds since `started`, as `<n> s`. */
+function seconds(started: number): string {
+  return `${String(Math.round((Date.now() - started) / 1000))} s`;
 }
 
 /** How a setup step ended: killed at the live-stack deadline, or failed on its own. */
@@ -685,17 +703,43 @@ function failure(result: { timedOut: boolean }): string {
  * in between gets Traefik's 404 (gco-devkit#552). So this then polls every
  * routed health path in `compose.yaml` through Traefik until each answers
  * 2xx, and throws naming the paths that did not within `routeTimeoutMs`.
- * Traefik listens on `HOST_PORT` (default 3000), as the compose file and
- * the e2e package's global setup both read it.
+ *
+ * No port is fixed: every `${HOST_…PORT:-<default>}` the compose file
+ * publishes gets a free host port (`opts.hostPorts`, or chosen here), so two
+ * stacks on one box never collide. Traefik listens on `HOST_PORT`, as the
+ * compose file and the e2e package's global setup both read it.
  */
 export async function startLiveStack(
   projectDir: string,
-  opts: { timeoutMs?: number; routeTimeoutMs?: number } = {},
+  opts: {
+    timeoutMs?: number;
+    routeTimeoutMs?: number;
+    /** Host ports to publish on; default: a free one per variable. */
+    hostPorts?: Readonly<Record<string, string>>;
+  } = {},
 ): Promise<StartedLiveStack> {
   const projectName = liveStackProjectName(projectDir);
-  // The engine turn first: whatever it takes never counts against the stack's deadline.
+  const composeText = await readFile(path.join(projectDir, 'compose.yaml'), 'utf-8');
+  const hostPorts = opts.hostPorts ?? (await freeComposeHostPorts(composeText));
+  // A variable left to its default binds the fixed port this exists to avoid.
+  // `HOST_PORT` is required: the route poll below reaches Traefik on it.
+  const unmapped = [...new Set(['HOST_PORT', ...composeHostPortVars(composeText)])].filter(
+    (name) => hostPorts[name] === undefined,
+  );
+  if (unmapped.length > 0) {
+    throw new Error(
+      `live-stack: no host port for ${unmapped.join(', ')} in ${projectDir}/compose.yaml; ` +
+        'every published port must be a free one, never its default',
+    );
+  }
+  // The engine turn first: whatever it takes counts against neither the
+  // stack's deadline nor the setup report.
   const buildEnv = await composeBuildEnv();
-  const deadline = Date.now() + (opts.timeoutMs ?? acceptanceLiveStackTimeoutMs());
+  const setupStarted = Date.now();
+  const budgetMs = opts.timeoutMs ?? acceptanceLiveStackTimeoutMs();
+  const deadline = setupStarted + budgetMs;
+  // Each step's duration, so a setup killed at the deadline shows where the time went.
+  const timings: string[] = [];
   const compose = [
     'compose',
     '-p',
@@ -705,13 +749,16 @@ export async function startLiveStack(
     '-f',
     'compose.acceptance.yaml',
   ];
-  await buildLiveStackImages(projectDir, { compose, deadline, env: buildEnv });
+  await buildLiveStackImages(projectDir, { compose, deadline, env: buildEnv, timings });
   // `--no-build`: an image the loop above did not build fails here by name,
   // rather than Compose building it alongside the stack's other services.
+  const upStarted = Date.now();
   const result = await runCapture('docker', [...compose, 'up', '-d', '--wait', '--no-build'], {
     cwd: projectDir,
     timeoutMs: Math.max(deadline - Date.now(), 1),
+    env: { ...hostPorts },
   });
+  timings.push(`up ${seconds(upStarted)}`);
   if (result.exitCode !== 0) {
     // `docker compose up --wait` reports only the service lifecycle in its
     // own failure output (for example, "postgres-migrate-main ... exit 1").
@@ -760,12 +807,12 @@ export async function startLiveStack(
     };
     throw new Error(
       `live-stack: docker compose up ${failure(result)} in ${projectDir} ` +
-        `(exit ${result.exitCode}):\n${result.output.slice(-3000)}\n\n` +
+        `(exit ${result.exitCode}; ${timings.join(', ')}):\n${result.output.slice(-3000)}\n\n` +
         `${formatDiagnostic('compose ps --all', status, 3000)}\n\n` +
         formatDiagnostic('postgres, schemas and migration logs --tail 200', logs, 12_000),
     );
   }
-  const paths = routedHealthPaths(await readFile(path.join(projectDir, 'compose.yaml'), 'utf-8'));
+  const paths = routedHealthPaths(composeText);
   if (paths.length === 0) {
     // Every live-stack scenario routes a healthchecked service. An empty set
     // means the derivation no longer reads this compose file, and waiting on
@@ -775,16 +822,17 @@ export async function startLiveStack(
         'cannot wait for routes before the smoke run',
     );
   }
-  // Unset or empty means the compose default, as `${HOST_PORT:-3000}` reads it.
-  // Compose also reads `HOST_PORT` from the project's `.env`, which this does
-  // not; no scaffold writes one (`.env.example` has it commented out). If one
-  // ever did, the poll would time out naming every path, not pass.
-  const hostPortEnv = process.env['HOST_PORT'];
-  const hostPort = hostPortEnv === undefined || hostPortEnv === '' ? '3000' : hostPortEnv;
-  const routes = await waitForRoutedHealth(`http://localhost:${hostPort}`, paths, {
+  // The process environment wins over the project's `.env` in Compose, so a
+  // `.env` naming `HOST_PORT` cannot move Traefik off the port polled here.
+  const origin = `http://localhost:${hostPorts['HOST_PORT']}`;
+  const routes = await waitForRoutedHealth(origin, paths, {
     timeoutMs: opts.routeTimeoutMs ?? 60_000,
   });
-  return { projectName, routes };
+  console.info(
+    `live-stack: ${projectName} set up in ${seconds(setupStarted)} of a ` +
+      `${String(Math.round(budgetMs / 1000))} s budget (${timings.join(', ')})`,
+  );
+  return { projectName, routes, hostPorts, origin };
 }
 
 /**

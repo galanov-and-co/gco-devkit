@@ -97,6 +97,83 @@ export function countStylelintFiles(result: CommandResult): number {
   ).length;
 }
 
+/** One problem from a `stylelint --formatter json` report, with the file it is in. */
+export interface StylelintWarning {
+  readonly source: string;
+  readonly line: number;
+  readonly rule: string;
+  readonly text: string;
+}
+
+/**
+ * Every problem a `stylelint --formatter json` run reported, flattened across
+ * files. Reads the COMBINED output, as {@link countStylelintFiles} does: stylelint
+ * 17 writes the report to stderr. A disable comment stylelint grades
+ * (`reportDescriptionlessDisables`, `reportNeedlessDisables`) is reported here
+ * too, under the rule `--report-descriptionless-disables` / `--report-needless-disables`.
+ */
+export function stylelintWarnings(result: CommandResult): StylelintWarning[] {
+  return extractJsonArray(result.output).flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') return [];
+    const { source, warnings } = entry as { source?: unknown; warnings?: unknown };
+    if (typeof source !== 'string' || !Array.isArray(warnings)) return [];
+    return (warnings as { line?: unknown; rule?: unknown; text?: unknown }[]).map((w) => ({
+      source,
+      line: typeof w.line === 'number' ? w.line : 0,
+      rule: typeof w.rule === 'string' ? w.rule : '',
+      text: typeof w.text === 'string' ? w.text : '',
+    }));
+  });
+}
+
+/**
+ * A failure message for a `lint:css --formatter json` run. It names the exit
+ * code, the files graded, every problem, and each entry's `invalidOptionWarnings`
+ * and `parseErrors`, with sources relative to the directory the run was in (the
+ * frontend). The raw report is one long line that vitest truncates before the
+ * rule that fired.
+ *
+ * When the report holds no file or no problem, stylelint may never have graded
+ * anything: a config error (exit 78), a crash, a missing script, or a report
+ * the reader refused. Their cause is outside the report, so the output there,
+ * less pnpm's `$` echo, is added, cut to `max` characters by {@link headAndTail}.
+ */
+export function lintCssDigest(result: CommandResult, max = 1500): string {
+  const span = jsonArraySpan(result.output);
+  const relative = (source: string): string => {
+    for (const root of [result.cwd, `/private${result.cwd}`]) {
+      if (source.startsWith(`${root}/`)) return source.slice(root.length + 1);
+    }
+    return source;
+  };
+  const notes = (key: 'invalidOptionWarnings' | 'parseErrors') =>
+    (span?.value ?? []).flatMap((entry) => {
+      if (!entry || typeof entry !== 'object') return [];
+      const { source } = entry as { source?: unknown };
+      const list = (entry as Record<string, unknown>)[key];
+      if (!Array.isArray(list)) return [];
+      return (list as { text?: unknown }[]).map((n) => ({
+        ...(typeof source === 'string' ? { source: relative(source) } : {}),
+        text: typeof n?.text === 'string' ? n.text : JSON.stringify(n),
+      }));
+    });
+  const files = countStylelintFiles(result);
+  const problems = stylelintWarnings(result).map((w) => ({ ...w, source: relative(w.source) }));
+  const invalidOptions = notes('invalidOptionWarnings');
+  const parseErrors = notes('parseErrors');
+  let digest = `exit ${result.exitCode}, files ${files}, problems ${JSON.stringify(problems)}`;
+  if (invalidOptions.length > 0) digest += `, invalid options ${JSON.stringify(invalidOptions)}`;
+  if (parseErrors.length > 0) digest += `, parse errors ${JSON.stringify(parseErrors)}`;
+  if (files === 0 || problems.length === 0) {
+    const outside = span
+      ? `${result.output.slice(0, span.start)}\n${result.output.slice(span.end)}`
+      : result.output;
+    const text = withoutCommandEcho(outside).trim();
+    digest += `\noutput outside the report:\n${text === '' ? '(none)' : headAndTail(text, max)}`;
+  }
+  return digest;
+}
+
 /**
  * Extract the first top-level JSON ARRAY embedded anywhere in a (possibly
  * multi-line, mixed) text blob — the shape eslint / stylelint `--format json`
@@ -104,8 +181,17 @@ export function countStylelintFiles(result: CommandResult): number {
  * aware) and parses it. Returns `[]` when none is found.
  */
 function extractJsonArray(text: string): unknown[] {
+  return jsonArraySpan(text)?.value ?? [];
+}
+
+/**
+ * The first top-level JSON array in `text`, as {@link extractJsonArray} finds
+ * it, with where it starts and where it ends (exclusive). `undefined` when the
+ * first `[` opens no parseable array: then nothing in `text` is the report.
+ */
+function jsonArraySpan(text: string): { start: number; end: number; value: unknown[] } | undefined {
   const start = text.indexOf('[');
-  if (start === -1) return [];
+  if (start === -1) return undefined;
   let depth = 0;
   let inStr = false;
   let escaped = false;
@@ -124,14 +210,14 @@ function extractJsonArray(text: string): unknown[] {
       if (depth === 0) {
         try {
           const parsed: unknown = JSON.parse(text.slice(start, i + 1));
-          return Array.isArray(parsed) ? parsed : [];
+          return Array.isArray(parsed) ? { start, end: i + 1, value: parsed } : undefined;
         } catch {
-          return [];
+          return undefined;
         }
       }
     }
   }
-  return [];
+  return undefined;
 }
 
 /**
@@ -1063,6 +1149,14 @@ const RUN_ROWS: Record<PerInstanceFamily, readonly RunRow[]> = {
     { key: 'format:check:negative', check: 'format:check', laterInstances: false },
     { key: 'lint:css:positive', check: 'lint:css', laterInstances: false },
     { key: 'lint:css:negative', check: 'lint:css', laterInstances: false },
+    // The shared config's px font-size rule and its disable-comment grading
+    // (`@galanov-and-co/config-stylelint`, gco-devkit#1251). `.stylelintrc.json`
+    // and `global.css` ship verbatim to every frontend, so a later instance
+    // lints the same sources under the same config.
+    { key: 'lint:css:px-font-size-astro:negative', check: 'lint:css', laterInstances: false },
+    { key: 'lint:css:px-text-token:negative', check: 'lint:css', laterInstances: false },
+    { key: 'lint:css:descriptionless-disable:negative', check: 'lint:css', laterInstances: false },
+    { key: 'lint:css:reasoned-px-token:positive', check: 'lint:css', laterInstances: false },
     { key: 'lint:code:positive', check: 'lint:code', laterInstances: false },
     { key: 'lint:code:negative', check: 'lint:code', laterInstances: false },
     { key: 'lint:astro:positive', check: 'lint:astro', laterInstances: true },
@@ -1209,7 +1303,7 @@ const RUN_ROWS: Record<PerInstanceFamily, readonly RunRow[]> = {
  * no-op otherwise:
  *
  * ```ts
- * const rows = rowGate('worker', battery, it);
+ * const rows = rowGate('worker', it, { battery });
  * rows('build:negative').skipIf(gate.skip)('build — fails …', async () => { … });
  * rows.assertComplete();
  * ```
@@ -1223,26 +1317,56 @@ export interface RowGate {
 }
 
 /**
+ * The `vrt:check` rows of {@link RUN_ROWS}.frontend. `run-frontend-visual`
+ * registers them (`{ only: VISUAL_ROW_KEYS }`) and `run-frontend-checks` the
+ * rest (`{ except: VISUAL_ROW_KEYS }`), so the slow Docker-run rows time, and
+ * run, on their own while the family stays one table.
+ */
+export const VISUAL_ROW_KEYS: readonly string[] = ['vrt:check:positive', 'vrt:check:negative'];
+
+/**
+ * The part of a family's rows one file registers: `only` these keys, or all
+ * `except` these. Several files can then split one family's table between
+ * them, and each file's {@link RowGate.assertComplete} still covers its part.
+ */
+export interface RowScope {
+  readonly only?: readonly string[];
+  readonly except?: readonly string[];
+}
+
+/**
+ * {@link rowGate}'s options: the `battery` the file registers, its
+ * {@link RowScope}, and the rows (a unit test passes its own table).
+ */
+export interface RowGateOptions extends RowScope {
+  readonly battery: InstanceBattery;
+  readonly rows?: readonly RunRow[];
+}
+
+/**
  * Bind a `run-<family>-checks` file's registrations to {@link RUN_ROWS}.
  *
  * `testApi` is the caller's `it` — passed in rather than imported so the
- * harness stays free of a vitest import.
+ * harness stays free of a vitest import. `battery` picks the rows this
+ * instance runs; `only` or `except` narrows them to the ones this file
+ * registers ({@link RowScope}).
  *
- * Three throws, all at COLLECTION time, which is what makes the table and the
+ * Four throws, all at COLLECTION time, which is what makes the table and the
  * file provably the same set: an undeclared key (the matrix could not see that
- * row's check), a key registered twice (a copy-paste that would silently give
- * one row two batteries), and — via {@link RowGate.assertComplete} — a declared
- * row the file never registers (the matrix would declare coverage nothing runs).
+ * row's check), a key outside the file's scope, a key registered twice (a
+ * copy-paste that would silently give one row two batteries), and — via
+ * {@link RowGate.assertComplete} — a declared row in scope the file never
+ * registers (the matrix would declare coverage nothing runs). A scope naming a
+ * key the table does not declare throws too, so a renamed row cannot drop out
+ * of every file's scope unseen.
  */
 export function rowGate(
   family: PerInstanceFamily,
-  battery: InstanceBattery,
   testApi: RowRegistrar,
-  /** The family's declared rows; a unit test passes its own table. */
-  rows: readonly RunRow[] = RUN_ROWS[family],
+  { battery, rows = RUN_ROWS[family], ...scope }: RowGateOptions,
 ): RowGate {
-  const declared = new Map(rows.map((row) => [row.key, row]));
-  if (declared.size !== rows.length) {
+  const all = new Map(rows.map((row) => [row.key, row]));
+  if (all.size !== rows.length) {
     const seen = new Set<string>();
     const twice = rows
       .map((row) => row.key)
@@ -1252,9 +1376,29 @@ export function rowGate(
         `a key names exactly one row.`,
     );
   }
+  if (scope.only !== undefined && scope.except !== undefined) {
+    throw new Error(`[§6.7] a ${family} row scope takes \`only\` or \`except\`, not both.`);
+  }
+  const scoped = scope.only ?? scope.except ?? [];
+  const unknown = scoped.filter((key) => !all.has(key));
+  if (unknown.length > 0) {
+    throw new Error(
+      `[§6.7] the ${family} row scope names ${unknown.join(', ')}, which ` +
+        `RUN_ROWS.${family} does not declare.`,
+    );
+  }
+  const inScope = (key: string): boolean =>
+    scope.only !== undefined ? scope.only.includes(key) : !(scope.except ?? []).includes(key);
+  const declared = new Map([...all].filter(([key]) => inScope(key)));
   const queried = new Set<string>();
 
   const runs = (key: string): boolean => {
+    if (all.has(key) && !declared.has(key)) {
+      throw new Error(
+        `[§6.7] run row "${family}/${key}" is registered outside this file's ` +
+          `scope; the file the scope assigns it to registers it.`,
+      );
+    }
     const row = declared.get(key);
     if (row === undefined) {
       throw new Error(

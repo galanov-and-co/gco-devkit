@@ -23,10 +23,12 @@ vi.mock('./compose-build-env.js', async (importOriginal) => {
 // A `docker` on PATH that logs each call and answers it from the environment:
 // `version --short` prints FAKE_COMPOSE_VERSION and is not logged,
 // `config` prints the services, a `build` naming FAKE_DOCKER_FAIL fails, one
-// naming FAKE_DOCKER_HANG sleeps until the harness kills it, `up` fails when
+// naming FAKE_DOCKER_HANG sleeps until the harness kills it, one naming
+// FAKE_DOCKER_SLOW takes a second, `up` fails when
 // FAKE_DOCKER_UP_FAIL is set, `logs` prints its services, the rest succeed.
 // A build naming FAKE_DOCKER_PROMPT reads stdin and fails when it gets none.
-// Every build also logs BUILDX_BAKE_ENTITLEMENTS_FS as it saw it (gco-devkit#1100).
+// Every build also logs BUILDX_BAKE_ENTITLEMENTS_FS as it saw it (gco-devkit#1100),
+// and every `up` the host ports it was given.
 const FAKE_DOCKER = `#!/bin/sh
 if [ "$*" = "compose version --short" ]; then
   echo "$FAKE_COMPOSE_VERSION"
@@ -35,6 +37,7 @@ fi
 printf '%s\\n' "$*" >> "$FAKE_DOCKER_LOG"
 case " $* " in
   *" build "*) printf '%s | %s\\n' "$*" "\${BUILDX_BAKE_ENTITLEMENTS_FS-<unset>}" >> "$FAKE_DOCKER_ENV_LOG" ;;
+  *" up "*) printf 'HOST_PORT=%s HOST_POSTGRES_MAIN_PORT=%s\\n' "\${HOST_PORT-<unset>}" "\${HOST_POSTGRES_MAIN_PORT-<unset>}" >> "$FAKE_DOCKER_UP_LOG" ;;
 esac
 case " $* " in
   *" config "*) cat "$FAKE_DOCKER_CONFIG" ;;
@@ -44,6 +47,7 @@ case " $* " in
     for a in "$@"; do
       [ "$a" = "$FAKE_DOCKER_FAIL" ] && { echo "failed to solve: $a" >&2; exit 1; }
       [ "$a" = "$FAKE_DOCKER_HANG" ] && exec sleep 30
+      [ "$a" = "$FAKE_DOCKER_SLOW" ] && sleep 1
       [ "$a" = "$FAKE_DOCKER_PROMPT" ] && { read -r answer || { echo "build prompt got no input: $a" >&2; exit 3; }; }
     done ;;
 esac
@@ -62,9 +66,16 @@ const SERVICES = {
 };
 
 // One routed, healthchecked service, so the route wait after `up` has a path to
-// poll: /server/health, from its router PathPrefix.
+// poll: /server/health, from its router PathPrefix. Traefik and Postgres publish
+// host ports as the scaffold's compose file does.
 const COMPOSE = `
 services:
+  traefik:
+    ports:
+      - "\${HOST_PORT:-3000}:80"
+  postgres-main:
+    ports:
+      - "\${HOST_POSTGRES_MAIN_PORT:-5432}:5432"
   go-server:
     labels:
       - traefik.enable=true
@@ -76,6 +87,8 @@ services:
 let dir: string;
 let projectDir: string;
 let server: Server;
+/** The host ports every start is given: Traefik's is the fake route server's. */
+let hostPorts: Record<string, string>;
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(tmpdir(), 'live-stack-unit-'));
@@ -98,7 +111,13 @@ beforeEach(async () => {
   vi.stubEnv('FAKE_DOCKER_ENV_LOG', path.join(dir, 'env.log'));
   vi.stubEnv('FAKE_COMPOSE_VERSION', '5.7.0');
   vi.stubEnv('BUILDX_BAKE_ENTITLEMENTS_FS', undefined);
-  vi.stubEnv('HOST_PORT', String((server.address() as AddressInfo).port));
+  vi.stubEnv('FAKE_DOCKER_UP_LOG', path.join(dir, 'up.log'));
+  // A caller's own `HOST_PORT` must never reach Compose or the route poll.
+  vi.stubEnv('HOST_PORT', '3000');
+  hostPorts = {
+    HOST_PORT: String((server.address() as AddressInfo).port),
+    HOST_POSTGRES_MAIN_PORT: '45432',
+  };
   vi.stubEnv('GCO_ACCEPTANCE_LIVE_STACK_BUILD_CONCURRENCY', '1');
 });
 
@@ -121,7 +140,7 @@ async function calls(): Promise<string[]> {
 
 describe('startLiveStack builds before it starts', () => {
   it('builds each built service on its own, then starts without building', async () => {
-    await startLiveStack(projectDir, { timeoutMs: 30_000, routeTimeoutMs: 5_000 });
+    await startLiveStack(projectDir, { hostPorts, timeoutMs: 30_000, routeTimeoutMs: 5_000 });
     expect(await calls()).toEqual([
       'config --format json',
       'build frontend-main',
@@ -131,6 +150,26 @@ describe('startLiveStack builds before it starts', () => {
     ]);
   });
 
+  it('reports how long each step took against the budget, in seconds', async () => {
+    vi.stubEnv('FAKE_DOCKER_SLOW', 'worker-api');
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    try {
+      await startLiveStack(projectDir, { hostPorts, timeoutMs: 30_000, routeTimeoutMs: 5_000 });
+      expect(info).toHaveBeenCalledTimes(1);
+      const report = String(info.mock.calls[0]?.[0]);
+      const match =
+        /^live-stack: \S+ set up in (\d+) s of a 30 s budget \(build frontend-main \d+ s, build worker-api (\d+) s, build go-server \d+ s, up \d+ s\)$/.exec(
+          report,
+        );
+      expect(match, report).not.toBeNull();
+      // The one-second build reads 1 or 2, never a millisecond count.
+      for (const value of [match![1], match![2]]) expect(Number(value)).toBeGreaterThanOrEqual(1);
+      for (const value of [match![1], match![2]]) expect(Number(value)).toBeLessThanOrEqual(5);
+    } finally {
+      info.mockRestore();
+    }
+  });
+
   // TEMPORARY with the workaround (gco-devkit#1100), retired by gco-devkit#1109.
   it.each([
     ['5.6.1', '0'],
@@ -138,7 +177,7 @@ describe('startLiveStack builds before it starts', () => {
     ['5.7.0', '<unset>'],
   ])('on Compose %s every build sees BUILDX_BAKE_ENTITLEMENTS_FS=%s', async (version, seen) => {
     vi.stubEnv('FAKE_COMPOSE_VERSION', version);
-    await startLiveStack(projectDir, { timeoutMs: 30_000, routeTimeoutMs: 5_000 });
+    await startLiveStack(projectDir, { hostPorts, timeoutMs: 30_000, routeTimeoutMs: 5_000 });
     const envLog = (await readFile(path.join(dir, 'env.log'), 'utf-8')).trim().split('\n');
     expect(envLog).toHaveLength(3);
     for (const line of envLog) expect(line.endsWith(` | ${seen}`), line).toBe(true);
@@ -146,7 +185,7 @@ describe('startLiveStack builds before it starts', () => {
 
   it('builds in batches of the configured concurrency', async () => {
     vi.stubEnv('GCO_ACCEPTANCE_LIVE_STACK_BUILD_CONCURRENCY', '2');
-    await startLiveStack(projectDir, { timeoutMs: 30_000, routeTimeoutMs: 5_000 });
+    await startLiveStack(projectDir, { hostPorts, timeoutMs: 30_000, routeTimeoutMs: 5_000 });
     expect(await calls()).toEqual([
       'config --format json',
       'build frontend-main worker-api',
@@ -157,8 +196,8 @@ describe('startLiveStack builds before it starts', () => {
 
   it('stops at a failed build, naming the service, and never starts the stack', async () => {
     vi.stubEnv('FAKE_DOCKER_FAIL', 'worker-api');
-    await expect(startLiveStack(projectDir, { timeoutMs: 30_000 })).rejects.toThrow(
-      /docker compose build worker-api failed in .*\(exit 1\):\nfailed to solve: worker-api/s,
+    await expect(startLiveStack(projectDir, { hostPorts, timeoutMs: 30_000 })).rejects.toThrow(
+      /docker compose build worker-api failed in .*\(exit 1; build frontend-main \d+ s, build worker-api \d+ s\):\nfailed to solve: worker-api/s,
     );
     expect(await calls()).toEqual([
       'config --format json',
@@ -170,8 +209,8 @@ describe('startLiveStack builds before it starts', () => {
   it('a build that prompts fails at once with its own message, not at the deadline (gco-devkit#1272)', async () => {
     vi.stubEnv('FAKE_DOCKER_PROMPT', 'frontend-main');
     const started = Date.now();
-    await expect(startLiveStack(projectDir, { timeoutMs: 15_000 })).rejects.toThrow(
-      /docker compose build frontend-main failed in .*\(exit 3\):\nbuild prompt got no input: frontend-main/s,
+    await expect(startLiveStack(projectDir, { hostPorts, timeoutMs: 15_000 })).rejects.toThrow(
+      /docker compose build frontend-main failed in .*\(exit 3; build frontend-main \d+ s\):\nbuild prompt got no input: frontend-main/s,
     );
     expect(Date.now() - started).toBeLessThan(5_000);
   });
@@ -179,10 +218,48 @@ describe('startLiveStack builds before it starts', () => {
   it('says a build killed at the deadline timed out, naming the variable that sets it', async () => {
     // The first build hangs, so the deadline is the only thing that ends it, however slow the host.
     vi.stubEnv('FAKE_DOCKER_HANG', 'frontend-main');
-    await expect(startLiveStack(projectDir, { timeoutMs: 3_000 })).rejects.toThrow(
+    await expect(startLiveStack(projectDir, { hostPorts, timeoutMs: 3_000 })).rejects.toThrow(
       /docker compose build frontend-main hit the live-stack setup deadline \(GCO_ACCEPTANCE_LIVE_STACK_TIMEOUT_MINUTES\) and was killed/,
     );
     expect(await calls()).toEqual(['config --format json', 'build frontend-main']);
+  });
+
+  it('publishes every host port on the one it was given, and polls Traefik there', async () => {
+    const started = await startLiveStack(projectDir, {
+      hostPorts,
+      timeoutMs: 30_000,
+      routeTimeoutMs: 5_000,
+    });
+    expect((await readFile(path.join(dir, 'up.log'), 'utf-8')).trim()).toBe(
+      `HOST_PORT=${hostPorts['HOST_PORT']} HOST_POSTGRES_MAIN_PORT=45432`,
+    );
+    expect(started.origin).toBe(`http://localhost:${hostPorts['HOST_PORT']}`);
+    expect(started.hostPorts).toEqual(hostPorts);
+    expect(started.routes.map((route) => route.path)).toEqual(['/server/health']);
+  });
+
+  it('refuses to leave a published port on its default, before any call', async () => {
+    const partial = { HOST_PORT: hostPorts['HOST_PORT']! };
+    await expect(
+      startLiveStack(projectDir, { hostPorts: partial, timeoutMs: 30_000 }),
+    ).rejects.toThrow(/no host port for HOST_POSTGRES_MAIN_PORT in .*compose\.yaml/);
+    await expect(readFile(path.join(dir, 'calls.log'), 'utf-8')).rejects.toThrow(/ENOENT/);
+  });
+
+  it('chooses a free host port for each variable when the caller gives none', async () => {
+    // No server listens on the chosen HOST_PORT, so the route poll fails after `up`.
+    const failure = startLiveStack(projectDir, { timeoutMs: 30_000, routeTimeoutMs: 1_000 });
+    await expect(failure).rejects.toThrow(
+      /did not answer 2xx through Traefik at http:\/\/localhost:\d+/,
+    );
+    const [line] = (await readFile(path.join(dir, 'up.log'), 'utf-8')).trim().split('\n');
+    const match = /^HOST_PORT=(\d+) HOST_POSTGRES_MAIN_PORT=(\d+)$/.exec(line ?? '');
+    expect(match, line).not.toBeNull();
+    const [traefik, postgres] = [Number(match![1]), Number(match![2])];
+    // The poll went to the port Compose was given, not the caller's own HOST_PORT.
+    await expect(failure).rejects.toThrow(`http://localhost:${traefik}`);
+    expect(traefik).not.toBe(postgres);
+    for (const port of [traefik, postgres]) expect([3000, 5432]).not.toContain(port);
   });
 
   it("starts the deadline after the engine turn, so a wait never eats the stack's time", async () => {
@@ -191,7 +268,8 @@ describe('startLiveStack builds before it starts', () => {
     turn.before = () => {
       vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 60_000);
     };
-    await startLiveStack(projectDir, { timeoutMs: 30_000, routeTimeoutMs: 5_000 });
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    await startLiveStack(projectDir, { hostPorts, timeoutMs: 30_000, routeTimeoutMs: 5_000 });
     expect(await calls()).toEqual([
       'config --format json',
       'build frontend-main',
@@ -199,6 +277,12 @@ describe('startLiveStack builds before it starts', () => {
       'build go-server',
       'up -d --wait --no-build',
     ]);
+    // Nor does the setup report count it: counted, it would read 60 s or more.
+    expect(info).toHaveBeenCalledTimes(1);
+    const report = String(info.mock.calls[0]?.[0]);
+    const match = /^live-stack: \S+ set up in (\d+) s of a 30 s budget /.exec(report);
+    expect(match, report).not.toBeNull();
+    expect(Number(match![1])).toBeLessThanOrEqual(5);
   });
 
   it('on a failed up, prints the logs of the database, its schemas job and its migration job (gco-devkit#1255)', async () => {
@@ -206,7 +290,7 @@ describe('startLiveStack builds before it starts', () => {
     // `up`'s own error first, then the status, then the logs: diagnostics never mask the failure.
     await expect(startLiveStack(projectDir, { timeoutMs: 30_000 })).rejects.toThrow(
       new RegExp(
-        String.raw`docker compose up failed in .*\(exit 1\):\nservice "schemas-main" didn't complete successfully: exit 2\n` +
+        String.raw`docker compose up failed in .*\(exit 1; build frontend-main \d+ s, build worker-api \d+ s, build go-server \d+ s, up \d+ s\):\nservice "schemas-main" didn't complete successfully: exit 2\n` +
           String.raw`.*compose ps --all \(exit 0\):` +
           String.raw`.*postgres, schemas and migration logs --tail 200 \(exit 0\):\nlogs of: postgres-main schemas-main postgres-migrate-main`,
         's',
@@ -222,7 +306,7 @@ describe('startLiveStack builds before it starts', () => {
   it('takes the deadline from the environment when the caller sets none', async () => {
     // An invalid value is refused only if the environment is read, and it is refused before any call.
     vi.stubEnv('GCO_ACCEPTANCE_LIVE_STACK_TIMEOUT_MINUTES', 'nope');
-    await expect(startLiveStack(projectDir, { routeTimeoutMs: 5_000 })).rejects.toThrow(
+    await expect(startLiveStack(projectDir, { hostPorts, routeTimeoutMs: 5_000 })).rejects.toThrow(
       /GCO_ACCEPTANCE_LIVE_STACK_TIMEOUT_MINUTES must be a positive integer/,
     );
     await expect(readFile(path.join(dir, 'calls.log'), 'utf-8')).rejects.toThrow(/ENOENT/);

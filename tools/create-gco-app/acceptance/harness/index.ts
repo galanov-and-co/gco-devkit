@@ -59,11 +59,12 @@ export {
   type GenerateOptions,
 } from './generate.js';
 
+// Free host ports — no test binds a fixed one, so runs never collide.
+export { composeHostPortVars, freeComposeHostPorts, freeLoopbackPort } from './free-port.js';
 // Worker start-up probe — the only tier that grades an entry module's export
 // map, which no build-time gate can see (gco-devkit#197).
 export {
   bootWorker,
-  freeLoopbackPort,
   type WorkerBootResult,
   type WorkerBootOptions,
 } from './worker-boot.js';
@@ -265,6 +266,8 @@ export {
   goProfileFileBlocks,
   manifestCoverageSummary,
   eslintMessages,
+  stylelintWarnings,
+  lintCssDigest,
   builtHtmlPages,
   readSeoReport,
   astroCheckSummary,
@@ -278,6 +281,8 @@ export {
   scenarioCheckMatrix,
   laterInstanceRows,
   rowGate,
+  VISUAL_ROW_KEYS,
+  type RowScope,
   type InstanceBattery,
   type RowGate,
   type RunRow,
@@ -294,6 +299,7 @@ export {
   type CoverageThresholdBreach,
   type ManifestCoverageSummary,
   type EslintMessage,
+  type StylelintWarning,
   type SeoReportSummary,
   type LighthouseRun,
 } from './run.js';

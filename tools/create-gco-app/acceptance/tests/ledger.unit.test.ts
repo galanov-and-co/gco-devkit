@@ -35,6 +35,11 @@ describe('ledgerFileName', () => {
     expect(ledgerFileName(undefined)).toBe('ledger-all.json');
     expect(ledgerFileName('2/4')).toBe('ledger-2-of-4.json');
   });
+
+  it('prefixes a lane, so the two lanes of one checkout write two ledgers', () => {
+    expect(ledgerFileName(undefined, 'private')).toBe('ledger-private-all.json');
+    expect(ledgerFileName('2/4', 'shared')).toBe('ledger-shared-2-of-4.json');
+  });
 });
 
 describe('the ledger parts', () => {

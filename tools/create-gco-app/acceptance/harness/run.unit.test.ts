@@ -9,6 +9,10 @@ import {
   headAndTail,
   playwrightFailures,
   playwrightTestFailed,
+  rowGate,
+  runRowKeys,
+  VISUAL_ROW_KEYS,
+  type RowRegistrar,
 } from './run.js';
 
 function result(output: string): CommandResult {
@@ -254,6 +258,25 @@ describe('commandFailureMessage — a failed command says why', () => {
   it('carries the head and tail of the output of a command that exited', () => {
     expect(commandFailureMessage('main hydration', failed('exited early', false), 12 * 60_000)).toBe(
       'main hydration failed:\nexited early',
+    );
+  });
+});
+
+describe('VISUAL_ROW_KEYS — the frontend rows run-frontend-visual registers', () => {
+  const testApi: RowRegistrar = { skipIf: () => () => undefined };
+
+  it('names only rows RUN_ROWS.frontend declares, each once', () => {
+    const frontend = runRowKeys()
+      .filter((row) => row.startsWith('frontend/'))
+      .map((row) => row.slice('frontend/'.length).split(' ')[0]);
+    expect(VISUAL_ROW_KEYS.length).toBeGreaterThan(0);
+    expect(new Set(VISUAL_ROW_KEYS).size).toBe(VISUAL_ROW_KEYS.length);
+    for (const key of VISUAL_ROW_KEYS) expect(frontend, key).toContain(key);
+  });
+
+  it.each([['only'], ['except']] as const)('an unknown key in %s throws at collection', (kind) => {
+    expect(() => rowGate('frontend', testApi, { battery: 'full', [kind]: [...VISUAL_ROW_KEYS, 'vrt:check:renamed'] })).toThrow(
+      'the frontend row scope names vrt:check:renamed, which RUN_ROWS.frontend does not declare',
     );
   });
 });

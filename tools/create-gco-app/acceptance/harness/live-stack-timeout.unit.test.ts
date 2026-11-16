@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ACCEPTANCE_CONCURRENT_LANES_ENV,
   ACCEPTANCE_LIVE_STACK_BUILD_CONCURRENCY_ENV,
   ACCEPTANCE_LIVE_STACK_TIMEOUT_ENV,
   acceptanceLiveStackBuildConcurrency,
@@ -25,6 +26,27 @@ describe('acceptanceLiveStackTimeoutMs', () => {
         [ACCEPTANCE_LIVE_STACK_TIMEOUT_ENV]: value,
       }),
     ).toThrow(ACCEPTANCE_LIVE_STACK_TIMEOUT_ENV);
+  });
+
+  it('gives each concurrent lane twenty minutes by default', () => {
+    expect(acceptanceLiveStackTimeoutMs({ [ACCEPTANCE_CONCURRENT_LANES_ENV]: '2' })).toBe(
+      40 * 60_000,
+    );
+  });
+
+  it('lets an explicit minute value win over the lane count', () => {
+    expect(
+      acceptanceLiveStackTimeoutMs({
+        [ACCEPTANCE_CONCURRENT_LANES_ENV]: '2',
+        [ACCEPTANCE_LIVE_STACK_TIMEOUT_ENV]: '25',
+      }),
+    ).toBe(25 * 60_000);
+  });
+
+  it.each(['', '0', '-1', '1.5', '100', 'two'])('rejects lane count %j', (value) => {
+    expect(() =>
+      acceptanceLiveStackTimeoutMs({ [ACCEPTANCE_CONCURRENT_LANES_ENV]: value }),
+    ).toThrow(ACCEPTANCE_CONCURRENT_LANES_ENV);
   });
 
   it('rejects a value whose hook timeout would exceed the runner timer limit', () => {
