@@ -122,7 +122,7 @@
       "release-type": "node",
       "component": "create-gco-app",
       "changelog-path": "CHANGELOG.md",
-      "exclude-paths": ["tools/create-gco-app/acceptance", "tools/create-gco-app/parity"]
+      "exclude-paths": ["tools/create-gco-app/acceptance", "tools/create-gco-app/parity", "tools/create-gco-app/test-support"]
     },
     "tools/gco-doctor": {
       "release-type": "node",
