@@ -191,7 +191,7 @@ describe('the acceptance run, started with git variables exported', () => {
   it('holds the guard in its global setup and in every worker it forks', async () => {
     const seen = await runProbes();
     const ceiling = realpathSync.native(tmpdir());
-    // On macOS the scaffolds live in the relocated base (gco-devkit#536), under the home directory.
+    // On macOS the scaffolds may live in the relocated base (gco-devkit#536).
     const base = suiteBase().dir;
 
     expect(seen.worker['pid']).not.toBe(seen.global['pid']);

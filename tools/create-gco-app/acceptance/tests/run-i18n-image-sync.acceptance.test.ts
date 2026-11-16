@@ -98,8 +98,7 @@ async function imageSync(
   );
   if (syncStage === undefined) throw new Error(`${componentPath}/Dockerfile runs no sync`);
 
-  // In the suite base, not `os.tmpdir()`: `fs.cp` keeps each source file's birthtime and atime, and the scaffold's
-  // template files carry the devkit checkout's, so macOS's dirhelper may delete them mid-sync (gco-devkit#536).
+  // A copy of a scaffold lives in the suite base (gco-devkit#536).
   const context = await makeScenarioDir('image-context');
   const app = path.join(context, 'app');
   await mkdir(app);

@@ -601,9 +601,9 @@ describe('copyScaffold — copy ladder', () => {
     // The hole verification structurally cannot see: `cp -ac` skips a unix
     // socket at any depth, says so on stderr and exits 0, and `verifyCopy`
     // compares TOP-LEVEL names only. The `reflink` method therefore has to refuse on stderr.
-    // A socket's bind path must fit `sun_path` (104 bytes on macOS, NUL included), and the suite base is under the
-    // home directory on macOS (gco-devkit#536), so a long user name pushes the tree's own path over it. The socket is
-    // bound at a short path and renamed into the tree: the limit applies to the bind, not to the file.
+    // A socket's bind path must fit `sun_path` (104 bytes on macOS, NUL included), which a long `TMPDIR` or suite base
+    // path can overflow. The socket is bound at a short path and renamed into the tree: the limit applies to the bind,
+    // not to the file.
     const scenarioDir = await makeScenarioDir('sk');
     const projectDir = projectDirFor(scenarioDir, 'a');
     await mkdir(path.join(projectDir, 'n'), { recursive: true });

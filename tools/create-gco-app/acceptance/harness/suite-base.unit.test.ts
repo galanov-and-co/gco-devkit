@@ -1,7 +1,7 @@
 /**
  * Where the acceptance suite roots its scaffolds, and which roots a later run reaps (gco-devkit#536).
  *
- * The root selection is a pure function of platform, `os.tmpdir()` and home, so every cell of that table is
+ * The root selection is a pure function of platform and `os.tmpdir()`, so every cell of that table is
  * driven here, on any host. The reap is driven on the real base `suiteBase()` picks on this host, in a fake base
  * made beside it, so the rename into this process's `.trash` crosses no volume.
  */
@@ -9,7 +9,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
@@ -19,8 +19,10 @@ import {
   parseElapsedMs,
   PID_START_SLACK_MS,
   processIsAlive,
+  nodeModulesAbove,
   processStartedAtMs,
-  RELOCATED_BASE_SEGMENTS,
+  refuseNodeModulesAboveBase,
+  RELOCATED_BASE_NAME,
   selectSuiteBase,
   suiteBase,
   suiteRootPrefix,
@@ -34,9 +36,9 @@ import {
   reapStaleSuiteRootsIfRelocated,
 } from './workspace.js';
 
-const T = '/private/var/folders/7w/ms0sfyh12b90z7np9fpsz6hm0000gn/T';
-const HOME = '/Users/someone';
-const RELOCATED = path.join(HOME, ...RELOCATED_BASE_SEGMENTS);
+const B = '/private/var/folders/7w/ms0sfyh12b90z7np9fpsz6hm0000gn';
+const T = `${B}/T`;
+const RELOCATED = `${B}/C/gco-devkit-acceptance`;
 
 describe('isDirhelperCleaned — the scope of dirhelper’s calendar run', () => {
   it.each([
@@ -59,23 +61,73 @@ describe('isDirhelperCleaned — the scope of dirhelper’s calendar run', () =>
 
 describe('selectSuiteBase', () => {
   it('relocates on macOS when os.tmpdir() is the dirhelper-cleaned T dir', () => {
-    expect(selectSuiteBase({ platform: 'darwin', tmp: T, home: HOME })).toEqual({ dir: RELOCATED, relocated: true });
+    expect(selectSuiteBase({ platform: 'darwin', tmp: T })).toEqual({ dir: RELOCATED, relocated: true });
+  });
+
+  it.each([
+    [`${T}/nested`, RELOCATED],
+    [`${B}/TemporaryItems`, RELOCATED],
+    ['/var/folders/ab/cd/T', '/var/folders/ab/cd/C/gco-devkit-acceptance'],
+  ])('relocates %s into the same user’s cache dir, %s', (tmp, dir) => {
+    expect(selectSuiteBase({ platform: 'darwin', tmp })).toEqual({ dir, relocated: true });
   });
 
   it('honours a TMPDIR set outside the cleaner’s scope on macOS', () => {
-    expect(selectSuiteBase({ platform: 'darwin', tmp: '/Volumes/scratch/t', home: HOME })).toEqual({
+    expect(selectSuiteBase({ platform: 'darwin', tmp: '/Volumes/scratch/t' })).toEqual({
       dir: '/Volumes/scratch/t',
       relocated: false,
     });
   });
 
   it.each(['linux', 'win32'] as const)('keeps os.tmpdir() on %s, whatever the path looks like', (platform) => {
-    expect(selectSuiteBase({ platform, tmp: '/tmp', home: HOME })).toEqual({ dir: '/tmp', relocated: false });
-    expect(selectSuiteBase({ platform, tmp: T, home: HOME })).toEqual({ dir: T, relocated: false });
+    expect(selectSuiteBase({ platform, tmp: '/tmp' })).toEqual({ dir: '/tmp', relocated: false });
+    expect(selectSuiteBase({ platform, tmp: T })).toEqual({ dir: T, relocated: false });
   });
 
   it('the relocated base is itself outside the cleaner’s scope', () => {
-    expect(isDirhelperCleaned(selectSuiteBase({ platform: 'darwin', tmp: T, home: HOME }).dir)).toBe(false);
+    expect(isDirhelperCleaned(selectSuiteBase({ platform: 'darwin', tmp: T }).dir)).toBe(false);
+  });
+});
+
+describe('node_modules in or above the base', () => {
+  const at =
+    (...dirs: string[]) =>
+    (file: string): boolean =>
+      dirs.map((dir) => path.join(dir, 'node_modules')).includes(file);
+
+  it.each([
+    ['the base itself', RELOCATED],
+    ['an ancestor', '/private/var/folders'],
+    ['the filesystem root', '/'],
+  ])('finds one in %s', (_where, dir) => {
+    expect(nodeModulesAbove(RELOCATED, at(dir))).toBe(path.join(dir, 'node_modules'));
+  });
+
+  it('finds none when no directory on the path holds one, and ignores one below the base or off its path', () => {
+    expect(nodeModulesAbove(RELOCATED, at(`${RELOCATED}/cga-acceptance-1-abcdef`, '/Users/someone'))).toBeUndefined();
+  });
+
+  it('reads the real filesystem by default', async () => {
+    const top = await mkdtemp(path.join(tmpdir(), 'nm-above-'));
+    try {
+      const deep = path.join(top, 'a', 'b');
+      await mkdir(deep, { recursive: true });
+      await mkdir(path.join(top, 'node_modules'));
+      expect(nodeModulesAbove(deep)).toBe(path.join(top, 'node_modules'));
+    } finally {
+      await rm(top, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses a relocated base, naming the node_modules and the way out', () => {
+    expect(() => refuseNodeModulesAboveBase({ dir: RELOCATED, relocated: true }, at('/private'))).toThrow(
+      /^\/private\/node_modules is in or above the acceptance suite base .*Move it, or set TMPDIR/,
+    );
+  });
+
+  it('passes a relocated base with none above it, and never judges an unrelocated os.tmpdir()', () => {
+    expect(() => refuseNodeModulesAboveBase({ dir: RELOCATED, relocated: true }, at('/Users/someone'))).not.toThrow();
+    expect(() => refuseNodeModulesAboveBase({ dir: '/tmp', relocated: false }, () => true)).not.toThrow();
   });
 });
 
@@ -94,7 +146,10 @@ describe('suiteBase on this host', () => {
     const relocated = process.platform === 'darwin' && isDirhelperCleaned(tmp);
     const base = suiteBase();
     expect(base.relocated).toBe(relocated);
-    expect(base.dir).toBe(relocated ? realpathSync.native(path.join(homedir(), ...RELOCATED_BASE_SEGMENTS)) : tmp);
+    // macOS names the user's cache dir itself: an oracle independent of the path arithmetic under test.
+    const cacheDir = (): string =>
+      realpathSync.native(spawnSync('getconf', ['DARWIN_USER_CACHE_DIR'], { encoding: 'utf-8' }).stdout.trim());
+    expect(base.dir).toBe(relocated ? path.join(cacheDir(), RELOCATED_BASE_NAME) : tmp);
   });
 
   it('roots a scenario dir in it, under a name recording this pid', async () => {

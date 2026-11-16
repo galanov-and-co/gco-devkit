@@ -12,8 +12,7 @@
  * The guard is set once on the run's own environment, not per command, so no call site can miss it: the acceptance
  * config applies it when it loads, in the process that runs `global-setup.ts`, before any worker exists. Every pool
  * starts its workers from that process, so they inherit it. `GIT_CEILING_DIRECTORIES` holds the real paths of
- * `$TMPDIR` and of the suite base (`suite-base.ts`; on macOS it is under the home directory, which may itself be a
- * repository), so a repository the suite makes under either is still found. `GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR` and
+ * `$TMPDIR` and of the suite base (`suite-base.ts`), so a repository the suite makes under either is still found. `GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR` and
  * `GIT_INDEX_FILE` are removed, and a `core.hooksPath` passed as `git -c` or `GIT_CONFIG_COUNT` config is dropped
  * (`src/scaffold/outside-any-repository.ts`).
  */

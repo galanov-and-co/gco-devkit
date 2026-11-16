@@ -1,39 +1,32 @@
 /**
  * Where the acceptance suite roots its scaffolds, and which roots a later run may reap (gco-devkit#536).
  *
- * macOS runs `/usr/libexec/dirhelper` daily at 03:35 (`com.apple.bsd.dirhelper`,
- * `CLEAN_FILES_OLDER_THAN_DAYS=3`). It unlinks every regular file under `/private/var/folders/<a>/<b>/T` and
- * `…/TemporaryItems` whose birthtime AND atime are both older than three days. Two things put such files in a
- * scaffold however fresh it is, and reading a file does not refresh its atime:
+ * macOS's dirhelper deletes, daily at 03:35, every regular file under `/var/folders/<a>/<b>/T` and `…/TemporaryItems`
+ * whose birthtime and atime are both more than three days old. A scaffold holds such files however fresh it is:
  *
- * - pnpm imports `node_modules` from its store by clone or hard link, keeping each store file's birthtime and atime;
- * - create-gco-app copies every template file that is not an `.eta` template with `copyFile`, which keeps the
- *   devkit checkout's birthtime and atime. A copy of either (`fs.cp`, `copyFile`) keeps them again.
+ * - files pnpm imports from its store keep the store's old birthtime and atime;
+ * - copies, such as the template files create-gco-app copies and any copy of a scaffold, keep their source's
+ *   birthtime and atime until first read.
  *
- * So a scaffold under `os.tmpdir()` during a 03:35 run loses those files, and unrelated rows fail with
- * `Cannot find module` or `Cannot find package`.
+ * So on macOS, when `os.tmpdir()` is in that scope, the suite roots its scaffolds in the same user's cache dir,
+ * `/var/folders/<a>/<b>/C/gco-devkit-acceptance`, which dirhelper cleans only at a safe boot. A `node_modules` in it
+ * or above it would resolve a scaffold's undeclared imports, so global setup refuses a run if one is there
+ * ({@link refuseNodeModulesAboveBase}). Any other `os.tmpdir()`, and every other platform, is used as it is.
  *
- * The suite therefore roots its scaffolds, and any directory it fills from them or from the store, outside that
- * scope whenever `os.tmpdir()` is inside it: in `~/Library/Caches/gco-devkit-acceptance`, which neither dirhelper
- * nor `com.apple.tmp_cleaner` reaches, and which Time Machine excludes. Any other `os.tmpdir()` is used as it is,
- * so a `TMPDIR` pointed elsewhere is still honoured, and Linux CI runners, whose temp dir no age cleaner touches
- * mid-run, keep `os.tmpdir()` unchanged.
- *
- * Out of the cleaner's reach, a root that a crashed or killed run left behind is never hollowed, and a reboot no
- * longer clears it: it would keep its ~2.5 GB forever. Each root's name carries the pid of the process that made
- * it, and `global-setup.ts` reaps the roots in the relocated base whose process is gone ({@link isStaleSuiteRoot}).
+ * Out of the cleaner's reach, a root that a crashed run left behind would stay. Each root's name carries the pid of
+ * the process that made it, and `global-setup.ts` reaps the roots whose process is gone ({@link isStaleSuiteRoot}).
  */
 
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, realpathSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { existsSync, mkdirSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 /** Every suite root's name starts with this, then `<pid>-` and `mkdtemp`'s six characters. */
 export const SUITE_ROOT_PREFIX = 'cga-acceptance-';
 
-/** The relocated base, under the user's home. */
-export const RELOCATED_BASE_SEGMENTS = ['Library', 'Caches', 'gco-devkit-acceptance'] as const;
+/** The relocated base's name, in the user's cache dir `/var/folders/<a>/<b>/C`. */
+export const RELOCATED_BASE_NAME = 'gco-devkit-acceptance';
 
 /**
  * How far a live pid's start time may trail its root's birth and still be the root's maker. `ps` reports elapsed
@@ -45,7 +38,7 @@ export const PID_START_SLACK_MS = 2000;
  * The directories dirhelper's calendar run cleans: `<b>/T` and `<b>/TemporaryItems` under
  * `/var/folders/<a>/<b>/`, reached as `/private/var/folders` (the real path) or through the `/var` symlink.
  */
-const DIRHELPER_CLEANED = /^(?:\/private)?\/var\/folders\/[^/]+\/[^/]+\/(?:T|TemporaryItems)(?:\/|$)/;
+const DIRHELPER_CLEANED = /^((?:\/private)?\/var\/folders\/[^/]+\/[^/]+)\/(?:T|TemporaryItems)(?:\/|$)/;
 
 /** Whether dirhelper's age cleaner reaches `dir`. */
 export function isDirhelperCleaned(dir: string): boolean {
@@ -56,7 +49,6 @@ export interface SuiteBaseInputs {
   readonly platform: NodeJS.Platform;
   /** `os.tmpdir()`'s real path. */
   readonly tmp: string;
-  readonly home: string;
 }
 
 export interface SuiteBase {
@@ -65,10 +57,14 @@ export interface SuiteBase {
   readonly relocated: boolean;
 }
 
-/** The base for the inputs: the relocated one only on macOS with `tmp` inside dirhelper's scope. */
+/**
+ * The base for the inputs: on macOS with `tmp` inside dirhelper's scope, `<b>/C/gco-devkit-acceptance` beside that
+ * `<b>/T`; otherwise `tmp`.
+ */
 export function selectSuiteBase(inputs: SuiteBaseInputs): SuiteBase {
-  if (inputs.platform === 'darwin' && isDirhelperCleaned(inputs.tmp)) {
-    return { dir: path.join(inputs.home, ...RELOCATED_BASE_SEGMENTS), relocated: true };
+  const scope = DIRHELPER_CLEANED.exec(path.resolve(inputs.tmp));
+  if (inputs.platform === 'darwin' && scope !== null) {
+    return { dir: path.join(scope[1]!, 'C', RELOCATED_BASE_NAME), relocated: true };
   }
   return { dir: inputs.tmp, relocated: false };
 }
@@ -78,10 +74,37 @@ export function selectSuiteBase(inputs: SuiteBaseInputs): SuiteBase {
  * to the project, and pnpm resolves them against the project's real path (see `ensureSuiteRoot`).
  */
 export function suiteBase(): SuiteBase {
-  const selected = selectSuiteBase({ platform: process.platform, tmp: realpathSync.native(tmpdir()), home: homedir() });
+  const selected = selectSuiteBase({ platform: process.platform, tmp: realpathSync.native(tmpdir()) });
   if (!selected.relocated) return selected;
   mkdirSync(selected.dir, { recursive: true, mode: 0o700 });
   return { dir: realpathSync.native(selected.dir), relocated: true };
+}
+
+/**
+ * The first `node_modules` in `dir` or in any directory above it, or undefined. Node and TypeScript resolve a bare
+ * import through each of them.
+ */
+export function nodeModulesAbove(dir: string, exists: (file: string) => boolean = existsSync): string | undefined {
+  for (let current = path.resolve(dir); ; current = path.dirname(current)) {
+    const candidate = path.join(current, 'node_modules');
+    if (exists(candidate)) return candidate;
+    if (path.dirname(current) === current) return undefined;
+  }
+}
+
+/**
+ * Throws when a relocated base has a `node_modules` in or above it: a scaffold's undeclared import would resolve
+ * from it and pass. `os.tmpdir()` is left as it is on every other host.
+ */
+export function refuseNodeModulesAboveBase(base: SuiteBase, exists: (file: string) => boolean = existsSync): void {
+  if (!base.relocated) return;
+  const found = nodeModulesAbove(base.dir, exists);
+  if (found === undefined) return;
+  throw new Error(
+    `${found} is in or above the acceptance suite base ${base.dir}, so a scaffold's undeclared import would ` +
+      'resolve from it. Move it, or set TMPDIR to a directory outside /var/folders with no node_modules in or ' +
+      'above it (gco-devkit#536).',
+  );
 }
 
 /** The `mkdtemp` prefix for a root made by `pid`. */

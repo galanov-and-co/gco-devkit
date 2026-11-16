@@ -85,7 +85,7 @@ import {
   reapStaleSuiteRootsIfRelocated,
   resolveCopyMethod,
 } from './harness/workspace.js';
-import { suiteBase } from './harness/suite-base.js';
+import { refuseNodeModulesAboveBase, suiteBase } from './harness/suite-base.js';
 import { getScenario } from './scenarios.js';
 
 interface FixtureEntry {
@@ -185,8 +185,9 @@ export async function setup(): Promise<void> {
   // build a suite root and spawn `python3`/`cp` for a method it never uses.
   await exportCopyMethod();
 
-  // Out of `os.tmpdir()`, nothing but the suite deletes what a crashed run left (gco-devkit#536).
   const base = suiteBase();
+  refuseNodeModulesAboveBase(base);
+  // Out of `os.tmpdir()`, nothing but the suite deletes what a crashed run left (gco-devkit#536).
   const reaped = await reapStaleSuiteRootsIfRelocated(base);
   if (reaped.length > 0) {
     console.log(`[globalSetup] reaping ${reaped.length} stale suite root(s) in ${base.dir} in the background`);

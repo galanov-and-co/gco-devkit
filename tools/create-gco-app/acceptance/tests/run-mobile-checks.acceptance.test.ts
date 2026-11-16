@@ -1059,9 +1059,8 @@ function mobileChecks(
         // belongs in the acceptance tier: this is the gate that catches an Expo
         // SDK bump breaking the entry point / babel / metro / plugin graph.
         // The output BUNDLE goes to a scenario dir in the suite base (never written
-        // into the shared scaffold; not `os.tmpdir()`, where macOS's dirhelper may
-        // delete the assets Expo copies from the pnpm store with their old
-        // timestamps, gco-devkit#536); any incidental Metro/.expo cache Metro drops in the app dir
+        // into the shared scaffold; Expo copies assets into it from the pnpm store,
+        // and such a copy lives in the suite base, gco-devkit#536); any incidental Metro/.expo cache Metro drops in the app dir
         // is a tolerated idempotent artifact per the read-only contract — the
         // same as the sibling format/lint/test:unit positive checks, which also
         // run in place against the shared app dir.
