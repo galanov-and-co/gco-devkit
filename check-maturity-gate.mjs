@@ -9,11 +9,9 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const workspacePath = resolve(dirname(fileURLToPath(import.meta.url)), 'pnpm-workspace.yaml');
-const temporary = new Map([
-  // GHSA-g3hv-75wg-m249: accepts minimatch 11 and loads without the optional
-  // @typescript-eslint/utils peer (4.18.0 does not; un-ts/eslint-plugin-import-x#599).
-  ['eslint-plugin-import-x@4.18.1', Date.parse('2026-11-16T05:09:07Z')],
-]);
+// Temporary exact security exceptions, as [name@version, Date.parse(maturity instant)].
+// None is open. Remove an entry here and in pnpm-workspace.yaml once it matures.
+export const temporaryExceptions = new Map();
 
 class GuardError extends Error {
   constructor(message, status = 1) {
@@ -44,7 +42,7 @@ function block(source, key) {
   return items;
 }
 
-export function validateWorkspace(source, now = Date.now()) {
+export function validateWorkspace(source, now = Date.now(), temporary = temporaryExceptions) {
   const age = [
     ...source.replace(/\r\n/g, '\n').matchAll(/^minimumReleaseAge:[ \t]*(.*?)[ \t]*$/gm),
   ];
