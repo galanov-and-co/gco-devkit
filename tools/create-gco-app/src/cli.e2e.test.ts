@@ -6,7 +6,7 @@
  */
 
 import { existsSync } from 'node:fs';
-import { mkdir, rm, readFile, stat, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, rm, readFile, realpath, stat, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFile, spawn } from 'node:child_process';
@@ -68,9 +68,10 @@ interface RunCliOptions {
   /** Timeout in milliseconds */
   timeout?: number;
   /**
-   * Environment entries to set on the child ON TOP of the sanitized copy.
-   * The only current use is `GCO_WIKI_PATH`, pointed at a temp corpus the test
-   * owns — never at anything outside the test's own temp dir.
+   * Environment entries to set on the child ON TOP of the sanitized copy:
+   * `GCO_WIKI_PATH`, pointed at a temp corpus the test owns, and
+   * `GCO_GO_MOD_TIDY_LOG`, a file in the test's temp dir where the suite's `go`
+   * stand-in logs each `go mod tidy`. Never anything outside that temp dir.
    */
   env?: Record<string, string>;
 }
@@ -279,6 +280,8 @@ afterEach(async () => {
 
 describe('6.2 create — all component types smoke test', () => {
   it('creates the full project file tree with all components', async () => {
+    // The suite's `go` stands in for `go mod tidy` (vitest.config.ts, gco-devkit#919) and logs where it ran.
+    const tidyLog = path.join(tmpDir, 'go-mod-tidy.log');
     const result = await runCLI(
       [
         'create', 'my-test',
@@ -290,12 +293,14 @@ describe('6.2 create — all component types smoke test', () => {
         '--d1', 'main',
         '--no-install', '--no-git',
       ],
-      { cwd: tmpDir },
+      { cwd: tmpDir, env: { GCO_GO_MOD_TIDY_LOG: tidyLog } },
     );
 
     expect(result.exitCode, `stderr: ${result.stderr}`).toBe(0);
 
     const projectDir = path.join(tmpDir, 'my-test');
+    // The CLI runs `go mod tidy` once, in the one Go service.
+    expect(await readText(tidyLog)).toBe(`${await realpath(path.join(projectDir, 'server', 'svc'))}\n`);
 
     // Root project files
     expect(await fileExists(path.join(projectDir, 'package.json')), 'package.json').toBe(true);
