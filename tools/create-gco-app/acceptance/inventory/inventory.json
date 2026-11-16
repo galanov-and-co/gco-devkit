@@ -48,6 +48,7 @@
       "scaffolder|acceptance/harness/build-cache.unit.test.ts > the Docker disk check > reads df's available column in GB and the builder's container name",
       "scaffolder|acceptance/harness/build-cache.unit.test.ts > the Docker disk check > removes a holder whose run is gone and looks again at once",
       "scaffolder|acceptance/harness/build-cache.unit.test.ts > the Docker disk check > sorts the holders by pid alone by default: removes a dead one, keeps a live one whatever its start",
+      "scaffolder|acceptance/harness/build-cache.unit.test.ts > the Docker disk check > starts its deadline before its first look, so a slow look counts against the wait",
       "scaffolder|acceptance/harness/build-cache.unit.test.ts > the Docker disk check > stops its own builder through docker buildx stop by default",
       "scaffolder|acceptance/harness/build-cache.unit.test.ts > the Docker disk check > two runs that meet at the check both see each other; both wait, the oldest goes first",
       "scaffolder|acceptance/harness/build-cache.unit.test.ts > the Docker disk check > waits when docker ps fails, rather than read it as a free engine",

@@ -715,6 +715,28 @@ describe('the Docker disk check', () => {
     expect(sleep).toHaveBeenCalledTimes(DISK_WAIT_MS / DISK_POLL_MS);
   });
 
+  it('starts its deadline before its first look, so a slow look counts against the wait', async () => {
+    quiet();
+    let mono = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => mono);
+    const stuck = check([500], [[OLDER]]);
+    const running = () => {
+      // Every look takes its whole timeout.
+      mono += DOCKER_CALL_TIMEOUT_MS;
+      return Promise.resolve([OLDER]);
+    };
+    const sleep = (ms: number) => {
+      mono += ms;
+      return Promise.resolve();
+    };
+    await expect(
+      reserveDiskForImageFile(SELF_NAME, { ...stuck.opts, now: undefined, running, sleep }),
+    ).rejects.toThrow('waited 30 min');
+    // A look and a poll per step, 90 s: the 20th step ends exactly at 30 min, and the check
+    // throws there. Timed from after the first look, it would look once more.
+    expect(mono).toBe(DISK_WAIT_MS);
+  });
+
   it("logs a kept holder's reason once per wait", async () => {
     quiet();
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);

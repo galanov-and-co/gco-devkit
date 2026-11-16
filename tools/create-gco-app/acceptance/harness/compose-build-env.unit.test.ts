@@ -81,6 +81,8 @@ interface TurnShape {
   readonly building: { readonly kind: string; readonly at: number }[];
   /** The offset of `beforeAll(…reserveImageFile()…, IMAGE_FILE_HOOK_TIMEOUT_MS)`, if any. */
   readonly turnHook: number | undefined;
+  /** Whether that hook takes the turn only under `if (!skip)`: a skipped file holds no turn. */
+  readonly turnHookSkips: boolean;
   /** The functions this module exports that build. */
   readonly exportedBuilders: Set<string>;
 }
@@ -101,6 +103,27 @@ function calledNames(node: ts.Node): Set<string> {
   };
   visit(node);
   return names;
+}
+
+/** Whether every `reserveImageFile()` call under `node` runs only under `if (!skip)`. */
+function underSkipGuard(node: ts.Node): boolean {
+  let calls = 0;
+  let guarded = 0;
+  const visit = (n: ts.Node): void => {
+    if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'reserveImageFile') {
+      calls++;
+      for (let up: ts.Node = n; up !== node; up = up.parent) {
+        const parent = up.parent;
+        if (ts.isIfStatement(parent) && parent.thenStatement === up && parent.expression.getText() === '!skip') {
+          guarded++;
+          break;
+        }
+      }
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(node);
+  return calls > 0 && guarded === calls;
 }
 
 /** The identifier a registrar call chain starts from: `it` in `it.each(rows)('name', fn)`. */
@@ -166,6 +189,7 @@ function turnShape(text: string, imported: ReadonlyMap<string, Set<string>> = ne
   }
   const building: { kind: string; at: number }[] = [];
   let turnHook: number | undefined;
+  let turnHookSkips = false;
   const walk = (n: ts.Node): void => {
     if (ts.isCallExpression(n)) {
       const kind = registrar(n);
@@ -179,7 +203,10 @@ function turnShape(text: string, imported: ReadonlyMap<string, Set<string>> = ne
           called.has('reserveImageFile') &&
           n.arguments[1]?.getText(source) === 'IMAGE_FILE_HOOK_TIMEOUT_MS'
         ) {
-          turnHook ??= n.getStart(source);
+          if (turnHook === undefined) {
+            turnHook = n.getStart(source);
+            turnHookSkips = underSkipGuard(callback);
+          }
         }
         if ([...called].some((c) => builders.has(c))) building.push({ kind, at: n.getStart(source) });
       }
@@ -190,6 +217,7 @@ function turnShape(text: string, imported: ReadonlyMap<string, Set<string>> = ne
   return {
     building,
     turnHook,
+    turnHookSkips,
     exportedBuilders: new Set([...exported].filter((name) => builders.has(name))),
   };
 }
@@ -199,6 +227,9 @@ function turnProblem(shape: TurnShape): string | undefined {
   if (shape.building.length === 0) return undefined;
   if (shape.turnHook === undefined) {
     return 'builds images without beforeAll(reserveImageFile, IMAGE_FILE_HOOK_TIMEOUT_MS)';
+  }
+  if (!shape.turnHookSkips) {
+    return 'takes the turn even when the file skips: call reserveImageFile() under if (!skip)';
   }
   const turnHook = shape.turnHook;
   const early = shape.building.find(
@@ -229,6 +260,11 @@ describe('the turn guard reads a module', () => {
     expect(
       turnProblem(turnShape(`beforeAll(async () => { await reserveImageFile(); });\nit('x', async () => { await composeBuildEnv(); });`)),
     ).toMatch(/without beforeAll/);
+    // A skipped file must not take the engine: its turn would hold it for tests that never run.
+    const unguarded = 'beforeAll(async () => {\n  await reserveImageFile();\n}, IMAGE_FILE_HOOK_TIMEOUT_MS);';
+    expect(turnProblem(turnShape(`${unguarded}\nit('x', async () => { await composeBuildEnv(); });`))).toMatch(
+      /takes the turn even when the file skips/,
+    );
   });
 
   it('follows builders a shared module exports', () => {
