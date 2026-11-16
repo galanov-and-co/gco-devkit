@@ -30,10 +30,12 @@ import {
   chmod,
   lstat,
   mkdir,
+  mkdtemp,
   readdir,
   readFile,
   readlink,
   realpath,
+  rename,
   rm,
   stat,
   symlink,
@@ -41,6 +43,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -598,17 +601,23 @@ describe('copyScaffold — copy ladder', () => {
     // The hole verification structurally cannot see: `cp -ac` skips a unix
     // socket at any depth, says so on stderr and exits 0, and `verifyCopy`
     // compares TOP-LEVEL names only. The `reflink` method therefore has to refuse on stderr.
-    // Short names keep the socket path under the 104-byte `sun_path` limit.
+    // A socket's bind path must fit `sun_path` (104 bytes on macOS, NUL included), which a long `TMPDIR` or suite base
+    // path can overflow. The socket is bound at a short path and renamed into the tree: the limit applies to the bind,
+    // not to the file.
     const scenarioDir = await makeScenarioDir('sk');
     const projectDir = projectDirFor(scenarioDir, 'a');
     await mkdir(path.join(projectDir, 'n'), { recursive: true });
     await writeFile(path.join(projectDir, 'keep.txt'), 'x\n');
+    const bindDir = await mkdtemp(path.join(tmpdir(), 'sk-'));
     const server = createServer();
     await new Promise<void>((resolve) => {
-      server.listen(path.join(projectDir, 'n', 'd.sock'), () => {
+      server.listen(path.join(bindDir, 'd.sock'), () => {
         resolve();
       });
     });
+    await rename(path.join(bindDir, 'd.sock'), path.join(projectDir, 'n', 'd.sock'));
+    await rm(bindDir, { recursive: true, force: true });
+    expect((await lstat(path.join(projectDir, 'n', 'd.sock'))).isSocket()).toBe(true);
 
     try {
       const before = copyStats();

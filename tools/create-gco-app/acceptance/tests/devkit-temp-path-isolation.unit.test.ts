@@ -301,11 +301,12 @@ describe('devkit — no fixed-name path under the shared system temp dir', () =>
     const code = maskComments(source);
     const rms = [...code.matchAll(/\brm\(([^)]*)\)/g)].map((m) => m[1]!.trim());
 
-    // THREE, and the exact count is the assertion: the `GCO_SKIP_SHARED_SCAFFOLDS=1`
-    // early return's `rm` (the cheapest command on the box, and the one that did the
-    // damage), the pre-write `rm`, and teardown's. A fourth `rm` naming anything else
-    // is a new destructive reach and must fail here rather than in someone's run.
-    expect(rms.length, 'expected exactly the three fixture rm() calls').toBe(3);
+    // TWO, and the exact count is the assertion: `setup()`'s entry `rm`, which runs on
+    // both branches (in the `GCO_SKIP_SHARED_SCAFFOLDS=1` early return, the cheapest
+    // command on the box, it is the one that did the damage), and teardown's. A third
+    // `rm` naming anything else is a new destructive reach and must fail here rather
+    // than in someone's run.
+    expect(rms.length, 'expected exactly the two fixture rm() calls').toBe(2);
     for (const args of rms) {
       expect(args, `rm(${args}) does not target the namespaced fixture`).toMatch(
         /^FIXTURE_PATH\s*,/,

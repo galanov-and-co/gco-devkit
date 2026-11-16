@@ -7,6 +7,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { liveStackProjectName, publishedPeerRange, startLiveStack } from './live-stack.js';
 
+// The real composeBuildEnv, with a hook to stand for the time its engine turn takes.
+const turn = vi.hoisted(() => ({ before: undefined as (() => void) | undefined }));
+vi.mock('./compose-build-env.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./compose-build-env.js')>();
+  return {
+    ...real,
+    composeBuildEnv: async () => {
+      turn.before?.();
+      return real.composeBuildEnv();
+    },
+  };
+});
+
 // A `docker` on PATH that logs each call and answers it from the environment:
 // `version --short` prints FAKE_COMPOSE_VERSION and is not logged,
 // `config` prints the services, a `build` naming FAKE_DOCKER_FAIL fails, one
@@ -106,6 +119,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  turn.before = undefined;
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
   await new Promise((resolve) => server.close(resolve));
   await rm(dir, { recursive: true, force: true });
@@ -227,6 +242,22 @@ describe('startLiveStack builds before it starts', () => {
     await expect(failure).rejects.toThrow(`http://localhost:${traefik}`);
     expect(traefik).not.toBe(postgres);
     for (const port of [traefik, postgres]) expect([3000, 5432]).not.toContain(port);
+  });
+
+  it("starts the deadline after the engine turn, so a wait never eats the stack's time", async () => {
+    // The turn takes twice the whole deadline: counted against it, every build would get 1 ms.
+    const realNow = Date.now.bind(Date);
+    turn.before = () => {
+      vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 60_000);
+    };
+    await startLiveStack(projectDir, { hostPorts, timeoutMs: 30_000, routeTimeoutMs: 5_000 });
+    expect(await calls()).toEqual([
+      'config --format json',
+      'build frontend-main',
+      'build worker-api',
+      'build go-server',
+      'up -d --wait --no-build',
+    ]);
   });
 
   it('on a failed up, prints the logs of the database, its schemas job and its migration job (gco-devkit#1255)', async () => {

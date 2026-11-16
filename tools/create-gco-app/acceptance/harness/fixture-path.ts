@@ -12,8 +12,8 @@
  * sides and ends the duplication.
  *
  * WHY THE PATH CARRIES A WORKSPACE DIGEST (collision C-5). `setup()` is
- * DESTRUCTIVE ON ENTRY: it `rm`s the fixture before doing anything else, on both
- * branches including the `GCO_SKIP_SHARED_SCAFFOLDS=1` early return. Under the
+ * DESTRUCTIVE ON ENTRY: right after starting the run ledger it `rm`s the fixture, on
+ * both branches including the `GCO_SKIP_SHARED_SCAFFOLDS=1` early return. Under the
  * old fixed name — `$TMPDIR/cga-acceptance-shared-scaffolds.json` — every
  * checkout on the host aimed that `rm` at the SAME file, so a two-second structure
  * iteration loop in one worktree destroyed a 46-minute run-tier run's fixture in

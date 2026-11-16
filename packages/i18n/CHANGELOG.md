@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.4.3](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.4.2...i18n-v3.4.3) (2026-11-16)
+
+
+### Bug Fixes
+
+* **create-gco-app:** watch every first-party runtime dependency in the mobile Metro config ([#1276](https://github.com/galanov-and-co/gco-devkit/issues/1276)) ([e61d520](https://github.com/galanov-and-co/gco-devkit/commit/e61d5202b863125b1286c10248a209f1b1aabf89))
+
 ## [3.4.2](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.4.1...i18n-v3.4.2) (2026-10-18)
 
 

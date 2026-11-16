@@ -30,6 +30,9 @@
  *    vitest composes each fork's environment when the fork starts, which is
  *    after `setup()` has returned. A stale or missing value is also harmless
  *    here — the fork falls back to probing for itself.
+ *  - **The run's BuildKit builder goes over `process.env` too** (`BUILDX_BUILDER`, see
+ *    `harness/build-cache.ts`). `teardown()` removes it, and the build cache with it; an
+ *    exit hook removes it when vitest exits without `teardown()`, as on Ctrl-C.
  *
  * READ-ONLY CONTRACT: tests must NOT mutate the shared scaffolds directly.
  * Positives read the installed state; negatives COPY the
@@ -83,9 +86,21 @@ import {
   COPY_METHOD_ENV,
   COPY_METHOD_PROBED_ENV,
   parseCopyMethod,
+  reapStaleSuiteRootsIfRelocated,
   resolveCopyMethod,
 } from './harness/workspace.js';
+import { refuseNodeModulesAboveBase, suiteBase } from './harness/suite-base.js';
 import { getScenario } from './scenarios.js';
+import {
+  removeBuilderOnExit,
+  startAcceptanceBuilder,
+  stopAcceptanceBuilder,
+} from './harness/build-cache.js';
+
+/** This run's BuildKit builder (`harness/build-cache.ts`); `teardown()` removes it. */
+let builder: string | undefined;
+/** Unregisters the exit hook that removes `builder` when vitest exits without `teardown()`. */
+let cancelBuilderExitHook: (() => void) | undefined;
 
 interface FixtureEntry {
   readonly slug: string;
@@ -155,9 +170,7 @@ async function buildSharedScaffold(slug: string): Promise<FixtureEntry> {
 async function exportCopyMethod(): Promise<void> {
   const pinned = parseCopyMethod(process.env[COPY_METHOD_ENV], COPY_METHOD_ENV);
   if (pinned !== undefined) {
-    console.log(
-      `[globalSetup] copy method pinned to ${pinned} (${COPY_METHOD_ENV}) — not probing`,
-    );
+    console.log(`[globalSetup] copy method pinned to ${pinned} (${COPY_METHOD_ENV}) — not probing`);
     return;
   }
   const method = await resolveCopyMethod();
@@ -171,12 +184,23 @@ async function exportCopyMethod(): Promise<void> {
 export async function setup(): Promise<void> {
   // This run's parts go under its own id; an interrupted run's parts are dropped.
   startLedgerRun();
+  // A stale fixture from an earlier run points at scaffolds that no longer exist. It goes first, on both branches,
+  // so a run refused below leaves none for `teardown()` to verify.
+  await rm(FIXTURE_PATH, { force: true });
+  // Before the skip: a run that skips the shared scaffolds still installs and type-checks its own in the base.
+  refuseNodeModulesAboveBase(suiteBase());
+
+  // Every image this run builds goes to a builder of its own, so `teardown()` can remove the build
+  // cache with it. BEFORE the skip guard: a run that skips the shared scaffolds still builds images
+  // (the private lane's `run-postgres-database`). `buildx create` starts nothing until a build does.
+  builder = await startAcceptanceBuilder();
+  if (builder !== undefined) cancelBuilderExitHook = removeBuilderOnExit(builder);
+
   if (process.env['GCO_SKIP_SHARED_SCAFFOLDS'] === '1') {
     console.log(
       '[globalSetup] GCO_SKIP_SHARED_SCAFFOLDS=1 — skipping shared scaffold ' +
         'build. Build/run tests will fail with "fixture missing" if scheduled.',
     );
-    await rm(FIXTURE_PATH, { force: true });
     return;
   }
 
@@ -184,9 +208,12 @@ export async function setup(): Promise<void> {
   // build a suite root and spawn `python3`/`cp` for a method it never uses.
   await exportCopyMethod();
 
-  // A stale fixture from a previous aborted run would point at a deleted
-  // scaffold; remove it before we (re)write.
-  await rm(FIXTURE_PATH, { force: true });
+  // The relocated base's stale roots are reaped here (gco-devkit#536).
+  const base = suiteBase();
+  const reaped = await reapStaleSuiteRootsIfRelocated(base);
+  if (reaped.length > 0) {
+    console.log(`[globalSetup] reaping ${reaped.length} stale suite root(s) in ${base.dir} in the background`);
+  }
 
   const start = Date.now();
   const [rootOnly, fullMultiStack] = await Promise.all([
@@ -274,6 +301,15 @@ async function verifyProtectedSets(): Promise<string | undefined> {
 }
 
 export async function teardown(): Promise<void> {
+  // First, so nothing below can stop it: the cache it holds is what fills the Docker VM.
+  if (builder !== undefined) {
+    // A failed removal keeps the exit hook, which retries it from a detached process.
+    if (await stopAcceptanceBuilder(builder)) {
+      cancelBuilderExitHook?.();
+      cancelBuilderExitHook = undefined;
+    }
+    builder = undefined;
+  }
   // The run ledger: each file's part, merged into `acceptance/.out/ledger-[<lane>-]<shard>.json`.
   // A merge that throws fails the run at the end; it must not skip the verification and cleanup below.
   let ledgerError: string | undefined;

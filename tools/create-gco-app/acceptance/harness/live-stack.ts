@@ -627,12 +627,14 @@ interface LiveStackBuild {
   readonly compose: readonly string[];
   /** When the stack's setup budget ends, in `Date.now()` time. */
   readonly deadline: number;
+  /** The image file's build environment ({@link composeBuildEnv}). */
+  readonly env: Record<string, string>;
   /** Each build's duration is appended here, for the setup report. */
   readonly timings: string[];
 }
 
 async function buildLiveStackImages(projectDir: string, build: LiveStackBuild): Promise<void> {
-  const { compose, deadline, timings } = build;
+  const { compose, deadline, env, timings } = build;
   const config = await runCapture(
     'docker',
     [...compose, 'config', '--format', 'json'],
@@ -657,7 +659,7 @@ async function buildLiveStackImages(projectDir: string, build: LiveStackBuild): 
     const result = await runCapture('docker', [...compose, 'build', ...batch], {
       cwd: projectDir,
       timeoutMs: Math.max(deadline - Date.now(), 1),
-      env: composeBuildEnv(),
+      env,
     });
     timings.push(`build ${batch.join(' ')} ${seconds(started)}`);
     if (result.exitCode !== 0) {
@@ -727,6 +729,9 @@ export async function startLiveStack(
         'every published port must be a free one, never its default',
     );
   }
+  // The engine turn first: whatever it takes counts against neither the
+  // stack's deadline nor the setup report.
+  const buildEnv = await composeBuildEnv();
   const setupStarted = Date.now();
   const budgetMs = opts.timeoutMs ?? acceptanceLiveStackTimeoutMs();
   const deadline = setupStarted + budgetMs;
@@ -741,7 +746,7 @@ export async function startLiveStack(
     '-f',
     'compose.acceptance.yaml',
   ];
-  await buildLiveStackImages(projectDir, { compose, deadline, timings });
+  await buildLiveStackImages(projectDir, { compose, deadline, env: buildEnv, timings });
   // `--no-build`: an image the loop above did not build fails here by name,
   // rather than Compose building it alongside the stack's other services.
   const upStarted = Date.now();

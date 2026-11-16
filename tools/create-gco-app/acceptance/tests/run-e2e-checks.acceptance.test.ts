@@ -46,6 +46,8 @@ import {
   acceptanceLiveStackTimeoutMs,
   cleanupDir,
   composeBuildEnv,
+  IMAGE_FILE_HOOK_TIMEOUT_MS,
+  reserveImageFile,
   copyScaffold,
   countEslintFiles,
   countPlaywrightTests,
@@ -360,6 +362,12 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
   let started: StartedLiveStack | undefined;
   const liveStackTimeoutMs = acceptanceLiveStackTimeoutMs();
 
+  // This file's turn on the Docker engine: one image file builds at a time. Its own hook and timeout,
+  // so a wait for another run never counts against a build or a test.
+  beforeAll(async () => {
+    if (!skip) await reserveImageFile();
+  }, IMAGE_FILE_HOOK_TIMEOUT_MS);
+
   beforeAll(async () => {
     if (skip) return;
     const shared = await loadSharedScaffolds();
@@ -518,7 +526,7 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
             const result = await runCommand(
               'docker',
               [...compose, 'run', '--rm', '--no-deps', '-T', '--build', LIVE_FRONTEND_SERVICE],
-              { cwd: copy, timeout: 12 * 60_000, env: composeBuildEnv() },
+              { cwd: copy, timeout: 12 * 60_000, env: await composeBuildEnv() },
             );
             return { overlay: overlayText, run: result };
           } finally {
@@ -533,6 +541,13 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
       // The red is the image's sync refusing to run without the source catalog, not a timeout or another failure.
       expect(run.output).toContain('i18n/en.json');
       expect(run.output).toContain('fix: write the English source catalog.');
+      // The rebuild reuses the install layer the stack's build made earlier in this file. An evicted
+      // layer re-runs the install, which once ran the Docker VM out of memory (gco-devkit#1249).
+      const install = /^#(\d+) \[base [^\]]*\] RUN [^\n]*pnpm install/m.exec(run.output)?.[1];
+      expect(install, 'the base stage pnpm install step is missing from the build output').toBeDefined();
+      expect(run.output, 'the base stage pnpm install step re-ran instead of being CACHED').toMatch(
+        new RegExp(`^#${install} CACHED$`, 'm'),
+      );
     },
     14 * 60_000,
   );
@@ -566,7 +581,7 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
           timeout: 8 * 60_000,
           // The stack's own host ports: on the defaults, Compose would re-create
           // Traefik on 3000 as a dependency of the service it starts.
-          env: { ...composeBuildEnv(), ...started!.hostPorts },
+          env: { ...(await composeBuildEnv()), ...started!.hostPorts },
         },
       );
       expect(

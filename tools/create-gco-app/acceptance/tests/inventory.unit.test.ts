@@ -11,7 +11,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { chmod, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   applyRenames,
   diffLines,
@@ -32,7 +32,7 @@ import { runGoModTidy } from '../../src/scaffold/go-mod-tidy.js';
 import { generateViaCreate } from '../harness/generate.js';
 import { ledgerProblems, type Ledger, type LedgerEntry } from '../harness/ledger.js';
 import { generatedFileHashes, scaffoldEntryLine } from '../harness/structural.js';
-import { cleanupDir } from '../harness/workspace.js';
+import { cleanupAll, cleanupDir } from '../harness/workspace.js';
 import { getScenario } from '../scenarios.js';
 
 // `go mod tidy` reaches the host's Go toolchain and the module proxy; here it
@@ -40,6 +40,9 @@ import { getScenario } from '../scenarios.js';
 vi.mock('../../src/scaffold/go-mod-tidy.js', () => ({ runGoModTidy: vi.fn() }));
 
 const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..', '..');
+
+// `generatedFileHashes` removes each scenario, but not the suite root they share (gco-devkit#536).
+afterAll(cleanupAll);
 
 function committedInventory(): Inventory {
   return JSON.parse(readFileSync(INVENTORY_PATH, 'utf8')) as Inventory;

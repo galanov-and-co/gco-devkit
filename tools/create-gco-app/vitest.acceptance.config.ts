@@ -35,11 +35,11 @@ import {
   undeclaredMissingCapabilities,
 } from './acceptance/harness/capabilities.js';
 import { acceptanceLane, laneFileFilter } from './acceptance/harness/lanes.js';
-import { confineGitBelowTmpdir } from './acceptance/harness/outside-any-repository.js';
+import { confineGitBelowAcceptanceRoots } from './acceptance/harness/outside-any-repository.js';
 
-// Before anything spawns: no repository above `$TMPDIR` is discoverable for the rest of the run, `global-setup.ts`
-// and the workers forked from this process included (gco-devkit#1037).
-confineGitBelowTmpdir();
+// Before anything spawns: no repository above `$TMPDIR` or the suite base is discoverable for the rest of the run,
+// `global-setup.ts` and the workers forked from this process included (gco-devkit#1037).
+confineGitBelowAcceptanceRoots();
 
 /**
  * `-t`-filtered proof runs report every filtered-OUT test as skipped, so the
