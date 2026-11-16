@@ -483,7 +483,7 @@ exec /bin/sleep "$@"
       ).toBe(true);
       expect(
         called < 3 || existsSync(healDone),
-        "this cell's heal failed on the counting sleep's third call",
+        `the counting sleep was called ${called} times but this cell's heal did not complete`,
       ).toBe(true);
       expectScanned(outcome, { leaks: true });
       // The heal runs on the third call, so a scan with the leak after fewer
@@ -611,8 +611,8 @@ exec /bin/sleep "$@"
       () => '',
       (error: unknown) => String(error),
     );
-    // 60 s: the stall has taken up to 20.8 s to start on a loaded macOS host
-    // (gco-devkit#1262), and the poll ends as soon as both pids are written.
+    // 60 s leaves room for the slow whole-cell runs seen on a loaded macOS host
+    // (gco-devkit#1262); the poll ends as soon as both pids are written.
     const deadline = Date.now() + 60_000;
     let stalled = writtenPids(stall.pids);
     while (stalled.length === 0 && Date.now() < deadline) {
