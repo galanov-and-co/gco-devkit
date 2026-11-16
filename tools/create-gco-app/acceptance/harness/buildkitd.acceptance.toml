@@ -1,0 +1,5 @@
+# BuildKit config of the acceptance run's own builder, passed by build-cache.ts at `buildx create`.
+# It lists mirror.gcr.io first for docker.io; BuildKit falls back to registry-1.docker.io on a miss
+# or an error (gco-devkit#1297).
+[registry."docker.io"]
+  mirrors = ["mirror.gcr.io"]

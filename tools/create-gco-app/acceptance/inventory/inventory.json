@@ -31,6 +31,7 @@
       "scaffolder|acceptance/harness/build-cache.unit.test.ts > startAcceptanceBuilder > exports the builder in process.env, which the worker forks inherit",
       "scaffolder|acceptance/harness/build-cache.unit.test.ts > startAcceptanceBuilder > gives quick calls a minute and removal five",
       "scaffolder|acceptance/harness/build-cache.unit.test.ts > startAcceptanceBuilder > logs where its host tag came from and why it keeps a builder",
+      "scaffolder|acceptance/harness/build-cache.unit.test.ts > startAcceptanceBuilder > reads its config from an absolute path whose TOML maps docker.io to mirror.gcr.io",
       "scaffolder|acceptance/harness/build-cache.unit.test.ts > startAcceptanceBuilder > removes a stale builder with the run's own name before creating it",
       "scaffolder|acceptance/harness/build-cache.unit.test.ts > startAcceptanceBuilder > still creates its own builder, without a sweep, when buildx ls fails",
       "scaffolder|acceptance/harness/build-cache.unit.test.ts > startAcceptanceBuilder > throws rather than fall back to the default builder when create fails",
