@@ -33,6 +33,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   composeBuildEnv,
+  IMAGE_FILE_HOOK_TIMEOUT_MS,
+  reserveImageFile,
   cleanupDir,
   copyScaffold,
   freeLoopbackPort,
@@ -88,11 +90,11 @@ describe('run — dev images start after a warm rebuild with a newer package.jso
   /** postgres-main's host port: a free loopback port, so the row never needs the host's 5432. */
   let postgresPort: string;
 
-  const compose = (args: string[], timeout = 10 * 60_000): Promise<CommandResult> =>
+  const compose = async (args: string[], timeout = 10 * 60_000): Promise<CommandResult> =>
     runCommand('docker', ['compose', '-p', project!, '-f', 'compose.yaml', '-f', 'compose.acceptance.yaml', ...args], {
       cwd: projectDir,
       timeout,
-      env: { COMPOSE_BAKE: 'false', HOST_POSTGRES_MAIN_PORT: postgresPort, ...composeBuildEnv() },
+      env: { COMPOSE_BAKE: 'false', HOST_POSTGRES_MAIN_PORT: postgresPort, ...(await composeBuildEnv()) },
     });
 
   const build = async (service: string): Promise<void> => {
@@ -141,6 +143,12 @@ describe('run — dev images start after a warm rebuild with a newer package.jso
     postgresPort = String(await freeLoopbackPort());
     await prepareLiveStack(projectDir);
   }, 10 * 60_000);
+
+  // This file's turn on the Docker engine: one image file builds at a time. Its own hook and timeout,
+  // so a wait for another run never counts against a build or a test.
+  beforeAll(async () => {
+    if (!skip) await reserveImageFile();
+  }, IMAGE_FILE_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
     if (project) await stopLiveStack(projectDir, project);
