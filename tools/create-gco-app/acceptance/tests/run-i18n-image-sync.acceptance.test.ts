@@ -14,12 +14,13 @@
  * - Scope: the run writes nothing outside the component but `i18n/`, the product-level files.
  */
 
-import { cp, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink } from 'node:fs/promises';
-import os from 'node:os';
+import { cp, mkdir, readFile, readdir, stat, symlink } from 'node:fs/promises';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  cleanupDir,
   loadSharedScaffolds,
+  makeScenarioDir,
   requireTier,
   runCommand,
   Tier,
@@ -97,7 +98,8 @@ async function imageSync(
   );
   if (syncStage === undefined) throw new Error(`${componentPath}/Dockerfile runs no sync`);
 
-  const context = await mkdtemp(path.join(os.tmpdir(), 'cga-image-context-'));
+  // A copy of a scaffold lives in the suite base (gco-devkit#536).
+  const context = await makeScenarioDir('image-context');
   const app = path.join(context, 'app');
   await mkdir(app);
   let workdir = app;
@@ -164,7 +166,7 @@ describe('run — each image syncs its component alone, on its own build context
         const outside = run.written.filter((file) => !file.startsWith(`${component.path}${path.sep}`) && !file.startsWith(`i18n${path.sep}`));
         expect(outside, `${label}: wrote outside the component and i18n/`).toEqual([]);
       } finally {
-        await rm(run.context, { recursive: true, force: true });
+        await cleanupDir(run.context);
       }
 
       // The control: the same context refuses a plain sync, naming a sibling the image does not hold.
@@ -179,7 +181,7 @@ describe('run — each image syncs its component alone, on its own build context
         expect(control.output).toContain(`${sibling.path}/package.json`);
         expect(control.written, `${label}: a refused sync wrote files`).toEqual([]);
       } finally {
-        await rm(control.context, { recursive: true, force: true });
+        await cleanupDir(control.context);
       }
     }
   }, 30 * 60_000);

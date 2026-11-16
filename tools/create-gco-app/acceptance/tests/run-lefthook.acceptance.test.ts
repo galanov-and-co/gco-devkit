@@ -2468,10 +2468,10 @@ function registerGloblessPreCommitTests(
    * WHAT THIS LEG CANNOT SEE, and do not read it as covering: the symlinked-cwd
    * half of the same fix. Git names the temporary index by `$PWD`, so a checkout
    * reached through a symlink yields a path that exists on the host and not
-   * inside the container — which makes a naive fix refuse CLEAN commits. This
-   * scaffold lives under `os.tmpdir()` (`/var/folders/…`, itself a symlink to
-   * `/private/var`), but node's `spawn({ cwd })` does not rewrite `PWD`, so git
-   * falls back to `getcwd()` and names the realpath. The cell is therefore
+   * inside the container — which makes a naive fix refuse CLEAN commits. The
+   * harness hands this scaffold out by its real path (`suite-base.ts`), and
+   * node's `spawn({ cwd })` does not rewrite `PWD` anyway, so git falls back to
+   * `getcwd()` and names the realpath. The cell is therefore
    * unreachable from this harness and is covered only by the manual matrix in
    * `devkit/planning/2026/09/20260923-staged-scan-index-file/plan.md`.
    *

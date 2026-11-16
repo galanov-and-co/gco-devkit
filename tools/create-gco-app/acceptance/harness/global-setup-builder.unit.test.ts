@@ -52,6 +52,7 @@ vi.mock('./workspace.js', () => ({
   COPY_METHOD_PROBED_ENV: 'GCO_COPY_METHOD_PROBED',
   parseCopyMethod: vi.fn(() => 'copy'),
   resolveCopyMethod: vi.fn(() => Promise.resolve('copy')),
+  reapStaleSuiteRootsIfRelocated: vi.fn(() => Promise.resolve([])),
 }));
 vi.mock('./integrity.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./integrity.js')>()),
