@@ -147,7 +147,8 @@ func up(ctx context.Context, db *sql.DB, m migration) (retErr error) {
 	// database/sql's own check in a migration's Tx.Commit, the last before goose's closing read) and before pgx
 	// sends the query comes back as driver.ErrBadConn (pgx v5.10.0 stdlib/sql.go:518), which drops it. So once the
 	// run is cancelled, an error that does not carry the cancellation gets its cause on a line of its own, after
-	// the whole error: under SIGTERM, "run cancelled: terminated signal received".
+	// the whole error: under SIGTERM, "run cancelled: terminated signal received". The lock wait names a
+	// cancellation itself, so this reaches goose's queries.
 	defer func() {
 		if retErr != nil && ctx.Err() != nil && !errors.Is(retErr, ctx.Err()) {
 			retErr = errors.Join(retErr, fmt.Errorf("run cancelled: %w", context.Cause(ctx)))
@@ -167,16 +168,30 @@ func up(ctx context.Context, db *sql.DB, m migration) (retErr error) {
 		return fmt.Errorf("connect: %w", err)
 	}
 
-	defer func() { retErr = errors.Join(retErr, conn.Close()) }()
+	defer func() {
+		// Close fails only with sql.ErrConnDone: database/sql already dropped the connection after a bad-connection
+		// error, which the run's error names. It adds nothing, so it is not repeated as a line of its own.
+		if err := conn.Close(); !errors.Is(err, sql.ErrConnDone) {
+			retErr = errors.Join(retErr, err)
+		}
+	}()
 
 	fmt.Fprintf(m.out, "waiting for lock %s\n", m.lockKey)
 
 	if err := locker.SessionLock(ctx, conn); err != nil {
-		if ctx.Err() == nil && err.Error() == lockNotTaken {
+		// Cancelled (SIGTERM): the wait ended early, named by the cancellation's cause alone. What goose returns
+		// depends on the moment it landed (go-retry's bare context error, a query's "failed to execute
+		// pg_try_advisory_lock: " around pgx's context error, its "timeout: context already done", or a bad
+		// connection), and none of it says more than the cause does.
+		if ctx.Err() != nil {
+			return fmt.Errorf("wait for lock %s ended: %w", m.lockKey, context.Cause(ctx))
+		}
+
+		if err.Error() == lockNotTaken {
 			return fmt.Errorf("lock %s not taken within %s: another run holds it", m.lockKey, lockTimeout)
 		}
 
-		// Cancelled (SIGTERM) or the connection lost: the wait ended early, and the cause is named.
+		// The connection lost: the wait ended early, and the cause is named.
 		return fmt.Errorf("wait for lock %s ended: %w", m.lockKey, err)
 	}
 
