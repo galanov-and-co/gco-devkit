@@ -1,5 +1,6 @@
 /**
- * `setup()` deletes a stale fixture, then refuses a suite base with a `node_modules` in or above it, in every mode.
+ * `setup()` deletes a stale fixture, then refuses a relocated suite base with a `node_modules` in or above it, in every
+ * mode.
  * Without `GCO_SKIP_SHARED_SCAFFOLDS=1` it then calls the reap, which acts only on a relocated base, before it builds
  * anything (gco-devkit#536).
  *
