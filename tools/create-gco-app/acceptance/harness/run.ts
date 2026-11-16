@@ -1240,12 +1240,17 @@ export interface RowScope {
   readonly except?: readonly string[];
 }
 
+/** {@link rowGate}'s options: the file's {@link RowScope}, and the rows (a unit test passes its own table). */
+export interface RowGateOptions extends RowScope {
+  readonly rows?: readonly RunRow[];
+}
+
 /**
  * Bind a `run-<family>-checks` file's registrations to {@link RUN_ROWS}.
  *
  * `testApi` is the caller's `it` — passed in rather than imported so the
- * harness stays free of a vitest import. `scope` narrows the rows to the ones
- * this file registers ({@link RowScope}).
+ * harness stays free of a vitest import. `only` or `except` narrows the rows to
+ * the ones this file registers ({@link RowScope}).
  *
  * Four throws, all at COLLECTION time, which is what makes the table and the
  * file provably the same set: an undeclared key (the matrix could not see that
@@ -1260,9 +1265,7 @@ export function rowGate(
   family: PerInstanceFamily,
   battery: InstanceBattery,
   testApi: RowRegistrar,
-  scope: RowScope = {},
-  /** The family's declared rows; a unit test passes its own table. */
-  rows: readonly RunRow[] = RUN_ROWS[family],
+  { rows = RUN_ROWS[family], ...scope }: RowGateOptions = {},
 ): RowGate {
   const all = new Map(rows.map((row) => [row.key, row]));
   if (all.size !== rows.length) {
