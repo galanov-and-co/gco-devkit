@@ -394,9 +394,10 @@ describe('validate-renovate-config: the image and its pin', () => {
     );
     expect(managers).toHaveLength(1);
     const manager = managers[0]!;
-    // npm, not docker: the npm package carries a timestamp per release, while the image's major tag is re-pushed
-    // with every release and never clears the gate.
-    expect(manager).toMatchObject({
+    expect(
+      manager,
+      "npm, not docker: GHCR gives no publish timestamps and Docker Hub needs RENOVATE_DOCKER_MAX_PAGES <= 10, which only devkit-renovate.yml sets, so on docker every other repository's renovate-version would stay pending under the gate, silently",
+    ).toMatchObject({
       datasourceTemplate: 'npm',
       depNameTemplate: 'renovate',
       versioningTemplate: 'npm',
