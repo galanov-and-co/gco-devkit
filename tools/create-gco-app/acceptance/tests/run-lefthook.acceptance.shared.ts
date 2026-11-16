@@ -394,8 +394,9 @@ const BAD_CSS =
 
 /**
  * A clean CSS file. Uses `currentcolor` — a keyword in the explicit
- * `ignoreValues` list of `stylelint-declaration-strict-value`
- * (`.stylelintrc.json` line 49) — so the strict-value rule passes
+ * `ignoreValues` list of `stylelint-declaration-strict-value` (the
+ * `scale-unlimited/declaration-strict-value` rule in the shared config,
+ * gco-devkit `configs/stylelint/index.js`) — so the strict-value rule passes
  * without depending on `var(--...)` resolution. The payload deliberately
  * avoids `var(...)` so it doesn't tickle `custom-property-pattern` at
  * all, keeping the fixture decoupled from token-name conventions.
