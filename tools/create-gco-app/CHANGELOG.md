@@ -1,5 +1,12 @@
 # Changelog
 
+## [8.5.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v8.4.0...create-gco-app-v8.5.0) (2026-11-16)
+
+
+### Features
+
+* **create-gco-app:** frontend template extends @galanov-and-co/config-stylelint ([#1260](https://github.com/galanov-and-co/gco-devkit/issues/1260)) ([03b6996](https://github.com/galanov-and-co/gco-devkit/commit/03b6996855faa3b9fe8e67cb0bb41352985eac46))
+
 ## [8.4.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v8.3.0...create-gco-app-v8.4.0) (2026-11-16)
 
 
