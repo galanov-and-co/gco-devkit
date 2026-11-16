@@ -52,8 +52,9 @@ import { renderTemplate } from './engine/template.js';
  * the body must still judge (cells (j), (k)).
  *
  * The body runs under the host's `/bin/sh` with the host's `grep`, `mktemp` and
- * `sleep`; the image's busybox is exercised only by the Docker legs in
- * `run-lefthook.acceptance.test.ts`.
+ * `sleep`, except where a cell puts its own in the container's `PATH` (`mktemp`
+ * in cell (l), a counting `sleep` in cell (b)); the image's busybox is
+ * exercised only by the Docker legs in `run-lefthook.acceptance.test.ts`.
  */
 
 const REFUSAL = /^scan:secrets:staged: the scan did not run - (.+)$/gm;
@@ -476,8 +477,16 @@ exec /bin/sleep "$@"
       );
       chmodSync(path.join(sandbox.containerBin, 'sleep'), 0o755);
 
-      expectScanned(await runStaged(sandbox, { hook: staleIndexHook(sandbox) }), { leaks: true });
-      expect(readFileSync(retries, 'utf8').trim(), 'the body did not retry exactly until the heal landed').toBe('3');
+      const outcome = await runStaged(sandbox, { hook: staleIndexHook(sandbox) });
+      const retried = existsSync(retries) ? Number(readFileSync(retries, 'utf8')) : 0;
+      expect(
+        retried > 0 || outcome.refusals.length === 0,
+        "the body refused without calling sleep through the container's PATH (it never retried, or sleeps another way), so this cell's heal never ran",
+      ).toBe(true);
+      expectScanned(outcome, { leaks: true });
+      // At least three: the body saw the stale index three times before the heal.
+      // More would only mean extra sleeps per retry, which is no defect.
+      expect(retried, 'the body saw the stale index fewer than three times before it scanned').toBeGreaterThanOrEqual(3);
     },
   );
 
@@ -577,8 +586,9 @@ exec /bin/sleep "$@"
     const sandbox = makeSandbox();
     const stall = makeStall(sandbox);
 
-    // The stall starts in 0.4-1.1 s (measured on macOS, idle and under 60 busy
-    // loops); 3 s leaves it margin, and stalledPids names a lost race.
+    // The stall's pids file lands within 1.3 s at p99 and 1.6 s at most
+    // (gco-devkit#1262, 150 runs on macOS); 3 s leaves it margin, and
+    // stalledPids names a lost race.
     const failure = await runStaged(sandbox, { hostEnv: stall.hostEnv, timeout: 3_000 }).then(
       () => '',
       (error: unknown) => String(error),
