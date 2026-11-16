@@ -183,6 +183,9 @@ async function exportCopyMethod(): Promise<void> {
 export async function setup(): Promise<void> {
   // This run's parts go under its own id; an interrupted run's parts are dropped.
   startLedgerRun();
+  // A stale fixture from an earlier run points at scaffolds that no longer exist. It goes first, on both branches,
+  // so a run refused below leaves none for `teardown()` to verify.
+  await rm(FIXTURE_PATH, { force: true });
   // Before the skip: a run that skips the shared scaffolds still installs and type-checks its own in the base.
   refuseNodeModulesAboveBase(suiteBase());
 
@@ -197,7 +200,6 @@ export async function setup(): Promise<void> {
       '[globalSetup] GCO_SKIP_SHARED_SCAFFOLDS=1 — skipping shared scaffold ' +
         'build. Build/run tests will fail with "fixture missing" if scheduled.',
     );
-    await rm(FIXTURE_PATH, { force: true });
     return;
   }
 
@@ -211,10 +213,6 @@ export async function setup(): Promise<void> {
   if (reaped.length > 0) {
     console.log(`[globalSetup] reaping ${reaped.length} stale suite root(s) in ${base.dir} in the background`);
   }
-
-  // A stale fixture from a previous aborted run would point at a deleted
-  // scaffold; remove it before we (re)write.
-  await rm(FIXTURE_PATH, { force: true });
 
   const start = Date.now();
   const [rootOnly, fullMultiStack] = await Promise.all([

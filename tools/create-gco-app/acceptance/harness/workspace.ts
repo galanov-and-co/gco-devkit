@@ -9,7 +9,7 @@
  *
  * All temp dirs live under a single suite-scoped root so a crashed run leaves
  * exactly one prunable directory. The root's base is `suite-base.ts`'s
- * (gco-devkit#536), and {@link reapStaleSuiteRoots} prunes what crashed runs left.
+ * (gco-devkit#536). In a relocated base, {@link reapStaleSuiteRoots} prunes what crashed runs left.
  * Tests should funnel every directory they create through `makeScenarioDir` /
  * `copyScaffold` so cleanup is centralized.
  *
@@ -233,7 +233,7 @@ export function copyStats(): CopyStats {
  * value leaves an `await` between the `undefined` check and the assignment, so
  * two concurrent first callers — `global-setup.ts` builds both shared scaffolds
  * under one `Promise.all` — each create a root and one is orphaned in the
- * base until a later run reaps it. That also breaks the "no scaffold directory
+ * base. That also breaks the "no scaffold directory
  * outside the single suite root" invariant this module exists to hold.
  */
 function ensureSuiteRoot(): Promise<string> {
@@ -996,7 +996,7 @@ async function probeBestMethod(): Promise<CopyMethod> {
  * Not inside the suite root: `workspace.unit.test.ts` probes at module load, so
  * `vitest list` — which runs no `afterAll`, hence no `cleanupAll` — left one empty
  * root behind per listing. The probe dir is named like a root, so a crash between
- * its creation and the caller's `rm` leaves a dir `reapStaleSuiteRoots` collects.
+ * its creation and the caller's `rm` leaves a dir that, in a relocated base, `reapStaleSuiteRoots` collects.
  * Exported for that test only.
  */
 export async function makeProbeTree(): Promise<string> {
@@ -1180,8 +1180,8 @@ async function discardCopy(parent: string): Promise<void> {
  * Move every stale suite root in `base` into this process's `.trash` and delete it in the background, with the
  * reaps `cleanupAll` drains (gco-devkit#536).
  *
- * `global-setup.ts` calls this through {@link reapStaleSuiteRootsIfRelocated}: out of `os.tmpdir()` nothing else cleans a
- * root a crashed or killed run left behind. Which roots are stale is `isStaleSuiteRoot`'s rule. The move is a
+ * `global-setup.ts` calls this through {@link reapStaleSuiteRootsIfRelocated}. Which roots are stale is
+ * `isStaleSuiteRoot`'s rule. The move is a
  * `rename` into a directory only this process owns, so two runs reaping at once never delete one tree twice; the
  * loser's `rename` fails and it moves on. A root this process fails to move stays for the next run, and is named
  * on stderr. Should this process die mid-reap, its own root is stale in turn, `.trash` with it.

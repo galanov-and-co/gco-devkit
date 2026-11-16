@@ -8,6 +8,8 @@
  * - copies, such as the template files create-gco-app copies and any copy of a scaffold, keep their source's
  *   birthtime and atime until first read.
  *
+ * Each of these was measured on macOS 26.6; gco-devkit#1273 lists the evidence.
+ *
  * So on macOS, when `os.tmpdir()` is in that scope, the suite roots its scaffolds in the same user's cache dir,
  * `/var/folders/<a>/<b>/C/gco-devkit-acceptance`. A `node_modules` in it or above it would resolve a scaffold's
  * undeclared imports, so global setup refuses a run if one is there ({@link refuseNodeModulesAboveBase}). Any other
@@ -53,7 +55,7 @@ export interface SuiteBaseInputs {
 
 export interface SuiteBase {
   readonly dir: string;
-  /** True when the base is not `os.tmpdir()`, so nothing else cleans it and the suite reaps it itself. */
+  /** True when the base is not `os.tmpdir()`; global setup then reaps its stale roots. */
   readonly relocated: boolean;
 }
 
@@ -180,8 +182,8 @@ export interface StaleCheck {
  * this process's own roots never are. A root is stale when its process is gone, or when the process now holding
  * its pid started after the root was born: that process reused the pid and cannot have made the root.
  *
- * A live maker is kept however old its root is: a run may last for hours, or sleep with the laptop for days, and
- * never touch its shared-scaffold root after setup. A start time that cannot be read keeps the root too.
+ * A live maker's root is not stale however old it is: a run may last for hours, or sleep with the laptop for days,
+ * and never touch its shared-scaffold root after setup. Nor is a root whose maker's start time cannot be read.
  */
 export function isStaleSuiteRoot(entry: { name: string; birthtimeMs: number }, check: StaleCheck): boolean {
   const pid = ownerPid(entry.name);

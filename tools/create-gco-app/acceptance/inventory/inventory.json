@@ -1,6 +1,8 @@
 {
   "tests": {
     "default": [
+      "scaffolder|acceptance/global-setup.unit.test.ts > global setup > deletes a stale fixture before the node_modules refusal, when the shared scaffolds are skipped",
+      "scaffolder|acceptance/global-setup.unit.test.ts > global setup > deletes a stale fixture before the node_modules refusal, with the shared scaffolds",
       "scaffolder|acceptance/global-setup.unit.test.ts > global setup > reaps this host’s suite base before it builds a shared scaffold",
       "scaffolder|acceptance/global-setup.unit.test.ts > global setup > refuses a relocated base with a node_modules above it when the shared scaffolds are skipped",
       "scaffolder|acceptance/global-setup.unit.test.ts > global setup > refuses this host’s suite base before it reaps or builds, when a node_modules is in or above it",
@@ -433,7 +435,7 @@
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > reapStaleSuiteRoots > leaves a root it cannot move in place, names it on stderr, and neither counts nor reaps it",
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > reapStaleSuiteRoots > moves nothing when nothing is stale",
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > reapStaleSuiteRoots > moves out a dead run’s and a reused pid’s root, keeps a live maker’s, this run’s and anything unattributed",
-      "scaffolder|acceptance/harness/suite-base.unit.test.ts > reapStaleSuiteRootsIfRelocated — the global-setup reap > never reaps os.tmpdir(), where the platform cleans and a pid may belong to another container",
+      "scaffolder|acceptance/harness/suite-base.unit.test.ts > reapStaleSuiteRootsIfRelocated — the global-setup reap > never reaps os.tmpdir(), where a pid may belong to another container",
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > reapStaleSuiteRootsIfRelocated — the global-setup reap > reaps a relocated base",
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > selectSuiteBase > honours a TMPDIR set outside the cleaner’s scope on macOS",
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > selectSuiteBase > keeps os.tmpdir() on linux, whatever the path looks like",

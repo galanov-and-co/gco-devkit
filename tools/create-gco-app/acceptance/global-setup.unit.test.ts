@@ -1,6 +1,6 @@
 /**
- * `setup()` refuses a suite base with a `node_modules` in or above it, in every mode, then reaps the base before it
- * builds anything (gco-devkit#536).
+ * `setup()` deletes a stale fixture, then refuses a suite base with a `node_modules` in or above it, in every mode,
+ * then reaps the base before it builds anything (gco-devkit#536).
  *
  * CI never relocates the base, and this host has no `node_modules` above it, so no acceptance run would notice either
  * call going missing. Each is replaced by a spy that can throw, so `setup()` stops at it. Should a call go missing,
@@ -8,8 +8,11 @@
  * nothing a real run uses.
  */
 
+import { existsSync } from 'node:fs';
+import { rm, writeFile } from 'node:fs/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setup } from './global-setup.js';
+import { SHARED_SCAFFOLDS_FIXTURE_PATH as FIXTURE_PATH } from './harness/fixture-path.js';
 import { refuseNodeModulesAboveBase, suiteBase } from './harness/suite-base.js';
 import { COPY_METHOD_ENV, reapStaleSuiteRootsIfRelocated } from './harness/workspace.js';
 
@@ -57,8 +60,9 @@ vi.mock('./harness/ledger.js', async (importOriginal) => ({
 const SAVED = ['GCO_SKIP_SHARED_SCAFFOLDS', COPY_METHOD_ENV] as const;
 const saved = Object.fromEntries(SAVED.map((name) => [name, process.env[name]]));
 
-afterEach(() => {
+afterEach(async () => {
   vi.clearAllMocks();
+  await rm(FIXTURE_PATH, { force: true });
   for (const name of SAVED) {
     if (saved[name] === undefined) delete process.env[name];
     else process.env[name] = saved[name];
@@ -87,6 +91,23 @@ describe('global setup', () => {
     await expect(setup()).rejects.toThrow(/^\/node_modules is in or above the acceptance suite base /);
     expect(vi.mocked(refuseNodeModulesAboveBase).mock.calls).toEqual([[suiteBase()]]);
     expect(vi.mocked(reapStaleSuiteRootsIfRelocated)).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['with the shared scaffolds', undefined],
+    ['when the shared scaffolds are skipped', '1'],
+  ])('deletes a stale fixture before the node_modules refusal, %s', async (_mode, skip) => {
+    if (skip === undefined) delete process.env['GCO_SKIP_SHARED_SCAFFOLDS'];
+    else process.env['GCO_SKIP_SHARED_SCAFFOLDS'] = skip;
+    process.env[COPY_METHOD_ENV] = 'copy';
+    await writeFile(FIXTURE_PATH, '{}');
+    let fixtureAtRefusal: boolean | undefined;
+    vi.mocked(refuseNodeModulesAboveBase).mockImplementationOnce(() => {
+      fixtureAtRefusal = existsSync(FIXTURE_PATH);
+      throw REFUSED;
+    });
+    await expect(setup()).rejects.toBe(REFUSED);
+    expect(fixtureAtRefusal).toBe(false);
   });
 
   it('reaps this host’s suite base before it builds a shared scaffold', async () => {

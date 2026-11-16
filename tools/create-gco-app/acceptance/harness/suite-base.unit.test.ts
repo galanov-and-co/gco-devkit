@@ -397,7 +397,7 @@ describe('reapStaleSuiteRootsIfRelocated — the global-setup reap', () => {
     expect(await readdir(dir)).toEqual([]);
   });
 
-  it('never reaps os.tmpdir(), where the platform cleans and a pid may belong to another container', async () => {
+  it('never reaps os.tmpdir(), where a pid may belong to another container', async () => {
     const { dir, dead } = await baseWithDeadRoot();
     expect(await reapStaleSuiteRootsIfRelocated({ dir, relocated: false }, { isAlive: () => false })).toEqual([]);
     expect(await readdir(dir)).toEqual([dead]);
