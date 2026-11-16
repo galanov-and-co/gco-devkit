@@ -740,6 +740,13 @@ export const TURN_START_BOUND_MS = IS_RUNNING_BOUND_MS + REMOVE_TIMEOUT_MS + DOC
 export const IMAGE_FILE_HOOK_TIMEOUT_MS = TURN_START_BOUND_MS + DISK_WAIT_MS + RESERVE_OVERRUN_MS;
 
 /**
+ * The turn hook as an image file writes it, before every hook that builds. The backstop's message
+ * and the unit test's turn guard both quote it, and a unit test feeds it to the guard.
+ */
+export const TURN_HOOK =
+  'beforeAll(async () => { if (!skip) await reserveImageFile(); }, IMAGE_FILE_HOOK_TIMEOUT_MS)';
+
+/**
  * Before a file's image builds: one image file at a time per Docker engine, and the disk must hold
  * it. A no-op for a builder this harness did not name. Call it through {@link takeImageFileTurn}.
  *
@@ -851,8 +858,8 @@ export async function reserveDiskForImageFile(
     if (!wait) {
       throw new Error(
         `[build-cache] ${others.join(', ')} is inside an image file, and this file took no turn: ` +
-          'give it a `beforeAll(reserveImageFile, IMAGE_FILE_HOOK_TIMEOUT_MS)`. One image file ' +
-          'builds at a time per Docker engine.',
+          `give it \`${TURN_HOOK}\` before every hook that builds. One image file builds at a ` +
+          'time per Docker engine.',
       );
     }
     const oldest = others.every((name) => {

@@ -13,8 +13,8 @@
  *   image file calls it in a `beforeAll` of its own with {@link IMAGE_FILE_HOOK_TIMEOUT_MS}, so the
  *   wait has a budget of its own and never eats a build's or a test's timeout.
  * - {@link composeBuildEnv} is the backstop at the call that builds: it never waits. While the
- *   process holds the turn it asks Docker nothing; without a turn it takes one if the engine is
- *   free, and throws at once if not. It is async so no caller can skip it.
+ *   process holds the turn it takes none; without a turn it takes one if the engine is free, and
+ *   throws at once if not. It is async so no caller can skip it.
  *
  * A leaf module: it imports nothing from the harness barrel.
  */

@@ -21,6 +21,8 @@ vi.mock('../../../start-stack/src/compose-bake-workaround.js', () => ({
 }));
 
 const { composeBuildEnv, reserveImageFile } = await import('./compose-build-env.js');
+// The real text: the mock above stands in for the turn, not for the hook it names.
+const { TURN_HOOK } = await vi.importActual<typeof import('./build-cache.js')>('./build-cache.js');
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -31,7 +33,7 @@ afterEach(() => {
 const BUILDER = 'gco-acceptance-aaaaaa-33-1000';
 
 describe('composeBuildEnv', () => {
-  it('asks Docker nothing while this process holds the turn', async () => {
+  it('takes no turn while this process holds one', async () => {
     vi.stubEnv('BUILDX_BUILDER', BUILDER);
     hoisted.held.mockReturnValue(BUILDER);
     expect(await composeBuildEnv()).toEqual({ BUILDX_BAKE_ENTITLEMENTS_FS: '0' });
@@ -79,7 +81,7 @@ describe('reserveImageFile', () => {
 interface TurnShape {
   /** Every hook or test callback that builds, in source order: its kind and offset. */
   readonly building: { readonly kind: string; readonly at: number }[];
-  /** The offset of `beforeAll(…reserveImageFile()…, IMAGE_FILE_HOOK_TIMEOUT_MS)`, if any. */
+  /** The offset of the turn hook ({@link TURN_HOOK}), if any. */
   readonly turnHook: number | undefined;
   /** Whether that hook takes the turn only under `if (!skip)`: a skipped file holds no turn. */
   readonly turnHookSkips: boolean;
@@ -226,7 +228,7 @@ function turnShape(text: string, imported: ReadonlyMap<string, Set<string>> = ne
 function turnProblem(shape: TurnShape): string | undefined {
   if (shape.building.length === 0) return undefined;
   if (shape.turnHook === undefined) {
-    return 'builds images without beforeAll(reserveImageFile, IMAGE_FILE_HOOK_TIMEOUT_MS)';
+    return `builds images without its turn hook: ${TURN_HOOK}`;
   }
   if (!shape.turnHookSkips) {
     return 'takes the turn even when the file skips: call reserveImageFile() under if (!skip)';
@@ -249,7 +251,7 @@ describe('the turn guard reads a module', () => {
   });
 
   it('fails a module without the hook, or with a building hook before it', () => {
-    expect(turnProblem(turnShape(`${build}\nit('x', async () => { await build(); });`))).toMatch(/without beforeAll/);
+    expect(turnProblem(turnShape(`${build}\nit('x', async () => { await build(); });`))).toMatch(/without its turn hook/);
     expect(turnProblem(turnShape(`beforeAll(async () => { await startLiveStack(dir); });\n${hook}`))).toMatch(
       /a beforeAll that builds comes before the turn hook/,
     );
@@ -259,7 +261,7 @@ describe('the turn guard reads a module', () => {
     // The hook needs its own budget.
     expect(
       turnProblem(turnShape(`beforeAll(async () => { await reserveImageFile(); });\nit('x', async () => { await composeBuildEnv(); });`)),
-    ).toMatch(/without beforeAll/);
+    ).toMatch(/without its turn hook/);
     // A skipped file must not take the engine: its turn would hold it for tests that never run.
     const unguarded = 'beforeAll(async () => {\n  await reserveImageFile();\n}, IMAGE_FILE_HOOK_TIMEOUT_MS);';
     expect(turnProblem(turnShape(`${unguarded}\nit('x', async () => { await composeBuildEnv(); });`))).toMatch(
@@ -267,12 +269,18 @@ describe('the turn guard reads a module', () => {
     );
   });
 
+  it('passes the hook the messages name', () => {
+    const named = `${TURN_HOOK};\nit('x', async () => { await composeBuildEnv(); });`;
+    expect(turnProblem(turnShape(named))).toBeUndefined();
+    expect(turnProblem(turnShape("it('x', async () => { await composeBuildEnv(); });"))).toContain(TURN_HOOK);
+  });
+
   it('follows builders a shared module exports', () => {
     const shared = turnShape(`export ${build}`);
     expect([...shared.exportedBuilders]).toEqual(['build']);
     const imported = new Map([['x.acceptance.shared.ts', shared.exportedBuilders]]);
     const user = "import { build as b } from './x.acceptance.shared.js';\nit('x', async () => { await b(); });";
-    expect(turnProblem(turnShape(user, imported))).toMatch(/without beforeAll/);
+    expect(turnProblem(turnShape(user, imported))).toMatch(/without its turn hook/);
   });
 });
 

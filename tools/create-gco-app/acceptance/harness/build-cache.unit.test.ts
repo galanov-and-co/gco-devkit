@@ -15,6 +15,7 @@ import {
   PS_RETRY_MS,
   PS_TRIES,
   REMOVE_BOUND_MS,
+  TURN_HOOK,
   TURN_START_BOUND_MS,
   heldTurn,
   releaseTurn,
@@ -780,9 +781,10 @@ describe('the Docker disk check', () => {
     await reserveDiskForImageFile(SELF_NAME, { ...free.opts, wait: false });
     expect(free.opts.freeGb).toHaveBeenCalledTimes(1);
     const held = check([500], [[], [OLDER, SELF_NAME]]);
-    await expect(reserveDiskForImageFile(SELF_NAME, { ...held.opts, wait: false })).rejects.toThrow(
-      `${OLDER} is inside an image file, and this file took no turn`,
-    );
+    const thrown = reserveDiskForImageFile(SELF_NAME, { ...held.opts, wait: false });
+    await expect(thrown).rejects.toThrow(`${OLDER} is inside an image file, and this file took no turn`);
+    // It names the hook the turn guard accepts (compose-build-env.unit.test.ts feeds it to the guard).
+    await expect(thrown).rejects.toThrow(`give it \`${TURN_HOOK}\` before every hook that builds`);
     expect(held.sleep).not.toHaveBeenCalled();
     // It booted to read the disk, so it stops again before it throws.
     expect(held.stop.mock.calls).toEqual([[SELF_NAME]]);
@@ -908,6 +910,21 @@ describe('takeImageFileTurn', () => {
     expect(left.calls.map((call) => call[1])).toContain('inspect');
     expect(log.mock.calls.flat().join('\n')).toContain('was still running from a file that never ended');
     expect(heldTurn()).toBe(SELF_NAME);
+  });
+
+  it('records no turn when the reservation throws', async () => {
+    quiet();
+    // A live run (this process's pid) is inside an image file, and a backstop turn never waits.
+    const LIVE = acceptanceBuilderName({ host: SELF.host, pid: process.pid, start: 900 });
+    const held = fakeDocker((args) => {
+      if (args[0] === 'ps' && args[1] === '-q') return { exitCode: 0, output: '' };
+      if (args[0] === 'ps') return { exitCode: 0, output: `${builderContainer(LIVE)}\n` };
+      return OK;
+    });
+    await expect(takeImageFileTurn(SELF_NAME, { run: held.run, wait: false })).rejects.toThrow(
+      `${LIVE} is inside an image file, and this file took no turn`,
+    );
+    expect(heldTurn()).toBeUndefined();
   });
 
   it('throws naming docker ps when it keeps failing, and never stops the builder or records a turn', async () => {

@@ -41,7 +41,7 @@ afterEach(() => {
 });
 
 describe('a docker ps that fails mid-file', () => {
-  it('cannot fail a build or stop the builder: the turn holder asks Docker nothing', async () => {
+  it('cannot fail a build or stop the builder once the file holds its turn', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
     vi.stubEnv('BUILDX_BUILDER', BUILDER);
     let lists = 0;
