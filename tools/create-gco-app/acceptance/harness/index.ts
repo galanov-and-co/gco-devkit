@@ -266,6 +266,7 @@ export {
   goProfileFileBlocks,
   manifestCoverageSummary,
   eslintMessages,
+  stylelintWarnings,
   builtHtmlPages,
   readSeoReport,
   astroCheckSummary,
@@ -297,6 +298,7 @@ export {
   type CoverageThresholdBreach,
   type ManifestCoverageSummary,
   type EslintMessage,
+  type StylelintWarning,
   type SeoReportSummary,
   type LighthouseRun,
 } from './run.js';

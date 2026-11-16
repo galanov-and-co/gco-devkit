@@ -670,6 +670,123 @@ export async function mutateFrontendLintCss(
 }
 
 /**
+ * The `.astro` file the `lint:css` units negatives write, relative to the
+ * frontend. The template ships no `<style>` block, so the rows bring their own;
+ * `src/layouts/` is a directory the template does ship, inside `lint:css`'s
+ * `src/**` glob.
+ */
+export const UNITS_PROBE_ASTRO = 'src/layouts/UnitsProbe.astro';
+
+/** The shared config's px font-size rule (`configs/stylelint/index.js`). */
+export const PX_FONT_SIZE_RULE = 'declaration-property-unit-disallowed-list';
+
+/**
+ * Write {@link UNITS_PROBE_ASTRO} with one `<style>` declaration block.
+ * `.title` is kebab-case, so `selector-class-pattern` stays quiet, and the
+ * `src/**\/*.astro` override switches strict-value off: the only rule the block
+ * can trip is the one the row names. Refuses when the file already exists or
+ * `src/layouts/` is gone, so a template change cannot turn the write into a
+ * no-op or an edit of a real layout.
+ */
+async function writeUnitsProbeAstro(
+  projectDir: string,
+  name: string,
+  declarations: readonly string[],
+): Promise<void> {
+  const fe = path.join(projectDir, frontendDir(name));
+  const layouts = path.join(fe, 'src/layouts');
+  if (!(await isDirectory(layouts))) missing(layouts);
+  const probe = path.join(fe, UNITS_PROBE_ASTRO);
+  if (await isFile(probe)) {
+    throw new Error(`negative mutation precondition failed: ${probe} already exists.`);
+  }
+  await writeFile(
+    probe,
+    [
+      '<p class="title">Units probe</p>',
+      '',
+      '<style>',
+      '  .title {',
+      ...declarations.map((d) => `    ${d}`),
+      '  }',
+      '</style>',
+      '',
+    ].join('\n'),
+    'utf-8',
+  );
+}
+
+/** Insert `lines` at the top of `global.css`'s single `@theme {` block. */
+async function patchThemeBlock(
+  projectDir: string,
+  name: string,
+  lines: readonly string[],
+): Promise<void> {
+  const css = path.join(projectDir, frontendDir(name), 'src/styles/global.css');
+  if (!(await isFile(css))) missing(css);
+  await patchFile(css, (content) => {
+    const opener = '\n@theme {\n';
+    const at = content.indexOf(opener);
+    if (at === -1 || content.includes(opener, at + 1)) {
+      throw new Error(
+        `negative mutation precondition failed: ${css} must hold exactly one ` +
+          '`@theme {` block to patch.',
+      );
+    }
+    const end = at + opener.length;
+    return content.slice(0, end) + lines.map((l) => `  ${l}\n`).join('') + content.slice(end);
+  });
+}
+
+/** FE `lint:css` ← a px `font-size` in an `.astro` `<style>` block. */
+export async function mutateFrontendCssPxFontSizeAstro(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  await writeUnitsProbeAstro(projectDir, name, ['font-size: 20px;']);
+}
+
+/** FE `lint:css` ← a px `--text-*` token in `global.css`'s `@theme`. */
+export async function mutateFrontendCssPxTextToken(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  await patchThemeBlock(projectDir, name, ['--text-lg: 18px;']);
+}
+
+/**
+ * FE `lint:css` ← a disable comment with no `-- <reason>` over a px
+ * `font-size` (`reportDescriptionlessDisables`). The comment does silence the
+ * px rule, so the only problem left is the missing description.
+ */
+export async function mutateFrontendCssDescriptionlessDisable(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  await writeUnitsProbeAstro(projectDir, name, [
+    `/* stylelint-disable-next-line ${PX_FONT_SIZE_RULE} */`,
+    'font-size: 20px;',
+  ]);
+}
+
+/** The px token the allowed-exception positive adds, and its line. */
+export const REASONED_PX_TOKEN = '--text-caption: 13px;';
+
+/**
+ * FE `lint:css` positive copy ← the allowed exception: a px `--text-*` token in
+ * `@theme` under a disable comment WITH a reason (styling.md §5 Units).
+ */
+export async function mutateFrontendCssReasonedPxToken(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  await patchThemeBlock(projectDir, name, [
+    `/* stylelint-disable-next-line ${PX_FONT_SIZE_RULE} -- caption size fixed by the print spec */`,
+    REASONED_PX_TOKEN,
+  ]);
+}
+
+/**
  * FE `lint:astro` ← an `astro check` type error inside an `.astro` page. We
  * inject a type-invalid expression into the index page's frontmatter.
  */

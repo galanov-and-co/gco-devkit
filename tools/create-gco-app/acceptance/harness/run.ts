@@ -97,6 +97,35 @@ export function countStylelintFiles(result: CommandResult): number {
   ).length;
 }
 
+/** One problem from a `stylelint --formatter json` report, with the file it is in. */
+export interface StylelintWarning {
+  readonly source: string;
+  readonly line: number;
+  readonly rule: string;
+  readonly text: string;
+}
+
+/**
+ * Every problem a `stylelint --formatter json` run reported, flattened across
+ * files. Reads the COMBINED output, as {@link countStylelintFiles} does: stylelint
+ * 17 writes the report to stderr. A disable comment stylelint grades
+ * (`reportDescriptionlessDisables`, `reportNeedlessDisables`) is reported here
+ * too, under the rule `--report-descriptionless-disables` / `--report-needless-disables`.
+ */
+export function stylelintWarnings(result: CommandResult): StylelintWarning[] {
+  return extractJsonArray(result.output).flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') return [];
+    const { source, warnings } = entry as { source?: unknown; warnings?: unknown };
+    if (typeof source !== 'string' || !Array.isArray(warnings)) return [];
+    return (warnings as { line?: unknown; rule?: unknown; text?: unknown }[]).map((w) => ({
+      source,
+      line: typeof w.line === 'number' ? w.line : 0,
+      rule: typeof w.rule === 'string' ? w.rule : '',
+      text: typeof w.text === 'string' ? w.text : '',
+    }));
+  });
+}
+
 /**
  * Extract the first top-level JSON ARRAY embedded anywhere in a (possibly
  * multi-line, mixed) text blob — the shape eslint / stylelint `--format json`
@@ -1063,6 +1092,14 @@ const RUN_ROWS: Record<PerInstanceFamily, readonly RunRow[]> = {
     { key: 'format:check:negative', check: 'format:check', laterInstances: false },
     { key: 'lint:css:positive', check: 'lint:css', laterInstances: false },
     { key: 'lint:css:negative', check: 'lint:css', laterInstances: false },
+    // The shared config's px font-size rule and its disable-comment grading
+    // (`@galanov-and-co/config-stylelint`, gco-devkit#1251). `.stylelintrc.json`
+    // and `global.css` ship verbatim to every frontend, so a later instance
+    // lints the same sources under the same config.
+    { key: 'lint:css:px-font-size-astro:negative', check: 'lint:css', laterInstances: false },
+    { key: 'lint:css:px-text-token:negative', check: 'lint:css', laterInstances: false },
+    { key: 'lint:css:descriptionless-disable:negative', check: 'lint:css', laterInstances: false },
+    { key: 'lint:css:reasoned-px-token:positive', check: 'lint:css', laterInstances: false },
     { key: 'lint:code:positive', check: 'lint:code', laterInstances: false },
     { key: 'lint:code:negative', check: 'lint:code', laterInstances: false },
     { key: 'lint:astro:positive', check: 'lint:astro', laterInstances: true },

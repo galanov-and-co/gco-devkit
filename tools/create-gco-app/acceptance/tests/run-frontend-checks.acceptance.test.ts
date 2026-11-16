@@ -11,6 +11,10 @@
  *  |                           |                              | catalog, named    |
  *  | format:check              | runs                         | mis-indented file |
  *  | lint:css                  | runs; files-linted > 0       | stylelint rule    |
+ *  |                           | (copy) a px `--text-*` token | px `font-size` in |
+ *  |                           | with a reasoned disable      | `.astro`; px      |
+ *  |                           | passes                       | `--text-*` token; |
+ *  |                           |                              | reasonless disable|
  *  | lint:code                 | runs; files-linted > 0       | no-debugger rule; |
  *  |                           |                              | deep `.svelte`    |
  *  |                           |                              | boundary import;  |
@@ -172,6 +176,7 @@ import {
   builtHtmlPages,
   eslintMessages,
   frontendDir,
+  stylelintWarnings,
   loadSharedScaffolds,
   mutations,
   pageWeightPage,
@@ -694,6 +699,136 @@ function frontendChecks(
         `frontend ${name} lint:css must FAIL on a stylelint rule violation`,
       ).not.toBe(0);
     }, 10 * 60_000);
+
+    /**
+     * `lint:css` with stylelint's JSON report, on a `withMutatedCopy` copy.
+     * Extra arguments reach the script's own `stylelint` call, so the copy is
+     * linted with the scaffold's glob, `--cache` and `--max-warnings 0`.
+     */
+    const lintCssJsonOnCopy = (
+      label: string,
+      mutate: (copy: string, name: string) => Promise<void>,
+    ): Promise<CommandResult> =>
+      withMutatedCopy(
+        getScaffold().projectDir,
+        async (copy) => {
+          await mutate(copy, name);
+          return runCommand('pnpm', ['run', 'lint:css', '--formatter', 'json'], {
+            cwd: path.join(copy, frontendDir(name)),
+            timeout: 6 * 60_000,
+          });
+        },
+        { label: `fe-${name}-${label}`, excludeNodeModules: false },
+      );
+
+    /**
+     * A units negative fails on exactly ONE problem: the named rule, in the file
+     * the mutation wrote. Exit 2 is stylelint's "problems found"; 1 (a crash) and
+     * 78 (a config error) mean it never graded the file. The single-problem pin
+     * keeps the class-name pattern or strict-value from standing in for the rule.
+     */
+    const expectOnlyProblem = (
+      result: CommandResult,
+      file: string,
+      rule: string,
+      text?: string,
+    ): void => {
+      const report = withoutCommandEcho(result.output).slice(-3000);
+      expect(result.exitCode, `frontend ${name} lint:css must exit 2 on ${rule}:\n${report}`).toBe(
+        2,
+      );
+      const problems = stylelintWarnings(result);
+      expect(
+        problems,
+        `frontend ${name} lint:css must report only ${rule}:\n${report}`,
+      ).toHaveLength(1);
+      const [problem] = problems;
+      expect(problem!.rule).toBe(rule);
+      expect(
+        problem!.source.endsWith(`/${file}`),
+        `problem is in ${problem!.source}, not ${file}`,
+      ).toBe(true);
+      if (text !== undefined) expect(problem!.text).toBe(text);
+    };
+
+    rows('lint:css:px-font-size-astro:negative').skipIf(gate.skip)(
+      'lint:css — fails on a px font-size in an .astro <style> block [negative]',
+      async () => {
+        const result = await lintCssJsonOnCopy(
+          'css-px-astro-neg',
+          mutations.mutateFrontendCssPxFontSizeAstro,
+        );
+        expectOnlyProblem(result, mutations.UNITS_PROBE_ASTRO, mutations.PX_FONT_SIZE_RULE);
+      },
+      10 * 60_000,
+    );
+
+    rows('lint:css:px-text-token:negative').skipIf(gate.skip)(
+      'lint:css — fails on a px --text-* token in global.css @theme [negative]',
+      async () => {
+        const result = await lintCssJsonOnCopy(
+          'css-px-token-neg',
+          mutations.mutateFrontendCssPxTextToken,
+        );
+        expectOnlyProblem(result, 'src/styles/global.css', mutations.PX_FONT_SIZE_RULE);
+      },
+      10 * 60_000,
+    );
+
+    rows('lint:css:descriptionless-disable:negative').skipIf(gate.skip)(
+      'lint:css — fails on a px disable comment with no reason [negative]',
+      async () => {
+        const result = await lintCssJsonOnCopy(
+          'css-descless-neg',
+          mutations.mutateFrontendCssDescriptionlessDisable,
+        );
+        expectOnlyProblem(
+          result,
+          mutations.UNITS_PROBE_ASTRO,
+          '--report-descriptionless-disables',
+          `Disable for "${mutations.PX_FONT_SIZE_RULE}" is missing a description`,
+        );
+      },
+      10 * 60_000,
+    );
+
+    rows('lint:css:reasoned-px-token:positive').skipIf(gate.skip)(
+      'lint:css — passes on a px --text-* token whose disable comment gives a reason [positive]',
+      async () => {
+        let css = '';
+        const result = await withMutatedCopy(
+          getScaffold().projectDir,
+          async (copy) => {
+            await mutations.mutateFrontendCssReasonedPxToken(copy, name);
+            const fe = path.join(copy, frontendDir(name));
+            css = await readFile(path.join(fe, 'src/styles/global.css'), 'utf-8');
+            return runCommand('pnpm', ['run', 'lint:css', '--formatter', 'json'], {
+              cwd: fe,
+              timeout: 6 * 60_000,
+            });
+          },
+          { label: `fe-${name}-css-reasoned-px-pos`, excludeNodeModules: false },
+        );
+        expect(css, 'the copy does not carry the reasoned px token').toContain(
+          mutations.REASONED_PX_TOKEN,
+        );
+        expect(
+          result.exitCode,
+          `frontend ${name} lint:css refused a px token with a reasoned disable:\n` +
+            withoutCommandEcho(result.output).slice(-3000),
+        ).toBe(0);
+        // No-op proof: global.css was graded, and with nothing to report. The
+        // disable comment is also proof the rule fired on the token: under
+        // `reportNeedlessDisables`, a comment that silenced nothing is an error.
+        expect(stylelintWarnings(result)).toEqual([]);
+        expect(
+          countStylelintFiles(result),
+          `frontend ${name} stylelint linted 0 files — no-op (§6.4)`,
+        ).toBeGreaterThan(0);
+        expect(result.output).toContain('/src/styles/global.css"');
+      },
+      10 * 60_000,
+    );
 
     // ── lint:code ────────────────────────────────────────────────────────
     rows('lint:code:positive').skipIf(gate.skip)(

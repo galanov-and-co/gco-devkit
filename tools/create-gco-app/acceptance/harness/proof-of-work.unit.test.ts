@@ -27,6 +27,7 @@ import {
   readLighthouseRuns,
   readSeoReport,
   readUnitCoverageFile,
+  stylelintWarnings,
   vitestThresholdBreaches,
 } from './run.js';
 
@@ -176,6 +177,58 @@ describe('eslint JSON attribution', () => {
     const messages = eslintMessages(asResult(output));
     expect(messages.filter((m) => m.severity === 2).length).toBeGreaterThan(0);
     expect(messages.some((m) => m.message.includes('(a11y_missing_attribute)'))).toBe(false);
+  });
+});
+
+/**
+ * Fixtures: stylelint 17's real `--formatter json` report (on stderr) under the
+ * shared config, for the `lint:css` units rows, behind a pnpm-style script echo.
+ */
+describe('stylelint JSON attribution', () => {
+  const asResult = (output: string): CommandResult => ({
+    exitCode: 2,
+    stdout: '',
+    stderr: output,
+    output,
+    timedOut: false,
+    command: 'pnpm run lint:css --formatter json',
+    cwd: '/tmp/acceptance-app/frontend/main',
+  });
+
+  it('names the px rule and the file it fired in', () => {
+    expect(stylelintWarnings(asResult(fixture('stylelint-px-font-size.json.txt')))).toEqual([
+      {
+        source: '/tmp/acceptance-app/frontend/main/src/layouts/UnitsProbe.astro',
+        line: 5,
+        rule: 'declaration-property-unit-disallowed-list',
+        text: expect.stringMatching(/^px font size: use rem/) as string,
+      },
+    ]);
+  });
+
+  it('reads a graded disable comment as a problem of its own', () => {
+    expect(
+      stylelintWarnings(asResult(fixture('stylelint-descriptionless-disable.json.txt'))),
+    ).toEqual([
+      {
+        source: '/tmp/acceptance-app/frontend/main/src/layouts/UnitsProbe.astro',
+        line: 5,
+        rule: '--report-descriptionless-disables',
+        text: 'Disable for "declaration-property-unit-disallowed-list" is missing a description',
+      },
+    ]);
+  });
+
+  it('keeps every problem, so a second rule cannot hide behind the first', () => {
+    const rules = stylelintWarnings(
+      asResult(fixture('stylelint-px-font-size-and-class-pattern.json.txt')),
+    ).map((w) => w.rule);
+    expect(rules).toEqual(['declaration-property-unit-disallowed-list', 'selector-class-pattern']);
+  });
+
+  it('reads no problem from a clean report, or from no report', () => {
+    expect(stylelintWarnings(asResult(fixture('stylelint-clean.json.txt')))).toEqual([]);
+    expect(stylelintWarnings(asResult('$ true\n'))).toEqual([]);
   });
 });
 
