@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.4](https://github.com/galanov-and-co/gco-devkit/compare/postgres-migrate-v3.2.3...postgres-migrate-v3.2.4) (2026-11-16)
+
+
+### Bug Fixes
+
+* **postgres-migrate:** name a lock-wait cancellation one way whenever it lands ([#1287](https://github.com/galanov-and-co/gco-devkit/issues/1287)) ([a59f530](https://github.com/galanov-and-co/gco-devkit/commit/a59f530e6dd2ad122c4043c92f54a4d1dbc31bcd))
+
 ## [3.2.3](https://github.com/galanov-and-co/gco-devkit/compare/postgres-migrate-v3.2.2...postgres-migrate-v3.2.3) (2026-11-15)
 
 
