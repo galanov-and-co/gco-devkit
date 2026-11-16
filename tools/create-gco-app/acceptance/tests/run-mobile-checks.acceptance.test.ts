@@ -186,16 +186,17 @@
  */
 
 import path from 'node:path';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, readdir, rm } from 'node:fs/promises';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  cleanupDir,
   countEslintFiles,
   countEslintRule,
   countTotalTests,
   extractJson,
   isFile,
   loadSharedScaffolds,
+  makeScenarioDir,
   mobileDir,
   mutations,
   primeGeneratedClients,
@@ -1057,14 +1058,14 @@ function mobileChecks(
         // (no live registry — unlike the exempt `expo-doctor` below), so it
         // belongs in the acceptance tier: this is the gate that catches an Expo
         // SDK bump breaking the entry point / babel / metro / plugin graph.
-        // The output BUNDLE goes to an OS-temp dir (never written into the shared
-        // scaffold); any incidental Metro/.expo cache Metro drops in the app dir
+        // The output BUNDLE goes to a scenario dir in the suite base (never written
+        // into the shared scaffold; not `os.tmpdir()`, where macOS's dirhelper may
+        // delete the assets Expo copies from the pnpm store with their old
+        // timestamps, gco-devkit#536); any incidental Metro/.expo cache Metro drops in the app dir
         // is a tolerated idempotent artifact per the read-only contract — the
         // same as the sibling format/lint/test:unit positive checks, which also
         // run in place against the shared app dir.
-        const outDir = await mkdtemp(
-          path.join(tmpdir(), `cga-mobile-${name}-export-`),
-        );
+        const outDir = await makeScenarioDir(`mobile-${name}-export`);
         try {
           const result = await runCommand(
             'pnpm',
@@ -1111,7 +1112,7 @@ function mobileChecks(
             ).toBe(true);
           }
         } finally {
-          await rm(outDir, { recursive: true, force: true });
+          await cleanupDir(outDir);
         }
       },
       12 * 60_000,
@@ -1125,9 +1126,7 @@ function mobileChecks(
           scaffold.projectDir,
           async (copy) => {
             await mutations.mutateMobileTokenEntryImport(copy, name);
-            const outDir = await mkdtemp(
-              path.join(tmpdir(), `cga-mobile-${name}-export-tokens-`),
-            );
+            const outDir = await makeScenarioDir(`mobile-${name}-export-tokens`);
             try {
               const run = await runCommand(
                 'pnpm',
@@ -1152,7 +1151,7 @@ function mobileChecks(
                 tokens: await readBundleTokens(outDir, bundles),
               };
             } finally {
-              await rm(outDir, { recursive: true, force: true });
+              await cleanupDir(outDir);
             }
           },
           { label: `mobile-${name}-build-tokens-neg`, excludeNodeModules: false },
@@ -1198,9 +1197,7 @@ function mobileChecks(
           scaffold.projectDir,
           async (copy) => {
             await mutations.mutateMobileBuild(copy, name);
-            const outDir = await mkdtemp(
-              path.join(tmpdir(), `cga-mobile-${name}-export-neg-`),
-            );
+            const outDir = await makeScenarioDir(`mobile-${name}-export-neg`);
             try {
               return await runCommand(
                 'pnpm',
@@ -1216,7 +1213,7 @@ function mobileChecks(
                 { cwd: path.join(copy, mobileDir(name)), timeout: 10 * 60_000 },
               );
             } finally {
-              await rm(outDir, { recursive: true, force: true });
+              await cleanupDir(outDir);
             }
           },
           { label: `mobile-${name}-build-neg`, excludeNodeModules: false },

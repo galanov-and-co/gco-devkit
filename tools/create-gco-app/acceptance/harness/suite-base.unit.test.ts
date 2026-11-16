@@ -6,7 +6,7 @@
  * made beside it, so the rename into this process's `.trash` crosses no volume.
  */
 
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
@@ -209,6 +209,20 @@ describe('processStartedAtMs', () => {
     expect(started).toBeLessThanOrEqual(birthtimeMs + PID_START_SLACK_MS);
   });
 
+  // Seconds after spawn, so a start time read as "now", or with the elapsed time in the wrong unit, is seconds off.
+  it('reads a running child’s start to within a second and a half of its spawn', async () => {
+    const child = spawn('sleep', ['30'], { stdio: 'ignore' });
+    const spawnedAt = Date.now();
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 3200));
+      const started = processStartedAtMs(child.pid!);
+      expect(started).toBeDefined();
+      expect(Math.abs(started! - spawnedAt)).toBeLessThanOrEqual(1500);
+    } finally {
+      child.kill();
+    }
+  }, 15_000);
+
   it('is undefined for a process that has exited', () => {
     const child = spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))'], {
       encoding: 'utf-8',
@@ -253,13 +267,15 @@ describe('reapStaleSuiteRoots', () => {
     const live = 'cga-acceptance-333-cccccc';
     const own = `${suiteRootPrefix(process.pid)}dddddd`;
     const legacy = 'cga-acceptance-eeeeee';
+    // 333's maker started a second before its root, as a live run's does; its root's real birthtime decides.
+    const liveMakerStarted = Date.now() - 1000;
     const base = await fakeBase([dead, reused, live, own, legacy]);
     await writeFile(path.join(base, 'cga-acceptance-444-ffffff'), 'a file, not a root');
 
     const isAlive = (pid: number): boolean => pid === 222 || pid === 333;
-    // 222 started an hour from now, after its root; 333 started long before its root (a live run that slept).
+    // 222 started an hour from now, after its root: a reused pid.
     const startedAtMs = (pid: number): number | undefined =>
-      pid === 222 ? Date.now() + 3_600_000 : pid === 333 ? 0 : undefined;
+      pid === 222 ? Date.now() + 3_600_000 : pid === 333 ? liveMakerStarted : undefined;
     const reapedBefore = copyStats().reaped;
     const moved = await reapStaleSuiteRoots(base, { isAlive, startedAtMs });
 

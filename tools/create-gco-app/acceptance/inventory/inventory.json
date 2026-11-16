@@ -1,6 +1,7 @@
 {
   "tests": {
     "default": [
+      "scaffolder|acceptance/global-setup.unit.test.ts > global setup > reaps this host’s suite base before it builds a shared scaffold",
       "scaffolder|acceptance/harness/built-page-paths.unit.test.ts > builtPagePaths > anchors on the whole final segment: a route that merely contains it does not count",
       "scaffolder|acceptance/harness/built-page-paths.unit.test.ts > builtPagePaths > finds a locale nobody declared — the list comes from the build",
       "scaffolder|acceptance/harness/built-page-paths.unit.test.ts > builtPagePaths > ignores a same-route file that is not HTML",
@@ -298,6 +299,7 @@
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > probeCopyMethods leaves nothing in the base > a process that only probes, as `vitest list` of workspace.unit.test.ts does, leaves no root behind",
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > processIsAlive > answers for this process and not for one that has exited",
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > processStartedAtMs > is undefined for a process that has exited",
+      "scaffolder|acceptance/harness/suite-base.unit.test.ts > processStartedAtMs > reads a running child’s start to within a second and a half of its spawn",
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > processStartedAtMs > reads this process’s start: before now, and before anything it made",
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > reapStaleSuiteRoots > leaves a root it cannot move in place, names it on stderr, and neither counts nor reaps it",
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > reapStaleSuiteRoots > moves nothing when nothing is stale",

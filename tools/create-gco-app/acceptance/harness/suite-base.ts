@@ -3,18 +3,21 @@
  *
  * macOS runs `/usr/libexec/dirhelper` daily at 03:35 (`com.apple.bsd.dirhelper`,
  * `CLEAN_FILES_OLDER_THAN_DAYS=3`). It unlinks every regular file under `/private/var/folders/<a>/<b>/T` and
- * `…/TemporaryItems` whose birthtime AND atime are both older than three days. pnpm imports a scaffold's
- * `node_modules` from its store by clone or hard link, and both keep the store file's birthtime and atime; reading
- * the file does not refresh its atime. So a scaffold built under `os.tmpdir()` before a 03:35 run loses every
- * store-imported file whose store copy is over three days old by both clocks, and unrelated rows fail with
+ * `…/TemporaryItems` whose birthtime AND atime are both older than three days. Two things put such files in a
+ * scaffold however fresh it is, and reading a file does not refresh its atime:
+ *
+ * - pnpm imports `node_modules` from its store by clone or hard link, keeping each store file's birthtime and atime;
+ * - create-gco-app copies every template file that is not an `.eta` template with `copyFile`, which keeps the
+ *   devkit checkout's birthtime and atime. A copy of either (`fs.cp`, `copyFile`) keeps them again.
+ *
+ * So a scaffold under `os.tmpdir()` during a 03:35 run loses those files, and unrelated rows fail with
  * `Cannot find module` or `Cannot find package`.
  *
- * The suite therefore roots its scaffolds outside that scope whenever `os.tmpdir()` is inside it: in
- * `~/Library/Caches/gco-devkit-acceptance`, which neither dirhelper nor `com.apple.tmp_cleaner` reaches, and which
- * Time Machine excludes. (CacheDelete's low-disk app-cache purge is keyed on app bundle records, not on any
- * directory under `~/Library/Caches`.) Any other
- * `os.tmpdir()` is used as it is, so a `TMPDIR` pointed elsewhere is still honoured, and Linux CI runners, whose
- * temp dir no age cleaner touches mid-run, keep `os.tmpdir()` unchanged.
+ * The suite therefore roots its scaffolds, and any directory it fills from them or from the store, outside that
+ * scope whenever `os.tmpdir()` is inside it: in `~/Library/Caches/gco-devkit-acceptance`, which neither dirhelper
+ * nor `com.apple.tmp_cleaner` reaches, and which Time Machine excludes. Any other `os.tmpdir()` is used as it is,
+ * so a `TMPDIR` pointed elsewhere is still honoured, and Linux CI runners, whose temp dir no age cleaner touches
+ * mid-run, keep `os.tmpdir()` unchanged.
  *
  * Out of the cleaner's reach, a root that a crashed or killed run left behind is never hollowed, and a reboot no
  * longer clears it: it would keep its ~2.5 GB forever. Each root's name carries the pid of the process that made
