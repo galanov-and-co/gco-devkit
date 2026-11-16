@@ -49,10 +49,9 @@ overrides:
   # GHSA-g3hv-75wg-m249 (minimatch, fixed only in 11.0.1+). eslint, @eslint/config-array,
   # @typescript-eslint/typescript-estree and @expo/fingerprint declare minimatch ^10 in their
   # newest releases; each uses only `minimatch()`, `new Minimatch()` with `.match()`,
-  # `.pattern` and `.negate`, which 11 keeps. Parent-scoped, not `minimatch@10`: a blanket
-  # override would also move eslint-plugin-import-x 4.17.1, which imports `makeRe` (removed
-  # in 11). RETIRE each line when its parent declares minimatch >= 11.0.1 (`pnpm why -r
-  # minimatch` shows that parent on 11 without it).
+  # `.pattern` and `.negate`, which 11 keeps. Parent-scoped, so each line retires on its own:
+  # RETIRE each line when its parent declares minimatch >= 11.0.1 (`pnpm why -r minimatch`
+  # shows that parent on 11 without it).
   "eslint>minimatch": "^11.0.1"
   "@eslint/config-array>minimatch": "^11.0.1"
   "@typescript-eslint/typescript-estree>minimatch": "^11.0.1"

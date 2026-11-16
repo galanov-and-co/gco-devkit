@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { validateWorkspace } from './check-maturity-gate.mjs';
+import { temporaryExceptions, validateWorkspace } from './check-maturity-gate.mjs';
 
 const workspace = (entries) =>
   `minimumReleaseAge: 10080\nminimumReleaseAgeExclude:\n${entries.map((e) => `  - "${e}"`).join('\n')}\noverrides:\n  devalue: 5.9.3\n`;
@@ -68,6 +68,7 @@ test('maturity guard fails closed on malformed or duplicate policy keys', () => 
 });
 
 test('the shipped exception list is empty, so a retired exact entry is refused', () => {
+  assert.equal(temporaryExceptions.size, 0);
   assert.deepEqual(validateWorkspace(workspace(['@galanov-and-co/*'])), ['@galanov-and-co/*']);
   assert.throws(
     () => validateWorkspace(workspace(baseEntries)),

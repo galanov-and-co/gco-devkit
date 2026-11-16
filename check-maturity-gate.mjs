@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const workspacePath = resolve(dirname(fileURLToPath(import.meta.url)), 'pnpm-workspace.yaml');
 // Temporary exact security exceptions, as [name@version, Date.parse(maturity instant)].
 // None is open. Remove an entry here and in pnpm-workspace.yaml once it matures.
-const temporaryExceptions = new Map();
+export const temporaryExceptions = new Map();
 
 class GuardError extends Error {
   constructor(message, status = 1) {
