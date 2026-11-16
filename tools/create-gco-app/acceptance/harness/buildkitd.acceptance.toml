@@ -1,6 +1,6 @@
 # BuildKit config of the acceptance run's own builder, passed by build-cache.ts at `buildx create`.
-# The builder starts cold in every image file, and Docker Hub's blob CDN timed out its base-image
-# pulls (gco-devkit#1297). BuildKit tries the mirror first and falls back to registry-1.docker.io on
-# a miss or an error.
+# It lists mirror.gcr.io first for docker.io; BuildKit falls back to registry-1.docker.io on a miss
+# or an error. Pulling from Docker Hub, the harness timeouts killed builds that were still pulling
+# (gco-devkit#1297).
 [registry."docker.io"]
   mirrors = ["mirror.gcr.io"]

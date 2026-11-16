@@ -38,9 +38,9 @@
  * live run.
  *
  * Cost: each image file starts cold. Base images are pulled into the builder, which ignores the
- * daemon's image store and its `registry-mirrors`. The builder pulls `docker.io` through
- * mirror.gcr.io ({@link BUILDKITD_CONFIG_PATH}) and falls back to Docker Hub on a miss, because every
- * image file pulls its base images again and Docker Hub's blob CDN timed out builds (gco-devkit#1297).
+ * daemon's image store and its `registry-mirrors`. The builder's config ({@link BUILDKITD_CONFIG_PATH})
+ * lists mirror.gcr.io first for `docker.io`; BuildKit falls back to Docker Hub on a miss or an error.
+ * Pulling from Docker Hub, the harness timeouts killed builds that were still pulling (gco-devkit#1297).
  *
  * A leaf module: it imports nothing from the harness barrel.
  */
