@@ -1,5 +1,12 @@
 # Changelog
 
+## [8.3.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v8.2.2...create-gco-app-v8.3.0) (2026-11-16)
+
+
+### Features
+
+* **create-gco-app:** validate renovate.json and hold Renovate majors in every scaffold ([#1263](https://github.com/galanov-and-co/gco-devkit/issues/1263)) ([679ab64](https://github.com/galanov-and-co/gco-devkit/commit/679ab645a551deb5818ca1e39de2d8c1761da1cf))
+
 ## [8.2.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v8.2.1...create-gco-app-v8.2.2) (2026-11-16)
 
 
