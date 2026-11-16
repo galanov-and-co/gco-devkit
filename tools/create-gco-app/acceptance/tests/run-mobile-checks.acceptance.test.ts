@@ -463,7 +463,7 @@ function mobileChecks(
      * observe which app it ran in, so a second run of them is not per-instance
      * coverage.
      */
-    const rows = rowGate('mobile', battery, it);
+    const rows = rowGate('mobile', it, { battery });
 
     // ── deps:expo-catalog:check ──────────────────────────────────────────
     rows('deps:expo-catalog:check:positive').skipIf(gate.skip)(

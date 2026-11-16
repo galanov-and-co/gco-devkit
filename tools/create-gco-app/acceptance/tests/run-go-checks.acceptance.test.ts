@@ -175,7 +175,7 @@ function goChecks(
      * per-service only through the same rendered `Makefile.eta` that
      * `openapi-codegen-check` already exercises here.
      */
-    const rows = rowGate('go', battery, it);
+    const rows = rowGate('go', it, { battery });
 
     const compDir = (scaffold: GeneratedScaffold) =>
       path.join(scaffold.projectDir, goDir(name));

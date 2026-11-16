@@ -386,7 +386,7 @@ function frontendChecks(
      * configs and `tsconfig.json` ship verbatim — so a second execution repeats
      * work rather than covering a second thing.
      */
-    const rows = rowGate('frontend', battery, it, { except: VISUAL_ROW_KEYS });
+    const rows = rowGate('frontend', it, { battery, except: VISUAL_ROW_KEYS });
 
     const feDir = (scaffold: GeneratedScaffold) =>
       path.join(scaffold.projectDir, frontendDir(name));

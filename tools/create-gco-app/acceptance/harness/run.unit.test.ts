@@ -275,7 +275,7 @@ describe('VISUAL_ROW_KEYS — the frontend rows run-frontend-visual registers', 
   });
 
   it.each([['only'], ['except']] as const)('an unknown key in %s throws at collection', (kind) => {
-    expect(() => rowGate('frontend', 'full', testApi, { [kind]: [...VISUAL_ROW_KEYS, 'vrt:check:renamed'] })).toThrow(
+    expect(() => rowGate('frontend', testApi, { battery: 'full', [kind]: [...VISUAL_ROW_KEYS, 'vrt:check:renamed'] })).toThrow(
       'the frontend row scope names vrt:check:renamed, which RUN_ROWS.frontend does not declare',
     );
   });

@@ -53,7 +53,7 @@ function frontendVisual(
   name: string,
   battery: InstanceBattery,
 ): void {
-  const rows = rowGate('frontend', battery, it, { only: VISUAL_ROW_KEYS });
+  const rows = rowGate('frontend', it, { battery, only: VISUAL_ROW_KEYS });
   const runsVrtPositive = rows.runs('vrt:check:positive');
   const runsVrtNegative = rows.runs('vrt:check:negative');
   rows.assertComplete();

@@ -190,7 +190,7 @@ function workerChecks(
      * `build-install-and-typecheck` typechecks EVERY worker instance
      * (`workItemsFor`). What survives is what genuinely differs — see the header.
      */
-    const rows = rowGate('worker', battery, it);
+    const rows = rowGate('worker', it, { battery });
 
     /**
      * This instance's SHARED-scaffold codegen prime, run once for the whole
