@@ -1,0 +1,35 @@
+#!/bin/sh
+# The `go` the default vitest suite finds first on PATH: vitest.config.ts puts this directory there (gco-devkit#919).
+#
+# `go mod tidy` in a scaffolded Go service downloads its whole module graph, about 590 MB, into the cold module cache
+# every CI container starts with: 13 to 14 s of a 15 s create on a quiet laptop, and past vitest's 60 s timeout under
+# load. No test in that suite reads what tidy writes, and tidy's failure only warns, so the download proved nothing.
+# Here `go mod tidy` writes nothing: it appends its directory to $GCO_GO_MOD_TIDY_LOG when that is set, so a test can
+# see it was run, and exits 0. Every other command, `go mod tidy` with any further argument included, runs the real go,
+# the first one on PATH after this directory. The acceptance suite (vitest.acceptance.config.ts) runs the real tidy.
+if [ "$#" -eq 2 ] && [ "$1" = mod ] && [ "$2" = tidy ]; then
+  if [ -n "${GCO_GO_MOD_TIDY_LOG:-}" ]; then
+    printf '%s\n' "$PWD" >>"$GCO_GO_MOD_TIDY_LOG" || exit 1
+  fi
+  exit 0
+fi
+
+# Found through PATH, $0 is the PATH entry joined with /go, so its dirname is the entry to drop.
+self_dir=$(dirname -- "$0")
+real_path=
+old_ifs=$IFS
+IFS=:
+set -f
+for entry in $PATH; do
+  [ "$entry" = "$self_dir" ] && continue
+  real_path=${real_path:+$real_path:}$entry
+done
+set +f
+IFS=$old_ifs
+PATH=$real_path
+export PATH
+if [ "$(command -v go)" = "$0" ]; then
+  echo "go stand-in: the real go resolves to this stand-in ($0); refusing to run itself" >&2
+  exit 1
+fi
+exec go "$@"
