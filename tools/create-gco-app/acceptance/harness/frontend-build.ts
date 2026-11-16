@@ -10,14 +10,19 @@ import { runCommand, type CommandResult } from './exec.js';
 import type { GeneratedScaffold } from './generate.js';
 import { frontendDir } from './run.js';
 
+/** {@link feScript}'s options: the `package.json` script, and how to run it. */
+export interface FeScriptOptions {
+  readonly script: string;
+  readonly args?: readonly string[];
+  readonly timeout?: number;
+  readonly env?: Record<string, string>;
+}
+
 /** Run a frontend `package.json` script; never throws. */
 export function feScript(
   scaffold: GeneratedScaffold,
   name: string,
-  script: string,
-  args: string[] = [],
-  timeout = 8 * 60_000,
-  env: Record<string, string> = {},
+  { script, args = [], timeout = 8 * 60_000, env = {} }: FeScriptOptions,
 ): Promise<CommandResult> {
   return runCommand('pnpm', ['run', script, ...args], {
     cwd: path.join(scaffold.projectDir, frontendDir(name)),
@@ -57,7 +62,7 @@ export function frontendBuildOnce(
   let buildOnce: Promise<void> | undefined;
   return () => {
     buildOnce ??= (async () => {
-      const result = await feScript(getScaffold(), name, 'build', [], 8 * 60_000);
+      const result = await feScript(getScaffold(), name, { script: 'build', timeout: 8 * 60_000 });
       if (result.exitCode !== 0) {
         throw new Error(
           `frontend ${name} build (prerequisite) failed:\n` + result.output.slice(-2500),

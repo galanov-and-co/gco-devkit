@@ -93,7 +93,7 @@ function resolveVariable(
 
 /**
  * The test API an identifier stands for: `it` for `it`, for `const t = it`,
- * and for `const rows = rowGate(…, it)`. Undefined for anything else.
+ * and for `const rows = rowGate(…)`. Undefined for anything else.
  */
 function testApiOf(context: Rule.RuleContext, identifier: NodeOf<'Identifier'>): string | undefined {
   const variable = resolveVariable(context, identifier);

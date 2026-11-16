@@ -441,7 +441,7 @@ function frontendChecks(
       `build — produces a non-empty dist/ [positive] (${gate.reason})`,
       async () => {
         const scaffold = getScaffold();
-        const result = await feScript(scaffold, name, 'build');
+        const result = await feScript(scaffold, name, { script: 'build' });
         expect(
           result.exitCode,
           `frontend ${name} build failed:\n` + result.output.slice(-2500),
@@ -622,7 +622,7 @@ function frontendChecks(
 
     // ── format:check ─────────────────────────────────────────────────────
     rows('format:check:positive').skipIf(gate.skip)('format:check — passes on a clean scaffold [positive]', async () => {
-      const result = await feScript(getScaffold(), name, 'format:check');
+      const result = await feScript(getScaffold(), name, { script: 'format:check' });
       expect(
         result.exitCode,
         `frontend ${name} format:check failed:\n` + result.output.slice(-2000),
@@ -739,7 +739,7 @@ function frontendChecks(
 
     // ── lint:astro ───────────────────────────────────────────────────────
     rows('lint:astro:positive').skipIf(gate.skip)('lint:astro — passes on a clean scaffold [positive]', async () => {
-      const result = await feScript(getScaffold(), name, 'lint:astro');
+      const result = await feScript(getScaffold(), name, { script: 'lint:astro' });
       expect(
         result.exitCode,
         `frontend ${name} lint:astro failed:\n` + result.output.slice(-2000),
@@ -1245,7 +1245,7 @@ function frontendChecks(
       // directory. See `stopPreviews`.
       await stopPreviews(feDir(scaffold));
       const env = await a11yEnv();
-      const result = await feScript(scaffold, name, 'a11y', [], 10 * 60_000, env);
+      const result = await feScript(scaffold, name, { script: 'a11y', timeout: 10 * 60_000, env });
       // Read the leak BEFORE the safety net fires — `stopPreviews` below
       // would erase the evidence.
       const leaked = await previewPids(feDir(scaffold));
@@ -1396,7 +1396,7 @@ function frontendChecks(
       await ensureBuilt();
       const fe = feDir(scaffold);
       const startedAt = new Date();
-      const result = await feScript(scaffold, name, 'seo:check');
+      const result = await feScript(scaffold, name, { script: 'seo:check' });
       expect(
         result.exitCode,
         `frontend ${name} seo:check failed:\n` + result.output.slice(-2500),
@@ -2007,13 +2007,10 @@ function frontendChecks(
         const scaffold = getScaffold();
         await ensureBuilt();
         const startedAt = Date.now();
-        const result = await feScript(
-          scaffold,
-          name,
-          'performance:lighthouse',
-          [],
-          12 * 60_000,
-        );
+        const result = await feScript(scaffold, name, {
+          script: 'performance:lighthouse',
+          timeout: 12 * 60_000,
+        });
         // §6.3 flags performance:lighthouse as threshold/environment sensitive
         // with NO clean deterministic negative; the positive still asserts the
         // exit code and that Lighthouse did the work. Never a word in the

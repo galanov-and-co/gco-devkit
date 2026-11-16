@@ -106,14 +106,11 @@ function frontendVisual(
     const ensureVrtBaselines = (): Promise<void> => {
       vrtBaselinesOnce ??= (async () => {
         await ensureBuilt();
-        const result = await feScript(
-          getScaffold(),
-          name,
-          'vrt:update',
-          [],
-          16 * 60_000,
-          await vrtEnv(),
-        );
+        const result = await feScript(getScaffold(), name, {
+          script: 'vrt:update',
+          timeout: 16 * 60_000,
+          env: await vrtEnv(),
+        });
         if (result.exitCode !== 0) {
           throw new Error(
             `vrt:update bootstrap failed:\n` + result.output.slice(-2500),
@@ -128,14 +125,11 @@ function frontendVisual(
       async () => {
         const scaffold = getScaffold();
         await ensureVrtBaselines();
-        const result = await feScript(
-          scaffold,
-          name,
-          'vrt:check',
-          [],
-          16 * 60_000,
-          await vrtEnv(),
-        );
+        const result = await feScript(scaffold, name, {
+          script: 'vrt:check',
+          timeout: 16 * 60_000,
+          env: await vrtEnv(),
+        });
         expect(
           result.exitCode,
           `frontend ${name} vrt:check failed on baseline-matching dist/:\n` +
