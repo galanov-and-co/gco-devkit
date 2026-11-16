@@ -11,7 +11,7 @@
 
 import { mkdtemp, rm, readFile, stat, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -76,48 +76,100 @@ async function evaluateAppConfig(appDir: string): Promise<Record<string, unknown
   return (createRequire(compiled)(compiled) as { default: Record<string, unknown> }).default;
 }
 
+/** The devkit checkout this test runs in: its packages are the ones `use-local-deps` links. */
+const DEVKIT_CHECKOUT = path.join(import.meta.dirname, '..', '..', '..');
+
+/** Rewrite every target in an `exports` map (or a bare `main`) to sit under `prefix`. */
+function deepenTargets(value: unknown, prefix: string): unknown {
+  if (typeof value === 'string') return value.replace(/^\.\//, `./${prefix}/`);
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, target]) => [key, deepenTargets(target, prefix)]),
+  );
+}
+
+/** Every target string in an `exports` map. */
+function exportTargets(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  if (value === null || typeof value !== 'object') return [];
+  return Object.values(value).flatMap(exportTargets);
+}
+
 /**
- * Evaluate the rendered `metro.config.js` with every `@galanov-and-co/*`
- * entry it resolves linked into a fake devkit checkout OUTSIDE the workspace,
- * as `use-local-deps` links them: each package's `package.json` sits above the
- * resolved file (`dist/index.js`, `src/client.ts` style). Expo and Uniwind are
- * stubbed to pass the config through. Returns the config's `watchFolders` and
- * the real root of each package it resolved, by package name.
+ * Link `name` into `appDir/node_modules` as `use-local-deps` does: a symlink to a
+ * package in a fake devkit checkout OUTSIDE the workspace. The fake carries the
+ * real package's `name`, `type` and `exports` keys, so Node accepts exactly the
+ * entries the real package exports. Each target is moved two directories deeper
+ * than the real one (`lib/deep/`), so a fixed-depth root guess cannot pass.
+ * Returns the fake package's real root.
+ */
+async function linkFakeDevkitPackage(appDir: string, devkit: string, name: string): Promise<string> {
+  const short = name.split('/')[1] ?? name;
+  const real = (await readJson(path.join(DEVKIT_CHECKOUT, 'packages', short, 'package.json'))) as {
+    name: string;
+    type?: string;
+    exports?: unknown;
+    main?: string;
+  };
+  expect(real.name).toBe(name);
+  const root = path.join(devkit, 'packages', short);
+  const manifest = {
+    name: real.name,
+    ...(real.type ? { type: real.type } : {}),
+    ...(real.main ? { main: deepenTargets(real.main, 'lib/deep') } : {}),
+    exports: deepenTargets(real.exports, 'lib/deep'),
+  };
+  mkdirSync(root, { recursive: true });
+  writeFileSync(path.join(root, 'package.json'), JSON.stringify(manifest), 'utf-8');
+  for (const target of exportTargets(manifest.exports)) {
+    if (target.includes('*')) continue;
+    const file = path.join(root, target);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, '', 'utf-8');
+  }
+  const link = path.join(appDir, 'node_modules', name);
+  mkdirSync(path.dirname(link), { recursive: true });
+  symlinkSync(root, link, 'dir');
+  return realpathSync(root);
+}
+
+/**
+ * Evaluate the rendered `metro.config.js` against a real Node resolver: every
+ * `@galanov-and-co/*` runtime dependency in the rendered `package.json` is
+ * symlinked into the app's `node_modules` from a fake devkit checkout outside
+ * the workspace (`linkFakeDevkitPackage`), and the config's own `require` is a
+ * real `createRequire` rooted at the app. Only `expo/metro-config` and
+ * `uniwind/metro` are stubbed, to pass the config through. An entry the
+ * package does not export throws here, as it does when Metro loads the config.
+ * Returns the config's `watchFolders` and each linked package's real root.
  */
 async function evaluateMetroConfig(
   appDir: string,
+  deps: readonly string[],
 ): Promise<{ watchFolders: unknown; linkedRoots: Map<string, string> }> {
   const devkit = await mkdtemp(path.join(tmpdir(), 'cga-metro-devkit-'));
   tempDirs.push(devkit);
   const linkedRoots = new Map<string, string>();
-  const resolveEntry = (entry: string): string => {
-    if (!entry.startsWith('@galanov-and-co/')) return requireFromTest.resolve(entry);
-    const name = entry.split('/').slice(0, 2).join('/');
-    const root = path.join(devkit, 'packages', name.split('/')[1] ?? '');
-    linkedRoots.set(name, root);
-    const file = path.join(root, 'deep', 'entry', 'index.js');
-    mkdirSync(path.dirname(file), { recursive: true });
-    writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name }), 'utf-8');
-    writeFileSync(file, '', 'utf-8');
-    return file;
-  };
+  for (const name of deps) linkedRoots.set(name, await linkFakeDevkitPackage(appDir, devkit, name));
+  const configPath = path.join(appDir, 'metro.config.js');
+  const appRequire = createRequire(configPath);
   const stubs: Record<string, unknown> = {
     'expo/metro-config': { getDefaultConfig: () => ({ resolver: {} }) },
     'uniwind/metro': { withUniwindConfig: (config: unknown) => config },
   };
-  const fakeRequire = Object.assign(
-    (id: string): unknown => (id in stubs ? stubs[id] : requireFromTest(id)),
-    { resolve: resolveEntry },
+  const configRequire = Object.assign(
+    (id: string): unknown => (id in stubs ? stubs[id] : appRequire(id)),
+    { resolve: appRequire.resolve },
   );
   const module = { exports: {} as { watchFolders?: unknown } };
-  const source = await readText(path.join(appDir, 'metro.config.js'));
+  const source = await readText(configPath);
   // eslint-disable-next-line @typescript-eslint/no-implied-eval -- evaluating the rendered CommonJS config is the test
   const evaluate = new Function('require', 'module', '__dirname', source) as (
-    req: typeof fakeRequire,
+    req: typeof configRequire,
     mod: typeof module,
     dirname: string,
   ) => void;
-  evaluate(fakeRequire, module, appDir);
+  evaluate(configRequire, module, appDir);
   return { watchFolders: module.exports.watchFolders, linkedRoots };
 }
 
@@ -235,16 +287,15 @@ describe('createProject — mobile component', () => {
   it('watches the real root of every linked first-party runtime package (gco-devkit#1274)', async () => {
     const targetDir = await scaffoldMobileOnly();
     const appDir = path.join(targetDir, 'mobile', 'app');
-    const { watchFolders, linkedRoots } = await evaluateMetroConfig(appDir);
-
-    // Every `@galanov-and-co/*` package the bundle imports, linked into a
-    // devkit checkout outside the workspace as `use-local-deps` links it. Read
-    // from the rendered package.json, so a first-party runtime dependency added
-    // to the template without a watch root fails here, not at bundle time.
+    // The `@galanov-and-co/*` packages the bundle imports, read from the rendered
+    // package.json and linked from outside the workspace as `use-local-deps`
+    // links them. A first-party runtime dependency the config does not watch,
+    // or an entry its package does not export, fails here.
     const deps = Object.keys(
       (await readJson(path.join(appDir, 'package.json')))['dependencies'] as Record<string, string>,
     ).filter((name) => name.startsWith('@galanov-and-co/'));
     expect(deps).toEqual(['@galanov-and-co/i18n', '@galanov-and-co/openapi-toolkit']);
+    const { watchFolders, linkedRoots } = await evaluateMetroConfig(appDir, deps);
     expect(watchFolders).toEqual([targetDir, ...deps.map((name) => linkedRoots.get(name))]);
   });
 

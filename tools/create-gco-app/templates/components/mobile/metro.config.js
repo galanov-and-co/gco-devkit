@@ -9,14 +9,12 @@ const projectRoot = __dirname;
 const monorepoRoot = path.resolve(projectRoot, '../..');
 
 // Every `@galanov-and-co/*` package in this app's `dependencies`, by an entry
-// point it exports: the bundle imports each one. `use-local-deps` installs
-// them as `link:`s whose real target is the devkit checkout, outside the
-// generated monorepo. Metro requires symlink targets to be visible through
-// `watchFolders`; otherwise a package resolves in Node/TypeScript and fails
-// only at bundle time ("Unable to resolve module"). For a normal registry
-// install each resolves inside the monorepo's pnpm store and is a harmless
-// duplicate root. A first-party runtime dependency added to `package.json`
-// is added here too.
+// point it exports. `use-local-deps` links them to a devkit checkout outside
+// this monorepo; watching each one's real root makes Metro pick up edits made
+// there, and lets @expo/metro-file-map <= 57.0.4 resolve them at all (it
+// refuses paths above the `../..` monorepo root). A registry install sits
+// inside the monorepo, so the extra root is harmless. Add a new first-party
+// runtime dependency here too.
 const FIRST_PARTY_RUNTIME_ENTRIES = [
   '@galanov-and-co/i18n',
   '@galanov-and-co/openapi-toolkit/client',
