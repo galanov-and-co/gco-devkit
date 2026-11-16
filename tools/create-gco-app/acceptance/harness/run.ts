@@ -127,14 +127,71 @@ export function stylelintWarnings(result: CommandResult): StylelintWarning[] {
 }
 
 /**
+ * A failure message for a `lint:css --formatter json` run. It names the exit
+ * code, the files graded, every problem, and each entry's `invalidOptionWarnings`
+ * and `parseErrors`, with sources relative to the directory the run was in (the
+ * frontend). The raw report is one long line that vitest truncates before the
+ * rule that fired.
+ *
+ * When the report holds no file or no problem, stylelint may never have graded
+ * anything: a config error (exit 78), a crash, a missing script, or a report
+ * the reader refused. Their cause is outside the report, so the output there,
+ * less pnpm's `$` echo, is added, cut to `max` characters by {@link headAndTail}.
+ */
+export function lintCssDigest(result: CommandResult, max = 1500): string {
+  const span = jsonArraySpan(result.output);
+  const relative = (source: string): string => {
+    for (const root of [result.cwd, `/private${result.cwd}`]) {
+      if (source.startsWith(`${root}/`)) return source.slice(root.length + 1);
+    }
+    return source;
+  };
+  const notes = (key: 'invalidOptionWarnings' | 'parseErrors') =>
+    (span?.value ?? []).flatMap((entry) => {
+      if (!entry || typeof entry !== 'object') return [];
+      const { source } = entry as { source?: unknown };
+      const list = (entry as Record<string, unknown>)[key];
+      if (!Array.isArray(list)) return [];
+      return (list as { text?: unknown }[]).map((n) => ({
+        ...(typeof source === 'string' ? { source: relative(source) } : {}),
+        text: typeof n?.text === 'string' ? n.text : JSON.stringify(n),
+      }));
+    });
+  const files = countStylelintFiles(result);
+  const problems = stylelintWarnings(result).map((w) => ({ ...w, source: relative(w.source) }));
+  const invalidOptions = notes('invalidOptionWarnings');
+  const parseErrors = notes('parseErrors');
+  let digest = `exit ${result.exitCode}, files ${files}, problems ${JSON.stringify(problems)}`;
+  if (invalidOptions.length > 0) digest += `, invalid options ${JSON.stringify(invalidOptions)}`;
+  if (parseErrors.length > 0) digest += `, parse errors ${JSON.stringify(parseErrors)}`;
+  if (files === 0 || problems.length === 0) {
+    const outside = span
+      ? `${result.output.slice(0, span.start)}\n${result.output.slice(span.end)}`
+      : result.output;
+    const text = withoutCommandEcho(outside).trim();
+    digest += `\noutput outside the report:\n${text === '' ? '(none)' : headAndTail(text, max)}`;
+  }
+  return digest;
+}
+
+/**
  * Extract the first top-level JSON ARRAY embedded anywhere in a (possibly
  * multi-line, mixed) text blob — the shape eslint / stylelint `--format json`
  * emit. Scans for a balanced `[ … ]` (bracket-depth aware, string-literal
  * aware) and parses it. Returns `[]` when none is found.
  */
 function extractJsonArray(text: string): unknown[] {
+  return jsonArraySpan(text)?.value ?? [];
+}
+
+/**
+ * The first top-level JSON array in `text`, as {@link extractJsonArray} finds
+ * it, with where it starts and where it ends (exclusive). `undefined` when the
+ * first `[` opens no parseable array: then nothing in `text` is the report.
+ */
+function jsonArraySpan(text: string): { start: number; end: number; value: unknown[] } | undefined {
   const start = text.indexOf('[');
-  if (start === -1) return [];
+  if (start === -1) return undefined;
   let depth = 0;
   let inStr = false;
   let escaped = false;
@@ -153,14 +210,14 @@ function extractJsonArray(text: string): unknown[] {
       if (depth === 0) {
         try {
           const parsed: unknown = JSON.parse(text.slice(start, i + 1));
-          return Array.isArray(parsed) ? parsed : [];
+          return Array.isArray(parsed) ? { start, end: i + 1, value: parsed } : undefined;
         } catch {
-          return [];
+          return undefined;
         }
       }
     }
   }
-  return [];
+  return undefined;
 }
 
 /**

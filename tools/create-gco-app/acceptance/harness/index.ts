@@ -267,6 +267,7 @@ export {
   manifestCoverageSummary,
   eslintMessages,
   stylelintWarnings,
+  lintCssDigest,
   builtHtmlPages,
   readSeoReport,
   astroCheckSummary,

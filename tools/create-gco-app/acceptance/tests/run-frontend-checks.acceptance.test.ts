@@ -177,6 +177,7 @@ import {
   eslintMessages,
   frontendDir,
   stylelintWarnings,
+  lintCssDigest,
   loadSharedScaffolds,
   mutations,
   pageWeightPage,
@@ -680,16 +681,6 @@ function frontendChecks(
       },
       8 * 60_000,
     );
-
-    /**
-     * A failure message for a `lint:css` row: the exit code and the problems
-     * stylelint reported, each source cut to its basename. The raw report is one
-     * long line that vitest truncates before the rule that fired.
-     */
-    const lintCssDigest = (result: CommandResult): string =>
-      `exit ${result.exitCode}, problems ${JSON.stringify(
-        stylelintWarnings(result).map((w) => ({ ...w, source: path.basename(w.source) })),
-      )}`;
 
     /**
      * `lint:css` with stylelint's JSON report, on a `withMutatedCopy` copy.
