@@ -5,7 +5,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -19,13 +19,25 @@ const REAL_PATH = (process.env['PATH'] ?? '')
   .filter((entry) => entry !== STAND_IN_DIR)
   .join(path.delimiter);
 
+/**
+ * How long one `go` call here may take. Each answers in well under a second, offline; a stand-in that reaches itself
+ * again never answers, and a synchronous spawn would block the worker past vitest's own timeout.
+ */
+const SPAWN_TIMEOUT = 30_000;
+
 /** `go <args>` through `sh`, as a scaffold's execFile and a Makefile's `$(shell go …)` resolve it. */
 function go(args: string[], { cwd, pathValue, env = {} }: { cwd: string; pathValue: string; env?: Record<string, string> }) {
   const result = spawnSync('sh', ['-c', 'go "$@"', 'sh', ...args], {
     cwd,
     encoding: 'utf-8',
     env: { ...process.env, ...env, PATH: pathValue },
+    timeout: SPAWN_TIMEOUT,
+    killSignal: 'SIGKILL',
   });
+  expect(
+    result.error,
+    `\`go ${args.join(' ')}\` did not finish in ${SPAWN_TIMEOUT} ms: a stand-in that runs itself again loops`,
+  ).toBeUndefined();
   return { status: result.status, stdout: result.stdout };
 }
 
@@ -33,9 +45,15 @@ let dir: string;
 beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), 'cga-go-stand-in-'));
   writeFileSync(path.join(dir, 'go.mod'), 'module example.com/standin\n\ngo 1.26\n\nrequire github.com/google/uuid v1.6.0\n');
-  // A package whose import has no go.sum entry: the real `go list ./...` refuses it at once, offline, as it refuses a
-  // scaffolded service whose tidy the stand-in skipped, where a stand-in that ran no real go would print nothing.
-  writeFileSync(path.join(dir, 'main.go'), 'package main\n\nimport "github.com/google/uuid"\n\nfunc main() { _ = uuid.New() }\n');
+  // Two packages, one importing the other, whose import has no go.sum entry. As with a scaffolded service whose tidy
+  // the stand-in skipped, the real `go list ./...` exits 1 at once, offline, with the missing entry on stderr, and
+  // still lists both packages on stdout; a stand-in that ran no real go would print nothing.
+  writeFileSync(path.join(dir, 'main.go'), 'package main\n\nimport "example.com/standin/sub"\n\nfunc main() { sub.Use() }\n');
+  mkdirSync(path.join(dir, 'sub'));
+  writeFileSync(
+    path.join(dir, 'sub', 'sub.go'),
+    'package sub\n\nimport "github.com/google/uuid"\n\n// Use uses uuid.\nfunc Use() { _ = uuid.New() }\n',
+  );
 });
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
@@ -43,7 +61,8 @@ afterEach(() => {
 
 describe('the go stand-in', () => {
   it('is the go this suite finds first on PATH', () => {
-    const resolved = spawnSync('sh', ['-c', 'command -v go'], { encoding: 'utf-8' });
+    const resolved = spawnSync('sh', ['-c', 'command -v go'], { encoding: 'utf-8', timeout: SPAWN_TIMEOUT });
+    expect(resolved.error, `\`command -v go\` did not finish in ${SPAWN_TIMEOUT} ms`).toBeUndefined();
     expect(resolved.stdout.trim()).toBe(STAND_IN);
   });
 

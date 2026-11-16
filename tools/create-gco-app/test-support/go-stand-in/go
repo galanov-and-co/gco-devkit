@@ -4,12 +4,13 @@
 # `go mod tidy` in a scaffolded Go service downloads its whole module graph, about 590 MB, when the module cache is
 # cold: on a laptop, 13.5 to 14.3 s of a 15.3 to 16.2 s create. A fleet runner's container keeps its module cache from
 # job to job, and the cache is empty in any container that has not yet run a tidy: gco-runner-608-0 (CI job
-# 133284601979) had just run an i18n shard, and the 2026-10-13 timeouts were on the long-lived gco-runner-10-3 and
-# 10-1. Cold and under load, a full create outlived vitest's 60 s timeout (CI job 133216161111; on a laptop beside
-# 30 busy loops). No test in that suite reads what tidy writes, and tidy's failure only warns. Here `go mod tidy`
-# writes nothing: it appends its directory to $GCO_GO_MOD_TIDY_LOG when that is set, so a test can see it was run,
-# and exits 0. Every other command, `go mod tidy` with any further argument included, runs the real go: the first one
-# on PATH after this directory. No PR gate runs the real tidy; gco-devkit#1292 tracks one.
+# 133284601979) had just run an i18n shard. The 2026-10-13 timeouts were on the long-lived gco-runner-10-3 and 10-1,
+# whose cache state their expired logs cannot show. Cold and under load, a full create outlived vitest's 60 s
+# timeout (CI job 133216161111; on a laptop beside 30 busy loops). No test in that suite reads what tidy writes, and
+# tidy's failure only warns. Here `go mod tidy` writes nothing: it appends its directory to $GCO_GO_MOD_TIDY_LOG when
+# that is set, so a test can see it was run, and exits 0. Every other command, `go mod tidy` with any further argument
+# included, runs the real go: the first one on PATH after this directory. No PR gate runs the real tidy;
+# gco-devkit#1292 tracks one.
 if [ "$#" -eq 2 ] && [ "$1" = mod ] && [ "$2" = tidy ]; then
   if [ -n "${GCO_GO_MOD_TIDY_LOG:-}" ]; then
     pwd -P >>"$GCO_GO_MOD_TIDY_LOG" || exit 1
