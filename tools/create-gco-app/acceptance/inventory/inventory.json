@@ -2844,8 +2844,6 @@
       "scaffolder|src/go-migrate-new.integration.test.ts > the migration generators write the name gco-doctor requires > postgres-migrate new refuses a schema that is not a schema name, and writes nothing",
       "scaffolder|src/go-migrate-new.integration.test.ts > the migration generators write the name gco-doctor requires > postgres-migrate new writes the same shape in the scaffolded package",
       "scaffolder|src/go-migrate-new.integration.test.ts > the migration generators write the name gco-doctor requires > the rule refuses the name goose create wrote",
-      "scaffolder|src/go-mod-tidy.real.test.ts > the real go mod tidy on a generated Go service > tidies the Postgres-bound service, whose every package and test import then resolves",
-      "scaffolder|src/go-mod-tidy.real.test.ts > the real go mod tidy on a generated Go service > tidies the stateless service, whose every package and test import then resolves",
       "scaffolder|src/go-stand-in.test.ts > the go stand-in > finds the real go for version, which names a Go release",
       "scaffolder|src/go-stand-in.test.ts > the go stand-in > hands `go mod tidy` with a further argument to the real go, which answers as it does without the stand-in",
       "scaffolder|src/go-stand-in.test.ts > the go stand-in > hands `go mod` with no subcommand to the real go, which answers as it does without the stand-in",

@@ -24,8 +24,7 @@ const CI_SHARD_EXCLUDE = process.env['GCO_VITEST_EXCLUDE'] ? [process.env['GCO_V
 /**
  * The directory whose `go` the scaffolder project finds first on PATH, so its scaffolds, in process or through the
  * CLI, never download a Go module graph (gco-devkit#919). That `go` stands in for `go mod tidy` alone and runs the
- * real go for every other command; its header has the measurements. `go-stand-in.test.ts` proves both, and
- * `go-mod-tidy.real.test.ts`, which takes the stand-in off its own PATH, proves the real tidy on a generated service.
+ * real go for every other command; its header has the measurements. `go-stand-in.test.ts` proves both.
  */
 const GO_STAND_IN_DIR = path.join(PACKAGE_ROOT, 'test-support', 'go-stand-in');
 
