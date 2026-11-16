@@ -225,7 +225,11 @@ describe('startLiveStack builds before it starts', () => {
   });
 
   it('publishes every host port on the one it was given, and polls Traefik there', async () => {
-    const started = await startLiveStack(projectDir, { hostPorts, timeoutMs: 30_000, routeTimeoutMs: 5_000 });
+    const started = await startLiveStack(projectDir, {
+      hostPorts,
+      timeoutMs: 30_000,
+      routeTimeoutMs: 5_000,
+    });
     expect((await readFile(path.join(dir, 'up.log'), 'utf-8')).trim()).toBe(
       `HOST_PORT=${hostPorts['HOST_PORT']} HOST_POSTGRES_MAIN_PORT=45432`,
     );
@@ -236,16 +240,18 @@ describe('startLiveStack builds before it starts', () => {
 
   it('refuses to leave a published port on its default, before any call', async () => {
     const partial = { HOST_PORT: hostPorts['HOST_PORT']! };
-    await expect(startLiveStack(projectDir, { hostPorts: partial, timeoutMs: 30_000 })).rejects.toThrow(
-      /no host port for HOST_POSTGRES_MAIN_PORT in .*compose\.yaml/,
-    );
+    await expect(
+      startLiveStack(projectDir, { hostPorts: partial, timeoutMs: 30_000 }),
+    ).rejects.toThrow(/no host port for HOST_POSTGRES_MAIN_PORT in .*compose\.yaml/);
     await expect(readFile(path.join(dir, 'calls.log'), 'utf-8')).rejects.toThrow(/ENOENT/);
   });
 
   it('chooses a free host port for each variable when the caller gives none', async () => {
     // No server listens on the chosen HOST_PORT, so the route poll fails after `up`.
     const failure = startLiveStack(projectDir, { timeoutMs: 30_000, routeTimeoutMs: 1_000 });
-    await expect(failure).rejects.toThrow(/did not answer 2xx through Traefik at http:\/\/localhost:\d+/);
+    await expect(failure).rejects.toThrow(
+      /did not answer 2xx through Traefik at http:\/\/localhost:\d+/,
+    );
     const [line] = (await readFile(path.join(dir, 'up.log'), 'utf-8')).trim().split('\n');
     const match = /^HOST_PORT=(\d+) HOST_POSTGRES_MAIN_PORT=(\d+)$/.exec(line ?? '');
     expect(match, line).not.toBeNull();
