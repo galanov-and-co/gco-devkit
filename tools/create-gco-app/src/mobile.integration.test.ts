@@ -378,6 +378,19 @@ describe('createProject — mobile component', () => {
     },
   );
 
+  it('prefers the app store when both stores hold the package (gco-devkit#1274)', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const appDir = path.join(targetDir, 'mobile', 'app');
+    const toolkit = '@galanov-and-co/openapi-toolkit';
+    // An app-level link while the root holds a registry copy: two real paths.
+    // Metro resolves the app's copy first, so that is the one to watch.
+    const rootCopy = await linkFakeDevkitPackage(appDir, '', toolkit, undefined, 'root-hoisted');
+    const deps = ['@galanov-and-co/i18n', toolkit];
+    const { watchFolders, linkedRoots } = await evaluateMetroConfig(appDir, deps);
+    expect(linkedRoots.get(toolkit)).not.toBe(rootCopy);
+    expect(watchFolders).toEqual([targetDir, ...deps.map((name) => linkedRoots.get(name))]);
+  });
+
   it('refuses a first-party dependency that is not installed (gco-devkit#1274)', async () => {
     const targetDir = await scaffoldMobileOnly();
     const appDir = path.join(targetDir, 'mobile', 'app');

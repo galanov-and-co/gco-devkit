@@ -2729,6 +2729,7 @@
       "scaffolder|src/mobile.integration.test.ts > createProject — mobile component > loads the Intl polyfills first and each language’s data only when it is active",
       "scaffolder|src/mobile.integration.test.ts > createProject — mobile component > never re-renders a file gco-i18n sync owns",
       "scaffolder|src/mobile.integration.test.ts > createProject — mobile component > pins expo-localization on a TILDE in the SDK-frozen catalog",
+      "scaffolder|src/mobile.integration.test.ts > createProject — mobile component > prefers the app store when both stores hold the package (gco-devkit#1274)",
       "scaffolder|src/mobile.integration.test.ts > createProject — mobile component > refuses a first-party dependency that is not installed (gco-devkit#1274)",
       "scaffolder|src/mobile.integration.test.ts > createProject — mobile component > refuses a spec of the old `locales` shape before writing a scaffold",
       "scaffolder|src/mobile.integration.test.ts > createProject — mobile component > registers a release-please `node` package + 0.0.0 manifest entry",
