@@ -1183,8 +1183,8 @@ async function discardCopy(parent: string): Promise<void> {
  * `global-setup.ts` calls this through {@link reapStaleSuiteRootsIfRelocated}. Which roots are stale is
  * `isStaleSuiteRoot`'s rule. The move is a
  * `rename` into a directory only this process owns, so two runs reaping at once never delete one tree twice; the
- * loser's `rename` fails and it moves on. A root this process fails to move stays for the next run, and is named
- * on stderr. Should this process die mid-reap, its own root is stale in turn, `.trash` with it.
+ * loser's `rename` fails and it moves on. A root this process fails to move is named on stderr and not reaped by
+ * this run. Should this process die mid-reap, its own root is stale in turn, `.trash` with it.
  *
  * Returns the names moved. `options` replaces the process probes and the `rename`, for tests only.
  */
