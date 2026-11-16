@@ -459,34 +459,38 @@ describe('scan:secrets:staged, run against the staged state git handed the hook'
       const sandbox = makeSandbox();
       const index = path.join(sandbox.repo, '.git/index');
       const healed = `${index}.heal`;
-      const retries = path.join(sandbox.root, 'retries');
-      // The body sleeps only between attempts, so a `sleep` that counts its
-      // calls counts the attempts that saw the stale index. It heals the index
-      // in the foreground of the third: the heal lands between two attempts and
-      // inside the budget however slow the host is, and the body has already
-      // looked three times, where the unfixed body scanned at its first look.
-      // Nothing of the heal outlives the run.
+      const calls = path.join(sandbox.root, 'sleep-calls');
+      const healDone = path.join(sandbox.root, 'heal-done');
+      // A counting `sleep` on the container's PATH heals the index in the
+      // foreground of its third call, so the heal lands inside the budget however
+      // slow the host is, and nothing of it outlives the run.
       writeFileSync(
         path.join(sandbox.containerBin, 'sleep'),
         `#!/bin/sh
-n=$(($(cat ${q(retries)} 2>/dev/null || echo 0) + 1))
-echo "$n" > ${q(retries)}
-if [ "$n" -eq 3 ]; then cp ${q(path.join(sandbox.root, 'real-index'))} ${q(healed)} && mv ${q(healed)} ${q(index)} || exit 1; fi
+n=$(($(cat ${q(calls)} 2>/dev/null || echo 0) + 1))
+echo "$n" > ${q(calls)}
+if [ "$n" -eq 3 ]; then cp ${q(path.join(sandbox.root, 'real-index'))} ${q(healed)} && mv ${q(healed)} ${q(index)} && : > ${q(healDone)} || exit 1; fi
 exec /bin/sleep "$@"
 `,
       );
       chmodSync(path.join(sandbox.containerBin, 'sleep'), 0o755);
 
       const outcome = await runStaged(sandbox, { hook: staleIndexHook(sandbox) });
-      const retried = existsSync(retries) ? Number(readFileSync(retries, 'utf8')) : 0;
+      const called = existsSync(calls) ? Number(readFileSync(calls, 'utf8')) : 0;
       expect(
-        retried > 0 || outcome.refusals.length === 0,
-        "the body refused without calling sleep through the container's PATH (it never retried, or sleeps another way), so this cell's heal never ran",
+        called >= 3 || outcome.refusals.length === 0,
+        `the body refused after calling the counting sleep ${called} times, so this cell's heal never ran`,
+      ).toBe(true);
+      expect(
+        called < 3 || existsSync(healDone),
+        "this cell's heal failed on the counting sleep's third call",
       ).toBe(true);
       expectScanned(outcome, { leaks: true });
-      // At least three: the body saw the stale index three times before the heal.
-      // More would only mean extra sleeps per retry, which is no defect.
-      expect(retried, 'the body saw the stale index fewer than three times before it scanned').toBeGreaterThanOrEqual(3);
+      // The heal runs on the third call, so a scan with the leak after fewer
+      // calls means the index healed some other way. More calls are accepted: a
+      // body that keeps retrying after the index matched costs time, not
+      // correctness, and is not caught here.
+      expect(called, 'the body called the counting sleep fewer than three times before the scan').toBeGreaterThanOrEqual(3);
     },
   );
 
@@ -607,7 +611,9 @@ exec /bin/sleep "$@"
       () => '',
       (error: unknown) => String(error),
     );
-    const deadline = Date.now() + 20_000;
+    // 60 s: the stall has taken up to 20.8 s to start on a loaded macOS host
+    // (gco-devkit#1262), and the poll ends as soon as both pids are written.
+    const deadline = Date.now() + 60_000;
     let stalled = writtenPids(stall.pids);
     while (stalled.length === 0 && Date.now() < deadline) {
       await new Promise((done) => setTimeout(done, 20));
@@ -616,8 +622,8 @@ exec /bin/sleep "$@"
     expect(
       stalled,
       existsSync(stall.pids)
-        ? `the stall's pids file still held ${JSON.stringify(readFileSync(stall.pids, 'utf8'))}, not 2 pids, after 20 s`
-        : 'the stall wrote no pids file within 20 s',
+        ? `the stall's pids file still held ${JSON.stringify(readFileSync(stall.pids, 'utf8'))}, not 2 pids, after 60 s`
+        : 'the stall wrote no pids file within 60 s',
     ).toHaveLength(2);
     const group = Number(execFileSync('ps', ['-o', 'pgid=', '-p', String(stalled[0])], { encoding: 'utf8' }).trim());
 
