@@ -1,0 +1,32 @@
+#!/bin/sh
+# The `go` the default vitest suite finds first on PATH: vitest.config.ts puts this directory there (gco-devkit#919).
+#
+# A real `go mod tidy` in a scaffolded Go service downloads its whole module graph, about 590 MB, when the module
+# cache is cold (timings: measurements.txt in the gco-devkit#919 evidence). No test in that suite reads what tidy
+# writes, and tidy's failure only warns, so the suite uses this stand-in to make its time independent of the cache.
+# Here `go mod tidy` writes nothing: it appends its directory to $GCO_GO_MOD_TIDY_LOG when that is set, so a test can
+# see it was run, and exits 0. Every other command, `go mod tidy` with any further argument included, runs the real
+# go: the first one on PATH after this directory. No PR gate runs the real tidy; gco-devkit#1292 tracks one.
+# Incidents: see gco-devkit#919.
+if [ "$#" -eq 2 ] && [ "$1" = mod ] && [ "$2" = tidy ]; then
+  if [ -n "${GCO_GO_MOD_TIDY_LOG:-}" ]; then
+    pwd -P >>"$GCO_GO_MOD_TIDY_LOG" || exit 1
+  fi
+  exit 0
+fi
+
+# Found through PATH, $0 is the PATH entry joined with /go, so its dirname is the entry to drop.
+self_dir=$(dirname -- "$0")
+real_path=
+old_ifs=$IFS
+IFS=:
+set -f
+for entry in $PATH; do
+  [ "$entry" = "$self_dir" ] && continue
+  real_path=${real_path:+$real_path:}$entry
+done
+set +f
+IFS=$old_ifs
+PATH=$real_path
+export PATH
+exec go "$@"

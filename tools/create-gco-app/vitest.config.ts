@@ -21,11 +21,20 @@ const PACKAGE_ROOT = path.dirname(fileURLToPath(import.meta.url));
  */
 const CI_SHARD_EXCLUDE = process.env['GCO_VITEST_EXCLUDE'] ? [process.env['GCO_VITEST_EXCLUDE']] : [];
 
+/**
+ * The directory whose `go` the scaffolder project finds first on PATH, so its scaffolds, in process or through the
+ * CLI, never download a Go module graph (gco-devkit#919). That `go` stands in for `go mod tidy` alone and runs the
+ * real go for every other command; its header says why. `go-stand-in.test.ts` proves both.
+ */
+const GO_STAND_IN_DIR = path.join(PACKAGE_ROOT, 'test-support', 'go-stand-in');
+
 /** Applies to both projects: the scaffolder, and the templates it ships. */
 const SHARED = {
   environment: 'node',
-  // Integration tests shell out to real toolchains — notably `go mod tidy`
-  // when scaffolding a Go component, which downloads modules on a cold cache.
+  // Integration tests write whole scaffolds and the e2e tests start the CLI
+  // under tsx, which on a loaded runner take several times their quiet time
+  // (a full create with no real tidy, gco-devkit#919: 1.8 s quiet on a laptop,
+  // 12.0 s for its test beside 30 busy loops on 10 cores, 20.1 s beside 60).
   // Vitest's 5s default is too tight for that; 60s is a safe ceiling that
   // still surfaces a genuine hang. Per-test timeouts (e.g. the create/install
   // e2e tests) override this where they need more.
@@ -86,6 +95,7 @@ export default defineConfig({
           ...SHARED,
           name: 'scaffolder',
           root: PACKAGE_ROOT,
+          env: { PATH: [GO_STAND_IN_DIR, ...(process.env['PATH'] ? [process.env['PATH']] : [])].join(path.delimiter) },
           // `acceptance/**/*.unit.test.ts` is the harness's OWN fast coverage —
           // the scaffold-and-execute rows are `*.acceptance.test.ts` and belong
           // to `vitest.acceptance.config.ts`, which globs only those. A harness
