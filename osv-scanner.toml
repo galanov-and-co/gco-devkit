@@ -107,6 +107,11 @@ license.ignore = true
 reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
 
 [[PackageOverrides]]
+name = "@galanov-and-co/config-stylelint"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
 name = "@galanov-and-co/config-typescript"
 license.ignore = true
 reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."

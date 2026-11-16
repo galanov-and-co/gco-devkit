@@ -58,6 +58,7 @@
     "@galanov-and-co/config-eslint": "catalog:",
     "@galanov-and-co/config-playwright": "catalog:",
     "@galanov-and-co/config-prettier": "catalog:",
+    "@galanov-and-co/config-stylelint": "catalog:",
     "@galanov-and-co/config-typescript": "catalog:",
     "@galanov-and-co/eslint-rules": "catalog:",
     "@galanov-and-co/i18n-cli": "catalog:",
