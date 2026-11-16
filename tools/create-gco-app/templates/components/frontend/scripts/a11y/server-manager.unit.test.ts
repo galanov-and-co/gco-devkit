@@ -29,8 +29,8 @@ vi.mock('fs/promises', () => {
   return { readFile, unlink, default: { readFile, unlink } };
 });
 
-import { PREVIEW_HOST, TIMEOUTS } from './constants.js';
-import { ServerManager, portFromServerOutput } from './server-manager.js';
+import { PORTS, PREVIEW_HOST, TIMEOUTS } from './constants.js';
+import { ServerManager, portFromServerOutput, requestedPreviewPort } from './server-manager.js';
 
 const PROJECT_ROOT = '/tmp/project';
 const ASTRO_BIN = '/tmp/project/node_modules/astro/bin/astro.mjs';
@@ -153,6 +153,18 @@ describe('portFromServerOutput', () => {
   });
 });
 
+describe('requestedPreviewPort', () => {
+  it('is the default port when PREVIEW_PORT is unset or set but empty', () => {
+    expect(requestedPreviewPort({})).toBe(PORTS.DEFAULT);
+    expect(requestedPreviewPort({ PREVIEW_PORT: '' })).toBe(PORTS.DEFAULT);
+  });
+
+  it('is PREVIEW_PORT when set, and passes a non-number on for the server to refuse', () => {
+    expect(requestedPreviewPort({ PREVIEW_PORT: '45678' })).toBe(45678);
+    expect(requestedPreviewPort({ PREVIEW_PORT: 'abc' })).toBeNaN();
+  });
+});
+
 describe('ServerManager', () => {
   let portOpen: MockInstance<(port: number, host?: string) => Promise<boolean>>;
 
@@ -181,6 +193,7 @@ describe('ServerManager', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllEnvs();
   });
 
   describe('startPreviewServer — invocation', () => {
@@ -209,9 +222,18 @@ describe('ServerManager', () => {
     });
 
     it('defaults to port 4321', async () => {
+      vi.stubEnv('PREVIEW_PORT', undefined);
       await createManager().startPreviewServer();
 
       expect(spawnArgv()).toContain('4321');
+    });
+
+    it('defaults to PREVIEW_PORT when the caller set it', async () => {
+      vi.stubEnv('PREVIEW_PORT', '45678');
+      await createManager().startPreviewServer();
+
+      expect(spawnArgv()).toContain('45678');
+      expect(spawnArgv()).not.toContain('4321');
     });
 
     it('rejects a port outside the allowed range without spawning anything', async () => {

@@ -120,6 +120,17 @@ export function portFromServerOutput(output: string): number | null {
   return Number.isInteger(port) ? port : null;
 }
 
+/**
+ * The port to ask Astro for when the caller names none: `PREVIEW_PORT` when
+ * set, else {@link PORTS.DEFAULT}. The variable `playwright.vrt.config.ts` reads,
+ * with the same set-but-empty fallback (`Number('')` is 0). A value that is not
+ * a port is returned as is, so `startPreviewServer` refuses it by name.
+ */
+export function requestedPreviewPort(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env['PREVIEW_PORT'];
+  return raw === undefined || raw === '' ? PORTS.DEFAULT : Number(raw);
+}
+
 /** Keep only the last {@link LIMITS.CAPTURED_OUTPUT} characters of captured output. */
 function tail(output: string): string {
   return output.length > LIMITS.CAPTURED_OUTPUT
@@ -228,10 +239,11 @@ export class ServerManager {
   /**
    * Start a preview server and return where it actually bound.
    *
-   * @param requestedPort - port to ask Astro for. Honoured unless it is taken,
-   *   in which case the port actually bound is reported (and logged) instead.
+   * @param requestedPort - port to ask Astro for; {@link requestedPreviewPort}
+   *   by default. Honoured unless it is taken, in which case the port actually
+   *   bound is reported (and logged) instead.
    */
-  async startPreviewServer(requestedPort: number = PORTS.DEFAULT): Promise<ServerInfo> {
+  async startPreviewServer(requestedPort: number = requestedPreviewPort()): Promise<ServerInfo> {
     if (
       !Number.isInteger(requestedPort) ||
       requestedPort < VALIDATION.PORT_MIN ||
