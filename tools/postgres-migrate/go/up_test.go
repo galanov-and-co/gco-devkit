@@ -620,7 +620,7 @@ const (
 )
 
 // cancelAt cancels the run's context, once, at point in the nth query whose SQL holds match (the first when nth
-// is 0), and records the point it fired at.
+// is 0), and records the point and the query it fired at.
 type cancelAt struct {
 	match  string
 	point  cancelPoint
@@ -630,6 +630,8 @@ type cancelAt struct {
 	fired  atomic.Bool
 	// firedAt is the point it fired at, plus one; 0 until it fires.
 	firedAt atomic.Int32
+	// firedIn is how many matching queries had started when it fired: the one it fired in.
+	firedIn atomic.Int32
 }
 
 // cancelAtKey marks a query's context as the one cancelAt cancels in.
@@ -638,13 +640,14 @@ type cancelAtKey struct{}
 func (c *cancelAt) fire(at cancelPoint) {
 	if c.fired.CompareAndSwap(false, true) {
 		c.firedAt.Store(int32(at) + 1)
+		c.firedIn.Store(c.seen.Load())
 		c.cancel()
 	}
 }
 
-// reached reports whether cancelAt fired, and at its own point.
+// reached reports whether cancelAt fired at its own point, in its own (nth) query.
 func (c *cancelAt) reached() bool {
-	return c.firedAt.Load() == int32(c.point)+1
+	return c.firedAt.Load() == int32(c.point)+1 && c.firedIn.Load() == max(c.nth, 1)
 }
 
 // at reports whether sql is the query cancelAt cancels in, counting it.
