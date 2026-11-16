@@ -18,6 +18,7 @@ import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
 import { INHERITED_GIT_VARIABLES } from '../../src/scaffold/outside-any-repository.js';
 import { confineGitBelow } from './outside-any-repository.js';
+import { suiteBase } from './suite-base.js';
 
 const execFileAsync = promisify(execFile);
 const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..', '..');
@@ -190,10 +191,13 @@ describe('the acceptance run, started with git variables exported', () => {
   it('holds the guard in its global setup and in every worker it forks', async () => {
     const seen = await runProbes();
     const ceiling = realpathSync.native(tmpdir());
+    // On macOS the scaffolds may live in the relocated base (gco-devkit#536).
+    const base = suiteBase().dir;
 
     expect(seen.worker['pid']).not.toBe(seen.global['pid']);
     for (const [where, env] of Object.entries(seen)) {
       expect(env['GIT_CEILING_DIRECTORIES']?.split(path.delimiter) ?? [], where).toContain(ceiling);
+      expect(env['GIT_CEILING_DIRECTORIES']?.split(path.delimiter) ?? [], where).toContain(base);
       for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE', 'GIT_CONFIG_PARAMETERS']) {
         expect(env[name], `${where} ${name}`).toBeUndefined();
       }

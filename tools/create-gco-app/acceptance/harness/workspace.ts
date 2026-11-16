@@ -8,8 +8,10 @@
  *  - cleanup on success AND failure.
  *
  * All temp dirs live under a single suite-scoped root so a crashed run leaves
- * exactly one prunable directory. Tests should funnel every directory they
- * create through `makeScenarioDir` / `copyScaffold` so cleanup is centralized.
+ * exactly one prunable directory. The root's base is `suite-base.ts`'s
+ * (gco-devkit#536).
+ * Tests should funnel every directory they create through `makeScenarioDir` /
+ * `copyScaffold` so cleanup is centralized.
  *
  * COPY COST is the suite's dominant term: a full-multi-stack scaffold is
  * ~172k entries / 1.8 GB and ~102 copies are taken per complete run, so the
@@ -33,8 +35,15 @@ import {
   symlink,
   writeFile,
 } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
+import {
+  isStaleSuiteRoot,
+  processIsAlive,
+  processStartedAtMs,
+  type SuiteBase,
+  suiteBase,
+  suiteRootPrefix,
+} from './suite-base.js';
 
 /** Suite-scoped root for every acceptance temp dir created this process. */
 let suiteRootPromise: Promise<string> | undefined;
@@ -211,7 +220,8 @@ export function copyStats(): CopyStats {
  * Lazily create (once) the suite-scoped temp root.
  *
  * The path is REALPATH-resolved: on macOS `os.tmpdir()` returns a path under
- * the `/var` (and `/tmp`) symlinks (`/var/folders/...` → `/private/var/...`).
+ * the `/var` (and `/tmp`) symlinks (`/var/folders/...` → `/private/var/...`),
+ * and a `TMPDIR` or home may be reached through a link of its own.
  * Phase 1's `useLocalDeps` writes `pnpm-workspace.yaml` `overrides:` entries as
  * `link:` paths RELATIVE to the project dir; pnpm later resolves those links against the project's REAL
  * path. If the suite root keeps the symlinked form, every `link:` resolves one
@@ -222,14 +232,14 @@ export function copyStats(): CopyStats {
  * The memo is the in-flight PROMISE, not the resolved value. Memoizing the
  * value leaves an `await` between the `undefined` check and the assignment, so
  * two concurrent first callers — `global-setup.ts` builds both shared scaffolds
- * under one `Promise.all` — each create a root and one is orphaned in `$TMPDIR`
- * for the life of the machine. That also breaks the "no scaffold directory
+ * under one `Promise.all` — each create a root and one is orphaned in the
+ * base. That also breaks the "no scaffold directory
  * outside the single suite root" invariant this module exists to hold.
  */
 function ensureSuiteRoot(): Promise<string> {
   suiteRootPromise ??= createSuiteRoot().catch((err: unknown) => {
-    // Never memoize a rejection: a transient `$TMPDIR` failure would
-    // otherwise poison every later call in the process.
+    // Never memoize a rejection: a transient failure to make the suite root
+    // would otherwise poison every later call in the process.
     suiteRootPromise = undefined;
     throw err;
   });
@@ -237,7 +247,8 @@ function ensureSuiteRoot(): Promise<string> {
 }
 
 async function createSuiteRoot(): Promise<string> {
-  const created = await mkdtemp(path.join(tmpdir(), 'cga-acceptance-'));
+  // The pid in the name is what tells a crashed run's root from a live one.
+  const created = await mkdtemp(path.join(suiteBase().dir, suiteRootPrefix(process.pid)));
   return realpath(created);
 }
 
@@ -978,13 +989,17 @@ async function probeBestMethod(): Promise<CopyMethod> {
 }
 
 /**
- * A synthetic 3-file tree INSIDE the suite root. The location is the point: a
- * probe run elsewhere cannot predict APFS/reflink support at the actual
- * destination volume. Never probe by cloning the real 1.8 GB tree.
+ * A synthetic 3-file tree in the suite base, beside the suite roots. The location
+ * is the point: a probe run elsewhere cannot predict APFS/reflink support at the
+ * actual destination volume. Never probe by cloning the real 1.8 GB tree.
+ *
+ * Not inside the suite root: `workspace.unit.test.ts` probes at module load, so
+ * `vitest list` — which runs no `afterAll`, hence no `cleanupAll` — left one empty
+ * root behind per listing. The probe dir is named like a root, so {@link isStaleSuiteRoot} judges a leftover
+ * probe dir as it judges a root. Exported for `suite-base.unit.test.ts` only.
  */
-async function makeProbeTree(): Promise<string> {
-  const root = await ensureSuiteRoot();
-  const dir = await mkdtemp(path.join(root, 'copy-probe-'));
+export async function makeProbeTree(): Promise<string> {
+  const dir = await mkdtemp(path.join(suiteBase().dir, suiteRootPrefix(process.pid)));
   const src = path.join(dir, 'src');
   await mkdir(path.join(src, 'nested'), { recursive: true });
   await writeFile(path.join(src, 'file.txt'), 'probe\n');
@@ -1158,6 +1173,70 @@ async function discardCopy(parent: string): Promise<void> {
   } finally {
     stats.trashMs += Date.now() - started;
   }
+}
+
+/**
+ * Move every stale suite root in `base` into this process's `.trash` and delete it in the background, with the
+ * reaps `cleanupAll` drains (gco-devkit#536).
+ *
+ * `global-setup.ts` calls this through {@link reapStaleSuiteRootsIfRelocated}. Which roots are stale is
+ * `isStaleSuiteRoot`'s rule. The move is a
+ * `rename` into a directory only this process owns, so two runs reaping at once never delete one tree twice; the
+ * loser's `rename` fails and it moves on. A root this process fails to move is named on stderr and not reaped by
+ * this run. Should this process die mid-reap, its own root is stale in turn, `.trash` with it.
+ *
+ * Returns the names moved. `options` replaces the process probes and the `rename`, for tests only.
+ */
+export async function reapStaleSuiteRoots(base: string, options: ReapOptions = {}): Promise<string[]> {
+  const stale = {
+    self: process.pid,
+    isAlive: options.isAlive ?? processIsAlive,
+    startedAtMs: options.startedAtMs ?? processStartedAtMs,
+  };
+  const move = options.rename ?? rename;
+  const candidates: string[] = [];
+  for (const entry of await readdir(base, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const info = await stat(path.join(base, entry.name)).catch(() => undefined);
+    // A filesystem that records no birthtime reports 0; the mtime is then the latest the root can have been born.
+    const birthtimeMs = info === undefined ? 0 : info.birthtimeMs > 0 ? info.birthtimeMs : info.mtimeMs;
+    if (info !== undefined && isStaleSuiteRoot({ name: entry.name, birthtimeMs }, stale)) {
+      candidates.push(entry.name);
+    }
+  }
+  if (candidates.length === 0) return [];
+  const trash = path.join(await ensureSuiteRoot(), TRASH_DIR);
+  await mkdir(trash, { recursive: true });
+  const moved: string[] = [];
+  for (const name of candidates) {
+    const target = path.join(trash, `${name}-${randomBytes(6).toString('hex')}`);
+    try {
+      await move(path.join(base, name), target);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        console.warn(`[workspace] could not move stale suite root ${name} aside: ${(error as Error).message}`);
+      }
+      continue;
+    }
+    moved.push(name);
+    scheduleReap(target);
+  }
+  return moved;
+}
+
+export interface ReapOptions {
+  readonly isAlive?: (pid: number) => boolean;
+  readonly startedAtMs?: (pid: number) => number | undefined;
+  readonly rename?: (from: string, to: string) => Promise<void>;
+}
+
+/**
+ * `global-setup.ts`'s reap: {@link reapStaleSuiteRoots} on a relocated base, and nothing on `os.tmpdir()`, as on
+ * `main`. On a Linux runner box whose job containers share `/tmp` across pid namespaces, a pid says nothing about
+ * another job's root.
+ */
+export async function reapStaleSuiteRootsIfRelocated(base: SuiteBase, options: ReapOptions = {}): Promise<string[]> {
+  return base.relocated ? reapStaleSuiteRoots(base.dir, options) : [];
 }
 
 function scheduleReap(target: string): void {

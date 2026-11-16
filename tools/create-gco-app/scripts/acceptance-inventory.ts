@@ -38,6 +38,7 @@ import { normalizeGateReasons } from '../acceptance/harness/capabilities.js';
 import { ledgerProblems, REQUIRED_CI_STEPS, type Ledger } from '../acceptance/harness/ledger.js';
 import { generatedFileHashes } from '../acceptance/harness/structural.js';
 import { runRowKeys } from '../acceptance/harness/run.js';
+import { cleanupAll } from '../acceptance/harness/workspace.js';
 import { SCENARIOS } from '../acceptance/scenarios.js';
 
 const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..');
@@ -439,7 +440,10 @@ async function main(argv: readonly string[]): Promise<number> {
 
 const entrypoint = process.argv[1] ? path.resolve(process.argv[1]) : '';
 if (entrypoint === import.meta.filename) {
-  main(process.argv.slice(2)).then(
+  // `generatedFileHashes` removes each scenario, but not the suite root they share (gco-devkit#536).
+  main(process.argv.slice(2))
+    .finally(cleanupAll)
+    .then(
     (code) => {
       process.exitCode = code;
     },

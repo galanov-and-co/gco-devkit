@@ -613,11 +613,17 @@ export function liveStackProjectName(projectDir: string): string {
  * ignores `COMPOSE_PARALLEL_LIMIT`, so only the services named per
  * `compose build` call bound it.
  */
-async function buildLiveStackImages(
-  projectDir: string,
-  compose: readonly string[],
-  deadline: number,
-): Promise<void> {
+interface LiveStackBuild {
+  /** `docker compose` and its project and file flags. */
+  readonly compose: readonly string[];
+  /** When the stack's setup budget ends, in `Date.now()` time. */
+  readonly deadline: number;
+  /** The image file's build environment ({@link composeBuildEnv}). */
+  readonly env: Record<string, string>;
+}
+
+async function buildLiveStackImages(projectDir: string, build: LiveStackBuild): Promise<void> {
+  const { compose, deadline, env } = build;
   const config = await runCapture(
     'docker',
     [...compose, 'config', '--format', 'json'],
@@ -641,7 +647,7 @@ async function buildLiveStackImages(
     const result = await runCapture('docker', [...compose, 'build', ...batch], {
       cwd: projectDir,
       timeoutMs: Math.max(deadline - Date.now(), 1),
-      env: composeBuildEnv(),
+      env,
     });
     if (result.exitCode !== 0) {
       throw new Error(
@@ -684,6 +690,8 @@ export async function startLiveStack(
   opts: { timeoutMs?: number; routeTimeoutMs?: number } = {},
 ): Promise<StartedLiveStack> {
   const projectName = liveStackProjectName(projectDir);
+  // The engine turn first: whatever it takes never counts against the stack's deadline.
+  const buildEnv = await composeBuildEnv();
   const deadline = Date.now() + (opts.timeoutMs ?? acceptanceLiveStackTimeoutMs());
   const compose = [
     'compose',
@@ -694,7 +702,7 @@ export async function startLiveStack(
     '-f',
     'compose.acceptance.yaml',
   ];
-  await buildLiveStackImages(projectDir, compose, deadline);
+  await buildLiveStackImages(projectDir, { compose, deadline, env: buildEnv });
   // `--no-build`: an image the loop above did not build fails here by name,
   // rather than Compose building it alongside the stack's other services.
   const result = await runCapture('docker', [...compose, 'up', '-d', '--wait', '--no-build'], {
@@ -725,7 +733,11 @@ export async function startLiveStack(
           // D1s make every worker binding ambiguous, so no worker migrates a
           // D1 and no `worker-d1-migrate-*` service exists here — naming one
           // would make `compose logs` exit non-zero and cost us the postgres
-          // logs too, which is the diagnostic we actually need.
+          // logs too, which is the diagnostic we actually need. The database
+          // and its schemas job come first: a failed `schemas-main` printed
+          // nothing of its own without them (gco-devkit#1255).
+          'postgres-main',
+          'schemas-main',
           'postgres-migrate-main',
         ],
         { cwd: projectDir, timeoutMs: 30_000 },
@@ -747,7 +759,7 @@ export async function startLiveStack(
       `live-stack: docker compose up ${failure(result)} in ${projectDir} ` +
         `(exit ${result.exitCode}):\n${result.output.slice(-3000)}\n\n` +
         `${formatDiagnostic('compose ps --all', status, 3000)}\n\n` +
-        formatDiagnostic('migration logs --tail 200', logs, 12_000),
+        formatDiagnostic('postgres, schemas and migration logs --tail 200', logs, 12_000),
     );
   }
   const paths = routedHealthPaths(await readFile(path.join(projectDir, 'compose.yaml'), 'utf-8'));

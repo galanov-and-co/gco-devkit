@@ -16,7 +16,12 @@ const readJson = (file: string): Record<string, unknown> => JSON.parse(readFileS
 describe('release-please registration of tools/i18n-cli', () => {
   it('registers a node release named i18n-cli, with no release-as pin', () => {
     const packages = readJson('.github/release-please-config.json')['packages'] as Record<string, unknown>;
-    expect(packages[PACKAGE_PATH]).toEqual({ 'release-type': 'node', component: 'i18n-cli', 'changelog-path': 'CHANGELOG.md' });
+    expect(packages[PACKAGE_PATH]).toEqual({
+      'release-type': 'node',
+      component: 'i18n-cli',
+      'changelog-path': 'CHANGELOG.md',
+      'exclude-paths': ['tools/i18n-cli/bench', 'tools/i18n-cli/drill', 'tools/i18n-cli/test'],
+    });
   });
 
   /** `0.0.0` matches no release, which is the scan back to becd898 the pin existed to avoid. */

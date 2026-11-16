@@ -35,6 +35,10 @@ jobs:
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # Stops a hung setup: 2 x its longest measured run, rounded up to 5 (reusable-workflows.md §13); the samples are in gco-devkit#1150.
+    # With ci-install.mjs's one retry, a stall costs up to 125 s of silence (it checks every 5 s), about 5 s of
+    # diagnosis plus up to 15 s for each computing node, and a second install. Measured 2026-11-12 to 11-15 (30 green
+    # setups: job max 479 s, install max 237 s), with one computing node a stall ends the job by ~14.5 min and a
+    # second stall fails the step by ~17 min, both inside this limit (gco-devkit#1236).
     timeout-minutes: 20
     steps:
       - name: Checkout
@@ -60,8 +64,14 @@ jobs:
       - name: Check exact release-age exceptions
         run: node check-maturity-gate.mjs
 
+      - name: Test the install stall watchdog
+        run: node --test ci-install.test.mjs
+
+      # ci-install.mjs runs `pnpm install` and, if it writes nothing for 2 minutes, prints the stalled processes'
+      # states and stacks, then installs once more from a clean tree. Every install in this file goes through it:
+      # a tsc under install's `prepare` sometimes never exits on the fleet (see the script's header).
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: node ci-install.mjs --frozen-lockfile
 
       # Every workspace package with a test script is in exactly one shard of ci-test-shards.json, or no
       # `test` job would run its tests. A package added without an assignment fails here.
@@ -247,7 +257,7 @@ jobs:
           cache: ${{ runner.environment == 'github-hosted' }}
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: node ci-install.mjs --frozen-lockfile
 
       # The tests of packages/agent and of its harness packages read process start times with `ps`. The fleet image is
       # bookworm-slim, which ships no procps until gco-infra#474; the hosted fallback has it.
@@ -316,7 +326,7 @@ jobs:
           cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: node ci-install.mjs --frozen-lockfile
 
       # Fails on an undeclared, duplicate or unregistered RUN_ROWS key, without building a scaffold.
       - name: Collect the acceptance suite
@@ -414,115 +424,49 @@ jobs:
   # `local>galanov-and-co/gco-devkit//configs/renovate/default` with NO ref, so a
   # malformed edit fails at PR time instead of landing portfolio-wide on merge.
   # Deliberately isolated: no pnpm/Node-deps/Go/packages-auth — just checkout + the
-  # validator (the bin ships inside the renovate npm package; there is no standalone
-  # validator). `renovate@43` MUST match `devkit-renovate.yml`'s explicit
-  # `renovate-version` (the source of truth for the Renovate major that processes this
-  # config in production) — validate against the same major production runs. On a bump,
-  # change both. No `--strict`: the preset deliberately keeps `fileMatch` (Renovate 43
-  # auto-migrates it correctly — see the corepack decisions doc), and `--strict` would
-  # fail on that deliberate choice.
+  # validator, from the Renovate image the action pins. It MUST be
+  # `devkit-renovate.yml`'s exact `renovate-version` (the source of truth for the
+  # Renovate version that processes this config in production): the action reads it
+  # (`renovate-workflow`) and fails while the majors differ, and
+  # devkit-renovate-validator-action.unit.test.ts fails while the versions differ. No `--strict`:
+  # the preset deliberately keeps `fileMatch` (Renovate 43 auto-migrates it correctly — see
+  # the corepack decisions doc), and `--strict` would fail on that deliberate choice.
   renovate-config:
     name: Validate Renovate preset
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Twice the slowest run on record, rounded up: 364 s, the maximum of 40 runs on 2026-11-14
-    # 09:25-21:28Z (that run 11:51-11:57Z). The sample is of the previous `npx` step, whose cold runs did
-    # the same full install this step does on every run.
-    timeout-minutes: 15
+    # Departs from 2 x the longest run (reusable-workflows.md §13). Runs on the action, 2026-11-15: 46 to 62 s with
+    # a cold pull (n=4, jobs 132942228759, 132944242303, 132946359388, 132950191775) and 28 s with the image already
+    # on the host (job 132950205708), so 2 x 62 s gives 5 min. That is below the action's own worst case, a pull and
+    # a validation that both run to their limits (180 + 10 s and 90 + 10 s) plus setup and checkout (under a
+    # minute): 350 s. The job must outlast it so the action, not this limit, names what stalled. Rounded up: 10.
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
+      # No token left in .git/config: the validator mounts the workspace, and nothing here pushes or fetches.
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # BOTH FILES, not just the preset. `renovate.json` is this repository's own
       # config and it carries the rules that decide what Renovate may propose for the
       # create-gco-app template — the `catalog:expo` re-enable at its 8-day
       # minimumReleaseAge among them. Until this line named it, nothing validated it at
       # all: a malformed edit there landed on main and was discovered by Renovate
-      # skipping the repository on its next run.
+      # skipping the repository on its next run. The template's `renovate.json` too: every
+      # scaffold ships it, and a scaffold's own renovate-config job first runs on a pull
+      # request touching it, after a create-gco-app release.
       #
-      # INSTALLED FRESH INTO A JOB-OWNED DIRECTORY, NEVER THROUGH `npx` (gco-devkit#1231). On the fleet
-      # /root/.npm is bound from the host per runner pair, so npx's tree /root/.npm/_npx/<hash of the spec>
-      # carries whatever earlier jobs on the pair left there, and the host's reclaimer ages and empties it.
-      # On 2026-11-14 (job 132584271474) npx installed renovate into such a directory and then ran a tree
-      # that lacked @opentelemetry/sdk-metrics: renovate pins @opentelemetry/otlp-transformer exactly, and
-      # that pins sdk-metrics exactly. "Cannot find module". A `mktemp -d` under $RUNNER_TEMP starts empty
-      # in every job and nothing else writes it, so the tree the validator runs is the one this step's npm
-      # install laid out. Tarballs still come from npm's cache, which checks each one against its
-      # integrity hash. The major stays a range because production's `renovate-version: "43"` is one too.
-      #
-      # THE CHECKOUT'S `.npmrc` IS COPIED INTO THE PREFIX. With `--prefix` npm reads its project config
-      # from `<prefix>/.npmrc`, not from the checkout, so without the copy the install drops
-      # `min-release-age=7` — the npm half of the dependency-maturity gate — and resolves transitive
-      # ranges to releases younger than 7 days. Copying the file keeps EVERY repository-level npm setting
-      # (the gate, its `min-release-age-exclude`, the scope registry) at the same config layer and from its
-      # single source; passing `--min-release-age` on the command line would carry one key and silently
-      # drop any key added to `.npmrc` later.
-      #
-      # THE GATE IS CHECKED BEFORE THE INSTALL. npm decides the cutoff from three keys: `min-release-age`,
-      # `before` (which wins over it) and `min-release-age-exclude`. The step fails unless:
-      # - npm is 11.10.0 or later (an older npm echoes `min-release-age` and ignores it);
-      # - no `npm_config_*` variable, in any case, names one of the three keys. The environment ranks above
-      #   every `.npmrc`, and `npm_config_before=null` turns the gate off while `npm config get before`
-      #   still reads null, so no readback can catch it;
-      # - the checkout's `.npmrc` sets no `before`, for the same reason;
-      # - the install context reads the checkout's `min-release-age`, a positive number of days, and its
-      #   `min-release-age-exclude`.
-      #
-      # WHICH NPM. The job has no setup-node step. On the fleet npm comes from gco-infra's runner image
-      # (`node:26.5.0`, so npm 11.17.0); on the hosted fallback it is whatever the image ships.
-      #
-      # RE2 MUST LOAD. Renovate falls back to JS RegExp with no message when the native `re2` module does
-      # not load, and then accepts patterns production's RE2 rejects. Its install script builds the
-      # binding. npm 11.17.0 runs that script; npm 12 blocks install scripts that are not allow-listed, so
-      # `allow-scripts=re2` is appended to the copied `.npmrc` (npm 11.17.0 defines the key too). If the
-      # script is blocked or fails anyway, the check fails the job instead of validating with JS RegExp.
-      # `RENOVATE_X_IGNORE_RE2` would make renovate skip RE2 after the check passed, so it is unset.
+      # THE ACTION RUNS RENOVATE'S OWN IMAGE, pinned by digest, and installs nothing (gco-devkit#1236). The npm
+      # install it replaced built re2 from source on every fleet run (its prebuilt needs glibc 2.38, the runner
+      # image has 2.36), about 155 s of a 203 s step, and job 132753549384 was killed at this job's limit with
+      # node-gyp alive and silent under re2's rebuild. The action proves RE2 is active before it validates.
       - name: Validate the Renovate configs
-        run: |
-          prefix="$(mktemp -d "${RUNNER_TEMP:?RUNNER_TEMP is unset - this step must run on a GitHub Actions runner}/renovate-validator.XXXXXX")"
-          cp .npmrc "${prefix}/.npmrc"
-          printf '\nallow-scripts=re2\n' >> "${prefix}/.npmrc"
-          npm_version="$(npm --version)"
-          if [ "$(printf '%s\n' 11.10.0 "$npm_version" | sort -V | head -n 1)" != 11.10.0 ]; then
-            echo "::error title=Renovate validator::npm ${npm_version} predates min-release-age (npm 11.10.0) and would ignore the gate"
-            exit 1
-          fi
-          overrides="$(node -e 'console.log(Object.keys(process.env).filter((k) => /^npm_config_(before|min[-_]release[-_]age([-_]exclude)?)$/i.test(k)).join(" "))')"
-          if [ -n "$overrides" ]; then
-            echo "::error title=Renovate validator::the environment sets ${overrides}, which overrides the checkout's maturity gate"
-            exit 1
-          fi
-          if grep -Eq "^[[:space:]]*[\"']?before([[:space:]\"'=[]|\$)" .npmrc; then
-            echo "::error title=Renovate validator::.npmrc sets before, which overrides min-release-age"
-            exit 1
-          fi
-          gate="$(npm config get min-release-age)"
-          held="$(npm config get min-release-age --prefix "$prefix")"
-          exclude="$(npm config get min-release-age-exclude)"
-          held_exclude="$(npm config get min-release-age-exclude --prefix "$prefix")"
-          echo "npm ${npm_version}; min-release-age: checkout ${gate}, install context ${held}; min-release-age-exclude: checkout ${exclude}, install context ${held_exclude}"
-          for days in "$gate" "$held"; do
-            case "$days" in
-              '' | 0 | *[!0-9]*)
-                echo "::error title=Renovate validator::no positive min-release-age (checkout ${gate}, install context ${held})"
-                exit 1
-                ;;
-            esac
-          done
-          if [ "$held" != "$gate" ] || [ "$held_exclude" != "$exclude" ]; then
-            echo "::error title=Renovate validator::the install context holds min-release-age=${held} excluding ${held_exclude}, the checkout ${gate} excluding ${exclude}"
-            exit 1
-          fi
-          npm install --prefix "$prefix" --no-save --no-package-lock --no-audit --no-fund renovate@43
-          if ! node -e 'const RE2 = require(require.resolve("re2", { paths: [process.argv[1]] })); new RE2(".*").exec("test");' \
-            "${prefix}/node_modules/renovate"; then
-            echo "::error title=Renovate validator::re2's native binding did not load (its install script was blocked or failed)"
-            exit 1
-          fi
-          env -u RENOVATE_X_IGNORE_RE2 "${prefix}/node_modules/.bin/renovate-config-validator" \
-            configs/renovate/default.json \
-            renovate.json
+        uses: ./.github/actions/validate-renovate-config
+        with:
+          files: configs/renovate/default.json renovate.json tools/create-gco-app/templates/root/renovate.json
+          renovate-workflow: .github/workflows/devkit-renovate.yml
 
   # The expo-doctor SEMANTICS CANARY (`tools/create-gco-app/scripts/expo-doctor-canary.mjs`).
   #
@@ -591,7 +535,7 @@ jobs:
           echo "NPM_CONFIG_USERCONFIG=${NPMRC_PATH}" >> "$GITHUB_ENV"
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: node ci-install.mjs --frozen-lockfile
 
       # MOBILE-ONLY, and the shape is load-bearing. The canary needs exactly one
       # mobile importer — the script refuses any other count rather than guessing —

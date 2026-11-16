@@ -653,7 +653,10 @@ function ensurePostgresServiceFor(
     },
     volumes: [`${volumeKey}:/var/lib/postgresql/data`],
     healthcheck: {
-      test: ['CMD-SHELL', `pg_isready -U ${POSTGRES_DEV_USER} -d ${dbName}`],
+      // Over TCP, as its consumers connect: on a fresh volume the image's entrypoint first runs a
+      // temporary server on the unix socket only, then restarts. A socket probe can pass against
+      // that temporary server and report healthy while TCP is refused (gco-devkit#1255).
+      test: ['CMD-SHELL', `pg_isready -h 127.0.0.1 -p ${POSTGRES_PORT} -U ${POSTGRES_DEV_USER} -d ${dbName}`],
       interval: '5s',
       timeout: '3s',
       retries: 5,

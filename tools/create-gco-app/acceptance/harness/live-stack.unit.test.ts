@@ -7,10 +7,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { liveStackProjectName, publishedPeerRange, startLiveStack } from './live-stack.js';
 
+// The real composeBuildEnv, with a hook to stand for the time its engine turn takes.
+const turn = vi.hoisted(() => ({ before: undefined as (() => void) | undefined }));
+vi.mock('./compose-build-env.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./compose-build-env.js')>();
+  return {
+    ...real,
+    composeBuildEnv: async () => {
+      turn.before?.();
+      return real.composeBuildEnv();
+    },
+  };
+});
+
 // A `docker` on PATH that logs each call and answers it from the environment:
 // `version --short` prints FAKE_COMPOSE_VERSION and is not logged,
 // `config` prints the services, a `build` naming FAKE_DOCKER_FAIL fails, one
-// naming FAKE_DOCKER_HANG sleeps until the harness kills it, the rest succeed.
+// naming FAKE_DOCKER_HANG sleeps until the harness kills it, `up` fails when
+// FAKE_DOCKER_UP_FAIL is set, `logs` prints its services, the rest succeed.
 // Every build also logs BUILDX_BAKE_ENTITLEMENTS_FS as it saw it (gco-devkit#1100).
 const FAKE_DOCKER = `#!/bin/sh
 if [ "$*" = "compose version --short" ]; then
@@ -23,6 +37,8 @@ case " $* " in
 esac
 case " $* " in
   *" config "*) cat "$FAKE_DOCKER_CONFIG" ;;
+  *" up "*) [ -n "$FAKE_DOCKER_UP_FAIL" ] && { echo 'service "schemas-main" didn'"'"'t complete successfully: exit 2' >&2; exit 1; } ;;
+  *" logs "*) echo "logs of: $(echo "$*" | sed 's/.* --tail 200 //')" ;;
   *" build "*)
     for a in "$@"; do
       [ "$a" = "$FAKE_DOCKER_FAIL" ] && { echo "failed to solve: $a" >&2; exit 1; }
@@ -75,6 +91,7 @@ beforeEach(async () => {
   vi.stubEnv('FAKE_DOCKER_CONFIG', path.join(dir, 'config.json'));
   vi.stubEnv('FAKE_DOCKER_FAIL', '');
   vi.stubEnv('FAKE_DOCKER_HANG', '');
+  vi.stubEnv('FAKE_DOCKER_UP_FAIL', '');
   vi.stubEnv('FAKE_DOCKER_ENV_LOG', path.join(dir, 'env.log'));
   vi.stubEnv('FAKE_COMPOSE_VERSION', '5.7.0');
   vi.stubEnv('BUILDX_BAKE_ENTITLEMENTS_FS', undefined);
@@ -83,6 +100,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  turn.before = undefined;
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
   await new Promise((resolve) => server.close(resolve));
   await rm(dir, { recursive: true, force: true });
@@ -152,6 +171,40 @@ describe('startLiveStack builds before it starts', () => {
       /docker compose build frontend-main hit the live-stack setup deadline \(GCO_ACCEPTANCE_LIVE_STACK_TIMEOUT_MINUTES\) and was killed/,
     );
     expect(await calls()).toEqual(['config --format json', 'build frontend-main']);
+  });
+
+  it("starts the deadline after the engine turn, so a wait never eats the stack's time", async () => {
+    // The turn takes twice the whole deadline: counted against it, every build would get 1 ms.
+    const realNow = Date.now.bind(Date);
+    turn.before = () => {
+      vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 60_000);
+    };
+    await startLiveStack(projectDir, { timeoutMs: 30_000, routeTimeoutMs: 5_000 });
+    expect(await calls()).toEqual([
+      'config --format json',
+      'build frontend-main',
+      'build worker-api',
+      'build go-server',
+      'up -d --wait --no-build',
+    ]);
+  });
+
+  it('on a failed up, prints the logs of the database, its schemas job and its migration job (gco-devkit#1255)', async () => {
+    vi.stubEnv('FAKE_DOCKER_UP_FAIL', '1');
+    // `up`'s own error first, then the status, then the logs: diagnostics never mask the failure.
+    await expect(startLiveStack(projectDir, { timeoutMs: 30_000 })).rejects.toThrow(
+      new RegExp(
+        String.raw`docker compose up failed in .*\(exit 1\):\nservice "schemas-main" didn't complete successfully: exit 2\n` +
+          String.raw`.*compose ps --all \(exit 0\):` +
+          String.raw`.*postgres, schemas and migration logs --tail 200 \(exit 0\):\nlogs of: postgres-main schemas-main postgres-migrate-main`,
+        's',
+      ),
+    );
+    expect((await calls()).slice(4).sort()).toEqual([
+      'logs --no-color --tail 200 postgres-main schemas-main postgres-migrate-main',
+      'ps --all',
+      'up -d --wait --no-build',
+    ]);
   });
 
   it('takes the deadline from the environment when the caller sets none', async () => {
