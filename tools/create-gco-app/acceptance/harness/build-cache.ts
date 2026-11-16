@@ -15,16 +15,16 @@
  * which removes its state volume and with it the whole cache.
  *
  * The disk a run takes is bounded per test file, not per run:
- * - One image file builds at a time per Docker engine, and its first build checks the Docker disk
- *   ({@link reserveDiskForImageFile}): it waits while another run is inside an image file, then
- *   needs {@link IMAGE_FILE_NEED_GB} free or fails with the shortfall.
+ * - One image file builds at a time per Docker engine. Each image file takes its turn in a
+ *   `beforeAll` of its own ({@link reserveDiskForImageFile}, timeout
+ *   {@link IMAGE_FILE_HOOK_TIMEOUT_MS}): it waits while another run is inside an image file, then
+ *   needs {@link IMAGE_FILE_NEED_GB} free or fails with the shortfall. The wait never counts
+ *   against a build's or a test's own timeout.
  * - When a file ends, {@link pruneAcceptanceBuilder} empties and stops the builder, so the cache
  *   holds one file's layers at most. Within a file every layer stays: the e2e row rebuilds its
- *   frontend from its own `pnpm install` layer, and evicting that layer re-ran the install and ran
- *   the 4.8 GB Docker VM out of memory.
+ *   frontend from its own `pnpm install` layer, and asserts the rebuild finds it cached.
  * - BuildKit's GC caps the builder at {@link BUILDER_MAX_USED_MB}, above the largest file's cache.
- *   Its free-space floor is off: it counts every session's data on the disk, and when it acted it
- *   would evict the oldest records, that same install layer first.
+ *   Its free-space floor is off: it counts every session's data on the disk.
  *
  * `default-load=true` keeps a second copy of every image in the daemon's store, so a file takes its
  * builder cache plus its loaded images; {@link IMAGE_FILE_NEED_GB} counts both.
@@ -62,7 +62,7 @@ export const BUILDER_MAX_USED_MB = 20_000;
 
 /**
  * GC's free-space floor, in MB: 0 turns it off. Leaving the value out would bring back BuildKit's
- * 16 GB default, which counts every session's data on the disk and evicted the e2e row's own layers.
+ * 16 GB default, which counts every session's data on the disk.
  */
 export const BUILDER_MIN_FREE_MB = 0;
 
@@ -589,7 +589,10 @@ export async function builderDiskFreeGb(
   return free;
 }
 
-/** This harness's builders whose container runs: runs inside an image-building file right now. */
+/**
+ * This harness's builders whose container runs: runs inside an image-building file right now.
+ * Throws when `docker ps` fails: an empty answer would read as "nobody is building".
+ */
 export async function runningAcceptanceBuilders(run: DockerRunner = runDocker): Promise<string[]> {
   const result = await run(
     [
@@ -603,7 +606,11 @@ export async function runningAcceptanceBuilders(run: DockerRunner = runDocker): 
     ],
     DOCKER_CALL_TIMEOUT_MS,
   );
-  if (result.exitCode !== 0) return [];
+  if (result.exitCode !== 0) {
+    throw new Error(
+      `[build-cache] docker ps failed (exit ${result.exitCode}):\n${result.output.slice(-2000)}`,
+    );
+  }
   return result.output
     .split('\n')
     .map((line) => /^buildx_buildkit_(.+)0$/.exec(line.trim())?.[1])
@@ -620,16 +627,42 @@ export interface ReserveDiskOptions {
   readonly freeGb?: (name: string) => Promise<number>;
   readonly running?: () => Promise<string[]>;
   readonly isRunning?: (name: string) => Promise<boolean>;
-  readonly stop?: (name: string) => Promise<void>;
+  /** Stops this run's builder; false when the stop failed. */
+  readonly stop?: (name: string) => Promise<boolean>;
+  /** Sorts the other runs' builders into stale and kept, as the startup sweep does. */
+  readonly sweep?: (names: readonly string[], self: BuilderOwner) => Promise<BuilderSweep>;
+  /** Removes a stale builder; false when the removal failed. */
+  readonly remove?: (name: string) => Promise<boolean>;
   readonly sleep?: (ms: number) => Promise<void>;
   readonly now?: () => number;
   readonly needGb?: number;
   readonly waitMs?: number;
   readonly pollMs?: number;
+  /** False: one look, and throw at once while another run is inside an image file. */
+  readonly wait?: boolean;
 }
 
 /** How much sooner than {@link DISK_POLL_MS} the oldest waiting run looks again. */
 export const OLDEST_POLL_DIVISOR = 6;
+
+/** Stands in for the holders when `docker ps` failed: the check cannot tell, so it waits. */
+export const UNKNOWN_HOLDER = '(unknown: docker ps failed)';
+
+/**
+ * The longest {@link reserveDiskForImageFile} runs past {@link DISK_WAIT_MS}: the deadline is
+ * checked between steps, so the step under way finishes first. The longest step looks, boots,
+ * reads the disk, looks again and stops (four quick calls, one boot), sweeps (`ps` reads of 10 s,
+ * one quick call's worth), removes one stale holder, and sleeps one poll.
+ */
+export const RESERVE_OVERRUN_MS =
+  5 * DOCKER_CALL_TIMEOUT_MS + 2 * REMOVE_TIMEOUT_MS + DISK_POLL_MS;
+
+/**
+ * The timeout of the `beforeAll` that takes a file's turn (`reserveImageFile`): the whole wait and
+ * its overrun, so the check always ends on its own, with its own message, and never as an orphan
+ * that a timed-out hook leaves running.
+ */
+export const IMAGE_FILE_HOOK_TIMEOUT_MS = DISK_WAIT_MS + RESERVE_OVERRUN_MS;
 
 /**
  * Before a file's first image build: one image file at a time per Docker engine, and the disk
@@ -640,11 +673,16 @@ export const OLDEST_POLL_DIVISOR = 6;
  * {@link DISK_WAIT_MS}, with its own builder stopped so it never blocks the others. One BuildKit
  * at a time keeps the Docker VM's memory to one file's builder (the e2e row's peaked at 2.4 GiB of
  * a 4.8 GiB VM, beside its 13-container stack). Alone, it needs {@link IMAGE_FILE_NEED_GB} free,
- * or throws at once: nothing else could free it.
+ * or throws at once: nothing else could free it. With `wait: false` it looks once and throws while
+ * another run holds the engine.
  *
  * Reading the disk starts this run's builder, and the running builders are listed again after
  * that: of two runs that reach the check together, the later one always sees the earlier. Two
  * that see each other both wait, and the oldest looks again sooner, so it goes first.
+ *
+ * Every look sorts the holders as the startup sweep does: a holder whose process is gone, or whose
+ * pid now names another process, is removed, and the check looks again at once. A failed
+ * `docker ps` counts as a holder, {@link UNKNOWN_HOLDER}: the check waits rather than guess.
  */
 export async function reserveDiskForImageFile(
   builder: string,
@@ -660,23 +698,49 @@ export async function reserveDiskForImageFile(
   const stop =
     opts.stop ??
     (async (name: string) => {
-      await run(['buildx', 'stop', name], DOCKER_CALL_TIMEOUT_MS);
+      const result = await run(['buildx', 'stop', name], DOCKER_CALL_TIMEOUT_MS);
+      if (result.exitCode === 0) return true;
+      console.warn(
+        `[build-cache] could not stop builder ${name} (exit ${result.exitCode}); it holds the ` +
+          `engine until a later stop:\n${result.output.slice(-2000)}`,
+      );
+      return false;
     });
+  const sweep = opts.sweep ?? ((names, owner) => sweepAcceptanceBuilders(names, owner));
+  const remove = opts.remove ?? ((name: string) => stopAcceptanceBuilder(name, run));
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const now = opts.now ?? Date.now;
   const need = opts.needGb ?? IMAGE_FILE_NEED_GB;
   const pollMs = opts.pollMs ?? DISK_POLL_MS;
   const waitMs = opts.waitMs ?? DISK_WAIT_MS;
+  const wait = opts.wait ?? true;
   const deadline = now() + waitMs;
-  const othersIn = (names: string[]) =>
-    names.filter((name) => name !== builder && parseBuilderOwner(name) !== undefined);
-  for (;;) {
-    let others = othersIn(await running());
-    let started = false;
+  const reported = new Set<string>();
+  const look = async (): Promise<string[]> => {
+    try {
+      return (await running()).filter(
+        (name) => name !== builder && parseBuilderOwner(name) !== undefined,
+      );
+    } catch (error) {
+      console.warn(error instanceof Error ? error.message : String(error));
+      return [UNKNOWN_HOLDER];
+    }
+  };
+  let holding = false;
+  let others: string[] = [];
+  for (let first = true; ; first = false) {
+    if (!first && now() >= deadline) {
+      throw new Error(
+        `[build-cache] waited ${Math.round(waitMs / 60_000)} min for the image file of ` +
+          `${others.join(', ')}; one image file builds at a time per Docker engine. If that run ` +
+          'is gone, `docker buildx rm --force <name>` frees the engine.',
+      );
+    }
+    others = await look();
     if (others.length === 0) {
       const free = await freeGb(builder);
-      started = true;
-      others = othersIn(await running());
+      holding = true;
+      others = await look();
       if (others.length === 0) {
         if (free >= need) {
           console.log(
@@ -693,15 +757,35 @@ export async function reserveDiskForImageFile(
         );
       }
     }
-    if (started) await stop(builder);
-    if (now() >= deadline) {
+    // Waiting, or giving up: this run's builder must not block the others. A failed stop is
+    // tried again at the next look.
+    if (holding) holding = !(await stop(builder));
+    const { stale, kept } = await sweep(
+      others.filter((name) => name !== UNKNOWN_HOLDER),
+      self,
+    );
+    const gone = stale[0];
+    if (gone !== undefined) {
+      // One per step, so a step stays within RESERVE_OVERRUN_MS.
+      console.log(`[build-cache] ${gone} holds the engine for a run that is gone; removing it`);
+      if (await remove(gone)) continue;
+    }
+    for (const { name, reason } of kept) {
+      if (reported.has(name)) continue;
+      reported.add(name);
+      console.log(`[build-cache] ${name} holds the engine: ${reason}`);
+    }
+    if (!wait) {
       throw new Error(
-        `[build-cache] waited ${Math.round(waitMs / 60_000)} min for the image file of ` +
-          `${others.join(', ')}; one image file builds at a time per Docker engine. If that run ` +
-          'is gone, `docker buildx rm --force <name>` frees the engine.',
+        `[build-cache] ${others.join(', ')} is inside an image file, and this file took no turn: ` +
+          'give it a `beforeAll(reserveImageFile, IMAGE_FILE_HOOK_TIMEOUT_MS)`. One image file ' +
+          'builds at a time per Docker engine.',
       );
     }
-    const oldest = others.every((name) => startedBefore(self, parseBuilderOwner(name)!));
+    const oldest = others.every((name) => {
+      const owner = parseBuilderOwner(name);
+      return owner === undefined || startedBefore(self, owner);
+    });
     console.log(
       `[build-cache] waiting for the image file of ${others.join(', ')}: one image file at a ` +
         'time per Docker engine',

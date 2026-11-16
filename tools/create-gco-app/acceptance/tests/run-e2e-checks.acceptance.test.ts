@@ -46,6 +46,8 @@ import {
   acceptanceLiveStackTimeoutMs,
   cleanupDir,
   composeBuildEnv,
+  IMAGE_FILE_HOOK_TIMEOUT_MS,
+  reserveImageFile,
   copyScaffold,
   countEslintFiles,
   countPlaywrightTests,
@@ -364,6 +366,12 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
   let liveProject: string | undefined;
   let started: StartedLiveStack | undefined;
   const liveStackTimeoutMs = acceptanceLiveStackTimeoutMs();
+
+  // This file's turn on the Docker engine: one image file builds at a time. Its own hook and timeout,
+  // so a wait for another run never counts against a build or a test.
+  beforeAll(async () => {
+    if (!skip) await reserveImageFile();
+  }, IMAGE_FILE_HOOK_TIMEOUT_MS);
 
   beforeAll(async () => {
     if (skip) return;

@@ -16,12 +16,13 @@
  * tests and the scaffold copies it made, and writes the file's ledger part
  * when the file ends. `global-setup.ts` merges the parts at teardown.
  *
- * And it empties and stops the run's builder when the file ends (`build-cache.ts`).
+ * And it empties and stops the run's builder when the file ends, even when an earlier step
+ * failed (`file-end.ts`).
  */
 
 import { afterAll, beforeAll, beforeEach } from 'vitest';
-import { BUILDX_BUILDER_ENV, pruneAcceptanceBuilder } from './build-cache.js';
 import { reapChildProcessGroups } from './exec.js';
+import { endFile } from './file-end.js';
 import { flushLedgerPart, recordTestPassed } from './ledger.js';
 import { cleanupAll, copyStats } from './workspace.js';
 
@@ -40,12 +41,9 @@ beforeEach(({ onTestFinished }) => {
 // vitest parses a hook's first parameter as a fixture pattern, so it must be a
 // destructuring one; the suite is the second.
 afterAll(async ({}, suite) => {
-  flushLedgerPart(suite.file.filepath, copyStats().copies - copiesAtStart);
-  // Reap BEFORE cleanup: a surviving child still writing into a scaffold dir
-  // races `fs.rm` into an ENOTEMPTY, which reads as a flaky teardown rather
-  // than the leaked process it is.
-  reapChildProcessGroups();
-  await cleanupAll();
-  // The next file starts with an empty, stopped builder: a run's cache holds one file's layers.
-  await pruneAcceptanceBuilder(process.env[BUILDX_BUILDER_ENV]);
+  await endFile({
+    flush: () => flushLedgerPart(suite.file.filepath, copyStats().copies - copiesAtStart),
+    reap: reapChildProcessGroups,
+    cleanup: cleanupAll,
+  });
 });

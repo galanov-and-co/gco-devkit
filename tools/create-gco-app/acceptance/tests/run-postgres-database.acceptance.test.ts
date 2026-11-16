@@ -28,6 +28,8 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   composeBuildEnv,
+  IMAGE_FILE_HOOK_TIMEOUT_MS,
+  reserveImageFile,
   addSchemaTo,
   cleanupDir,
   copyScaffold,
@@ -127,6 +129,12 @@ describe('run — a Postgres database package with two schemas [run]', () => {
     await writeMigration('main', 'notes', '20260101000000');
     await writeMigration('billing', 'invoices', '20260101000001');
   }, 30 * 60_000);
+
+  // This file's turn on the Docker engine: one image file builds at a time. Its own hook and timeout,
+  // so a wait for another run never counts against a build or a test.
+  beforeAll(async () => {
+    if (!skip) await reserveImageFile();
+  }, IMAGE_FILE_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
     if (project && liveDir) await stopLiveStack(liveDir, project);

@@ -8,8 +8,11 @@ import {
   DISK_POLL_MS,
   DISK_WAIT_MS,
   DOCKER_CALL_TIMEOUT_MS,
+  IMAGE_FILE_HOOK_TIMEOUT_MS,
   IMAGE_FILE_NEED_GB,
   OLDEST_POLL_DIVISOR,
+  RESERVE_OVERRUN_MS,
+  UNKNOWN_HOLDER,
   KEPT_LIVE,
   REMOVE_TIMEOUT_MS,
   UNRESOLVABLE_BUILDER,
@@ -42,6 +45,7 @@ import {
   stopAcceptanceBuilder,
   sweepAcceptanceBuilders,
   type BuilderOwner,
+  type BuilderSweep,
   type DetachedSpawn,
   type DockerResult,
   type HostIdentity,
@@ -492,12 +496,21 @@ describe('the Docker disk check', () => {
       'status=running',
     ]);
     expect(await builderIsRunning(SELF_NAME, fakeDocker().run)).toBe(false);
+    // A failed ps is no answer, not "nobody is building".
+    const failed = fakeDocker(() => ({ exitCode: 1, output: 'context deadline exceeded' }));
+    await expect(runningAcceptanceBuilders(failed.run)).rejects.toThrow('docker ps failed (exit 1)');
   });
 
   /** A disk check with every reader injected; `free` and `running` answer per call, in order. */
-  const check = (free: number[], running: string[][], isRunning = false) => {
+  const check = (
+    free: number[],
+    running: string[][],
+    isRunning = false,
+    sorted: (names: readonly string[]) => BuilderSweep = () => ({ stale: [], kept: [] }),
+  ) => {
     const sleep = vi.fn<(ms: number) => Promise<void>>(() => Promise.resolve());
-    const stop = vi.fn<(name: string) => Promise<void>>(() => Promise.resolve());
+    const stop = vi.fn<(name: string) => Promise<boolean>>(() => Promise.resolve(true));
+    const remove = vi.fn<(name: string) => Promise<boolean>>(() => Promise.resolve(true));
     let t = 0;
     let reads = 0;
     let lists = 0;
@@ -506,13 +519,15 @@ describe('the Docker disk check', () => {
       freeGb: vi.fn(() => Promise.resolve(free[Math.min(reads++, free.length - 1)] ?? 0)),
       running: () => Promise.resolve(running[Math.min(lists++, running.length - 1)] ?? []),
       stop,
+      remove,
+      sweep: (names: readonly string[]) => Promise.resolve(sorted(names)),
       sleep: async (ms: number) => {
         t += ms;
         await sleep(ms);
       },
       now: () => t,
     };
-    return { opts, sleep, stop };
+    return { opts, sleep, stop, remove };
   };
 
   it('alone, needs one file of free disk, and fails at once without it', async () => {
@@ -585,9 +600,155 @@ describe('the Docker disk check', () => {
       isRunning: () => Promise.resolve(false),
       freeGb: () => Promise.resolve(45),
       running: () => Promise.resolve(lists[Math.min(call++, lists.length - 1)] ?? []),
+      sweep: () => Promise.resolve({ stale: [], kept: [] }),
       sleep: () => Promise.resolve(),
     });
     expect(docker.calls).toEqual([['buildx', 'stop', SELF_NAME]]);
+  });
+
+  it('warns when its stop fails, and stops again at the next look', async () => {
+    const warn = quiet();
+    const lists = [[], [OLDER, SELF_NAME], [OLDER], [], [SELF_NAME]];
+    let call = 0;
+    let stops = 0;
+    const docker = fakeDocker(() => (stops++ === 0 ? { exitCode: 1, output: 'stuck' } : OK));
+    await reserveDiskForImageFile(SELF_NAME, {
+      run: docker.run,
+      isRunning: () => Promise.resolve(false),
+      freeGb: () => Promise.resolve(45),
+      running: () => Promise.resolve(lists[Math.min(call++, lists.length - 1)] ?? []),
+      sweep: () => Promise.resolve({ stale: [], kept: [] }),
+      sleep: () => Promise.resolve(),
+    });
+    expect(docker.calls).toEqual([
+      ['buildx', 'stop', SELF_NAME],
+      ['buildx', 'stop', SELF_NAME],
+    ]);
+    expect(warn.mock.calls.flat().join('\n')).toContain(`could not stop builder ${SELF_NAME} (exit 1)`);
+  });
+
+  it('removes a holder whose run is gone and looks again at once', async () => {
+    quiet();
+    const dead = check([500], [[OLDER], [], [SELF_NAME]], false, (names) => ({
+      stale: [...names],
+      kept: [],
+    }));
+    await reserveDiskForImageFile(SELF_NAME, dead.opts);
+    expect(dead.remove.mock.calls).toEqual([[OLDER]]);
+    expect(dead.sleep).not.toHaveBeenCalled();
+    expect(dead.opts.freeGb).toHaveBeenCalledTimes(1);
+  });
+
+  it('sorts the holders with the startup sweep by default', async () => {
+    quiet();
+    // pid 2**30 is no live process on this host, so its builder is stale.
+    const deadName = acceptanceBuilderName({ host: SELF.host, pid: 2 ** 30, start: 900 });
+    const lists = [[deadName], [], [SELF_NAME]];
+    let call = 0;
+    const docker = fakeDocker();
+    await reserveDiskForImageFile(SELF_NAME, {
+      run: docker.run,
+      isRunning: () => Promise.resolve(false),
+      freeGb: () => Promise.resolve(45),
+      running: () => Promise.resolve(lists[Math.min(call++, lists.length - 1)] ?? []),
+      sleep: () => Promise.reject(new Error('must not wait for a dead run')),
+    });
+    expect(docker.calls).toEqual([['buildx', 'rm', '--force', deadName]]);
+  });
+
+  it("logs a kept holder's reason once per wait", async () => {
+    quiet();
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const live = check([500], [[OLDER], [OLDER], [OLDER], [], [SELF_NAME]], false, (names) => ({
+      stale: [],
+      kept: names.map((name) => ({ name, reason: KEPT_LIVE })),
+    }));
+    await reserveDiskForImageFile(SELF_NAME, live.opts);
+    expect(live.sleep).toHaveBeenCalledTimes(3);
+    const lines = log.mock.calls.flat().filter((line) => String(line).includes(KEPT_LIVE));
+    expect(lines).toEqual([`[build-cache] ${OLDER} holds the engine: ${KEPT_LIVE}`]);
+  });
+
+  it('waits when docker ps fails, rather than read it as a free engine', async () => {
+    const warn = quiet();
+    let call = 0;
+    const answers = [undefined, [], [SELF_NAME]];
+    const failing = check([500], [[]]);
+    const opts = {
+      ...failing.opts,
+      running: () => {
+        const answer = answers[Math.min(call++, answers.length - 1)];
+        return answer === undefined
+          ? Promise.reject(new Error('[build-cache] docker ps failed (exit 1)'))
+          : Promise.resolve(answer);
+      },
+    };
+    await reserveDiskForImageFile(SELF_NAME, opts);
+    expect(failing.sleep).toHaveBeenCalledTimes(1);
+    expect(failing.opts.freeGb).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls.flat().join('\n')).toContain('docker ps failed');
+    call = 0;
+    await expect(reserveDiskForImageFile(SELF_NAME, { ...opts, wait: false })).rejects.toThrow(
+      `${UNKNOWN_HOLDER} is inside an image file`,
+    );
+  });
+
+  it('with wait false, looks once: takes a free engine, and throws at once on a held one', async () => {
+    quiet();
+    const free = check([500], [[], [SELF_NAME]]);
+    await reserveDiskForImageFile(SELF_NAME, { ...free.opts, wait: false });
+    expect(free.opts.freeGb).toHaveBeenCalledTimes(1);
+    const held = check([500], [[], [OLDER, SELF_NAME]]);
+    await expect(reserveDiskForImageFile(SELF_NAME, { ...held.opts, wait: false })).rejects.toThrow(
+      `${OLDER} is inside an image file, and this file took no turn`,
+    );
+    expect(held.sleep).not.toHaveBeenCalled();
+    // It booted to read the disk, so it stops again before it throws.
+    expect(held.stop.mock.calls).toEqual([[SELF_NAME]]);
+  });
+
+  it('ends within its hook timeout even when every call takes its whole timeout', async () => {
+    quiet();
+    expect(RESERVE_OVERRUN_MS).toBe(15.5 * 60_000);
+    expect(IMAGE_FILE_HOOK_TIMEOUT_MS).toBe(DISK_WAIT_MS + RESERVE_OVERRUN_MS);
+    const STALE = 'gco-acceptance-aaaaaa-8-950';
+    let t = 0;
+    let late = 0;
+    const spend = async <T>(ms: number, value: T): Promise<T> => {
+      t += ms;
+      return Promise.resolve(value);
+    };
+    // A live holder until one quick step (look, sweep, poll) before the deadline; then the slowest
+    // step there is:
+    // the engine looks free, the boot takes its whole timeout, a stale holder appears, and its
+    // removal fails.
+    const running = () =>
+      spend(
+        DOCKER_CALL_TIMEOUT_MS,
+        t < DISK_WAIT_MS - (2 * DOCKER_CALL_TIMEOUT_MS + DISK_POLL_MS) ? [OLDER] : late++ === 0 ? [] : [STALE],
+      );
+    const freeGb = vi.fn(() => spend(REMOVE_TIMEOUT_MS + DOCKER_CALL_TIMEOUT_MS, 500));
+    const remove = vi.fn(() => spend(REMOVE_TIMEOUT_MS, false));
+    await expect(
+      reserveDiskForImageFile(SELF_NAME, {
+        isRunning: () => Promise.resolve(false),
+        running,
+        freeGb,
+        stop: () => spend(DOCKER_CALL_TIMEOUT_MS, true),
+        sweep: (names) =>
+          spend(DOCKER_CALL_TIMEOUT_MS, {
+            stale: names.filter((name) => name === STALE),
+            kept: names.filter((name) => name !== STALE).map((name) => ({ name, reason: KEPT_LIVE })),
+          }),
+        remove,
+        sleep: (ms) => spend(ms, undefined),
+        now: () => t,
+      }),
+    ).rejects.toThrow('waited 30 min');
+    expect(freeGb).toHaveBeenCalledTimes(1);
+    expect(remove).toHaveBeenCalled();
+    expect(t).toBeGreaterThan(DISK_WAIT_MS);
+    expect(t).toBeLessThanOrEqual(IMAGE_FILE_HOOK_TIMEOUT_MS);
   });
 
   it('checks nothing while the builder runs, or for a builder the harness did not name', async () => {
