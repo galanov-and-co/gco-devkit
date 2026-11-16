@@ -339,7 +339,7 @@ describe('startAcceptanceBuilder', () => {
     ]);
   });
 
-  it("pulls docker.io through mirror.gcr.io from the builder's own config", () => {
+  it('reads its config from an absolute path whose TOML maps docker.io to mirror.gcr.io', () => {
     // buildx resolves a relative path against its own cwd, so the path is absolute.
     expect(isAbsolute(BUILDKITD_CONFIG_PATH)).toBe(true);
     const config = parseToml(readFileSync(BUILDKITD_CONFIG_PATH, 'utf8'));
