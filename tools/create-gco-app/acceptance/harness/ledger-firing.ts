@@ -52,11 +52,15 @@ async function runBody(
   const script = path.join(scratch, `body-${Math.random().toString(36).slice(2)}.sh`);
   await writeFile(script, body, 'utf8');
   try {
-    const { stdout, stderr } = await execFileAsync(
+    const run = execFileAsync(
       'bash',
       ['--noprofile', '--norc', '-eo', 'pipefail', script],
       { cwd, env: { PATH: process.env['PATH'] ?? '', HOME: scratch, ...env } },
     );
+    // `execFile` ignores a `stdio` option and leaves stdin an open pipe, so end it:
+    // a step that reads stdin sees EOF instead of hanging (gco-devkit#1272).
+    run.child.stdin?.end();
+    const { stdout, stderr } = await run;
     return { code: 0, stdout, stderr };
   } catch (error) {
     const failure = error as { code?: number; stdout?: string; stderr?: string };

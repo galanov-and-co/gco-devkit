@@ -25,6 +25,7 @@ vi.mock('./compose-build-env.js', async (importOriginal) => {
 // `config` prints the services, a `build` naming FAKE_DOCKER_FAIL fails, one
 // naming FAKE_DOCKER_HANG sleeps until the harness kills it, `up` fails when
 // FAKE_DOCKER_UP_FAIL is set, `logs` prints its services, the rest succeed.
+// A build naming FAKE_DOCKER_PROMPT reads stdin and fails when it gets none.
 // Every build also logs BUILDX_BAKE_ENTITLEMENTS_FS as it saw it (gco-devkit#1100).
 const FAKE_DOCKER = `#!/bin/sh
 if [ "$*" = "compose version --short" ]; then
@@ -43,6 +44,7 @@ case " $* " in
     for a in "$@"; do
       [ "$a" = "$FAKE_DOCKER_FAIL" ] && { echo "failed to solve: $a" >&2; exit 1; }
       [ "$a" = "$FAKE_DOCKER_HANG" ] && exec sleep 30
+      [ "$a" = "$FAKE_DOCKER_PROMPT" ] && { read -r answer || { echo "build prompt got no input: $a" >&2; exit 3; }; }
     done ;;
 esac
 exit 0
@@ -91,6 +93,7 @@ beforeEach(async () => {
   vi.stubEnv('FAKE_DOCKER_CONFIG', path.join(dir, 'config.json'));
   vi.stubEnv('FAKE_DOCKER_FAIL', '');
   vi.stubEnv('FAKE_DOCKER_HANG', '');
+  vi.stubEnv('FAKE_DOCKER_PROMPT', '');
   vi.stubEnv('FAKE_DOCKER_UP_FAIL', '');
   vi.stubEnv('FAKE_DOCKER_ENV_LOG', path.join(dir, 'env.log'));
   vi.stubEnv('FAKE_COMPOSE_VERSION', '5.7.0');
@@ -162,6 +165,15 @@ describe('startLiveStack builds before it starts', () => {
       'build frontend-main',
       'build worker-api',
     ]);
+  });
+
+  it('a build that prompts fails at once with its own message, not at the deadline (gco-devkit#1272)', async () => {
+    vi.stubEnv('FAKE_DOCKER_PROMPT', 'frontend-main');
+    const started = Date.now();
+    await expect(startLiveStack(projectDir, { timeoutMs: 15_000 })).rejects.toThrow(
+      /docker compose build frontend-main failed in .*\(exit 3\):\nbuild prompt got no input: frontend-main/s,
+    );
+    expect(Date.now() - started).toBeLessThan(5_000);
   });
 
   it('says a build killed at the deadline timed out, naming the variable that sets it', async () => {
