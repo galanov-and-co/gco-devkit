@@ -42,6 +42,12 @@ vi.mock('./harness/workspace.js', async (importOriginal) => ({
   reapStaleSuiteRootsIfRelocated: vi.fn(() => Promise.reject(STOP)),
 }));
 
+// The real ones create and remove a Docker builder.
+vi.mock('./harness/build-cache.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./harness/build-cache.js')>()),
+  startAcceptanceBuilder: vi.fn(() => Promise.resolve(undefined)),
+}));
+
 // The real one prunes other runs' ledger parts, which is no business of a unit test.
 vi.mock('./harness/ledger.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./harness/ledger.js')>()),
