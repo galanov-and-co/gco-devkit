@@ -587,7 +587,7 @@ export class ServerManager {
     const argv = [this.astroBin, 'preview', ...args, '--root', this.projectRoot];
 
     return new Promise<void>((_resolve, reject) => {
-      execFile(
+      const child = execFile(
         process.execPath,
         argv,
         { cwd: this.projectRoot, timeout },
@@ -604,6 +604,10 @@ export class ServerManager {
           _resolve();
         },
       );
+      // `execFile` opens stdin as a pipe and ignores a `stdio` option. End it, so
+      // an astro that stops at a prompt sees EOF and fails with its own message
+      // instead of waiting out `timeout` (gco-devkit#1272).
+      child.stdin?.end();
     });
   }
 

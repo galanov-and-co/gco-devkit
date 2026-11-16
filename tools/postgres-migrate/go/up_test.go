@@ -6,8 +6,10 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/url"
 	"os"
 	"os/signal"
@@ -15,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -399,6 +402,17 @@ func advisoryLocks(t *testing.T, db *sql.DB) int {
 	return held
 }
 
+// bounded is the test's context with a minute's deadline: a cancellation hook that never fires leaves a run polling
+// for the lock, and the deadline ends it, failing the test by name rather than at go test's own timeout.
+func bounded(t *testing.T) context.Context {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	t.Cleanup(cancel)
+
+	return ctx
+}
+
 // TestAFailedMigrationIsNamedByItsSchemaAndFreesTheLock: a failing migration fails the run with exit 1, named by
 // its schema, with no password in the error; the migrations applied before it are still printed; and the run
 // releases the lock itself, before its database is closed.
@@ -482,23 +496,68 @@ func TestALockWaitEndedEarlyNamesItsCause(t *testing.T) {
 	_, err := holder.ExecContext(t.Context(), "SELECT pg_advisory_lock($1)", lockID(key))
 	require.NoError(t, err)
 
-	t.Run("cancelled", func(t *testing.T) {
-		db := openDB(t, dbURL)
-		ctx, cancel := context.WithCancel(t.Context())
-		out := &lineLog{}
-		errc := make(chan error, 1)
+	// A cancellation ends the wait with one message whichever moment it lands at (gco-devkit#1285): goose's own text
+	// for it differs by moment. Each moment is reached by a hook, not by timing, and each cell checks its hook fired
+	// there. The first attempt's start, before pgx sends the query, is TestACancelAsAQueryStartsIsNamedAsTheCancellation's.
+	for _, at := range []struct {
+		name string
+		// setup returns the database the run is given, the writer it prints to, and whether the hook fired at its moment.
+		setup func(t *testing.T, cancel func(), out io.Writer) (*sql.DB, io.Writer, func() bool)
+	}{
+		{
+			name: "before the first attempt",
+			setup: func(t *testing.T, cancel func(), out io.Writer) (*sql.DB, io.Writer, func() bool) {
+				hook := &cancelOnLine{Writer: out, text: "waiting for lock " + key, cancel: cancel}
 
-		go func() {
-			errc <- up(ctx, db, migration{dbRoot: root, schemas: []string{"main"}, lockKey: key, out: out})
-		}()
+				return openDB(t, dbURL), hook, hook.fired.Load
+			},
+		},
+		{
+			name: "while the first attempt's prepare is in flight",
+			setup: func(t *testing.T, cancel func(), out io.Writer) (*sql.DB, io.Writer, func() bool) {
+				hook := &cancelInFlight{match: "pg_try_advisory_lock", cancel: cancel}
 
-		waitFor(t, out, "waiting for lock "+key, time.Minute)
-		cancel()
+				return tracedDB(t, dbURL, nil, hook), out, hook.timedOut.Load
+			},
+		},
+		{
+			name: "after the first attempt's prepare, before it executes",
+			setup: func(t *testing.T, cancel func(), out io.Writer) (*sql.DB, io.Writer, func() bool) {
+				hook := &cancelAt{match: "pg_try_advisory_lock", point: prepared, cancel: cancel}
 
-		err := <-errc
-		require.ErrorIs(t, err, context.Canceled)
-		assert.EqualError(t, err, "wait for lock "+key+" ended: context canceled")
-	})
+				return tracedDB(t, dbURL, hook, nil), out, hook.reached
+			},
+		},
+		{
+			name: "after an attempt finds the lock held",
+			setup: func(t *testing.T, cancel func(), out io.Writer) (*sql.DB, io.Writer, func() bool) {
+				hook := &cancelAt{match: "pg_try_advisory_lock", point: ended, cancel: cancel}
+
+				return tracedDB(t, dbURL, hook, nil), out, hook.reached
+			},
+		},
+		{
+			name: "as a later attempt starts",
+			setup: func(t *testing.T, cancel func(), out io.Writer) (*sql.DB, io.Writer, func() bool) {
+				hook := &cancelAt{match: "pg_try_advisory_lock", point: started, nth: 2, cancel: cancel}
+
+				return tracedDB(t, dbURL, hook, nil), out, hook.reached
+			},
+		},
+	} {
+		t.Run("cancelled "+at.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(bounded(t))
+			t.Cleanup(cancel)
+
+			db, out, fired := at.setup(t, cancel, &lineLog{})
+
+			err := up(ctx, db, migration{dbRoot: root, schemas: []string{"main"}, lockKey: key, out: out})
+			require.ErrorIs(t, err, context.Canceled)
+			assert.EqualError(t, err, "wait for lock "+key+" ended: context canceled")
+			assert.True(t, fired(), "the hook cancelled at its moment")
+			assert.Equal(t, 1, advisoryLocks(t, holder), "only the holder's lock is held")
+		})
+	}
 
 	t.Run("connection lost", func(t *testing.T) {
 		db := openDB(t, dbURL)
@@ -530,31 +589,210 @@ func TestALockWaitEndedEarlyNamesItsCause(t *testing.T) {
 	})
 }
 
-// cancelAtQuery cancels the run's context, once, as the first query whose SQL holds match starts: after the last
-// context check (database/sql runs none before a query on a held *sql.Conn), before pgx sends the query. pgx then
-// reports the query as never sent, and its database/sql driver turns that into driver.ErrBadConn, which carries no
-// cancellation.
-type cancelAtQuery struct {
-	match  string
+// cancelOnLine cancels the run's context, once, as the run prints text: before it next checks the context.
+type cancelOnLine struct {
+	io.Writer
+	text   string
 	cancel func()
-	once   sync.Once
+	fired  atomic.Bool
 }
 
-func (c *cancelAtQuery) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
-	if strings.Contains(data.SQL, c.match) {
-		c.once.Do(c.cancel)
+func (c *cancelOnLine) Write(p []byte) (int, error) {
+	n, err := c.Writer.Write(p)
+	if strings.Contains(string(p), c.text) && c.fired.CompareAndSwap(false, true) {
+		c.cancel()
+	}
+
+	return n, err
+}
+
+// cancelPoint is where in a query cancelAt cancels.
+type cancelPoint int
+
+const (
+	// started: as the query starts, after the last context check (database/sql runs none before a query on a held
+	// *sql.Conn) and before pgx sends it.
+	started cancelPoint = iota
+	// prepared: as pgx's prepare of the query has returned, before it executes.
+	prepared
+	// ended: as the query's rows close, its answer read.
+	ended
+)
+
+// cancelAt cancels the run's context, once, at point in the nth query whose SQL holds match (the first when nth
+// is 0), and records the point and the query it fired at.
+type cancelAt struct {
+	match  string
+	point  cancelPoint
+	nth    int32
+	cancel func()
+	seen   atomic.Int32
+	fired  atomic.Bool
+	// firedAt is the point it fired at, plus one; 0 until it fires.
+	firedAt atomic.Int32
+	// firedIn is how many matching queries had started when it fired: the one it fired in.
+	firedIn atomic.Int32
+}
+
+// cancelAtKey marks a query's context as the one cancelAt cancels in.
+type cancelAtKey struct{}
+
+func (c *cancelAt) fire(at cancelPoint) {
+	if c.fired.CompareAndSwap(false, true) {
+		c.firedAt.Store(int32(at) + 1)
+		c.firedIn.Store(c.seen.Load())
+		c.cancel()
+	}
+}
+
+// reached reports whether cancelAt fired at its own point, in its own (nth) query.
+func (c *cancelAt) reached() bool {
+	return c.firedAt.Load() == int32(c.point)+1 && c.firedIn.Load() == max(c.nth, 1)
+}
+
+// at reports whether sql is the query cancelAt cancels in, counting it.
+func (c *cancelAt) at(sql string) bool {
+	return strings.Contains(sql, c.match) && c.seen.Add(1) == max(c.nth, 1)
+}
+
+func (c *cancelAt) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	if !c.at(data.SQL) {
+		return ctx
+	}
+
+	if c.point == started {
+		c.fire(started)
+	}
+
+	return context.WithValue(ctx, cancelAtKey{}, c)
+}
+
+func (c *cancelAt) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryEndData) {
+	if c.point == ended && ctx.Value(cancelAtKey{}) == c {
+		c.fire(ended)
+	}
+}
+
+func (c *cancelAt) TracePrepareStart(ctx context.Context, _ *pgx.Conn, data pgx.TracePrepareStartData) context.Context {
+	if c.point == prepared && strings.Contains(data.SQL, c.match) {
+		return context.WithValue(ctx, cancelAtKey{}, c)
 	}
 
 	return ctx
 }
 
-func (*cancelAtQuery) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+func (c *cancelAt) TracePrepareEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TracePrepareEndData) {
+	// A query not yet prepared is prepared under its own context, which TraceQueryStart may have marked for ended.
+	if c.point == prepared && ctx.Value(cancelAtKey{}) == c {
+		c.fire(prepared)
+	}
+}
+
+// hookWait bounds how long cancelInFlight waits for pgx to answer its cancellation, so a pgx that stops setting the
+// deadline fails the cell rather than hanging it.
+const hookWait = 10 * time.Second
+
+// cancelInFlight cancels the run's context, once, just after the first write carrying match has gone to the server.
+// From then on every read waits for pgx to answer the cancellation by setting the connection's deadline, so the
+// server's reply, however soon it arrives, can only be read past that deadline: the query is cancelled in flight,
+// and timedOut records that a read ended on the deadline.
+type cancelInFlight struct {
+	match    string
+	cancel   func()
+	armed    atomic.Bool
+	set      sync.Once
+	deadline chan struct{}
+	timedOut atomic.Bool
+}
+
+// dial is a pgconn DialFunc whose connections cancel as cancelInFlight describes.
+func (c *cancelInFlight) dial(ctx context.Context, network, addr string) (net.Conn, error) {
+	conn, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+	if err != nil {
+		return nil, err
+	}
+
+	return &inFlightConn{Conn: conn, c: c}, nil
+}
+
+// waitDeadline waits, at most hookWait, for the deadline pgx sets on the cancellation.
+func (c *cancelInFlight) waitDeadline() {
+	select {
+	case <-c.deadline:
+	case <-time.After(hookWait):
+	}
+}
+
+type inFlightConn struct {
+	net.Conn
+	c *cancelInFlight
+}
+
+func (i *inFlightConn) Write(p []byte) (int, error) {
+	n, err := i.Conn.Write(p)
+	if bytes.Contains(p, []byte(i.c.match)) && i.c.armed.CompareAndSwap(false, true) {
+		i.c.cancel()
+		i.c.waitDeadline()
+	}
+
+	return n, err
+}
+
+func (i *inFlightConn) Read(p []byte) (int, error) {
+	armed := i.c.armed.Load()
+	if armed {
+		i.c.waitDeadline()
+	}
+
+	n, err := i.Conn.Read(p)
+
+	var netErr net.Error
+	if armed && errors.As(err, &netErr) && netErr.Timeout() {
+		i.c.timedOut.Store(true)
+	}
+
+	return n, err
+}
+
+func (i *inFlightConn) SetDeadline(t time.Time) error {
+	err := i.Conn.SetDeadline(t)
+	if !t.IsZero() && i.c.armed.Load() {
+		i.c.set.Do(func() { close(i.c.deadline) })
+	}
+
+	return err
+}
+
+// tracedDB opens the database at dbURL for the length of the test, with tracer on its queries and, when inFlight
+// is given, its connections dialled through it.
+func tracedDB(t *testing.T, dbURL string, tracer pgx.QueryTracer, inFlight *cancelInFlight) *sql.DB {
+	t.Helper()
+
+	config, err := pgx.ParseConfig(dbURL)
+	require.NoError(t, err)
+
+	if tracer != nil {
+		config.Tracer = tracer
+	}
+
+	if inFlight != nil {
+		inFlight.deadline = make(chan struct{})
+		config.DialFunc = inFlight.dial
+	}
+
+	db := stdlib.OpenDB(*config)
+	t.Cleanup(func() { _ = db.Close() })
+
+	return db
+}
 
 // TestACancelAsAQueryStartsIsNamedAsTheCancellation: SIGTERM landing just as a query starts ends the run with the
-// cancellation in its error, never with a bad connection alone, and releases the lock. It lands at the lock query,
-// at goose's version-table check, and at goose's closing version read, after the migration has committed. The
+// cancellation in its error, never with a bad connection alone, and releases the lock. It lands at the first lock
+// attempt, at goose's version-table check, and at goose's closing version read, after the migration has committed.
+// The lock wait names the cancellation alone; goose's failures keep their text and gain a "run cancelled:" line. The
 // SIGTERM is real, caught by the context main builds (signal.NotifyContext), so the error names the signal; a plain
-// cancel names context.Canceled. Either way errors.Is(err, context.Canceled) holds.
+// cancel names context.Canceled. Either way errors.Is(err, context.Canceled) holds, and database/sql's "connection is
+// already closed" from closing the dropped connection is not repeated on a line of its own.
 func TestACancelAsAQueryStartsIsNamedAsTheCancellation(t *testing.T) {
 	dbURL := pgURL(t, "app")
 
@@ -564,7 +802,7 @@ func TestACancelAsAQueryStartsIsNamedAsTheCancellation(t *testing.T) {
 	})
 
 	sigterm := func(t *testing.T) (context.Context, func()) {
-		ctx, stop := signal.NotifyContext(t.Context(), syscall.SIGTERM)
+		ctx, stop := signal.NotifyContext(bounded(t), syscall.SIGTERM)
 		t.Cleanup(stop)
 
 		return ctx, func() {
@@ -579,7 +817,7 @@ func TestACancelAsAQueryStartsIsNamedAsTheCancellation(t *testing.T) {
 	}
 
 	plain := func(t *testing.T) (context.Context, func()) {
-		ctx, cancel := context.WithCancel(t.Context())
+		ctx, cancel := context.WithCancel(bounded(t))
 		t.Cleanup(cancel)
 
 		return ctx, cancel
@@ -587,19 +825,19 @@ func TestACancelAsAQueryStartsIsNamedAsTheCancellation(t *testing.T) {
 
 	for _, at := range []struct {
 		name, match, prefix string
-		committed           bool
+		lockWait, committed bool
 	}{
-		{"the lock's", "pg_try_advisory_lock", "wait for lock app/web ended: ", false},
-		{"goose's version-table check", "FROM pg_tables", "Schema main: ", false},
-		{"goose's closing version read", "max(version_id)", "Schema main: ", true},
+		{"the lock's", "pg_try_advisory_lock", "wait for lock app/web ended: ", true, false},
+		{"goose's version-table check", "FROM pg_tables", "Schema main: ", false, false},
+		{"goose's closing version read", "max(version_id)", "Schema main: ", false, true},
 	} {
 		for _, by := range []struct {
 			name   string
 			cancel func(*testing.T) (context.Context, func())
 			cause  string
 		}{
-			{"SIGTERM", sigterm, "\nrun cancelled: terminated signal received"},
-			{"cancel", plain, "\nrun cancelled: context canceled"},
+			{"SIGTERM", sigterm, "terminated signal received"},
+			{"cancel", plain, "context canceled"},
 		} {
 			t.Run(at.name+" by "+by.name, func(t *testing.T) {
 				// The closing read comes after the migration commits, so each case starts from an empty schema.
@@ -610,7 +848,8 @@ func TestACancelAsAQueryStartsIsNamedAsTheCancellation(t *testing.T) {
 				config, err := pgx.ParseConfig(dbURL)
 				require.NoError(t, err)
 
-				config.Tracer = &cancelAtQuery{match: at.match, cancel: cancel}
+				hook := &cancelAt{match: at.match, point: started, cancel: cancel}
+				config.Tracer = hook
 				db := stdlib.OpenDB(*config)
 
 				t.Cleanup(func() { _ = db.Close() })
@@ -618,8 +857,16 @@ func TestACancelAsAQueryStartsIsNamedAsTheCancellation(t *testing.T) {
 				out := &lineLog{}
 				err = up(ctx, db, migration{dbRoot: root, schemas: []string{"main"}, lockKey: "app/web", out: out})
 				require.ErrorIs(t, err, context.Canceled)
-				assert.True(t, strings.HasPrefix(err.Error(), at.prefix), "the error names where the run ended: %v", err)
-				assert.True(t, strings.HasSuffix(err.Error(), by.cause), "the error ends with the cancellation: %v", err)
+				assert.True(t, hook.reached(), "the hook cancelled as the query started")
+
+				if at.lockWait {
+					assert.EqualError(t, err, at.prefix+by.cause)
+				} else {
+					assert.True(t, strings.HasPrefix(err.Error(), at.prefix), "the error names where the run ended: %v", err)
+					assert.True(t, strings.HasSuffix(err.Error(), "\nrun cancelled: "+by.cause), "the error ends with the cancellation: %v", err)
+				}
+
+				assert.NotContains(t, err.Error(), "\nsql: connection is already closed", "closing the dropped connection is repeated")
 				assert.Zero(t, advisoryLocks(t, openDB(t, dbURL)), "the cancelled run left the lock held")
 
 				var committed bool

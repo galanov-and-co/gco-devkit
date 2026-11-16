@@ -92,6 +92,19 @@ const noLock = (): void => {
 /** The argv of the Nth `spawn` call (0-indexed). */
 const spawnArgv = (call = 0): string[] => mockSpawn.mock.calls[call]?.[1] ?? [];
 
+/** `stdin.end` of every child the `execFile` mock returned, in call order. */
+let execStdinEnds: ReturnType<typeof vi.fn>[] = [];
+
+/**
+ * What a real `execFile` returns: a child whose stdin is an open pipe until
+ * someone ends it.
+ */
+const execChild = (): { stdin: { end: ReturnType<typeof vi.fn> } } => {
+  const end = vi.fn();
+  execStdinEnds.push(end);
+  return { stdin: { end } };
+};
+
 /** The argv of the Nth `execFile` call (0-indexed). */
 const execArgv = (call = 0): string[] => mockExecFile.mock.calls[call]?.[1] ?? [];
 
@@ -174,7 +187,11 @@ describe('ServerManager', () => {
 
     child = new FakeChild();
     mockSpawn.mockImplementation(() => child);
-    mockExecFile.mockImplementation((_bin, _argv, _options, cb) => cb(null, '', ''));
+    execStdinEnds = [];
+    mockExecFile.mockImplementation((_bin, _argv, _options, cb) => {
+      cb(null, '', '');
+      return execChild();
+    });
     noLock();
     // The default world: the port is FREE until a server is spawned, and open
     // afterwards. `startPreviewServer` probes it before spawning — a port that
@@ -896,6 +913,21 @@ describe('ServerManager', () => {
         expect(child.kill).not.toHaveBeenCalled();
       });
 
+      /**
+       * `execFile` opens stdin as a pipe and ignores a `stdio` option. Left
+       * open, an `astro preview stop` that stops at a prompt waits out
+       * SERVER_STOP_COMMAND and reports only that timeout (gco-devkit#1272).
+       */
+      it('ends the stdin of `astro preview stop`, so a prompt sees EOF', async () => {
+        const manager = await startDaemonized();
+
+        await manager.cleanup();
+
+        expect(execArgv()).toEqual([ASTRO_BIN, 'preview', 'stop', '--root', PROJECT_ROOT]);
+        expect(execStdinEnds).toHaveLength(1);
+        expect(execStdinEnds[0]).toHaveBeenCalledTimes(1);
+      });
+
       it('force-kills the recorded daemon pid when the port survives stop', async () => {
         const manager = await startDaemonized();
         portOpen.mockResolvedValue(true);
@@ -911,9 +943,10 @@ describe('ServerManager', () => {
 
       it('does not throw when `astro preview stop` fails', async () => {
         const manager = await startDaemonized();
-        mockExecFile.mockImplementation((_bin, _argv, _options, cb) =>
-          cb(new Error('stop exploded'), '', ''),
-        );
+        mockExecFile.mockImplementation((_bin, _argv, _options, cb) => {
+          cb(new Error('stop exploded'), '', '');
+          return execChild();
+        });
 
         await expect(manager.cleanup()).resolves.toBeUndefined();
       });

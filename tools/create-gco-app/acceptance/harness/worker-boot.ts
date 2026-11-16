@@ -98,6 +98,9 @@ export async function bootWorker(
       },
       shell: false,
       detached: true,
+      // No stdin (gco-devkit#1272): a prompt sees EOF and fails with its own
+      // message instead of waiting out the ready timeout.
+      stdio: ['ignore', 'pipe', 'pipe'],
     },
   );
 

@@ -119,10 +119,10 @@ export interface DockerResult {
 
 export type DockerRunner = (args: readonly string[], timeoutMs: number) => Promise<DockerResult>;
 
-/** Runs `<file> <args>`; never rejects. */
-function runFile(file: string, args: readonly string[], timeoutMs: number): Promise<DockerResult> {
+/** Runs `<file> <args>`; never rejects. Exported for `build-cache.unit.test.ts`'s stdin row. */
+export function runFile(file: string, args: readonly string[], timeoutMs: number): Promise<DockerResult> {
   return new Promise((resolve) => {
-    execFile(
+    const child = execFile(
       file,
       [...args],
       { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 },
@@ -139,6 +139,9 @@ function runFile(file: string, args: readonly string[], timeoutMs: number): Prom
         else resolve({ exitCode: 1, output: output || error.message });
       },
     );
+    // `execFile` ignores a `stdio` option and leaves stdin an open pipe, so end it:
+    // a prompting command sees EOF instead of hanging (gco-devkit#1272).
+    child.stdin?.end();
   });
 }
 

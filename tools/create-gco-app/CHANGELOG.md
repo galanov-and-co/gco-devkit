@@ -1,5 +1,17 @@
 # Changelog
 
+## [8.4.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v8.3.0...create-gco-app-v8.4.0) (2026-11-16)
+
+
+### Features
+
+* **create-gco-app:** let the a11y check take PREVIEW_PORT ([#1257](https://github.com/galanov-and-co/gco-devkit/issues/1257)) ([16ab90e](https://github.com/galanov-and-co/gco-devkit/commit/16ab90e72ccc3583e747fc68c6e4d8aaabf29015))
+
+
+### Bug Fixes
+
+* **create-gco-app:** close stdin for acceptance spawns and the a11y astro stop ([#1284](https://github.com/galanov-and-co/gco-devkit/issues/1284)) ([c3f53a0](https://github.com/galanov-and-co/gco-devkit/commit/c3f53a0c05ae7acf444b2c81e0027d3e84e5bf89))
+
 ## [8.3.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v8.2.2...create-gco-app-v8.3.0) (2026-11-16)
 
 

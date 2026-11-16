@@ -59,6 +59,7 @@ import {
   type DetachedSpawn,
   type DockerResult,
   type HostIdentity,
+  runFile,
 } from './build-cache.js';
 
 /** A `docker` stand-in that records every call and answers from `answer`. */
@@ -1035,5 +1036,24 @@ describe('removeBuilderOnExit', () => {
     cancel();
     target.emit('exit');
     expect(spawnDetached).not.toHaveBeenCalled();
+  });
+});
+
+describe('runFile gives its command no stdin (gco-devkit#1272)', () => {
+  // `execFile` ignores a `stdio` option, so runFile ends the pipe itself. The
+  // timeout is far above the asserted bound: a regression shows as the elapsed
+  // time and execFile's own kill, not as a vitest timeout.
+  it('a command that prompts exits at once with its own exit code and message', async () => {
+    const started = Date.now();
+    const result = await runFile(
+      'sh',
+      ['-c', 'printf "Continue? "; read -r answer || { echo "docker prompt got no input" >&2; exit 3; }'],
+      15_000,
+    );
+    const elapsed = Date.now() - started;
+
+    expect(result.exitCode).toBe(3);
+    expect(result.output).toContain('docker prompt got no input');
+    expect(elapsed, `waited ${elapsed} ms at the prompt`).toBeLessThan(5_000);
   });
 });

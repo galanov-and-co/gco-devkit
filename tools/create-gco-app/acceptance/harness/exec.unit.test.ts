@@ -230,6 +230,67 @@ describe('runCommand timeout', () => {
   });
 });
 
+/**
+ * A scaffold command that stops at a prompt must fail fast with its own output,
+ * the way it does in CI or for a user with no terminal — never wait out the
+ * row's timeout (gco-devkit#1272: two `lint:astro` rows each burned 480 s and
+ * reported only the timeout). Nothing in the suite writes to a child's stdin,
+ * so the child gets none: every reader below must see EOF at once.
+ *
+ * Each row's `timeout` is far above the bound it asserts, so a regression
+ * shows as `timedOut: true` with the elapsed time, not as a vitest timeout.
+ */
+describe('runCommand stdin', () => {
+  const STDIN_TIMEOUT_MS = 15_000;
+  const EOF_BOUND_MS = 5_000;
+
+  it('a child reading stdin to the end sees EOF at once', async () => {
+    const started = Date.now();
+    const result = await runCommand(
+      process.execPath,
+      ['-e', "process.stdin.resume(); process.stdin.on('end', () => console.log('stdin-eof'))"],
+      { cwd: WORK_DIR, timeout: STDIN_TIMEOUT_MS },
+    );
+    const elapsed = Date.now() - started;
+
+    expect(result.timedOut, `waited ${elapsed} ms on stdin`).toBe(false);
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain('stdin-eof');
+    expect(elapsed).toBeLessThan(EOF_BOUND_MS);
+  });
+
+  it('a prompt fails fast with its own exit code and message, not the timeout', async () => {
+    const started = Date.now();
+    const result = await runCommand(
+      'sh',
+      ['-c', 'printf "Continue? "; read -r answer || { echo "prompt got no input" >&2; exit 3; }; echo "answered $answer"'],
+      { cwd: WORK_DIR, timeout: STDIN_TIMEOUT_MS },
+    );
+    const elapsed = Date.now() - started;
+
+    expect(result.timedOut, `waited ${elapsed} ms at the prompt`).toBe(false);
+    expect(result.exitCode).toBe(3);
+    expect(result.stderr).toContain('prompt got no input');
+    expect(elapsed).toBeLessThan(EOF_BOUND_MS);
+  });
+
+  it('a grandchild inherits the closed stdin too', async () => {
+    // `pnpm run x` is the direct child; the tool that prompts is its child.
+    const started = Date.now();
+    const result = await runCommand(
+      'sh',
+      ['-c', 'sh -c "cat >/dev/null; echo grandchild-eof"'],
+      { cwd: WORK_DIR, timeout: STDIN_TIMEOUT_MS },
+    );
+    const elapsed = Date.now() - started;
+
+    expect(result.timedOut, `waited ${elapsed} ms on stdin`).toBe(false);
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain('grandchild-eof');
+    expect(elapsed).toBeLessThan(EOF_BOUND_MS);
+  });
+});
+
 describe('live process-group set', () => {
   it('tracks a running child and prunes it on close', async () => {
     const pending = runCommand('sh', ['-c', 'echo $$; sleep 1'], {
