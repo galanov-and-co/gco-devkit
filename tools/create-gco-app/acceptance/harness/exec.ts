@@ -202,6 +202,13 @@ export function runCommand(
       // Own process group, so the timeout below can take the whole tree — not
       // just `pnpm`/`make` — and the stdout pipe actually closes.
       detached: true,
+      // No stdin. Nothing in the suite writes to a child, and Node's default is
+      // a pipe nobody ever ends: a command stopping at a prompt then waits for
+      // input that never comes and the row reports only its timeout
+      // (gco-devkit#1272). `'ignore'` is /dev/null, so every reader in the
+      // tree — the direct child and anything it forks — sees EOF at once and
+      // fails with its own message, as it does in CI.
+      stdio: ['ignore', 'pipe', 'pipe'],
     });
 
     // Captured once: `child.pid` is undefined only on the spawn-error path, and
