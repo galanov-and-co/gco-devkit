@@ -10,6 +10,15 @@ import {
   DOCKER_CALL_TIMEOUT_MS,
   IMAGE_FILE_HOOK_TIMEOUT_MS,
   IMAGE_FILE_NEED_GB,
+  IS_RUNNING_BOUND_MS,
+  KEPT_PID_LIVE,
+  PS_RETRY_MS,
+  PS_TRIES,
+  REMOVE_BOUND_MS,
+  TURN_START_BOUND_MS,
+  heldTurn,
+  releaseTurn,
+  takeImageFileTurn,
   OLDEST_POLL_DIVISOR,
   RESERVE_OVERRUN_MS,
   UNKNOWN_HOLDER,
@@ -256,8 +265,7 @@ describe('sweepAcceptanceBuilders', () => {
         SELF_NAME, // a leftover with this run's own name
       ],
       SELF,
-      isAlive,
-      (pid) => Promise.resolve(starts[pid] ?? 'gone'),
+      { isAlive, startedAt: (pid) => Promise.resolve(starts[pid] ?? 'gone') },
     );
     expect(sweep.stale).toEqual([
       'gco-acceptance-aaaaaa-8-500',
@@ -274,6 +282,21 @@ describe('sweepAcceptanceBuilders', () => {
     ]);
     expect(START_TOLERANCE_S).toBe(60);
     expect(isAlive).not.toHaveBeenCalledWith(33);
+  });
+
+  it('during a wait, judges by the pid alone: a clock step cannot make a live run look replaced', async () => {
+    const startedAt = vi.fn(() => Promise.resolve(1));
+    const sweep = await sweepAcceptanceBuilders(
+      ['gco-acceptance-aaaaaa-7-500', 'gco-acceptance-aaaaaa-8-500', 'gco-acceptance-bbbbbb-7-500'],
+      SELF,
+      { isAlive: (pid) => pid === 7, startedAt, compareStart: false },
+    );
+    expect(sweep.stale).toEqual(['gco-acceptance-aaaaaa-8-500']);
+    expect(sweep.kept).toEqual([
+      { name: 'gco-acceptance-aaaaaa-7-500', reason: KEPT_PID_LIVE },
+      { name: 'gco-acceptance-bbbbbb-7-500', reason: KEPT_OTHER_HOST },
+    ]);
+    expect(startedAt).not.toHaveBeenCalled();
   });
 });
 
@@ -496,16 +519,34 @@ describe('the Docker disk check', () => {
       'status=running',
     ]);
     expect(await builderIsRunning(SELF_NAME, fakeDocker().run)).toBe(false);
+    expect(one.timeouts).toEqual([DOCKER_CALL_TIMEOUT_MS]);
     // A failed ps is no answer, not "nobody is building".
     const failed = fakeDocker(() => ({ exitCode: 1, output: 'context deadline exceeded' }));
     await expect(runningAcceptanceBuilders(failed.run)).rejects.toThrow('docker ps failed (exit 1)');
+  });
+
+  it('asks docker ps again when it fails, and throws naming it rather than answer "not running"', async () => {
+    expect(PS_TRIES).toBe(3);
+    expect(PS_RETRY_MS).toBe(5_000);
+    expect(IS_RUNNING_BOUND_MS).toBe(3 * DOCKER_CALL_TIMEOUT_MS + 2 * PS_RETRY_MS);
+    const sleep = vi.fn(() => Promise.resolve());
+    let asks = 0;
+    const blip = fakeDocker(() =>
+      asks++ === 0 ? { exitCode: 1, output: 'error during connect' } : { exitCode: 0, output: 'abc\n' },
+    );
+    expect(await builderIsRunning(SELF_NAME, blip.run, sleep)).toBe(true);
+    expect(sleep.mock.calls).toEqual([[PS_RETRY_MS]]);
+    const down = fakeDocker(() => ({ exitCode: 1, output: 'context deadline exceeded' }));
+    await expect(builderIsRunning(SELF_NAME, down.run, sleep)).rejects.toThrow(
+      `docker ps failed 3 times asking whether builder ${SELF_NAME} runs (exit 1)`,
+    );
+    expect(down.calls).toHaveLength(PS_TRIES);
   });
 
   /** A disk check with every reader injected; `free` and `running` answer per call, in order. */
   const check = (
     free: number[],
     running: string[][],
-    isRunning = false,
     sorted: (names: readonly string[]) => BuilderSweep = () => ({ stale: [], kept: [] }),
   ) => {
     const sleep = vi.fn<(ms: number) => Promise<void>>(() => Promise.resolve());
@@ -515,7 +556,6 @@ describe('the Docker disk check', () => {
     let reads = 0;
     let lists = 0;
     const opts = {
-      isRunning: () => Promise.resolve(isRunning),
       freeGb: vi.fn(() => Promise.resolve(free[Math.min(reads++, free.length - 1)] ?? 0)),
       running: () => Promise.resolve(running[Math.min(lists++, running.length - 1)] ?? []),
       stop,
@@ -597,7 +637,6 @@ describe('the Docker disk check', () => {
     const docker = fakeDocker();
     await reserveDiskForImageFile(SELF_NAME, {
       run: docker.run,
-      isRunning: () => Promise.resolve(false),
       freeGb: () => Promise.resolve(45),
       running: () => Promise.resolve(lists[Math.min(call++, lists.length - 1)] ?? []),
       sweep: () => Promise.resolve({ stale: [], kept: [] }),
@@ -614,7 +653,6 @@ describe('the Docker disk check', () => {
     const docker = fakeDocker(() => (stops++ === 0 ? { exitCode: 1, output: 'stuck' } : OK));
     await reserveDiskForImageFile(SELF_NAME, {
       run: docker.run,
-      isRunning: () => Promise.resolve(false),
       freeGb: () => Promise.resolve(45),
       running: () => Promise.resolve(lists[Math.min(call++, lists.length - 1)] ?? []),
       sweep: () => Promise.resolve({ stale: [], kept: [] }),
@@ -629,7 +667,7 @@ describe('the Docker disk check', () => {
 
   it('removes a holder whose run is gone and looks again at once', async () => {
     quiet();
-    const dead = check([500], [[OLDER], [], [SELF_NAME]], false, (names) => ({
+    const dead = check([500], [[OLDER], [], [SELF_NAME]], (names) => ({
       stale: [...names],
       kept: [],
     }));
@@ -639,27 +677,48 @@ describe('the Docker disk check', () => {
     expect(dead.opts.freeGb).toHaveBeenCalledTimes(1);
   });
 
-  it('sorts the holders with the startup sweep by default', async () => {
-    quiet();
-    // pid 2**30 is no live process on this host, so its builder is stale.
+  it('sorts the holders by pid alone by default: removes a dead one, keeps a live one whatever its start', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    // pid 2**30 is no live process on this host; this process's pid is, under any start time.
     const deadName = acceptanceBuilderName({ host: SELF.host, pid: 2 ** 30, start: 900 });
-    const lists = [[deadName], [], [SELF_NAME]];
+    const liveName = acceptanceBuilderName({ host: SELF.host, pid: process.pid, start: 1 });
+    const lists = [[deadName], [liveName], [], [SELF_NAME]];
     let call = 0;
     const docker = fakeDocker();
+    const sleep = vi.fn(() => Promise.resolve());
     await reserveDiskForImageFile(SELF_NAME, {
       run: docker.run,
-      isRunning: () => Promise.resolve(false),
       freeGb: () => Promise.resolve(45),
       running: () => Promise.resolve(lists[Math.min(call++, lists.length - 1)] ?? []),
-      sleep: () => Promise.reject(new Error('must not wait for a dead run')),
+      sleep,
     });
     expect(docker.calls).toEqual([['buildx', 'rm', '--force', deadName]]);
+    expect(sleep).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith(`[build-cache] ${liveName} holds the engine: ${KEPT_PID_LIVE}`);
+  });
+
+  it('measures its wait on a clock that never steps', async () => {
+    quiet();
+    let mono = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => mono);
+    const wall = vi.spyOn(Date, 'now');
+    const sleep = vi.fn((ms: number) => {
+      mono += ms;
+      // The wall clock jumps two hours ahead at the first poll.
+      wall.mockReturnValue(Date.UTC(2030, 0, 1));
+      return Promise.resolve();
+    });
+    const stuck = check([500], [[OLDER]]);
+    await expect(
+      reserveDiskForImageFile(SELF_NAME, { ...stuck.opts, now: undefined, sleep }),
+    ).rejects.toThrow('waited 30 min');
+    expect(sleep).toHaveBeenCalledTimes(DISK_WAIT_MS / DISK_POLL_MS);
   });
 
   it("logs a kept holder's reason once per wait", async () => {
     quiet();
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    const live = check([500], [[OLDER], [OLDER], [OLDER], [], [SELF_NAME]], false, (names) => ({
+    const live = check([500], [[OLDER], [OLDER], [OLDER], [], [SELF_NAME]], (names) => ({
       stale: [],
       kept: names.map((name) => ({ name, reason: KEPT_LIVE })),
     }));
@@ -707,58 +766,136 @@ describe('the Docker disk check', () => {
     expect(held.stop.mock.calls).toEqual([[SELF_NAME]]);
   });
 
-  it('ends within its hook timeout even when every call takes its whole timeout', async () => {
+  it('ends within its hook timeout, with its own message, when every call takes its whole timeout', async () => {
     quiet();
-    expect(RESERVE_OVERRUN_MS).toBe(15.5 * 60_000);
-    expect(IMAGE_FILE_HOOK_TIMEOUT_MS).toBe(DISK_WAIT_MS + RESERVE_OVERRUN_MS);
-    const STALE = 'gco-acceptance-aaaaaa-8-950';
-    let t = 0;
-    let late = 0;
-    const spend = async <T>(ms: number, value: T): Promise<T> => {
-      t += ms;
-      return Promise.resolve(value);
+    expect(TURN_START_BOUND_MS).toBe(IS_RUNNING_BOUND_MS + REMOVE_TIMEOUT_MS + DOCKER_CALL_TIMEOUT_MS);
+    expect(REMOVE_BOUND_MS).toBe(2 * REMOVE_TIMEOUT_MS + DOCKER_CALL_TIMEOUT_MS);
+    expect(RESERVE_OVERRUN_MS).toBe(
+      4 * DOCKER_CALL_TIMEOUT_MS + REMOVE_TIMEOUT_MS + REMOVE_BOUND_MS + DISK_POLL_MS,
+    );
+    expect(IMAGE_FILE_HOOK_TIMEOUT_MS).toBe(TURN_START_BOUND_MS + DISK_WAIT_MS + RESERVE_OVERRUN_MS);
+    expect(IMAGE_FILE_HOOK_TIMEOUT_MS).toBe(3_580_000);
+    // This process's pid is live, so its holder is kept; pid 2**30 is no process, so its holder is
+    // removed, and every removal of it fails.
+    const LIVE = acceptanceBuilderName({ host: SELF.host, pid: process.pid, start: 900 });
+    const DEAD = acceptanceBuilderName({ host: SELF.host, pid: 2 ** 30, start: 950 });
+    const df = '1024-blocks Used Available Capacity Mounted on\n/dev/vda1 1 1 524288000 1% /x';
+    /**
+     * Every docker call takes its whole timeout. A dead worker left this run's builder running, and
+     * `docker ps` fails twice before it says so. A live run holds the engine until `switchAt`; then
+     * the engine looks free once, the boot takes its whole timeout, and the dead holder appears.
+     */
+    const turn = async (switchAt: number) => {
+      let t = 0;
+      let asks = 0;
+      let late = 0;
+      const answer = (args: readonly string[]): DockerResult => {
+        if (args[0] === 'ps' && args[1] === '-q') {
+          return asks++ < PS_TRIES - 1 ? { exitCode: 1, output: 'timeout' } : { exitCode: 0, output: 'abc\n' };
+        }
+        if (args[0] === 'ps') {
+          const names = t < switchAt ? [LIVE] : late++ === 0 ? [] : [DEAD];
+          return { exitCode: 0, output: names.map((name) => `${builderContainer(name)}\n`).join('') };
+        }
+        if (args[0] === 'exec') return { exitCode: 0, output: df };
+        if (args[1] === 'rm') return { exitCode: 1, output: `ERROR: no builder "${DEAD}" found` };
+        if (args[0] === 'volume') return { exitCode: 1, output: 'volume is in use' };
+        return OK;
+      };
+      let message = '';
+      try {
+        await takeImageFileTurn(SELF_NAME, {
+          run: (args, timeoutMs) => {
+            t += timeoutMs;
+            return Promise.resolve(answer(args));
+          },
+          sleep: (ms) => {
+            t += ms;
+            return Promise.resolve();
+          },
+          now: () => t,
+        });
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      releaseTurn();
+      return { t, message };
     };
-    // A live holder until one quick step (look, sweep, poll) before the deadline; then the slowest
-    // step there is:
-    // the engine looks free, the boot takes its whole timeout, a stale holder appears, and its
-    // removal fails.
-    const running = () =>
-      spend(
-        DOCKER_CALL_TIMEOUT_MS,
-        t < DISK_WAIT_MS - (2 * DOCKER_CALL_TIMEOUT_MS + DISK_POLL_MS) ? [OLDER] : late++ === 0 ? [] : [STALE],
-      );
-    const freeGb = vi.fn(() => spend(REMOVE_TIMEOUT_MS + DOCKER_CALL_TIMEOUT_MS, 500));
-    const remove = vi.fn(() => spend(REMOVE_TIMEOUT_MS, false));
-    await expect(
-      reserveDiskForImageFile(SELF_NAME, {
-        isRunning: () => Promise.resolve(false),
-        running,
-        freeGb,
-        stop: () => spend(DOCKER_CALL_TIMEOUT_MS, true),
-        sweep: (names) =>
-          spend(DOCKER_CALL_TIMEOUT_MS, {
-            stale: names.filter((name) => name === STALE),
-            kept: names.filter((name) => name !== STALE).map((name) => ({ name, reason: KEPT_LIVE })),
-          }),
-        remove,
-        sleep: (ms) => spend(ms, undefined),
-        now: () => t,
-      }),
-    ).rejects.toThrow('waited 30 min');
-    expect(freeGb).toHaveBeenCalledTimes(1);
-    expect(remove).toHaveBeenCalled();
-    expect(t).toBeGreaterThan(DISK_WAIT_MS);
-    expect(t).toBeLessThanOrEqual(IMAGE_FILE_HOOK_TIMEOUT_MS);
+    let longest = 0;
+    for (let switchAt = 0; switchAt <= TURN_START_BOUND_MS + DISK_WAIT_MS + 60_000; switchAt += 10_000) {
+      const { t, message } = await turn(switchAt);
+      expect(message).toMatch(/^\[build-cache\] waited 30 min for the image file of /);
+      longest = Math.max(longest, t);
+    }
+    expect(longest).toBeLessThanOrEqual(IMAGE_FILE_HOOK_TIMEOUT_MS);
+    // The budget is tight: the worst case reaches it to within one quick look and one poll.
+    expect(longest).toBeGreaterThanOrEqual(
+      IMAGE_FILE_HOOK_TIMEOUT_MS - (DOCKER_CALL_TIMEOUT_MS + DISK_POLL_MS),
+    );
   });
 
-  it('checks nothing while the builder runs, or for a builder the harness did not name', async () => {
-    const mid = check([0], [[]], true);
-    await reserveDiskForImageFile(SELF_NAME, mid.opts);
-    expect(mid.opts.freeGb).not.toHaveBeenCalled();
+  it('checks nothing for a builder the harness did not name', async () => {
     const foreign = check([0], [[]]);
     await reserveDiskForImageFile(UNRESOLVABLE_BUILDER, foreign.opts);
     await reserveDiskForImageFile('default', foreign.opts);
     expect(foreign.opts.freeGb).not.toHaveBeenCalled();
+  });
+});
+
+describe('takeImageFileTurn', () => {
+  afterEach(() => releaseTurn());
+
+  /** Answers like a Docker where this run's builder runs `running` and no other run builds. */
+  const docker = (running: boolean) => {
+    let lists = 0;
+    let started = running;
+    return fakeDocker((args) => {
+      if (args[0] === 'ps' && args[1] === '-q') return { exitCode: 0, output: started ? 'abc\n' : '' };
+      if (args[0] === 'ps') return { exitCode: 0, output: lists++ === 0 ? '' : `${builderContainer(SELF_NAME)}\n` };
+      if (args[1] === 'stop') started = false;
+      if (args[0] === 'exec') {
+        return { exitCode: 0, output: '1024-blocks Used Available Capacity Mounted on\n/dev/vda1 1 1 52428800 1% /x' };
+      }
+      return OK;
+    });
+  };
+
+  it('takes the turn and records it for this process', async () => {
+    quiet();
+    const free = docker(false);
+    await takeImageFileTurn(SELF_NAME, { run: free.run });
+    expect(free.calls.map((call) => call.slice(0, 2).join(' '))).toEqual([
+      'ps -q',
+      'ps --filter',
+      'buildx inspect',
+      `exec ${builderContainer(SELF_NAME)}`,
+      'ps --filter',
+    ]);
+    expect(heldTurn()).toBe(SELF_NAME);
+  });
+
+  it('prunes and stops a builder a dead worker left running before it checks the disk', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const left = docker(true);
+    await takeImageFileTurn(SELF_NAME, { run: left.run });
+    expect(left.calls.slice(0, 3)).toEqual([
+      ['ps', '-q', '--filter', `name=^${builderContainer(SELF_NAME)}$`, '--filter', 'status=running'],
+      ['buildx', 'prune', '--builder', SELF_NAME, '--all', '--force'],
+      ['buildx', 'stop', SELF_NAME],
+    ]);
+    expect(left.calls.map((call) => call[1])).toContain('inspect');
+    expect(log.mock.calls.flat().join('\n')).toContain('was still running from a file that never ended');
+    expect(heldTurn()).toBe(SELF_NAME);
+  });
+
+  it('throws naming docker ps when it keeps failing, and never stops the builder or records a turn', async () => {
+    quiet();
+    const down = fakeDocker(() => ({ exitCode: 1, output: 'error during connect' }));
+    await expect(
+      takeImageFileTurn(SELF_NAME, { run: down.run, sleep: () => Promise.resolve(), wait: false }),
+    ).rejects.toThrow(`docker ps failed 3 times asking whether builder ${SELF_NAME} runs`);
+    expect(down.calls.every((call) => call[0] === 'ps')).toBe(true);
+    expect(heldTurn()).toBeUndefined();
   });
 });
 
@@ -772,7 +909,7 @@ describe('pruneAcceptanceBuilder', () => {
           ? { exitCode: 0, output: 'ID\tRECLAIMABLE\nTotal:\t15.3GB\n' }
           : OK,
     );
-    await pruneAcceptanceBuilder(SELF_NAME, docker.run);
+    expect(await pruneAcceptanceBuilder(SELF_NAME, docker.run)).toBe(true);
     expect(docker.calls.slice(1)).toEqual([
       ['buildx', 'prune', '--builder', SELF_NAME, '--all', '--force'],
       ['buildx', 'stop', SELF_NAME],
@@ -784,13 +921,21 @@ describe('pruneAcceptanceBuilder', () => {
 
   it('does nothing for a stopped builder, an unset one, or one it did not name', async () => {
     const stopped = fakeDocker();
-    await pruneAcceptanceBuilder(SELF_NAME, stopped.run);
+    expect(await pruneAcceptanceBuilder(SELF_NAME, stopped.run)).toBe(false);
     expect(stopped.calls.map((c) => c[0])).toEqual(['ps']);
     const none = fakeDocker(() => ({ exitCode: 0, output: 'abc' }));
     await pruneAcceptanceBuilder(undefined, none.run);
     await pruneAcceptanceBuilder('default', none.run);
     await pruneAcceptanceBuilder(UNRESOLVABLE_BUILDER, none.run);
     expect(none.calls).toEqual([]);
+  });
+
+  it('throws when docker ps cannot say whether the builder runs', async () => {
+    const down = fakeDocker(() => ({ exitCode: 1, output: 'error during connect' }));
+    await expect(pruneAcceptanceBuilder(SELF_NAME, down.run, () => Promise.resolve())).rejects.toThrow(
+      'docker ps failed 3 times',
+    );
+    expect(down.calls.every((call) => call[0] === 'ps')).toBe(true);
   });
 });
 
@@ -807,6 +952,27 @@ describe('stopAcceptanceBuilder', () => {
     expect(await stopAcceptanceBuilder(SELF_NAME, failing.run)).toBe(false);
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining(`docker buildx rm --force ${SELF_NAME}`),
+    );
+    expect(failing.calls).toHaveLength(1);
+  });
+
+  it('removes a builder another buildx store holds by its container and its state volume', async () => {
+    const warn = quiet();
+    const unknown = { exitCode: 1, output: `ERROR: no builder "${SELF_NAME}" found` };
+    const other = fakeDocker((args) => (args[0] === 'buildx' ? unknown : OK));
+    expect(await stopAcceptanceBuilder(SELF_NAME, other.run)).toBe(true);
+    expect(other.calls).toEqual([
+      ['buildx', 'rm', '--force', SELF_NAME],
+      ['rm', '--force', builderContainer(SELF_NAME)],
+      ['volume', 'rm', '--force', `${builderContainer(SELF_NAME)}_state`],
+    ]);
+    expect(other.timeouts).toEqual([REMOVE_TIMEOUT_MS, DOCKER_CALL_TIMEOUT_MS, REMOVE_TIMEOUT_MS]);
+    const inUse = fakeDocker((args) =>
+      args[0] === 'buildx' ? unknown : args[0] === 'volume' ? { exitCode: 1, output: 'in use' } : OK,
+    );
+    expect(await stopAcceptanceBuilder(SELF_NAME, inUse.run)).toBe(false);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining(`docker volume rm ${builderContainer(SELF_NAME)}_state`),
     );
   });
 });

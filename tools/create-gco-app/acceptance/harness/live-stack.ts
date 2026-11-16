@@ -613,12 +613,17 @@ export function liveStackProjectName(projectDir: string): string {
  * ignores `COMPOSE_PARALLEL_LIMIT`, so only the services named per
  * `compose build` call bound it.
  */
-async function buildLiveStackImages(
-  projectDir: string,
-  compose: readonly string[],
-  deadline: number,
-  env: Record<string, string>,
-): Promise<void> {
+interface LiveStackBuild {
+  /** `docker compose` and its project and file flags. */
+  readonly compose: readonly string[];
+  /** When the stack's setup budget ends, in `Date.now()` time. */
+  readonly deadline: number;
+  /** The image file's build environment ({@link composeBuildEnv}). */
+  readonly env: Record<string, string>;
+}
+
+async function buildLiveStackImages(projectDir: string, build: LiveStackBuild): Promise<void> {
+  const { compose, deadline, env } = build;
   const config = await runCapture(
     'docker',
     [...compose, 'config', '--format', 'json'],
@@ -697,7 +702,7 @@ export async function startLiveStack(
     '-f',
     'compose.acceptance.yaml',
   ];
-  await buildLiveStackImages(projectDir, compose, deadline, buildEnv);
+  await buildLiveStackImages(projectDir, { compose, deadline, env: buildEnv });
   // `--no-build`: an image the loop above did not build fails here by name,
   // rather than Compose building it alongside the stack's other services.
   const result = await runCapture('docker', [...compose, 'up', '-d', '--wait', '--no-build'], {

@@ -16,10 +16,10 @@
  *
  * The disk a run takes is bounded per test file, not per run:
  * - One image file builds at a time per Docker engine. Each image file takes its turn in a
- *   `beforeAll` of its own ({@link reserveDiskForImageFile}, timeout
- *   {@link IMAGE_FILE_HOOK_TIMEOUT_MS}): it waits while another run is inside an image file, then
- *   needs {@link IMAGE_FILE_NEED_GB} free or fails with the shortfall. The wait never counts
- *   against a build's or a test's own timeout.
+ *   `beforeAll` of its own ({@link takeImageFileTurn}, timeout {@link IMAGE_FILE_HOOK_TIMEOUT_MS}):
+ *   it waits while another run is inside an image file, then needs {@link IMAGE_FILE_NEED_GB} free
+ *   or fails with the shortfall. The wait never counts against a build's or a test's own timeout,
+ *   and while the file holds its turn its builds ask Docker nothing about it.
  * - When a file ends, {@link pruneAcceptanceBuilder} empties and stops the builder, so the cache
  *   holds one file's layers at most. Within a file every layer stays: the e2e row rebuilds its
  *   frontend from its own `pnpm install` layer, and asserts the rebuild finds it cached.
@@ -356,6 +356,19 @@ export interface BuilderSweep {
   readonly kept: KeptBuilder[];
 }
 
+export interface SweepOptions {
+  readonly isAlive?: (pid: number) => boolean;
+  readonly startedAt?: StartLookup;
+  /**
+   * False: judge by the pid alone, and keep every live one ({@link KEPT_PID_LIVE}). The start in a
+   * builder's name is wall-clock time, so a clock step over {@link START_TOLERANCE_S} makes a live
+   * run read as a reused pid; only the startup sweep, which runs once, compares it.
+   */
+  readonly compareStart?: boolean;
+}
+
+export const KEPT_PID_LIVE = 'its pid is still live';
+
 /**
  * Sort this harness's builders into stale and kept, relative to `self`. A builder named exactly
  * `self` is stale: this process has not created its builder yet, so that one is a leftover.
@@ -363,9 +376,10 @@ export interface BuilderSweep {
 export async function sweepAcceptanceBuilders(
   names: readonly string[],
   self: BuilderOwner,
-  isAlive: (pid: number) => boolean = processIsAlive,
-  startedAt: StartLookup = processStartedAt,
+  opts: SweepOptions = {},
 ): Promise<BuilderSweep> {
+  const isAlive = opts.isAlive ?? processIsAlive;
+  const startedAt = opts.startedAt ?? processStartedAt;
   const stale: string[] = [];
   const kept: KeptBuilder[] = [];
   for (const name of names) {
@@ -383,6 +397,10 @@ export async function sweepAcceptanceBuilders(
       stale.push(name);
       continue;
     }
+    if (opts.compareStart === false) {
+      kept.push({ name, reason: KEPT_PID_LIVE });
+      continue;
+    }
     const start = await startedAt(owner.pid);
     if (start === 'unknown') kept.push({ name, reason: KEPT_UNREADABLE });
     else if (start === 'gone' || Math.abs(start - owner.start) > START_TOLERANCE_S)
@@ -396,8 +414,18 @@ export async function sweepAcceptanceBuilders(
 export const REMOVE_TIMEOUT_MS = 5 * 60_000;
 
 /**
+ * The longest {@link stopAcceptanceBuilder} takes: `buildx rm`, then, for a builder another buildx
+ * store holds, the container and its state volume.
+ */
+export const REMOVE_BOUND_MS = 2 * REMOVE_TIMEOUT_MS + DOCKER_CALL_TIMEOUT_MS;
+
+/**
  * Remove the builder and its state, cache included. Never throws: a failure is logged with the
  * command to finish it by hand, and the next run's `startAcceptanceBuilder` retries it.
+ *
+ * `docker ps` sees every builder container on the engine, but `buildx rm` knows only the builders
+ * in this process's buildx store (`BUILDX_CONFIG`). For a builder it does not know, it removes the
+ * container and its state volume, as `buildx rm` would.
  */
 export async function stopAcceptanceBuilder(
   name: string,
@@ -407,6 +435,27 @@ export async function stopAcceptanceBuilder(
   if (result.exitCode === 0) {
     console.log(`[build-cache] removed builder ${name} and its build cache`);
     return true;
+  }
+  if (/no builder .* found/i.test(result.output)) {
+    const container = await run(['rm', '--force', builderContainer(name)], DOCKER_CALL_TIMEOUT_MS);
+    const volume = await run(
+      ['volume', 'rm', '--force', `${builderContainer(name)}_state`],
+      REMOVE_TIMEOUT_MS,
+    );
+    if (container.exitCode === 0 && volume.exitCode === 0) {
+      console.log(
+        `[build-cache] removed builder ${name}, which another buildx store holds: its container ` +
+          'and its build cache',
+      );
+      return true;
+    }
+    console.warn(
+      `[build-cache] could not remove the container or state volume of builder ${name}, which ` +
+        `another buildx store holds. Run \`docker rm --force ${builderContainer(name)}\` and ` +
+        `\`docker volume rm ${builderContainer(name)}_state\`:\n` +
+        `${container.output.slice(-1000)}${volume.output.slice(-1000)}`,
+    );
+    return false;
   }
   console.warn(
     `[build-cache] could not remove builder ${name} (exit ${result.exitCode}); its build cache is ` +
@@ -503,12 +552,10 @@ export async function startAcceptanceBuilder(
   console.log(`[build-cache] host tag ${self.host} from ${identity.source}`);
   const ls = await run(['buildx', 'ls', '--format', 'json'], DOCKER_CALL_TIMEOUT_MS);
   if (ls.exitCode === 0) {
-    const sweep = await sweepAcceptanceBuilders(
-      parseBuilderNames(ls.output),
-      self,
-      opts.isAlive,
-      opts.startedAt,
-    );
+    const sweep = await sweepAcceptanceBuilders(parseBuilderNames(ls.output), self, {
+      isAlive: opts.isAlive,
+      startedAt: opts.startedAt,
+    });
     for (const stale of sweep.stale) {
       console.log(
         `[build-cache] removing builder ${stale}, left by a run that ended without teardown`,
@@ -552,16 +599,37 @@ export function parseDfAvailableGb(output: string): number | undefined {
   return fields.length >= 6 && Number.isFinite(kb) ? Math.floor((kb * 1024) / 1e8) / 10 : undefined;
 }
 
-/** True while the builder's container runs: from its first build in a file until the file ends. */
+/** How many times {@link builderIsRunning} asks `docker ps`, and the pause between asks. */
+export const PS_TRIES = 3;
+export const PS_RETRY_MS = 5_000;
+
+/** The longest {@link builderIsRunning} takes. */
+export const IS_RUNNING_BOUND_MS = PS_TRIES * DOCKER_CALL_TIMEOUT_MS + (PS_TRIES - 1) * PS_RETRY_MS;
+
+const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * True while the builder's container runs: from the file's turn until the file ends. A failed
+ * `docker ps` is asked again, then throws naming it: it is no answer, never "not running".
+ */
 export async function builderIsRunning(
   name: string,
   run: DockerRunner = runDocker,
+  sleep: (ms: number) => Promise<void> = delay,
 ): Promise<boolean> {
-  const result = await run(
-    ['ps', '-q', '--filter', `name=^${builderContainer(name)}$`, '--filter', 'status=running'],
-    DOCKER_CALL_TIMEOUT_MS,
+  let result: DockerResult | undefined;
+  for (let attempt = 1; attempt <= PS_TRIES; attempt++) {
+    if (attempt > 1) await sleep(PS_RETRY_MS);
+    result = await run(
+      ['ps', '-q', '--filter', `name=^${builderContainer(name)}$`, '--filter', 'status=running'],
+      DOCKER_CALL_TIMEOUT_MS,
+    );
+    if (result.exitCode === 0) return result.output.trim() !== '';
+  }
+  throw new Error(
+    `[build-cache] docker ps failed ${PS_TRIES} times asking whether builder ${name} runs ` +
+      `(exit ${result?.exitCode}):\n${result?.output.slice(-2000) ?? ''}`,
   );
-  return result.exitCode === 0 && result.output.trim() !== '';
 }
 
 /**
@@ -626,14 +694,14 @@ export interface ReserveDiskOptions {
   readonly run?: DockerRunner;
   readonly freeGb?: (name: string) => Promise<number>;
   readonly running?: () => Promise<string[]>;
-  readonly isRunning?: (name: string) => Promise<boolean>;
   /** Stops this run's builder; false when the stop failed. */
   readonly stop?: (name: string) => Promise<boolean>;
-  /** Sorts the other runs' builders into stale and kept, as the startup sweep does. */
+  /** Sorts the other runs' builders into stale and kept, by pid alone (see {@link SweepOptions}). */
   readonly sweep?: (names: readonly string[], self: BuilderOwner) => Promise<BuilderSweep>;
   /** Removes a stale builder; false when the removal failed. */
   readonly remove?: (name: string) => Promise<boolean>;
   readonly sleep?: (ms: number) => Promise<void>;
+  /** Milliseconds on a clock that never steps; `performance.now()` by default. */
   readonly now?: () => number;
   readonly needGb?: number;
   readonly waitMs?: number;
@@ -649,25 +717,31 @@ export const OLDEST_POLL_DIVISOR = 6;
 export const UNKNOWN_HOLDER = '(unknown: docker ps failed)';
 
 /**
- * The longest {@link reserveDiskForImageFile} runs past {@link DISK_WAIT_MS}: the deadline is
- * checked between steps, so the step under way finishes first. The longest step looks, boots,
- * reads the disk, looks again and stops (four quick calls, one boot), sweeps (`ps` reads of 10 s,
- * one quick call's worth), removes one stale holder, and sleeps one poll.
+ * The longest {@link reserveDiskForImageFile} runs past {@link DISK_WAIT_MS}. Its deadline is set
+ * before its first call and checked between steps, so the step under way finishes first. The
+ * longest step looks, boots (a removal's timeout), reads the disk, looks again and stops (four
+ * quick calls), removes one stale holder ({@link REMOVE_BOUND_MS}), and sleeps one poll. Its sweep
+ * judges by pid alone and calls nothing.
  */
 export const RESERVE_OVERRUN_MS =
-  5 * DOCKER_CALL_TIMEOUT_MS + 2 * REMOVE_TIMEOUT_MS + DISK_POLL_MS;
+  4 * DOCKER_CALL_TIMEOUT_MS + REMOVE_TIMEOUT_MS + REMOVE_BOUND_MS + DISK_POLL_MS;
 
 /**
- * The timeout of the `beforeAll` that takes a file's turn (`reserveImageFile`): the whole wait and
- * its overrun, so the check always ends on its own, with its own message, and never as an orphan
- * that a timed-out hook leaves running.
+ * The longest {@link takeImageFileTurn} runs before its wait starts: it prunes a builder a dead
+ * worker left running ({@link builderIsRunning}, the prune, the stop).
  */
-export const IMAGE_FILE_HOOK_TIMEOUT_MS = DISK_WAIT_MS + RESERVE_OVERRUN_MS;
+export const TURN_START_BOUND_MS = IS_RUNNING_BOUND_MS + REMOVE_TIMEOUT_MS + DOCKER_CALL_TIMEOUT_MS;
 
 /**
- * Before a file's first image build: one image file at a time per Docker engine, and the disk
- * must hold it. A no-op while the builder runs (a later build of the same file) and for a builder
- * this harness did not name.
+ * The timeout of the `beforeAll` that takes a file's turn (`reserveImageFile`): everything
+ * {@link takeImageFileTurn} can take, so it always ends on its own, with its own message, before
+ * the hook times out.
+ */
+export const IMAGE_FILE_HOOK_TIMEOUT_MS = TURN_START_BOUND_MS + DISK_WAIT_MS + RESERVE_OVERRUN_MS;
+
+/**
+ * Before a file's image builds: one image file at a time per Docker engine, and the disk must hold
+ * it. A no-op for a builder this harness did not name. Call it through {@link takeImageFileTurn}.
  *
  * While another run's builder runs, that run is inside an image file, so this one waits, up to
  * {@link DISK_WAIT_MS}, with its own builder stopped so it never blocks the others. One BuildKit
@@ -680,9 +754,9 @@ export const IMAGE_FILE_HOOK_TIMEOUT_MS = DISK_WAIT_MS + RESERVE_OVERRUN_MS;
  * that: of two runs that reach the check together, the later one always sees the earlier. Two
  * that see each other both wait, and the oldest looks again sooner, so it goes first.
  *
- * Every look sorts the holders as the startup sweep does: a holder whose process is gone, or whose
- * pid now names another process, is removed, and the check looks again at once. A failed
- * `docker ps` counts as a holder, {@link UNKNOWN_HOLDER}: the check waits rather than guess.
+ * Every look sorts the holders by pid: a holder of this host whose process is gone is removed, and
+ * the check looks again at once. A failed `docker ps` counts as a holder, {@link UNKNOWN_HOLDER}:
+ * the check waits rather than guess.
  */
 export async function reserveDiskForImageFile(
   builder: string,
@@ -690,9 +764,10 @@ export async function reserveDiskForImageFile(
 ): Promise<void> {
   const self = parseBuilderOwner(builder);
   if (self === undefined) return;
+  const now = opts.now ?? (() => performance.now());
+  const waitMs = opts.waitMs ?? DISK_WAIT_MS;
+  const deadline = now() + waitMs;
   const run = opts.run ?? runDocker;
-  const isRunning = opts.isRunning ?? ((name: string) => builderIsRunning(name, run));
-  if (await isRunning(builder)) return;
   const freeGb = opts.freeGb ?? ((name: string) => builderDiskFreeGb(name, run));
   const running = opts.running ?? (() => runningAcceptanceBuilders(run));
   const stop =
@@ -706,15 +781,13 @@ export async function reserveDiskForImageFile(
       );
       return false;
     });
-  const sweep = opts.sweep ?? ((names, owner) => sweepAcceptanceBuilders(names, owner));
+  const sweep =
+    opts.sweep ?? ((names, owner) => sweepAcceptanceBuilders(names, owner, { compareStart: false }));
   const remove = opts.remove ?? ((name: string) => stopAcceptanceBuilder(name, run));
-  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  const now = opts.now ?? Date.now;
+  const sleep = opts.sleep ?? delay;
   const need = opts.needGb ?? IMAGE_FILE_NEED_GB;
   const pollMs = opts.pollMs ?? DISK_POLL_MS;
-  const waitMs = opts.waitMs ?? DISK_WAIT_MS;
   const wait = opts.wait ?? true;
-  const deadline = now() + waitMs;
   const reported = new Set<string>();
   const look = async (): Promise<string[]> => {
     try {
@@ -794,18 +867,66 @@ export async function reserveDiskForImageFile(
   }
 }
 
+const TURN = Symbol.for('gco-acceptance.image-file-turn');
+
+/** Where this process records the builder whose image-file turn it holds: one per process. */
+type TurnRecord = Record<typeof TURN, string | undefined>;
+
+/**
+ * The builder whose image-file turn this process holds, if any. On `globalThis`, so every copy of
+ * this module in the worker sees the same turn.
+ */
+export function heldTurn(): string | undefined {
+  return (globalThis as unknown as TurnRecord)[TURN];
+}
+
+/** Ends this process's turn: the file's builder was pruned and stopped. */
+export function releaseTurn(): void {
+  (globalThis as unknown as TurnRecord)[TURN] = undefined;
+}
+
+/**
+ * Take this file's turn on the Docker engine, and record it: while it is held, the file's builds
+ * ask Docker nothing about the turn (`composeBuildEnv`), so a `docker ps` that fails mid-file
+ * cannot fail a build or stop the builder under it. The file's end releases it.
+ *
+ * Within a run one file runs at a time, so this run's builder running here means a worker died
+ * inside an image file, before its end could prune: that builder is pruned and stopped first, so
+ * the disk check counts the space the dead file took.
+ */
+export async function takeImageFileTurn(
+  builder: string,
+  opts: ReserveDiskOptions = {},
+): Promise<void> {
+  const run = opts.run ?? runDocker;
+  if (await pruneAcceptanceBuilder(builder, run, opts.sleep)) {
+    console.log(
+      `[build-cache] builder ${builder} was still running from a file that never ended; pruned ` +
+        'it before this file takes its turn',
+    );
+  }
+  await reserveDiskForImageFile(builder, opts);
+  recordTurn(builder);
+}
+
+function recordTurn(builder: string): void {
+  (globalThis as unknown as TurnRecord)[TURN] = builder;
+}
+
 /**
  * When a file ends: empty the run's builder and stop its container, so the next file starts with
  * no cache and the running containers name the runs inside an image file. A no-op for a builder
  * this harness did not name, and while the container is not running (the file built nothing).
- * Only ever `--builder <this run's builder>`: never the default builder or another run's.
+ * Only ever `--builder <this run's builder>`: never the default builder or another run's. True when
+ * it pruned.
  */
 export async function pruneAcceptanceBuilder(
   name: string | undefined,
   run: DockerRunner = runDocker,
-): Promise<void> {
-  if (name === undefined || parseBuilderOwner(name) === undefined) return;
-  if (!(await builderIsRunning(name, run))) return;
+  sleep: (ms: number) => Promise<void> = delay,
+): Promise<boolean> {
+  if (name === undefined || parseBuilderOwner(name) === undefined) return false;
+  if (!(await builderIsRunning(name, run, sleep))) return false;
   const prune = await run(
     ['buildx', 'prune', '--builder', name, '--all', '--force'],
     REMOVE_TIMEOUT_MS,
@@ -823,4 +944,5 @@ export async function pruneAcceptanceBuilder(
       `[build-cache] could not stop builder ${name} (exit ${stop.exitCode}):\n${stop.output.slice(-2000)}`,
     );
   }
+  return true;
 }
