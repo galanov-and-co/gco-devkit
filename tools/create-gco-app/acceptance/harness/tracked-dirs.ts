@@ -38,9 +38,13 @@ const SNAPSHOT_DIR_SUFFIX = '-snapshots';
 export async function listTrackedDirs(root: string): Promise<ReadonlySet<string>> {
   let stdout: string;
   try {
-    ({ stdout } = await execFileAsync('git', ['-C', root, 'ls-files', '-z', '--', '.'], {
+    const run = execFileAsync('git', ['-C', root, 'ls-files', '-z', '--', '.'], {
       maxBuffer: 64 * 1024 * 1024,
-    }));
+    });
+    // `execFile` ignores a `stdio` option and leaves stdin an open pipe, so end it:
+    // anything that reads stdin sees EOF instead of hanging (gco-devkit#1272).
+    run.child.stdin?.end();
+    ({ stdout } = await run);
   } catch (err) {
     throw new Error(
       `[integrity] could not list tracked files under ${root}: ` +

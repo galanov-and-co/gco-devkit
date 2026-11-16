@@ -7,9 +7,12 @@
  * A marker set without it logs that a reload happened and not what caused it.
  */
 
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { runCommand } from './exec.js';
-import { isTestRunnerEnv, optimizedDependencies, RELOAD_MARKERS } from './frontend-serve.js';
+import { isTestRunnerEnv, optimizedDependencies, RELOAD_MARKERS, serveAndFetch } from './frontend-serve.js';
 
 // A first `astro dev` after `pnpm mode:ssr`, before the SSR include named the
 // polyfill: plain lines, then the same run's JSON lines under `CI=1`.
@@ -67,5 +70,31 @@ describe('the test runner environment is not the servers’ environment', () => 
       unsetEnv: isTestRunnerEnv,
     });
     expect(result.output.trim()).toBe('[unset] [unset] [kept]');
+  });
+});
+
+describe('serveAndFetch gives its server no stdin (gco-devkit#1272)', () => {
+  // A server that stops at a prompt must exit with its own message, not hold
+  // the row to its ready timeout. The timeout is far above the asserted bound,
+  // so a regression shows as the elapsed time, not as a vitest timeout.
+  it('a server that prompts exits at once with its own message', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'gco-serve-stdin-'));
+    try {
+      await writeFile(path.join(dir, 'package.json'), '{"name":"serve-stdin","private":true}\n');
+      const started = Date.now();
+      const result = await serveAndFetch({
+        cwd: dir,
+        args: () => ['sh', '-c', 'printf "Continue? "; read -r answer || { echo "server prompt got no input" >&2; exit 3; }'],
+        paths: ['/'],
+        readyTimeoutMs: 15_000,
+      });
+      const elapsed = Date.now() - started;
+
+      expect(result.started).toBe(false);
+      expect(result.output).toContain('server prompt got no input');
+      expect(elapsed, `waited ${elapsed} ms at the prompt`).toBeLessThan(5_000);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
