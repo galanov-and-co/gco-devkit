@@ -458,12 +458,26 @@ describe('scan:secrets:staged, run against the staged state git handed the hook'
       const sandbox = makeSandbox();
       const index = path.join(sandbox.repo, '.git/index');
       const healed = `${index}.heal`;
-      // Heals after 1.5 s: well inside the 5 s budget, and after the unfixed body
-      // has already scanned (it reached the scanner about 0.5 s after the hook,
-      // measured on a loaded host, so the plan's 0.3 s healed before it looked).
-      const heal = `(sleep 1.5; cp ${q(path.join(sandbox.root, 'real-index'))} ${q(healed)} && mv ${q(healed)} ${q(index)}) &`;
+      const retries = path.join(sandbox.root, 'retries');
+      // The body sleeps only between attempts, so a `sleep` that counts its
+      // calls counts the attempts that saw the stale index. It heals the index
+      // in the foreground of the third: the heal lands between two attempts and
+      // inside the budget however slow the host is, and the body has already
+      // looked three times, where the unfixed body scanned at its first look.
+      // Nothing of the heal outlives the run.
+      writeFileSync(
+        path.join(sandbox.containerBin, 'sleep'),
+        `#!/bin/sh
+n=$(($(cat ${q(retries)} 2>/dev/null || echo 0) + 1))
+echo "$n" > ${q(retries)}
+if [ "$n" -eq 3 ]; then cp ${q(path.join(sandbox.root, 'real-index'))} ${q(healed)} && mv ${q(healed)} ${q(index)} || exit 1; fi
+exec /bin/sleep "$@"
+`,
+      );
+      chmodSync(path.join(sandbox.containerBin, 'sleep'), 0o755);
 
-      expectScanned(await runStaged(sandbox, { hook: `${staleIndexHook(sandbox)} && ${heal}` }), { leaks: true });
+      expectScanned(await runStaged(sandbox, { hook: staleIndexHook(sandbox) }), { leaks: true });
+      expect(readFileSync(retries, 'utf8').trim(), 'the body did not retry exactly until the heal landed').toBe('3');
     },
   );
 
