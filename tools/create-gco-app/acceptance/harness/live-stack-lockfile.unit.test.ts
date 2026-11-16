@@ -36,7 +36,8 @@ describe("regenerateLockfile resolves under the scaffold's own maturity gate", (
       [
         'pnpm',
         ['install', '--lockfile-only', '--ignore-scripts'],
-        { cwd: '/scaffold', env: runEnv, shell: false },
+        // stdin closed so a prompt fails at once (gco-devkit#1272); it touches no config or env.
+        { cwd: '/scaffold', env: runEnv, shell: false, stdio: ['ignore', 'pipe', 'pipe'] },
       ],
     ]);
     expect(process.env).toEqual(runEnv);

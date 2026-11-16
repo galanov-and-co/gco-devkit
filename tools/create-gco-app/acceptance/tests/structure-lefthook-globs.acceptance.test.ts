@@ -533,9 +533,10 @@ function registerLefthookScenario(spec: LefthookScenarioSpec): void {
       //
       // No install, no Docker, no network: `sh -c` over two files on disk.
       const script = (await canonicalCheckGuards());
-      await expect(
-        execFileAsync('sh', ['-c', script], { cwd: created.projectDir }),
-      ).resolves.toBeDefined();
+      const run = execFileAsync('sh', ['-c', script], { cwd: created.projectDir });
+      // `execFile` leaves stdin an open pipe; end it so a reader sees EOF (gco-devkit#1272).
+      run.child.stdin?.end();
+      await expect(run).resolves.toBeDefined();
     });
 
     it('create and add produce an IDENTICAL lefthook.yml (D7 drift)', async () => {
