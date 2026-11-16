@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Validates Renovate config files with renovate-config-validator from Renovate's own image (action.yml).
-# Environment: FILES (whitespace-separated paths relative to GITHUB_WORKSPACE), STRICT (true|false), EXPECT_MAJOR
-# (empty, or the Renovate major the caller runs in production), RENOVATE_WORKFLOW (empty, or the caller's Renovate
-# workflow, relative to GITHUB_WORKSPACE, to read that major from), GITHUB_WORKSPACE, GITHUB_ACTION_PATH.
+# Environment: FILES (whitespace-separated paths relative to GITHUB_WORKSPACE), STRICT (true|false),
+# RENOVATE_WORKFLOW (empty, or the caller's Renovate workflow, relative to GITHUB_WORKSPACE, to read the Renovate major
+# it runs in production from), GITHUB_WORKSPACE, GITHUB_ACTION_PATH.
 set -euo pipefail
 
 # THE IMAGE, pinned by digest: the image production Renovate runs (devkit-renovate.yml's renovatebot/github-action
@@ -40,29 +40,39 @@ inside_workspace() {
   [ -f "${workspace}/${1}" ] || fail "${1}: no such file in the workspace"
 }
 
-# THE CALLER'S PRODUCTION MAJOR, from renovate-major or read from its Renovate workflow's single `renovate-version`
-# value. The read refuses a missing file, no value, or more than one: a guessed major validates the wrong schema.
+# THE CALLER'S PRODUCTION MAJOR, read from its Renovate workflow's single `renovate-version` value. The read takes
+# exactly the lines the shared preset's `renovate-version` manager moves (configs/renovate/default.json: the key, then
+# a major-only number, optionally quoted, alone on its line) and refuses any other line carrying the key, such as an
+# exact pin or a trailing comment: Renovate would never move it, so the major read here would stay behind production's
+# or never reach the next one. It also refuses a missing file, no value, or more than one: a guessed major validates
+# the wrong schema.
+image_major="${IMAGE#*:}"
+image_major="${image_major%%.*}"
+caller_major=''
 if [ -n "${RENOVATE_WORKFLOW:-}" ]; then
-  [ -z "${EXPECT_MAJOR:-}" ] || fail 'set renovate-major or renovate-workflow, not both'
   inside_workspace "$RENOVATE_WORKFLOW"
-  majors="$(awk '$1 == "renovate-version:" { v = $2; gsub(/["\047]/, "", v); print v }' \
+  unread="$(awk '$1 == "renovate-version:" && $0 !~ /^[ \t]+renovate-version: ["\047]?[0-9]+["\047]?[ \t\r]*$/ { printf "%s ", NR }' \
+    "${workspace}/${RENOVATE_WORKFLOW}")"
+  [ -z "$unread" ] || fail "${RENOVATE_WORKFLOW} line ${unread% }: write renovate-version as a major-only number alone on its line (renovate-version: \"${image_major}\"), the form the shared preset's Renovate manager moves"
+  majors="$(awk '$1 == "renovate-version:" { v = $2; gsub(/["\047\r]/, "", v); print v }' \
     "${workspace}/${RENOVATE_WORKFLOW}" | sort -u)"
   case "$majors" in
     '' | *[!0-9]*) fail "${RENOVATE_WORKFLOW}: expected one major-only renovate-version value, found '$(printf '%s' "$majors" | tr '\n' ' ')'" ;;
   esac
-  EXPECT_MAJOR="$majors"
+  caller_major="$majors"
 fi
 
 # A caller whose production Renovate runs another major than this image validates against the wrong schema, so the
-# step fails until the two agree. On a Renovate major the caller's own bump PR fails here until gco-devkit has merged
-# its bump, which moves this action's image and validates the shared preset on that major first.
-image_major="${IMAGE#*:}"
-image_major="${image_major%%.*}"
-if [ -n "${EXPECT_MAJOR:-}" ] && [ "$EXPECT_MAJOR" != "$image_major" ]; then
-  if [ "$EXPECT_MAJOR" -gt "$image_major" ] 2>/dev/null; then
-    fail "this action validates with Renovate ${image_major}, and the caller runs Renovate ${EXPECT_MAJOR} in production. Re-run this job once gco-devkit has merged its Renovate ${EXPECT_MAJOR} PR, which validates the shared preset on ${EXPECT_MAJOR} and moves this action to it"
+# step fails until the two agree, and the message names what moves them together.
+# - AHEAD: the caller's own Renovate-major PR, opened before gco-devkit has merged the same major. It stays red until
+#   that merge, which validates the shared preset on the major and moves this action's image (`v1` moves on the push).
+# - BEHIND: gco-devkit merged the major first; the caller's own bump PR is green and is the remedy. Passing here
+#   instead would validate the caller's config with a grammar its production does not run.
+if [ -n "$caller_major" ] && [ "$caller_major" != "$image_major" ]; then
+  if [ "$caller_major" -gt "$image_major" ]; then
+    fail "this action validates with Renovate ${image_major}, and the caller runs Renovate ${caller_major} in production. Re-run this job once gco-devkit has merged its Renovate ${caller_major} pull request (branch renovate/major-renovate), which validates the shared preset on ${caller_major} and moves this action to it"
   fi
-  fail "this action validates with Renovate ${image_major}, and the caller runs Renovate ${EXPECT_MAJOR} in production"
+  fail "this action validates with Renovate ${image_major}, and the caller runs Renovate ${caller_major} in production. Merge this repository's Renovate ${image_major} pull request (approve it on the Dependency Dashboard if it waits there); gco-devkit already validates the shared preset on ${image_major}"
 fi
 
 read -r -a files <<<"${FILES:-}"

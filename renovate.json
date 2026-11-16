@@ -70,11 +70,14 @@
       "groupSlug": "renovate"
     },
     {
-      "description": "Renovate majors open as pull requests here, without the shared preset's Dependency Dashboard approval: this repository's \"Validate Renovate preset\" job is the one that validates the preset on the new major, and the validate-renovate-config action it runs reads `renovate-version` from devkit-renovate.yml (`renovate-workflow`) and fails while the image and that line differ.",
+      "description": "Renovate majors open as pull requests here, without the shared preset's Dependency Dashboard approval: this repository's \"Validate Renovate preset\" job is the one that validates the preset on the new major, and the validate-renovate-config action it runs reads `renovate-version` from devkit-renovate.yml (`renovate-workflow`) and fails while the image and that line differ. The note is the other half: once this merges, the preset is validated only on the new major, so the repositories still on the previous one should follow at once.",
       "matchManagers": ["custom.regex"],
       "matchDepNames": ["renovate"],
       "matchUpdateTypes": ["major"],
-      "dependencyDashboardApproval": false
+      "dependencyDashboardApproval": false,
+      "prBodyNotes": [
+        "**After merging.** From this merge on, the shared preset is validated only on Renovate {{{newMajor}}}. Merge every other repository's Renovate {{{newMajor}}} pull request next. Where it waits on the Dependency Dashboard, approve it. Where its renovate-config job is red, re-run that job: it turns green once `v1` has moved."
+      ]
     }
   ],
   "customManagers": [

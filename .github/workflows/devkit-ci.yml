@@ -454,7 +454,9 @@ jobs:
       # create-gco-app template — the `catalog:expo` re-enable at its 8-day
       # minimumReleaseAge among them. Until this line named it, nothing validated it at
       # all: a malformed edit there landed on main and was discovered by Renovate
-      # skipping the repository on its next run.
+      # skipping the repository on its next run. The template's `renovate.json` too: every
+      # scaffold ships it, and a scaffold's own renovate-config job first runs on a pull
+      # request touching it, after a create-gco-app release.
       #
       # THE ACTION RUNS RENOVATE'S OWN IMAGE, pinned by digest, and installs nothing (gco-devkit#1236). The npm
       # install it replaced built re2 from source on every fleet run (its prebuilt needs glibc 2.38, the runner
@@ -463,7 +465,7 @@ jobs:
       - name: Validate the Renovate configs
         uses: ./.github/actions/validate-renovate-config
         with:
-          files: configs/renovate/default.json renovate.json
+          files: configs/renovate/default.json renovate.json tools/create-gco-app/templates/root/renovate.json
           renovate-workflow: .github/workflows/devkit-renovate.yml
 
   # The expo-doctor SEMANTICS CANARY (`tools/create-gco-app/scripts/expo-doctor-canary.mjs`).

@@ -2,8 +2,8 @@
 #
 # Validates this repository's `renovate.json` with gco-devkit's validate-renovate-config action: Renovate's
 # own image, pinned by digest, with RE2 proven active, `--strict`, and the file read as repository config. A
-# config Renovate rejects otherwise lands silently: Renovate skips the repository on its next run and reports
-# it only on the Dependency Dashboard.
+# config Renovate rejects otherwise merges green: on its next run, Renovate stops opening pull requests for the
+# repository and reports the error in an "Action Required: Fix Renovate Configuration" issue.
 #
 # THE RENOVATE MAJOR IS READ FROM `renovate.yml` (`renovate-workflow`), and the step fails while the action's
 # image runs another major. So the pull request that moves `renovate-version` to a new major stays red until

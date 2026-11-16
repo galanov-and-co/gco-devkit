@@ -69,11 +69,49 @@ interface RenovateConfig {
     matchUpdateTypes?: string[];
     groupName?: string;
     dependencyDashboardApproval?: boolean;
+    prBodyNotes?: string[];
   }[];
 }
 
 const readJson = <T>(file: string): T =>
   JSON.parse(readFileSync(path.join(DEVKIT_ROOT, file), 'utf-8')) as T;
+
+/** The three configs that decide what reaches the image pin and `renovate-version`: the preset, gco-devkit's own
+ * renovate.json and the one every scaffold ships. */
+const RENOVATE_CONFIGS = [
+  'configs/renovate/default.json',
+  'renovate.json',
+  'tools/create-gco-app/templates/root/renovate.json',
+] as const;
+
+interface KeyHit {
+  file: string;
+  key: string;
+  value: unknown;
+  matchers: Record<string, unknown>;
+}
+
+/** Every place one of `keys` is set in the three configs, at any depth, with the `match*`/`exclude*` matchers of the
+ * object that sets it. A new entry anywhere (a top-level key, a rule matched by manager, datasource, file or update
+ * type, an `extends`-free nested object) shows up here. */
+const findKeys = (keys: readonly string[]): KeyHit[] => {
+  const found: KeyHit[] = [];
+  const walk = (file: string, node: unknown): void => {
+    if (Array.isArray(node)) {
+      for (const item of node) walk(file, item);
+      return;
+    }
+    if (node === null || typeof node !== 'object') return;
+    const entries = Object.entries(node as Record<string, unknown>);
+    const matchers = Object.fromEntries(entries.filter(([k]) => /^(match|exclude)/.test(k)));
+    for (const [key, value] of entries) {
+      if (keys.includes(key)) found.push({ file, key, value, matchers });
+      walk(file, value);
+    }
+  };
+  for (const file of RENOVATE_CONFIGS) walk(file, readJson<unknown>(file));
+  return found;
+};
 
 /** The `renovatebot/github-action` step of devkit-renovate.yml: production Renovate for this repository. */
 const productionStep = ():
@@ -181,6 +219,11 @@ beforeAll(() => {
     `      - uses: renovatebot/github-action@v46\n        with:\n          # renovate-version: "1" in a comment is not read\n          renovate-version: ${value}\n`;
   writeFileSync(path.join(workspace, 'wf/current.yml'), step(`"${pin.major}"`));
   writeFileSync(path.join(workspace, 'wf/next.yml'), step(`'${Number(pin.major) + 1}'`));
+  writeFileSync(path.join(workspace, 'wf/prev.yml'), step(`"${Number(pin.major) - 1}"`));
+  writeFileSync(
+    path.join(workspace, 'wf/comment.yml'),
+    step(`"${pin.major}" # the production major`),
+  );
   writeFileSync(path.join(workspace, 'wf/none.yml'), 'jobs: {}\n');
   writeFileSync(path.join(workspace, 'wf/two.yml'), step('"43"') + step('"44"'));
   writeFileSync(path.join(workspace, 'wf/exact.yml'), step('43.1.2'));
@@ -208,7 +251,6 @@ interface RunOptions {
   expire?: number[];
   expireStatus?: number;
   runExit?: number;
-  expectMajor?: string;
   renovateWorkflow?: string;
 }
 
@@ -230,7 +272,8 @@ const run = (opts: RunOptions = {}): Run => {
       GITHUB_ACTION_PATH: ACTION_DIR,
       FILES: opts.files ?? 'configs/preset.json renovate.json',
       STRICT: opts.strict ?? 'false',
-      EXPECT_MAJOR: opts.expectMajor ?? '',
+      // The removed renovate-major input's variable, set on the runner: it must change nothing.
+      EXPECT_MAJOR: String(Number(pin.major) + 7),
       RENOVATE_WORKFLOW: opts.renovateWorkflow ?? '',
       STUB_LOG: log,
       STUB_IMAGE: pin.ref,
@@ -285,31 +328,16 @@ describe('validate-renovate-config: the image and its pin', () => {
   });
 
   it('sets the release-age gate only where the allowlist says, so nothing lifts it for the image or renovate-version', () => {
-    // Every place either config, or the template's, sets a gate key, at any depth, with the matchers beside it. A
-    // new entry (a top-level key, a rule matched by manager, datasource, file or regex, `internalChecksFilter`)
-    // fails here until a reviewer adds it, having checked it reaches neither dep.
-    const GATE_KEYS = ['minimumReleaseAge', 'minimumReleaseAgeBehaviour', 'internalChecksFilter'];
-    const found: {
-      file: string;
-      key: string;
-      value: unknown;
-      matchers: Record<string, unknown>;
-    }[] = [];
-    const walk = (file: string, node: unknown): void => {
-      if (Array.isArray(node)) {
-        for (const item of node) walk(file, item);
-        return;
-      }
-      if (node === null || typeof node !== 'object') return;
-      const entries = Object.entries(node as Record<string, unknown>);
-      const matchers = Object.fromEntries(entries.filter(([k]) => /^(match|exclude)/.test(k)));
-      for (const [key, value] of entries) {
-        if (GATE_KEYS.includes(key)) found.push({ file, key, value, matchers });
-        walk(file, value);
-      }
-    };
-    const files = [PRESET, 'renovate.json', TEMPLATE_RENOVATE_JSON];
-    for (const file of files) walk(file, readJson<unknown>(file));
+    // A new entry fails here until a reviewer adds it, having checked it reaches neither dep. `stabilityDays` is the
+    // old name Renovate migrates to `minimumReleaseAge` (0 becomes null, no gate), and devkit-ci validates without
+    // --strict, so the old name passes the validator.
+    const found = findKeys([
+      'minimumReleaseAge',
+      'stabilityDays',
+      'minimumReleaseAgeBehaviour',
+      'internalChecksFilter',
+    ]);
+    const files = RENOVATE_CONFIGS;
     expect(found).toEqual([
       { file: PRESET, key: 'minimumReleaseAge', value: '7 days', matchers: {} },
       {
@@ -546,29 +574,48 @@ describe('validate-renovate-config: what it runs and when it fails', () => {
     expect(stalled.calls.some((c) => c.tool === 'docker' && c.args[0] === 'run')).toBe(false);
   });
 
-  it("fails before docker runs when the caller's production major differs from the image's", () => {
-    expect(run({ expectMajor: pin.major }).status).toBe(0);
-    const r = run({ expectMajor: String(Number(pin.major) + 1) });
-    expect(r.status).toBe(1);
-    expect(r.out).toContain(
-      `validates with Renovate ${pin.major}, and the caller runs Renovate ${Number(pin.major) + 1}`,
-    );
-    expect(r.calls.filter((c) => c.tool === 'docker')).toEqual([]);
-  });
-
-  it("reads the caller's production major from its Renovate workflow, and refuses a guess", () => {
+  it("reads the caller's production major from its Renovate workflow, and passes only when the image runs it", () => {
     const ok = run({ renovateWorkflow: 'wf/current.yml' });
     expect(ok.status, ok.out).toBe(0);
+    expect(validations(ok)).toHaveLength(2);
+    // No workflow named: no major check (an ambient EXPECT_MAJOR is ignored).
+    expect(run().status).toBe(0);
+  });
+
+  it('fails a caller ahead of the image before docker runs, and says to re-run once gco-devkit has merged that major', () => {
+    const next = Number(pin.major) + 1;
     const ahead = run({ renovateWorkflow: 'wf/next.yml' });
     expect(ahead.status).toBe(1);
     expect(ahead.out).toContain(
-      `validates with Renovate ${pin.major}, and the caller runs Renovate ${Number(pin.major) + 1} in production. Re-run this job once gco-devkit has merged its Renovate ${Number(pin.major) + 1} PR`,
+      `validates with Renovate ${pin.major}, and the caller runs Renovate ${next} in production. Re-run this job once gco-devkit has merged its Renovate ${next} pull request (branch renovate/major-renovate)`,
     );
+    expect(ahead.out).not.toContain('Merge this repository');
     expect(ahead.calls.filter((c) => c.tool === 'docker')).toEqual([]);
+  });
+
+  it('fails a caller behind the image before docker runs, and says to merge its own Renovate bump', () => {
+    // Passing here would validate the caller's config with a grammar its production does not run.
+    const behind = run({ renovateWorkflow: 'wf/prev.yml' });
+    expect(behind.status).toBe(1);
+    expect(behind.out).toContain(
+      `validates with Renovate ${pin.major}, and the caller runs Renovate ${Number(pin.major) - 1} in production. Merge this repository's Renovate ${pin.major} pull request (approve it on the Dependency Dashboard if it waits there)`,
+    );
+    expect(behind.out).not.toContain('Re-run this job');
+    expect(behind.calls.filter((c) => c.tool === 'docker')).toEqual([]);
+  });
+
+  it('refuses a workflow it cannot read one major from, or a renovate-version line the preset would not move', () => {
     for (const [renovateWorkflow, message] of [
       ['wf/none.yml', "expected one major-only renovate-version value, found ''"],
       ['wf/two.yml', 'expected one major-only renovate-version value'],
-      ['wf/exact.yml', 'expected one major-only renovate-version value'],
+      [
+        'wf/exact.yml',
+        'wf/exact.yml line 4: write renovate-version as a major-only number alone on its line',
+      ],
+      [
+        'wf/comment.yml',
+        'wf/comment.yml line 4: write renovate-version as a major-only number alone on its line',
+      ],
       ['wf/missing.yml', 'no such file in the workspace'],
       ['../wf/current.yml', 'name a path inside the workspace'],
     ] as const) {
@@ -580,9 +627,28 @@ describe('validate-renovate-config: what it runs and when it fails', () => {
         renovateWorkflow,
       ).toEqual([]);
     }
-    const both = run({ renovateWorkflow: 'wf/current.yml', expectMajor: pin.major });
-    expect(both.status).toBe(1);
-    expect(both.out).toContain('set renovate-major or renovate-workflow, not both');
+  });
+
+  it("reads exactly the renovate-version lines the shared preset's manager moves", () => {
+    // If the two disagreed, a repository could pass here on a major Renovate never moves, or be refused on one it does.
+    const manager = (readJson<RenovateConfig>(PRESET).customManagers ?? []).find((m) =>
+      m.matchStrings.some((x) => x.includes('renovate-version')),
+    );
+    const captured = (file: string): string | undefined =>
+      new RegExp(manager?.matchStrings[0] ?? '$^').exec(
+        readFileSync(path.join(workspace, file), 'utf-8'),
+      )?.groups?.['currentValue'];
+    for (const file of [
+      'wf/current.yml',
+      'wf/next.yml',
+      'wf/prev.yml',
+      'wf/exact.yml',
+      'wf/comment.yml',
+    ]) {
+      const r = run({ renovateWorkflow: file });
+      const refused = r.out.includes('write renovate-version as a major-only number');
+      expect(refused, file).toBe(captured(file) === undefined);
+    }
   });
 
   it('fails a validation that outlives its limit, or its kill grace, and says so', () => {
@@ -606,13 +672,16 @@ describe('validate-renovate-config: what it runs and when it fails', () => {
 });
 
 describe('validate-renovate-config: wiring', () => {
-  it("action.yml runs validate.sh with the inputs, and devkit-ci's renovate-config job runs the action on both configs", () => {
+  it("action.yml runs validate.sh with the inputs, and devkit-ci's renovate-config job runs the action on the three configs", () => {
     const action = parseYaml(readFileSync(path.join(ACTION_DIR, 'action.yml'), 'utf-8')) as {
+      inputs: Record<string, unknown>;
       runs: {
         using: string;
         steps: { shell?: string; run?: string; env?: Record<string, string> }[];
       };
     };
+    // renovate-major is gone: renovate-workflow reads the major instead of a caller repeating it.
+    expect(Object.keys(action.inputs)).toEqual(['files', 'strict', 'renovate-workflow']);
     expect(action.runs.using).toBe('composite');
     expect(action.runs.steps).toHaveLength(1);
     expect(action.runs.steps[0]).toMatchObject({
@@ -621,10 +690,14 @@ describe('validate-renovate-config: wiring', () => {
       env: {
         FILES: '${{ inputs.files }}',
         STRICT: '${{ inputs.strict }}',
-        EXPECT_MAJOR: '${{ inputs.renovate-major }}',
         RENOVATE_WORKFLOW: '${{ inputs.renovate-workflow }}',
       },
     });
+    expect(Object.keys(action.runs.steps[0]?.env ?? {}).sort()).toEqual([
+      'FILES',
+      'RENOVATE_WORKFLOW',
+      'STRICT',
+    ]);
     const ci = parseYaml(
       readFileSync(path.join(DEVKIT_ROOT, '.github/workflows/devkit-ci.yml'), 'utf-8'),
     ) as {
@@ -638,10 +711,7 @@ describe('validate-renovate-config: wiring', () => {
     // The workspace is mounted into the container, so the checkout leaves no token in .git/config.
     const checkout = job.steps?.find((s) => s.uses?.startsWith('actions/checkout@'));
     expect(checkout?.with?.['persist-credentials']).toBe(false);
-    expect(String(step?.with?.['files']).split(/\s+/)).toEqual([
-      'configs/renovate/default.json',
-      'renovate.json',
-    ]);
+    expect(String(step?.with?.['files']).split(/\s+/)).toEqual([...RENOVATE_CONFIGS]);
     expect(step?.with?.['renovate-workflow']).toBe('.github/workflows/devkit-renovate.yml');
     // The job must outlast a pull and a validation that both run to their limits and their 10 s kill grace, plus a
     // minute for setup and checkout (8 s measured), so the action, not the job limit, names what stalled.
@@ -658,9 +728,54 @@ describe('validate-renovate-config: a Renovate major reaches no repository befor
     JSON.stringify(r.matchDepNames) === '["renovate"]' &&
     JSON.stringify(r.matchUpdateTypes) === '["major"]';
 
-  it('the preset holds every Renovate major for Dependency Dashboard approval by default', () => {
-    const rules = readJson<RenovateConfig>(PRESET).packageRules.filter(isRenovateMajor);
-    expect(rules.map((r) => r.dependencyDashboardApproval)).toEqual([true]);
+  it('the preset holds every Renovate major for Dependency Dashboard approval by default, and nothing else sets approval', () => {
+    // The hold is the only fail-closed default for a repository without the renovate-config workflow, so approval is
+    // allowlisted like the gate: a later rule anywhere that sets it (a broad "majors open without approval" rule, one
+    // matched by manager alone, a hold narrowed by file) fails here. `masterIssueApproval` is its old name, which
+    // Renovate migrates to `dependencyDashboardApproval`.
+    const renovateMajor = {
+      matchManagers: ['custom.regex'],
+      matchDepNames: ['renovate'],
+      matchUpdateTypes: ['major'],
+    };
+    expect(findKeys(['dependencyDashboardApproval', 'masterIssueApproval'])).toEqual([
+      { file: PRESET, key: 'dependencyDashboardApproval', value: true, matchers: renovateMajor },
+      {
+        file: 'renovate.json',
+        key: 'dependencyDashboardApproval',
+        value: false,
+        matchers: renovateMajor,
+      },
+      {
+        file: TEMPLATE_RENOVATE_JSON,
+        key: 'dependencyDashboardApproval',
+        value: false,
+        matchers: renovateMajor,
+      },
+    ]);
+  });
+
+  it("every Renovate-major PR says when to merge it, and gco-devkit's says to merge the others next", () => {
+    // The approver on a Dependency Dashboard sees only "Update dependency renovate to vN"; the note is what tells
+    // them, and whoever merges, to wait for gco-devkit. prBodyNotes is mergeable, so the preset's note also reaches
+    // the repositories that opt out of the approval.
+    const [hold] = readJson<RenovateConfig>(PRESET).packageRules.filter(isRenovateMajor);
+    expect(hold?.prBodyNotes).toHaveLength(1);
+    expect(hold?.prBodyNotes?.[0]).toContain(
+      "Merge this only after gco-devkit's Renovate {{{newMajor}}} pull request (branch `renovate/major-renovate`) has merged",
+    );
+    const [devkit] = readJson<RenovateConfig>('renovate.json').packageRules.filter(isRenovateMajor);
+    expect(devkit?.prBodyNotes).toHaveLength(1);
+    expect(devkit?.prBodyNotes?.[0]).toContain(
+      "Merge every other repository's Renovate {{{newMajor}}} pull request next",
+    );
+    // The group's branch is the one the notes and the action's message name.
+    const group = readJson<RenovateConfig>('renovate.json').packageRules.find(
+      (r) => r.groupName === 'renovate',
+    );
+    expect(`renovate/major-${(group as { groupSlug?: string } | undefined)?.groupSlug}`).toBe(
+      'renovate/major-renovate',
+    );
   });
 
   it('only a repository whose CI holds the bump turns the approval off: gco-devkit and the scaffold template', () => {
@@ -672,16 +787,33 @@ describe('validate-renovate-config: a Renovate major reaches no repository befor
     const template =
       readJson<RenovateConfig>(TEMPLATE_RENOVATE_JSON).packageRules.filter(isRenovateMajor);
     expect(template.map((r) => r.dependencyDashboardApproval)).toEqual([false]);
+    type Step = { uses?: string; with?: Record<string, unknown> } & Record<string, unknown>;
     const workflow = parseYaml(
       readFileSync(path.join(DEVKIT_ROOT, TEMPLATE_RENOVATE_CONFIG_WORKFLOW), 'utf-8'),
     ) as {
-      on: { pull_request?: { paths?: string[] } };
-      jobs: Record<string, { steps?: { uses?: string; with?: Record<string, unknown> }[] }>;
+      on: Record<string, { paths?: string[] } | null>;
+      permissions?: unknown;
+      jobs: Record<string, Record<string, unknown> & { steps?: Step[] }>;
     };
-    expect(workflow.on.pull_request?.paths).toEqual(
-      expect.arrayContaining(['renovate.json', '.github/workflows/renovate.yml']),
-    );
-    const steps = Object.values(workflow.jobs).flatMap((j) => j.steps ?? []);
+    // Exactly pull requests touching what it validates or reads, itself included.
+    expect(Object.keys(workflow.on)).toEqual(['pull_request']);
+    expect(workflow.on['pull_request']?.paths).toEqual([
+      'renovate.json',
+      '.github/workflows/renovate.yml',
+      '.github/workflows/renovate-config.yml',
+    ]);
+    // Read-only, and nothing that lets the hold pass without running: no `if` and no `continue-on-error` on the job
+    // or any step, no job-level permissions.
+    expect(workflow.permissions).toEqual({ contents: 'read' });
+    const jobs = Object.values(workflow.jobs);
+    expect(jobs).toHaveLength(1);
+    for (const job of jobs) {
+      for (const key of ['if', 'continue-on-error', 'permissions'])
+        expect(job, key).not.toHaveProperty(key);
+      for (const st of job.steps ?? [])
+        for (const key of ['if', 'continue-on-error']) expect(st, key).not.toHaveProperty(key);
+    }
+    const steps = jobs.flatMap((j) => j.steps ?? []);
     const action = steps.find((st) =>
       st.uses?.startsWith('galanov-and-co/gco-devkit/.github/actions/validate-renovate-config@'),
     );
