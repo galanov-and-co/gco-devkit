@@ -4,7 +4,20 @@ on:
   push:
     branches:
       - main
+  # Every pull_request type the run reacts to, and never `labeled`, `unlabeled` or `edited`: `ready_for_review` starts
+  # the acceptance jobs a draft skipped (devkit-draft-gate-ready-trigger.unit.test.ts), and no listed type fires
+  # beside another for one commit (see `concurrency` below).
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# One run per pull request, a later event cancelling the run it supersedes (reusable-workflows.md §8); on `push` each
+# commit has its own group and nothing cancels. `Build & Test` is a required context
+# (tools/gh-repo-config/required-checks.json), and a run cancelled in the newer check suite reads as a failing required
+# check (gco-devkit#1196). That is why the trigger lists no type that fires in the same second as another: a PR
+# created with a label fires `opened` and `labeled` together, and the group would cancel one of them.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Least privilege: the job only reads the repo. Reading @galanov-and-co/* packages no
 # longer needs a `packages:` scope on the built-in token — it authenticates with the
@@ -405,6 +418,254 @@ jobs:
           GCO_ACCEPTANCE_CAPS: node,pnpm,go,docker,docker-dind,browsers
           GCO_SKIP_SHARED_SCAFFOLDS: '1'
         run: pnpm -C tools/create-gco-app exec vitest run --config vitest.acceptance.config.ts acceptance/tests/structure-
+
+  # The acceptance suite on the fleet, in its first form: one sizing run with a fixed
+  # matrix, each entry running its lane's own command (`harness/lanes.ts`) with `--shard=i/N`, vitest's hash split.
+  # It writes each file's seconds (`harness/reporters.ts`), from which `acceptance/durations.json` is made, and each
+  # shard's peak disk. `run-frontend-visual` is left out here and runs in `acceptance-visual`. Not a need of
+  # `Build & Test` yet: a red entry measures without blocking. Pull requests out of draft only; never `push`.
+  acceptance:
+    name: Acceptance (${{ matrix.lane }} ${{ matrix.shard }})
+    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
+    # runner-class: fleet — the job owns its route.
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    # Stops a hung shard. No fleet run of the build or run tiers exists yet, so the figure is analytic (§13): the
+    # largest shard by the hash split is 1,153 s of file time on a laptop, times 6.4, the slowest fleet/laptop factor
+    # the structure tier measured over 253 green parity runs (123 min), plus a 175 s install and the 41 s shared
+    # scaffold build at that factor (4.4 min): about 130 min, doubled. Re-derived from this run's times by the packed
+    # form.
+    timeout-minutes: 260
+    strategy:
+      # Every entry reports: the run measures every shard, red or green.
+      fail-fast: false
+      matrix:
+        include:
+          - { lane: shared, shard: 1/7 }
+          - { lane: shared, shard: 2/7 }
+          - { lane: shared, shard: 3/7 }
+          - { lane: shared, shard: 4/7 }
+          - { lane: shared, shard: 5/7 }
+          - { lane: shared, shard: 6/7 }
+          - { lane: shared, shard: 7/7 }
+          - { lane: private, shard: 1/3 }
+          - { lane: private, shard: 2/3 }
+          - { lane: private, shard: 3/3 }
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      # Hosted-only Actions caches (reusable-workflows.md §11): the fleet binds
+      # its pnpm store from the host, so a cache there only restores and tars
+      # what is already on disk.
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 26.9.0
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
+
+      # Each scaffold's own `pnpm install` reads @galanov-and-co/* from GitHub Packages, nested under vitest. Same
+      # credential, file and export as the `test` job's step of this name; the reasons are in the comment there.
+      - name: Authenticate to GitHub Packages (npm)
+        env:
+          GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
+          FALLBACK_TOKEN: ${{ github.token }}
+        run: |
+          NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}"
+          TOKEN="${GH_PACKAGES_TOKEN:-}"
+          if [ -z "$TOKEN" ]; then
+            echo "::warning title=GitHub Packages auth::GH__CI__PACKAGES_R_TOKEN is empty (missing or misnamed). Falling back to github.token, which cannot read unlinked @galanov-and-co/* packages — expect a 403."
+            TOKEN="$FALLBACK_TOKEN"
+          fi
+          touch "$NPMRC_PATH"
+          chmod 0600 "$NPMRC_PATH"
+          printf '\n//npm.pkg.github.com/:_authToken=%s\n' "$TOKEN" >> "$NPMRC_PATH"
+          echo "NPM_CONFIG_USERCONFIG=${NPMRC_PATH}" >> "$GITHUB_ENV"
+
+      # The run tier builds and runs the scaffolded Go services, so `go` is declared below and must be the version they
+      # declare. The Go module cache is an Actions cache only on a hosted runner (§11).
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: tools/create-gco-app/dependencies/go/go.mod
+          cache-dependency-path: tools/create-gco-app/dependencies/go/go.mod
+          cache: ${{ runner.environment == 'github-hosted' }}
+
+      - name: Install dependencies
+        run: node ci-install.mjs --frozen-lockfile
+
+      # The suite base reaps stale roots by pid start time with `ps` (harness/suite-base.ts); the fleet image ships no
+      # procps until gco-infra#474.
+      - name: Install procps (if ps is absent)
+        run: |
+          if ! command -v ps; then apt-get update; apt-get install -y --no-install-recommends procps; fi
+
+      # One-off, this sizing run only: a file written in the runner's temp dir must be visible at the same path to a
+      # container the DinD daemon runs, which the run tier's bind mounts rely on. Dropped with the packed form.
+      - name: Check that the daemon sees the runner's temp dir
+        if: ${{ matrix.lane == 'shared' && matrix.shard == '1/7' }}
+        run: |
+          tmp="$(node -p 'require("node:os").tmpdir()')"
+          echo "TMPDIR=${TMPDIR:-<unset>} os.tmpdir()=${tmp}"
+          dir="$(mktemp -d "${tmp}/cga-tmpdir-check-XXXXXX")"
+          printf 'visible\n' > "${dir}/marker"
+          docker run --rm -v "${dir}:/t:ro" mirror.gcr.io/library/busybox:1.37.0 ls -la /t
+          seen="$(docker run --rm -v "${dir}:/t:ro" mirror.gcr.io/library/busybox:1.37.0 cat /t/marker)"
+          rm -r "${dir}"
+          if [ "$seen" != visible ]; then
+            echo "::error title=TMPDIR check::the daemon does not see ${dir} at the same path"
+            exit 1
+          fi
+          echo "The daemon sees ${tmp} at the same path."
+
+      # Samples free space every 10 s on the filesystems the suite writes to, the temp dir and the workspace, and keeps
+      # each one's lowest free figure; the summary step below reports it against the box's admission floor.
+      - name: Start the disk sampler
+        run: |
+          tmp="$(node -p 'require("node:os").tmpdir()')"
+          log="${RUNNER_TEMP}/df-samples.txt"
+          : > "$log"
+          # shellcheck disable=SC2016 # the inner script reads its own positional arguments
+          nohup bash -c 'while :; do df -Pk "$1" "$2" | tail -n +2 >> "$3"; sleep 10; done' sampler "$tmp" "$GITHUB_WORKSPACE" "$log" > /dev/null 2>&1 &
+          echo "DF_SAMPLES=${log}" >> "$GITHUB_ENV"
+
+      # Every capability is declared, so an absent one throws in its gate instead of skipping, and the skip reporter
+      # allows no skip (harness/capabilities.ts).
+      - name: Run the ${{ matrix.lane }} lane, shard ${{ matrix.shard }}
+        env:
+          LANE: ${{ matrix.lane }}
+          GCO_VITEST_SHARD: ${{ matrix.shard }}
+          GCO_ACCEPTANCE_CAPS: node,pnpm,go,docker,docker-dind,browsers
+        run: |
+          export GCO_ACCEPTANCE_JSON_REPORT="${GITHUB_WORKSPACE}/tools/create-gco-app/acceptance/.out/times-${LANE}-${GCO_VITEST_SHARD/\//-of-}.json"
+          if [ "$LANE" = shared ]; then
+            pnpm -C tools/create-gco-app test:acceptance:shared --shard="$GCO_VITEST_SHARD" \
+              --exclude acceptance/tests/run-frontend-visual.acceptance.test.ts
+          else
+            pnpm -C tools/create-gco-app test:acceptance:private --shard="$GCO_VITEST_SHARD"
+          fi
+
+      - name: Report the peak disk use
+        if: ${{ always() && env.DF_SAMPLES != '' }}
+        env:
+          LANE: ${{ matrix.lane }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          {
+            echo "### Peak disk, ${LANE} ${SHARD}"
+            echo
+            echo "| Filesystem | Mounted on | Size KiB | Lowest free KiB | Lowest free % |"
+            echo "|---|---|---:|---:|---:|"
+            awk '{ k = $1 " " $6; if (!(k in low) || $4 < low[k]) { low[k] = $4; size[k] = $2 } }
+              END { for (k in low) { split(k, p, " "); printf "| %s | %s | %d | %d | %.1f |\n", p[1], p[2], size[k], low[k], 100 * low[k] / size[k] } }' "$DF_SAMPLES"
+            echo
+            echo "Samples: $(wc -l < "$DF_SAMPLES")"
+          } >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p tools/create-gco-app/acceptance/.out
+          cp "$DF_SAMPLES" tools/create-gco-app/acceptance/.out/
+
+      - name: Upload the times and the ledger
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: acceptance-${{ matrix.lane }}-${{ strategy.job-index }}
+          path: |
+            tools/create-gco-app/acceptance/.out/times-*.json
+            tools/create-gco-app/acceptance/.out/ledger-*.json
+            tools/create-gco-app/acceptance/.out/df-samples.txt
+          if-no-files-found: warn
+          retention-days: 30
+
+  # `run-frontend-visual`, the one acceptance file the fleet shards leave out. Its scaffolds' `vrt:check` runs the
+  # amd64 `vrt-runner` image, so it runs where the website CI's visual job does.
+  acceptance-visual:
+    name: Acceptance (visual)
+    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
+    # runner-class: slot-expensive
+    #   Runs the `vrt-runner` image pinned to amd64 — Playwright names a snapshot by OS, not architecture, so one
+    #   baseline set fits one architecture — and an arm64 host means QEMU at 5-20x, holding a fleet slot for the
+    #   length of the run. The frontend reusable's visual regression job is hosted for the same reason.
+    runs-on: ubuntu-latest
+    # Stops a hung run. No hosted run of it exists yet, so the figure is analytic (§13): 141 s of file time on a
+    # laptop and the 41 s shared scaffold build, at the 6.4 fleet/laptop factor (19.4 min), plus a 175 s install:
+    # about 23 min, doubled and rounded up to 5. Re-derived from this run.
+    timeout-minutes: 50
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 26.9.0
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
+
+      # Same credential, file and export as the `test` job's step of this name; the reasons are in the comment there.
+      - name: Authenticate to GitHub Packages (npm)
+        env:
+          GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
+          FALLBACK_TOKEN: ${{ github.token }}
+        run: |
+          NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}"
+          TOKEN="${GH_PACKAGES_TOKEN:-}"
+          if [ -z "$TOKEN" ]; then
+            echo "::warning title=GitHub Packages auth::GH__CI__PACKAGES_R_TOKEN is empty (missing or misnamed). Falling back to github.token, which cannot read unlinked @galanov-and-co/* packages — expect a 403."
+            TOKEN="$FALLBACK_TOKEN"
+          fi
+          touch "$NPMRC_PATH"
+          chmod 0600 "$NPMRC_PATH"
+          printf '\n//npm.pkg.github.com/:_authToken=%s\n' "$TOKEN" >> "$NPMRC_PATH"
+          echo "NPM_CONFIG_USERCONFIG=${NPMRC_PATH}" >> "$GITHUB_ENV"
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: tools/create-gco-app/dependencies/go/go.mod
+          cache-dependency-path: tools/create-gco-app/dependencies/go/go.mod
+          cache: ${{ runner.environment == 'github-hosted' }}
+
+      - name: Install dependencies
+        run: node ci-install.mjs --frozen-lockfile
+
+      # `browsers` is declared below, and its probe reads the Chromium of the scaffolds' own Playwright version, which a
+      # hosted image does not carry.
+      - name: Install the scaffolds' Playwright Chromium
+        run: |
+          version="$(cd tools/create-gco-app && node -e 'const y=require("yaml");const f=require("node:fs");process.stdout.write(y.parse(f.readFileSync(process.argv[1],"utf8")).catalog["@playwright/test"])' dependencies/pnpm/pnpm-workspace.yaml)"
+          npx --yes "playwright@${version}" install --with-deps chromium
+
+      # The scaffolds' `vrt:check` runs the private ghcr.io/galanov-and-co/vrt-runner
+      # image — an UNLINKED (repository: null) container package, so the built-in
+      # GITHUB_TOKEN cannot read it. A classic read:packages PAT authenticates
+      # ghcr.io too, so the pull uses the same organization secret.
+      - name: Log in to ghcr.io
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
+
+      - name: Run the visual file
+        env:
+          GCO_ACCEPTANCE_CAPS: node,pnpm,go,docker,docker-dind,browsers
+          GCO_ACCEPTANCE_JSON_REPORT: ${{ github.workspace }}/tools/create-gco-app/acceptance/.out/times-visual.json
+        run: pnpm -C tools/create-gco-app test:acceptance:shared acceptance/tests/run-frontend-visual.acceptance.test.ts
+
+      - name: Upload the times and the ledger
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: acceptance-visual
+          path: |
+            tools/create-gco-app/acceptance/.out/times-*.json
+            tools/create-gco-app/acceptance/.out/ledger-*.json
+          if-no-files-found: warn
+          retention-days: 30
 
   # The one check the ruleset requires (tools/gh-repo-config/required-checks.json). `always()` makes it
   # report even when a job it needs failed or was cancelled, so a red shard is a red Build & Test and
