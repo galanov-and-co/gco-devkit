@@ -92,7 +92,7 @@ describe('setup.ts', () => {
     expect(hook).toBe(
       [
         '  await endFile({',
-        '    flush: () => flushLedgerPart(suite.file.filepath, copyStats().copies - copiesAtStart),',
+        '    flush: () => flushLedgerPart(suite.file.filepath, copiesSince(atStart)),',
         '    reap: reapChildProcessGroups,',
         '    cleanup: cleanupAll,',
         '  });',

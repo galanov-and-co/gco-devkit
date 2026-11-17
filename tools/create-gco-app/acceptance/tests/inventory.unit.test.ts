@@ -348,7 +348,14 @@ describe('the run ledger check', () => {
   const REQUIRED = ['make:quality:server/server', 'make:quality:server/worker'];
 
   function entry(executed: readonly string[], discovered = executed): LedgerEntry {
-    return { ciStepsDiscovered: discovered, ciStepsExecuted: executed, copies: 1, testsPassed: 3 };
+    return {
+      ciStepsDiscovered: discovered,
+      ciStepsExecuted: executed,
+      copies: 1,
+      copyMs: 10,
+      copiesByTest: {},
+      testsPassed: 3,
+    };
   }
 
   it('passes a ledger that executed every required and discovered step', () => {
