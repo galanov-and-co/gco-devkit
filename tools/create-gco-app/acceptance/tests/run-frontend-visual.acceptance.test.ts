@@ -43,6 +43,7 @@ import {
   filesNotOwnedBy,
   frontendVrtImageRef,
   restoreVrtRunnerImages,
+  VRT_IMAGE_FILE_NEED_GB,
 } from '../harness/vrt-image.js';
 
 /**
@@ -124,7 +125,7 @@ function frontendVisual(
     // (`harness/vrt-image.ts`), and one image file builds at a time. Its own hook
     // and timeout, so a wait for another run never counts against a row.
     beforeAll(async () => {
-      if (!skip) await reserveImageFile();
+      if (!skip) await reserveImageFile({ needGb: VRT_IMAGE_FILE_NEED_GB });
     }, IMAGE_FILE_HOOK_TIMEOUT_MS);
 
     /** Build the frontend once (`harness/frontend-build.ts`); `ensureVrtBaselines` needs dist/. */

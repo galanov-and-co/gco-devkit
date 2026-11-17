@@ -59,6 +59,13 @@ export async function frontendVrtImageRef(
   return vrtRunnerImageRef(body);
 }
 
+/**
+ * The free Docker disk `run-frontend-visual` takes for its one image build, in GB: its builder cache
+ * (3.54 GB pruned after the file, locally and on hosted `ubuntu-latest`) plus the loaded runner image
+ * (3.79 GB), rounded up. The turn's default is the e2e file's 30 GB, which a hosted runner never has.
+ */
+export const VRT_IMAGE_FILE_NEED_GB = 8;
+
 /** Marks an image this harness built, so a tag left on one by a killed run is recognisable. */
 export const ACCEPTANCE_BUILD_LABEL = 'dev.galanov-and-co.create-gco-app-acceptance-build';
 
