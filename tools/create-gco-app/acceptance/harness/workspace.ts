@@ -430,8 +430,7 @@ function sanitizeLabel(label: string): string {
  * copied + installed scaffold stays runnable. Pass `reads` (a {@link ReadSet})
  * to copy only the paths a check reads, every `node_modules` left out. A
  * read-set copy is the COPY METHOD by construction — `filter` is an `fs.cp`
- * callback and neither `clonefile(2)` nor shell `cp` has an equivalent — but it
- * copies ~1.8k entries or fewer rather than ~184k, so it is already sub-second.
+ * callback and neither `clonefile(2)` nor shell `cp` has an equivalent.
  *
  * ## Symlinks are copied, never followed
  *

@@ -73,7 +73,7 @@ export interface LedgerEntry {
   readonly copyMs: number;
   /**
    * Each test that made a copy, by its suite-qualified name. Copies a `beforeAll` or
-   * `afterAll` hook made count only in `copies`; a `beforeEach` or `afterEach` copy
+   * `afterAll` hook made count only in the file totals; a `beforeEach` or `afterEach` copy
    * counts toward the test it ran for.
    */
   readonly copiesByTest: Readonly<Record<string, CopyTally>>;
