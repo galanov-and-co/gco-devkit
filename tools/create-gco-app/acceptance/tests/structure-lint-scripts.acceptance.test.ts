@@ -15,7 +15,8 @@
  *
  * 2. The VRT container invocation — `vrt:check` / `vrt:update` must pin
  *    `--platform=linux/amd64`, must NOT use `--network=host`, and must keep
- *    `--ipc=host`. This has no other home: the pin is invisible to
+ *    `--ipc=host`, and must run as the caller (`--user`, gco-devkit#1306). This
+ *    has no other home: the pin is invisible to
  *    `run-frontend-checks` **by construction**, because that tier bootstraps its
  *    own baselines with `vrt:update` before checking — both sides move together,
  *    so an unpinned run compares arm64 against arm64 and passes. Only the
@@ -144,6 +145,11 @@ describe('structure — VRT container invocation: amd64 pin, no host networking 
         );
         // Chromium exhausts a container's default /dev/shm.
         expect(body, `${label} ${script} must keep --ipc=host`).toContain('--ipc=host');
+        // On a Linux host a root container leaves root-owned `.vrt/` and
+        // baselines in the user's repo (gco-devkit#1306).
+        expect(body, `${label} ${script} must run the container as the caller`).toContain(
+          '--user "$(id -u):$(id -g)"',
+        );
       }
     });
 
