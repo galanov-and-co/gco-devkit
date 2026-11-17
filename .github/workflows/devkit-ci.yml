@@ -330,14 +330,23 @@ jobs:
   # without the shared scaffolds, the inventory check generates the structure scenarios without installing them,
   # and the structure tier (`structure-` files) reads no shared scaffold. Each guard step runs even when an earlier one
   # failed, so one red guard does not hide another.
+  # The parity guards as a matrix from the planner (`acceptance-shards.mjs parity`): one `checks` entry runs the
+  # guards that read the whole suite, and each `structure` entry runs a packed group of the `structure-*` files, so
+  # the structure tier runs in parallel instead of after the guards. Every entry installs, so the bound is the median
+  # install the entry already pays. It runs on every event, drafts included, when the planner's `parity` is true:
+  # false only when every changed file is in the skip set.
   acceptance-parity:
-    name: Acceptance parity
+    name: Acceptance parity (${{ matrix.name }})
+    needs: planner
+    if: ${{ needs.planner.outputs.parity == 'true' }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung guard. Measured on the fleet (reusable-workflows.md §13): n=7 runs that ran every step,
-    # 2026-11-14, maximum 18m20s (job 132298034908: install ~3.3 min, inventory check ~3 min, structure
-    # tier ~9.5 min); 2x that, rounded up to 5 minutes.
+    # Stops a hung entry: TIMEOUT_PARITY
     timeout-minutes: 40
+    strategy:
+      # Every entry reports, so one red guard does not hide another.
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.planner.outputs.parity-matrix) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -359,7 +368,7 @@ jobs:
 
       # Fails on an undeclared, duplicate or unregistered RUN_ROWS key, without building a scaffold.
       - name: Collect the acceptance suite
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.kind == 'checks' }}
         run: pnpm -C tools/create-gco-app test:acceptance:collect
 
       # The mapped check below compares against the commit this run's tree was built on (gco-devkit#1230), fetched to
@@ -371,7 +380,7 @@ jobs:
       # reused workspace kept, so when any other event, or a missing or all-zero base, fails the step, the check below
       # cannot find a base.
       - name: Fetch the base commit for the mapped inventory check
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.kind == 'checks' }}
         env:
           EVENT_NAME: ${{ github.event_name }}
           PUSH_BEFORE: ${{ github.event.before }}
@@ -406,24 +415,44 @@ jobs:
       # here. `--base` also maps the base's inventory through the `renames` map: a change to the map must add, remove
       # and reflag nothing.
       - name: Check the acceptance inventory and scaffold list
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.kind == 'checks' }}
         run: pnpm -C tools/create-gco-app acceptance:inventory:check --base refs/parity/base
 
       # .skip, .only, .todo and a gate early return inside a test (acceptance/harness/skip-lint.ts).
       - name: Lint the acceptance files
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.kind == 'checks' }}
         run: pnpm -C tools/create-gco-app exec eslint acceptance
 
       # Every capability is declared, so the skip check allows no skip (acceptance/harness/capabilities.ts:
       # any capability both undeclared and absent opens it to every test). A declared capability throws only
       # in a gate that reads it, and the structure tier's gates read docker alone, so a Docker outage throws
       # and the absent Go throws nothing. No Setup Go: with Go present every scaffold runs `go mod tidy`.
-      - name: Run the structure tier
-        if: ${{ !cancelled() }}
+      # The entry's name names its ledger and its times, which the upload below keeps for `durations.json`.
+      - name: Run the entry's structure files
+        if: ${{ !cancelled() && matrix.kind == 'structure' }}
         env:
+          NAME: ${{ matrix.name }}
+          FILES: ${{ matrix.files }}
           GCO_ACCEPTANCE_CAPS: node,pnpm,go,docker,docker-dind,browsers
           GCO_SKIP_SHARED_SCAFFOLDS: '1'
-        run: pnpm -C tools/create-gco-app exec vitest run --config vitest.acceptance.config.ts acceptance/tests/structure-
+        run: |
+          export GCO_VITEST_SHARD="parity-${NAME}"
+          export GCO_ACCEPTANCE_JSON_REPORT="${GITHUB_WORKSPACE}/tools/create-gco-app/acceptance/.out/times-parity-${NAME}.json"
+          read -ra files <<< "$FILES"
+          pnpm -C tools/create-gco-app exec vitest run --config vitest.acceptance.config.ts "${files[@]}"
+
+      - name: Upload the structure times and the ledger
+        if: ${{ !cancelled() && matrix.kind == 'structure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: acceptance-parity-${{ matrix.name }}
+          path: |
+            tools/create-gco-app/acceptance/.out/times-*.json
+            tools/create-gco-app/acceptance/.out/ledger-*.json
+          # The files sit under `acceptance/.out/`, a hidden directory the action skips by default.
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 30
 
   # Decides which acceptance work the run needs and packs the fleet matrix. It runs on every event, drafts included,
   # and must succeed whenever it ran (`Build & Test`). `acceptance-changes.mjs` sets `run` and `visual` from the
@@ -443,7 +472,9 @@ jobs:
     outputs:
       run: ${{ steps.changes.outputs.run }}
       visual: ${{ steps.changes.outputs.visual }}
+      parity: ${{ steps.changes.outputs.parity }}
       matrix: ${{ steps.pack.outputs.matrix }}
+      parity-matrix: ${{ steps.pack.outputs.parity-matrix }}
     steps:
       # Depth 2 fetches a pull request's merge commit and both its parents, which the changed-file list diffs.
       - name: Checkout
@@ -477,6 +508,11 @@ jobs:
           matrix="$(node tools/create-gco-app/scripts/acceptance-shards.mjs run --bound 1200)"
           echo "matrix=${matrix}" >> "$GITHUB_OUTPUT"
           echo "Matrix: ${matrix}"
+          # 175 s: the median setup-and-install time of acceptance-parity, 253 green runs
+          # (phase-7/research/7.11-parity-baseline.md in the plan's run evidence).
+          parity="$(node tools/create-gco-app/scripts/acceptance-shards.mjs parity --bound 175)"
+          echo "parity-matrix=${parity}" >> "$GITHUB_OUTPUT"
+          echo "Parity matrix: ${parity}"
 
   # The acceptance suite on the fleet: one entry per packed group of files (`acceptance-shards.mjs`), each running its
   # lane's own command (`harness/lanes.ts`) over its files, so a private-lane entry never waits for the shared
@@ -722,16 +758,21 @@ jobs:
           PLANNER_RESULT: ${{ needs.planner.result }}
           RUN: ${{ needs.planner.outputs.run }}
           VISUAL: ${{ needs.planner.outputs.visual }}
+          PARITY: ${{ needs.planner.outputs.parity }}
           ACCEPTANCE_RESULT: ${{ needs.acceptance.result }}
           VISUAL_RESULT: ${{ needs.acceptance-visual.result }}
         run: |
-          echo "event: ${EVENT_NAME}; draft: ${DRAFT}; run: ${RUN}; visual: ${VISUAL}"
+          echo "event: ${EVENT_NAME}; draft: ${DRAFT}; run: ${RUN}; visual: ${VISUAL}; parity: ${PARITY}"
           echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}; acceptance parity: ${PARITY_RESULT}; planner: ${PLANNER_RESULT}; acceptance: ${ACCEPTANCE_RESULT}; acceptance-visual: ${VISUAL_RESULT}"
           problems=()
           [ "$SETUP_RESULT" = success ] || problems+=("setup is ${SETUP_RESULT}")
           [ "$TEST_RESULT" = success ] || problems+=("the test shards are ${TEST_RESULT}")
-          [ "$PARITY_RESULT" = success ] || problems+=("acceptance parity is ${PARITY_RESULT}")
           [ "$PLANNER_RESULT" = success ] || problems+=("the planner is ${PLANNER_RESULT}")
+          case "$PARITY_RESULT" in
+            success) ;;
+            skipped) [ "$PARITY" = false ] || problems+=("acceptance parity is skipped with parity=${PARITY}") ;;
+            *) problems+=("acceptance parity is ${PARITY_RESULT}") ;;
+          esac
           exempt=false
           if [ "$EVENT_NAME" = push ] || [ "$DRAFT" = true ]; then exempt=true; fi
           case "$ACCEPTANCE_RESULT" in
