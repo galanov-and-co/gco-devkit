@@ -567,6 +567,7 @@
       "scaffolder|acceptance/harness/workspace.unit.test.ts > copyScaffold — read set > copies only the matched paths, `*` within one segment, and no node_modules",
       "scaffolder|acceptance/harness/workspace.unit.test.ts > copyScaffold — read set > fails the copy when a copied link points at a path the read set left out",
       "scaffolder|acceptance/harness/workspace.unit.test.ts > copyScaffold — read set > fails the copy when a link inside a matched directory points at a path the read set left out",
+      "scaffolder|acceptance/harness/workspace.unit.test.ts > copyScaffold — read set > never matches `node_modules` with `*`",
       "scaffolder|acceptance/harness/workspace.unit.test.ts > copyScaffold — read set > refuses an entry that matches nothing, before creating anything",
       "scaffolder|acceptance/harness/workspace.unit.test.ts > copyScaffold — read set > refuses the read set [\"../outside\"]",
       "scaffolder|acceptance/harness/workspace.unit.test.ts > copyScaffold — read set > refuses the read set [\"/abs\"]",

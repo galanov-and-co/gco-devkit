@@ -368,7 +368,9 @@ export async function resolveReadSet(source: string, reads: ReadSet): Promise<st
       const next: string[] = [];
       for (const dir of found) {
         const names = await readdir(path.join(source, dir)).catch(() => [] as string[]);
-        for (const name of names) if (match(name)) next.push(dir ? `${dir}/${name}` : name);
+        for (const name of names) {
+          if (name !== 'node_modules' && match(name)) next.push(dir ? `${dir}/${name}` : name);
+        }
       }
       found = next;
     }

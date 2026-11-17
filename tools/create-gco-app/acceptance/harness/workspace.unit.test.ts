@@ -852,6 +852,18 @@ describe('copyScaffold — read set', () => {
     expect(await readlink(path.join(copy, 'CLAUDE.md'))).toBe('AGENTS.md');
   });
 
+  it('never matches `node_modules` with `*`', async () => {
+    const source = await makeReadSetScaffold('reads-star');
+
+    const copy = await copyScaffold(source, { label: 'reads-star', reads: ['server/server/*'] });
+
+    expect(await filesIn(copy)).toEqual([
+      'server/server/go.mod',
+      'server/server/go.sum',
+      'server/server/main.go',
+    ]);
+  });
+
   it('refuses an entry that matches nothing, before creating anything', async () => {
     const source = await makeReadSetScaffold('reads-missing');
     const root = path.dirname(path.dirname(source));
