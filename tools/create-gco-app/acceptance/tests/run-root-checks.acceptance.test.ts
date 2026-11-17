@@ -208,6 +208,13 @@ function escapeRegExp(text: string): string {
  */
 function expectNeeded(o: DependencyOverride, verdictLine: string): void {
   const at = o.selector.lastIndexOf('@');
+  // A bare `name` or `@scope/name` key has no range to parse (`at` is -1 or 0):
+  // this helper reads `name@range` keys only, so such a floor needs its own reasoning.
+  expect(
+    at > 0 && at < o.selector.length - 1,
+    `the ${o.selector} floor is not a \`name@range\` key, which is the only decidable ` +
+      `shape this row parses — extend expectNeeded for it`,
+  ).toBe(true);
   const name = o.selector.slice(0, at);
   const range = o.selector.slice(at + 1);
   const min = o.floor.replace(/^\^/, '');
