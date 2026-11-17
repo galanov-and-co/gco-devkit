@@ -153,13 +153,16 @@ jobs:
           echo "DF_SAMPLES=${log}" >> "$GITHUB_ENV"
 
       # Every capability is declared, so an absent one throws in its gate instead of skipping, and the skip reporter
-      # allows no skip (harness/capabilities.ts).
+      # allows no skip (harness/capabilities.ts). The live-stack setup deadline is a hang detector: four runners share
+      # a box, and run-e2e-checks' image builds and `up` took the whole 20-minute default on gco-runner-630-2 (packed
+      # run 44161895440), so the fleet allows twice that.
       - name: Run the entry's files
         env:
           LANE: ${{ matrix.lane }}
           NAME: ${{ matrix.name }}
           FILES: ${{ matrix.files }}
           GCO_ACCEPTANCE_CAPS: node,pnpm,go,docker,docker-dind,browsers
+          GCO_ACCEPTANCE_LIVE_STACK_TIMEOUT_MINUTES: 40
         run: |
           # The entry's number names its ledger and its times; the lane prefixes both.
           export GCO_VITEST_SHARD="${NAME#"${LANE}-"}"
