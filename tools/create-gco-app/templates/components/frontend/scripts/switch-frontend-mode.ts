@@ -36,6 +36,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { withBundleInputGate } from './bundle-input-gate.ts';
+import { dependencyPnpmArgs, parseDependencySpec } from './dependency-install.ts';
 import { removeStaleModeArtifacts } from './mode-artifacts.ts';
 import {
   decidePreflight,
@@ -181,34 +182,6 @@ export function getDependencyChanges(mode: Mode): { install: string[]; remove: s
     install: [SATORI_STATIC_SPEC, SATORI_HTML_STATIC_SPEC, RESVG_STATIC_SPEC],
     // wrangler is retained in both modes (used by other workspaces via catalog:) — do not remove
     remove: ['workers-og', ASTRO_CLOUDFLARE_PACKAGE, CLOUDFLARE_WORKERS_TYPES_PACKAGE],
-  };
-}
-
-/**
- * Parses a dependency install spec into package name and optional version range.
- * Examples:
- * - "workers-og" -> { name: "workers-og" }
- * - "@astrojs/cloudflare@catalog:" -> { name: "@astrojs/cloudflare", version: "catalog:" }
- */
-export function parseDependencySpec(spec: string): { name: string; version?: string } {
-  if (spec.startsWith('@')) {
-    const versionSeparator = spec.indexOf('@', 1);
-    if (versionSeparator === -1) {
-      return { name: spec };
-    }
-    return {
-      name: spec.slice(0, versionSeparator),
-      version: spec.slice(versionSeparator + 1),
-    };
-  }
-
-  const versionSeparator = spec.indexOf('@');
-  if (versionSeparator === -1) {
-    return { name: spec };
-  }
-  return {
-    name: spec.slice(0, versionSeparator),
-    version: spec.slice(versionSeparator + 1),
   };
 }
 
@@ -389,12 +362,7 @@ async function switchDependencies(mode: Mode): Promise<void> {
   );
   await writePackageJson({ ...pkg, devDependencies: sortedDevDependencies });
 
-  const bareInstalls = install.filter((depSpec) => !parseDependencySpec(depSpec).version);
-  if (bareInstalls.length > 0) {
-    await runPnpm(['add', '--save-dev', ...bareInstalls]);
-  } else if (install.length > 0 || remove.length > 0) {
-    await runPnpm(['install']);
-  }
+  await runPnpm(dependencyPnpmArgs(install));
 }
 
 /** Step 3: Write frontend-mode.ts and src/i18n/server-t.ts with the mode's re-exports. */
