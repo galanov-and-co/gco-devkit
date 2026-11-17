@@ -47,6 +47,7 @@ import {
   stopLiveStack,
   Tier,
   type CommandResult,
+  WITHOUT_NODE_MODULES,
 } from '../harness/index.js';
 
 const gate = requireTier(Tier.Run);
@@ -138,7 +139,7 @@ describe('run — dev images start after a warm rebuild with a newer package.jso
   beforeAll(async () => {
     if (skip) return;
     const shared = await loadSharedScaffolds();
-    projectDir = await copyScaffold(shared.fullMultiStack.projectDir, { label: 'dev-image-start', excludeNodeModules: true });
+    projectDir = await copyScaffold(shared.fullMultiStack.projectDir, { label: 'dev-image-start', reads: WITHOUT_NODE_MODULES });
     project = `${liveStackProjectName(projectDir)}-devstart`;
     postgresPort = String(await freeLoopbackPort());
     await prepareLiveStack(projectDir);

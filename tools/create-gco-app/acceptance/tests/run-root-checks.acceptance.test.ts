@@ -82,6 +82,10 @@ import {
   workerDir,
   goEnv,
   type GeneratedScaffold,
+  MATURITY_GATE,
+  osvScan,
+  SECRET_HISTORY_NEGATIVE,
+  WITHOUT_NODE_MODULES,
 } from '../harness/index.js';
 import { prepareLedgerFiring, type LedgerFiring } from '../harness/ledger-firing.js';
 import { pseudoFill } from '../harness/pseudo-fill.js';
@@ -245,6 +249,18 @@ function semgrepScannedPaths(report: unknown): string[] {
   return Array.isArray(scanned) ? scanned.filter((p): p is string => typeof p === 'string') : [];
 }
 
+/** `semgrep.json`'s ERROR-severity results, as path and rule id. */
+function semgrepErrorFindings(report: unknown): { path: string; checkId: string }[] {
+  const results = (report as { results?: unknown } | undefined)?.results;
+  if (!Array.isArray(results)) return [];
+  return results
+    .filter((r) => (r as { extra?: { severity?: unknown } }).extra?.severity === 'ERROR')
+    .map((r) => {
+      const { path: p, check_id: checkId } = r as { path?: unknown; check_id?: unknown };
+      return { path: String(p), checkId: String(checkId) };
+    });
+}
+
 describe('run — root checks (full-multi-stack) [run]', () => {
   let scaffold: GeneratedScaffold;
   // Installed on first use, not in `beforeAll`: `npm ci` reaches the registry, and only
@@ -347,8 +363,8 @@ describe('run — root checks (full-multi-stack) [run]', () => {
             timeout: 2 * 60_000,
           });
         },
-        // The guard reads one YAML file and installs nothing.
-        { excludeNodeModules: true },
+        // The guard is a builtins-only node script that reads one YAML file.
+        { reads: MATURITY_GATE },
       );
       // EXIT 1, NOT MERELY NON-ZERO — the guard reserves 2 for "could not run"
       // (unreadable file, duplicated key, malformed scalar), and a copy that
@@ -507,7 +523,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
             }),
           };
         },
-        { label: 'deps-overrides-neg', excludeNodeModules: false },
+        { label: 'deps-overrides-neg' },
       );
       const emitted = await emittedOverrides(scaffold);
       expect(overrideKeys).toEqual([...emitted.map((o) => o.selector), mutations.STALE_OVERRIDE_NAME]);
@@ -564,7 +580,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
   it.skipIf(gate.skip)(
     'scan:semgrep — fails on an injected eval() ERROR pattern [negative]',
     async () => {
-      const result = await withMutatedCopy(
+      const { result, report } = await withMutatedCopy(
         scaffold.projectDir,
         async (copy) => {
           await mutations.mutateSemgrepEval(copy);
@@ -572,18 +588,46 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           // literally. This leg's subject is the wrapper's ERROR gate, not the
           // shipped scan-paths value, and the `eval()` mutation lands in a
           // component subtree that `.` and the cwd default cover identically.
-          return runCommand('pnpm', ['run', 'scan:semgrep'], {
+          const run = await runCommand('pnpm', ['run', 'scan:semgrep'], {
             cwd: copy,
             timeout: 10 * 60_000,
           });
+          // Read the report INSIDE the copy's lifetime — `withMutatedCopy`
+          // deletes the copy the moment the body returns.
+          const raw = await readFile(path.join(copy, 'semgrep.json'), 'utf-8').catch(() => undefined);
+          return { result: run, report: raw };
         },
-        { label: 'semgrep-neg', excludeNodeModules: false },
+        // semgrep runs in a container and its `.semgrepignore` skips every
+        // `node_modules`, so the copy leaves them out.
+        { label: 'semgrep-neg', reads: WITHOUT_NODE_MODULES },
       );
+      // EXIT 1 AND THE FINDING, NOT MERELY NON-ZERO. The wrapper exits 1 both on
+      // ERROR findings and when the scan did not run, and `pnpm run` exits 1
+      // with no output of semgrep's at all when the copy cannot run the script
+      // (a missing tool or file fails in under a second). Each of those
+      // satisfies `not.toBe(0)` while proving nothing about the gate.
       expect(
         result.exitCode,
-        `scan:semgrep must FAIL on an injected eval(userInput) ERROR ` +
-          `pattern:\n` + result.output.slice(-2000),
-      ).not.toBe(0);
+        `scan:semgrep must FAIL (1) on an injected command-injection sink:\n` +
+          result.output.slice(-2000),
+      ).toBe(1);
+      // Attribution on the ECHO-STRIPPED output: the script body `pnpm run`
+      // echoes contains every one of its own messages.
+      const emitted = withoutCommandEcho(result.output);
+      expect(
+        emitted,
+        `the failure must be the wrapper's ERROR verdict:\n${emitted.slice(-2000)}`,
+      ).toMatch(/^semgrep: [1-9]\d* ERROR-level finding\(s\)$/m);
+      expect(emitted).not.toContain('the scan did not run');
+      // And the ERROR findings are the injected sink and nothing else, read
+      // from the report rather than the table.
+      expect(report, 'scan:semgrep wrote no semgrep.json in the copy').toBeDefined();
+      const errors = semgrepErrorFindings(JSON.parse(report!));
+      expect(errors.length, 'semgrep.json holds no ERROR finding').toBeGreaterThan(0);
+      expect(
+        [...new Set(errors.map((e) => `${e.path} ${e.checkId}`))],
+        `the ERROR findings must all be ${mutations.SEMGREP_PROBE_RULE} on the probe`,
+      ).toEqual([`${mutations.SEMGREP_PROBE_FILE} ${mutations.SEMGREP_PROBE_RULE}`]);
     },
     14 * 60_000,
   );
@@ -742,8 +786,8 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           const log = await firing.writeLog(scan.output);
           return { scan, run: await firing.check({ cwd: copy, log, region: 'hand-authored' }) };
         },
-        // As the licence negative: osv-scanner reads lockfiles and never `node_modules`.
-        { label: 'ledger-firing-neg', excludeNodeModules: true },
+        // As the licence negative; the check reads `osv-scanner.toml` from the copy.
+        { label: 'ledger-firing-neg', reads: osvScan(scaffold.scenario.components) },
       );
       // The scan must have RUN, or a log with no fired lines would fail any entry.
       expect(licenseResolutionRan(scan), describeLicenseOutcome(scan)).toBe(true);
@@ -801,7 +845,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           ).catch(() => undefined);
           return { result: run, report: raw };
         },
-        { label: 'secret-scan-history-pos', excludeNodeModules: true },
+        { label: 'secret-scan-history-pos', reads: WITHOUT_NODE_MODULES },
       );
 
       expect(
@@ -836,7 +880,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
   it.skipIf(gate.skip)(
     'scan:secrets:history — fails on a credential committed into history [negative]',
     async () => {
-      const { result, secret } = await withMutatedCopy(
+      const { result, secret, report } = await withMutatedCopy(
         scaffold.projectDir,
         async (copy) => {
           await initGitHistory(copy);
@@ -846,9 +890,16 @@ describe('run — root checks (full-multi-stack) [run]', () => {
             ['run', 'scan:secrets:history'],
             { cwd: copy, timeout: 6 * 60_000 },
           );
-          return { result: run, secret: planted };
+          // Read the report INSIDE the copy's lifetime, as the positive does.
+          const raw = await readFile(
+            path.join(copy, 'gitleaks.json'),
+            'utf-8',
+          ).catch(() => undefined);
+          return { result: run, secret: planted, report: raw };
         },
-        { label: 'secret-scan-history-neg', excludeNodeModules: true },
+        // The finding is the planted commit, so the history needs only what
+        // `pnpm run` and gitleaks read.
+        { label: 'secret-scan-history-neg', reads: SECRET_HISTORY_NEGATIVE },
       );
 
       expect(
@@ -879,6 +930,27 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           `would then pass without gitleaks ever inspecting the fixture`,
       ).not.toContain('the scan did not run');
 
+      // The finding, by file and rule id (security-scanning §1). Exactly the
+      // probe: the second fixture sits where the scaffold's `.gitleaks.toml`
+      // allowlists it, so gitleaks' defaults alone would report two findings.
+      // One finding shows the scan read the scaffold's own config.
+      expect(
+        report,
+        `scan:secrets:history wrote no gitleaks.json:\n` + emitted.slice(-2000),
+      ).toBeDefined();
+      const findings = (
+        JSON.parse(report!) as { File: string; RuleID: string }[]
+      ).map(({ File, RuleID }) => ({ File, RuleID }));
+      expect(
+        findings,
+        `gitleaks must report exactly the planted probe under ` +
+          `${mutations.SECRET_PROBE_RULE}; a finding in ` +
+          `${mutations.SECRET_ALLOWLISTED_PROBE_FILE} means the scaffold's ` +
+          `allowlist was not applied`,
+      ).toEqual([
+        { File: mutations.SECRET_PROBE_FILE, RuleID: mutations.SECRET_PROBE_RULE },
+      ]);
+
       // The `--redact` half of the contract (scan-contract.md §4): for a secret
       // scanner the finding IS the credential, so the scan must never echo it.
       // Checked on the RAW output, not the stripped one — a credential leaking
@@ -907,12 +979,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           id: 'root:scan:osv(licence)',
           name: 'scan:osv',
           timeout: 10 * 60_000,
-          // osv-scanner resolves everything from lockfiles, respects
-          // `.gitignore`, and never walks `node_modules`. Copying it would add
-          // ~30 minutes and 1.7 GB per run and change nothing: verified by
-          // scanning this same scaffold with and without it — identical
-          // licence tables, 0.9s vs 30+ min to copy.
-          excludeNodeModules: true,
+          reads: osvScan(scaffold.scenario.components),
         },
         mutations.mutateCopyleftLockfileEntry,
       );
@@ -1025,7 +1092,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
             timeout: 4 * 60_000,
           });
         },
-        { label: 'gco-doctor-pos', excludeNodeModules: false },
+        { label: 'gco-doctor-pos' },
       );
       expect(
         result.exitCode,
@@ -1169,7 +1236,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
             timeout: 10 * 60_000,
           });
         },
-        { label: 'openapi-codegen-neg', excludeNodeModules: false },
+        { label: 'openapi-codegen-neg' },
       );
       expect(
         result.exitCode,
@@ -1233,7 +1300,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
             timeout: 6 * 60_000,
           });
         },
-        { label: 'openapi-manifest-neg', excludeNodeModules: false },
+        { label: 'openapi-manifest-neg' },
       );
       expect(
         result.exitCode,

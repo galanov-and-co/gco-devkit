@@ -13,7 +13,8 @@
  * promise no longer dies with the worker.
  *
  * It also keeps the run ledger (`ledger.ts`): it counts the file's passed
- * tests and the scaffold copies it made, and writes the file's ledger part
+ * tests and the scaffold copies it and each of its tests made, with their copy
+ * time, and writes the file's ledger part
  * when the file ends. `global-setup.ts` merges the parts at teardown.
  *
  * And it empties and stops the run's builder when the file ends, even when an earlier step
@@ -23,18 +24,26 @@
 import { afterAll, beforeAll, beforeEach } from 'vitest';
 import { reapChildProcessGroups } from './exec.js';
 import { endFile } from './file-end.js';
-import { flushLedgerPart, recordTestPassed } from './ledger.js';
+import { type CopyTally, flushLedgerPart, recordTestCopies, recordTestPassed } from './ledger.js';
 import { cleanupAll, copyStats } from './workspace.js';
 
-let copiesAtStart = 0;
+/** The copies made, and their time, since `from`. */
+function copiesSince(from: CopyTally): CopyTally {
+  const { copies, copyMs } = copyStats();
+  return { copies: copies - from.copies, copyMs: copyMs - from.copyMs };
+}
+
+let atStart: CopyTally = { copies: 0, copyMs: 0 };
 
 beforeAll(() => {
-  copiesAtStart = copyStats().copies;
+  atStart = copiesSince({ copies: 0, copyMs: 0 });
 });
 
 beforeEach(({ onTestFinished }) => {
+  const atTestStart = copiesSince({ copies: 0, copyMs: 0 });
   onTestFinished(({ task }) => {
     if (task.result?.state === 'pass') recordTestPassed();
+    recordTestCopies(task.fullTestName ?? task.name, copiesSince(atTestStart));
   });
 });
 
@@ -42,7 +51,7 @@ beforeEach(({ onTestFinished }) => {
 // destructuring one; the suite is the second.
 afterAll(async ({}, suite) => {
   await endFile({
-    flush: () => flushLedgerPart(suite.file.filepath, copyStats().copies - copiesAtStart),
+    flush: () => flushLedgerPart(suite.file.filepath, copiesSince(atStart)),
     reap: reapChildProcessGroups,
     cleanup: cleanupAll,
   });

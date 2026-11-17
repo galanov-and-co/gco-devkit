@@ -265,7 +265,7 @@ function workerChecks(
             timeout: 8 * 60_000,
           });
         },
-        { label: `worker-${name}-build-neg`, excludeNodeModules: false },
+        { label: `worker-${name}-build-neg` },
       );
       expect(
         result.exitCode,
@@ -291,7 +291,7 @@ function workerChecks(
               timeout: 8 * 60_000,
             });
           },
-          { label: `worker-${name}-bundle-input-neg`, excludeNodeModules: false },
+          { label: `worker-${name}-bundle-input-neg` },
         );
         expect(
           result.exitCode,
@@ -318,7 +318,7 @@ function workerChecks(
               timeout: 8 * 60_000,
             });
           },
-          { label: `worker-${name}-lean-entry-neg`, excludeNodeModules: false },
+          { label: `worker-${name}-lean-entry-neg` },
         );
         expect(
           result.exitCode,
@@ -348,7 +348,7 @@ function workerChecks(
               timeout: 8 * 60_000,
             });
           },
-          { label: `worker-${name}-language-gate-neg`, excludeNodeModules: false },
+          { label: `worker-${name}-language-gate-neg` },
         );
         expect(
           result.exitCode,
@@ -382,7 +382,7 @@ function workerChecks(
             timeout: 6 * 60_000,
           });
         },
-        { label: `worker-${name}-format-neg`, excludeNodeModules: false },
+        { label: `worker-${name}-format-neg` },
       );
       expect(result.exitCode).not.toBe(0);
     }, 10 * 60_000);
@@ -429,7 +429,7 @@ function workerChecks(
             timeout: 6 * 60_000,
           });
         },
-        { label: `worker-${name}-lint-neg`, excludeNodeModules: false },
+        { label: `worker-${name}-lint-neg` },
       );
       expect(
         result.exitCode,
@@ -455,7 +455,7 @@ function workerChecks(
               timeout: 6 * 60_000,
             });
           },
-          { label: `worker-${name}-physical-direction-neg`, excludeNodeModules: false },
+          { label: `worker-${name}-physical-direction-neg` },
         );
         expect(
           result.exitCode,
@@ -558,7 +558,7 @@ function workerChecks(
               timeout: 8 * 60_000,
             });
           },
-          { label: `worker-${name}-lint-tsc-neg`, excludeNodeModules: false },
+          { label: `worker-${name}-lint-tsc-neg` },
         );
         expect(
           result.exitCode,
@@ -628,7 +628,7 @@ function workerChecks(
               timeout: 10 * 60_000,
             });
           },
-          { label: `worker-${name}-codegen-neg`, excludeNodeModules: false },
+          { label: `worker-${name}-codegen-neg` },
         );
         expect(
           result.exitCode,
@@ -684,7 +684,7 @@ function workerChecks(
             timeout: 8 * 60_000,
           });
         },
-        { label: `worker-${name}-testunit-neg`, excludeNodeModules: false },
+        { label: `worker-${name}-testunit-neg` },
       );
       expect(result.exitCode).not.toBe(0);
     }, 12 * 60_000);
@@ -710,7 +710,7 @@ function workerChecks(
               uncovered: await readUnitCoverageFile(worker, mutations.UNCOVERED_TS_FILE),
             };
           },
-          { label: `worker-${name}-cov-neg`, excludeNodeModules: false },
+          { label: `worker-${name}-cov-neg` },
         );
         expect(
           result.exitCode,
@@ -759,7 +759,7 @@ function workerChecks(
               timeout: 8 * 60_000,
             });
           },
-          { label: `worker-${name}-error-code-neg`, excludeNodeModules: false },
+          { label: `worker-${name}-error-code-neg` },
         );
         expect(
           result.exitCode,
@@ -813,7 +813,7 @@ function workerChecks(
               timeout: 8 * 60_000,
             });
           },
-          { label: `worker-${name}-testint-neg`, excludeNodeModules: false },
+          { label: `worker-${name}-testint-neg` },
         );
         expect(result.exitCode).not.toBe(0);
       },
@@ -856,7 +856,7 @@ function workerChecks(
               timeout: 8 * 60_000,
             });
           },
-          { label: `worker-${name}-bundle-neg`, excludeNodeModules: false },
+          { label: `worker-${name}-bundle-neg` },
         );
         expect(
           result.exitCode,
@@ -952,7 +952,7 @@ describe('run — a Tier 0 worker builds without the FormatJS classes (single-wo
             timeout: 8 * 60_000,
           });
         },
-        { label: 'worker-tier0-full-entry-neg', excludeNodeModules: false },
+        { label: 'worker-tier0-full-entry-neg' },
       );
       expect(
         result.exitCode,

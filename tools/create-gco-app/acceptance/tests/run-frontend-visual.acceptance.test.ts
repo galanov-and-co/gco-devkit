@@ -161,7 +161,7 @@ function frontendVisual(
               env: await vrtEnv(),
             });
           },
-          { label: `fe-${name}-vrt-neg`, excludeNodeModules: false },
+          { label: `fe-${name}-vrt-neg` },
         );
         expect(
           result.exitCode,

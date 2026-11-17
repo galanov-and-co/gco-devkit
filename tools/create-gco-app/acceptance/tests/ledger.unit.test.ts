@@ -19,6 +19,7 @@ import {
   mergeLedgerParts,
   recordCiStepExecuted,
   recordCiStepsDiscovered,
+  recordTestCopies,
   recordTestPassed,
   REQUIRED_CI_STEPS,
   startLedgerRun,
@@ -63,8 +64,13 @@ describe('the ledger parts', () => {
     recordCiStepExecuted('make:quality:a');
     recordTestPassed();
     recordTestPassed();
-    flushLedgerPart(file, 2);
-    flushLedgerPart(path.join(PACKAGE_ROOT, 'acceptance/tests/structure-a.acceptance.test.ts'), 0);
+    recordTestCopies('copies > twice', { copies: 2, copyMs: 1500 });
+    recordTestCopies('copies > nothing', { copies: 0, copyMs: 0 });
+    flushLedgerPart(file, { copies: 3, copyMs: 2100 });
+    flushLedgerPart(path.join(PACKAGE_ROOT, 'acceptance/tests/structure-a.acceptance.test.ts'), {
+      copies: 0,
+      copyMs: 0,
+    });
 
     expect(mergeLedgerParts(SHARD)).toBe(out);
     const ledger = JSON.parse(readFileSync(out, 'utf8')) as Ledger;
@@ -75,7 +81,9 @@ describe('the ledger parts', () => {
     expect(ledger['acceptance/tests/run-ci-execution.acceptance.test.ts']).toEqual({
       ciStepsDiscovered: ['make:quality:a', 'make:quality:b'],
       ciStepsExecuted: ['make:quality:a'],
-      copies: 2,
+      copies: 3,
+      copyMs: 2100,
+      copiesByTest: { 'copies > twice': { copies: 2, copyMs: 1500 } },
       testsPassed: 2,
     });
     // The recorder reset after the first flush.
@@ -83,6 +91,8 @@ describe('the ledger parts', () => {
       ciStepsDiscovered: [],
       ciStepsExecuted: [],
       copies: 0,
+      copyMs: 0,
+      copiesByTest: {},
       testsPassed: 0,
     });
     expect(existsSync(path.join(LEDGER_PARTS_ROOT, String(process.pid)))).toBe(false);
@@ -125,6 +135,8 @@ describe('acceptance:ledger:check exit codes', () => {
       ciStepsDiscovered: required,
       ciStepsExecuted: executed,
       copies: 1,
+      copyMs: 10,
+      copiesByTest: {},
       testsPassed: 1,
     },
   });

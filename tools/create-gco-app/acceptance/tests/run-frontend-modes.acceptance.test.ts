@@ -239,7 +239,7 @@ describe('run — each frontend mode serves every locale route [gco-devkit#552]'
           expectEveryRoute('static astro preview', preview, locales);
           expectOgImage('static astro preview', preview);
         },
-        { label: 'frontend-modes-static', excludeNodeModules: false },
+        { label: 'frontend-modes-static' },
       );
     },
     ROW_TIMEOUT,
@@ -299,7 +299,7 @@ describe('run — each frontend mode serves every locale route [gco-devkit#552]'
           expect(headers, 'the assets root _headers').toContain(await stagingRule(cwd));
           expect(headers, "the adapter's own rules are kept").toContain('Cache-Control');
         },
-        { label: 'frontend-modes-ssr', excludeNodeModules: false },
+        { label: 'frontend-modes-ssr' },
       );
     },
     ROW_TIMEOUT,

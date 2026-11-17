@@ -1239,13 +1239,11 @@ async function lefthookRunForced(
 /**
  * Install a scaffold copy (run needs a runnable scaffold for the hooks).
  *
- * No `excludeNodeModules`: this file's scaffolds come from `generateViaCreate` /
+ * No `reads`: this file's scaffolds come from `generateViaCreate` /
  * `generateViaAdd`, which call `createProject({ install: false })` and then only
- * `runLockfileOnly` — so the tree has NO `node_modules` to exclude. The flag
- * filtered a directory that does not exist, and its only effect was to force the
- * copy down to the `copy` method (a filtered copy cannot use `clonefile(2)`),
- * which made this file print `clonefile=0, reflink=0, copy=4` and read as a
- * method-selection failure. The frozen install below is what makes the copy runnable.
+ * `runLockfileOnly` — so the tree has NO `node_modules` to exclude, and a read set
+ * would only force the `copy` method (a filtered copy cannot use `clonefile(2)`).
+ * The frozen install below is what makes the copy runnable.
  */
 async function installCopy(source: string, label: string): Promise<string> {
   const copy = await copyScaffold(source, { label });

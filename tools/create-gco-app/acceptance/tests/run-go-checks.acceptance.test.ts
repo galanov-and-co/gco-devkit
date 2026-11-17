@@ -78,6 +78,7 @@ import {
   type CommandResult,
   type GeneratedScaffold,
   type InstanceBattery,
+  goComponent,
 } from '../harness/index.js';
 
 const gate = requireTier(Tier.Run);
@@ -226,12 +227,18 @@ function goChecks(
             timeout: 6 * 60_000,
           });
         },
-        { label: `go-${name}-fmt-neg`, excludeNodeModules: false },
+        { label: `go-${name}-fmt-neg`, reads: goComponent(name) },
       );
+      // The recipe lines are `@`-silenced, so make echoes none of the text
+      // matched below.
       expect(
         result.exitCode,
-        `go ${name} fmt-check must FAIL on an unformatted .go file`,
-      ).not.toBe(0);
+        `go ${name} fmt-check must FAIL (make: 2) on an unformatted .go file:\n` +
+          result.output.slice(-1500),
+      ).toBe(2);
+      expect(result.output, 'the failure must be gofmt listing the mutated file').toMatch(
+        /^gofmt: unformatted files:\nmodules\/health\/types\.go$/m,
+      );
     }, 10 * 60_000);
 
     // ── lint (golangci-lint) ─────────────────────────────────────────────
@@ -263,13 +270,22 @@ function goChecks(
             timeout: 6 * 60_000,
           });
         },
-        { label: `go-${name}-lint-neg`, excludeNodeModules: false },
+        { label: `go-${name}-lint-neg`, reads: goComponent(name) },
       );
+      // make exits 2 when a recipe fails, and so does a copy where
+      // golangci-lint could not load the module. The finding is pinned from
+      // the line start: make echoes only the command line, never a
+      // `file:line:col:` finding.
       expect(
         result.exitCode,
-        `go ${name} lint must FAIL on a govet / unchecked-error violation:\n` +
+        `go ${name} lint must FAIL (make: 2) on a govet violation:\n` +
           result.output.slice(-1500),
-      ).not.toBe(0);
+      ).toBe(2);
+      expect(
+        result.output,
+        `the failure must be govet's printf finding on the mutated file:\n` +
+          result.output.slice(-1500),
+      ).toMatch(/^modules\/health\/types\.go:\d+:\d+: printf: .* \(govet\)$/m);
     }, 10 * 60_000);
 
     // ── openapi-codegen-check ────────────────────────────────────────────
@@ -347,7 +363,7 @@ function goChecks(
               timeout: 8 * 60_000,
             });
           },
-          { label: `go-${name}-codegen-neg`, excludeNodeModules: false },
+          { label: `go-${name}-codegen-neg` },
         );
         expect(
           result.exitCode,
@@ -417,7 +433,7 @@ function goChecks(
             timeout: 10 * 60_000,
           });
         },
-        { label: `go-${name}-test-neg`, excludeNodeModules: false },
+        { label: `go-${name}-test-neg` },
       );
       expect(result.exitCode).not.toBe(0);
     }, 28 * 60_000);
@@ -461,7 +477,7 @@ function goChecks(
               uncovered: goProfileFileBlocks(profile, mutations.UNCOVERED_GO_FILE),
             };
           },
-          { label: `go-${name}-cov-neg`, excludeNodeModules: false },
+          { label: `go-${name}-cov-neg` },
         );
         expect(
           result.exitCode,

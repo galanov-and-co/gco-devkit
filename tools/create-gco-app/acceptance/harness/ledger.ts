@@ -2,7 +2,8 @@
  * The acceptance run ledger: what each test file actually did.
  *
  * Each worker fork records, per file, the CI steps `run-ci-execution` discovered
- * and executed, the scaffold copies it made and the tests that passed, and
+ * and executed, the scaffold copies it made and the time they took (per file and
+ * per test that copied) and the tests that passed, and
  * writes that as a part file when the file ends (`harness/setup.ts`). The
  * run's teardown (`global-setup.ts`) merges the parts into
  * `acceptance/.out/ledger-<shard>.json`. `acceptance:ledger:check` reads one or
@@ -58,11 +59,24 @@ export const REQUIRED_CI_STEPS: readonly RequiredCiStep[] = [
   },
 ];
 
+/** Scaffold copies made, and the milliseconds `copyScaffold` spent making them. */
+export interface CopyTally {
+  readonly copies: number;
+  readonly copyMs: number;
+}
+
 /** What one test file did in one run. */
 export interface LedgerEntry {
   readonly ciStepsDiscovered: readonly string[];
   readonly ciStepsExecuted: readonly string[];
   readonly copies: number;
+  readonly copyMs: number;
+  /**
+   * Each test that made a copy, by its suite-qualified name. Copies a `beforeAll` or
+   * `afterAll` hook made count only in the file totals; a `beforeEach` or `afterEach` copy
+   * counts toward the test it ran for.
+   */
+  readonly copiesByTest: Readonly<Record<string, CopyTally>>;
   readonly testsPassed: number;
 }
 
@@ -98,6 +112,7 @@ function isRunning(pid: number): boolean {
 const current = {
   discovered: new Set<string>(),
   executed: new Set<string>(),
+  byTest: {} as Record<string, CopyTally>,
   passed: 0,
 };
 
@@ -116,13 +131,20 @@ export function recordTestPassed(): void {
   current.passed += 1;
 }
 
+/** Record the copies one test made; a test that made none is not recorded. */
+export function recordTestCopies(test: string, tally: CopyTally): void {
+  if (tally.copies > 0) current.byTest[test] = tally;
+}
+
 /** Write the current file's entry as a part file and reset the recorder. */
-export function flushLedgerPart(filepath: string, copies: number): void {
+export function flushLedgerPart(filepath: string, tally: CopyTally): void {
   const file = path.relative(PACKAGE_ROOT, filepath);
   const entry: LedgerEntry = {
     ciStepsDiscovered: [...current.discovered].sort(),
     ciStepsExecuted: [...current.executed].sort(),
-    copies,
+    copies: tally.copies,
+    copyMs: tally.copyMs,
+    copiesByTest: current.byTest,
     testsPassed: current.passed,
   };
   const dir = partsDir();
@@ -131,6 +153,7 @@ export function flushLedgerPart(filepath: string, copies: number): void {
   writeFileSync(path.join(dir, name), JSON.stringify({ [file]: entry }));
   current.discovered.clear();
   current.executed.clear();
+  current.byTest = {};
   current.passed = 0;
 }
 

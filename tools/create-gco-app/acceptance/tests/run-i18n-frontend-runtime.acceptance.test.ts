@@ -477,7 +477,7 @@ describe("run — two-frontend i18n build artifacts [Phase 8 / run]", () => {
             ).toBe(false);
           }
         },
-        { label: "omitted-language-routing-negative", excludeNodeModules: false },
+        { label: "omitted-language-routing-negative" },
       );
     },
     75 * 60_000,
@@ -571,7 +571,7 @@ describe("run — two-frontend i18n build artifacts [Phase 8 / run]", () => {
             `boot failed for some other reason:\n${broken.output.slice(-3000)}`,
           ).toContain(mutations.WORKER_ENTRY_NON_HANDLER_REFUSAL);
         },
-        { label: "worker-entry-export-negative", excludeNodeModules: false },
+        { label: "worker-entry-export-negative" },
       );
     },
     75 * 60_000,
