@@ -71,9 +71,6 @@ importers:
         specifier: ^8.54.0
         version: 8.59.2(eslint@10.3.0(jiti@2.7.0))(typescript@6.0.3)
     devDependencies:
-      '@galanov-and-co/config-typescript':
-        specifier: workspace:*
-        version: link:../typescript
       eslint:
         specifier: ^10.0.0
         version: 10.3.0(jiti@2.7.0)

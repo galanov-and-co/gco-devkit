@@ -33,7 +33,6 @@
     "typescript-eslint": "^8.54.0"
   },
   "devDependencies": {
-    "@galanov-and-co/config-typescript": "workspace:*",
     "eslint": "^10.0.0",
     "globals": "^17.3.0",
     "typescript": "catalog:"
