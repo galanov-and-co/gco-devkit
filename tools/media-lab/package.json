@@ -30,7 +30,8 @@
     "postbuild": "mkdir -p dist/viewer && cp -R src/viewer/. dist/viewer/",
     "prepare": "pnpm build",
     "lint:tsc": "tsc --noEmit && tsc -p tsconfig.test.json",
-    "lint": "eslint . --max-warnings 0",
+    "lint:code": "eslint . --max-warnings 0",
+    "lint:fix": "eslint . --fix",
     "test:unit": "vitest run --config vitest.unit.config.ts",
     "test": "pnpm test:unit",
     "quality:local": "pnpm lint:tsc && pnpm build && pnpm test"

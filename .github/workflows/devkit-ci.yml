@@ -78,6 +78,11 @@ jobs:
       - name: Check every tested package is in exactly one test shard
         run: pnpm check:test-shards
 
+      # Every workspace package with an ESLint config names its check-only script lint:code and carries lint:fix,
+      # and none keeps a bare lint (code-style.md §2, gco-devkit#1305).
+      - name: Check the workspace lint script names
+        run: pnpm check:lint-scripts
+
       # The acceptance suite's anchored hook-declaration assertion
       # (`run-lefthook.acceptance.test.ts`) guards a SCAFFOLDED project's lefthook.yml.
       # Nothing guarded this repo's own — and a commented-out guard is not a

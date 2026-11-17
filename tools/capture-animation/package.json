@@ -25,7 +25,8 @@
     "prebuild": "rm -rf dist",
     "prepare": "pnpm build",
     "lint:tsc": "tsc --noEmit",
-    "lint": "eslint . --max-warnings 0",
+    "lint:code": "eslint . --max-warnings 0",
+    "lint:fix": "eslint . --fix",
     "quality:local": "pnpm lint:tsc && pnpm build"
   },
   "peerDependencies": {
