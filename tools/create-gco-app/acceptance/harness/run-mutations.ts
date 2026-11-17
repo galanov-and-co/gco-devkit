@@ -346,6 +346,17 @@ export async function mutateSemgrepEval(projectDir: string): Promise<void> {
 export const SECRET_PROBE_FILE = 't3-secret-probe.txt';
 
 /**
+ * A second planted credential, at a path the scaffold's `.gitleaks.toml` allowlists
+ * (`(^|/)\.env\.example$`). Its job is to make the scaffold's config observable: the
+ * default ruleset alone would report it, so a scan that reports only
+ * {@link SECRET_PROBE_FILE} proves gitleaks read the scaffold's own config.
+ */
+export const SECRET_ALLOWLISTED_PROBE_FILE = 't3-allowlisted/.env.example';
+
+/** The gitleaks default rule a `ghp_` fixture matches. */
+export const SECRET_PROBE_RULE = 'github-pat';
+
+/**
  * Generate the secret-scan fixture: `ghp_` + 36 random alphanumerics, freshly
  * generated on every call.
  *
@@ -400,6 +411,10 @@ export function secretProbeContent(secret: string): string {
  * into a non-repo and the check would then abort on its own pre-flight — failing for
  * the wrong reason, which reads identically to failing for the right one.
  *
+ * It also commits a second credential at {@link SECRET_ALLOWLISTED_PROBE_FILE}, which
+ * the scaffold's allowlist covers: a report holding only the first file shows the scan
+ * read the scaffold's `.gitleaks.toml`, not gitleaks' defaults alone.
+ *
  * @returns the planted credential, so the caller can assert it never appears in the
  *   scan's output — the `--redact` half of the contract.
  */
@@ -423,10 +438,24 @@ export async function mutateCommittedSecret(
     'utf-8',
   );
 
-  const add = await git(projectDir, ['add', SECRET_PROBE_FILE]);
+  await mkdir(path.join(projectDir, path.dirname(SECRET_ALLOWLISTED_PROBE_FILE)), {
+    recursive: true,
+  });
+  await writeFile(
+    path.join(projectDir, SECRET_ALLOWLISTED_PROBE_FILE),
+    `GITHUB_TOKEN=${generateSecretFixture()}\n`,
+    'utf-8',
+  );
+
+  const add = await git(projectDir, [
+    'add',
+    SECRET_PROBE_FILE,
+    SECRET_ALLOWLISTED_PROBE_FILE,
+  ]);
   if (add.exitCode !== 0) {
     throw new Error(
-      `negative mutation failed: git add ${SECRET_PROBE_FILE} (exit ` +
+      `negative mutation failed: git add ${SECRET_PROBE_FILE} ` +
+        `${SECRET_ALLOWLISTED_PROBE_FILE} (exit ` +
         `${add.exitCode}):\n${add.output}`,
     );
   }

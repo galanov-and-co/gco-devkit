@@ -9,7 +9,12 @@
  *
  * Each read set says why each path is in it. A path a check reads that the set
  * leaves out makes the check fail for that reason instead of the mutation's, so
- * every negative that takes one pins its finding, never only a non-zero exit.
+ * every negative that takes one pins its finding, never only a non-zero exit, and
+ * a set keeps no path whose absence changes nothing.
+ *
+ * None of these copies holds `node_modules`. They rely on the suite running under
+ * `pnpm exec vitest`, which exports `pnpm_config_verify_deps_before_run=false`;
+ * launched another way, `pnpm run` in such a copy installs it first.
  */
 
 import { goDir } from './run.js';
@@ -55,12 +60,14 @@ export function osvScan(components: readonly { type: string; name: string }[]): 
 
 /**
  * The secret-scan NEGATIVE's history: gitleaks reads the repository and its
- * config, `<target>/.gitleaks.toml`; `.gitignore` decides what `initGitHistory`'s
- * `git add -A` commits; `pnpm run` reads `package.json`. The positive keeps
- * {@link WITHOUT_NODE_MODULES}: its claim is that the scaffold's own committed
- * tree is clean, which only the whole tree can show.
+ * config, `<target>/.gitleaks.toml`, whose allowlist decides that the planted
+ * `.env.example` fixture is not a finding; `pnpm run` reads `package.json`. No
+ * `.gitignore`: the fixtures are staged by name, and the two files above are all
+ * `initGitHistory` has to commit. The positive keeps {@link WITHOUT_NODE_MODULES}:
+ * its claim is that the scaffold's own committed tree is clean, which only the
+ * whole tree can show.
  */
-export const SECRET_HISTORY_NEGATIVE: ReadSet = ['package.json', '.gitleaks.toml', '.gitignore'];
+export const SECRET_HISTORY_NEGATIVE: ReadSet = ['package.json', '.gitleaks.toml'];
 
 /** `make fmt-check` and `make lint` read only the Go service's own module. */
 export function goComponent(name: string): ReadSet {

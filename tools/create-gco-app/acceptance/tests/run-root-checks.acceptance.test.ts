@@ -880,7 +880,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
   it.skipIf(gate.skip)(
     'scan:secrets:history — fails on a credential committed into history [negative]',
     async () => {
-      const { result, secret } = await withMutatedCopy(
+      const { result, secret, report } = await withMutatedCopy(
         scaffold.projectDir,
         async (copy) => {
           await initGitHistory(copy);
@@ -890,7 +890,12 @@ describe('run — root checks (full-multi-stack) [run]', () => {
             ['run', 'scan:secrets:history'],
             { cwd: copy, timeout: 6 * 60_000 },
           );
-          return { result: run, secret: planted };
+          // Read the report INSIDE the copy's lifetime, as the positive does.
+          const raw = await readFile(
+            path.join(copy, 'gitleaks.json'),
+            'utf-8',
+          ).catch(() => undefined);
+          return { result: run, secret: planted, report: raw };
         },
         // The finding is the planted commit, so the history needs only what
         // `pnpm run` and gitleaks read.
@@ -924,6 +929,27 @@ describe('run — root checks (full-multi-stack) [run]', () => {
         `"the scan did not run" means the pre-flight aborted — the negative ` +
           `would then pass without gitleaks ever inspecting the fixture`,
       ).not.toContain('the scan did not run');
+
+      // The finding, by file and rule id (security-scanning §1). Exactly the
+      // probe: the second fixture sits where the scaffold's `.gitleaks.toml`
+      // allowlists it, so gitleaks' defaults alone would report two findings.
+      // One finding shows the scan read the scaffold's own config.
+      expect(
+        report,
+        `scan:secrets:history wrote no gitleaks.json:\n` + emitted.slice(-2000),
+      ).toBeDefined();
+      const findings = (
+        JSON.parse(report!) as { File: string; RuleID: string }[]
+      ).map(({ File, RuleID }) => ({ File, RuleID }));
+      expect(
+        findings,
+        `gitleaks must report exactly the planted probe under ` +
+          `${mutations.SECRET_PROBE_RULE}; a finding in ` +
+          `${mutations.SECRET_ALLOWLISTED_PROBE_FILE} means the scaffold's ` +
+          `allowlist was not applied`,
+      ).toEqual([
+        { File: mutations.SECRET_PROBE_FILE, RuleID: mutations.SECRET_PROBE_RULE },
+      ]);
 
       // The `--redact` half of the contract (scan-contract.md §4): for a secret
       // scanner the finding IS the credential, so the scan must never echo it.
