@@ -44,7 +44,11 @@ export function suiteFiles(root = PACKAGE_ROOT) {
     .sort();
 }
 
-/** `{ files: { <path>: seconds } }` from `durations.json`, refusing anything that is not a positive number. */
+/**
+ * `{ files: { <path>: seconds } }` from `durations.json`, refusing anything that is not a positive number. An optional
+ * `unmeasured: { <path>: <reason> }` marks a figure as an estimate, not a measured duration; each of its paths must
+ * have a figure under `files` and a reason. The packer weighs both alike.
+ */
 export function readDurations(root = PACKAGE_ROOT) {
   const file = path.join(root, DURATIONS_FILE);
   const doc = JSON.parse(readFileSync(file, 'utf8'));
@@ -53,6 +57,16 @@ export function readDurations(root = PACKAGE_ROOT) {
   for (const [name, seconds] of Object.entries(files)) {
     if (typeof seconds !== 'number' || !(seconds > 0)) {
       throw new Error(`${DURATIONS_FILE}: ${name} weighs ${JSON.stringify(seconds)}, not a positive number`);
+    }
+  }
+  const unmeasured = doc.unmeasured ?? {};
+  if (unmeasured === null || typeof unmeasured !== 'object' || Array.isArray(unmeasured)) {
+    throw new Error(`${DURATIONS_FILE}: "unmeasured" is not an object`);
+  }
+  for (const [name, reason] of Object.entries(unmeasured)) {
+    if (!(name in files)) throw new Error(`${DURATIONS_FILE}: ${name} is unmeasured but has no figure under "files"`);
+    if (typeof reason !== 'string' || reason.trim() === '') {
+      throw new Error(`${DURATIONS_FILE}: ${name} is unmeasured with no reason`);
     }
   }
   return files;
@@ -111,6 +125,14 @@ export function groups(mode, files) {
     ];
   }
   throw new Error(`unknown mode ${JSON.stringify(mode)}: use "run" or "structure"`);
+}
+
+/**
+ * The files a full run holds: the run mode's groups and the visual file, sorted. The structure files run in
+ * `acceptance-parity`, so a full run is the fleet shards plus `acceptance-visual`.
+ */
+export function fullRunFiles(files) {
+  return [...groups('run', files).flatMap((group) => group.files), VISUAL_FILE].sort();
 }
 
 /** The matrix for `mode`: every group packed on its own under `bound`, entries named `<lane>-<n>`. */
