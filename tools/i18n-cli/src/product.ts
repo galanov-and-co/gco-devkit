@@ -2,10 +2,9 @@
  * A product as the tool reads it: `.gco.spec.json`, `i18n/` and the lock. Reading never throws; what cannot be read
  * is left undefined and reported by the preflight.
  */
+import type { SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-
-import type { SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
 
 import { parseLock } from './lock/format.js';
 import type { Lock } from './lock/format.js';

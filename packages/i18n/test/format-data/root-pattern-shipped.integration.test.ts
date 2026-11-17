@@ -14,8 +14,8 @@ import { registerFormatData } from '../../src/shared/format-data.js';
 import type { FormatJsClass } from '../../src/shared/format-data.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
 import { assertNoRootPattern } from '../../src/shared/root-pattern.js';
-import { DAY } from './cases.ts';
 import { WALK_TIMEOUT_MS } from '../timeouts.ts';
+import { DAY } from './cases.ts';
 
 const PROBE_OPTIONS = { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' } as const;
 

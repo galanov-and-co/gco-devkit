@@ -12,7 +12,6 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { formatDataSets } from '../../src/registry/format-data-sets.js';
@@ -48,7 +47,7 @@ describe('the fixture Workers’ bundles', () => {
     for (const pkg of CLASSES) {
       expect(inputs.some((input) => input.endsWith(`/@formatjs/${pkg}/index.js`)), pkg).toBe(true);
     }
-    expect(inputs.filter((input) => /\/locale-data\//.test(input))).toEqual([]);
+    expect(inputs.filter((input) => input.includes('/locale-data/'))).toEqual([]);
   }, WALK_TIMEOUT_MS);
 
   it('holds no FormatJS module, for a Tier 0 only set', () => {

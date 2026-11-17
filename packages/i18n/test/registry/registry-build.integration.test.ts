@@ -1,8 +1,8 @@
 /** The generator's alias, likely-subtag and parent-locale tables, against CLDR 48 and fixtures it does not contain. */
 import { readFileSync } from 'node:fs';
-
 import { describe, expect, it } from 'vitest';
 
+import { readRegistrySource } from '../../scripts/registry/source.ts';
 import {
   REGISTRY_YAML,
   pluralLocales,
@@ -13,10 +13,9 @@ import {
   registryLikelySubtags,
   registryParentLocales,
 } from '../../scripts/registry-build.ts';
+import type { CldrCore } from '../../scripts/registry-build.ts';
 import { PLURAL_LOCALES } from '../../src/registry/format.generated.js';
 import { ENGINES } from '../../src/registry/sets.js';
-import type { CldrCore } from '../../scripts/registry-build.ts';
-import { readRegistrySource } from '../../scripts/registry/source.ts';
 import { PLURAL_EXCEPTIONS } from './plural-exceptions.ts';
 
 const source = readRegistrySource(readFileSync(REGISTRY_YAML, 'utf8'));

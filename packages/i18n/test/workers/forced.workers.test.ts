@@ -9,12 +9,12 @@ import { NumberFormat } from '@formatjs/intl-numberformat';
 import RelativeTimeFormat from '@formatjs/intl-relativetimeformat';
 import { describe, expect, inject, it } from 'vitest';
 
-import { registerFormatData } from '../../src/shared/format-data.js';
-import type { FormatJsClass } from '../../src/shared/format-data.js';
 import { formatDate } from '../../src/shared/format/date.js';
 import { formatList } from '../../src/shared/format/list.js';
 import { formatNumber } from '../../src/shared/format/number.js';
 import { formatRelativeTime } from '../../src/shared/format/relative-time.js';
+import { registerFormatData } from '../../src/shared/format-data.js';
+import type { FormatJsClass } from '../../src/shared/format-data.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
 import { DATE_OPTIONS, DAY, HAW_DATE, HE_LIST, KMR, NUMBER, RELATIVE_ONE_DAY, RELATIVE_THREE_DAYS } from '../format-data/cases.ts';
 

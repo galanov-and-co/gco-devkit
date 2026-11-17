@@ -32,7 +32,8 @@ export function parity(entries: readonly ParityEntry[]): Mismatch[] {
   const out: Mismatch[] = [];
   for (const { locale, type, options, data, source } of entries) {
     (NumberFormat as unknown as { __addLocaleData(...d: unknown[]): void }).__addLocaleData(...data);
-    const Compiled = new Function(`return (${source})`)() as typeof Intl.NumberFormat;
+    // eslint-disable-next-line @typescript-eslint/no-implied-eval -- the compiled class under test is source text
+    const Compiled = (new Function(`return (${source})`) as () => typeof Intl.NumberFormat)();
     // FormatJS at the tag its data registers under (`kmr`'s is `ku`): WebKit does not canonicalize `kmr`.
     const tag = (data[0] as { locale: string }).locale;
     const [formatJs, compiled] = [new NumberFormat(tag, options), new Compiled(locale, options)];

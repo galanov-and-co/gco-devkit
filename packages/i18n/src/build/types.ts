@@ -4,9 +4,9 @@
  * mappings are checked at every call site.
  */
 import { I18nError } from '../shared/errors.js';
-import { argumentTypes } from './validate.js';
 import { compileSource } from './compile.js';
 import type { SourceCatalog } from './compile.js';
+import { argumentTypes } from './validate.js';
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 /**

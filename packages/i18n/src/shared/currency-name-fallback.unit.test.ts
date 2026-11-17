@@ -41,8 +41,10 @@ describe('installCurrencyNameFallback', () => {
   it('wraps a class once', () => {
     const Class = stubClass();
     installCurrencyNameFallback(Class);
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- compared by identity, never called
     const wrapped = Class.__addLocaleData;
     installCurrencyNameFallback(Class);
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- compared by identity, never called
     expect(Class.__addLocaleData).toBe(wrapped);
   });
 

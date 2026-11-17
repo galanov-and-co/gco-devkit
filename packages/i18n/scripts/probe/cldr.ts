@@ -16,7 +16,22 @@ import path from 'node:path';
 
 import type { DataSet } from '../registry/source.ts';
 
-type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+type Json = Readonly<Record<string, unknown>>;
+
+/** `value[k1][k2]...`, throwing like plain property access where an intermediate is not an object. */
+function at(value: unknown, ...keys: readonly string[]): unknown {
+  let node = value;
+  for (const key of keys) {
+    if (typeof node !== 'object' || node === null) throw new TypeError(`cannot read '${key}' of ${String(node)}`);
+    node = (node as Json)[key];
+  }
+  return node;
+}
+
+/** `value?.[key]`: undefined where `value` is not an object. */
+function optional(value: unknown, key: string): unknown {
+  return typeof value === 'object' && value !== null ? (value as Json)[key] : undefined;
+}
 
 /** One Gregorian month-name width in one context: month number (1–12) to name. */
 type MonthNames = Record<string, string>;
@@ -100,22 +115,22 @@ export function loadCldr(dir: string): Cldr {
   };
   const version = (read('cldr-core', 'package.json') as { version: string }).version;
   const mains = once(() => new Set(readdirSync(path.join(dir, 'cldr-misc-full', 'main'))));
-  const plurals = once(() => read('cldr-core', 'supplemental', 'plurals.json')['supplemental']['plurals-type-cardinal'] as Json);
+  const plurals = once(() => at(read('cldr-core', 'supplemental', 'plurals.json'), 'supplemental', 'plurals-type-cardinal') as Json);
   const numberingSystems = once(
-    () => read('cldr-core', 'supplemental', 'numberingSystems.json')['supplemental']['numberingSystems'] as Json,
+    () => at(read('cldr-core', 'supplemental', 'numberingSystems.json'), 'supplemental', 'numberingSystems') as Json,
   );
   const aliases = once(
-    () => read('cldr-core', 'supplemental', 'aliases.json')['supplemental']['metadata']['alias']['languageAlias'] as Json,
+    () => at(read('cldr-core', 'supplemental', 'aliases.json'), 'supplemental', 'metadata', 'alias', 'languageAlias') as Json,
   );
-  const alias = (code: string): string => (aliases()[code]?._replacement as string | undefined) ?? code;
+  const alias = (code: string): string => (optional(aliases()[code], '_replacement') as string | undefined) ?? code;
 
   // A registry code reads CLDR's data under its own name, or under CLDR's languageAlias replacement
   // (kmr -> ku). Plural rules are keyed by language, so they also fall back to the base language; a locale with
   // no rules there resolves to root's (`other` only).
-  const pluralRules = (code: string): Json | null => {
+  const pluralRules = (code: string): Readonly<Record<string, string>> | null => {
     const base = code.split('-')[0] ?? code;
     for (const key of [code, alias(code), base, alias(base)]) {
-      const rules = plurals()[key] as Json | undefined;
+      const rules = plurals()[key] as Readonly<Record<string, string>> | undefined;
       if (rules) return rules;
     }
     return null;
@@ -125,10 +140,10 @@ export function loadCldr(dir: string): Cldr {
     return mains().has(name) ? name : null;
   };
   const gregorian = (name: string): Json =>
-    read('cldr-dates-full', 'main', name, 'ca-gregorian.json')['main'][name]['dates']['calendars']['gregorian'] as Json;
+    at(read('cldr-dates-full', 'main', name, 'ca-gregorian.json'), 'main', name, 'dates', 'calendars', 'gregorian') as Json;
   const monthsOf = (greg: Json): MonthNames[] => {
-    const g = greg['months'] as Json;
-    return [g['format']['wide'], g['format']['abbreviated'], g['stand-alone']['wide'], g['stand-alone']['abbreviated']];
+    const g = greg['months'];
+    return [at(g, 'format', 'wide'), at(g, 'format', 'abbreviated'), at(g, 'stand-alone', 'wide'), at(g, 'stand-alone', 'abbreviated')] as MonthNames[];
   };
 
   const cache = new Map<string, CldrLocaleData | null>();
@@ -137,31 +152,27 @@ export function loadCldr(dir: string): Cldr {
     const name = code === 'und' ? 'und' : localeName(code);
     let data: CldrLocaleData | null = null;
     if (name !== null) {
-      const n = read('cldr-numbers-full', 'main', name, 'numbers.json')['main'][name]['numbers'] as Json;
+      const n = at(read('cldr-numbers-full', 'main', name, 'numbers.json'), 'main', name, 'numbers') as Json;
       const greg = gregorian(name);
-      const g = greg['months'] as Json;
-      const fields = read('cldr-dates-full', 'main', name, 'dateFields.json')['main'][name]['dates']['fields'] as Json;
-      const lists = read('cldr-misc-full', 'main', name, 'listPatterns.json')['main'][name]['listPatterns'][
-        'listPattern-type-standard'
-      ] as Json;
-      const chars = read('cldr-misc-full', 'main', name, 'characters.json')['main'][name]['characters'][
-        'exemplarCharacters'
-      ] as string;
+      const g = greg['months'];
+      const fields = at(read('cldr-dates-full', 'main', name, 'dateFields.json'), 'main', name, 'dates', 'fields') as Json;
+      const lists = at(read('cldr-misc-full', 'main', name, 'listPatterns.json'), 'main', name, 'listPatterns', 'listPattern-type-standard') as Json;
+      const chars = at(read('cldr-misc-full', 'main', name, 'characters.json'), 'main', name, 'characters', 'exemplarCharacters') as string;
       const ns = n['defaultNumberingSystem'] as string;
       const future = (key: string): string[] =>
-        Object.values((fields[key]?.['relativeTime-type-future'] as Record<string, string> | undefined) ?? {});
+        Object.values((optional(fields[key], 'relativeTime-type-future') as Record<string, string> | undefined) ?? {});
       data = {
         cldrLocale: name,
-        digits: [...(numberingSystems()[ns]['_digits'] as string)],
+        digits: [...(at(numberingSystems(), ns, '_digits') as string)],
         symbols: n[`symbols-numberSystem-${ns}`] as { decimal: string; group: string },
-        pattern: n[`decimalFormats-numberSystem-${ns}`]['standard'] as string,
+        pattern: at(n, `decimalFormats-numberSystem-${ns}`, 'standard') as string,
         longDate: {
-          pattern: greg['dateFormats']['long'] as string,
-          era: greg['eras']['eraAbbr']['1'] as string,
-          wide: g['format']['wide']['1'] as string,
-          abbreviated: g['format']['abbreviated']['1'] as string,
-          standWide: g['stand-alone']['wide']['1'] as string,
-          standAbbreviated: g['stand-alone']['abbreviated']['1'] as string,
+          pattern: at(greg, 'dateFormats', 'long') as string,
+          era: at(greg, 'eras', 'eraAbbr', '1') as string,
+          wide: at(g, 'format', 'wide', '1') as string,
+          abbreviated: at(g, 'format', 'abbreviated', '1') as string,
+          standWide: at(g, 'stand-alone', 'wide', '1') as string,
+          standAbbreviated: at(g, 'stand-alone', 'abbreviated', '1') as string,
         },
         months: monthsOf(greg),
         day: { long: future('day'), short: future('day-short'), narrow: future('day-narrow') },

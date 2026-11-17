@@ -25,14 +25,14 @@ export interface SettleContext {
 export function settle(context: SettleContext, language: LanguagePlan, catalog: Record<string, TranslationCatalog[string]>): Outcome[] {
   const entries = (context.lock.entries[language.tag] ??= {});
   for (const key of language.copies) {
-    const english = context.en[key] as SourceCatalog[string];
+    const english = context.en[key]!;
     catalog[key] = english.message;
     entries[key] = { source: sourceHash(english), value: valueHash(english.message), kind: 'copy' };
   }
   const problems: Outcome[] = [];
   for (const key of language.manual) {
-    const english = context.en[key] as SourceCatalog[string];
-    const message = messageOf(catalog[key] as TranslationCatalog[string]);
+    const english = context.en[key]!;
+    const message = messageOf(catalog[key]!);
     entries[key] = { source: sourceHash(english), value: valueHash(message), kind: 'manual' };
     const found = context.validate(key, message);
     if (found.length > 0) problems.push({ key, reason: `the manual value ${found.join('; ')}` });

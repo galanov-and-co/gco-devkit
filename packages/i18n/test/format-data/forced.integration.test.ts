@@ -11,15 +11,15 @@ import { describe, expect, it } from 'vitest';
 import { readFormatData } from '../../src/build/format-data.js';
 import { FORMAT_DATA_SETS } from '../../src/registry/sets.js';
 import { I18nError } from '../../src/shared/errors.js';
-import { registerFormatData } from '../../src/shared/format-data.js';
-import type { FormatJsClass } from '../../src/shared/format-data.js';
 import { formatDate } from '../../src/shared/format/date.js';
 import { formatList } from '../../src/shared/format/list.js';
 import { formatNumber } from '../../src/shared/format/number.js';
 import { formatRelativeTime } from '../../src/shared/format/relative-time.js';
+import { registerFormatData } from '../../src/shared/format-data.js';
+import type { FormatJsClass } from '../../src/shared/format-data.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
-import { DATE_OPTIONS, DAY, HAW_DATE, HE_LIST, KMR, NUMBER, RELATIVE_ONE_DAY, RELATIVE_THREE_DAYS } from './cases.ts';
 import { WALK_TIMEOUT_MS } from '../timeouts.ts';
+import { DATE_OPTIONS, DAY, HAW_DATE, HE_LIST, KMR, NUMBER, RELATIVE_ONE_DAY, RELATIVE_THREE_DAYS } from './cases.ts';
 
 const CLASSES = {
   number: NumberFormat as unknown as FormatJsClass,

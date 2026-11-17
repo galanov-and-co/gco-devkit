@@ -9,8 +9,8 @@ import { CatalogNotFoundError, CatalogTooLargeError, I18nError } from '../../src
 import { toLocaleTag } from '../../src/shared/locale.js';
 import type { LocaleTag } from '../../src/shared/locale.js';
 import { IN_USE_MS, heldCatalogBytes, resetCatalogCache } from '../../src/workers/catalog-for.js';
-import { catalogFor } from '../../src/workers/index.js';
 import type { AssetsEnv, CatalogForOptions } from '../../src/workers/catalog-for.js';
+import { catalogFor } from '../../src/workers/index.js';
 
 const FSI = '⁨';
 const PDI = '⁩';

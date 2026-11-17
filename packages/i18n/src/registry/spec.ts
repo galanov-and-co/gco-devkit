@@ -35,7 +35,7 @@ export interface I18nComponentSpec {
 /** The parts of `.gco.spec.json` this reads; other keys belong to other readers and are left alone. */
 export interface SpecInput {
   readonly i18n?: unknown;
-  readonly components?: ReadonlyArray<{ readonly name?: unknown; readonly type?: unknown; readonly i18n?: unknown }>;
+  readonly components?: readonly { readonly name?: unknown; readonly type?: unknown; readonly i18n?: unknown }[];
 }
 
 /** One component's languages. Each list is in registry order, pseudo-locales last. */

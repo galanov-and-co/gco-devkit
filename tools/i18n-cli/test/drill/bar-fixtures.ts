@@ -66,7 +66,7 @@ export function language(i: number, over: Partial<LanguageData> = {}): LanguageD
 
 export const input = (languages: LanguageData[], over: Partial<BarInput> = {}): BarInput => ({ languages, arms: { sample: [], items: {} }, costs: COSTS, ...over });
 export const errorBase = (): LanguageData[] => Array.from({ length: N }, (_, i) => language(i));
-export const limb = (v: Verdict, name: string) => v.limbs.find((l) => l.limb.startsWith(name)) as Verdict['limbs'][number];
+export const limb = (v: Verdict, name: string) => v.limbs.find((l) => l.limb.startsWith(name))!;
 
 /** Plants' base: L23 language j catches 6 + (j mod 5) in each half; j = 1, 15, 30 catch none. */
 export const LOW = new Set([1, 15, 30]);

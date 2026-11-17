@@ -9,8 +9,8 @@
  *
  * `pnpm exec tsx drill/arms-sample.ts <seed> <size>` prints the sample of `size` (36, 54, …) as JSON.
  */
-import { LANGUAGES } from '@galanov-and-co/i18n/registry';
 import { TRANSLITERATED } from '@galanov-and-co/i18n/build';
+import { LANGUAGES } from '@galanov-and-co/i18n/registry';
 
 import { seeded } from './arms.js';
 
@@ -41,13 +41,13 @@ export function allocate(size: number, counts: readonly number[]): number[] {
   const out = exact.map(Math.floor);
   const order = exact.map((e, i) => [e - Math.floor(e), i] as const).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
   for (let k = 0, left = size - out.reduce((n, v) => n + v, 0); left > 0; k += 1, left -= 1) {
-    const i = (order[k % order.length] as readonly [number, number])[1];
-    out[i] = (out[i] as number) + 1;
+    const i = (order[k % order.length]!)[1];
+    out[i] = (out[i]!) + 1;
   }
   for (let i = 0; i < out.length; i += 1) {
-    if ((out[i] as number) > 0 || (counts[i] as number) === 0) continue;
+    if ((out[i]!) > 0 || (counts[i]!) === 0) continue;
     const donor = out.indexOf(Math.max(...out));
-    out[donor] = (out[donor] as number) - 1;
+    out[donor] = (out[donor]!) - 1;
     out[i] = 1;
   }
   return out;
@@ -61,7 +61,7 @@ export function strataOrder(seed: number, candidates: readonly Candidate[]): Rec
     const tags = candidates.filter((c) => stratumOf(c) === s).map((c) => c.tag);
     for (let i = tags.length - 1; i > 0; i -= 1) {
       const j = Math.floor(random() * (i + 1));
-      [tags[i], tags[j]] = [tags[j] as string, tags[i] as string];
+      [tags[i], tags[j]] = [tags[j]!, tags[i]!];
     }
     out[s] = tags;
   }
@@ -79,17 +79,17 @@ export function armsSample(seed: number, candidates: readonly Candidate[], exten
     let carry = 0;
     const drawn: string[] = [];
     STRATA.forEach((s, i) => {
-      const room = order[s].length - (taken[i] as number);
-      const n = Math.min(room, (want[i] as number) + carry);
-      carry = (want[i] as number) + carry - n;
-      drawn.push(...order[s].slice(taken[i], (taken[i] as number) + n));
-      taken[i] = (taken[i] as number) + n;
+      const room = order[s].length - (taken[i]!);
+      const n = Math.min(room, (want[i]!) + carry);
+      carry = (want[i]!) + carry - n;
+      drawn.push(...order[s].slice(taken[i], (taken[i]!) + n));
+      taken[i] = (taken[i]!) + n;
     });
     for (let i = 0; i < STRATA.length && carry > 0; i += 1) {
-      const s = STRATA[i] as Stratum;
-      const n = Math.min(order[s].length - (taken[i] as number), carry);
-      drawn.push(...order[s].slice(taken[i], (taken[i] as number) + n));
-      taken[i] = (taken[i] as number) + n;
+      const s = STRATA[i]!;
+      const n = Math.min(order[s].length - (taken[i]!), carry);
+      drawn.push(...order[s].slice(taken[i], (taken[i]!) + n));
+      taken[i] = (taken[i]!) + n;
       carry -= n;
     }
     steps.push(drawn);
@@ -105,5 +105,5 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const candidates = l23Candidates();
   const { tags, steps } = armsSample(seed, candidates, (size - FIRST) / STEP);
   const strata = Object.fromEntries(STRATA.map((s) => [s, candidates.filter((c) => stratumOf(c) === s).length]));
-  process.stdout.write(`${JSON.stringify({ seed, size: tags.length, strata, steps: steps.map((t) => ({ tags: t, byStratum: Object.fromEntries(STRATA.map((s) => [s, t.filter((tag) => stratumOf(candidates.find((c) => c.tag === tag) as Candidate) === s).length])) })), tags }, null, 1)}\n`);
+  process.stdout.write(`${JSON.stringify({ seed, size: tags.length, strata, steps: steps.map((t) => ({ tags: t, byStratum: Object.fromEntries(STRATA.map((s) => [s, t.filter((tag) => stratumOf(candidates.find((c) => c.tag === tag)!) === s).length])) })), tags }, null, 1)}\n`);
 }

@@ -9,11 +9,10 @@
  * PD-70): Playwright's Linux WebKit, which CI runs, claims none of the languages `PLURAL_LOCALES` names. So every one
  * of those is also held to Node's selection in the build at hand, whatever that build claims.
  */
+import { build } from 'esbuild';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-
-import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
 
 import { compileSource, compileTranslation } from '../../src/build/compile.js';
@@ -104,7 +103,7 @@ globalThis.out = { default: new Intl.PluralRules().resolvedOptions().locale, sel
     write: false,
     logLevel: 'silent',
   });
-  type Out = { default: string; selected: Record<string, Selected> };
+  interface Out { default: string; selected: Record<string, Selected> }
   const playwright = (await import(pathToFileURL(path.join(ENGINES_DIR, 'playwright', 'index.mjs')).href)) as Record<
     string,
     { launch(): Promise<{ newPage(options: { locale: string }): Promise<{ addScriptTag(o: { content: string }): Promise<unknown>; evaluate<R>(fn: () => R): Promise<R> }>; close(): Promise<void> }> }
@@ -156,7 +155,11 @@ describe.each([
       const named = Object.keys(PLURAL_LOCALES);
       expect(named.filter((code) => !reference(code).claims)).toEqual([]);
       const out = await selectIn(target, named);
-      const selection = ({ claims: _claims, ...rest }: Selected): Omit<Selected, 'claims'> => rest;
+      const selection = (selected: Selected): Omit<Selected, 'claims'> => {
+        const copy: Partial<Selected> = { ...selected };
+        delete copy.claims;
+        return copy as Omit<Selected, 'claims'>;
+      };
       for (const locale of DEFAULTS) {
         const { selected } = out[locale]!;
         expect(Object.fromEntries(named.map((code) => [code, selection(selected[code]!)])), `${engine} under ${locale}`).toEqual(

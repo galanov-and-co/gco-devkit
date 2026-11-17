@@ -37,7 +37,7 @@ export const remaining = (caps: { calls: number; outputTokens: number }, spent: 
 /** The routing event for `line`: each row's translating and reviewing cell, and whether the run may go on. */
 export function routingCheck(line: string, crossModel: boolean): { pairs: string[][]; crossProvider: boolean; crossModel: boolean; ok: boolean } {
   const cells = [...line.matchAll(/: (\w+) (\S+) translates, (\w+) (\S+) reviews/g)];
-  const pairs = cells.map((m) => [m[1] as string, m[3] as string]);
+  const pairs = cells.map((m) => [m[1]!, m[3]!]);
   const crossProvider = pairs.length >= 1 && pairs.every(([t, r]) => t !== r);
   const models = cells.length >= 1 && cells.every((m) => `${m[1]} ${m[2]}` !== `${m[3]} ${m[4]}`);
   return { pairs, crossProvider, crossModel: models, ok: crossModel ? models : crossProvider };
@@ -67,7 +67,7 @@ export function finish(lockFile: string, code: number | null, crossModel: boolea
 const pair = (text: string): { calls: number; outputTokens: number } => {
   const [calls, outputTokens] = text.split(',').map(Number);
   if (!Number.isInteger(calls) || !Number.isInteger(outputTokens)) throw new Error(`not <calls>,<tokens>: ${text}`);
-  return { calls: calls as number, outputTokens: outputTokens as number };
+  return { calls: calls!, outputTokens: outputTokens! };
 };
 
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -89,19 +89,19 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   });
   const [root, cli, id, capsText, markerText, eventsFile] = [values.root, values.cli, values['go-ahead'], values.caps, values.marker, values.events];
   if ([root, cli, id, capsText, markerText, eventsFile].some((v) => v === undefined)) throw new Error('usage: see drill/run.ts');
-  const lockFile = path.join(path.resolve(root as string), 'i18n/translate.lock');
-  const others = (values.spent ?? []).map((f) => spentIn(path.resolve(f), id as string));
-  const left = remaining(pair(capsText as string), others);
-  const marker = remaining(pair(markerText as string), others);
-  const before = spentIn(lockFile, id as string);
+  const lockFile = path.join(path.resolve(root!), 'i18n/translate.lock');
+  const others = (values.spent ?? []).map((f) => spentIn(path.resolve(f), id!));
+  const left = remaining(pair(capsText!), others);
+  const marker = remaining(pair(markerText!), others);
+  const before = spentIn(lockFile, id!);
   const events: Record<string, unknown>[] = [];
   const event = (e: Record<string, unknown>): void => {
     events.push({ t: new Date().toISOString(), ...e });
-    writeFileSync(eventsFile as string, `${JSON.stringify(events, null, 1)}\n`);
+    writeFileSync(eventsFile!, `${JSON.stringify(events, null, 1)}\n`);
   };
-  const args = ['translate', '--go-ahead', id as string, '--max-calls', String(left.calls), '--max-output-tokens', String(left.outputTokens), ...passed, '--root', path.resolve(root as string)];
-  const child = spawn(process.execPath, [path.resolve(cli as string), ...args], { cwd: path.resolve(root as string), detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
-  const prefix = (eventsFile as string).replace(/\.events\.json$/, '');
+  const args = ['translate', '--go-ahead', id!, '--max-calls', String(left.calls), '--max-output-tokens', String(left.outputTokens), ...passed, '--root', path.resolve(root!)];
+  const child = spawn(process.execPath, [path.resolve(cli!), ...args], { cwd: path.resolve(root!), detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const prefix = (eventsFile!).replace(/\.events\.json$/, '');
   child.stdout.pipe(createWriteStream(`${prefix}.stdout.txt`));
   child.stderr.pipe(createWriteStream(`${prefix}.stderr.txt`));
   event({ event: 'start', pid: child.pid, args, spentElsewhere: others, inThisLock: before, left, marker });
@@ -117,7 +117,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     event({ event: 'routing', line, pairs: check.pairs, crossProvider: check.crossProvider, crossModel: check.crossModel });
     if (!check.ok) {
       event({ event: 'kill', why: values['cross-model'] === true ? 'a row\'s translating model also reviews (PD-129)' : 'the routing line is not cross-provider (PD-95, PD-96)' });
-      process.kill(-(child.pid as number), 'SIGKILL');
+      process.kill(-(child.pid!), 'SIGKILL');
     }
   });
   let lastCalls = before.calls;
@@ -125,7 +125,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const timer = setInterval(() => {
     let ledger: Ledger | undefined;
     try {
-      ledger = parseLock(readFileSync(lockFile, 'utf8'), lockFile).ledger[id as string] as Ledger | undefined;
+      ledger = parseLock(readFileSync(lockFile, 'utf8'), lockFile).ledger[id!] as Ledger | undefined;
     } catch {
       return;
     }
@@ -143,7 +143,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   }, 200);
   child.on('exit', (code, signal) => {
     clearInterval(timer);
-    event({ event: 'exit', code, signal, inThisLock: spentIn(lockFile, id as string) });
+    event({ event: 'exit', code, signal, inThisLock: spentIn(lockFile, id!) });
     const { exitCode, self } = finish(lockFile, code, values['cross-model'] === true);
     if (self.length > 0) event({ event: 'self-reviews', count: self.length, entries: self.slice(0, 20) });
     process.exitCode = exitCode;

@@ -27,8 +27,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-
-import { parse, parseDocument, YAMLMap } from 'yaml';
+import type { YAMLMap } from 'yaml';
+import { parse, parseDocument } from 'yaml';
 
 import { cldrFlags, cldrFromSnapshot, loadCldr, pluralsOf, snapshotCldr } from './probe/cldr.ts';
 import type { Cldr, CldrSnapshot } from './probe/cldr.ts';
@@ -72,7 +72,7 @@ export interface ProbeResult {
 
 /** Registry codes and scripts, read without validating the fields this script is about to write. */
 export function registryCodes(yamlText: string): { codes: string[]; scripts: Record<string, string> } {
-  const document = parse(yamlText) as { languages: Array<{ code: string; script: string }> };
+  const document = parse(yamlText) as { languages: { code: string; script: string }[] };
   const codes = document.languages.map((l) => l.code);
   const scripts = Object.fromEntries(document.languages.map((l) => [l.code, l.script]));
   return { codes, scripts };
@@ -279,7 +279,7 @@ export function writeProbe(yamlText: string, cldr: Cldr, results: ReadonlyMap<En
       capabilities.set(engine, flow(flags));
     }
     const cldrRow = cldrFlags(cldr, code);
-    const values: Array<[string, unknown]> = [
+    const values: [string, unknown][] = [
       ['plurals', pluralsOf(cldr, code)],
       ['format_locale', item.get('format_locale')],
       ['cldr', flow(Object.fromEntries(DATA_SETS.map((set) => [set, cldrRow[set]])))],
@@ -307,7 +307,7 @@ export function unpadFlowSequences(yamlText: string): string {
   return yamlText.replace(/^(\s*(?:- )?[\w-]+: )\[ (.*) \]$/gm, '$1[$2]');
 }
 
-async function write(args: string[]): Promise<void> {
+function write(args: string[]): Promise<void> {
   const cldr = openCldr(option(args, 'cldr'));
   const files = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--cldr');
   const results = new Map<Engine, ProbeResult>();
@@ -320,6 +320,7 @@ async function write(args: string[]): Promise<void> {
   writeFileSync(REGISTRY_YAML, writeProbe(readFileSync(REGISTRY_YAML, 'utf8'), cldr, results));
   for (const [engine, result] of results) writeFileSync(path.join(PROBE_DIR, `${engine}.json`), serializeCommittedProbe(result));
   process.stdout.write(`wrote ${REGISTRY_YAML} and ${PROBE_DIR}/<engine>.json from ${files.length} results\n`);
+  return Promise.resolve();
 }
 
 /** Take the CLDR snapshot the tests judge against, from unpacked cldr-json. */
@@ -342,9 +343,12 @@ if (path.resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
     );
     process.exitCode = 2;
   } else {
-    main(rest).catch((error: unknown) => {
-      process.stderr.write(`${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`);
-      process.exitCode = 1;
-    });
+    // Through `then`, so a command that throws before returning its promise is reported like one that rejects.
+    Promise.resolve(rest)
+      .then(main)
+      .catch((error: unknown) => {
+        process.stderr.write(`${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`);
+        process.exitCode = 1;
+      });
   }
 }

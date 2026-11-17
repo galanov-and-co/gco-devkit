@@ -13,15 +13,15 @@ import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
 import ListFormat from '@formatjs/intl-listformat';
 import { NumberFormat } from '@formatjs/intl-numberformat';
 
+import { toAsciiDigits } from '../../src/shared/digits.js';
+import { formatList } from '../../src/shared/format/list.js';
 import { registerFormatData } from '../../src/shared/format-data.js';
 import type { FormatData, FormatJsClass } from '../../src/shared/format-data.js';
-import { formatList } from '../../src/shared/format/list.js';
-import { createT } from '../../src/shared/t.js';
-import type { CompiledCatalog, T } from '../../src/shared/t.js';
 import { formattersFor } from '../../src/shared/formatters.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
+import type { CompiledCatalog } from '../../src/shared/t.js';
+import { createT } from '../../src/shared/t.js';
 import { stripIsolates } from '../../src/shared/t.js';
-import { toAsciiDigits } from '../../src/shared/digits.js';
 
 /** A set formatted through FormatJS data the app loads: its locale and FormatJS's output there, from Node. */
 export interface Loaded {
@@ -109,7 +109,7 @@ type Loose = ((key: string, params?: object) => string) & {
 
 function tFor(code: string, catalog: CompiledCatalog): Loose {
   const locale = toLocaleTag(code);
-  return createT(catalog, { locale, formatters: formattersFor(locale), timeZone: 'UTC' }) as T as unknown as Loose;
+  return createT(catalog, { locale, formatters: formattersFor(locale), timeZone: 'UTC' }) as unknown as Loose;
 }
 
 /** The thrown error's name, or `returned` when the call did not throw. */

@@ -1,15 +1,14 @@
+import { NumberFormat } from '@formatjs/intl-numberformat';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-
-import { NumberFormat } from '@formatjs/intl-numberformat';
 import { describe, expect, it } from 'vitest';
 
 import { readFormatData } from '../build/format-data.js';
 import { holdsCompactWord, installCompactWord, printingWordAlone } from './compact-word.js';
 import { I18nError } from './errors.js';
+import { formatCurrency, formatNumber, getNumberFormat } from './format/number.js';
 import { registerFormatData } from './format-data.js';
 import type { FormatJsClass } from './format-data.js';
-import { formatCurrency, formatNumber, getNumberFormat } from './format/number.js';
 import { toLocaleTag } from './locale.js';
 
 type Plurals = Record<string, Record<string, string>>;
@@ -35,9 +34,9 @@ function stubClass(held: Record<string, unknown> = {}) {
 function synthetic(): Entry {
   const [entry] = structuredClone(readFormatData('en', ['number']).number) as unknown as [Entry];
   const { decimal, currency } = entry.data.numbers;
-  (decimal['latn']!.short['1000000'] as Record<string, string>)['one'] = 'mega';
-  (decimal['latn']!.long!['1000000000'] as Record<string, string>)['one'] = 'a billion';
-  (currency['latn']!.short['1000'] as Record<string, string>)['one'] = '¤grand';
+  (decimal['latn']!.short['1000000']!)['one'] = 'mega';
+  (decimal['latn']!.long!['1000000000']!)['one'] = 'a billion';
+  (currency['latn']!.short['1000']!)['one'] = '¤grand';
   return entry;
 }
 
@@ -71,8 +70,10 @@ describe('installCompactWord', () => {
   it('wraps a class once', () => {
     const Stub = stubClass();
     installCompactWord(Stub);
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- compared by identity, never called
     const wrapped = Stub.__addLocaleData;
     installCompactWord(Stub);
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- compared by identity, never called
     expect(Stub.__addLocaleData).toBe(wrapped);
   });
 

@@ -4,6 +4,7 @@
  * English, and what it prints with all the data of the locales its sets format as (`kbd`'s relative time is `ru`'s:
  * `через 1 день`, by `ru`'s plural rules).
  */
+import type { Script } from 'node:vm';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { readPayload } from '../../src/build/format-data.ts';
@@ -13,7 +14,6 @@ import { localeChain } from '../../src/shared/format-data.ts';
 import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 import { bundleEntries, printIn, startIn } from './react-native-alone.ts';
 import type { Printed, Registered } from './react-native-alone.ts';
-import type { Script } from 'node:vm';
 
 const codes = LANGUAGES.map((language) => language.code);
 
@@ -31,11 +31,11 @@ describe('the ./react-native entry with one language’s data loaded alone', () 
   }, WALK_TIMEOUT_MS);
 
   it('holds, in each language’s realm, the data of that language, of the locales its sets format as, and root’s plural rules', () => {
-    const language = (tag: string): string => tag.split('-')[0] as string;
+    const language = (tag: string): string => tag.split('-')[0]!;
     const foreign = codes.flatMap((code) => {
       const own = [code, ...DATA_SETS.map((set) => resolveFormatLocale(code, set))].flatMap((tag) => [...localeChain(tag), ...pluralLookupPath(tag)]);
       const allowed = new Set([...own.map(language), 'und']);
-      return Object.entries(registered.get(code) as Registered).flatMap(([api, locales]) =>
+      return Object.entries(registered.get(code)!).flatMap(([api, locales]) =>
         locales.filter((locale) => !allowed.has(language(locale))).map((locale) => `${code} ${api}: ${locale}`),
       );
     });
@@ -65,7 +65,7 @@ describe('the ./react-native entry with one language’s data loaded alone', () 
   });
 
   it('names US dollars in every language: by the language’s name for them, or by the code where its data has none', () => {
-    type Payload = { data: { currencies: Record<string, { displayName: Record<string, string> }> } };
+    interface Payload { data: { currencies: Record<string, { displayName: Record<string, string> }> } }
     const letters = (text: string): string => (text.match(/\p{L}+/gu) ?? []).join(' ');
     const nameless = codes.filter((code) => {
       const [payload] = readPayload('number', resolveFormatLocale(code, 'number')) as Payload[];
@@ -84,7 +84,7 @@ describe('the ./react-native entry with one language’s data loaded alone', () 
   ])('prints the same after %s was registered first', (_, first) => {
     const moved = codes.flatMap((code) => {
       const after = printIn(entries, code, first(code));
-      const before = alone.get(code) as Printed;
+      const before = alone.get(code)!;
       return (Object.keys(before) as (keyof Printed)[])
         .filter((call) => before[call] !== after[call])
         .map((call) => `${code} ${call}: alone ${before[call]}, after ${first(code).join(' ')} ${after[call]}`);

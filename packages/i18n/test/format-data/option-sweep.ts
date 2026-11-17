@@ -4,13 +4,12 @@
  * alone) or a web page's (the engine's own `Intl`, and the sets the language routes through FormatJS registered with
  * `registerFormatData`).
  */
+import { build } from 'esbuild';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Script, createContext } from 'node:vm';
 import type { Context } from 'node:vm';
-
-import { build } from 'esbuild';
 
 import { readFormatData } from '../../src/build/format-data.js';
 import type { FormatDataSet } from '../../src/registry/sets.js';

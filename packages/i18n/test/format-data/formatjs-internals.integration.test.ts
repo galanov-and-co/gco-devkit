@@ -24,8 +24,8 @@ interface Internals {
   supportedLocalesOf(locales: string[]): string[];
 }
 const CLASSES: [FormatDataSet, Internals][] = [
-  ['number', NumberFormat as unknown as Internals],
-  ['date', DateTimeFormat as unknown as Internals],
+  ['number', NumberFormat],
+  ['date', DateTimeFormat],
   ['relativeTime', RelativeTimeFormat as unknown as Internals],
   ['list', ListFormat as unknown as Internals],
 ];
@@ -93,11 +93,11 @@ describe('DateTimeFormat’s module-private maps', () => {
 
   it('formats a dropped language again, as before, once its data is registered again', () => {
     const format = () => new DateTimeFormat('mk', { dateStyle: 'full', timeStyle: 'short', timeZone: 'UTC' }).format(Date.UTC(2026, 0, 15, 22));
-    registerFormatData('mk', readFormatData('mk', ['date']), { date: DateTimeFormat as unknown as FormatJsClass });
+    registerFormatData('mk', readFormatData('mk', ['date']), { date: DateTimeFormat });
     const printed = format();
     dropFormatData('mk');
     expect(DateTimeFormat.supportedLocalesOf(['mk'])).toEqual([]);
-    registerFormatData('mk', readFormatData('mk', ['date']), { date: DateTimeFormat as unknown as FormatJsClass });
+    registerFormatData('mk', readFormatData('mk', ['date']), { date: DateTimeFormat });
     expect(format()).toBe(printed);
   });
 });

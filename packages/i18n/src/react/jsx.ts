@@ -6,9 +6,9 @@
 import { createElement, Fragment } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 
+import type { Part } from '../shared/markup.js';
 import { splitOf } from '../shared/t.js';
 import type { MessageKey, T, TaggedArgs } from '../shared/t.js';
-import type { Part } from '../shared/markup.js';
 
 export interface TJsx extends T {
   /** Elements for React and React Native; each mapping gets the child nodes, its return is trusted. */
@@ -30,5 +30,5 @@ export function withJsx(t: T): TJsx {
   const split = splitOf(t);
   const jsx = (key: string, params?: object, tags?: Record<string, Render>): ReactElement =>
     createElement(Fragment, null, ...toNodes(split(key, params, tags), tags ?? {}));
-  return Object.assign(t, { jsx }) as unknown as TJsx;
+  return Object.assign(t, { jsx });
 }

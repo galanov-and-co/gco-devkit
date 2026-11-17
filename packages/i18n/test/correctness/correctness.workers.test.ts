@@ -1,11 +1,11 @@
 /** The correctness suite inside workerd, on the plan `vitest.workers.config.ts` builds from the workerd column. */
 import { describe, expect, inject, it } from 'vitest';
 
+import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 import type { SkippedSet } from './plan.ts';
 import { describeLoaded, describeSkipped, tier1Misses } from './report.ts';
 import { runCorrectness } from './suite.ts';
 import type { CorrectnessPlan } from './suite.ts';
-import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 
 declare module 'vitest' {
   export interface ProvidedContext {

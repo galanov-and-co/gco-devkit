@@ -24,7 +24,7 @@ export interface BarRun {
   readonly effectArms: readonly ('arm2' | 'arm3')[];
 }
 
-const cleared = (v: Verdict | undefined): boolean => v !== undefined && v.kept;
+const cleared = (v: Verdict | undefined): boolean => v?.kept === true;
 
 /** One step of the arms' sample: M over it, its top language and that language's share, and the state it reads. */
 export interface MStep extends MState {
@@ -55,7 +55,7 @@ export function mSteps(input: BarInput, sampleAt: (extensions: number) => readon
 
 /** Judges `input` without the effect and writes the record to `out` before returning it. */
 export function barRun(input: BarInput, out: string, now: () => string = () => new Date().toISOString(), steps?: readonly MStep[]): BarRun {
-  const verdicts = evaluate({ ...input, effect: undefined } as BarInput, { withEffect: false });
+  const verdicts = evaluate({ ...input, effect: undefined }, { withEffect: false });
   const effectArms = (['arm2', 'arm3'] as const).filter((arm) => cleared(verdicts[arm]));
   const record: BarRun = { at: now(), verdicts, ...(steps === undefined ? {} : { mSteps: steps }), effectArms };
   writeFileSync(out, `${JSON.stringify(record, null, 1)}\n`);
@@ -130,7 +130,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     );
   } else if (positionals[0] === 'effect-arms') {
     if (values['bar-run'] === undefined) throw new Error('--bar-run is required');
-    await effectAfterBars(values['bar-run'], { arm2: async () => void process.stdout.write('arm2\n'), arm3: async () => void process.stdout.write('arm3\n') });
+    await effectAfterBars(values['bar-run'], {
+      arm2: () => Promise.resolve(void process.stdout.write('arm2\n')),
+      arm3: () => Promise.resolve(void process.stdout.write('arm3\n')),
+    });
   } else {
     throw new Error('usage: tsx drill/step5.ts <bars|effect-arms> …');
   }

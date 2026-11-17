@@ -9,6 +9,7 @@
  * Ported from the Phase 3 S4 probe (`spike/probe/probe-intl.mjs` at cdb54211).
  */
 
+import type * as Esbuild from 'esbuild';
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -127,7 +128,7 @@ export async function runFormatjs(
   inputs: Inputs,
   aliasOf: (code: string) => string,
 ): Promise<EngineRun & { readonly files: Record<string, string[]>; readonly loadErrors: Record<string, string> }> {
-  const esbuild = (await import(pathToFileURL(path.join(dir, 'esbuild', 'lib', 'main.js')).href)) as typeof import('esbuild');
+  const esbuild = (await import(pathToFileURL(path.join(dir, 'esbuild', 'lib', 'main.js')).href)) as typeof Esbuild;
   const pkgs = ['intl-getcanonicallocales', 'intl-locale', ...FORMATJS_PACKAGES];
   const entry =
     pkgs.map((p) => `import "@formatjs/${p}/polyfill-force.js";`).join('\n') +
@@ -222,7 +223,7 @@ export async function fetchFromWorkerd(bin: string, compatibilityDate: string, m
     const child = spawn(bin, ['serve', path.join(dir, 'config.capnp')], { stdio: 'ignore', env });
     try {
       for (let i = 0; i < 300; i++) {
-        await new Promise((r) => setTimeout(r, 100));
+        await new Promise((resolve) => setTimeout(resolve, 100));
         try {
           return await (await fetch(`http://127.0.0.1:${port}/`)).text();
         } catch {
@@ -264,7 +265,7 @@ export async function runWorkerd(
 interface PlaywrightBrowser {
   version(): string;
   newContext(options?: { locale: string }): Promise<{ newPage(): Promise<PlaywrightPage> }>;
-  contexts(): Array<{ newPage(): Promise<PlaywrightPage> }>;
+  contexts(): { newPage(): Promise<PlaywrightPage> }[];
   close(): Promise<void>;
 }
 interface PlaywrightPage {
@@ -332,7 +333,8 @@ export async function runPlaywright(
     if (context === undefined) throw new Error('the CDP browser has no context');
     const page = await context.newPage();
     const raw = await page.evaluate(
-      ([src, c, i]) => (new Function(`return (${src})`)() as typeof probeIntl)(c, i),
+      // eslint-disable-next-line @typescript-eslint/no-implied-eval -- probeIntl reaches the page as source text
+      ([src, c, i]) => ((new Function(`return (${src})`) as () => typeof probeIntl)())(c, i),
       [probeSource(), codes, inputs] as const,
     );
     const userAgent = await page.evaluate(() => navigator.userAgent, undefined);

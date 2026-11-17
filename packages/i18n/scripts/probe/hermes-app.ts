@@ -28,7 +28,6 @@
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-
 import { parse } from 'yaml';
 
 import { REGISTRY_YAML, openCldr, registryCodes, toResult } from '../registry-probe.ts';
@@ -123,7 +122,7 @@ export function assembleRun(
   for (const code of codes) {
     const answer = probed.get(code);
     if (answer === undefined) throw new Error(`no answer for ${code}`);
-    languages[code] = answer.raw.languages[code] as RawLanguage;
+    languages[code] = answer.raw.languages[code]!;
     registered[code] = answer.registered;
     defaults.add(answer.deviceDefault);
     builds.add(`hermes ${JSON.stringify(answer.hermes)} on ${os} ${answer.osVersion}`);
@@ -135,7 +134,7 @@ export function assembleRun(
     build: `${[...builds][0]} (${appId}: ./react-native entry, generated loader, each language loaded alone; collator native)`,
     measuredAt,
     wallMs,
-    raw: { registryCodes: codes.length, defaultLocale: [...defaults][0] as string, languages },
+    raw: { registryCodes: codes.length, defaultLocale: [...defaults][0]!, languages },
     registered,
   };
 }
@@ -239,7 +238,7 @@ async function run(args: string[]): Promise<void> {
   const yaml = readFileSync(REGISTRY_YAML, 'utf8');
   const { codes, scripts } = registryCodes(yaml);
   const directions = Object.fromEntries(
-    (parse(yaml) as { languages: Array<{ code: string; direction: string }> }).languages.map((l) => [l.code, l.direction]),
+    (parse(yaml) as { languages: { code: string; direction: string }[] }).languages.map((l) => [l.code, l.direction]),
   );
   // The collation inputs come from CLDR; the snapshot the tests judge against holds them for every code.
   const { inputs } = buildInputs(codes, scripts, openCldr(cldr));

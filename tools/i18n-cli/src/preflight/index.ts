@@ -2,12 +2,12 @@
  * The preflight every command runs first: read-only, and it reports every problem it finds at once,
  * each with its file, key or language, the problem and the fix. A command acts only when it finds none.
  */
-import { existsSync, readFileSync } from 'node:fs';
-import path from 'node:path';
 
 import { compileSource } from '@galanov-and-co/i18n/build';
 import type { CompiledSource, SourceCatalog } from '@galanov-and-co/i18n/build';
 import type { ResolvedSets } from '@galanov-and-co/i18n/registry';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 
 import type { Lock } from '../lock/format.js';
 import type { Problem } from '../problem.js';

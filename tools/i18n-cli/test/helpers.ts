@@ -1,16 +1,15 @@
+import { LANGUAGES } from '@galanov-and-co/i18n/registry';
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-
-import { LANGUAGES } from '@galanov-and-co/i18n/registry';
 import { afterEach } from 'vitest';
 
 import { check } from '../src/check/index.js';
 import { readLock, writeLock } from '../src/lock/format.js';
 import { recordCatalog, valueHash } from '../src/lock/hash.js';
 import { preflight } from '../src/preflight/index.js';
-import { DATA_PACKAGES } from '../src/preflight/versions.js';
 import type { Command } from '../src/preflight/index.js';
+import { DATA_PACKAGES } from '../src/preflight/versions.js';
 import type { Problem } from '../src/problem.js';
 import { LOCK_FILE, readProduct } from '../src/product.js';
 import { sync } from '../src/sync/index.js';
@@ -169,6 +168,6 @@ export function leaveLanguage(root: string, from: string, tag: string): void {
   lock.entries[tag] = structuredClone(lock.entries[from] ?? {});
   const record = lock.languages[from];
   if (record !== undefined) lock.languages[tag] = structuredClone(record);
-  lock.files[`i18n/${tag}.json`] = lock.files[`i18n/${from}.json`] as string;
+  lock.files[`i18n/${tag}.json`] = lock.files[`i18n/${from}.json`]!;
   writeLock(file, lock);
 }

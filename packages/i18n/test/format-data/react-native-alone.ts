@@ -5,13 +5,12 @@
  * for the locale its numbers and relative times format as, and each formatter along its format locale's chain and
  * then the tag's own.
  */
+import { build } from 'esbuild';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Script, createContext } from 'node:vm';
-
-import { build } from 'esbuild';
 
 import { mobileLocaleData } from '../../src/build/mobile-data.ts';
 

@@ -5,24 +5,24 @@
  * formatters it can change. A registration refuses wherever constructing a formatter refuses, through the constructor
  * where the data leaves the answer open.
  */
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 
 import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
 import ListFormat from '@formatjs/intl-listformat';
 import { NumberFormat } from '@formatjs/intl-numberformat';
 import RelativeTimeFormat from '@formatjs/intl-relativetimeformat';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { readFormatData, readPayload, writeFormatData } from '../../src/build/format-data.js';
 import { formatDataSets } from '../../src/registry/format-data-sets.js';
 import { resolveFormatLocale } from '../../src/registry/format-locale.js';
 import { I18nError } from '../../src/shared/errors.js';
-import { dropFormatData, localeChain, registerFormatData } from '../../src/shared/format-data.js';
-import type { FormatJsClass } from '../../src/shared/format-data.js';
 import { formatDate, getDateTimeFormat } from '../../src/shared/format/date.js';
 import { getNumberFormat } from '../../src/shared/format/number.js';
+import { dropFormatData, localeChain, registerFormatData } from '../../src/shared/format-data.js';
+import type { FormatJsClass } from '../../src/shared/format-data.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
 import { assertNoRootPattern } from '../../src/shared/root-pattern.js';
 import { catalogForWith, formatDataPath } from '../../src/workers/catalog-for.js';
@@ -125,7 +125,7 @@ describe('the registration check refuses what the constructed check refused', ()
   it('a class holding no data at all: construction throws, and the check names no locale', () => {
     const empty = class {
       static localeData = {};
-      static __addLocaleData(): void {}
+      static __addLocaleData(): void { /* registers no data */ }
       constructor() {
         throw new RangeError('No locale data has been added');
       }
@@ -176,7 +176,7 @@ describe('the registration check refuses what the constructed check refused', ()
   it('every other set keeps the constructed check', () => {
     const constructed: string[] = [];
     const number = class {
-      static __addLocaleData(): void {}
+      static __addLocaleData(): void { /* registers no data */ }
       constructor(readonly locale: string) {
         constructed.push(locale);
       }
@@ -229,7 +229,7 @@ describe('a registration drops only the cached formatters it can change', () => 
     const newari = getDateTimeFormat(tag('new'), DATE_OPTIONS);
     expect([ne, newari].map(formatJsDate)).toEqual([false, false]);
 
-    registerFormatData('new', readFormatData('new', ['date']), { date: DateTimeFormat as unknown as FormatJsClass });
+    registerFormatData('new', readFormatData('new', ['date']), { date: DateTimeFormat });
 
     expect(getDateTimeFormat(tag('de'), DATE_OPTIONS)).toBe(de);
     expect(getNumberFormat(tag('de'))).toBe(deNumber);
@@ -238,7 +238,7 @@ describe('a registration drops only the cached formatters it can change', () => 
     expect([neAfter, newariAfter].map(formatJsDate)).toEqual([true, true]);
 
     // Repeated: the same data again rebuilds the routed locale's formatters and keeps the rest.
-    registerFormatData('new', readFormatData('new', ['date']), { date: DateTimeFormat as unknown as FormatJsClass });
+    registerFormatData('new', readFormatData('new', ['date']), { date: DateTimeFormat });
     expect(getDateTimeFormat(tag('de'), DATE_OPTIONS)).toBe(de);
     expect(getDateTimeFormat(tag('ne'), DATE_OPTIONS)).not.toBe(neAfter);
     expect(getDateTimeFormat(tag('ne'), DATE_OPTIONS).format(DAY)).toBe(neAfter.format(DAY));

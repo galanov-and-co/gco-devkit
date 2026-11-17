@@ -18,10 +18,10 @@ import { BROWSER_ALLOWLIST, getPseudoLocale } from '../registry/languages.js';
 import { FORMAT_DATA_SETS } from '../registry/sets.js';
 import type { FormatDataSet } from '../registry/sets.js';
 import { I18nError } from '../shared/errors.js';
-import { localeChain, registerFormatData } from '../shared/format-data.js';
-import type { FormatData, FormatJsClasses } from '../shared/format-data.js';
 import { UTC_ALIAS } from '../shared/format/date.js';
 import { KEPT_DATE_OPTIONS } from '../shared/format/kept-dates.js';
+import { localeChain, registerFormatData } from '../shared/format-data.js';
+import type { FormatData, FormatJsClasses } from '../shared/format-data.js';
 import { toLocaleTag } from '../shared/locale.js';
 import { assertNoRootPattern } from '../shared/root-pattern.js';
 
@@ -66,7 +66,7 @@ function resolverFor(from: string | undefined): (id: string) => string {
     const pkg = id.split('/').slice(0, id.startsWith('@') ? 2 : 1).join('/');
     const install = nearestInstall(dir, pkg);
     const file = install === undefined ? undefined : realpathSync(node.resolve(id));
-    if (install === undefined || file === undefined || !file.startsWith(install + path.sep)) {
+    if (install === undefined || !file?.startsWith(install + path.sep)) {
       throw Object.assign(new Error(`Cannot find module '${id}' in an install from ${dir}`), { code: 'MODULE_NOT_FOUND' });
     }
     return file;
@@ -399,7 +399,7 @@ async function importClasses(): Promise<FormatJsClasses> {
       return [set, named ? module[name] : module['default']] as const;
     }),
   );
-  return Object.fromEntries(entries) as FormatJsClasses;
+  return Object.fromEntries(entries);
 }
 
 /**

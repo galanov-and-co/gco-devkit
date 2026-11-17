@@ -5,21 +5,24 @@
  * Reads `{ codes, deep, wide }` from the JSON file named by its one argument and prints `printed` for each of `keptCases`, one language loaded at a time;
  * given `shapes` too, it prints `partsPrinted` for each of `shapeCases` instead.
  */
+import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
-
+import type * as BuildFormatDataModule from '../../src/build/format-data.js';
+import type * as KeptDatesModule from '../../src/shared/format/kept-dates.js';
 import type { FormatJsClass } from '../../src/shared/format-data.js';
+import type * as SharedFormatDataModule from '../../src/shared/format-data.js';
+import type * as SharedModule from '../../src/shared/index.js';
 import { keptCases, partsPrinted, printed, shapeCases } from './kept-dates-cases.ts';
 
 const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'dist');
 const load = async <T>(file: string): Promise<T> => (await import(pathToFileURL(path.join(dist, file)).href)) as T;
-const shared = await load<typeof import('../../src/shared/index.js')>('index.js');
-const build = await load<typeof import('../../src/build/format-data.js')>(path.join('build', 'format-data.js'));
-const { dropFormatData } = await load<typeof import('../../src/shared/format-data.js')>(path.join('shared', 'format-data.js'));
-const { KEPT_DATE_OPTIONS } = await load<typeof import('../../src/shared/format/kept-dates.js')>(path.join('shared', 'format', 'kept-dates.js'));
+const shared = await load<typeof SharedModule>('index.js');
+const build = await load<typeof BuildFormatDataModule>(path.join('build', 'format-data.js'));
+const { dropFormatData } = await load<typeof SharedFormatDataModule>(path.join('shared', 'format-data.js'));
+const { KEPT_DATE_OPTIONS } = await load<typeof KeptDatesModule>(path.join('shared', 'format', 'kept-dates.js'));
 
 const { codes, deep, wide, shapes } = JSON.parse(readFileSync(process.argv[2] ?? '', 'utf8')) as { codes: string[]; deep: string[]; wide: boolean; shapes?: Intl.DateTimeFormatOptions[] };
 const Class = DateTimeFormat as unknown as FormatJsClass & { __addTZData(data: unknown): void };

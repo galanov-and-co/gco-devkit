@@ -4,9 +4,9 @@
  * `locale-data/` files is made to find none.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
+import type * as NodeModule from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 const root = mkdtempSync(path.join(tmpdir(), 'i18n-format-data-refusal-'));
@@ -20,7 +20,7 @@ afterEach(() => {
 async function buildWithoutLocaleData() {
   vi.resetModules();
   vi.doMock('node:module', async (original) => {
-    const actual = await original<typeof import('node:module')>();
+    const actual = await original<typeof NodeModule>();
     const createRequire = (url: string | URL) => {
       const require = actual.createRequire(url);
       const resolve = (id: string) => {

@@ -2,8 +2,6 @@
  * A mobile (Expo) component's surfaces: its locales, the lazy `switch` of catalog `require`s, the `Intl` data loader
  * for the active language, the OS strings (`native.ios.*` and `native.android.*` keys) and the Expo locale config.
  */
-import { createRequire } from 'node:module';
-import path from 'node:path';
 
 import {
   MOBILE_DATA_PACKAGES,
@@ -16,6 +14,8 @@ import {
 } from '@galanov-and-co/i18n/build';
 import { hasOtherOnlyPlurals } from '@galanov-and-co/i18n/registry';
 import type { ComponentSets } from '@galanov-and-co/i18n/registry';
+import { createRequire } from 'node:module';
+import path from 'node:path';
 
 import { HEADER, isPseudo, localesModule } from './output.js';
 import type { Output } from './output.js';

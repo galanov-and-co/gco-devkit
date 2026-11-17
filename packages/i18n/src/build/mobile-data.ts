@@ -38,7 +38,7 @@ function truncations(tag: string): string[] {
  * create-gco-app's `resolvePluralRulesTag` takes the same path; the two share their test cases.
  */
 export function pluralLookupPath(tag: string): string[] {
-  const canonical = new Intl.Locale(Intl.getCanonicalLocales(tag)[0] as string);
+  const canonical = new Intl.Locale(Intl.getCanonicalLocales(tag)[0]!);
   return [...new Set([...truncations(canonical.minimize().baseName), ...truncations(canonical.baseName)])];
 }
 

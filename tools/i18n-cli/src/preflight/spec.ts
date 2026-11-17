@@ -1,10 +1,10 @@
 /**
  * The Spec row: the `.gco.spec.json` `i18n` block validated and resolved by the registry.
  */
-import path from 'node:path';
 
 import { I18nSpecError, LANGUAGES, PSEUDO_LOCALES, resolveSets } from '@galanov-and-co/i18n/registry';
 import type { Mode, ResolvedSets } from '@galanov-and-co/i18n/registry';
+import path from 'node:path';
 
 import type { Problem } from '../problem.js';
 import { SPEC_FILE } from '../product.js';

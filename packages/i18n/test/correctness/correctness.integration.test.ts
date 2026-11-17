@@ -1,11 +1,11 @@
 /** The correctness suite in Node, on Node's registry column. */
 import { describe, expect, it } from 'vitest';
 
+import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 import { correctnessPlan } from './plan.ts';
 import { portUnclaimed } from './port.ts';
 import { describeLoaded, describeSkipped } from './report.ts';
 import { runCorrectness } from './suite.ts';
-import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 
 describe('the correctness suite in Node', () => {
   it('formats every case as the registry resolves it, loading the engine’s gaps through FormatJS', () => {

@@ -313,11 +313,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       both.push({
         tag: l.tag,
         bytes: { drill: plantBytes > 0 ? plantBytes : enBytes(drillEn, Object.keys(drillEn)), both: enBytes(drillEn, units) },
-        drill: side(l.product.lock, l.tag, units, { ...(drillLid.get(l.tag) === undefined ? {} : { lid: drillLid.get(l.tag) as LidRow }), spend: total, ...(drillSeconds[l.tag] === undefined ? {} : { seconds: drillSeconds[l.tag] as number }) }),
+        drill: side(l.product.lock, l.tag, units, { ...(drillLid.get(l.tag) === undefined ? {} : { lid: drillLid.get(l.tag)! }), spend: total, ...(drillSeconds[l.tag] === undefined ? {} : { seconds: drillSeconds[l.tag]! }) }),
         max: side(b.lock, l.tag, units, {
-          ...(bothLid.get(l.tag) === undefined ? {} : { lid: bothLid.get(l.tag) as LidRow }),
+          ...(bothLid.get(l.tag) === undefined ? {} : { lid: bothLid.get(l.tag)! }),
           spend: Object.values(spendBy(b.lock, values['both-go-ahead'])[l.tag] ?? {}).reduce((s, x) => ({ calls: s.calls + x.calls, outputTokens: s.outputTokens + x.outputTokens }), { calls: 0, outputTokens: 0 }),
-          ...(b.seconds[l.tag] === undefined ? {} : { seconds: b.seconds[l.tag] as number }),
+          ...(b.seconds[l.tag] === undefined ? {} : { seconds: b.seconds[l.tag]! }),
         }),
       });
     }

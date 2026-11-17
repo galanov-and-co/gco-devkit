@@ -103,7 +103,7 @@ export function redoProblems(languages: readonly string[], tags: readonly string
     if (!languages.includes(tag)) return [{ ...at, problem: '--redo names it, and the product ships no such language.' }];
     const { mode, from } = modeOf(tag, languages);
     if (mode === 'pseudo') return [{ ...at, problem: '--redo names it, and it is a pseudo-locale, written from English by a transform.' }];
-    return mode === 'transliterated' ? [{ ...at, problem: `--redo names it, and it is transliterated from ${from as string}.` }] : [];
+    return mode === 'transliterated' ? [{ ...at, problem: `--redo names it, and it is transliterated from ${from!}.` }] : [];
   });
 }
 
@@ -173,7 +173,7 @@ export function languagePlan(tag: string, { catalogs, ready }: PlanInput, option
     const value = catalog[key];
     const translation = value === undefined ? '' : messageOf(value);
     const remarked = mode === 'model' && options.note !== undefined && named.has(key) && translation.trim() !== '';
-    return { key, english, ...(remarked ? { earlier: { translation, remark: options.note as string } } : {}) };
+    return { key, english, ...(remarked ? { earlier: { translation, remark: options.note } } : {}) };
   };
   let unretried = 0;
   const needed: Unit[] = [];
@@ -192,7 +192,7 @@ export function languagePlan(tag: string, { catalogs, ready }: PlanInput, option
     // A manual value whose English changed: a model writes it again with the person's text as reference; a
     // transliterated language takes it below.
     if (isManual(value) && (sources === undefined || !outdated)) {
-      const text = messageOf(value as TranslationCatalog[string]);
+      const text = messageOf(value!);
       if (outdated) needed.push({ key, english, reference: text });
       else {
         if (entry?.kind !== 'manual') manual.push(key);
@@ -218,7 +218,7 @@ export function languagePlan(tag: string, { catalogs, ready }: PlanInput, option
     // No source value yet: nothing to derive from, and check reports the key missing.
     if (source === undefined || messageOf(source).trim() === '') continue;
     // A person's value gives way only to a source value for the current English: until the source language has one, it stays.
-    if (isManual(value) && ready.lock.entries[from as string]?.[key]?.source !== hash) continue;
+    if (isManual(value) && ready.lock.entries[from!]?.[key]?.source !== hash) continue;
     const derived = derivedHash(tag, messageOf(source));
     if (stale(value, entry, { hash, mode, derived })) needed.push({ key, english, source: messageOf(source) });
   }

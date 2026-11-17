@@ -40,7 +40,7 @@ describe('pseudoLocalize', () => {
       const pseudo = Object.fromEntries(Object.entries(MESSAGES).map(([key, message]) => [key, pseudoLocalize(message, tag)]));
       expect(compileTranslation(pseudo, { locale: tag, source: EN }).problems).toEqual([]);
       for (const [key, message] of Object.entries(MESSAGES)) {
-        const out = pseudo[key] as string;
+        const out = pseudo[key]!;
         expect(out.startsWith(PSEUDO_SENTINEL)).toBe(true);
         if (tag === 'en-XA' || key !== 'ordinal') expect(structure(out)).toEqual(structure(message));
       }
@@ -51,7 +51,7 @@ describe('pseudoLocalize', () => {
     expect(pseudoLocalize('Hello, {name}!', 'en-XA')).toBe(`${PSEUDO_SENTINEL}[Ĥéļļö, {name}! one]`);
     const long = pseudoLocalize('Bedtime stories for every night of the week', 'en-XA');
     const letters = 'Bedtimestoriesforeverynightoftheweek'.length;
-    const padding = (long.match(/ ([a-z ]+)\]$/)?.[1] ?? '').length;
+    const padding = ((/ ([a-z ]+)\]$/.exec(long))?.[1] ?? '').length;
     expect(padding).toBeGreaterThanOrEqual(Math.ceil(letters * 0.3));
     expect(padding).toBeLessThan(Math.ceil(letters * 0.3) + 10);
   });
