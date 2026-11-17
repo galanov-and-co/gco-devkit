@@ -277,6 +277,24 @@ id = "GO-2026-5932"
 ignoreUntil = 2026-12-31T00:00:00Z
 reason = "golang.org/x/crypto/openpgp is unmaintained (GO-2026-5932) and no x/crypto release fixes it; the fix is an unreleased commit after 0.58.0. The advisory affects only the x/crypto/openpgp import paths, and no package of the Go service imports them: x/crypto arrives through testcontainers-go's ssh use and goose."
 
+# picomatch reaches every scaffolded project through build and test tooling only, and
+# GHSA-fc5q-39xc-vjpf (ReDoS on single-branch repeated extglobs) has no fixed version: OSV
+# marks 4.0.7, picomatch's latest release, as the last affected. picomatch 4.0.7 arrives
+# through fdir / tinyglobby under vite and vitest (every component), typescript-eslint
+# (@galanov-and-co/config-eslint), orval (@galanov-and-co/openapi-toolkit), svelte-check and
+# rollup-plugin-visualizer (frontend), and @expo/cli under expo (mobile). picomatch 2.3.2
+# arrives through anymatch under astro's unstorage and micromatch under stylelint (frontend
+# devDependencies), and through jest-haste-map and jest-util under jest and metro (mobile).
+# None of them ships on a request path: astro is a frontend devDependency, and @expo/cli,
+# metro and jest run at build and test time, not in the app bundle. The patterns these tools
+# match come from the project's own config and file tree, never from outside input. Remove
+# this entry here, once, when a fixed picomatch reaches the scaffold's lockfile.
+
+[[IgnoredVulns]]
+id = "GHSA-fc5q-39xc-vjpf"
+ignoreUntil = 2026-12-17T00:00:00Z
+reason = "picomatch has no fixed version (4.0.7, its latest, is the last affected). 4.0.7 arrives through tinyglobby/fdir under vite, vitest, typescript-eslint and orval, and @expo/cli; 2.3.2 through astro's unstorage, stylelint's micromatch, and jest and metro. All are build, lint, codegen or test tooling whose glob patterns come from the project's own config, never from outside input."
+
 # --- END template-managed overrides. Hand-authored entries below. ---
 
 # Repo-specific exceptions go here, below the marker. Both classes of entry are
