@@ -92,8 +92,8 @@ docker run --rm --platform=linux/amd64 --ipc=host \
 The scripts pass no `--pull`, so `docker run` uses a locally present
 `ghcr.io/galanov-and-co/vrt-runner:v2`. create-gco-app's acceptance suite relies
 on that: it builds this directory under that exact name before its VRT rows, so
-a pull request tests the image it ships, not the last release. On a laptop that
-leaves the local `:v2` at the build until the next `docker pull`.
+a pull request tests the image it ships, not the last release. Its teardown puts
+the local `:v2` back as it found it.
 
 The mount is the workspace root (two directories up from a `frontend/<name>`
 component) so pnpm's workspace symlinks (`@playwright/test`,
