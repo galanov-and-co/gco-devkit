@@ -21,6 +21,7 @@
 
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { lstatSync } from 'node:fs';
 import {
   cp,
   lstat,
@@ -164,9 +165,10 @@ export interface CopySamples {
   readonly executable?: string;
   /**
    * A read-set copy only: the project-relative paths its read set matched in the
-   * source. Each must exist in the copy and resolve, symlinks followed, so a
-   * filter that dropped a declared path, or a link whose target the read set
-   * left out, fails the copy rather than the check that later reads it.
+   * source. Each must exist in the copy and resolve, symlinks followed, and so
+   * must every symlink inside a matched directory. A filter that dropped a
+   * declared path, or a link whose target the read set left out, fails the copy
+   * rather than the check that later reads it.
    */
   readonly required?: readonly string[];
 }
@@ -292,16 +294,23 @@ export function projectDirFor(scenarioDir: string, projectName: string): string 
  *
  * Each entry is a scaffold-relative POSIX path, copied whole; `*` matches any run
  * of characters within ONE path segment (`pkg/api/*.gen.go`), and `.` alone is
- * the whole tree. Every `node_modules`, at any depth, is left out of a read-set
- * copy, so a check that runs an installed tool cannot take one: a scaffold's root
- * `node_modules` holds about 98% of its entries, and the rest is what a read set
- * saves.
+ * the whole tree. The copy holds the matched paths and the directories leading
+ * to them, never a file on the way. Every `node_modules`, at any depth, is left
+ * out of a read-set copy, so a check that runs an installed tool cannot take one:
+ * a scaffold's root `node_modules` holds about 98% of its entries, and the rest
+ * is what a read set saves.
+ *
+ * A copy without `node_modules` relies on the suite's launcher: `pnpm exec
+ * vitest` exports `pnpm_config_verify_deps_before_run=false`, so a `pnpm run`
+ * inside the copy runs the script as is. Launched any other way (an IDE runner,
+ * `node_modules/.bin/vitest`), pnpm 11 installs the copy first.
  *
  * A read set that omits a file its check reads makes the check fail for that
  * reason instead of the mutation's, so a negative that declares one pins its
- * finding, never only a non-zero exit. Each entry must match at least one path in
- * the source, or the copy is refused: a misspelt entry would shrink the copy
- * silently.
+ * finding, never only a non-zero exit. That covers the paths whose absence
+ * changes the check's outcome; a set keeps no path whose absence changes
+ * nothing. Each entry must match at least one path in the source, or the copy
+ * is refused: a misspelt entry would shrink the copy silently.
  */
 export type ReadSet = readonly string[];
 
@@ -332,7 +341,8 @@ function readSetSegments(entry: string): string[] {
   const bad = segments.find(
     (seg) => seg === '' || seg === '.' || seg === '..' || seg === 'node_modules' || seg.includes('**'),
   );
-  if (bad !== undefined || path.isAbsolute(entry) || entry.includes('\\')) {
+  // An absolute path starts with an empty segment, so `bad` already refuses it.
+  if (bad !== undefined || entry.includes('\\')) {
     throw new Error(
       `copyScaffold: read set entry "${entry}" is not a scaffold-relative POSIX path ` +
         `(no empty, \`.\`, \`..\`, \`node_modules\` or \`**\` segment; \`.\` alone is the whole tree)`,
@@ -376,8 +386,8 @@ export async function resolveReadSet(source: string, reads: ReadSet): Promise<st
 
 /**
  * The `fs.cp` filter for a read set: a path is kept when it lies inside an
- * entry's match or on the way to one. `node_modules` is dropped by basename at
- * any depth, the copy root included, as the filter it replaces did.
+ * entry's match, or is a directory on the way to one. `node_modules` is dropped
+ * by basename at any depth, the copy root included, as the filter it replaces did.
  */
 function readSetFilter(source: string, reads: ReadSet): (src: string) => boolean {
   const patterns = reads.map((entry) => readSetSegments(entry).map(segmentMatcher));
@@ -386,8 +396,14 @@ function readSetFilter(source: string, reads: ReadSet): (src: string) => boolean
     const rel = path.relative(source, src);
     if (rel === '') return true;
     const segments = rel.split(path.sep);
-    return patterns.some((pattern) =>
-      pattern.every((match, i) => i >= segments.length || match(segments[i]!)),
+    const fits = (pattern: ((name: string) => boolean)[]): boolean =>
+      pattern.every((match, i) => i >= segments.length || match(segments[i]!));
+    if (patterns.some((pattern) => fits(pattern) && segments.length >= pattern.length)) {
+      return true;
+    }
+    // On the way to a match: only a directory leads anywhere.
+    return (
+      patterns.some(fits) && (lstatSync(src, { throwIfNoEntry: false })?.isDirectory() ?? false)
     );
   };
 }
@@ -880,6 +896,30 @@ async function hasDir(projectDir: string, rel: string): Promise<boolean> {
  * absolutised symlink or a stripped exec bit on demand, so without direct rows
  * this whole function could be deleted unnoticed.
  */
+/**
+ * Every symlink under `rel` in a read-set copy that does not resolve, project-relative.
+ * Walks with `lstat`, never through a link, and skips `node_modules` (a read-set copy
+ * holds none).
+ */
+async function danglingLinks(root: string, rel: string): Promise<string[]> {
+  const dangling: string[] = [];
+  const walk = async (dir: string): Promise<void> => {
+    for (const entry of await readdir(path.join(root, dir), { withFileTypes: true })) {
+      if (entry.name === 'node_modules') continue;
+      const child = dir === '.' ? entry.name : `${dir}/${entry.name}`;
+      if (entry.isDirectory()) await walk(child);
+      else if (
+        entry.isSymbolicLink() &&
+        (await stat(path.join(root, child)).catch(() => undefined)) === undefined
+      ) {
+        dangling.push(child);
+      }
+    }
+  };
+  await walk(rel);
+  return dangling.sort();
+}
+
 export async function verifyCopy(dest: string, samples: CopySamples): Promise<void> {
   let actual: string[];
   try {
@@ -921,10 +961,20 @@ export async function verifyCopy(dest: string, samples: CopySamples): Promise<vo
   for (const rel of samples.required ?? []) {
     // `stat`, not `lstat`: a link the read set copied whose target it left out
     // dangles, and the check that reads it would fail for that reason alone.
-    if ((await stat(path.join(dest, rel)).catch(() => undefined)) === undefined) {
+    const st = await stat(path.join(dest, rel)).catch(() => undefined);
+    if (st === undefined) {
       throw new Error(
         `read-set path ${rel} is missing from the copy or does not resolve in it`,
       );
+    }
+    if (st.isDirectory()) {
+      const dangling = await danglingLinks(dest, rel);
+      if (dangling.length > 0) {
+        throw new Error(
+          `read-set path ${rel} holds links whose targets the read set left out: ` +
+            dangling.join(', '),
+        );
+      }
     }
   }
   if (samples.executable !== undefined) {

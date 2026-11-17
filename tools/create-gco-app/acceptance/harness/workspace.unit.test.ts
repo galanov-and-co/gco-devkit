@@ -790,6 +790,7 @@ describe('copyScaffold — read set', () => {
       'pnpm-lock.yaml': 'lockfileVersion: 9.0\n',
       'osv-scanner.toml': '\n',
       'AGENTS.md': 'agents\n',
+      'server/README.md': 'services\n',
       'server/server/go.mod': 'module a\n',
       'server/server/go.sum': '\n',
       'server/server/main.go': 'package main\n',
@@ -817,6 +818,8 @@ describe('copyScaffold — read set', () => {
       .sort();
   }
 
+  // `server/README.md` sits on the way to `server/*/go.mod` and matches its `*`:
+  // only the directories leading to a match are copied, never a file on the way.
   it('copies only the matched paths, `*` within one segment, and no node_modules', async () => {
     const source = await makeReadSetScaffold('reads-paths');
     const before = copyStats();
@@ -869,6 +872,7 @@ describe('copyScaffold — read set', () => {
     [['server//go.mod'], /is not a scaffold-relative POSIX path/],
     [['server/server/node_modules'], /is not a scaffold-relative POSIX path/],
     [['server/**'], /is not a scaffold-relative POSIX path/],
+    [['server\\server'], /is not a scaffold-relative POSIX path/],
   ])('refuses the read set %j', async (reads, message) => {
     const source = await makeReadSetScaffold('reads-bad');
     await expect(copyScaffold(source, { label: 'reads-bad', reads })).rejects.toThrow(message);
@@ -885,6 +889,24 @@ describe('copyScaffold — read set', () => {
       reads: ['CLAUDE.md', 'AGENTS.md'],
     });
     await expect(readFile(path.join(copy, 'CLAUDE.md'), 'utf-8')).resolves.toBe('agents\n');
+  });
+
+  it('fails the copy when a link inside a matched directory points at a path the read set left out', async () => {
+    const source = await makeReadSetScaffold('reads-nested-dangling');
+    await symlink('../../AGENTS.md', path.join(source, 'frontend/main/CLAUDE.md'));
+    await expect(
+      copyScaffold(source, { label: 'reads-nested-dangling', reads: ['frontend/main'] }),
+    ).rejects.toThrow(
+      /read-set path frontend\/main holds links whose targets the read set left out: frontend\/main\/CLAUDE\.md/,
+    );
+    // With its target, the same link resolves and the copy is taken.
+    const copy = await copyScaffold(source, {
+      label: 'reads-nested-dangling-ok',
+      reads: ['frontend/main', 'AGENTS.md'],
+    });
+    await expect(readFile(path.join(copy, 'frontend/main/CLAUDE.md'), 'utf-8')).resolves.toBe(
+      'agents\n',
+    );
   });
 
   it('verifies every matched path in the copy', async () => {
