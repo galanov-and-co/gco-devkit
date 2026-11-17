@@ -5,6 +5,8 @@ export const REQUIRED_IN_CLOSURE: string[];
 export const RELEASE_MANIFEST: string;
 export const CGA_RELEASE_BRANCH: string;
 export const NIGHTLY_WORKFLOW: string;
+export const RELEASE_FILES: string[];
+export const RELEASE_PACKAGE_JSON: string;
 
 export interface Workspace {
   /** Every workspace package directory, relative to the root; `.` is the root importer. */
@@ -42,6 +44,7 @@ export interface Deps {
 export function fullRunArtifactName(tree: string): string;
 export function git(cwd: string, args: readonly string[]): string;
 export function changedFiles(cwd: string, headSha: string): string[];
+export function nonReleaseFiles(root: string, files: readonly string[]): string[];
 export function pnpmPackageDirs(root: string, filterArgs: readonly string[]): string[];
 export function readWorkspace(root: string): Workspace;
 export function linkedPackageDirs(root: string): string[];

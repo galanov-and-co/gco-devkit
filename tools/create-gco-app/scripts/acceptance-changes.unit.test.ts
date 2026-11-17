@@ -16,6 +16,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../acceptance/harness/devkit-root.js';
 import {
   CGA_RELEASE_BRANCH,
+  nonReleaseFiles,
+  RELEASE_FILES,
   checkClosure,
   classify,
   decide,
@@ -359,6 +361,42 @@ describe("create-gco-app's release pull request", () => {
       throw new Error('HTTP 502');
     };
     expect(() => decide(repo, prEnv(head, { PR_HEAD_REF: CGA_RELEASE_BRANCH }), deps({ ghApi }))).toThrow('HTTP 502');
+  });
+
+  const noLookup = () => deps({ ghApi: () => { throw new Error('no lookup'); } });
+
+  it('runs the suite when the release branch also carries a hand edit to a template', () => {
+    const { repo, head } = mergeRepo({
+      base: { 'tools/create-gco-app/package.json': '{"version":"1.0.0"}\n' },
+      write: {
+        'tools/create-gco-app/package.json': '{"version":"1.1.0"}\n',
+        'tools/create-gco-app/CHANGELOG.md': '# 1.1.0\n',
+        '.release-please-manifest.json': '{}\n',
+        'tools/create-gco-app/templates/base/README.md.eta': 'hand edit\n',
+      },
+    });
+    const d = decide(repo, prEnv(head, { PR_HEAD_REF: CGA_RELEASE_BRANCH }), noLookup());
+    expect(flags(d)).toEqual({ run: true, visual: true, parity: true });
+    expect(d.reason).toContain('changes more than a release (tools/create-gco-app/templates/base/README.md.eta)');
+  });
+
+  it('runs the suite when its package.json changes more than the version', () => {
+    const { repo, head } = mergeRepo({
+      base: { 'tools/create-gco-app/package.json': '{"version":"1.0.0","dependencies":{"a":"1.0.0"}}\n' },
+      write: {
+        'tools/create-gco-app/package.json': '{"version":"1.1.0","dependencies":{"a":"2.0.0"}}\n',
+        'tools/create-gco-app/CHANGELOG.md': '# 1.1.0\n',
+      },
+    });
+    const d = decide(repo, prEnv(head, { PR_HEAD_REF: CGA_RELEASE_BRANCH }), noLookup());
+    expect(d.run).toBe(true);
+    expect(d.reason).toContain('changes more than a release (tools/create-gco-app/package.json)');
+  });
+
+  it('reads a version-only package.json change and the release files as a release', () => {
+    const { repo } = release();
+    expect(nonReleaseFiles(repo, ['tools/create-gco-app/package.json', ...RELEASE_FILES])).toEqual([]);
+    expect(nonReleaseFiles(repo, ['README.md'])).toEqual(['README.md']);
   });
 
   it("follows the path rule for another component's release", () => {

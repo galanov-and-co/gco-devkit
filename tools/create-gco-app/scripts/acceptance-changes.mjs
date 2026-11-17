@@ -19,10 +19,12 @@
  * its second parent must be the head sha, and the list is `git diff --no-renames --name-only HEAD^1 HEAD`. On `push`
  * nothing is diffed: `parity` is true, `run` and `visual` false, since the nightly covers `main`.
  *
- * create-gco-app's own release-please pull request does not follow the path rule for `run` and `visual`: it changes only
- * the changelog, the version and the manifest, so the suite runs only when no green full run exists for the tree it
- * releases, the base commit's. A full run uploads `acceptance-full-<tree>`; the lookup reads the artifacts API with
- * `GH_TOKEN`, and an API error fails the step.
+ * create-gco-app's own release-please pull request does not follow the path rule for `run` and `visual` while it changes
+ * only the changelog, the manifest and the `version` of create-gco-app's `package.json`: the suite then runs only when
+ * no green full run exists for the tree it releases, the base commit's. Any other file on that branch, such as a hand
+ * edit to a template or a dependency beside the version, makes it an ordinary pull request under the path rule. A full
+ * run uploads `acceptance-full-<tree>`; the lookup reads the artifacts API with `GH_TOKEN`, and an API error fails the
+ * step.
  *
  * The nightly (`schedule` or `workflow_dispatch`, `devkit-acceptance-nightly.yml`) runs a full run unless a green nightly
  * of the checked-out sha already uploaded `acceptance-full-<tree>`: it runs only when `main` moved since its last green
@@ -36,6 +38,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 export const CREATE_GCO_APP = 'tools/create-gco-app';
 /** The packages the closure must hold: the scaffolder, and the i18n CLI its scaffolds run. */
@@ -43,6 +46,9 @@ export const REQUIRED_IN_CLOSURE = [CREATE_GCO_APP, 'tools/i18n-cli'];
 export const RELEASE_MANIFEST = '.release-please-manifest.json';
 export const CGA_RELEASE_BRANCH = 'release-please--branches--main--components--create-gco-app';
 export const NIGHTLY_WORKFLOW = '.github/workflows/devkit-acceptance-nightly.yml';
+/** The files create-gco-app's release changes whole; its `package.json` may change only its `version`. */
+export const RELEASE_FILES = [`${CREATE_GCO_APP}/CHANGELOG.md`, RELEASE_MANIFEST];
+export const RELEASE_PACKAGE_JSON = `${CREATE_GCO_APP}/package.json`;
 /** The roots `discoverDevkitPackages` reads that the templates link; `tools/*` apps are not linked. */
 const LINKED_ROOTS = ['configs', 'packages'];
 const INTERNAL_SCOPE = '@galanov-and-co/';
@@ -155,6 +161,35 @@ export function classify(file, workspace) {
   return { file, run: runReason !== undefined, runReason, skip: skipReason !== undefined, skipReason };
 }
 
+/** True when `file` is a JSON object at both `HEAD^1` and `HEAD` and only its `version` differs. */
+function versionOnlyChange(root, file) {
+  let before;
+  let after;
+  try {
+    before = JSON.parse(git(root, ['show', `HEAD^1:${file}`]));
+    after = JSON.parse(git(root, ['show', `HEAD:${file}`]));
+  } catch {
+    return false;
+  }
+  const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  if (!isObject(before) || !isObject(after)) return false;
+  const { version: _before, ...restBefore } = before;
+  const { version: _after, ...restAfter } = after;
+  return isDeepStrictEqual(restBefore, restAfter);
+}
+
+/**
+ * The changed files that are not create-gco-app's release's own: anything but `RELEASE_FILES` and a `package.json`
+ * change confined to `version`. Reads both sides of the checked-out merge commit.
+ */
+export function nonReleaseFiles(root, files) {
+  return files.filter((file) => {
+    if (RELEASE_FILES.includes(file)) return false;
+    if (file === RELEASE_PACKAGE_JSON) return !versionOnlyChange(root, file);
+    return true;
+  });
+}
+
 /** Throws unless the closure holds every package in `REQUIRED_IN_CLOSURE`. */
 export function checkClosure(closure) {
   const missing = REQUIRED_IN_CLOSURE.filter((dir) => !closure.includes(dir));
@@ -242,7 +277,10 @@ export function decide(root, env, deps = {}) {
 
   let run = files.some((f) => f.run);
   let reason = run ? 'a changed file sets run' : 'no changed file sets run';
-  if (env.PR_HEAD_REF === CGA_RELEASE_BRANCH) {
+  const extra = env.PR_HEAD_REF === CGA_RELEASE_BRANCH ? nonReleaseFiles(root, files.map((f) => f.file)) : [];
+  if (extra.length > 0) {
+    reason = `create-gco-app release branch, but it changes more than a release (${extra.join(', ')}): ${reason}`;
+  } else if (env.PR_HEAD_REF === CGA_RELEASE_BRANCH) {
     const tree = git(root, ['rev-parse', 'HEAD^1^{tree}']);
     const found = greenFullRunExists(tree, deps.ghApi ?? ((apiPath) => githubApi(apiPath, env)), env.GITHUB_REPOSITORY);
     run = found === undefined;
