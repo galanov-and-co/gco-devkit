@@ -1,8 +1,8 @@
 /**
  * DA-12's fleet-route map: the 33 fleet-routable jobs from target-runner-topology.md plus
  * `gco-issue-reference.yml#issue-reference` (gco-devkit#631), `gco-frontend-ci.yml#deploy_dry_run`
- * (the no-install deploy check) and `gco-postgres-ci.yml#check` (a Postgres database package's generated
- * files, gco-devkit#948), keyed `<workflow>#<job>`, or
+ * (the no-install deploy check), `gco-postgres-ci.yml#check` (a Postgres database package's generated
+ * files, gco-devkit#948) and the `gco-website-*` twins of the frontend jobs (RFC §6 rename step 1), keyed `<workflow>#<job>`, or
  * `<repo>/.github/workflows/<workflow>#<job>` for another repository's.
  *
  * A leaf module, shared by the runner-class contract (which checks every local route against it) and the
@@ -19,6 +19,7 @@ export const FLEET_ROUTE_CONTRACT: ReadonlyMap<string, RunnerRoute> = new Map<st
   ["gco-d1-ci.yml#build", "FLEET"],
   ["gco-postgres-ci.yml#check", "FLEET"],
   ["gco-frontend-psi.yml#psi_analysis", "FLEET"],
+  ["gco-website-psi.yml#psi_analysis", "FLEET"],
   ["gco-openapi-ci.yml#quality", "FLEET"],
   ["gco-openapi-ci.yml#manifest-gate", "FLEET"],
   ["gco-mobile-ci.yml#lint", "FLEET"],
@@ -38,6 +39,15 @@ export const FLEET_ROUTE_CONTRACT: ReadonlyMap<string, RunnerRoute> = new Map<st
   ["gco-frontend-ci.yml#seo_validation", "FLEET"],
   ["gco-frontend-ci.yml#page_weight_budgets", "FLEET"],
   ["gco-frontend-ci.yml#deploy_dry_run", "FLEET"],
+  ["gco-website-ci.yml#setup", "FLEET"],
+  ["gco-website-ci.yml#build_website", "FLEET"],
+  ["gco-website-ci.yml#unit_tests", "FLEET"],
+  ["gco-website-ci.yml#integration_tests", "FLEET"],
+  ["gco-website-ci.yml#lint_checks", "FLEET"],
+  ["gco-website-ci.yml#accessibility_tests", "FLEET"],
+  ["gco-website-ci.yml#seo_validation", "FLEET"],
+  ["gco-website-ci.yml#page_weight_budgets", "FLEET"],
+  ["gco-website-ci.yml#deploy_dry_run", "FLEET"],
   ["gco-e2e-ci.yml#lint", "FLEET"],
   ["gco-e2e-ci.yml#e2e_tests", "FLEET"],
   ["gco-go-ci.yml#quality", "FLEET"],

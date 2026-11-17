@@ -1,0 +1,84 @@
+# The website twin of `build-frontend` (RFC §6 rename step 1): the same inputs, steps and outputs, with `frontend`
+# renamed `website` throughout. Change both actions together until the frontend one is deleted;
+# `devkit-website-frontend-pair.unit.test.ts` fails when they drift.
+name: 'Build Website'
+description: 'Complete website build process with dependency installation, building, and artifact upload'
+
+inputs:
+  node-version:
+    description: 'Node.js version to use'
+    required: false
+    default: '26.5.0'
+  website-path:
+    description: 'Path to the website workspace'
+    required: false
+    default: 'website'
+
+outputs:
+  dist-artifact-id:
+    description: 'ID of the uploaded dist artifact'
+    value: ${{ steps.upload-dist.outputs.artifact-id }}
+  astro-types-artifact-id:
+    description: 'ID of the uploaded .astro artifact'
+    value: ${{ steps.upload-astro-types.outputs.artifact-id }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Setup Node & pnpm
+      uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    - name: Install dependencies
+      shell: bash
+      working-directory: ${{ inputs.website-path }}
+      run: pnpm install --frozen-lockfile
+
+    - name: Build
+      shell: bash
+      working-directory: ${{ inputs.website-path }}
+      run: pnpm run build
+
+    - name: Derive artifact suffix from website-path
+      id: artifact-suffix
+      shell: bash
+      # Slash-free suffix for artifact names (artifact names cannot contain '/').
+      # Must produce the same string as the setup job in gco-website-ci.yml
+      # so the names this action uploads match what ci.yml jobs download.
+      #
+      # The input reaches the script through `env:`, never through `${{ }}`
+      # interpolated into the body: an expression is substituted BEFORE bash sees
+      # the line, so its value becomes shell source rather than shell data
+      # (semgrep `yaml.github-actions.security.run-shell-injection`). The format
+      # string stays the literal '%s', so the value is never a printf format
+      # either — this produces the same string the interpolated form did.
+      env:
+        WEBSITE_PATH: ${{ inputs.website-path }}
+      run: echo "value=$(printf '%s' "$WEBSITE_PATH" | tr '/' '-')" >> "$GITHUB_OUTPUT"
+
+    - name: Upload dist artifact
+      id: upload-dist
+      uses: actions/upload-artifact@v7
+      with:
+        # Per-frontend suffix keeps the name unique when a PR builds multiple
+        # frontends; must stay in sync with the download in gco-website-ci.yml.
+        name: website-dist-${{ steps.artifact-suffix.outputs.value }}
+        path: ${{ inputs.website-path }}/dist
+        include-hidden-files: true
+        if-no-files-found: error
+        # Build output feeds later jobs of this same run only; deploys read release assets.
+        retention-days: 1
+
+    - name: Upload Astro types artifact
+      id: upload-astro-types
+      uses: actions/upload-artifact@v7
+      with:
+        # Per-frontend suffix keeps the name unique when a PR builds multiple
+        # frontends; must stay in sync with the download in gco-website-ci.yml.
+        name: website-astro-types-${{ steps.artifact-suffix.outputs.value }}
+        path: ${{ inputs.website-path }}/.astro
+        include-hidden-files: true
+        if-no-files-found: error
+        # Build output feeds later jobs of this same run only; deploys read release assets.
+        retention-days: 1

@@ -54,6 +54,10 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "gco-frontend-ci.yml#performance_checks",
   "gco-frontend-ci.yml#visual_regression_tests",
   "gco-frontend-vrt-baselines.yml#generate_baselines",
+  // The website twins of the three frontend entries above (RFC §6 rename step 1), hosted for the same reasons.
+  "gco-website-ci.yml#performance_checks",
+  "gco-website-ci.yml#visual_regression_tests",
+  "gco-website-vrt-baselines.yml#generate_baselines",
   "gco-mobile-e2e-android.yml#android-e2e",
   "devkit-renovate.yml#renovate",
   "gco-check-overrides.yml#check-overrides",
@@ -93,6 +97,13 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "gco-frontend-deploy-production.yml#pseudo-scan",
   "gco-frontend-deploy-staging.yml#validate-inputs",
   "gco-frontend-deploy-staging.yml#deploy-frontend-staging",
+  // The website twins of the six frontend deploy entries above (RFC §6 rename step 1), pinned by the same token.
+  "gco-website-deploy-production.yml#validate-inputs",
+  "gco-website-deploy-production.yml#check-release-exists",
+  "gco-website-deploy-production.yml#deploy-website-production",
+  "gco-website-deploy-production.yml#pseudo-scan",
+  "gco-website-deploy-staging.yml#validate-inputs",
+  "gco-website-deploy-staging.yml#deploy-website-staging",
   "gco-mobile-deploy.yml#store-release",
   "gco-mobile-deploy.yml#ota-update",
   "gco-publish-docker.yml#publish",
@@ -266,19 +277,21 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     const { routings } = await observedLocalRoutings();
     const fleet = routings.filter((routing) => routing.runsOn.includes("vars."));
     // 36 -> 37: `devkit-ci.yml#acceptance-parity` joined, the acceptance parity guard on every PR.
-    expect(fleet).toHaveLength(37);
+    // 37 -> 47: the ten fleet jobs of `gco-website-ci.yml` and `gco-website-psi.yml` joined (RFC §6 rename step 1).
+    expect(fleet).toHaveLength(47);
     expect([...new Set(fleet.map((routing) => routing.runsOn))]).toEqual([
       FLEET_EXPRESSION,
     ]);
   });
 
   // 38 -> 39 and 36 -> 37: `devkit-ci.yml#acceptance-parity` joined, a local fleet job.
-  it("pins the complete 39-job fleet map and re-derives all 37 local entries", async () => {
-    expect(FLEET_ROUTE_CONTRACT.size).toBe(39);
+  // 39 -> 49 and 37 -> 47: the ten website fleet jobs joined, twins of the frontend ones (RFC §6 rename step 1).
+  it("pins the complete 49-job fleet map and re-derives all 47 local entries", async () => {
+    expect(FLEET_ROUTE_CONTRACT.size).toBe(49);
     const expectedLocal = new Map(
       [...FLEET_ROUTE_CONTRACT].filter(([identity]) => !identity.includes("/")),
     );
-    expect(expectedLocal.size).toBe(37);
+    expect(expectedLocal.size).toBe(47);
 
     const { routings, scanProblems } = await observedLocalRoutings();
     const actualFleet = new Map<string, RunnerRoute>();
@@ -315,7 +328,9 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // once no repository called it.
     // 60 -> 61 -> 60: R13's one-off retag of vrt-runner's release parts joined (hub host plan
     // 41.6) and left with its workflow once it had run.
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(60);
+    // 60 -> 69: the nine hosted jobs of the website reusables joined, twins of the frontend ones (RFC §6
+    // rename step 1).
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(69);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
@@ -373,9 +388,10 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
   // tripwire on the DIRECTORY, so a reusable added or deleted has to be acknowledged here
   // rather than slipping past every assertion below it.
   // 31 -> 30: `gco-go-deploy.yml` deleted once no repository called it.
-  it("all 30 reusables expose no runner-selection input", async () => {
+  // 30 -> 35: the five `gco-website-*` reusables joined beside their frontend twins (RFC §6 rename step 1).
+  it("all 35 reusables expose no runner-selection input", async () => {
     const files = await workflowFiles("gco-");
-    expect(files).toHaveLength(30);
+    expect(files).toHaveLength(35);
     const problems: string[] = [];
     for (const file of files) {
       problems.push(

@@ -1,0 +1,151 @@
+# The website twin of the same-named `gco-frontend-` reusable (RFC §6 rename step 1): the same jobs, inputs and
+# outputs, with `frontend` renamed `website` in every key and value but `src/config/frontend-mode.ts`. Change both
+# files together until the frontend one is deleted; `devkit-website-frontend-pair.unit.test.ts` fails when they
+# drift. The run ids, samples and incidents cited in the comments below were measured on the frontend twin and its
+# callers; each job's timeout-minutes is its twin's, derived per `devkit/rules/reusable-workflows.md` §13 from the
+# steps the two share, which are all of them.
+name: Website - VRT Baselines Generation
+
+on:
+  workflow_call:
+    inputs:
+      website-path:
+        required: false
+        type: string
+        default: 'website'
+      node-version:
+        required: false
+        type: string
+        default: '26.5.0'
+      reason:
+        required: true
+        type: string
+    secrets:
+      GH__CI__PACKAGES_R_TOKEN:
+        description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages and pulling the private ghcr.io/galanov-and-co/vrt-runner image. Optional — setup-node-pnpm falls back to github.token and warns.'
+        required: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+# This workflow has no direct setup-node-pnpm call site — it installs THROUGH the
+# build-website composite, which nests setup-node-pnpm. Env inheritance flows through
+# nested composites, so the same one-line mapping carries the credential. Workflow-level
+# `env:` admits the `secrets` context; `jobs.<id>.with:` does not.
+env:
+  GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
+
+# Keyed on `website-path` as well as the ref (`devkit/rules/reusable-workflows.md` §8): a
+# multi-frontend repository generates baselines per frontend, and the caller's ref cannot tell those
+# calls apart. `cancel-in-progress: false` — this job COMMITS baseline images. A half-written
+# baseline set outlives the run and then fails the VRT check that consumes it.
+concurrency:
+  group: gco-website-vrt-baselines-${{ inputs.website-path }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  generate_baselines:
+    name: Generate Linux VRT Baselines
+    # runner-class: slot-expensive
+    #   Renders the `vrt-runner` image pinned to amd64; arm64 means QEMU at 5-20x, holding a fleet
+    #   slot for the length of the run. It belongs to the same class as the check that consumes its
+    #   output — splitting them would let producer and consumer render on different hosts. The
+    #   workflow-level block also grants `contents: write`, which would pin it anyway.
+    runs-on: ubuntu-latest
+    # Budget: 2 × derived worst case 12m12s (no run history), rounded up to the next 5 (reusable-workflows §13).
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: ${{ inputs.website-path }}
+    steps:
+      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
+      # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
+      # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
+      # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
+      # So the raw log is the evidence source and the summary append is a convenience that
+      # is allowed to fail loudly without failing the job.
+      #
+      # The built-in token's reach is NOT echoed here: the runner already emits it
+      # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
+      # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
+      # declared block and no `github` context property can show. Verified against run
+      # 30688590091, where `gco-secret-scan` logged `Contents: read / Metadata: read /
+      # PullRequests: write`.
+      - name: Record runner identity
+        # Runs BEFORE checkout, so it must not inherit the job\'s default
+        # working-directory — that path does not exist yet.
+        working-directory: ${{ github.workspace }}
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Build Website
+        uses: galanov-and-co/gco-devkit/.github/actions/build-website@v1
+        with:
+          node-version: ${{ inputs.node-version }}
+          website-path: ${{ inputs.website-path }}
+
+      # The INSTALLED version, not the declared specifier — which in a pnpm-catalog repo is
+      # the literal string `catalog:`, and was reported verbatim in the PR body below as
+      # "**Playwright version**: catalog:". `build-website` above installs, so
+      # `@playwright/test` (a direct dependency, hence symlinked by pnpm) resolves here.
+      - name: Get Playwright version
+        id: playwright-version
+        run: |
+          PLAYWRIGHT_VERSION=$(node -p "require('@playwright/test/package.json').version")
+          echo "version=$PLAYWRIGHT_VERSION" >> $GITHUB_OUTPUT
+
+      # The vrt:update script runs the private ghcr.io/galanov-and-co/vrt-runner
+      # image — an UNLINKED (repository: null) container package, so the built-in
+      # GITHUB_TOKEN cannot read it: same problem as the npm packages, other
+      # registry. A classic read:packages PAT authenticates ghcr.io too, so the
+      # pull uses the same organization secret. A step's `with:` admits the
+      # `secrets` context directly.
+      - name: Log in to ghcr.io
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
+
+      # vrt:update runs inside the pinned ghcr.io/galanov-and-co/vrt-runner
+      # image, so generated baselines are the canonical -linux set. No host
+      # browser install needed — browsers are baked into the image.
+      - name: Generate VRT baselines
+        run: pnpm run vrt:update
+
+      - name: Create Pull Request
+        uses: peter-evans/create-pull-request@v8
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          commit-message: |
+            chore(fe): update VRT baselines
+
+            - Update visual regression test baselines
+            - Generated on Linux for CI compatibility
+            - Reason: ${{ inputs.reason }}
+
+            🤖 Generated with GitHub Actions
+          title: "chore(fe): update VRT baselines"
+          body: |
+            ## VRT Baseline Update
+
+            **Reason**: ${{ inputs.reason }}
+
+            This PR updates visual regression test baselines generated on Linux CI environment.
+
+            ### Review Instructions:
+            1. Check the changed PNG files in the "Files changed" tab
+            2. Ensure visual changes match your expectations
+            3. Merge when ready
+
+            **Generated by**: ${{ github.actor }}
+            **Playwright version**: ${{ steps.playwright-version.outputs.version }}
+            **Environment**: Ubuntu (GitHub Actions)
+          branch: update-vrt-baselines-${{ github.run_number }}
+          delete-branch: true
