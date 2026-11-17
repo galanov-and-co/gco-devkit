@@ -68,6 +68,7 @@
     "@galanov-and-co/eslint-rules": "workspace:*",
     "@galanov-and-co/i18n": "workspace:*",
     "@galanov-and-co/issues": "workspace:*",
+    "@galanov-and-co/start-stack": "workspace:*",
     "@galanov-and-co/vitest-no-skips": "workspace:*",
     "@types/node": "catalog:",
     "@types/semver": "^7.7.1",
