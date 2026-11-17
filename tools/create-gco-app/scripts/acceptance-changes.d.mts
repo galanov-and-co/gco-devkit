@@ -4,6 +4,7 @@ export const CREATE_GCO_APP: string;
 export const REQUIRED_IN_CLOSURE: string[];
 export const RELEASE_MANIFEST: string;
 export const CGA_RELEASE_BRANCH: string;
+export const NIGHTLY_WORKFLOW: string;
 
 export interface Workspace {
   /** Every workspace package directory, relative to the root; `.` is the root importer. */
@@ -50,6 +51,7 @@ export function greenFullRunExists(
   tree: string,
   ghApi: GhApi,
   repository: string | undefined,
+  only?: { readonly workflowPath?: string; readonly headSha?: string },
 ): { runId: number; url: string } | undefined;
 export function githubApi(apiPath: string, env?: Readonly<Record<string, string | undefined>>): unknown;
 export function decide(root: string, env: Readonly<Record<string, string | undefined>>, deps?: Deps): Decision;
