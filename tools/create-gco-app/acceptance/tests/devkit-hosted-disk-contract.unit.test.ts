@@ -5,7 +5,7 @@
  * A stock GitHub-hosted runner has 6–9 GB free on `/`. A file that calls `reserveImageFile` refuses to start a Docker
  * build under its need, and `run-mobile-hermes-export` used 5.7 GiB at its peak (run 44104376339), more than 3 GB,
  * half the low end. Either needs the `Free the hosted disk` step, which deletes the preinstalled .NET, Android and GHC
- * SDKs, before the step that runs it. A file is disk-checked when its own source calls `reserveImageFile(`, comments
+ * SDKs, before the step that runs it, with no key but `name` and `run`. A file is disk-checked when its own source calls `reserveImageFile(`, comments
  * aside, so a new caller needs no edit here. A hosted job is one whose `runs-on` is a literal label: a fleet job's
  * `runs-on` is the `vars.GCO_RUNNER` expression, and the fleet's disk is the runner-class contract's concern.
  *
@@ -38,6 +38,8 @@ const SUITE_RUN_RE = /test:acceptance:(?:shared|private)\b/;
 interface Step {
   name?: unknown;
   run?: unknown;
+  if?: unknown;
+  'continue-on-error'?: unknown;
 }
 interface Job {
   'runs-on'?: unknown;
@@ -91,6 +93,11 @@ export function hostedDiskProblems(
       else if (free > at) problems.push(`${workflow}#${id} frees the disk after the step that runs ${file}`);
       else if (steps[free]!.run !== FREE_RUN)
         problems.push(`${workflow}#${id} step "${FREE_STEP}" does not run the pinned commands`);
+      else {
+        // `if: false` or `continue-on-error: true` would switch the step off with the contract green.
+        const extra = Object.keys(steps[free]!).filter((k) => k !== 'name' && k !== 'run');
+        if (extra.length > 0) problems.push(`${workflow}#${id} step "${FREE_STEP}" sets ${extra.join(', ')}`);
+      }
     }
   }
   return problems;
@@ -134,6 +141,10 @@ describe('hosted acceptance jobs free the disk before a disk-checked file', () =
         expect(hostedDiskProblems(w, doc, (f) => src.get(f)!)).toEqual([
           `${w}#${id} ${what} with no "${FREE_STEP}" step`,
         ]);
+        // The review's M6: the step kept but switched off.
+        const off = structuredClone(docs[i]) as { jobs: Record<string, Job> };
+        off.jobs[id]!.steps!.find((s) => s.name === FREE_STEP)!.if = false;
+        expect(hostedDiskProblems(w, off, (f) => src.get(f)!)).toEqual([`${w}#${id} step "${FREE_STEP}" sets if`]);
       }
     });
   });
@@ -166,6 +177,10 @@ describe('hosted acceptance jobs free the disk before a disk-checked file', () =
     expect(p([run(checked), free])).toEqual([`w.yml#j frees the disk after the step that runs ${checked}`]);
     expect(p([{ name: FREE_STEP, run: 'df -h /\n' }, run(checked)])).toEqual([
       `w.yml#j step "${FREE_STEP}" does not run the pinned commands`,
+    ]);
+    expect(p([{ ...free, if: 'false' }, run(checked)])).toEqual([`w.yml#j step "${FREE_STEP}" sets if`]);
+    expect(p([{ ...free, 'continue-on-error': true }, run(checked)])).toEqual([
+      `w.yml#j step "${FREE_STEP}" sets continue-on-error`,
     ]);
     expect(p([free, { name: 'Run', run: 'pnpm -C tools/create-gco-app test:acceptance:shared "${files[@]}"' }])).toEqual(
       ['w.yml#j step 1 runs acceptance files it does not name'],

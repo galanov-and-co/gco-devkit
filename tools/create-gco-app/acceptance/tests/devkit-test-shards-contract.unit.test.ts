@@ -333,9 +333,21 @@ function jobsOf(doc: unknown): Record<string, Job> {
 }
 
 /** Every way devkit-ci.yml's shard wiring departs from the map's shard keys. */
+/**
+ * The workflow's `concurrency`, pinned whole: one group per pull request, and only a pull request's later event cancels
+ * its run. `cancel-in-progress: true` would also cancel a `push` to `main` mid-run; a group without the PR number would
+ * let two pull requests cancel each other's acceptance runs.
+ */
+const CI_CONCURRENCY = {
+  group: 'ci-${{ github.event.pull_request.number || github.sha }}',
+  'cancel-in-progress': "${{ github.event_name == 'pull_request' }}",
+};
+
 function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
   const jobs = jobsOf(doc);
   const problems: string[] = [];
+  if (canonical((doc as { concurrency?: unknown }).concurrency) !== canonical(CI_CONCURRENCY))
+    problems.push('the workflow concurrency is not the pinned per-PR group');
   // A `defaults.run.shell` such as `bash -c true {0}` would run neither pinned step's text.
   if ((doc as { defaults?: unknown }).defaults !== undefined)
     problems.push('the workflow sets defaults');
@@ -707,6 +719,14 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     const noTestNeed = doc();
     noTestNeed.jobs['ci']!.needs = GATE_NEEDS.filter((n) => n !== 'test');
     expect(shardWiringProblems(noTestNeed, keys)).toEqual(['Build & Test does not need test']);
+
+    // The review's M15: a push to `main` would cancel its own run.
+    const cancelAll = doc() as ReturnType<typeof doc> & { concurrency: Record<string, unknown> };
+    cancelAll.concurrency['cancel-in-progress'] = true;
+    expect(shardWiringProblems(cancelAll, keys)).toEqual(['the workflow concurrency is not the pinned per-PR group']);
+    const oneGroup = doc() as ReturnType<typeof doc> & { concurrency: Record<string, unknown> };
+    oneGroup.concurrency['group'] = 'ci';
+    expect(shardWiringProblems(oneGroup, keys)).toEqual(['the workflow concurrency is not the pinned per-PR group']);
 
     const noTimeout = doc();
     delete noTimeout.jobs['test']!['timeout-minutes'];

@@ -88,7 +88,8 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "devkit-ci.yml#acceptance-visual",
   // The nightly's visual job: the same file, hosted for the same reason.
   "devkit-acceptance-nightly.yml#acceptance-visual",
-  // The Hermes bytecode file asserts an x86-64 host; the fleet is arm64 (gco-devkit#1311).
+  // The Hermes bytecode file asserts an x86-64 host; the fleet is arm64 (gco-devkit#1311,
+  // `# runner-class: architecture-bound` at the job).
   "devkit-ci.yml#acceptance-hermes",
   "devkit-acceptance-nightly.yml#acceptance-hermes",
   "gco-cleanup-storage.yml#cleanup-artifacts",

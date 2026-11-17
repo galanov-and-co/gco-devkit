@@ -209,9 +209,9 @@ jobs:
     #   baseline set fits one architecture — and an arm64 host means QEMU at 5-20x, holding a fleet slot for the
     #   length of the run. The frontend reusable's visual regression job is hosted for the same reason.
     runs-on: ubuntu-latest
-    # Stops a hung run. No hosted run of it exists yet, so the figure is analytic (§13): 141 s of file time on a
-    # laptop and the 41 s shared scaffold build, at the 6.4 fleet/laptop factor (19.4 min), plus a 175 s install:
-    # about 23 min, doubled and rounded up to 5. Re-derived from this run.
+    # Stops a hung run. The one hosted sample, job 133989752138, took 6.8 min, before the job built the vrt-runner
+    # image (gco-devkit#1308) and freed the disk, so it is not the job as it runs now. 50 is held, not derived
+    # (§13), until a packed run measures the job; 2 x that run, rounded up to 5, replaces it.
     timeout-minutes: 50
     steps:
       - name: Checkout
@@ -308,7 +308,7 @@ jobs:
     name: Acceptance (Hermes bytecode)
     needs: planner
     if: ${{ needs.planner.outputs.run == 'true' }}
-    # runner-class: slot-expensive
+    # runner-class: architecture-bound
     #   The file asserts an x86-64 host, and the fleet is arm64. A hosted amd64 runner is the x86-64 host CI has.
     runs-on: ubuntu-latest
     # Stops a hung run: twice the measured job, rounded up to 5. Run 44104376339 (job 134112630168) took 499 s with
