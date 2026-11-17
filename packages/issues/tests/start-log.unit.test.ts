@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import type { IssueFieldValueNode } from '../src/board.js';
 import { EXIT_OK, EXIT_REFUSED } from '../src/gh.js';
 import { BOARD_NODES, callsTo, fieldWrites, issueId, makeNode, mutations, run } from './helpers.js';
 
@@ -36,6 +37,35 @@ describe('issues start', () => {
     expect(fieldWrites(calls)).toEqual([
       { alias: null, itemId: 'PVTI_item3', fieldId: 'PVTSSF_status', optionId: 'opt_progress', date: null, surface: 'project' },
     ]);
+  });
+
+  /** A Ready `gco-portfolio#3` whose Groomed issue field is stored with `value`, `null` included. */
+  const withGroomed = (value: string | null) => {
+    const node = makeNode({ fields: { Status: 'Ready' } });
+    // The API can answer a date value with `null`; the node type does not admit it.
+    const groomed = { __typename: 'IssueFieldDateValue', value, field: { name: 'Groomed' } } as IssueFieldValueNode;
+    node.content!.issueFieldValues = { nodes: [groomed] };
+    return { item: [node] };
+  };
+
+  it('refuses a Groomed value of null as not groomed', async () => {
+    const { code, text, calls } = await run(['start', '--issue', 'gco-portfolio#3'], withGroomed(null));
+    expect(code).toBe(EXIT_REFUSED);
+    expect(text).toMatch(/has not been groomed/);
+    expect(mutations(calls)).toEqual([]);
+  });
+
+  it('refuses an empty Groomed value as not groomed', async () => {
+    const { code, text, calls } = await run(['start', '--issue', 'gco-portfolio#3'], withGroomed(''));
+    expect(code).toBe(EXIT_REFUSED);
+    expect(text).toMatch(/has not been groomed/);
+    expect(mutations(calls)).toEqual([]);
+  });
+
+  it('starts an issue whose Groomed issue field holds a date', async () => {
+    const { code, text } = await run(['start', '--issue', 'gco-portfolio#3'], withGroomed('2026-08-14'));
+    expect(code).toBe(EXIT_OK);
+    expect(text).not.toMatch(/has not been groomed/);
   });
 
   it('findItem matches a board item by owner/repo, so the verb resolves it', async () => {

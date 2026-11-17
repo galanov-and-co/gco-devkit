@@ -24,7 +24,7 @@
     "build": "tsc",
     "prebuild": "rm -rf dist",
     "prepare": "pnpm build",
-    "lint:tsc": "tsc --noEmit",
+    "lint:tsc": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "lint": "eslint . --max-warnings 0",
     "quality:local": "pnpm lint:tsc && pnpm build && pnpm test",
     "test:unit": "vitest run --config vitest.unit.config.ts",

@@ -5,6 +5,7 @@ import { baseJsConfig, createTsConfig, prettierConfig } from './index.js';
 
 export default defineConfig([
   {
+    // `test-fixtures` holds deliberate rule violations that `index.unit.test.js` lints with the preset.
     ignores: ['node_modules', 'test-fixtures'],
   },
 

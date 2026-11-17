@@ -10,6 +10,7 @@ import {
   normaliseProjectItem,
   rationaleTargets,
   readItemField,
+  readItemText,
   selectItem,
   type FlatItem,
 } from '../src/board.js';
@@ -38,6 +39,21 @@ describe('readItemField', () => {
     const item = normaliseProjectItem(makeNode({ updatedAt: { Status: '2026-08-01T00:00:00Z' } }));
     expect(readItemField(item, 'content')).toBeUndefined();
     expect(readItemField(item, 'fieldUpdatedAt')).toBeUndefined();
+  });
+});
+
+describe('readItemText', () => {
+  it('reads strings, numbers and booleans as text', () => {
+    expect(readItemText(flat({ Groomed: '2026-08-01' }), 'Groomed')).toBe('2026-08-01');
+    expect(readItemText(flat({ Points: 8 }), 'Points')).toBe('8');
+    expect(readItemText(flat({ Done: true }), 'Done')).toBe('true');
+    expect(readItemText(flat({ Groomed: '' }), 'Groomed')).toBe('');
+  });
+
+  it('reads null, an object and an absent field as absent', () => {
+    expect(readItemText(flat({ Groomed: null }), 'Groomed')).toBeUndefined();
+    expect(readItemText(flat({ Groomed: { date: '2026-08-01' } }), 'Groomed')).toBeUndefined();
+    expect(readItemText(flat({}), 'Groomed')).toBeUndefined();
   });
 });
 

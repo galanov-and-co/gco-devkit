@@ -16,10 +16,16 @@ export default defineConfig([
   // This config file and any other JavaScript
   baseJsConfig,
 
-  // The viewer script runs in the browser page `sheet.html` loads it into
+  // The viewer script runs in the browser page `sheet.html` loads it into: browser globals only,
+  // with the Node globals `baseJsConfig` sets turned off.
   {
     files: ['src/viewer/**/*.js'],
-    languageOptions: { globals: globals.browser },
+    languageOptions: {
+      globals: {
+        ...Object.fromEntries(Object.keys(globals.node).map((name) => [name, 'off'])),
+        ...globals.browser,
+      },
+    },
   },
 
   // ============================================================================

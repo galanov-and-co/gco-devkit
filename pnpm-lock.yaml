@@ -679,6 +679,9 @@ importers:
       '@galanov-and-co/config-typescript':
         specifier: workspace:*
         version: link:../../configs/typescript
+      '@galanov-and-co/eslint-rules':
+        specifier: workspace:*
+        version: link:../eslint-rules
       '@types/node':
         specifier: 'catalog:'
         version: 26.1.1

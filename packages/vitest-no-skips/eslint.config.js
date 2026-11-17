@@ -1,4 +1,5 @@
-import { baseJsConfig, createTsConfig, prettierConfig } from '@galanov-and-co/config-eslint';
+import { baseJsConfig, createTestConfig, createTsConfig, prettierConfig } from '@galanov-and-co/config-eslint';
+import local from '@galanov-and-co/eslint-rules';
 import { defineConfig } from 'eslint/config';
 import globals from 'globals';
 
@@ -22,11 +23,9 @@ export default defineConfig([
   // Tests
   // ============================================================================
   // `tests/` and the vitest config sit outside `tsconfig.json`'s `src/**/*` include, so they
-  // are typed against `tsconfig.test.json` via the classic `project` option. They take the
-  // source rules without the `local` plugin (`createTestConfig`): `@galanov-and-co/eslint-rules`
-  // devDepends on this package, so depending on it here would make a workspace cycle.
+  // are typed against `tsconfig.test.json` via the classic `project` option.
   {
-    ...createTsConfig(globals.node, import.meta.dirname),
+    ...createTestConfig(local, globals.node, import.meta.dirname),
     files: ['tests/**/*.ts', 'vitest.config.ts'],
     languageOptions: {
       globals: globals.node,

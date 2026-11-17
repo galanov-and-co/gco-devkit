@@ -149,7 +149,7 @@ describe('canonicalJson — sparse arrays', () => {
     // `Array#map` skips holes, so an implementation built on it left `parts`
     // sparse and `join(',')` rendered each hole as an empty string: `[1, , 3]`
     // serialised to `"[1,,3]"`, which `JSON.parse` rejects outright.
-    expect(() => canonicalJson([1, , 3])).toThrow(MediaLabError);  
+    expect(() => canonicalJson([1, , 3])).toThrow(MediaLabError);
     expect(JSON.parse(canonicalJson([1, 2, 3]))).toEqual([1, 2, 3]);
   });
 
