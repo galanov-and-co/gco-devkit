@@ -283,6 +283,20 @@ describe('pseudoWiring', () => {
     ]);
   });
 
+  it('reports a website whose callers still call the gco-frontend-* reusables with frontend-path', async () => {
+    const old = (text: string) =>
+      text.replaceAll('gco-website-', 'gco-frontend-').replace('website-path: website/web', 'frontend-path: website/web');
+    const workflows = {
+      ...WIRED,
+      'website-web-ci.yml': old(WIRED['website-web-ci.yml']!),
+      'website-web-deploy-production.yml': old(WIRED['website-web-deploy-production.yml']!),
+    };
+    expect(await rows(product({ workflows }))).toEqual([
+      'website/web .github/workflows: no workflow calls gco-website-ci.yml for website/web with enable-pseudo-scan: true, so its CI runs no pseudo-locale scan',
+      'website/web .github/workflows: no workflow calls gco-website-deploy-production.yml for website/web with enable-pseudo-scan: true, so its production deploy runs no pseudo-locale scan',
+    ]);
+  });
+
   it("reads an omitted website-path as the reusable's default, website", async () => {
     const omitted = (text: string) => text.replace('      website-path: website/web\n', '');
     const workflows = {
