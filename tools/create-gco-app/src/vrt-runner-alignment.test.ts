@@ -7,9 +7,13 @@
  * browser revision that differs from the one tests execute.
  *
  * It also holds the run-as-caller contract (gco-devkit#1306) on both sides: the
- * scripts pass `--user "$(id -u):$(id -g)"`, and the image keeps corepack's cache
- * in a COREPACK_HOME outside `/root`, made readable by every uid, so that uid
- * still runs the pinned pnpm with no download.
+ * scripts pass `--user "$(id -u):$(id -g)"` and name an exact release tag (a
+ * floating `vX` stays at whatever release a machine first pulled, and releases
+ * before 2.1.1 fail for a uid with no passwd entry); the image keeps corepack's
+ * cache in a COREPACK_HOME outside `/root`, writable by every uid, so that uid
+ * runs the baked pnpm offline and can still fetch a different pinned one. And it
+ * proves the shared Renovate preset still captures that exact tag, since
+ * Renovate is what moves it after each release.
  */
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -23,6 +27,10 @@ const CREATE_GCO_APP_ROOT = path.resolve(__dirname, '..');
 const DEVKIT_ROOT = path.resolve(CREATE_GCO_APP_ROOT, '../..');
 const RUNNER_IMAGE = 'ghcr.io/galanov-and-co/vrt-runner';
 const CALLER_USER = '--user "$(id -u):$(id -g)"';
+/** The tag after the runner image name, exact or floating. */
+const RUNNER_TAG = /ghcr\.io\/galanov-and-co\/vrt-runner:(v\d+(?:\.\d+){0,2})(?=\s)/;
+const EXACT_TAG = /^v\d+\.\d+\.\d+$/;
+const TEMPLATE_REL_PATH = 'tools/create-gco-app/templates/components/frontend/package.json.eta';
 
 interface AlignmentInputs {
   dockerfile: string;
@@ -56,20 +64,27 @@ function alignmentError(inputs: AlignmentInputs): string | undefined {
     return `Playwright mismatch: Dockerfile=${imageVersion}, @playwright/test=${playwrightTest}, playwright-core=${playwrightCore}`;
   }
 
+  const tags = new Set<string>();
   for (const name of ['vrt:check', 'vrt:update']) {
     const script = inputs.renderedScripts[name];
-    if (typeof script !== 'string' || !script.includes(`${RUNNER_IMAGE}:v${releasedMajor}`)) {
-      return `${name} must use ${RUNNER_IMAGE}:v${releasedMajor}`;
+    const tag = typeof script === 'string' ? RUNNER_TAG.exec(script)?.[1] : undefined;
+    if (!tag || /^v(\d+)/.exec(tag)?.[1] !== releasedMajor) {
+      return `${name} must use ${RUNNER_IMAGE}:v${releasedMajor}.<minor>.<patch>`;
     }
-    if (!script.includes(CALLER_USER)) return `${name} must run the container as the caller: ${CALLER_USER}`;
+    if (!EXACT_TAG.test(tag)) {
+      return `${name} must use an exact release tag (vX.Y.Z), not ${tag}: docker run never re-pulls a floating tag it holds`;
+    }
+    tags.add(tag);
+    if (!String(script).includes(CALLER_USER)) return `${name} must run the container as the caller: ${CALLER_USER}`;
   }
+  if (tags.size !== 1) return `vrt:check and vrt:update must use the same runner tag, not ${[...tags].join(' and ')}`;
 
   const corepackHome = /^ENV\s+COREPACK_HOME=(\S+)\s*$/m.exec(inputs.dockerfile)?.[1];
   if (!corepackHome || corepackHome === '/root' || corepackHome.startsWith('/root/')) {
     return 'Dockerfile must set ENV COREPACK_HOME outside /root';
   }
-  if (!inputs.dockerfile.includes('chmod -R a+rX "$COREPACK_HOME"')) {
-    return 'Dockerfile must make COREPACK_HOME readable by every uid (chmod -R a+rX "$COREPACK_HOME")';
+  if (!inputs.dockerfile.includes('chmod -R a+rwX "$COREPACK_HOME"')) {
+    return 'Dockerfile must make COREPACK_HOME writable by every uid (chmod -R a+rwX "$COREPACK_HOME"), so a project pinning another pnpm can still fetch it';
   }
 
   return undefined;
@@ -85,7 +100,7 @@ async function readInputs(): Promise<AlignmentInputs> {
     readFile(path.join(DEVKIT_ROOT, 'packages/vrt-runner/Dockerfile'), 'utf-8'),
     readFile(path.join(CREATE_GCO_APP_ROOT, 'dependencies/pnpm/pnpm-workspace.yaml'), 'utf-8'),
     renderTemplate(
-      path.join(CREATE_GCO_APP_ROOT, 'templates/components/frontend/package.json.eta'),
+      path.join(DEVKIT_ROOT, TEMPLATE_REL_PATH),
       { ...fixtureContext, componentName: 'web', componentPath: 'frontend/web' },
     ),
     readFile(path.join(DEVKIT_ROOT, '.release-please-manifest.json'), 'utf-8'),
@@ -134,7 +149,7 @@ describe('VRT runner alignment — Dockerfile, catalog, rendered scripts, releas
           releaseManifest: { ...inputs.releaseManifest, 'packages/vrt-runner': '3.0.0' },
         }),
       ),
-    ).rejects.toThrow('vrt:check must use ghcr.io/galanov-and-co/vrt-runner:v3');
+    ).rejects.toThrow('vrt:check must use ghcr.io/galanov-and-co/vrt-runner:v3.<minor>.<patch>');
   });
 
   it('rejects an emitted-script-only image-major edit (seeded mutation)', async () => {
@@ -145,12 +160,12 @@ describe('VRT runner alignment — Dockerfile, catalog, rendered scripts, releas
           ...inputs,
           renderedScripts: {
             ...inputs.renderedScripts,
-            'vrt:check': String(inputs.renderedScripts['vrt:check']).replace(':v2', ':v0'),
+            'vrt:check': String(inputs.renderedScripts['vrt:check']).replace(':v2.', ':v0.'),
           },
         }),
       ),
     ).rejects.toThrow(
-      'vrt:check must use ghcr.io/galanov-and-co/vrt-runner:v2',
+      'vrt:check must use ghcr.io/galanov-and-co/vrt-runner:v2.<minor>.<patch>',
     );
   });
 
@@ -171,7 +186,35 @@ describe('VRT runner alignment — Dockerfile, catalog, rendered scripts, releas
     }
   });
 
-  it('rejects a corepack cache under /root or one other uids cannot read (seeded mutations)', async () => {
+  it('rejects a floating runner tag, and two scripts on different tags (seeded mutations)', async () => {
+    const inputs = await readInputs();
+    for (const name of ['vrt:check', 'vrt:update']) {
+      await expect(
+        Promise.resolve().then(() =>
+          expectAligned({
+            ...inputs,
+            renderedScripts: {
+              ...inputs.renderedScripts,
+              [name]: String(inputs.renderedScripts[name]).replace(/vrt-runner:v2\.\d+\.\d+/, 'vrt-runner:v2'),
+            },
+          }),
+        ),
+      ).rejects.toThrow(`${name} must use an exact release tag (vX.Y.Z), not v2`);
+    }
+    await expect(
+      Promise.resolve().then(() =>
+        expectAligned({
+          ...inputs,
+          renderedScripts: {
+            ...inputs.renderedScripts,
+            'vrt:update': String(inputs.renderedScripts['vrt:update']).replace(/vrt-runner:v2\.\d+\.\d+/, 'vrt-runner:v2.0.1'),
+          },
+        }),
+      ),
+    ).rejects.toThrow('must use the same runner tag');
+  });
+
+  it('rejects a corepack cache under /root or one other uids cannot write (seeded mutations)', async () => {
     const inputs = await readInputs();
     await expect(
       Promise.resolve().then(() =>
@@ -188,9 +231,15 @@ describe('VRT runner alignment — Dockerfile, catalog, rendered scripts, releas
     ).rejects.toThrow('COREPACK_HOME outside /root');
     await expect(
       Promise.resolve().then(() =>
-        expectAligned({ ...inputs, dockerfile: inputs.dockerfile.replace(' && chmod -R a+rX "$COREPACK_HOME" \\\n', '') }),
+        expectAligned({ ...inputs, dockerfile: inputs.dockerfile.replace(' && chmod -R a+rwX "$COREPACK_HOME" \\\n', '') }),
       ),
-    ).rejects.toThrow('readable by every uid');
+    ).rejects.toThrow('writable by every uid');
+    // Read-only for other uids: the baked pnpm still runs, a different pinned pnpm cannot be fetched.
+    await expect(
+      Promise.resolve().then(() =>
+        expectAligned({ ...inputs, dockerfile: inputs.dockerfile.replace('chmod -R a+rwX', 'chmod -R a+rX') }),
+      ),
+    ).rejects.toThrow('writable by every uid');
   });
 
   it('rejects a vrt:update-only image-major edit (seeded mutation)', async () => {
@@ -201,12 +250,57 @@ describe('VRT runner alignment — Dockerfile, catalog, rendered scripts, releas
           ...inputs,
           renderedScripts: {
             ...inputs.renderedScripts,
-            'vrt:update': String(inputs.renderedScripts['vrt:update']).replace(':v2', ':v0'),
+            'vrt:update': String(inputs.renderedScripts['vrt:update']).replace(':v2.', ':v0.'),
           },
         }),
       ),
     ).rejects.toThrow(
-      'vrt:update must use ghcr.io/galanov-and-co/vrt-runner:v2',
+      'vrt:update must use ghcr.io/galanov-and-co/vrt-runner:v2.<minor>.<patch>',
     );
+  });
+});
+
+/** The subset of a Renovate `customManagers[]` entry this guard reads. */
+interface CustomManager {
+  fileMatch?: string[];
+  managerFilePatterns?: string[];
+  matchStrings?: string[];
+  depNameTemplate?: string;
+  datasourceTemplate?: string;
+}
+
+describe('VRT runner tag — Renovate reachability', () => {
+  // Renovate is the only thing that moves the exact tag after a release. A
+  // manager that stops opening the template, or matches without capturing,
+  // leaves every new scaffold on the old image with nothing failing.
+  it("the shared preset's manager captures the exact tag from the template and a rendered package.json", async () => {
+    const preset = JSON.parse(await readFile(path.join(DEVKIT_ROOT, 'configs/renovate/default.json'), 'utf-8')) as {
+      customManagers?: CustomManager[];
+    };
+    const matching = (preset.customManagers ?? []).filter((m) => m.depNameTemplate === RUNNER_IMAGE);
+    expect(matching, `expected exactly one customManager with depNameTemplate "${RUNNER_IMAGE}"`).toHaveLength(1);
+    const manager = matching[0]!;
+    expect(manager.datasourceTemplate).toBe('docker');
+    // `fileMatch` entries are regexes; a `managerFilePatterns` entry is a glob unless `/…/`-delimited.
+    const patterns = (manager.managerFilePatterns ?? manager.fileMatch ?? []).map((entry) => {
+      const delimited = /^\/(.*)\/([imsuy]*)$/.exec(entry);
+      if (manager.managerFilePatterns && !delimited) throw new Error(`managerFilePatterns entry ${entry} is not /…/-delimited`);
+      return delimited ? new RegExp(delimited[1]!, delimited[2]) : new RegExp(entry);
+    });
+    for (const subject of [TEMPLATE_REL_PATH, 'frontend/web/package.json']) {
+      expect(
+        patterns.some((pattern) => pattern.test(subject)),
+        `no file pattern of the ${RUNNER_IMAGE} manager matches ${subject}`,
+      ).toBe(true);
+    }
+
+    // Real bytes, as Renovate reads them, and the value Renovate reads: the `currentValue` group.
+    const template = await readFile(path.join(DEVKIT_ROOT, TEMPLATE_REL_PATH), 'utf-8');
+    const captured = (manager.matchStrings ?? []).flatMap((matchString) =>
+      [...template.matchAll(new RegExp(matchString, 'g'))].map((match) => match.groups?.['currentValue']),
+    );
+    expect(captured, `expected the vrt:check and vrt:update tags captured from ${TEMPLATE_REL_PATH}`).toHaveLength(2);
+    for (const value of captured) expect(value).toMatch(EXACT_TAG);
+    expect(new Set(captured).size, 'vrt:check and vrt:update must pin one tag').toBe(1);
   });
 });

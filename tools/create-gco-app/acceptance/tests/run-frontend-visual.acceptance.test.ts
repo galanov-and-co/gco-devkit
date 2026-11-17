@@ -21,11 +21,13 @@
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  IMAGE_FILE_HOOK_TIMEOUT_MS,
   frontendDir,
   loadSharedScaffolds,
   mutations,
   requireCapabilities,
   requireTier,
+  reserveImageFile,
   rowGate,
   runCommand,
   Tier,
@@ -47,10 +49,16 @@ import {
  * Every file the vrt runs leave under the frontend at `frontendAbsDir` belongs to
  * this process's uid (gco-devkit#1306): the scripts run the container as the
  * caller, so on a Linux host nothing comes back root-owned. Non-vacuous: the walk
- * must have reached the baseline PNGs and `.vrt/`. `node_modules` is the host
- * install, not a container write, and is skipped.
+ * must have reached `.vrt/`, which only the container writes, and, when
+ * `baselinesWrittenHere` (the shared scaffold, where `vrt:update` wrote them, not
+ * a host copy), the baseline PNGs. `node_modules` is the host install, not a
+ * container write, and is skipped.
  */
-async function expectOwnedByCaller(frontendAbsDir: string, label: string): Promise<void> {
+async function expectOwnedByCaller(
+  frontendAbsDir: string,
+  label: string,
+  baselinesWrittenHere: boolean,
+): Promise<void> {
   const uid = process.getuid!();
   const owned = await filesNotOwnedBy(frontendAbsDir, uid);
   const vrt = await filesNotOwnedBy(path.join(frontendAbsDir, '.vrt'), uid);
@@ -58,9 +66,27 @@ async function expectOwnedByCaller(frontendAbsDir: string, label: string): Promi
     `[vrt] ${label}: ${owned.checked} entries (${owned.baselines} baselines, ${vrt.checked} under .vrt/) ` +
       `checked against uid ${uid}; ${owned.foreign.length} owned by another uid`,
   );
-  expect(owned.baselines, `${label}: the walk reached no baseline PNG`).toBeGreaterThan(0);
+  if (baselinesWrittenHere) {
+    expect(owned.baselines, `${label}: the walk reached no baseline PNG`).toBeGreaterThan(0);
+  }
   expect(vrt.checked, `${label}: the walk found nothing under .vrt/`).toBeGreaterThan(0);
   expect(owned.foreign, `${label}: files the vrt run left owned by another uid`).toEqual([]);
+}
+
+/**
+ * The container's pnpm ran Playwright with the pnpm baked into the image: the
+ * list reporter's `Running N tests` line is in the output, and corepack's
+ * download notice is not (gco-devkit#1306: a uid that cannot reach the image's
+ * corepack cache downloads, or fails). The scaffold pins the image's pnpm
+ * (`vrt-runner-alignment.test.ts`), so a download here is the image's defect.
+ */
+function expectRanBakedPnpm(output: string, label: string): void {
+  expect(output, `${label}: no Playwright run in the output:\n${output.slice(-2500)}`).toMatch(
+    /Running \d+ tests? using \d+ workers?/,
+  );
+  expect(output, `${label}: corepack downloaded a pnpm inside the container`).not.toContain(
+    'Corepack is about to download',
+  );
 }
 
 const gate = requireTier(Tier.Run);
@@ -92,6 +118,14 @@ function frontendVisual(
     const vrtDocker = requireCapabilities('docker');
     const vrtSkip = gate.skip || vrtDocker.skip;
     const vrtReason = gate.skip ? gate.reason : vrtDocker.reason;
+    const skip = vrtSkip;
+
+    // This file's turn on the Docker engine: the rows build the vrt-runner image
+    // (`harness/vrt-image.ts`), and one image file builds at a time. Its own hook
+    // and timeout, so a wait for another run never counts against a row.
+    beforeAll(async () => {
+      if (!skip) await reserveImageFile();
+    }, IMAGE_FILE_HOOK_TIMEOUT_MS);
 
     /** Build the frontend once (`harness/frontend-build.ts`); `ensureVrtBaselines` needs dist/. */
     const ensureBuilt = frontendBuildOnce(getScaffold, name);
@@ -115,7 +149,7 @@ function frontendVisual(
 
     /**
      * Bootstrap baselines via the scaffold's own `vrt:update` script, which
-     * runs `ghcr.io/galanov-and-co/vrt-runner:v2` — built first from this
+     * runs `ghcr.io/galanov-and-co/vrt-runner:vX.Y.Z` — built first from this
      * checkout's `packages/vrt-runner` under that name (`harness/vrt-image.ts`),
      * so the rows test the image this checkout ships; the file's `afterAll` puts
      * the developer's tag back. Idempotent — a second `--update-snapshots` on already-matching
@@ -147,6 +181,7 @@ function frontendVisual(
             `vrt:update bootstrap failed:\n` + result.output.slice(-2500),
           );
         }
+        expectRanBakedPnpm(result.output, `frontend ${name} vrt:update`);
       })();
       return vrtBaselinesOnce;
     };
@@ -166,9 +201,11 @@ function frontendVisual(
           `frontend ${name} vrt:check failed on baseline-matching dist/:\n` +
             result.output.slice(-2500),
         ).toBe(0);
+        expectRanBakedPnpm(result.output, `frontend ${name} vrt:check`);
         await expectOwnedByCaller(
           path.join(scaffold.projectDir, frontendDir(name)),
           `frontend ${name} after vrt:update and vrt:check`,
+          true,
         );
       },
       24 * 60_000,
@@ -197,7 +234,8 @@ function frontendVisual(
             });
             // The copy is what the suite later deletes; a root-owned `.vrt/` here
             // was the EACCES at its removal (gco-devkit#1306).
-            await expectOwnedByCaller(path.join(copy, frontendDir(name)), `frontend ${name} mutated copy`);
+            expectRanBakedPnpm(checked.output, `frontend ${name} vrt:check on the mutated copy`);
+            await expectOwnedByCaller(path.join(copy, frontendDir(name)), `frontend ${name} mutated copy`, false);
             return checked;
           },
           { label: `fe-${name}-vrt-neg` },
@@ -213,9 +251,10 @@ function frontendVisual(
   });
 }
 
-// The rows build the vrt-runner image under the developer's own `:v2` tag;
-// put it back (or remove it) whether the rows pass or fail. A no-op when no
-// row built anything.
+// The rows build the vrt-runner image under the tag the scripts run, which may be
+// the developer's own; put it back (or remove it) whether the rows pass or fail.
+// A no-op when no row built anything. It runs before setup.ts ends the file's
+// engine turn, so no other run rebuilds the tag in between.
 afterAll(() => restoreVrtRunnerImages(), 5 * 60_000);
 
 describe('run — frontend checks per-instance (full-multi-stack, §6.7) [run]', () => {

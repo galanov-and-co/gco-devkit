@@ -13,16 +13,19 @@ FROM mcr.microsoft.com/playwright:v1.61.1
 # Renovate's built-in dockerfile manager tracks the ARG annotation below.
 #
 # Corepack's cache lives in COREPACK_HOME under /opt, not in root's
-# `/root/.cache/node/corepack`: `/root` is `drwx------`, and every caller runs
-# this image as its OWN uid (`--user "$(id -u):$(id -g)"`), which could not read
-# a cache under it and would make corepack download another pnpm from the network.
-# `a+rX` makes the cache readable by any uid; nothing writes to it at run time.
+# `/root/.cache/node/corepack`: `/root` is `drwx------`, and the create-gco-app
+# scripts run this image as the caller's uid (`--user "$(id -u):$(id -g)"`),
+# which could not reach a cache under it.
+# `a+rwX` lets any uid run the pnpm baked here offline AND lets corepack add
+# another version when the project's `packageManager` pins a different pnpm
+# (Renovate bumps each product's pin on its own schedule). Every run is
+# `--rm`, so a write lands in that container's layer only.
 # renovate: datasource=npm depName=pnpm
 ARG PNPM_VERSION=11.1.2
 ENV COREPACK_HOME=/opt/corepack
 RUN corepack enable \
  && corepack prepare pnpm@${PNPM_VERSION} --activate \
- && chmod -R a+rX "$COREPACK_HOME" \
+ && chmod -R a+rwX "$COREPACK_HOME" \
  && pnpm --version
 
 # A tiny static file server used by playwright.vrt.config.ts as the
@@ -58,16 +61,17 @@ WORKDIR /work
 # bind-mounts the caller's workspace at /work and writes back into it
 # (`.vrt/html-report/` and `.vrt/test-artifacts/` on `vrt:check`, the baseline
 # PNGs on `vrt:update`), so the container must run as the uid that owns that
-# workspace, which only the call site knows. Callers pass
-# `--user "$(id -u):$(id -g)"`: see the `vrt:check` / `vrt:update` scripts in
+# workspace, which only the call site knows. The create-gco-app scripts pass
+# `--user "$(id -u):$(id -g)"`: see `vrt:check` / `vrt:update` in
 # `tools/create-gco-app/templates/components/frontend/package.json.eta`. On a
 # Linux host a run as root left root-owned files the user could not delete
 # (gco-devkit#1306); Docker Desktop on macOS maps every write to the host user
-# either way, so the flag changes nothing there.
+# either way, so there the flag changes no file ownership. Projects whose scripts
+# predate the flag still run as root, which this image also supports.
 #
 # Any uid works, including one with no passwd entry (HOME=/): pnpm comes from
-# the COREPACK_HOME cache above, readable by all, the browsers sit in the
-# world-readable /ms-playwright, and nothing writes outside /work and /tmp.
+# the COREPACK_HOME cache above, writable by all, the browsers sit in the
+# world-readable /ms-playwright, and nothing else writes outside /work and /tmp.
 #
 # nosemgrep: dockerfile.security.missing-user.missing-user
 CMD ["pnpm", "--version"]
