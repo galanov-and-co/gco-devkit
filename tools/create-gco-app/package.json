@@ -44,6 +44,7 @@
     "acceptance:inventory:check": "tsx scripts/acceptance-inventory.ts check",
     "acceptance:inventory:write": "tsx scripts/acceptance-inventory.ts write",
     "acceptance:ledger:check": "tsx scripts/acceptance-inventory.ts ledger-check",
+    "acceptance:run:record": "tsx scripts/acceptance-inventory.ts run-record",
     "lint:code": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix",
     "format:check:templates": "tsx scripts/check-template-formatting.ts",

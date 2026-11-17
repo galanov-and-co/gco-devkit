@@ -20,6 +20,7 @@ import {
   classify,
   decide,
   fullRunArtifactName,
+  NIGHTLY_WORKFLOW,
   githubApi,
   linkedPackageDirs,
   readWorkspace,
@@ -242,8 +243,8 @@ describe('no fallback', () => {
     expect(() => decide(repo, prEnv(head), deps())).toThrow(/changes no file/);
   });
 
-  it('fails an event other than push or pull_request', () => {
-    expect(() => decide(scratch, { GITHUB_EVENT_NAME: 'workflow_dispatch' }, deps())).toThrow(/no rule/);
+  it('fails an event other than push, pull_request or the nightly\'s', () => {
+    expect(() => decide(scratch, { GITHUB_EVENT_NAME: 'merge_group' }, deps())).toThrow(/no rule/);
   });
 
   it.each([['tools/create-gco-app'], ['tools/i18n-cli']])('fails a closure lacking %s', (dir) => {
@@ -260,6 +261,53 @@ describe('push', () => {
     const d = decide(scratch, { GITHUB_EVENT_NAME: 'push' }, deps({ readWorkspace: () => { throw new Error('read'); } }));
     expect(flags(d)).toEqual({ run: false, visual: false, parity: true });
     expect(d.files).toEqual([]);
+  });
+});
+
+describe('the nightly', () => {
+  const main = () => {
+    const { repo } = mergeRepo({ write: { 'tools/create-gco-app/a.ts': 'a\n' } });
+    return { repo, sha: sh(repo, ['rev-parse', 'HEAD']), tree: sh(repo, ['rev-parse', 'HEAD^{tree}']) };
+  };
+  /** An API holding one green-or-not run, `run`, behind the tree's full-run artifact. */
+  const api = (tree: string, run: Record<string, unknown>) => (p: string): unknown =>
+    p.includes('/artifacts?')
+      ? { artifacts: [{ name: fullRunArtifactName(tree), expired: false, workflow_run: { id: 9 } }] }
+      : { html_url: 'https://example.invalid/9', ...run };
+  const env = (event: string) => ({ GITHUB_EVENT_NAME: event, GITHUB_REPOSITORY: 'o/r' });
+
+  it.each([['schedule'], ['workflow_dispatch']])('skips on %s when a green nightly of the sha exists', (event) => {
+    const { repo, sha, tree } = main();
+    const ghApi = api(tree, { conclusion: 'success', path: NIGHTLY_WORKFLOW, head_sha: sha });
+    const d = decide(repo, env(event), deps({ ghApi }));
+    expect(flags(d)).toEqual({ run: false, visual: false, parity: false });
+    expect(d.reason).toContain('run 9 already ran the suite green');
+  });
+
+  it('runs when main moved: the only green nightly of the tree tested another sha', () => {
+    const { repo, tree } = main();
+    const ghApi = api(tree, { conclusion: 'success', path: NIGHTLY_WORKFLOW, head_sha: '1'.repeat(40) });
+    expect(flags(decide(repo, env('schedule'), deps({ ghApi })))).toEqual({ run: true, visual: true, parity: false });
+  });
+
+  it("runs when the tree's green full run is a pull request's, not a nightly", () => {
+    const { repo, sha, tree } = main();
+    const ghApi = api(tree, { conclusion: 'success', path: '.github/workflows/devkit-ci.yml', head_sha: sha });
+    expect(decide(repo, env('schedule'), deps({ ghApi })).run).toBe(true);
+  });
+
+  it('runs when the last nightly of the sha failed', () => {
+    const { repo, sha, tree } = main();
+    const ghApi = api(tree, { conclusion: 'failure', path: NIGHTLY_WORKFLOW, head_sha: sha });
+    expect(decide(repo, env('schedule'), deps({ ghApi })).run).toBe(true);
+  });
+
+  it('fails on an API error instead of running or skipping', () => {
+    const { repo } = main();
+    const ghApi = (): unknown => {
+      throw new Error('HTTP 401');
+    };
+    expect(() => decide(repo, env('schedule'), deps({ ghApi }))).toThrow('HTTP 401');
   });
 });
 

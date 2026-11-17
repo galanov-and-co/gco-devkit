@@ -24,6 +24,10 @@
  * releases, the base commit's. A full run uploads `acceptance-full-<tree>`; the lookup reads the artifacts API with
  * `GH_TOKEN`, and an API error fails the step.
  *
+ * The nightly (`schedule` or `workflow_dispatch`, `devkit-acceptance-nightly.yml`) runs a full run unless a green nightly
+ * of the checked-out sha already uploaded `acceptance-full-<tree>`: it runs only when `main` moved since its last green
+ * full run. `parity` is false there, since the nightly has no parity job.
+ *
  * Nothing falls back: a missing or wrong second parent, an empty list, another event, or a closure without
  * `tools/create-gco-app` or `tools/i18n-cli` throws, which fails the planner and so `Build & Test`.
  */
@@ -38,6 +42,7 @@ export const CREATE_GCO_APP = 'tools/create-gco-app';
 export const REQUIRED_IN_CLOSURE = [CREATE_GCO_APP, 'tools/i18n-cli'];
 export const RELEASE_MANIFEST = '.release-please-manifest.json';
 export const CGA_RELEASE_BRANCH = 'release-please--branches--main--components--create-gco-app';
+export const NIGHTLY_WORKFLOW = '.github/workflows/devkit-acceptance-nightly.yml';
 /** The roots `discoverDevkitPackages` reads that the templates link; `tools/*` apps are not linked. */
 const LINKED_ROOTS = ['configs', 'packages'];
 const INTERNAL_SCOPE = '@galanov-and-co/';
@@ -160,9 +165,10 @@ export function checkClosure(closure) {
 
 /**
  * Whether a green full run tested `tree`: an unexpired `acceptance-full-<tree>` artifact whose run succeeded. `ghApi`
- * takes an API path and returns parsed JSON, throwing on an API error.
+ * takes an API path and returns parsed JSON, throwing on an API error. `only` narrows the runs that count to one
+ * workflow file (`workflowPath`) and one commit (`headSha`).
  */
-export function greenFullRunExists(tree, ghApi, repository) {
+export function greenFullRunExists(tree, ghApi, repository, only = {}) {
   const name = fullRunArtifactName(tree);
   const listing = ghApi(`repos/${repository}/actions/artifacts?name=${encodeURIComponent(name)}&per_page=100`);
   for (const artifact of listing.artifacts ?? []) {
@@ -170,6 +176,8 @@ export function greenFullRunExists(tree, ghApi, repository) {
     const runId = artifact.workflow_run?.id;
     if (runId === undefined) continue;
     const run = ghApi(`repos/${repository}/actions/runs/${runId}`);
+    if (only.workflowPath !== undefined && run.path !== only.workflowPath) continue;
+    if (only.headSha !== undefined && run.head_sha !== only.headSha) continue;
     if (run.conclusion === 'success') return { runId, url: run.html_url };
   }
   return undefined;
@@ -203,13 +211,24 @@ export function githubApi(apiPath, env = process.env) {
 }
 
 /**
- * The decision for one event. `env` carries `GITHUB_EVENT_NAME`, and on `pull_request` `PR_HEAD_SHA`, `PR_HEAD_REF` and
- * `GITHUB_REPOSITORY`; `deps` supplies the workspace reader and the API, so tests run without pnpm or the network.
+ * The decision for one event. `env` carries `GITHUB_EVENT_NAME`, on `pull_request` `PR_HEAD_SHA`, `PR_HEAD_REF` and
+ * `GITHUB_REPOSITORY`, and on the nightly's events `GITHUB_REPOSITORY`; `deps` supplies the workspace reader and the API, so tests run without pnpm or the network.
  */
 export function decide(root, env, deps = {}) {
   const event = env.GITHUB_EVENT_NAME;
   if (event === 'push') {
     return { event, run: false, visual: false, parity: true, files: [], closure: [], reason: 'push: the nightly covers main' };
+  }
+  if (event === 'schedule' || event === 'workflow_dispatch') {
+    const sha = git(root, ['rev-parse', 'HEAD']);
+    const tree = git(root, ['rev-parse', 'HEAD^{tree}']);
+    const ghApi = deps.ghApi ?? ((apiPath) => githubApi(apiPath, env));
+    const found = greenFullRunExists(tree, ghApi, env.GITHUB_REPOSITORY, { workflowPath: NIGHTLY_WORKFLOW, headSha: sha });
+    const run = found === undefined;
+    const reason = found
+      ? `nightly: run ${found.runId} already ran the suite green on ${sha}`
+      : `nightly: no green nightly of ${sha}`;
+    return { event, run, visual: run, parity: false, files: [], closure: [], reason };
   }
   if (event !== 'pull_request') throw new Error(`no rule for a ${JSON.stringify(event)} event`);
   const headSha = env.PR_HEAD_SHA;

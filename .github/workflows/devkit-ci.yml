@@ -341,7 +341,9 @@ jobs:
     if: ${{ needs.planner.outputs.parity == 'true' }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung entry: TIMEOUT_PARITY
+    # Stops a hung entry. Analytic until this matrix has run (§13): the checks entry about 403 s and a structure entry
+    # at most 350 s (the plan's 7.11 estimate), against the single job's 18.3-minute maximum over 253 green runs, which
+    # doubled and rounded up to 5 is 40. Re-derived from the first runs of the matrix.
     timeout-minutes: 40
     strategy:
       # Every entry reports, so one red guard does not hide another.
@@ -464,7 +466,8 @@ jobs:
     name: Acceptance planner
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung planner: TIMEOUT_PLANNER
+    # Stops a hung planner. Analytic until it has run (§13): a depth-2 checkout, the pnpm and Node setup and two node
+    # scripts, well under 5 minutes, doubled and rounded up to 5. Re-derived from the first runs.
     timeout-minutes: 10
     permissions:
       contents: read
@@ -500,7 +503,10 @@ jobs:
           set -euo pipefail
           node tools/create-gco-app/scripts/acceptance-changes.mjs
 
-      # The bound is in seconds of measured file time: BOUND_RUN
+      # The bound is in seconds of file time (`acceptance/durations.json`): 1,200 s, so an entry holds about 20 minutes
+      # of files, and a heavier file runs alone. The file is provisional: files that did not run to completion in the
+      # sizing run (gco-devkit#1301) carry the plan's estimate under `unmeasured`. The bound is re-derived with the
+      # measured times of the first green packed run.
       - name: Pack the acceptance matrix
         id: pack
         run: |
@@ -524,7 +530,9 @@ jobs:
     if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.run == 'true' }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung entry: TIMEOUT_ACCEPTANCE
+    # Stops a hung entry. Analytic until a green packed run (§13): the heaviest entry, `run-frontend-checks` alone, is
+    # 1,086 s on a laptop, about 116 minutes at the slowest fleet factor measured, 6.4 times, plus install and the shared
+    # build, about 130 minutes; doubled, 260. Re-derived from the first green packed run.
     timeout-minutes: 260
     strategy:
       # Every entry reports, so one red file does not hide another.
@@ -734,14 +742,83 @@ jobs:
           include-hidden-files: true
           retention-days: 30
 
+  # The run's ledgers checked as one run (`acceptance/harness/ledger.ts`): the fleet entries' and the visual job's,
+  # never the parity entries', whose structure files execute no CI step. `acceptance:ledger:check` fails when a
+  # required CI step ran in no entry, or a discovered one in none. The record then says what the run covered: it is
+  # uploaded as `acceptance-full-<tree>` when every file a full run holds has a ledger entry, else as
+  # `acceptance-partial-<tree>`, and a create-gco-app release's lookup reads the first (`acceptance-changes.mjs`).
+  # It runs whenever `acceptance` was due, a red entry included, so a ledger missing from a red run is named too.
+  acceptance-ledger:
+    name: Acceptance ledger
+    needs: [planner, acceptance, acceptance-visual]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.run == 'true' }}
+    # runner-class: fleet — the job owns its route.
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    # Stops a hung check. Analytic until it has run (§13): the install, median 175 s in acceptance-parity, and two
+    # short scripts, about 4 minutes, doubled and rounded up to 5. Re-derived from the first runs.
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      # Hosted-only Actions caches (reusable-workflows.md §11): the fleet binds
+      # its pnpm store from the host, so a cache there only restores and tars
+      # what is already on disk.
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 26.9.0
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
+
+      - name: Install dependencies
+        run: node ci-install.mjs --frozen-lockfile
+
+      - name: Download the run's artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: acceptance-*
+          path: ${{ runner.temp }}/acceptance-run
+          merge-multiple: true
+
+      # The lane prefix keeps the parity entries' `ledger-parity-*.json` out. No ledger at all exits 2.
+      - name: Check the union of the ledgers
+        run: |
+          shopt -s nullglob
+          ledgers=("${RUNNER_TEMP}"/acceptance-run/ledger-shared-*.json "${RUNNER_TEMP}"/acceptance-run/ledger-private-*.json)
+          echo "Ledgers: ${ledgers[*]}"
+          pnpm -C tools/create-gco-app acceptance:ledger:check "${ledgers[@]}"
+
+      - name: Record what the run covered
+        run: |
+          shopt -s nullglob
+          ledgers=("${RUNNER_TEMP}"/acceptance-run/ledger-shared-*.json "${RUNNER_TEMP}"/acceptance-run/ledger-private-*.json)
+          tree="$(git rev-parse 'HEAD^{tree}')"
+          record="${RUNNER_TEMP}/acceptance-record/run.json"
+          mkdir -p "$(dirname "$record")"
+          pnpm -C tools/create-gco-app acceptance:run:record --tree "$tree" --out "$record" "${ledgers[@]}"
+          kind="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).full ? "full" : "partial"' "$record")"
+          echo "RECORD_NAME=acceptance-${kind}-${tree}" >> "$GITHUB_ENV"
+
+      # Kept as long as the repository allows: a release PR may come weeks after the run that tested its tree.
+      - name: Upload the record
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.RECORD_NAME }}
+          path: ${{ runner.temp }}/acceptance-record/run.json
+          if-no-files-found: error
+          retention-days: 90
+
   # The one check the ruleset requires (tools/gh-repo-config/required-checks.json). `always()` makes it
   # report even when a job it needs failed or was cancelled, so a red shard is a red Build & Test and
-  # never a skipped one. `setup`, the test shards, acceptance parity and the planner must succeed. `acceptance` may be
-  # skipped only on `push`, on a draft, or when the planner's `run` is false; `acceptance-visual` only on `push`, on a
-  # draft, or when `visual` is false. Any other result fails, a skip with a flag the planner never wrote included.
+  # never a skipped one. `setup`, the test shards and the planner must succeed; acceptance parity may be skipped only
+  # when the planner's `parity` is false. `acceptance` and the ledger job may be skipped only on `push`, on a draft, or
+  # when the planner's `run` is false; `acceptance-visual` only on `push`, on a draft, or when `visual` is false. Any other result fails, a skip with a flag the planner never wrote included.
   ci:
     name: Build & Test
-    needs: [setup, test, acceptance-parity, planner, acceptance, acceptance-visual]
+    needs: [setup, test, acceptance-parity, planner, acceptance, acceptance-visual, acceptance-ledger]
     if: ${{ always() }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
@@ -761,9 +838,10 @@ jobs:
           PARITY: ${{ needs.planner.outputs.parity }}
           ACCEPTANCE_RESULT: ${{ needs.acceptance.result }}
           VISUAL_RESULT: ${{ needs.acceptance-visual.result }}
+          LEDGER_RESULT: ${{ needs.acceptance-ledger.result }}
         run: |
           echo "event: ${EVENT_NAME}; draft: ${DRAFT}; run: ${RUN}; visual: ${VISUAL}; parity: ${PARITY}"
-          echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}; acceptance parity: ${PARITY_RESULT}; planner: ${PLANNER_RESULT}; acceptance: ${ACCEPTANCE_RESULT}; acceptance-visual: ${VISUAL_RESULT}"
+          echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}; acceptance parity: ${PARITY_RESULT}; planner: ${PLANNER_RESULT}; acceptance: ${ACCEPTANCE_RESULT}; acceptance-visual: ${VISUAL_RESULT}; acceptance ledger: ${LEDGER_RESULT}"
           problems=()
           [ "$SETUP_RESULT" = success ] || problems+=("setup is ${SETUP_RESULT}")
           [ "$TEST_RESULT" = success ] || problems+=("the test shards are ${TEST_RESULT}")
@@ -784,6 +862,11 @@ jobs:
             success) ;;
             skipped) [ "$exempt" = true ] || [ "$VISUAL" = false ] || problems+=("acceptance-visual is skipped with visual=${VISUAL}") ;;
             *) problems+=("acceptance-visual is ${VISUAL_RESULT}") ;;
+          esac
+          case "$LEDGER_RESULT" in
+            success) ;;
+            skipped) [ "$exempt" = true ] || [ "$RUN" = false ] || problems+=("the acceptance ledger is skipped with run=${RUN}") ;;
+            *) problems+=("the acceptance ledger is ${LEDGER_RESULT}") ;;
           esac
           if [ "${#problems[@]}" -gt 0 ]; then
             for p in "${problems[@]}"; do echo "::error title=Build & Test::${p}"; done

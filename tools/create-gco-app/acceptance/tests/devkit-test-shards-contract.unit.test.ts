@@ -6,10 +6,11 @@
  * a test script is in exactly one shard. This file holds the workflow to the map: the
  * `test` job's matrix is exactly the map's shard keys, with no `include` or `exclude`, the
  * shard step runs the pinned command that selects its packages from the map, and the `ci`
- * job, the one named `Build & Test`, needs `setup`, `test`, `acceptance-parity`, the acceptance planner, `acceptance`
- * and `acceptance-visual`, runs whatever they returned and fails unless each succeeded or was skipped where the Design
- * allows it: the two acceptance jobs on `push`, on a draft, or with the planner's flag false, and `acceptance-parity`
- * with the planner's `parity` false alone. `acceptance-parity` is a matrix from the planner: one `checks` entry runs
+ * job, the one named `Build & Test`, needs `setup`, `test`, `acceptance-parity`, the acceptance planner, `acceptance`,
+ * `acceptance-visual` and `acceptance-ledger`, runs whatever they returned and fails unless each succeeded or was
+ * skipped where the Design allows it: the two acceptance jobs and the ledger job on `push`, on a draft, or with the
+ * planner's flag false, and `acceptance-parity` with the planner's `parity` false alone. The ledger job checks the
+ * union of the run's lane ledgers and records the run's coverage under its tree. `acceptance-parity` is a matrix from the planner: one `checks` entry runs
  * the guards, each `structure` entry runs its packed `structure-*` files, and each step is pinned to its kind. The gate
  * script is pinned as text and also run under bash for each combination. No `defaults` reach the pinned steps. A
  * shard key missing from the matrix would drop its packages' tests without a red anywhere.
@@ -52,6 +53,7 @@ const GATE_ENV: Readonly<Record<string, string>> = {
   PARITY: '${{ needs.planner.outputs.parity }}',
   ACCEPTANCE_RESULT: '${{ needs.acceptance.result }}',
   VISUAL_RESULT: '${{ needs.acceptance-visual.result }}',
+  LEDGER_RESULT: '${{ needs.acceptance-ledger.result }}',
 };
 /** The jobs `Build & Test` needs. */
 const GATE_NEEDS = [
@@ -61,6 +63,7 @@ const GATE_NEEDS = [
   'planner',
   'acceptance',
   'acceptance-visual',
+  'acceptance-ledger',
 ];
 /**
  * The gate's `run`, pinned whole: any edit to it, such as an early `exit 0` or `= failure`, is a contract change.
@@ -69,7 +72,7 @@ const GATE_NEEDS = [
  */
 const GATE_RUN = [
   'echo "event: ${EVENT_NAME}; draft: ${DRAFT}; run: ${RUN}; visual: ${VISUAL}; parity: ${PARITY}"',
-  'echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}; acceptance parity: ${PARITY_RESULT}; planner: ${PLANNER_RESULT}; acceptance: ${ACCEPTANCE_RESULT}; acceptance-visual: ${VISUAL_RESULT}"',
+  'echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}; acceptance parity: ${PARITY_RESULT}; planner: ${PLANNER_RESULT}; acceptance: ${ACCEPTANCE_RESULT}; acceptance-visual: ${VISUAL_RESULT}; acceptance ledger: ${LEDGER_RESULT}"',
   'problems=()',
   '[ "$SETUP_RESULT" = success ] || problems+=("setup is ${SETUP_RESULT}")',
   '[ "$TEST_RESULT" = success ] || problems+=("the test shards are ${TEST_RESULT}")',
@@ -90,6 +93,11 @@ const GATE_RUN = [
   '  success) ;;',
   '  skipped) [ "$exempt" = true ] || [ "$VISUAL" = false ] || problems+=("acceptance-visual is skipped with visual=${VISUAL}") ;;',
   '  *) problems+=("acceptance-visual is ${VISUAL_RESULT}") ;;',
+  'esac',
+  'case "$LEDGER_RESULT" in',
+  '  success) ;;',
+  '  skipped) [ "$exempt" = true ] || [ "$RUN" = false ] || problems+=("the acceptance ledger is skipped with run=${RUN}") ;;',
+  '  *) problems+=("the acceptance ledger is ${LEDGER_RESULT}") ;;',
   'esac',
   'if [ "${#problems[@]}" -gt 0 ]; then',
   '  for p in "${problems[@]}"; do echo "::error title=Build & Test::${p}"; done',
@@ -329,6 +337,7 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
     'planner',
     'acceptance',
     'acceptance-visual',
+    'acceptance-ledger',
   ]) {
     if (jobs[id]?.defaults !== undefined) problems.push(`job ${id} sets defaults`);
   }
@@ -394,6 +403,7 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
     'planner',
     'acceptance',
     'acceptance-visual',
+    'acceptance-ledger',
   ]) {
     if (typeof jobs[id]?.['timeout-minutes'] !== 'number')
       problems.push(`job ${id} sets no timeout-minutes`);
@@ -406,6 +416,77 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
     problems.push(`acceptance parity sets ${ALLOW_SKIPS_ENV}`);
   problems.push(...acceptanceRunProblems(jobs));
   problems.push(...plannerProblems(jobs));
+  problems.push(...ledgerJobProblems(jobs['acceptance-ledger']));
+  return problems;
+}
+
+/** The ledger job's pinned parts: what it waits for, when it runs, the check, the record and its upload. */
+const LEDGER_NEEDS = ['planner', 'acceptance', 'acceptance-visual'];
+/** `!cancelled()`: a red entry still has its ledgers checked, so a ledger missing from a red run is named. */
+const LEDGER_IF =
+  "${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.run == 'true' }}";
+/** The lane ledgers alone (`ledger-<lane>-<shard>.json`): the parity entries' `ledger-parity-*` stay out. */
+const LEDGER_GLOB =
+  'ledgers=("${RUNNER_TEMP}"/acceptance-run/ledger-shared-*.json "${RUNNER_TEMP}"/acceptance-run/ledger-private-*.json)';
+const LEDGER_DOWNLOAD = {
+  name: "Download the run's artifacts",
+  uses: 'actions/download-artifact@v8',
+  with: {
+    pattern: 'acceptance-*',
+    path: '${{ runner.temp }}/acceptance-run',
+    'merge-multiple': true,
+  },
+};
+const LEDGER_CHECK = {
+  name: 'Check the union of the ledgers',
+  run: [
+    'shopt -s nullglob',
+    LEDGER_GLOB,
+    'echo "Ledgers: ${ledgers[*]}"',
+    'pnpm -C tools/create-gco-app acceptance:ledger:check "${ledgers[@]}"',
+    '',
+  ].join('\n'),
+};
+const LEDGER_RECORD = {
+  name: 'Record what the run covered',
+  run: [
+    'shopt -s nullglob',
+    LEDGER_GLOB,
+    `tree="$(git rev-parse 'HEAD^{tree}')"`,
+    'record="${RUNNER_TEMP}/acceptance-record/run.json"',
+    'mkdir -p "$(dirname "$record")"',
+    'pnpm -C tools/create-gco-app acceptance:run:record --tree "$tree" --out "$record" "${ledgers[@]}"',
+    `kind="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).full ? "full" : "partial"' "$record")"`,
+    'echo "RECORD_NAME=acceptance-${kind}-${tree}" >> "$GITHUB_ENV"',
+    '',
+  ].join('\n'),
+};
+const LEDGER_UPLOAD = {
+  name: 'Upload the record',
+  uses: 'actions/upload-artifact@v7',
+  with: {
+    name: '${{ env.RECORD_NAME }}',
+    path: '${{ runner.temp }}/acceptance-record/run.json',
+    'if-no-files-found': 'error',
+    'retention-days': 90,
+  },
+};
+
+/** Every way the ledger job departs from its pins. Its last four steps are pinned whole, in order. */
+function ledgerJobProblems(job: Job | undefined): string[] {
+  if (job === undefined) return ['no `acceptance-ledger` job'];
+  const problems: string[] = [];
+  if (canonical(job.needs) !== canonical(LEDGER_NEEDS))
+    problems.push('acceptance-ledger does not need the planner, acceptance and acceptance-visual');
+  if (job.if !== LEDGER_IF) problems.push('acceptance-ledger does not run on its pinned condition');
+  const tail = (job.steps ?? []).slice(-4);
+  const pinned = [LEDGER_DOWNLOAD, LEDGER_CHECK, LEDGER_RECORD, LEDGER_UPLOAD];
+  pinned.forEach((pin, i) => {
+    if (canonical(tail[i]) !== canonical(pin))
+      problems.push(
+        `acceptance-ledger step ${String(i + 1)} of the last four is not "${pin.name}" as pinned`,
+      );
+  });
   return problems;
 }
 
@@ -897,6 +978,7 @@ const ALL_GREEN: Readonly<Record<string, string>> = {
   PARITY: 'true',
   ACCEPTANCE_RESULT: 'success',
   VISUAL_RESULT: 'success',
+  LEDGER_RESULT: 'success',
 };
 
 describe('Build & Test — the gate script decides as the Design allows', () => {
@@ -904,7 +986,11 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
     expect(Object.keys(ALL_GREEN).sort()).toEqual(Object.keys(GATE_ENV).sort());
   });
 
-  const skipped = { ACCEPTANCE_RESULT: 'skipped', VISUAL_RESULT: 'skipped' };
+  const skipped = {
+    ACCEPTANCE_RESULT: 'skipped',
+    VISUAL_RESULT: 'skipped',
+    LEDGER_RESULT: 'skipped',
+  };
   const passes: [string, Record<string, string>][] = [
     ['every job succeeded on a ready pull request', {}],
     [
@@ -920,8 +1006,8 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
       { RUN: 'false', VISUAL: 'false', ...skipped },
     ],
     [
-      'acceptance skipped with run false, the visual job green',
-      { RUN: 'false', ACCEPTANCE_RESULT: 'skipped' },
+      'acceptance and the ledger skipped with run false, the visual job green',
+      { RUN: 'false', ACCEPTANCE_RESULT: 'skipped', LEDGER_RESULT: 'skipped' },
     ],
     [
       'the visual job skipped with visual false, acceptance green',
@@ -959,6 +1045,22 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
       'the planner is failure',
     ],
     ['a failed acceptance entry', { ACCEPTANCE_RESULT: 'failure' }, 'acceptance is failure'],
+    [
+      'a skipped ledger with run true on a ready pull request',
+      { LEDGER_RESULT: 'skipped' },
+      'the acceptance ledger is skipped with run=true',
+    ],
+    [
+      'a skipped ledger whose planner wrote no flag',
+      { RUN: '', ACCEPTANCE_RESULT: 'skipped', LEDGER_RESULT: 'skipped' },
+      'the acceptance ledger is skipped with run=',
+    ],
+    ['a failed ledger check', { LEDGER_RESULT: 'failure' }, 'the acceptance ledger is failure'],
+    [
+      'a failed ledger check on a draft',
+      { DRAFT: 'true', LEDGER_RESULT: 'failure' },
+      'the acceptance ledger is failure',
+    ],
     [
       'a cancelled acceptance-visual',
       { VISUAL_RESULT: 'cancelled' },
@@ -1019,7 +1121,7 @@ describe('Build & Test — the planner and the jobs it drives', () => {
       d.jobs['planner']!.steps!.find((s) => s.name === CHANGES_STEP)!;
 
     // A dropped need hides the job's result from the gate.
-    for (const need of ['planner', 'acceptance', 'acceptance-visual']) {
+    for (const need of ['planner', 'acceptance', 'acceptance-visual', 'acceptance-ledger']) {
       const dropped = doc();
       dropped.jobs['ci']!.needs = GATE_NEEDS.filter((n) => n !== need);
       expect(shardWiringProblems(dropped, keys)).toEqual([`Build & Test does not need ${need}`]);
@@ -1095,6 +1197,40 @@ describe('Build & Test — the planner and the jobs it drives', () => {
     };
     expect(shardWiringProblems(fixedMatrix, keys)).toEqual([
       "acceptance's matrix is not the planner's",
+    ]);
+
+    // The ledger job: its needs, its condition and its pinned steps.
+    const ledgerOf = (d: { jobs: Record<string, Job> }) => d.jobs['acceptance-ledger']!;
+    const noVisualNeed = doc();
+    ledgerOf(noVisualNeed).needs = ['planner', 'acceptance'];
+    expect(shardWiringProblems(noVisualNeed, keys)).toEqual([
+      'acceptance-ledger does not need the planner, acceptance and acceptance-visual',
+    ]);
+    const greenOnly = doc();
+    ledgerOf(greenOnly).if = String(ledgerOf(greenOnly).if).replace('!cancelled() && ', '');
+    expect(shardWiringProblems(greenOnly, keys)).toEqual([
+      'acceptance-ledger does not run on its pinned condition',
+    ]);
+    const parityLedgers = doc();
+    const checkStep = ledgerOf(parityLedgers).steps!.find((st) => st.name === LEDGER_CHECK.name)!;
+    checkStep.run = String(checkStep.run).replace(
+      '"${RUNNER_TEMP}"/acceptance-run/ledger-private-*.json',
+      '"${RUNNER_TEMP}"/acceptance-run/ledger-*.json',
+    );
+    expect(shardWiringProblems(parityLedgers, keys)).toEqual([
+      'acceptance-ledger step 2 of the last four is not "Check the union of the ledgers" as pinned',
+    ]);
+    const alwaysFull = doc();
+    const recordStep = ledgerOf(alwaysFull).steps!.find((st) => st.name === LEDGER_RECORD.name)!;
+    recordStep.run = String(recordStep.run).replace('acceptance-${kind}-', 'acceptance-full-');
+    expect(shardWiringProblems(alwaysFull, keys)).toEqual([
+      'acceptance-ledger step 3 of the last four is not "Record what the run covered" as pinned',
+    ]);
+    const quietRecord = doc();
+    const uploadStep = ledgerOf(quietRecord).steps!.at(-1)! as { with?: Record<string, unknown> };
+    uploadStep.with!['if-no-files-found'] = 'warn';
+    expect(shardWiringProblems(quietRecord, keys)).toEqual([
+      'acceptance-ledger step 4 of the last four is not "Upload the record" as pinned',
     ]);
 
     const noPlannerTimeout = doc();
