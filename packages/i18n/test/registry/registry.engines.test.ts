@@ -21,11 +21,10 @@
  *
  * A bump of either pin fails here until the verdicts are re-probed (README "Re-probing the engines").
  */
+import { build } from 'esbuild';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-
-import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
 
 import { SECOND_DEFAULT, fetchFromWorkerd, playwrightBuild, runNode, runPlaywright, runWorkerd } from '../../scripts/probe/engines.ts';
@@ -187,7 +186,7 @@ describe('workerd, formatting live', () => {
         logLevel: 'silent',
       });
       const body = await fetchFromWorkerd(WORKERD, workerdCompatibilityDate(), bundled.outputFiles[0]?.text ?? '');
-      type Row = { printed: string; locale: string };
+      interface Row { printed: string; locale: string }
       const live = JSON.parse(body) as { ny: Row; iu: Row; en: string };
       expect(live.en).toBe('January 15, 2026');
       // workerd has no ny or iu locale and falls back to its default, en-US, which prints the same string; so

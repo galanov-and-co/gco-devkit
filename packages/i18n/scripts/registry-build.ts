@@ -23,10 +23,10 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { readRegistrySource } from './registry/source.ts';
-import type { RegistrySource, SourceLanguage } from './registry/source.ts';
 import { BROWSER_ENGINES, CAPABILITY_SETS, DATA_SETS, ENGINES } from '../src/registry/sets.ts';
 import type { DataSet } from '../src/registry/sets.ts';
+import { readRegistrySource } from './registry/source.ts';
+import type { RegistrySource, SourceLanguage } from './registry/source.ts';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const REGISTRY_YAML = path.join(packageRoot, 'registry', 'languages.yaml');

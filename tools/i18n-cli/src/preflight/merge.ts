@@ -23,7 +23,7 @@ export function lockedPaths(text: string): string[] {
     const top = /^ {2}"([a-z]+)": /.exec(line);
     if (top !== null) section = top[1];
     const file = section === 'files' ? /^ {4}"([^"]+)": "/.exec(line) : null;
-    if (file !== null) paths.add(file[1] as string);
+    if (file !== null) paths.add(file[1]!);
   }
   return [...paths];
 }

@@ -4,9 +4,9 @@
  * (the pool's default path, the default plant count, the per-run outcomes) dropped, so the drill's runs stay
  * reproducible.
  */
+import { getLanguage } from '@galanov-and-co/i18n/registry';
 import { readFileSync } from 'node:fs';
 
-import { getLanguage } from '@galanov-and-co/i18n/registry';
 
 import type { Lock, ModelCell } from '../src/lock/format.js';
 import { batches, featureOf } from '../src/translate/batch.js';
@@ -106,11 +106,11 @@ export function insertPlants(run: PlantRun, lock: Lock, input: PlantInput): Batc
   const load = first.map(() => 0);
   const after = new Map<string, Unit[]>();
   for (let j = 0, b = 0; j < total; j += 1, b += 1) {
-    while ((load[b % first.length] as number) >= (first[b % first.length] as Batch).units.length) b += 1;
-    const batch = first[b % first.length] as Batch;
-    load[b % first.length] = (load[b % first.length] as number) + 1;
-    const anchor = batch.units[Math.floor(random() * batch.units.length)] as Unit;
-    const item = pool[(offset + j) % pool.length] as PoolItem;
+    while ((load[b % first.length]!) >= (first[b % first.length]!).units.length) b += 1;
+    const batch = first[b % first.length]!;
+    load[b % first.length] = (load[b % first.length]!) + 1;
+    const anchor = batch.units[Math.floor(random() * batch.units.length)]!;
+    const item = pool[(offset + j) % pool.length]!;
     const key = syntheticKey(run, featureOf(anchor.key), input.productKeys);
     run.planted.set(key, { key, item });
     after.set(anchor.key, [...(after.get(anchor.key) ?? []), { key, english: { message: item.changed, context: item.context } }]);

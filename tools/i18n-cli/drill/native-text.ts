@@ -11,9 +11,9 @@
  *
  * `pnpm exec tsx drill/native-text.ts <out.json> [code…]` writes every language's text, or the codes named.
  */
+import { LANGUAGES } from '@galanov-and-co/i18n/registry';
 import { writeFileSync } from 'node:fs';
 
-import { LANGUAGES } from '@galanov-and-co/i18n/registry';
 
 export const SENTENCES = 200;
 const PER_ARTICLE = 5;
@@ -133,7 +133,7 @@ const pagesOf = (body: Record<string, unknown>): Page[] =>
   ((body['query'] as { pages?: Record<string, unknown>[] } | undefined)?.pages ?? []).map((p) => ({
     title: String(p['title']),
     revid: ((p['revisions'] as { revid?: number }[] | undefined)?.[0]?.revid ?? null),
-    extract: String(p['extract'] ?? ''),
+    extract: typeof p['extract'] === 'string' ? p['extract'] : '',
   }));
 
 /** mulberry32: a seeded uniform draw, so Incubator's page order is repeatable. */

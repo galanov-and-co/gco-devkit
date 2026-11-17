@@ -8,8 +8,8 @@ import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { compileSource, compileTranslation, writeFormatData } from '../../src/build/index.js';
 import { readFormatData, readPayload } from '../../src/build/format-data.js';
+import { compileSource, compileTranslation, writeFormatData } from '../../src/build/index.js';
 import { LANGUAGES } from '../../src/registry/languages.js';
 import { FORMAT_DATA_SETS } from '../../src/registry/sets.js';
 import type { FormatData } from '../../src/shared/format-data.js';

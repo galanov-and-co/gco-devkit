@@ -263,10 +263,11 @@ export function installPluralRulesLookup(intl: { PluralRules: PluralRulesClass }
       const lookup = withLookup(options) as Intl.PluralRulesOptions | undefined;
       const given = lookup?.localeMatcher === 'lookup' ? minimizedFirst(locales) : locales;
       super(given as Locales, lookup);
-      // FormatJS accepted the options, so they convert to an object and name a valid notation or none.
+      // FormatJS accepted the options, so they convert to an object and name a valid notation or none; String()
+      // keeps FormatJS's own conversion of a non-string notation.
       notations.set(
         this,
-        String((Object(lookup) as { notation?: unknown }).notation ?? 'standard'),
+        String((Object(lookup) as { notation?: string }).notation ?? 'standard'),
       );
     }
 

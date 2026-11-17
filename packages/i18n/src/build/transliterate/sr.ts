@@ -24,7 +24,7 @@ export function serbianToLatin(text: string): string {
       if (ch === lower) return latin;
       // A capital digraph: all capitals beside another capital (ЉУБАВ, АЉ), title case otherwise (Љубав).
       const allCaps = isUpper(chars[i + 1]) || (isUpper(chars[i - 1]) && !/\p{L}/u.test(chars[i + 1] ?? ''));
-      return allCaps ? latin.toUpperCase() : (latin[0] as string).toUpperCase() + latin.slice(1);
+      return allCaps ? latin.toUpperCase() : (latin[0]!).toUpperCase() + latin.slice(1);
     })
     .join('');
 }

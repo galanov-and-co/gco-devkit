@@ -20,7 +20,7 @@ function serbianToCyrillic(text: string): string {
       i += 2;
       continue;
     }
-    const ch = text[i] as string;
+    const ch = text[i]!;
     const cyrillic = single[ch.toLowerCase()];
     out += cyrillic === undefined ? ch : ch === ch.toLowerCase() ? cyrillic : cyrillic.toUpperCase();
     i += 1;
@@ -38,20 +38,20 @@ const SERBIAN = [
 
 describe('transliterate: sr-Latn from sr', () => {
   it('writes Gaj\'s Latin letter for letter, digraphs cased by their neighbours', () => {
-    expect(transliterate(SERBIAN[1] as string, 'sr-Latn')).toBe('Ljubav, njega, džak, đak, ćuprija, šuma, žaba, čaša, hleb, fenjer.');
-    expect(transliterate(SERBIAN[2] as string, 'sr-Latn')).toBe('LJUBAV I NJEGA: Džep');
+    expect(transliterate(SERBIAN[1]!, 'sr-Latn')).toBe('Ljubav, njega, džak, đak, ćuprija, šuma, žaba, čaša, hleb, fenjer.');
+    expect(transliterate(SERBIAN[2]!, 'sr-Latn')).toBe('LJUBAV I NJEGA: Džep');
   });
 
   it('round-trips: Latin back to Cyrillic gives the Cyrillic (text with no Latin, placeholders or tags)', () => {
-    for (const text of [SERBIAN[1] as string, SERBIAN[2] as string, 'Шта је ово? Ђурђевдан у Нишу, 12. маја.']) {
+    for (const text of [SERBIAN[1]!, SERBIAN[2]!, 'Шта је ово? Ђурђевдан у Нишу, 12. маја.']) {
       expect(serbianToCyrillic(transliterate(text, 'sr-Latn'))).toBe(text);
     }
   });
 
   it('protects placeholders, tags, plural keywords, URLs and keep terms', () => {
-    expect(transliterate(SERBIAN[0] as string, 'sr-Latn', { keep: ['Nightale'] })).toBe('Dobro došli u Nightale, {name}!');
-    expect(transliterate(SERBIAN[4] as string, 'sr-Latn')).toBe('Pročitaj <link>uslove</link> na https://example.com/uslovi pre početka.');
-    expect(transliterate(SERBIAN[3] as string, 'sr-Latn')).toBe('{count, plural, one {# priča} few {# priče} other {# priča}}');
+    expect(transliterate(SERBIAN[0]!, 'sr-Latn', { keep: ['Nightale'] })).toBe('Dobro došli u Nightale, {name}!');
+    expect(transliterate(SERBIAN[4]!, 'sr-Latn')).toBe('Pročitaj <link>uslove</link> na https://example.com/uslovi pre početka.');
+    expect(transliterate(SERBIAN[3]!, 'sr-Latn')).toBe('{count, plural, one {# priča} few {# priče} other {# priča}}');
   });
 });
 

@@ -4,11 +4,10 @@
  * Chromium, WebKit and Gecko: they keep their isolates, as decisions.md PD-47 keeps them in attributes.
  * Setup as `test/registry/registry.engines.test.ts` describes.
  */
+import { build } from 'esbuild';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-
-import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
 
 import { fetchFromWorkerd } from '../../scripts/probe/engines.ts';
@@ -92,11 +91,11 @@ describe.each([
         // The plan carries each loaded language's data (23 MB for Gecko): as a script it reaches Gecko in about a
         // second, where Playwright's argument serialisation took minutes.
         await page.addScriptTag({ content: `globalThis.correctnessPlan = ${JSON.stringify(plan)};` });
-        type Realm = { correctnessPlan: CorrectnessPlan; runCorrectness(p: CorrectnessPlan): CaseResult[] };
+        interface Realm { correctnessPlan: CorrectnessPlan; runCorrectness(p: CorrectnessPlan): CaseResult[] }
         return page.evaluate(() => (globalThis as unknown as Realm).runCorrectness((globalThis as unknown as Realm).correctnessPlan), undefined);
       });
       console.info(`${engine}: ${results.length} cases over ${plan.languages.length} languages; skipped:\n${describeSkipped(skipped)}\n${describeLoaded(plan)}`);
-      expect(results.filter((r) => r.actual !== r.expected).sort((a, b) => a.name.localeCompare(b.name))).toEqual(
+      expect(results.filter((r) => r.actual !== r.expected).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))).toEqual(
         portUnclaimed(engine, process.platform).map((code) => ({ name: `${code} plural claim (${code})`, actual: 'not claimed', expected: 'claimed' })),
       );
       expect(plan.languages.filter((l) => l.number !== undefined).length).toBeGreaterThan(100);

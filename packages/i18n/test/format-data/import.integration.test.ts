@@ -2,6 +2,7 @@
  * `./build` imports where `import.meta.url` is null, as under the scaffolded mobile app's Jest: `format-data.ts`
  * creates its `require` on first use, so importing the entry point calls no `createRequire`.
  */
+import type * as NodeModule from 'node:module';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 afterEach(() => {
@@ -13,7 +14,7 @@ describe('the ./build entry point', () => {
   it('imports without resolving a module, where import.meta.url is null', async () => {
     vi.resetModules();
     vi.doMock('node:module', async (original) => {
-      const actual = await original<typeof import('node:module')>();
+      const actual = await original<typeof NodeModule>();
       // What Jest's runtime is handed for `createRequire(import.meta.url)`.
       return { ...actual, createRequire: () => actual.createRequire(null as unknown as string) };
     });

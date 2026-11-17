@@ -15,10 +15,10 @@
  * lock file of the drill's own before it is made, as `translate` records its calls. The caps the runner passes are what
  * is left of the go-ahead's, so a go-ahead spread over several locks keeps one budget.
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 import type { SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
 import { getLanguage } from '@galanov-and-co/i18n/registry';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 import { emptyLock, parseLock, writeLock } from '../src/lock/format.js';
 import type { Lock } from '../src/lock/format.js';
@@ -30,8 +30,8 @@ import { ledgerOf, reserve, settleCall } from '../src/translate/budget.js';
 import type { CallRecord, Ledger, Spend } from '../src/translate/budget.js';
 import type { Cell, Item, ModelClient, Reply, ReviewItem } from '../src/translate/client.js';
 import type { Unit } from '../src/translate/plan.js';
-import type { PoolItem } from './plant-pool.js';
 import { jsonOf, parseReview, parseTranslate, REVIEW_ANSWER, REVIEW_INSTRUCTIONS, reviewPrompt } from '../src/translate/review.js';
+import type { PoolItem } from './plant-pool.js';
 import { unitSizes } from './sizes.js';
 
 /** One item an arm judges: a plant or a decoy under a synthetic key, or a sample unit under its own. */
@@ -101,13 +101,13 @@ export function armItems(input: {
     drawn.push({ source: 'plant', id: item.id, english: item.original, context: item.context, translation: plant.translation });
     let best = -1;
     for (let i = 0; i < free.length; i += 1) {
-      const gap = (k: number): number => Math.abs(bytes((input.en[free[k] as string] as SourceCatalog[string]).message) - bytes(item.original));
+      const gap = (k: number): number => Math.abs(bytes((input.en[free[k]!]!).message) - bytes(item.original));
       if (best < 0 || gap(i) < gap(best)) best = i;
     }
     if (best < 0) continue;
     const [key] = free.splice(best, 1) as [string];
-    const unit = input.en[key] as SourceCatalog[string];
-    drawn.push({ source: 'decoy', id: key, english: unit.message, context: unit.context, translation: messageOf(input.catalog[key] as TranslationCatalog[string]) });
+    const unit = input.en[key]!;
+    drawn.push({ source: 'decoy', id: key, english: unit.message, context: unit.context, translation: messageOf(input.catalog[key]!) });
   }
   const order = drawn.map((item) => [input.random(), item] as const).sort((a, b) => a[0] - b[0]);
   return order.map(([, item], i) => ({ key: `item.${String(i + 1).padStart(2, '0')}`, ...item }));
@@ -290,10 +290,10 @@ export interface EffectInput {
 export async function runEffect(spender: Spender, tag: string, cells: { judge: Cell; translator: Cell; reviewer: Cell }, input: EffectInput): Promise<EffectUnit[]> {
   const keys = sentenceKeys(input.en).filter((key) => messageOf(input.catalog[key] ?? '').trim() !== '');
   const unitItem = (key: string, translation: string): ArmItem => {
-    const unit = input.en[key] as SourceCatalog[string];
+    const unit = input.en[key]!;
     return { key, source: 'unit', id: key, english: unit.message, context: unit.context, translation };
   };
-  const first = await judge(spender, tag, cells.judge, input.product, keys.map((k) => unitItem(k, messageOf(input.catalog[k] as TranslationCatalog[string]))), 'effect');
+  const first = await judge(spender, tag, cells.judge, input.product, keys.map((k) => unitItem(k, messageOf(input.catalog[k]!))), 'effect');
   const retried = await retryFlagged(spender, tag, cells, input, first.flags, 'A reviewer with a back-translation flagged this translation');
   const again = retried.size === 0 ? undefined : await judge(spender, tag, cells.judge, input.product, [...retried].map(([k, r]) => unitItem(k, r.translation)), 'effect-rejudge');
   return effectUnits(keys, first.flags, input.retriedKeys, retried, again?.flags);
@@ -321,18 +321,18 @@ export async function retryFlagged(
   const retried = new Map<string, Retried>();
   if (toRetry.length === 0) return retried;
   const context = { en: input.en, product: input.product, keep: [] as string[], catalog: input.catalog };
-  const features = [...new Set(toRetry.map((k) => k.split('.')[0] as string))];
+  const features = [...new Set(toRetry.map((k) => k.split('.')[0]!))];
   const brief = briefFor(context, tag, { keys: toRetry, features });
   const items: Item[] = toRetry.map((k) => itemOf({ key: k, english: input.en[k] } as Unit, `${why}: ${flags.get(k) ?? ''}`));
   const english = items.map((i) => i.english);
   const translated = parseTranslate((await spender.call('translate', 'effect-retry-translate', tag, cells.translator, translatePrompt(brief, items), english)).text);
   const written = new Map(translated.items.map((i) => [i.key, i.message]));
-  const reviewable: ReviewItem[] = items.filter((i) => written.has(i.key)).map((i) => ({ ...i, translation: written.get(i.key) as string }));
+  const reviewable: ReviewItem[] = items.filter((i) => written.has(i.key)).map((i) => ({ ...i, translation: written.get(i.key)! }));
   const reviewed = reviewable.length === 0 ? undefined : parseReview((await spender.call('review', 'effect-retry-review', tag, cells.reviewer, reviewPrompt(brief, reviewable), reviewable.map((i) => i.english))).text);
   for (const item of reviewable) {
     const answer = reviewed?.items.find((a) => a.key === item.key);
     const corrected = answer?.result === 'corrected' && answer.message !== undefined;
-    retried.set(item.key, { translation: corrected ? (answer.message as string) : item.translation, reviewed: answer === undefined ? 'unanswered' : answer.result });
+    retried.set(item.key, { translation: corrected ? answer.message : item.translation, reviewed: answer === undefined ? 'unanswered' : answer.result });
   }
   return retried;
 }
@@ -347,13 +347,13 @@ export function effectUnits(
 ): EffectUnit[] {
   return keys.map((key) => {
     const flagged = flags.has(key);
-    const base = { key, flagged, ...(flagged ? { reason: flags.get(key) as string } : {}) };
+    const base = { key, flagged, ...(flagged ? { reason: flags.get(key)! } : {}) };
     if (!flagged) return { ...base, stillFlagged: false };
-    if (retriedKeys.has(key)) return { ...base, alreadyRetried: true as const, stillFlagged: true, finalReason: flags.get(key) as string };
+    if (retriedKeys.has(key)) return { ...base, alreadyRetried: true as const, stillFlagged: true, finalReason: flags.get(key)! };
     const r = retried.get(key);
     if (r === undefined) return { ...base, stillFlagged: true, finalReason: 'the retry wrote no translation' };
     const still = again?.has(key) === true;
-    return { ...base, retried: r, stillFlagged: still, ...(still ? { finalReason: again?.get(key) as string } : {}) };
+    return { ...base, retried: r, stillFlagged: still, ...(still ? { finalReason: again.get(key)! } : {}) };
   });
 }
 
@@ -440,15 +440,15 @@ export async function runLanguages(spender: Spender, input: ArmsRunInput): Promi
     return r;
   };
   try {
-    const random = input.mode === 'arms' ? seeded(input.seed as number) : undefined;
+    const random = input.mode === 'arms' ? seeded(input.seed!) : undefined;
     for (const tag of input.tags) {
       if (input.mode === 'arms') {
-        const items = armItems({ en: input.en, catalog: input.catalogOf(tag), pool: input.pool as PoolItem[], plants: reportedPlants(input.report as string, tag), random: random as () => number });
+        const items = armItems({ en: input.en, catalog: input.catalogOf(tag), pool: input.pool as PoolItem[], plants: reportedPlants(input.report!, tag), random: random as () => number });
         if (tag in results) continue;
         results[tag] = await runArms(spender, tag, input.cells.judge, input.product, items);
       } else {
         if (tag in results) continue;
-        const units = await runEffect(spender, tag, input.cells, { en: input.en, product: input.product, catalog: input.catalogOf(tag), retriedKeys: retriedOn(input.lock as Lock, tag, input.retryRow as string) });
+        const units = await runEffect(spender, tag, input.cells, { en: input.en, product: input.product, catalog: input.catalogOf(tag), retriedKeys: retriedOn(input.lock!, tag, input.retryRow!) });
         const still = units.filter((u) => u.stillFlagged).length;
         results[tag] = { units, flagged: units.filter((u) => u.flagged).length, retried: units.filter((u) => u.retried !== undefined).length, stillFlagged: still, of: units.length, wilsonLower: wilsonLower(still, units.length) };
       }

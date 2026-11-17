@@ -9,18 +9,18 @@
  * - `effect --root <product> --scores <score json> --ledger <lock> --go-ahead <id> --max-calls <n>
  *   --max-output-tokens <n> --languages <tag,…> --out <json>`: the caps are what is left of the go-ahead's.
  */
+import type { SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
-import type { SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
 
 import { messageOf } from '../src/lock/hash.js';
 import type { Spend } from '../src/translate/budget.js';
-import type { PoolItem } from './plant-pool.js';
 import { effectUnits, reportedPlants, retriedOn, retryFlagged, sentenceKeys, Spender, wilsonLower, writeJson } from './arms.js';
 import { metricx, VARIANTS } from './metricx.js';
 import type { Variant } from './metricx.js';
+import type { PoolItem } from './plant-pool.js';
 
 /** One item arm 3 scores: a real sample unit or a plant, judged against the English it should say. */
 export interface ScoredItem {
@@ -38,7 +38,7 @@ export function arm3Items(tag: string, en: SourceCatalog, catalog: TranslationCa
   const units = sentenceKeys(en)
     .map((key) => ({ key, translation: messageOf(catalog[key] ?? '') }))
     .filter((u) => u.translation.trim() !== '')
-    .map((u) => ({ language: tag, source: 'unit' as const, id: u.key, english: (en[u.key] as SourceCatalog[string]).message, translation: u.translation }));
+    .map((u) => ({ language: tag, source: 'unit' as const, id: u.key, english: (en[u.key]!).message, translation: u.translation }));
   const byId = new Map(pool.map((p) => [p.id, p]));
   const plants = reportedPlants(reportText, tag).flatMap((p) => {
     const item = byId.get(p.id);
@@ -54,7 +54,7 @@ export function cutoffOf(scores: readonly number[]): number {
   const at = 0.9 * (sorted.length - 1);
   const low = Math.floor(at);
   const high = Math.ceil(at);
-  return (sorted[low] as number) + ((sorted[high] as number) - (sorted[low] as number)) * (at - low);
+  return (sorted[low]!) + ((sorted[high]!) - (sorted[low]!)) * (at - low);
 }
 
 /** Whether a score is worse than the cutoff. */
@@ -104,7 +104,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const seconds = (performance.now() - t0) / 1000;
     const maxRssBytes = await scorer.maxRssBytes();
     await scorer.close();
-    const scored: ScoredItem[] = items.map((item, i) => ({ ...item, score: scores[i] as number }));
+    const scored: ScoredItem[] = items.map((item, i) => ({ ...item, score: scores[i]! }));
     const cutoff = cutoffOf(scored.filter((s) => s.source === 'unit').map((s) => s.score));
     const per = Object.fromEntries(
       tags.map((tag) => {
@@ -142,9 +142,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         const retried = await retryFlagged(spender, tag, retry, input, flagged, 'A quality-estimation model flagged this translation');
         const again = new Map<string, string>();
         const entries = [...retried];
-        const scores = await scorer.score(entries.map(([key, r]) => ({ source: (en[key] as SourceCatalog[string]).message, hypothesis: r.translation })));
+        const scores = await scorer.score(entries.map(([key, r]) => ({ source: (en[key]!).message, hypothesis: r.translation })));
         entries.forEach(([key], i) => {
-          const score = scores[i] as number;
+          const score = scores[i]!;
           rescores.push({ language: tag, id: key, score });
           if (flags(score, cutoff)) again.set(key, `rescored ${score.toFixed(2)}, worse than ${cutoff.toFixed(2)}`);
         });

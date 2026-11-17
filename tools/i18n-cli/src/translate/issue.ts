@@ -221,7 +221,7 @@ export const ghTransport = (): GitHub => ({
       await gh([`${repo}/labels/${encodeURIComponent(name)}`]);
       return true;
     } catch (error) {
-      if (/HTTP 404/.test((error as Error).message)) return false;
+      if ((error as Error).message.includes('HTTP 404')) return false;
       throw error;
     }
   },

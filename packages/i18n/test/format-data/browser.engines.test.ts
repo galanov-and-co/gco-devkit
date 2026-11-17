@@ -5,16 +5,16 @@
  * is bundled and formats through FormatJS, as FormatJS prints it in Node. Setup as
  * `test/registry/registry.engines.test.ts` describes.
  */
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
 import ListFormat from '@formatjs/intl-listformat';
 import { NumberFormat } from '@formatjs/intl-numberformat';
 import RelativeTimeFormat from '@formatjs/intl-relativetimeformat';
 import { build } from 'esbuild';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { readFormatData, writeFormatData } from '../../src/build/format-data.js';

@@ -5,7 +5,6 @@
  */
 import { Script } from 'node:vm';
 import type { Context } from 'node:vm';
-
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { compileSource, compileTranslation } from '../../src/build/compile.js';

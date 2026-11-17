@@ -5,13 +5,13 @@
  *
  * `pnpm exec tsx drill/sizes.ts` prints every unit and plant with the totals, as JSON.
  */
-import { readFileSync } from 'node:fs';
 
 import type { SourceCatalog } from '@galanov-and-co/i18n/build';
+import { readFileSync } from 'node:fs';
 
-import { wordsOf } from './spans.js';
 import { loadPool } from './plant-pool.js';
 import type { PoolItem } from './plant-pool.js';
+import { wordsOf } from './spans.js';
 
 export const SAMPLE = new URL('./sample/i18n/en.json', import.meta.url);
 export const PLANTS = new URL('./plants.json', import.meta.url);

@@ -3,12 +3,12 @@
  * first translate and first review prompt of one language in a freshly synced fixture.
  */
 import { fakeClient } from '../../src/translate/client.js';
+import type { Cell, FakeClient } from '../../src/translate/client.js';
 import { acceptedLabels } from '../../src/translate/lid/index.js';
 import type { Label, LanguageId } from '../../src/translate/lid/index.js';
-import type { Cell, FakeClient } from '../../src/translate/client.js';
+import { DEFAULT_ROW, RETRY_ROW } from '../../src/translate/route.js';
 import { translate } from '../../src/translate/run.js';
 import { copyFixture, readJson, runSync, writeJson } from '../helpers.js';
-import { DEFAULT_ROW, RETRY_ROW } from '../../src/translate/route.js';
 
 export const OPUS: Cell = { row: DEFAULT_ROW, provider: 'claude', model: 'opus', effort: 'high' };
 export const SOL: Cell = { row: DEFAULT_ROW, provider: 'codex', model: 'gpt-6-sol', effort: 'high' };
@@ -45,7 +45,7 @@ export function fakeLid(tag?: string, read?: (text: string, call: number) => str
       if (tag !== undefined && language !== tag) throw new Error(`fakeLid(${tag}) asked to label ${language}`);
       calls += 1;
       texts.push(...batch);
-      const accepted = acceptedLabels(language)[0] as string;
+      const accepted = acceptedLabels(language)[0]!;
       return Promise.resolve(batch.map((text) => ({ label: read?.(text, calls) ?? accepted, p: 0.9 })));
     },
     close: () => Promise.resolve(),

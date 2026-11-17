@@ -1,11 +1,10 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { pseudoLocalize } from './pseudo.js';
 import { SENTINEL_FORMS, listFiles, pseudoPathSegment, scanContent, scanFiles, uploadListFromWranglerLog } from './pseudo-scan.js';
+import { pseudoLocalize } from './pseudo.js';
 
 const scratch = realpathSync(mkdtempSync(path.join(tmpdir(), 'i18n-pseudo-scan-')));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
@@ -14,10 +13,10 @@ const EN_XA = pseudoLocalize('Welcome to {name}', 'en-XA');
 const AR_XB = pseudoLocalize('Welcome to {name}', 'ar-XB');
 /** What a bundler with an ASCII charset writes: every non-ASCII code unit as `\uXXXX`. */
 const asciiEscaped = (text: string): string =>
-  text.replace(/[^\x20-\x7e]/g, (ch) => `\\u${(ch.codePointAt(0) as number).toString(16).padStart(4, '0')}`);
+  text.replace(/[^\x20-\x7e]/g, (ch) => `\\u${(ch.codePointAt(0)!).toString(16).padStart(4, '0')}`);
 
 describe('scanContent: the sentinel', () => {
-  const encodings: ReadonlyArray<readonly [string, Buffer]> = [
+  const encodings: readonly (readonly [string, Buffer])[] = [
     ['UTF-8', Buffer.from(JSON.stringify({ home: EN_XA }))],
     ['UTF-16LE', Buffer.from(`str:${AR_XB}`, 'utf16le')],
     ['UTF-16LE', Buffer.from(`str:${EN_XA}`, 'utf16le')],
@@ -51,7 +50,7 @@ describe('scanContent: the sentinel', () => {
   });
 
   // The real-paragraph control runs on the E2E scaffold (results.md, Phase 10); these are the marks it stands for.
-  const realText: ReadonlyArray<readonly [string, string]> = [
+  const realText: readonly (readonly [string, string])[] = [
     ['fr', 'Déjà, l’élève prête « ça » à l’hôtel (voir [note]) — à bientôt.'],
     ['vi', 'Tiếng Việt viết bằng chữ Quốc ngữ, có dấu: ă â đ ê ô ơ ư, ạ ả ã ấ ầ ẩ ẫ ậ.'],
     ['ar', '‏مرحبا ‫بالعالم (العربي)‬‏ ١٢٣'],

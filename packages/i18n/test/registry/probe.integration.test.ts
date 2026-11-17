@@ -4,9 +4,8 @@
  * language whose CLDR month names are root's placeholders as lacking dates.
  */
 import { readFileSync } from 'node:fs';
-
-import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 
 import { cldrFlags, cldrFromSnapshot } from '../../scripts/probe/cldr.ts';
 import type { CldrSnapshot } from '../../scripts/probe/cldr.ts';
@@ -239,7 +238,7 @@ describe("the month-name rule (decisions.md PD-52's exception)", () => {
       ]),
     );
     const written = parse(writeProbe(yamlText, cldrFromSnapshot(fixture), results)) as {
-      languages: Array<{ cldr: Record<string, boolean> }>;
+      languages: { cldr: Record<string, boolean> }[];
     };
     expect(written.languages[0]?.cldr).toEqual({ plural: true, number: true, date: false, relativeTime: true, list: true });
   });

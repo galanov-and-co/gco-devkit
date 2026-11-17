@@ -24,22 +24,22 @@
  * after each call. The lock also takes each language's entries and record, so `lid-rates.ts` and `judge()` read the
  * re-reviewed catalogs as they read step 5's.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import path from 'node:path';
 
 import { compileSource, compileTranslation } from '@galanov-and-co/i18n/build';
 import type { CompiledSource, SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 
 import { textOf } from '../src/check/validate.js';
-import { takeHold } from '../src/lock/hold.js';
 import { readLock, writeLock } from '../src/lock/format.js';
 import type { Entry, LanguageRecord, Lock, ModelCell } from '../src/lock/format.js';
 import { messageOf, sourceHash, valueHash } from '../src/lock/hash.js';
+import { takeHold } from '../src/lock/hold.js';
 import { batches, outputRatio } from '../src/translate/batch.js';
-import { ledgerOf, SpendStop } from '../src/translate/budget.js';
-import type { Ledger } from '../src/translate/budget.js';
 import type { Batch } from '../src/translate/batch.js';
 import { briefFor, itemOf, translatePrompt } from '../src/translate/brief.js';
+import { ledgerOf, SpendStop } from '../src/translate/budget.js';
+import type { Ledger } from '../src/translate/budget.js';
 import type { Cell, Item, ReviewItem } from '../src/translate/client.js';
 import { correctiveNote, labelled, mislabelled, passages } from '../src/translate/lid/index.js';
 import type { LanguageId, Mislabelled, Passage } from '../src/translate/lid/index.js';
@@ -50,8 +50,8 @@ import { parseReview, parseTranslate, reviewPrompt } from '../src/translate/revi
 import { judge, reader, received } from '../src/translate/rounds.js';
 import type { Reviewed } from '../src/translate/rounds.js';
 import { RETRY_ROW } from '../src/translate/route.js';
-import { RUN_FILE } from '../src/translate/run.js';
 import type { Cells } from '../src/translate/route.js';
+import { RUN_FILE } from '../src/translate/run.js';
 import { validate } from '../src/translate/validate.js';
 import { retriedOn, Spender, writeJson } from './arms.js';
 import { remaining, selfReviews, spentIn } from './run.js';
@@ -151,7 +151,7 @@ export async function rereview(spender: Spender, language: Step5Language, cells:
   const retriedKeys = retriedOn({ entries: { [tag]: language.entries } } as unknown as Lock, tag, RETRY_ROW);
   const firstPass = keys.filter((k) => !retriedKeys.has(k));
   const retried = keys.filter((k) => retriedKeys.has(k));
-  const unitOf = (key: string): Unit => ({ key, english: en[key] as SourceCatalog[string] });
+  const unitOf = (key: string): Unit => ({ key, english: en[key]! });
   // PD-129: no model reviews its own translation. Refused before any call when a key's re-reviewer would be step 5's translator.
   const own = keys.filter((k) => {
     const translator = language.entries[k]?.translator;
@@ -162,7 +162,7 @@ export async function rereview(spender: Spender, language: Step5Language, cells:
   const context = () => ({ en, product: language.product, keep: language.keep, catalog });
 
   const literal = (s: State): { key: string; text: string } => {
-    const compiled = compileTranslation({ [s.unit.key]: s.valid as string }, { locale: tag, source });
+    const compiled = compileTranslation({ [s.unit.key]: s.valid! }, { locale: tag, source });
     return { key: s.unit.key, text: textOf(compiled.catalog[s.unit.key]) };
   };
 
@@ -196,14 +196,14 @@ export async function rereview(spender: Spender, language: Step5Language, cells:
   }
 
   const fromCatalog = (key: string): State => {
-    const message = messageOf(catalog[key] as TranslationCatalog[string]);
-    return { unit: unitOf(key), first: message, current: message, valid: message, problems: check(unitOf(key), message), translator: cellOf(language.entries[key]?.translator as ModelCell) };
+    const message = messageOf(catalog[key]!);
+    return { unit: unitOf(key), first: message, current: message, valid: message, problems: check(unitOf(key), message), translator: cellOf(language.entries[key]!.translator!) };
   };
 
   const relabel = async (byKey: Map<string, State>, pooled: readonly Passage[]): Promise<Mislabelled[]> => {
     if (!labels) return [];
-    const found = await mislabelled(lid as LanguageId, tag, pooled);
-    for (const { passage, label } of found) for (const key of passage.keys) (byKey.get(key) as State).lid = label;
+    const found = await mislabelled(lid, tag, pooled);
+    for (const { passage, label } of found) for (const key of passage.keys) (byKey.get(key)!).lid = label;
     return found;
   };
 
@@ -220,10 +220,10 @@ export async function rereview(spender: Spender, language: Step5Language, cells:
   async function firstPassBatch(batch: Batch): Promise<void> {
     const states = batch.units.map((u) => fromCatalog(u.key));
     const byKey = new Map(states.map((s) => [s.unit.key, s]));
-    let verdict = (await review(states, batch.features, cells.first.reviewer, 2, 'review')) as Judged;
+    let verdict = (await review(states, batch.features, cells.first.reviewer, 2, 'review'))!;
     // Language-ID, as `translate`'s `languageId`: the corrective translate, then the same passages labelled again.
-    const texts = (ks: readonly string[]) => ks.flatMap((k) => (byKey.get(k)?.valid === undefined ? [] : [literal(byKey.get(k) as State)]));
-    const found = labels ? await mislabelled(lid as LanguageId, tag, passages(texts(states.map((s) => s.unit.key)))) : [];
+    const texts = (ks: readonly string[]) => ks.flatMap((k) => (byKey.get(k)?.valid === undefined ? [] : [literal(byKey.get(k)!)]));
+    const found = labels ? await mislabelled(lid, tag, passages(texts(states.map((s) => s.unit.key)))) : [];
     const corrective: string[] = [];
     if (found.length > 0) {
       const notes = new Map(found.flatMap(({ passage, label }) => passage.keys.map((k) => [k, correctiveNote(tag, label)] as const)));
@@ -250,7 +250,7 @@ export async function rereview(spender: Spender, language: Step5Language, cells:
   async function retriedBatch(batch: Batch): Promise<void> {
     const states = batch.units.map((u) => fromCatalog(u.key));
     const byKey = new Map(states.map((s) => [s.unit.key, s]));
-    const verdict = (await review(states, batch.features, cells.retry.reviewer, 1, 'retried-review')) as Judged;
+    const verdict = (await review(states, batch.features, cells.retry.reviewer, 1, 'retried-review'))!;
     await relabel(byKey, passages(states.flatMap((s) => (s.valid === undefined ? [] : [literal(s)]))));
     write(states);
     records.push({ group: 'retried', keys: batch.units.map((u) => u.key), verdict: recordedVerdict(verdict), corrective: [], retried: [] });
@@ -262,10 +262,10 @@ export async function rereview(spender: Spender, language: Step5Language, cells:
 
   const entries: Record<string, Entry> = {};
   for (const key of keys) {
-    const s = final.get(key) as State;
+    const s = final.get(key)!;
     entries[key] = {
       source: sourceHash(s.unit.english),
-      value: valueHash(s.valid as string),
+      value: valueHash(s.valid!),
       kind: 'model',
       translator: cellOf(s.translator),
       ...(s.result === undefined || s.reviewer === undefined
@@ -280,9 +280,9 @@ export async function rereview(spender: Spender, language: Step5Language, cells:
   const lastBatch = records
     .filter((r) => r.keys.some((k) => step5Last.has(k)))
     .map((r) => r.verdict)
-    .reduce<Verdict | undefined>((a, b) => lower(a, b), undefined) as Verdict;
+    .reduce<Verdict | undefined>((a, b) => lower(a, b), undefined)!;
   const verdict = lower(mine.verdict, lastBatch);
-  const strictest = records.map((r) => r.verdict).reduce<Verdict | undefined>((a, b) => lower(a, b), mine.verdict) as Verdict;
+  const strictest = records.map((r) => r.verdict).reduce<Verdict | undefined>((a, b) => lower(a, b), mine.verdict)!;
   return {
     tag,
     groups: { firstPass, retried },
@@ -293,7 +293,7 @@ export async function rereview(spender: Spender, language: Step5Language, cells:
     batches: records,
     record: languageRecord(tag, entries, verdict),
     step5: language.recorded,
-    catalog: Object.fromEntries(Object.keys(en).flatMap((k) => (catalog[k] === undefined ? [] : [[k, catalog[k]]]))) as TranslationCatalog,
+    catalog: Object.fromEntries(Object.keys(en).flatMap((k) => (catalog[k] === undefined ? [] : [[k, catalog[k]]]))),
     entries,
   };
 }
@@ -303,7 +303,7 @@ export function shardOf(step5: string, tag: string): string {
   const shards = readdirSync(step5).filter((d) => d.startsWith('shard-')).map((d) => path.join(step5, d));
   const found = shards.filter((root) => existsSync(path.join(root, 'i18n/translate.lock')) && tag in readLock(path.join(root, 'i18n/translate.lock')).languages);
   if (found.length !== 1) throw new Error(`${tag} is in ${found.length} of step 5's shards, not 1`);
-  return found[0] as string;
+  return found[0]!;
 }
 
 /** `tag` as step 5's shard `root` left it. */
@@ -475,7 +475,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   process.stdout.write(`${line}\n`);
   for (const c of [first, retry]) if (c.translator.model === c.reviewer.model || c.translator.provider !== 'claude' || c.reviewer.provider !== 'claude') throw new Error(`not Claude cross-model: ${line}`);
   const id = need('go-ahead');
-  const total = { calls: totalCalls as number, outputTokens: totalTokens as number };
+  const total = { calls: totalCalls!, outputTokens: totalTokens! };
   const spender = new Spender(path.join(out, 'i18n/translate.lock'), { goAhead: id, maxCalls: Number(need('max-calls')), maxOutputTokens: Number(need('max-output-tokens')) }, client, acrossShards(id, total, others));
   const lid = tags.some((t) => labelled(t)) ? await (await import('../src/translate/lid/runtime.js')).glotlid((await import('../src/translate/lid/model.js')).modelPath()) : undefined;
   try {

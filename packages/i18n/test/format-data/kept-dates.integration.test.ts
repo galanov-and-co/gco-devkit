@@ -6,21 +6,20 @@
  * products write (`PRODUCT_SHAPES`), kept or through `keptFallback`, must not differ from 3.1.0 in what `changed`
  * lists. One test per group of languages, each in its own reference process, as each takes seconds.
  */
+import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-
-import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { runWithInputFile, writeFormatData } from '../../src/build/format-data.js';
 import { formatDataSets } from '../../src/registry/format-data-sets.js';
 import { LANGUAGES } from '../../src/registry/languages.js';
-import { dropFormatData, registerFormatData } from '../../src/shared/format-data.js';
-import type { FormatData, FormatJsClass } from '../../src/shared/format-data.js';
 import { getDateTimeFormat } from '../../src/shared/format/date.js';
 import { KEPT_DATE_OPTIONS, dateFields, isKeptDateShape, keptFallback } from '../../src/shared/format/kept-dates.js';
+import { dropFormatData, registerFormatData } from '../../src/shared/format-data.js';
+import type { FormatData } from '../../src/shared/format-data.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
 import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 import { PRODUCT_SHAPES, fieldsPrinted, keptCases, partsPrinted, printed, shapeCases } from './kept-dates-cases.ts';
@@ -56,7 +55,7 @@ interface Compared {
 function compare(codes: readonly string[], deep: readonly string[]): Compared {
   const worker = codes.flatMap((code) => {
     const data = JSON.parse(readFileSync(path.join(dir, `${code}.json`), 'utf8')) as FormatData;
-    registerFormatData(code, { date: data.date ?? [] }, { date: DateTimeFormat as unknown as FormatJsClass });
+    registerFormatData(code, { date: data.date ?? [] }, { date: DateTimeFormat });
     expect(Object.keys((DateTimeFormat as unknown as { tzData: object }).tzData)).toEqual([]);
     const printings = keptCases([code], KEPT_DATE_OPTIONS, deep).map((c) => printed(getDateTimeFormat(toLocaleTag(c.code), { ...c.options, timeZone: c.zone }), c));
     dropFormatData(code);
@@ -69,7 +68,7 @@ function compare(codes: readonly string[], deep: readonly string[]): Compared {
 /** `codes`' data as `catalogFor` registers it: kept to `KEPT_DATE_OPTIONS`, other option sets printing `keptFallback`'s. */
 function registerKept(code: string): void {
   const data = JSON.parse(readFileSync(path.join(dir, `${code}.json`), 'utf8')) as FormatData;
-  registerFormatData(code, { date: data.date ?? [] }, { date: DateTimeFormat as unknown as FormatJsClass }, { keptDates: true });
+  registerFormatData(code, { date: data.date ?? [] }, { date: DateTimeFormat }, { keptDates: true });
 }
 
 /** What each of `shapes` prints in `codes` in production, in UTC, part by part, and what it prints in the reference process. */

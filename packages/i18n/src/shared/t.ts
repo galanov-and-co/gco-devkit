@@ -20,22 +20,26 @@ import type { Part, Span } from './markup.js';
 export type CompiledCatalog = Readonly<Record<string, unknown>>;
 
 /** Empty in the package; the generated types (entry `./build`) register the product's messages in it. */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- a product augments it (declaration merging)
 export interface Register {}
 type MessageTable = Record<string, { params: object; tags: string }>;
 type Messages = Register extends { messages: infer M extends MessageTable }
   ? M
   : Record<string, { params: Record<string, unknown>; tags: never }>;
+// `& string` is redundant for the default table but not for a registered one whose keys include numbers.
+// eslint-disable-next-line @typescript-eslint/no-duplicate-type-constituents -- see above
 export type MessageKey = keyof Messages & string;
 type MessageParams<K extends MessageKey> = Messages[K]['params'];
 type MessageTags<K extends MessageKey> = Messages[K]['tags'];
 /** `params` may be left out only when the message has no argument. */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- `{}` is the empty params object being tested
 type ParamArgs<K extends MessageKey> = {} extends MessageParams<K>
   ? [params?: MessageParams<K>]
   : [params: MessageParams<K>];
 /** `tags` is required, with exactly the message's tag names, when it has any; forbidden when it has none. */
 export type TaggedArgs<K extends MessageKey, Render> = [MessageTags<K>] extends [never]
   ? ParamArgs<K>
-  : [params: MessageParams<K>, tags: { readonly [N in MessageTags<K>]: Render }];
+  : [params: MessageParams<K>, tags: Readonly<Record<MessageTags<K>, Render>>];
 
 export interface T {
   /** Plain text; a tagged message returns its words without the tags. */
@@ -64,7 +68,8 @@ interface Entry {
 const ENTRIES = new WeakMap<CompiledCatalog, Map<string, Entry>>();
 const SPLITS = new WeakMap<T, Split>();
 
-const join = (children: Part[]): string => children.join('');
+/** Plain `t` maps every tag to this, so a tag's children are already strings. */
+const join = (children: string[]): string => children.join('');
 const asParts = <S>(out: Formatted<S>): (string | S)[] => (Array.isArray(out) ? out : [out]);
 
 export function createT(catalog: CompiledCatalog, options: CreateTOptions): T {
@@ -75,7 +80,7 @@ export function createT(catalog: CompiledCatalog, options: CreateTOptions): T {
     timeZone: options.timeZone,
   };
   let entries = ENTRIES.get(catalog);
-  if (entries === undefined) ENTRIES.set(catalog, (entries = new Map()));
+  if (entries === undefined) ENTRIES.set(catalog, (entries = new Map<string, Entry>()));
   const held = entries;
 
   const entry = (key: string): Entry => {
@@ -88,7 +93,7 @@ export function createT(catalog: CompiledCatalog, options: CreateTOptions): T {
     return e;
   };
 
-  const run = <S>(key: string, params: object | undefined, handler: (tag: string) => (c: Part[]) => S) => {
+  const run = <S>(key: string, params: object | undefined, handler: (tag: string) => (c: (string | S)[]) => S) => {
     const e = entry(key);
     const values: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
     for (const arg of e.args) {

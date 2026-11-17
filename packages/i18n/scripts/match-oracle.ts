@@ -16,8 +16,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { REGISTRY_YAML, readCldrCore, registryAliases } from './registry-build.ts';
 import { readRegistrySource } from './registry/source.ts';
+import { REGISTRY_YAML, readCldrCore, registryAliases } from './registry-build.ts';
 
 /** The step of the algorithm that gave the answer. */
 export type Step = '1-region' | '1-chain' | '1-order' | '2-cross' | '3-default';
@@ -283,7 +283,8 @@ export function draw(oracle: Oracle): Fixture {
 if (path.resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
   const fixture = draw(createOracle());
   const rows = fixture.rows.map((row) => `    ${JSON.stringify(row)}`).join(',\n');
-  const { rows: _rows, ...head } = fixture;
+  const { seed, perStep, perFlag, size, cases } = fixture;
+  const head = { seed, perStep, perFlag, size, cases };
   const text = `${JSON.stringify(head, null, 2).replace(/\n}$/, `,\n  "rows": [\n${rows}\n  ]\n}`)}\n`;
   writeFileSync(FIXTURE, text);
   console.log(JSON.stringify(head));

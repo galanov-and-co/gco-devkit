@@ -4,9 +4,9 @@
  * each call on `@galanov-and-co/agent` and loads the package only when it is created (agent.ts), so `sync` and `check`
  * never load a vendor SDK.
  */
+import { getLanguage, getPseudoLocale } from '@galanov-and-co/i18n/registry';
 import { execFile } from 'node:child_process';
 
-import { getLanguage, getPseudoLocale } from '@galanov-and-co/i18n/registry';
 
 import type { ModelCell } from '../lock/format.js';
 import { loadAgent, loadHarness } from './agent.js';
@@ -124,7 +124,7 @@ function mapLiterals(message: string, map: (ch: string) => string, keep: readonl
   let out = '';
   let depth = 0;
   for (let i = 0; i < message.length; i += 1) {
-    const ch = message[i] as string;
+    const ch = message[i]!;
     const term = depth % 2 === 0 ? keep.find((t) => message.startsWith(t, i)) : undefined;
     if (term !== undefined) {
       out += term;
@@ -165,7 +165,7 @@ export function fakeTranslation(message: string, tag: string, keep: readonly str
     return mapLiterals(otherOnly(message), rot, keep);
   }
   const letters = lettersOf(script);
-  return mapLiterals(otherOnly(message), (ch) => letters[(ch.toLowerCase().charCodeAt(0) - 97) % letters.length] as string, keep);
+  return mapLiterals(otherOnly(message), (ch) => letters[(ch.toLowerCase().charCodeAt(0) - 97) % letters.length]!, keep);
 }
 
 /** What a fake answers for one item; `undefined` leaves the item out of the answer. */
@@ -199,19 +199,26 @@ export function fakeClient(script: FakeScript = {}): FakeClient {
     requests.push(request);
     if (script.fail?.(request, requests.length) === true) throw new Error(`fake: call ${requests.length} failed`);
   };
+  // A throw in `answer`, a scripted failure among them, rejects the call rather than throwing, as a model call fails.
+  const answered = (answer: () => Reply): Promise<Reply> =>
+    new Promise((resolve) => {
+      resolve(answer());
+    });
   return {
     requests,
     loggedIn: () => Promise.resolve(script.providers ?? PROVIDERS),
-    async translate(request) {
-      record(request);
-      const items = request.items.flatMap((item) => {
-        const answer = script.translate === undefined ? { message: fakeTranslation(item.english, request.language, keep) } : script.translate(item, request);
-        return answer === undefined ? [] : [{ key: item.key, ...answer }];
-      });
-      return reply(JSON.stringify({ verdict: verdict(request), items } satisfies TranslateAnswer), request.prompt);
-    },
-    async review(request) {
-      record(request);
+    translate: (request) =>
+      answered(() => {
+        record(request);
+        const items = request.items.flatMap((item) => {
+          const answer = script.translate === undefined ? { message: fakeTranslation(item.english, request.language, keep) } : script.translate(item, request);
+          return answer === undefined ? [] : [{ key: item.key, ...answer }];
+        });
+        return reply(JSON.stringify({ verdict: verdict(request), items } satisfies TranslateAnswer), request.prompt);
+      }),
+    review: (request) =>
+      answered(() => {
+        record(request);
       const items = request.items.flatMap((item) => {
         const answer =
           script.review === undefined
@@ -222,8 +229,8 @@ export function fakeClient(script: FakeScript = {}): FakeClient {
             : script.review(item, request);
         return answer === undefined ? [] : [answer];
       });
-      return reply(JSON.stringify({ verdict: verdict(request), items } satisfies ReviewAnswer), request.prompt);
-    },
+        return reply(JSON.stringify({ verdict: verdict(request), items } satisfies ReviewAnswer), request.prompt);
+      }),
   };
 }
 
@@ -300,7 +307,7 @@ async function built(providers: readonly Provider[]): Promise<Parameters<AgentMo
 export async function agentClient(
   options: { readonly callTimeoutMs?: number; readonly logins?: () => Promise<readonly Provider[]>; readonly providers?: readonly Provider[] } = {},
 ): Promise<AgentClient> {
-  const { createAgent } = await loadAgent();
+  const agentModule = await loadAgent();
   const timeoutMs = options.callTimeoutMs ?? CALL_TIMEOUT_MS;
   const { providers } = options;
   let logins: Promise<readonly Provider[]> | undefined;
@@ -312,11 +319,11 @@ export async function agentClient(
     calls += 1;
     const { provider, model, effort } = request.cell;
     const name = `${provider} ${model}`;
-    agent ??= loggedIn().then(async (found) => createAgent({ harnesses: await built(found) }));
+    agent ??= loggedIn().then(async (found) => agentModule.createAgent({ harnesses: await built(found) }));
     const run = (await agent).run({ input: request.prompt, model: { harness: provider, id: model, effort: effort as AgentCall['model']['effort'] }, tooling: 'none' });
     const stream = run[Symbol.asyncIterator]();
     let timer: NodeJS.Timeout | undefined;
-    const deadline = new Promise<never>((_, reject) => {
+    const deadline = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
         // Rejected before the kill, so the call fails on the timeout and not on the `aborted` error a killed run ends with.
         reject(new Error(`${name}: no result after ${timeoutMs / 1000} s; the call timed out`));

@@ -46,13 +46,13 @@ export function uzbekToCyrillic(text: string): string {
   /** The previous Latin letter, lower case, or undefined at the start of a word. */
   let previous: string | undefined;
   for (let i = 0; i < text.length; ) {
-    const ch = text[i] as string;
+    const ch = text[i]!;
     const lower = ch.toLowerCase();
     const upper = ch !== lower;
     const next = text[i + 1]?.toLowerCase();
     const apostrophe = apostropheAt(text, i + 1);
     if (WITH_APOSTROPHE[lower] !== undefined && apostrophe > 0) {
-      out += cased(WITH_APOSTROPHE[lower] as string, upper);
+      out += cased(WITH_APOSTROPHE[lower], upper);
       previous = lower;
       i += 1 + apostrophe;
       continue;
@@ -60,10 +60,10 @@ export function uzbekToCyrillic(text: string): string {
     const pair = next === undefined ? undefined : `${lower}${next}`;
     const beforeOApostrophe = lower === 'y' && next === 'o' && apostropheAt(text, i + 2) > 0;
     const after = text.slice(i + 2, i + 4).toLowerCase();
-    const loanTsi = after[0] === 'i' && (after[1] === 'y' || VOWELS.has(after[1] ?? ''));
+    const loanTsi = after.startsWith('i') && (after[1] === 'y' || VOWELS.has(after[1] ?? ''));
     const tsAfterVowel = pair === 'ts' && previous !== undefined && VOWELS.has(previous) && !loanTsi;
     if (pair !== undefined && DIGRAPHS[pair] !== undefined && !beforeOApostrophe && !tsAfterVowel) {
-      out += cased(DIGRAPHS[pair] as string, upper);
+      out += cased(DIGRAPHS[pair], upper);
       previous = next;
       i += 2;
       continue;

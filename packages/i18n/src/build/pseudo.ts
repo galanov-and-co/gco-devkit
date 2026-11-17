@@ -32,7 +32,7 @@ export interface PseudoOptions {
 const ACCENTED: Readonly<Record<string, string>> = Object.fromEntries(
   [...'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((ch, i) => [
     ch,
-    [...'åƀçðéƒĝĥîĵķļɱñöþǫŕšţûṽŵẋýžÅƁÇÐÉƑĜĤÎĴĶĻṀÑÖÞǪŔŠŢÛṼŴẊÝŽ'][i] as string,
+    [...'åƀçðéƒĝĥîĵķļɱñöþǫŕšţûṽŵẋýžÅƁÇÐÉƑĜĤÎĴĶĻṀÑÖÞǪŔŠŢÛṼŴẊÝŽ'][i]!,
   ]),
 );
 const MIRRORED: Readonly<Record<string, string>> = { '(': ')', ')': '(', '[': ']', ']': '[' };
@@ -80,7 +80,7 @@ function mapText(text: string, map: (ch: string) => string, keep: readonly strin
       out += term;
       i += term.length;
     } else {
-      out += map(text[i] as string);
+      out += map(text[i]!);
       i += 1;
     }
   }
@@ -94,7 +94,7 @@ function mapText(text: string, map: (ch: string) => string, keep: readonly strin
 export function pseudoLocalize(message: string, tag: PseudoTag, options: PseudoOptions = {}): string {
   const keep = options.keep ?? [];
   if (tag === 'ar-XB') {
-    const selected = without(message, unselectedSpans(message, parse(message, { captureLocation: true }) as unknown as Located[], tag));
+    const selected = without(message, unselectedSpans(message, parse(message, { captureLocation: true }), tag));
     const body = rewriteLiterals(selected, (text) => (text.trim() === '' ? text : `${RLO}${mapText(text, (ch) => MIRRORED[ch] ?? ch, keep)}${PDF}`));
     return `${PSEUDO_SENTINEL}${RLM}${body}${RLM}`;
   }
@@ -113,7 +113,7 @@ export function pseudoLocalize(message: string, tag: PseudoTag, options: PseudoO
   );
   const words: string[] = [];
   for (let length = 0, i = 0; length < Math.ceil(letters * 0.3); i += 1) {
-    const word = PADDING[i % PADDING.length] as string;
+    const word = PADDING[i % PADDING.length]!;
     words.push(word);
     length += word.length + 1;
   }

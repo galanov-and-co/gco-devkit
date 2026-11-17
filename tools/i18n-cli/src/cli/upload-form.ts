@@ -62,7 +62,7 @@ export function uploadFormParts(file: string): UploadFormPart[] {
     const header = (name: string): string => headers.find((line) => line.toLowerCase().startsWith(`${name}:`))?.slice(name.length + 1) ?? '';
     const name = /;\s*name="([^"]*)"/i.exec(header('content-disposition'))?.[1];
     if (name === undefined) return refuse(`part ${parts.length + 1} has no name`);
-    const type = (header('content-type').split(';')[0] as string).trim().toLowerCase();
+    const type = (header('content-type').split(';')[0]!).trim().toLowerCase();
     parts.push({ name, type, content: body.subarray(blank + 2 * CRLF.length, end) });
     const after = end + delimiter.length;
     const next = body.subarray(after, after + CRLF.length);

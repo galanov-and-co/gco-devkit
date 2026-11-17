@@ -121,8 +121,8 @@ export function ranks(values: readonly number[]): number[] {
   const out = new Array<number>(values.length);
   for (let i = 0; i < order.length; ) {
     let j = i;
-    while (j + 1 < order.length && (order[j + 1] as readonly [number, number])[0] === (order[i] as readonly [number, number])[0]) j += 1;
-    for (let k = i; k <= j; k += 1) out[(order[k] as readonly [number, number])[1]] = (i + j) / 2 + 1;
+    while (j + 1 < order.length && (order[j + 1]!)[0] === (order[i]!)[0]) j += 1;
+    for (let k = i; k <= j; k += 1) out[(order[k]!)[1]] = (i + j) / 2 + 1;
     i = j + 1;
   }
   return out;
@@ -143,8 +143,8 @@ export function spearman(x: readonly number[], y: readonly number[]): number | u
   let sxx = 0;
   let syy = 0;
   for (let i = 0; i < rx.length; i += 1) {
-    const dx = (rx[i] as number) - mx;
-    const dy = (ry[i] as number) - my;
+    const dx = (rx[i]!) - mx;
+    const dy = (ry[i]!) - my;
     sxy += dx * dy;
     sxx += dx * dx;
     syy += dy * dy;
@@ -162,7 +162,7 @@ export function quantile(values: readonly number[], q: number): number {
   const at = q * (sorted.length - 1);
   const low = Math.floor(at);
   const high = Math.ceil(at);
-  return (sorted[low] as number) + ((sorted[high] as number) - (sorted[low] as number)) * (at - low);
+  return (sorted[low]!) + ((sorted[high]!) - (sorted[low]!)) * (at - low);
 }
 
 const Z95 = 1.959963984540054;
@@ -232,12 +232,12 @@ export function errorReportBar(input: BarInput): Verdict {
     .filter((pair): pair is readonly [number, number] => pair[0] !== undefined && pair[1] !== undefined);
   const halves = spearman(split.map((h) => h[0]), split.map((h) => h[1]));
   const reliability = halves === undefined ? undefined : spearmanBrown(halves);
-  const scores = langs.map((l) => scoreOf(l.units) as number);
+  const scores = langs.map((l) => scoreOf(l.units)!);
   const withDisputes = spearman(scores, langs.map((l) => l.disputeRate));
   const lidLangs = langs.filter((l) => l.tier >= 2 && l.lidRate !== null);
-  const withLid = spearman(lidLangs.map((l) => scoreOf(l.units) as number), lidLangs.map((l) => l.lidRate as number));
+  const withLid = spearman(lidLangs.map((l) => scoreOf(l.units)!), lidLangs.map((l) => l.lidRate!));
   const c = scores.length === 0 ? 5 : cutoffC(scores);
-  const separated = langs.filter((l) => l.passesSignals && (scoreOf(l.units) as number) >= c + 5).map((l) => l.tag);
+  const separated = langs.filter((l) => l.passesSignals && (scoreOf(l.units)!) >= c + 5).map((l) => l.tag);
   const share = input.costs.errorReports.firstReviewTokens === 0 ? 0 : input.costs.errorReports.spanTokens / input.costs.errorReports.firstReviewTokens;
   return verdict('error-reports', [
     { limb: '(a) reliable', holds: reliability !== undefined && reliability >= 0.6, figures: { languages: split.length, halves: halves ?? null, corrected: reliability ?? null } },
@@ -403,7 +403,7 @@ export function arm3Bar(input: BarInput, errorReportsKept: boolean, order: reado
 }
 
 /** M's state over the sample: whether the arms can be judged, or the sample must grow, or both arms are left off. */
-export type MState = { readonly state: 'judge' | 'extend' | 'unmeasurable'; readonly m: number; readonly mLessTop: number; readonly sample: number; readonly l23: number };
+export interface MState { readonly state: 'judge' | 'extend' | 'unmeasurable'; readonly m: number; readonly mLessTop: number; readonly sample: number; readonly l23: number }
 
 export function mState(input: BarInput, errorReportsKept: boolean, sample: readonly string[]): MState {
   const m = missedPlants(input, sample, errorReportsKept);

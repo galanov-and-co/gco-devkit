@@ -5,7 +5,6 @@
  * It runs with the engine tests because it takes minutes: every language formats each shape through FormatJS.
  */
 import type { Script } from 'node:vm';
-
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { formatDataSets } from '../../src/registry/format-data-sets.js';

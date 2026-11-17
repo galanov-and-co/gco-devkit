@@ -136,7 +136,7 @@ function oneOf<T extends string>(
   const value = record[key];
   if (typeof value !== 'string' || !(allowed as readonly string[]).includes(value)) {
     problems.push(`${where}: "${key}" must be one of ${allowed.join(', ')}, got ${JSON.stringify(value)}`);
-    return allowed[0] as T;
+    return allowed[0]!;
   }
   return value as T;
 }

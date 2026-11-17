@@ -18,10 +18,10 @@
  * `pnpm exec tsx drill/labels.ts <native-text.json> <out.json>` also writes `<out>.passages.json`: each language's
  * passages with their label and probability.
  */
+import { getLanguage, LANGUAGES } from '@galanov-and-co/i18n/registry';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
-import { getLanguage, LANGUAGES } from '@galanov-and-co/i18n/registry';
 
 import { passages } from '../src/translate/lid/index.js';
 import { modelPath } from '../src/translate/lid/model.js';
@@ -43,14 +43,20 @@ export interface LabelShare {
 
 /**
  * Label counts as shares, most frequent first, and the labels that first reach `ACCEPTED_COVER`. Ties go by the label's
- * code-unit order (`localeCompare` on ASCII labels), so one set of labels always gives one result.
+ * code-unit order, so one set of labels always gives one result.
  */
+/**
+ * Code-unit order. GlotLID labels are ASCII `xxx_Xxxx` (language, `_`, script; all 191 registry seeds have the form),
+ * and between two strings of that form it is the order `localeCompare` gave.
+ */
+const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 export function shares(labels: readonly string[]): { shares: LabelShare[]; accepted: string[] } {
   const counts = new Map<string, number>();
   for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
   const list = [...counts]
     .map(([label, n]) => ({ label, passages: n, share: n / labels.length }))
-    .sort((a, b) => b.passages - a.passages || a.label.localeCompare(b.label));
+    .sort((a, b) => b.passages - a.passages || byCodeUnit(a.label, b.label));
   const accepted: string[] = [];
   let covered = 0;
   for (const { label, share } of list) {
@@ -86,7 +92,7 @@ export const RULED_ITSELF: Readonly<Record<string, readonly string[]>> = { tet: 
 export function itselfLabels(code: string, members: Readonly<Record<string, { readonly members: readonly string[] }>>): Set<string> {
   const language = getLanguage(code);
   if (language === undefined) return new Set();
-  const script = language.glotlid.split('_')[1] as string;
+  const script = language.glotlid.split('_')[1]!;
   const others = new Set(LANGUAGES.filter((l) => l.code !== code).map((l) => l.glotlid));
   return new Set([
     language.glotlid,
@@ -115,7 +121,7 @@ export interface Decision {
 export function decide(labels: readonly string[], itself: ReadonlySet<string>, drift: ReadonlySet<string>): Decision {
   const { shares: list, accepted: covering } = shares(labels);
   const itselfShare = labels.filter((l) => itself.has(l)).length / labels.length;
-  const top = list[0]?.label as string;
+  const top = list[0]!.label;
   const removed = covering.filter((l) => drift.has(l));
   const accepted = covering.filter((l) => !drift.has(l));
   const acceptedCover = labels.filter((l) => accepted.includes(l)).length / labels.length;

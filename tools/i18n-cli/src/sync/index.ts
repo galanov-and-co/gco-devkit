@@ -2,13 +2,13 @@
  * `gco-i18n sync`: every locale surface, generated from the spec, the registry and the catalogs. A second run
  * writes nothing: each file is written only when its bytes differ, and the lock only when a hash changed.
  */
+import { SYNCED_CATALOG_FOR, compileTranslation, generateTypes, writeFormatData } from '@galanov-and-co/i18n/build';
+import type { CompiledMessage } from '@galanov-and-co/i18n/build';
+import { PSEUDO_LOCALES, isExcluded, resolveSets } from '@galanov-and-co/i18n/registry';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { SYNCED_CATALOG_FOR, compileTranslation, generateTypes, writeFormatData } from '@galanov-and-co/i18n/build';
-import type { CompiledMessage } from '@galanov-and-co/i18n/build';
-import { PSEUDO_LOCALES, isExcluded, resolveSets } from '@galanov-and-co/i18n/registry';
 
 import { replaceFile, writerOf } from '../atomic.js';
 import { formatJsFrom, resolveFrom } from '../formatjs.js';
@@ -159,9 +159,9 @@ export function generate(
           const strings: Record<string, Record<string, string>> = { android: {}, ios: {} };
           const catalog = compiled(tag);
           for (const key of nativeKeys) {
-            const [, platform, name] = NATIVE.exec(key) as RegExpExecArray;
+            const [, platform, name] = NATIVE.exec(key)!;
             const message = catalog[key];
-            if (typeof message === 'string') (strings[platform as string] as Record<string, string>)[name as string] = message;
+            if (typeof message === 'string') (strings[platform!]!)[name!] = message;
           }
           outputs.push({ file: at(`native-strings/${tag}.json`), content: json(strings), kind: 'built' });
         }

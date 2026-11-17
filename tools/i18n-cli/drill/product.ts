@@ -7,10 +7,10 @@
  * `pnpm exec tsx drill/product.ts <dir> <tag,…>` writes it; the directory must not exist. Then `gco-i18n sync` in it
  * creates the catalogs `translate`'s preflight needs.
  */
+import { getLanguage, LANGUAGES } from '@galanov-and-co/i18n/registry';
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { getLanguage, LANGUAGES } from '@galanov-and-co/i18n/registry';
 
 const SAMPLE = new URL('./sample/i18n/', import.meta.url);
 

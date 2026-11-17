@@ -7,11 +7,11 @@
  * the major unit the formatter wants is the one place that arithmetic belongs.
  */
 
-import { IntlCapabilityError, InvalidMoneyAmountError } from '../errors.js';
 import { resolveFormatLocale } from '../../registry/format-locale.js';
 import { holdsCompactWord, printingWordAlone } from '../compact-word.js';
-import type { LocaleTag } from '../locale.js';
+import { IntlCapabilityError, InvalidMoneyAmountError } from '../errors.js';
 import { formatJsFor } from '../format-data.js';
+import type { LocaleTag } from '../locale.js';
 import { memoizeFormatter } from './cache.js';
 
 /** A money value as it is stored and transported. */

@@ -1,10 +1,9 @@
 /** The generator's reading of `registry/languages.yaml`: every field validated, unknown keys refused. */
 import { readFileSync } from 'node:fs';
-
 import { describe, expect, it } from 'vitest';
 
-import { REGISTRY_YAML } from '../../scripts/registry-build.ts';
 import { RegistrySourceError, readRegistrySource } from '../../scripts/registry/source.ts';
+import { REGISTRY_YAML } from '../../scripts/registry-build.ts';
 import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 
 const yamlText = readFileSync(REGISTRY_YAML, 'utf8');

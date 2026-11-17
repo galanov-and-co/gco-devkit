@@ -5,13 +5,13 @@
  * A component that resolves no install of some package it needs (before its first install, or under a filtered one)
  * gets the tool's own install's instead; sync says so, and the preflight then holds its installs to that release.
  */
+import { MOBILE_DATA_PACKAGES, browserFormatDataSets } from '@galanov-and-co/i18n/build';
+import { formatDataSets } from '@galanov-and-co/i18n/registry';
+import type { FormatDataSet } from '@galanov-and-co/i18n/registry';
 import { existsSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
-import { MOBILE_DATA_PACKAGES, browserFormatDataSets } from '@galanov-and-co/i18n/build';
-import { formatDataSets } from '@galanov-and-co/i18n/registry';
-import type { FormatDataSet } from '@galanov-and-co/i18n/registry';
 
 import type { Component } from './product.js';
 

@@ -397,9 +397,15 @@ importers:
       '@formatjs/intl-relativetimeformat':
         specifier: 12.3.15
         version: 12.3.15
+      '@galanov-and-co/config-eslint':
+        specifier: workspace:*
+        version: link:../../configs/eslint
       '@galanov-and-co/config-typescript':
         specifier: workspace:*
         version: link:../../configs/typescript
+      '@galanov-and-co/eslint-rules':
+        specifier: workspace:*
+        version: link:../eslint-rules
       '@galanov-and-co/vitest-no-skips':
         specifier: workspace:*
         version: link:../vitest-no-skips
@@ -421,6 +427,12 @@ importers:
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
+      eslint:
+        specifier: ^10.0.0
+        version: 10.3.0(jiti@2.7.0)
+      globals:
+        specifier: ^17.0.0
+        version: 17.6.0
       react:
         specifier: 19.2.7
         version: 19.2.7
@@ -872,15 +884,27 @@ importers:
       '@galanov-and-co/agent-codex':
         specifier: workspace:^
         version: link:../../packages/agent-codex
+      '@galanov-and-co/config-eslint':
+        specifier: workspace:*
+        version: link:../../configs/eslint
       '@galanov-and-co/config-typescript':
         specifier: workspace:*
         version: link:../../configs/typescript
+      '@galanov-and-co/eslint-rules':
+        specifier: workspace:*
+        version: link:../../packages/eslint-rules
       '@galanov-and-co/vitest-no-skips':
         specifier: workspace:*
         version: link:../../packages/vitest-no-skips
       '@types/node':
         specifier: ^24.0.0
         version: 24.12.3
+      eslint:
+        specifier: ^10.0.0
+        version: 10.3.0(jiti@2.7.0)
+      globals:
+        specifier: ^17.0.0
+        version: 17.6.0
       ignore:
         specifier: 5.3.1
         version: 5.3.1

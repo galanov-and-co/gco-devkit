@@ -23,7 +23,7 @@ export const outputRatio = (tag: string): number => RATIOS[getLanguage(tag)?.scr
 /** A unit's estimated output tokens in a language of `ratio`. */
 export const estimate = (english: string, ratio: number): number => Math.ceil(Buffer.byteLength(english, 'utf8') * ratio);
 
-export const featureOf = (key: string): string => key.split('.')[0] as string;
+export const featureOf = (key: string): string => key.split('.')[0]!;
 
 export interface Batch {
   /** The model units the call translates. */

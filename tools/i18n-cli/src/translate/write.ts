@@ -17,10 +17,10 @@
  * Every lock write, and `recover`, runs under the lock's hold (lock/hold.ts), so the fixed temporary names are this
  * process's alone while it writes, and a concurrent sync's changes to the lock are folded in first (lock/shared.ts).
  */
+import type { SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
 import { existsSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import type { SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
 
 import { parseLock, serializeLock } from '../lock/format.js';
 import type { Lock } from '../lock/format.js';

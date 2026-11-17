@@ -45,8 +45,10 @@ describe('installRelativeTimeFallback', () => {
   it('wraps a class once', () => {
     const Class = stubClass();
     installRelativeTimeFallback(Class);
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- compared by identity, never called
     const wrapped = Class.__addLocaleData;
     installRelativeTimeFallback(Class);
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- compared by identity, never called
     expect(Class.__addLocaleData).toBe(wrapped);
   });
 

@@ -3,10 +3,10 @@
  * product's sets gets a value for every English key, in the language's own script, with the lock entries and catalog
  * hashes translate records. Deterministic, so a fixture filled twice is byte-identical.
  */
+import { LANGUAGES, getPseudoLocale } from '@galanov-and-co/i18n/registry';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { LANGUAGES, getPseudoLocale } from '@galanov-and-co/i18n/registry';
 
 import { LOCK_FILE, preflight, readLock, readProduct, recordCatalog, sourceHash, valueHash, writeLock } from '../src/index.js';
 import type { Entry, EntryKind, LanguageRecord } from '../src/index.js';
@@ -36,7 +36,7 @@ function mapLiterals(message: string, map: (ch: string) => string, keep: readonl
   let out = '';
   let depth = 0;
   for (let i = 0; i < message.length; i += 1) {
-    const ch = message[i] as string;
+    const ch = message[i]!;
     const term = depth % 2 === 0 ? keep.find((t) => message.startsWith(t, i)) : undefined;
     if (term !== undefined) {
       out += term;
@@ -72,7 +72,7 @@ export function translateFake(message: string, tag: string, keep: readonly strin
     return mapLiterals(otherOnly(message), rot, keep);
   }
   const letters = lettersOf(script);
-  return mapLiterals(otherOnly(message), (ch) => letters[(ch.toLowerCase().charCodeAt(0) - 97) % letters.length] as string, keep);
+  return mapLiterals(otherOnly(message), (ch) => letters[(ch.toLowerCase().charCodeAt(0) - 97) % letters.length]!, keep);
 }
 
 export interface FillOptions {
@@ -97,7 +97,7 @@ export function fill(root: string, options: FillOptions = {}): void {
   const product = readProduct(root);
   const { ready, problems } = preflight(product, 'sync');
   if (ready === undefined) throw new Error(`fill: preflight failed: ${JSON.stringify(problems)}`);
-  const keep = ((product.spec as { i18n: { keep?: string[] } }).i18n.keep ?? []) as string[];
+  const keep = (product.spec as { i18n: { keep?: string[] } }).i18n.keep ?? [];
   const lock = readLock(path.join(root, LOCK_FILE));
   for (const tag of ready.languages) {
     if (tag === 'en' || (options.only !== undefined && !options.only.includes(tag))) continue;
@@ -141,7 +141,7 @@ export function fill(root: string, options: FillOptions = {}): void {
     for (const [key, entry] of Object.entries(lock.entries[tag] ?? {})) {
       const value = source[key];
       if (entry.kind !== 'transliterated' || value === undefined) continue;
-      (lock.entries[tag] as Record<string, Entry>)[key] = { ...entry, derived: derivedHash(tag, typeof value === 'string' ? value : value.message) };
+      (lock.entries[tag]!)[key] = { ...entry, derived: derivedHash(tag, typeof value === 'string' ? value : value.message) };
     }
   }
   writeLock(path.join(root, LOCK_FILE), lock);

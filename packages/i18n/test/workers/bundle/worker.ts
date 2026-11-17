@@ -2,9 +2,9 @@
  * A Worker that serves a `t` through `./workers`' `catalogFor`, as one shipping a language that loads format data
  * does (`ne`, Tier 1): the bundle-input test builds it and reads its inputs.
  */
+import { toLocaleTag } from '../../../src/shared/locale.js';
 import { catalogFor } from '../../../src/workers/index.js';
 import type { AssetsEnv } from '../../../src/workers/index.js';
-import { toLocaleTag } from '../../../src/shared/locale.js';
 
 export const LOCALES = ['en', 'fr', 'ne'];
 

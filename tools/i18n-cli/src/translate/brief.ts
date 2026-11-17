@@ -38,7 +38,10 @@ export const INSTRUCTIONS = [
 /** The language's plural categories as CLDR gives them, or `other` alone where the registry says so. */
 export function pluralCategories(tag: string): string[] {
   if (getLanguage(tag)?.plurals === 'other') return ['other'];
-  return new Intl.PluralRules(tag).resolvedOptions().pluralCategories as string[];
+  // `@galanov-and-co/i18n` selects a plural category but does not list a language's categories, which this brief
+  // states to the model.
+  // eslint-disable-next-line no-restricted-syntax -- the category list of `tag`, not a formatted value
+  return new Intl.PluralRules(tag).resolvedOptions().pluralCategories;
 }
 
 /** The registry's description of the language. */

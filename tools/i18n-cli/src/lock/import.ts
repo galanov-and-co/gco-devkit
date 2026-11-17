@@ -11,9 +11,9 @@
  * the product that wrote them; the target keeps its own. The pseudo-locales are written from each product's own
  * `en.json`, so the target keeps its catalogs and entries for them.
  */
+import { getLanguage, getPseudoLocale } from '@galanov-and-co/i18n/registry';
 import { existsSync } from 'node:fs';
 
-import { getLanguage, getPseudoLocale } from '@galanov-and-co/i18n/registry';
 
 import { canonical, readLock } from './format.js';
 import type { Lock } from './format.js';

@@ -6,10 +6,13 @@
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import type * as BuildModule from '../../src/build/index.js';
+import type * as SharedModule from '../../src/shared/index.js';
+
 const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'dist');
 const load = async <T>(file: string): Promise<T> => (await import(pathToFileURL(path.join(dist, file)).href)) as T;
-const shared = await load<typeof import('../../src/shared/index.js')>('index.js');
-const build = await load<typeof import('../../src/build/index.js')>(path.join('build', 'index.js'));
+const shared = await load<typeof SharedModule>('index.js');
+const build = await load<typeof BuildModule>(path.join('build', 'index.js'));
 
 const ny = shared.toLocaleTag('ny');
 await build.loadFormatData('ny');

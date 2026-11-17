@@ -8,11 +8,10 @@
  * would pass vacuously and only the self-check would go red.
  */
 
+import { build } from 'esbuild';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-
-import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
 
 import { allowedClasses, ENTRY_ALIASES, ENTRY_POLICY, findBoundaryViolations } from './boundary.js';

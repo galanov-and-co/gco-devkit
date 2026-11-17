@@ -3,20 +3,20 @@
  * test Worker's real `ASSETS` binding at `/_i18n/intl/<tag>.json` exactly where `formatDataSets(tag, 'workerd')` is
  * non-empty, counted under `maxBytes`, and registered before the `t` is returned. Each test counts `ASSETS` reads.
  */
-import { env } from 'cloudflare:workers';
 import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
+import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, inject, it } from 'vitest';
 
+import { pluralRuleFor } from '../../src/registry/format-locale.js';
 import { LANGUAGES } from '../../src/registry/languages.js';
 import { CatalogNotFoundError, I18nError } from '../../src/shared/errors.js';
 import { formatDate, formatDateToParts, getDateTimeFormat } from '../../src/shared/format/date.js';
 import { getPluralRules } from '../../src/shared/format/plural.js';
 import { formatRelativeTime } from '../../src/shared/format/relative-time.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
-import { pluralRuleFor } from '../../src/registry/format-locale.js';
 import { heldCatalogBytes, resetCatalogCache } from '../../src/workers/catalog-for.js';
-import { catalogFor } from '../../src/workers/index.js';
 import type { AssetsEnv, CatalogForOptions } from '../../src/workers/catalog-for.js';
+import { catalogFor } from '../../src/workers/index.js';
 import {
   ABIDJAN_LINKS,
   DATE_OPTIONS,

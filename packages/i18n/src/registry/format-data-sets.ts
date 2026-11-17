@@ -7,8 +7,8 @@ import { aliasSubtags } from './alias.js';
 import { resolveFormatLocale } from './format-locale.js';
 import { getLanguage, getPseudoLocale } from './languages.js';
 import { FORMAT_DATA_SETS } from './sets.js';
-import { parseSubtags } from './subtags.js';
 import type { Engine, FormatDataSet } from './sets.js';
+import { parseSubtags } from './subtags.js';
 
 export type { FormatDataSet } from './sets.js';
 

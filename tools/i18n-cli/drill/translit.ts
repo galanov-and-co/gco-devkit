@@ -13,15 +13,15 @@
  *
  * `pnpm exec tsx drill/translit.ts <udhr dir> <out.json>`
  */
+import { transliterate } from '@galanov-and-co/i18n/build';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { transliterate } from '@galanov-and-co/i18n/build';
 
 /** The text elements of a UDHR XML edition, in document order. */
 export function udhrElements(xml: string): string[] {
   return [...xml.matchAll(/<(title|para|listitem)\b[^>]*>([\s\S]*?)<\/\1>/g)]
-    .map((m) => (m[2] as string).replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim())
+    .map((m) => (m[2]!).replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim())
     .filter((t) => t !== '');
 }
 
@@ -46,27 +46,27 @@ export function align(ref: readonly string[], hyp: readonly string[]): { distanc
   const d: number[][] = Array.from({ length: n + 1 }, (_, i) => Array.from({ length: m + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)));
   for (let i = 1; i <= n; i += 1) {
     for (let j = 1; j <= m; j += 1) {
-      const row = d[i] as number[];
-      const up = d[i - 1] as number[];
-      row[j] = Math.min((up[j] as number) + 1, (row[j - 1] as number) + 1, (up[j - 1] as number) + (ref[i - 1] === hyp[j - 1] ? 0 : 1));
+      const row = d[i]!;
+      const up = d[i - 1]!;
+      row[j] = Math.min((up[j]!) + 1, (row[j - 1]!) + 1, (up[j - 1]!) + (ref[i - 1] === hyp[j - 1] ? 0 : 1));
     }
   }
   const edits: Edit[] = [];
   for (let i = n, j = m; i > 0 || j > 0; ) {
-    const here = (d[i] as number[])[j] as number;
-    if (i > 0 && j > 0 && here === ((d[i - 1] as number[])[j - 1] as number) + (ref[i - 1] === hyp[j - 1] ? 0 : 1)) {
-      if (ref[i - 1] !== hyp[j - 1]) edits.push({ ref: ref[i - 1] as string, hyp: hyp[j - 1] as string });
+    const here = (d[i]!)[j]!;
+    if (i > 0 && j > 0 && here === ((d[i - 1]!)[j - 1]!) + (ref[i - 1] === hyp[j - 1] ? 0 : 1)) {
+      if (ref[i - 1] !== hyp[j - 1]) edits.push({ ref: ref[i - 1]!, hyp: hyp[j - 1]! });
       i -= 1;
       j -= 1;
-    } else if (i > 0 && here === ((d[i - 1] as number[])[j] as number) + 1) {
-      edits.push({ ref: ref[i - 1] as string, hyp: null });
+    } else if (i > 0 && here === ((d[i - 1]!)[j]!) + 1) {
+      edits.push({ ref: ref[i - 1]!, hyp: null });
       i -= 1;
     } else {
-      edits.push({ ref: null, hyp: hyp[j - 1] as string });
+      edits.push({ ref: null, hyp: hyp[j - 1]! });
       j -= 1;
     }
   }
-  return { distance: (d[n] as number[])[m] as number, edits: edits.reverse() };
+  return { distance: (d[n]!)[m]!, edits: edits.reverse() };
 }
 
 /** Serbian Latin back to Cyrillic, the inverse table: the digraphs first. */
@@ -86,7 +86,7 @@ export function serbianToCyrillic(text: string): string {
       i += 2;
       continue;
     }
-    const ch = text[i] as string;
+    const ch = text[i]!;
     const cyrillic = single[ch.toLowerCase()];
     out += cyrillic === undefined ? ch : ch === ch.toLowerCase() ? cyrillic : cyrillic.toUpperCase();
     i += 1;
@@ -117,7 +117,7 @@ export function compare(name: string, ref: readonly string[], hyp: readonly stri
   const counts = new Map<string, { ref: string | null; hyp: string | null; count: number }>();
   ref.forEach((r, i) => {
     const rw = words(r);
-    const a = align(rw, words(hyp[i] as string));
+    const a = align(rw, words(hyp[i]!));
     referenceWords += rw.length;
     distance += a.distance;
     for (const e of a.edits) {

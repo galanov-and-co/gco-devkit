@@ -58,11 +58,11 @@ const PAIRWISE_LIMIT = 120;
 const ROOT_PLURAL_SAMPLES = [0, 1, 2, 3, 5, 11, 21, 100, 1000000];
 
 /** CLDR's own `@integer` samples per category; "~" ranges give both ends, "…" is dropped. */
-export function pluralSamples(rules: Readonly<Record<string, string>> | null): Array<[number, string]> {
-  const samples: Array<[number, string]> = [];
+export function pluralSamples(rules: Readonly<Record<string, string>> | null): [number, string][] {
+  const samples: [number, string][] = [];
   for (const [key, rule] of Object.entries(rules ?? {})) {
     const category = key.replace('pluralRule-count-', '');
-    const m = rule.match(/@integer([^@]*)/);
+    const m = /@integer([^@]*)/.exec(rule);
     if (!m) continue;
     for (const part of (m[1] ?? '').split(',')) {
       for (const n of part.trim().split('~')) if (/^\d+$/.test(n)) samples.push([Number(n), category]);

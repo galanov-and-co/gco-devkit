@@ -17,7 +17,7 @@ type Patterns = Record<string, Record<string, string>> | undefined;
 interface NumberData {
   numbers?: Record<'decimal' | 'currency', Record<string, { short?: Patterns; long?: Patterns }> | undefined>;
 }
-type Part = { type: string; value: string };
+interface Part { type: string; value: string }
 /** FormatJS's formatter: the range methods are newer than the `Intl` types this package compiles against. */
 type Ranged = Intl.NumberFormat & { formatRange(start: number, end: number): string; formatRangeToParts(start: number, end: number): Part[] };
 interface NumberFormatClass {
@@ -86,6 +86,7 @@ function alone<T extends Part>(parts: T[]): T[] {
  * number before a marked word and the mark. A string without a mark is returned as FormatJS composed it.
  */
 export function printingWordAlone(format: Intl.NumberFormat): Intl.NumberFormat {
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- an ECMA-402 accessor: the function it returns is bound to its instance
   const one = format.format;
   const oneParts = format.formatToParts.bind(format);
   const range = (format as Ranged).formatRange.bind(format);

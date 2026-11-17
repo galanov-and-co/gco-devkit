@@ -6,16 +6,15 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import * as build from '../../src/build/index.js';
 import { browserFormatDataSets, readPayload, readTimeZoneData, runWithInputFile, writeFormatData } from '../../src/build/format-data.js';
+import * as build from '../../src/build/index.js';
 import { formatDataSets } from '../../src/registry/format-data-sets.js';
 import { BROWSER_ALLOWLIST, LANGUAGES } from '../../src/registry/languages.js';
-import type { FormatData } from '../../src/shared/format-data.js';
 import { I18nError } from '../../src/shared/errors.js';
 import { UTC_ALIAS } from '../../src/shared/format/date.js';
+import type { FormatData } from '../../src/shared/format-data.js';
 
 const root = mkdtempSync(path.join(tmpdir(), 'i18n-format-data-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));

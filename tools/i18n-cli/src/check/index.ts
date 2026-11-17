@@ -5,22 +5,23 @@
  * threshold; then the repository budget, and scope shrink against `--base`.
  * `--class` runs one class (decisions.md PD-43: lefthook's `commit-msg` runs scope shrink alone).
  */
+import { compileTranslation } from '@galanov-and-co/i18n/build';
+import type { SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { compileTranslation } from '@galanov-and-co/i18n/build';
-import type { SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
 
 import { translateWithGoAhead } from '../command.js';
 import { isManual, messageOf, sourceHash } from '../lock/hash.js';
+import { omit } from '../omit.js';
 import { preflight } from '../preflight/index.js';
 import type { Ready } from '../preflight/index.js';
 import type { Problem } from '../problem.js';
 import type { Product } from '../product.js';
+import { SPEC_FILE } from '../product.js';
 import { generate } from '../sync/index.js';
 import { isPseudo } from '../sync/output.js';
 import { derivedHash, modeOf } from '../translate/plan.js';
-import { SPEC_FILE } from '../product.js';
 import { repositoryBudget } from './budget.js';
 import { closed, overThreshold, remedy } from './qualify.js';
 import { scopeShrink } from './scope.js';
@@ -54,7 +55,7 @@ export interface CheckOptions {
 }
 
 type Classed = Problem & { readonly class: CheckClass };
-const strip = ({ class: _class, ...problem }: Classed): Problem => problem;
+const strip = (classed: Classed): Problem => omit(classed, 'class');
 
 /** The language `tag` is transliterated from and its catalog, when the product ships one the preflight let through. */
 interface Source {
@@ -89,7 +90,7 @@ function languageProblems(tag: string, catalog: TranslationCatalog, { ready, kee
   for (const key of Object.keys(catalog)) {
     const english = ready.en[key];
     if (english === undefined) continue;
-    const value = catalog[key] as TranslationCatalog[string];
+    const value = catalog[key]!;
     const message = messageOf(value);
     const manual = isManual(value);
     const entry = entries[key];

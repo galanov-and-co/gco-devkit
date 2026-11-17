@@ -5,18 +5,18 @@
  * data together, and a `t` of a dropped language with format data refuses to format. Time is Vitest's fake `Date`:
  * workerd stops its own clock between I/O.
  */
-import { env } from 'cloudflare:workers';
 import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
+import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resolveFormatLocale } from '../../src/registry/format-locale.js';
 import { CatalogTooLargeError, I18nError } from '../../src/shared/errors.js';
-import { formatJsFor } from '../../src/shared/format-data.js';
 import { formatDate, getDateTimeFormat } from '../../src/shared/format/date.js';
+import { formatJsFor } from '../../src/shared/format-data.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
 import { IN_USE_MS, SECOND_BUCKET_LANGUAGES, heldCatalogBytes, heldLanguages, resetCatalogCache } from '../../src/workers/catalog-for.js';
-import { catalogFor } from '../../src/workers/index.js';
 import type { CatalogForOptions } from '../../src/workers/catalog-for.js';
+import { catalogFor } from '../../src/workers/index.js';
 import { DATE_OPTIONS, DAY } from '../format-data/cases.ts';
 
 let reads: string[] = [];

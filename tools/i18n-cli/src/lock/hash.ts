@@ -29,7 +29,7 @@ export const isManual = (value: TranslationCatalog[string] | undefined): boolean
 export function catalogHash(catalog: TranslationCatalog, recorded: Readonly<Record<string, Entry>> = {}): string {
   const pairs: [string, string][] = [];
   for (const key of Object.keys(catalog).sort()) {
-    const value = catalog[key] as TranslationCatalog[string];
+    const value = catalog[key]!;
     if (!isManual(value)) pairs.push([key, valueHash(messageOf(value))]);
     else {
       const entry = recorded[key];

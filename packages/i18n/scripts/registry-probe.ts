@@ -27,8 +27,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-
-import { parse, parseDocument, YAMLMap } from 'yaml';
+import type { YAMLMap } from 'yaml';
+import { parse, parseDocument } from 'yaml';
 
 import { cldrFlags, cldrFromSnapshot, loadCldr, pluralsOf, snapshotCldr } from './probe/cldr.ts';
 import type { Cldr, CldrSnapshot } from './probe/cldr.ts';
@@ -72,7 +72,7 @@ export interface ProbeResult {
 
 /** Registry codes and scripts, read without validating the fields this script is about to write. */
 export function registryCodes(yamlText: string): { codes: string[]; scripts: Record<string, string> } {
-  const document = parse(yamlText) as { languages: Array<{ code: string; script: string }> };
+  const document = parse(yamlText) as { languages: { code: string; script: string }[] };
   const codes = document.languages.map((l) => l.code);
   const scripts = Object.fromEntries(document.languages.map((l) => [l.code, l.script]));
   return { codes, scripts };
@@ -279,7 +279,7 @@ export function writeProbe(yamlText: string, cldr: Cldr, results: ReadonlyMap<En
       capabilities.set(engine, flow(flags));
     }
     const cldrRow = cldrFlags(cldr, code);
-    const values: Array<[string, unknown]> = [
+    const values: [string, unknown][] = [
       ['plurals', pluralsOf(cldr, code)],
       ['format_locale', item.get('format_locale')],
       ['cldr', flow(Object.fromEntries(DATA_SETS.map((set) => [set, cldrRow[set]])))],
@@ -307,7 +307,15 @@ export function unpadFlowSequences(yamlText: string): string {
   return yamlText.replace(/^(\s*(?:- )?[\w-]+: )\[ (.*) \]$/gm, '$1[$2]');
 }
 
-async function write(args: string[]): Promise<void> {
+/** {@link writeResults} as a command: a throw rejects, so the caller's `catch` reports it. */
+function write(args: string[]): Promise<void> {
+  return new Promise((resolve) => {
+    writeResults(args);
+    resolve();
+  });
+}
+
+function writeResults(args: string[]): void {
   const cldr = openCldr(option(args, 'cldr'));
   const files = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--cldr');
   const results = new Map<Engine, ProbeResult>();

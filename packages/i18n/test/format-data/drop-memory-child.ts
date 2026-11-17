@@ -11,11 +11,15 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import type * as SharedModule from '../../src/shared/index.js';
+import type * as CatalogForModule from '../../src/workers/catalog-for.js';
+import type * as WorkersModule from '../../src/workers/index.js';
+
 const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'dist');
 const load = async <T>(file: string): Promise<T> => (await import(pathToFileURL(path.join(dist, file)).href)) as T;
-const shared = await load<typeof import('../../src/shared/index.js')>('index.js');
-const workers = await load<typeof import('../../src/workers/catalog-for.js')>(path.join('workers', 'catalog-for.js'));
-const { catalogFor } = await load<typeof import('../../src/workers/index.js')>(path.join('workers', 'index.js'));
+const shared = await load<typeof SharedModule>('index.js');
+const workers = await load<typeof CatalogForModule>(path.join('workers', 'catalog-for.js'));
+const { catalogFor } = await load<typeof WorkersModule>(path.join('workers', 'index.js'));
 
 const dir = process.argv[2] ?? '';
 const codes = readdirSync(dir).map((file) => path.basename(file, '.json'));

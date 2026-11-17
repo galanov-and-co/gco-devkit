@@ -5,10 +5,9 @@
  * cell, but where FormatJS's range defect holds.
  */
 import { spawn } from 'node:child_process';
-import { createInterface } from 'node:readline';
 import path from 'node:path';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-
 import { afterAll, beforeAll, expect, it } from 'vitest';
 
 import { hasOtherOnlyPlurals, LANGUAGES } from '../../src/registry/index.ts';

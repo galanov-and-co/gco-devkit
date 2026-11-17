@@ -7,12 +7,11 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-
 import { describe, expect, it } from 'vitest';
 
+import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 import { FRACTION_CASES, RELATIVE_THREE_DAYS } from './cases.ts';
 import type { RangeRules } from './cases.ts';
-import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const TSX = path.resolve(here, '../../node_modules/.bin/tsx');

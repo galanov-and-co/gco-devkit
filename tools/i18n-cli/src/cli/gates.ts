@@ -4,10 +4,6 @@
  * 1 on findings, 2 when it could not check (a missing or empty record, a log without the upload list, nothing to
  * scan): a gate that read nothing never passes.
  */
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { parseArgs } from 'node:util';
-
 import {
   BUNDLE_INPUT_REASONS,
   FULL_WORKERS_ENTRY,
@@ -26,6 +22,10 @@ import {
   uploadListFromWranglerLog,
 } from '@galanov-and-co/i18n/build';
 import type { PseudoFinding, ScanResult } from '@galanov-and-co/i18n/build';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+
 
 import { flags, HELP } from './args.js';
 import { formName, SOURCE_MAP_TYPE, uploadFormParts } from './upload-form.js';
@@ -106,7 +106,7 @@ export function bundleInputsCommand(argv: readonly string[], io: GateIo): number
     io.err(BUNDLE_INPUTS_USAGE);
     return 2;
   }
-  const source = (values.metafile ?? values.record) as string;
+  const source = (values.metafile ?? values.record)!;
   const inputs = values.metafile === undefined ? inputsFromRecord(source) : inputsFromMetafile(source);
   const options = { productRoot: path.resolve(values.root), baseDir: path.resolve(values['base-dir'] ?? '.') };
   const problems = bundleInputProblems(inputs, options);
@@ -190,9 +190,9 @@ export function pseudoScanCommand(argv: readonly string[], io: GateIo): number {
   let files = 0;
   let bytes = 0;
   const logText = log === undefined ? undefined : readFileSync(log, 'utf8');
-  if (log !== undefined && noAssets) assertNoAssetsLog(log, logText as string);
+  if (log !== undefined && noAssets) assertNoAssetsLog(log, logText!);
   const parts = form === undefined ? undefined : uploadFormParts(form);
-  if (noAssets) assertScriptPart(form as string, parts as readonly UploadFormPart[]);
+  if (noAssets) assertScriptPart(form!, parts as readonly UploadFormPart[]);
   const upload = logText === undefined || noAssets ? undefined : uploadListFromWranglerLog(logText);
   const ignored = new Set(upload?.ignored ?? []);
   const record = (source: string, result: ScanResult, unit = 'files'): void => {

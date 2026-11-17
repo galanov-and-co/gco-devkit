@@ -4,11 +4,10 @@
  * the language's CLDR categories, rendered by `createT` in the engine and compared with the CLDR render in Node.
  * Setup as `test/registry/registry.engines.test.ts` describes.
  */
+import { build } from 'esbuild';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-
-import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
 
 import { compileSource, compileTranslation } from '../../src/build/compile.js';
