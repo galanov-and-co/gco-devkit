@@ -251,18 +251,28 @@ function readDefaultWorkingDir(defaults: unknown): string | undefined {
  * A `working-directory` whose expression we cannot resolve is returned as-is
  * (still useful for diagnostics; the caller decides how strict to be).
  */
-function substituteInputs(
+export function substituteInputs(
   value: string | undefined,
   inputs: Record<string, string>,
 ): string | undefined {
   if (value === undefined) return undefined;
   return value.replace(
-    // Matches `${{ inputs.<name> }}` and the common `${{ inputs.<name> ||
-    // 'default' }}` fallback form the reusable workflows use for optional
-    // path inputs (e.g. `inputs.frontend-path || 'frontend'`).
-    /\$\{\{\s*inputs\.([A-Za-z0-9_-]+)\s*(?:\|\|\s*'([^']*)')?\s*\}\}/g,
-    (whole, name: string, fallback: string | undefined) => {
-      if (inputs[name] !== undefined) return inputs[name];
+    // Matches `${{ inputs.<name> }}`, the `${{ inputs.<name> || 'default' }}` fallback form the reusable
+    // workflows use for optional path inputs (e.g. `inputs.frontend-path || 'frontend'`), and a chain of inputs
+    // (`inputs.website-path || inputs.frontend-path`, the e2e reusable's two path inputs while both exist).
+    /\$\{\{\s*(inputs\.[A-Za-z0-9_-]+(?:\s*\|\|\s*inputs\.[A-Za-z0-9_-]+)*)\s*(?:\|\|\s*'([^']*)')?\s*\}\}/g,
+    (whole, chain: string, fallback: string | undefined) => {
+      const names = chain.split('||').map((term) => term.trim().slice('inputs.'.length));
+      if (names.length === 1) {
+        const value = inputs[names[0]!];
+        if (value !== undefined) return value;
+        if (fallback !== undefined) return fallback;
+        return whole;
+      }
+      // `a || b` is the first operand that is not empty; an input the caller did not pass is empty here, as every
+      // input in such a chain defaults to ''.
+      const passed = names.map((name) => inputs[name]).find((value) => value !== undefined && value !== '');
+      if (passed !== undefined) return passed;
       if (fallback !== undefined) return fallback;
       return whole;
     },
