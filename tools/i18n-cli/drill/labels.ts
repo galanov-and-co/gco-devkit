@@ -40,10 +40,6 @@ export interface LabelShare {
   readonly share: number;
 }
 
-/**
- * Code-unit order. GlotLID labels are ASCII `xxx_Xxxx`,
- * and between two strings of that form it is the order `localeCompare` gave.
- */
 const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
