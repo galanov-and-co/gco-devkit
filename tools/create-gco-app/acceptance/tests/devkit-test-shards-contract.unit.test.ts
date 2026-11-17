@@ -291,6 +291,36 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
     problems.push(`the workflow sets ${ALLOW_SKIPS_ENV}`);
   if (jobs['acceptance-parity']?.env?.[ALLOW_SKIPS_ENV] !== undefined)
     problems.push(`acceptance parity sets ${ALLOW_SKIPS_ENV}`);
+  problems.push(...acceptanceRunProblems(jobs));
+  return problems;
+}
+
+/** The jobs that run the build and run tiers: each is a full-suite run and may allow no skip. */
+const ACCEPTANCE_RUN_JOBS = ['acceptance', 'acceptance-visual'] as const;
+
+/**
+ * Every way a job that runs the suite's tiers could let a skip through: the allowance set on the job or on any of
+ * its steps, or a step that runs vitest without declaring every capability.
+ */
+function acceptanceRunProblems(jobs: Record<string, Job>): string[] {
+  const problems: string[] = [];
+  for (const id of ACCEPTANCE_RUN_JOBS) {
+    const job = jobs[id];
+    if (job === undefined) {
+      problems.push(`no \`${id}\` job`);
+      continue;
+    }
+    if (job.env?.[ALLOW_SKIPS_ENV] !== undefined) problems.push(`${id} sets ${ALLOW_SKIPS_ENV}`);
+    for (const step of job.steps ?? []) {
+      if (step.env?.[ALLOW_SKIPS_ENV] !== undefined)
+        problems.push(`${id} step "${String(step.name)}" sets ${ALLOW_SKIPS_ENV}`);
+      if (typeof step.run !== 'string' || !/\btest:acceptance:/.test(step.run)) continue;
+      const caps = step.env?.[CAPABILITIES_ENV];
+      const declared = (typeof caps === 'string' ? caps : '').split(',').sort();
+      if (declared.join(',') !== [...ALL_CAPABILITIES].sort().join(','))
+        problems.push(`${id} step "${String(step.name)}" does not declare every capability`);
+    }
+  }
   return problems;
 }
 
@@ -461,6 +491,27 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     jobAllow.jobs['acceptance-parity']!.env = { [ALLOW_SKIPS_ENV]: '1' };
     expect(shardWiringProblems(jobAllow, keys)).toEqual([
       `acceptance parity sets ${ALLOW_SKIPS_ENV}`,
+    ]);
+
+    // The suite's tiers allow no skip either, from the job or from the step that runs them.
+    const runJobAllow = doc();
+    runJobAllow.jobs['acceptance']!.env = { [ALLOW_SKIPS_ENV]: '1' };
+    expect(shardWiringProblems(runJobAllow, keys)).toEqual([`acceptance sets ${ALLOW_SKIPS_ENV}`]);
+    const visualStepAllow = doc();
+    const visualRun = visualStepAllow.jobs['acceptance-visual']!.steps!.find(
+      (s) => s.name === 'Run the visual file',
+    )!;
+    visualRun.env = { ...visualRun.env, [ALLOW_SKIPS_ENV]: '1' };
+    expect(shardWiringProblems(visualStepAllow, keys)).toEqual([
+      `acceptance-visual step "Run the visual file" sets ${ALLOW_SKIPS_ENV}`,
+    ]);
+    const shardUndeclared = doc();
+    const shardRun = shardUndeclared.jobs['acceptance']!.steps!.find((s) =>
+      typeof s.run === 'string' && s.run.includes('test:acceptance:shared'),
+    )!;
+    shardRun.env = { ...shardRun.env, [CAPABILITIES_ENV]: 'node,pnpm,go,docker' };
+    expect(shardWiringProblems(shardUndeclared, keys)).toEqual([
+      `acceptance step "${String(shardRun.name)}" does not declare every capability`,
     ]);
 
     const narrowed = doc();
