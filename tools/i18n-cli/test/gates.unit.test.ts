@@ -106,11 +106,11 @@ describe('gco-i18n bundle-inputs', () => {
     );
     expect(gate('lean', own)).toMatchObject({ status: 0, stderr: '' });
 
-    // A frontend's server on Workers by the same rule, from the record its build writes.
-    expect(read(root, 'frontend/src/i18n/catalog.ts')).toContain("from '@galanov-and-co/i18n/workers/lean';");
-    const record = path.join(scratch, 'lean-frontend-record.json');
-    writeFileSync(record, JSON.stringify({ environment: 'ssr', inputs: [...own, ...classes].map((input) => path.join(root, 'frontend', input)) }));
-    const server = run('bundle-inputs', '--record', record, '--root', root, '--base-dir', path.join(root, 'frontend'));
+    // A website's server on Workers by the same rule, from the record its build writes.
+    expect(read(root, 'website/src/i18n/catalog.ts')).toContain("from '@galanov-and-co/i18n/workers/lean';");
+    const record = path.join(scratch, 'lean-website-record.json');
+    writeFileSync(record, JSON.stringify({ environment: 'ssr', inputs: [...own, ...classes].map((input) => path.join(root, 'website', input)) }));
+    const server = run('bundle-inputs', '--record', record, '--root', root, '--base-dir', path.join(root, 'website'));
     expect(server.status).toBe(1);
     expect(server.stderr.match(/ is a FormatJS class, and no language this Worker ships loads format data: /g)).toHaveLength(classes.length);
 
@@ -178,7 +178,7 @@ describe('gco-i18n pseudo-scan', () => {
   });
 
   /**
-   * An Astro SSR frontend's production dry run (decisions.md PD-115): the upload holds the real catalogs, `.assetsignore`
+   * An Astro SSR website's production dry run (decisions.md PD-115): the upload holds the real catalogs, `.assetsignore`
    * keeps the pseudo ones back, and the outdir's entrypoint chunk carries the server manifest, which names every
    * `public/` file. `ignore` is what the log reports ignored.
    */

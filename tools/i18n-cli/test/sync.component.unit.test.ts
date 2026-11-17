@@ -26,19 +26,19 @@ afterEach(() => {
   for (const dir of contexts.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-/** The siblings of `web` (path `frontend`) in the web-mobile-worker fixture. */
+/** The siblings of `web` (path `website`) in the web-mobile-worker fixture. */
 const SIBLINGS = ['workers/api', 'mobile/app'];
 const isSibling = (file: string): boolean => SIBLINGS.some((dir) => file.startsWith(`${dir}/`));
 
-/** The frontend's package.json as the template writes it: the FormatJS packages declared, none installed (PD-110). */
+/** The website's package.json as the template writes it: the FormatJS packages declared, none installed (PD-110). */
 function declareFormatJs(root: string): void {
-  writeJson(root, 'frontend/package.json', {
-    name: '@frontend/web',
+  writeJson(root, 'website/package.json', {
+    name: '@website/web',
     devDependencies: Object.fromEntries(DATA_PACKAGES.map(({ pkg, version }) => [pkg, `^${version}`])),
   });
 }
 
-/** A key added since the last full sync, so the scoped run changes the frontend's types and their recorded hash. */
+/** A key added since the last full sync, so the scoped run changes the website's types and their recorded hash. */
 function addKey(root: string): void {
   const en = readJson(root, 'i18n/en.json');
   writeJson(root, 'i18n/en.json', { ...en, 'home.added': { message: 'Added', context: 'A key added after the last sync.' } });
@@ -78,7 +78,7 @@ describe('sync --component', () => {
     const kept = Object.keys(before).filter(isSibling);
     expect(kept.length).toBeGreaterThan(0);
     for (const dir of ['workers', 'mobile']) rmSync(path.join(root, dir), { recursive: true });
-    rmSync(path.join(root, 'frontend/public/_i18n'), { recursive: true });
+    rmSync(path.join(root, 'website/public/_i18n'), { recursive: true });
     addKey(root);
 
     const result = run('sync', '--component', 'web', '--root', root);
@@ -86,15 +86,15 @@ describe('sync --component', () => {
     expect(result.stdout).toContain(FROM_TOOL('web'));
     for (const dir of ['workers', 'mobile']) expect(existsSync(path.join(root, dir)), dir).toBe(false);
     for (const tag of ['en', 'fr', 'az', 'en-XA', 'ar-XB']) {
-      expect(existsSync(path.join(root, `frontend/public/_i18n/${tag}.json`)), tag).toBe(true);
+      expect(existsSync(path.join(root, `website/public/_i18n/${tag}.json`)), tag).toBe(true);
     }
-    expect(read(root, 'frontend/src/i18n/messages.d.ts')).toContain('home.added');
+    expect(read(root, 'website/src/i18n/messages.d.ts')).toContain('home.added');
 
     const after = readLock(path.join(root, LOCK_FILE)).files;
     expect(Object.fromEntries(Object.entries(after).filter(([file]) => isSibling(file)))).toEqual(
       Object.fromEntries(kept.map((file) => [file, before[file]])),
     );
-    const types = 'frontend/src/i18n/messages.d.ts';
+    const types = 'website/src/i18n/messages.d.ts';
     expect(after[types]).toBe(textHash(read(root, types)));
     expect(after[types]).not.toBe(before[types]);
     expect(after[SETS_FILE]).toBe(textHash(read(root, SETS_FILE)));
@@ -104,21 +104,21 @@ describe('sync --component', () => {
     const root = syncedCheckout();
     for (const dir of ['workers', 'mobile']) rmSync(path.join(root, dir), { recursive: true });
     addKey(root);
-    const types = read(root, 'frontend/src/i18n/messages.d.ts');
+    const types = read(root, 'website/src/i18n/messages.d.ts');
 
     const result = run('sync', '--root', root);
     expect(result.status).toBe(1);
     expect(result.stderr).toMatch(/^i18n: 4 problems, nothing was changed\n/);
     expect(apiRefusals(result.stderr)).toEqual(DATA_PACKAGES.map(({ pkg }) => `  workers/api/package.json  ${pkg}`));
-    expect(read(root, 'frontend/src/i18n/messages.d.ts')).toBe(types);
+    expect(read(root, 'website/src/i18n/messages.d.ts')).toBe(types);
     for (const dir of ['workers', 'mobile']) expect(existsSync(path.join(root, dir)), dir).toBe(false);
   });
 
   it("an image's COPY set: exit 0 with the flag, exit 1 without it", () => {
     const checkout = syncedCheckout();
-    // The template frontend Dockerfile's COPY lines before `RUN pnpm i18n:sync`: the manifests, the spec, i18n/ and the
+    // The template website Dockerfile's COPY lines before `RUN pnpm i18n:sync`: the manifests, the spec, i18n/ and the
     // component's own directory (the fixture has no root manifests).
-    const copySet = ['.gco.spec.json', 'i18n', 'frontend/package.json', 'frontend'];
+    const copySet = ['.gco.spec.json', 'i18n', 'website/package.json', 'website'];
     const image = (): string => {
       const dir = mkdtempSync(path.join(tmpdir(), 'gco-i18n-image-'));
       contexts.push(dir);
@@ -142,13 +142,13 @@ describe('sync --component', () => {
   it('prunes only the named components’ built directories', () => {
     const root = copyFixture('web-mobile-worker');
     runSync(root);
-    for (const dir of ['frontend', 'workers/api']) write(root, `${dir}/public/_i18n/zz.json`, '{}');
+    for (const dir of ['website', 'workers/api']) write(root, `${dir}/public/_i18n/zz.json`, '{}');
     expect(run('sync', '--component', 'web', '--root', root)).toEqual({
       status: 0,
       stdout: `i18n sync: 0 written, 1 removed\n${FROM_TOOL('web')}`,
       stderr: '',
     });
-    expect(existsSync(path.join(root, 'frontend/public/_i18n/zz.json'))).toBe(false);
+    expect(existsSync(path.join(root, 'website/public/_i18n/zz.json'))).toBe(false);
     expect(existsSync(path.join(root, 'workers/api/public/_i18n/zz.json'))).toBe(true);
   });
 
@@ -156,9 +156,9 @@ describe('sync --component', () => {
     const root = copyFixture('web-mobile-worker');
     const spec = readJson<{ components: unknown[] }>(root, '.gco.spec.json');
     const siblings = [
-      { name: 'admin', type: 'worker', path: 'frontend/admin' },
-      // Its path starts with `frontend` but is not inside it.
-      { name: 'web-admin', type: 'worker', path: 'frontend-admin' },
+      { name: 'admin', type: 'worker', path: 'website/admin' },
+      // Its path starts with `website` but is not inside it.
+      { name: 'web-admin', type: 'worker', path: 'website-admin' },
     ];
     writeJson(root, '.gco.spec.json', { ...spec, components: [...spec.components, ...siblings] });
     runSync(root);
@@ -175,24 +175,24 @@ describe('sync --component', () => {
       for (const file of Object.keys(before).filter((f) => f.startsWith(`${dir}/`))) expect(after[file], file).toBe(before[file]);
       expect(existsSync(path.join(root, dir)), dir).toBe(false);
     }
-    expect(after['frontend/src/i18n/messages.d.ts']).not.toBe(before['frontend/src/i18n/messages.d.ts']);
+    expect(after['website/src/i18n/messages.d.ts']).not.toBe(before['website/src/i18n/messages.d.ts']);
   });
 
-  it("drops a named component's stale hash: a frontend turned Worker loses its Astro routing file's", () => {
+  it("drops a named component's stale hash: a website turned Worker loses its Astro routing file's", () => {
     const root = copyFixture('web-mobile-worker');
     const spec = readJson<{ components: unknown[] }>(root, '.gco.spec.json');
-    const admin = { name: 'admin', type: 'frontend', path: 'admin' };
+    const admin = { name: 'admin', type: 'website', path: 'admin' };
     writeJson(root, '.gco.spec.json', { ...spec, components: [...spec.components, admin] });
     runSync(root);
     const astro = (dir: string): string => `${dir}/src/i18n/astro-i18n.ts`;
     const before = readLock(path.join(root, LOCK_FILE)).files;
     expect(before[astro('admin')]).toBeDefined();
-    expect(before[astro('frontend')]).toBeDefined();
+    expect(before[astro('website')]).toBeDefined();
     writeJson(root, '.gco.spec.json', { ...spec, components: [...spec.components, { ...admin, type: 'worker' }] });
     expect(run('sync', '--component', 'admin', '--root', root)).toMatchObject({ status: 0, stderr: '' });
     const after = readLock(path.join(root, LOCK_FILE)).files;
     expect(after[astro('admin')]).toBeUndefined();
-    expect(after[astro('frontend')]).toBe(before[astro('frontend')]);
+    expect(after[astro('website')]).toBe(before[astro('website')]);
   });
 
   it("accepts a sibling's merged sync output and leaves its recorded hash to a whole sync (#700)", () => {

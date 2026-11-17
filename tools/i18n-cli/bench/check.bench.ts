@@ -56,10 +56,10 @@ try {
       maxTier,
       budget: { fileBytes: 62_914_560, reason: 'one lock for 216 languages x 1,000 keys until gco-devkit#669 splits it per language' },
     },
-    components: [{ name: 'web', type: 'frontend', path: 'frontend' }],
+    components: [{ name: 'web', type: 'website', path: 'website' }],
   };
   mkdirSync(path.join(root, 'i18n'), { recursive: true });
-  mkdirSync(path.join(root, 'frontend'), { recursive: true });
+  mkdirSync(path.join(root, 'website'), { recursive: true });
   writeFileSync(path.join(root, '.gco.spec.json'), `${JSON.stringify(spec, null, 2)}\n`);
   writeFileSync(path.join(root, 'i18n', 'brief.md'), 'Bedtime stories for children; calm, warm, simple words.\n');
   writeFileSync(path.join(root, 'i18n', 'en.json'), `${JSON.stringify(english(), null, 2)}\n`);

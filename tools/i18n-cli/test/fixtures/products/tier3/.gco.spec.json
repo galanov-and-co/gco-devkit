@@ -29,8 +29,8 @@
   "components": [
     {
       "name": "web",
-      "type": "frontend",
-      "path": "frontend",
+      "type": "website",
+      "path": "website",
       "i18n": {
         "maxTier": 0,
         "add": [

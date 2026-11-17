@@ -28,7 +28,7 @@ const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
 
 /**
  * `.assetsignore`: the pseudo-locales' pages and catalogs never upload. `**`-anchored, so wrangler's
- * matcher ignores them at the assets root and under a frontend's `base` alike (`/<name>/en-XA/`), never a real
+ * matcher ignores them at the assets root and under a website's `base` alike (`/<name>/en-XA/`), never a real
  * language's (decisions.md PD-114).
  */
 const PSEUDO = PSEUDO_LOCALES.map((pseudo) => pseudo.code);
@@ -76,7 +76,7 @@ function formatData(tags: readonly string[], runtime: 'workerd' | 'browser', at:
 /** The directories whose every file sync generates, so a file it no longer generates is removed. */
 export function builtDirectories(product: Product): string[] {
   return product.components.flatMap((c) => {
-    if (c.type === 'frontend') return [`${c.path}/public/_i18n`, `${c.path}/src/i18n/intl`];
+    if (c.type === 'website') return [`${c.path}/public/_i18n`, `${c.path}/src/i18n/intl`];
     if (c.type === 'worker') return [`${c.path}/public/_i18n`];
     if (c.type === 'mobile') return [`${c.path}/src/utils/i18n/catalogs`, `${c.path}/native-strings`];
     return [];
@@ -120,7 +120,7 @@ export function generate(
     // Each component's FormatJS data comes from its own install, the one its classes load (formatjs.ts).
     const from = formatJsFrom(product.root, component, shipped);
     if (from === undefined) options.fromTool?.push(component.name);
-    if (component.type === 'frontend' || component.type === 'worker') {
+    if (component.type === 'website' || component.type === 'worker') {
       outputs.push(
         { file: at('src/i18n/locales.ts'), content: localesModule(componentSets), kind: 'committed' },
         { file: at('src/i18n/messages.d.ts'), content: types, kind: 'committed' },
@@ -130,7 +130,7 @@ export function generate(
       );
       if (options.built) outputs.push(...formatData(shipped, 'workerd', { dir: at('public/_i18n/intl'), from }));
     }
-    if (component.type === 'frontend') {
+    if (component.type === 'website') {
       outputs.push({
         file: at('src/i18n/astro-i18n.ts'),
         content: [

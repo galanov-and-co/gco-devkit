@@ -48,11 +48,11 @@ describe('preflight', () => {
       writeFileSync(path.join(root, dir, 'node_modules', name, 'package.json'), JSON.stringify({ name, version }));
     };
     pkg('.', TOOL.name, '9.9.9');
-    pkg('frontend', RUNTIME.name, '0.0.1');
+    pkg('website', RUNTIME.name, '0.0.1');
     pkg('.', RUNTIME.name, RUNTIME.version);
     expect(lines(runPreflight(root))).toEqual([
       `package.json @galanov-and-co/i18n-cli: this is gco-i18n ${TOOL.version}; the product resolves 9.9.9. | run the product's own tool: pnpm install, then pnpm exec gco-i18n.`,
-      `frontend/package.json @galanov-and-co/i18n: installed 0.0.1; gco-i18n ${TOOL.version} compiles for ${RUNTIME.version}. | install @galanov-and-co/i18n ^${RUNTIME.version} there, or the gco-i18n release built on 0.0.1.`,
+      `website/package.json @galanov-and-co/i18n: installed 0.0.1; gco-i18n ${TOOL.version} compiles for ${RUNTIME.version}. | install @galanov-and-co/i18n ^${RUNTIME.version} there, or the gco-i18n release built on 0.0.1.`,
     ]);
   });
 
@@ -61,7 +61,7 @@ describe('preflight', () => {
     const top = translatedFixture('web-only');
     const nested = path.join(top, 'products', 'web');
     mkdirSync(nested, { recursive: true });
-    for (const name of [SPEC_FILE, 'i18n', 'frontend']) renameSync(path.join(top, name), path.join(nested, name));
+    for (const name of [SPEC_FILE, 'i18n', 'website']) renameSync(path.join(top, name), path.join(nested, name));
     // Control: the tool and i18n this tool is built with pass.
     install(top, '.', TOOL.name, TOOL.version);
     install(top, '.', RUNTIME.name, RUNTIME.version);
@@ -74,7 +74,7 @@ describe('preflight', () => {
       `../../package.json @galanov-and-co/i18n: installed 0.0.1; gco-i18n ${TOOL.version} compiles for ${RUNTIME.version}. | install @galanov-and-co/i18n ^${RUNTIME.version} there, or the gco-i18n release built on 0.0.1.`,
     ]);
     // An old i18n above the product that no component loads is not the product's: the component links its own.
-    install(nested, 'frontend', RUNTIME.name, RUNTIME.version);
+    install(nested, 'website', RUNTIME.name, RUNTIME.version);
     install(top, '.', TOOL.name, TOOL.version);
     expect(runPreflight(nested)).toEqual([]);
     // One at the product root itself is the product's, though the component loads its own.
@@ -92,7 +92,7 @@ describe('preflight', () => {
     const top = translatedFixture('web-only');
     const nested = path.join(top, 'products', 'web');
     mkdirSync(nested, { recursive: true });
-    for (const name of [SPEC_FILE, 'i18n', 'frontend']) renameSync(path.join(top, name), path.join(nested, name));
+    for (const name of [SPEC_FILE, 'i18n', 'website']) renameSync(path.join(top, name), path.join(nested, name));
     install(top, path.join('products', 'outside'), RUNTIME.name, '0.0.1');
     const spec = readJson<{ components: Record<string, unknown>[] }>(nested, SPEC_FILE);
     (spec.components[0]!)['path'] = '../outside';
@@ -107,8 +107,8 @@ describe('preflight', () => {
     const incompatible = [`${major + 1}.0.0`, `${major + 1}.${minor}.0`, ...(minor > 0 ? [`${major}.${minor - 1}.0`] : [])];
     for (const version of [...compatible, ...incompatible]) {
       const root = translatedFixture('web-only');
-      mkdirSync(path.join(root, 'frontend/node_modules', RUNTIME.name), { recursive: true });
-      writeFileSync(path.join(root, 'frontend/node_modules', RUNTIME.name, 'package.json'), JSON.stringify({ name: RUNTIME.name, version }));
+      mkdirSync(path.join(root, 'website/node_modules', RUNTIME.name), { recursive: true });
+      writeFileSync(path.join(root, 'website/node_modules', RUNTIME.name, 'package.json'), JSON.stringify({ name: RUNTIME.name, version }));
       const refused = runPreflight(root).map((p) => p.key);
       expect({ version, refused }).toEqual({ version, refused: incompatible.includes(version) ? [RUNTIME.name] : [] });
     }
@@ -137,7 +137,7 @@ describe('preflight', () => {
       const narrow = (add: readonly string[]): Record<string, unknown> => (add.length > 0 ? { maxTier: 0, add: [...add] } : { maxTier: 0 });
       const mobile = spec.components.find((c) => c['type'] === 'mobile')!;
       mobile['i18n'] = narrow(app);
-      if (options.web !== undefined) (spec.components.find((c) => c['type'] === 'frontend')!)['i18n'] = narrow(options.web);
+      if (options.web !== undefined) (spec.components.find((c) => c['type'] === 'website')!)['i18n'] = narrow(options.web);
       if (options.omit !== undefined) spec.i18n['omit'] = [...options.omit];
       if (options.appPath !== undefined) {
         mobile['path'] = options.appPath;
@@ -160,9 +160,9 @@ describe('preflight', () => {
       `${file} ${pkg}: installed ${version}; ${clauses}. | use ${pkg.slice(10)} ${floor} or later: install ${pkg} ^${floor} there.`;
     const apps = (languages: string, reasons: string): string => `${languages} cannot format dates below 7.8.0: ${reasons}`;
     // Each component type, on its own install: web and Worker for the data sync wrote them, the app for haw and ps.
-    const own = { frontend: '7.5.2', 'mobile/app': '7.5.2', 'workers/api': '7.5.2' };
+    const own = { website: '7.5.2', 'mobile/app': '7.5.2', 'workers/api': '7.5.2' };
     expect(lines(runPreflight(product(['haw', 'ps'], own), 'sync'))).toEqual([
-      refusal('frontend/package.json', '7.5.2', loads('web loads', 'date', DATE)),
+      refusal('website/package.json', '7.5.2', loads('web loads', 'date', DATE)),
       refusal('mobile/app/package.json', '7.5.2', apps('haw and ps', `${HAW}; ${PS}`)),
       refusal('workers/api/package.json', '7.5.2', loads('api loads', 'date', DATE)),
     ]);
@@ -172,18 +172,18 @@ describe('preflight', () => {
     // Control: a Worker on the release that wrote its data passes.
     expect(runPreflight(product([], { 'workers/api': writer(DATE) }), 'sync')).toEqual([]);
     // Number data, on the web page's own install: refused below the writer, accepted at it.
-    expect(lines(runPreflight(product([], { 'number:frontend': '9.3.14' }), 'sync'))).toEqual([
-      refusal('frontend/package.json', '9.3.14', loads('web loads', 'number', NUMBER), NUMBER, writer(NUMBER)),
+    expect(lines(runPreflight(product([], { 'number:website': '9.3.14' }), 'sync'))).toEqual([
+      refusal('website/package.json', '9.3.14', loads('web loads', 'number', NUMBER), NUMBER, writer(NUMBER)),
     ]);
-    expect(runPreflight(product([], { 'number:frontend': writer(NUMBER) }), 'sync')).toEqual([]);
+    expect(runPreflight(product([], { 'number:website': writer(NUMBER) }), 'sync')).toEqual([]);
     // A patch below the writer is older: 9.4.0 rejects 9.4.3's number data.
-    expect(lines(runPreflight(product([], { 'number:frontend': '9.4.0' }), 'sync'))).toEqual([
-      refusal('frontend/package.json', '9.4.0', loads('web loads', 'number', NUMBER), NUMBER, writer(NUMBER)),
+    expect(lines(runPreflight(product([], { 'number:website': '9.4.0' }), 'sync'))).toEqual([
+      refusal('website/package.json', '9.4.0', loads('web loads', 'number', NUMBER), NUMBER, writer(NUMBER)),
     ]);
     // af's number data reaches only the browser modules (the Worker files carry none: workerd claims af and prints
     // CLDR's numbers), and the web page is refused.
-    expect(lines(runPreflight(product([], { 'number:frontend': '9.3.14' }, { web: ['af'] }), 'sync'))).toEqual([
-      refusal('frontend/package.json', '9.3.14', loads('web loads', 'number', NUMBER), NUMBER, writer(NUMBER)),
+    expect(lines(runPreflight(product([], { 'number:website': '9.3.14' }, { web: ['af'] }), 'sync'))).toEqual([
+      refusal('website/package.json', '9.3.14', loads('web loads', 'number', NUMBER), NUMBER, writer(NUMBER)),
     ]);
     // Control: a Worker loads no browser module. At tier 2 without the languages whose Worker files carry number data,
     // af's number data is browser-only, so the Worker's old number install is left alone.
@@ -193,9 +193,9 @@ describe('preflight', () => {
     expect(browserFormatDataSets('af')).toContain('number');
     expect(runPreflight(product([], { 'number:workers/api': '9.3.14' }, { tier: 2, omit: workerNumber, web: [] }), 'sync')).toEqual([]);
     // Both packages old on one install: one refusal each.
-    expect(lines(runPreflight(product([], { frontend: '7.5.2', 'number:frontend': '9.3.14' }), 'sync'))).toEqual([
-      refusal('frontend/package.json', '7.5.2', loads('web loads', 'date', DATE)),
-      refusal('frontend/package.json', '9.3.14', loads('web loads', 'number', NUMBER), NUMBER, writer(NUMBER)),
+    expect(lines(runPreflight(product([], { website: '7.5.2', 'number:website': '9.3.14' }), 'sync'))).toEqual([
+      refusal('website/package.json', '7.5.2', loads('web loads', 'date', DATE)),
+      refusal('website/package.json', '9.3.14', loads('web loads', 'number', NUMBER), NUMBER, writer(NUMBER)),
     ]);
     // Hoisted to the root, which every component resolves: one refusal, naming every component and language.
     expect(lines(runPreflight(product(['ps'], { '.': '7.7.9' }), 'sync'))).toEqual([
@@ -211,7 +211,7 @@ describe('preflight', () => {
     ]);
     // The nearest install wins: the app's own over `apps/`'s, and over the root's.
     expect(runPreflight(product(['haw', 'ps'], { 'apps/mobile': '7.8.0', apps: '7.5.2' }, { appPath: 'apps/mobile' }), 'sync')).toEqual([]);
-    const current = { frontend: writer(DATE), 'mobile/app': '7.8.0', 'workers/api': writer(DATE) };
+    const current = { website: writer(DATE), 'mobile/app': '7.8.0', 'workers/api': writer(DATE) };
     expect(runPreflight(product(['haw', 'ps'], { ...current, '.': '7.5.2' }), 'sync')).toEqual([]);
     expect(runPreflight(product(['haw'], { 'mobile/app': '7.10.0' }), 'sync')).toEqual([]);
     // An older major is below 7.8.0 whatever its minor.
@@ -220,9 +220,9 @@ describe('preflight', () => {
     ]);
     // Control: at tier 0 the Worker gets no FormatJS data and the app ships neither haw nor ps, so 7.5.2 and 9.3.14
     // pass there. The web page's ar-XB page bundles ar's date and list data (PD-108), so only its date install is refused.
-    const old = { ...own, '.': '7.5.2', 'number:frontend': '9.3.14', 'number:workers/api': '9.3.14' };
+    const old = { ...own, '.': '7.5.2', 'number:website': '9.3.14', 'number:workers/api': '9.3.14' };
     expect(lines(runPreflight(product([], old, { tier: 0 }), 'sync'))).toEqual([
-      refusal('frontend/package.json', '7.5.2', loads('web loads', 'date', DATE)),
+      refusal('website/package.json', '7.5.2', loads('web loads', 'date', DATE)),
     ]);
     expect(browserFormatDataSets('ar-XB')).toEqual(['date', 'list']);
   });
@@ -270,24 +270,24 @@ describe('preflight', () => {
     // web-only at tier 0: the page ships ar-XB outside production, which bundles ar's date and list data (PD-108).
     const root = copyFixture('web-only', { formatJs: false });
     const missing = (pkg: string, set: string, version: string): string =>
-      `frontend/package.json ${pkg}: not installed; web loads the ${set} data sync writes for ar-XB, which needs ${pkg}. | install ${pkg} ^${version} there.`;
+      `website/package.json ${pkg}: not installed; web loads the ${set} data sync writes for ar-XB, which needs ${pkg}. | install ${pkg} ^${version} there.`;
     const version = (pkg: string): string => DATA_PACKAGES.find((d) => d.pkg === pkg)!.version;
     const DATE = '@formatjs/intl-datetimeformat';
     const LIST = '@formatjs/intl-listformat';
     expect(lines(runPreflight(root, 'sync'))).toEqual([missing(DATE, 'date', version(DATE)), missing(LIST, 'list', version(LIST))]);
     expect(() => runSync(root)).toThrow(/not installed/);
     // One of the two installed: the other is still refused.
-    install(root, 'frontend', DATE, version(DATE));
+    install(root, 'website', DATE, version(DATE));
     expect(lines(runPreflight(root, 'sync'))).toEqual([missing(LIST, 'list', version(LIST))]);
     // Control: the two packages installed in the component (number and relative time it gets no data for) pass.
-    install(root, 'frontend', LIST, version(LIST));
+    install(root, 'website', LIST, version(LIST));
     expect(runPreflight(root, 'sync')).toEqual([]);
     // A product nested in a workspace resolves the workspace's hoisted install, as Node does: no refusal; and an old
     // hoisted release is refused at its own package.json, above the product root.
     const top = copyFixture('web-only');
     const nested = path.join(top, 'products', 'web');
     mkdirSync(nested, { recursive: true });
-    for (const name of [SPEC_FILE, 'i18n', 'frontend']) renameSync(path.join(top, name), path.join(nested, name));
+    for (const name of [SPEC_FILE, 'i18n', 'website']) renameSync(path.join(top, name), path.join(nested, name));
     expect(runPreflight(nested, 'sync')).toEqual([]);
     install(top, '.', DATE, '7.5.2');
     expect(runPreflight(nested, 'sync').map((p) => `${p.file} ${p.key}`)).toEqual([`../../package.json ${DATE}`]);
@@ -310,7 +310,7 @@ describe('preflight', () => {
     // Web page: web-only at tier 0 gets date and list data for ar-XB. Worker: web-mobile-worker at tier 3 gets all four
     // for haw, the one tier-1 to tier-3 language its product set keeps, so sync stays fast.
     const cases = [
-      { label: 'web page', fixture: 'web-only', component: 'frontend', tier: undefined, pkgs: [DATE, '@formatjs/intl-listformat'] },
+      { label: 'web page', fixture: 'web-only', component: 'website', tier: undefined, pkgs: [DATE, '@formatjs/intl-listformat'] },
       { label: 'Worker', fixture: 'web-mobile-worker', component: 'workers/api', tier: 3, pkgs: DATA_PACKAGES.map((d) => d.pkg) },
     ];
     for (const { label, fixture, component, tier, pkgs } of cases) {
@@ -333,7 +333,7 @@ describe('preflight', () => {
       expect(refused(declared), label).toEqual([]);
       expect(refused(product(deps('devDependencies', pkgs))), label).toEqual([]);
       // And sync runs, as in a scaffold not yet installed, once every web page and Worker in it declares its packages.
-      if (fixture === 'web-mobile-worker') writeJson(declared, 'frontend/package.json', deps('dependencies', DATA_PACKAGES.map((d) => d.pkg)));
+      if (fixture === 'web-mobile-worker') writeJson(declared, 'website/package.json', deps('dependencies', DATA_PACKAGES.map((d) => d.pkg)));
       expect(() => runSync(declared), label).not.toThrow();
       // Neither declared nor installed: refused, with no package.json, with one that declares nothing, and with a
       // declaration only in peerDependencies, which an install does not provide.
@@ -352,7 +352,7 @@ describe('preflight', () => {
       const unreadable = (root: string): string[] =>
         runPreflight(root, 'sync').filter((p) => p.file === `${component}/package.json`).map((p) => `${p.key ?? '-'}: ${p.problem} | ${p.fix}`);
       const repair = (why: string): string =>
-        `-: ${why}; gco-i18n reads it for the FormatJS packages ${component === 'frontend' ? 'web' : 'api'} declares. | repair ${component}/package.json so it is a JSON object, then run gco-i18n again.`;
+        `-: ${why}; gco-i18n reads it for the FormatJS packages ${component === 'website' ? 'web' : 'api'} declares. | repair ${component}/package.json so it is a JSON object, then run gco-i18n again.`;
       const comma = product();
       writeFileSync(path.join(comma, component, 'package.json'), `{ "dependencies": { "${DATE}": "catalog:", } }`);
       expect(unreadable(comma), label).toEqual([repair('is not valid JSON')]);
@@ -441,6 +441,16 @@ describe('preflight', () => {
     ]);
   });
 
+  it('Spec: refuses a component of the retired frontend type, naming the line that fixes it', () => {
+    const root = copyFixture('web-only');
+    const spec = readJson<{ components: Record<string, unknown>[] }>(root, '.gco.spec.json');
+    for (const c of spec.components) if (c['type'] === 'website') c['type'] = 'frontend';
+    writeJson(root, '.gco.spec.json', spec);
+    expect(lines(runPreflight(root, 'sync'))).toEqual([
+      '.gco.spec.json components.web.type: "frontend" is a type gco-i18n no longer reads. | write "type": "website" in .gco.spec.json; its "path" stays as it is.',
+    ]);
+  });
+
   it('Spec: refuses a component path that is absolute or outside the product root, without hanging the walk', () => {
     // At tier 3 the web page and the Worker ship haw and ps, so the Versions row walks up from each path.
     const product = (name: string, at: string, installs: Readonly<Record<string, string>> = {}): string => {
@@ -459,8 +469,8 @@ describe('preflight', () => {
       }
       return root;
     };
-    expect(lines(runPreflight(product('web', '/frontend'), 'sync'))).toEqual([
-      '.gco.spec.json components.web.path: "/frontend" is absolute; a component\'s path is relative to the product root. | correct it in .gco.spec.json.',
+    expect(lines(runPreflight(product('web', '/website'), 'sync'))).toEqual([
+      '.gco.spec.json components.web.path: "/website" is absolute; a component\'s path is relative to the product root. | correct it in .gco.spec.json.',
     ]);
     expect(lines(runPreflight(product('api', '../x'), 'sync'))).toEqual([
       '.gco.spec.json components.api.path: "../x" is outside the product root. | correct it in .gco.spec.json.',
@@ -469,13 +479,13 @@ describe('preflight', () => {
       '.gco.spec.json components.api.path: ".." is outside the product root. | correct it in .gco.spec.json.',
     ]);
     // A bad path beside a spec error: both are reported at once.
-    const both = product('web', '/frontend');
+    const both = product('web', '/website');
     const spec = readJson<{ i18n: Record<string, unknown> }>(both, '.gco.spec.json');
     spec.i18n['colour'] = 'blue';
     writeJson(both, '.gco.spec.json', spec);
     expect(lines(runPreflight(both, 'sync'))).toEqual([
       '.gco.spec.json i18n.colour: unknown field. | correct it in .gco.spec.json.',
-      '.gco.spec.json components.web.path: "/frontend" is absolute; a component\'s path is relative to the product root. | correct it in .gco.spec.json.',
+      '.gco.spec.json components.web.path: "/website" is absolute; a component\'s path is relative to the product root. | correct it in .gco.spec.json.',
     ]);
     // A path written with `./` and a trailing slash is inside the root, and the walk reads its install.
     const dotted = product('app', './mobile/app/', { 'mobile/app': '7.5.2' });

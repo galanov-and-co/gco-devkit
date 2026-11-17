@@ -49,7 +49,7 @@ export function localesModule(sets: ComponentSets, extra = ''): string {
 }
 
 /**
- * The module a Worker, or a frontend's server in workerd, imports `catalogFor` from: the entry without the FormatJS
+ * The module a Worker, or a website's server in workerd, imports `catalogFor` from: the entry without the FormatJS
  * classes when no language the component ships, pseudo-locales included, loads format data in workerd, so its script
  * carries none. The bundle-input gate reads it.
  */

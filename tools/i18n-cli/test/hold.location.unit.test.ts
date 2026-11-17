@@ -136,7 +136,7 @@ describe('the hold location', () => {
     const root = copyFixture('web-only');
     const lockFile = path.join(root, LOCK_FILE);
     // The holder runs from another directory and names the lock by a path relative to it.
-    const cwd = path.join(root, 'frontend');
+    const cwd = path.join(root, 'website');
     const relative = JSON.stringify(path.relative(cwd, lockFile));
     const script = `const m = await import(${JSON.stringify(pathToFileURL(HOLD).href)}); m.takeHold(${relative});`;
     // The child exits holding it, so the file stays where the lock path put it.
