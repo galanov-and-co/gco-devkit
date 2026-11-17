@@ -1,7 +1,7 @@
 // The verb surface: which verbs exist, which flags each accepts, and the usage text.
 
-import { choiceList, fieldOptions } from './schema/vocabulary.js';
 import type { IssueSchema } from './schema/types.js';
+import { choiceList, fieldOptions } from './schema/vocabulary.js';
 
 /**
  * The ITEM VERBS — the commands a person or an agent runs against work items, and exactly

@@ -8,9 +8,10 @@
 
 import { describe, expect, it } from 'vitest';
 
+import type * as Index from '../src/index.js';
 import { makeGh, makeNode } from './helpers.js';
 
-type Entry = typeof import('../src/index.js');
+type Entry = typeof Index;
 
 const SPECIFIER = '@galanov-and-co/issues';
 
@@ -19,7 +20,7 @@ async function entry(): Promise<Entry> {
 }
 
 describe('the package entry point', () => {
-  it('resolves to the built dist/index.js, not to the source', async () => {
+  it('resolves to the built dist/index.js, not to the source', () => {
     const resolved = import.meta.resolve(SPECIFIER);
     expect(resolved).toMatch(/\/packages\/issues\/dist\/index\.js$/);
   });

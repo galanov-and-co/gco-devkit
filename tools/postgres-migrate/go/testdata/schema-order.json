@@ -1,5 +1,5 @@
 {
-  "$comment": "The order both runners apply a database's schemas in, whatever order --schemas gives: the Go migration program's up_test.go and the TypeScript runner's tests/up.test.ts each read these cases.",
+  "$comment": "The order both runners apply a database's schemas in, whatever order --schemas gives: the Go migration program's up_test.go and the TypeScript runner's tests/up.unit.test.ts each read these cases.",
   "cases": [
     { "given": ["users", "billing"], "applied": ["billing", "users"] },
     { "given": ["main", "audit", "billing_v2", "billing"], "applied": ["audit", "billing", "billing_v2", "main"] },

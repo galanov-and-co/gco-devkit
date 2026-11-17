@@ -31,6 +31,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+
 import { discoverPorts, validatePortNaming } from '../src/index.js';
 
 /** `tools/start-stack/tests/…` → the devkit repo root. */
@@ -48,8 +49,9 @@ const SKIPPED_DIRS = new Set(['.git', 'coverage', 'dist', 'node_modules']);
 async function collectComposeFiles(root: string): Promise<string[]> {
   const found: string[] = [];
   const walk = async (dir: string): Promise<void> => {
+    // Code-unit order, the same under every runtime locale; it only orders the failure list.
     for (const entry of (await readdir(dir, { withFileTypes: true })).sort((a, b) =>
-      a.name.localeCompare(b.name),
+      a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
     )) {
       const abs = path.join(dir, entry.name);
       if (entry.isDirectory()) {

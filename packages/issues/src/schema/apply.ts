@@ -212,7 +212,7 @@ export function buildApplyBatch(actions: readonly ApplyAction[]): string {
 
 export interface ApplyResult {
   landed: ApplyAction[];
-  failed: Array<{ action: ApplyAction; reason: string }>;
+  failed: { action: ApplyAction; reason: string }[];
 }
 
 /**

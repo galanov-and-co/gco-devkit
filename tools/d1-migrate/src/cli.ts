@@ -7,9 +7,9 @@
  *
  * Usage: d1-migrate [local|staging|production|status|generate|check]
  */
+import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 
 function isCompliantSchema(dir: string): boolean {
   return (

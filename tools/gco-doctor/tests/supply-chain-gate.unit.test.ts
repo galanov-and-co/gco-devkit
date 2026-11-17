@@ -24,7 +24,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { readManifest } from '../src/manifest.js';
 import type { ProjectManifest } from '../src/manifest.js';
-import type { RuleResult } from '../src/types.js';
 import { expoBearingCatalogs } from '../src/rules/expo-notifier.js';
 import {
   MINIMUM_RELEASE_AGE,
@@ -32,6 +31,7 @@ import {
   stripInlineComment,
   supplyChainGateRule,
 } from '../src/rules/supply-chain-gate.js';
+import type { RuleResult } from '../src/types.js';
 
 const FIXTURES = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -482,7 +482,7 @@ describe('assertion 5 — positive evidence, named and not counted', () => {
     expect(results).toEqual([]);
     const evidence = logged.join('\n');
     expect(evidence).toContain(`armed at ${MINIMUM_RELEASE_AGE} min (7 days)`);
-    expect(evidence).toContain(PERMITTED[0] as string);
+    expect(evidence).toContain(PERMITTED[0]!);
   });
 
   it('says what it did NOT police in the non-mobile state', async () => {

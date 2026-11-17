@@ -4,9 +4,10 @@
  */
 
 import { describe, expect, it } from 'vitest';
+
+import type { ProjectManifest } from '../src/manifest.js';
 import { i18nRule } from '../src/rules/i18n.js';
 import { rules } from '../src/runner.js';
-import type { ProjectManifest } from '../src/manifest.js';
 
 describe('i18n rule — wiring', () => {
   it('is registered in the runner exactly once', () => {

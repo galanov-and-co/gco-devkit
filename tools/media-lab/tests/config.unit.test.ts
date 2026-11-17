@@ -142,7 +142,7 @@ describe('params composition (step 2.2, contract §2)', () => {
     const subjected = resolved.config.subjects[0];
     expect(armed).toBeDefined();
     expect(subjected).toBeDefined();
-    expect(resolveParams(armed as ArmConfig, subjected as SubjectConfig)).toEqual({
+    expect(resolveParams(armed!, subjected!)).toEqual({
       quality: 'high',
       name: 'Ada',
     });
@@ -532,7 +532,7 @@ describe('loading run.config.ts with tsx (step 2.2, contract §2)', () => {
     expect(resolved.config.replicates).toBe(4);
     const first = resolved.config.subjects[0];
     expect(first).toBeDefined();
-    expect(resolved.config.prompt(first as SubjectConfig, resolved.arms[0]?.arm as ArmConfig)).toBe(
+    expect(resolved.config.prompt(first!, resolved.arms[0]!.arm)).toBe(
       'a portrait of Ada on gpt-image-2',
     );
   });
@@ -655,8 +655,8 @@ describe('loading run.config.ts with tsx (step 2.2, contract §2)', () => {
     // The point of the shape: `prompt(subject, arm)` stays total.
     expect(
       resolved.config.prompt(
-        resolved.config.subjects[0] as SubjectConfig,
-        resolved.arms[0]?.arm as ArmConfig,
+        resolved.config.subjects[0]!,
+        resolved.arms[0]!.arm,
       ),
     ).toBe('plain A1');
   });

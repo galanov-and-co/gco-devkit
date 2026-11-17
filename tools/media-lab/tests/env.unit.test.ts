@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { ExitCode, isMediaLabError } from '../src/errors.js';
 import { envFileCandidates, loadFalKey } from '../src/env.js';
+import { ExitCode, isMediaLabError } from '../src/errors.js';
 
 /**
  * Every value here is synthetic and generated per test. The real `FAL_KEY` is

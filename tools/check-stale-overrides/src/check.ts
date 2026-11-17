@@ -27,6 +27,7 @@
 
 import { join, relative } from 'node:path';
 import { gte, lt, satisfies } from 'semver';
+
 import { extractResolutions } from './lockfile.js';
 import { extractCaps, judgeCap, RenovateConfigError } from './renovate.js';
 import { armRollback, disarmRollback } from './rollback.js';
@@ -949,7 +950,7 @@ export function diagnosticLine(text: string): string {
     .filter((l) => l.length > 0);
   const diagnostic = lines.find((l) => /ERR_PNPM|unmet peer|^ERROR\b/.test(l));
   if (diagnostic !== undefined) {
-    const detail = lines.find((l) => /unmet peer/.test(l));
+    const detail = lines.find((l) => l.includes('unmet peer'));
     return detail !== undefined && detail !== diagnostic ? `${diagnostic} — ${detail}` : diagnostic;
   }
   return lines.find((l) => !NOISE.test(l)) ?? lines[0] ?? '(no output)';

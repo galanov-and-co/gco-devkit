@@ -6,6 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+
 import { extractCaps, judgeCap, RenovateConfigError } from '../src/renovate.js';
 
 const PRESET = JSON.stringify({

@@ -1,8 +1,9 @@
-import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { Rule, RuleResult } from '../types.js';
+
 import type { Component } from '../manifest.js';
+import type { Rule, RuleResult } from '../types.js';
 
 /** Flag placeholder values in component config files (wrangler.toml, .env). */
 async function checkConfigPlaceholders(

@@ -37,7 +37,7 @@ export interface LiveSnapshot extends LiveStore {
   organizationId: string;
   projectFields: LiveField[];
   issueFields: LiveField[];
-  issueTypes: Array<{ name: string }>;
+  issueTypes: { name: string }[];
   repositories: LiveRepository[];
   botLabels: LiveBotLabel[];
   workflows: LiveWorkflow[];
@@ -114,7 +114,7 @@ export function buildProjectWorkflowsQuery({ owner, projectNumber }: { owner: st
 }
 
 export function buildRepositoriesQuery({ owner }: { owner: string }): string {
-  const blobs = (Object.entries(BOT_CONFIG_FILES) as Array<[BotAlias, string]>)
+  const blobs = (Object.entries(BOT_CONFIG_FILES) as [BotAlias, string][])
     .map(([alias, file]) => `${alias}: object(expression: ${graphqlString(`HEAD:${file}`)}) { ... on Blob { text } }`)
     .join(' ');
   return (
@@ -200,7 +200,7 @@ interface Blob {
 type RepositoryNode = {
   id?: string;
   name?: string;
-  labels?: { totalCount?: number; nodes?: Array<{ name?: string } | null> | null } | null;
+  labels?: { totalCount?: number; nodes?: ({ name?: string } | null)[] | null } | null;
 } & Partial<Record<BotAlias, Blob | null>>;
 
 /**
@@ -227,7 +227,7 @@ function liveFieldsOf(nodes: unknown): LiveField[] {
       id?: string;
       name?: string;
       dataType?: string;
-      options?: Array<{ name?: string; description?: string | null }>;
+      options?: { name?: string; description?: string | null }[];
     } | null;
     if (typeof field?.name !== 'string' || typeof field.dataType !== 'string') return [];
     return [
@@ -287,7 +287,7 @@ export async function readLiveStore({
     organization?: {
       id?: string;
       issueFields?: { totalCount?: number; nodes?: unknown[] } | null;
-      issueTypes?: { totalCount?: number; nodes?: Array<{ name?: string } | null> } | null;
+      issueTypes?: { totalCount?: number; nodes?: ({ name?: string } | null)[] } | null;
     } | null;
   }).organization;
   if (typeof org?.id !== 'string' || org.issueFields === null || org.issueFields === undefined || org.issueTypes === null || org.issueTypes === undefined) {
@@ -329,7 +329,7 @@ export async function readLiveStore({
   const workflowsConnection = listedWorkflows.ok
     ? (listedWorkflows.data as {
         organization?: {
-          projectV2?: { workflows?: { totalCount?: number; nodes?: Array<{ name?: string; enabled?: boolean } | null> } | null } | null;
+          projectV2?: { workflows?: { totalCount?: number; nodes?: ({ name?: string; enabled?: boolean } | null)[] } | null } | null;
         } | null;
       }).organization?.projectV2?.workflows
     : null;
@@ -355,7 +355,7 @@ export async function readLiveStore({
 
   const listed = await runGraphql({ context, query: buildRepositoriesQuery({ owner }) });
   const connection = listed.ok
-    ? (listed.data as { organization?: { repositories?: { totalCount?: number; nodes?: Array<RepositoryNode | null> } | null } | null })
+    ? (listed.data as { organization?: { repositories?: { totalCount?: number; nodes?: (RepositoryNode | null)[] } | null } | null })
         .organization?.repositories
     : null;
   if (connection === null || connection === undefined || !Array.isArray(connection.nodes)) {
@@ -369,7 +369,7 @@ export async function readLiveStore({
   const repositoryIds = new Map<string, string>();
   const botLabels: LiveBotLabel[] = [];
   const notes: string[] = [];
-  const presetUsers: Array<{ repository: string; source: string; preset: PresetRef }> = [];
+  const presetUsers: { repository: string; source: string; preset: PresetRef }[] = [];
 
   for (const node of nodes) {
     const name = String(node.name);

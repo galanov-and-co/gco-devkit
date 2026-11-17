@@ -4,11 +4,13 @@
 
 import { describe, expect, it } from 'vitest';
 
+import type { FlatItem } from '../src/board.js';
 import { createVerbContext } from '../src/context.js';
 import { EXIT_CANNOT_RUN, EXIT_OK, EXIT_REFUSED, type GhResult } from '../src/gh.js';
-import { carriersOf, planQuery, query, querySearchText, SEARCH_RESULT_CAP } from '../src/query.js';
+import { carriersOf, describeQueryItem, orderingField, planQuery, query, querySearchText, SEARCH_RESULT_CAP } from '../src/query.js';
 import { loadSchema } from '../src/schema/load.js';
 import { ROLES, type IssueSchema } from '../src/schema/types.js';
+import { fieldName } from '../src/schema/vocabulary.js';
 import { fieldWrites, makeGh, makeNode, run, scanPage, type Board, type Call } from './helpers.js';
 import { mutatedSchema, withoutRole, type RawSchema } from './schema-fixtures.js';
 
@@ -285,5 +287,24 @@ describe('issues list', () => {
     });
     expect(code).toBe(EXIT_CANNOT_RUN);
     expect(text).toContain('HTTP 502');
+  });
+});
+
+describe('describeQueryItem', () => {
+  const status = fieldName(shipped, 'status');
+  const band = orderingField(shipped).name;
+  const item = (fields: Record<string, unknown>): FlatItem => ({
+    content: { repository: 'galanov-and-co/gco-x', number: 3, title: 'A title' },
+    ...fields,
+  });
+
+  it('prints the status and band cells', () => {
+    expect(describeQueryItem(shipped, item({ [status]: 'Ready', [band]: 'P1' }))).toBe('gco-x#3  Ready  P1  A title');
+  });
+
+  it('omits a null status or band cell, as it omits an absent one', () => {
+    expect(describeQueryItem(shipped, item({ [status]: null, [band]: 'P1' }))).toBe('gco-x#3  P1  A title');
+    expect(describeQueryItem(shipped, item({ [band]: 'P1' }))).toBe('gco-x#3  P1  A title');
+    expect(describeQueryItem(shipped, item({ [status]: 'Ready', [band]: null }))).toBe('gco-x#3  Ready  A title');
   });
 });

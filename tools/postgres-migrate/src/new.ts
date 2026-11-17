@@ -23,7 +23,8 @@ export const SCHEMA_NAME = /^[a-z][a-z0-9_]*$/;
 
 /** goose's timestamp version: the UTC time as YYYYMMDDHHMMSS. */
 export function timestampVersion(now: Date): string {
-  return now.toISOString().replace(/\D/g, '').slice(0, 14);
+  // `toISOString` writes ASCII digits and only these separators: `±YYYYYY-MM-DDTHH:mm:ss.sssZ`.
+  return now.toISOString().replace(/[-+:.TZ]/g, '').slice(0, 14);
 }
 
 /**

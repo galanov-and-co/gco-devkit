@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+
 import { GOOSE_VERSION, GOOSE_VERSION_FILE, readGooseVersion, resolveGoose, type Probe } from '../src/goose.js';
 
 const PINNED_RUN = ['go', 'run', `github.com/pressly/goose/v3/cmd/goose@${GOOSE_VERSION}`];
@@ -64,7 +65,7 @@ describe('resolveGoose', () => {
   it('runs goose from PATH when it is the pinned version, without go', () => {
     expect(resolve(`goose version: ${GOOSE_VERSION}\n`, false)).toEqual({ cmd: ['goose'], notes: [] });
     const { probe, probed } = machine(`goose version: ${GOOSE_VERSION}\n`, true);
-    expect(resolveGoose(probe, () => {})).toEqual(['goose']);
+    expect(resolveGoose(probe, () => undefined)).toEqual(['goose']);
     expect(probed).toEqual(['goose --version']);
   });
 

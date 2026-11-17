@@ -9,6 +9,7 @@
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+
 import { runCheck } from '../src/check.js';
 import { printReport } from '../src/report.js';
 import { runArmedRollback } from '../src/rollback.js';

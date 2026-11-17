@@ -95,7 +95,7 @@ export function isInvoluntary(test: TestCaseNode): boolean {
   if (mode === 'run' || mode === 'only') return true;
   if (test.module.state() === 'failed') return true;
   let node: SuiteNode | undefined = test.parent;
-  while (node && node.type === 'suite') {
+  while (node?.type === 'suite') {
     if (typeof node.state === 'function' && node.state() === 'failed') return true;
     node = node.parent;
   }
@@ -181,7 +181,6 @@ export class NoUnexpectedSkips {
     );
     if (offenders.length === 0) return;
 
-    // eslint-disable-next-line no-console
     console.error(formatOffenders(offenders));
     process.exitCode = 1;
   }

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import semver from 'semver';
+
 import { bakeWorkaroundEnv, readComposeShortVersion } from './compose-bake-workaround.js';
 
 // ---------------------------------------------------------------------------

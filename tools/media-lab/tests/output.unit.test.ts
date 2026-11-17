@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import type * as NodeFs from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -909,7 +910,11 @@ describe('appendManifestRecord (contract §6)', () => {
     expect(manifestPath({ studyDir, runId: RUN_A })).toBe(file);
     const lines = readFileSync(file, 'utf8').split('\n').filter((line) => line !== '');
     expect(lines).toHaveLength(2);
-    for (const line of lines) expect(() => JSON.parse(line)).not.toThrow();
+    for (const line of lines) {
+      expect(() => {
+        JSON.parse(line);
+      }).not.toThrow();
+    }
   });
 
   it('stamps v: 2 — the version the added accepted and error fields raised it to', () => {
@@ -1181,7 +1186,7 @@ describe('appendManifestRecord (contract §6)', () => {
     // instead of silent data loss.
     vi.resetModules();
     vi.doMock('node:fs', async () => {
-      const actual = await vi.importActual<typeof import('node:fs')>('node:fs');
+      const actual = await vi.importActual<typeof NodeFs>('node:fs');
       return {
         ...actual,
         default: actual,
@@ -1210,7 +1215,7 @@ describe('appendManifestRecord (contract §6)', () => {
 
     vi.resetModules();
     vi.doMock('node:fs', async () => {
-      const actual = await vi.importActual<typeof import('node:fs')>('node:fs');
+      const actual = await vi.importActual<typeof NodeFs>('node:fs');
       let short = true;
       return {
         ...actual,
@@ -1334,7 +1339,11 @@ for (let i = 0; i < 30; i += 1) {
       .split('\n')
       .filter((line) => line !== '');
     expect(lines).toHaveLength(120);
-    for (const line of lines) expect(() => JSON.parse(line)).not.toThrow();
+    for (const line of lines) {
+      expect(() => {
+        JSON.parse(line);
+      }).not.toThrow();
+    }
 
     const { sink, seen } = warnings();
     const records = readManifest(dir, runId, { warn: sink });
@@ -1556,7 +1565,7 @@ describe('readManifest leniency (contract §6)', () => {
   });
 
   it('warns through console.warn by default', () => {
-    const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     writeManifest(RUN_A, ['{not json']);
 
     expect(readManifest(studyDir, RUN_A)).toStrictEqual([]);
@@ -2062,7 +2071,7 @@ describe('summariseCost (contract §6)', () => {
     // here is deleted — §6 decides billing by `accepted` and by nothing else,
     // and the inference was wrong in both directions, reading an accepted,
     // billed submit whose header was absent as provably free.
-    const summary = summariseCost([readBack as ManifestRecord]);
+    const summary = summariseCost([readBack!]);
 
     expect(summary.unknownCostCount).toBe(0);
     expect(summary.unbilledCount).toBe(1);

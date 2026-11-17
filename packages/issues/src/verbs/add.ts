@@ -1,5 +1,5 @@
 import { parseIssueRef, type IssueRef } from '../args.js';
-import { readItemField, type FlatItem } from '../board.js';
+import { readItemText, type FlatItem } from '../board.js';
 import { ensureResolved, failLoud, refuse, runGraphql, type VerbContext } from '../context.js';
 import { EXIT_OK, type ExitCode } from '../gh.js';
 import { fetchProjectItem, writeField } from '../items.js';
@@ -44,7 +44,7 @@ export async function admit({
   const why = closed ? ' — the issue is closed.' : '';
 
   if (existing !== null) {
-    const priorStatus = String(readItemField(existing, statusField) ?? '');
+    const priorStatus = readItemText(existing, statusField) ?? '';
     if (priorStatus.length > 0) {
       log(`${issue.label} is already on the board at ${statusField}=${priorStatus}.`);
       return EXIT_OK;

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+
 import { gooseArgs, type GooseRunner } from './goose.js';
 import { schemaMigrations } from './schemas.js';
 

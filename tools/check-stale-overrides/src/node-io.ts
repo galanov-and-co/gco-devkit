@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
 import { resolutionPerformed } from './pnpm-output.js';
 import type { Io } from './types.js';
 
@@ -60,12 +61,10 @@ export const nodeIo: Io = {
       // pnpm prints ERR_PNPM_PEER_DEP_ISSUES on STDOUT, so stderr alone loses the
       // very line that says why the allowance is load-bearing.
       const streams = ['stdout', 'stderr'] as const;
+      // `encoding: 'utf-8'` above makes both streams strings on the thrown error.
       const captured = streams
-        .map((s) =>
-          error !== null && typeof error === 'object' && s in error
-            ? String((error as Record<string, unknown>)[s] ?? '')
-            : '',
-        )
+        .map((s) => (error !== null && typeof error === 'object' ? (error as Record<string, unknown>)[s] : undefined))
+        .map((text) => (typeof text === 'string' ? text : ''))
         .filter((text) => text.trim().length > 0);
       return { ok: false, stderr: captured.length > 0 ? captured.join('\n') : String(error) };
     } finally {

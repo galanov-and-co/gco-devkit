@@ -2,8 +2,8 @@ import { parseIssueRef, type IssueRef } from '../args.js';
 import { failLoud, refuse, runGraphql, type VerbContext } from '../context.js';
 import { EXIT_OK, type ExitCode } from '../gh.js';
 import { requireItem, stampGroomed, writeField } from '../items.js';
-import { fieldName, statusPick, triageLabel } from '../schema/vocabulary.js';
 import { buildCloseNotPlannedMutation } from '../mutations.js';
+import { fieldName, statusPick, triageLabel } from '../schema/vocabulary.js';
 
 type Prepared =
   | { code: ExitCode }

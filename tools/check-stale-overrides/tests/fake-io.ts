@@ -9,6 +9,7 @@
  */
 
 import { join } from 'node:path';
+
 import type { Io, ResolveOutcome } from '../src/types.js';
 
 export class FakeIo implements Io {

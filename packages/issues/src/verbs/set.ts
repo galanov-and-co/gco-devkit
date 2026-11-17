@@ -4,12 +4,12 @@ import { failLoud, refuse, type VerbContext } from '../context.js';
 import { EXIT_OK, type ExitCode } from '../gh.js';
 import { carriesLabel, labelId, printBand, requireItem, stampGroomed, writeField, writeLabel, type Located } from '../items.js';
 import { bandSearchText, orderingField, searchIssues } from '../query.js';
-import { bothForms, escalationLabel, fieldName, optionsWithRole, optionsWrittenBy, resolveChoice, statusPick, triageLabel } from '../schema/vocabulary.js';
 import type { FieldKey } from '../schema/types.js';
+import { bothForms, escalationLabel, fieldName, optionsWithRole, optionsWrittenBy, resolveChoice, statusPick, triageLabel } from '../schema/vocabulary.js';
 import { usage } from '../usage.js';
 
 /** The fields `set` may write besides `Priority`: the flag each is spelled with, and its key. */
-const SETTABLE: ReadonlyArray<readonly [flag: string, field: FieldKey]> = [['effort', 'effort']];
+const SETTABLE: readonly (readonly [flag: string, field: FieldKey])[] = [['effort', 'effort']];
 
 /**
  * Set grooming fields by name.
@@ -56,7 +56,7 @@ export async function set(context: VerbContext): Promise<ExitCode> {
   }
 
   const { schema } = context;
-  const writes: Array<{ key: FieldKey; field: string; value: string }> = [];
+  const writes: { key: FieldKey; field: string; value: string }[] = [];
   for (const [flag, key] of SETTABLE) {
     const value = flags[flag];
     if (value === undefined) continue;

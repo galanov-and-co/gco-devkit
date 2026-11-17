@@ -300,7 +300,7 @@ export interface Board {
   /** What `addSubIssue` returns; `null` refuses it. */
   subIssue?: unknown;
   /** The dedupe search's candidates. */
-  search?: Array<{ number: number; title: string; url: string }>;
+  search?: { number: number; title: string; url: string }[];
   /** The band print's occupants; defaults to the board's items carrying that band. */
   band?: ItemNode[];
   /** The capture lookup's repository; `null` for one that does not resolve. */
@@ -357,7 +357,7 @@ export function refusalMessage(subject: string): string {
  */
 export function refusedReply(
   data: Record<string, unknown>,
-  refused: ReadonlyArray<{ path: string; message: string }>,
+  refused: readonly { path: string; message: string }[],
 ): Partial<GhResult> {
   return {
     code: 1,
@@ -413,22 +413,24 @@ const ISSUE_FIELD_WRITE_PATTERN =
 
 /** Every field write one document carries, on either surface, in document order. */
 export function fieldWritesIn(query: string): FieldWriteCall[] {
-  const read = (pattern: RegExp, surface: 'project' | 'issue'): Array<FieldWriteCall & { at: number }> =>
+  const read = (pattern: RegExp, surface: 'project' | 'issue'): { at: number; write: FieldWriteCall }[] =>
     [...query.matchAll(pattern)].map((match) => {
       const [, alias, itemId, fieldId, optionId, date] = match;
       return {
-        alias: alias ?? null,
-        itemId: itemId ?? '',
-        fieldId: fieldId ?? '',
-        optionId: optionId ?? null,
-        date: date ?? null,
-        surface,
         at: match.index ?? 0,
+        write: {
+          alias: alias ?? null,
+          itemId: itemId ?? '',
+          fieldId: fieldId ?? '',
+          optionId: optionId ?? null,
+          date: date ?? null,
+          surface,
+        },
       };
     });
   return [...read(FIELD_WRITE_PATTERN, 'project'), ...read(ISSUE_FIELD_WRITE_PATTERN, 'issue')]
     .sort((a, b) => a.at - b.at)
-    .map(({ at: _at, ...write }) => write);
+    .map(({ write }) => write);
 }
 
 /** Every field write a run sent, on either surface, in order. */
@@ -471,7 +473,7 @@ function answer(call: Call, board: Board): Partial<GhResult> {
     if (query.includes('updateProjectV2ItemFieldValue(') || query.includes('setIssueFieldValue(')) {
       const writes = fieldWritesIn(query);
       const data: Record<string, unknown> = {};
-      const refused: Array<{ path: string; message: string }> = [];
+      const refused: { path: string; message: string }[] = [];
       for (const write of writes) {
         const root = write.surface === 'issue' ? 'setIssueFieldValue' : 'updateProjectV2ItemFieldValue';
         const key = write.alias ?? root;
@@ -678,12 +680,12 @@ function honourSelection(query: string, stdout: string): string {
 /** A `gh` double over a board, recording every call it receives. */
 export function makeGh(board: Board = {}): { gh: GhRunner; calls: Call[] } {
   const calls: Call[] = [];
-  const gh: GhRunner = async ({ args }) => {
+  const gh: GhRunner = ({ args }) => {
     const call = decode(args);
     calls.push(call);
     const body = board.fail?.(call) ?? answer(call, board);
     const result = { code: 0, stdout: '', stderr: '', spawnError: null, ...body };
-    return { ...result, stdout: honourSelection(call.query, result.stdout) };
+    return Promise.resolve({ ...result, stdout: honourSelection(call.query, result.stdout) });
   };
   return { gh, calls };
 }

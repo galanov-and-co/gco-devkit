@@ -1,5 +1,5 @@
 import { flagEnabled, parseIssueRef } from '../args.js';
-import { batchAlias, itemLabel, readItemField, type FlatItem } from '../board.js';
+import { batchAlias, itemLabel, readItemField, readItemText, type FlatItem } from '../board.js';
 import { ensureResolved, errorsFor, failLoud, refuse, runGraphql, type VerbContext } from '../context.js';
 import { EXIT_CANNOT_RUN, EXIT_OK, type ExitCode } from '../gh.js';
 import { requireItem, writeField } from '../items.js';
@@ -87,7 +87,7 @@ export async function ready(context: VerbContext): Promise<ExitCode> {
   const refusal = readyRefusal({ context, item: located.item, label: issue.label });
   if (refusal !== null) return refuse({ log, lines: refusal });
 
-  const priorStatus = String(readItemField(located.item, statusField) ?? '');
+  const priorStatus = readItemText(located.item, statusField) ?? '';
   if (carriesRole(schema, located.item, 'startable')) {
     log(`${issue.label} is already ${priorStatus} — nothing to do.`);
     return EXIT_OK;

@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import type * as NodeFs from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -468,7 +469,7 @@ describe('importGrades', () => {
 
   it('defaults readGrades’ sink to console.warn rather than to silence', () => {
     seedGradesFile('broken\n');
-    const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
     expect(readGrades(studyDir)).toEqual([]);
     expect(spy).toHaveBeenCalledTimes(1);
@@ -524,7 +525,7 @@ describe('a short write to the grade store', () => {
 
     vi.resetModules();
     vi.doMock('node:fs', async () => {
-      const actual = await vi.importActual<typeof import('node:fs')>('node:fs');
+      const actual = await vi.importActual<typeof NodeFs>('node:fs');
       return {
         ...actual,
         default: actual,

@@ -4,7 +4,6 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { EXIT_CANNOT_RUN, EXIT_OK, EXIT_REFUSED, type GhResult } from '../src/gh.js';
@@ -26,7 +25,7 @@ function schemaFile(text: string): string {
   return file;
 }
 
-const DRIFT: Array<[string, (store: Store) => void, RegExp]> = [
+const DRIFT: [string, (store: Store) => void, RegExp][] = [
   [
     'unresolved',
     (store) => {

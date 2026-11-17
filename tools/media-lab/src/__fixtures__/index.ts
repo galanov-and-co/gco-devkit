@@ -51,7 +51,8 @@ function readFixture(name: FixtureName): Record<string, unknown> {
 
 /** The fixture payload with its `__provenance` block removed. */
 export function loadFixture(name: FixtureName): Record<string, unknown> {
-  const { __provenance: _provenance, ...payload } = readFixture(name);
+  const payload = readFixture(name);
+  delete payload['__provenance'];
   return payload;
 }
 

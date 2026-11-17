@@ -3,9 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { scaffoldRule } from '../src/rules/scaffold.js';
-import { assetsRule } from '../src/rules/assets.js';
+
 import type { ProjectManifest } from '../src/manifest.js';
+import { assetsRule } from '../src/rules/assets.js';
+import { scaffoldRule } from '../src/rules/scaffold.js';
 
 // The real template placeholder icon (both icon + splash ship as this file).
 const PLACEHOLDER_ICON = fileURLToPath(
@@ -105,9 +106,9 @@ describe('assets rule — mobile placeholder icon/splash', () => {
 
     const results = await assetsRule.run(tmpRoot, mobileManifest());
     expect(results).toHaveLength(2);
-    expect(results.some((r) => r.file === 'assets/icon.png' && /placeholder app icon/.test(r.message))).toBe(true);
+    expect(results.some((r) => r.file === 'assets/icon.png' && r.message.includes('placeholder app icon'))).toBe(true);
     expect(
-      results.some((r) => r.file === 'assets/splash-icon.png' && /placeholder splash image/.test(r.message)),
+      results.some((r) => r.file === 'assets/splash-icon.png' && r.message.includes('placeholder splash image')),
     ).toBe(true);
   });
 
