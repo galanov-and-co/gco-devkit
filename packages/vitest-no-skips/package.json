@@ -27,7 +27,8 @@
     "prepare": "pnpm build",
     "test": "vitest run --config vitest.config.ts",
     "lint:tsc": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
-    "lint": "eslint . --max-warnings 0",
+    "lint:code": "eslint . --max-warnings 0",
+    "lint:fix": "eslint . --fix",
     "quality:local": "pnpm build && pnpm lint:tsc && pnpm test"
   },
   "devDependencies": {

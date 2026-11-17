@@ -7,7 +7,8 @@
     "validate": "node validate.mjs",
     "test": "node validate.mjs && node --test '**/*.test.{js,mjs,cjs}'",
     "quality:local": "pnpm test",
-    "lint": "eslint . --max-warnings 0"
+    "lint:code": "eslint . --max-warnings 0",
+    "lint:fix": "eslint . --fix"
   },
   "devDependencies": {
     "@galanov-and-co/config-eslint": "workspace:*",

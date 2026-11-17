@@ -38,14 +38,15 @@
     "build": "tsc --project tsconfig.json",
     "prebuild": "rm -rf dist",
     "prepare": "pnpm build",
-    "lint": "eslint . --max-warnings 0",
+    "lint:code": "eslint . --max-warnings 0",
+    "lint:fix": "eslint . --fix",
     "lint:tsc": "tsc --noEmit --project tsconfig.json && tsc --noEmit --project tsconfig.test.json",
     "format:check": "prettier --check .",
     "format:write": "prettier --write .",
     "test": "vitest run --config vitest.config.ts && vitest run --config vitest.workers.config.ts",
     "test:live": "AGENT_LIVE=1 vitest run --config vitest.live.config.ts",
     "test:record": "AGENT_LIVE=1 AGENT_RECORD=1 vitest run --config vitest.live.config.ts",
-    "quality:local": "pnpm lint:tsc && pnpm lint && pnpm format:check && pnpm build && pnpm test"
+    "quality:local": "pnpm lint:tsc && pnpm lint:code && pnpm format:check && pnpm build && pnpm test"
   },
   "dependencies": {
     "@earendil-works/chord": "1.0.3",

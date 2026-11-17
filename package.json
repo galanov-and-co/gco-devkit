@@ -4,8 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "quality:local": "pnpm check:guards && pnpm check:security-deps && pnpm check:test-shards && pnpm check:ci-install && pnpm -r --workspace-concurrency=2 run --if-present quality:local && pnpm scan:osv",
+    "quality:local": "pnpm check:guards && pnpm check:security-deps && pnpm check:test-shards && pnpm check:lint-scripts && pnpm check:ci-install && pnpm -r --workspace-concurrency=2 run --if-present quality:local && pnpm scan:osv",
     "check:test-shards": "node --test ci-test-shards.test.mjs && node ci-test-shards.mjs check",
+    "check:lint-scripts": "node --test check-lint-scripts.test.mjs && node check-lint-scripts.mjs",
     "check:ci-install": "node --test ci-install.test.mjs",
     "check:security-deps": "node --test check-security-lockfile.test.mjs && node check-maturity-gate.mjs",
     "check:guards": "for h in prevent-commit-to-main prevent-push-to-main; do grep -qE \"^[[:space:]]*$h:[[:space:]]*$\" lefthook.yml || { echo \"check:guards: lefthook.yml carries no UNCOMMENTED $h declaration - the branch guards are disabled\" >&2; exit 1; }; b=$(awk -v h=\"$h\" '$0 ~ \"^[[:space:]]*\" h \":[[:space:]]*$\" { f = 1; n = match($0, /[^ ]/); next } f && NF && match($0, /[^ ]/) <= n { f = 0 } f' lefthook.yml | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'); for l in 'files: echo lefthook.yml' ': {files}'; do printf '%s\\n' \"$b\" | grep -qxF \"$l\" || { echo \"check:guards: $h in lefthook.yml lacks '$l' - lefthook skips it whenever the push or staged file set is empty (gco-portfolio#82)\" >&2; exit 1; }; done; done && node check-gh-repo-config-manifest.mjs",
