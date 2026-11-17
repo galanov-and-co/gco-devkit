@@ -86,6 +86,8 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   // The acceptance suite's one visual file: its scaffolds' `vrt:check` runs the amd64 `vrt-runner`
   // image, which an arm64 fleet box runs under QEMU (`# runner-class: slot-expensive` at the job).
   "devkit-ci.yml#acceptance-visual",
+  // The nightly's visual job: the same file, hosted for the same reason.
+  "devkit-acceptance-nightly.yml#acceptance-visual",
   "gco-cleanup-storage.yml#cleanup-artifacts",
   "gco-cleanup-storage.yml#cleanup-caches",
   "gco-frontend-deploy-production.yml#validate-inputs",
@@ -272,7 +274,8 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // 37 -> 38: `devkit-ci.yml#acceptance` joined, the acceptance suite's fleet shards.
     // 38 -> 39: `devkit-ci.yml#planner` joined, which packs the acceptance matrix and sets its flags.
     // 39 -> 40: `devkit-ci.yml#acceptance-ledger` joined, which checks the union of the run's ledgers.
-    expect(fleet).toHaveLength(40);
+    // 40 -> 43: `devkit-acceptance-nightly.yml`'s planner, shards and ledger job joined.
+    expect(fleet).toHaveLength(43);
     expect([...new Set(fleet.map((routing) => routing.runsOn))]).toEqual([
       FLEET_EXPRESSION,
     ]);
@@ -282,12 +285,13 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
   // 39 -> 40 and 37 -> 38: `devkit-ci.yml#acceptance` joined, a local fleet job, the acceptance suite's shards.
   // 40 -> 41 and 38 -> 39: `devkit-ci.yml#planner` joined, a local fleet job, the acceptance planner.
   // 41 -> 42 and 39 -> 40: `devkit-ci.yml#acceptance-ledger` joined, a local fleet job, the acceptance ledger check.
-  it("pins the complete 42-job fleet map and re-derives all 40 local entries", async () => {
-    expect(FLEET_ROUTE_CONTRACT.size).toBe(42);
+  // 42 -> 45 and 40 -> 43: `devkit-acceptance-nightly.yml`'s planner, shards and ledger job joined, local fleet jobs.
+  it("pins the complete 45-job fleet map and re-derives all 43 local entries", async () => {
+    expect(FLEET_ROUTE_CONTRACT.size).toBe(45);
     const expectedLocal = new Map(
       [...FLEET_ROUTE_CONTRACT].filter(([identity]) => !identity.includes("/")),
     );
-    expect(expectedLocal.size).toBe(40);
+    expect(expectedLocal.size).toBe(43);
 
     const { routings, scanProblems } = await observedLocalRoutings();
     const actualFleet = new Map<string, RunnerRoute>();
@@ -326,7 +330,8 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // 41.6) and left with its workflow once it had run.
     // 60 -> 61: `devkit-ci.yml#acceptance-visual` joined, hosted for the amd64 `vrt-runner` image
     // (recorded beside its entry above).
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(61);
+    // 61 -> 62: `devkit-acceptance-nightly.yml#acceptance-visual` joined, the nightly's visual job.
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(62);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
