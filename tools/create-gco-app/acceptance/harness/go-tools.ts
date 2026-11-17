@@ -3,10 +3,11 @@
  * `golangci-lint`, `oapi-codegen` and `sqlc`, installed into `$GOPATH/bin`
  * when missing.
  *
- * `run-go-checks` and `run-lefthook` install all four before their checks.
- * `primeGeneratedClients` installs `oapi-codegen` alone before the root
- * `openapi:codegen`, whose Go half (`make openapi-codegen`) needs it, so a host
- * with Go but without the tools still primes.
+ * `run-go-checks`, `run-lefthook` and `run-ci-execution` install all four before
+ * their checks. `primeGeneratedClients` and `run-root-checks` install
+ * `oapi-codegen` alone before the root `openapi:codegen`, whose Go half
+ * (`make openapi-codegen`) needs it, so a host with Go but without the tools
+ * still runs it.
  */
 
 import { execFileSync } from 'node:child_process';

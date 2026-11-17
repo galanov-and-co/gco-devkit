@@ -5,7 +5,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { liveStackProjectName, publishedPeerRange, startLiveStack } from './live-stack.js';
+import {
+  liveStackProjectName,
+  publishedPeerRange,
+  startLiveStack,
+  unhealthyServices,
+} from './live-stack.js';
 
 // The real composeBuildEnv, with a hook to stand for the time its engine turn takes.
 const turn = vi.hoisted(() => ({ before: undefined as (() => void) | undefined }));
@@ -25,7 +30,8 @@ vi.mock('./compose-build-env.js', async (importOriginal) => {
 // `config` prints the services, a `build` naming FAKE_DOCKER_FAIL fails, one
 // naming FAKE_DOCKER_HANG sleeps until the harness kills it, one naming
 // FAKE_DOCKER_SLOW takes a second, `up` fails when
-// FAKE_DOCKER_UP_FAIL is set, `logs` prints its services, the rest succeed.
+// FAKE_DOCKER_UP_FAIL is set, `logs` prints its services, `ps --all --format json`
+// prints FAKE_DOCKER_PS_JSON, the rest succeed.
 // A build naming FAKE_DOCKER_PROMPT reads stdin and fails when it gets none.
 // Every build also logs BUILDX_BAKE_ENTITLEMENTS_FS as it saw it (gco-devkit#1100),
 // and every `up` the host ports it was given.
@@ -43,6 +49,7 @@ case " $* " in
   *" config "*) cat "$FAKE_DOCKER_CONFIG" ;;
   *" up "*) [ -n "$FAKE_DOCKER_UP_FAIL" ] && { echo 'service "schemas-main" didn'"'"'t complete successfully: exit 2' >&2; exit 1; } ;;
   *" logs "*) echo "logs of: $(echo "$*" | sed 's/.* --tail 200 //')" ;;
+  *" ps --all --format json "*) printf '%s\\n' "$FAKE_DOCKER_PS_JSON" ;;
   *" build "*)
     for a in "$@"; do
       [ "$a" = "$FAKE_DOCKER_FAIL" ] && { echo "failed to solve: $a" >&2; exit 1; }
@@ -108,6 +115,7 @@ beforeEach(async () => {
   vi.stubEnv('FAKE_DOCKER_HANG', '');
   vi.stubEnv('FAKE_DOCKER_PROMPT', '');
   vi.stubEnv('FAKE_DOCKER_UP_FAIL', '');
+  vi.stubEnv('FAKE_DOCKER_PS_JSON', '');
   vi.stubEnv('FAKE_DOCKER_ENV_LOG', path.join(dir, 'env.log'));
   vi.stubEnv('FAKE_COMPOSE_VERSION', '5.7.0');
   vi.stubEnv('BUILDX_BAKE_ENTITLEMENTS_FS', undefined);
@@ -299,10 +307,30 @@ describe('startLiveStack builds before it starts', () => {
     expect((await calls()).slice(4).sort()).toEqual([
       'logs --no-color --tail 200 postgres-main schemas-main postgres-migrate-main',
       'ps --all',
+      'ps --all --format json',
       'up -d --wait --no-build',
     ]);
   });
 
+  it('on a failed up, also prints the logs of every service left unhealthy', async () => {
+    vi.stubEnv('FAKE_DOCKER_UP_FAIL', '1');
+    vi.stubEnv(
+      'FAKE_DOCKER_PS_JSON',
+      [
+        { Service: 'go-worker', Health: 'unhealthy' },
+        { Service: 'traefik', Health: '' },
+        { Service: 'go-server', Health: 'unhealthy' },
+      ]
+        .map((row) => JSON.stringify(row))
+        .join('\n'),
+    );
+    await expect(startLiveStack(projectDir, { timeoutMs: 30_000 })).rejects.toThrow(
+      new RegExp(
+        String.raw`postgres, schemas and migration logs --tail 200 \(exit 0\):\nlogs of: postgres-main schemas-main postgres-migrate-main\n*` +
+          String.raw`\n\nunhealthy go-server, go-worker logs --tail 200 \(exit 0\):\nlogs of: go-server go-worker`,
+      ),
+    );
+  });
   it('takes the deadline from the environment when the caller sets none', async () => {
     // An invalid value is refused only if the environment is read, and it is refused before any call.
     vi.stubEnv('GCO_ACCEPTANCE_LIVE_STACK_TIMEOUT_MINUTES', 'nope');
@@ -321,5 +349,23 @@ describe('a vendored package peers on its sibling by the published range', () =>
     ['workspace:>=1.0.0', '>=1.0.0'],
   ])('%s → %s', (spec, expected) => {
     expect(publishedPeerRange(spec, '1.2.3')).toBe(expected);
+  });
+});
+
+describe('unhealthyServices', () => {
+  it('reads the unhealthy services from Compose\'s JSON lines and from its older array', () => {
+    const rows = [
+      { Service: 'go-server', Health: 'unhealthy' },
+      { Service: 'postgres-main', Health: 'healthy' },
+      { Service: 'go-server', Health: 'unhealthy' },
+      { Service: 'migrate-ready', Health: '' },
+    ];
+    expect(unhealthyServices(rows.map((r) => JSON.stringify(r)).join('\n'))).toEqual(['go-server']);
+    expect(unhealthyServices(JSON.stringify(rows))).toEqual(['go-server']);
+  });
+
+  it('reads none from empty or unreadable output', () => {
+    expect(unhealthyServices('')).toEqual([]);
+    expect(unhealthyServices('not json')).toEqual([]);
   });
 });

@@ -311,6 +311,39 @@ async function installBrowsers(
 }
 
 /**
+ * The Chrome `lhci` launches for `performance:lighthouse`: the host's own when
+ * `CHROME_PATH` names one, else the Chromium {@link installBrowsers} put in
+ * Playwright's cache. chrome-launcher finds no Chrome on a host without one
+ * installed, as on the fleet runners (packed run 44161895440: `Chrome
+ * installation not found`); the scaffold's own CI runs on a hosted image that
+ * ships Chrome.
+ */
+let lighthouseEnv: Record<string, string> = {};
+
+/**
+ * Chromium will not start as root with its sandbox on (`Running as root without
+ * --no-sandbox is not supported`), and the fleet runs its jobs as root (packed run
+ * 44182296011). `autorun` hands every `--collect.*` flag to its `collect` step.
+ */
+const lighthouseArgs: string[] =
+  process.getuid?.() === 0 ? ['--collect.settings.chromeFlags=--no-sandbox'] : [];
+
+async function playwrightChromium(
+  scaffold: GeneratedScaffold,
+  frontendName: string,
+): Promise<string> {
+  const result = await runCommand(
+    'node',
+    ['-e', "process.stdout.write(require('@playwright/test').chromium.executablePath())"],
+    { cwd: path.join(scaffold.projectDir, frontendDir(frontendName)), timeout: 60_000 },
+  );
+  if (result.exitCode !== 0) {
+    throw new Error(`could not read Playwright's Chromium path:\n` + result.output);
+  }
+  return result.stdout.trim();
+}
+
+/**
  * The pids of the `astro preview` servers the a11y check left for ONE frontend
  * directory, by process, never by port: {@link ownedPreviewPids} over `ps` and
  * the directory's `.astro/preview.json`. `ps` rather than a `pkill -f "astro
@@ -2132,7 +2165,9 @@ function frontendChecks(
         const startedAt = Date.now();
         const result = await feScript(scaffold, name, {
           script: 'performance:lighthouse',
+          args: lighthouseArgs,
           timeout: 12 * 60_000,
+          env: lighthouseEnv,
         });
         // §6.3 flags performance:lighthouse as threshold/environment sensitive
         // with NO clean deterministic negative; the positive still asserts the
@@ -2215,6 +2250,9 @@ describe('run — frontend checks per-instance (full-multi-stack, §6.7) [run]',
     // negative copies — no browser binary is ever inside the tree
     // `copyScaffold` duplicates.
     await installBrowsers(scaffold, 'main');
+    if (!process.env['CHROME_PATH']) {
+      lighthouseEnv = { CHROME_PATH: await playwrightChromium(scaffold, 'main') };
+    }
   }, 15 * 60_000);
   // §6.7 — both frontends in full-multi-stack are asserted, the second through
   // the reduced per-instance battery (see the header).
