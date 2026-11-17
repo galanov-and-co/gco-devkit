@@ -102,6 +102,32 @@ function runCapture(
   });
 }
 
+/**
+ * The services `docker compose ps --all --format json` reports unhealthy, sorted.
+ * Compose prints one JSON object per line; older releases print one array.
+ * Output it cannot read gives none, so a diagnostic never masks the failure.
+ */
+export function unhealthyServices(psJson: string): string[] {
+  const text = psJson.trim();
+  let rows: unknown[] = [];
+  try {
+    rows = text.startsWith('[')
+      ? (JSON.parse(text) as unknown[])
+      : text
+          .split('\n')
+          .filter((line) => line.trim() !== '')
+          .map((line) => JSON.parse(line) as unknown);
+  } catch {
+    return [];
+  }
+  const names = rows.flatMap((row) => {
+    if (row === null || typeof row !== 'object') return [];
+    const { Service: service, Health: health } = row as Record<string, unknown>;
+    return health === 'unhealthy' && typeof service === 'string' ? [service] : [];
+  });
+  return [...new Set(names)].sort();
+}
+
 /** Sanitize an npm package name into a filesystem-safe directory segment. */
 function sanitizePackageName(name: string): string {
   // `@scope/pkg` → `scope__pkg`; replace any remaining non-safe chars.
@@ -805,11 +831,38 @@ export async function startLiveStack(
       }
       return `${label} (exit ${capture.value.exitCode}):\n${capture.value.output.slice(-tail)}`;
     };
+    // A long-running service that never turned healthy prints its reason only in its
+    // own log, which the fixed list above does not name (packed run 44182296011: both
+    // Go services `(unhealthy)` and nothing to say why).
+    const unhealthy = await runCapture('docker', [...compose, 'ps', '--all', '--format', 'json'], {
+      cwd: projectDir,
+      timeoutMs: 30_000,
+    }).then(
+      (ps) => (ps.exitCode === 0 ? unhealthyServices(ps.stdout) : []),
+      () => [],
+    );
+    const unhealthyLogs =
+      unhealthy.length === 0
+        ? ''
+        : '\n\n' +
+          formatDiagnostic(
+            `unhealthy ${unhealthy.join(', ')} logs --tail 200`,
+            (
+              await Promise.allSettled([
+                runCapture('docker', [...compose, 'logs', '--no-color', '--tail', '200', ...unhealthy], {
+                  cwd: projectDir,
+                  timeoutMs: 30_000,
+                }),
+              ])
+            )[0]!,
+            12_000,
+          );
     throw new Error(
       `live-stack: docker compose up ${failure(result)} in ${projectDir} ` +
         `(exit ${result.exitCode}; ${timings.join(', ')}):\n${result.output.slice(-3000)}\n\n` +
         `${formatDiagnostic('compose ps --all', status, 3000)}\n\n` +
-        formatDiagnostic('postgres, schemas and migration logs --tail 200', logs, 12_000),
+        formatDiagnostic('postgres, schemas and migration logs --tail 200', logs, 12_000) +
+        unhealthyLogs,
     );
   }
   const paths = routedHealthPaths(composeText);
