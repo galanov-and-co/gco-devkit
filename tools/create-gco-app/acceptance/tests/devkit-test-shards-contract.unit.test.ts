@@ -7,8 +7,10 @@
  * `test` job's matrix is exactly the map's shard keys, with no `include` or `exclude`, the
  * shard step runs the pinned command that selects its packages from the map, and the `ci`
  * job, the one named `Build & Test`, needs `setup`, `test`, `acceptance-parity`, the acceptance planner, `acceptance`
- * and `acceptance-visual`, runs whatever they returned and fails unless each succeeded or, for the two acceptance
- * jobs, was skipped where the Design allows it: on `push`, on a draft, or with the planner's flag false. The gate
+ * and `acceptance-visual`, runs whatever they returned and fails unless each succeeded or was skipped where the Design
+ * allows it: the two acceptance jobs on `push`, on a draft, or with the planner's flag false, and `acceptance-parity`
+ * with the planner's `parity` false alone. `acceptance-parity` is a matrix from the planner: one `checks` entry runs
+ * the guards, each `structure` entry runs its packed `structure-*` files, and each step is pinned to its kind. The gate
  * script is pinned as text and also run under bash for each combination. No `defaults` reach the pinned steps. A
  * shard key missing from the matrix would drop its packages' tests without a red anywhere.
  *
@@ -47,6 +49,7 @@ const GATE_ENV: Readonly<Record<string, string>> = {
   PLANNER_RESULT: '${{ needs.planner.result }}',
   RUN: '${{ needs.planner.outputs.run }}',
   VISUAL: '${{ needs.planner.outputs.visual }}',
+  PARITY: '${{ needs.planner.outputs.parity }}',
   ACCEPTANCE_RESULT: '${{ needs.acceptance.result }}',
   VISUAL_RESULT: '${{ needs.acceptance-visual.result }}',
 };
@@ -65,13 +68,17 @@ const GATE_NEEDS = [
  * allows is held by behaviour as well as by text.
  */
 const GATE_RUN = [
-  'echo "event: ${EVENT_NAME}; draft: ${DRAFT}; run: ${RUN}; visual: ${VISUAL}"',
+  'echo "event: ${EVENT_NAME}; draft: ${DRAFT}; run: ${RUN}; visual: ${VISUAL}; parity: ${PARITY}"',
   'echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}; acceptance parity: ${PARITY_RESULT}; planner: ${PLANNER_RESULT}; acceptance: ${ACCEPTANCE_RESULT}; acceptance-visual: ${VISUAL_RESULT}"',
   'problems=()',
   '[ "$SETUP_RESULT" = success ] || problems+=("setup is ${SETUP_RESULT}")',
   '[ "$TEST_RESULT" = success ] || problems+=("the test shards are ${TEST_RESULT}")',
-  '[ "$PARITY_RESULT" = success ] || problems+=("acceptance parity is ${PARITY_RESULT}")',
   '[ "$PLANNER_RESULT" = success ] || problems+=("the planner is ${PLANNER_RESULT}")',
+  'case "$PARITY_RESULT" in',
+  '  success) ;;',
+  '  skipped) [ "$PARITY" = false ] || problems+=("acceptance parity is skipped with parity=${PARITY}") ;;',
+  '  *) problems+=("acceptance parity is ${PARITY_RESULT}") ;;',
+  'esac',
   'exempt=false',
   'if [ "$EVENT_NAME" = push ] || [ "$DRAFT" = true ]; then exempt=true; fi',
   'case "$ACCEPTANCE_RESULT" in',
@@ -106,10 +113,37 @@ const RUN_TESTS_RUN = [
 ].join('\n');
 /**
  * The acceptance parity guards, each pinned whole: a dropped step, a narrowed filter, a changed `if`
- * or a dropped capability declaration each lets a parity break through. `if: !cancelled()` runs every
- * guard after an earlier one went red, so one run names every break.
+ * or a dropped capability declaration each lets a parity break through. `!cancelled()` runs every
+ * guard after an earlier one went red, so one run names every break; the kind confines each step to its entry.
  */
-const PARITY_IF = '${{ !cancelled() }}';
+const PARITY_CHECKS_IF = "${{ !cancelled() && matrix.kind == 'checks' }}";
+const PARITY_STRUCTURE_IF = "${{ !cancelled() && matrix.kind == 'structure' }}";
+/** The structure entry's run step. */
+const PARITY_STRUCTURE_STEP = "Run the entry's structure files";
+/** Its `run`: the entry's files alone, its ledger and times named by the entry. */
+const PARITY_STRUCTURE_RUN = [
+  'export GCO_VITEST_SHARD="parity-${NAME}"',
+  'export GCO_ACCEPTANCE_JSON_REPORT="${GITHUB_WORKSPACE}/tools/create-gco-app/acceptance/.out/times-parity-${NAME}.json"',
+  'read -ra files <<< "$FILES"',
+  'pnpm -C tools/create-gco-app exec vitest run --config vitest.acceptance.config.ts "${files[@]}"',
+  '',
+].join('\n');
+/** The job's own pins: the planner's flag and matrix, every entry reporting. */
+const PARITY_JOB_IF = "${{ needs.planner.outputs.parity == 'true' }}";
+const PARITY_MATRIX = '${{ fromJSON(needs.planner.outputs.parity-matrix) }}';
+/** The structure entry's upload, its `uses` ref blanked: the times feed `durations.json`, the ledger the check. */
+const PARITY_UPLOAD = {
+  name: 'Upload the structure times and the ledger',
+  if: PARITY_STRUCTURE_IF,
+  uses: 'actions/upload-artifact',
+  with: {
+    name: 'acceptance-parity-${{ matrix.name }}',
+    path: 'tools/create-gco-app/acceptance/.out/times-*.json\ntools/create-gco-app/acceptance/.out/ledger-*.json\n',
+    'if-no-files-found': 'error',
+    'include-hidden-files': true,
+    'retention-days': 30,
+  },
+};
 /** The step that fetches the commit the run's tree was built on to refs/parity/base (gco-devkit#1230). */
 const PARITY_BASE_STEP = 'Fetch the base commit for the mapped inventory check';
 /** Its `run`, pinned whole: a fetch of `refs/heads/main` here compares a run with a main that moved after it. */
@@ -141,14 +175,21 @@ const PARITY_BASE_RUN = [
   'echo "Parity base: ${base} (${EVENT_NAME})"',
   '',
 ].join('\n');
-const PARITY_STEPS: readonly { name: string; run: string; env?: Record<string, string> }[] = [
+const PARITY_STEPS: readonly {
+  name: string;
+  if: string;
+  run: string;
+  env?: Record<string, string>;
+}[] = [
   {
     name: 'Collect the acceptance suite',
+    if: PARITY_CHECKS_IF,
     run: 'pnpm -C tools/create-gco-app test:acceptance:collect',
   },
   {
     // Its behaviour per event is executed in devkit-parity-base.unit.test.ts (gco-devkit#1230).
     name: PARITY_BASE_STEP,
+    if: PARITY_CHECKS_IF,
     run: PARITY_BASE_RUN,
     env: {
       EVENT_NAME: '${{ github.event_name }}',
@@ -157,14 +198,22 @@ const PARITY_STEPS: readonly { name: string; run: string; env?: Record<string, s
   },
   {
     name: 'Check the acceptance inventory and scaffold list',
+    if: PARITY_CHECKS_IF,
     run: 'pnpm -C tools/create-gco-app acceptance:inventory:check --base refs/parity/base',
   },
-  { name: 'Lint the acceptance files', run: 'pnpm -C tools/create-gco-app exec eslint acceptance' },
   {
-    name: 'Run the structure tier',
-    run: 'pnpm -C tools/create-gco-app exec vitest run --config vitest.acceptance.config.ts acceptance/tests/structure-',
+    name: 'Lint the acceptance files',
+    if: PARITY_CHECKS_IF,
+    run: 'pnpm -C tools/create-gco-app exec eslint acceptance',
+  },
+  {
+    name: PARITY_STRUCTURE_STEP,
+    if: PARITY_STRUCTURE_IF,
+    run: PARITY_STRUCTURE_RUN,
     // Every capability declared: the skip check allows no skip, and an absent Docker throws in its gate.
     env: {
+      NAME: '${{ matrix.name }}',
+      FILES: '${{ matrix.files }}',
       GCO_ACCEPTANCE_CAPS: 'node,pnpm,go,docker,docker-dind,browsers',
       GCO_SKIP_SHARED_SCAFFOLDS: '1',
     },
@@ -212,6 +261,7 @@ function canonical(value: unknown): string {
 const PARITY_STEP_NAMES = [
   ...PARITY_SETUP.map((step) => String(step['name'])),
   ...PARITY_STEPS.map((step) => step.name),
+  PARITY_UPLOAD.name,
 ];
 /** What the pinned guard commands run: `tools/create-gco-app/package.json`'s script bodies. */
 const PARITY_SCRIPTS: Readonly<Record<string, string>> = {
@@ -364,7 +414,9 @@ const PLANNER_PERMISSIONS = { contents: 'read', actions: 'read' };
 const PLANNER_OUTPUTS = {
   run: '${{ steps.changes.outputs.run }}',
   visual: '${{ steps.changes.outputs.visual }}',
+  parity: '${{ steps.changes.outputs.parity }}',
   matrix: '${{ steps.pack.outputs.matrix }}',
+  'parity-matrix': '${{ steps.pack.outputs.parity-matrix }}',
 };
 const CHANGES_STEP = 'Decide which acceptance work this run needs';
 /** `pipefail` and `-u` with `-e`: a failing call in a pipe, or an unset variable, fails the step. */
@@ -396,7 +448,7 @@ function plannerProblems(jobs: Record<string, Job>): string[] {
   if (canonical(planner.permissions) !== canonical(PLANNER_PERMISSIONS))
     problems.push('the planner does not hold exactly contents: read and actions: read');
   if (canonical(planner.outputs) !== canonical(PLANNER_OUTPUTS))
-    problems.push('the planner does not output run, visual and matrix from its steps');
+    problems.push('the planner does not output its flags and matrices from its steps');
   const changes = (planner.steps ?? []).filter((s) => s.name === CHANGES_STEP);
   if (changes.length !== 1)
     problems.push(`the planner runs "${CHANGES_STEP}" ${String(changes.length)} times, not once`);
@@ -454,6 +506,16 @@ function acceptanceRunProblems(jobs: Record<string, Job>): string[] {
 function parityStepProblems(job: Job | undefined): string[] {
   if (job === undefined) return ['no `acceptance-parity` job'];
   const problems: string[] = [];
+  if (job.needs !== 'planner') problems.push('acceptance-parity does not need the planner alone');
+  if (job.if !== PARITY_JOB_IF)
+    problems.push('acceptance-parity does not run on its pinned condition');
+  if ((job.strategy?.matrix as unknown) !== PARITY_MATRIX)
+    problems.push("acceptance-parity's matrix is not the planner's");
+  if (job.strategy?.['fail-fast'] !== false)
+    problems.push('the acceptance-parity matrix does not set fail-fast: false');
+  const upload = (job.steps ?? []).find((s) => s.name === PARITY_UPLOAD.name);
+  if (upload !== undefined && canonical(setupShape(upload)) !== canonical(PARITY_UPLOAD))
+    problems.push(`acceptance parity step "${PARITY_UPLOAD.name}" departs from its pin`);
   const names = (job.steps ?? []).map((s) => String(s.name));
   if (names.join('\n') !== PARITY_STEP_NAMES.join('\n'))
     problems.push(`acceptance parity runs steps ${names.join(', ')}, not the pinned list`);
@@ -463,7 +525,7 @@ function parityStepProblems(job: Job | undefined): string[] {
       problems.push(`acceptance parity setup step "${String(pin['name'])}" departs from its pin`);
   }
   // A capability added to the probes and left undeclared reopens the skip check to every test.
-  const structure = (job.steps ?? []).find((s) => s.name === 'Run the structure tier');
+  const structure = (job.steps ?? []).find((s) => s.name === PARITY_STRUCTURE_STEP);
   const caps = structure?.env?.[CAPABILITIES_ENV];
   const declared = (typeof caps === 'string' ? caps : '').split(',').sort();
   if (declared.join(',') !== [...ALL_CAPABILITIES].sort().join(','))
@@ -479,8 +541,8 @@ function parityStepProblems(job: Job | undefined): string[] {
     const step = steps[0]!;
     if (step.run !== pin.run)
       problems.push(`acceptance parity step "${pin.name}" does not run its pinned command`);
-    if (step.if !== PARITY_IF)
-      problems.push(`acceptance parity step "${pin.name}" does not run if !cancelled()`);
+    if (step.if !== pin.if)
+      problems.push(`acceptance parity step "${pin.name}" does not run on ${pin.if}`);
     if (JSON.stringify(step.env ?? {}) !== JSON.stringify(pin.env ?? {}))
       problems.push(`acceptance parity step "${pin.name}" does not set its pinned env`);
     for (const key of Object.keys(step).filter((k) => !PARITY_STEP_KEYS.has(k)))
@@ -641,24 +703,57 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     ]);
 
     const narrowed = doc();
-    parityStep(narrowed, 'Run the structure tier').run = String(
-      parityStep(narrowed, 'Run the structure tier').run,
-    ).replace('acceptance/tests/structure-', 'acceptance/tests/structure-ci-');
+    parityStep(narrowed, PARITY_STRUCTURE_STEP).run = String(
+      parityStep(narrowed, PARITY_STRUCTURE_STEP).run,
+    ).replace('"${files[@]}"', 'acceptance/tests/structure-ci-');
     expect(shardWiringProblems(narrowed, keys)).toEqual([
-      'acceptance parity step "Run the structure tier" does not run its pinned command',
+      `acceptance parity step "${PARITY_STRUCTURE_STEP}" does not run its pinned command`,
     ]);
 
     const undeclared = doc();
-    delete parityStep(undeclared, 'Run the structure tier').env!['GCO_ACCEPTANCE_CAPS'];
+    delete parityStep(undeclared, PARITY_STRUCTURE_STEP).env!['GCO_ACCEPTANCE_CAPS'];
     expect(shardWiringProblems(undeclared, keys)).toEqual([
       `the structure tier does not declare every capability (${ALL_CAPABILITIES.join(', ')})`,
-      'acceptance parity step "Run the structure tier" does not set its pinned env',
+      `acceptance parity step "${PARITY_STRUCTURE_STEP}" does not set its pinned env`,
     ]);
 
     const afterRed = doc();
     delete parityStep(afterRed, 'Check the acceptance inventory and scaffold list').if;
     expect(shardWiringProblems(afterRed, keys)).toEqual([
-      'acceptance parity step "Check the acceptance inventory and scaffold list" does not run if !cancelled()',
+      `acceptance parity step "Check the acceptance inventory and scaffold list" does not run on ${PARITY_CHECKS_IF}`,
+    ]);
+
+    // A guard on every entry runs it once per structure entry; a structure step on the checks entry runs no file.
+    const everyEntry = doc();
+    parityStep(everyEntry, 'Lint the acceptance files').if = '${{ !cancelled() }}';
+    expect(shardWiringProblems(everyEntry, keys)).toEqual([
+      `acceptance parity step "Lint the acceptance files" does not run on ${PARITY_CHECKS_IF}`,
+    ]);
+    const wrongKind = doc();
+    parityStep(wrongKind, PARITY_STRUCTURE_STEP).if = PARITY_CHECKS_IF;
+    expect(shardWiringProblems(wrongKind, keys)).toEqual([
+      `acceptance parity step "${PARITY_STRUCTURE_STEP}" does not run on ${PARITY_STRUCTURE_IF}`,
+    ]);
+
+    // The job on every event would run on a skip-set PR; off the planner's flag the gate cannot judge a skip.
+    const unflaggedParity = doc();
+    delete unflaggedParity.jobs['acceptance-parity']!.if;
+    expect(shardWiringProblems(unflaggedParity, keys)).toEqual([
+      'acceptance-parity does not run on its pinned condition',
+    ]);
+    const fixedParityMatrix = doc();
+    (fixedParityMatrix.jobs['acceptance-parity']!.strategy as { matrix?: unknown }).matrix = {
+      include: [{ name: 'checks', kind: 'checks', files: '' }],
+    };
+    expect(shardWiringProblems(fixedParityMatrix, keys)).toEqual([
+      "acceptance-parity's matrix is not the planner's",
+    ]);
+    const quietUpload = doc();
+    (parityStep(quietUpload, PARITY_UPLOAD.name) as { with: Record<string, unknown> }).with[
+      'if-no-files-found'
+    ] = 'warn';
+    expect(shardWiringProblems(quietUpload, keys)).toEqual([
+      `acceptance parity step "${PARITY_UPLOAD.name}" departs from its pin`,
     ]);
 
     const tolerated = doc();
@@ -799,6 +894,7 @@ const ALL_GREEN: Readonly<Record<string, string>> = {
   PLANNER_RESULT: 'success',
   RUN: 'true',
   VISUAL: 'true',
+  PARITY: 'true',
   ACCEPTANCE_RESULT: 'success',
   VISUAL_RESULT: 'success',
 };
@@ -830,6 +926,10 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
     [
       'the visual job skipped with visual false, acceptance green',
       { VISUAL: 'false', VISUAL_RESULT: 'skipped' },
+    ],
+    [
+      'a skip-set pull request: parity, run and visual false, all three jobs skipped',
+      { PARITY: 'false', PARITY_RESULT: 'skipped', RUN: 'false', VISUAL: 'false', ...skipped },
     ],
   ];
   it.each(passes)('passes: %s', (_label, overrides) => {
@@ -870,7 +970,26 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
       'acceptance is failure',
     ],
     ['a failed test shard', { TEST_RESULT: 'failure' }, 'the test shards are failure'],
-    ['a skipped acceptance parity', { PARITY_RESULT: 'skipped' }, 'acceptance parity is skipped'],
+    [
+      'a skipped acceptance parity with parity true',
+      { PARITY_RESULT: 'skipped' },
+      'acceptance parity is skipped with parity=true',
+    ],
+    [
+      'a skipped acceptance parity on a draft with parity true',
+      { DRAFT: 'true', PARITY_RESULT: 'skipped' },
+      'acceptance parity is skipped with parity=true',
+    ],
+    [
+      'a skipped acceptance parity whose planner wrote no flag',
+      { PARITY: '', PARITY_RESULT: 'skipped' },
+      'acceptance parity is skipped with parity=',
+    ],
+    [
+      'a failed acceptance parity entry',
+      { PARITY_RESULT: 'failure' },
+      'acceptance parity is failure',
+    ],
     [
       'a cancelled setup on push',
       {
@@ -952,7 +1071,7 @@ describe('Build & Test — the planner and the jobs it drives', () => {
     const fixedOutput = doc();
     (fixedOutput.jobs['planner']! as { outputs?: Record<string, string> }).outputs!['run'] = 'true';
     expect(shardWiringProblems(fixedOutput, keys)).toEqual([
-      'the planner does not output run, visual and matrix from its steps',
+      'the planner does not output its flags and matrices from its steps',
     ]);
 
     // Each acceptance job runs only on its own flag, out of draft.

@@ -3,7 +3,8 @@
  * Packs the acceptance suite's files into CI entries by their measured seconds (`acceptance/durations.json`).
  *
  *   node scripts/acceptance-shards.mjs run --bound <seconds>        the `acceptance` matrix
- *   node scripts/acceptance-shards.mjs structure --bound <seconds>  the `acceptance-parity` structure entries
+ *   node scripts/acceptance-shards.mjs structure --bound <seconds>  the structure files' entries alone
+ *   node scripts/acceptance-shards.mjs parity --bound <seconds>     the `acceptance-parity` matrix
  *
  * Prints `{"include":[...]}` for a `fromJSON` matrix: each entry has a `name`, its `lane` and its `files`, a
  * space-separated list of paths relative to the package. Every entry's summed seconds are at or under the bound, except
@@ -14,6 +15,9 @@
  *   `run-frontend-visual`, which `acceptance-visual` runs. The lanes never share an entry: a private-lane entry runs
  *   with `GCO_SKIP_SHARED_SCAFFOLDS=1` and so cannot hold a file that reads the shared scaffolds.
  * - `structure` packs the `structure-*` files, all in the shared lane.
+ * - `parity` is `acceptance-parity`'s matrix: one `checks` entry, which runs the job's guards and no file, then the
+ *   `structure` entries, named `structure-<n>`. Each entry carries a `kind`, `checks` or `structure`, that its steps
+ *   run on.
  *
  * A file on disk with no measurement weighs its group's median, so a new file still runs; a measured file no longer
  * on disk is dropped. The file list is read from `acceptance/tests/`, never from the durations.
@@ -120,10 +124,20 @@ export function matrix(mode, bound, files, durations) {
   return { include };
 }
 
+/** The `acceptance-parity` matrix: the `checks` entry first, then the packed structure entries. */
+export function parityMatrix(bound, files, durations) {
+  const structure = matrix('structure', bound, files, durations).include.map((entry, i) => ({
+    ...entry,
+    name: `structure-${i + 1}`,
+    kind: 'structure',
+  }));
+  return { include: [{ name: 'checks', kind: 'checks', lane: 'shared', files: '', seconds: 0 }, ...structure] };
+}
+
 function parseArgs(argv) {
   const [mode, flag, value, ...rest] = argv;
   if (flag !== '--bound' || value === undefined || rest.length > 0) {
-    throw new Error('usage: acceptance-shards.mjs <run|structure> --bound <seconds>');
+    throw new Error('usage: acceptance-shards.mjs <run|structure|parity> --bound <seconds>');
   }
   return { mode, bound: Number(value) };
 }
@@ -131,7 +145,8 @@ function parseArgs(argv) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const { mode, bound } = parseArgs(process.argv.slice(2));
-    process.stdout.write(`${JSON.stringify(matrix(mode, bound, suiteFiles(), readDurations()))}\n`);
+    const build = mode === 'parity' ? parityMatrix : (b, f, d) => matrix(mode, b, f, d);
+    process.stdout.write(`${JSON.stringify(build(bound, suiteFiles(), readDurations()))}\n`);
   } catch (err) {
     process.stderr.write(`acceptance-shards: ${err.message}\n`);
     process.exit(1);

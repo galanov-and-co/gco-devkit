@@ -12,6 +12,7 @@ import {
   groups,
   matrix,
   pack,
+  parityMatrix,
   readDurations,
   suiteFiles,
   VISUAL_FILE,
@@ -115,6 +116,17 @@ describe('groups and matrix', () => {
   it('drops a measured file that is no longer on disk', () => {
     const m = matrix('structure', 175, [t('structure-a')], { [t('structure-a')]: 5, [t('structure-gone')]: 5 });
     expect(filesOf(m)).toEqual([t('structure-a')]);
+  });
+
+  it('parity mode leads with one checks entry holding no file, then the structure entries', () => {
+    const m = parityMatrix(175, files, { [t('structure-a')]: 100, [t('structure-b')]: 100 });
+    expect(m.include.map((e) => [e.name, e.kind])).toEqual([
+      ['checks', 'checks'],
+      ['structure-1', 'structure'],
+      ['structure-2', 'structure'],
+    ]);
+    expect(m.include[0]!.files).toBe('');
+    expect(filesOf({ include: m.include.slice(1) }).sort()).toEqual([t('structure-a'), t('structure-b')]);
   });
 
   it('refuses an unknown mode', () => {

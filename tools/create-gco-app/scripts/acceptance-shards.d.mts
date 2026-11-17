@@ -36,3 +36,8 @@ export function matrix(
   files: readonly string[],
   durations: Readonly<Record<string, number>>,
 ): { include: MatrixEntry[] };
+export function parityMatrix(
+  bound: number,
+  files: readonly string[],
+  durations: Readonly<Record<string, number>>,
+): { include: (MatrixEntry & { readonly kind: 'checks' | 'structure' })[] };
