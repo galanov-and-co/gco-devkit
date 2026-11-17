@@ -149,6 +149,7 @@
       "scaffolder|acceptance/harness/compose-build-env.unit.test.ts > every image file takes its turn in a hook of its own, before any hook that builds > structure-semgrep-scan-paths.acceptance.test.ts",
       "scaffolder|acceptance/harness/compose-build-env.unit.test.ts > every image file takes its turn in a hook of its own, before any hook that builds > structure-worker-openapi-validator.acceptance.test.ts",
       "scaffolder|acceptance/harness/compose-build-env.unit.test.ts > every image file takes its turn in a hook of its own, before any hook that builds > structure-workspace-maturity-gate.acceptance.test.ts",
+      "scaffolder|acceptance/harness/compose-build-env.unit.test.ts > reserveImageFile > asks the turn for the file's own need when it names one",
       "scaffolder|acceptance/harness/compose-build-env.unit.test.ts > reserveImageFile > waits for the run's turn: the check's default",
       "scaffolder|acceptance/harness/compose-build-env.unit.test.ts > the turn guard reads a module > fails a module without the hook, or with a building hook before it",
       "scaffolder|acceptance/harness/compose-build-env.unit.test.ts > the turn guard reads a module > follows builders a shared module exports",
