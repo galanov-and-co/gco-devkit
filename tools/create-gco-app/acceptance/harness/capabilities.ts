@@ -34,11 +34,17 @@
  *   });
  *
  * Capability detection is cached for the lifetime of the vitest process —
- * `docker info` / `go version` are spawned at most once each.
+ * each probe runs at most once.
  */
 
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { SkipAllowEntry } from '@galanov-and-co/vitest-no-skips';
+import { parse as parseYaml } from 'yaml';
+import { suiteBase } from './suite-base.js';
 
 /** The three cost tiers. Every tier always generates. */
 export enum Tier {
@@ -53,98 +59,298 @@ export enum Tier {
 /** Named external capabilities a tier may require. */
 export type Capability = 'node' | 'pnpm' | 'go' | 'docker' | 'docker-dind' | 'browsers';
 
+/**
+ * What one probe command did: its stdout on exit 0, otherwise why it failed, in words a log reader can act on (the
+ * exit code and stderr, a timeout, a missing binary).
+ */
+export type ProbeOutcome =
+  | { readonly ok: true; readonly stdout: string }
+  | { readonly ok: false; readonly cause: string };
+
+/** Runs one probe command. Injectable so the checks unit-test without a daemon. */
+export type ProbeRunner = (
+  command: readonly [string, ...string[]],
+  options: { readonly timeoutMs: number },
+) => ProbeOutcome;
+
+/** A check's answer: whether the capability is present and, when it is not, why. */
+export interface ProbeVerdict {
+  readonly present: boolean;
+  /** Why the capability reads absent: what the check did and what it saw. Set whenever `present` is false. */
+  readonly cause?: string;
+}
+
 interface CapabilityProbe {
   readonly id: Capability;
   /** Human-readable name for skip reasons. */
   readonly label: string;
   /**
-   * The command whose exit-0 means "available". Declared as data rather than a
-   * closure so probes sharing a command are visibly the same probe — three
-   * capabilities resolve through `docker info`, and each spawning its own would
-   * cost up to 3 × the 20 s timeout before a single test collects.
+   * A command whose exit 0 means "available", declared as data so probes sharing a command are visibly the same
+   * probe and share one spawn through `commandCache`; or a check that reads what its commands print.
    */
-  readonly command: readonly [string, ...string[]];
+  readonly probe: readonly [string, ...string[]] | ((run: ProbeRunner) => ProbeVerdict);
 }
 
 /** Memo keyed by the command itself, so probes sharing one share its result. */
-const commandCache = new Map<string, boolean>();
+const commandCache = new Map<string, ProbeVerdict>();
 
 /** Cache key for a probe command — exported so the sharing is unit-assertable. */
 export function probeCommandKey(command: readonly string[]): string {
   return command.join(' ');
 }
 
-/** Run a command, return true on exit 0, false on any failure. Memoized. */
-function commandSucceeds(command: readonly [string, ...string[]]): boolean {
+/** The default timeout of a probe command. */
+const PROBE_TIMEOUT_MS = 20_000;
+
+/** The most of a failed command's stderr a cause quotes. */
+const STDERR_QUOTE_CHARS = 600;
+
+/** One line of a command's stderr for a cause: whitespace collapsed, the tail kept when it is long. */
+function quoteStderr(stderr: string): string {
+  const flat = stderr.replaceAll(/\s+/g, ' ').trim();
+  if (flat.length === 0) return '(empty)';
+  return flat.length > STDERR_QUOTE_CHARS ? `…${flat.slice(-STDERR_QUOTE_CHARS)}` : flat;
+}
+
+/** The real runner: `execFileSync`, stdout and stderr captured, every failure described. */
+export const runProbeCommand: ProbeRunner = (command, { timeoutMs }) => {
+  const [cmd, ...args] = command;
+  const started = Date.now();
+  try {
+    const stdout = execFileSync(cmd, args, {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: timeoutMs,
+    });
+    return { ok: true, stdout };
+  } catch (err) {
+    const e = err as NodeJS.ErrnoException & {
+      status?: number | null;
+      signal?: NodeJS.Signals | null;
+      stderr?: string | Buffer;
+    };
+    const elapsed = `after ${String(Date.now() - started)} ms`;
+    const stderr = quoteStderr(String(e.stderr ?? ''));
+    // execFileSync reports a timeout as ETIMEDOUT with the kill signal set.
+    if (e.code === 'ETIMEDOUT') {
+      return { ok: false, cause: `\`${probeCommandKey(command)}\` timed out ${elapsed} (budget ${String(timeoutMs)} ms); stderr: ${stderr}` };
+    }
+    if (typeof e.status === 'number') {
+      return { ok: false, cause: `\`${probeCommandKey(command)}\` exited ${String(e.status)} ${elapsed}; stderr: ${stderr}` };
+    }
+    if (e.signal) {
+      return { ok: false, cause: `\`${probeCommandKey(command)}\` was killed by ${e.signal} ${elapsed}; stderr: ${stderr}` };
+    }
+    return { ok: false, cause: `\`${probeCommandKey(command)}\` could not run: ${e.message}` };
+  }
+};
+
+/** Run a command; present on exit 0, absent with the failure's cause otherwise. Memoized. */
+function commandSucceeds(command: readonly [string, ...string[]]): ProbeVerdict {
   const key = probeCommandKey(command);
   const cached = commandCache.get(key);
   if (cached !== undefined) return cached;
-  const [cmd, ...args] = command;
-  let ok: boolean;
-  try {
-    execFileSync(cmd, args, { stdio: 'ignore', timeout: 20_000 });
-    ok = true;
-  } catch {
-    ok = false;
-  }
-  commandCache.set(key, ok);
-  return ok;
+  const outcome = runProbeCommand(command, { timeoutMs: PROBE_TIMEOUT_MS });
+  const verdict: ProbeVerdict = outcome.ok ? { present: true } : { present: false, cause: outcome.cause };
+  commandCache.set(key, verdict);
+  return verdict;
 }
 
-/** The command a capability is probed with (for tests and diagnostics). */
+/** The command a command-backed capability is probed with (for tests and diagnostics). */
 export function probeCommand(capability: Capability): readonly string[] {
   const probe = PROBES.find((p) => p.id === capability);
   if (!probe) throw new Error(`Unknown capability "${capability}".`);
-  return probe.command;
+  if (typeof probe.probe === 'function') {
+    throw new Error(`Capability "${capability}" is probed by a check, not a single command.`);
+  }
+  return probe.probe;
 }
 
 /**
  * `docker info` exits non-zero when the daemon is unreachable, so it confirms
- * the daemon is UP, not merely that the CLI is installed. Three capabilities
- * share it verbatim — see each probe for why — and sharing the exact array
- * means they share one spawn via `commandCache`.
+ * the daemon is UP, not merely that the CLI is installed.
  */
 const DOCKER_INFO = ['docker', 'info', '--format', '{{.ServerVersion}}'] as const;
+
+/**
+ * The image the `docker-dind` check runs. Pulled through mirror.gcr.io, as the harness's BuildKit config pulls
+ * docker.io images (`build-cache.ts`), so the probe adds no Docker Hub pull.
+ */
+export const DIND_PROBE_IMAGE = 'mirror.gcr.io/library/busybox:1.37.0';
+
+/** The `docker run` that reads `<dir>/marker` back through a bind mount of `dir`. */
+export function dindProbeCommand(dir: string): readonly [string, ...string[]] {
+  return [
+    'docker',
+    'run',
+    '--rm',
+    '-v',
+    `${dir}:/probe:ro`,
+    DIND_PROBE_IMAGE,
+    'cat',
+    '/probe/marker',
+  ];
+}
+
+/** Undo mountinfo's octal escapes (`\\040` for a space). */
+function unescapeMountField(field: string): string {
+  return field.replaceAll(/\\([0-7]{3})/g, (_, octal: string) => String.fromCharCode(Number.parseInt(octal, 8)));
+}
+
+/**
+ * The mount `target` lies on, read from a `/proc/self/mountinfo` text: the longest mount point that is `target` or
+ * one of its parents, the last listed winning a tie as the kernel stacks them. Named as `<point> (<fstype> <source>)`,
+ * with the mount's root inside its source when that is not `/`, so a log tells a bind of the host's directory from the
+ * container's own filesystem.
+ */
+export function mountCovering(mountinfo: string, target: string): string | undefined {
+  let best: { point: string; text: string } | undefined;
+  for (const line of mountinfo.split('\n')) {
+    const [head, tail] = line.split(' - ');
+    if (head === undefined || tail === undefined) continue;
+    const fields = head.split(' ');
+    if (fields.length < 5) continue;
+    const root = unescapeMountField(fields[3]!);
+    const point = unescapeMountField(fields[4]!);
+    const [fstype = '?', source = '?'] = tail.split(' ');
+    const covers = point === '/' || target === point || target.startsWith(`${point}/`);
+    if (!covers || (best !== undefined && point.length < best.point.length)) continue;
+    best = { point, text: `${point} (${fstype} ${unescapeMountField(source)}${root === '/' ? '' : ` root ${root}`})` };
+  }
+  return best?.text;
+}
+
+/**
+ * This process's mount table, or `null` where there is none to read (macOS). `null`, not `undefined`: an `undefined`
+ * argument to `dindVisible` takes the default, this host's table.
+ */
+function readMountinfo(): string | null {
+  try {
+    return readFileSync('/proc/self/mountinfo', 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+/** The most of a container's unexpected output a cause quotes. */
+const OUTPUT_QUOTE_CHARS = 200;
+
+/**
+ * `docker-dind`: a file written on this host, under the base every scaffold lives in, is visible to a container
+ * the daemon runs with that directory bind-mounted. The run tier's containers mount scaffold directories
+ * (`vrt:check`'s `-v "$(cd ../.. && pwd)":/work`, the compose stacks' build contexts), and on the fleet the
+ * daemon is a DinD sidecar that sees only the paths bound into it, so a reachable daemon alone does not show it.
+ *
+ * An absent verdict names the directory it used, the mount that directory lies on in this process (Linux), and what
+ * the container did: a daemon without the bind creates an empty directory at the path, so `cat` exits 1 with "No such
+ * file"; a slow daemon times out; a refused pull or an unreachable daemon exits with docker's own stderr.
+ */
+export function dindVisible(
+  run: ProbeRunner,
+  base: string = suiteBase().dir,
+  mountinfo: string | null = readMountinfo(),
+): ProbeVerdict {
+  let dir: string | undefined;
+  try {
+    const token = randomUUID();
+    try {
+      dir = mkdtempSync(path.join(base, DIND_PROBE_PREFIX));
+      writeFileSync(path.join(dir, 'marker'), token);
+    } catch (err) {
+      return { present: false, cause: `could not write the marker under ${base}: ${(err as Error).message}` };
+    }
+    const mount = mountinfo === null ? undefined : mountCovering(mountinfo, dir);
+    const where = `marker in ${dir}${mount === undefined ? '' : `, on mount ${mount}`}`;
+    // A first pull of the image fits in this; a daemon that cannot answer does not.
+    const outcome = run(dindProbeCommand(dir), { timeoutMs: 120_000 });
+    if (!outcome.ok) return { present: false, cause: `${where}: ${outcome.cause}` };
+    if (outcome.stdout.trim() === token) return { present: true };
+    const seen = outcome.stdout.trim().slice(0, OUTPUT_QUOTE_CHARS);
+    return { present: false, cause: `${where}: the container printed ${JSON.stringify(seen)}, not the marker's token` };
+  } finally {
+    if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** The prefix of the directory the `docker-dind` check writes its marker in. */
+export const DIND_PROBE_PREFIX = 'cga-dind-probe-';
+
+/** The scaffold catalog that pins the scaffolded projects' Playwright. */
+const SCAFFOLD_CATALOG = fileURLToPath(
+  new URL('../../dependencies/pnpm/pnpm-workspace.yaml', import.meta.url),
+);
+
+/** The `@playwright/test` version every scaffolded project installs, read from the scaffold catalog. */
+export function scaffoldPlaywrightVersion(catalogFile: string = SCAFFOLD_CATALOG): string {
+  const doc = parseYaml(readFileSync(catalogFile, 'utf8')) as { catalog?: Record<string, unknown> };
+  const version = doc.catalog?.['@playwright/test'];
+  if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) {
+    throw new Error(
+      `${catalogFile}: catalog @playwright/test is ${JSON.stringify(version)}, not an exact version`,
+    );
+  }
+  return version;
+}
+
+/** Playwright's own plan for Chromium at `version`: it prints each component's install location and installs nothing. */
+export function browsersPlanCommand(version: string): readonly [string, ...string[]] {
+  return ['npx', '--yes', `playwright@${version}`, 'install', '--dry-run', 'chromium'];
+}
+
+/** The install locations a `playwright install --dry-run` plan names. */
+export function planInstallLocations(plan: string): string[] {
+  return [...plan.matchAll(/^\s*Install location:\s+(\S.*?)\s*$/gm)].map((m) => m[1]!);
+}
+
+/**
+ * `browsers`: every component of the scaffolds' Playwright Chromium (the browser, its headless shell, ffmpeg) is
+ * installed where that Playwright looks for it — `PLAYWRIGHT_BROWSERS_PATH` when set, as on the fleet's runner
+ * image, its per-user cache otherwise — each with the `INSTALLATION_COMPLETE` marker Playwright writes last.
+ * The frontend a11y rows run axe in that host Chromium. Nothing is downloaded: a host without it reads absent.
+ */
+export function browsersInstalled(
+  run: ProbeRunner,
+  version: string = scaffoldPlaywrightVersion(),
+): ProbeVerdict {
+  const plan = run(browsersPlanCommand(version), { timeoutMs: 120_000 });
+  if (!plan.ok) return { present: false, cause: plan.cause };
+  const locations = planInstallLocations(plan.stdout);
+  if (locations.length === 0) return { present: false, cause: `the install plan for Playwright ${version} names no location` };
+  const missing = locations.filter((dir) => !existsSync(path.join(dir, 'INSTALLATION_COMPLETE')));
+  if (missing.length > 0) return { present: false, cause: `no INSTALLATION_COMPLETE in ${missing.join(', ')}` };
+  return { present: true };
+}
 
 const PROBES: readonly CapabilityProbe[] = [
   {
     id: 'node',
     label: 'Node.js',
-    command: ['node', '--version'],
+    probe: ['node', '--version'],
   },
   {
     id: 'pnpm',
     label: 'pnpm',
-    command: ['pnpm', '--version'],
+    probe: ['pnpm', '--version'],
   },
   {
     id: 'go',
     label: 'Go toolchain',
-    command: ['go', 'version'],
+    probe: ['go', 'version'],
   },
   {
     id: 'docker',
     label: 'Docker daemon (running)',
-    command: DOCKER_INFO,
+    probe: DOCKER_INFO,
   },
   {
     id: 'docker-dind',
-    label: 'Docker-in-Docker (privileged container nesting)',
-    // run containers (semgrep, osv, d1-migrate, Playwright) need a usable
-    // daemon. We treat a reachable daemon as the DinD signal; a dedicated
-    // privileged-nesting probe is environment-specific and is left to the
-    // CI runner config (§7 — DinD runner unspecified). When a finer probe is
-    // wanted, give this probe its own `command` — every consumer reads through
-    // `has()`, and a distinct command gets its own cache entry automatically.
-    command: DOCKER_INFO,
+    label: 'Docker daemon sees host paths (bind mounts)',
+    probe: (run) => dindVisible(run),
   },
   {
     id: 'browsers',
     label: 'Playwright browsers',
-    // Browser checks (a11y/vrt) run inside the pinned Playwright Docker image
-    // (§6.8 D3), so the real prerequisite is Docker, not a host browser
-    // install. Gate on Docker; refine if a host-browser path is ever added.
-    command: DOCKER_INFO,
+    probe: (run) => browsersInstalled(run),
   },
 ];
 
@@ -175,9 +381,7 @@ export const ALLOW_SKIPS_ENV = 'GCO_ACCEPTANCE_ALLOW_SKIPS';
  * tolerated; an unknown id THROWS, because a typo would silently un-declare a
  * capability and restore the silent-skip hole this contract closes.
  */
-export function parseDeclaredCapabilities(
-  raw: string | undefined,
-): ReadonlySet<Capability> {
+export function parseDeclaredCapabilities(raw: string | undefined): ReadonlySet<Capability> {
   const declared = new Set<Capability>();
   for (const token of (raw ?? '').split(',')) {
     const id = token.trim();
@@ -220,25 +424,32 @@ export function undeclaredMissingCapabilities(): readonly Capability[] {
  * separate "this host legitimately lacks Go" from "Docker died". Declaring the
  * capabilities you expect is what buys the guard back.
  */
-export function skipAllowList(
-  undeclaredMissing: readonly Capability[],
-): SkipAllowEntry[] {
+export function skipAllowList(undeclaredMissing: readonly Capability[]): SkipAllowEntry[] {
   if (undeclaredMissing.length === 0) return [];
   return [{ file: '**', fullName: '*' }];
 }
 
-/** Process-lifetime cache so each probe spawns at most once. */
-const detectionCache = new Map<Capability, boolean>();
+/**
+ * Process-lifetime cache so each probe spawns at most once per process. Vitest runs each acceptance file in its own
+ * fork, so each file that gates on a capability probes it afresh.
+ */
+const detectionCache = new Map<Capability, ProbeVerdict>();
 
-/** True if the named capability is available on this host (cached). */
-export function has(capability: Capability): boolean {
+/** The named capability's verdict on this host (cached). */
+function detect(capability: Capability): ProbeVerdict {
   const cached = detectionCache.get(capability);
   if (cached !== undefined) return cached;
   const probe = PROBES.find((p) => p.id === capability);
   if (!probe) throw new Error(`Unknown capability "${capability}".`);
-  const result = commandSucceeds(probe.command);
-  detectionCache.set(capability, result);
-  return result;
+  const verdict =
+    typeof probe.probe === 'function' ? probe.probe(runProbeCommand) : commandSucceeds(probe.probe);
+  detectionCache.set(capability, verdict);
+  return verdict;
+}
+
+/** True if the named capability is available on this host (cached). */
+export function has(capability: Capability): boolean {
+  return detect(capability).present;
 }
 
 /** Human-readable label for a capability (for skip messages). */
@@ -268,11 +479,13 @@ export interface CapabilityEnvironment {
   readonly declared: ReadonlySet<Capability>;
   /** True when the capability is available on this host. */
   readonly present: (capability: Capability) => boolean;
+  /** Why an absent capability reads absent, when the probe said. */
+  readonly cause?: (capability: Capability) => string | undefined;
 }
 
 /** This process's environment: `GCO_ACCEPTANCE_CAPS` plus the cached probes. */
 export function hostCapabilityEnvironment(): CapabilityEnvironment {
-  return { declared: declaredCapabilities(), present: has };
+  return { declared: declaredCapabilities(), present: has, cause: (c) => detect(c).cause };
 }
 
 /** The message a declared-but-absent capability fails the run with. */
@@ -290,6 +503,7 @@ function declaredButAbsentMessage(
     `Fix the environment, or drop ${absent.map((c) => `"${c}"`).join(', ')} from ` +
       `${CAPABILITIES_ENV} to accept the skips.`,
     `  declared: ${[...env.declared].join(', ') || '(none)'}`,
+    ...absent.map((c) => `  why "${c}" is absent: ${env.cause?.(c) ?? '(the probe gave no cause)'}`),
   ].join('\n');
 }
 
@@ -308,9 +522,7 @@ export function evaluateCapabilityGate(
   const missing = required.filter((cap) => !env.present(cap));
   const declaredMissing = missing.filter((cap) => env.declared.has(cap));
   if (declaredMissing.length > 0) {
-    throw new Error(
-      declaredButAbsentMessage(scope || 'this check', declaredMissing, env),
-    );
+    throw new Error(declaredButAbsentMessage(scope || 'this check', declaredMissing, env));
   }
   if (missing.length === 0) {
     return {
@@ -371,11 +583,7 @@ export function normalizeGateReasons(title: string): string {
  * THROWS when a capability the run declared in `GCO_ACCEPTANCE_CAPS` is absent.
  */
 export function requireTier(tier: Tier): TierGate {
-  const gate = evaluateCapabilityGate(
-    TIER_REQUIREMENTS[tier],
-    tier,
-    hostCapabilityEnvironment(),
-  );
+  const gate = evaluateCapabilityGate(TIER_REQUIREMENTS[tier], tier, hostCapabilityEnvironment());
   return { tier, ...gate };
 }
 
