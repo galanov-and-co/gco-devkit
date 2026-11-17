@@ -5,6 +5,7 @@
  */
 
 import { RuleTester } from 'eslint';
+
 import rule from '../../dist/plugin/rules/no-global-regex-test-predicate.js';
 
 const ruleTester = new RuleTester({

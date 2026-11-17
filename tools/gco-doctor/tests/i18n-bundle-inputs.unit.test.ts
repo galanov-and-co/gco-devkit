@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+
 import { readManifest } from '../src/manifest.js';
 import { buildRunsGate, bundleInputGate } from '../src/rules/i18n-bundle-inputs.js';
 import { i18nRule } from '../src/rules/i18n.js';

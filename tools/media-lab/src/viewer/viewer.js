@@ -308,7 +308,7 @@ export function readManifestSrc(doc) {
   try {
     value = JSON.parse(element.textContent ?? '');
   } catch (error) {
-    throw new Error(`#${MANIFEST_SRC_ID} is not valid JSON: ${describe(error)}`);
+    throw new Error(`#${MANIFEST_SRC_ID} is not valid JSON: ${describe(error)}`, { cause: error });
   }
 
   if (typeof value !== 'string' || value === '') {
@@ -844,7 +844,7 @@ export async function boot(options = {}) {
   } catch (error) {
     const message = `could not read ${src}: ${describe(error)}`;
     setStatus(doc, message, 'error');
-    throw new Error(message);
+    throw new Error(message, { cause: error });
   }
 
   const view = renderSheet({ root, manifest, imageBudget: options.imageBudget });
@@ -1257,7 +1257,7 @@ export function serializeGrades(records, carried = []) {
  * @returns {string}
  */
 export function gradesStorageKey(href) {
-  let scope = '';
+  let scope;
   try {
     scope = new URL('../../', href).pathname;
   } catch {

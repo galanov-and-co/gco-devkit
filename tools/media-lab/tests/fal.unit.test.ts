@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  FIXTURE_NAMES,
+  fixtureOutputUrl,
+  loadFixture,
+  loadProvenance,
+  type FixtureName,
+} from '../src/__fixtures__/index.js';
+import {
   ATTEMPT_CEILINGS,
   BACKOFF_BASE_MS,
   BACKOFF_CAP_MS,
@@ -15,13 +22,6 @@ import {
   deriveQueueUrls,
   isRefusalExhausted,
 } from '../src/fal.js';
-import {
-  FIXTURE_NAMES,
-  fixtureOutputUrl,
-  loadFixture,
-  loadProvenance,
-  type FixtureName,
-} from '../src/__fixtures__/index.js';
 import type { CallBudget, EndpointDescriptor, ProviderRequest } from '../src/types.js';
 
 /**
@@ -40,6 +40,12 @@ const IMAGE_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x
  * reaching the payload would fail rather than agree with itself.
  */
 const REFERENCE_PARAM = 'image_urls';
+
+/** The fake reads JSON request bodies; `createFalProvider` sends them as strings. */
+function textBody(body: BodyInit | null): string {
+  if (typeof body !== 'string') throw new Error('fake fetch: expected a string request body');
+  return body;
+}
 
 function descriptor(overrides: Partial<EndpointDescriptor> = {}): EndpointDescriptor {
   return {
@@ -159,13 +165,16 @@ function fakeQueue(script: AttemptScript[]): FakeQueue {
     });
 
   const current = (): AttemptScript =>
-    script[Math.min(attempt, script.length - 1)] as AttemptScript;
+    script[Math.min(attempt, script.length - 1)]!;
 
   // Annotated with the real `fetch` type rather than a hand-written signature:
   // the parameters are then contextually typed, so the fake cannot drift from
   // what `createFalProvider` accepts.
-  const fetchImpl: typeof globalThis.fetch = async (input, init) => {
-    const url = typeof input === 'string' ? input : input.toString();
+  const respond = (
+    input: Parameters<typeof globalThis.fetch>[0],
+    init: Parameters<typeof globalThis.fetch>[1],
+  ): Response => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     const method = (init?.method ?? 'GET').toUpperCase();
     const headers = Object.fromEntries(
       Object.entries((init?.headers ?? {}) as Record<string, string>).map(([k, v]) => [
@@ -173,7 +182,7 @@ function fakeQueue(script: AttemptScript[]): FakeQueue {
         v,
       ]),
     );
-    const body: unknown = init?.body === undefined ? undefined : JSON.parse(String(init.body));
+    const body: unknown = init?.body === undefined ? undefined : JSON.parse(textBody(init.body));
     queue.calls.push({ url, method, headers, body });
 
     if (url === IMAGE_URL) {
@@ -243,6 +252,11 @@ function fakeQueue(script: AttemptScript[]): FakeQueue {
       current() === 'multi-output' ? loadFixture('result-multi-output') : loadFixture('result-ok');
     return json({ ...payload, ...queue.resultBodyExtra }, 200, queue.billableUnits.result);
   };
+  // `respond` is synchronous; the executor turns its throw into a rejection, as an async fetch's would be.
+  const fetchImpl: typeof globalThis.fetch = (input, init) =>
+    new Promise((resolve) => {
+      resolve(respond(input, init));
+    });
   queue.fetchImpl = fetchImpl;
 
   return queue;
@@ -253,7 +267,7 @@ function provider(queue: FakeQueue, uploader?: (b: Uint8Array, f: string) => Pro
     credentials: SYNTHETIC_KEY,
     fetchImpl: queue.fetchImpl,
     // Every ladder test would otherwise wait out 500 ms + 1 s + 2 s of real backoff.
-    sleep: async () => {},
+    sleep: () => Promise.resolve(),
     pollIntervalMs: 0,
     ...(uploader === undefined ? {} : { uploader }),
   });
@@ -612,7 +626,7 @@ describe('the retry ladders', () => {
   it('waits between retries and not before the first attempt', async () => {
     // Typed with the real `sleep` signature so `mock.calls` carries the delay
     // this test asserts on, instead of an empty argument tuple.
-    const sleep = vi.fn<(ms: number) => Promise<void>>(async () => {});
+    const sleep = vi.fn<(ms: number) => Promise<void>>(() => Promise.resolve());
     const falProvider = createFalProvider({
       credentials: SYNTHETIC_KEY,
       fetchImpl: fakeQueue(['refused']).fetchImpl,
@@ -780,19 +794,19 @@ function withStatusBodies(queue: FakeQueue, script: ScriptedStatus[]) {
     // Unannotated on purpose: `fetchImpl` is contextually typed by
     // `createFalProvider`'s options, so the fake keeps the real signature.
     fetchImpl: async (input, init) => {
-      const url = typeof input === 'string' ? input : input.toString();
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
       if (!url.endsWith('/status')) {
         return queue.fetchImpl(input, init);
       }
       queue.calls.push({ url, method: 'GET', headers: {}, body: undefined });
       poll += 1;
-      const entry = script[Math.min(poll, script.length - 1)] as ScriptedStatus;
+      const entry = script[Math.min(poll, script.length - 1)]!;
       return new Response(JSON.stringify(entry.body), {
         status: entry.httpStatus ?? 200,
         headers: { 'content-type': 'application/json' },
       });
     },
-    sleep: async () => {},
+    sleep: () => Promise.resolve(),
     pollIntervalMs: 0,
   });
 }
@@ -1222,7 +1236,7 @@ describe('queueTimeoutMs', () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
       const queue = fakeQueue(['ok']);
       const baseFetch = queue.fetchImpl;
-      const calls: Array<{ url: string; method: string }> = [];
+      const calls: { url: string; method: string }[] = [];
       let timedSignal: AbortSignal | undefined;
       let stalledCalls = 0;
       let spent = 0;
@@ -1243,7 +1257,7 @@ describe('queueTimeoutMs', () => {
         return new Promise<T>(() => undefined);
       };
       const fetchImpl: typeof globalThis.fetch = async (input, init) => {
-        const url = typeof input === 'string' ? input : input.toString();
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
         const method = (init?.method ?? 'GET').toUpperCase();
         calls.push({ url, method });
         if (calls.length > RUNAWAY_REQUESTS) throw new Error('runaway exchange');
@@ -1286,7 +1300,7 @@ describe('queueTimeoutMs', () => {
       const timed = createFalProvider({
         credentials: SYNTHETIC_KEY,
         fetchImpl,
-        sleep: async () => {},
+        sleep: () => Promise.resolve(),
         pollIntervalMs: 0,
         queueTimeoutMs: QUEUE_TIMEOUT_MS,
       });
@@ -1332,7 +1346,7 @@ describe('queueTimeoutMs', () => {
     const queue = fakeQueue(['ok']);
     let polls = 0;
     const fetchImpl: typeof globalThis.fetch = async (input, init) => {
-      const url = typeof input === 'string' ? input : input.toString();
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
       if (!url.endsWith('/status')) return queue.fetchImpl(input, init);
       polls += 1;
       if (polls > RUNAWAY_REQUESTS) throw new Error('runaway poll loop');
@@ -1348,8 +1362,9 @@ describe('queueTimeoutMs', () => {
       fetchImpl,
       // Time passes only between polls, so no request timer can end the exchange
       // first: the poll loop's own deadline check is the only way out.
-      sleep: async (ms) => {
+      sleep: (ms) => {
         vi.advanceTimersByTime(ms);
+        return Promise.resolve();
       },
       pollIntervalMs: 1,
       queueTimeoutMs: QUEUE_TIMEOUT_MS,
@@ -1447,7 +1462,7 @@ describe('the Provider seam', () => {
   });
 
   it('uploads references without consulting a budget', async () => {
-    const uploader = vi.fn(async () => 'https://v3b.fal.media/files/b/aaa/one.png');
+    const uploader = vi.fn(() => Promise.resolve('https://v3b.fal.media/files/b/aaa/one.png'));
     const falProvider = provider(fakeQueue(['ok']), uploader);
 
     const url = await falProvider.upload(IMAGE_BYTES, 'one.png');

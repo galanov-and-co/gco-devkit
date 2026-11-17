@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+
 import type { Component } from '../manifest.js';
 import type { RuleResult } from '../types.js';
 
@@ -31,13 +32,13 @@ export function buildRunsGate(scripts: Record<string, string>): boolean {
   const seen = new Set<string>();
   const queue = ['build'];
   while (queue.length > 0) {
-    const name = queue.shift() as string;
+    const name = queue.shift()!;
     if (seen.has(name)) continue;
     seen.add(name);
     if (!Object.hasOwn(scripts, name)) continue;
-    const body = scripts[name] as string;
+    const body = scripts[name]!;
     if (GATE.test(body)) return true;
-    for (const call of body.matchAll(SCRIPT_CALL)) queue.push(call[1] as string);
+    for (const call of body.matchAll(SCRIPT_CALL)) queue.push(call[1]!);
   }
   return false;
 }

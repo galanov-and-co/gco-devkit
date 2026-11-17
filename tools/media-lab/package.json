@@ -30,6 +30,7 @@
     "postbuild": "mkdir -p dist/viewer && cp -R src/viewer/. dist/viewer/",
     "prepare": "pnpm build",
     "lint:tsc": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "lint": "eslint . --max-warnings 0",
     "test:unit": "vitest run --config vitest.unit.config.ts",
     "test": "pnpm test:unit",
     "quality:local": "pnpm lint:tsc && pnpm build && pnpm test"
@@ -39,10 +40,14 @@
     "tsx": "^4.22.5"
   },
   "devDependencies": {
+    "@galanov-and-co/config-eslint": "workspace:*",
     "@galanov-and-co/config-typescript": "workspace:*",
+    "@galanov-and-co/eslint-rules": "workspace:*",
     "@galanov-and-co/vitest-no-skips": "workspace:*",
     "@types/jsdom": "^30.0.0",
     "@types/node": "catalog:",
+    "eslint": "^10.0.0",
+    "globals": "^17.0.0",
     "jsdom": "^30.0.1",
     "typescript": "catalog:",
     "vitest": "catalog:"

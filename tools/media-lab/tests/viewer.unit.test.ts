@@ -16,7 +16,6 @@
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -562,7 +561,7 @@ describe('cell identity — two different cells never share one bucket', () => {
 
     expect(view.figures.size).toBe(4);
     for (const [requestKey, figure] of view.figures) {
-      const cell = figure.closest(`[${DOM.attr.cell}]`) as HTMLElement | null;
+      const cell = figure.closest<HTMLElement>(`[${DOM.attr.cell}]`);
       expect(cell?.dataset['arm']).toBe(figure.dataset['arm']);
       expect(cell?.dataset['subject']).toBe(figure.dataset['subject']);
       // An orphaned figure — one a second render overwrote in the map — stays on
@@ -761,9 +760,9 @@ describe('boot — the page entry point', () => {
   it('reads the manifest named by the shell and renders it', async () => {
     const manifest = sightedManifest();
     const requested: string[] = [];
-    const fetchImpl = async (url: string): Promise<Response> => {
+    const fetchImpl = (url: string): Promise<Response> => {
       requested.push(url);
-      return { ok: true, status: 200, json: async () => manifest } as unknown as Response;
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(manifest) } as unknown as Response);
     };
 
     const view = await boot({ doc: document, fetchImpl, imageBudget: 999 });
@@ -776,9 +775,9 @@ describe('boot — the page entry point', () => {
   it('reads the manifest with cache: no-store — a blind manifest is a fresh permutation every run', async () => {
     const manifest = sightedManifest();
     const seen: (string | undefined)[] = [];
-    const fetchImpl = async (url: string, init?: { cache?: string }): Promise<Response> => {
+    const fetchImpl = (url: string, init?: { cache?: string }): Promise<Response> => {
       seen.push(`${url}:${init?.cache ?? 'default'}`);
-      return { ok: true, status: 200, json: async () => manifest } as unknown as Response;
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(manifest) } as unknown as Response);
     };
 
     await boot({ doc: document, fetchImpl, imageBudget: 999 });
@@ -787,8 +786,8 @@ describe('boot — the page entry point', () => {
   });
 
   it('reports a failed manifest read in the status region rather than a blank page', async () => {
-    const fetchImpl = async (): Promise<Response> =>
-      ({ ok: false, status: 404, json: async () => ({}) }) as unknown as Response;
+    const fetchImpl = (): Promise<Response> =>
+      Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) } as unknown as Response);
 
     await expect(boot({ doc: document, fetchImpl })).rejects.toThrow(/manifest\.json/u);
     expect(document.getElementById(DOM.id.status)?.textContent).toMatch(/manifest\.json/u);
@@ -796,8 +795,8 @@ describe('boot — the page entry point', () => {
 
   it('runs every registered extension against the rendered view, in registration order', async () => {
     const manifest = sightedManifest();
-    const fetchImpl = async (): Promise<Response> =>
-      ({ ok: true, status: 200, json: async () => manifest }) as unknown as Response;
+    const fetchImpl = (): Promise<Response> =>
+      Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(manifest) } as unknown as Response);
 
     const calls: string[] = [];
     registerExtension((view) => {
@@ -812,8 +811,8 @@ describe('boot — the page entry point', () => {
 
   it('surfaces an extension failure without losing the rendered sheet', async () => {
     const manifest = sightedManifest();
-    const fetchImpl = async (): Promise<Response> =>
-      ({ ok: true, status: 200, json: async () => manifest }) as unknown as Response;
+    const fetchImpl = (): Promise<Response> =>
+      Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(manifest) } as unknown as Response);
 
     registerExtension(() => {
       throw new Error('grading blew up');

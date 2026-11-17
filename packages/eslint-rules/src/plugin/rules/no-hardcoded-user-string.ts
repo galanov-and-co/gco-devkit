@@ -192,7 +192,7 @@ interface SvelteAttributeNode extends MarkupNode {
 /** The single `SvelteLiteral` an attribute's value is, or null if it is dynamic. */
 function staticSvelteValue(node: SvelteAttributeNode): string | null {
   const [only] = node.value;
-  if (node.value.length !== 1 || only === undefined || only.type !== 'SvelteLiteral') {
+  if (node.value.length !== 1 || only?.type !== 'SvelteLiteral') {
     return null;
   }
   return typeof only.value === 'string' ? only.value : null;
@@ -288,7 +288,7 @@ function unwrapExpression(node: ScriptNode): ScriptNode {
 
 /** Whether a JSX attribute's name is one of `names`. */
 function isJsxAttributeNamed(node: ScriptNode | null | undefined, names: ReadonlySet<string>): boolean {
-  if (!node || node.type !== 'JSXAttribute') {
+  if (node?.type !== 'JSXAttribute') {
     return false;
   }
   const name = node.name as ScriptNode;
@@ -465,7 +465,7 @@ const rule: Rule.RuleModule = {
         if (name.type !== 'JSXIdentifier' || name.name === undefined) {
           return;
         }
-        if (value === null || value.type !== 'Literal' || typeof value.value !== 'string') {
+        if (value?.type !== 'Literal' || typeof value.value !== 'string') {
           return;
         }
         reportAttribute(node as JsxAttributeNode, name.name, value.value);
@@ -545,8 +545,7 @@ const rule: Rule.RuleModule = {
           key === null ||
           !ROUTER_TITLE_KEYS.has(key) ||
           text === null ||
-          !object ||
-          object.type !== 'ObjectExpression' ||
+          object?.type !== 'ObjectExpression' ||
           !isRouterOptionsObject(object) ||
           !isUserFacingCopy(text)
         ) {

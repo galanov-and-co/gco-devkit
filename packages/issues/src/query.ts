@@ -67,6 +67,7 @@ import {
   ISSUE_FIELD_VALUE_SELECTION,
   itemLabel,
   readItemField,
+  readItemText,
   type FlatItem,
   type IssueFieldValueNode,
   type ItemNode,
@@ -75,8 +76,8 @@ import { runGraphql, type VerbContext } from './context.js';
 import type { Failure } from './items.js';
 import { scanProjectItems } from './items.js';
 import { deriveKey } from './schema/key.js';
-import { fieldName } from './schema/vocabulary.js';
 import { ROLES, type IssueSchema, type Role, type SchemaField, type SchemaLabel, type SchemaOption } from './schema/types.js';
+import { fieldName } from './schema/vocabulary.js';
 
 export type QueryRead = 'board' | 'search';
 
@@ -120,7 +121,7 @@ export function carriersOf(schema: IssueSchema, role: Role): Carrier[] {
 }
 
 const asList = (roles: Role | readonly Role[] | undefined): readonly Role[] =>
-  roles === undefined ? [] : typeof roles === 'string' ? [roles as Role] : (roles as readonly Role[]);
+  roles === undefined ? [] : typeof roles === 'string' ? [roles] : roles;
 
 function onProject(carrier: Carrier): boolean {
   return carrier.kind !== 'label' && carrier.field.location === 'project_field';
@@ -176,7 +177,7 @@ function carries(item: FlatItem, carrier: Carrier): boolean {
   if (carrier.kind === 'label') return (item.content?.labels ?? []).includes(carrier.label.name);
   const value = readItemField(item, carrier.field.name);
   if (carrier.kind === 'option') return value === carrier.option.name;
-  return value !== undefined && value !== null && String(value).trim().length > 0;
+  return (readItemText(item, carrier.field.name) ?? '').trim().length > 0;
 }
 
 /** Whether an item carries a role — the test `query()` applies, for a caller holding items already read. */
@@ -187,6 +188,9 @@ export function carriesRole(schema: IssueSchema, item: FlatItem, role: Role): bo
 function matches(item: FlatItem, plan: QueryPlan): boolean {
   return plan.required.every((carriers) => carriers.some((carrier) => carries(item, carrier))) && !plan.excluded.some((carrier) => carries(item, carrier));
 }
+
+/** Code-unit order: the same in a Worker and in Node, whatever the runtime locale (portfolio/rules/i18n.md §4). */
+const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
  * The canonical order: the `ordering` field's band (its first option first, an unbanded item
@@ -202,7 +206,7 @@ export function canonicalOrder(schema: IssueSchema, items: readonly FlatItem[]):
   const bands = (ordering.options ?? []).map((option) => option.name);
   const status = fieldName(schema, 'status');
   const band = (item: FlatItem): number => {
-    const index = bands.indexOf(String(readItemField(item, ordering.name) ?? ''));
+    const index = bands.indexOf(readItemText(item, ordering.name) ?? '');
     return index === -1 ? bands.length : index;
   };
   const since = (item: FlatItem): number => {
@@ -214,7 +218,7 @@ export function canonicalOrder(schema: IssueSchema, items: readonly FlatItem[]):
       band(a) - band(b) ||
       (since(a) === since(b) ? 0 : since(a) < since(b) ? -1 : 1) ||
       (a.content?.number ?? 0) - (b.content?.number ?? 0) ||
-      String(a.content?.repository ?? '').localeCompare(String(b.content?.repository ?? '')),
+      byCodeUnit(a.content?.repository ?? '', b.content?.repository ?? ''),
   );
 }
 
@@ -258,7 +262,7 @@ interface SearchReply {
   search?: {
     issueCount?: number;
     pageInfo?: { hasNextPage?: boolean; endCursor?: string | null } | null;
-    nodes?: Array<(NonNullable<ItemNode['content']> & { issueFieldValues?: { nodes?: Array<IssueFieldValueNode | null> | null } | null }) | null> | null;
+    nodes?: ((NonNullable<ItemNode['content']> & { issueFieldValues?: { nodes?: (IssueFieldValueNode | null)[] | null } | null }) | null)[] | null;
   } | null;
 }
 
@@ -381,8 +385,8 @@ export async function query({ context, ...filter }: QueryFilter & { context: Ver
 
 /** One selected item as a line: `repo#N  <status>  <band>  title`. */
 export function describeQueryItem(schema: IssueSchema, item: FlatItem): string {
-  const status = readItemField(item, fieldName(schema, 'status'));
-  const band = readItemField(item, orderingField(schema).name);
-  const cells = [itemLabel(item), ...(status === undefined ? [] : [String(status)]), ...(band === undefined ? [] : [String(band)])];
+  const status = readItemText(item, fieldName(schema, 'status'));
+  const band = readItemText(item, orderingField(schema).name);
+  const cells = [itemLabel(item), ...(status === undefined ? [] : [status]), ...(band === undefined ? [] : [band])];
   return `${cells.join('  ')}  ${item.content?.title ?? ''}`;
 }

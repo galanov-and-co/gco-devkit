@@ -1,0 +1,7 @@
+{
+  "extends": "@galanov-and-co/config-typescript/base.json",
+  "compilerOptions": {
+    "noEmit": true
+  },
+  "include": ["index.d.ts"]
+}

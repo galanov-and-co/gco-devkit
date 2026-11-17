@@ -1,5 +1,5 @@
 import { parseIssueRef } from '../args.js';
-import { readItemField } from '../board.js';
+import { readItemField, readItemText } from '../board.js';
 import { failLoud, refuse, type VerbContext } from '../context.js';
 import { EXIT_OK, type ExitCode } from '../gh.js';
 import { requireItem, writeField } from '../items.js';
@@ -27,8 +27,8 @@ export async function start(context: VerbContext): Promise<ExitCode> {
   const located = await requireItem({ context, issue, item: itemText });
   if (!located.ok) return located.code;
 
-  const groomed = readItemField(located.item, groomedField);
-  if (groomed === undefined || String(groomed).trim().length === 0) {
+  const groomed = readItemText(located.item, groomedField);
+  if (groomed === undefined || groomed.trim().length === 0) {
     return refuse({
       log,
       lines: [
@@ -44,7 +44,7 @@ export async function start(context: VerbContext): Promise<ExitCode> {
     return refuse({
       log,
       lines: [
-        `issues start: ${issue.label} is \`${String(status ?? '(no status)')}\`, not \`${startable.join('` or `')}\`.`,
+        `issues start: ${issue.label} is \`${readItemText(located.item, statusField) ?? '(no status)'}\`, not \`${startable.join('` or `')}\`.`,
         `  Only a ${startable.join(' or ')} item can be started. Move it to ${startable.join(' or ')} on the board once it is`,
         '  genuinely next up.',
       ],

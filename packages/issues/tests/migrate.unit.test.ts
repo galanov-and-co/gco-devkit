@@ -27,7 +27,8 @@ import {
   type DumpRow,
   type ResolvedIssue,
 } from '../src/migrate.js';
-import { decode, makeGh, makeNode, type Call } from './helpers.js';
+import type { makeGh} from './helpers.js';
+import { decode, makeNode, type Call } from './helpers.js';
 
 const FIELD_NAMES = { priority: 'Priority', effort: 'Effort', groomed: 'Groomed' } as const;
 
@@ -62,15 +63,15 @@ function copyGh({
   const calls: Call[] = [];
   return {
     calls,
-    gh: async ({ args }) => {
+    gh: ({ args }) => {
       const call = decode(args);
       calls.push(call);
       if (call.query.includes('rateLimit')) {
         const left = typeof remaining === 'function' ? remaining() : remaining;
-        return { code: 0, stdout: JSON.stringify({ data: { rateLimit: { remaining: left } } }), stderr: '', spawnError: null };
+        return Promise.resolve({ code: 0, stdout: JSON.stringify({ data: { rateLimit: { remaining: left } } }), stderr: '', spawnError: null });
       }
       const written = [...call.query.matchAll(/(o\d+): setIssueFieldValue\(input: \{ issueId: "[^"]*", issueFields: \[\{ fieldId: "([^"]*)", (singleSelectOptionId|dateValue): "([^"]*)"/g)];
-      const entries: Array<[string, unknown]> = [];
+      const entries: [string, unknown][] = [];
       const errors = [];
       for (const [, alias = '', fieldId = '', kind = '', value = ''] of written) {
         if (refuse(alias)) {
@@ -88,12 +89,12 @@ function copyGh({
       }
       if (reverseKeys) entries.reverse();
       const data = Object.fromEntries(entries);
-      return {
+      return Promise.resolve({
         code: errors.length > 0 ? 1 : 0,
         stdout: JSON.stringify(errors.length > 0 ? { data, errors } : { data }),
         stderr: '',
         spawnError: null,
-      };
+      });
     },
   };
 }
@@ -261,9 +262,9 @@ describe('the value copy (plan step 4.9)', () => {
     const calls: Call[] = [];
     const report = await copyValues({
       pauseMs: 0,
-      context: context(async ({ args }) => {
+      context: context(({ args }) => {
         calls.push(decode(args));
-        return { code: 1, stdout: '', stderr: 'gh: connection reset', spawnError: null };
+        return Promise.resolve({ code: 1, stdout: '', stderr: 'gh: connection reset', spawnError: null });
       }),
       writes: writes(60),
     });
@@ -511,7 +512,7 @@ describe('building the write list from the dump (the ref → id map)', () => {
       number: index,
     }));
     const resolvedIds = await resolveIssueIds({
-      context: context(async ({ args }) => {
+      context: context(({ args }) => {
         const call = decode(args);
         calls.push(call);
         const data: Record<string, unknown> = {};
@@ -519,7 +520,7 @@ describe('building the write list from the dump (the ref → id map)', () => {
           const [, alias = '', owner = '', repo = '', number = ''] = match;
           data[alias] = { issue: { id: `I_${repo}_${number}`, number: Number(number), repository: { nameWithOwner: `${owner}/${repo}` } } };
         }
-        return { code: 0, stdout: JSON.stringify({ data }), stderr: '', spawnError: null };
+        return Promise.resolve({ code: 0, stdout: JSON.stringify({ data }), stderr: '', spawnError: null });
       }),
       rows,
     });
@@ -561,7 +562,7 @@ describe('the field ids the write list needs', () => {
     const built = buildCopyWrites({
       dump,
       issues,
-      fields: { priority: { id: '', options: {} }, effort: { id: '', options: {} }, groomed: { id: '' } } as CopyFields,
+      fields: { priority: { id: '', options: {} }, effort: { id: '', options: {} }, groomed: { id: '' } },
     });
     expect(built.ok).toBe(false);
     if (built.ok) return;

@@ -3,7 +3,6 @@
 // one thing the test names.
 
 import { readFileSync } from 'node:fs';
-
 import { parse, stringify } from 'yaml';
 
 import { parseSchema, SCHEMA_PATH } from '../src/schema/load.js';
@@ -11,9 +10,9 @@ import type { IssueSchema } from '../src/schema/types.js';
 
 /** The shipped schema as raw YAML data, freshly parsed so a test may mutate it. */
 export function rawSchema(): Record<string, unknown> & {
-  fields: Array<Record<string, unknown> & { options?: Array<Record<string, unknown>> }>;
-  issue_types: Array<Record<string, unknown>>;
-  labels: Array<Record<string, unknown>>;
+  fields: (Record<string, unknown> & { options?: Record<string, unknown>[] })[];
+  issue_types: Record<string, unknown>[];
+  labels: Record<string, unknown>[];
 } {
   return parse(readFileSync(SCHEMA_PATH, 'utf8')) as ReturnType<typeof rawSchema>;
 }
@@ -55,7 +54,7 @@ export function withoutRole(raw: RawSchema, role: string): void {
 }
 
 /** The raw `Status` field of a raw schema. */
-export function rawStatus(raw: ReturnType<typeof rawSchema>): Record<string, unknown> & { options: Array<Record<string, unknown>> } {
+export function rawStatus(raw: ReturnType<typeof rawSchema>): Record<string, unknown> & { options: Record<string, unknown>[] } {
   const status = raw.fields.find((field) => field['key'] === 'status');
   if (status?.options === undefined) throw new Error('fixture: the shipped schema has no Status options');
   return status as ReturnType<typeof rawStatus>;

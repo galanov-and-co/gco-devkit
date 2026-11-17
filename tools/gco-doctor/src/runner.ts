@@ -1,15 +1,15 @@
-import type { Rule, RuleResult } from './types.js';
 import type { ProjectManifest } from './manifest.js';
-import { scaffoldRule } from './rules/scaffold.js';
 import { assetsRule } from './rules/assets.js';
-import { seoRule } from './rules/seo.js';
 import { dbStructureRule } from './rules/db-structure.js';
+import { deployRule } from './rules/deploy.js';
+import { expoNotifierRule } from './rules/expo-notifier.js';
+import { gooseVersionRule } from './rules/goose-version.js';
 import { i18nRule } from './rules/i18n.js';
 import { projectProfileRule } from './rules/project-profile.js';
-import { expoNotifierRule } from './rules/expo-notifier.js';
+import { scaffoldRule } from './rules/scaffold.js';
+import { seoRule } from './rules/seo.js';
 import { supplyChainGateRule } from './rules/supply-chain-gate.js';
-import { deployRule } from './rules/deploy.js';
-import { gooseVersionRule } from './rules/goose-version.js';
+import type { Rule, RuleResult } from './types.js';
 
 /**
  * `expo-notifier` (H1) is registered HERE and nowhere else, and the registration is the

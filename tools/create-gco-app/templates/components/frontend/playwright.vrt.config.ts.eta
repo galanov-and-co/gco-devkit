@@ -34,6 +34,12 @@ import { defineConfig, devices } from '@playwright/test';
  *   outbound access, which bridge networking already provides.
  *
  * - `--ipc=host` stays: Chromium exhausts a container's default `/dev/shm`.
+ *
+ * - `--user "$(id -u):$(id -g)"`: the run writes `.vrt/` and the baselines into
+ *   the mounted workspace, and on a Linux host a root container leaves them
+ *   root-owned, so the user cannot delete them without sudo. Docker Desktop on
+ *   macOS maps writes to the host user anyway, so the flag is harmless there.
+
  */
 
 // Override with `PREVIEW_PORT` (the container forwards it) when the default is

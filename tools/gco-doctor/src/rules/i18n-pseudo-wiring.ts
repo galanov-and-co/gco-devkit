@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parse } from 'yaml';
+
 import type { Component } from '../manifest.js';
 import type { RuleResult } from '../types.js';
 

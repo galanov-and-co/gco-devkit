@@ -14,6 +14,7 @@
  * `local` and `status` read DB_URL, else the dev stack's database for this package (`./local-url.ts`).
  */
 import path from 'node:path';
+
 import { generateFiles, staleFiles, writeFiles } from './generate.js';
 import { systemGoose } from './goose.js';
 import { localUrl } from './local-url.js';

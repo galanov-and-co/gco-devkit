@@ -1,6 +1,7 @@
-import { readFile, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
+
 import type { Rule, RuleResult } from '../types.js';
 
 /** Recursively grep files matching `globPattern` for a literal substring. */

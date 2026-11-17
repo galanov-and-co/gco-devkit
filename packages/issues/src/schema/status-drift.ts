@@ -45,6 +45,9 @@ import { graphqlString } from '../gh.js';
 import type { IssueSchema } from './types.js';
 import { fieldName, statusPick } from './vocabulary.js';
 
+/** Code-unit order: the same in a Worker and in Node, whatever the runtime locale (portfolio/rules/i18n.md §4). */
+const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 /** A connection page: GitHub's maximum. */
 const PAGE = 100;
 
@@ -109,7 +112,7 @@ export function buildItemsStatusQuery({
 export function buildStatusEventsQuery({
   issues,
 }: {
-  issues: ReadonlyArray<{ owner: string; repository: string; number: number }>;
+  issues: readonly { owner: string; repository: string; number: number }[];
 }): string {
   const aliases = issues.map(
     ({ owner, repository, number }, index) =>
@@ -172,16 +175,16 @@ export function describeDrift({
   return `${item.ref}: OPEN at ${terminal} (${writer}) — remedy: set ${statusPick(schema, { role: 'startable' }).name} by hand`;
 }
 
-type ItemsPage = {
+interface ItemsPage {
   totalCount?: number;
   pageInfo?: { hasNextPage?: boolean; endCursor?: string | null } | null;
-  nodes?: Array<{
+  nodes?: ({
     id?: string;
     type?: string;
     content?: { __typename?: string; number?: number; state?: string; closedAt?: string | null; repository?: { nameWithOwner?: string } | null } | null;
     status?: { name?: string; updatedAt?: string } | null;
-  } | null>;
-};
+  } | null)[];
+}
 
 /** Every project item, every page, or why the listing cannot be read as whole. */
 async function readItems({ context, schema }: { context: VerbContext; schema: IssueSchema }): Promise<
@@ -275,9 +278,9 @@ function wroteCurrent({ item, event }: { item: DriftedItem; event: NonNullable<E
 
 /** The write that set each item's current Status, where the timeline has recorded it, or null. */
 async function lastWrites({ context, schema, items }: { context: VerbContext; schema: IssueSchema; items: readonly DriftedItem[] }): Promise<
-  { ok: true; writes: Array<LastWrite | null> } | { ok: false; message: string[] }
+  { ok: true; writes: (LastWrite | null)[] } | { ok: false; message: string[] }
 > {
-  const writes: Array<LastWrite | null> = [];
+  const writes: (LastWrite | null)[] = [];
   for (let start = 0; start < items.length; start += HISTORY_BATCH) {
     const batch = items.slice(start, start + HISTORY_BATCH);
     const answered = await runGraphql({ context, query: buildStatusEventsQuery({ issues: batch }) });
@@ -289,7 +292,7 @@ async function lastWrites({ context, schema, items }: { context: VerbContext; sc
       }
       const last = nodes
         .flatMap((node) => (node?.project?.number === schema.project.number && typeof node.createdAt === 'string' ? [node] : []))
-        .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
+        .sort((a, b) => byCodeUnit(String(a.createdAt), String(b.createdAt)))
         .at(-1);
       writes.push(last !== undefined && wroteCurrent({ item, event: last }) ? { actor: last.actor?.login ?? 'an unknown actor', at: String(last.createdAt) } : null);
     }

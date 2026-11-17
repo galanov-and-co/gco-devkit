@@ -1,9 +1,10 @@
-import { readFile, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { parse } from 'smol-toml';
-import type { Rule, RuleResult } from '../types.js';
+
 import type { DatabaseResource, DatabaseType } from '../manifest.js';
+import type { Rule, RuleResult } from '../types.js';
 
 function isCompliantSchema(schemaDir: string, type: DatabaseType): boolean {
   if (type === 'd1') {
@@ -23,7 +24,7 @@ async function readD1TopLevelBindings(wranglerPath: string): Promise<string[]> {
   if (!existsSync(wranglerPath)) return [];
   const content = await readFile(wranglerPath, 'utf-8');
   const config = parse(content) as Record<string, unknown>;
-  const bindings = (config['d1_databases'] as Array<{ binding: string }> | undefined) ?? [];
+  const bindings = (config['d1_databases'] as { binding: string }[] | undefined) ?? [];
   return bindings.map((b) => b.binding);
 }
 

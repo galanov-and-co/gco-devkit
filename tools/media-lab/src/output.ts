@@ -42,7 +42,7 @@ import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, writeSync } 
 import path from 'node:path';
 
 import { MAGIC_BYTES, isLfsPointer } from './cache.js';
-import { assertFullWrite, isAbsent, isRecord } from './internal.js';
+import { assertFullWrite, isAbsent, isRecord, shown } from './internal.js';
 import { RUN_ID_PATTERN } from './types.js';
 import type { Outcome, OutputExt } from './types.js';
 
@@ -1158,7 +1158,7 @@ export function readManifest(
       if (exceedsReaderVersion(parsed['v'])) {
         warn(
           `${MANIFEST_WARNING.unknownVersion}: ${file}:${String(index + 1)} carries ` +
-            `v=${String(parsed['v'] ?? 'absent')}, which is beyond this reader's v=${String(MANIFEST_VERSION)}. ` +
+            `v=${shown(parsed['v'] ?? 'absent')}, which is beyond this reader's v=${String(MANIFEST_VERSION)}. ` +
             'The record is kept and its unknown fields preserved — contract §6 degrades rather than dropping ' +
             'it — but it may carry fields, or field meanings, this version has no name for.',
         );
@@ -1180,7 +1180,7 @@ export function readManifest(
               ? `(reducedFields names it: the record was over contract §6's ` +
                 `${String(MAX_MANIFEST_RECORD_BYTES)}-byte ceiling and this field was dropped to fit). ` +
                 'The record is kept, and every identity and accounting field with it.'
-              : `(v=${String(parsed['v'] ?? 'absent')}). The record is kept — contract §6 degrades rather ` +
+              : `(v=${shown(parsed['v'] ?? 'absent')}). The record is kept — contract §6 degrades rather ` +
                 'than dropping it, since it still carries what the cell was made from.'),
         );
       }

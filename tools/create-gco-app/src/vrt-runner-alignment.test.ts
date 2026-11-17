@@ -5,6 +5,11 @@
  * its rendered VRT commands, and the released runner major are separate files.
  * Reading all four prevents a one-sided update from producing snapshots with a
  * browser revision that differs from the one tests execute.
+ *
+ * It also holds the run-as-caller contract (gco-devkit#1306) on both sides: the
+ * scripts pass `--user "$(id -u):$(id -g)"`, and the image keeps corepack's cache
+ * in a COREPACK_HOME outside `/root`, made readable by every uid, so that uid
+ * still runs the pinned pnpm with no download.
  */
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -17,6 +22,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CREATE_GCO_APP_ROOT = path.resolve(__dirname, '..');
 const DEVKIT_ROOT = path.resolve(CREATE_GCO_APP_ROOT, '../..');
 const RUNNER_IMAGE = 'ghcr.io/galanov-and-co/vrt-runner';
+const CALLER_USER = '--user "$(id -u):$(id -g)"';
 
 interface AlignmentInputs {
   dockerfile: string;
@@ -55,6 +61,15 @@ function alignmentError(inputs: AlignmentInputs): string | undefined {
     if (typeof script !== 'string' || !script.includes(`${RUNNER_IMAGE}:v${releasedMajor}`)) {
       return `${name} must use ${RUNNER_IMAGE}:v${releasedMajor}`;
     }
+    if (!script.includes(CALLER_USER)) return `${name} must run the container as the caller: ${CALLER_USER}`;
+  }
+
+  const corepackHome = /^ENV\s+COREPACK_HOME=(\S+)\s*$/m.exec(inputs.dockerfile)?.[1];
+  if (!corepackHome || corepackHome === '/root' || corepackHome.startsWith('/root/')) {
+    return 'Dockerfile must set ENV COREPACK_HOME outside /root';
+  }
+  if (!inputs.dockerfile.includes('chmod -R a+rX "$COREPACK_HOME"')) {
+    return 'Dockerfile must make COREPACK_HOME readable by every uid (chmod -R a+rX "$COREPACK_HOME")';
   }
 
   return undefined;
@@ -137,6 +152,45 @@ describe('VRT runner alignment — Dockerfile, catalog, rendered scripts, releas
     ).rejects.toThrow(
       'vrt:check must use ghcr.io/galanov-and-co/vrt-runner:v2',
     );
+  });
+
+  it('rejects a script that runs the container as root (seeded mutation)', async () => {
+    const inputs = await readInputs();
+    for (const name of ['vrt:check', 'vrt:update']) {
+      await expect(
+        Promise.resolve().then(() =>
+          expectAligned({
+            ...inputs,
+            renderedScripts: {
+              ...inputs.renderedScripts,
+              [name]: String(inputs.renderedScripts[name]).replace(`${CALLER_USER} `, ''),
+            },
+          }),
+        ),
+      ).rejects.toThrow(`${name} must run the container as the caller`);
+    }
+  });
+
+  it('rejects a corepack cache under /root or one other uids cannot read (seeded mutations)', async () => {
+    const inputs = await readInputs();
+    await expect(
+      Promise.resolve().then(() =>
+        expectAligned({ ...inputs, dockerfile: inputs.dockerfile.replace(/^ENV COREPACK_HOME=.*$/m, '') }),
+      ),
+    ).rejects.toThrow('COREPACK_HOME outside /root');
+    await expect(
+      Promise.resolve().then(() =>
+        expectAligned({
+          ...inputs,
+          dockerfile: inputs.dockerfile.replace(/^ENV COREPACK_HOME=.*$/m, 'ENV COREPACK_HOME=/root/.cache/corepack'),
+        }),
+      ),
+    ).rejects.toThrow('COREPACK_HOME outside /root');
+    await expect(
+      Promise.resolve().then(() =>
+        expectAligned({ ...inputs, dockerfile: inputs.dockerfile.replace(' && chmod -R a+rX "$COREPACK_HOME" \\\n', '') }),
+      ),
+    ).rejects.toThrow('readable by every uid');
   });
 
   it('rejects a vrt:update-only image-major edit (seeded mutation)', async () => {

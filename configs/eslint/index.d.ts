@@ -13,7 +13,7 @@ import type { Linter } from 'eslint';
  * spread these into it instead:
  * `'no-restricted-syntax': ['error', ...i18nRestrictedSyntax, ownEntry]`.
  */
-export const i18nRestrictedSyntax: ReadonlyArray<{ readonly selector: string; readonly message: string }>;
+export const i18nRestrictedSyntax: readonly { readonly selector: string; readonly message: string }[];
 
 /** Where a TypeScript config runs: `'web'` (frontend and Worker) or `'mobile'` (React Native). */
 export type Platform = 'web' | 'mobile';

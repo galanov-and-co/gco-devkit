@@ -5,6 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+
 import { diagnosticLine } from '../src/check.js';
 
 describe('diagnosticLine', () => {

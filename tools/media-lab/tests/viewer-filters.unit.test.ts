@@ -35,10 +35,9 @@
  *
  * jsdom is selected per file by the docblock above, matching `viewer.unit.test.ts`.
  */
+import { JSDOM } from 'jsdom';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-
-import { JSDOM } from 'jsdom';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
@@ -144,17 +143,17 @@ function openPage(
     imageBudget: options.imageBudget ?? 999,
   });
 
-  const gradesFetch = async (): Promise<unknown> => ({ ok: false, status: 404, text: async (): Promise<string> => '' });
+  const gradesFetch = (): Promise<unknown> => Promise.resolve({ ok: false, status: 404, text: (): Promise<string> => Promise.resolve('') });
   const grading = installGrading(rendered, {
     storage: null,
     fetchImpl: gradesFetch,
-    handles: { get: async (): Promise<unknown> => null, set: async (): Promise<void> => undefined },
+    handles: { get: (): Promise<unknown> => Promise.resolve(null), set: (): Promise<void> => Promise.resolve() },
   }) as unknown as Record<string, unknown>;
 
-  const paragraphFetch = async (url: string): Promise<unknown> => {
-    if (url !== OVERLAY_PARAGRAPH_URL) throw new Error(`unexpected read of ${url}`);
-    if (options.paragraphBody == null) return { ok: false, status: 404, text: async (): Promise<string> => '' };
-    return { ok: true, status: 200, text: async (): Promise<string> => options.paragraphBody as string };
+  const paragraphFetch = (url: string): Promise<unknown> => {
+    if (url !== OVERLAY_PARAGRAPH_URL) return Promise.reject(new Error(`unexpected read of ${url}`));
+    if (options.paragraphBody == null) return Promise.resolve({ ok: false, status: 404, text: (): Promise<string> => Promise.resolve('') });
+    return Promise.resolve({ ok: true, status: 200, text: (): Promise<string> => Promise.resolve(options.paragraphBody!) });
   };
   const review = installReview(rendered, { fetchImpl: paragraphFetch }) as unknown as Record<string, unknown>;
 
@@ -162,7 +161,7 @@ function openPage(
   const page: Page = {
     doc,
     win,
-    view: rendered as unknown as Record<string, unknown>,
+    view: rendered,
     grading,
     review,
     figures,
@@ -229,13 +228,11 @@ describe('the dummy-text overlay (step 4.9)', () => {
   });
 
   it('keeps the constant when the file is absent, empty, or unreadable', async () => {
-    expect((await readOverlayParagraph(async () => ({ ok: false, status: 404 }))).text).toBe(OVERLAY_PARAGRAPH);
-    expect((await readOverlayParagraph(async () => ({ ok: true, status: 200, text: async () => '   ' }))).text).toBe(OVERLAY_PARAGRAPH);
+    expect((await readOverlayParagraph(() => Promise.resolve({ ok: false, status: 404 }))).text).toBe(OVERLAY_PARAGRAPH);
+    expect((await readOverlayParagraph(() => Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve('   ') }))).text).toBe(OVERLAY_PARAGRAPH);
     expect(
       (
-        await readOverlayParagraph(async () => {
-          throw new Error('offline');
-        })
+        await readOverlayParagraph(() => Promise.reject(new Error('offline')))
       ).text,
     ).toBe(OVERLAY_PARAGRAPH);
     expect((await readOverlayParagraph(null)).source).toBe('constant');
@@ -432,7 +429,7 @@ describe('click-to-zoom (step 4.10)', () => {
     page.press('z');
     page.press('1');
 
-    expect((page.grading['store'] as Record<string, unknown>) as unknown).toBeDefined();
+    expect(page.grading['store']).toBeDefined();
     expect(page.figures.get(key(1))?.dataset['verdict']).toBe('keep');
   });
 });
@@ -547,7 +544,7 @@ describe('the filters (step 4.11)', () => {
     const page = await withPage();
     const hide = page.figures.get(key(2))?.querySelector(`[${DOM.attr.hideItem}]`);
 
-    click(page, hide as Element);
+    click(page, hide!);
 
     expect(page.figures.get(key(2))?.hidden).toBe(true);
     expect(page.visible()).toHaveLength(7);
@@ -1014,7 +1011,7 @@ describe('sheet.html — the additive styling this unit needs, and no fourth ass
 
     // And it still works — paint is all that changed.
     const hide = page.figures.get(key(2))?.querySelector(`[${DOM.attr.hideItem}]`);
-    click(page, hide as Element);
+    click(page, hide!);
     expect(page.figures.get(key(2))?.hidden).toBe(true);
   });
 

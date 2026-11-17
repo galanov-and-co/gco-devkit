@@ -171,7 +171,7 @@ export interface CacheProbe {
  * pass the check and then fail stripping.
  */
 export function hasMagicBytes(bytes: Uint8Array, ext: OutputExt): boolean {
-  return startsWithSignature(bytes, MAGIC_BYTES[ext] as Uint8Array | undefined);
+  return startsWithSignature(bytes, MAGIC_BYTES[ext]);
 }
 
 /**
@@ -180,7 +180,7 @@ export function hasMagicBytes(bytes: Uint8Array, ext: OutputExt): boolean {
  * `outputExt` cannot move what a study is allowed to supply, and vice versa.
  */
 export function hasReferenceMagicBytes(bytes: Uint8Array, ext: ReferenceInputExt): boolean {
-  return startsWithSignature(bytes, REFERENCE_INPUT_MAGIC_BYTES[ext] as Uint8Array | undefined);
+  return startsWithSignature(bytes, REFERENCE_INPUT_MAGIC_BYTES[ext]);
 }
 
 /** Do `bytes` open with `magic`? An extension outside its table has none, and matches nothing. */
@@ -433,7 +433,7 @@ function readPrefix(file: string, length: number): Uint8Array {
 }
 
 function signatureLength(ext: OutputExt): number {
-  const magic: Uint8Array | undefined = MAGIC_BYTES[ext] as Uint8Array | undefined;
+  const magic: Uint8Array | undefined = MAGIC_BYTES[ext];
   return magic?.byteLength ?? 0;
 }
 

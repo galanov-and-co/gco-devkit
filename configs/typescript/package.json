@@ -18,7 +18,16 @@
     "registry": "https://npm.pkg.github.com",
     "access": "restricted"
   },
+  "scripts": {
+    "lint": "eslint . --max-warnings 0"
+  },
   "peerDependencies": {
     "typescript": "^5.0.0 || ^6.0.0"
+  },
+  "devDependencies": {
+    "@galanov-and-co/config-eslint": "workspace:*",
+    "eslint": "^10.0.0",
+    "globals": "^17.0.0",
+    "typescript": "catalog:"
   }
 }

@@ -52,14 +52,14 @@ export interface SnapshotField {
   id: string;
   name: string;
   dataType?: string;
-  options?: Array<{ id: string; name: string }>;
+  options?: { id: string; name: string }[];
 }
 
 export interface Snapshot {
   projectId: string;
   fields: SnapshotField[];
   issueFields: SnapshotField[];
-  issueTypes: Array<{ id: string; name: string }>;
+  issueTypes: { id: string; name: string }[];
 }
 
 export type FieldPick =
@@ -102,13 +102,13 @@ export function buildResolverSelection({
 interface ResolverReply {
   projectV2?: {
     id?: string;
-    fields?: { nodes?: Array<Partial<SnapshotField> | null> | null } | null;
+    fields?: { nodes?: (Partial<SnapshotField> | null)[] | null } | null;
   } | null;
-  issueFields?: { nodes?: Array<Partial<SnapshotField> | null> | null } | null;
-  issueTypes?: { nodes?: Array<{ id?: string; name?: string } | null> | null } | null;
+  issueFields?: { nodes?: (Partial<SnapshotField> | null)[] | null } | null;
+  issueTypes?: { nodes?: ({ id?: string; name?: string } | null)[] | null } | null;
 }
 
-function fieldsOf(nodes: Array<Partial<SnapshotField> | null> | null | undefined): SnapshotField[] {
+function fieldsOf(nodes: (Partial<SnapshotField> | null)[] | null | undefined): SnapshotField[] {
   return (nodes ?? []).flatMap((node) =>
     typeof node?.id === 'string' && typeof node.name === 'string'
       ? [

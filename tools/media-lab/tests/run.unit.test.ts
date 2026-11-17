@@ -27,7 +27,7 @@ const writes = vi.hoisted(() => ({
 }));
 
 vi.mock('../src/output.js', async () => {
-  const actual = await vi.importActual<typeof import('../src/output.js')>('../src/output.js');
+  const actual = await vi.importActual<typeof OutputModule>('../src/output.js');
   return {
     ...actual,
     appendManifestRecord: (options: Parameters<typeof actual.appendManifestRecord>[0]): void => {
@@ -53,6 +53,7 @@ import type { ArmConfig, RunConfig, SubjectConfig } from '../src/config.js';
 import { isMediaLabError } from '../src/errors.js';
 import { deriveSeed } from '../src/key.js';
 import { readManifest, runIdsInStudy } from '../src/output.js';
+import type * as OutputModule from '../src/output.js';
 import type { ManifestRecord } from '../src/output.js';
 import {
   CONCURRENCY,
@@ -210,9 +211,9 @@ function recordsIn(studyDir: string, runId?: string): ManifestRecord[] {
 function assertSixInvariants(records: readonly ManifestRecord[]): void {
   for (const record of records) {
     if (record.outcome === 'ok' || record.outcome === 'cached') {
-      expect(record['error']).toBeNull();
+      expect(record.error).toBeNull();
     }
-    for (const field of (record['reducedFields'] as string[] | undefined) ?? []) {
+    for (const field of record.reducedFields ?? []) {
       expect(['prompt', 'params', 'referenceHashes']).toContain(field);
     }
   }
@@ -721,8 +722,8 @@ describe('a second identical run', () => {
       // puts noise in a field whose purpose is comparing generation latency, so
       // the predicate-probe time this used to record is now ruled out.
       expect(row.ms).toBe(0);
-      expect(row['accepted']).toBe(false);
-      expect(row['error']).toBeNull();
+      expect(row.accepted).toBe(false);
+      expect(row.error).toBeNull();
       expect(row.refusalExhausted).toBe(false);
     }
   });
@@ -792,15 +793,15 @@ describe('--max-calls', () => {
         if (filename === 'f1.png') await firstUpload;
         return `https://fake.invalid/${filename}`;
       },
-      submit: async (req, budget) => {
+      submit: (req, budget) => {
         submitted.push(req.prompt.split('/')[0] ?? '');
-        if (!budget.take()) return { attempts: [] };
-        return {
+        if (!budget.take()) return Promise.resolve({ attempts: [] });
+        return Promise.resolve({
           attempts: [{
             outcome: 'ok', accepted: true, bytes: makePng(), billableUnits: 2,
             ms: 1, error: null,
           }],
-        };
+        });
       },
     };
 
@@ -986,7 +987,7 @@ describe('a refusalExhausted key', () => {
     expect(firstRows.at(-1)?.refusalExhausted).toBe(true);
     // R-G7 — the ceiling is reached by refusals fal never accepted, and every
     // attempt row carries the discriminator that made it decidable.
-    expect(firstRows.map((row) => row['accepted'])).toEqual([false, false, false]);
+    expect(firstRows.map((row) => row.accepted)).toEqual([false, false, false]);
     expect(one.summary.failed).toBe(1);
 
     const skipping = createFakeProvider();
@@ -1009,9 +1010,9 @@ describe('a refusalExhausted key', () => {
     // 2026-08-16) fixes the same three synthetic fields it fixes on a `cached`
     // row, `error: null` included: the explanation belongs in the warning the
     // runner logs beside the row, not in a field a fold has to interpret.
-    expect(skipRows[0]?.['accepted']).toBe(false);
+    expect(skipRows[0]?.accepted).toBe(false);
     expect(skipRows[0]?.ms).toBe(0);
-    expect(skipRows[0]?.['error']).toBeNull();
+    expect(skipRows[0]?.error).toBeNull();
     expect(printed(two.lines, 'exhausted its refusal ceiling')).toBe(true);
     // "It is not a `cached` row and must not fold as one."
     expect(skipRows[0]?.outcome).not.toBe('cached');
@@ -1077,7 +1078,7 @@ describe('a refusalExhausted key', () => {
       const rows = recordsIn(studyDir, summary.runId ?? '');
       expect(rows).toHaveLength(1);
       expect(rows[0]?.outcome).toBe('refused');
-      expect(rows[0]?.['accepted']).toBe(true);
+      expect(rows[0]?.accepted).toBe(true);
       expect(rows[0]?.attempts).toBe(1);
       return rows[0]?.refusalExhausted;
     });
@@ -1094,7 +1095,7 @@ describe('a refusalExhausted key', () => {
     const skipRow = recordsIn(studyDir, four.summary.runId ?? '')[0];
     expect(skipRow?.attempts).toBe(0);
     expect(skipRow?.refusalExhausted).toBe(true);
-    expect(skipRow?.['accepted']).toBe(false);
+    expect(skipRow?.accepted).toBe(false);
     expect(skipRow?.billableUnits).toBeNull();
 
     // And `--retry-refused` still overrides, as §1 and §9 both require.
@@ -1254,7 +1255,7 @@ describe('the bytes reaching the object store', () => {
     const rows = recordsIn(studyDir, summary.runId ?? '');
     expect(rows).toHaveLength(1);
     expect(rows[0]?.outcome).toBe('error');
-    expect(String(rows[0]?.['error'])).toContain('already billed');
+    expect(String(rows[0]?.error)).toContain('already billed');
     // The billed units survive the reclassification — the call was paid for.
     expect(rows[0]?.billableUnits).toBe(2);
     expect(summary.failed).toBe(1);
@@ -1465,7 +1466,7 @@ describe('an ok row', () => {
     expect(row?.outcome).toBe('refused');
     expect(row?.billableUnits).toBe(3);
     expect(row?.costUsd).toBeCloseTo(0.219, 10);
-    expect(row?.['accepted']).toBe(true);
+    expect(row?.accepted).toBe(true);
     // One accepted refusal contributes one unit to the cumulative cross-run
     // marker but remains below its ceiling, so the next run must still try the
     // key. It does not enter the provider's in-run retry ladder.
@@ -1487,7 +1488,7 @@ describe('an ok row', () => {
     const [row] = recordsIn(studyDir, summary.runId ?? '');
     expect(row?.outcome).toBe('error');
     expect(row?.costUsd).toBeCloseTo(0.219, 10);
-    expect(row?.['accepted']).toBe(true);
+    expect(row?.accepted).toBe(true);
     expect(summary.failed).toBe(1);
   });
 
@@ -1652,7 +1653,7 @@ describe('an oversize record', () => {
     expect(rows).toHaveLength(1);
 
     const [row] = rows;
-    expect(row?.['reducedFields']).toContain('prompt');
+    expect(row?.reducedFields).toContain('prompt');
     expect(row?.prompt).toBeUndefined();
     // Every identity and accounting field §6 lists is still there.
     for (const field of ['v', 'tool', 'gitSha', 'runId', 'requestKey', 'endpoint', 'armId',
@@ -1669,7 +1670,7 @@ describe('an oversize record', () => {
     expect(row?.attempts).toBe(1);
     expect(row?.billableUnits).toBe(2);
     expect(row?.costUsd).toBeCloseTo(0.01, 10);
-    expect(row?.['accepted']).toBe(true);
+    expect(row?.accepted).toBe(true);
     expect(summary.unrecordedFailures).toBe(0);
     expect(summary.failed).toBe(0);
   });
@@ -1701,7 +1702,7 @@ describe('an oversize record', () => {
     expect(row?.outcome).toBe('error');
 
     // The message is bounded, and still identifies the fault.
-    const recorded = String(row?.['error']);
+    const recorded = String(row?.error);
     expect(recorded).toContain('provider exploded');
     expect(Buffer.byteLength(recorded, 'utf8')).toBeLessThanOrEqual(512);
     expect(recorded.endsWith('…')).toBe(true);
@@ -1710,8 +1711,8 @@ describe('an oversize record', () => {
     // The binding half of the ruling: `reducedFields` is exhaustively
     // `prompt`/`params`/`referenceHashes`, so a bounded `error` is named
     // **nowhere** in it — and here nothing was reduced at all.
-    expect((row?.['reducedFields'] as string[] | undefined) ?? []).not.toContain('error');
-    expect(row?.['reducedFields']).toBeUndefined();
+    expect(row?.reducedFields ?? []).not.toContain('error');
+    expect(row?.reducedFields).toBeUndefined();
 
     // Every identity and accounting field survives, and says what is true: this
     // cell threw before any attempt row, so 0 attempts and no money is honest.
@@ -1722,7 +1723,7 @@ describe('an oversize record', () => {
     expect(row?.attempts).toBe(0);
     expect(row?.billableUnits).toBeNull();
     expect(row?.costUsd).toBeNull();
-    expect(row?.['accepted']).toBe(false);
+    expect(row?.accepted).toBe(false);
   });
 
   it('bounds a vendor error that arrives on an ordinary attempt row too (§6)', async () => {
@@ -1753,11 +1754,11 @@ describe('an oversize record', () => {
 
     const rows = recordsIn(studyDir, summary.runId ?? '');
     expect(rows).toHaveLength(1);
-    expect(String(rows[0]?.['error'])).toContain('vendor said');
-    const recorded = String(rows[0]?.['error']);
+    expect(String(rows[0]?.error)).toContain('vendor said');
+    const recorded = String(rows[0]?.error);
     expect(Buffer.byteLength(recorded, 'utf8')).toBeLessThanOrEqual(512);
     expect(recorded.endsWith('…')).toBe(true);
-    expect(rows[0]?.['reducedFields']).toBeUndefined();
+    expect(rows[0]?.reducedFields).toBeUndefined();
     // The billed units survive: bounding the message never touches the money.
     expect(rows[0]?.billableUnits).toBe(5);
     expect(summary.failed).toBe(1);
@@ -1772,7 +1773,7 @@ describe('an oversize record', () => {
     };
 
     const { summary } = await invoke(studyDir, makeConfig(), provider);
-    const recorded = String(recordsIn(studyDir, summary.runId ?? '')[0]?.['error']);
+    const recorded = String(recordsIn(studyDir, summary.runId ?? '')[0]?.error);
     expect(Buffer.byteLength(recorded, 'utf8')).toBeLessThanOrEqual(512);
     expect(recorded.endsWith('…')).toBe(true);
     expect(recorded).not.toContain('�');
@@ -1822,12 +1823,12 @@ describe('an oversize record', () => {
     expect(rows).toHaveLength(2);
     const fallback = rows.at(-1);
     expect(fallback?.outcome).toBe('error');
-    expect(String(fallback?.['error'])).toContain('did reach the object store');
+    expect(String(fallback?.error)).toContain('did reach the object store');
     // The real accounting, carried out of the throw site — never `attempts: 0`.
     expect(fallback?.attempts).toBe(2);
     expect(fallback?.billableUnits).toBe(2);
     expect(fallback?.costUsd).toBeCloseTo(0.01, 10);
-    expect(fallback?.['accepted']).toBe(true);
+    expect(fallback?.accepted).toBe(true);
 
     // **The consequence of the ruling**, and the reason it is tested rather than
     // noted: the run no longer reports success. `error !== null` is now a usable

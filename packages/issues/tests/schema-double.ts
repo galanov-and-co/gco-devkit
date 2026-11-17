@@ -1,12 +1,12 @@
 // A `gh` double for the schema readers and `schema apply`: a live store built to match the
 // shipped schema exactly, which a test then breaks by one object.
 
+import { main } from '../src/cli.js';
 import type { GhResult, GhRunner } from '../src/gh.js';
+import type { ExitCode } from '../src/gh.js';
 import type { GitRunner } from '../src/git.js';
 import { loadSchema } from '../src/schema/load.js';
 import { BOT_CONFIG_FILES } from '../src/schema/read-live.js';
-import { main } from '../src/cli.js';
-import type { ExitCode } from '../src/gh.js';
 import { decode, refusedReply, type Call } from './helpers.js';
 
 export interface StoreRepository {
@@ -48,7 +48,7 @@ export interface StoreEvent {
  * The project's built-in workflows as the API listed them on 2026-09-23 (`totalCount` 7) — a
  * literal, not derived from the schema, so a clean store tests the shipped declaration.
  */
-export const LIVE_WORKFLOWS: ReadonlyArray<{ name: string; enabled: boolean }> = [
+export const LIVE_WORKFLOWS: readonly { name: string; enabled: boolean }[] = [
   { name: 'Auto-add sub-issues to project', enabled: false },
   { name: 'Auto-close issue', enabled: true },
   { name: 'Item added to project', enabled: false },
@@ -59,17 +59,17 @@ export const LIVE_WORKFLOWS: ReadonlyArray<{ name: string; enabled: boolean }> =
 ];
 
 export interface Store {
-  projectFields: Array<{ __typename: string; id: string; name: string; dataType: string; options?: Array<{ id: string; name: string }> }>;
-  issueFields: Array<{
+  projectFields: { __typename: string; id: string; name: string; dataType: string; options?: { id: string; name: string }[] }[];
+  issueFields: {
     __typename: string;
     id: string;
     name: string;
     dataType: string;
-    options?: Array<{ name: string; description?: string | null }>;
-  }>;
+    options?: { name: string; description?: string | null }[];
+  }[];
   issueTypes: string[];
   repositories: StoreRepository[];
-  workflows: Array<{ name: string; enabled: boolean }>;
+  workflows: { name: string; enabled: boolean }[];
   /** The project's items, in board order; the double pages them 100 at a time. */
   items: StoreItem[];
   /** Every items page says it has a next one, as a cursor that never ends. */
@@ -206,7 +206,7 @@ function answer(call: Call, store: Store): Partial<GhResult> {
   const { query } = call;
   if (query.startsWith('mutation')) {
     const data: Record<string, unknown> = {};
-    const refused: Array<{ path: string; message: string }> = [];
+    const refused: { path: string; message: string }[] = [];
     for (const [, alias = '', name = ''] of query.matchAll(ALIAS_CALL)) {
       const segment = query.slice(query.indexOf(`${alias}: ${name}(`)).split(/ o\d+: /)[0] ?? '';
       if (store.refuseCreate?.(segment) === true) {
@@ -347,7 +347,7 @@ function answer(call: Call, store: Store): Partial<GhResult> {
       },
     });
   }
-  if (/p0: repository\(/.test(query)) {
+  if (query.includes('p0: repository(')) {
     const data: Record<string, unknown> = {};
     for (const [, alias = '', owner, repo, file] of query.matchAll(
       /(p\d+): repository\(owner: "([^"]+)", name: "([^"]+)"\) \{ object\(expression: "HEAD:([^"]+)"\)/g,
@@ -362,22 +362,24 @@ function answer(call: Call, store: Store): Partial<GhResult> {
 
 export function makeSchemaGh(store: Store): { gh: GhRunner; calls: Call[] } {
   const calls: Call[] = [];
-  const gh: GhRunner = async ({ args }) => {
+  const gh: GhRunner = ({ args }) => {
     const call = decode(args);
     calls.push(call);
-    return { code: 0, stdout: '', stderr: '', spawnError: null, ...(store.fail?.(call) ?? answer(call, store)) };
+    return Promise.resolve({ code: 0, stdout: '', stderr: '', spawnError: null, ...(store.fail?.(call) ?? answer(call, store)) });
   };
   return { gh, calls };
 }
 
 /** A `git` double answering `git show <ref>:./issue-schema.yaml` with `base`, or failing. */
-export function makeGit(base: string | null): { git: GitRunner; calls: Array<{ args: string[]; cwd: string }> } {
-  const calls: Array<{ args: string[]; cwd: string }> = [];
-  const git: GitRunner = async ({ args, cwd }) => {
+export function makeGit(base: string | null): { git: GitRunner; calls: { args: string[]; cwd: string }[] } {
+  const calls: { args: string[]; cwd: string }[] = [];
+  const git: GitRunner = ({ args, cwd }) => {
     calls.push({ args, cwd });
-    return base === null
-      ? { code: 128, stdout: '', stderr: "fatal: invalid object name 'origin/nope'.", spawnError: null }
-      : { code: 0, stdout: base, stderr: '', spawnError: null };
+    return Promise.resolve(
+      base === null
+        ? { code: 128, stdout: '', stderr: "fatal: invalid object name 'origin/nope'.", spawnError: null }
+        : { code: 0, stdout: base, stderr: '', spawnError: null },
+    );
   };
   return { git, calls };
 }
@@ -387,7 +389,7 @@ export interface SchemaRun {
   text: string;
   lines: string[];
   calls: Call[];
-  gitCalls: Array<{ args: string[]; cwd: string }>;
+  gitCalls: { args: string[]; cwd: string }[];
 }
 
 /** Run `issues schema …` against a store. */

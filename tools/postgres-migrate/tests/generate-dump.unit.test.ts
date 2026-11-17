@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
 import { generateFiles } from '../src/generate.js';
 
 // pg_dump fails on nothing a migration can write, so the failure is injected.

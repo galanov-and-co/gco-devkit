@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+
 import type { Rule, RuleResult } from '../types.js';
 
 const POSTGRES_MIGRATE = '@galanov-and-co/postgres-migrate';

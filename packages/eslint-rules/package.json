@@ -23,17 +23,21 @@
     "prebuild": "rm -rf dist",
     "prepare": "pnpm build",
     "test": "vitest run --config vitest.config.ts",
-    "quality:local": "pnpm build && pnpm test"
+    "quality:local": "pnpm build && pnpm test",
+    "lint": "eslint . --max-warnings 0"
   },
   "peerDependencies": {
     "eslint": "^9.39.0 || ^10.0.0"
   },
   "devDependencies": {
+    "@galanov-and-co/config-eslint": "workspace:*",
     "@galanov-and-co/config-typescript": "workspace:*",
     "@galanov-and-co/vitest-no-skips": "workspace:*",
     "@types/eslint": "^9.6.1",
     "@typescript-eslint/parser": "^8.59.2",
     "astro-eslint-parser": "^3.0.0",
+    "eslint": "^10.0.0",
+    "globals": "^17.0.0",
     "svelte": "^5.56.8",
     "svelte-eslint-parser": "^1.8.0",
     "typescript": "^6.0.0",

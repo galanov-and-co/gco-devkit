@@ -228,7 +228,6 @@ export function createFfmpegCommand(config: FfmpegCommandConfig): FfmpegCommand 
     throw new Error('FFmpeg binary is unavailable from ffmpeg-static');
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-explicit-any
   const binaryPath: string = ffmpegPath as unknown as string;
   const outputPattern = path.join(config.outputDir, 'frame-%03d.png');
   const args = [

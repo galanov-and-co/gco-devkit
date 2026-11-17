@@ -150,7 +150,7 @@ function manifestRecord(overrides: Partial<ManifestRecord> & { runId: string }):
     outcome: 'ok',
     at: '2026-08-16T10:00:00.000Z',
     ...overrides,
-  } as ManifestRecord;
+  };
 }
 
 /** Writes `<studyDir>/out/<runId>/manifest.jsonl`. */

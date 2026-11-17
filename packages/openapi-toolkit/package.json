@@ -37,7 +37,7 @@
     "test:all": "pnpm test:unit && pnpm test:integration",
     "quality:local": "pnpm run type-check && pnpm run lint && pnpm run format:check && pnpm run test:all",
     "type-check": "tsc --noEmit",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 0",
     "format:check": "prettier --check .",
     "format:write": "prettier --write ."
   },

@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
+
 import { ENVIRONMENT_CLASSES, environmentClass } from '../src/environments.js';
 
 /**

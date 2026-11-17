@@ -36,6 +36,27 @@ import {
 } from '../harness/index.js';
 import { feScript, frontendBuildOnce } from '../harness/frontend-build.js';
 import { vrtDockerExtraArgs } from '../harness/vrt-mount.js';
+import { buildVrtRunnerImage, filesNotOwnedBy, frontendVrtImageRef } from '../harness/vrt-image.js';
+
+/**
+ * Every file the vrt runs leave under the frontend at `frontendAbsDir` belongs to
+ * this process's uid (gco-devkit#1306): the scripts run the container as the
+ * caller, so on a Linux host nothing comes back root-owned. Non-vacuous: the walk
+ * must have reached the baseline PNGs and `.vrt/`. `node_modules` is the host
+ * install, not a container write, and is skipped.
+ */
+async function expectOwnedByCaller(frontendAbsDir: string, label: string): Promise<void> {
+  const uid = process.getuid!();
+  const owned = await filesNotOwnedBy(frontendAbsDir, uid);
+  const vrt = await filesNotOwnedBy(path.join(frontendAbsDir, '.vrt'), uid);
+  console.log(
+    `[vrt] ${label}: ${owned.checked} entries (${owned.baselines} baselines, ${vrt.checked} under .vrt/) ` +
+      `checked against uid ${uid}; ${owned.foreign.length} owned by another uid`,
+  );
+  expect(owned.baselines, `${label}: the walk reached no baseline PNG`).toBeGreaterThan(0);
+  expect(vrt.checked, `${label}: the walk found nothing under .vrt/`).toBeGreaterThan(0);
+  expect(owned.foreign, `${label}: files the vrt run left owned by another uid`).toEqual([]);
+}
 
 const gate = requireTier(Tier.Run);
 
@@ -88,9 +109,10 @@ function frontendVisual(
     let vrtBaselinesOnce: Promise<void> | undefined;
 
     /**
-     * Bootstrap baselines via the scaffold's own `vrt:update` script (which
-     * shells out to the published `ghcr.io/galanov-and-co/vrt-runner:v2`
-     * image). Idempotent — a second `--update-snapshots` on already-matching
+     * Bootstrap baselines via the scaffold's own `vrt:update` script, which
+     * runs `ghcr.io/galanov-and-co/vrt-runner:v2` — built first from this
+     * checkout's `packages/vrt-runner` under that name (`harness/vrt-image.ts`),
+     * so the rows test the image this checkout ships. Idempotent — a second `--update-snapshots` on already-matching
      * baselines is a no-op. Positive and negative both call this so the order
      * they run in does not matter.
      *
@@ -106,6 +128,9 @@ function frontendVisual(
     const ensureVrtBaselines = (): Promise<void> => {
       vrtBaselinesOnce ??= (async () => {
         await ensureBuilt();
+        const feAbsDir = path.join(getScaffold().projectDir, frontendDir(name));
+        await buildVrtRunnerImage(await frontendVrtImageRef(feAbsDir, 'vrt:update'));
+        await buildVrtRunnerImage(await frontendVrtImageRef(feAbsDir, 'vrt:check'));
         const result = await feScript(getScaffold(), name, {
           script: 'vrt:update',
           timeout: 16 * 60_000,
@@ -135,6 +160,10 @@ function frontendVisual(
           `frontend ${name} vrt:check failed on baseline-matching dist/:\n` +
             result.output.slice(-2500),
         ).toBe(0);
+        await expectOwnedByCaller(
+          path.join(scaffold.projectDir, frontendDir(name)),
+          `frontend ${name} after vrt:update and vrt:check`,
+        );
       },
       24 * 60_000,
     );
@@ -155,11 +184,15 @@ function frontendVisual(
             if (built.exitCode !== 0) {
               throw new Error('vrt-neg build failed:\n' + built.output);
             }
-            return runCommand('pnpm', ['run', 'vrt:check'], {
+            const checked = await runCommand('pnpm', ['run', 'vrt:check'], {
               cwd: path.join(copy, frontendDir(name)),
               timeout: 16 * 60_000,
               env: await vrtEnv(),
             });
+            // The copy is what the suite later deletes; a root-owned `.vrt/` here
+            // was the EACCES at its removal (gco-devkit#1306).
+            await expectOwnedByCaller(path.join(copy, frontendDir(name)), `frontend ${name} mutated copy`);
+            return checked;
           },
           { label: `fe-${name}-vrt-neg` },
         );
