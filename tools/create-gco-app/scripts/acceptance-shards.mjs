@@ -1,0 +1,139 @@
+#!/usr/bin/env node
+/**
+ * Packs the acceptance suite's files into CI entries by their measured seconds (`acceptance/durations.json`).
+ *
+ *   node scripts/acceptance-shards.mjs run --bound <seconds>        the `acceptance` matrix
+ *   node scripts/acceptance-shards.mjs structure --bound <seconds>  the `acceptance-parity` structure entries
+ *
+ * Prints `{"include":[...]}` for a `fromJSON` matrix: each entry has a `name`, its `lane` and its `files`, a
+ * space-separated list of paths relative to the package. Every entry's summed seconds are at or under the bound, except
+ * that a file heavier than the bound gets an entry of its own; the entry count is the smallest first-fit-decreasing
+ * finds.
+ *
+ * - `run` packs every acceptance file except the `structure-*` files, which `acceptance-parity` runs, and
+ *   `run-frontend-visual`, which `acceptance-visual` runs. The lanes never share an entry: a private-lane entry runs
+ *   with `GCO_SKIP_SHARED_SCAFFOLDS=1` and so cannot hold a file that reads the shared scaffolds.
+ * - `structure` packs the `structure-*` files, all in the shared lane.
+ *
+ * A file on disk with no measurement weighs its group's median, so a new file still runs; a measured file no longer
+ * on disk is dropped. The file list is read from `acceptance/tests/`, never from the durations.
+ *
+ * Runs under plain `node`: it imports `lanes.ts` through Node's type stripping, which needs no loader.
+ */
+
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { PRIVATE_LANE_FILES } from '../acceptance/harness/lanes.ts';
+
+const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const TESTS_DIR = 'acceptance/tests';
+export const DURATIONS_FILE = 'acceptance/durations.json';
+export const VISUAL_FILE = `${TESTS_DIR}/run-frontend-visual.acceptance.test.ts`;
+const STRUCTURE_PREFIX = `${TESTS_DIR}/structure-`;
+
+/** Every acceptance file in the package, relative to it, sorted. */
+export function suiteFiles(root = PACKAGE_ROOT) {
+  return readdirSync(path.join(root, TESTS_DIR))
+    .filter((name) => name.endsWith('.acceptance.test.ts'))
+    .map((name) => `${TESTS_DIR}/${name}`)
+    .sort();
+}
+
+/** `{ files: { <path>: seconds } }` from `durations.json`, refusing anything that is not a positive number. */
+export function readDurations(root = PACKAGE_ROOT) {
+  const file = path.join(root, DURATIONS_FILE);
+  const doc = JSON.parse(readFileSync(file, 'utf8'));
+  const files = doc?.files;
+  if (files === null || typeof files !== 'object') throw new Error(`${DURATIONS_FILE}: no "files" object`);
+  for (const [name, seconds] of Object.entries(files)) {
+    if (typeof seconds !== 'number' || !(seconds > 0)) {
+      throw new Error(`${DURATIONS_FILE}: ${name} weighs ${JSON.stringify(seconds)}, not a positive number`);
+    }
+  }
+  return files;
+}
+
+/** The median of a non-empty list. */
+function median(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/**
+ * Each file with its weight: its measured seconds, or the median of the measured files among `files` when it has none.
+ * With no file measured at all, every file weighs 1, so the bound still splits by count.
+ */
+export function weigh(files, durations) {
+  const measured = files.filter((f) => durations[f] !== undefined).map((f) => durations[f]);
+  const fallback = measured.length > 0 ? median(measured) : 1;
+  return files.map((file) => ({ file, seconds: durations[file] ?? fallback, measured: durations[file] !== undefined }));
+}
+
+/**
+ * First-fit decreasing under `bound`: heaviest first, each into the first entry it fits, a new entry otherwise. A file
+ * heavier than the bound fits no entry and opens its own, which nothing else joins. Ties break by path, so the result
+ * is stable. Returns entries heaviest first.
+ */
+export function pack(weighted, bound) {
+  if (!(bound > 0)) throw new Error(`the bound must be a positive number of seconds, not ${bound}`);
+  const sorted = [...weighted].sort((a, b) => b.seconds - a.seconds || a.file.localeCompare(b.file));
+  const bins = [];
+  for (const item of sorted) {
+    const bin = item.seconds > bound ? undefined : bins.find((b) => b.seconds + item.seconds <= bound);
+    if (bin === undefined) bins.push({ files: [item.file], seconds: item.seconds });
+    else {
+      bin.files.push(item.file);
+      bin.seconds += item.seconds;
+    }
+  }
+  return bins
+    .map((b) => ({ files: [...b.files].sort(), seconds: Math.round(b.seconds * 1000) / 1000 }))
+    .sort((a, b) => b.seconds - a.seconds || a.files[0].localeCompare(b.files[0]));
+}
+
+/** The groups a mode packs: each a lane and its files. */
+export function groups(mode, files) {
+  const isPrivate = (f) => PRIVATE_LANE_FILES.includes(f);
+  if (mode === 'structure') {
+    return [{ lane: 'shared', files: files.filter((f) => f.startsWith(STRUCTURE_PREFIX)) }];
+  }
+  if (mode === 'run') {
+    const runFiles = files.filter((f) => !f.startsWith(STRUCTURE_PREFIX) && f !== VISUAL_FILE);
+    return [
+      { lane: 'shared', files: runFiles.filter((f) => !isPrivate(f)) },
+      { lane: 'private', files: runFiles.filter(isPrivate) },
+    ];
+  }
+  throw new Error(`unknown mode ${JSON.stringify(mode)}: use "run" or "structure"`);
+}
+
+/** The matrix for `mode`: every group packed on its own under `bound`, entries named `<lane>-<n>`. */
+export function matrix(mode, bound, files, durations) {
+  const include = [];
+  for (const group of groups(mode, files)) {
+    pack(weigh(group.files, durations), bound).forEach((entry, i) => {
+      include.push({ name: `${group.lane}-${i + 1}`, lane: group.lane, files: entry.files.join(' '), seconds: entry.seconds });
+    });
+  }
+  return { include };
+}
+
+function parseArgs(argv) {
+  const [mode, flag, value, ...rest] = argv;
+  if (flag !== '--bound' || value === undefined || rest.length > 0) {
+    throw new Error('usage: acceptance-shards.mjs <run|structure> --bound <seconds>');
+  }
+  return { mode, bound: Number(value) };
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const { mode, bound } = parseArgs(process.argv.slice(2));
+    process.stdout.write(`${JSON.stringify(matrix(mode, bound, suiteFiles(), readDurations()))}\n`);
+  } catch (err) {
+    process.stderr.write(`acceptance-shards: ${err.message}\n`);
+    process.exit(1);
+  }
+}
