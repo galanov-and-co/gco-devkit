@@ -21,11 +21,11 @@ import { PSEUDO_LOCALES } from '../registry/languages.js';
 import { I18nError } from '../shared/errors.js';
 import { PSEUDO_SENTINEL } from './pseudo.js';
 
-const SENTINEL_CODE = PSEUDO_SENTINEL.codePointAt(0) as number;
+const SENTINEL_CODE = PSEUDO_SENTINEL.codePointAt(0)!;
 const SENTINEL_HEX = SENTINEL_CODE.toString(16);
 
 /** Every byte form of the sentinel the scan looks for, by name. */
-export const SENTINEL_FORMS: ReadonlyArray<readonly [string, Uint8Array]> = Object.freeze([
+export const SENTINEL_FORMS: readonly (readonly [string, Uint8Array])[] = Object.freeze([
   ['UTF-8', Buffer.from(PSEUDO_SENTINEL, 'utf8')],
   // In UTF-16 the sentinel alone is ASCII-shaped (U+2063 is the bytes of "c "), so these forms carry what every
   // pseudo message has next: `[` for en-XA, U+200F RIGHT-TO-LEFT MARK for ar-XB. Both hold a byte ASCII never does.
@@ -78,9 +78,9 @@ const QUOTES = ['"', "'", '`'];
  */
 function quotedAround(text: string, start: number, end: number): string | undefined {
   let open = start - 1;
-  while (open >= 0 && !QUOTES.includes(text[open] as string)) open -= 1;
+  while (open >= 0 && !QUOTES.includes(text[open]!)) open -= 1;
   if (open < 0) return undefined;
-  const close = text.indexOf(text[open] as string, end);
+  const close = text.indexOf(text[open]!, end);
   return close === -1 ? undefined : text.slice(open + 1, close);
 }
 
@@ -178,7 +178,7 @@ export function uploadListFromWranglerLog(log: string): UploadList {
     );
   }
   const count = Number(read[1]);
-  const assetsDir = read[2] as string;
+  const assetsDir = read[2]!;
   const lines = log.slice(read.index + read[0].length).split(/\r?\n/).slice(1);
   const listed: string[] = [];
   for (const line of lines) {
@@ -188,7 +188,7 @@ export function uploadListFromWranglerLog(log: string): UploadList {
   if (listed.length !== count) {
     throw new I18nError(`pseudo scan: wrangler read ${count} asset entries but the log lists ${listed.length}; run it with WRANGLER_LOG=debug.`);
   }
-  const ignored = [...log.matchAll(/^Ignoring asset: (.+?)\s*$/gm)].map((m) => (m[1] as string).replace(/^\//, ''));
+  const ignored = [...log.matchAll(/^Ignoring asset: (.+?)\s*$/gm)].map((m) => (m[1]!).replace(/^\//, ''));
   const ignoredSet = new Set(ignored);
   const listedFiles = new Set<string>();
   const files: string[] = [];

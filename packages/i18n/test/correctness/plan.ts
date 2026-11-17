@@ -17,7 +17,6 @@ import { LANGUAGES } from '../../src/registry/languages.js';
 import type { Engine, FormatDataSet } from '../../src/registry/sets.js';
 import type { RegistryLanguage } from '../../src/registry/types.js';
 import { localeChain } from '../../src/shared/format-data.js';
-import type { FormatData } from '../../src/shared/format-data.js';
 import { HE_LIST } from '../format-data/cases.ts';
 import { CI_ENGINES, loadedSets, pluralLocaleIn, resolve } from '../registry/resolve.ts';
 import type { Way } from '../registry/resolve.ts';
@@ -25,8 +24,7 @@ import { DATE_OPTIONS, DAY, ENGLISH, NUMBER, pluralProbe } from './suite.ts';
 import type { CorrectnessPlan, LanguageCase, Loaded } from './suite.ts';
 
 /** The sets an ICU message formats with. `relativeTime` and `list` never reach `t`. */
-const MESSAGE_SETS = ['plural', 'number', 'date'] as const;
-type MessageSet = (typeof MESSAGE_SETS)[number];
+type MessageSet = 'plural' | 'number' | 'date';
 
 export interface SkippedSet {
   readonly code: string;
@@ -61,7 +59,7 @@ function reference(set: 'number' | 'date', locale: string, payload: readonly unk
 function languageCase(language: RegistryLanguage, engine: Engine, skipped: SkippedSet[]): LanguageCase {
   const { code } = language;
   const loaded = (CI_ENGINES as readonly Engine[]).includes(engine) ? loadedSets(code, engine) : [];
-  const formatData: { -readonly [S in FormatDataSet]?: readonly unknown[] } = {};
+  const formatData: Partial<Record<FormatDataSet, readonly unknown[]>> = {};
   /** The locale `set` loads at, its data added to the plan; `undefined` where the app loads none here. */
   const load = (set: FormatDataSet): string | undefined => {
     if (!loaded.includes(set)) return undefined;
@@ -89,7 +87,7 @@ function languageCase(language: RegistryLanguage, engine: Engine, skipped: Skipp
     const formatJs = load('list') !== undefined;
     entry.list = { locale: 'he', expected: formatJs ? HE_LIST.formatJs.latin2 : HE_LIST.native.latin2 };
   }
-  if (Object.keys(formatData).length > 0) entry.formatData = formatData as FormatData;
+  if (Object.keys(formatData).length > 0) entry.formatData = formatData;
   if (language.plurals === 'other') entry.plural = 'other';
   else if (pluralLocale !== undefined || ships('plural')) {
     // The engine's own selection is the reference: with the language's tag where the engine claims it, with its

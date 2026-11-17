@@ -21,8 +21,8 @@ env:
   FFMPEG_BIN: /usr/bin/false
 
 # Build & Test is three jobs (gco-devkit#1149), plus the acceptance parity guard it also needs. `setup` runs the checks that need doing once: the
-# dependency guards, the shard-map check, the branch guards, the deps-sync warning, type-check and the
-# i18n benchmark. `test` runs the workspace's tests as parallel shards, one per key of
+# dependency guards, the lint script name check, the shard-map check, the branch guards, the deps-sync
+# warning, type-check and the i18n benchmark. `test` runs the workspace's tests as parallel shards, one per key of
 # ci-test-shards.json, which assigns every package with a test script to exactly one shard. `ci` keeps
 # the name `Build & Test` that the ruleset requires, and fails unless `setup` and every shard
 # succeeded. Each job's `pnpm install` builds the whole workspace: every package with a `build` script
@@ -66,6 +66,12 @@ jobs:
 
       - name: Test the install stall watchdog
         run: node --test ci-install.test.mjs
+
+      # Every workspace package with an ESLint config names its check-only script lint:code and carries lint:fix,
+      # and no workspace project, the root included, keeps a bare lint (code-style.md §2, gco-devkit#1305).
+      # Node built-ins only, so it runs before install.
+      - name: Check the workspace lint script names
+        run: node --test check-lint-scripts.test.mjs && node check-lint-scripts.mjs
 
       # ci-install.mjs runs `pnpm install` and, if it writes nothing for 2 minutes, prints the stalled processes'
       # states and stacks, then installs once more from a clean tree. Every install in this file goes through it:

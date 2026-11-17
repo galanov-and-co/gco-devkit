@@ -38,10 +38,10 @@ import { productLanguages, resolveSpec } from '../preflight/spec.js';
 import { formatReport } from '../problem.js';
 import type { Problem } from '../problem.js';
 import { EN_FILE, LOCK_FILE, readProduct } from '../product.js';
+import { harnessesReady, ready } from '../translate/agent.js';
 import { GO_AHEAD } from '../translate/budget.js';
 import { PROVIDERS } from '../translate/client.js';
 import type { ModelClient, Provider } from '../translate/client.js';
-import { harnessesReady, ready } from '../translate/agent.js';
 import { fileExclusion, ghTransport } from '../translate/issue.js';
 import type { GitHub } from '../translate/issue.js';
 import type { LanguageId } from '../translate/lid/index.js';
@@ -141,7 +141,7 @@ function parse(argv: readonly string[]): Parsed | 'help' | undefined {
     maxOutputTokens,
     ...(values.only === undefined ? {} : { only: values.only.split(',').filter((t) => t !== '') }),
     ...(values.keys === undefined ? {} : { keys: entriesOf(values.keys.join(',')) }),
-    ...(values.note === undefined ? {} : { note: (values.note[0] as string).trim() }),
+    ...(values.note === undefined ? {} : { note: (values.note[0]!).trim() }),
     ...(values.redo === undefined ? {} : { redo: entriesOf(values.redo.join(',')) }),
     repeated: (['keys', 'note', 'redo'] as const).filter((name) => (values[name]?.length ?? 0) > 1).map((name) => `--${name}`),
     ...(values.category === undefined ? {} : { category: values.category }),
@@ -245,7 +245,7 @@ async function exclusions(deps: TranslateDeps, parsed: Parsed, result: RunResult
     const evidence = {
       product: path.basename(parsed.root),
       tag,
-      over: language.over as string,
+      over: language.over!,
       record,
       failing: [...language.lid, ...language.disputed],
       date: deps.now().toISOString().slice(0, 10),

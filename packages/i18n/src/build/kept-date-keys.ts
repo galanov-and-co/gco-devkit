@@ -12,6 +12,7 @@
  * - Then, with only the chosen skeletons, each interval entry's fields are read through getters: FormatJS reads an
  *   entry's fields only to parse the ranges of a skeleton or style it paired the entry with.
  */
+import type * as DateTimeFormatModule from '@formatjs/intl-datetimeformat';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -34,7 +35,7 @@ const { entries, kept, from } = JSON.parse(readFileSync(process.argv[2] ?? '', '
 };
 const DATE_PACKAGE = '@formatjs/intl-datetimeformat';
 const specifier = from === undefined ? DATE_PACKAGE : pathToFileURL(createRequire(path.join(from, 'noop.js')).resolve(DATE_PACKAGE)).href;
-const { DateTimeFormat } = (await import(specifier)) as typeof import('@formatjs/intl-datetimeformat');
+const { DateTimeFormat } = (await import(specifier)) as typeof DateTimeFormatModule;
 const Class = DateTimeFormat as unknown as {
   new (locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat;
   __addLocaleData(entry: Entry): void;
@@ -55,7 +56,7 @@ const keys = entries.map(({ locale, data }) => {
   const watched = Object.fromEntries(
     Object.entries(data.intervalFormats).map(([key, fields]) => {
       if (typeof fields !== 'object' || fields === null) return [key, fields];
-      const getters = Object.entries(fields).map(([field, pattern]) => [field, { enumerable: true, get: () => (intervals.add(key), pattern) }]);
+      const getters = Object.entries(fields as Record<string, unknown>).map(([field, pattern]) => [field, { enumerable: true, get: () => (intervals.add(key), pattern) }]);
       return [key, Object.defineProperties({}, Object.fromEntries(getters) as PropertyDescriptorMap)];
     }),
   );

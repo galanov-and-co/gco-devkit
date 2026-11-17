@@ -13,12 +13,12 @@
  * `pnpm exec tsx drill/lid-rates.ts [--all] <out.json> <product root>…` writes `{ rates, rows }`: `rates` maps each
  * counted tag to its rate (the bars' `lidRates`), `rows` carries the counts, bounds and each failed passage's label.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
-import path from 'node:path';
 
 import { compileSource, compileTranslation } from '@galanov-and-co/i18n/build';
 import type { SourceCatalog } from '@galanov-and-co/i18n/build';
 import { getLanguage } from '@galanov-and-co/i18n/registry';
+import { readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 
 import { textOf } from '../src/check/validate.js';
 import { acceptedLabels, labelled, passages } from '../src/translate/lid/index.js';

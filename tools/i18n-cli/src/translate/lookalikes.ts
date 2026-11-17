@@ -42,7 +42,7 @@ export function foldLookalikes(message: string, tag: string, keep: readonly stri
       .map((letter) => {
         if (!Object.hasOwn(table, letter)) return letter;
         letters += 1;
-        return table[letter] as string;
+        return table[letter]!;
       })
       .join('');
   try {

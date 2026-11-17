@@ -29,19 +29,18 @@
  * from (`missingData`): `intl-data.ts` would leave the file out, and the app would fail at runtime. Its FormatJS is its
  * own install when it resolves every package, and the tool's otherwise, as sync chooses the files.
  */
+import type { FormatDataSet, ResolvedSets } from '@galanov-and-co/i18n/registry';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-
-import type { FormatDataSet, ResolvedSets } from '@galanov-and-co/i18n/registry';
 
 import { SET_PACKAGES, formatJsFrom, resolveFrom, writes } from '../formatjs.js';
 import type { Problem } from '../problem.js';
 import { SPEC_FILE } from '../product.js';
 import type { Product } from '../product.js';
-import { pathOutside } from './spec.js';
 import { DATE_PACKAGE, dateData, missingData } from '../sync/mobile.js';
 import type { Resolve } from '../sync/mobile.js';
+import { pathOutside } from './spec.js';
 
 const require = createRequire(import.meta.url);
 
@@ -142,7 +141,7 @@ function declared(dir: string): { names: ReadonlySet<string> } | { unreadable: s
 }
 
 const and = (items: readonly string[]): string =>
-  items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1) as string}`;
+  items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)!}`;
 
 /**
  * The Versions row. `sets` are the resolved spec's, when it resolves: the date-data check needs what each component
@@ -299,7 +298,7 @@ export function versionProblems(product: Product, sets?: ResolvedSets, resolve?:
     }
     if (languages.size > 0) {
       const failing = [...languages].sort();
-      const reasons = [...new Set(failing.map((tag) => NEEDS_7_8.get(dateData(tag) as string) as string))];
+      const reasons = [...new Set(failing.map((tag) => NEEDS_7_8.get(dateData(tag)!)!))];
       clauses.push(`${and(failing)} cannot format dates below ${DATE_FLOOR}: ${reasons.join('; ')}`);
       floors.push(DATE_FLOOR);
     }

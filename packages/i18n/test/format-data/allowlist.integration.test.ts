@@ -7,14 +7,14 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { browserFormatDataSets, writeFormatData } from '../../src/build/format-data.js';
 import { BROWSER_ALLOWLIST } from '../../src/registry/languages.js';
+import type * as LanguagesModule from '../../src/registry/languages.js';
 
 vi.mock('../../src/registry/languages.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../src/registry/languages.js')>();
+  const actual = await importOriginal<typeof LanguagesModule>();
   const { readRegistrySource } = await import('../../scripts/registry/source.ts');
   const { REGISTRY_YAML, browserAllowlist } = await import('../../scripts/registry-build.ts');
   const source = readRegistrySource(readFileSync(REGISTRY_YAML, 'utf8'));

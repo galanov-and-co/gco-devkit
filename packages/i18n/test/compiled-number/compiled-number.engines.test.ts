@@ -2,10 +2,9 @@
  * The compiled number formatter's parity with FormatJS in Chromium, WebKit and Gecko (phase-7-cldr-data.md step 5),
  * with its negative control. Setup as `test/registry/registry.engines.test.ts` describes.
  */
+import { build } from 'esbuild';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-
-import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
 
 import { parityEntries, swapGroup } from './entries.ts';

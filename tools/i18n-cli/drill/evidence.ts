@@ -25,25 +25,25 @@
  * - Arm 3's cutoff is the 90th percentile of the real units' scores pooled over every score file given; its decoys
  *   are arm 2's (sample units matched to the plants by length), flagged by their own unit scores.
  */
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 
 import type { SourceCatalog } from '@galanov-and-co/i18n/build';
 import { TRANSLITERATED } from '@galanov-and-co/i18n/build';
 import { LANGUAGES } from '@galanov-and-co/i18n/registry';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 
 import { overThreshold } from '../src/check/qualify.js';
 import { readLock } from '../src/lock/format.js';
 import type { Lock } from '../src/lock/format.js';
 import { RETRY_ROW } from '../src/translate/route.js';
-import { WEIGHTS, wordsOf } from './spans.js';
-import type { ErrorSpan } from './spans.js';
-import type { PoolItem } from './plant-pool.js';
-import type { ArmOutcome } from './arms.js';
 import { cutoffOf, flags } from './arm3.js';
 import type { ScoredItem } from './arm3.js';
+import type { ArmOutcome } from './arms.js';
 import type { ArmItemResult, BarInput, Costs, EffectResult, LanguageData, PlantResult, UnitScore } from './bars.js';
+import type { PoolItem } from './plant-pool.js';
 import { isSentenceLength } from './sizes.js';
+import { WEIGHTS, wordsOf } from './spans.js';
+import type { ErrorSpan } from './spans.js';
 
 /** A quality-report record, as one JSON line. */
 type Row = Record<string, unknown>;
@@ -157,7 +157,7 @@ export function cannotBatches(report: readonly Row[], tag: string, lock: Pick<Lo
   const groups = Object.values(lock.ledger)
     .map((l) => (Array.isArray(l['log']) ? (l['log'] as Row[]) : []).filter((c) => c['language'] === tag))
     .filter((g) => g.length > 0);
-  const log = groups.length === 1 ? (groups[0] as Row[]) : [];
+  const log = groups.length === 1 ? (groups[0]!) : [];
   const segments: Row[][] = [];
   for (const c of log) {
     if (c['kind'] === 'translate' && c['row'] !== RETRY_ROW && num(c['plants']) > 0) segments.push([]);
@@ -211,7 +211,7 @@ function languageData(tag: string, tier: number, product: Product, input: Eviden
   const order = new Map(Object.keys(product.en).map((k, i) => [k, i + 1]));
   const units: UnitScore[] = [...lastBy(product.report, 'item').values()]
     .filter((r) => r['language'] === tag && order.has(String(r['key'])) && Array.isArray(r['spans']))
-    .map((r) => ({ index: order.get(String(r['key'])) as number, words: num(r['words']), points: points(r['spans'] as ErrorSpan[]) }))
+    .map((r) => ({ index: order.get(String(r['key']))!, words: num(r['words']), points: points(r['spans'] as ErrorSpan[]) }))
     .sort((a, b) => a.index - b.index);
   const plants = plantsOf(product.report, tag, pool, product.lock);
   const record = product.lock.languages[tag] ?? { keys: 0, failing: 0 };

@@ -4,12 +4,11 @@
  * the run's go-ahead caps as JSON. Run as `node --import tsx`, one process, so SIGKILL reaches the run.
  */
 
+import type { Spend } from '../../../src/translate/budget.js';
 import { fakeClient } from '../../../src/translate/client.js';
 import type { ModelClient } from '../../../src/translate/client.js';
-import { translate } from '../../../src/translate/run.js';
-
-import type { Spend } from '../../../src/translate/budget.js';
 import { DEFAULT_ROW } from '../../../src/translate/route.js';
+import { translate } from '../../../src/translate/run.js';
 
 const [root, hangAt, spend] = process.argv.slice(2) as [string, string, string | undefined];
 const fake = fakeClient({ keep: ['Nightale'] });

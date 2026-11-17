@@ -22,6 +22,7 @@
  * another filesystem than the temporary directory and holds none of them.
  */
 
+import { build } from 'esbuild';
 import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -29,8 +30,6 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-
-import { build } from 'esbuild';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const execFileAsync = promisify(execFile);
@@ -208,7 +207,7 @@ describe('the packed tarball', () => {
 
 describe('a consumer of the installed tarball', () => {
   async function expectEveryEntryPoint(output: ProbeOutput): Promise<void> {
-    const shared = Object.keys((await import('../src/index.js')) as object).sort();
+    const shared = Object.keys((await import('../src/index.js'))).sort();
     expect(Object.keys(output.entries).sort()).toEqual([...entryPoints].sort());
     expect(output.entries['.']?.keys).toEqual(shared);
     expect(output.polyfilled).toEqual(POLYFILLED);
@@ -248,8 +247,8 @@ describe('a consumer of the installed tarball', () => {
         logLevel: 'silent',
       });
       const inputs = Object.keys(result.metafile.inputs);
-      expect(inputs.some((input) => /@galanov-and-co\/i18n\/dist\/shared\/index\.js$/.test(input))).toBe(true);
-      expect(inputs.some((input) => /@galanov-and-co\/i18n\/dist\/react-native\/index\.js$/.test(input))).toBe(true);
+      expect(inputs.some((input) => input.endsWith('@galanov-and-co/i18n/dist/shared/index.js'))).toBe(true);
+      expect(inputs.some((input) => input.endsWith('@galanov-and-co/i18n/dist/react-native/index.js'))).toBe(true);
       const output = JSON.parse(await run(process.execPath, ['out/bundle.mjs'], consumer)) as ProbeOutput;
       await expectEveryEntryPoint(output);
     },

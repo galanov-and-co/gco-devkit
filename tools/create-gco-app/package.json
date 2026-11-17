@@ -44,9 +44,10 @@
     "acceptance:inventory:check": "tsx scripts/acceptance-inventory.ts check",
     "acceptance:inventory:write": "tsx scripts/acceptance-inventory.ts write",
     "acceptance:ledger:check": "tsx scripts/acceptance-inventory.ts ledger-check",
-    "lint": "eslint .",
+    "lint:code": "eslint . --max-warnings 0",
+    "lint:fix": "eslint . --fix",
     "format:check:templates": "tsx scripts/check-template-formatting.ts",
-    "quality:local": "pnpm lint:tsc && pnpm sync:issues-scripts:check && pnpm sync:template-i18n:check && pnpm lint && pnpm format:check:templates && pnpm test"
+    "quality:local": "pnpm lint:tsc && pnpm sync:issues-scripts:check && pnpm sync:template-i18n:check && pnpm lint:code && pnpm format:check:templates && pnpm test"
   },
   "dependencies": {
     "@clack/prompts": "^1.3.0",

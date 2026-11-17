@@ -26,7 +26,7 @@ const BRANCHED = /\{\s*\w+\s*,\s*(?:plural|selectordinal|select)\s*,((?:[^{}]|\{
 export function wordsOf(english: string): number {
   let text = english.replace(/<\/?[\w-]+\s*\/?>/g, ' ').replace(/\{\s*\w+\s*(?:,\s*\w+\s*(?:,[^{}]*)?)?\}/g, ' x ');
   for (let match = BRANCHED.exec(text); match !== null; match = BRANCHED.exec(text)) {
-    const other = /(?:^|\s)other\s*\{([^{}]*)\}/.exec(match[1] as string);
+    const other = /(?:^|\s)other\s*\{([^{}]*)\}/.exec(match[1]!);
     text = text.replace(match[0], ` ${other?.[1] ?? ''} `);
   }
   text = text.replace(/#/g, ' x ');

@@ -11,11 +11,10 @@
  * yet). There is no published baseline to compare with, so scope shrink passes with a notice on stderr. A remote that
  * does not answer is still a refusal: a network failure must not pass a pull request.
  */
+import { isExcluded } from '@galanov-and-co/i18n/registry';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-
-import { isExcluded } from '@galanov-and-co/i18n/registry';
 
 import type { Problem } from '../problem.js';
 import { SETS_FILE, SPEC_FILE } from '../product.js';
@@ -90,8 +89,8 @@ function messageTrailers(root: string, message: string): string[] {
   return git(root, ['interpret-trailers', '--parse'], message)
     .split('\n')
     .map((line) => /^([^:]+):\s*(.*)$/.exec(line))
-    .filter((m): m is RegExpExecArray => m !== null && (m[1] as string).trim().toLowerCase() === SCOPE_TRAILER)
-    .map((m) => (m[2] as string).trim())
+    .filter((m): m is RegExpExecArray => m !== null && (m[1]!).trim().toLowerCase() === SCOPE_TRAILER)
+    .map((m) => (m[2]!).trim())
     .filter((reason) => reason !== '');
 }
 

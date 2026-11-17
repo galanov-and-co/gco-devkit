@@ -9,7 +9,6 @@ import Module, { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { readPayload, writeFormatData } from '../../src/build/format-data.js';
@@ -45,7 +44,7 @@ function fixturePackage(pkg: string, hy: string, extra: Record<string, string> =
 }
 
 const [ownDate] = readPayload('date', 'hy') as DateEntry[];
-const marked = structuredClone(ownDate) as DateEntry;
+const marked = structuredClone(ownDate)!;
 marked.data.formats.gregory['yMMMd'] = MARKED;
 fixturePackage('@formatjs/intl-datetimeformat', `Intl.DateTimeFormat.__addLocaleData(${JSON.stringify(marked)});\n`, {
   'add-golden-tz.js': `Intl.DateTimeFormat.__addTZData(${JSON.stringify({ zones: ['Africa/Accra|FIXTURE'] })});\n`,

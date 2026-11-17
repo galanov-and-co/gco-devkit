@@ -10,7 +10,6 @@ import { PLURAL_LOCALES, SCRIPTED_CODES } from './format.generated.js';
 import { LANGUAGES } from './languages.js';
 import { match } from './match.js';
 import { DATA_SETS } from './sets.js';
-import type { DataSet } from './sets.js';
 
 describe('resolveFormatLocale', () => {
   it.each([
@@ -60,7 +59,7 @@ describe('resolveFormatLocale', () => {
     for (const language of LANGUAGES) {
       for (const set of DATA_SETS) {
         const expected: string | undefined = language.cldr[set] ? language.code : language.formatLocale;
-        expect(resolveFormatLocale(language.code, set as DataSet), `${language.code}.${set}`).toBe(expected);
+        expect(resolveFormatLocale(language.code, set), `${language.code}.${set}`).toBe(expected);
       }
     }
   });

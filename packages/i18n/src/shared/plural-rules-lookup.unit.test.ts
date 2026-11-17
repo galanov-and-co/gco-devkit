@@ -7,7 +7,7 @@ import { installPluralRulesLookup, minimizedFirst, withLookup } from './plural-r
 function stubClass() {
   const calls: unknown[][] = [];
   const Class = class {
-    static __addLocaleData(): void {}
+    static __addLocaleData(): void { /* registers no data */ }
     constructor(...args: unknown[]) {
       calls.push(args);
     }
@@ -137,12 +137,12 @@ describe('installPluralRulesLookup', () => {
   it('writes a scientific or compact mantissa out in full beside its exponent', () => {
     const scientific = dataClass({ notation: 'scientific', minimumFractionDigits: 0, maximumFractionDigits: 3 }, ['0.002', '1500000']);
     installPluralRulesLookup(scientific.holder);
-    (new scientific.holder.PluralRules('uz', { notation: 'scientific' } as Intl.PluralRulesOptions) as Intl.PluralRules & { selectRange(start: number, end: number): string }).selectRange(0.0015, 1_500_000);
+    (new scientific.holder.PluralRules('uz', { notation: 'scientific' }) as Intl.PluralRules & { selectRange(start: number, end: number): string }).selectRange(0.0015, 1_500_000);
     // FormatJS's compact rounding, as its resolvedOptions reports it.
     const compactDigits = { minimumFractionDigits: 0, maximumFractionDigits: 0, minimumSignificantDigits: 1, maximumSignificantDigits: 2 };
     const compact = dataClass({ notation: 'compact', ...compactDigits, roundingPriority: 'morePrecision' }, ['1001', '1234561']);
     installPluralRulesLookup(compact.holder);
-    (new compact.holder.PluralRules('uz', { notation: 'compact' } as Intl.PluralRulesOptions) as Intl.PluralRules & { selectRange(start: number, end: number): string }).selectRange(1000.5, 1_234_561);
+    (new compact.holder.PluralRules('uz', { notation: 'compact' }) as Intl.PluralRules & { selectRange(start: number, end: number): string }).selectRange(1000.5, 1_234_561);
     expect([...scientific.operands, ...compact.operands]).toEqual([
       ['0.0015', -3],
       ['1500000', 6],

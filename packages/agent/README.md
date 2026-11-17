@@ -636,7 +636,8 @@ Run from `packages/agent/`.
 | `pnpm test`          | Unit, contract-replay and boundary tests, with coverage; the tests that run inside `workerd` are `@galanov-and-co/agent-pi`'s |
 | `pnpm build`         | Compiles `src/` to `dist/`                                                      |
 | `pnpm lint:tsc`      | Type-checks the source and the tests                                            |
-| `pnpm lint`          | ESLint, no warnings allowed                                                     |
+| `pnpm lint:code`     | ESLint, no warnings allowed; check only                                         |
+| `pnpm lint:fix`      | ESLint with `--fix`, for local auto-fixing                                      |
 | `pnpm format:write`  | Prettier over the package                                                       |
 | `pnpm test:live`     | The live tier, `tests/live/`, on the machine's real logins (`AGENT_LIVE=1`)     |
 | `pnpm test:record`   | The live tier, writing each contract case's recording (`AGENT_RECORD=1`)        |

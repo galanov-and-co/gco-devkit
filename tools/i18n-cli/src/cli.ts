@@ -151,12 +151,12 @@ async function main(argv: readonly string[]): Promise<number> {
   return translateCommand(argv.slice(1), realDeps());
 }
 
-main(process.argv.slice(2)).then(
-  (code) => {
+main(process.argv.slice(2))
+  .then((code) => {
     process.exitCode = code;
-  },
-  (error: unknown) => {
+    return code;
+  })
+  .catch((error: unknown) => {
     process.stderr.write(`gco-i18n: ${(error as Error).message}\n${error instanceof UsageError ? error.usage : ''}`);
     process.exitCode = 2;
-  },
-);
+  });

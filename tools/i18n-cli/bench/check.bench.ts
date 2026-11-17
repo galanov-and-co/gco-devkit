@@ -7,12 +7,11 @@
  *
  * Budget: GCO_I18N_BENCH_BUDGET_MS, default 3000 (PD-13, the development machine). The CI step sets its own.
  */
+import { LANGUAGES } from '@galanov-and-co/i18n/registry';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
-import { LANGUAGES } from '@galanov-and-co/i18n/registry';
 
 import { LOCK_FILE, readLock, writeLock } from '../src/index.js';
 import { DATA_PACKAGES } from '../src/preflight/versions.js';
@@ -83,8 +82,8 @@ try {
   const lockFile = path.join(root, LOCK_FILE);
   const lockBytes = statSync(lockFile).size;
   const lock = readLock(lockFile);
-  const last = Object.keys(lock.entries).sort().at(-1) as string;
-  const lastKey = Object.keys(lock.entries[last] ?? {}).sort().at(-1) as string;
+  const last = Object.keys(lock.entries).sort().at(-1)!;
+  const lastKey = Object.keys(lock.entries[last] ?? {}).sort().at(-1)!;
   const pristine = lock.entries[last]?.[lastKey];
   (lock.entries[last] as Record<string, unknown>)[lastKey] = { ...pristine, source: 'stale' };
   writeLock(lockFile, lock);

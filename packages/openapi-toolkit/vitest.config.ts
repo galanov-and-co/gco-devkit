@@ -25,7 +25,7 @@ import { ALLOWED_SKIPS } from './vitest.skip-allowlist.js';
 // catches each one:
 //  - an infix-less `*.test.ts` and a `*.spec.ts` — LINT ERRORS in this package
 //    (measured: `local/test-filename-pattern` via `eslint.config.js:23-26`), so
-//    they cannot reach a green `pnpm lint`;
+//    they cannot reach a green `pnpm lint:code`;
 //  - a `.tsx`/`.jsx`/`.cts`/`.mts` spelling, or a `*.test.js` with no infix —
 //    NOT linted here, because that eslint block globs `src/__tests__/**\/*.ts`
 //    only (measured: such a file produced no `local/test-filename-pattern`

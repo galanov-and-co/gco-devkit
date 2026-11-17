@@ -2,9 +2,9 @@
  * A Worker that ships Tier 0 languages alone and so serves its `t` through `./workers/lean`'s `catalogFor`: the
  * bundle-input test builds it and reads its inputs.
  */
+import { toLocaleTag } from '../../../src/shared/locale.js';
 import { catalogFor } from '../../../src/workers/lean.js';
 import type { AssetsEnv } from '../../../src/workers/lean.js';
-import { toLocaleTag } from '../../../src/shared/locale.js';
 
 export const LOCALES = ['en', 'ar', 'de', 'fr', 'ja', 'ru', 'zh-Hans'];
 

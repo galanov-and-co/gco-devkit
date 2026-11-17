@@ -3,15 +3,14 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-
 import { describe, expect, it } from 'vitest';
 
 import { compileSource, compileTranslation } from '../../src/build/compile.js';
 import { writeCompiledNumber } from '../../src/build/compiled-number.js';
 import { createT, formatNumber, formattersFor, toLocaleTag } from '../../src/index.js';
+import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 import { DECLARED, parityEntries, RESOLVED, swapGroup } from './entries.ts';
 import { parity } from './parity.ts';
-import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 
 describe('the compiled number formatter', () => {
   it('refuses an empty list of pattern types, and a type it does not compile', () => {

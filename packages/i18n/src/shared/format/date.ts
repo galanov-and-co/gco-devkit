@@ -92,7 +92,7 @@ class ZoneSplit implements Intl.DateTimeFormat {
  * option set formats as `keptFallback`'s kept set.
  */
 const cachedDateTimeFormat = memoizeFormatter((tag, given: Intl.DateTimeFormatOptions | undefined) => {
-  const locale = resolveFormatLocale(tag as LocaleTag, 'date');
+  const locale = resolveFormatLocale(tag, 'date');
   const FormatJs = formatJsFor('date', locale) as FormatJsDateTimeFormat | undefined;
   if (FormatJs === undefined) return new Intl.DateTimeFormat(locale, given);
   const options = keepsDates(locale) && !isKeptDateShape(given) ? keptFallback(given) : given;

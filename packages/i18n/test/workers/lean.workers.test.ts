@@ -7,11 +7,11 @@ import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { formatDataSets } from '../../src/registry/format-data-sets.js';
-import { LANGUAGES } from '../../src/registry/languages.js';
 import { resolveFormatLocale } from '../../src/registry/format-locale.js';
+import { LANGUAGES } from '../../src/registry/languages.js';
 import { CatalogNotFoundError, FormatClassesMissingError } from '../../src/shared/errors.js';
-import { formatJsFor } from '../../src/shared/format-data.js';
 import { formatDate } from '../../src/shared/format/date.js';
+import { formatJsFor } from '../../src/shared/format-data.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
 import { heldCatalogBytes, resetCatalogCache } from '../../src/workers/catalog-for.js';
 import type { AssetsEnv, CatalogForOptions } from '../../src/workers/catalog-for.js';

@@ -66,7 +66,7 @@ message is read on its `other` branch. A unit of at least 10 words is sentence-l
 those.
 
 The pool's order matters: the drill's runs took their plants in pool order (`drill/plant-pool.ts`), and the drill
-compares plants 1–10 with 11–20, so each half holds two or three of every kind. `test/drill/sample.test.ts` holds
+compares plants 1–10 with 11–20, so each half holds two or three of every kind. `test/drill/sample.unit.test.ts` holds
 the sample and the pool to this shape.
 
 ## Bars and verdicts

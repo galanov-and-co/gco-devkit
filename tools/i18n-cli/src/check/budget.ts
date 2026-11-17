@@ -93,7 +93,7 @@ function trackedFiles(root: string): string[] {
       .split('\0')
       .filter((file) => file !== '');
   } catch (error) {
-    if (/not a git repository/.test(String((error as { stderr?: unknown }).stderr))) return filesOnDisk(root);
+    if (String((error as { stderr?: unknown }).stderr).includes('not a git repository')) return filesOnDisk(root);
     throw error;
   }
 }

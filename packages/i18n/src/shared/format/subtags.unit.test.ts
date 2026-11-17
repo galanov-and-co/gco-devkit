@@ -27,7 +27,7 @@ describe('maximizeLocale', () => {
       expect(() => maximizeLocale('en')).toThrow(IntlCapabilityError);
       expect(() => maximizeLocale('en')).toThrow(/missing Intl APIs: Intl\.Locale/);
     } finally {
-      Object.defineProperty(Intl, 'Locale', locale as PropertyDescriptor);
+      Object.defineProperty(Intl, 'Locale', locale!);
     }
     expect(maximizeLocale('en')?.region).toBe('US');
   });
@@ -41,7 +41,7 @@ describe('maximizeLocale', () => {
     try {
       expect(() => maximizeLocale('en')).toThrow(TypeError);
     } finally {
-      Object.defineProperty(Intl, 'Locale', locale as PropertyDescriptor);
+      Object.defineProperty(Intl, 'Locale', locale!);
     }
   });
 });

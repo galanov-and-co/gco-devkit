@@ -2,7 +2,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
-
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { FormatClassesMissingError } from '../shared/errors.js';
@@ -33,7 +32,7 @@ symlinkSync(root, linkedRoot);
 const FORMATJS = `${root}/node_modules/.pnpm/@formatjs+intl-numberformat@9.3.14/node_modules/@formatjs/intl-numberformat`;
 
 describe('classifyBundleInput', () => {
-  const cases: ReadonlyArray<readonly [string, string | undefined]> = [
+  const cases: readonly (readonly [string, string | undefined])[] = [
     [`${root}/i18n/fr.json`, 'product-i18n'],
     ['../../../i18n/en.json', 'product-i18n'],
     [`${root}/i18n/translate.lock?raw`, 'product-i18n'],

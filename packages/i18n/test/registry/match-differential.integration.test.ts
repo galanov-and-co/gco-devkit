@@ -6,7 +6,6 @@
  * differences.
  */
 import { readFileSync } from 'node:fs';
-
 import { describe, expect, it } from 'vitest';
 
 import { FIXTURE, PER_FLAG, PER_STEP, SEED, createOracle, draw } from '../../scripts/match-oracle.ts';

@@ -17,7 +17,7 @@ import { spawn } from 'node:child_process';
 
 // ─── Process-group ownership ─────────────────────────────────────────────────
 //
-// The suite's checks are trees, not single processes: `pnpm run lint` forks
+// The suite's checks are trees, not single processes: `pnpm run lint:code` forks
 // eslint, `make quality` forks golangci-lint, `docker compose` forks a CLI
 // plugin. Without `detached` they all share the vitest worker's process group,
 // and `child.kill()` on timeout kills only the direct child — orphaning the

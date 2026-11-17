@@ -7,10 +7,9 @@
  * passes (PD-113). A sync output that differs from its recorded hash but equals what sync would write now is sync's
  * own output, as a merge leaves it, so it passes too; the next sync records its hash.
  */
+import type { TranslationCatalog } from '@galanov-and-co/i18n/build';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-
-import type { TranslationCatalog } from '@galanov-and-co/i18n/build';
 
 import { translateWithGoAhead } from '../command.js';
 import type { Lock } from '../lock/format.js';
@@ -39,7 +38,7 @@ function editedKeys(
   const unrecorded: string[] = [];
   const edited: string[] = [];
   for (const key of Object.keys(catalog)) {
-    const value = catalog[key] as TranslationCatalog[string];
+    const value = catalog[key]!;
     const entry = Object.hasOwn(entries, key) ? entries[key] : undefined;
     if (isManual(value)) continue;
     if (entry === undefined) unrecorded.push(key);

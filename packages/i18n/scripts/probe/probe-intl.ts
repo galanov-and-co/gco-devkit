@@ -64,7 +64,14 @@ export function probeIntl(codes: readonly string[], inputs: Readonly<Record<stri
   }
   function order(c: string, chars: string[]): string {
     var coll = new Intl.Collator(c);
-    return hash(chars.slice().sort(coll.compare).join('\u0001'));
+    return hash(
+      chars
+        .slice()
+        .sort(function (a, b) {
+          return coll.compare(a, b);
+        })
+        .join('\u0001'),
+    );
   }
   // The collation sort set: every letter alone (the exemplars plus the cross-script letters), and the exemplars
   // followed by exemplars, so a contraction or a letter tailored as a new primary shows.
@@ -97,7 +104,7 @@ export function probeIntl(codes: readonly string[], inputs: Readonly<Record<stri
   var d = new Date(Date.UTC(2026, 0, 15, 12));
   var out: Record<string, RawLanguage> = {};
   codes.forEach(function (c) {
-    var input = inputs[c] as ProbeInput;
+    var input = inputs[c]!;
     var pr = new Intl.PluralRules(c);
     var lf = new Intl.ListFormat(c);
     var set = sortSet(input.collation);
@@ -167,9 +174,9 @@ export function probeIntl(codes: readonly string[], inputs: Readonly<Record<stri
       },
       relativeTime: {
         claimed: claimed(Intl.RelativeTimeFormat, c),
-        out: relative[0] as string,
-        short: relative[1] as string,
-        narrow: relative[2] as string,
+        out: relative[0]!,
+        short: relative[1]!,
+        narrow: relative[2]!,
         host: relative
           .concat([
             sample(function () {

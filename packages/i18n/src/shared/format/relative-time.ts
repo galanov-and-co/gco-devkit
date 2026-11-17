@@ -6,8 +6,8 @@
  */
 
 import { resolveFormatLocale } from '../../registry/format-locale.js';
-import type { LocaleTag } from '../locale.js';
 import { formatJsFor } from '../format-data.js';
+import type { LocaleTag } from '../locale.js';
 import { memoizeFormatter } from './cache.js';
 
 /** A signed magnitude and the unit it counts. Negative is past, positive future. */

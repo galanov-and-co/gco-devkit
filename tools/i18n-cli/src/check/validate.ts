@@ -3,14 +3,13 @@
  * `maxLength`, script, identical-to-English and `keep` terms.
  */
 import { PSEUDO_SENTINEL } from '@galanov-and-co/i18n/build';
-import type { CompiledMessage } from '@galanov-and-co/i18n/build';
 import { getLanguage, getPseudoLocale } from '@galanov-and-co/i18n/registry';
 
 const FIRST_FORMAT_TYPE = 4;
 const POUND = 0;
 
 /** The literal text of a compiled message: every string outside arguments, tags entered, every branch read. */
-export function textOf(message: CompiledMessage | unknown): string {
+export function textOf(message: unknown): string {
   if (typeof message === 'string') return message;
   const parts: string[] = [];
   const visit = (n: unknown): void => {

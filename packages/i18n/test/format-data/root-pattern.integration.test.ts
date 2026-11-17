@@ -8,9 +8,9 @@ import { describe, expect, it } from 'vitest';
 import { loadFormatData } from '../../src/build/format-data.js';
 import { resolveFormatLocale } from '../../src/registry/format-locale.js';
 import { I18nError } from '../../src/shared/errors.js';
+import { formatDate } from '../../src/shared/format/date.js';
 import { registerFormatData } from '../../src/shared/format-data.js';
 import type { FormatJsClass } from '../../src/shared/format-data.js';
-import { formatDate } from '../../src/shared/format/date.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
 import { assertNoRootPattern } from '../../src/shared/root-pattern.js';
 import { DATE_OPTIONS, DAY } from './cases.ts';
@@ -18,7 +18,7 @@ import { DATE_OPTIONS, DAY } from './cases.ts';
 /** A date formatter class printing `printed` for any value, as an engine without the language's data does. */
 function fakeEngine(printed: string): FormatJsClass {
   return class {
-    static __addLocaleData(): void {}
+    static __addLocaleData(): void { /* registers no data */ }
     constructor(private readonly locale: string) {}
     resolvedOptions() {
       return { locale: this.locale, timeZone: 'UTC' };
@@ -26,7 +26,7 @@ function fakeEngine(printed: string): FormatJsClass {
     format(): string {
       return printed;
     }
-  } as unknown as FormatJsClass;
+  };
 }
 
 const ROOT_SEVEN = ['az', 'kk', 'pa', 'uz', 'bs', 'sd', 'kok'];

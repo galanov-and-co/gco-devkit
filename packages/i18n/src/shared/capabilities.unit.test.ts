@@ -54,7 +54,7 @@ describe('detectIntlCapabilities', () => {
   it('skips PluralRules data for a plurals: other language only (PD-107)', () => {
     // A polyfilled PluralRules with no locale data at all: the React Native shape for ba, which FormatJS ships none for.
     const replacement = intlWithout();
-    (replacement as unknown as Record<string, unknown>)['PluralRules'] = Object.assign(function PluralRules() {}, {
+    (replacement as unknown as Record<string, unknown>)['PluralRules'] = Object.assign(function PluralRules() { /* a constructor stub */ }, {
       supportedLocalesOf: () => [],
     });
     vi.stubGlobal('Intl', replacement);
@@ -74,7 +74,7 @@ describe('detectIntlCapabilities', () => {
     // kbd formats both as ru, and its own plurals are only `other`: a loader that registered no ru rules is refused.
     const loaded = (...tags: string[]) => {
       const replacement = intlWithout();
-      (replacement as unknown as Record<string, unknown>)['PluralRules'] = Object.assign(function PluralRules() {}, {
+      (replacement as unknown as Record<string, unknown>)['PluralRules'] = Object.assign(function PluralRules() { /* a constructor stub */ }, {
         supportedLocalesOf: (asked: readonly string[]) => asked.filter((tag) => tags.includes(tag)),
       });
       vi.stubGlobal('Intl', replacement);
@@ -104,7 +104,7 @@ describe('detectIntlCapabilities', () => {
   /** `Intl` with `api` replaced by a constructor that holds only `knows` locales' data. */
   const holding = (api: string, ...knows: string[]): void => {
     const replacement = intlWithout();
-    (replacement as unknown as Record<string, unknown>)[api] = Object.assign(function Stub() {}, {
+    (replacement as unknown as Record<string, unknown>)[api] = Object.assign(function Stub() { /* a constructor stub */ }, {
       supportedLocalesOf: (locales: readonly string[]) => locales.filter((l) => knows.includes(l)),
     });
     vi.stubGlobal('Intl', replacement);

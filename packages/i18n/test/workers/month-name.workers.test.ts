@@ -8,12 +8,13 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, inject, it, vi } from 'vitest';
 
 import { formatDataSets } from '../../src/registry/format-data-sets.js';
+import type * as FormatGeneratedModule from '../../src/registry/format.generated.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
-import { catalogFor } from '../../src/workers/index.js';
 import type { AssetsEnv } from '../../src/workers/catalog-for.js';
+import { catalogFor } from '../../src/workers/index.js';
 
 vi.mock('../../src/registry/format.generated.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../src/registry/format.generated.js')>();
+  const actual = await importOriginal<typeof FormatGeneratedModule>();
   const ny = actual.FORMAT_PROXIES['ny'];
   // Bit 2 is `date` (DATA_SETS order): clearing it says CLDR has ny's own date.
   return { ...actual, FORMAT_PROXIES: { ...actual.FORMAT_PROXIES, ny: [ny?.[0] ?? null, (ny?.[1] ?? 0) & ~4] } };

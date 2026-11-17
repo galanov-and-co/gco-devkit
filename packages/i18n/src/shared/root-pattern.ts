@@ -5,8 +5,8 @@
  */
 import { resolveFormatLocale } from '../registry/format-locale.js';
 import { I18nError } from './errors.js';
-import { formatJsFor } from './format-data.js';
 import { getDateTimeFormat } from './format/date.js';
+import { formatJsFor } from './format-data.js';
 import type { LocaleTag } from './locale.js';
 
 const PROBE = Date.UTC(2026, 0, 15, 12);

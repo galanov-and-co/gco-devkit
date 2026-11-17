@@ -88,7 +88,7 @@ export function agentAbsent(error: unknown, name: string = AGENT): boolean {
  */
 export function peerRange(manifest: URL | string = new URL('../../package.json', import.meta.url), name: string = AGENT): string {
   const { peerDependencies } = JSON.parse(readFileSync(manifest, 'utf8')) as { peerDependencies: Record<string, string> };
-  return (peerDependencies[name] as string).replace(/^workspace:/, '');
+  return (peerDependencies[name]!).replace(/^workspace:/, '');
 }
 
 /** The argument of `pnpm add` that installs `name` on the tool's peer range. */

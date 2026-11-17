@@ -20,8 +20,8 @@ import { formatNumber, getNumberFormat } from '../../src/shared/format/number.js
 import { getPluralRules } from '../../src/shared/format/plural.js';
 import { formatRelativeTime, getRelativeTimeFormat } from '../../src/shared/format/relative-time.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
-import { ABIDJAN_LINKS, DATE_OPTIONS, DAY, HELD_ZONE, LATE, NUMBER, UNKNOWN_ZONE, UTC_NAMES, ZONE_OPTIONS, zoneLabel, zoneRefusal } from './cases.ts';
 import { WALK_TIMEOUT_MS } from '../timeouts.ts';
+import { ABIDJAN_LINKS, DATE_OPTIONS, DAY, HELD_ZONE, LATE, NUMBER, UNKNOWN_ZONE, UTC_NAMES, ZONE_OPTIONS, zoneLabel, zoneRefusal } from './cases.ts';
 
 const tag = toLocaleTag;
 const NODE_GAPS = LANGUAGES.map((l) => l.code).filter((code) => formatDataSets(code, 'node').length > 0);
@@ -38,7 +38,7 @@ describe('loadFormatData routes Node through FormatJS for the sets Node lacks', 
       await loadFormatData(code);
       for (const set of formatDataSets(code, 'node')) {
         const locale = resolveFormatLocale(code, set);
-        type Formatter = { format(...args: unknown[]): string };
+        interface Formatter { format(...args: unknown[]): string }
         const [actual, expected] = {
           number: () => [getNumberFormat(tag(code)), new NumberFormat(locale)],
           date: () => [getDateTimeFormat(tag(code), DATE_OPTIONS), new DateTimeFormat(locale, DATE_OPTIONS)],

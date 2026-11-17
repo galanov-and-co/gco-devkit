@@ -16,27 +16,26 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-
 import { describe, expect, it } from 'vitest';
 
 import { cldrFlags, pluralsOf } from '../../scripts/probe/cldr.ts';
 import { SECOND_DEFAULT, runNode, runNodeUnder } from '../../scripts/probe/engines.ts';
 import { USABLE, buildInputs } from '../../scripts/probe/judge.ts';
 import type { Verdict } from '../../scripts/probe/judge.ts';
+import { readRegistrySource } from '../../scripts/registry/source.ts';
 import { DATA_MODULE, FORMAT_MODULE, REGISTRY_YAML, browserAllowlist, generate, readCldrCore } from '../../scripts/registry-build.ts';
 import { CLDR_SNAPSHOT, PROBE_DIR, openCldr, registryCodes, toResult } from '../../scripts/registry-probe.ts';
 import type { CommittedProbe } from '../../scripts/registry-probe.ts';
-import { readRegistrySource } from '../../scripts/registry/source.ts';
-import { formatDate } from '../../src/shared/format/date.js';
-import { toLocaleTag } from '../../src/shared/locale.js';
 import { resolveFormatLocale } from '../../src/registry/format-locale.js';
 import { BROWSER_ALLOWLIST, LANGUAGES, PROBED, PSEUDO_LOCALES, getLanguage } from '../../src/registry/languages.js';
 import { CAPABILITY_SETS, DATA_SETS, ENGINES } from '../../src/registry/sets.js';
 import type { DataSet, Engine } from '../../src/registry/sets.js';
+import { formatDate } from '../../src/shared/format/date.js';
+import { toLocaleTag } from '../../src/shared/locale.js';
 import { TIER1_GAPS } from '../format-data/cases.ts';
+import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 import { PLURAL_EXCEPTION_REFUSALS, pluralRefusal } from './plural-exceptions.ts';
 import { CI_ENGINES, appLoads, pluralLocaleIn, resolve, resolveIn } from './resolve.ts';
-import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 
 const yamlText = readFileSync(REGISTRY_YAML, 'utf8');
 const cldr = openCldr(CLDR_SNAPSHOT);
@@ -90,7 +89,10 @@ describe('the generated modules', () => {
     // These Bantu names carry a lower-case class prefix before the capital: isiZulu, chiShona.
     const CLASS_PREFIX = ['zu', 'sn', 'ss', 'xh', 'nr'];
     // A letter of a caseless script equals both of its case mappings, so it is never read as lower-case.
-    const lowerCase = (letter: string | undefined): boolean => letter !== undefined && letter === letter.toLowerCase() && letter !== letter.toUpperCase();
+    const lowerCase = (letter: string | undefined): boolean => {
+      if (letter === undefined) return false;
+      return letter === letter.toLowerCase() && letter !== letter.toUpperCase();
+    };
     // A modifier letter has no case and is passed over: haw's name opens with the ʻokina, U+02BB.
     const firstLetter = (name: string): string | undefined => [...name].find((character) => /[\p{Lu}\p{Ll}\p{Lt}\p{Lo}]/u.test(character));
     const sentenceForm = LANGUAGES.filter((l) => lowerCase(firstLetter(l.nativeName))).map((l) => l.code);
@@ -112,7 +114,7 @@ describe('capabilities', () => {
     const mismatches: string[] = [];
     for (const language of LANGUAGES) {
       CAPABILITY_SETS.forEach((set, i) => {
-        const verdict = probe?.verdicts[language.code]?.[i] as Verdict | undefined;
+        const verdict = probe?.verdicts[language.code]?.[i];
         const usable = verdict !== undefined && USABLE.has(verdict);
         if (language.capabilities[engine][set] !== usable) {
           mismatches.push(`${language.code}.capabilities.${engine}.${set}: registry ${String(!usable)}, probe ${String(verdict)}`);

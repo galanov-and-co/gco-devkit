@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import * as build from './index.js';
 import { FontCmapError, readCmap, uncoveredCharacters } from './cmap.js';
+import * as build from './index.js';
 
 const TRUETYPE = 0x00010000;
 const MAX_CODE_POINT = 0x10ffff;
@@ -18,7 +18,7 @@ function runsOf(codes: Iterable<number>): [number, number][] {
       throw new RangeError(`${String(code)} is not a code point`);
     }
     const last = runs.at(-1);
-    if (last !== undefined && last[1] === code - 1) last[1] = code;
+    if (last?.[1] === code - 1) last[1] = code;
     else runs.push([code, code]);
   }
   return runs;

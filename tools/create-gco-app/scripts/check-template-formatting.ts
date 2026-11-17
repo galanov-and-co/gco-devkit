@@ -2,8 +2,8 @@
 /**
  * Run the generated project's own `format:check` against the TEMPLATES, here.
  *
- * Nothing in devkit used to look at `templates/` for formatting: `pnpm lint` is
- * `eslint .` with `templates/**` in its ignore list, and prettier was not in
+ * Nothing in devkit used to look at `templates/` for formatting: `pnpm lint:code` is
+ * `eslint . --max-warnings 0` with `templates/**` in its ignore list, and prettier was not in
  * this package's `quality:local` at all. So a prettier violation in a template
  * that is copied VERBATIM into every generated project survived `tsc`, eslint,
  * the whole unit suite and a full structure tier, and surfaced only when the run tier rendered a

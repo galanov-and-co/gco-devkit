@@ -6,8 +6,8 @@ import { LANGUAGES, PSEUDO_LOCALES, getPseudoLocale } from './languages.js';
 import { isPseudoRequest, match } from './match.js';
 import type { Mode } from './match.js';
 import { isPseudoLocale } from './mode.js';
-import { parseSubtags } from './subtags.js';
 import { resolveSets } from './spec.js';
+import { parseSubtags } from './subtags.js';
 
 /** A product shipping every registry language, and the pseudo-locales outside production. */
 const ALL = [...LANGUAGES.map((language) => language.code), ...PSEUDO_LOCALES.map((pseudo) => pseudo.code)];
