@@ -10,7 +10,9 @@
  * `acceptance-visual` and `acceptance-ledger`, runs whatever they returned and fails unless each succeeded or was
  * skipped where the Design allows it: the two acceptance jobs and the ledger job on `push`, on a draft, or with the
  * planner's flag false, and `acceptance-parity` with the planner's `parity` false alone. The ledger job checks the
- * union of the run's lane ledgers and records the run's coverage under its tree. `acceptance-parity` is a matrix from the planner: one `checks` entry runs
+ * union of the run's lane ledgers and records the run's coverage under its tree. `devkit-acceptance-nightly.yml` runs
+ * on a schedule and on dispatch only, with a planner of its own and `devkit-ci.yml`'s three suite jobs step for step,
+ * each without the pull-request part of its condition. `acceptance-parity` is a matrix from the planner: one `checks` entry runs
  * the guards, each `structure` entry runs its packed `structure-*` files, and each step is pinned to its kind. The gate
  * script is pinned as text and also run under bash for each combination. No `defaults` reach the pinned steps. A
  * shard key missing from the matrix would drop its packages' tests without a red anywhere.
@@ -1237,6 +1239,120 @@ describe('Build & Test — the planner and the jobs it drives', () => {
     delete noPlannerTimeout.jobs['planner']!['timeout-minutes'];
     expect(shardWiringProblems(noPlannerTimeout, keys)).toEqual([
       'job planner sets no timeout-minutes',
+    ]);
+  });
+});
+
+const NIGHTLY = '.github/workflows/devkit-acceptance-nightly.yml';
+/** The nightly's suite jobs, each `devkit-ci.yml`'s job but for this condition. */
+const NIGHTLY_IFS: Readonly<Record<string, string>> = {
+  acceptance: "${{ needs.planner.outputs.run == 'true' }}",
+  'acceptance-visual': "${{ needs.planner.outputs.visual == 'true' }}",
+  'acceptance-ledger': "${{ !cancelled() && needs.planner.outputs.run == 'true' }}",
+};
+const NIGHTLY_PLANNER_OUTPUTS = {
+  run: '${{ steps.changes.outputs.run }}',
+  visual: '${{ steps.changes.outputs.visual }}',
+  matrix: '${{ steps.pack.outputs.matrix }}',
+};
+const NIGHTLY_CHANGES_STEP = 'Decide whether the night needs a full run';
+
+/** Every way the nightly departs from its pins, `ci` being devkit-ci.yml's parsed document. */
+function nightlyProblems(nightly: unknown, ci: unknown): string[] {
+  const doc = nightly as { on?: object; permissions?: unknown; jobs?: Record<string, Job> };
+  const problems: string[] = [];
+  const triggers = Object.keys(doc.on ?? {}).sort();
+  if (triggers.join(',') !== 'schedule,workflow_dispatch')
+    problems.push(
+      `the nightly triggers on ${triggers.join(', ')}, not schedule and workflow_dispatch alone`,
+    );
+  if (canonical(doc.permissions) !== canonical({ contents: 'read' }))
+    problems.push('the nightly does not grant contents: read alone');
+  const jobs = jobsOf(nightly);
+  const ids = Object.keys(jobs).sort();
+  if (
+    ids.join(',') !== ['acceptance', 'acceptance-ledger', 'acceptance-visual', 'planner'].join(',')
+  )
+    problems.push(`the nightly's jobs are ${ids.join(', ')}`);
+  const planner = jobs['planner'];
+  if (planner?.if !== undefined) problems.push("the nightly's planner carries an if");
+  if (canonical(planner?.permissions) !== canonical(PLANNER_PERMISSIONS))
+    problems.push("the nightly's planner does not hold exactly contents: read and actions: read");
+  if (canonical(planner?.outputs) !== canonical(NIGHTLY_PLANNER_OUTPUTS))
+    problems.push("the nightly's planner does not output run, visual and matrix from its steps");
+  const changes = (planner?.steps ?? []).filter((st) => st.name === NIGHTLY_CHANGES_STEP);
+  if (changes.length !== 1 || changes[0]!.run !== CHANGES_RUN)
+    problems.push("the nightly's changes step does not run its pinned command once");
+  else if (canonical(changes[0]!.env) !== canonical({ GH_TOKEN: '${{ github.token }}' }))
+    problems.push("the nightly's changes step does not set GH_TOKEN alone");
+  const ciJobs = jobsOf(ci);
+  for (const [id, condition] of Object.entries(NIGHTLY_IFS)) {
+    const job = jobs[id];
+    if (job === undefined) continue;
+    if (job.if !== condition)
+      problems.push(`the nightly's ${id} does not run on its pinned condition`);
+    const withoutIf = (j: Job | undefined) =>
+      Object.fromEntries(Object.entries(j ?? {}).filter(([key]) => key !== 'if'));
+    if (canonical(withoutIf(job)) !== canonical(withoutIf(ciJobs[id])))
+      problems.push(`the nightly's ${id} departs from devkit-ci.yml's beyond its condition`);
+  }
+  return problems;
+}
+
+describe('the acceptance nightly', () => {
+  it("runs on a schedule and on dispatch, with its planner and devkit-ci.yml's suite jobs", async () => {
+    expect(
+      nightlyProblems(parseYamlDocument(await read(NIGHTLY)), parseYamlDocument(await read(CI))),
+    ).toEqual([]);
+  });
+
+  it('negative controls: each break is named', async () => {
+    const ci = parseYamlDocument(await read(CI));
+    const text = await read(NIGHTLY);
+    const doc = () =>
+      parseYamlDocument(text) as { on: Record<string, unknown>; jobs: Record<string, Job> };
+
+    const onPullRequests = doc();
+    onPullRequests.on['pull_request'] = null;
+    expect(nightlyProblems(onPullRequests, ci)).toEqual([
+      'the nightly triggers on pull_request, schedule, workflow_dispatch, not schedule and workflow_dispatch alone',
+    ]);
+
+    const noActionsRead = doc();
+    noActionsRead.jobs['planner']!.permissions = { contents: 'read' };
+    expect(nightlyProblems(noActionsRead, ci)).toEqual([
+      "the nightly's planner does not hold exactly contents: read and actions: read",
+    ]);
+
+    const tolerated = doc();
+    const changes = tolerated.jobs['planner']!.steps!.find(
+      (st) => st.name === NIGHTLY_CHANGES_STEP,
+    )!;
+    changes.run = `${String(changes.run).trimEnd()} || true\n`;
+    expect(nightlyProblems(tolerated, ci)).toEqual([
+      "the nightly's changes step does not run its pinned command once",
+    ]);
+
+    // A drift in one copy: the nightly's shards stop declaring every capability.
+    const drifted = doc();
+    const run = drifted.jobs['acceptance']!.steps!.find(
+      (st) => st.name === "Run the entry's files",
+    )!;
+    run.env!['GCO_ACCEPTANCE_CAPS'] = 'node,pnpm';
+    expect(nightlyProblems(drifted, ci)).toEqual([
+      "the nightly's acceptance departs from devkit-ci.yml's beyond its condition",
+    ]);
+
+    const always = doc();
+    always.jobs['acceptance-visual']!.if = '${{ always() }}';
+    expect(nightlyProblems(always, ci)).toEqual([
+      "the nightly's acceptance-visual does not run on its pinned condition",
+    ]);
+
+    const extra = doc();
+    extra.jobs['acceptance-parity'] = {};
+    expect(nightlyProblems(extra, ci)).toEqual([
+      "the nightly's jobs are acceptance, acceptance-ledger, acceptance-parity, acceptance-visual, planner",
     ]);
   });
 });

@@ -1,0 +1,356 @@
+name: Acceptance nightly
+
+# The acceptance suite's full run on `main`: the fleet shards, the visual file on a hosted runner and the ledger check
+# over their union. `devkit-ci.yml` runs the suite on pull requests out of draft and never on `push`; this covers
+# `main`. It runs only when `main` moved since its last green nightly (the planner's lookup), and a green run uploads
+# `acceptance-full-<tree>`, which a create-gco-app release's lookup reads.
+#
+# The `acceptance`, `acceptance-visual` and `acceptance-ledger` jobs are `devkit-ci.yml`'s, step for step, with the
+# pull-request part of each `if` dropped; `devkit-test-shards-contract.unit.test.ts` holds them equal.
+
+on:
+  # 02:00 Bangkok, outside the working day's pull request load on the fleet.
+  schedule:
+    - cron: "0 19 * * *"
+  workflow_dispatch:
+
+# One nightly at a time; a dispatch during a scheduled run waits for it, so the second sees the first's record.
+concurrency:
+  group: acceptance-nightly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+# Same setting and reason as `devkit-ci.yml`: no job here runs ffmpeg, so no install downloads it.
+env:
+  FFMPEG_BIN: /usr/bin/false
+
+jobs:
+  # Decides whether the night needs a full run: none when a green nightly of this sha already uploaded
+  # `acceptance-full-<tree>` (`acceptance-changes.mjs`), so the nightly runs only when `main` moved since its last green
+  # full run. An API error fails the lookup rather than reading as no run. Then it packs the fleet matrix as
+  # `devkit-ci.yml`'s planner does. `actions: read` is for the lookup (the artifacts API); the job writes nothing.
+  planner:
+    name: Acceptance planner
+    # runner-class: fleet — the job owns its route.
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    # Stops a hung planner. Analytic until it has run (§13), as `devkit-ci.yml`'s planner: well under 5 minutes,
+    # doubled and rounded up to 5.
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.changes.outputs.run }}
+      visual: ${{ steps.changes.outputs.visual }}
+      matrix: ${{ steps.pack.outputs.matrix }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 26.9.0
+
+      - name: Decide whether the night needs a full run
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node tools/create-gco-app/scripts/acceptance-changes.mjs
+
+      # The same bound as `devkit-ci.yml`'s planner, so a nightly entry is a pull request's entry.
+      - name: Pack the acceptance matrix
+        id: pack
+        run: |
+          set -euo pipefail
+          matrix="$(node tools/create-gco-app/scripts/acceptance-shards.mjs run --bound 1200)"
+          echo "matrix=${matrix}" >> "$GITHUB_OUTPUT"
+          echo "Matrix: ${matrix}"
+
+  acceptance:
+    name: Acceptance (${{ matrix.name }})
+    needs: planner
+    if: ${{ needs.planner.outputs.run == 'true' }}
+    # runner-class: fleet — the job owns its route.
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    # Stops a hung entry. Analytic until a green packed run (§13): the heaviest entry, `run-frontend-checks` alone, is
+    # 1,086 s on a laptop, about 116 minutes at the slowest fleet factor measured, 6.4 times, plus install and the shared
+    # build, about 130 minutes; doubled, 260. Re-derived from the first green packed run.
+    timeout-minutes: 260
+    strategy:
+      # Every entry reports, so one red file does not hide another.
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.planner.outputs.matrix) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      # Hosted-only Actions caches (reusable-workflows.md §11): the fleet binds
+      # its pnpm store from the host, so a cache there only restores and tars
+      # what is already on disk.
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 26.9.0
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
+
+      # Each scaffold's own `pnpm install` reads @galanov-and-co/* from GitHub Packages, nested under vitest. Same
+      # credential, file and export as the step of this name in `devkit-ci.yml`'s `test` job, whose comment gives the
+      # reasons.
+      - name: Authenticate to GitHub Packages (npm)
+        env:
+          GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
+          FALLBACK_TOKEN: ${{ github.token }}
+        run: |
+          NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}"
+          TOKEN="${GH_PACKAGES_TOKEN:-}"
+          if [ -z "$TOKEN" ]; then
+            echo "::warning title=GitHub Packages auth::GH__CI__PACKAGES_R_TOKEN is empty (missing or misnamed). Falling back to github.token, which cannot read unlinked @galanov-and-co/* packages — expect a 403."
+            TOKEN="$FALLBACK_TOKEN"
+          fi
+          touch "$NPMRC_PATH"
+          chmod 0600 "$NPMRC_PATH"
+          printf '\n//npm.pkg.github.com/:_authToken=%s\n' "$TOKEN" >> "$NPMRC_PATH"
+          echo "NPM_CONFIG_USERCONFIG=${NPMRC_PATH}" >> "$GITHUB_ENV"
+
+      # The run tier builds and runs the scaffolded Go services, so `go` is declared below and must be the version they
+      # declare. The Go module cache is an Actions cache only on a hosted runner (§11).
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: tools/create-gco-app/dependencies/go/go.mod
+          cache-dependency-path: tools/create-gco-app/dependencies/go/go.mod
+          cache: ${{ runner.environment == 'github-hosted' }}
+
+      - name: Install dependencies
+        run: node ci-install.mjs --frozen-lockfile
+
+      # The suite base reaps stale roots by pid start time with `ps` (harness/suite-base.ts); the fleet image ships no
+      # procps until gco-infra#474.
+      - name: Install procps (if ps is absent)
+        run: |
+          if ! command -v ps; then apt-get update; apt-get install -y --no-install-recommends procps; fi
+
+      # Samples free space every 10 s on the filesystems the suite writes to, the temp dir and the workspace, and keeps
+      # each one's lowest free figure; the summary step below reports it against the box's admission floor.
+      - name: Start the disk sampler
+        run: |
+          tmp="$(node -p 'require("node:os").tmpdir()')"
+          log="${RUNNER_TEMP}/df-samples.txt"
+          : > "$log"
+          # shellcheck disable=SC2016 # the inner script reads its own positional arguments
+          nohup bash -c 'while :; do df -Pk "$1" "$2" | tail -n +2 >> "$3"; sleep 10; done' sampler "$tmp" "$GITHUB_WORKSPACE" "$log" > /dev/null 2>&1 &
+          echo "DF_SAMPLES=${log}" >> "$GITHUB_ENV"
+
+      # Every capability is declared, so an absent one throws in its gate instead of skipping, and the skip reporter
+      # allows no skip (harness/capabilities.ts).
+      - name: Run the entry's files
+        env:
+          LANE: ${{ matrix.lane }}
+          NAME: ${{ matrix.name }}
+          FILES: ${{ matrix.files }}
+          GCO_ACCEPTANCE_CAPS: node,pnpm,go,docker,docker-dind,browsers
+        run: |
+          # The entry's number names its ledger and its times; the lane prefixes both.
+          export GCO_VITEST_SHARD="${NAME#"${LANE}-"}"
+          export GCO_ACCEPTANCE_JSON_REPORT="${GITHUB_WORKSPACE}/tools/create-gco-app/acceptance/.out/times-${NAME}.json"
+          read -ra files <<< "$FILES"
+          pnpm -C tools/create-gco-app "test:acceptance:${LANE}" "${files[@]}"
+
+      - name: Report the peak disk use
+        if: ${{ always() && env.DF_SAMPLES != '' }}
+        env:
+          NAME: ${{ matrix.name }}
+        run: |
+          {
+            echo "### Peak disk, ${NAME}"
+            echo
+            echo "| Filesystem | Mounted on | Size KiB | Lowest free KiB | Lowest free % |"
+            echo "|---|---|---:|---:|---:|"
+            awk '{ k = $1 " " $6; if (!(k in low) || $4 < low[k]) { low[k] = $4; size[k] = $2 } }
+              END { for (k in low) { split(k, p, " "); printf "| %s | %s | %d | %d | %.1f |\n", p[1], p[2], size[k], low[k], 100 * low[k] / size[k] } }' "$DF_SAMPLES"
+            echo
+            echo "Samples: $(wc -l < "$DF_SAMPLES")"
+          } >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p tools/create-gco-app/acceptance/.out
+          cp "$DF_SAMPLES" tools/create-gco-app/acceptance/.out/
+
+      - name: Upload the times and the ledger
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: acceptance-${{ matrix.name }}
+          path: |
+            tools/create-gco-app/acceptance/.out/times-*.json
+            tools/create-gco-app/acceptance/.out/ledger-*.json
+            tools/create-gco-app/acceptance/.out/df-samples.txt
+          # A run that wrote no times or ledger is a defect, not a quiet upload. The files sit under
+          # `acceptance/.out/`, a hidden directory the action skips by default.
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 30
+
+  acceptance-visual:
+    name: Acceptance (visual)
+    needs: planner
+    if: ${{ needs.planner.outputs.visual == 'true' }}
+    # runner-class: slot-expensive
+    #   Runs the `vrt-runner` image pinned to amd64 — Playwright names a snapshot by OS, not architecture, so one
+    #   baseline set fits one architecture — and an arm64 host means QEMU at 5-20x, holding a fleet slot for the
+    #   length of the run. The frontend reusable's visual regression job is hosted for the same reason.
+    runs-on: ubuntu-latest
+    # Stops a hung run. No hosted run of it exists yet, so the figure is analytic (§13): 141 s of file time on a
+    # laptop and the 41 s shared scaffold build, at the 6.4 fleet/laptop factor (19.4 min), plus a 175 s install:
+    # about 23 min, doubled and rounded up to 5. Re-derived from this run.
+    timeout-minutes: 50
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 26.9.0
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
+
+      # Same credential, file and export as the step of this name in `devkit-ci.yml`'s `test` job, whose comment gives
+      # the reasons.
+      - name: Authenticate to GitHub Packages (npm)
+        env:
+          GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
+          FALLBACK_TOKEN: ${{ github.token }}
+        run: |
+          NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}"
+          TOKEN="${GH_PACKAGES_TOKEN:-}"
+          if [ -z "$TOKEN" ]; then
+            echo "::warning title=GitHub Packages auth::GH__CI__PACKAGES_R_TOKEN is empty (missing or misnamed). Falling back to github.token, which cannot read unlinked @galanov-and-co/* packages — expect a 403."
+            TOKEN="$FALLBACK_TOKEN"
+          fi
+          touch "$NPMRC_PATH"
+          chmod 0600 "$NPMRC_PATH"
+          printf '\n//npm.pkg.github.com/:_authToken=%s\n' "$TOKEN" >> "$NPMRC_PATH"
+          echo "NPM_CONFIG_USERCONFIG=${NPMRC_PATH}" >> "$GITHUB_ENV"
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: tools/create-gco-app/dependencies/go/go.mod
+          cache-dependency-path: tools/create-gco-app/dependencies/go/go.mod
+          cache: ${{ runner.environment == 'github-hosted' }}
+
+      - name: Install dependencies
+        run: node ci-install.mjs --frozen-lockfile
+
+      # `browsers` is declared below, and its probe reads the Chromium of the scaffolds' own Playwright version, which a
+      # hosted image does not carry.
+      - name: Install the scaffolds' Playwright Chromium
+        run: |
+          version="$(cd tools/create-gco-app && node -e 'const y=require("yaml");const f=require("node:fs");process.stdout.write(y.parse(f.readFileSync(process.argv[1],"utf8")).catalog["@playwright/test"])' dependencies/pnpm/pnpm-workspace.yaml)"
+          npx --yes "playwright@${version}" install --with-deps chromium
+
+      # The scaffolds' `vrt:check` runs the private ghcr.io/galanov-and-co/vrt-runner
+      # image — an UNLINKED (repository: null) container package, so the built-in
+      # GITHUB_TOKEN cannot read it. A classic read:packages PAT authenticates
+      # ghcr.io too, so the pull uses the same organization secret.
+      - name: Log in to ghcr.io
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
+
+      - name: Run the visual file
+        env:
+          GCO_ACCEPTANCE_CAPS: node,pnpm,go,docker,docker-dind,browsers
+          GCO_ACCEPTANCE_JSON_REPORT: ${{ github.workspace }}/tools/create-gco-app/acceptance/.out/times-visual.json
+        run: pnpm -C tools/create-gco-app test:acceptance:shared acceptance/tests/run-frontend-visual.acceptance.test.ts
+
+      - name: Upload the times and the ledger
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: acceptance-visual
+          path: |
+            tools/create-gco-app/acceptance/.out/times-*.json
+            tools/create-gco-app/acceptance/.out/ledger-*.json
+          # A run that wrote no times or ledger is a defect, not a quiet upload. The files sit under
+          # `acceptance/.out/`, a hidden directory the action skips by default.
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 30
+
+  acceptance-ledger:
+    name: Acceptance ledger
+    needs: [planner, acceptance, acceptance-visual]
+    if: ${{ !cancelled() && needs.planner.outputs.run == 'true' }}
+    # runner-class: fleet — the job owns its route.
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    # Stops a hung check. Analytic until it has run (§13): the install, median 175 s in acceptance-parity, and two
+    # short scripts, about 4 minutes, doubled and rounded up to 5. Re-derived from the first runs.
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      # Hosted-only Actions caches (reusable-workflows.md §11): the fleet binds
+      # its pnpm store from the host, so a cache there only restores and tars
+      # what is already on disk.
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 26.9.0
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
+
+      - name: Install dependencies
+        run: node ci-install.mjs --frozen-lockfile
+
+      - name: Download the run's artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: acceptance-*
+          path: ${{ runner.temp }}/acceptance-run
+          merge-multiple: true
+
+      # The lane ledgers alone, as in `devkit-ci.yml`. No ledger at all exits 2.
+      - name: Check the union of the ledgers
+        run: |
+          shopt -s nullglob
+          ledgers=("${RUNNER_TEMP}"/acceptance-run/ledger-shared-*.json "${RUNNER_TEMP}"/acceptance-run/ledger-private-*.json)
+          echo "Ledgers: ${ledgers[*]}"
+          pnpm -C tools/create-gco-app acceptance:ledger:check "${ledgers[@]}"
+
+      - name: Record what the run covered
+        run: |
+          shopt -s nullglob
+          ledgers=("${RUNNER_TEMP}"/acceptance-run/ledger-shared-*.json "${RUNNER_TEMP}"/acceptance-run/ledger-private-*.json)
+          tree="$(git rev-parse 'HEAD^{tree}')"
+          record="${RUNNER_TEMP}/acceptance-record/run.json"
+          mkdir -p "$(dirname "$record")"
+          pnpm -C tools/create-gco-app acceptance:run:record --tree "$tree" --out "$record" "${ledgers[@]}"
+          kind="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).full ? "full" : "partial"' "$record")"
+          echo "RECORD_NAME=acceptance-${kind}-${tree}" >> "$GITHUB_ENV"
+
+      # Kept as long as the repository allows: a release PR may come weeks after the run that tested its tree.
+      - name: Upload the record
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.RECORD_NAME }}
+          path: ${{ runner.temp }}/acceptance-record/run.json
+          if-no-files-found: error
+          retention-days: 90
