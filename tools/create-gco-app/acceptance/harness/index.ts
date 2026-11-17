@@ -294,6 +294,7 @@ export {
   laterInstanceRows,
   rowGate,
   VISUAL_ROW_KEYS,
+  HERMES_EXPORT_ROW_KEYS,
   type RowScope,
   type InstanceBattery,
   type RowGate,

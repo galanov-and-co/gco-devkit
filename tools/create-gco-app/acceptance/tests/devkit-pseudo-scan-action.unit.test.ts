@@ -411,8 +411,9 @@ describe('pseudo-scan action: a Worker that declares no assets (gco-devkit#896)'
 });
 
 describe('pseudo-scan action: an Expo export is JavaScript, not Hermes bytecode', () => {
-  // hermes-compiler ships no linux arm64 `hermesc`, and gco-mobile-ci runs on arm64, so a bytecode export dies there
-  // ("hermesc: 1: ELF: not found", gco-devkit#895). The scan reads text: Metro writes the sentinel as `\u2063`.
+  // hermes-compiler's only linux `hermesc` is an x86-64 ELF, and gco-mobile-ci runs on arm64, so a bytecode export dies
+  // there ("hermesc: 1: Syntax error: word unexpected (expecting ")")", gco-devkit#895, gco-devkit#1311). The scan reads
+  // text: Metro writes the sentinel as `\u2063`.
   it.each(['ios', 'android'])('%s: a production export with --no-bytecode, into the scanned directory', async (platform) => {
     const result = await runBuild(['app.config.ts'], 0, { TARGET: 'expo', EXPO_PLATFORM: platform });
     expect(result.code, result.stdout).toBe(0);

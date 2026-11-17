@@ -1325,6 +1325,16 @@ export interface RowGate {
 export const VISUAL_ROW_KEYS: readonly string[] = ['vrt:check:positive', 'vrt:check:negative'];
 
 /**
+ * The {@link RUN_ROWS}.mobile rows that compile Hermes bytecode with `expo
+ * export`. `run-mobile-hermes-export` registers them (`{ only:
+ * HERMES_EXPORT_ROW_KEYS }`) and `run-mobile-checks` the rest (`{ except:
+ * HERMES_EXPORT_ROW_KEYS }`): hermesc ships only as an x86-64 Linux binary, so
+ * these rows need a host that runs it (`harness/hermes-host.ts`,
+ * gco-devkit#1311) and the rest of the family does not.
+ */
+export const HERMES_EXPORT_ROW_KEYS: readonly string[] = ['build:positive', 'build:token-graph:negative'];
+
+/**
  * The part of a family's rows one file registers: `only` these keys, or all
  * `except` these. Several files can then split one family's table between
  * them, and each file's {@link RowGate.assertComplete} still covers its part.
