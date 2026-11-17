@@ -390,9 +390,13 @@ describe('run — root checks (full-multi-stack) [run]', () => {
   it.skipIf(gate.skip)(
     `deps:overrides:check — runs + inspects overrides (${gate.reason})`,
     async () => {
+      // Each probe re-resolves the lockfile. 80 s on a laptop, past the earlier
+      // 4-minute limit on a shared fleet box (packed run 44161895440), where the
+      // kill landed inside the probe window and left the SHARED scaffold's
+      // overrides stripped for every later row.
       const result = await runCommand('pnpm', ['run', 'deps:overrides:check'], {
         cwd: scaffold.projectDir,
-        timeout: 4 * 60_000,
+        timeout: 10 * 60_000,
       });
       // §6.4 NON-VACUITY — and the old form of it is why gco-devkit#501 shipped.
       // It was `/override/i.test(result.output)`, which the no-op message of
@@ -503,7 +507,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           `suppresses nothing:\n${result.output.slice(-2000)}`,
       ).toEqual([]);
     },
-    6 * 60_000,
+    12 * 60_000,
   );
 
   it.skipIf(gate.skip)(
@@ -524,7 +528,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
             ),
             result: await runCommand('pnpm', ['run', 'deps:overrides:check'], {
               cwd: copy,
-              timeout: 4 * 60_000,
+              timeout: 10 * 60_000,
             }),
           };
         },
@@ -575,7 +579,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
         `NOT USED — no dependency resolves ${mutations.STALE_OVERRIDE_NAME} — the override reaches nothing`,
       ]);
     },
-    8 * 60_000,
+    16 * 60_000,
   );
 
   // ── scan:semgrep ───────────────────────────────────────────────────────
