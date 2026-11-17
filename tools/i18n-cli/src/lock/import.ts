@@ -14,7 +14,6 @@
 import { getLanguage, getPseudoLocale } from '@galanov-and-co/i18n/registry';
 import { existsSync } from 'node:fs';
 
-
 import { canonical, readLock } from './format.js';
 import type { Lock } from './format.js';
 import { catalogPath } from './hash.js';

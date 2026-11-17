@@ -307,15 +307,7 @@ export function unpadFlowSequences(yamlText: string): string {
   return yamlText.replace(/^(\s*(?:- )?[\w-]+: )\[ (.*) \]$/gm, '$1[$2]');
 }
 
-/** {@link writeResults} as a command: a throw rejects, so the caller's `catch` reports it. */
 function write(args: string[]): Promise<void> {
-  return new Promise((resolve) => {
-    writeResults(args);
-    resolve();
-  });
-}
-
-function writeResults(args: string[]): void {
   const cldr = openCldr(option(args, 'cldr'));
   const files = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--cldr');
   const results = new Map<Engine, ProbeResult>();
@@ -328,6 +320,7 @@ function writeResults(args: string[]): void {
   writeFileSync(REGISTRY_YAML, writeProbe(readFileSync(REGISTRY_YAML, 'utf8'), cldr, results));
   for (const [engine, result] of results) writeFileSync(path.join(PROBE_DIR, `${engine}.json`), serializeCommittedProbe(result));
   process.stdout.write(`wrote ${REGISTRY_YAML} and ${PROBE_DIR}/<engine>.json from ${files.length} results\n`);
+  return Promise.resolve();
 }
 
 /** Take the CLDR snapshot the tests judge against, from unpacked cldr-json. */
@@ -350,9 +343,12 @@ if (path.resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
     );
     process.exitCode = 2;
   } else {
-    main(rest).catch((error: unknown) => {
-      process.stderr.write(`${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`);
-      process.exitCode = 1;
-    });
+    // Through `then`, so a command that throws before returning its promise is reported like one that rejects.
+    Promise.resolve(rest)
+      .then(main)
+      .catch((error: unknown) => {
+        process.stderr.write(`${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`);
+        process.exitCode = 1;
+      });
   }
 }

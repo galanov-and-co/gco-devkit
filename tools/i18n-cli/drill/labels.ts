@@ -22,7 +22,6 @@ import { getLanguage, LANGUAGES } from '@galanov-and-co/i18n/registry';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
-
 import { passages } from '../src/translate/lid/index.js';
 import { modelPath } from '../src/translate/lid/model.js';
 import { glotlid } from '../src/translate/lid/runtime.js';
@@ -42,15 +41,15 @@ export interface LabelShare {
 }
 
 /**
- * Label counts as shares, most frequent first, and the labels that first reach `ACCEPTED_COVER`. Ties go by the label's
- * code-unit order, so one set of labels always gives one result.
- */
-/**
- * Code-unit order. GlotLID labels are ASCII `xxx_Xxxx` (language, `_`, script; all 191 registry seeds have the form),
+ * Code-unit order. GlotLID labels are ASCII `xxx_Xxxx`,
  * and between two strings of that form it is the order `localeCompare` gave.
  */
 const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
+/**
+ * Label counts as shares, most frequent first, and the labels that first reach `ACCEPTED_COVER`. Ties go by the label's
+ * code-unit order, so one set of labels always gives one result.
+ */
 export function shares(labels: readonly string[]): { shares: LabelShare[]; accepted: string[] } {
   const counts = new Map<string, number>();
   for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);

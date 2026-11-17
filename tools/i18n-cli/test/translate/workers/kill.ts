@@ -10,7 +10,6 @@ import type { ModelClient } from '../../../src/translate/client.js';
 import { DEFAULT_ROW } from '../../../src/translate/route.js';
 import { translate } from '../../../src/translate/run.js';
 
-
 const [root, hangAt, spend] = process.argv.slice(2) as [string, string, string | undefined];
 const fake = fakeClient({ keep: ['Nightale'] });
 let calls = 0;

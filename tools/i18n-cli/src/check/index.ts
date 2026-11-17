@@ -10,7 +10,6 @@ import type { SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/bui
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-
 import { translateWithGoAhead } from '../command.js';
 import { isManual, messageOf, sourceHash } from '../lock/hash.js';
 import { omit } from '../omit.js';

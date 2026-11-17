@@ -7,7 +7,6 @@
 import { getLanguage, getPseudoLocale } from '@galanov-and-co/i18n/registry';
 import { execFile } from 'node:child_process';
 
-
 import type { ModelCell } from '../lock/format.js';
 import { loadAgent, loadHarness } from './agent.js';
 import type { AgentCall, AgentModule } from './agent.js';
@@ -219,16 +218,16 @@ export function fakeClient(script: FakeScript = {}): FakeClient {
     review: (request) =>
       answered(() => {
         record(request);
-      const items = request.items.flatMap((item) => {
-        const answer =
-          script.review === undefined
-            ? {
-                key: item.key,
-                result: 'pass' as const,
-              }
-            : script.review(item, request);
-        return answer === undefined ? [] : [answer];
-      });
+        const items = request.items.flatMap((item) => {
+          const answer =
+            script.review === undefined
+              ? {
+                  key: item.key,
+                  result: 'pass' as const,
+                }
+              : script.review(item, request);
+          return answer === undefined ? [] : [answer];
+        });
         return reply(JSON.stringify({ verdict: verdict(request), items } satisfies ReviewAnswer), request.prompt);
       }),
   };

@@ -284,7 +284,8 @@ if (path.resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
   const fixture = draw(createOracle());
   const rows = fixture.rows.map((row) => `    ${JSON.stringify(row)}`).join(',\n');
   const { seed, perStep, perFlag, size, cases } = fixture;
-  const head = { seed, perStep, perFlag, size, cases };
+  // `satisfies` fails the build when `Fixture` gains a field this pick leaves out.
+  const head = { seed, perStep, perFlag, size, cases } satisfies Omit<Fixture, 'rows'>;
   const text = `${JSON.stringify(head, null, 2).replace(/\n}$/, `,\n  "rows": [\n${rows}\n  ]\n}`)}\n`;
   writeFileSync(FIXTURE, text);
   console.log(JSON.stringify(head));

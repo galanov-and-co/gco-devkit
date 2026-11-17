@@ -7,7 +7,6 @@
 import { getLanguage } from '@galanov-and-co/i18n/registry';
 import { readFileSync } from 'node:fs';
 
-
 import type { Lock, ModelCell } from '../src/lock/format.js';
 import { batches, featureOf } from '../src/translate/batch.js';
 import type { Batch, BatchOptions } from '../src/translate/batch.js';

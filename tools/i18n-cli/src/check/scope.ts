@@ -16,7 +16,6 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-
 import type { Problem } from '../problem.js';
 import { SETS_FILE, SPEC_FILE } from '../product.js';
 

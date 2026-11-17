@@ -14,7 +14,6 @@
 import { LANGUAGES } from '@galanov-and-co/i18n/registry';
 import { writeFileSync } from 'node:fs';
 
-
 export const SENTENCES = 200;
 const PER_ARTICLE = 5;
 const MIN = 30;

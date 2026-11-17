@@ -21,7 +21,6 @@ import type { SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/bui
 import { existsSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-
 import { parseLock, serializeLock } from '../lock/format.js';
 import type { Lock } from '../lock/format.js';
 import { catalogHash, catalogPath, recordCatalog } from '../lock/hash.js';

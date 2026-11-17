@@ -12,7 +12,6 @@ import type { CompiledSource, SourceCatalog, TranslationCatalog } from '@galanov
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
-
 import { textOf } from '../check/validate.js';
 import { translateWithGoAhead } from '../command.js';
 import { serializeLock } from '../lock/format.js';

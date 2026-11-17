@@ -11,7 +11,6 @@ import { getLanguage, LANGUAGES } from '@galanov-and-co/i18n/registry';
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-
 const SAMPLE = new URL('./sample/i18n/', import.meta.url);
 
 /** The spec of a product shipping exactly `tags` beside English. */

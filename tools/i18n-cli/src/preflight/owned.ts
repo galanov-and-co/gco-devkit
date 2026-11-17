@@ -11,7 +11,6 @@ import type { TranslationCatalog } from '@galanov-and-co/i18n/build';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-
 import { translateWithGoAhead } from '../command.js';
 import type { Lock } from '../lock/format.js';
 import { catalogPath, isManual, messageOf, textHash, valueHash } from '../lock/hash.js';

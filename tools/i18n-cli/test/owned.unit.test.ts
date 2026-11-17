@@ -5,7 +5,6 @@ import { rmSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-
 import { check } from '../src/check/index.js';
 import { readLock, writeLock } from '../src/lock/format.js';
 import { recordCatalog, sourceHash, valueHash } from '../src/lock/hash.js';

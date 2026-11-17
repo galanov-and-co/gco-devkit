@@ -26,7 +26,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
-
 import { flags, HELP } from './args.js';
 import { formName, SOURCE_MAP_TYPE, uploadFormParts } from './upload-form.js';
 import type { UploadFormPart } from './upload-form.js';

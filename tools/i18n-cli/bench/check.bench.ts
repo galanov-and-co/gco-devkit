@@ -13,7 +13,6 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } 
 import os from 'node:os';
 import path from 'node:path';
 
-
 import { LOCK_FILE, readLock, writeLock } from '../src/index.js';
 import { DATA_PACKAGES } from '../src/preflight/versions.js';
 import { fill } from '../test/fill.ts';

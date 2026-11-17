@@ -6,7 +6,6 @@ import type { SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/bui
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-
 import { parseLock } from './lock/format.js';
 import type { Lock } from './lock/format.js';
 

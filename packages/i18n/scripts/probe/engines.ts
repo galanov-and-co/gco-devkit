@@ -17,7 +17,6 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
 
-
 import type { ProbeInput, RawProbe } from './probe-intl.ts';
 import { probeIntl } from './probe-intl.ts';
 

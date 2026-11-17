@@ -17,7 +17,6 @@ import { transliterate } from '@galanov-and-co/i18n/build';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-
 /** The text elements of a UDHR XML edition, in document order. */
 export function udhrElements(xml: string): string[] {
   return [...xml.matchAll(/<(title|para|listitem)\b[^>]*>([\s\S]*?)<\/\1>/g)]

@@ -14,7 +14,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
-
 import { messageOf } from '../src/lock/hash.js';
 import type { Spend } from '../src/translate/budget.js';
 import { effectUnits, reportedPlants, retriedOn, retryFlagged, sentenceKeys, Spender, wilsonLower, writeJson } from './arms.js';

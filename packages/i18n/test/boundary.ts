@@ -18,7 +18,6 @@ import { build, type Plugin } from 'esbuild';
 import { builtinModules } from 'node:module';
 import path from 'node:path';
 
-
 /** The kinds of import an entry point must declare before it may use them. */
 export type ImportClass = 'node' | 'react';
 

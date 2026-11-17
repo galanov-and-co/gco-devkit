@@ -7,7 +7,6 @@ import { LANGUAGES, getPseudoLocale } from '@galanov-and-co/i18n/registry';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-
 import { LOCK_FILE, preflight, readLock, readProduct, recordCatalog, sourceHash, valueHash, writeLock } from '../src/index.js';
 import type { Entry, EntryKind, LanguageRecord } from '../src/index.js';
 import { derivedHash, modeOf } from '../src/translate/plan.js';

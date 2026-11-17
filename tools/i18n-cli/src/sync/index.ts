@@ -9,7 +9,6 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync }
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-
 import { replaceFile, writerOf } from '../atomic.js';
 import { formatJsFrom, resolveFrom } from '../formatjs.js';
 import type { Lock } from '../lock/format.js';

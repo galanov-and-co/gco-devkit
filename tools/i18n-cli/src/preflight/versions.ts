@@ -34,7 +34,6 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
-
 import { SET_PACKAGES, formatJsFrom, resolveFrom, writes } from '../formatjs.js';
 import type { Problem } from '../problem.js';
 import { SPEC_FILE } from '../product.js';

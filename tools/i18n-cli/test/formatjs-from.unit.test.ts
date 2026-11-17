@@ -12,7 +12,6 @@ import { pathToFileURL } from 'node:url';
 import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
-
 import { SET_PACKAGES } from '../src/formatjs.js';
 import { resolveSpec } from '../src/preflight/spec.js';
 import { DATA_PACKAGES, versionProblems } from '../src/preflight/versions.js';

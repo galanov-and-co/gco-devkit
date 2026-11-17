@@ -1,4 +1,3 @@
-
 import { compileSource, compileTranslation, generateTypes } from '@galanov-and-co/i18n/build';
 import type { SourceCatalog } from '@galanov-and-co/i18n/build';
 import { LANGUAGES, formatDataSets, getLanguage, isExcluded } from '@galanov-and-co/i18n/registry';

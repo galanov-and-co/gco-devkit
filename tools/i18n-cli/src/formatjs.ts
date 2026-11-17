@@ -12,7 +12,6 @@ import { existsSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
-
 import type { Component } from './product.js';
 
 /** The FormatJS package each data set sync writes for a web page or a Worker comes through. */
