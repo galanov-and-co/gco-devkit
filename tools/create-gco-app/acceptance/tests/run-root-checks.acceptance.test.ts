@@ -60,6 +60,7 @@
 
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import semver from 'semver';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import {
@@ -101,11 +102,19 @@ const gate = requireTier(Tier.Run);
 
 /**
  * The template's undici floor (gco-devkit#593), read from the source that
- * renders it rather than restated: the one entry whose NEEDED verdict the
- * checker can decide. The other floors are parent-scoped (gco-devkit#1172), and
- * the checker grades those `SKIPPED — undecidable`.
+ * renders it rather than restated. Every scaffold shape emits it, so its
+ * presence is what proves the rows below read the emitted floors at all.
  */
 const TEMPLATE_OVERRIDE = DEPENDENCY_OVERRIDES.find((o) => o.selector === 'undici@7')!;
+
+/**
+ * A floor the checker can decide: a bare or `name@range` key, which it grades
+ * NEEDED, STALE or NOT USED from the lockfile. The parent-scoped floors
+ * (gco-devkit#1172) it grades `SKIPPED — undecidable`.
+ */
+function isDecidable(o: DependencyOverride): boolean {
+  return !o.selector.includes('>');
+}
 
 /**
  * The floors `create` emitted for this project, from the rule it applied
@@ -117,10 +126,7 @@ const TEMPLATE_OVERRIDE = DEPENDENCY_OVERRIDES.find((o) => o.selector === 'undic
  * scaffolded. `readManifest` defaults an absent key to `[]`, and `undici@7`
  * still applies to the D1 databases alone, so a manifest that lost its
  * components would pass the undici check below while the rows graded a smaller
- * set (no mobile floors) without a failure.
- *
- * Every one besides undici must be parent-scoped: a bare or `name@range` floor
- * gets a decidable verdict and has to be reasoned about in these rows.
+ * set (no mobile or worker floors) without a failure.
  */
 async function emittedOverrides(scaffold: GeneratedScaffold): Promise<DependencyOverride[]> {
   const { spec } = await readManifest(scaffold.projectDir);
@@ -136,7 +142,6 @@ async function emittedOverrides(scaffold: GeneratedScaffold): Promise<Dependency
   });
   const emitted = overridesFor(spec.components, spec.databases);
   expect(emitted.map((o) => o.selector)).toContain(TEMPLATE_OVERRIDE.selector);
-  expect(emitted.filter((o) => o !== TEMPLATE_OVERRIDE && !o.selector.includes('>'))).toEqual([]);
   return emitted;
 }
 
@@ -151,9 +156,9 @@ function scopedOverridesAt(
   output: string,
 ): number[] {
   return emitted
-    .filter((o) => o !== TEMPLATE_OVERRIDE)
+    .filter((o) => !isDecidable(o))
     .map((o) => {
-      const index = section.indexOf(`${o.selector} (${o.floor})`);
+      const index = section.indexOf(overrideLine(o));
       expect(
         index,
         `the template's ${o.selector} override was not graded:\n${output.slice(-2000)}`,
@@ -165,20 +170,30 @@ function scopedOverridesAt(
       return index;
     });
 }
-/** How `check-stale-overrides` heads the entry: `<key> (<specifier>)`. */
-const TEMPLATE_OVERRIDE_LINE = `${TEMPLATE_OVERRIDE.selector} (${TEMPLATE_OVERRIDE.floor})`;
-const TEMPLATE_OVERRIDE_NAME = TEMPLATE_OVERRIDE.selector.slice(
-  0,
-  TEMPLATE_OVERRIDE.selector.lastIndexOf('@'),
-);
-const TEMPLATE_OVERRIDE_RANGE = TEMPLATE_OVERRIDE.selector.slice(
-  TEMPLATE_OVERRIDE.selector.lastIndexOf('@') + 1,
-);
-const TEMPLATE_OVERRIDE_MIN = TEMPLATE_OVERRIDE.floor.replace(/^\^/, '');
 
-/** Index of the template override's heading line in an overrides section, or -1. */
-function templateOverrideAt(section: readonly string[]): number {
-  return section.indexOf(TEMPLATE_OVERRIDE_LINE);
+/** How `check-stale-overrides` heads the entry: `<key> (<specifier>)`. */
+function overrideLine(o: DependencyOverride): string {
+  return `${o.selector} (${o.floor})`;
+}
+
+/**
+ * Indexes of the decidable floors' heading lines in an overrides section; each
+ * must be present. The verdict is on the line after it.
+ */
+function decidableOverridesAt(
+  section: readonly string[],
+  emitted: readonly DependencyOverride[],
+  output: string,
+): number[] {
+  return emitted.filter(isDecidable).map((o) => {
+    const index = section.indexOf(overrideLine(o));
+    expect(
+      index,
+      `the template's ${o.selector} override was not graded under \`pnpm-workspace.yaml → ` +
+        `overrides\`:\n${output.slice(-2000)}`,
+    ).toBeGreaterThanOrEqual(0);
+    return index;
+  });
 }
 
 function escapeRegExp(text: string): string {
@@ -186,26 +201,41 @@ function escapeRegExp(text: string): string {
 }
 
 /**
- * The checker's NEEDED detail for a `name@range` key, whole-line: the versions
- * inside the key range below the floor, then every resolution.
+ * Asserts the checker graded a decidable floor NEEDED, citing only versions
+ * inside the key range and below the floor: STALE, NOT USED, or the SKIPPED
+ * "held down" that the #515 guard reports once nothing below the floor is left
+ * all mean the floor has done its job and must be retired.
  */
-const TEMPLATE_OVERRIDE_NEEDED = new RegExp(
-  `^NEEDED — without the override ${escapeRegExp(TEMPLATE_OVERRIDE_NAME)} resolves (.+) ` +
-    `inside the key range ${escapeRegExp(TEMPLATE_OVERRIDE_RANGE)} < ` +
-    `${escapeRegExp(TEMPLATE_OVERRIDE_MIN)} \\(all: .+\\)$`,
-);
-
-/** True when `version` is inside the key's major range AND below the floor. */
-function isInRangeBelowFloor(version: string): boolean {
-  const parts = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
-  const floor = /^(\d+)\.(\d+)\.(\d+)$/.exec(TEMPLATE_OVERRIDE_MIN);
-  if (!parts || !floor) return false;
-  const [v, f] = [parts.slice(1).map(Number), floor.slice(1).map(Number)];
-  if (String(v[0]) !== TEMPLATE_OVERRIDE_RANGE) return false;
-  for (let i = 0; i < 3; i++) {
-    if (v[i]! !== f[i]!) return v[i]! < f[i]!;
-  }
-  return false;
+function expectNeeded(o: DependencyOverride, verdictLine: string): void {
+  const at = o.selector.lastIndexOf('@');
+  const name = o.selector.slice(0, at);
+  const range = o.selector.slice(at + 1);
+  const min = o.floor.replace(/^\^/, '');
+  const verdict = verdictLine.split(' — ')[0];
+  expect(
+    verdict,
+    `the ${o.selector} override is no longer NEEDED (verdict: ${verdict}) — retire the ` +
+      `${o.selector} entry in src/dependencies/sources.ts once its RETIRE condition ` +
+      `holds:\n${verdictLine}`,
+  ).toBe('NEEDED');
+  // The checker's NEEDED detail for a `name@range` key, whole-line: the
+  // versions inside the key range below the floor, then every resolution.
+  const needed = new RegExp(
+    `^NEEDED — without the override ${escapeRegExp(name)} resolves (.+) ` +
+      `inside the key range ${escapeRegExp(range)} < ${escapeRegExp(min)} \\(all: .+\\)$`,
+  ).exec(verdictLine);
+  expect(needed, `the NEEDED line is not in the shape this row parses:\n${verdictLine}`).not.toBeNull();
+  const below = needed![1]!.split(', ');
+  // `''.split(', ')` is `['']`, so a length check can never fail; every cited
+  // version must be a non-empty string.
+  expect(below.every(Boolean), `the NEEDED line cited an empty version:\n${verdictLine}`).toBe(
+    true,
+  );
+  expect(
+    below.filter((version) => !semver.satisfies(version, range) || !semver.lt(version, min)),
+    `the checker cited a version outside ${o.selector} below ${min} as the reason the ` +
+      `override is needed:\n${verdictLine}`,
+  ).toEqual([]);
 }
 
 /**
@@ -437,14 +467,15 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       // The overrides half holds three kinds of entry. `useLocalDeps` writes
       // one `link:` override per first-party package into every generated fixture,
       // which the checker reports as SKIPPED (a `link:` specifier has no floor to
-      // compare against); those lines are the harness's. Since gco-devkit#593
-      // the template emits the `undici@7` floor, which must grade NEEDED:
-      // miniflare 4, pinned by the catalog's `@cloudflare/vitest-pool-workers`,
-      // pins undici 7.28.0 exactly, and this fixture carries workers. Since
-      // gco-devkit#1172 it also emits the parent-scoped floors `overridesFor`
-      // gives this shape, each graded `SKIPPED — undecidable`. Anything else in
-      // the section is the scaffolder emitting a suppression that suppresses
-      // nothing.
+      // compare against); those lines are the harness's. The template emits
+      // the floors `overridesFor` gives this shape. Each decidable one must
+      // grade NEEDED: since gco-devkit#593 `undici@7` (miniflare 4, pinned by
+      // the catalog's `@cloudflare/vitest-pool-workers`, pins undici 7.28.0
+      // exactly, and this fixture carries workers), and since gco-devkit#1327
+      // the worker's `sharp@0.35.2` (the same miniflare pins sharp 0.35.2).
+      // Since gco-devkit#1172 it also emits parent-scoped floors, each graded
+      // `SKIPPED — undecidable`. Anything else in the section is the scaffolder
+      // emitting a suppression that suppresses nothing.
       const section = overridesSectionVerdicts(result.output);
       // Non-vacuity of the filter: the section really did hold the harness's
       // link overrides, so an empty remainder below is the template being clean
@@ -456,47 +487,17 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           result.output.slice(-2000),
       ).toBeGreaterThan(0);
 
-      const scopedAt = scopedOverridesAt(section, await emittedOverrides(scaffold), result.output);
-      const at = templateOverrideAt(section);
-      expect(
-        section[at],
-        `the template's own override was not graded under \`pnpm-workspace.yaml → ` +
-          `overrides\`:\n${result.output.slice(-2000)}`,
-      ).toBe(TEMPLATE_OVERRIDE_LINE);
-      const verdictLine = section[at + 1] ?? '';
-      const verdict = verdictLine.split(' — ')[0];
-      // STALE, NOT USED, or the SKIPPED "held down" that the #515 guard reports
-      // on this fixture (it also resolves undici 8; gco-devkit#613) once nothing
-      // below the floor is left: all of them mean the override has done its job.
-      expect(
-        verdict,
-        `the ${TEMPLATE_OVERRIDE.selector} override is no longer NEEDED (verdict: ${verdict}) — ` +
-          `retire the ${TEMPLATE_OVERRIDE.selector} entry in src/dependencies/sources.ts once ` +
-          `its RETIRE condition holds:\n${verdictLine}`,
-      ).toBe('NEEDED');
-      const needed = TEMPLATE_OVERRIDE_NEEDED.exec(verdictLine);
-      expect(
-        needed,
-        `the NEEDED line is not in the shape this row parses:\n${verdictLine}`,
-      ).not.toBeNull();
-      const below = needed![1]!.split(', ');
-      // `''.split(', ')` is `['']`, so a length check can never fail; every
-      // cited version must be a non-empty string.
-      expect(
-        below.every(Boolean),
-        `the NEEDED line cited an empty version:\n${verdictLine}`,
-      ).toBe(true);
-      expect(
-        below.filter((version) => !isInRangeBelowFloor(version)),
-        `the checker cited a version outside ${TEMPLATE_OVERRIDE.selector} below ` +
-          `${TEMPLATE_OVERRIDE_MIN} as the reason the override is needed:\n${verdictLine}`,
-      ).toEqual([]);
+      const emitted = await emittedOverrides(scaffold);
+      const scopedAt = scopedOverridesAt(section, emitted, result.output);
+      const decidable = emitted.filter(isDecidable);
+      const decidableAt = decidableOverridesAt(section, emitted, result.output);
+      decidable.forEach((o, i) => expectNeeded(o, section[decidableAt[i]! + 1] ?? ''));
 
       expect(
         section.filter(
           (line, index) =>
-            index !== at &&
-            index !== at + 1 &&
+            !decidableAt.includes(index) &&
+            !decidableAt.includes(index - 1) &&
             !scopedAt.includes(index) &&
             !line.startsWith('@galanov-and-co/') &&
             !line.startsWith('SKIPPED —') &&
@@ -552,21 +553,17 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       // injected — not the allowedVersions half, which legitimately reports
       // staleness of its own, not the harness's first-party `link:` overrides,
       // which the checker lists as SKIPPED in the same section, and not the
-      // template's own override (its heading and verdict line, whatever that
+      // template's own floors (each heading and verdict line, whatever that
       // verdict is — the positive row above judges it). Everything else in that
       // section is exactly the mutation.
       const section = overridesSectionVerdicts(result.output);
       const scopedAt = scopedOverridesAt(section, emitted, result.output);
-      const at = templateOverrideAt(section);
-      expect(
-        section[at],
-        `the template's own override vanished from the mutated copy:\n${result.output.slice(-2000)}`,
-      ).toBe(TEMPLATE_OVERRIDE_LINE);
+      const decidableAt = decidableOverridesAt(section, emitted, result.output);
       expect(
         section.filter(
           (line, index) =>
-            index !== at &&
-            index !== at + 1 &&
+            !decidableAt.includes(index) &&
+            !decidableAt.includes(index - 1) &&
             !scopedAt.includes(index) &&
             !line.startsWith('@galanov-and-co/') &&
             !line.startsWith('SKIPPED —') &&
