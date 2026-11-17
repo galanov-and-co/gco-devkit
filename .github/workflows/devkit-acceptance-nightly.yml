@@ -272,6 +272,15 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
 
+      # A stock hosted runner has 6-9 GB free, and the visual file refuses its image build under 10 GB free
+      # (`reserveImageFile({ needGb: VRT_IMAGE_FILE_NEED_GB })`). Deleting the preinstalled .NET, Android and GHC SDKs,
+      # which no step here uses, took / from 9.0 GB to 30 GB free in 46 s (run 44094417263, job 134077777396).
+      - name: Free the hosted disk
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
+          df -h /
+
       - name: Run the visual file
         env:
           GCO_ACCEPTANCE_CAPS: node,pnpm,go,docker,docker-dind,browsers
@@ -302,10 +311,9 @@ jobs:
     # runner-class: slot-expensive
     #   The file asserts an x86-64 host, and the fleet is arm64. A hosted amd64 runner is the x86-64 host CI has.
     runs-on: ubuntu-latest
-    # Stops a hung run. No hosted run of it exists yet, so the figure is analytic (§13): 136 s for the file on a loaded
-    # laptop, its shared scaffold build included, at the 6.4 fleet/laptop factor (14.5 min), plus a 175 s install:
-    # about 17.4 min, doubled and rounded up to 5. Re-derived from its first hosted run.
-    timeout-minutes: 35
+    # Stops a hung run: twice the measured job, rounded up to 5. Run 44104376339 (job 134112630168) took 499 s with
+    # no free-disk step, and that step took 46 s on the visual job (job 134077777396): 545 s, doubled 18.2 min.
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -346,8 +354,17 @@ jobs:
       - name: Install dependencies
         run: node ci-install.mjs --frozen-lockfile
 
-      # The same sampler as the fleet entries': its peak decides whether this job needs the free-disk step the visual
-      # job runs (more than 3 GB used, half the 6 GB a stock hosted runner was seen to have free).
+      # The file used 5.7 GiB of / at its peak on a hosted runner (run 44104376339, job 134112630168: 9.7 GiB free
+      # before it, 4.0 GiB at the lowest). That is above 3 GB, half the 6 GB a stock runner was seen to have free. The
+      # same step as the visual job's frees the preinstalled .NET, Android and GHC SDKs, which no step here uses.
+      - name: Free the hosted disk
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
+          df -h /
+
+      # The same sampler as the fleet entries'. The job summary's `Peak disk, hermes` table reads it, and its peak use
+      # is the figure behind the free-disk step above.
       - name: Start the disk sampler
         run: |
           tmp="$(node -p 'require("node:os").tmpdir()')"
