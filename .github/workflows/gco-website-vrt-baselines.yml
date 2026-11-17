@@ -37,7 +37,7 @@ env:
   GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
 
 # Keyed on `website-path` as well as the ref (`devkit/rules/reusable-workflows.md` §8): a
-# multi-frontend repository generates baselines per frontend, and the caller's ref cannot tell those
+# multi-website repository generates baselines per website, and the caller's ref cannot tell those
 # calls apart. `cancel-in-progress: false` — this job COMMITS baseline images. A half-written
 # baseline set outlives the run and then fails the VRT check that consumes it.
 concurrency:

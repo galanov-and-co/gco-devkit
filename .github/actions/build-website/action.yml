@@ -61,8 +61,8 @@ runs:
       id: upload-dist
       uses: actions/upload-artifact@v7
       with:
-        # Per-frontend suffix keeps the name unique when a PR builds multiple
-        # frontends; must stay in sync with the download in gco-website-ci.yml.
+        # Per-website suffix keeps the name unique when a PR builds multiple
+        # websites; must stay in sync with the download in gco-website-ci.yml.
         name: website-dist-${{ steps.artifact-suffix.outputs.value }}
         path: ${{ inputs.website-path }}/dist
         include-hidden-files: true
@@ -74,8 +74,8 @@ runs:
       id: upload-astro-types
       uses: actions/upload-artifact@v7
       with:
-        # Per-frontend suffix keeps the name unique when a PR builds multiple
-        # frontends; must stay in sync with the download in gco-website-ci.yml.
+        # Per-website suffix keeps the name unique when a PR builds multiple
+        # websites; must stay in sync with the download in gco-website-ci.yml.
         name: website-astro-types-${{ steps.artifact-suffix.outputs.value }}
         path: ${{ inputs.website-path }}/.astro
         include-hidden-files: true

@@ -479,8 +479,8 @@ jobs:
           expect-www-redirect: ${{ inputs.expect-www-redirect }}
           version-id: ${{ steps.deploy.outputs.version-id }}
           service-path: ${{ inputs.website-path }}
-          # The probe requests `/` under the site URL's path: the root a sole frontend serves, or
-          # https://example.com/admin/ for a frontend that serves a path (several on one host).
+          # The probe requests `/` under the site URL's path: the root a sole website serves, or
+          # https://example.com/admin/ for a website that serves a path (several on one host).
           version-probe-path: /
           # Kept until every repository can read CLOUDFLARE__CI__WORKERS_RW_TOKEN: one outside its selected list cannot.
           cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}

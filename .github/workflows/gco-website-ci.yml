@@ -58,7 +58,7 @@ env:
   GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
 
 concurrency:
-  # Per-frontend segment so two frontends in one PR get distinct groups and
+  # Per-website segment so two websites in one PR get distinct groups and
   # do not cancel each other. Concurrency group strings allow '/' (github.ref
   # itself contains slashes), so no sanitization is needed here.
   group: website-${{ inputs.website-path }}-${{ github.ref }}
@@ -351,7 +351,7 @@ jobs:
         run: pnpm run lint:astro
 
       # Gated on the `svelte` input (default true): Svelte is the primary island
-      # provider, so callers run this step by default. A React-only frontend with
+      # provider, so callers run this step by default. A React-only website with
       # no Svelte toolchain opts out by passing `svelte: false`
       # (portfolio/rules/frontend/tech-stack.md §2: Svelte default, React fallback).
       - name: Svelte lint
@@ -904,7 +904,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      # Two frontends have nothing this job can dry-run. One with no `wrangler.toml` has not chosen
+      # Two websites have nothing this job can dry-run. One with no `wrangler.toml` has not chosen
       # a mode (`pnpm mode:static` writes it), so nothing deploys it. One in SSR mode cannot deploy
       # through CI until gco-devkit#739. The mode is read the way the template's own scripts read it
       # (`scripts/frontend-mode.ts`): `src/config/frontend-mode.ts` re-exports the active mode's
