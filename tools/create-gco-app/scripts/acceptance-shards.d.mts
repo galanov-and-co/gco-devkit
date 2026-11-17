@@ -2,6 +2,8 @@
 
 export const DURATIONS_FILE: string;
 export const VISUAL_FILE: string;
+export const HERMES_FILE: string;
+export const HOSTED_FILES: readonly string[];
 
 export type Lane = 'shared' | 'private';
 export type Mode = 'run' | 'structure';

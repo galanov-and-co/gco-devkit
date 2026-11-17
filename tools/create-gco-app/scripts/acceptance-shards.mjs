@@ -11,8 +11,9 @@
  * that a file heavier than the bound gets an entry of its own; the entry count is the smallest first-fit-decreasing
  * finds.
  *
- * - `run` packs every acceptance file except the `structure-*` files, which `acceptance-parity` runs, and
- *   `run-frontend-visual`, which `acceptance-visual` runs. The lanes never share an entry: a private-lane entry runs
+ * - `run` packs every acceptance file except the `structure-*` files, which `acceptance-parity` runs, and the hosted
+ *   files (`HOSTED_FILES`): `run-frontend-visual`, which `acceptance-visual` runs, and `run-mobile-hermes-export`,
+ *   which `acceptance-hermes` runs. The lanes never share an entry: a private-lane entry runs
  *   with `GCO_SKIP_SHARED_SCAFFOLDS=1` and so cannot hold a file that reads the shared scaffolds.
  * - `structure` packs the `structure-*` files, all in the shared lane.
  * - `parity` is `acceptance-parity`'s matrix: one `checks` entry, which runs the job's guards and no file, then the
@@ -34,6 +35,9 @@ const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const TESTS_DIR = 'acceptance/tests';
 export const DURATIONS_FILE = 'acceptance/durations.json';
 export const VISUAL_FILE = `${TESTS_DIR}/run-frontend-visual.acceptance.test.ts`;
+export const HERMES_FILE = `${TESTS_DIR}/run-mobile-hermes-export.acceptance.test.ts`;
+/** The files a hosted amd64 job runs, each in a job of its own; the fleet shards leave them out. */
+export const HOSTED_FILES = [VISUAL_FILE, HERMES_FILE];
 const STRUCTURE_PREFIX = `${TESTS_DIR}/structure-`;
 
 /** Every acceptance file in the package, relative to it, sorted. */
@@ -118,7 +122,7 @@ export function groups(mode, files) {
     return [{ lane: 'shared', files: files.filter((f) => f.startsWith(STRUCTURE_PREFIX)) }];
   }
   if (mode === 'run') {
-    const runFiles = files.filter((f) => !f.startsWith(STRUCTURE_PREFIX) && f !== VISUAL_FILE);
+    const runFiles = files.filter((f) => !f.startsWith(STRUCTURE_PREFIX) && !HOSTED_FILES.includes(f));
     return [
       { lane: 'shared', files: runFiles.filter((f) => !isPrivate(f)) },
       { lane: 'private', files: runFiles.filter(isPrivate) },
@@ -128,11 +132,11 @@ export function groups(mode, files) {
 }
 
 /**
- * The files a full run holds: the run mode's groups and the visual file, sorted. The structure files run in
- * `acceptance-parity`, so a full run is the fleet shards plus `acceptance-visual`.
+ * The files a full run holds: the run mode's groups and the hosted files, sorted. The structure files run in
+ * `acceptance-parity`, so a full run is the fleet shards plus `acceptance-visual` and `acceptance-hermes`.
  */
 export function fullRunFiles(files) {
-  return [...groups('run', files).flatMap((group) => group.files), VISUAL_FILE].sort();
+  return [...groups('run', files).flatMap((group) => group.files), ...HOSTED_FILES].sort();
 }
 
 /** The matrix for `mode`: every group packed on its own under `bound`, entries named `<lane>-<n>`. */

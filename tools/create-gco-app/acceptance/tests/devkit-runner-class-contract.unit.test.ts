@@ -88,6 +88,9 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "devkit-ci.yml#acceptance-visual",
   // The nightly's visual job: the same file, hosted for the same reason.
   "devkit-acceptance-nightly.yml#acceptance-visual",
+  // The Hermes bytecode file asserts an x86-64 host; the fleet is arm64 (gco-devkit#1311).
+  "devkit-ci.yml#acceptance-hermes",
+  "devkit-acceptance-nightly.yml#acceptance-hermes",
   "gco-cleanup-storage.yml#cleanup-artifacts",
   "gco-cleanup-storage.yml#cleanup-caches",
   "gco-frontend-deploy-production.yml#validate-inputs",
@@ -331,7 +334,8 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // 60 -> 61: `devkit-ci.yml#acceptance-visual` joined, hosted for the amd64 `vrt-runner` image
     // (recorded beside its entry above).
     // 61 -> 62: `devkit-acceptance-nightly.yml#acceptance-visual` joined, the nightly's visual job.
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(62);
+    // 62 -> 64: `devkit-ci.yml#acceptance-hermes` and the nightly's copy joined, hosted for the x86-64 `hermesc`.
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(64);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(

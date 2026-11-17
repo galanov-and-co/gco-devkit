@@ -16,6 +16,8 @@ import {
   parityMatrix,
   readDurations,
   suiteFiles,
+  HERMES_FILE,
+  HOSTED_FILES,
   VISUAL_FILE,
   weigh,
 } from './acceptance-shards.mjs';
@@ -91,6 +93,7 @@ describe('groups and matrix', () => {
     t('run-root-checks'),
     t('build-root'),
     VISUAL_FILE,
+    HERMES_FILE,
     PRIVATE_LANE_FILES[0]!,
     PRIVATE_LANE_FILES[1]!,
   ];
@@ -101,7 +104,7 @@ describe('groups and matrix', () => {
     expect(m.include.map((e) => e.lane)).toEqual(['shared', 'shared']);
   });
 
-  it('run mode leaves out the structure files and the visual file, and keeps the lanes apart', () => {
+  it('run mode leaves out the structure files and the hosted files, and keeps the lanes apart', () => {
     const m = matrix('run', 10_000, files, {});
     expect(filesOf(m).sort()).toEqual(
       [t('run-root-checks'), t('build-root'), PRIVATE_LANE_FILES[0]!, PRIVATE_LANE_FILES[1]!].sort(),
@@ -130,9 +133,16 @@ describe('groups and matrix', () => {
     expect(filesOf({ include: m.include.slice(1) }).sort()).toEqual([t('structure-a'), t('structure-b')]);
   });
 
-  it('a full run holds the run files and the visual file, never a structure file', () => {
+  it('a full run holds the run files and the hosted files, never a structure file', () => {
     expect(fullRunFiles(files)).toEqual(
-      [t('run-root-checks'), t('build-root'), VISUAL_FILE, PRIVATE_LANE_FILES[0]!, PRIVATE_LANE_FILES[1]!].sort(),
+      [
+        t('run-root-checks'),
+        t('build-root'),
+        VISUAL_FILE,
+        HERMES_FILE,
+        PRIVATE_LANE_FILES[0]!,
+        PRIVATE_LANE_FILES[1]!,
+      ].sort(),
     );
   });
 
@@ -140,12 +150,12 @@ describe('groups and matrix', () => {
     expect(() => groups('nightly', files)).toThrow(/unknown mode/);
   });
 
-  it('places every file of the real suite in exactly one entry of one mode, the visual file in none', () => {
+  it('places every file of the real suite in exactly one entry of one mode, the hosted files in none', () => {
     const real = suiteFiles();
     const all = [...filesOf(matrix('run', 600, real, {})), ...filesOf(matrix('structure', 175, real, {}))];
     expect(all.length).toBe(new Set(all).size);
-    expect(all.sort()).toEqual(real.filter((f) => f !== VISUAL_FILE).sort());
-    expect(real).toContain(VISUAL_FILE);
+    expect(all.sort()).toEqual(real.filter((f) => !HOSTED_FILES.includes(f)).sort());
+    for (const hosted of HOSTED_FILES) expect(real).toContain(hosted);
   });
 });
 

@@ -1,12 +1,12 @@
 name: Acceptance nightly
 
-# The acceptance suite's full run on `main`: the fleet shards, the visual file on a hosted runner and the ledger check
-# over their union. `devkit-ci.yml` runs the suite on pull requests out of draft and never on `push`; this covers
+# The acceptance suite's full run on `main`: the fleet shards, the visual and Hermes files on hosted runners and the
+# ledger check over their union. `devkit-ci.yml` runs the suite on pull requests out of draft and never on `push`; this covers
 # `main`. It runs only when `main` moved since its last green nightly (the planner's lookup), and a green run uploads
 # `acceptance-full-<tree>`, which a create-gco-app release's lookup reads.
 #
-# The `acceptance`, `acceptance-visual` and `acceptance-ledger` jobs are `devkit-ci.yml`'s, step for step, with the
-# pull-request part of each `if` dropped; `devkit-test-shards-contract.unit.test.ts` holds them equal.
+# The `acceptance`, `acceptance-visual`, `acceptance-hermes` and `acceptance-ledger` jobs are `devkit-ci.yml`'s, step
+# for step, with the pull-request part of each `if` dropped; `devkit-test-shards-contract.unit.test.ts` holds them equal.
 
 on:
   # 02:00 Bangkok, outside the working day's pull request load on the fleet.
@@ -292,9 +292,114 @@ jobs:
           include-hidden-files: true
           retention-days: 30
 
+  # `run-mobile-hermes-export`, the Hermes bytecode rows (gco-devkit#1311): `expo export` compiles with the `hermesc`
+  # react-native's `hermes-compiler` ships, whose only Linux build is x86-64, so the file fails on the arm64 fleet by
+  # design. Products make bytecode on x86-64 too (`eas update` on `ubuntu-latest`). The fleet shards leave it out.
+  acceptance-hermes:
+    name: Acceptance (Hermes bytecode)
+    needs: planner
+    if: ${{ needs.planner.outputs.run == 'true' }}
+    # runner-class: slot-expensive
+    #   The file asserts an x86-64 host, and the fleet is arm64. A hosted amd64 runner is the x86-64 host CI has.
+    runs-on: ubuntu-latest
+    # Stops a hung run. No hosted run of it exists yet, so the figure is analytic (§13): 136 s for the file on a loaded
+    # laptop, its shared scaffold build included, at the 6.4 fleet/laptop factor (14.5 min), plus a 175 s install:
+    # about 17.4 min, doubled and rounded up to 5. Re-derived from its first hosted run.
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 26.9.0
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
+
+      # Same credential, file and export as the `test` job's step of this name; the reasons are in the comment there.
+      - name: Authenticate to GitHub Packages (npm)
+        env:
+          GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
+          FALLBACK_TOKEN: ${{ github.token }}
+        run: |
+          NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}"
+          TOKEN="${GH_PACKAGES_TOKEN:-}"
+          if [ -z "$TOKEN" ]; then
+            echo "::warning title=GitHub Packages auth::GH__CI__PACKAGES_R_TOKEN is empty (missing or misnamed). Falling back to github.token, which cannot read unlinked @galanov-and-co/* packages — expect a 403."
+            TOKEN="$FALLBACK_TOKEN"
+          fi
+          touch "$NPMRC_PATH"
+          chmod 0600 "$NPMRC_PATH"
+          printf '\n//npm.pkg.github.com/:_authToken=%s\n' "$TOKEN" >> "$NPMRC_PATH"
+          echo "NPM_CONFIG_USERCONFIG=${NPMRC_PATH}" >> "$GITHUB_ENV"
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: tools/create-gco-app/dependencies/go/go.mod
+          cache-dependency-path: tools/create-gco-app/dependencies/go/go.mod
+          cache: ${{ runner.environment == 'github-hosted' }}
+
+      - name: Install dependencies
+        run: node ci-install.mjs --frozen-lockfile
+
+      # The same sampler as the fleet entries': its peak decides whether this job needs the free-disk step the visual
+      # job runs (more than 3 GB used, half the 6 GB a stock hosted runner was seen to have free).
+      - name: Start the disk sampler
+        run: |
+          tmp="$(node -p 'require("node:os").tmpdir()')"
+          log="${RUNNER_TEMP}/df-samples.txt"
+          : > "$log"
+          # shellcheck disable=SC2016 # the inner script reads its own positional arguments
+          nohup bash -c 'while :; do df -Pk "$1" "$2" | tail -n +2 >> "$3"; sleep 10; done' sampler "$tmp" "$GITHUB_WORKSPACE" "$log" > /dev/null 2>&1 &
+          echo "DF_SAMPLES=${log}" >> "$GITHUB_ENV"
+
+      # `hermes` names its ledger and its times, so neither lands on the visual job's `ledger-shared-all.json` when the
+      # ledger job merges the run's artifacts into one directory.
+      - name: Run the Hermes file
+        env:
+          GCO_ACCEPTANCE_CAPS: node,pnpm,go,docker,docker-dind,browsers
+          GCO_VITEST_SHARD: hermes
+          GCO_ACCEPTANCE_JSON_REPORT: ${{ github.workspace }}/tools/create-gco-app/acceptance/.out/times-hermes.json
+        run: pnpm -C tools/create-gco-app test:acceptance:shared acceptance/tests/run-mobile-hermes-export.acceptance.test.ts
+
+      - name: Report the peak disk use
+        if: ${{ always() && env.DF_SAMPLES != '' }}
+        run: |
+          {
+            echo "### Peak disk, hermes"
+            echo
+            echo "| Filesystem | Mounted on | Size KiB | First free KiB | Lowest free KiB | Peak use KiB |"
+            echo "|---|---|---:|---:|---:|---:|"
+            awk '{ k = $1 " " $6; if (!(k in first)) first[k] = $4; if (!(k in low) || $4 < low[k]) { low[k] = $4; size[k] = $2 } }
+              END { for (k in low) { split(k, p, " "); printf "| %s | %s | %d | %d | %d | %d |\n", p[1], p[2], size[k], first[k], low[k], first[k] - low[k] } }' "$DF_SAMPLES"
+            echo
+            echo "Samples: $(wc -l < "$DF_SAMPLES")"
+          } >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p tools/create-gco-app/acceptance/.out
+          cp "$DF_SAMPLES" tools/create-gco-app/acceptance/.out/
+
+      - name: Upload the times and the ledger
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: acceptance-hermes
+          path: |
+            tools/create-gco-app/acceptance/.out/times-*.json
+            tools/create-gco-app/acceptance/.out/ledger-*.json
+            tools/create-gco-app/acceptance/.out/df-samples.txt
+          # A run that wrote no times or ledger is a defect, not a quiet upload. The files sit under
+          # `acceptance/.out/`, a hidden directory the action skips by default.
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 30
+
   acceptance-ledger:
     name: Acceptance ledger
-    needs: [planner, acceptance, acceptance-visual]
+    needs: [planner, acceptance, acceptance-visual, acceptance-hermes]
     if: ${{ !cancelled() && needs.planner.outputs.run == 'true' }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}

@@ -7,11 +7,11 @@
  * `test` job's matrix is exactly the map's shard keys, with no `include` or `exclude`, the
  * shard step runs the pinned command that selects its packages from the map, and the `ci`
  * job, the one named `Build & Test`, needs `setup`, `test`, `acceptance-parity`, the acceptance planner, `acceptance`,
- * `acceptance-visual` and `acceptance-ledger`, runs whatever they returned and fails unless each succeeded or was
- * skipped where the Design allows it: the two acceptance jobs and the ledger job on `push`, on a draft, or with the
+ * `acceptance-visual`, `acceptance-hermes` and `acceptance-ledger`, runs whatever they returned and fails unless each
+ * succeeded or was skipped where the Design allows it: the three acceptance jobs and the ledger job on `push`, on a draft, or with the
  * planner's flag false, and `acceptance-parity` with the planner's `parity` false alone. The ledger job checks the
  * union of the run's lane ledgers and records the run's coverage under its tree. `devkit-acceptance-nightly.yml` runs
- * on a schedule and on dispatch only, with a planner of its own and `devkit-ci.yml`'s three suite jobs step for step,
+ * on a schedule and on dispatch only, with a planner of its own and `devkit-ci.yml`'s four suite jobs step for step,
  * each without the pull-request part of its condition. `acceptance-parity` is a matrix from the planner: one `checks` entry runs
  * the guards, each `structure` entry runs its packed `structure-*` files, and each step is pinned to its kind. The gate
  * script is pinned as text and also run under bash for each combination. No `defaults` reach the pinned steps. A
@@ -55,6 +55,7 @@ const GATE_ENV: Readonly<Record<string, string>> = {
   PARITY: '${{ needs.planner.outputs.parity }}',
   ACCEPTANCE_RESULT: '${{ needs.acceptance.result }}',
   VISUAL_RESULT: '${{ needs.acceptance-visual.result }}',
+  HERMES_RESULT: '${{ needs.acceptance-hermes.result }}',
   LEDGER_RESULT: '${{ needs.acceptance-ledger.result }}',
 };
 /** The jobs `Build & Test` needs. */
@@ -65,6 +66,7 @@ const GATE_NEEDS = [
   'planner',
   'acceptance',
   'acceptance-visual',
+  'acceptance-hermes',
   'acceptance-ledger',
 ];
 /**
@@ -74,7 +76,7 @@ const GATE_NEEDS = [
  */
 const GATE_RUN = [
   'echo "event: ${EVENT_NAME}; draft: ${DRAFT}; run: ${RUN}; visual: ${VISUAL}; parity: ${PARITY}"',
-  'echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}; acceptance parity: ${PARITY_RESULT}; planner: ${PLANNER_RESULT}; acceptance: ${ACCEPTANCE_RESULT}; acceptance-visual: ${VISUAL_RESULT}; acceptance ledger: ${LEDGER_RESULT}"',
+  'echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}; acceptance parity: ${PARITY_RESULT}; planner: ${PLANNER_RESULT}; acceptance: ${ACCEPTANCE_RESULT}; acceptance-visual: ${VISUAL_RESULT}; acceptance-hermes: ${HERMES_RESULT}; acceptance ledger: ${LEDGER_RESULT}"',
   'problems=()',
   '[ "$SETUP_RESULT" = success ] || problems+=("setup is ${SETUP_RESULT}")',
   '[ "$TEST_RESULT" = success ] || problems+=("the test shards are ${TEST_RESULT}")',
@@ -95,6 +97,11 @@ const GATE_RUN = [
   '  success) ;;',
   '  skipped) [ "$exempt" = true ] || [ "$VISUAL" = false ] || problems+=("acceptance-visual is skipped with visual=${VISUAL}") ;;',
   '  *) problems+=("acceptance-visual is ${VISUAL_RESULT}") ;;',
+  'esac',
+  'case "$HERMES_RESULT" in',
+  '  success) ;;',
+  '  skipped) [ "$exempt" = true ] || [ "$RUN" = false ] || problems+=("acceptance-hermes is skipped with run=${RUN}") ;;',
+  '  *) problems+=("acceptance-hermes is ${HERMES_RESULT}") ;;',
   'esac',
   'case "$LEDGER_RESULT" in',
   '  success) ;;',
@@ -339,6 +346,7 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
     'planner',
     'acceptance',
     'acceptance-visual',
+    'acceptance-hermes',
     'acceptance-ledger',
   ]) {
     if (jobs[id]?.defaults !== undefined) problems.push(`job ${id} sets defaults`);
@@ -405,6 +413,7 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
     'planner',
     'acceptance',
     'acceptance-visual',
+    'acceptance-hermes',
     'acceptance-ledger',
   ]) {
     if (typeof jobs[id]?.['timeout-minutes'] !== 'number')
@@ -423,7 +432,7 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
 }
 
 /** The ledger job's pinned parts: what it waits for, when it runs, the check, the record and its upload. */
-const LEDGER_NEEDS = ['planner', 'acceptance', 'acceptance-visual'];
+const LEDGER_NEEDS = ['planner', 'acceptance', 'acceptance-visual', 'acceptance-hermes'];
 /** `!cancelled()`: a red entry still has its ledgers checked, so a ledger missing from a red run is named. */
 const LEDGER_IF =
   "${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.run == 'true' }}";
@@ -479,7 +488,7 @@ function ledgerJobProblems(job: Job | undefined): string[] {
   if (job === undefined) return ['no `acceptance-ledger` job'];
   const problems: string[] = [];
   if (canonical(job.needs) !== canonical(LEDGER_NEEDS))
-    problems.push('acceptance-ledger does not need the planner, acceptance and acceptance-visual');
+    problems.push('acceptance-ledger does not need the planner and the three acceptance jobs');
   if (job.if !== LEDGER_IF) problems.push('acceptance-ledger does not run on its pinned condition');
   const tail = (job.steps ?? []).slice(-4);
   const pinned = [LEDGER_DOWNLOAD, LEDGER_CHECK, LEDGER_RECORD, LEDGER_UPLOAD];
@@ -515,6 +524,8 @@ const ACCEPTANCE_IFS: Readonly<Record<string, string>> = {
     "${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.run == 'true' }}",
   'acceptance-visual':
     "${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.visual == 'true' }}",
+  'acceptance-hermes':
+    "${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.run == 'true' }}",
 };
 const ACCEPTANCE_MATRIX = '${{ fromJSON(needs.planner.outputs.matrix) }}';
 
@@ -557,7 +568,7 @@ function plannerProblems(jobs: Record<string, Job>): string[] {
 }
 
 /** The jobs that run the build and run tiers: each is a full-suite run and may allow no skip. */
-const ACCEPTANCE_RUN_JOBS = ['acceptance', 'acceptance-visual'] as const;
+const ACCEPTANCE_RUN_JOBS = ['acceptance', 'acceptance-visual', 'acceptance-hermes'] as const;
 
 /**
  * Every way a job that runs the suite's tiers could let a skip through: the allowance set on the job or on any of
@@ -980,6 +991,7 @@ const ALL_GREEN: Readonly<Record<string, string>> = {
   PARITY: 'true',
   ACCEPTANCE_RESULT: 'success',
   VISUAL_RESULT: 'success',
+  HERMES_RESULT: 'success',
   LEDGER_RESULT: 'success',
 };
 
@@ -991,6 +1003,7 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
   const skipped = {
     ACCEPTANCE_RESULT: 'skipped',
     VISUAL_RESULT: 'skipped',
+    HERMES_RESULT: 'skipped',
     LEDGER_RESULT: 'skipped',
   };
   const passes: [string, Record<string, string>][] = [
@@ -1008,15 +1021,15 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
       { RUN: 'false', VISUAL: 'false', ...skipped },
     ],
     [
-      'acceptance and the ledger skipped with run false, the visual job green',
-      { RUN: 'false', ACCEPTANCE_RESULT: 'skipped', LEDGER_RESULT: 'skipped' },
+      'acceptance, the Hermes job and the ledger skipped with run false, the visual job green',
+      { RUN: 'false', ACCEPTANCE_RESULT: 'skipped', HERMES_RESULT: 'skipped', LEDGER_RESULT: 'skipped' },
     ],
     [
       'the visual job skipped with visual false, acceptance green',
       { VISUAL: 'false', VISUAL_RESULT: 'skipped' },
     ],
     [
-      'a skip-set pull request: parity, run and visual false, all three jobs skipped',
+      'a skip-set pull request: parity, run and visual false, all four jobs skipped',
       { PARITY: 'false', PARITY_RESULT: 'skipped', RUN: 'false', VISUAL: 'false', ...skipped },
     ],
   ];
@@ -1062,6 +1075,21 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
       'a failed ledger check on a draft',
       { DRAFT: 'true', LEDGER_RESULT: 'failure' },
       'the acceptance ledger is failure',
+    ],
+    [
+      'a skipped acceptance-hermes with run true on a ready pull request',
+      { HERMES_RESULT: 'skipped' },
+      'acceptance-hermes is skipped with run=true',
+    ],
+    [
+      'a skipped acceptance-hermes whose planner wrote no flag',
+      { RUN: '', ACCEPTANCE_RESULT: 'skipped', HERMES_RESULT: 'skipped', LEDGER_RESULT: 'skipped' },
+      'acceptance-hermes is skipped with run=',
+    ],
+    [
+      'a failed acceptance-hermes on a draft',
+      { DRAFT: 'true', HERMES_RESULT: 'failure' },
+      'acceptance-hermes is failure',
     ],
     [
       'a cancelled acceptance-visual',
@@ -1123,7 +1151,7 @@ describe('Build & Test — the planner and the jobs it drives', () => {
       d.jobs['planner']!.steps!.find((s) => s.name === CHANGES_STEP)!;
 
     // A dropped need hides the job's result from the gate.
-    for (const need of ['planner', 'acceptance', 'acceptance-visual', 'acceptance-ledger']) {
+    for (const need of ['planner', 'acceptance', 'acceptance-visual', 'acceptance-hermes', 'acceptance-ledger']) {
       const dropped = doc();
       dropped.jobs['ci']!.needs = GATE_NEEDS.filter((n) => n !== need);
       expect(shardWiringProblems(dropped, keys)).toEqual([`Build & Test does not need ${need}`]);
@@ -1185,6 +1213,22 @@ describe('Build & Test — the planner and the jobs it drives', () => {
     expect(shardWiringProblems(unflagged, keys)).toEqual([
       'acceptance-visual does not run on its pinned condition',
     ]);
+
+    // The Hermes job runs on a draft no more than the fleet entries do.
+    const hermesOnDraft = doc();
+    hermesOnDraft.jobs['acceptance-hermes']!.if = "${{ needs.planner.outputs.run == 'true' }}";
+    expect(shardWiringProblems(hermesOnDraft, keys)).toEqual([
+      'acceptance-hermes does not run on its pinned condition',
+    ]);
+
+    // Its run step declares every capability, as each suite run does.
+    const hermesCaps = doc();
+    hermesCaps.jobs['acceptance-hermes']!.steps!.find((s) => s.name === 'Run the Hermes file')!.env![
+      CAPABILITIES_ENV
+    ] = 'node,pnpm';
+    expect(shardWiringProblems(hermesCaps, keys)).toEqual([
+      'acceptance-hermes step "Run the Hermes file" does not declare every capability',
+    ]);
     const drafts = doc();
     drafts.jobs['acceptance']!.if = "${{ needs.planner.outputs.run == 'true' }}";
     expect(shardWiringProblems(drafts, keys)).toEqual([
@@ -1206,7 +1250,7 @@ describe('Build & Test — the planner and the jobs it drives', () => {
     const noVisualNeed = doc();
     ledgerOf(noVisualNeed).needs = ['planner', 'acceptance'];
     expect(shardWiringProblems(noVisualNeed, keys)).toEqual([
-      'acceptance-ledger does not need the planner, acceptance and acceptance-visual',
+      'acceptance-ledger does not need the planner and the three acceptance jobs',
     ]);
     const greenOnly = doc();
     ledgerOf(greenOnly).if = String(ledgerOf(greenOnly).if).replace('!cancelled() && ', '');
@@ -1248,6 +1292,7 @@ const NIGHTLY = '.github/workflows/devkit-acceptance-nightly.yml';
 const NIGHTLY_IFS: Readonly<Record<string, string>> = {
   acceptance: "${{ needs.planner.outputs.run == 'true' }}",
   'acceptance-visual': "${{ needs.planner.outputs.visual == 'true' }}",
+  'acceptance-hermes': "${{ needs.planner.outputs.run == 'true' }}",
   'acceptance-ledger': "${{ !cancelled() && needs.planner.outputs.run == 'true' }}",
 };
 const NIGHTLY_PLANNER_OUTPUTS = {
@@ -1271,7 +1316,8 @@ function nightlyProblems(nightly: unknown, ci: unknown): string[] {
   const jobs = jobsOf(nightly);
   const ids = Object.keys(jobs).sort();
   if (
-    ids.join(',') !== ['acceptance', 'acceptance-ledger', 'acceptance-visual', 'planner'].join(',')
+    ids.join(',') !==
+    ['acceptance', 'acceptance-hermes', 'acceptance-ledger', 'acceptance-visual', 'planner'].join(',')
   )
     problems.push(`the nightly's jobs are ${ids.join(', ')}`);
   const planner = jobs['planner'];
@@ -1352,7 +1398,7 @@ describe('the acceptance nightly', () => {
     const extra = doc();
     extra.jobs['acceptance-parity'] = {};
     expect(nightlyProblems(extra, ci)).toEqual([
-      "the nightly's jobs are acceptance, acceptance-ledger, acceptance-parity, acceptance-visual, planner",
+      "the nightly's jobs are acceptance, acceptance-hermes, acceptance-ledger, acceptance-parity, acceptance-visual, planner",
     ]);
   });
 });

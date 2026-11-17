@@ -742,15 +742,120 @@ jobs:
           include-hidden-files: true
           retention-days: 30
 
-  # The run's ledgers checked as one run (`acceptance/harness/ledger.ts`): the fleet entries' and the visual job's,
-  # never the parity entries', whose structure files execute no CI step. `acceptance:ledger:check` fails when a
+  # `run-mobile-hermes-export`, the Hermes bytecode rows (gco-devkit#1311): `expo export` compiles with the `hermesc`
+  # react-native's `hermes-compiler` ships, whose only Linux build is x86-64, so the file fails on the arm64 fleet by
+  # design. Products make bytecode on x86-64 too (`eas update` on `ubuntu-latest`). The fleet shards leave it out.
+  acceptance-hermes:
+    name: Acceptance (Hermes bytecode)
+    needs: planner
+    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.run == 'true' }}
+    # runner-class: slot-expensive
+    #   The file asserts an x86-64 host, and the fleet is arm64. A hosted amd64 runner is the x86-64 host CI has.
+    runs-on: ubuntu-latest
+    # Stops a hung run. No hosted run of it exists yet, so the figure is analytic (§13): 136 s for the file on a loaded
+    # laptop, its shared scaffold build included, at the 6.4 fleet/laptop factor (14.5 min), plus a 175 s install:
+    # about 17.4 min, doubled and rounded up to 5. Re-derived from its first hosted run.
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 26.9.0
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
+
+      # Same credential, file and export as the `test` job's step of this name; the reasons are in the comment there.
+      - name: Authenticate to GitHub Packages (npm)
+        env:
+          GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
+          FALLBACK_TOKEN: ${{ github.token }}
+        run: |
+          NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}"
+          TOKEN="${GH_PACKAGES_TOKEN:-}"
+          if [ -z "$TOKEN" ]; then
+            echo "::warning title=GitHub Packages auth::GH__CI__PACKAGES_R_TOKEN is empty (missing or misnamed). Falling back to github.token, which cannot read unlinked @galanov-and-co/* packages — expect a 403."
+            TOKEN="$FALLBACK_TOKEN"
+          fi
+          touch "$NPMRC_PATH"
+          chmod 0600 "$NPMRC_PATH"
+          printf '\n//npm.pkg.github.com/:_authToken=%s\n' "$TOKEN" >> "$NPMRC_PATH"
+          echo "NPM_CONFIG_USERCONFIG=${NPMRC_PATH}" >> "$GITHUB_ENV"
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: tools/create-gco-app/dependencies/go/go.mod
+          cache-dependency-path: tools/create-gco-app/dependencies/go/go.mod
+          cache: ${{ runner.environment == 'github-hosted' }}
+
+      - name: Install dependencies
+        run: node ci-install.mjs --frozen-lockfile
+
+      # The same sampler as the fleet entries': its peak decides whether this job needs the free-disk step the visual
+      # job runs (more than 3 GB used, half the 6 GB a stock hosted runner was seen to have free).
+      - name: Start the disk sampler
+        run: |
+          tmp="$(node -p 'require("node:os").tmpdir()')"
+          log="${RUNNER_TEMP}/df-samples.txt"
+          : > "$log"
+          # shellcheck disable=SC2016 # the inner script reads its own positional arguments
+          nohup bash -c 'while :; do df -Pk "$1" "$2" | tail -n +2 >> "$3"; sleep 10; done' sampler "$tmp" "$GITHUB_WORKSPACE" "$log" > /dev/null 2>&1 &
+          echo "DF_SAMPLES=${log}" >> "$GITHUB_ENV"
+
+      # `hermes` names its ledger and its times, so neither lands on the visual job's `ledger-shared-all.json` when the
+      # ledger job merges the run's artifacts into one directory.
+      - name: Run the Hermes file
+        env:
+          GCO_ACCEPTANCE_CAPS: node,pnpm,go,docker,docker-dind,browsers
+          GCO_VITEST_SHARD: hermes
+          GCO_ACCEPTANCE_JSON_REPORT: ${{ github.workspace }}/tools/create-gco-app/acceptance/.out/times-hermes.json
+        run: pnpm -C tools/create-gco-app test:acceptance:shared acceptance/tests/run-mobile-hermes-export.acceptance.test.ts
+
+      - name: Report the peak disk use
+        if: ${{ always() && env.DF_SAMPLES != '' }}
+        run: |
+          {
+            echo "### Peak disk, hermes"
+            echo
+            echo "| Filesystem | Mounted on | Size KiB | First free KiB | Lowest free KiB | Peak use KiB |"
+            echo "|---|---|---:|---:|---:|---:|"
+            awk '{ k = $1 " " $6; if (!(k in first)) first[k] = $4; if (!(k in low) || $4 < low[k]) { low[k] = $4; size[k] = $2 } }
+              END { for (k in low) { split(k, p, " "); printf "| %s | %s | %d | %d | %d | %d |\n", p[1], p[2], size[k], first[k], low[k], first[k] - low[k] } }' "$DF_SAMPLES"
+            echo
+            echo "Samples: $(wc -l < "$DF_SAMPLES")"
+          } >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p tools/create-gco-app/acceptance/.out
+          cp "$DF_SAMPLES" tools/create-gco-app/acceptance/.out/
+
+      - name: Upload the times and the ledger
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: acceptance-hermes
+          path: |
+            tools/create-gco-app/acceptance/.out/times-*.json
+            tools/create-gco-app/acceptance/.out/ledger-*.json
+            tools/create-gco-app/acceptance/.out/df-samples.txt
+          # A run that wrote no times or ledger is a defect, not a quiet upload. The files sit under
+          # `acceptance/.out/`, a hidden directory the action skips by default.
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 30
+
+  # The run's ledgers checked as one run (`acceptance/harness/ledger.ts`): the fleet entries', the visual job's and the
+  # Hermes job's, never the parity entries', whose structure files execute no CI step. `acceptance:ledger:check` fails when a
   # required CI step ran in no entry, or a discovered one in none. The record then says what the run covered: it is
   # uploaded as `acceptance-full-<tree>` when every file a full run holds has a ledger entry, else as
   # `acceptance-partial-<tree>`, and a create-gco-app release's lookup reads the first (`acceptance-changes.mjs`).
   # It runs whenever `acceptance` was due, a red entry included, so a ledger missing from a red run is named too.
   acceptance-ledger:
     name: Acceptance ledger
-    needs: [planner, acceptance, acceptance-visual]
+    needs: [planner, acceptance, acceptance-visual, acceptance-hermes]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.run == 'true' }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
@@ -818,7 +923,7 @@ jobs:
   # when the planner's `run` is false; `acceptance-visual` only on `push`, on a draft, or when `visual` is false. Any other result fails, a skip with a flag the planner never wrote included.
   ci:
     name: Build & Test
-    needs: [setup, test, acceptance-parity, planner, acceptance, acceptance-visual, acceptance-ledger]
+    needs: [setup, test, acceptance-parity, planner, acceptance, acceptance-visual, acceptance-hermes, acceptance-ledger]
     if: ${{ always() }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
@@ -838,10 +943,11 @@ jobs:
           PARITY: ${{ needs.planner.outputs.parity }}
           ACCEPTANCE_RESULT: ${{ needs.acceptance.result }}
           VISUAL_RESULT: ${{ needs.acceptance-visual.result }}
+          HERMES_RESULT: ${{ needs.acceptance-hermes.result }}
           LEDGER_RESULT: ${{ needs.acceptance-ledger.result }}
         run: |
           echo "event: ${EVENT_NAME}; draft: ${DRAFT}; run: ${RUN}; visual: ${VISUAL}; parity: ${PARITY}"
-          echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}; acceptance parity: ${PARITY_RESULT}; planner: ${PLANNER_RESULT}; acceptance: ${ACCEPTANCE_RESULT}; acceptance-visual: ${VISUAL_RESULT}; acceptance ledger: ${LEDGER_RESULT}"
+          echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}; acceptance parity: ${PARITY_RESULT}; planner: ${PLANNER_RESULT}; acceptance: ${ACCEPTANCE_RESULT}; acceptance-visual: ${VISUAL_RESULT}; acceptance-hermes: ${HERMES_RESULT}; acceptance ledger: ${LEDGER_RESULT}"
           problems=()
           [ "$SETUP_RESULT" = success ] || problems+=("setup is ${SETUP_RESULT}")
           [ "$TEST_RESULT" = success ] || problems+=("the test shards are ${TEST_RESULT}")
@@ -862,6 +968,11 @@ jobs:
             success) ;;
             skipped) [ "$exempt" = true ] || [ "$VISUAL" = false ] || problems+=("acceptance-visual is skipped with visual=${VISUAL}") ;;
             *) problems+=("acceptance-visual is ${VISUAL_RESULT}") ;;
+          esac
+          case "$HERMES_RESULT" in
+            success) ;;
+            skipped) [ "$exempt" = true ] || [ "$RUN" = false ] || problems+=("acceptance-hermes is skipped with run=${RUN}") ;;
+            *) problems+=("acceptance-hermes is ${HERMES_RESULT}") ;;
           esac
           case "$LEDGER_RESULT" in
             success) ;;
