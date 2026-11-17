@@ -229,11 +229,8 @@ function goChecks(
         },
         { label: `go-${name}-fmt-neg`, reads: goComponent(name) },
       );
-      // make exits 2 when a recipe fails. A copy that cannot run the recipe
-      // (no `gofmt` on PATH, no Makefile) also exits non-zero, so the finding
-      // is pinned too: gofmt's own header and the mutated file, matched from
-      // the line start. The recipe lines are `@`-silenced, so make echoes none
-      // of this text.
+      // The recipe lines are `@`-silenced, so make echoes none of the text
+      // matched below.
       expect(
         result.exitCode,
         `go ${name} fmt-check must FAIL (make: 2) on an unformatted .go file:\n` +
