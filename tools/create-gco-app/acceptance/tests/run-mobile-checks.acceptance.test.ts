@@ -208,6 +208,7 @@ import {
   type CommandResult,
   type GeneratedScaffold,
   type InstanceBattery,
+  WITHOUT_NODE_MODULES,
 } from '../harness/index.js';
 
 // §6.8 — gate on the ACTUAL prerequisites, not the full run capability set. The
@@ -378,7 +379,7 @@ function withNativeKeysCommitted<T>(
       ).toBe(target.installed);
       return body({ copy, appDir, tags });
     },
-    { label: target.label, excludeNodeModules: !target.installed },
+    { label: target.label, ...(target.installed ? {} : { reads: WITHOUT_NODE_MODULES }) },
   );
 }
 
@@ -627,7 +628,7 @@ function mobileChecks(
               timeout: 6 * 60_000,
             });
           },
-          { label: `mobile-${name}-format-neg`, excludeNodeModules: false },
+          { label: `mobile-${name}-format-neg` },
         );
         expect(
           result.exitCode,
@@ -681,7 +682,7 @@ function mobileChecks(
               timeout: 6 * 60_000,
             });
           },
-          { label: `mobile-${name}-lint-neg`, excludeNodeModules: false },
+          { label: `mobile-${name}-lint-neg` },
         );
         expect(
           result.exitCode,
@@ -704,7 +705,7 @@ function mobileChecks(
               timeout: 6 * 60_000,
             });
           },
-          { label: `mobile-${name}-filename-neg`, excludeNodeModules: false },
+          { label: `mobile-${name}-filename-neg` },
         );
         expect(
           result.exitCode,
@@ -734,7 +735,7 @@ function mobileChecks(
               timeout: 6 * 60_000,
             });
           },
-          { label: `mobile-${name}-import-neg`, excludeNodeModules: false },
+          { label: `mobile-${name}-import-neg` },
         );
         expect(
           result.exitCode,
@@ -765,7 +766,7 @@ function mobileChecks(
               timeout: 6 * 60_000,
             });
           },
-          { label: `mobile-${name}-color-neg`, excludeNodeModules: false },
+          { label: `mobile-${name}-color-neg` },
         );
         expect(
           result.exitCode,
@@ -801,7 +802,7 @@ function mobileChecks(
             timeout: 6 * 60_000,
           });
         },
-        { label, excludeNodeModules: false },
+        { label },
       );
       expect(
         countEslintFiles(result),
@@ -926,7 +927,7 @@ function mobileChecks(
               timeout: 10 * 60_000,
             });
           },
-          { label: `mobile-${name}-testunit-neg`, excludeNodeModules: false },
+          { label: `mobile-${name}-testunit-neg` },
         );
         expect(
           result.exitCode,
@@ -1006,7 +1007,6 @@ function mobileChecks(
             },
             {
               label: `mobile-${name}-${key.replace(/:/g, '-')}`,
-              excludeNodeModules: false,
             },
           );
           expect(
@@ -1153,7 +1153,7 @@ function mobileChecks(
               await cleanupDir(outDir);
             }
           },
-          { label: `mobile-${name}-build-tokens-neg`, excludeNodeModules: false },
+          { label: `mobile-${name}-build-tokens-neg` },
         );
         // The defect is SILENT, so this negative inverts the usual shape: the
         // export must still SUCCEED. Asserting a non-zero exit here would be
@@ -1215,7 +1215,7 @@ function mobileChecks(
               await cleanupDir(outDir);
             }
           },
-          { label: `mobile-${name}-build-neg`, excludeNodeModules: false },
+          { label: `mobile-${name}-build-neg` },
         );
         expect(
           result.exitCode,

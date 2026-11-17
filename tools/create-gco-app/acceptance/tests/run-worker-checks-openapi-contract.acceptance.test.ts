@@ -253,7 +253,7 @@ describe('run — installed Worker OpenAPI contract [run]', () => {
             expect(source).toContain('/contract/items/:id');
             await writeFile(file, source.replace('/contract/items/:id', '/contract/items/{id}'));
             return runWorkerTest(mutated, 'generated route accepts a validated path parameter');
-          }, { label: 'worker-openapi-route-original-defect', excludeNodeModules: false });
+          }, { label: 'worker-openapi-route-original-defect' });
           expect(routeProbe.exitCode).not.toBe(0);
           expect(routeProbe.output).toContain('generated route accepts a validated path parameter');
           expect(routeProbe.output).toContain('404');
@@ -265,14 +265,14 @@ describe('run — installed Worker OpenAPI contract [run]', () => {
               mutated,
               'generated route rejects an invalid path parameter with the exact envelope',
             );
-          }, { label: 'worker-openapi-validator-original-defect', excludeNodeModules: false });
+          }, { label: 'worker-openapi-validator-original-defect' });
           expect(validatorProbe.exitCode).not.toBe(0);
           expect(validatorProbe.output).toContain(
             'generated route rejects an invalid path parameter with the exact envelope',
           );
           expect(validatorProbe.output).toContain('400');
         },
-        { label: 'worker-openapi-contract-positive', excludeNodeModules: false },
+        { label: 'worker-openapi-contract-positive' },
       );
     },
     30 * 60_000,

@@ -44,6 +44,7 @@ import {
   Tier,
   withMutatedCopy,
   type GeneratedScaffold,
+  WITHOUT_NODE_MODULES,
 } from '../harness/index.js';
 
 const gate = requireTier(Tier.Build);
@@ -127,7 +128,7 @@ async function deployCheckout(projectDir: string, body: (frontend: string) => Pr
       expect(existsSync(path.join(copy, 'node_modules')), 'the deploy copy has a root node_modules').toBe(false);
       await body(frontend);
     },
-    { label: 'no-install-deploy', excludeNodeModules: true },
+    { label: 'no-install-deploy', reads: WITHOUT_NODE_MODULES },
   );
 }
 
@@ -197,7 +198,7 @@ describe('build — a static frontend deploys from a checkout with nothing insta
             console.log(`[no-install-deploy] control, source main: exit ${run.exitCode}, ${UNRESOLVED_ROUTER}`);
           });
         },
-        { label: 'no-install-deploy-build', excludeNodeModules: false },
+        { label: 'no-install-deploy-build' },
       );
     },
     ROW_TIMEOUT,

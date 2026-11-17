@@ -668,7 +668,7 @@ describe('copyScaffold — copy ladder', () => {
     const failure = await withCopyEnv(pin('clonefile'), () =>
       copyScaffold(projectDir, {
         label: 'pin-ran',
-        excludeNodeModules: true,
+        reads: ['.'],
       }).then(
         () => undefined,
         (err: unknown) => err as Error,
@@ -733,7 +733,7 @@ describe('copyScaffold — filtered copy', () => {
   });
 
   it('drops node_modules and stays on method copy even when a faster method is available', async () => {
-    // `excludeNodeModules` is an `fs.cp` `filter` callback and neither
+    // A read set is an `fs.cp` `filter` callback and neither
     // `clonefile(2)` nor shell `cp` has an equivalent. It is live at four run
     // sites and had NO default-suite coverage before this row.
     const built = await makeInvariantScaffold('filtered');
@@ -741,7 +741,7 @@ describe('copyScaffold — filtered copy', () => {
 
     const copy = await copyScaffold(built.projectDir, {
       label: 'filtered',
-      excludeNodeModules: true,
+      reads: ['.'],
     });
     const after = copyStats();
 
@@ -763,13 +763,148 @@ describe('copyScaffold — filtered copy', () => {
     await withCopyEnv(pin('clonefile'), () =>
       copyScaffold(built.projectDir, {
         label: 'filtered-pinned',
-        excludeNodeModules: true,
+        reads: ['.'],
       }),
     );
     const after = copyStats();
 
     expect(after.byMethod.copy - before.byMethod.copy).toBe(1);
     expect(after.byMethod.clonefile - before.byMethod.clonefile).toBe(0);
+  });
+});
+
+describe('copyScaffold — read set', () => {
+  afterAll(async () => {
+    await cleanupAll();
+  });
+
+  /**
+   * A scaffold-shaped tree: two Go services, a database dir beside them, root
+   * files, a component `node_modules`, and the one symlink a real scaffold holds
+   * outside `node_modules` (`CLAUDE.md -> AGENTS.md`).
+   */
+  async function makeReadSetScaffold(slug: string): Promise<string> {
+    const projectDir = projectDirFor(await makeScenarioDir(slug), 'acceptance-app');
+    const files: Record<string, string> = {
+      'package.json': '{}\n',
+      'pnpm-lock.yaml': 'lockfileVersion: 9.0\n',
+      'osv-scanner.toml': '\n',
+      'AGENTS.md': 'agents\n',
+      'server/server/go.mod': 'module a\n',
+      'server/server/go.sum': '\n',
+      'server/server/main.go': 'package main\n',
+      'server/server/node_modules/x/index.js': '\n',
+      'server/worker/go.mod': 'module b\n',
+      'server/worker/go.sum': '\n',
+      'server/postgres/main/schema.sql': '\n',
+      'frontend/main/src/page.astro': '\n',
+      'node_modules/.pnpm/dep/index.js': '\n',
+    };
+    for (const [rel, text] of Object.entries(files)) {
+      await mkdir(path.dirname(path.join(projectDir, rel)), { recursive: true });
+      await writeFile(path.join(projectDir, rel), text);
+    }
+    await symlink('AGENTS.md', path.join(projectDir, 'CLAUDE.md'));
+    return projectDir;
+  }
+
+  /** Every file and link in a copy, project-relative, sorted. */
+  async function filesIn(dir: string): Promise<string[]> {
+    const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+    return entries
+      .filter((e) => !e.isDirectory())
+      .map((e) => path.relative(dir, path.join(e.parentPath, e.name)))
+      .sort();
+  }
+
+  it('copies only the matched paths, `*` within one segment, and no node_modules', async () => {
+    const source = await makeReadSetScaffold('reads-paths');
+    const before = copyStats();
+
+    const copy = await copyScaffold(source, {
+      label: 'reads-paths',
+      reads: ['package.json', 'server/*/go.mod', 'server/server'],
+    });
+    const after = copyStats();
+
+    expect(await filesIn(copy)).toEqual([
+      'package.json',
+      'server/server/go.mod',
+      'server/server/go.sum',
+      'server/server/main.go',
+      'server/worker/go.mod',
+    ]);
+    // One logical copy, on the one method a filter can use, and not a demotion.
+    expect(after.copies - before.copies).toBe(1);
+    expect(after.byMethod.copy - before.byMethod.copy).toBe(1);
+    expect(after.demotions - before.demotions).toBe(0);
+  });
+
+  it('`.` is the whole tree but every node_modules', async () => {
+    const source = await makeReadSetScaffold('reads-dot');
+    const copy = await copyScaffold(source, { label: 'reads-dot', reads: ['.'] });
+
+    const files = await filesIn(copy);
+    expect(files.filter((f) => f.split(path.sep).includes('node_modules'))).toEqual([]);
+    expect(files).toContain('server/postgres/main/schema.sql');
+    expect(await readlink(path.join(copy, 'CLAUDE.md'))).toBe('AGENTS.md');
+  });
+
+  it('refuses an entry that matches nothing, before creating anything', async () => {
+    const source = await makeReadSetScaffold('reads-missing');
+    const root = path.dirname(path.dirname(source));
+    const entriesBefore = await readdir(root);
+
+    await expect(
+      copyScaffold(source, { label: 'reads-missing', reads: ['package.json', 'server/*/go.work'] }),
+    ).rejects.toThrow(/read set entry "server\/\*\/go\.work" matches nothing/);
+    expect(await readdir(root)).toEqual(entriesBefore);
+  });
+
+  it.each([
+    [[] as string[], /an empty read set copies nothing/],
+    [['../outside'], /is not a scaffold-relative POSIX path/],
+    [['/abs'], /is not a scaffold-relative POSIX path/],
+    [['server/./go.mod'], /is not a scaffold-relative POSIX path/],
+    [['server//go.mod'], /is not a scaffold-relative POSIX path/],
+    [['server/server/node_modules'], /is not a scaffold-relative POSIX path/],
+    [['server/**'], /is not a scaffold-relative POSIX path/],
+  ])('refuses the read set %j', async (reads, message) => {
+    const source = await makeReadSetScaffold('reads-bad');
+    await expect(copyScaffold(source, { label: 'reads-bad', reads })).rejects.toThrow(message);
+  });
+
+  it('fails the copy when a copied link points at a path the read set left out', async () => {
+    const source = await makeReadSetScaffold('reads-dangling');
+    await expect(
+      copyScaffold(source, { label: 'reads-dangling', reads: ['CLAUDE.md'] }),
+    ).rejects.toThrow(/read-set path CLAUDE\.md is missing from the copy or does not resolve in it/);
+    // With its target, the same link resolves and the copy is taken.
+    const copy = await copyScaffold(source, {
+      label: 'reads-dangling-ok',
+      reads: ['CLAUDE.md', 'AGENTS.md'],
+    });
+    await expect(readFile(path.join(copy, 'CLAUDE.md'), 'utf-8')).resolves.toBe('agents\n');
+  });
+
+  it('verifies every matched path in the copy', async () => {
+    const source = await makeReadSetScaffold('reads-verify');
+    const samples = await collectCopySamples(source, ['package.json', 'server/*/go.mod']);
+    expect(samples).toEqual({
+      topLevel: ['package.json', 'server'],
+      symlinks: [],
+      required: ['package.json', 'server/server/go.mod', 'server/worker/go.mod'],
+    });
+
+    const copy = await copyScaffold(source, {
+      label: 'reads-verify',
+      reads: ['package.json', 'server/*/go.mod'],
+    });
+    await verifyCopy(copy, samples);
+    await rm(path.join(copy, 'server/worker/go.mod'));
+    await expect(verifyCopy(copy, samples)).rejects.toThrow(
+      /read-set path server\/worker\/go\.mod is missing from the copy/,
+    );
   });
 });
 
@@ -906,7 +1041,7 @@ describe('the per-copy verification set', () => {
     // `verifyCopy` collapse to a top-level name compare while still reporting
     // success, so "it returned samples" has to be asserted, not assumed.
     const built = await makeInvariantScaffold('samples');
-    const samples = await collectCopySamples(built.projectDir, false);
+    const samples = await collectCopySamples(built.projectDir);
 
     expect(samples.symlinks).toHaveLength(2);
     expect(samples.symlinks.map((s) => s.rel)).toEqual([
@@ -923,7 +1058,7 @@ describe('the per-copy verification set', () => {
 
   it('collects nothing under node_modules for a filtered copy', async () => {
     const built = await makeInvariantScaffold('samples-filtered');
-    const samples = await collectCopySamples(built.projectDir, true);
+    const samples = await collectCopySamples(built.projectDir, ['.']);
 
     expect(samples.symlinks).toEqual([]);
     expect(samples.executable).toBeUndefined();
@@ -948,7 +1083,7 @@ describe('the per-copy verification set', () => {
     await symlink('../other', path.join(projectDir, 'node_modules', 'alias'));
     await mkdir(path.join(projectDir, dir), { recursive: true });
 
-    await expect(collectCopySamples(projectDir, false)).rejects.toThrow(expected);
+    await expect(collectCopySamples(projectDir)).rejects.toThrow(expected);
   });
 
   it('refuses to collect when a node_modules tree yields no symlink at all', async () => {
@@ -956,7 +1091,7 @@ describe('the per-copy verification set', () => {
     const projectDir = path.join(scenarioDir, 'acceptance-app');
     await mkdir(path.join(projectDir, 'node_modules', 'plain'), { recursive: true });
 
-    await expect(collectCopySamples(projectDir, false)).rejects.toThrow(
+    await expect(collectCopySamples(projectDir)).rejects.toThrow(
       /any symlink under node_modules/,
     );
   });
@@ -979,7 +1114,7 @@ describe('the per-copy verification set', () => {
       slug: string,
     ): Promise<{ samples: CopySamples; copy: string }> {
       const built = await makeInvariantScaffold(slug);
-      const samples = await collectCopySamples(built.projectDir, false);
+      const samples = await collectCopySamples(built.projectDir);
       const copy = await copyScaffold(built.projectDir, { label: slug });
       return { samples, copy };
     }
@@ -1069,7 +1204,7 @@ describe('the per-copy verification set', () => {
       await writeFile(path.join(projectDir, 'a.txt'), 'x\n');
 
       await expect(
-        copyScaffold(projectDir, { label: 'verify-e2e', excludeNodeModules: true }),
+        copyScaffold(projectDir, { label: 'verify-e2e', reads: ['.'] }),
       ).rejects.toThrow(/produced no readable destination/);
     });
   });

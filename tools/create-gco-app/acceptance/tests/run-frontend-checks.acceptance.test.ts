@@ -428,7 +428,7 @@ function frontendChecks(
           await installProbeIsland(copy, name, await mutations.projectDefaultLocale(copy));
           return body(copy, path.join(copy, frontendDir(name)));
         },
-        { label, excludeNodeModules: false },
+        { label },
       );
 
     /** Build a copy's frontend; throws with the build's tail when it fails. */
@@ -487,7 +487,7 @@ function frontendChecks(
             timeout: 8 * 60_000,
           });
         },
-        { label: `fe-${name}-build-neg`, excludeNodeModules: false },
+        { label: `fe-${name}-build-neg` },
       );
       expect(
         result.exitCode,
@@ -515,7 +515,7 @@ function frontendChecks(
             });
             return { tag: emptied, result: run };
           },
-          { label: `fe-${name}-assert-build-neg`, excludeNodeModules: false },
+          { label: `fe-${name}-assert-build-neg` },
         );
         expect(
           result.exitCode,
@@ -588,7 +588,7 @@ function frontendChecks(
             ).toBe(0);
             return emittedCss(path.join(feRoot, 'dist'));
           },
-          { label: `fe-${name}-tailwind-scan-neg`, excludeNodeModules: false },
+          { label: `fe-${name}-tailwind-scan-neg` },
         );
 
         const inTooling = probeSelector(mutations.TAILWIND_SCAN_PROBES.buildTooling);
@@ -646,7 +646,7 @@ function frontendChecks(
             timeout: 6 * 60_000,
           });
         },
-        { label: `fe-${name}-format-neg`, excludeNodeModules: false },
+        { label: `fe-${name}-format-neg` },
       );
       expect(result.exitCode).not.toBe(0);
     }, 10 * 60_000);
@@ -700,7 +700,7 @@ function frontendChecks(
             timeout: 6 * 60_000,
           });
         },
-        { label: `fe-${name}-${label}`, excludeNodeModules: false },
+        { label: `fe-${name}-${label}` },
       );
 
     /**
@@ -796,7 +796,7 @@ function frontendChecks(
               timeout: 6 * 60_000,
             });
           },
-          { label: `fe-${name}-css-reasoned-px-pos`, excludeNodeModules: false },
+          { label: `fe-${name}-css-reasoned-px-pos` },
         );
         expect(css, 'the copy does not carry the reasoned px token').toContain(
           mutations.REASONED_PX_TOKEN,
@@ -852,7 +852,7 @@ function frontendChecks(
             timeout: 6 * 60_000,
           });
         },
-        { label: `fe-${name}-lint-neg`, excludeNodeModules: false },
+        { label: `fe-${name}-lint-neg` },
       );
       expect(
         result.exitCode,
@@ -904,7 +904,7 @@ function frontendChecks(
             timeout: 6 * 60_000,
           });
         },
-        { label: `fe-${name}-astro-neg`, excludeNodeModules: false },
+        { label: `fe-${name}-astro-neg` },
       );
       expect(result.exitCode).not.toBe(0);
     }, 10 * 60_000);
@@ -1259,7 +1259,7 @@ function frontendChecks(
             timeout: 8 * 60_000,
           });
         },
-        { label: `fe-${name}-testunit-neg`, excludeNodeModules: false },
+        { label: `fe-${name}-testunit-neg` },
       );
       expect(result.exitCode).not.toBe(0);
     }, 12 * 60_000);
@@ -1283,7 +1283,7 @@ function frontendChecks(
               uncovered: await readUnitCoverageFile(fe, mutations.UNCOVERED_TS_FILE),
             };
           },
-          { label: `fe-${name}-cov-neg`, excludeNodeModules: false },
+          { label: `fe-${name}-cov-neg` },
         );
         expect(
           result.exitCode,
@@ -1353,7 +1353,7 @@ function frontendChecks(
               timeout: 8 * 60_000,
             });
           },
-          { label: `fe-${name}-testint-neg`, excludeNodeModules: false },
+          { label: `fe-${name}-testint-neg` },
         );
         expect(result.exitCode).not.toBe(0);
       },
@@ -1450,7 +1450,7 @@ function frontendChecks(
               await stopPreviews(path.join(copy, frontendDir(name)));
             }
           },
-          { label: `fe-${name}-a11y-neg`, excludeNodeModules: false },
+          { label: `fe-${name}-a11y-neg` },
         );
         expect(
           result.exitCode,
@@ -1493,7 +1493,7 @@ function frontendChecks(
             const report = await readNewestA11yReport(fe);
             return { result: run, violationIds: report.violations.map((v) => v.id) };
           },
-          { label: `fe-${name}-a11y-target-size-neg`, excludeNodeModules: false },
+          { label: `fe-${name}-a11y-target-size-neg` },
         );
         expect(
           result.exitCode,
@@ -1561,7 +1561,7 @@ function frontendChecks(
             timeout: 6 * 60_000,
           });
         },
-        { label: `fe-${name}-seo-neg`, excludeNodeModules: false },
+        { label: `fe-${name}-seo-neg` },
       );
       expect(
         result.exitCode,
@@ -1614,7 +1614,7 @@ function frontendChecks(
             await buildCopy(fe, 'head-isolates-neg');
             return runCommand('pnpm', ['run', 'test:build'], { cwd: fe, timeout: 6 * 60_000 });
           },
-          { label: `fe-${name}-head-isolates-neg`, excludeNodeModules: false },
+          { label: `fe-${name}-head-isolates-neg` },
         );
         expect(
           result.exitCode,
@@ -1642,7 +1642,7 @@ function frontendChecks(
             await buildCopy(fe, 'languages-lang-neg');
             return runCommand('pnpm', ['run', 'test:build'], { cwd: fe, timeout: 6 * 60_000 });
           },
-          { label: `fe-${name}-languages-lang-neg`, excludeNodeModules: false },
+          { label: `fe-${name}-languages-lang-neg` },
         );
         expect(
           result.exitCode,
@@ -1799,7 +1799,7 @@ function frontendChecks(
               timeout: 6 * 60_000,
             });
           },
-          { label: `fe-${name}-perf-neg`, excludeNodeModules: false },
+          { label: `fe-${name}-perf-neg` },
         );
         expect(
           result.exitCode,
@@ -2117,7 +2117,7 @@ function frontendChecks(
                 rightKey.output.slice(-2500),
             ).toBe(0);
           },
-          { label: `fe-${name}-react-island`, excludeNodeModules: false },
+          { label: `fe-${name}-react-island` },
         );
       },
       20 * 60_000,

@@ -82,6 +82,7 @@ import {
   workerDir,
   goEnv,
   type GeneratedScaffold,
+  WITHOUT_NODE_MODULES,
 } from '../harness/index.js';
 import { prepareLedgerFiring, type LedgerFiring } from '../harness/ledger-firing.js';
 import { pseudoFill } from '../harness/pseudo-fill.js';
@@ -360,7 +361,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           });
         },
         // The guard reads one YAML file and installs nothing.
-        { excludeNodeModules: true },
+        { reads: WITHOUT_NODE_MODULES },
       );
       // EXIT 1, NOT MERELY NON-ZERO — the guard reserves 2 for "could not run"
       // (unreadable file, duplicated key, malformed scalar), and a copy that
@@ -519,7 +520,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
             }),
           };
         },
-        { label: 'deps-overrides-neg', excludeNodeModules: false },
+        { label: 'deps-overrides-neg' },
       );
       const emitted = await emittedOverrides(scaffold);
       expect(overrideKeys).toEqual([...emitted.map((o) => o.selector), mutations.STALE_OVERRIDE_NAME]);
@@ -593,7 +594,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           const raw = await readFile(path.join(copy, 'semgrep.json'), 'utf-8').catch(() => undefined);
           return { result: run, report: raw };
         },
-        { label: 'semgrep-neg', excludeNodeModules: false },
+        { label: 'semgrep-neg' },
       );
       // EXIT 1 AND THE FINDING, NOT MERELY NON-ZERO. The wrapper exits 1 both on
       // ERROR findings and when the scan did not run, and `pnpm run` exits 1
@@ -781,7 +782,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           return { scan, run: await firing.check({ cwd: copy, log, region: 'hand-authored' }) };
         },
         // As the licence negative: osv-scanner reads lockfiles and never `node_modules`.
-        { label: 'ledger-firing-neg', excludeNodeModules: true },
+        { label: 'ledger-firing-neg', reads: WITHOUT_NODE_MODULES },
       );
       // The scan must have RUN, or a log with no fired lines would fail any entry.
       expect(licenseResolutionRan(scan), describeLicenseOutcome(scan)).toBe(true);
@@ -839,7 +840,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           ).catch(() => undefined);
           return { result: run, report: raw };
         },
-        { label: 'secret-scan-history-pos', excludeNodeModules: true },
+        { label: 'secret-scan-history-pos', reads: WITHOUT_NODE_MODULES },
       );
 
       expect(
@@ -886,7 +887,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           );
           return { result: run, secret: planted };
         },
-        { label: 'secret-scan-history-neg', excludeNodeModules: true },
+        { label: 'secret-scan-history-neg', reads: WITHOUT_NODE_MODULES },
       );
 
       expect(
@@ -950,7 +951,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           // ~30 minutes and 1.7 GB per run and change nothing: verified by
           // scanning this same scaffold with and without it — identical
           // licence tables, 0.9s vs 30+ min to copy.
-          excludeNodeModules: true,
+          reads: WITHOUT_NODE_MODULES,
         },
         mutations.mutateCopyleftLockfileEntry,
       );
@@ -1063,7 +1064,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
             timeout: 4 * 60_000,
           });
         },
-        { label: 'gco-doctor-pos', excludeNodeModules: false },
+        { label: 'gco-doctor-pos' },
       );
       expect(
         result.exitCode,
@@ -1207,7 +1208,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
             timeout: 10 * 60_000,
           });
         },
-        { label: 'openapi-codegen-neg', excludeNodeModules: false },
+        { label: 'openapi-codegen-neg' },
       );
       expect(
         result.exitCode,
@@ -1271,7 +1272,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
             timeout: 6 * 60_000,
           });
         },
-        { label: 'openapi-manifest-neg', excludeNodeModules: false },
+        { label: 'openapi-manifest-neg' },
       );
       expect(
         result.exitCode,

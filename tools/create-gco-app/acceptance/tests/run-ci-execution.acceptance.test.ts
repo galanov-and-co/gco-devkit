@@ -358,7 +358,6 @@ describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {
     // write; the shared scaffold is read-only to every build/run file.
     workspaceCopy = await copyScaffold(shared.fullMultiStack.projectDir, {
       label: 'ci-execution',
-      excludeNodeModules: false,
     });
     // Reuse the shared scaffold's Scenario metadata; only the dirs differ.
     scaffold = {

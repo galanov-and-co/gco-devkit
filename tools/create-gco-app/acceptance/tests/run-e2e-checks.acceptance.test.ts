@@ -256,7 +256,7 @@ describe('run — e2e package checks (full-multi-stack) [run]', () => {
           timeout: 6 * 60_000,
         });
       },
-      { label: 'e2e-format-neg', excludeNodeModules: false },
+      { label: 'e2e-format-neg' },
     );
     expect(result.exitCode).not.toBe(0);
   }, 10 * 60_000);
@@ -293,7 +293,7 @@ describe('run — e2e package checks (full-multi-stack) [run]', () => {
           timeout: 6 * 60_000,
         });
       },
-      { label: 'e2e-lint-neg', excludeNodeModules: false },
+      { label: 'e2e-lint-neg' },
     );
     expect(
       result.exitCode,
@@ -373,7 +373,6 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
     const shared = await loadSharedScaffolds();
     workspaceCopy = await copyScaffold(shared.fullMultiStack.projectDir, {
       label: 'e2e-live-stack',
-      excludeNodeModules: false,
     });
     // Reuse the shared scaffold's Scenario metadata; only projectDir differs.
     scaffold = {

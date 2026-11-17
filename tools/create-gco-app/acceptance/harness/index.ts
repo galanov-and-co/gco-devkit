@@ -179,7 +179,19 @@ export {
   cleanupAll,
   ensureDir,
   listScaffoldFiles,
+  type CopyOptions,
+  type ReadSet,
 } from './workspace.js';
+
+// Read sets negatives declare (Phase 6).
+export {
+  WITHOUT_NODE_MODULES,
+  MATURITY_GATE,
+  SECRET_HISTORY_NEGATIVE,
+  osvScan,
+  goComponent,
+  frontendImage,
+} from './read-sets.js';
 
 // Structure-tier assertions (§6.2, §6.4).
 export {

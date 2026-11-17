@@ -143,6 +143,8 @@ interface CopyAttempt {
   readonly dest: string;
   /** copy only — shell `cp` and `clonefile(2)` have no filter equivalent. */
   readonly filter?: (src: string) => boolean;
+  /** The read set `filter` was built from; verification checks the copy against it. */
+  readonly reads?: ReadSet;
 }
 
 /** A symlink sampled from the source and re-checked in every copy. */
@@ -160,6 +162,13 @@ export interface CopySamples {
   readonly symlinks: SymlinkSample[];
   /** Project-relative path of a `node_modules/.bin/*` entry with exec bits. */
   readonly executable?: string;
+  /**
+   * A read-set copy only: the project-relative paths its read set matched in the
+   * source. Each must exist in the copy and resolve, symlinks followed, so a
+   * filter that dropped a declared path, or a link whose target the read set
+   * left out, fails the copy rather than the check that later reads it.
+   */
+  readonly required?: readonly string[];
 }
 
 interface Demotion {
@@ -276,6 +285,113 @@ export function projectDirFor(scenarioDir: string, projectName: string): string 
   return path.join(scenarioDir, projectName);
 }
 
+// ─── Read sets ────────────────────────────────────────────────────────────────
+
+/**
+ * The paths a check reads, which is all a negative's copy needs to hold.
+ *
+ * Each entry is a scaffold-relative POSIX path, copied whole; `*` matches any run
+ * of characters within ONE path segment (`pkg/api/*.gen.go`), and `.` alone is
+ * the whole tree. Every `node_modules`, at any depth, is left out of a read-set
+ * copy, so a check that runs an installed tool cannot take one: a scaffold's root
+ * `node_modules` holds about 98% of its entries, and the rest is what a read set
+ * saves.
+ *
+ * A read set that omits a file its check reads makes the check fail for that
+ * reason instead of the mutation's, so a negative that declares one pins its
+ * finding, never only a non-zero exit. Each entry must match at least one path in
+ * the source, or the copy is refused: a misspelt entry would shrink the copy
+ * silently.
+ */
+export type ReadSet = readonly string[];
+
+/** What `copyScaffold` and `withMutatedCopy` take besides the source. */
+export interface CopyOptions {
+  /** Part of the copy's directory name. */
+  readonly label?: string;
+  /** Copy only these paths (see {@link ReadSet}). Absent: the whole scaffold, `node_modules` included. */
+  readonly reads?: ReadSet;
+}
+
+/** One read-set segment as a matcher; `*` stays inside the segment. */
+function segmentMatcher(segment: string): (name: string) => boolean {
+  if (!segment.includes('*')) return (name) => name === segment;
+  const re = new RegExp(
+    `^${segment
+      .split('*')
+      .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+      .join('[^/]*')}$`,
+  );
+  return (name) => re.test(name);
+}
+
+/** A read-set entry's segments, or a refusal naming why the entry is not one. */
+function readSetSegments(entry: string): string[] {
+  if (entry === '.') return [];
+  const segments = entry.split('/');
+  const bad = segments.find(
+    (seg) => seg === '' || seg === '.' || seg === '..' || seg === 'node_modules' || seg.includes('**'),
+  );
+  if (bad !== undefined || path.isAbsolute(entry) || entry.includes('\\')) {
+    throw new Error(
+      `copyScaffold: read set entry "${entry}" is not a scaffold-relative POSIX path ` +
+        `(no empty, \`.\`, \`..\`, \`node_modules\` or \`**\` segment; \`.\` alone is the whole tree)`,
+    );
+  }
+  return segments;
+}
+
+/**
+ * Every source path each read-set entry matches, project-relative and sorted.
+ * Throws when the read set is empty or an entry matches nothing.
+ *
+ * Exported for `workspace.unit.test.ts`.
+ */
+export async function resolveReadSet(source: string, reads: ReadSet): Promise<string[]> {
+  if (reads.length === 0) {
+    throw new Error('copyScaffold: an empty read set copies nothing; omit `reads` for the whole scaffold');
+  }
+  const matched = new Set<string>();
+  for (const entry of reads) {
+    let found = [''];
+    for (const segment of readSetSegments(entry)) {
+      const match = segmentMatcher(segment);
+      const next: string[] = [];
+      for (const dir of found) {
+        const names = await readdir(path.join(source, dir)).catch(() => [] as string[]);
+        for (const name of names) if (match(name)) next.push(dir ? `${dir}/${name}` : name);
+      }
+      found = next;
+    }
+    if (found.length === 0) {
+      throw new Error(
+        `copyScaffold: read set entry "${entry}" matches nothing in ${source}. A read set ` +
+          `that names a path the scaffold no longer holds would copy less than the check reads.`,
+      );
+    }
+    for (const rel of found) matched.add(rel === '' ? '.' : rel);
+  }
+  return [...matched].sort();
+}
+
+/**
+ * The `fs.cp` filter for a read set: a path is kept when it lies inside an
+ * entry's match or on the way to one. `node_modules` is dropped by basename at
+ * any depth, the copy root included, as the filter it replaces did.
+ */
+function readSetFilter(source: string, reads: ReadSet): (src: string) => boolean {
+  const patterns = reads.map((entry) => readSetSegments(entry).map(segmentMatcher));
+  return (src) => {
+    if (path.basename(src) === 'node_modules') return false;
+    const rel = path.relative(source, src);
+    if (rel === '') return true;
+    const segments = rel.split(path.sep);
+    return patterns.some((pattern) =>
+      pattern.every((match, i) => i >= segments.length || match(segments[i]!)),
+    );
+  };
+}
+
 /**
  * Sanitize a caller-supplied copy label into a filesystem-AND-PATH-safe token.
  *
@@ -295,12 +411,12 @@ function sanitizeLabel(label: string): string {
  * negative mutation isolation. The copy lives alongside its source under the
  * suite root and is tracked for cleanup.
  *
- * `node_modules` is copied too (so a copied + installed scaffold stays
- * runnable); pass `excludeNodeModules` to skip it when the copy will be
- * re-installed or only structurally inspected. A filtered copy is the COPY METHOD by
- * construction — `filter` is an `fs.cp` callback and neither `clonefile(2)` nor
- * shell `cp` has an equivalent — but it also copies ~501 files rather than
- * ~172k, so it is already sub-second.
+ * By default the copy is the whole scaffold, `node_modules` included, so a
+ * copied + installed scaffold stays runnable. Pass `reads` (a {@link ReadSet})
+ * to copy only the paths a check reads, every `node_modules` left out. A
+ * read-set copy is the COPY METHOD by construction — `filter` is an `fs.cp`
+ * callback and neither `clonefile(2)` nor shell `cp` has an equivalent — but it
+ * copies ~1.8k entries or fewer rather than ~184k, so it is already sub-second.
  *
  * ## Symlinks are copied, never followed
  *
@@ -335,7 +451,7 @@ function sanitizeLabel(label: string): string {
  */
 export async function copyScaffold(
   sourceProjectDir: string,
-  opts: { label?: string; excludeNodeModules?: boolean } = {},
+  opts: CopyOptions = {},
 ): Promise<string> {
   const root = await ensureSuiteRoot();
   const label = sanitizeLabel(opts.label ?? 'copy');
@@ -343,15 +459,21 @@ export async function copyScaffold(
   // directory created first would never be cleaned up. It is also before any
   // probe, so a rejected copy touches the suite root not at all.
   assertCopyableDepth(sourceProjectDir, root);
+  // Also before `mkdtemp`, for the same reason: a read set naming a path the
+  // source does not hold is refused before anything is created.
+  if (opts.reads !== undefined) await resolveReadSet(sourceProjectDir, opts.reads);
   const destParent = await mkdtemp(path.join(root, `${label}-`));
   tracked.add(destParent);
   const dest = path.join(destParent, path.basename(sourceProjectDir));
-  const filter = opts.excludeNodeModules
-    ? (src: string): boolean => path.basename(src) !== 'node_modules'
-    : undefined;
+  const reads = opts.reads;
+  const filter = reads === undefined ? undefined : readSetFilter(sourceProjectDir, reads);
 
   const started = Date.now();
-  const method = await runCopy({ source: sourceProjectDir, dest, filter });
+  const method = await runCopy({
+    source: sourceProjectDir,
+    dest,
+    ...(filter === undefined ? {} : { filter, reads }),
+  });
   stats.copyMs += Date.now() - started;
   stats.copies += 1;
   stats.byMethod[method] += 1;
@@ -386,7 +508,7 @@ async function runCopy(spec: CopyAttempt): Promise<CopyMethod> {
   }
 
   const ladder = await ladderFor(spec, pinned);
-  const samples = await collectCopySamples(spec.source, spec.filter !== undefined);
+  const samples = await collectCopySamples(spec.source, spec.reads);
 
   let lastError: Error | undefined;
   for (const [i, method] of ladder.entries()) {
@@ -680,7 +802,9 @@ function runMethodCommand(cmd: string, args: string[]): Promise<MethodCommandRes
  * | `node_modules/@galanov-and-co` | the `link:`ed devkit symlink |
  * | `node_modules/.bin` | the executable |
  *
- * Filtered copies collect neither — they exclude `node_modules` by definition.
+ * Read-set copies collect neither — they exclude `node_modules` by definition.
+ * They are checked instead against the paths their read set matched (`required`)
+ * and the top-level names their filter keeps.
  *
  * Exported for `workspace.unit.test.ts`: the pair (`collectCopySamples`,
  * `verifyCopy`) IS the per-copy contract, and a contract with no direct rows is
@@ -688,13 +812,15 @@ function runMethodCommand(cmd: string, args: string[]): Promise<MethodCommandRes
  */
 export async function collectCopySamples(
   source: string,
-  filtered: boolean,
+  reads?: ReadSet,
 ): Promise<CopySamples> {
   const entries = await readdir(source);
-  const topLevel = entries
-    .filter((name) => !(filtered && name === 'node_modules'))
-    .sort();
-  if (filtered) return { topLevel, symlinks: [] };
+  if (reads !== undefined) {
+    const keep = readSetFilter(source, reads);
+    const topLevel = entries.filter((name) => keep(path.join(source, name))).sort();
+    return { topLevel, symlinks: [], required: await resolveReadSet(source, reads) };
+  }
+  const topLevel = [...entries].sort();
 
   const symlinks: SymlinkSample[] = [];
   const pnpmInternal = await samplePnpmInternalLink(source);
@@ -789,6 +915,15 @@ export async function verifyCopy(dest: string, samples: CopySamples): Promise<vo
     if (text !== sample.text) {
       throw new Error(
         `${sample.rel} link text changed: source "${sample.text}" vs copy "${text}"`,
+      );
+    }
+  }
+  for (const rel of samples.required ?? []) {
+    // `stat`, not `lstat`: a link the read set copied whose target it left out
+    // dangles, and the check that reads it would fail for that reason alone.
+    if ((await stat(path.join(dest, rel)).catch(() => undefined)) === undefined) {
+      throw new Error(
+        `read-set path ${rel} is missing from the copy or does not resolve in it`,
       );
     }
   }
@@ -1124,7 +1259,7 @@ const activeReaps = new Set<Promise<void>>();
 export async function withMutatedCopy<T>(
   sourceProjectDir: string,
   body: (copyDir: string) => Promise<T>,
-  opts: { label?: string; excludeNodeModules?: boolean } = {},
+  opts: CopyOptions = {},
 ): Promise<T> {
   const copy = await copyScaffold(sourceProjectDir, opts);
   try {

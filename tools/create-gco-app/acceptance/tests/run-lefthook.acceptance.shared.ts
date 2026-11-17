@@ -1239,7 +1239,7 @@ async function lefthookRunForced(
 /**
  * Install a scaffold copy (run needs a runnable scaffold for the hooks).
  *
- * No `excludeNodeModules`: this file's scaffolds come from `generateViaCreate` /
+ * No `reads`: this file's scaffolds come from `generateViaCreate` /
  * `generateViaAdd`, which call `createProject({ install: false })` and then only
  * `runLockfileOnly` — so the tree has NO `node_modules` to exclude. The flag
  * filtered a directory that does not exist, and its only effect was to force the

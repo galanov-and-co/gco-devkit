@@ -226,7 +226,7 @@ function goChecks(
             timeout: 6 * 60_000,
           });
         },
-        { label: `go-${name}-fmt-neg`, excludeNodeModules: false },
+        { label: `go-${name}-fmt-neg` },
       );
       // make exits 2 when a recipe fails. A copy that cannot run the recipe
       // (no `gofmt` on PATH, no Makefile) also exits non-zero, so the finding
@@ -272,7 +272,7 @@ function goChecks(
             timeout: 6 * 60_000,
           });
         },
-        { label: `go-${name}-lint-neg`, excludeNodeModules: false },
+        { label: `go-${name}-lint-neg` },
       );
       // make exits 2 when a recipe fails, and so does a copy where
       // golangci-lint could not load the module. The finding is pinned from
@@ -365,7 +365,7 @@ function goChecks(
               timeout: 8 * 60_000,
             });
           },
-          { label: `go-${name}-codegen-neg`, excludeNodeModules: false },
+          { label: `go-${name}-codegen-neg` },
         );
         expect(
           result.exitCode,
@@ -435,7 +435,7 @@ function goChecks(
             timeout: 10 * 60_000,
           });
         },
-        { label: `go-${name}-test-neg`, excludeNodeModules: false },
+        { label: `go-${name}-test-neg` },
       );
       expect(result.exitCode).not.toBe(0);
     }, 28 * 60_000);
@@ -479,7 +479,7 @@ function goChecks(
               uncovered: goProfileFileBlocks(profile, mutations.UNCOVERED_GO_FILE),
             };
           },
-          { label: `go-${name}-cov-neg`, excludeNodeModules: false },
+          { label: `go-${name}-cov-neg` },
         );
         expect(
           result.exitCode,

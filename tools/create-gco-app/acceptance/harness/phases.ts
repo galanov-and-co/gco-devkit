@@ -16,7 +16,7 @@
 
 import { runCheck, assertDidRealWork } from './exec.js';
 import type { CommandResult, RunOptions } from './exec.js';
-import { withMutatedCopy } from './workspace.js';
+import { withMutatedCopy, type ReadSet } from './workspace.js';
 import type { GeneratedScaffold } from './generate.js';
 
 /** How a check is invoked — mirrors `runCheck`'s `kind`. */
@@ -38,23 +38,12 @@ export interface CheckSpec {
   /** Per-check timeout override (ms). */
   readonly timeout?: number;
   /**
-   * Negative only: copy the scaffold WITHOUT `node_modules`.
-   *
-   * Defaults to copying it, because most mutations target installed code and
-   * the check then needs its dependencies. Set this ONLY for a check that
-   * provably never reads `node_modules` — `scan:osv` is the case that
-   * motivated it: it resolves everything from lockfiles, respects
-   * `.gitignore`, and never walks `node_modules`.
-   *
-   * MEASURED, and the trade is no longer what it was. A filtered copy moves
-   * ~501 files instead of 172,278 and takes ~0.15 s; a full copy takes ~15 s
-   * on the clonefile ladder. So this saves seconds per site, not the minutes it
-   * once did — the figure this comment used to carry predated `copyScaffold`'s
-   * copy ladder. It also FORCES the `copy` method, because the filter is an `fs.cp`
-   * callback and no shell method has an equivalent, so a filtered copy is
-   * unaffected by which method the host would otherwise select.
+   * Negative only: copy only these paths (`ReadSet`, `workspace.ts`), every
+   * `node_modules` left out. Absent: the whole scaffold, which a check running an
+   * installed tool needs. A read set that misses a file the check reads makes it
+   * fail for that reason, so a negative that sets one pins its finding as well.
    */
-  readonly excludeNodeModules?: boolean;
+  readonly reads?: ReadSet;
 }
 
 /** Resolve a `CheckSpec`'s working directory against a scaffold. */
@@ -103,7 +92,7 @@ export async function positiveCheck(
  *
  * @param mutate receives the copy's project dir; must apply the violation.
  *
- * Copy shape is `spec.excludeNodeModules`, not a parameter of its own —
+ * Copy shape is `spec.reads`, not a parameter of its own —
  * `portfolio/rules/code-style.md` §1 caps parameters at 3 and `CheckSpec` is
  * already the options object.
  */
@@ -136,7 +125,7 @@ export async function negativeCheck(
     },
     {
       label: `${spec.id}-neg`,
-      excludeNodeModules: spec.excludeNodeModules ?? false,
+      ...(spec.reads === undefined ? {} : { reads: spec.reads }),
     },
   );
 }

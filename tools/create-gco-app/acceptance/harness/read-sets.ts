@@ -1,0 +1,90 @@
+/**
+ * The read sets negatives declare: the paths each check reads, which is all its
+ * copy has to hold (`ReadSet` in `workspace.ts`).
+ *
+ * Only checks that run no installed node tool take one. Every `node_modules` is
+ * left out of a read-set copy, and a check that runs an installed tool needs root
+ * `node_modules`, which is about 98% of a scaffold's entries: what a trimmed copy
+ * of the rest would save is not worth a read set to keep in step.
+ *
+ * Each read set says why each path is in it. A path a check reads that the set
+ * leaves out makes the check fail for that reason instead of the mutation's, so
+ * every negative that takes one pins its finding, never only a non-zero exit.
+ */
+
+import { goDir } from './run.js';
+import type { ReadSet } from './workspace.js';
+
+/**
+ * Everything but `node_modules`, at any depth. For a check that reads the whole
+ * tree outside the installed one: semgrep, whose `.semgrepignore` already skips
+ * `node_modules`, a git history that commits every unignored file, or a copy that
+ * is installed or only inspected afterwards.
+ */
+export const WITHOUT_NODE_MODULES: ReadSet = ['.'];
+
+/**
+ * `deps:maturity-gate:check` is `node scripts/check-maturity-gate.mjs`, which
+ * imports only node builtins and reads `pnpm-workspace.yaml`; `pnpm run` reads the
+ * script from `package.json`.
+ */
+export const MATURITY_GATE: ReadSet = [
+  'package.json',
+  'pnpm-workspace.yaml',
+  'scripts/check-maturity-gate.mjs',
+];
+
+/**
+ * `scan:osv` runs osv-scanner `--recursive ./ --config=./osv-scanner.toml`. It
+ * reads the pnpm lockfile and each Go service's module files: without `go.mod`
+ * and `go.sum` the Go half of the scan disappears with no error. The ledger-firing
+ * check reads `osv-scanner.toml` too. `pnpm run` reads `package.json`.
+ */
+export function osvScan(components: readonly { type: string; name: string }[]): ReadSet {
+  return [
+    'package.json',
+    'pnpm-lock.yaml',
+    'osv-scanner.toml',
+    ...components
+      .filter((c) => c.type === 'go')
+      .flatMap((c) => [`${goDir(c.name)}/go.mod`, `${goDir(c.name)}/go.sum`]),
+  ];
+}
+
+/**
+ * The secret-scan NEGATIVE's history: gitleaks reads the repository and its
+ * config, `<target>/.gitleaks.toml`; `.gitignore` decides what `initGitHistory`'s
+ * `git add -A` commits; `pnpm run` reads `package.json`. The positive keeps
+ * {@link WITHOUT_NODE_MODULES}: its claim is that the scaffold's own committed
+ * tree is clean, which only the whole tree can show.
+ */
+export const SECRET_HISTORY_NEGATIVE: ReadSet = ['package.json', '.gitleaks.toml', '.gitignore'];
+
+/** `make fmt-check` and `make lint` read only the Go service's own module. */
+export function goComponent(name: string): ReadSet {
+  return [goDir(name)];
+}
+
+/**
+ * One frontend's image build, in a workspace the live stack has prepared:
+ * Compose reads `compose.yaml` and the acceptance overlay; the build reads
+ * `.dockerignore` and the sources its Dockerfile `COPY`s — the workspace
+ * manifests and lockfile, `packages/`, `.gco.spec.json`, `i18n/` and the
+ * frontend's own directory, which holds the overlay Dockerfile — and the overlay
+ * copies the vendored devkit packages.
+ */
+export function frontendImage(frontendDir: string): ReadSet {
+  return [
+    'compose.yaml',
+    'compose.acceptance.yaml',
+    '.dockerignore',
+    'pnpm-workspace.yaml',
+    'package.json',
+    'pnpm-lock.yaml',
+    'packages',
+    '.gco.spec.json',
+    'i18n',
+    '.devkit-vendored',
+    frontendDir,
+  ];
+}

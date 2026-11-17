@@ -44,6 +44,7 @@ import {
   Tier,
   type CommandResult,
   type GeneratedScaffold,
+  WITHOUT_NODE_MODULES,
 } from '../harness/index.js';
 import type { Scenario } from '../scenarios.js';
 
@@ -199,7 +200,7 @@ describe('run — a Postgres database package with two schemas [run]', () => {
     async () => {
       // The package as the test above generated it, without the host's install, which the vendoring
       // overlay's re-lock would trip over.
-      liveDir = await copyScaffold(projectDir(), { label: 'postgres-database-live', excludeNodeModules: true });
+      liveDir = await copyScaffold(projectDir(), { label: 'postgres-database-live', reads: WITHOUT_NODE_MODULES });
       project = `${liveStackProjectName(liveDir)}-pgdb`;
       hostPorts = await freeComposeHostPorts(await readFile(path.join(liveDir, 'compose.yaml'), 'utf-8'));
       expect(Object.keys(hostPorts), 'the host ports compose.yaml publishes').toContain('HOST_POSTGRES_MAIN_PORT');
