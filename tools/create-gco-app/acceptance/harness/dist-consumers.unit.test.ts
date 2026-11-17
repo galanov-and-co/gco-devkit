@@ -33,7 +33,7 @@ import { describe, expect, it } from 'vitest';
 import { PACKAGE_ROOT } from './devkit-root.js';
 import { distConsumingScripts, readsBuildOutput, scriptModule, stringLiterals } from './dist-consumers.js';
 
-const FRONTEND_TEMPLATE = path.join(PACKAGE_ROOT, 'templates/components/frontend');
+const WEBSITE_TEMPLATE = path.join(PACKAGE_ROOT, 'templates/components/website');
 
 describe('stringLiterals — what the lexer collects', () => {
   it('collects single, double and template quotes, and skips both comment forms', () => {
@@ -133,9 +133,9 @@ describe('scriptModule — the shapes a script can be written in', () => {
   });
 });
 
-describe('the frontend template, read rather than described', () => {
+describe('the website template, read rather than described', () => {
   it('performance:psi is written in the wrapper shape the strip exists for', async () => {
-    const manifest = await readFile(path.join(FRONTEND_TEMPLATE, 'package.json.eta'), 'utf-8');
+    const manifest = await readFile(path.join(WEBSITE_TEMPLATE, 'package.json.eta'), 'utf-8');
     const psi = /"performance:psi":\s*"([^"\n]*)"/u.exec(manifest)?.[1];
     expect(psi, 'performance:psi is gone from the template').toBeDefined();
     expect(psi).toContain(' -- ');
@@ -152,7 +152,7 @@ describe('the frontend template, read rather than described', () => {
   // `path.join(root, 'dist')`. It is what `pnpm build` runs after `astro build`,
   // so the regression the stripper prevents is a genuine dist reader going silent.
   it('the comment-stripper is load-bearing for assert-build.ts, whose dist literal sits behind a quote-carrying comment', async () => {
-    const source = await readFile(path.join(FRONTEND_TEMPLATE, 'scripts/i18n/assert-build.ts'), 'utf-8');
+    const source = await readFile(path.join(WEBSITE_TEMPLATE, 'scripts/i18n/assert-build.ts'), 'utf-8');
 
     // A NECESSARY part of the shape, not a sufficient one — the swallow depends
     // on how the quotes pair up, which is not worth pinning. What this catches
@@ -178,7 +178,7 @@ describe('the frontend template, read rather than described', () => {
   // deleted, the backticked `dist/` in this module's prose is collected and
   // `readsBuildOutput` goes `false` → `true`. It reads the mode, never the build.
   it('the comment-stripper keeps frontend-mode.ts out, whose only quoted dist path is in a comment', async () => {
-    const source = await readFile(path.join(FRONTEND_TEMPLATE, 'scripts/frontend-mode.ts'), 'utf-8');
+    const source = await readFile(path.join(WEBSITE_TEMPLATE, 'scripts/frontend-mode.ts'), 'utf-8');
     const commented = source
       .split('\n')
       .filter((line) => /^\s*(?:\/\/|\*|\/\*)/u.test(line))
@@ -193,12 +193,12 @@ describe('the frontend template, read rather than described', () => {
   it('the real dist reader is recognised, and the partition discriminates', async () => {
     const read = async (modulePath: string): Promise<string | undefined> => {
       try {
-        return await readFile(path.join(FRONTEND_TEMPLATE, modulePath), 'utf-8');
+        return await readFile(path.join(WEBSITE_TEMPLATE, modulePath), 'utf-8');
       } catch {
         return undefined;
       }
     };
-    const manifest = await readFile(path.join(FRONTEND_TEMPLATE, 'package.json.eta'), 'utf-8');
+    const manifest = await readFile(path.join(WEBSITE_TEMPLATE, 'package.json.eta'), 'utf-8');
     const scripts: Record<string, string> = {};
     for (const [, name, command] of manifest.matchAll(/"([\w:-]+)":\s*"([^"\n]*)"/gu)) {
       if (name !== undefined && command !== undefined && !Object.hasOwn(scripts, name)) scripts[name] = command;
@@ -229,10 +229,10 @@ describe('the frontend template, read rather than described', () => {
       ['scripts/seo/seo-validation-cli.ts', 'scripts/seo/seo-validation.ts'],
       ['scripts/a11y/check-accessibility.ts', 'scripts/a11y/server-manager.ts'],
     ] as const) {
-      const cliSource = await readFile(path.join(FRONTEND_TEMPLATE, cli), 'utf-8');
+      const cliSource = await readFile(path.join(WEBSITE_TEMPLATE, cli), 'utf-8');
       expect(cliSource, `${cli} no longer imports ${helper}`).toContain(`./${path.basename(helper)}`);
       expect(readsBuildOutput(cliSource), cli).toBe(false);
-      expect(readsBuildOutput(await readFile(path.join(FRONTEND_TEMPLATE, helper), 'utf-8')), helper).toBe(true);
+      expect(readsBuildOutput(await readFile(path.join(WEBSITE_TEMPLATE, helper), 'utf-8')), helper).toBe(true);
     }
   });
 

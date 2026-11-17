@@ -58,7 +58,7 @@ describe('MSW integration setup (msw/native)', () => {
     // assume the runner's order: alone or shuffled first, this case must FAIL,
     // not pass vacuously.
     // Jest's `expect` takes no message argument (Vitest's does, which is why
-    // the frontend copy of this file reads slightly differently), so the
+    // the website copy of this file reads slightly differently), so the
     // premise is asserted with a throw that can carry the explanation.
     if (!overrideRan) {
       throw new Error(

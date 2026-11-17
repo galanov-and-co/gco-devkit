@@ -64,13 +64,13 @@ describe('root templates', () => {
     expect(output).toContain('commitlint');
   });
 
-  it('renders compose.yaml.eta with frontend service', async () => {
+  it('renders compose.yaml.eta with website service', async () => {
     const tplPath = path.join(TEMPLATES_DIR, 'root/compose.yaml.eta');
     const output = await renderTemplate(tplPath, fixtureContext);
 
     assertNoUnprocessedTags(output, 'root/compose.yaml.eta');
     expect(output).toContain('traefik');
-    expect(output).toContain('frontend');
+    expect(output).toContain('website');
   });
 
   it('renders release.yml.eta with devkit action refs', async () => {
@@ -138,7 +138,7 @@ describe('root templates', () => {
       ...fixtureContext,
       components: [
         { name: 'api', type: 'worker', path: 'edge/workers/api' },
-        { name: 'main', type: 'frontend', path: 'frontend/main' },
+        { name: 'main', type: 'website', path: 'website/main' },
       ],
       databases: [],
     });
@@ -155,7 +155,7 @@ describe('root templates', () => {
     const output = await renderTemplate(tplPath, {
       ...fixtureContext,
       components: [
-        { name: 'main', type: 'frontend', path: 'frontend/main' },
+        { name: 'main', type: 'website', path: 'website/main' },
         { name: 'api', type: 'worker', path: 'cloudflare/workers/api' },
         { name: 'svc', type: 'go', path: 'server/svc' },
       ],
@@ -185,18 +185,18 @@ describe('root templates', () => {
   });
 });
 
-describe('frontend component templates', () => {
+describe('website component templates', () => {
   it('renders package.json.eta with component name and domain', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'components/frontend/package.json.eta');
+    const tplPath = path.join(TEMPLATES_DIR, 'components/website/package.json.eta');
     const output = await renderTemplate(tplPath, fixtureContext);
 
-    assertNoUnprocessedTags(output, 'components/frontend/package.json.eta');
-    expect(output).toContain('"@frontend/api"');
+    assertNoUnprocessedTags(output, 'components/website/package.json.eta');
+    expect(output).toContain('"@website/api"');
     expect(output).toContain('test.dev');
   });
 
   it('renders @galanov-and-co/i18n as a catalog dependency', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'components/frontend/package.json.eta');
+    const tplPath = path.join(TEMPLATES_DIR, 'components/website/package.json.eta');
     const output = await renderTemplate(tplPath, fixtureContext);
     const pkg = JSON.parse(output) as { dependencies?: Record<string, string> };
 
@@ -205,11 +205,11 @@ describe('frontend component templates', () => {
 
   it('renders lint-safe locale and SEO imports', async () => {
     const localeRouter = await renderTemplate(
-      path.join(TEMPLATES_DIR, 'components/frontend/src/locale-router.ts'),
+      path.join(TEMPLATES_DIR, 'components/website/src/locale-router.ts'),
       fixtureContext,
     );
     const seoUnit = await renderTemplate(
-      path.join(TEMPLATES_DIR, 'components/frontend/tests/unit/seo.unit.test.ts'),
+      path.join(TEMPLATES_DIR, 'components/website/tests/unit/seo.unit.test.ts'),
       fixtureContext,
     );
 
@@ -222,71 +222,71 @@ describe('frontend component templates', () => {
   });
 
   it('renders psi.config.json.eta with domain + the path its base implies', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'components/frontend/psi.config.json.eta');
+    const tplPath = path.join(TEMPLATES_DIR, 'components/website/psi.config.json.eta');
 
-    // Multi-frontend: target the per-component path so deploys don't collide.
+    // Multi-website: target the per-component path so deploys don't collide.
     const multi = await renderTemplate(tplPath, {
       ...fixtureContext,
       componentName: 'api',
       components: [
-        { name: 'api', type: 'frontend', path: 'frontend/api' },
-        { name: 'admin', type: 'frontend', path: 'frontend/admin' },
+        { name: 'api', type: 'website', path: 'website/api' },
+        { name: 'admin', type: 'website', path: 'website/admin' },
       ],
     });
-    assertNoUnprocessedTags(multi, 'components/frontend/psi.config.json.eta');
+    assertNoUnprocessedTags(multi, 'components/website/psi.config.json.eta');
     expect(multi).toContain('test.dev');
     expect(multi).toContain('thresholds');
     expect(multi).toContain('https://test.dev/api/');
 
-    // Sole frontend: it owns the domain root, so the per-component path would
+    // Sole website: it owns the domain root, so the per-component path would
     // measure a 404. The shared fixture takes this branch (it declares one
-    // frontend), which is why the multi case above builds its own graph.
+    // website), which is why the multi case above builds its own graph.
     const sole = await renderTemplate(tplPath, fixtureContext);
-    assertNoUnprocessedTags(sole, 'components/frontend/psi.config.json.eta');
+    assertNoUnprocessedTags(sole, 'components/website/psi.config.json.eta');
     expect(sole).toContain('"url": "https://test.dev/en/"');
     expect(sole).not.toContain('https://test.dev/api');
   });
 
-  it('renders Dockerfile.eta with component path (no hardcoded "frontend/")', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'components/frontend/Dockerfile.eta');
+  it('renders Dockerfile.eta with component path (no hardcoded "website/")', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'components/website/Dockerfile.eta');
     const output = await renderTemplate(tplPath, {
       ...fixtureContext,
       componentName: 'main',
-      componentPath: 'frontend/main',
+      componentPath: 'website/main',
     });
 
-    assertNoUnprocessedTags(output, 'components/frontend/Dockerfile.eta');
-    expect(output).toContain('WORKDIR /app/frontend/main');
-    expect(output).toContain('pnpm install --frozen-lockfile --filter ./frontend/main...');
-    expect(output).toContain('COPY frontend/main/ ./frontend/main/');
+    assertNoUnprocessedTags(output, 'components/website/Dockerfile.eta');
+    expect(output).toContain('WORKDIR /app/website/main');
+    expect(output).toContain('pnpm install --frozen-lockfile --filter ./website/main...');
+    expect(output).toContain('COPY website/main/ ./website/main/');
   });
 
   it('renders astro.config.ts.eta with the base + outDir pair its count implies', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'components/frontend/astro.config.ts.eta');
+    const tplPath = path.join(TEMPLATES_DIR, 'components/website/astro.config.ts.eta');
 
     const multi = await renderTemplate(tplPath, {
       ...fixtureContext,
       componentName: 'main',
-      componentPath: 'frontend/main',
+      componentPath: 'website/main',
       components: [
-        { name: 'main', type: 'frontend', path: 'frontend/main' },
-        { name: 'admin', type: 'frontend', path: 'frontend/admin' },
+        { name: 'main', type: 'website', path: 'website/main' },
+        { name: 'admin', type: 'website', path: 'website/admin' },
       ],
     });
-    assertNoUnprocessedTags(multi, 'components/frontend/astro.config.ts.eta');
+    assertNoUnprocessedTags(multi, 'components/website/astro.config.ts.eta');
     expect(multi).toContain("base: '/main'");
     expect(multi).toContain("outDir: 'dist/main/'");
 
-    // The sole-frontend branch. Both keys, always together — `base` is a
+    // The sole-website branch. Both keys, always together — `base` is a
     // serving prefix and `outDir` an output path, and the wrangler `[assets]
     // directory` points at the parent `dist`, so only the pair is coherent.
     const sole = await renderTemplate(tplPath, {
       ...fixtureContext,
       componentName: 'main',
-      componentPath: 'frontend/main',
-      components: [{ name: 'main', type: 'frontend', path: 'frontend/main' }],
+      componentPath: 'website/main',
+      components: [{ name: 'main', type: 'website', path: 'website/main' }],
     });
-    assertNoUnprocessedTags(sole, 'components/frontend/astro.config.ts.eta');
+    assertNoUnprocessedTags(sole, 'components/website/astro.config.ts.eta');
     expect(sole).toContain("base: '/',");
     expect(sole).toContain("outDir: 'dist/',");
     expect(sole).not.toContain("base: '/main'");
@@ -313,7 +313,7 @@ describe('frontend component templates', () => {
    */
   it('ships BaseLayout.astro with lang, dir and og:locale derived from the page language', async () => {
     const output = await readFile(
-      path.join(TEMPLATES_DIR, 'components/frontend/src/layouts/BaseLayout.astro'),
+      path.join(TEMPLATES_DIR, 'components/website/src/layouts/BaseLayout.astro'),
       'utf8',
     );
 
@@ -347,14 +347,14 @@ describe('frontend component templates', () => {
     expect(output).not.toContain('new URL(Astro.url.pathname, Astro.site)');
   });
 
-  it('renders frontend ci.yml.eta with component name and path', async () => {
+  it('renders website ci.yml.eta with component name and path', async () => {
     const tplPath = path.join(
       TEMPLATES_DIR,
-      '.github/workflows/frontend/ci.yml.eta',
+      '.github/workflows/website/ci.yml.eta',
     );
     const output = await renderTemplate(tplPath, fixtureContext);
 
-    assertNoUnprocessedTags(output, '.github/workflows/frontend/ci.yml.eta');
+    assertNoUnprocessedTags(output, '.github/workflows/website/ci.yml.eta');
     expect(output).toContain('api');
     expect(output).toContain('edge/workers/api');
   });
@@ -381,12 +381,12 @@ describe('mobile component templates', () => {
   });
 });
 
-describe('frontend component templates', () => {
+describe('website component templates', () => {
   // `gco-i18n sync` writes a web component's per-language format-data module (`src/i18n/intl/<tag>.js`) importing
-  // these four FormatJS packages; a frontend that does not declare them builds a module that resolves nothing, and
+  // these four FormatJS packages; a website that does not declare them builds a module that resolves nothing, and
   // the preflight refuses it (decisions.md PD-110).
   it('renders the FormatJS packages the synced format data imports as catalog dependencies', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'components/frontend/package.json.eta');
+    const tplPath = path.join(TEMPLATES_DIR, 'components/website/package.json.eta');
     const pkg = JSON.parse(await renderTemplate(tplPath, fixtureContext)) as { dependencies?: Record<string, string> };
 
     for (const dependency of [

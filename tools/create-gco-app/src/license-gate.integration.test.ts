@@ -28,7 +28,7 @@
  * absent from the graph is inert, producing no error, no warning, and no output
  * — and it is what makes `add` safe: `add` re-renders component templates and
  * workflows but NOT root `osv-scanner.toml`, so a per-component ledger would
- * leave a project that gained a frontend later with uncovered packages and a
+ * leave a project that gained a website later with uncovered packages and a
  * red gate. The create/add equivalence test below pins that property.
  *
  * `osv-scanner.toml` used to be a static file and is now `.eta`, which puts
@@ -265,7 +265,7 @@ describe('osv-scanner.toml — ledger shape', () => {
   it('parses as TOML and carries the boundary markers once each, in order', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
-    await scaffold(targetDir, { frontend: ['main'], worker: ['api'] });
+    await scaffold(targetDir, { website: ['main'], worker: ['api'] });
 
     const raw = await readFile(
       path.join(targetDir, 'osv-scanner.toml'),
@@ -307,7 +307,7 @@ describe('osv-scanner.toml — ledger shape', () => {
   it('holds every entry to the portfolio exception shape', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
-    await scaffold(targetDir, { frontend: ['main'], go: ['svc'] });
+    await scaffold(targetDir, { website: ['main'], go: ['svc'] });
 
     const overrides = await readOverrides(targetDir);
     expect(overrides.length).toBeGreaterThan(0);
@@ -361,7 +361,7 @@ describe('osv-scanner.toml — ledger shape', () => {
   it('puts no effectiveUntil anywhere in the template-managed region', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
-    await scaffold(targetDir, { frontend: ['main'], go: ['svc'], mobile: ['app'] });
+    await scaffold(targetDir, { website: ['main'], go: ['svc'], mobile: ['app'] });
 
     // Companion to the quoted-date guard above, and the stronger invariant: in
     // this region an expiry is wrong even when correctly written.
@@ -444,7 +444,7 @@ describe('osv-scanner.toml — create and add emit the same ledger', () => {
       path.join(addedDir, 'osv-scanner.toml'),
       'utf-8',
     );
-    await addComponent('frontend', 'main', {
+    await addComponent('website', 'main', {
       projectRoot: addedDir,
       skipInstall: true,
     });
@@ -454,7 +454,7 @@ describe('osv-scanner.toml — create and add emit the same ledger', () => {
     );
 
     // Scaffolded with the component from the start.
-    await scaffold(createdDir, { frontend: ['main'] });
+    await scaffold(createdDir, { website: ['main'] });
     const created = await readFile(
       path.join(createdDir, 'osv-scanner.toml'),
       'utf-8',
@@ -463,7 +463,7 @@ describe('osv-scanner.toml — create and add emit the same ledger', () => {
     // `add` does not re-render root `osv-scanner.toml`. Sourcing the ledger
     // from the catalog rather than the selected components is what makes that
     // safe — the two paths converge because neither depends on the component
-    // set. Were it per-component, this project would now carry a frontend's
+    // set. Were it per-component, this project would now carry a website's
     // first-party packages with no overrides and a red `scan:osv`.
     expect(afterAdd).toBe(beforeAdd);
     expect(afterAdd).toBe(created);
@@ -476,7 +476,7 @@ describe('scan:osv — the emitted gate', () => {
   it('carries the allowlist and is chained into quality:local', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
-    await scaffold(targetDir, { frontend: ['main'] });
+    await scaffold(targetDir, { website: ['main'] });
 
     const pkg = JSON.parse(
       await readFile(path.join(targetDir, 'package.json'), 'utf-8'),
@@ -521,7 +521,7 @@ describe('scan:osv — the emitted gate', () => {
   it('turns on ScanGoModVersion whenever the pinned osv-scanner is v2.4.0 or later', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
-    await scaffold(targetDir, { frontend: ['main'] });
+    await scaffold(targetDir, { website: ['main'] });
 
     await expectScanGoModVersionWhereNeeded(targetDir);
   });
@@ -580,7 +580,7 @@ describe('osv-scan.yml — trigger surface', () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
     await scaffold(targetDir, {
-      frontend: ['main'],
+      website: ['main'],
       worker: ['api'],
       go: ['svc'],
     });

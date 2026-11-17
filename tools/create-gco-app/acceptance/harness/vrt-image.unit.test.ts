@@ -17,13 +17,13 @@ import {
   createVrtImageBuilder,
   type Docker,
   filesNotOwnedBy,
-  frontendVrtImageRef,
+  websiteVrtImageRef,
   vrtRunnerImageRef,
 } from './vrt-image.js';
 
 const SCRIPT =
   'docker run --rm --platform=linux/amd64 --ipc=host --user "$(id -u):$(id -g)" -e CI ' +
-  '-v "$(cd ../.. && pwd)":/work -w "/work/frontend/main" ghcr.io/galanov-and-co/vrt-runner:v2 ' +
+  '-v "$(cd ../.. && pwd)":/work -w "/work/website/main" ghcr.io/galanov-and-co/vrt-runner:v2 ' +
   'pnpm exec playwright test --config=playwright.vrt.config.ts';
 
 const roots: string[] = [];
@@ -63,14 +63,14 @@ describe('vrtRunnerImageRef', () => {
     );
   });
 
-  it('reads the image off a frontend package.json script', async () => {
+  it('reads the image off a website package.json script', async () => {
     const root = await tree();
     await writeFile(
       path.join(root, 'package.json'),
       JSON.stringify({ scripts: { 'vrt:check': SCRIPT } }),
     );
-    await expect(frontendVrtImageRef(root)).resolves.toBe('ghcr.io/galanov-and-co/vrt-runner:v2');
-    await expect(frontendVrtImageRef(root, 'vrt:update')).rejects.toThrow(
+    await expect(websiteVrtImageRef(root)).resolves.toBe('ghcr.io/galanov-and-co/vrt-runner:v2');
+    await expect(websiteVrtImageRef(root, 'vrt:update')).rejects.toThrow(
       /has no vrt:update script/,
     );
   });

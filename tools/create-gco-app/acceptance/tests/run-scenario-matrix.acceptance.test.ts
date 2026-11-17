@@ -13,7 +13,7 @@
  *     NON-EMPTY SUBSET of the first's, and still carries the check that covers
  *     the property which genuinely differs per instance (the per-service
  *     codegen for worker/go; the interpolated-config `build` for
- *     frontend/mobile).
+ *     website/mobile).
  *  3. The declared per-family check sets have not drifted from the run files
  *     that execute them (a pinned tripwire — see `EXPECTED_*` below).
  *  4. The structural per-instance CI-emission guarantee (§6.7): each instance
@@ -28,7 +28,7 @@
  *
  * WHY (2) AND (3) ARE SHAPED THIS WAY. The check they replace asserted that two
  * instances' check IDS do not overlap — but ids are built as
- * `frontend:<instance>:<check>`, so distinct instances can NEVER share one. It
+ * `website:<instance>:<check>`, so distinct instances can NEVER share one. It
  * passed whether the matrix was edited, un-edited, right or wrong. Comparing
  * the CHECK sets (`RunTierCheck.check`, not the id) is what can fail: equal sets mean
  * the halving is not encoded, a missing floor check means a per-instance
@@ -69,7 +69,7 @@ interface PerInstanceExpectation {
    * is genuinely per-instance and has no other cover:
    *  - worker / go codegen — each service generates into its own output,
    *    which only that service's own check diffs.
-   *  - frontend / mobile `build` — the only per-instance interpolated config
+   *  - website / mobile `build` — the only per-instance interpolated config
    *    (`astro.config.ts`'s `base`/`outDir`; the app's Metro/`app.config`
    *    identity) is exercised by building THAT instance.
    */
@@ -91,8 +91,8 @@ const PER_INSTANCE_EXPECTATIONS: readonly PerInstanceExpectation[] = [
     mustKeep: ['openapi:codegen:check'],
   },
   {
-    slug: 'multi-frontend',
-    family: 'frontend',
+    slug: 'multi-website',
+    family: 'website',
     instances: ['main', 'admin'],
     mustKeep: ['build'],
   },
@@ -104,7 +104,7 @@ const PER_INSTANCE_EXPECTATIONS: readonly PerInstanceExpectation[] = [
   },
   {
     slug: 'full-multi-stack',
-    family: 'frontend',
+    family: 'website',
     instances: ['main', 'admin'],
     mustKeep: ['build'],
   },
@@ -134,10 +134,10 @@ const PER_INSTANCE_EXPECTATIONS: readonly PerInstanceExpectation[] = [
  * `run-<family>-checks` file EXECUTES; adding one that no row runs is declared
  * coverage that does not happen, which is exactly how the matrix drifted before
  * (it claimed `root:commitlint`, which `run-root-checks` never ran, and omitted
- * worker `lint:tsc`, frontend `lint:svelte` and mobile `build`, which do run).
+ * worker `lint:tsc`, website `lint:svelte` and mobile `build`, which do run).
  */
 const EXPECTED_FIRST_INSTANCE: Record<PerInstanceFamily, readonly string[]> = {
-  frontend: [
+  website: [
     'a11y',
     'build',
     'format:check',
@@ -181,7 +181,7 @@ const EXPECTED_FIRST_INSTANCE: Record<PerInstanceFamily, readonly string[]> = {
  * lost its last cover, so it must be a deliberate edit in both places.
  */
 const EXPECTED_LATER_INSTANCE: Record<PerInstanceFamily, readonly string[]> = {
-  frontend: ['build', 'lint:astro', 'performance:page-weight'],
+  website: ['build', 'lint:astro', 'performance:page-weight'],
   worker: ['bundle-size:check', 'openapi:codegen:check'],
   go: ['openapi-codegen-check'],
   mobile: ['build', 'format:check', 'lint:code'],
@@ -201,7 +201,7 @@ const EXPECTED_LATER_INSTANCE: Record<PerInstanceFamily, readonly string[]> = {
  * kept").
  */
 const EXPECTED_LATER_INSTANCE_ROWS: Record<PerInstanceFamily, readonly string[]> = {
-  frontend: ['build:positive', 'lint:astro:positive', 'performance:page-weight:react-island'],
+  website: ['build:positive', 'lint:astro:positive', 'performance:page-weight:react-island'],
   worker: [
     'bundle-size:check:positive',
     'bundle-size:check:negative',
@@ -284,7 +284,7 @@ describe('run — scenario→check matrix (§6.7 deliverable) [run]', () => {
       for (const c of checks) {
         expect(c.id, `${scenario.slug}: check with no id`).toBeTruthy();
         expect(
-          ['root', 'frontend', 'worker', 'go', 'mobile', 'e2e', 'lefthook'],
+          ['root', 'website', 'worker', 'go', 'mobile', 'e2e', 'lefthook'],
         ).toContain(c.family);
         expect(c.check, `${scenario.slug}: ${c.id} has no check name`).toBeTruthy();
         // A lefthook hook NAME already carries its component (`main-format`)
@@ -372,7 +372,7 @@ describe('run — scenario→check matrix (§6.7 deliverable) [run]', () => {
     // one scenario exercises both columns of the table.
     const checks = scenarioCheckMatrix(scenarioFor('full-multi-stack'));
     const instancesByFamily: Record<PerInstanceFamily, [string, string]> = {
-      frontend: ['main', 'admin'],
+      website: ['main', 'admin'],
       worker: ['api', 'edge'],
       go: ['server', 'worker'],
       mobile: ['rider', 'driver'],
@@ -444,7 +444,7 @@ describe('run — scenario→check matrix (§6.7 deliverable) [run]', () => {
     }
     for (const family of [
       'root',
-      'frontend',
+      'website',
       'worker',
       'go',
       'mobile',
@@ -481,7 +481,7 @@ describe('run — scenario→check matrix (§6.7 deliverable) [run]', () => {
  */
 const GENERATED_SLUGS = [
   'multi-worker',
-  'multi-frontend',
+  'multi-website',
   'multi-go',
   'multi-schema-d1',
   'mobile-only',
@@ -534,10 +534,10 @@ describe('run — per-instance emission (§6.7) [run]', () => {
     ]);
   });
 
-  it('multi-frontend — emits a CI workflow per frontend instance (F13)', async () => {
-    await assertWorkflowsExist(scaffolds.get('multi-frontend')!, [
-      'frontend-main-ci.yml',
-      'frontend-admin-ci.yml',
+  it('multi-website — emits a CI workflow per website instance (F13)', async () => {
+    await assertWorkflowsExist(scaffolds.get('multi-website')!, [
+      'website-main-ci.yml',
+      'website-admin-ci.yml',
     ]);
   });
 

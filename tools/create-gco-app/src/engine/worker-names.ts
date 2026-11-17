@@ -1,11 +1,11 @@
 /**
  * The Cloudflare Worker names a scaffolded project deploys to.
  *
- * Every frontend and Worker component deploys as `<project>-<component>`, `-staging` and
+ * Every website and Worker component deploys as `<project>-<component>`, `-staging` and
  * `-production`, so two projects in one Cloudflare account cannot claim the same Worker
- * (gco-devkit#527). Templates read the prefix as `it.workerPrefix`; a frontend's mode switch
+ * (gco-devkit#527). Templates read the prefix as `it.workerPrefix`; a website's mode switch
  * appends its package name, normalized the way `sanitizeWorkerName` in
- * `templates/components/frontend/scripts/switch-frontend-mode.ts` does, which this module
+ * `templates/components/website/scripts/switch-frontend-mode.ts` does, which this module
  * mirrors for the length check.
  */
 
@@ -30,7 +30,7 @@ export function workerPrefix(projectName: string): string {
 
 /** The names a component deploys to, or none for a type that deploys no Worker. */
 export function workerNamesFor(projectName: string, component: { type: string; name: string }): string[] {
-  if (component.type !== 'frontend' && component.type !== 'worker') return [];
+  if (component.type !== 'website' && component.type !== 'worker') return [];
   const base = `${workerPrefix(projectName)}-${normalizeWorkerName(component.name)}`;
   return ENVIRONMENT_SUFFIXES.map((suffix) => `${base}${suffix}`);
 }
@@ -43,7 +43,7 @@ export function assertWorkerNamesFit(
   projectName: string,
   components: readonly { type: string; name: string }[],
 ): void {
-  const deploying = components.filter((c) => c.type === 'frontend' || c.type === 'worker');
+  const deploying = components.filter((c) => c.type === 'website' || c.type === 'worker');
   if (deploying.length === 0) return;
   if (workerPrefix(projectName) === '') {
     throw new Error(

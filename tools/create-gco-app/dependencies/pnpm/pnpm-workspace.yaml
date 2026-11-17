@@ -252,9 +252,9 @@ catalogs:
     eslint: '^9.39.0'
     # Same ESLint 9 pin, and it must be DECLARED by the mobile package rather
     # than inherited: `@galanov-and-co/config-eslint` peers
-    # `^9.39.0 || ^10.0.0`, the frontend declares `@eslint/js: catalog:` at
+    # `^9.39.0 || ^10.0.0`, the website declares `@eslint/js: catalog:` at
     # ^10.0.1, and without an entry of its own the mobile importer dedupes onto
-    # the frontend's copy — `unmet peer eslint · Installed 9.39.5 · Wanted
+    # the website's copy — `unmet peer eslint · Installed 9.39.5 · Wanted
     # ^10.0.0`. A multi-component-scaffold defect only.
     '@eslint/js': '^9.39.0'
     # Jest, not Vitest: Vitest has no React Native support. No default-catalog

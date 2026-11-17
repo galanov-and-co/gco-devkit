@@ -7,7 +7,7 @@
  *    template bug — `dockerComposeConfig` throws), AND
  *  - the parsed document exposes EXACTLY the expected service keys for that
  *    scenario — derived from its components + databases.
- *  - every frontend and Worker service rebuilds on a change to `i18n/` or
+ *  - every website and Worker service rebuilds on a change to `i18n/` or
  *    `.gco.spec.json`: its image runs `gco-i18n sync` at build, so the
  *    container never reads either from the host. This is the §6.4
  *    "expected service keys present, not just valid YAML" no-op guard: a check
@@ -21,7 +21,7 @@
  * Expected service-key derivation (mirrors the scaffolder's compose assembly,
  * `src/scaffold/project-files/compose.ts`):
  *  - `traefik` — always present (the local reverse proxy).
- *  - one `<type>-<name>` service per component: `frontend-<n>`, `worker-<n>`,
+ *  - one `<type>-<name>` service per component: `website-<n>`, `worker-<n>`,
  *    `go-<n>`.
  *  - per D1 database: NOTHING on its own. Only the Worker that binds a D1
  *    migrates it, through its worker-scoped `worker-d1-migrate-<worker>-<db>`
@@ -137,9 +137,9 @@ describe('structure — docker compose config (all scenarios) [structure]', () =
           // §6.4: assert exact service keys, not merely "valid YAML".
           assertComposeServices(config, expected);
 
-          // The i18n inputs reach a frontend or Worker only through its image build.
+          // The i18n inputs reach a website or Worker only through its image build.
           const syncing = scenario.components.filter(
-            (c) => c.type === 'frontend' || c.type === 'worker',
+            (c) => c.type === 'website' || c.type === 'worker',
           );
           for (const comp of syncing) {
             const key = `${comp.type}-${comp.name}`;

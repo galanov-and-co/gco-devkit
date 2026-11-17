@@ -6,7 +6,7 @@
  * (`portfolio/rules/secrets.md`) and starter guidance pointing the owner at the
  * product's values-free gco-wiki secrets listing:
  *
- *  - frontend `.env.example` — public config stays inline; the deploy/CI
+ *  - website `.env.example` — public config stays inline; the deploy/CI
  *    secrets (`GH__CI__LIGHTHOUSE_CI_TOKEN`, `GOOGLE__CI__PSI_R_TOKEN`) are referenced by
  *    NAME only (no local blank fill-in) with a pointer to the wiki secrets doc.
  *  - mobile `.env.example` — `EXPO_PUBLIC_*` public config inline; runtime
@@ -64,7 +64,7 @@ describe('structure — secrets env-template alignment + wiki-catalog guidance [
   beforeAll(async () => {
     // Three lightweight, install-free scaffolds — one per component type that
     // owns an env template, none needing the Go toolchain.
-    for (const slug of ['frontend-only', 'single-worker', 'mobile-only']) {
+    for (const slug of ['website-only', 'single-worker', 'mobile-only']) {
       scaffolds.set(
         slug,
         await generateViaCreate(getScenario(slug), { generateLockfile: false }),
@@ -78,10 +78,10 @@ describe('structure — secrets env-template alignment + wiki-catalog guidance [
     }
   });
 
-  it('frontend .env.example — public config inline; CI secrets by-name only + wiki pointer', async () => {
-    const dir = scaffolds.get('frontend-only')!.projectDir;
+  it('website .env.example — public config inline; CI secrets by-name only + wiki pointer', async () => {
+    const dir = scaffolds.get('website-only')!.projectDir;
     const content = await readFile(
-      path.join(dir, 'frontend/main/.env.example'),
+      path.join(dir, 'website/main/.env.example'),
       'utf-8',
     );
 
@@ -159,7 +159,7 @@ describe('structure — secrets env-template alignment + wiki-catalog guidance [
   });
 
   it('README — guidance to author the product config-and-secrets catalog + onboard as a member', async () => {
-    const dir = scaffolds.get('frontend-only')!.projectDir;
+    const dir = scaffolds.get('website-only')!.projectDir;
     const readme = await readFile(path.join(dir, 'README.md'), 'utf-8');
 
     // Points at the product's own values-free catalog (project name is the wiki
@@ -180,7 +180,7 @@ describe('structure — secrets env-template alignment + wiki-catalog guidance [
   });
 
   it('README — packages auth is the org secret; NO per-package grant instructions', async () => {
-    const dir = scaffolds.get('frontend-only')!.projectDir;
+    const dir = scaffolds.get('website-only')!.projectDir;
     const readme = await readFile(path.join(dir, 'README.md'), 'utf-8');
 
     // The README must NAME the credential. A new repo reads @galanov-and-co/*

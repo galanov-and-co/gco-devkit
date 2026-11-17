@@ -79,7 +79,7 @@ describe('root gitignore: packages/openapi/dist', () => {
   it.each([
     'dist/index.js',
     'edge/workers/api/dist/index.js',
-    'frontend/web/dist/index.html',
+    'website/web/dist/index.html',
     'packages/other/dist/index.js',
     'packages/openapi/node_modules/x/dist/index.js',
   ])('still ignores the build output %s', (relative) => {

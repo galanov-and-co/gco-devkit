@@ -1,0 +1,26 @@
+name: <%= it.componentName %> - Performance Analysis
+
+on:
+  workflow_dispatch: {}
+  workflow_call: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-<%= it.componentName %>-psi-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  psi:
+    uses: galanov-and-co/gco-devkit/.github/workflows/gco-website-psi.yml@v1
+    with:
+      website-path: <%= it.componentPath %>
+    # Explicit one-line mapping, one per secret gco-website-psi.yml declares. Jobs in that
+    # reusable route to the self-hosted fleet (vars.GCO_RUNNER), and `secrets: inherit`
+    # delivers UNDECLARED organization secrets to a self-hosted host — the caller's
+    # `secrets:` line is what bounds delivery, not the reusable's `runs-on`. Never replace
+    # this block with `secrets: inherit` (portfolio/rules/secrets.md §4, cicd.md §7).
+    secrets:
+      GOOGLE__CI__PSI_R_TOKEN: ${{ secrets.GOOGLE__CI__PSI_R_TOKEN }}
+      GH__CI__PACKAGES_R_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}

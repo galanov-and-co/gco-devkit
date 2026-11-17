@@ -19,11 +19,11 @@ import {
   updateComponentBindings,
 } from './manifest/write.js';
 import {
-  FRONTEND_BASE_DEPENDENT_ETA,
-  FRONTEND_MULTI_SUPPORT_FILES,
+  WEBSITE_BASE_DEPENDENT_ETA,
+  WEBSITE_MULTI_SUPPORT_FILES,
   MOBILE_API_CLIENTS_ETA,
   rescaffoldComponentEta,
-  removeUnchangedSoleFrontendFiles,
+  removeUnchangedSoleWebsiteFiles,
   rescaffoldComponentEtaFiles,
   scaffoldComponent,
   writeMissingComponentFiles,
@@ -78,7 +78,7 @@ type AfterAddKind = 'component' | 'database' | 'schema';
 interface AfterAddComponentPayload {
   component: Component;
   hadWorkerOrGoBefore: boolean;
-  hasComponentType: { frontend: boolean; worker: boolean; go: boolean };
+  hasComponentType: { website: boolean; worker: boolean; go: boolean };
   context: TemplateContext;
   skipWorkflowRender: boolean;
 }
@@ -110,7 +110,7 @@ async function afterAddComponent(
   // component graph) but ONCE in `add` mode at project init (with zero
   // components), so the worker/go-gated openapi scripts + toolkit devDep
   // never appear in add-built scaffolds. Run on EVERY add, not just worker/go:
-  // the helper carries the ungated `issues:*` block too, which a frontend- or
+  // the helper carries the ungated `issues:*` block too, which a website- or
   // mobile-only project must also get, and which a project scaffolded before
   // that block existed has to be repaired into. The helper does its own
   // per-block gating and is idempotent, so repeat adds are no-ops.
@@ -245,15 +245,15 @@ export function formatUnboundNotice(
  *
  * | Type     | Name          | Path                       |
  * |----------|---------------|----------------------------|
- * | frontend | main          | frontend/main              |
+ * | website | main          | website/main              |
  * | worker   | notifications | edge/workers/notifications |
  * | go       | payments      | server/payments            |
  * | mobile   | app           | mobile/app                 |
  */
 export function resolveComponentPath(type: ComponentType, name: string): string {
   switch (type) {
-    case 'frontend':
-      return `frontend/${name}`;
+    case 'website':
+      return `website/${name}`;
     case 'worker':
       return `edge/workers/${name}`;
     case 'go':
@@ -306,8 +306,8 @@ export interface AddComponentResult {
   scaffoldedFiles: string[];
   workflowFiles: string[];
   /**
-   * Base-dependent files rewritten in SIBLING frontend components because this
-   * add took the project off the root base (1 frontend → 2). Empty in every
+   * Base-dependent files rewritten in SIBLING website components because this
+   * add took the project off the root base (1 website → 2). Empty in every
    * other case. The `add` CLI names them, because they are generated files a
    * long-lived project may have edited.
    */
@@ -323,14 +323,14 @@ export interface AddComponentResult {
    */
   openapiConfigChanged: boolean;
   /**
-   * Build-output directories deleted in SIBLING frontend components because the
+   * Build-output directories deleted in SIBLING website components because the
    * same transition moved their `outDir`. Empty whenever `rebasedFiles` is.
    * See `discardStaleBuildOutput`.
    */
   removedBuildOutput: string[];
   /**
-   * Generated files deleted in SIBLING frontend components because only a sole
-   * frontend has them (`SOLE_FRONTEND_ONLY_ETA`) and they were unedited. An
+   * Generated files deleted in SIBLING website components because only a sole
+   * website has them (`SOLE_WEBSITE_ONLY_ETA`) and they were unedited. An
    * edited one is reported in `staleAfterRebase` instead.
    */
   removedFiles: string[];
@@ -338,7 +338,7 @@ export interface AddComponentResult {
    * Files the same transition invalidated that the scaffolder deliberately did
    * NOT rewrite, because they are user-owned rather than generated. Empty
    * whenever `rebasedFiles` is. See `staleAfterRebase`. On the same 1 → 2 transition, `compose.yaml` is named
-   * when the first frontend's Traefik router rule was edited and so left as it was.
+   * when the first website's Traefik router rule was edited and so left as it was.
    */
   staleAfterRebase: string[];
   /**
@@ -509,7 +509,7 @@ export async function addComponent(
   const allComponentsAfterAdd = [...manifest.spec.components, component];
 
   const hasComponentType = {
-    frontend: allComponentsAfterAdd.some((c) => c.type === 'frontend'),
+    website: allComponentsAfterAdd.some((c) => c.type === 'website'),
     worker: allComponentsAfterAdd.some((c) => c.type === 'worker'),
     go: allComponentsAfterAdd.some((c) => c.type === 'go'),
   };
@@ -554,11 +554,11 @@ export async function addComponent(
     context,
   );
 
-  // 5a. A second frontend takes the project off the root base, so the frontends
+  // 5a. A second website takes the project off the root base, so the websites
   // that were rendered as the sole one have to be re-rendered, and the build
   // output they emitted under the old base has to go. See
-  // `rebaseSiblingFrontends`.
-  const { rebasedFiles, removedBuildOutput, removedFiles } = await rebaseSiblingFrontends(
+  // `rebaseSiblingWebsites`.
+  const { rebasedFiles, removedBuildOutput, removedFiles } = await rebaseSiblingWebsites(
     projectRoot,
     component,
     manifest.spec.components,
@@ -636,11 +636,11 @@ export async function addComponent(
       ...staleAfterRebase(
         projectRoot,
         rebasedFiles,
-        component.type === 'frontend'
-          ? manifest.spec.components.find((candidate) => candidate.type === 'frontend')
+        component.type === 'website'
+          ? manifest.spec.components.find((candidate) => candidate.type === 'website')
           : undefined,
       ),
-      // An edited router rule of the first frontend still matches the root its base has left.
+      // An edited router rule of the first website still matches the root its base has left.
       ...(keptRouterRules.length > 0 ? ['compose.yaml'] : []),
     ],
     ambiguouslyUnbound,
@@ -653,63 +653,63 @@ export async function addComponent(
  * Files the base transition invalidates that the scaffolder deliberately does
  * NOT rewrite, so the caller can name them instead of leaving them wrong.
  *
- * `e2e/smoke.e2e.test.ts` navigates to the frontend's base and is rendered once,
+ * `e2e/smoke.e2e.test.ts` navigates to the website's base and is rendered once,
  * at `create`, from the root context — `add` never re-renders `e2e/`. When the
- * project goes from one frontend to two, its `page.goto('/')` stops resolving.
+ * project goes from one website to two, its `page.goto('/')` stops resolving.
  *
  * It is not on the rewrite list because it is a **starter test the user owns**
- * and is expected to extend; the files in `FRONTEND_BASE_DEPENDENT_ETA` are
+ * and is expected to extend; the files in `WEBSITE_BASE_DEPENDENT_ETA` are
  * generated configs. Silently reverting someone's E2E suite to template state is
  * a worse failure than a stale path they were told about.
  *
  * Project-relative RENDERED paths, each derived from `<path>.eta` under
- * `templates/root/`. Unlike `FRONTEND_BASE_DEPENDENT_ETA` these are reported and
+ * `templates/root/`. Unlike `WEBSITE_BASE_DEPENDENT_ETA` these are reported and
  * never re-rendered, so nothing at runtime would notice a renamed template —
- * `frontend-base.test.ts` is what holds the mapping, by asserting every entry
+ * `website-base.test.ts` is what holds the mapping, by asserting every entry
  * still resolves to a base-dependent root template.
  */
-export const FRONTEND_BASE_STALE_AFTER_REBASE: readonly string[] = [
+export const WEBSITE_BASE_STALE_AFTER_REBASE: readonly string[] = [
   'e2e/smoke.e2e.test.ts',
 ];
 
 /**
- * Per-frontend generated files that become stale when a sole frontend moves
+ * Per-website generated files that become stale when a sole website moves
  * from `/` to `/<name>/`. Unlike the root-level list above, these paths are
- * relative to each existing frontend because every component owns its own
+ * relative to each existing website because every component owns its own
  * `wrangler.toml`. `public/_headers` is listed only while it survives the
  * transition, that is when it was edited by hand: an unedited one is deleted
- * (`removeUnchangedSoleFrontendFiles`), since with several frontends the build
+ * (`removeUnchangedSoleWebsiteFiles`), since with several websites the build
  * writes the staging rule and the old file would be served as a public asset.
  */
-export const FRONTEND_COMPONENT_BASE_STALE_AFTER_REBASE: readonly string[] = [
+export const WEBSITE_COMPONENT_BASE_STALE_AFTER_REBASE: readonly string[] = [
   'wrangler.toml',
   'public/_headers',
 ];
 
 /**
- * The subset of `FRONTEND_BASE_STALE_AFTER_REBASE` this project actually has.
+ * The subset of `WEBSITE_BASE_STALE_AFTER_REBASE` this project actually has.
  *
  * The user owns these files and may legitimately have deleted or renamed them,
  * so a missing one is dropped rather than reported — and never thrown on:
  * failing `gco add` because someone deleted a starter test would be worse than
  * the silence. The devkit-side failure this guards against (someone renames the
- * TEMPLATE) is caught by `frontend-base.test.ts`, not here.
+ * TEMPLATE) is caught by `website-base.test.ts`, not here.
  */
 function staleAfterRebase(
   projectRoot: string,
   rebasedFiles: string[],
-  rebasedFrontend?: Component,
+  rebasedWebsite?: Component,
 ): string[] {
   if (rebasedFiles.length === 0) return [];
-  const rootStale = FRONTEND_BASE_STALE_AFTER_REBASE.filter((relPath) =>
+  const rootStale = WEBSITE_BASE_STALE_AFTER_REBASE.filter((relPath) =>
     existsSync(path.join(projectRoot, relPath)),
   );
-  if (!rebasedFrontend) return rootStale;
+  if (!rebasedWebsite) return rootStale;
 
-  const frontendStale = FRONTEND_COMPONENT_BASE_STALE_AFTER_REBASE.map((relPath) =>
-    path.join(rebasedFrontend.path, relPath),
+  const websiteStale = WEBSITE_COMPONENT_BASE_STALE_AFTER_REBASE.map((relPath) =>
+    path.join(rebasedWebsite.path, relPath),
   ).filter((relPath) => existsSync(path.join(projectRoot, relPath)));
-  return [...rootStale, ...frontendStale];
+  return [...rootStale, ...websiteStale];
 }
 
 /**
@@ -740,34 +740,34 @@ async function rewireMobileApiClients(
 }
 
 /**
- * Re-render the base-dependent files of every PRE-EXISTING frontend when the
- * project crosses from one frontend to two.
+ * Re-render the base-dependent files of every PRE-EXISTING website when the
+ * project crosses from one website to two.
  *
  * A component is rendered against the graph as it stood when it was added —
  * `create` scaffolds through `addComponent` too, so this is not an `add`-only
- * concern. The first frontend is therefore always rendered as the project's
- * sole one (`base: '/'`, `outDir: 'dist/'`); without this the second frontend
+ * concern. The first website is therefore always rendered as the project's
+ * sole one (`base: '/'`, `outDir: 'dist/'`); without this the second website
  * gets `/admin` while the first silently keeps `/`, and the two disagree about
  * who owns the domain root.
  *
  * Scoped tightly on purpose:
  *
- *  - only on the **1 → 2** transition. At 2 → 3 the existing frontends already
+ *  - only on the **1 → 2** transition. At 2 → 3 the existing websites already
  *    carry their own prefix and re-rendering them would just overwrite user
  *    edits to produce identical bytes.
- *  - only `FRONTEND_BASE_DEPENDENT_ETA`, not the component's whole `.eta` set.
+ *  - only `WEBSITE_BASE_DEPENDENT_ETA`, not the component's whole `.eta` set.
  *    A full `rescaffoldComponentEta` here would also revert `package.json`,
  *    `index.astro` and `BaseLayout.astro` to template state.
  *
  * The rewritten files are returned so the CLI can name them: they are generated
  * files, but a project that has been alive long enough to gain a second
- * frontend may well have edited `astro.config.ts`, and an unannounced overwrite
+ * website may well have edited `astro.config.ts`, and an unannounced overwrite
  * is worse than a noisy one.
  *
  * The sibling's `dist/` is deleted for the same reason it is re-rendered — see
  * `discardStaleBuildOutput`.
  */
-async function rebaseSiblingFrontends(
+async function rebaseSiblingWebsites(
   projectRoot: string,
   added: Component,
   componentsBefore: readonly Component[],
@@ -782,15 +782,15 @@ async function rebaseSiblingFrontends(
     removedBuildOutput: [],
     removedFiles: [],
   });
-  if (added.type !== 'frontend') return nothingToDo();
+  if (added.type !== 'website') return nothingToDo();
 
-  const priorFrontends = componentsBefore.filter((c) => c.type === 'frontend');
-  if (priorFrontends.length !== 1) return nothingToDo();
+  const priorWebsites = componentsBefore.filter((c) => c.type === 'website');
+  if (priorWebsites.length !== 1) return nothingToDo();
 
   const rebasedFiles: string[] = [];
   const removedBuildOutput: string[] = [];
   const removedFiles: string[] = [];
-  for (const sibling of priorFrontends) {
+  for (const sibling of priorWebsites) {
     const siblingContext = {
       ...context,
       componentName: sibling.name,
@@ -802,38 +802,38 @@ async function rebaseSiblingFrontends(
         projectRoot,
         sibling,
         siblingContext,
-        FRONTEND_BASE_DEPENDENT_ETA,
+        WEBSITE_BASE_DEPENDENT_ETA,
       )),
     );
-    // The re-rendered `astro.config.ts` imports these; a frontend scaffolded before they
+    // The re-rendered `astro.config.ts` imports these; a website scaffolded before they
     // existed lacks them and would not build.
     rebasedFiles.push(
-      ...(await writeMissingComponentFiles(projectRoot, sibling, FRONTEND_MULTI_SUPPORT_FILES)),
+      ...(await writeMissingComponentFiles(projectRoot, sibling, WEBSITE_MULTI_SUPPORT_FILES)),
     );
     removedBuildOutput.push(...(await discardStaleBuildOutput(projectRoot, sibling)));
     removedFiles.push(
-      ...(await removeUnchangedSoleFrontendFiles(projectRoot, sibling, siblingContext)),
+      ...(await removeUnchangedSoleWebsiteFiles(projectRoot, sibling, siblingContext)),
     );
   }
   return { rebasedFiles, removedBuildOutput, removedFiles };
 }
 
 /**
- * Delete a rebased frontend's build output, because moving `outDir` strands it.
+ * Delete a rebased website's build output, because moving `outDir` strands it.
  *
  * Astro cleans the `outDir` it is configured with and nothing else. After the
  * rebase that is `dist/<name>/`, so a `dist/` populated under the old root base
  * survives the next `pnpm build` intact: `dist/index.html`, `dist/_astro/`,
  * `dist/robots.txt`, `dist/sitemap-index.xml`, the favicons — a complete second
  * copy of the site sitting exactly where nothing is supposed to serve from once
- * the project has two frontends.
+ * the project has two websites.
  *
  * That is not cosmetic. Both wrangler templates point `[assets] directory` at
  * `dist`, so an assets-only deploy publishes the stale copy at `/`; `seo:check`
  * and `assert-page-weight-budgets` both walk every `.html` file under `dist`
  * and report on pages no URL resolves to.
  *
- * Deleting it is safe: `dist/` is generated output, gitignored by the frontend
+ * Deleting it is safe: `dist/` is generated output, gitignored by the website
  * template's own `gitignore`, and reproduced by `pnpm build` — which the CLI
  * notice already tells the user to run. `rm -rf` semantics (`force: true`) make
  * the common case, a project that has never been built, a no-op.
@@ -921,7 +921,7 @@ export async function addDatabase(
     databases: databasesAfterAdd,
     components: manifest.spec.components,
     hasComponentType: {
-      frontend: manifest.spec.components.some((c) => c.type === 'frontend'),
+      website: manifest.spec.components.some((c) => c.type === 'website'),
       worker: manifest.spec.components.some((c) => c.type === 'worker'),
       go: manifest.spec.components.some((c) => c.type === 'go'),
     },
@@ -1120,7 +1120,7 @@ export async function addSchema(
     databases: manifest.spec.databases,
     components: manifest.spec.components,
     hasComponentType: {
-      frontend: manifest.spec.components.some((c) => c.type === 'frontend'),
+      website: manifest.spec.components.some((c) => c.type === 'website'),
       worker: manifest.spec.components.some((c) => c.type === 'worker'),
       go: manifest.spec.components.some((c) => c.type === 'go'),
     },
@@ -1267,7 +1267,7 @@ export async function addBinding(
     databases: updatedManifest.spec.databases,
     componentDatabases,
     hasComponentType: {
-      frontend: allComponents.some((c) => c.type === 'frontend'),
+      website: allComponents.some((c) => c.type === 'website'),
       worker: allComponents.some((c) => c.type === 'worker'),
       go: allComponents.some((c) => c.type === 'go'),
     },

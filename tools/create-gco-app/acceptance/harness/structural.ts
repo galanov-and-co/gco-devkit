@@ -119,7 +119,7 @@ export interface DanglingCopyOptions {
   /**
    * `COPY` source paths to treat as expected even when absent — build-time
    * artifacts a clean (pre-install) scaffold legitimately lacks. `pnpm-lock.yaml`
-   * is the canonical example: the frontend/worker Dockerfiles `COPY` it, but it
+   * is the canonical example: the website/worker Dockerfiles `COPY` it, but it
    * only exists after `pnpm install` / Phase-1 lockfile generation (§6.8). A
    * dangling-ref test for the F4 class (`COPY packages/`) should keep this on
    * its default so it does not flag the lockfile.

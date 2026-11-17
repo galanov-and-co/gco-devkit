@@ -7,7 +7,7 @@
  *    the 12 §9 verification scenarios:
  *
  *      root-only, single-worker, worker-plus-d1, multi-worker, go-only, multi-go,
- *      frontend-only, multi-frontend, single-postgres, multi-schema-d1,
+ *      website-only, multi-website, single-postgres, multi-schema-d1,
  *      mobile-only, full-stack
  *
  *    plus `full-multi-stack`, which structure sweeps as well because it is the only
@@ -136,18 +136,18 @@ export const SCENARIOS: readonly Scenario[] = [
     isMultiInstance: true,
   },
   {
-    slug: 'frontend-only',
-    description: 'One frontend, no backend (frontend + e2e only).',
-    components: [{ type: 'frontend', name: 'main' }],
+    slug: 'website-only',
+    description: 'One website, no backend (website + e2e only).',
+    components: [{ type: 'website', name: 'main' }],
     databases: [],
     isMultiInstance: false,
   },
   {
-    slug: 'multi-frontend',
-    description: 'Two frontends — per-instance CI/check invocation (F13).',
+    slug: 'multi-website',
+    description: 'Two websites — per-instance CI/check invocation (F13).',
     components: [
-      { type: 'frontend', name: 'main' },
-      { type: 'frontend', name: 'admin' },
+      { type: 'website', name: 'main' },
+      { type: 'website', name: 'admin' },
     ],
     databases: [],
     isMultiInstance: true,
@@ -184,9 +184,9 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     slug: 'full-stack',
-    description: 'Frontend + worker + Go + D1 — the complete stack.',
+    description: 'Website + worker + Go + D1 — the complete stack.',
     components: [
-      { type: 'frontend', name: 'main' },
+      { type: 'website', name: 'main' },
       { type: 'worker', name: 'api' },
       { type: 'go', name: 'server' },
     ],
@@ -196,7 +196,7 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     slug: 'full-multi-stack',
     description:
-      'Superset scenario for the shared build/run install: 2 frontends + 2 ' +
+      'Superset scenario for the shared build/run install: 2 websites + 2 ' +
       'workers + 2 Go services + 2 mobile apps + 2 D1 databases + the one ' +
       'postgres database, which both Go services bind. Realistic dual-runtime ' +
       'shape (edge workers w/ D1, Go services sharing postgres, native mobile ' +
@@ -207,8 +207,8 @@ export const SCENARIOS: readonly Scenario[] = [
       '(`rider`, `driver`) get per-instance CI workflows, per-instance lefthook ' +
       'hooks, and distinct reverse-DNS bundle IDs.',
     components: [
-      { type: 'frontend', name: 'main' },
-      { type: 'frontend', name: 'admin' },
+      { type: 'website', name: 'main' },
+      { type: 'website', name: 'admin' },
       { type: 'worker', name: 'api' },
       { type: 'worker', name: 'edge' },
       { type: 'go', name: 'server' },
@@ -266,8 +266,8 @@ export const REFUSED_SCENARIOS: readonly RefusedScenario[] = [
       'create and add database refuse it; the D1 named `main` puts ' +
       '`--type postgres` in the `add schema` they name.',
     components: [
-      { type: 'frontend', name: 'main' },
-      { type: 'frontend', name: 'admin' },
+      { type: 'website', name: 'main' },
+      { type: 'website', name: 'admin' },
       { type: 'worker', name: 'api' },
       { type: 'worker', name: 'edge' },
       { type: 'go', name: 'server' },

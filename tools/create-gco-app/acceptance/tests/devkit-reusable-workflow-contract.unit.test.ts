@@ -142,10 +142,10 @@ describe('devkit reusable workflows — the published caller↔callee contract',
       'no gco-*.yml ref was found in the workflow templates — the scan is reading ' +
         'the wrong directory and everything below it is vacuous',
     ).toBeGreaterThan(installing.length);
-    // The transitive branch: this one installs only THROUGH the build-frontend
+    // The transitive branch: this one installs only THROUGH the build-website
     // composite, so a derivation that read the reusable's own body alone would
     // miss it and the loop would never check it.
-    expect(installing).toContain('gco-frontend-vrt-baselines.yml');
+    expect(installing).toContain('gco-website-vrt-baselines.yml');
     // The excluded set, as an assertion rather than a paragraph. The three
     // scanners delegate to a project `pnpm scan:*` script running a pinned
     // public image, so no dependency tree is ever resolved.

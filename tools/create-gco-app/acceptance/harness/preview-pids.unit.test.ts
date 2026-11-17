@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { ownedPreviewPids } from './preview-pids.js';
 
-const DIR = '/var/folders/x/T/cga-acceptance-a/full-create-b/acceptance-app/frontend/main';
+const DIR = '/var/folders/x/T/cga-acceptance-a/full-create-b/acceptance-app/website/main';
 const REAL = `/private${DIR}`;
-const OTHER = '/var/folders/x/T/cga-acceptance-z/full-create-y/acceptance-app/frontend/main';
+const OTHER = '/var/folders/x/T/cga-acceptance-z/full-create-y/acceptance-app/website/main';
 const NODE = '/opt/node/bin/node';
 const ASTRO = `${DIR}/node_modules/astro/bin/astro.mjs`;
 

@@ -341,13 +341,13 @@ export async function generateViaCli(
 
 /** Group a scenario's components into the `createProject()` `components` shape. */
 function groupComponents(scenario: Scenario): {
-  frontend?: string[];
+  website?: string[];
   worker?: string[];
   go?: string[];
   mobile?: string[];
 } {
-  const grouped: { frontend: string[]; worker: string[]; go: string[]; mobile: string[] } = {
-    frontend: [],
+  const grouped: { website: string[]; worker: string[]; go: string[]; mobile: string[] } = {
+    website: [],
     worker: [],
     go: [],
     mobile: [],
@@ -356,7 +356,7 @@ function groupComponents(scenario: Scenario): {
     grouped[comp.type].push(comp.name);
   }
   return {
-    ...(grouped.frontend.length > 0 ? { frontend: grouped.frontend } : {}),
+    ...(grouped.website.length > 0 ? { website: grouped.website } : {}),
     ...(grouped.worker.length > 0 ? { worker: grouped.worker } : {}),
     ...(grouped.go.length > 0 ? { go: grouped.go } : {}),
     ...(grouped.mobile.length > 0 ? { mobile: grouped.mobile } : {}),

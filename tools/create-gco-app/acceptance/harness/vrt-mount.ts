@@ -53,9 +53,9 @@ export function devkitMountPoint(linkParent: string, linkText: string, packagePa
 }
 
 /**
- * `VRT_DOCKER_EXTRA_ARGS` for the frontend at `<projectDir>/<frontendRel>`: the
- * devkit mounted read-only at its own path, and also wherever the frontend's
- * `link:` to {@link VRT_LINKED_PACKAGE} lands in the container. A frontend whose
+ * `VRT_DOCKER_EXTRA_ARGS` for the website at `<projectDir>/<websiteRel>`: the
+ * devkit mounted read-only at its own path, and also wherever the website's
+ * `link:` to {@link VRT_LINKED_PACKAGE} lands in the container. A website whose
  * package is not a link into the devkit (vendored, or installed from the registry)
  * gets the first mount alone.
  *
@@ -65,17 +65,17 @@ export function devkitMountPoint(linkParent: string, linkText: string, packagePa
  */
 export async function vrtDockerExtraArgs(
   projectDir: string,
-  frontendRel: string,
+  websiteRel: string,
   devkitRoot: string = DEVKIT_ROOT,
 ): Promise<string> {
   const mounts = [`-v ${devkitRoot}:${devkitRoot}:ro`];
-  const linkParent = path.posix.join(frontendRel.split(path.sep).join('/'), 'node_modules', '@galanov-and-co');
+  const linkParent = path.posix.join(websiteRel.split(path.sep).join('/'), 'node_modules', '@galanov-and-co');
   const link = path.join(projectDir, ...linkParent.split('/'), VRT_LINKED_PACKAGE.split('/')[1]!);
   let linkText: string;
   try {
     linkText = await readlink(link);
   } catch (err) {
-    // EINVAL: a real directory, not a link. ENOENT: the frontend does not install it.
+    // EINVAL: a real directory, not a link. ENOENT: the website does not install it.
     const code = (err as NodeJS.ErrnoException).code;
     if (code === 'EINVAL' || code === 'ENOENT') return mounts.join(' ');
     throw err;

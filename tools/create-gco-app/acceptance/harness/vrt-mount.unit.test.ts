@@ -13,7 +13,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { cleanupDir } from './workspace.js';
 import { devkitMountPoint, vrtDockerExtraArgs } from './vrt-mount.js';
 
-const LINK_PARENT = 'frontend/main/node_modules/@galanov-and-co';
+const LINK_PARENT = 'website/main/node_modules/@galanov-and-co';
 
 describe('devkitMountPoint', () => {
   it('cuts the ancestor the link never climbed above: /private/tmp devkit, /private/var scaffold', () => {
@@ -46,7 +46,7 @@ describe('vrtDockerExtraArgs', () => {
     for (const root of roots) await cleanupDir(root);
   });
 
-  /** A devkit and a project below one temp root, the frontend's package linked relatively. */
+  /** A devkit and a project below one temp root, the website's package linked relatively. */
   async function layout(linked: boolean): Promise<{ devkit: string; project: string }> {
     const root = await mkdtemp(path.join(os.tmpdir(), 'vrt-mount-'));
     roots.push(root);
@@ -63,7 +63,7 @@ describe('vrtDockerExtraArgs', () => {
 
   it('adds a mount where the link lands in the container, beside the one at the devkit path', async () => {
     const { devkit, project } = await layout(true);
-    const args = await vrtDockerExtraArgs(project, 'frontend/main', devkit);
+    const args = await vrtDockerExtraArgs(project, 'website/main', devkit);
     const mounts = args.split(' -v ').map((m) => m.replace(/^-v /, ''));
     expect(mounts[0]).toBe(`${devkit}:${devkit}:ro`);
     expect(mounts).toHaveLength(2);
@@ -76,6 +76,6 @@ describe('vrtDockerExtraArgs', () => {
 
   it('mounts the devkit path alone when the package is not a link', async () => {
     const { devkit, project } = await layout(false);
-    expect(await vrtDockerExtraArgs(project, 'frontend/main', devkit)).toBe(`-v ${devkit}:${devkit}:ro`);
+    expect(await vrtDockerExtraArgs(project, 'website/main', devkit)).toBe(`-v ${devkit}:${devkit}:ro`);
   });
 });

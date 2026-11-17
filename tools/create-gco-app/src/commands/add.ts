@@ -10,7 +10,7 @@ import type { ComponentType } from '../add.js';
 import type { DatabaseType } from '../manifest/read.js';
 import { describePostgresMigrateCatalogChange } from '../scaffold/project-files/workspace.js';
 
-const COMPONENT_TYPES: ComponentType[] = ['frontend', 'worker', 'go', 'mobile'];
+const COMPONENT_TYPES: ComponentType[] = ['website', 'worker', 'go', 'mobile'];
 const DATABASE_TYPES: DatabaseType[] = ['d1', 'postgres'];
 
 /**
@@ -133,7 +133,7 @@ export function registerAdd(program: Command): void {
 
           // The project just gained its first Go service or Worker, so every
           // existing mobile app's API-client list was rewritten. Name the files,
-          // as for the frontend re-render below: a live app may have edited them.
+          // as for the website re-render below: a live app may have edited them.
           if (result.rewiredFiles.length > 0) {
             console.warn(`\nRe-rendered the mobile API clients list:`);
             for (const file of result.rewiredFiles) {
@@ -146,15 +146,15 @@ export function registerAdd(program: Command): void {
             console.warn(`\n${ADD_CODEGEN_PENDING_NOTICE}`);
           }
 
-          // The project just went from one frontend to two, so the existing
-          // frontend moved off the domain root onto its own path prefix. Name
+          // The project just went from one website to two, so the existing
+          // website moved off the domain root onto its own path prefix. Name
           // the rewritten files — they are generated, but `astro.config.ts` in
           // a live project may carry hand edits.
           if (result.rebasedFiles.length > 0) {
             console.warn(
-              `\nThis project now has more than one frontend, so each one serves ` +
+              `\nThis project now has more than one website, so each one serves ` +
                 `from its own path prefix instead of the domain root.\n` +
-                `Re-rendered in the existing frontend(s):`,
+                `Re-rendered in the existing website(s):`,
             );
             for (const file of result.rebasedFiles) {
               console.warn(`  ${file}`);
@@ -184,7 +184,7 @@ export function registerAdd(program: Command): void {
 
             if (result.removedFiles.length > 0) {
               console.warn(
-                `\nAlso deleted, unedited: with several frontends the build ` +
+                `\nAlso deleted, unedited: with several websites the build ` +
                   `writes the staging noindex rule instead:`,
               );
               for (const file of result.removedFiles) {

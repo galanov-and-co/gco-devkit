@@ -65,7 +65,7 @@ exit 0
 const SERVICES = {
   services: {
     traefik: { image: 'traefik:v3' },
-    'frontend-main': { build: { context: '.' } },
+    'website-main': { build: { context: '.' } },
     'worker-api': { build: { context: '.' } },
     postgres: { image: 'postgres:17-alpine' },
     'go-server': { build: { context: '.' } },
@@ -151,7 +151,7 @@ describe('startLiveStack builds before it starts', () => {
     await startLiveStack(projectDir, { hostPorts, timeoutMs: 30_000, routeTimeoutMs: 5_000 });
     expect(await calls()).toEqual([
       'config --format json',
-      'build frontend-main',
+      'build website-main',
       'build worker-api',
       'build go-server',
       'up -d --wait --no-build',
@@ -166,7 +166,7 @@ describe('startLiveStack builds before it starts', () => {
       expect(info).toHaveBeenCalledTimes(1);
       const report = String(info.mock.calls[0]?.[0]);
       const match =
-        /^live-stack: \S+ set up in (\d+) s of a 30 s budget \(build frontend-main \d+ s, build worker-api (\d+) s, build go-server \d+ s, up \d+ s\)$/.exec(
+        /^live-stack: \S+ set up in (\d+) s of a 30 s budget \(build website-main \d+ s, build worker-api (\d+) s, build go-server \d+ s, up \d+ s\)$/.exec(
           report,
         );
       expect(match, report).not.toBeNull();
@@ -196,7 +196,7 @@ describe('startLiveStack builds before it starts', () => {
     await startLiveStack(projectDir, { hostPorts, timeoutMs: 30_000, routeTimeoutMs: 5_000 });
     expect(await calls()).toEqual([
       'config --format json',
-      'build frontend-main worker-api',
+      'build website-main worker-api',
       'build go-server',
       'up -d --wait --no-build',
     ]);
@@ -205,31 +205,31 @@ describe('startLiveStack builds before it starts', () => {
   it('stops at a failed build, naming the service, and never starts the stack', async () => {
     vi.stubEnv('FAKE_DOCKER_FAIL', 'worker-api');
     await expect(startLiveStack(projectDir, { hostPorts, timeoutMs: 30_000 })).rejects.toThrow(
-      /docker compose build worker-api failed in .*\(exit 1; build frontend-main \d+ s, build worker-api \d+ s\):\nfailed to solve: worker-api/s,
+      /docker compose build worker-api failed in .*\(exit 1; build website-main \d+ s, build worker-api \d+ s\):\nfailed to solve: worker-api/s,
     );
     expect(await calls()).toEqual([
       'config --format json',
-      'build frontend-main',
+      'build website-main',
       'build worker-api',
     ]);
   });
 
   it('a build that prompts fails at once with its own message, not at the deadline (gco-devkit#1272)', async () => {
-    vi.stubEnv('FAKE_DOCKER_PROMPT', 'frontend-main');
+    vi.stubEnv('FAKE_DOCKER_PROMPT', 'website-main');
     const started = Date.now();
     await expect(startLiveStack(projectDir, { hostPorts, timeoutMs: 15_000 })).rejects.toThrow(
-      /docker compose build frontend-main failed in .*\(exit 3; build frontend-main \d+ s\):\nbuild prompt got no input: frontend-main/s,
+      /docker compose build website-main failed in .*\(exit 3; build website-main \d+ s\):\nbuild prompt got no input: website-main/s,
     );
     expect(Date.now() - started).toBeLessThan(5_000);
   });
 
   it('says a build killed at the deadline timed out, naming the variable that sets it', async () => {
     // The first build hangs, so the deadline is the only thing that ends it, however slow the host.
-    vi.stubEnv('FAKE_DOCKER_HANG', 'frontend-main');
+    vi.stubEnv('FAKE_DOCKER_HANG', 'website-main');
     await expect(startLiveStack(projectDir, { hostPorts, timeoutMs: 3_000 })).rejects.toThrow(
-      /docker compose build frontend-main hit the live-stack setup deadline \(GCO_ACCEPTANCE_LIVE_STACK_TIMEOUT_MINUTES\) and was killed/,
+      /docker compose build website-main hit the live-stack setup deadline \(GCO_ACCEPTANCE_LIVE_STACK_TIMEOUT_MINUTES\) and was killed/,
     );
-    expect(await calls()).toEqual(['config --format json', 'build frontend-main']);
+    expect(await calls()).toEqual(['config --format json', 'build website-main']);
   });
 
   it('publishes every host port on the one it was given, and polls Traefik there', async () => {
@@ -280,7 +280,7 @@ describe('startLiveStack builds before it starts', () => {
     await startLiveStack(projectDir, { hostPorts, timeoutMs: 30_000, routeTimeoutMs: 5_000 });
     expect(await calls()).toEqual([
       'config --format json',
-      'build frontend-main',
+      'build website-main',
       'build worker-api',
       'build go-server',
       'up -d --wait --no-build',
@@ -298,7 +298,7 @@ describe('startLiveStack builds before it starts', () => {
     // `up`'s own error first, then the status, then the logs: diagnostics never mask the failure.
     await expect(startLiveStack(projectDir, { timeoutMs: 30_000 })).rejects.toThrow(
       new RegExp(
-        String.raw`docker compose up failed in .*\(exit 1; build frontend-main \d+ s, build worker-api \d+ s, build go-server \d+ s, up \d+ s\):\nservice "schemas-main" didn't complete successfully: exit 2\n` +
+        String.raw`docker compose up failed in .*\(exit 1; build website-main \d+ s, build worker-api \d+ s, build go-server \d+ s, up \d+ s\):\nservice "schemas-main" didn't complete successfully: exit 2\n` +
           String.raw`.*compose ps --all \(exit 0\):` +
           String.raw`.*postgres, schemas and migration logs --tail 200 \(exit 0\):\nlogs of: postgres-main schemas-main postgres-migrate-main`,
         's',

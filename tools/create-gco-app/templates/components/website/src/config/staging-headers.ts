@@ -1,0 +1,73 @@
+import type { AstroIntegration } from 'astro';
+import { readFile, writeFile } from 'node:fs/promises';
+
+/**
+ * Keeps a website's staging pages out of search indexes when the project has several websites.
+ *
+ * Cloudflare reads `_headers` only at the root of a Worker's assets directory. A sole website's
+ * `public/_headers` lands there, but with several websites each build emits under
+ * `dist/<name>/`, where Cloudflare ignores the file and serves it as a public asset instead.
+ * This integration writes the rule to the assets root after the build: `dist/` in static mode,
+ * `dist/<name>/client/` in SSR mode. There the Cloudflare adapter writes its own `_headers`
+ * first, so the rule is added to that file rather than replacing it.
+ */
+export function stagingNoindexHeaders(stagingSiteUrl: string | undefined): AstroIntegration {
+  let base = '/';
+  let client: URL | undefined;
+  return {
+    name: 'staging-noindex-headers',
+    hooks: {
+      'astro:config:done': ({ config }) => {
+        base = config.base;
+        client = config.output === 'server' ? config.build.client : undefined;
+      },
+      'astro:build:done': async ({ dir }) => {
+        const rule = stagingNoindexRule(stagingSiteUrl, base);
+        if (rule === undefined) return;
+        if (client !== undefined) {
+          const file = new URL('_headers', assetsRoot(client, base));
+          const current = await readFile(file, 'utf-8').catch(() => '');
+          await writeFile(file, withRule(current, rule), 'utf-8');
+        } else {
+          // `dir` is `dist/<name>/`; Astro cleans only that, so the root file is rewritten whole.
+          await writeFile(new URL('../_headers', dir), rule, 'utf-8');
+        }
+      },
+    },
+  };
+}
+
+/**
+ * The SSR assets root: `build.client` already ends in the base (`dist/main/client/main/`),
+ * while the Worker's assets directory is the client directory above it.
+ */
+export function assetsRoot(client: URL, base: string): URL {
+  const segments = base.split('/').filter((segment) => segment !== '');
+  const suffix = `/${segments.join('/')}/`;
+  return segments.length > 0 && client.pathname.endsWith(suffix)
+    ? new URL('../'.repeat(segments.length), client)
+    : client;
+}
+
+/** The rule for the staging host under `base`, or undefined when no valid staging URL is set. */
+export function stagingNoindexRule(
+  stagingSiteUrl: string | undefined,
+  base: string,
+): string | undefined {
+  if (!stagingSiteUrl) return undefined;
+  let origin: string;
+  try {
+    origin = new URL(stagingSiteUrl).origin;
+  } catch {
+    return undefined;
+  }
+  const prefix = base.replace(/^\/+|\/+$/g, '');
+  return `${origin}/${prefix === '' ? '' : `${prefix}/`}*\n  X-Robots-Tag: noindex\n`;
+}
+
+/** `text` with `rule` appended after a blank line, unless it already holds it. */
+export function withRule(text: string, rule: string): string {
+  if (text.includes(rule)) return text;
+  if (text.trim() === '') return rule;
+  return `${text.replace(/\n*$/, '\n')}\n${rule}`;
+}

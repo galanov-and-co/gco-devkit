@@ -93,7 +93,7 @@ describe('packaging — the published tarball', () => {
       'ignore templates missing from the tarball — a scaffold from npm would have no ignore rules',
     ).toEqual(
       [
-        'templates/components/frontend/gitignore',
+        'templates/components/website/gitignore',
         'templates/components/go/gitignore',
         'templates/components/mobile/gitignore',
         'templates/components/worker/gitignore',
@@ -135,7 +135,7 @@ describe('packaging — the published tarball', () => {
   it('ships the values-free env templates the secrets convention points at', () => {
     for (const f of [
       'templates/components/worker/.dev.vars.example',
-      'templates/components/frontend/.env.example',
+      'templates/components/website/.env.example',
       'templates/components/mobile/.env.example',
     ]) {
       expect(files, `${f} missing from the tarball`).toContain(f);

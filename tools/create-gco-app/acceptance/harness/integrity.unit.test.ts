@@ -59,7 +59,7 @@ describe('isProtectedPath — what the contract guards', () => {
     'edge/d1/main/public/schema.ts',
     'edge/d1/main/migrations/0000_init.sql',
     'edge/d1/main/migrations/meta/0000_snapshot.json',
-    'frontend/web/src/pages/index.astro',
+    'website/web/src/pages/index.astro',
     'server/api/cmd/main.go',
     '.github/workflows/ci.yml',
     'lefthook.yml',
@@ -71,7 +71,7 @@ describe('isProtectedPath — what the contract guards', () => {
   it.each([
     // Gitignored build output.
     ['edge/d1/main/dist/schema.js', 'd1 build emits dist/'],
-    ['frontend/web/.astro/types.d.ts', 'astro sync writes .astro/'],
+    ['website/web/.astro/types.d.ts', 'astro sync writes .astro/'],
     ['node_modules/.modules.yaml', 'never a scaffold source'],
     // Scan reports written at the scaffold root.
     ['semgrep.json', 'scan:code writes it'],
@@ -81,7 +81,7 @@ describe('isProtectedPath — what the contract guards', () => {
     ['mobile/app/src/generated/client.ts', 'openapi:codegen'],
     ['server/api/pkg/api/types.gen.go', 'make openapi-codegen'],
     // Playwright VRT baselines, bootstrapped by vrt:update.
-    ['frontend/web/tests/vrt/home.vrt.test.ts-snapshots/home.png', 'vrt:update'],
+    ['website/web/tests/vrt/home.vrt.test.ts-snapshots/home.png', 'vrt:update'],
   ])('excludes %s (%s)', (rel) => {
     expect(isProtectedPath(rel)).toBe(false);
   });
@@ -243,19 +243,19 @@ describe('exclusion list ↔ template gitignores (drift gate)', () => {
     // its compile cache — in the generated project, never in the templates. The
     // teardown walks the scaffold, so that kind of entry is seen and named.
     const projectDir = path.join(await makeScenarioDir('integrity-runtime-gitignore'), 'acceptance-app');
-    await mkdir(path.join(projectDir, 'frontend/main/project.inlang'), {
+    await mkdir(path.join(projectDir, 'website/main/project.inlang'), {
       recursive: true,
     });
     await writeFile(
-      path.join(projectDir, 'frontend/main/project.inlang/.gitignore'),
+      path.join(projectDir, 'website/main/project.inlang/.gitignore'),
       '# written by a tool\ncache\n',
     );
     // An ignore inside an excluded dir covers files the digest never reads.
-    await mkdir(path.join(projectDir, 'frontend/main/node_modules/pkg'), {
+    await mkdir(path.join(projectDir, 'website/main/node_modules/pkg'), {
       recursive: true,
     });
     await writeFile(
-      path.join(projectDir, 'frontend/main/node_modules/pkg/.gitignore'),
+      path.join(projectDir, 'website/main/node_modules/pkg/.gitignore'),
       'anything\n',
     );
 
@@ -264,13 +264,13 @@ describe('exclusion list ↔ template gitignores (drift gate)', () => {
     );
     expect(unaccounted).toEqual([
       {
-        file: 'frontend/main/project.inlang/.gitignore',
-        dir: 'frontend/main/project.inlang',
+        file: 'website/main/project.inlang/.gitignore',
+        dir: 'website/main/project.inlang',
         entry: 'cache',
       },
     ]);
     expect(formatGitignoreDrift('full-multi-stack', unaccounted)).toContain(
-      'cache  (frontend/main/project.inlang/.gitignore)',
+      'cache  (website/main/project.inlang/.gitignore)',
     );
   });
 
@@ -278,13 +278,13 @@ describe('exclusion list ↔ template gitignores (drift gate)', () => {
     // `public/_i18n/` is a dir TAIL, so it is excluded only beneath its
     // gitignore's directory — the probe must carry that prefix.
     const projectDir = path.join(await makeScenarioDir('integrity-runtime-gitignore-ok'), 'acceptance-app');
-    await mkdir(path.join(projectDir, 'frontend/web'), { recursive: true });
+    await mkdir(path.join(projectDir, 'website/web'), { recursive: true });
     await writeFile(
-      path.join(projectDir, 'frontend/web/.gitignore'),
+      path.join(projectDir, 'website/web/.gitignore'),
       'dist/\npublic/_i18n/\nsrc/i18n/intl/\n',
     );
     const entries = await readGitignoreEntries(projectDir, { skipExcluded: true });
-    expect(entries.filter((e) => e.dir === 'frontend/web')).toHaveLength(3);
+    expect(entries.filter((e) => e.dir === 'website/web')).toHaveLength(3);
     expect(unaccountedGitignoreEntries(entries)).toEqual([]);
     expect(formatGitignoreDrift('root-only', [])).toBeUndefined();
   });
@@ -292,7 +292,7 @@ describe('exclusion list ↔ template gitignores (drift gate)', () => {
   it('catches the .seo regression specifically', () => {
     // `seo:check`'s positive runs against the SHARED scaffold and
     // writes `<cwd>/.seo/seo-validation-{<ts>,latest}.json` unconditionally.
-    expect(isProtectedPath('frontend/web/.seo/seo-validation-latest.json')).toBe(
+    expect(isProtectedPath('website/web/.seo/seo-validation-latest.json')).toBe(
       false,
     );
   });
@@ -309,7 +309,7 @@ describe('exclusion list ↔ template gitignores (drift gate)', () => {
     // untracked directory cannot leave a source unprotected — there is no
     // source in it — and the working tree grows exactly such directories:
     // running a template-level test by hand leaves
-    // `templates/components/frontend/node_modules/.vite/vitest/`, which used to
+    // `templates/components/website/node_modules/.vite/vitest/`, which used to
     // redden this gate with a message describing a defect that does not exist.
     const tracked = await listTrackedDirs(TEMPLATES_DIR);
     expect(
@@ -324,24 +324,24 @@ describe('exclusion list ↔ template gitignores (drift gate)', () => {
     // than against whatever the real templates tree happens to hold — the gate
     // that stopped being wrong must not have stopped failing.
     const root = await makeScenarioDir('integrity-collision');
-    await mkdir(path.join(root, 'frontend/dist'), { recursive: true });
-    await mkdir(path.join(root, 'frontend/node_modules/.vite'), { recursive: true });
-    await writeFile(path.join(root, 'frontend/dist/keep.txt'), 'committed output');
-    await writeFile(path.join(root, 'frontend/node_modules/.vite/results.json'), '{}');
+    await mkdir(path.join(root, 'website/dist'), { recursive: true });
+    await mkdir(path.join(root, 'website/node_modules/.vite'), { recursive: true });
+    await writeFile(path.join(root, 'website/dist/keep.txt'), 'committed output');
+    await writeFile(path.join(root, 'website/node_modules/.vite/results.json'), '{}');
 
-    // Only `frontend/` is committed: the vitest cache is the residue of running
+    // Only `website/` is committed: the vitest cache is the residue of running
     // a template-level test by hand, and says nothing about the template.
     expect(
-      await findCommittedExclusionCollisions(root, new Set(['frontend'])),
+      await findCommittedExclusionCollisions(root, new Set(['website'])),
     ).toEqual([]);
 
-    // Commit `frontend/dist/` and the same walk must name it.
+    // Commit `website/dist/` and the same walk must name it.
     expect(
       await findCommittedExclusionCollisions(
         root,
-        new Set(['frontend', 'frontend/dist']),
+        new Set(['website', 'website/dist']),
       ),
-    ).toEqual(['frontend/dist']);
+    ).toEqual(['website/dist']);
   });
 
   it('refuses a tracked-file listing that came back empty, either way', async () => {

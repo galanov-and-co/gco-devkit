@@ -499,7 +499,7 @@ describe('createProject — mobile component', () => {
     // `@types/react` moved OUT of the named catalogs and into the default one,
     // which is what makes it a workspace singleton: `^19.2.14` resolves to a
     // version satisfying Expo's `~19.2.4`, react-native's `^19.1.1` and the
-    // frontend simultaneously.
+    // website simultaneously.
     expect(ws.catalog?.['@types/react'], '@types/react is a workspace singleton').toBeDefined();
     for (const named of ['expo', 'mobile']) {
       expect(
@@ -513,7 +513,7 @@ describe('createProject — mobile component', () => {
     // portfolio/rules/mobile/code-quality.md §1). Survives 9.x patch bumps; fails a
     // stealth bump to 10, which must be a deliberate rule change. `@eslint/js`
     // carries the same pin and must be declared beside it: without its own entry
-    // the mobile importer dedupes onto the frontend's ESLint 10 copy.
+    // the mobile importer dedupes onto the website's ESLint 10 copy.
     for (const pinned of ['eslint', '@eslint/js']) {
       expect(
         ws.catalogs?.['mobile']?.[pinned],
@@ -670,7 +670,7 @@ describe('createProject — mobile component', () => {
     const devDeps = pkg['devDependencies'] as Record<string, string>;
     expect(devDeps['eslint']).toBe('catalog:mobile');
     // Declared, not inherited. Without its own entry the mobile importer dedupes
-    // onto the frontend's `@eslint/js: catalog:` at ^10.0.1 and
+    // onto the website's `@eslint/js: catalog:` at ^10.0.1 and
     // `@galanov-and-co/config-eslint`'s peer goes unmet against the ESLint 9 pin
     // beside it — a defect only a MULTI-COMPONENT scaffold exhibits, which is why
     // it survived here so long.
@@ -974,9 +974,9 @@ describe('createProject — mobile component', () => {
       org: 'galanov-and-co',
       orgRepo: 'galanov-and-co',
       domain: 'my-product.dev',
-      // Required since the frontend-base batch: an omitted graph used to
+      // Required since the website-base batch: an omitted graph used to
       // default to `[]` at the call sites, which silently selected the
-      // multi-frontend branch. This project has no frontend, so `[]` is the
+      // multi-website branch. This project has no website, so `[]` is the
       // truthful value rather than a placeholder.
       components: [],
       componentName: 'app',

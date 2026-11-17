@@ -69,9 +69,9 @@ import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 const PRODUCTION_DEPLOY = '.github/workflows/gco-frontend-deploy-production.yml';
 const STAGING_DEPLOY = '.github/workflows/gco-frontend-deploy-staging.yml';
 const UPLOAD_ARTIFACTS = '.github/workflows/gco-release-upload-artifacts.yml';
-const FRONTEND_PKG_TEMPLATE = 'tools/create-gco-app/templates/components/frontend/package.json.eta';
+const FRONTEND_PKG_TEMPLATE = 'tools/create-gco-app/templates/components/website/package.json.eta';
 const PROD_CALLER_TEMPLATE =
-  'tools/create-gco-app/templates/.github/workflows/frontend/deploy-production.yml.eta';
+  'tools/create-gco-app/templates/.github/workflows/website/deploy-production.yml.eta';
 
 /** The component lookup, in the exact spelling both deploy reusables use. */
 const COMPONENT_LOOKUP = `jq -r '.packages["'"$FRONTEND_PATH"'"].component' .github/release-please-config.json`;
@@ -327,7 +327,7 @@ describe('the resolution contract, across the workflows that share it', () => {
     expect(
       offending,
       'the release tag is graded against the package.json name — unsatisfiable on every ' +
-        'scaffolded repo, where the name is @frontend/<component> and the component is <component>',
+        'scaffolded repo, where the name is @website/<component> and the component is <component>',
     ).toEqual([]);
   });
 
@@ -357,9 +357,9 @@ describe('the resolution contract, across the workflows that share it', () => {
     expect(
       // Anchored on `(e.g., `: the bare `<component>-v1.3.0` this pinned before is a
       // substring of the fixed form, and it shipped as gco-devkit#568.
-      // `frontend-deploy-defaults.test.ts` compares the RENDERED example with the
+      // `website-deploy-defaults.test.ts` compares the RENDERED example with the
       // release-please component.
-      readDevkit(PROD_CALLER_TEMPLATE).includes('(e.g., frontend-<%= it.componentName %>-v1.3.0)'),
+      readDevkit(PROD_CALLER_TEMPLATE).includes('(e.g., website-<%= it.componentName %>-v1.3.0)'),
       `${PROD_CALLER_TEMPLATE} no longer offers a component-form release_tag example — the ` +
         'caller and the reusable have drifted apart again',
     ).toBe(true);

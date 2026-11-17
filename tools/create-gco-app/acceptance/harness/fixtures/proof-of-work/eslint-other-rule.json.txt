@@ -1,6 +1,6 @@
 [
   {
-    "filePath": "/tmp/fe-main-svelte-a11y-neg/acceptance-app/frontend/main/src/modules/counter/components/Counter.svelte",
+    "filePath": "/tmp/fe-main-svelte-a11y-neg/acceptance-app/website/main/src/modules/counter/components/Counter.svelte",
     "messages": [
       {
         "ruleId": "local/module-boundary",

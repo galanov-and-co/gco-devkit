@@ -1,8 +1,8 @@
 /**
  * Shared payload generators for the `performance:page-weight`
- * negatives — `mutateFrontendPerfBudget` (run-frontend-checks),
+ * negatives — `mutateWebsitePerfBudget` (run-website-checks),
  * `buildPerfBudgetBreachingPage` (run-lefthook) and, on the island-graph axis,
- * `mutateFrontendIslandPayload` (run-frontend-checks).
+ * `mutateWebsiteIslandPayload` (run-website-checks).
  *
  * WHY THIS EXISTS. Both negatives used to inflate a page with one identical
  * paragraph repeated 6000 times: 780,000 B / 738,000 B on disk. That breached
@@ -44,14 +44,14 @@ import { gzipSync, constants as zlibConstants } from 'node:zlib';
 const PACKAGE_ROOT = path.resolve(fileURLToPath(import.meta.url), '../../..');
 
 /**
- * The budgets file every scaffolded frontend receives. It is copied verbatim
+ * The budgets file every scaffolded website receives. It is copied verbatim
  * (no `.eta`), so the template and any scaffold agree by construction — reading
  * the template keeps both call sites on one source, including the lefthook
  * fixture, which is built at module scope with no scaffold in hand.
  */
 const BUDGETS_FILE = path.join(
   PACKAGE_ROOT,
-  'templates/components/frontend/performance-budgets.json',
+  'templates/components/website/performance-budgets.json',
 );
 
 /**

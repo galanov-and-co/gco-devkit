@@ -10,7 +10,7 @@
  *   *consumer*'s filesystem, and a `docker compose build` runs in an
  *   isolated build context that knows nothing about the host's parent
  *   directories. A naive live smoke run therefore fails at `pnpm install`
- *   inside the worker / d1-migrate / frontend image build with an
+ *   inside the worker / d1-migrate / website image build with an
  *   ENOENT on every `link:../..` path.
  *
  * The fix: VENDOR the linked devkit packages into the scaffold (inside the
@@ -368,7 +368,7 @@ async function enumerateBuildServices(projectDir: string): Promise<ComposeServic
  * The insertion point matters TWO ways:
  *  1. It must be AFTER `WORKDIR` so the relative dest `./.devkit-vendored/`
  *     resolves to `/app/.devkit-vendored/` (not `/.devkit-vendored/`). The
- *     d1 / worker / frontend templates all set `WORKDIR /app` AFTER an early
+ *     d1 / worker / website templates all set `WORKDIR /app` AFTER an early
  *     `RUN corepack enable`, so a naive "insert before first pnpm-y RUN"
  *     puts the COPY before WORKDIR and the linked overrides land at `/`.
  *  2. It must be BEFORE the first `pnpm install`/`pnpm fetch` so the
@@ -381,7 +381,7 @@ async function enumerateBuildServices(projectDir: string): Promise<ComposeServic
  * which a single-line regex would miss.
  *
  * The COPY source path is relative to the BUILD CONTEXT, which for the
- * worker/d1/frontend services is the scaffold root (`context: .`).
+ * worker/d1/website services is the scaffold root (`context: .`).
  */
 function buildOverlayDockerfile(
   canonical: string,
@@ -463,7 +463,7 @@ async function emitOverlays(
     // Compute the vendored path RELATIVE TO THIS SERVICE'S BUILD CONTEXT.
     // `vendoredAbs` is always `<projectDir>/.devkit-vendored`; `contextAbs`
     // is the service's build context. For root-context services (worker,
-    // frontend, d1) the relative path is `.devkit-vendored`. For services
+    // website, d1) the relative path is `.devkit-vendored`. For services
     // whose context is a subdir (Go: `./server/<name>`), the relative path
     // would escape the context — those services don't need vendoring anyway
     // because their Dockerfile is Go (no pnpm install).

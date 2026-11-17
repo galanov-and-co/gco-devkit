@@ -27,8 +27,8 @@ describe('findTemplateFormatWorkspaces', () => {
     // `format:check` silently shrinks the gate, and a count would still match
     // if another one was added in the same change.
     expect(workspaces.map((w) => w.dir)).toEqual([
-      'components/frontend',
       'components/mobile',
+      'components/website',
       'components/worker',
       'root/e2e',
       'root/packages/openapi',

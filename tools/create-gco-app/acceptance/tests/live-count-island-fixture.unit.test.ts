@@ -36,7 +36,7 @@ describe('a fresh scaffold never emits the live-count fixture', () => {
       org: 'test-org',
       domain: 'app.dev',
       targetDir,
-      components: { frontend: ['main'], worker: ['api'], mobile: ['app'] },
+      components: { website: ['main'], worker: ['api'], mobile: ['app'] },
       databases: {},
       install: false,
       git: false,
@@ -44,11 +44,11 @@ describe('a fresh scaffold never emits the live-count fixture', () => {
     });
     const files = await listFiles(targetDir);
     const fixtureNames = new Set((await listFiles(LIVE_COUNT_FIXTURE)).map((file) => path.basename(file)));
-    // Not vacuous: the fixture has its island, pages and declared types, and the scaffold has a frontend.
+    // Not vacuous: the fixture has its island, pages and declared types, and the scaffold has a website.
     expect([...fixtureNames]).toEqual(expect.arrayContaining(['LiveCount.svelte', 'hy.astro', 'pattern-types.ts']));
-    expect(files).toContain(path.join('frontend', 'main', 'performance-budgets.json'));
+    expect(files).toContain(path.join('website', 'main', 'performance-budgets.json'));
     expect(files.filter((file) => /live-count/i.test(file) || fixtureNames.has(path.basename(file)))).toEqual([]);
-    const budgets = await readFile(path.join(targetDir, 'frontend', 'main', 'performance-budgets.json'), 'utf-8');
+    const budgets = await readFile(path.join(targetDir, 'website', 'main', 'performance-budgets.json'), 'utf-8');
     expect(budgets).not.toMatch(/live-count/);
   }, 120_000);
 });

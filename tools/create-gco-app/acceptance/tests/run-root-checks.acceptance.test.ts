@@ -1340,7 +1340,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
  *     D1 `database_id = "placeholder-replace-with-actual-id"` in `wrangler.toml`,
  *     and the mobile `app.config.ts` `REPLACE_WITH_*` markers (EAS project id,
  *     Sentry org/project);
- *  2. template image files — frontend logo/favicon AND mobile app-icon/splash —
+ *  2. template image files — website logo/favicon AND mobile app-icon/splash —
  *     detected by content hash; replaced with distinct (non-template) bytes so
  *     they no longer match the template.
  */
@@ -1398,7 +1398,7 @@ async function replacePlaceholders(projectDir: string): Promise<void> {
         await writeSourceCatalogCopy(abs);
         continue;
       }
-      // (2) Frontend logo/favicon AND mobile app-icon/splash image files —
+      // (2) Website logo/favicon AND mobile app-icon/splash image files —
       // overwrite with distinct bytes so gco-doctor's template-content (hash)
       // match no longer fires. A 1×1 PNG / trivial SVG / `.ico` stub is enough —
       // gco-doctor checks identity, not validity.

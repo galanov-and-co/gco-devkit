@@ -1,0 +1,39 @@
+<% /*
+ * `path` is appended to the preview server's origin — `http://127.0.0.1:<preview
+ * port>` for the server the check starts — and must resolve to a real page:
+ * `scripts/a11y/accessibility-tester.ts` aborts the run on any non-2xx
+ * response rather than reporting zero violations against a 404 body.
+ * It therefore follows the Astro `base` AND the default locale — see
+ * astro.config.ts.eta. Under `prefixDefaultLocale: true`, the base root is a
+ * redirect stub, not the authored home page.
+ */ -%>
+<% const websiteCount = it.components.filter((c) => c.type === 'website').length; -%>
+<% const basePath = websiteCount === 1 ? '/' : `/${it.componentName}/`; -%>
+<% const localePath = `${basePath}en/`; -%>
+{
+  "urls": [
+    {
+      "path": "<%= localePath %>",
+      "name": "Homepage"
+    },
+    {
+      "path": "<%= localePath %>languages/",
+      "name": "Languages"
+    }
+  ],
+  "axe": {
+    "timeout": 15000,
+    "loadDelay": 3000,
+    "concurrency": 3,
+    "tags": ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa", "best-practice", "ACT"],
+    "checks": {
+      "target-size": { "options": { "minSize": 44 } },
+      "target-offset": { "enabled": false }
+    },
+    "exclude": [".sr-only", "[data-test-ignore-a11y]", "[aria-hidden='true']"]
+  },
+  "reporting": {
+    "outputDir": ".a11y",
+    "filename": "accessibility-report"
+  }
+}

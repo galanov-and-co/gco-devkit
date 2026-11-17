@@ -876,19 +876,19 @@ describe("DA-12 routing rules — meaningful negative proofs", () => {
       "<% if (it.enabled) { -%>",
       "jobs:",
       "  ci:",
-      "    uses: galanov-and-co/gco-devkit/.github/workflows/gco-frontend-ci.yml@v1",
+      "    uses: galanov-and-co/gco-devkit/.github/workflows/gco-website-ci.yml@v1",
       "    with:",
-      "      frontend-path: <%= it.componentPath %>",
+      "      website-path: <%= it.componentPath %>",
       "    secrets:",
       "      PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}",
       "<% } -%>",
       "",
     ].join("\n");
     const forbidden = clean.replace(
-      "      frontend-path: <%= it.componentPath %>",
+      "      website-path: <%= it.componentPath %>",
       [
         "      runs-on: ${{ vars.GCO_RUNNER }}",
-        "      frontend-path: <%= it.componentPath %>",
+        "      website-path: <%= it.componentPath %>",
       ].join("\n"),
     );
 

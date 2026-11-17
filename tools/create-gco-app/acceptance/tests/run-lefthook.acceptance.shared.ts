@@ -359,7 +359,7 @@ interface HookSpec {
 }
 
 /**
- * Clean TS payload that BOTH prettier and eslint accept on the frontend &
+ * Clean TS payload that BOTH prettier and eslint accept on the website &
  * worker scaffolds (no unused vars, no debugger, formatted).
  */
 const CLEAN_TS = 'export const probe = 1;\n';
@@ -677,7 +677,7 @@ components:
 /**
  * Oversized Astro page that breaches the page-weight budget (rendered HTML
  * document size). Shares `buildBudgetBreachingMarkup` with
- * `mutateFrontendPerfBudget` so both negatives are sized the same way: against
+ * `mutateWebsitePerfBudget` so both negatives are sized the same way: against
  * the live `/*` total budget, in the gzip -9 unit the gate actually compares,
  * with the generator measuring its own output. See `perf-budget-breach.ts` for
  * why a repeated paragraph — what this used to emit — breached nothing once the
@@ -704,7 +704,7 @@ function buildPerfBudgetBreachingPage(): string {
 /**
  * The co-located OG-metadata sibling for the `t3-perf-probe.astro` page.
  *
- * Mirrors the scaffold template `templates/components/frontend/src/pages/
+ * Mirrors the scaffold template `templates/components/website/src/pages/
  * [locale]/_languages.meta.ts` (an `import type { PageMeta }` then `export const
  * meta = { title, description } satisfies PageMeta`), with fixed strings where
  * the template resolves messages. `assertEveryAstroPageHasMeta` only checks the
@@ -732,20 +732,20 @@ const PERF_PROBE_META_TS = [
  * The hook table — one entry PER hook the full-stack scaffold's
  * `lefthook.yml` emits (per `src/scaffold/project-files/lefthook.ts`).
  *
- * Full-stack scenario: 1 frontend (`main`), 1 worker (`api`), 1 go (`server`),
+ * Full-stack scenario: 1 website (`main`), 1 worker (`api`), 1 go (`server`),
  * 1 d1 (`main`).
  */
 const HOOKS: readonly HookSpec[] = [
-  // ── frontend `main` pre-commit ─────────────────────────────────────────────
+  // ── website `main` pre-commit ─────────────────────────────────────────────
   {
     name: 'main-format',
     kind: 'pre-commit',
-    description: 'frontend prettier --write (stage_fixed)',
+    description: 'website prettier --write (stage_fixed)',
     stageFixed: true,
     stageFixedSubstring: 'export const probe',
     blocks: false,
     fixture: {
-      matching: 'frontend/main/src/t3-format-probe.ts',
+      matching: 'website/main/src/t3-format-probe.ts',
       cleanContent: CLEAN_TS,
       violatingContent: MISFORMATTED_TS,
       nonMatching: 'docs/t3-format-noop.md',
@@ -755,7 +755,7 @@ const HOOKS: readonly HookSpec[] = [
   {
     name: 'main-lint-code',
     kind: 'pre-commit',
-    description: 'frontend eslint --fix (stage_fixed)',
+    description: 'website eslint --fix (stage_fixed)',
     stageFixed: true,
     stageFixedSubstring: 'export const probe',
     // `prefer-const` (in `js.configs.recommended`) is auto-fixable: eslint
@@ -763,7 +763,7 @@ const HOOKS: readonly HookSpec[] = [
     // code hooks because eslint doesn't fix prettier formatting.
     stageFixedInput: 'export let probe = 1;\n',
     fixture: {
-      matching: 'frontend/main/src/t3-lint-probe.ts',
+      matching: 'website/main/src/t3-lint-probe.ts',
       cleanContent: CLEAN_TS,
       violatingContent: UNUSED_VAR_TS,
       nonMatching: 'docs/t3-lint-noop.md',
@@ -773,9 +773,9 @@ const HOOKS: readonly HookSpec[] = [
   {
     name: 'main-lint-css',
     kind: 'pre-commit',
-    description: 'frontend stylelint',
+    description: 'website stylelint',
     fixture: {
-      matching: 'frontend/main/src/t3-css-probe.css',
+      matching: 'website/main/src/t3-css-probe.css',
       cleanContent: CLEAN_CSS,
       violatingContent: BAD_CSS,
       nonMatching: 'docs/t3-css-noop.md',
@@ -785,9 +785,9 @@ const HOOKS: readonly HookSpec[] = [
   {
     name: 'main-lint-tsc',
     kind: 'pre-commit',
-    description: 'frontend tsc --noEmit',
+    description: 'website tsc --noEmit',
     fixture: {
-      matching: 'frontend/main/src/t3-tsc-probe.ts',
+      matching: 'website/main/src/t3-tsc-probe.ts',
       cleanContent: CLEAN_TS,
       violatingContent: BAD_TSC_TS_PURE,
       nonMatching: 'docs/t3-tsc-noop.md',
@@ -801,9 +801,9 @@ const HOOKS: readonly HookSpec[] = [
   {
     name: 'main-lint-astro',
     kind: 'pre-commit',
-    description: 'frontend astro check',
+    description: 'website astro check',
     fixture: {
-      matching: 'frontend/main/src/pages/t3-astro-probe.astro',
+      matching: 'website/main/src/pages/t3-astro-probe.astro',
       cleanContent: CLEAN_ASTRO_PAGE,
       violatingContent: BAD_ASTRO_PAGE,
       nonMatching: 'docs/t3-astro-noop.md',
@@ -813,14 +813,14 @@ const HOOKS: readonly HookSpec[] = [
   {
     name: 'main-lint-svelte',
     kind: 'pre-commit',
-    description: 'frontend svelte-check',
+    description: 'website svelte-check',
     fixture: {
-      // Glob is `frontend/main/src/*.svelte` (gobwas — `*` crosses `/`), so a
+      // Glob is `website/main/src/*.svelte` (gobwas — `*` crosses `/`), so a
       // probe co-located with the scaffold's `Counter.svelte` under
       // `modules/counter/components/` matches. svelte-check scans the whole
       // component, so a clean probe passes and a TS2322 probe blocks.
       matching:
-        'frontend/main/src/modules/counter/components/T3SvelteProbe.svelte',
+        'website/main/src/modules/counter/components/T3SvelteProbe.svelte',
       cleanContent: CLEAN_SVELTE_COMPONENT,
       violatingContent: BAD_SVELTE_COMPONENT,
       nonMatching: 'docs/t3-svelte-noop.md',
@@ -830,17 +830,17 @@ const HOOKS: readonly HookSpec[] = [
   {
     name: 'main-test-unit',
     kind: 'pre-commit',
-    description: 'frontend vitest (related)',
+    description: 'website vitest (related)',
     fixture: {
       // A staged test file is related to itself, so the related run picks it
       // up. Use the `.unit.test.ts` naming so the runner collects it.
-      matching: 'frontend/main/src/t3-unit-probe.unit.test.ts',
+      matching: 'website/main/src/t3-unit-probe.unit.test.ts',
       cleanContent: PASSING_UNIT_TEST,
       violatingContent: FAILING_UNIT_TEST,
       nonMatching: 'docs/t3-unit-noop.md',
       nonMatchingContent: '# t3 unit no-op\n',
     },
-    relatedUnit: relatedUnitFixture('frontend/main/src', false),
+    relatedUnit: relatedUnitFixture('website/main/src', false),
     // Vitest prints `FAIL <path>` on every failing test file; presence
     // proves vitest actually ran a test that failed (rather than the runner
     // failing to spawn).
@@ -970,13 +970,13 @@ const HOOKS: readonly HookSpec[] = [
     // missing Makefile target.
     blocksOutputAssert: { mustContain: ['make: ***'] },
   },
-  // ── frontend pre-push: page weight budgets ────────────────────────────────
+  // ── website pre-push: page weight budgets ────────────────────────────────
   {
     name: 'main-page-weight',
     kind: 'pre-push',
-    description: 'frontend page weight budgets',
+    description: 'website page weight budgets',
     fixture: {
-      matching: 'frontend/main/src/pages/t3-perf-probe.astro',
+      matching: 'website/main/src/pages/t3-perf-probe.astro',
       cleanContent: CLEAN_ASTRO_PAGE,
       violatingContent: buildPerfBudgetBreachingPage(),
       nonMatching: 'docs/t3-perf-noop.md',
@@ -987,7 +987,7 @@ const HOOKS: readonly HookSpec[] = [
       // sibling so the build clears the OG-meta gate and reaches the
       // `pnpm performance:page-weight` assertion this hook exists to test.
       siblings: {
-        'frontend/main/src/pages/_t3-perf-probe.meta.ts': PERF_PROBE_META_TS,
+        'website/main/src/pages/_t3-perf-probe.meta.ts': PERF_PROBE_META_TS,
       },
     },
   },

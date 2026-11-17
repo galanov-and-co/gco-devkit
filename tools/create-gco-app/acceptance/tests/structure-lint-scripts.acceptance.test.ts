@@ -17,7 +17,7 @@
  *    `--platform=linux/amd64`, must NOT use `--network=host`, and must keep
  *    `--ipc=host`, and must run as the caller (`--user`, gco-devkit#1306). This
  *    has no other home: the pin is invisible to
- *    `run-frontend-checks` **by construction**, because that tier bootstraps its
+ *    `run-website-checks` **by construction**, because that tier bootstraps its
  *    own baselines with `vrt:update` before checking — both sides move together,
  *    so an unpinned run compares arm64 against arm64 and passes. Only the
  *    committed baselines of a real project can detect the drift, and the suite
@@ -26,7 +26,7 @@
  *    emitted repo was fixed and the template left behind.
  *
  * Render-only (no install) — asserts the emitted script/target/config STRINGS
- * in a `full-multi-stack` scaffold (all ESLint types + Go + e2e + 2 frontends).
+ * in a `full-multi-stack` scaffold (all ESLint types + Go + e2e + 2 websites).
  */
 
 import { readFile } from 'node:fs/promises';
@@ -34,7 +34,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   cleanupDir,
-  frontendDir,
+  websiteDir,
   generateViaCreate,
   getScenario,
   goDir,
@@ -73,11 +73,11 @@ afterAll(async () => {
 });
 
 describe('structure — CI-lint hardening: check-only lint:code + lint:fix (Phase 8) [structure]', () => {
-  // Every ESLint surface: the two frontends, the two workers, the two mobile
+  // Every ESLint surface: the two websites, the two workers, the two mobile
   // apps, and the e2e workspace.
   const eslintDirs: { label: string; dir: string }[] = [
-    { label: 'frontend/main', dir: frontendDir('main') },
-    { label: 'frontend/admin', dir: frontendDir('admin') },
+    { label: 'website/main', dir: websiteDir('main') },
+    { label: 'website/admin', dir: websiteDir('admin') },
     { label: 'worker/api', dir: workerDir('api') },
     { label: 'worker/edge', dir: workerDir('edge') },
     { label: 'mobile/rider', dir: mobileDir('rider') },
@@ -114,12 +114,12 @@ describe('structure — CI-lint hardening: check-only lint:code + lint:fix (Phas
 
 describe('structure — VRT container invocation: amd64 pin, no host networking [structure]', () => {
   for (const name of ['main', 'admin']) {
-    const label = `frontend/${name}`;
+    const label = `website/${name}`;
 
     it(`${label}: vrt:check / vrt:update pin linux/amd64 and keep their own netns`, async () => {
       const pkg = (await readJsonFile(
         scaffold.projectDir,
-        path.join(frontendDir(name), 'package.json'),
+        path.join(websiteDir(name), 'package.json'),
       )) as Pkg;
       const scripts = pkg.scripts ?? {};
 
@@ -157,7 +157,7 @@ describe('structure — VRT container invocation: amd64 pin, no host networking 
 
     it(`${label}: the emitted VRT config falls back on a set-but-empty PREVIEW_PORT`, async () => {
       const config = await readFile(
-        path.join(scaffold.projectDir, frontendDir(name), 'playwright.vrt.config.ts'),
+        path.join(scaffold.projectDir, websiteDir(name), 'playwright.vrt.config.ts'),
         'utf-8',
       );
       expect(config, `${label} playwright.vrt.config.ts port fallback`).toContain(

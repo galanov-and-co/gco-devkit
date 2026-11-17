@@ -37,7 +37,7 @@ export interface GoRequire {
  *
  * `strictPeerDependencies: true` turns a peer skew into a failed install, which
  * is the point — but three peer conflicts already exist in the default catalog
- * before any component is chosen, the frontend component brings four more (the
+ * before any component is chosen, the website component brings four more (the
  * OpenTelemetry 2.x SDK against api 1.10, one per capping package), and one
  * arrives with the mobile component.
  * Without a waiver each is a scaffold that cannot install at all, so these are
@@ -154,7 +154,7 @@ export const PEER_ALLOWANCES: readonly PeerAllowance[] = [
       mobileOnly: false,
       reason:
         `${consumer} 2.x caps its @opentelemetry/api peer below 1.10 (only the 3.x line takes ` +
-        'api 1.10), and @sentry/node 10 depends on the 2.x line; the frontends reach it ' +
+        'api 1.10), and @sentry/node 10 depends on the 2.x line; the websites reach it ' +
         'through lighthouse -> @sentry/node, which lighthouse imports only when error reporting ' +
         'is enabled. api 1.10 adds to the API and SDK 2.x drops the new complex attribute values ' +
         'with a warning, so the pair runs (gco-devkit#1098).',
@@ -224,7 +224,7 @@ const MINIMATCH_REASON =
 /** The overrides, in emission order. */
 export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
   {
-    // `@7`: a scaffold with a frontend also resolves undici 8 (astro → unifont),
+    // `@7`: a scaffold with a website also resolves undici 8 (astro → unifont),
     // which a bare `undici` key would force down onto 7.
     selector: 'undici@7',
     floor: '^7.30.1',
@@ -298,8 +298,8 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
  * entries whose `appliesTo` holds for it.
  *
  * The undici floor (`anyComponentOrD1`): measured per shape on a gated, published scaffold (gco-devkit#593, cycle 1):
- * a frontend, a mobile app, a worker and a go service each resolve undici 7
- * below the floor on their own — frontend and mobile through their own orval
+ * a website, a mobile app, a worker and a go service each resolve undici 7
+ * below the floor on their own — website and mobile through their own orval
  * and openapi-toolkit, worker through the same plus vitest-pool-workers, go
  * through the root's openapi-toolkit — and the checker grades the floor NEEDED
  * in every one. Re-measured for gco-devkit#637 on 2026-10-26 by a gated
@@ -315,7 +315,7 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
  * count.
  *
  * The minimatch floors: measured on 2026-11-11 by a gated, lockfile-only
- * resolution of a fresh scaffold per shape (gco-devkit#1172). A frontend, a
+ * resolution of a fresh scaffold per shape (gco-devkit#1172). A website, a
  * worker, a go service, a D1 and a Postgres database each resolve eslint 10,
  * @eslint/config-array 0.23 and typescript-estree with minimatch 10, so those
  * three arrive with the first component or database (`anyComponentOrDatabase`).
@@ -325,7 +325,7 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
  * The sharp floor: measured on 2026-11-17 by `pnpm why sharp` on a published
  * scaffold with every component type and a D1 database. Only the worker's
  * @cloudflare/vitest-pool-workers → miniflare resolves sharp 0.35.2; wrangler
- * (a worker or a D1 database) and astro (a frontend) resolve 0.35.5 already, so
+ * (a worker or a D1 database) and astro (a website) resolve 0.35.5 already, so
  * the floor arrives with a worker only.
  */
 export function overridesFor(

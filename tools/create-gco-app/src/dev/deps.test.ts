@@ -37,7 +37,7 @@ afterEach(async () => {
 /** A workspace file shaped like a scaffolded one: comments, `packages:`, a catalog. */
 const COMMENTED_WORKSPACE = `# The pnpm workspace for this project.
 packages:
-  - 'frontend/*'
+  - 'website/*'
 
 # Pinned once, consumed everywhere via \`catalog:\`.
 catalog:

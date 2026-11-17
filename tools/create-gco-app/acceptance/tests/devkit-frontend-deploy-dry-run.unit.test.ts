@@ -23,7 +23,7 @@ import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 const WORKFLOW = path.join(DEVKIT_ROOT, '.github/workflows/gco-frontend-ci.yml');
 const MODE_RULE = path.join(
   DEVKIT_ROOT,
-  'tools/create-gco-app/templates/components/frontend/scripts/frontend-mode.ts',
+  'tools/create-gco-app/templates/components/website/scripts/frontend-mode.ts',
 );
 
 /**

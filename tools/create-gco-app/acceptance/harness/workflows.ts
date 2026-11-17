@@ -243,8 +243,8 @@ function readDefaultWorkingDir(defaults: unknown): string | undefined {
  * `working-directory` using the `with:` values the CALLER passed.
  *
  * The reusable workflows write `working-directory: ${{ inputs.service-path }}`
- * (and `frontend-path`, `e2e-path`, `database-path`). The caller's `with:`
- * supplies the literal (`edge/workers/api`, `frontend/main`, …). Substituting
+ * (and `website-path`, `e2e-path`, `database-path`). The caller's `with:`
+ * supplies the literal (`edge/workers/api`, `website/main`, …). Substituting
  * turns the templated dir into the concrete workspace path so a
  * `project-script` step can be checked against the RIGHT `package.json`.
  *
@@ -666,7 +666,7 @@ function joinPkg(dir: string): string {
 /**
  * True when a working-directory still contains an unresolved `${{ … }}`
  * expression after input substitution — i.e. a MATRIX-parameterized step
- * (`${{ matrix.frontend-path }}`, `${{ matrix.path }}`). Such a step runs once
+ * (`${{ matrix.website-path }}`, `${{ matrix.path }}`). Such a step runs once
  * per matrix entry; the §6.6 check resolves it against the relevant set of
  * scaffolded workspaces rather than a single dir.
  */
@@ -683,7 +683,7 @@ export function isMatrixWorkingDir(workingDirectory: string | undefined): boolea
  *  - a concrete `working-directory` → that single dir.
  *  - a MATRIX working dir (`${{ matrix.* }}`) → EVERY workspace dir in
  *    `matrixCandidateDirs` (the caller supplies the relevant set — e.g. all
- *    `frontend/*` for an e2e `matrix.frontend-path` step, all release-please
+ *    `website/*` for an e2e `matrix.website-path` step, all release-please
  *    package dirs for a `matrix.path` step). The step must map in each.
  *  - no working dir → the scaffold root (`.`).
  *

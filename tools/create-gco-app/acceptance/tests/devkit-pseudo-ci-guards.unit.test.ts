@@ -68,18 +68,18 @@ const REMOVED = [
 /** The one `Pseudo-locale …` step left: a `uses:` of the `pseudo-scan` action, with no guard to run. */
 const PSEUDO_SCAN_STEP = 'Pseudo-locale scan of the production upload';
 
-/** The frontend template's `package.json`, rendered as a scaffold renders it. */
+/** The website template's `package.json`, rendered as a scaffold renders it. */
 async function renderedFrontendScripts(): Promise<Record<string, string>> {
   const rendered = await renderTemplate(
-    path.join(PACKAGE_ROOT, 'templates/components/frontend/package.json.eta'),
+    path.join(PACKAGE_ROOT, 'templates/components/website/package.json.eta'),
     {
       projectName: 'fixture',
       org: 'fixture-org',
       orgRepo: 'fixture-org/fixture',
       domain: 'fixture.dev',
       componentName: 'main',
-      componentPath: 'frontend/main',
-      components: [{ name: 'main', type: 'frontend', path: 'frontend/main' }],
+      componentPath: 'website/main',
+      components: [{ name: 'main', type: 'website', path: 'website/main' }],
     },
   );
   return (JSON.parse(rendered) as { scripts: Record<string, string> }).scripts;
@@ -247,7 +247,7 @@ describe('the guarded-step table covers every guarded step in the workflow', () 
     expect(named[0]!.uses ?? '').toMatch(/\/\.github\/actions\/pseudo-scan@/);
   });
 
-  it('hands over to a script whose name the frontend template declares', async () => {
+  it('hands over to a script whose name the website template declares', async () => {
     // The second half of the pairing: the step names above are matched to the
     // scripts they invoke, so a step registered under the right NAME but wired
     // to a script that does not exist still fails. Read from the guard body
@@ -369,9 +369,9 @@ describe.each(GUARDED_STEPS)(
 );
 
 describe.each(GUARDED_STEPS)('the template’s own `$step` step', ({ step, script }) => {
-  it('HANDS OVER on the project the frontend template scaffolds now', async () => {
+  it('HANDS OVER on the project the website template scaffolds now', async () => {
     const scripts = await renderedFrontendScripts();
-    expect(scripts, `the frontend template no longer declares \`${script}\``).toHaveProperty([
+    expect(scripts, `the website template no longer declares \`${script}\``).toHaveProperty([
       script,
     ]);
 

@@ -32,7 +32,7 @@ export function requireMaxTierShape(i18n: I18nBlock | undefined, specPath: strin
   if (isNewShape(i18n)) return;
   const found = i18n === undefined ? 'has no `i18n` block' : 'has an `i18n` block of the `locales` shape';
   throw new Error(
-    `${specPath} ${found}; the frontend, Worker and mobile templates need the \`maxTier\` shape ` +
+    `${specPath} ${found}; the website, Worker and mobile templates need the \`maxTier\` shape ` +
       '(`{ "defaultLocale": "en", "maxTier": 1 }`, devkit/how-to/sync-and-check-locales.md §1). ' +
       'Migrate the block, then run the command again.',
   );

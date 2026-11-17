@@ -872,7 +872,7 @@ describe('copyScaffold — read set', () => {
       'server/worker/go.mod': 'module b\n',
       'server/worker/go.sum': '\n',
       'server/postgres/main/schema.sql': '\n',
-      'frontend/main/src/page.astro': '\n',
+      'website/main/src/page.astro': '\n',
       'node_modules/.pnpm/dep/index.js': '\n',
     };
     for (const [rel, text] of Object.entries(files)) {
@@ -979,18 +979,18 @@ describe('copyScaffold — read set', () => {
 
   it('fails the copy when a link inside a matched directory points at a path the read set left out', async () => {
     const source = await makeReadSetScaffold('reads-nested-dangling');
-    await symlink('../../AGENTS.md', path.join(source, 'frontend/main/CLAUDE.md'));
+    await symlink('../../AGENTS.md', path.join(source, 'website/main/CLAUDE.md'));
     await expect(
-      copyScaffold(source, { label: 'reads-nested-dangling', reads: ['frontend/main'] }),
+      copyScaffold(source, { label: 'reads-nested-dangling', reads: ['website/main'] }),
     ).rejects.toThrow(
-      /read-set path frontend\/main holds links whose targets the read set left out: frontend\/main\/CLAUDE\.md/,
+      /read-set path website\/main holds links whose targets the read set left out: website\/main\/CLAUDE\.md/,
     );
     // With its target, the same link resolves and the copy is taken.
     const copy = await copyScaffold(source, {
       label: 'reads-nested-dangling-ok',
-      reads: ['frontend/main', 'AGENTS.md'],
+      reads: ['website/main', 'AGENTS.md'],
     });
-    await expect(readFile(path.join(copy, 'frontend/main/CLAUDE.md'), 'utf-8')).resolves.toBe(
+    await expect(readFile(path.join(copy, 'website/main/CLAUDE.md'), 'utf-8')).resolves.toBe(
       'agents\n',
     );
   });

@@ -171,7 +171,7 @@ function syncPrimaryDbUrlConfig(
 }
 
 /**
- * The watch rules for the product's i18n inputs. A frontend or Worker image runs `gco-i18n sync` at build, so the
+ * The watch rules for the product's i18n inputs. A website or Worker image runs `gco-i18n sync` at build, so the
  * container reads `i18n/` and `.gco.spec.json` from its image, never the host: a change to either rebuilds it.
  */
 const I18N_REBUILD_WATCH = [
@@ -180,30 +180,30 @@ const I18N_REBUILD_WATCH = [
 ] as const;
 
 /**
- * A frontend's Traefik rule matches its Astro `base`: a product's sole frontend serves at the root, and from two
- * on each serves under `/<name>` (`templates/components/frontend/astro.config.ts.eta`). `priority=1` keeps the
+ * A website's Traefik rule matches its Astro `base`: a product's sole website serves at the root, and from two
+ * on each serves under `/<name>` (`templates/components/website/astro.config.ts.eta`). `priority=1` keeps the
  * root rule below every `/server` and `/edge` router.
  */
-function frontendRouterRule(name: string, sole: boolean): string {
+function websiteRouterRule(name: string, sole: boolean): string {
   return `Host(\`localhost\`) && PathPrefix(\`/${sole ? '' : name}\`)`;
 }
 
-function frontendRouterLabel(routerKey: string, rule: string): string {
+function websiteRouterLabel(routerKey: string, rule: string): string {
   return `traefik.http.routers.${routerKey}.rule=${rule}`;
 }
 
 /**
- * Called on the 1 → 2 transition only: move the frontend that was rendered as the sole one off the root, as
- * `rebaseSiblingFrontends` in `add.ts` moves its `base`. Only a label still holding the generated root rule is
+ * Called on the 1 → 2 transition only: move the website that was rendered as the sole one off the root, as
+ * `rebaseSiblingWebsites` in `add.ts` moves its `base`. Only a label still holding the generated root rule is
  * rewritten; an edited one is left alone, and its service key is returned so `add` can say so.
  */
-function rebaseSoleFrontendRouters(services: yaml.YAMLMap): string[] {
+function rebaseSoleWebsiteRouters(services: yaml.YAMLMap): string[] {
   const kept: string[] = [];
-  for (const key of findServicesByPrefix(services, 'frontend-')) {
+  for (const key of findServicesByPrefix(services, 'website-')) {
     const labels = services.getIn([key, 'labels']);
-    const name = key.slice('frontend-'.length);
-    const rootLabel = frontendRouterLabel(key, frontendRouterRule(name, true));
-    const prefixLabel = frontendRouterLabel(key, frontendRouterRule(name, false));
+    const name = key.slice('website-'.length);
+    const rootLabel = websiteRouterLabel(key, websiteRouterRule(name, true));
+    const prefixLabel = websiteRouterLabel(key, websiteRouterRule(name, false));
     const items = yaml.isSeq(labels) ? labels.items : [];
     const at = items.findIndex((item) => yaml.isScalar(item) && item.value === rootLabel);
     if (at >= 0 && yaml.isSeq(labels)) labels.set(at, prefixLabel);
@@ -212,7 +212,7 @@ function rebaseSoleFrontendRouters(services: yaml.YAMLMap): string[] {
   return kept;
 }
 
-function buildFrontendService(component: Component, sole: boolean): Record<string, unknown> {
+function buildWebsiteService(component: Component, sole: boolean): Record<string, unknown> {
   const routerKey = serviceKeyFor(component);
   return {
     build: buildWithNpmrcSecret({
@@ -222,7 +222,7 @@ function buildFrontendService(component: Component, sole: boolean): Record<strin
     }),
     labels: [
       'traefik.enable=true',
-      frontendRouterLabel(routerKey, frontendRouterRule(component.name, sole)),
+      websiteRouterLabel(routerKey, websiteRouterRule(component.name, sole)),
       `traefik.http.routers.${routerKey}.priority=1`,
       `traefik.http.services.${routerKey}.loadbalancer.server.port=4321`,
     ],
@@ -676,7 +676,7 @@ function ensurePostgresServiceFor(
  * `allComponents` is the project's component list (post-add); a Go service's router rule follows its place in
  * it (`goRouterRule`).
  *
- * Returns the frontend service whose edited router rule a 1 → 2 transition left alone: empty on every other add.
+ * Returns the website service whose edited router rule a 1 → 2 transition left alone: empty on every other add.
  */
 export async function updateCompose(
   projectRoot: string,
@@ -694,14 +694,14 @@ export async function updateCompose(
   const serviceKey = serviceKeyFor(component);
 
   switch (component.type) {
-    case 'frontend': {
+    case 'website': {
       if (!serviceKeyExists(services, serviceKey)) {
-        const prior = findServicesByPrefix(services, 'frontend-').length;
+        const prior = findServicesByPrefix(services, 'website-').length;
         const sole = prior === 0;
-        // Only 1 → 2 moves a frontend off the root, as `rebaseSiblingFrontends` re-renders only then.
-        if (prior === 1) keptRouterRules = rebaseSoleFrontendRouters(services);
+        // Only 1 → 2 moves a website off the root, as `rebaseSiblingWebsites` re-renders only then.
+        if (prior === 1) keptRouterRules = rebaseSoleWebsiteRouters(services);
         services.add(
-          new yaml.Pair(new yaml.Scalar(serviceKey), toNode(buildFrontendService(component, sole))),
+          new yaml.Pair(new yaml.Scalar(serviceKey), toNode(buildWebsiteService(component, sole))),
         );
       }
       break;

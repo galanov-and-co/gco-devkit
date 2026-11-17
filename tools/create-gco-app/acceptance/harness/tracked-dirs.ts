@@ -4,7 +4,7 @@
  * `integrity.unit.test.ts`'s collision gate claims that no **committed** template
  * directory shares a name with a gitignore-derived exclusion. It used to answer
  * that by walking the working tree, which answers a different question: a
- * gitignored `templates/components/frontend/node_modules/.vite/` — the residue
+ * gitignored `templates/components/website/node_modules/.vite/` — the residue
  * of running a template-level test by hand — reddened the gate with a message
  * describing a template defect that does not exist.
  *

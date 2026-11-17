@@ -190,13 +190,13 @@ reason = "GPL-3.0-or-later prebuilt ffmpeg binaries, correctly reported. Develop
 # text, which has no SPDX identifier, so the scan reports `non-standard`. That
 # is the vendor's deliberate choice, not a metadata gap, so `license.ignore`:
 # there is no identifier to override to. The tool runs on a developer machine or
-# a CI runner; no frontend build, worker bundle or deployed artifact contains
+# a CI runner; no website build, worker bundle or deployed artifact contains
 # it. One decision, expressed nine times.
 
 [[PackageOverrides]]
 name = "@anthropic-ai/claude-agent-sdk"
 license.ignore = true
-reason = "Anthropic's own licence, read from the LICENSE.md inside the installed package at 0.3.283: \"© Anthropic PBC. All rights reserved. Use is subject to the Legal Agreements\" (package.json: `SEE LICENSE IN README.md`; not SPDX-listed) — a deliberate vendor-terms licence, not a metadata gap. A dependency of @galanov-and-co/agent-claude, the agent's Claude harness, which the scaffold declares as a root devDependency beside @galanov-and-co/i18n-cli so that `gco-i18n translate` calls Claude through it; no frontend build, worker bundle or deployed artifact contains it."
+reason = "Anthropic's own licence, read from the LICENSE.md inside the installed package at 0.3.283: \"© Anthropic PBC. All rights reserved. Use is subject to the Legal Agreements\" (package.json: `SEE LICENSE IN README.md`; not SPDX-listed) — a deliberate vendor-terms licence, not a metadata gap. A dependency of @galanov-and-co/agent-claude, the agent's Claude harness, which the scaffold declares as a root devDependency beside @galanov-and-co/i18n-cli so that `gco-i18n translate` calls Claude through it; no website build, worker bundle or deployed artifact contains it."
 
 [[PackageOverrides]]
 name = "@anthropic-ai/claude-agent-sdk-darwin-arm64"
@@ -282,10 +282,10 @@ reason = "golang.org/x/crypto/openpgp is unmaintained (GO-2026-5932) and no x/cr
 # marks 4.0.7, picomatch's latest release, as the last affected. picomatch 4.0.7 arrives
 # through fdir / tinyglobby under vite and vitest (every component), typescript-eslint
 # (@galanov-and-co/config-eslint), orval (@galanov-and-co/openapi-toolkit), svelte-check and
-# rollup-plugin-visualizer (frontend), and @expo/cli under expo (mobile). picomatch 2.3.2
-# arrives through anymatch under astro's unstorage and micromatch under stylelint (frontend
+# rollup-plugin-visualizer (website), and @expo/cli under expo (mobile). picomatch 2.3.2
+# arrives through anymatch under astro's unstorage and micromatch under stylelint (website
 # devDependencies), and through jest-haste-map and jest-util under jest and metro (mobile).
-# None of them ships on a request path: astro is a frontend devDependency, and @expo/cli,
+# None of them ships on a request path: astro is a website devDependency, and @expo/cli,
 # metro and jest run at build and test time, not in the app bundle. The patterns these tools
 # match come from the project's own config and file tree, never from outside input. Remove
 # this entry here, once, when a fixed picomatch reaches the scaffold's lockfile.
@@ -301,7 +301,7 @@ reason = "picomatch has no fixed version (4.0.7, its latest, is the last affecte
 # that no worker bundle includes, and it parses only the project's own test config. osv-scanner
 # cannot scope an `[[IgnoredVulns]]` entry to one path, so this also covers the same zod
 # 3.25.76 under @lhci/cli 0.15 -> lighthouse 12 -> puppeteer-core -> chromium-bidi 14 (a
-# frontend devDependency); that copy leaves with the @lhci/cli 0.16 bump. Remove this entry
+# website devDependency); that copy leaves with the @lhci/cli 0.16 bump. Remove this entry
 # here, once, when the worker template drops @cloudflare/vitest-pool-workers (gco-devkit#1174).
 
 [[IgnoredVulns]]
@@ -327,7 +327,7 @@ id = "GHSA-qr28-fpjm-wq7f"
 ignoreUntil = 2027-03-20T00:00:00Z
 reason = "decode-uri-component@0.2.2 via query-string@7.1.3 -> expo-router@57, denial of service via quadratic replacement of many distinct percent-encoded runs (availability impact only). Fixed in 0.5.1, which is ESM-only like every release from 0.4.x, while query-string@7.1.3 is CommonJS and does a bare `require('decode-uri-component')`, so the fix cannot be consumed (the same blocker as GHSA-vcc3-ghjq-m6fr). query-string's declared range `^0.2.2` excludes every fixed version. Expo SDK 58's expo-router 58 drops query-string. Review 2027-03-20."
 
-# basic-ftp 5.3.1 reaches a frontend as @lhci/cli -> proxy-agent -> pac-proxy-agent ->
+# basic-ftp 5.3.1 reaches a website as @lhci/cli -> proxy-agent -> pac-proxy-agent ->
 # get-uri -> basic-ftp, and every fix is in basic-ftp 6.2.x. Lighthouse CI runs at development
 # time only, and get-uri fetches over FTP only for a PAC file at an ftp:// URL, which nothing
 # here configures. proxy-agent 8.0.3 (get-uri 8.0.2, basic-ftp ^6.2.4) fixes it in range once
@@ -349,8 +349,8 @@ id = "GHSA-r4jh-29pc-gfqr"
 ignoreUntil = 2026-11-30T00:00:00Z
 reason = "basic-ftp@5.3.1 via @lhci/cli -> proxy-agent -> pac-proxy-agent -> get-uri. Development-time Lighthouse CI only; the FTP-over-PAC path is never used. Fixed by an in-range re-lock once proxy-agent 8.0.3 passes the release-age gate around 2026-11-23."
 
-# satori 0.26.0 is a frontend devDependency, and GHSA-wx4j-mvgx-mqwp is improper escaping of
-# values in the SVG it generates (fixed in 0.33.5). The frontend's static OG endpoint
+# satori 0.26.0 is a website devDependency, and GHSA-wx4j-mvgx-mqwp is improper escaping of
+# values in the SVG it generates (fixed in 0.33.5). The website's static OG endpoint
 # (`src/og/endpoints/static.ts`) renders one fixed template at build time: a gradient and the
 # project's own `public/logo.png` as a data URL, with no text and no request input. Its SVG
 # goes straight to resvg and only the PNG is served. Every satori from 0.33.5 pins fflate
@@ -360,7 +360,7 @@ reason = "basic-ftp@5.3.1 via @lhci/cli -> proxy-agent -> pac-proxy-agent -> get
 [[IgnoredVulns]]
 id = "GHSA-wx4j-mvgx-mqwp"
 ignoreUntil = 2026-12-17T00:00:00Z
-reason = "satori@0.26.0, a frontend devDependency. The static OG endpoint renders one fixed template at build time (a gradient and the project's own logo as a data URL, no text, no request input), and only resvg's PNG of the SVG is served, so no attacker-controlled value reaches the unescaped SVG output. Removed when the satori bump lands with its satori>fflate override."
+reason = "satori@0.26.0, a website devDependency. The static OG endpoint renders one fixed template at build time (a gradient and the project's own logo as a data URL, no text, no request input), and only resvg's PNG of the SVG is served, so no attacker-controlled value reaches the unescaped SVG output. Removed when the satori bump lands with its satori>fflate override."
 
 # --- END template-managed overrides. Hand-authored entries below. ---
 

@@ -1,6 +1,6 @@
 # compose.yaml — local development stack
 #
-# All services (traefik, frontend, edge, server, databases) are defined here.
+# All services (traefik, website, edge, server, databases) are defined here.
 # Host ports MUST use the pattern: "${HOST_<NAME>_PORT:-<default>}:<container_port>"
 # This enables automatic port conflict resolution. See start-stack.ts.
 
@@ -16,7 +16,7 @@ services:
       - "${HOST_PORT:-3000}:80"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-<% for (const comp of it.components.filter(c => c.type === 'frontend')) { -%>
+<% for (const comp of it.components.filter(c => c.type === 'website')) { -%>
 
   <%= comp.name %>:
     build:

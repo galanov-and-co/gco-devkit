@@ -28,13 +28,13 @@ export const fixtureContext: TemplateContext = {
   componentPath: 'edge/workers/api',
   workflowFileName: 'worker-api-ci.yml',
   components: [
-    { name: 'frontend', type: 'frontend', path: 'frontend' },
+    { name: 'website', type: 'website', path: 'website' },
     { name: 'api', type: 'worker', path: 'edge/workers/api' },
     { name: 'api', type: 'go', path: 'server/api' },
   ],
   databases: [],
   hasComponentType: {
-    frontend: true,
+    website: true,
     worker: true,
     go: true,
   },

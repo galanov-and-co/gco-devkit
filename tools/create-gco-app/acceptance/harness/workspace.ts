@@ -458,7 +458,7 @@ function sanitizeLabel(label: string): string {
  *     verification, which re-links the WORKSPACE packages' own
  *     `node_modules/` (back to the copy) but leaves the virtual store's
  *     internal links (`.pnpm/<pkg>/node_modules/*`) pointing at the source.
- *     The tree is then SPLIT: `frontend/<n>/node_modules/react` resolves into
+ *     The tree is then SPLIT: `website/<n>/node_modules/react` resolves into
  *     the copy while `.pnpm/react-dom@…/node_modules/react` resolves into the
  *     source, giving two evaluated instances of the same react version.
  *     React's SSR renderer sets its hook dispatcher on one and the island

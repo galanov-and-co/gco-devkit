@@ -91,7 +91,7 @@ describe('the emitted gate reads packages: the same way a real YAML parser does'
     const body = [
       'packages:',
       '  # a comment inside the sequence',
-      "  - 'frontend/*'",
+      "  - 'website/*'",
       '',
       '  - "edge/workers/*"',
       '  - mobile/app',
@@ -119,9 +119,9 @@ describe('the emitted gate reads packages: the same way a real YAML parser does'
         'catalogs:\n  expo:\n    expo: 57.0.12\n',
       ],
       ['an empty packages: block', 'packages:\n\nallowBuilds:\n  esbuild: true\n'],
-      ['an unterminated single-quoted item', "packages:\n  - 'frontend/*\n"],
-      ['an unterminated double-quoted item', 'packages:\n  - "frontend/*\n'],
-      ['an item that is not a sequence entry', 'packages:\n  frontend/*\n'],
+      ['an unterminated single-quoted item', "packages:\n  - 'website/*\n"],
+      ['an unterminated double-quoted item', 'packages:\n  - "website/*\n'],
+      ['an item that is not a sequence entry', 'packages:\n  website/*\n'],
     ];
 
     for (const [label, body] of cases) {
@@ -148,13 +148,13 @@ describe('the emitted gate reads packages: the same way a real YAML parser does'
     // `minimumReleaseAgeExclude:` with its own `- ` items further down.
     //
     // The failure this pins is the over-report named in this file's docblock. An
-    // exclusion preconditioned on `frontend/` would be armed by an importer list
+    // exclusion preconditioned on `website/` would be armed by an importer list
     // that had swallowed `@galanov-and-co/*` — a suppression kept alive in a
     // workspace shape that never earned it, decided by a package glob that is not
     // an importer at all.
     const body = [
       'packages:',
-      "  - 'frontend/*'",
+      "  - 'website/*'",
       "  - 'mobile/app'",
       '',
       'minimumReleaseAge: 10080',

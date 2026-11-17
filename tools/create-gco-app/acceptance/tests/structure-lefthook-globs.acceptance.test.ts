@@ -16,7 +16,7 @@
  * and an `add`-built one — the D7 drift class (per-component hooks duplicated
  * between `lefthook.yml.eta` and `lefthook.ts`) is an add-vs-create-only bug,
  * so a `create`-only check would miss it. Two scenarios are exercised: the
- * full-stack one (frontend + worker + go + d1 — the richest hook set) and the
+ * full-stack one (website + worker + go + d1 — the richest hook set) and the
  * mobile-only one (`buildMobileHooks`, which no other scenario here reaches).
  *
  * WHY THE EQUALITY IS A WHOLE-DOCUMENT COMPARISON, AND WHAT IT PAYS FOR.
@@ -44,8 +44,8 @@
  *
  * GLOB MATCHER CHOICE. lefthook compiles globs with github.com/gobwas/glob via
  * `glob.Compile(pattern)` — NO separator argument. With no separators, gobwas
- * `*` / `?` match ANY character INCLUDING `/`, so `frontend/main/src/*.{css}`
- * matches `frontend/main/src/styles/global.css` at any depth. A plain
+ * `*` / `?` match ANY character INCLUDING `/`, so `website/main/src/*.{css}`
+ * matches `website/main/src/styles/global.css` at any depth. A plain
  * `minimatch`/`picomatch` matcher (whose `*` stops at `/`) would WRONGLY report
  * that css glob as matching zero files. We therefore use a purpose-built
  * gobwas-faithful matcher (`harness/glob.ts`) that translates the gobwas
@@ -55,16 +55,16 @@
  * proof, which used to live here and now runs in the default `pnpm test`
  * because it reads no scaffold.
  *
- * SVELTE HOOK — the one exemption from "matches ≥1 file". Each frontend still
- * gets a `<frontend>-lint-svelte` pre-commit command, `glob:
- * <frontend>/src/*.svelte`, but the frontend template ships no `.svelte` file:
+ * SVELTE HOOK — the one exemption from "matches ≥1 file". Each website still
+ * gets a `<website>-lint-svelte` pre-commit command, `glob:
+ * <website>/src/*.svelte`, but the website template ships no `.svelte` file:
  * its demo island was removed with the sync-based i18n template, and the hook
  * is kept, anticipatory, for the first island a product adds. So that command
  * alone may match zero files, and only while the scaffold tree holds ZERO
  * `.svelte` files: the first `.svelte` file anywhere makes the ordinary rule
  * apply again, and a zero-match on any other command is still red. What pays
- * for the gap: the glob has the `<frontend>/src/*` form of its sibling
- * commands' globs, which do match here, and `run-frontend-checks` installs the
+ * for the gap: the glob has the `<website>/src/*` form of its sibling
+ * commands' globs, which do match here, and `run-website-checks` installs the
  * probe island (`acceptance/fixtures/probe-island`) into a copy and runs the
  * hook's own `pnpm lint:svelte` over it.
  *
@@ -214,7 +214,7 @@ function splitCommandKey(key: string): [string, string] {
   return [key.slice(0, slash), key.slice(slash + 1)];
 }
 
-/** The per-frontend Svelte lint hook the exemption in the header covers, and nothing else. */
+/** The per-website Svelte lint hook the exemption in the header covers, and nothing else. */
 const SVELTE_HOOK_COMMAND = /^[a-z0-9-]+-lint-svelte$/;
 
 /**
@@ -240,7 +240,7 @@ async function assertLefthookGlobsMatch(
     0,
   );
 
-  // The one written exemption (header, SVELTE HOOK): `<frontend>-lint-svelte`
+  // The one written exemption (header, SVELTE HOOK): `<website>-lint-svelte`
   // may match zero files, and only while the tree holds zero `.svelte` files.
   const svelteFiles = files.filter((f) => f.endsWith('.svelte'));
   const zeroMatch: string[] = [];
@@ -300,10 +300,10 @@ function facetRootProbes(dir: string, basenamePattern: string): string[] {
  * WHAT COUNTS AS "SHOULD BE COVERED", AND WHY IT IS DERIVED FROM THE GLOB.
  * The candidate directory is the glob's own literal directory prefix, with any
  * doublestar segment removed: `<facet>` + doublestar + `/*.go` names
- * `<facet>`, and `frontend/main/src/*.{ts,tsx}` names `frontend/main/src`. The
+ * `<facet>`, and `website/main/src/*.{ts,tsx}` names `website/main/src`. The
  * hook's `root:` is deliberately NOT used — several hooks legitimately scope a
- * glob BELOW their root (`root: frontend/main`, glob under `src/`), and a
- * root-derived candidate set would demand they cover `frontend/main/vite.config.ts`,
+ * glob BELOW their root (`root: website/main`, glob under `src/`), and a
+ * root-derived candidate set would demand they cover `website/main/vite.config.ts`,
  * which they are not meant to. Derived from the glob, the claim is exactly the
  * one #485 violated: whatever directory a glob names, it must reach the files
  * lying in it, not only the ones nested underneath.
@@ -563,7 +563,7 @@ function registerLefthookScenario(spec: LefthookScenarioSpec): void {
 }
 
 describe('structure — lefthook glob sanity (create + add) [structure]', () => {
-  // Full-stack: frontend `main` (7 hooks) + worker `api` (4) + go `server`
+  // Full-stack: website `main` (7 hooks) + worker `api` (4) + go `server`
   // pre-push (1) + the project-wide `openapi-codegen-check` (1) +
   // `main-page-weight` (1) = 14 glob-bearing, plus the glob-less three.
   registerLefthookScenario({

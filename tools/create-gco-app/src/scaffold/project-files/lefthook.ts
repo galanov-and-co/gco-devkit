@@ -27,9 +27,9 @@ import type { Component } from '../../engine/template.js';
 const UNIT_RELATED_RUN = 'pnpm test:unit:related {staged_files}';
 
 /**
- * Build the pre-commit hook commands for a frontend component.
+ * Build the pre-commit hook commands for a website component.
  */
-function buildFrontendHooks(component: Component): Record<string, unknown> {
+function buildWebsiteHooks(component: Component): Record<string, unknown> {
   const p = component.path;
   const n = component.name;
 
@@ -127,7 +127,7 @@ function buildWorkerHooks(component: Component): Record<string, unknown> {
  * handed the hook only the nested files and silently
  * dropped `mobile/app/app.config.ts` — every facet-root source file skipped
  * prettier, eslint, tsc and the unit tests at pre-commit. The single-`*` form is
- * a strict superset, and it is what every frontend/worker hook below already
+ * a strict superset, and it is what every website/worker hook below already
  * uses and what `lefthook.yml.eta`'s own header prescribes.
  */
 function buildMobileHooks(component: Component): Record<string, unknown> {
@@ -169,7 +169,7 @@ function buildMobileHooks(component: Component): Record<string, unknown> {
  * component's `*.go` files are in the push. One `*`, never a doublestar, for
  * the reason spelled out on `buildMobileHooks`: the old `server/api` glob
  * skipped a package-root `main.go` outright (gco-devkit#485). `root:` scopes `make` to the
- * component directory, mirroring how the frontend/worker hooks scope `run`.
+ * component directory, mirroring how the website/worker hooks scope `run`.
  */
 function buildGoPrePushHooks(component: Component): Record<string, unknown> {
   const p = component.path;
@@ -245,7 +245,7 @@ export interface UpdateLefthookOptions {
   hadWorkerOrGoBefore: boolean;
   /** hasComponentType flags AFTER this add call (includes the component being added). */
   hasComponentType: {
-    frontend: boolean;
+    website: boolean;
     worker: boolean;
     go: boolean;
   };
@@ -272,12 +272,12 @@ export interface UpdateLefthookOptions {
  *
  * Three classes of hooks are appended:
  *
- * 1. Per-component pre-commit hooks (frontend / worker / mobile) via
- *    `buildFrontendHooks`, `buildWorkerHooks`, or `buildMobileHooks`. Go / d1
+ * 1. Per-component pre-commit hooks (website / worker / mobile) via
+ *    `buildWebsiteHooks`, `buildWorkerHooks`, or `buildMobileHooks`. Go / d1
  *    components have no per-component pre-commit hooks.
  *
  * 2. Per-component pre-push hooks:
- *      - `<name>-page-weight` — for every frontend component
+ *      - `<name>-page-weight` — for every website component
  *      - `<name>-quality` (`make quality`, glob-gated to that component's
  *        `*.go` files) — for every go component
  *
@@ -321,9 +321,9 @@ export async function updateLefthook(
 
   const preCommitCommands = ensureCommandsMap(doc, 'pre-commit');
 
-  // Per-component pre-commit hooks (frontend / worker / mobile)
-  if (component.type === 'frontend') {
-    appendHooks(preCommitCommands, buildFrontendHooks(component));
+  // Per-component pre-commit hooks (website / worker / mobile)
+  if (component.type === 'website') {
+    appendHooks(preCommitCommands, buildWebsiteHooks(component));
   } else if (component.type === 'worker') {
     appendHooks(preCommitCommands, buildWorkerHooks(component));
   } else if (component.type === 'mobile') {
@@ -344,8 +344,8 @@ export async function updateLefthook(
     });
   }
 
-  // Per-frontend pre-push hook: page-weight budgets
-  if (component.type === 'frontend') {
+  // Per-website pre-push hook: page-weight budgets
+  if (component.type === 'website') {
     const prePushCommands = ensureCommandsMap(doc, 'pre-push');
     appendHooks(prePushCommands, {
       [`${component.name}-page-weight`]: {

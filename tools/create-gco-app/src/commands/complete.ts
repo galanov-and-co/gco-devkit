@@ -5,13 +5,13 @@ export const COMPLETE_SUBCOMMAND = '__complete';
 
 const TOP_LEVEL = ['create', 'add', 'dev', 'completion', 'help'];
 const COMPLETION_SHELLS = ['bash', 'zsh'];
-const ADD_VERBS = ['frontend', 'worker', 'go', 'mobile', 'database', 'schema', 'binding'];
+const ADD_VERBS = ['website', 'worker', 'go', 'mobile', 'database', 'schema', 'binding'];
 const DATABASE_TYPES = ['d1', 'postgres'];
 const ADD_SCHEMA_FLAGS = ['--type'];
 const CREATE_FLAGS = [
   '--org',
   '--domain',
-  '--frontend',
+  '--website',
   '--worker',
   '--go',
   '--mobile',

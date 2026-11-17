@@ -99,31 +99,31 @@ afterEach(async () => {
 });
 
 // ──────────────────────────────────────────────────────────────
-// 1. add frontend main
+// 1. add website main
 // ──────────────────────────────────────────────────────────────
 
-describe('add frontend main', () => {
+describe('add website main', () => {
   it.each([
     ['server', '/server'],
     ['edge', '/edge'],
-  ])('refuses a frontend named %s, the reserved %s prefix, before writing it', async (name, prefix) => {
-    await expect(addComponent('frontend', name, { projectRoot: tmpDir })).rejects.toThrow(
+  ])('refuses a website named %s, the reserved %s prefix, before writing it', async (name, prefix) => {
+    await expect(addComponent('website', name, { projectRoot: tmpDir })).rejects.toThrow(
       new RegExp(`"${name}" is reserved.*${prefix}`),
     );
-    expect(existsSync(path.join(tmpDir, 'frontend', name))).toBe(false);
+    expect(existsSync(path.join(tmpDir, 'website', name))).toBe(false);
   });
 
-  it('creates frontend/main/ directory with template files', async () => {
-    const result = await addComponent('frontend', 'main', { projectRoot: tmpDir });
+  it('creates website/main/ directory with template files', async () => {
+    const result = await addComponent('website', 'main', { projectRoot: tmpDir });
 
     expect(result.component).toEqual({
-      type: 'frontend',
+      type: 'website',
       name: 'main',
-      path: 'frontend/main',
+      path: 'website/main',
     });
 
     // Component directory must exist
-    const componentDir = path.join(tmpDir, 'frontend', 'main');
+    const componentDir = path.join(tmpDir, 'website', 'main');
     expect(await fileExists(componentDir)).toBe(true);
 
     // package.json should exist (rendered from package.json.eta)
@@ -131,34 +131,34 @@ describe('add frontend main', () => {
     expect(await fileExists(path.join(componentDir, 'Dockerfile'))).toBe(true);
   });
 
-  it('updates pnpm-workspace.yaml with the frontend component path', async () => {
-    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+  it('updates pnpm-workspace.yaml with the website component path', async () => {
+    await addComponent('website', 'main', { projectRoot: tmpDir });
 
     const wsPath = path.join(tmpDir, 'pnpm-workspace.yaml');
     expect(await fileExists(wsPath)).toBe(true);
 
     const content = await readText(wsPath);
-    expect(content).toContain('frontend/main');
-    expect(content).not.toContain('frontend/*');
+    expect(content).toContain('website/main');
+    expect(content).not.toContain('website/*');
   });
 
-  it('updates compose.yaml with frontend service', async () => {
-    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+  it('updates compose.yaml with website service', async () => {
+    await addComponent('website', 'main', { projectRoot: tmpDir });
 
     const composePath = path.join(tmpDir, 'compose.yaml');
     expect(await fileExists(composePath)).toBe(true);
 
     const content = await readText(composePath);
     expect(content).toContain('main');
-    expect(content).toContain('frontend/main/Dockerfile');
+    expect(content).toContain('website/main/Dockerfile');
   });
 
   it('writes CI workflow files', async () => {
-    const result = await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    const result = await addComponent('website', 'main', { projectRoot: tmpDir });
 
     expect(result.workflowFiles.length).toBeGreaterThan(0);
     expect(result.workflowFiles).toContain(
-      path.join('.github', 'workflows', 'frontend-main-ci.yml'),
+      path.join('.github', 'workflows', 'website-main-ci.yml'),
     );
 
     for (const wf of result.workflowFiles) {
@@ -167,15 +167,15 @@ describe('add frontend main', () => {
   });
 
   it('updates release-please-config.json', async () => {
-    const result = await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    const result = await addComponent('website', 'main', { projectRoot: tmpDir });
 
     const configPath = path.join(tmpDir, '.github', 'release-please-config.json');
     expect(await fileExists(configPath)).toBe(true);
 
     const config = await readJson(configPath) as Record<string, unknown>;
     const packages = config['packages'] as Record<string, unknown>;
-    expect(packages['frontend/main']).toBeDefined();
-    expect((packages['frontend/main'] as Record<string, string>)['release-type']).toBe('node');
+    expect(packages['website/main']).toBeDefined();
+    expect((packages['website/main'] as Record<string, string>)['release-type']).toBe('node');
     // No config existed, so `updateReleasePlease` created it — and must give it the label
     // every release pull request needs to pass the `Issue Reference` check.
     expect(config['extra-label']).toBe('bot');
@@ -192,13 +192,13 @@ describe('add frontend main', () => {
       'utf-8',
     );
 
-    const result = await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    const result = await addComponent('website', 'main', { projectRoot: tmpDir });
 
     const config = await readJson(configPath) as Record<string, unknown>;
     expect(config['extra-label']).toBe('bot');
     expect(Object.keys(config['packages'] as Record<string, unknown>).sort()).toEqual([
       'edge/workers/api',
-      'frontend/main',
+      'website/main',
     ]);
     expect(result.releaseLabelWarning).toBe(null);
   });
@@ -212,11 +212,11 @@ describe('add frontend main', () => {
       'utf-8',
     );
 
-    const result = await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    const result = await addComponent('website', 'main', { projectRoot: tmpDir });
 
     const config = await readJson(configPath) as Record<string, unknown>;
     expect(config['extra-label']).toBe('release');
-    expect(Object.keys(config['packages'] as Record<string, unknown>)).toEqual(['frontend/main']);
+    expect(Object.keys(config['packages'] as Record<string, unknown>)).toEqual(['website/main']);
     expect(result.releaseLabelWarning).toBe(
       'release-please-config.json sets "extra-label": "release", which does not include "bot": ' +
         'every release pull request in this repository will fail the required Issue Reference ' +
@@ -225,7 +225,7 @@ describe('add frontend main', () => {
   });
 
   it('emits the Issue Reference caller', async () => {
-    const result = await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    const result = await addComponent('website', 'main', { projectRoot: tmpDir });
 
     const relPath = path.join('.github', 'workflows', 'issue-reference.yml');
     expect(result.workflowFiles).toContain(relPath);
@@ -250,17 +250,17 @@ describe('add frontend main', () => {
   });
 
   it('updates .release-please-manifest.json', async () => {
-    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    await addComponent('website', 'main', { projectRoot: tmpDir });
 
     const manifestPath = path.join(tmpDir, '.release-please-manifest.json');
     expect(await fileExists(manifestPath)).toBe(true);
 
     const manifest = await readJson(manifestPath) as Record<string, string>;
-    expect(manifest['frontend/main']).toBe('0.0.0');
+    expect(manifest['website/main']).toBe('0.0.0');
   });
 
-  it('updates lefthook.yml with frontend hooks', async () => {
-    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+  it('updates lefthook.yml with website hooks', async () => {
+    await addComponent('website', 'main', { projectRoot: tmpDir });
 
     const lefthookPath = path.join(tmpDir, 'lefthook.yml');
     expect(await fileExists(lefthookPath)).toBe(true);
@@ -276,13 +276,13 @@ describe('add frontend main', () => {
   });
 
   it('appends component to components list in .gco.spec.json', async () => {
-    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    await addComponent('website', 'main', { projectRoot: tmpDir });
 
     const spec = await readJson(path.join(tmpDir, '.gco.spec.json')) as Record<string, unknown>;
     const components = spec['components'] as { type: string; name: string; path: string }[];
 
     expect(components).toHaveLength(1);
-    expect(components[0]).toEqual({ type: 'frontend', name: 'main', path: 'frontend/main' });
+    expect(components[0]).toEqual({ type: 'website', name: 'main', path: 'website/main' });
 
     // package.json should not gain a gco-scaffold field
     const pkg = await readJson(path.join(tmpDir, 'package.json')) as Record<string, unknown>;
@@ -291,39 +291,39 @@ describe('add frontend main', () => {
 });
 
 // ──────────────────────────────────────────────────────────────
-// 1b. a second frontend takes the first off the root base
+// 1b. a second website takes the first off the root base
 // ──────────────────────────────────────────────────────────────
 
 /**
  * `addComponent` renders a component against the graph as it stood when it was
- * added, so the project's first frontend is always rendered as the sole one and
- * gets `base: '/'`. When a second frontend arrives, the first has to move onto
+ * added, so the project's first website is always rendered as the sole one and
+ * gets `base: '/'`. When a second website arrives, the first has to move onto
  * its own prefix — otherwise the two disagree about who owns the domain root,
  * silently, in a file nobody rereads after `add` prints success.
  *
  * `createProject` scaffolds components THROUGH `addComponent`, so this is not
  * an `add`-only concern; the create path takes the same transition.
  */
-describe('addComponent — a second frontend rebases the first', () => {
+describe('addComponent — a second website rebases the first', () => {
   async function readBasePair(name: string): Promise<{ base: string; outDir: string }> {
     const source = await readText(
-      path.join(tmpDir, 'frontend', name, 'astro.config.ts'),
+      path.join(tmpDir, 'website', name, 'astro.config.ts'),
     );
     const base = /^\s*base: '([^']*)',$/m.exec(source);
     const outDir = /^\s*outDir: '([^']*)',$/m.exec(source);
     if (!base || !outDir) {
-      throw new Error(`frontend/${name}/astro.config.ts is missing base or outDir`);
+      throw new Error(`website/${name}/astro.config.ts is missing base or outDir`);
     }
     return { base: base[1]!, outDir: outDir[1]! };
   }
 
-  it('flips the existing frontend from the root base to its own prefix', async () => {
-    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+  it('flips the existing website from the root base to its own prefix', async () => {
+    await addComponent('website', 'main', { projectRoot: tmpDir });
 
-    // Precondition, asserted rather than assumed: the sole frontend owns `/`.
+    // Precondition, asserted rather than assumed: the sole website owns `/`.
     expect(await readBasePair('main')).toEqual({ base: '/', outDir: 'dist/' });
 
-    const result = await addComponent('frontend', 'admin', { projectRoot: tmpDir });
+    const result = await addComponent('website', 'admin', { projectRoot: tmpDir });
 
     expect(await readBasePair('main')).toEqual({
       base: '/main',
@@ -336,11 +336,11 @@ describe('addComponent — a second frontend rebases the first', () => {
 
     // The rewrite is reported, not silent — these are generated files a live
     // project may have hand-edited.
-    expect(result.rebasedFiles).toContain('frontend/main/astro.config.ts');
+    expect(result.rebasedFiles).toContain('website/main/astro.config.ts');
   });
 
   it('names the user-owned e2e smoke test as stale instead of rewriting it', async () => {
-    // `e2e/smoke.e2e.test.ts` navigates to the frontend's base and is rendered
+    // `e2e/smoke.e2e.test.ts` navigates to the website's base and is rendered
     // once at create time, so the transition invalidates it — but it is a
     // starter test the user extends, not a generated config. Reverting it to
     // template state would be a worse failure than a stale path.
@@ -349,7 +349,7 @@ describe('addComponent — a second frontend rebases the first', () => {
       org: 'test-org',
       domain: 'test.example.com',
       targetDir: path.join(tmpDir, 'app'),
-      components: { frontend: ['main'] },
+      components: { website: ['main'] },
       databases: {},
       install: false,
       git: false,
@@ -360,7 +360,7 @@ describe('addComponent — a second frontend rebases the first', () => {
 
     expect(await readText(smokePath)).toContain("page.goto('/en/')");
 
-    const result = await addComponent('frontend', 'admin', { projectRoot });
+    const result = await addComponent('website', 'admin', { projectRoot });
 
     expect(result.staleAfterRebase).toEqual(['e2e/smoke.e2e.test.ts']);
     // Named, not rewritten.
@@ -374,26 +374,26 @@ describe('addComponent — a second frontend rebases the first', () => {
       org: 'test-org',
       domain: 'test.example.com',
       targetDir: path.join(tmpDir, 'app'),
-      components: { frontend: ['main'] },
+      components: { website: ['main'] },
       databases: {},
       install: false,
       git: false,
       seedWiki: false,
     });
     const projectRoot = path.join(tmpDir, 'app');
-    const wranglerPath = path.join(projectRoot, 'frontend', 'main', 'wrangler.toml');
+    const wranglerPath = path.join(projectRoot, 'website', 'main', 'wrangler.toml');
     await writeFile(wranglerPath, 'run_worker_first = ["/"]\n', 'utf-8');
 
-    const result = await addComponent('frontend', 'admin', { projectRoot });
+    const result = await addComponent('website', 'admin', { projectRoot });
 
-    expect(result.staleAfterRebase).toContain('frontend/main/wrangler.toml');
+    expect(result.staleAfterRebase).toContain('website/main/wrangler.toml');
     // Reported rather than rewritten: its content is derived by the user's mode
     // switch and the CLI must not silently replace a checked-in deployment file.
     expect(await readText(wranglerPath)).toContain('run_worker_first = ["/"]');
   }, 120_000);
 
   it('reports nothing stale when nothing was rebased', async () => {
-    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    await addComponent('website', 'main', { projectRoot: tmpDir });
     const result = await addComponent('worker', 'api', { projectRoot: tmpDir });
 
     expect(result.staleAfterRebase).toEqual([]);
@@ -404,141 +404,141 @@ describe('addComponent — a second frontend rebases the first', () => {
     // consulted, but the user owns `e2e/` and may have deleted or renamed the
     // starter test. Reporting a path that is not there — or worse, throwing the
     // way the re-render list does — would be a failure invented by the tool.
-    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    await addComponent('website', 'main', { projectRoot: tmpDir });
     expect(await fileExists(path.join(tmpDir, 'e2e', 'smoke.e2e.test.ts'))).toBe(false);
 
-    const result = await addComponent('frontend', 'admin', { projectRoot: tmpDir });
+    const result = await addComponent('website', 'admin', { projectRoot: tmpDir });
 
     expect(result.rebasedFiles.length).toBeGreaterThan(0);
     expect(result.staleAfterRebase).toEqual([]);
   });
 
-  it('deletes the build output the rebased frontend emitted under the old base', async () => {
+  it('deletes the build output the rebased website emitted under the old base', async () => {
     // Astro cleans the outDir it is CONFIGURED with. After the rebase that is
     // `dist/main/`, so a `dist/` built under `base: '/'` survives the next
     // `pnpm build` untouched — and `[assets] directory = "dist"` would publish
     // that stale full copy of the site at the domain root.
-    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    await addComponent('website', 'main', { projectRoot: tmpDir });
 
-    const distDir = path.join(tmpDir, 'frontend', 'main', 'dist');
+    const distDir = path.join(tmpDir, 'website', 'main', 'dist');
     await mkdir(path.join(distDir, '_astro'), { recursive: true });
     await writeFile(path.join(distDir, 'index.html'), '<html>root base</html>', 'utf-8');
     await writeFile(path.join(distDir, 'robots.txt'), 'Sitemap: /sitemap-index.xml', 'utf-8');
     await writeFile(path.join(distDir, '_astro', 'app.css'), 'body{}', 'utf-8');
 
-    const result = await addComponent('frontend', 'admin', { projectRoot: tmpDir });
+    const result = await addComponent('website', 'admin', { projectRoot: tmpDir });
 
     expect(await fileExists(distDir)).toBe(false);
     // Reported, not silent — the user did not ask for a deletion.
-    expect(result.removedBuildOutput).toEqual(['frontend/main/dist']);
+    expect(result.removedBuildOutput).toEqual(['website/main/dist']);
   });
 
-  it('deletes the unedited staging `_headers` of the rebased frontend: the build writes the rule', async () => {
+  it('deletes the unedited staging `_headers` of the rebased website: the build writes the rule', async () => {
     // Cloudflare reads `_headers` only at the assets root. Under `dist/main/` the old file would
-    // be ignored and served as a public asset, so each frontend's build writes the rule instead.
-    await addComponent('frontend', 'main', { projectRoot: tmpDir });
-    const headersPath = path.join(tmpDir, 'frontend', 'main', 'public', '_headers');
+    // be ignored and served as a public asset, so each website's build writes the rule instead.
+    await addComponent('website', 'main', { projectRoot: tmpDir });
+    const headersPath = path.join(tmpDir, 'website', 'main', 'public', '_headers');
     expect(await readText(headersPath)).toContain('X-Robots-Tag: noindex');
 
-    const result = await addComponent('frontend', 'admin', { projectRoot: tmpDir });
+    const result = await addComponent('website', 'admin', { projectRoot: tmpDir });
 
-    expect(result.removedFiles).toEqual(['frontend/main/public/_headers']);
+    expect(result.removedFiles).toEqual(['website/main/public/_headers']);
     expect(await fileExists(headersPath)).toBe(false);
-    expect(await fileExists(path.join(tmpDir, 'frontend', 'admin', 'public', '_headers'))).toBe(
+    expect(await fileExists(path.join(tmpDir, 'website', 'admin', 'public', '_headers'))).toBe(
       false,
     );
     expect(result.staleAfterRebase).toEqual([]);
     for (const name of ['main', 'admin']) {
       expect(
-        await readText(path.join(tmpDir, 'frontend', name, 'astro.config.ts')),
+        await readText(path.join(tmpDir, 'website', name, 'astro.config.ts')),
       ).toContain('stagingNoindexHeaders(pkg.config.STAGING_SITE_URL)');
-      // The callers are re-rendered for every frontend, so the moved one verifies its new path too.
+      // The callers are re-rendered for every website, so the moved one verifies its new path too.
       expect(
         await readText(
-          path.join(tmpDir, '.github', 'workflows', `frontend-${name}-deploy-production.yml`),
+          path.join(tmpDir, '.github', 'workflows', `website-${name}-deploy-production.yml`),
         ),
       ).toContain(`verify-url: https://test.example.com/${name}/`);
     }
   });
 
-  it('writes the files the re-rendered astro.config imports into a frontend scaffolded before them', async () => {
+  it('writes the files the re-rendered astro.config imports into a website scaffolded before them', async () => {
     // A project made before `staging-headers.ts` existed: the rebase re-renders `astro.config.ts`
-    // with its import, so without the file the frontend would not build.
-    await addComponent('frontend', 'main', { projectRoot: tmpDir });
-    const configDir = path.join(tmpDir, 'frontend', 'main', 'src', 'config');
+    // with its import, so without the file the website would not build.
+    await addComponent('website', 'main', { projectRoot: tmpDir });
+    const configDir = path.join(tmpDir, 'website', 'main', 'src', 'config');
     const helper = path.join(configDir, 'staging-headers.ts');
     const helperTest = path.join(configDir, 'staging-headers.unit.test.ts');
     await rm(helper);
     await rm(helperTest);
 
-    const result = await addComponent('frontend', 'admin', { projectRoot: tmpDir });
+    const result = await addComponent('website', 'admin', { projectRoot: tmpDir });
 
     expect(
-      await readText(path.join(tmpDir, 'frontend', 'main', 'astro.config.ts')),
+      await readText(path.join(tmpDir, 'website', 'main', 'astro.config.ts')),
     ).toContain("import { stagingNoindexHeaders } from './src/config/staging-headers.ts';");
     expect(await readText(helper)).toContain('export function stagingNoindexHeaders');
     expect(await fileExists(helperTest)).toBe(true);
     expect(result.rebasedFiles).toEqual(
       expect.arrayContaining([
-        'frontend/main/src/config/staging-headers.ts',
-        'frontend/main/src/config/staging-headers.unit.test.ts',
+        'website/main/src/config/staging-headers.ts',
+        'website/main/src/config/staging-headers.unit.test.ts',
       ]),
     );
   });
 
   it('leaves an existing staging-headers.ts alone on the rebase', async () => {
-    await addComponent('frontend', 'main', { projectRoot: tmpDir });
-    const helper = path.join(tmpDir, 'frontend', 'main', 'src', 'config', 'staging-headers.ts');
+    await addComponent('website', 'main', { projectRoot: tmpDir });
+    const helper = path.join(tmpDir, 'website', 'main', 'src', 'config', 'staging-headers.ts');
     const edited = `${await readText(helper)}// edited\n`;
     await writeFile(helper, edited, 'utf-8');
 
-    const result = await addComponent('frontend', 'admin', { projectRoot: tmpDir });
+    const result = await addComponent('website', 'admin', { projectRoot: tmpDir });
 
     expect(await readText(helper)).toBe(edited);
-    expect(result.rebasedFiles).not.toContain('frontend/main/src/config/staging-headers.ts');
+    expect(result.rebasedFiles).not.toContain('website/main/src/config/staging-headers.ts');
   });
 
   it('reports an edited staging `_headers` as stale instead of deleting it', async () => {
-    await addComponent('frontend', 'main', { projectRoot: tmpDir });
-    const headersPath = path.join(tmpDir, 'frontend', 'main', 'public', '_headers');
+    await addComponent('website', 'main', { projectRoot: tmpDir });
+    const headersPath = path.join(tmpDir, 'website', 'main', 'public', '_headers');
     await writeFile(headersPath, '/*\n  X-Frame-Options: DENY\n', 'utf-8');
 
-    const result = await addComponent('frontend', 'admin', { projectRoot: tmpDir });
+    const result = await addComponent('website', 'admin', { projectRoot: tmpDir });
 
     expect(result.removedFiles).toEqual([]);
-    expect(result.staleAfterRebase).toContain('frontend/main/public/_headers');
+    expect(result.staleAfterRebase).toContain('website/main/public/_headers');
     expect(await readText(headersPath)).toBe('/*\n  X-Frame-Options: DENY\n');
   });
 
-  it('reports no removed build output when the frontend was never built', async () => {
-    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+  it('reports no removed build output when the website was never built', async () => {
+    await addComponent('website', 'main', { projectRoot: tmpDir });
 
-    const result = await addComponent('frontend', 'admin', { projectRoot: tmpDir });
+    const result = await addComponent('website', 'admin', { projectRoot: tmpDir });
 
     expect(result.removedBuildOutput).toEqual([]);
   });
 
-  it('leaves the build output of frontends it does not rebase alone', async () => {
+  it('leaves the build output of websites it does not rebase alone', async () => {
     // At 2 → 3 no existing base moves, so no existing `dist/` is stale. A
     // deletion here would destroy a build for nothing.
-    await addComponent('frontend', 'main', { projectRoot: tmpDir });
-    await addComponent('frontend', 'admin', { projectRoot: tmpDir });
+    await addComponent('website', 'main', { projectRoot: tmpDir });
+    await addComponent('website', 'admin', { projectRoot: tmpDir });
 
-    const distDir = path.join(tmpDir, 'frontend', 'main', 'dist', 'main');
+    const distDir = path.join(tmpDir, 'website', 'main', 'dist', 'main');
     await mkdir(distDir, { recursive: true });
     await writeFile(path.join(distDir, 'index.html'), '<html>prefixed</html>', 'utf-8');
 
-    const result = await addComponent('frontend', 'ops', { projectRoot: tmpDir });
+    const result = await addComponent('website', 'ops', { projectRoot: tmpDir });
 
     expect(result.removedBuildOutput).toEqual([]);
     expect(await fileExists(path.join(distDir, 'index.html'))).toBe(true);
   });
 
-  it('carries every base-dependent file of the existing frontend, not just astro.config', async () => {
-    await addComponent('frontend', 'main', { projectRoot: tmpDir });
-    await addComponent('frontend', 'admin', { projectRoot: tmpDir });
+  it('carries every base-dependent file of the existing website, not just astro.config', async () => {
+    await addComponent('website', 'main', { projectRoot: tmpDir });
+    await addComponent('website', 'admin', { projectRoot: tmpDir });
 
-    const mainDir = path.join(tmpDir, 'frontend', 'main');
+    const mainDir = path.join(tmpDir, 'website', 'main');
 
     expect(await readText(path.join(mainDir, 'public', 'robots.txt'))).toContain(
       '/main/sitemap-index.xml',
@@ -573,16 +573,16 @@ describe('addComponent — a second frontend rebases the first', () => {
     ).toContain("page.goto('/main/en/')");
   });
 
-  it('leaves the existing frontends alone when a THIRD frontend arrives', async () => {
-    await addComponent('frontend', 'main', { projectRoot: tmpDir });
-    await addComponent('frontend', 'admin', { projectRoot: tmpDir });
+  it('leaves the existing websites alone when a THIRD website arrives', async () => {
+    await addComponent('website', 'main', { projectRoot: tmpDir });
+    await addComponent('website', 'admin', { projectRoot: tmpDir });
 
     // A hand edit that must survive: at 2 → 3 nothing about the existing
-    // frontends' base changes, so re-rendering them would only destroy work.
-    const mainPkg = path.join(tmpDir, 'frontend', 'main', 'psi.config.json');
+    // websites' base changes, so re-rendering them would only destroy work.
+    const mainPkg = path.join(tmpDir, 'website', 'main', 'psi.config.json');
     await writeFile(mainPkg, '{"urls":[{"url":"https://edited.example/main/"}]}', 'utf-8');
 
-    const result = await addComponent('frontend', 'ops', { projectRoot: tmpDir });
+    const result = await addComponent('website', 'ops', { projectRoot: tmpDir });
 
     expect(result.rebasedFiles).toEqual([]);
     expect(await readText(mainPkg)).toContain('https://edited.example/main/');
@@ -590,8 +590,8 @@ describe('addComponent — a second frontend rebases the first', () => {
     expect(await readBasePair('ops')).toEqual({ base: '/ops', outDir: 'dist/ops/' });
   });
 
-  it('does not rebase anything when the added component is not a frontend', async () => {
-    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+  it('does not rebase anything when the added component is not a website', async () => {
+    await addComponent('website', 'main', { projectRoot: tmpDir });
     const result = await addComponent('worker', 'api', { projectRoot: tmpDir });
 
     expect(result.rebasedFiles).toEqual([]);
@@ -1012,7 +1012,7 @@ describe('component-to-database binding model', () => {
     });
 
     it.each([
-      ['frontend', 'web'],
+      ['website', 'web'],
       ['mobile', 'app'],
     ] as const)('refuses any binding on a %s, as add does', async (type, name) => {
       await addDatabase('d1', 'main', { projectRoot: tmpDir });
@@ -1170,9 +1170,9 @@ describe('component-to-database binding model', () => {
     expect(result.ambiguouslyUnbound).toBeNull();
   });
 
-  it('frontend never gets a databases field', async () => {
+  it('website never gets a databases field', async () => {
     await addDatabase('d1', 'main', { projectRoot: tmpDir });
-    const result = await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    const result = await addComponent('website', 'main', { projectRoot: tmpDir });
     expect(result.component.databases).toBeUndefined();
   });
 
@@ -1187,10 +1187,10 @@ describe('component-to-database binding model', () => {
     expect(result.component.databases).toEqual(['audit']);
   });
 
-  it('rejects explicit databases for a frontend', async () => {
+  it('rejects explicit databases for a website', async () => {
     await addDatabase('d1', 'main', { projectRoot: tmpDir });
     await expect(
-      addComponent('frontend', 'main', {
+      addComponent('website', 'main', {
         projectRoot: tmpDir,
         databases: ['main'],
       }),
@@ -1339,9 +1339,9 @@ describe('addBinding — post-scaffold worker↔D1 binding', () => {
     ).rejects.toThrow(/already bound/);
   });
 
-  it('rejects binding for a frontend component', async () => {
+  it('rejects binding for a website component', async () => {
     await addDatabase('d1', 'main', { projectRoot: tmpDir });
-    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    await addComponent('website', 'main', { projectRoot: tmpDir });
 
     await expect(
       addBinding('main', 'main', { projectRoot: tmpDir }),
@@ -1388,7 +1388,7 @@ describe('addComponent — a spec `gco-i18n sync` cannot read', () => {
     );
   }
 
-  it.each(['frontend', 'worker', 'mobile'] as const)(
+  it.each(['website', 'worker', 'mobile'] as const)(
     'refuses a %s on a spec of the old `locales` shape, and writes nothing',
     async (type) => {
       await writeSpec({ defaultLocale: 'en', locales: ['en', 'de'] });
@@ -1397,7 +1397,7 @@ describe('addComponent — a spec `gco-i18n sync` cannot read', () => {
 
       await expect(addComponent(type, 'main', { projectRoot: tmpDir })).rejects.toThrow(
         `${path.join(tmpDir, '.gco.spec.json')} has an \`i18n\` block of the \`locales\` shape; ` +
-          'the frontend, Worker and mobile templates need the `maxTier` shape',
+          'the website, Worker and mobile templates need the `maxTier` shape',
       );
       expect(await treeOf(tmpDir)).toEqual(before);
     },
@@ -1407,9 +1407,9 @@ describe('addComponent — a spec `gco-i18n sync` cannot read', () => {
     await writeSpec(undefined);
     const before = await treeOf(tmpDir);
 
-    await expect(addComponent('frontend', 'main', { projectRoot: tmpDir })).rejects.toThrow(
+    await expect(addComponent('website', 'main', { projectRoot: tmpDir })).rejects.toThrow(
       `${path.join(tmpDir, '.gco.spec.json')} has no \`i18n\` block; ` +
-        'the frontend, Worker and mobile templates need the `maxTier` shape',
+        'the website, Worker and mobile templates need the `maxTier` shape',
     );
     expect(await treeOf(tmpDir)).toEqual(before);
   });
@@ -2299,10 +2299,10 @@ describe("a go component's goose-version raises the postgres-migrate catalog", (
 
 describe('duplicate detection', () => {
   it('throws when adding the same type+name twice', async () => {
-    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    await addComponent('website', 'main', { projectRoot: tmpDir });
 
     await expect(
-      addComponent('frontend', 'main', { projectRoot: tmpDir }),
+      addComponent('website', 'main', { projectRoot: tmpDir }),
     ).rejects.toThrow(/already exists/);
   });
 
@@ -2318,10 +2318,10 @@ describe('duplicate detection', () => {
   });
 
   it('refuses a name another type already holds, before writing anything', async () => {
-    await addComponent('frontend', 'api', { projectRoot: tmpDir });
+    await addComponent('website', 'api', { projectRoot: tmpDir });
 
     await expect(addComponent('worker', 'api', { projectRoot: tmpDir })).rejects.toThrow(
-      /already exists in the manifest \(path: frontend\/api\): a component name is unique across types/,
+      /already exists in the manifest \(path: website\/api\): a component name is unique across types/,
     );
     expect(await fileExists(path.join(tmpDir, 'edge/workers/api'))).toBe(false);
   });
@@ -2379,8 +2379,8 @@ describe('migration barriers', () => {
     expect(secondMigrate['volumes']).toEqual(['wrangler-state-api:/app/edge/.wrangler']);
   });
 
-  it('frontend-only project has no migrate-ready service in compose', async () => {
-    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+  it('website-only project has no migrate-ready service in compose', async () => {
+    await addComponent('website', 'main', { projectRoot: tmpDir });
 
     const content = await readFile(path.join(tmpDir, 'compose.yaml'), 'utf-8');
     const parsed = parseYaml(content) as Record<string, unknown>;
@@ -2438,7 +2438,7 @@ describe('error handling', () => {
 
     try {
       await expect(
-        addComponent('frontend', 'main', { projectRoot: emptyDir }),
+        addComponent('website', 'main', { projectRoot: emptyDir }),
       ).rejects.toThrow();
     } finally {
       await rm(emptyDir, { recursive: true, force: true });
@@ -2548,11 +2548,11 @@ describe('addComponent — project-wide lefthook hooks', () => {
     }
   });
 
-  it('does not add openapi-codegen-check when adding a frontend', async () => {
+  it('does not add openapi-codegen-check when adding a website', async () => {
     const dir = await seedProject({});
     seededDir = dir;
 
-    await addComponent('frontend', 'main', { projectRoot: dir });
+    await addComponent('website', 'main', { projectRoot: dir });
 
     const doc = await readLefthook(dir);
     expect(doc['pre-commit'].commands['openapi-codegen-check']).toBeUndefined();
@@ -2560,7 +2560,7 @@ describe('addComponent — project-wide lefthook hooks', () => {
   });
 
   it('only introduces openapi-codegen-check on the first add (staged introduction)', async () => {
-    const dir = await seedProject({ frontend: ['main'] });
+    const dir = await seedProject({ website: ['main'] });
     seededDir = dir;
 
     // After create, no openapi hook yet
@@ -2575,7 +2575,7 @@ describe('addComponent — project-wide lefthook hooks', () => {
   });
 
   it('preserves user edits, additions, and deletions on subsequent add (introduce-on-add contract)', async () => {
-    const dir = await seedProject({ frontend: ['main'] });
+    const dir = await seedProject({ website: ['main'] });
     seededDir = dir;
 
     const lefthookPath = path.join(dir, 'lefthook.yml');
@@ -2654,10 +2654,10 @@ describe('issues:* block — add-mode patch', () => {
     );
   }
 
-  it('applies the block on a frontend add — the type the OpenAPI gate excludes', async () => {
-    // A frontend-only project never trips `component.type !== 'worker' && !== 'go'`, so
+  it('applies the block on a website add — the type the OpenAPI gate excludes', async () => {
+    // A website-only project never trips `component.type !== 'worker' && !== 'go'`, so
     // this is the case an inherited gate would silently skip.
-    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    await addComponent('website', 'main', { projectRoot: tmpDir });
 
     const pkg = (await readJson(path.join(tmpDir, 'package.json'))) as {
       scripts?: Record<string, string>;
@@ -2731,7 +2731,7 @@ describe('issues:* block — add-mode patch', () => {
     const pkgPath = path.join(projectRoot, 'package.json');
 
     // First run is a worker, so BOTH blocks land and the later runs have nothing left to
-    // add — a frontend first would leave the OpenAPI half outstanding and the third run
+    // add — a website first would leave the OpenAPI half outstanding and the third run
     // would legitimately write.
     await updateRootPackageJson(projectRoot, {
       type: 'worker',
@@ -2748,9 +2748,9 @@ describe('issues:* block — add-mode patch', () => {
     const afterSecond = await readText(pkgPath);
 
     await updateRootPackageJson(projectRoot, {
-      type: 'frontend',
+      type: 'website',
       name: 'main',
-      path: 'frontend/main',
+      path: 'website/main',
     });
     const afterThird = await readText(pkgPath);
 
@@ -2776,9 +2776,9 @@ describe('issues:* block — add-mode patch', () => {
     };
     try {
       await updateRootPackageJson(projectRoot, {
-        type: 'frontend',
+        type: 'website',
         name: 'main',
-        path: 'frontend/main',
+        path: 'website/main',
       });
     } finally {
       console.log = realLog;
@@ -2800,9 +2800,9 @@ describe('issues:* block — add-mode patch', () => {
 // ──────────────────────────────────────────────────────────────
 
 describe('addComponent — openapiConfigChanged', () => {
-  it('is false for a frontend in a project with no Go service or Worker, and true for every later add that changes config.yaml', async () => {
+  it('is false for a website in a project with no Go service or Worker, and true for every later add that changes config.yaml', async () => {
     const config = path.join(tmpDir, 'packages', 'openapi', 'config.yaml');
-    const changed = async (type: 'frontend' | 'go' | 'mobile', name: string): Promise<boolean> => {
+    const changed = async (type: 'website' | 'go' | 'mobile', name: string): Promise<boolean> => {
       const before = existsSync(config) ? readFileSync(config, 'utf-8') : null;
       const result = await addComponent(type, name, { projectRoot: tmpDir, skipInstall: true });
       const after = existsSync(config) ? readFileSync(config, 'utf-8') : null;
@@ -2811,9 +2811,9 @@ describe('addComponent — openapiConfigChanged', () => {
       return result.openapiConfigChanged;
     };
 
-    expect(await changed('frontend', 'main')).toBe(false);
+    expect(await changed('website', 'main')).toBe(false);
     expect(await changed('go', 'server')).toBe(true);
     expect(await changed('mobile', 'app')).toBe(true);
-    expect(await changed('frontend', 'admin')).toBe(true);
+    expect(await changed('website', 'admin')).toBe(true);
   }, 240_000);
 });

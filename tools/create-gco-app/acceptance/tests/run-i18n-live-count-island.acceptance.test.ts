@@ -1,6 +1,6 @@
 /**
  * The live-count island (phase-7-cldr-data.md steps 4 and 5, D13 option B): an island that formats a live count at
- * runtime, copied into a fresh Tier 0 frontend (`maxTier: 0`) on three default-language pages. The page's language
+ * runtime, copied into a fresh Tier 0 website (`maxTier: 0`) on three default-language pages. The page's language
  * decides its format data at build (PD-44). `hy` is off the browser allowlist for the number set:
  * - the compiled `hy` page's island formats the declared type only, through step 5's compiled formatter (PD-80):
  *   no FormatJS module, and the page stays under the 25 KB `/*` script budget;
@@ -16,7 +16,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   cleanupDir,
-  frontendDir,
+  websiteDir,
   generateViaCreate,
   getScenario,
   requireCapabilities,
@@ -70,11 +70,11 @@ describe('run — the live-count island’s format data follows the browser allo
 
   beforeAll(async () => {
     if (gate.skip) return;
-    scaffold = await generateViaCreate(getScenario('frontend-only'), {
+    scaffold = await generateViaCreate(getScenario('website-only'), {
       generateLockfile: true,
       i18n: { defaultLocale: LOCALE, maxTier: 0 },
     });
-    root = path.join(scaffold.projectDir, frontendDir('main'));
+    root = path.join(scaffold.projectDir, websiteDir('main'));
     await installLiveCountIsland(root, LOCALE);
     await run(scaffold.projectDir, 'pnpm', ['install'], 'install');
     // The pseudo-filled fixture: whatever this scaffold's set or fixture keys leave untranslated is filled, since a

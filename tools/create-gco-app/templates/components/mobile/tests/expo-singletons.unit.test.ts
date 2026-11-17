@@ -12,8 +12,8 @@
  *
  * WHY IT IS SCOPED TO THE MOBILE SUBTREE. The hazard — an invalid hook call, two
  * native module registries — is a WITHIN-ONE-RUNTIME hazard. Workspace-wide the
- * assertion is red out of the box in any frontend+mobile workspace and correctly
- * so: mobile resolves `react` at the SDK's pin and a frontend at its own, and the
+ * assertion is red out of the box in any website+mobile workspace and correctly
+ * so: mobile resolves `react` at the SDK's pin and a website at its own, and the
  * two bundles never share an instance.
  *
  * WHY THE EXCLUSION LIST IS NOT EMPTY. Deriving the set makes this tree red on
@@ -31,7 +31,7 @@
  * someone mutes.
  *
  * WHY ONE ENTRY CARRIES A WORKSPACE PRECONDITION. This file ships into every
- * project shape, and `react-refresh` duplicates only where a frontend importer
+ * project shape, and `react-refresh` duplicates only where a website importer
  * put a newer copy in the workspace for pnpm's peer auto-resolution to hand
  * `babel-preset-expo`. In a mobile-only workspace there is one copy and the entry
  * suppresses nothing — which is not the same fact as "upstream converged", though
@@ -93,7 +93,7 @@ describe('the subtree walk reaches the whole resolution graph, not the direct de
     // dependencies only, finds zero duplicates, and looks exactly like a clean
     // tree. The floors are far above that and far below the ~1120 distinct names
     // a freshly scaffolded app measures — 1123 mobile-only and 1124
-    // frontend+mobile on published dependencies at 2026-08-22T07:49Z, and higher
+    // website+mobile on published dependencies at 2026-08-22T07:49Z, and higher
     // again in a tree with devkit linked in. The floor is deliberately nowhere
     // near any of them: it separates a real walk from a one-level one, and is
     // not a pin on a graph size that moves with every dependency.
@@ -168,7 +168,7 @@ describe('the singleton exclusion list is bounded, justified and self-retiring',
       SINGLETON_EXCLUSIONS.filter(
         (entry) => entry.requiresWorkspaceImporterUnder !== undefined,
       ).map((entry) => [entry.name, entry.requiresWorkspaceImporterUnder]),
-    ).toEqual([['react-refresh', 'frontend/']]);
+    ).toEqual([['react-refresh', 'website/']]);
   });
 
   it('polices itself — an entry that suppresses nothing fails, naming its expiry', () => {
@@ -222,7 +222,7 @@ describe('the singleton exclusion list is bounded, justified and self-retiring',
       requiresWorkspaceImporterUnder: 'no-such-component-directory/',
     };
     const exclusions = [...SINGLETON_EXCLUSIONS, inert];
-    // `toContainEqual`, not an exact list: in a workspace with no frontend the
+    // `toContainEqual`, not an exact list: in a workspace with no website the
     // real `react-refresh` entry is inert too, and this assertion is about the
     // mechanism rather than about which shape the project happens to be.
     expect(unexercisedExclusions({ exclusions, importers })).toContainEqual(
@@ -276,7 +276,7 @@ describe('preconditions are a singleton-list feature, and that is enforced', () 
         name: 'react-refresh',
         reason: 'irrelevant to this test',
         expiry: 'irrelevant to this test',
-        requiresWorkspaceImporterUnder: 'frontend/',
+        requiresWorkspaceImporterUnder: 'website/',
       },
     ];
     expect(() => {

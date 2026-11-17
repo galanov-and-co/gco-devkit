@@ -1,6 +1,6 @@
 /**
  * The live-count island fixture (phase-7-cldr-data.md step 4): an island that formats a live count at runtime,
- * copied into a scaffolded frontend for measurement, on three pages. The compiled `hy` page formats the declared
+ * copied into a scaffolded website for measurement, on three pages. The compiled `hy` page formats the declared
  * type through step 5's compiled formatter (PD-80). The second `hy` page's island also formats an undeclared
  * percent, so FormatJS formats its number set (PD-81). The `de` page is on the browser allowlist. The templates never emit it;
  * `live-count-island-fixture.unit.test.ts` lists a fresh scaffold's files to prove that.
@@ -21,7 +21,7 @@ export type LiveCountPage = (typeof LIVE_COUNT_PAGES)[number];
 /** The page that carries its own budget entry: the FormatJS `hy` page. */
 export const BUDGETED_PAGE: LiveCountPage = 'hy-formatjs';
 
-/** Where the island's module lands in the frontend, and where each page's format data is written. */
+/** Where the island's module lands in the website, and where each page's format data is written. */
 export const LIVE_COUNT_MODULE = path.join('src', 'modules', 'live-count');
 const FORMAT_DATA_DIR = path.join(LIVE_COUNT_MODULE, 'format-data');
 const FORMATJS_DATA_DIR = path.join(LIVE_COUNT_MODULE, 'format-data-formatjs');
@@ -37,31 +37,31 @@ async function replaceOnce(file: string, from: string, to: string): Promise<void
 }
 
 /**
- * Copies the fixture into `frontendRoot`: the module, one page per language under the default locale, a dependency
+ * Copies the fixture into `websiteRoot`: the module, one page per language under the default locale, a dependency
  * on the `NumberFormat` polyfill the format data registers, hidden sourcemaps (a `.map` beside each chunk, with no
  * `sourceMappingURL` comment, so the chunks' bytes are the ones a default build ships), and the FormatJS `hy` page's
  * budget.
  * Run `pnpm install` after it, then `writeLiveCountFormatData`.
  */
-export async function installLiveCountIsland(frontendRoot: string, defaultLocale: string): Promise<void> {
-  await cp(path.join(LIVE_COUNT_FIXTURE, 'module'), path.join(frontendRoot, LIVE_COUNT_MODULE), { recursive: true });
-  const pages = path.join(frontendRoot, 'src', 'pages', defaultLocale, 'live-count');
+export async function installLiveCountIsland(websiteRoot: string, defaultLocale: string): Promise<void> {
+  await cp(path.join(LIVE_COUNT_FIXTURE, 'module'), path.join(websiteRoot, LIVE_COUNT_MODULE), { recursive: true });
+  const pages = path.join(websiteRoot, 'src', 'pages', defaultLocale, 'live-count');
   await mkdir(pages, { recursive: true });
   for (const page of LIVE_COUNT_PAGES) {
     for (const file of [`${page}.astro`, `_${page}.meta.ts`]) {
       await cp(path.join(LIVE_COUNT_FIXTURE, 'pages', file), path.join(pages, file));
     }
   }
-  const manifestPath = path.join(frontendRoot, 'package.json');
+  const manifestPath = path.join(websiteRoot, 'package.json');
   const manifest = JSON.parse(await readFile(manifestPath, 'utf-8')) as { dependencies: Record<string, string> };
   manifest.dependencies['@formatjs/intl-numberformat'] = 'catalog:';
   await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf-8');
   await replaceOnce(
-    path.join(frontendRoot, 'astro.config.ts'),
+    path.join(websiteRoot, 'astro.config.ts'),
     "cssMinify: 'lightningcss',",
     "cssMinify: 'lightningcss',\n        sourcemap: 'hidden',",
   );
-  await setLiveCountBudget(frontendRoot, defaultLocale, true);
+  await setLiveCountBudget(websiteRoot, defaultLocale, true);
 }
 
 /**
@@ -70,8 +70,8 @@ export async function installLiveCountIsland(frontendRoot: string, defaultLocale
  * localization results.md, Step 7.4) rounded up; `total` is the sum of the categories. The compiled `hy` page and the
  * `de` page stay under the `/*` default.
  */
-export async function setLiveCountBudget(frontendRoot: string, defaultLocale: string, present: boolean): Promise<void> {
-  const budgetsPath = path.join(frontendRoot, 'performance-budgets.json');
+export async function setLiveCountBudget(websiteRoot: string, defaultLocale: string, present: boolean): Promise<void> {
+  const budgetsPath = path.join(websiteRoot, 'performance-budgets.json');
   const pagePath = liveCountPagePath(defaultLocale, BUDGETED_PAGE);
   const budgets = (JSON.parse(await readFile(budgetsPath, 'utf-8')) as { path: string }[]).filter(
     (entry) => entry.path !== pagePath,
@@ -88,7 +88,7 @@ export async function setLiveCountBudget(frontendRoot: string, defaultLocale: st
  * `hy` page's compiled formatter for the declared list, and FormatJS number data for `de` (none: it is on the
  * allowlist) and for the second `hy` page.
  */
-export async function writeLiveCountFormatData(frontendRoot: string): Promise<string> {
+export async function writeLiveCountFormatData(websiteRoot: string): Promise<string> {
   const script = [
     "import { writeCompiledNumber, writeFormatData } from '@galanov-and-co/i18n/build';",
     'const written = [',
@@ -98,7 +98,7 @@ export async function writeLiveCountFormatData(frontendRoot: string): Promise<st
     '];',
     'console.log(JSON.stringify(written));',
   ].join('\n');
-  const result = await runCommand('node', ['--input-type=module', '-e', script], { cwd: frontendRoot, timeout: 60_000 });
+  const result = await runCommand('node', ['--input-type=module', '-e', script], { cwd: websiteRoot, timeout: 60_000 });
   if (result.exitCode !== 0) throw new Error(`writeFormatData failed:\n${result.output.slice(-3000)}`);
   return result.stdout;
 }
@@ -122,23 +122,23 @@ interface Report {
   }[];
 }
 
-/** The newest page-weight report the gate wrote in `frontendRoot`. */
-export async function latestPageWeightReport(frontendRoot: string): Promise<Report> {
-  const dir = path.join(frontendRoot, '.performance');
+/** The newest page-weight report the gate wrote in `websiteRoot`. */
+export async function latestPageWeightReport(websiteRoot: string): Promise<Report> {
+  const dir = path.join(websiteRoot, '.performance');
   const newest = (await readdir(dir)).filter((name) => /^page-weight-.*\.json$/.test(name)).sort().at(-1);
   if (newest === undefined) throw new Error(`no page-weight report in ${dir}`);
   return JSON.parse(await readFile(path.join(dir, newest), 'utf-8')) as Report;
 }
 
 /** The single island on `pagePath`, with its modules read from each JS file's hidden sourcemap. */
-export async function liveCountIslandGraph(frontendRoot: string, report: Report, pagePath: string): Promise<IslandGraph> {
+export async function liveCountIslandGraph(websiteRoot: string, report: Report, pagePath: string): Promise<IslandGraph> {
   const page = report.pages.find((p) => p.pagePath === pagePath);
   if (page === undefined) throw new Error(`the page-weight report has no page ${pagePath}`);
   const [island, ...others] = page.hydration.islands;
   if (island === undefined || others.length > 0) {
     throw new Error(`${pagePath}: expected one island, found ${page.hydration.islands.length}`);
   }
-  const dist = path.join(frontendRoot, 'dist');
+  const dist = path.join(websiteRoot, 'dist');
   const modules: string[] = [];
   for (const { file } of island.files.filter((f) => f.file.endsWith('.js'))) {
     const mapPath = path.join(dist, `${file}.map`);

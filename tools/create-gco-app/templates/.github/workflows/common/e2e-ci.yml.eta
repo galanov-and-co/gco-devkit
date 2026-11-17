@@ -28,23 +28,23 @@ on:
 permissions:
   contents: read
 
-<% const frontendComps = it.components.filter(c => c.type === 'frontend'); -%>
+<% const websiteComps = it.components.filter(c => c.type === 'website'); -%>
 jobs:
-<% if (frontendComps.length > 0) { -%>
+<% if (websiteComps.length > 0) { -%>
   e2e:
     strategy:
       fail-fast: false
       matrix:
         include:
-<% for (const comp of frontendComps) { -%>
-          - frontend-path: <%= comp.path %>
+<% for (const comp of websiteComps) { -%>
+          - website-path: <%= comp.path %>
             name: <%= comp.name %>
 <% } -%>
     name: e2e (${{ matrix.name }})
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-e2e-ci.yml@v1
     with:
       e2e-path: e2e
-      frontend-path: ${{ matrix.frontend-path }}
+      website-path: ${{ matrix.website-path }}
     # Explicit one-line mapping, one per secret this caller passes — NOT one per secret
     # gco-e2e-ci.yml declares. It also declares `AUTH_SECRET` (`required: false`), for a
     # stack whose compose file interpolates one; a scaffolded project has none, so it is
@@ -64,7 +64,7 @@ jobs:
     with:
       e2e-path: e2e
 <% if (healthPath) { -%>
-      # No frontend serves `/`, where Traefik answers 404, so the stack-health probe asks the
+      # No website serves `/`, where Traefik answers 404, so the stack-health probe asks the
       # health endpoint e2e/smoke.e2e.test.ts checks.
       stack-health-path: <%= healthPath %>
 <% } -%>

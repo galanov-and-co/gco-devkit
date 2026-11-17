@@ -30,9 +30,9 @@ import type { Scenario } from '../scenarios.js';
 
 // ─── Path conventions (mirror the scaffolder) ────────────────────────────────
 
-/** Project-relative directory of a frontend component. */
-export function frontendDir(name: string): string {
-  return `frontend/${name}`;
+/** Project-relative directory of a website component. */
+export function websiteDir(name: string): string {
+  return `website/${name}`;
 }
 /** Project-relative directory of a worker component. */
 export function workerDir(name: string): string {
@@ -130,7 +130,7 @@ export function stylelintWarnings(result: CommandResult): StylelintWarning[] {
  * A failure message for a `lint:css --formatter json` run. It names the exit
  * code, the files graded, every problem, and each entry's `invalidOptionWarnings`
  * and `parseErrors`, with sources relative to the directory the run was in (the
- * frontend). The raw report is one long line that vitest truncates before the
+ * website). The raw report is one long line that vitest truncates before the
  * rule that fired.
  *
  * When the report holds no file or no problem, stylelint may never have graded
@@ -872,7 +872,7 @@ export interface PageWeightReport {
 }
 
 /**
- * Read the newest `.performance/page-weight-*.json` under a frontend directory.
+ * Read the newest `.performance/page-weight-*.json` under a website directory.
  *
  * The JSON report, never the printed table: the table's columns are presentation
  * (they changed twice in this plan alone) and parsing them couples a proof to
@@ -882,14 +882,14 @@ export interface PageWeightReport {
  * Newest by MTIME rather than by filename — the filename timestamp has one-second
  * resolution, so two runs inside the same second would tie.
  *
- * @param frontendPath - absolute path of the frontend component directory
+ * @param websitePath - absolute path of the website component directory
  * @throws when no report exists — a missing report means the check never ran,
  *   which every caller wants as a loud failure rather than a skipped assertion.
  */
 export async function readNewestPageWeightReport(
-  frontendPath: string,
+  websitePath: string,
 ): Promise<PageWeightReport> {
-  const reportDir = path.join(frontendPath, '.performance');
+  const reportDir = path.join(websitePath, '.performance');
   let names: string[];
   try {
     names = await readdir(reportDir);
@@ -901,7 +901,7 @@ export async function readNewestPageWeightReport(
   );
   if (candidates.length === 0) {
     throw new Error(
-      `No .performance/page-weight-*.json under ${frontendPath} — ` +
+      `No .performance/page-weight-*.json under ${websitePath} — ` +
         `performance:page-weight did not write a report, so any assertion ` +
         `about what it measured would be vacuous.`,
     );
@@ -923,7 +923,7 @@ export async function readNewestPageWeightReport(
 /**
  * Every page path the build emitted for one route, across all locales, sorted.
  *
- * Read from `<frontendPath>/dist/`, never from the scenario's declared locales:
+ * Read from `<websitePath>/dist/`, never from the scenario's declared locales:
  * Astro also builds the pseudo-locale twin (`/<fe>/en-XA/<route>`) of a
  * default-locale page, and a per-page budget keyed only on the default-locale
  * path leaves that twin on the `/*` default (gco-devkit#529). Enumerating what
@@ -936,19 +936,19 @@ export async function readNewestPageWeightReport(
  * extension case differ). A caller that cross-checks every path against the
  * checker's report fails closed on any divergence.
  *
- * @param frontendPath - absolute path of the frontend component directory
+ * @param websitePath - absolute path of the website component directory
  * @param route - the page's final URL segment, e.g. `react-probe`
  * @throws when `dist/` is missing — no build means nothing to enumerate, which
  *   every caller wants as a loud failure rather than an empty list.
  */
 export async function builtPagePaths(
-  frontendPath: string,
+  websitePath: string,
   route: string,
 ): Promise<string[]> {
-  const distRoot = path.join(frontendPath, 'dist');
+  const distRoot = path.join(websitePath, 'dist');
   if (!(await isDir(distRoot))) {
     throw new Error(
-      `No dist/ under ${frontendPath} — the frontend was not built, so there ` +
+      `No dist/ under ${websitePath} — the website was not built, so there ` +
         `are no pages to enumerate.`,
     );
   }
@@ -1002,7 +1002,7 @@ export interface A11yReport {
 }
 
 /**
- * Read the newest `.a11y/accessibility-report-*.json` under a frontend directory.
+ * Read the newest `.a11y/accessibility-report-*.json` under a website directory.
  *
  * Exit 0 is not evidence that this check did anything: for its whole life it
  * shelled out to `pnpm run preview -- --port …`, and once Astro 7 started
@@ -1015,11 +1015,11 @@ export interface A11yReport {
  * Newest by MTIME, for the same one-second-filename-resolution reason as
  * {@link readNewestPageWeightReport}.
  *
- * @param frontendPath - absolute path of the frontend component directory
+ * @param websitePath - absolute path of the website component directory
  * @throws when no report exists — a missing report means the check never ran.
  */
-export async function readNewestA11yReport(frontendPath: string): Promise<A11yReport> {
-  const reportDir = path.join(frontendPath, '.a11y');
+export async function readNewestA11yReport(websitePath: string): Promise<A11yReport> {
+  const reportDir = path.join(websitePath, '.a11y');
   let names: string[];
   try {
     names = await readdir(reportDir);
@@ -1031,7 +1031,7 @@ export async function readNewestA11yReport(frontendPath: string): Promise<A11yRe
   );
   if (candidates.length === 0) {
     throw new Error(
-      `No .a11y/accessibility-report-*.json under ${frontendPath} — ` +
+      `No .a11y/accessibility-report-*.json under ${websitePath} — ` +
         `a11y did not write a report, so any assertion about what it scanned ` +
         `would be vacuous.`,
     );
@@ -1131,16 +1131,16 @@ export interface RunRow {
  * file's header table.
  */
 const RUN_ROWS: Record<PerInstanceFamily, readonly RunRow[]> = {
-  frontend: [
+  website: [
     { key: 'build:positive', check: 'build', laterInstances: true },
     { key: 'build:negative', check: 'build', laterInstances: false },
     // The build's last step, `scripts/i18n/assert-build.ts`, on an emptied
     // compiled catalog. The script and the catalogs it reads render the same for
-    // every frontend.
+    // every website.
     { key: 'build:assert:negative', check: 'build', laterInstances: false },
     // The Tailwind scan boundary (gco-devkit#217). Both rows read the CSS the
     // build EMITS, so they run the `build` check. `laterInstances: false` on
-    // both: `src/styles/global.css` ships verbatim to every frontend and the
+    // both: `src/styles/global.css` ships verbatim to every website and the
     // glob it declares is relative to that file, so a second instance scans the
     // same shape against the same stylesheet.
     { key: 'tailwind-scan:positive', check: 'build', laterInstances: false },
@@ -1151,7 +1151,7 @@ const RUN_ROWS: Record<PerInstanceFamily, readonly RunRow[]> = {
     { key: 'lint:css:negative', check: 'lint:css', laterInstances: false },
     // The shared config's px font-size rule and its disable-comment grading
     // (`@galanov-and-co/config-stylelint`, gco-devkit#1251). `.stylelintrc.json`
-    // and `global.css` ship verbatim to every frontend, so a later instance
+    // and `global.css` ship verbatim to every website, so a later instance
     // lints the same sources under the same config.
     { key: 'lint:css:px-font-size-astro:negative', check: 'lint:css', laterInstances: false },
     { key: 'lint:css:px-text-token:negative', check: 'lint:css', laterInstances: false },
@@ -1178,7 +1178,7 @@ const RUN_ROWS: Record<PerInstanceFamily, readonly RunRow[]> = {
     { key: 'a11y:negative', check: 'a11y', laterInstances: false },
     // foundation.md §9's 44px touch-target floor, carried by `.axe.json`'s
     // `checks` block. `laterInstances: false`: `.axe.json` renders the same
-    // `checks` for every frontend, and the tester is copied verbatim.
+    // `checks` for every website, and the tester is copied verbatim.
     { key: 'a11y:target-size:negative', check: 'a11y', laterInstances: false },
     { key: 'seo:check:positive', check: 'seo:check', laterInstances: false },
     { key: 'seo:check:negative', check: 'seo:check', laterInstances: false },
@@ -1186,11 +1186,11 @@ const RUN_ROWS: Record<PerInstanceFamily, readonly RunRow[]> = {
     { key: 'performance:page-weight:document:negative', check: 'performance:page-weight', laterInstances: false },
     { key: 'performance:page-weight:island-graph:negative', check: 'performance:page-weight', laterInstances: false },
     // The per-page budget KEY is the instance-derived page path — the one
-    // page-weight row a later frontend keeps.
+    // page-weight row a later website keeps.
     { key: 'performance:page-weight:react-island', check: 'performance:page-weight', laterInstances: true },
     // The built pages' own tests (`tests/build/*.build.test.ts`). They and the
     // two sources the negatives break (`BaseLayout.astro`, `languages.astro`)
-    // ship verbatim to every frontend.
+    // ship verbatim to every website.
     { key: 'test:build:positive', check: 'test:build', laterInstances: false },
     { key: 'test:build:head:negative', check: 'test:build', laterInstances: false },
     { key: 'test:build:languages:negative', check: 'test:build', laterInstances: false },
@@ -1317,8 +1317,8 @@ export interface RowGate {
 }
 
 /**
- * The `vrt:check` rows of {@link RUN_ROWS}.frontend. `run-frontend-visual`
- * registers them (`{ only: VISUAL_ROW_KEYS }`) and `run-frontend-checks` the
+ * The `vrt:check` rows of {@link RUN_ROWS}.website. `run-website-visual`
+ * registers them (`{ only: VISUAL_ROW_KEYS }`) and `run-website-checks` the
  * rest (`{ except: VISUAL_ROW_KEYS }`), so the slow Docker-run rows time, and
  * run, on their own while the family stays one table.
  */
@@ -1487,12 +1487,12 @@ function batteryChecks(
 
 /** A single check a scenario exercises at the run tier. */
 export interface RunTierCheck {
-  /** Stable id, e.g. `frontend:main:build`. */
+  /** Stable id, e.g. `website:main:build`. */
   readonly id: string;
   /** The check family — groups the §6.3 rows. */
   readonly family:
     | 'root'
-    | 'frontend'
+    | 'website'
     | 'worker'
     | 'go'
     | 'mobile'
@@ -1509,7 +1509,7 @@ export interface RunTierCheck {
 }
 
 /** The component families whose run battery is registered per instance. */
-export type PerInstanceFamily = 'frontend' | 'worker' | 'go' | 'mobile';
+export type PerInstanceFamily = 'website' | 'worker' | 'go' | 'mobile';
 
 /**
  * The lefthook hooks each component type contributes, as name SUFFIXES —
@@ -1517,7 +1517,7 @@ export type PerInstanceFamily = 'frontend' | 'worker' | 'go' | 'mobile';
  * which is the sole source of every conditional hook.
  */
 const LEFTHOOK_COMPONENT_HOOKS: Record<PerInstanceFamily, readonly string[]> = {
-  frontend: [
+  website: [
     'format',
     'lint-code',
     'lint-css',
@@ -1654,7 +1654,7 @@ export function scenarioCheckMatrix(scenario: Scenario): RunTierCheck[] {
   }
 
   // e2e — the Playwright smoke workspace is emitted for scenarios with an HTTP
-  // component (frontend/worker/go); a mobile-only project has no HTTP target,
+  // component (website/worker/go); a mobile-only project has no HTTP target,
   // so the smoke run is not claimed there. format/lint ride along on every
   // scenario that emits the e2e workspace. The run row is `test:e2e:smoke` (the
   // tagged subset `run-e2e-checks` executes), not the full `test:e2e`.
@@ -1877,7 +1877,7 @@ export function goProfileFileBlocks(
 
 /**
  * {@link istanbulFileStatements} over the `coverage-final.json` a component's
- * unit run wrote (`reportsDirectory: './.unit-tests'` in both the frontend and
+ * unit run wrote (`reportsDirectory: './.unit-tests'` in both the website and
  * the worker unit configs); undefined when the run wrote no report.
  */
 export async function readUnitCoverageFile(
@@ -1917,14 +1917,14 @@ export interface SeoReportSummary {
 }
 
 /**
- * The summary `seo:check` wrote into a frontend's `.seo/`, or undefined when
+ * The summary `seo:check` wrote into a website's `.seo/`, or undefined when
  * it wrote none: the check saves it only after validating at least one page —
  * with no HTML under `dist/` it warns and exits 0 having written nothing.
  */
-export async function readSeoReport(frontendDir: string): Promise<SeoReportSummary | undefined> {
+export async function readSeoReport(websiteDir: string): Promise<SeoReportSummary | undefined> {
   let text: string;
   try {
-    text = await readFile(path.join(frontendDir, '.seo', 'seo-validation-latest.json'), 'utf-8');
+    text = await readFile(path.join(websiteDir, '.seo', 'seo-validation-latest.json'), 'utf-8');
   } catch {
     return undefined;
   }
@@ -1939,8 +1939,8 @@ export async function readSeoReport(frontendDir: string): Promise<SeoReportSumma
  * as far as diagnostics, and pnpm's echo carries only `dotenv -- astro check`.
  *
  * The count alone is no proof: pointed at an empty `--root` inside the
- * frontend, astro still counts every file the frontend's tsconfig includes (208
- * of 209 in a scaffolded frontend) and exits 0. The root it names is what
+ * website, astro still counts every file the website's tsconfig includes (208
+ * of 209 in a scaffolded website) and exits 0. The root it names is what
  * differs.
  */
 export function astroCheckSummary(output: string):
@@ -1969,12 +1969,12 @@ export interface LighthouseRun {
 }
 
 /**
- * The Lighthouse results under a frontend's `.lighthouseci/` saved at or after
+ * The Lighthouse results under a website's `.lighthouseci/` saved at or after
  * `sinceMs`. Only Lighthouse writes these: a missing script, a failed
  * healthcheck or a server that never started leaves none from this run.
  */
-export async function readLighthouseRuns(frontendDir: string, sinceMs: number): Promise<LighthouseRun[]> {
-  const dir = path.join(frontendDir, '.lighthouseci');
+export async function readLighthouseRuns(websiteDir: string, sinceMs: number): Promise<LighthouseRun[]> {
+  const dir = path.join(websiteDir, '.lighthouseci');
   let names: string[];
   try {
     names = await readdir(dir);

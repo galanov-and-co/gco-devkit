@@ -76,7 +76,7 @@ async function rendered(
   const raw = await renderTemplate(path.join(TEMPLATES, template), {
     ...fixtureContext,
     components: [
-      { name: 'web', type: 'frontend', path: 'frontend/web' },
+      { name: 'web', type: 'website', path: 'website/web' },
       { name: 'api', type: 'go', path: 'server/api' },
       { name: 'app', type: 'mobile', path: 'mobile/app' },
     ],
@@ -151,7 +151,7 @@ describe('the staging reusable deploys the docker route through the deploy actio
     expect(checkout?.with).toEqual({ ref: '${{ inputs.sha }}' });
   });
 
-  it('deploys workers and frontends to wrangler env `staging` from GitHub environment `stg`', () => {
+  it('deploys workers and websites to wrangler env `staging` from GitHub environment `stg`', () => {
     const job = staging.jobs['deploy'];
     expect(job?.environment).toBe('${{ inputs.environment }}');
     expect(job?.env?.['WRANGLER_ENV']).toBe(

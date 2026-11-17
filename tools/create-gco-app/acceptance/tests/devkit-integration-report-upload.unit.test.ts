@@ -25,7 +25,7 @@ const INTEGRATION_JOBS = [
   { workflow: 'gco-workers-ci.yml', job: 'integration-tests' },
 ] as const;
 
-const TEMPLATE_PACKAGES = ['frontend', 'worker'] as const;
+const TEMPLATE_PACKAGES = ['website', 'worker'] as const;
 
 interface Step {
   name?: string;

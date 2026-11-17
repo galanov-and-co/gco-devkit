@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { PSEUDO_SENTINEL, pseudoLocalize } from '@galanov-and-co/i18n/build';
 import { describe, expect, it } from 'vitest';
 
-import { englishOutsidePseudo, leakedMessages, messagePatterns, uncovered } from '../templates/root/e2e/helpers/i18n-sweep-coverage.js';
+import { englishOutsidePseudo, leakedMessages, messagePatterns, sweptPages, uncovered } from '../templates/root/e2e/helpers/i18n-sweep-coverage.js';
 import type { Locus } from '../templates/root/e2e/helpers/i18n-sweep-coverage.js';
 
 const TOKEN = '__PLACEHOLDER_SITE_DESCRIPTION__';
@@ -161,5 +161,35 @@ describe('leakedMessages', () => {
         mark: ' \u00b7 ',
       }),
     ).toEqual([]);
+  });
+});
+
+describe('sweptPages', () => {
+  const web = { name: 'web', dir: 'website/web' };
+  const docs = { name: 'docs', dir: 'website/docs' };
+
+  it('lists every route of every website the manifest lists', () => {
+    const routes: Record<string, string[]> = { web: ['', 'languages/'], docs: [''] };
+    expect(sweptPages([web, docs], (website) => routes[website.name] ?? [])).toEqual([
+      { website: web, route: '' },
+      { website: web, route: 'languages/' },
+      { website: docs, route: '' },
+    ]);
+  });
+
+  it('fails when the manifest lists a website and the sweep finds no page of it', () => {
+    expect(() => sweptPages([web], () => [])).toThrow(
+      'the manifest lists website "web", and the sweep found no page under website/web/src/pages/[locale]/',
+    );
+  });
+
+  it('fails on the website without a page, though another has pages', () => {
+    expect(() => sweptPages([web, docs], (website) => (website === web ? [''] : []))).toThrow(
+      'the manifest lists website "docs", and the sweep found no page under website/docs/src/pages/[locale]/',
+    );
+  });
+
+  it('visits nothing, and fails nothing, when the manifest lists no website', () => {
+    expect(sweptPages([], () => [''])).toEqual([]);
   });
 });

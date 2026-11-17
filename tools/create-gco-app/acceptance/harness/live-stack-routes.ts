@@ -22,7 +22,7 @@
  *   first included, the literal path of its segment-bounded
  *   `PathRegexp(^<prefix>(/|$))`.
  *
- * A routed service without a healthcheck (a frontend) is not filtered by
+ * A routed service without a healthcheck (a website) is not filtered by
  * Traefik, so it has no unhealthy window to wait out and no health path to
  * poll.
  */

@@ -82,7 +82,7 @@ export async function scaffoldComponent(
 
     await mkdir(path.dirname(destPath), { recursive: true });
 
-    if (component.type === 'frontend' && isSoleFrontendOnly(relPath, context)) {
+    if (component.type === 'website' && isSoleWebsiteOnly(relPath, context)) {
       continue;
     }
 
@@ -110,32 +110,32 @@ export async function scaffoldComponent(
 }
 
 /**
- * Frontend templates written only while the project has one frontend.
+ * Website templates written only while the project has one website.
  *
  * `public/_headers` holds the staging `noindex` rule, and Cloudflare reads `_headers` only at the
- * assets root. A sole frontend's `public/` lands there; with several, each build emits under
+ * assets root. A sole website's `public/` lands there; with several, each build emits under
  * `dist/<name>/`, where the file would be ignored and served as a public asset, so the build
  * writes the rule instead (`src/config/staging-headers.ts`, wired in `astro.config.ts.eta`).
- * On the 1 → 2 transition the existing frontend's copy is removed or reported:
- * `removeUnchangedSoleFrontendFiles`, called from `rebaseSiblingFrontends` in `src/add.ts`.
+ * On the 1 → 2 transition the existing website's copy is removed or reported:
+ * `removeUnchangedSoleWebsiteFiles`, called from `rebaseSiblingWebsites` in `src/add.ts`.
  *
- * Paths are relative to `templates/components/frontend/`.
+ * Paths are relative to `templates/components/website/`.
  */
-export const SOLE_FRONTEND_ONLY_ETA: readonly string[] = ['public/_headers.eta'];
+export const SOLE_WEBSITE_ONLY_ETA: readonly string[] = ['public/_headers.eta'];
 
 /**
- * Deletes a frontend's `SOLE_FRONTEND_ONLY_ETA` files that are still exactly as the scaffold
+ * Deletes a website's `SOLE_WEBSITE_ONLY_ETA` files that are still exactly as the scaffold
  * rendered them, and returns their project-relative paths. One edited by hand is left in place
  * for the caller to report.
  */
-export async function removeUnchangedSoleFrontendFiles(
+export async function removeUnchangedSoleWebsiteFiles(
   projectRoot: string,
   component: Component,
   context: TemplateContext,
 ): Promise<string[]> {
   const templateDir = path.join(TEMPLATES_DIR, 'components', component.type);
   const removed: string[] = [];
-  for (const relPath of SOLE_FRONTEND_ONLY_ETA) {
+  for (const relPath of SOLE_WEBSITE_ONLY_ETA) {
     const destRelPath = path.join(component.path, templateDestPath(relPath));
     const destPath = path.join(projectRoot, destRelPath);
     if (!existsSync(destPath)) continue;
@@ -148,14 +148,14 @@ export async function removeUnchangedSoleFrontendFiles(
 }
 
 /**
- * Files a frontend's `astro.config.ts` imports only once the project has several frontends.
+ * Files a website's `astro.config.ts` imports only once the project has several websites.
  *
- * A frontend scaffolded before one of them existed lacks it, and the 1 → 2 rebase re-renders
- * its `astro.config.ts` with the import, so `rebaseSiblingFrontends` in `src/add.ts` writes any
+ * A website scaffolded before one of them existed lacks it, and the 1 → 2 rebase re-renders
+ * its `astro.config.ts` with the import, so `rebaseSiblingWebsites` in `src/add.ts` writes any
  * that are absent (`writeMissingComponentFiles`). Paths are relative to
- * `templates/components/frontend/`; none is an Eta template.
+ * `templates/components/website/`; none is an Eta template.
  */
-export const FRONTEND_MULTI_SUPPORT_FILES: readonly string[] = [
+export const WEBSITE_MULTI_SUPPORT_FILES: readonly string[] = [
   'src/config/staging-headers.ts',
   'src/config/staging-headers.unit.test.ts',
 ];
@@ -183,36 +183,36 @@ export async function writeMissingComponentFiles(
   return written;
 }
 
-function isSoleFrontendOnly(relPath: string, context: TemplateContext): boolean {
+function isSoleWebsiteOnly(relPath: string, context: TemplateContext): boolean {
   return (
-    SOLE_FRONTEND_ONLY_ETA.includes(relPath) &&
-    context.components.filter((c) => c.type === 'frontend').length > 1
+    SOLE_WEBSITE_ONLY_ETA.includes(relPath) &&
+    context.components.filter((c) => c.type === 'website').length > 1
   );
 }
 
 /**
- * The frontend templates whose rendered output depends on how many FRONTEND
+ * The website templates whose rendered output depends on how many WEBSITE
  * components the project has — i.e. everything that follows the Astro `base`.
  *
- * A project's sole frontend serves at `/`; two or more each serve at
+ * A project's sole website serves at `/`; two or more each serve at
  * `/<componentName>/`. `addComponent` renders each component against the graph
- * as it stood at that moment, so the first frontend is always rendered as the
+ * as it stood at that moment, so the first website is always rendered as the
  * sole one and has to be re-rendered when a second arrives. This list is what
  * gets re-rendered — deliberately NOT the component's whole `.eta` set, which
  * would also overwrite `package.json`, `index.astro` and `BaseLayout.astro`.
  *
- * Paths are relative to `templates/components/frontend/`.
+ * Paths are relative to `templates/components/website/`.
  *
- * DO NOT hand-maintain this against a grep. `frontend-base.test.ts` renders
- * every frontend `.eta` under a sole-frontend and a multi-frontend context and
+ * DO NOT hand-maintain this against a grep. `website-base.test.ts` renders
+ * every website `.eta` under a sole-website and a multi-website context and
  * asserts the set that differs is exactly this list — so a new base-dependent
- * branch in any frontend template fails the unit suite until it is listed here,
+ * branch in any website template fails the unit suite until it is listed here,
  * and an entry that no longer differs fails too. It runs that derivation under
  * a pseudo-declaring manifest as well as a plain one, and requires the same
  * answer from both: a pseudo-conditional branch must not make a template newly
  * base-dependent, or stop one from being so, without this list moving.
  */
-export const FRONTEND_BASE_DEPENDENT_ETA: readonly string[] = [
+export const WEBSITE_BASE_DEPENDENT_ETA: readonly string[] = [
   '.axe.json.eta',
   '.lighthouserc.cjs.eta',
   'astro.config.ts.eta',
@@ -233,20 +233,20 @@ export const MOBILE_API_CLIENTS_ETA: readonly string[] = [
 ];
 
 /**
- * The frontend's i18n machinery: the template files a retrofit copies into an
+ * The website's i18n machinery: the template files a retrofit copies into an
  * existing project to adopt it (gco-devkit#218, #221; decisions.md PD-40).
  * Every file under `src/i18n/` and `scripts/i18n/`, the two entries that
  * negotiate the root (`src/middleware.ts` in SSR mode, `src/locale-router.ts`
  * in static mode), and every template file those import. What `gco-i18n sync`
- * writes is not listed (`FRONTEND_I18N_SYNC_WRITTEN`): a retrofit runs `sync`.
+ * writes is not listed (`WEBSITE_I18N_SYNC_WRITTEN`): a retrofit runs `sync`.
  *
- * Paths are relative to `templates/components/frontend/`.
+ * Paths are relative to `templates/components/website/`.
  *
  * DO NOT hand-maintain this against a grep. `i18n-closure.test.ts` derives the
  * closure from the files' imports, relative and `@/`, and fails when it differs
  * from this list.
  */
-export const FRONTEND_I18N_CLOSURE: readonly string[] = [
+export const WEBSITE_I18N_CLOSURE: readonly string[] = [
   'scripts/i18n/assert-build.ts',
   'scripts/i18n/product-root.ts',
   'src/i18n/assets-ignore.ts',
@@ -272,14 +272,14 @@ export const FRONTEND_I18N_CLOSURE: readonly string[] = [
 ];
 
 /** The files the closure imports that `gco-i18n sync` writes, never a template. */
-export const FRONTEND_I18N_SYNC_WRITTEN: readonly string[] = ['src/i18n/catalog.ts', 'src/i18n/locales.ts'];
+export const WEBSITE_I18N_SYNC_WRITTEN: readonly string[] = ['src/i18n/catalog.ts', 'src/i18n/locales.ts'];
 
 /**
- * The frontend `Dockerfile.eta` lines that copy the product's i18n inputs into
+ * The website `Dockerfile.eta` lines that copy the product's i18n inputs into
  * the image, which `dev` and `build` hand to `gco-i18n sync` (gco-devkit#221).
  * A retrofit's Dockerfile needs the same two lines.
  */
-export const FRONTEND_I18N_DOCKERFILE_COPIES: readonly string[] = [
+export const WEBSITE_I18N_DOCKERFILE_COPIES: readonly string[] = [
   'COPY .gco.spec.json ./',
   'COPY i18n/ ./i18n/',
 ];
@@ -343,7 +343,7 @@ export async function rescaffoldComponentEta(
 
   for (const relPath of allFiles) {
     if (!relPath.endsWith('.eta')) continue;
-    if (component.type === 'frontend' && isSoleFrontendOnly(relPath, context)) continue;
+    if (component.type === 'website' && isSoleWebsiteOnly(relPath, context)) continue;
 
     const srcPath = path.join(templateDir, relPath);
     const destRelPath = templateDestPath(relPath);

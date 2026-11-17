@@ -24,7 +24,7 @@ permissions:
 
 jobs:
 <% const goComponents = (it.components || []).filter((c) => c.type === 'go'); -%>
-<% const frontendComponents = (it.components || []).filter((c) => c.type === 'frontend'); -%>
+<% const websiteComponents = (it.components || []).filter((c) => c.type === 'website'); -%>
   release:
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-release.yml@v1
     secrets: inherit

@@ -153,3 +153,29 @@ export function messagePatterns(catalog: Readonly<Record<string, unknown>>): Reg
 export function leakedMessages(texts: readonly string[], patterns: readonly RegExp[]): string[] {
   return texts.map(collapsed).filter((text) => patterns.some((pattern) => pattern.test(text)));
 }
+
+/** A page the sweep visits: a website's route, relative to `/<locale>/`. */
+export interface SweptPage<W> {
+  readonly website: W;
+  readonly route: string;
+}
+
+/**
+ * The pages the sweep visits: every route of every website the manifest lists. A website with no route fails the
+ * sweep, naming it, and so does a manifest that lists a website while the sweep has no page to visit: a sweep that
+ * visits nothing has tested nothing.
+ */
+export function sweptPages<W extends { readonly name: string; readonly dir: string }>(
+  websites: readonly W[],
+  routesOf: (website: W) => readonly string[],
+): SweptPage<W>[] {
+  return websites.flatMap((website) => {
+    const routes = routesOf(website);
+    if (routes.length === 0) {
+      throw new Error(
+        `the manifest lists website "${website.name}", and the sweep found no page under ${website.dir}/src/pages/[locale]/`,
+      );
+    }
+    return routes.map((route) => ({ website, route }));
+  });
+}

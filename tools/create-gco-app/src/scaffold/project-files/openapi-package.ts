@@ -60,7 +60,7 @@ async function collectFiles(dir: string): Promise<string[]> {
  * under `packages/openapi/` whose contents depend on the live component list
  * — `@galanov-and-co/openapi-toolkit` reads it to decide which per-surface
  * specs to bundle (`server.yaml` only when ≥1 go consumer; `edge.yaml` only
- * when ≥1 worker consumer) and which `frontend → api` `calls` edges to wire.
+ * when ≥1 worker consumer) and which `website → api` `calls` edges to wire.
  * Every other template under `packages/openapi/` is a static stub.
  */
 const CONFIG_YAML_REL = 'config.yaml';

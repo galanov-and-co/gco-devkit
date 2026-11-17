@@ -27,7 +27,7 @@ import type { Component } from '../engine/template.js';
  * That equivalence held only by coincidence before, and the coincidence broke:
  * the catalog was emitted whenever any named catalog existed, while
  * `shouldRenderCommonWorkflow` gated the caller on a mobile component. Every
- * frontend-only, worker-only or go-only scaffold was therefore born with an
+ * website-only, worker-only or go-only scaffold was therefore born with an
  * unclearable H1 error on a REQUIRED check. Both sides now call
  * {@link hasMobileComponent}, so the two cannot drift apart again without
  * someone editing this file.

@@ -50,9 +50,9 @@ const SHARED = {
  * `@/x` resolves to the OWNING template component's `src/x`.
  *
  * Every component template's tsconfig declares `"@/*": ["./src/*"]` relative to
- * itself, so the token means a different directory under `components/frontend`
+ * itself, so the token means a different directory under `components/website`
  * than under `components/worker`. One `resolve.alias` would silently resolve a
- * worker test's `@/env` into the frontend template and pass against the wrong
+ * worker test's `@/env` into the website template and pass against the wrong
  * file — worse than failing to resolve at all.
  */
 function templateSrcAlias(): Plugin {
@@ -118,9 +118,9 @@ export default defineConfig({
         plugins: [templateSrcAlias()],
         esbuild: {
           // Vite parses the NEAREST tsconfig for every `.ts` it transforms and
-          // rethrows when an `extends` will not resolve. The frontend template's
+          // rethrows when an `extends` will not resolve. The website template's
           // tsconfig extends `astro/tsconfigs/strict`, a preset only a GENERATED
-          // project installs, so every frontend template file failed to
+          // project installs, so every website template file failed to
           // transform here before a single test ran. `loader: 'default'` makes
           // esbuild infer the loader from the filename, which is what skips that
           // lookup; the compiler options that change esbuild's output for these
@@ -146,7 +146,7 @@ export default defineConfig({
               target: 'es2022',
               useDefineForClassFields: true,
               verbatimModuleSyntax: true,
-              // From the frontend template's own tsconfig. No template test is
+              // From the website template's own tsconfig. No template test is
               // `.tsx` today, but the include glob collects `.tsx` in every
               // runnable tree, and without these esbuild falls back to classic
               // JSX (`React.createElement`) for the first one added.

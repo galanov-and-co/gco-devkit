@@ -53,8 +53,8 @@ async function collectEtaTemplates(dir: string, rel = ''): Promise<string[]> {
   return out.sort();
 }
 
-const NONE = contextFor([APP], { frontend: false, worker: false, go: false });
-const BOTH = contextFor([APP, GO, WORKER], { frontend: false, worker: true, go: true });
+const NONE = contextFor([APP], { website: false, worker: false, go: false });
+const BOTH = contextFor([APP, GO, WORKER], { website: false, worker: true, go: true });
 
 describe('MOBILE_API_CLIENTS_ETA', () => {
   it('the two contexts differ in every way a template can read the Go services and Workers', async () => {

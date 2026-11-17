@@ -1,5 +1,5 @@
 /**
- * run — each frontend and Worker image's `gco-i18n sync` succeeds on its own build context (decisions.md PD-114),
+ * run — each website and Worker image's `gco-i18n sync` succeeds on its own build context (decisions.md PD-114),
  * without Docker.
  *
  * The image copies the root manifests, `.gco.spec.json`, `i18n/` and its own component, never a sibling's
@@ -145,13 +145,13 @@ describe('run — each image syncs its component alone, on its own build context
     scaffold = (await loadSharedScaffolds()).fullMultiStack;
   });
 
-  it.skipIf(gate.skip)(`every frontend and Worker image (${gate.reason})`, async () => {
+  it.skipIf(gate.skip)(`every website and Worker image (${gate.reason})`, async () => {
     const spec = JSON.parse(await readFile(path.join(scaffold.projectDir, '.gco.spec.json'), 'utf-8')) as {
       components: { type: string; name: string; path: string }[];
     };
-    const images = spec.components.filter((c) => c.type === 'frontend' || c.type === 'worker');
+    const images = spec.components.filter((c) => c.type === 'website' || c.type === 'worker');
     // Two of each: a sibling of the same type is what a plain sync refuses.
-    expect(images.filter((c) => c.type === 'frontend').length).toBe(2);
+    expect(images.filter((c) => c.type === 'website').length).toBe(2);
     expect(images.filter((c) => c.type === 'worker').length).toBe(2);
 
     for (const component of images) {

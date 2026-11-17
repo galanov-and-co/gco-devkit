@@ -33,7 +33,7 @@ function createInput(scenario: RefusedScenario, targetDir: string): Parameters<t
     domain: 'acceptance.example.com',
     targetDir,
     components: {
-      frontend: names(scenario.components, 'frontend'),
+      website: names(scenario.components, 'website'),
       worker: names(scenario.components, 'worker'),
       go: names(scenario.components, 'go'),
       mobile: names(scenario.components, 'mobile'),

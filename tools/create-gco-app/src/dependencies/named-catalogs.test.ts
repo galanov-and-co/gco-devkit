@@ -26,7 +26,7 @@ describe('named catalogs — the condition the Expo catalog shares with its noti
   });
 
   it.each([
-    ['frontend', false],
+    ['website', false],
     ['worker', false],
     ['go', false],
     ['mobile', true],
@@ -38,13 +38,13 @@ describe('named catalogs — the condition the Expo catalog shares with its noti
   );
 
   it('drops every mobile-only catalog when no mobile component is present', () => {
-    expect(namedCatalogsFor(CATALOGS, [component('frontend')])).toEqual({});
+    expect(namedCatalogsFor(CATALOGS, [component('website')])).toEqual({});
     expect(namedCatalogsFor(CATALOGS, [])).toEqual({});
   });
 
   it('keeps them all when a mobile component is present, alongside any other', () => {
     expect(
-      namedCatalogsFor(CATALOGS, [component('frontend'), component('mobile')]),
+      namedCatalogsFor(CATALOGS, [component('website'), component('mobile')]),
     ).toEqual(CATALOGS);
   });
 

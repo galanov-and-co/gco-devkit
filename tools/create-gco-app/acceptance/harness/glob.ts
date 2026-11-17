@@ -8,8 +8,8 @@
  * separator argument — and that is the load-bearing detail:
  *
  *  - With no separators, gobwas `*` and `?` match ANY character, INCLUDING
- *    `/`. So `frontend/main/src/*.{ts,tsx}` matches `frontend/main/src/x.ts`
- *    AND `frontend/main/src/config/x.ts` — i.e. `*` behaves like a recursive
+ *    `/`. So `website/main/src/*.{ts,tsx}` matches `website/main/src/x.ts`
+ *    AND `website/main/src/config/x.ts` — i.e. `*` behaves like a recursive
  *    `**`. (The comment lefthook scaffolds into `lefthook.yml` —  "to match 0
  *    or more depth directories we use /*.{}" — describes exactly this.)
  *  - `{a,b,c}` is alternation.
@@ -17,7 +17,7 @@
  *  - `**` is also "match anything".
  *
  * A plain `minimatch`/`picomatch` matcher would NOT replicate this: their `*`
- * stops at `/` by default, so `frontend/main/src/*.css` would (wrongly) match
+ * stops at `/` by default, so `website/main/src/*.css` would (wrongly) match
  * zero files even though gobwas matches `src/styles/global.css`. That is the
  * exact false-negative the §6.5 check must avoid.
  *

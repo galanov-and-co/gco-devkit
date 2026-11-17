@@ -18,7 +18,7 @@ export function registerCreate(program: Command): void {
     .description('Scaffold a new gco project')
     .option('--org <org>', 'GitHub org (e.g. galanov-and-co)')
     .option('--domain <domain>', 'Root domain (e.g. my-product.dev)')
-    .option('--frontend <name>', 'Add frontend component (repeatable)', collect, [])
+    .option('--website <name>', 'Add website component (repeatable)', collect, [])
     .option('--worker <name>', 'Add worker component (repeatable)', collect, [])
     .option('--go <name>', 'Add Go server component (repeatable)', collect, [])
     .option('--mobile <name>', 'Add mobile (Expo/React Native) component (repeatable)', collect, [])
@@ -57,7 +57,7 @@ export function registerCreate(program: Command): void {
       let projectName: string;
       let org: string;
       let domain: string;
-      let frontendNames: string[];
+      let websiteNames: string[];
       let workerNames: string[];
       let goNames: string[];
       let mobileNames: string[];
@@ -66,7 +66,7 @@ export function registerCreate(program: Command): void {
 
       if (isNonInteractive && !projectNameArg) {
         p.log.error(
-          'Project name is required in non-interactive mode. Usage: create-gco-app create <project-name> --org ... --domain ... --frontend ...',
+          'Project name is required in non-interactive mode. Usage: create-gco-app create <project-name> --org ... --domain ... --website ...',
         );
         process.exit(1);
       }
@@ -76,7 +76,7 @@ export function registerCreate(program: Command): void {
         projectName = projectNameArg;
         org = opts.org!;
         domain = opts.domain!;
-        frontendNames = opts.frontend ?? [];
+        websiteNames = opts.website ?? [];
         workerNames = opts.worker ?? [];
         goNames = opts.go ?? [];
         mobileNames = opts.mobile ?? [];
@@ -135,7 +135,7 @@ export function registerCreate(program: Command): void {
         const componentTypes = await p.multiselect<string>({
           message: 'Select components to add:',
           options: [
-            { value: 'frontend', label: 'Frontend (Astro/React)' },
+            { value: 'website', label: 'Website (Astro/React)' },
             { value: 'worker', label: 'Worker (Cloudflare Workers/Hono)' },
             { value: 'go', label: 'Go server' },
             { value: 'mobile', label: 'Mobile (Expo/React Native)' },
@@ -153,9 +153,9 @@ export function registerCreate(program: Command): void {
         const selectedTypes = componentTypes;
 
         // Prompt for component names
-        frontendNames = selectedTypes.includes('frontend')
-          ? await promptComponentNames('frontend', opts.frontend)
-          : (opts.frontend ?? []);
+        websiteNames = selectedTypes.includes('website')
+          ? await promptComponentNames('website', opts.website)
+          : (opts.website ?? []);
 
         workerNames = selectedTypes.includes('worker')
           ? await promptComponentNames('worker', opts.worker)
@@ -191,7 +191,7 @@ export function registerCreate(program: Command): void {
           targetDir,
           i18n,
           components: {
-            frontend: frontendNames.length > 0 ? frontendNames : undefined,
+            website: websiteNames.length > 0 ? websiteNames : undefined,
             worker: workerNames.length > 0 ? workerNames : undefined,
             go: goNames.length > 0 ? goNames : undefined,
             mobile: mobileNames.length > 0 ? mobileNames : undefined,
@@ -275,7 +275,7 @@ interface CliOptions {
   org?: string;
   domain?: string;
   maxTier?: string;
-  frontend?: string[];
+  website?: string[];
   worker?: string[];
   go?: string[];
   mobile?: string[];
@@ -295,7 +295,7 @@ function collect(value: string, previous: string[]): string[] {
 
 function hasAnyComponent(opts: CliOptions): boolean {
   return (
-    (opts.frontend?.length ?? 0) > 0 ||
+    (opts.website?.length ?? 0) > 0 ||
     (opts.worker?.length ?? 0) > 0 ||
     (opts.go?.length ?? 0) > 0 ||
     (opts.mobile?.length ?? 0) > 0 ||
@@ -352,7 +352,7 @@ function capitalize(s: string): string {
 
 function defaultNameFor(type: string): string {
   switch (type) {
-    case 'frontend':
+    case 'website':
       return 'main';
     case 'worker':
       return 'api';

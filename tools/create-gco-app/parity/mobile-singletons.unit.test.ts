@@ -28,9 +28,9 @@
  * out by hand, which is the only way the two-copy cases are constructible at all.
  *
  * SCOPED TO THE MOBILE IMPORTER'S SUBTREE, and the last `it()` is the reason.
- * Workspace-wide the assertion is red out of the box in any frontend+mobile
+ * Workspace-wide the assertion is red out of the box in any website+mobile
  * workspace — mobile resolves `react` 19.2.3 through `catalog:expo` and the
- * frontend 19.2.8 through the default catalog — and that is not a bug: an Astro
+ * website 19.2.8 through the default catalog — and that is not a bug: an Astro
  * bundle and a Hermes bundle are separate runtimes that never share a React
  * instance, and the hazard the assertion names (an invalid hook call, two native
  * module registries) lives inside ONE runtime.
@@ -226,9 +226,9 @@ describe('it fires on a duplicated member', () => {
 });
 
 describe('cross-runtime duplication is not this gate’s subject', () => {
-  it('never sees the frontend copy, because the subtree is the mobile importer’s', () => {
+  it('never sees the website copy, because the subtree is the mobile importer’s', () => {
     // The measured new-shape scaffold resolves `react` 19.2.3 for mobile and
-    // 19.2.8 for the frontend. Nothing in this assertion reads the frontend's
+    // 19.2.8 for the website. Nothing in this assertion reads the website's
     // subtree, so the pair is invisible here — which is the correct verdict, not
     // an oversight. The green observation on the real scaffold is 3.2f's.
     expect(singletonFindings({ tree: makeTree(), subtree: CLEAN, exclusions: [] })).toEqual([]);
@@ -280,9 +280,9 @@ describe('the exclusion list is bounded, justified, and policed', () => {
     // unexercised rather than judged stale.
     const conditional: Exclusion = {
       name: 'react-reconciler',
-      reason: 'fixture: the collision needs a frontend importer, which this workspace lacks',
+      reason: 'fixture: the collision needs a website importer, which this workspace lacks',
       expiry: 'fixture: never — this entry exists only inside this test',
-      requiresWorkspaceImporterUnder: 'frontend/',
+      requiresWorkspaceImporterUnder: 'website/',
     };
     const tree = makeTree();
     const run = (exclusions: Exclusion[]): string[] =>
@@ -292,7 +292,7 @@ describe('the exclusion list is bounded, justified, and policed', () => {
     const inert = unexercisedExclusions({ exclusions: [conditional], importers: ['mobile/*'] });
     expect(inert).toHaveLength(1);
     expect(inert[0]).toContain('react-reconciler');
-    expect(inert[0]).toContain('frontend/');
+    expect(inert[0]).toContain('website/');
   });
 
   it('refuses to evaluate a conditional entry without the importer list', () => {
@@ -303,7 +303,7 @@ describe('the exclusion list is bounded, justified, and policed', () => {
       name: 'scheduler',
       reason: 'fixture: carries a precondition',
       expiry: 'fixture: never',
-      requiresWorkspaceImporterUnder: 'frontend/',
+      requiresWorkspaceImporterUnder: 'website/',
     };
     expect(() =>
       singletonFindings({

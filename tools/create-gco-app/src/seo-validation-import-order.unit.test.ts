@@ -14,10 +14,10 @@ import { describe, expect, it } from 'vitest';
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TEMPLATE = path.join(
   PACKAGE_ROOT,
-  'templates/components/frontend/scripts/seo/seo-validation.ts',
+  'templates/components/website/scripts/seo/seo-validation.ts',
 );
 
-describe('frontend SEO validation import order', () => {
+describe('website SEO validation import order', () => {
   it('keeps the two generated import-x/order groups alphabetized', async () => {
     const source = await readFile(TEMPLATE, 'utf-8');
     const block = source.slice(0, source.indexOf('\n\n', source.lastIndexOf("from '../../src/")));
