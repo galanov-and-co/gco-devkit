@@ -66,7 +66,9 @@ import {
   withMutatedCopy,
   type CommandResult,
   type GeneratedScaffold,
+  type PreparedLiveStack,
   type StartedLiveStack,
+  frontendImage,
 } from '../harness/index.js';
 
 const gate = requireTier(Tier.Run);
@@ -360,6 +362,7 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
   let workspaceCopy: string;
   let liveProject: string | undefined;
   let started: StartedLiveStack | undefined;
+  let prepared: PreparedLiveStack | undefined;
   const liveStackTimeoutMs = acceptanceLiveStackTimeoutMs();
 
   // This file's turn on the Docker engine: one image file builds at a time. Its own hook and timeout,
@@ -392,7 +395,7 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
       if (held === 0) throw new Error(`${compiled} holds no message before the build: this copy proves nothing`);
       await writeFile(compiled, '{}\n', 'utf-8');
     }
-    await prepareLiveStack(scaffold.projectDir);
+    prepared = await prepareLiveStack(scaffold.projectDir);
     started = await startLiveStack(scaffold.projectDir, { timeoutMs: liveStackTimeoutMs });
     // What the routed-health poll absorbed: a `404` here is a request the
     // smoke run would otherwise have sent before Traefik routed the service.
@@ -532,7 +535,10 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
             await stopLiveStack(copy, project);
           }
         },
-        { label: 'e2e-frontend-no-i18n' },
+        {
+          label: 'e2e-frontend-no-i18n',
+          reads: frontendImage(`frontend/${LIVE_FRONTEND}`, { vendored: (prepared?.vendored.length ?? 0) > 0 }),
+        },
       );
       console.log(`[live-stack] ${LIVE_FRONTEND_SERVICE} without ${COPY_I18N_LINE}:\n${run.output.slice(-4000)}`);
       expect(overlay).not.toContain(COPY_I18N_LINE);

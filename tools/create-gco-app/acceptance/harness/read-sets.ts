@@ -35,10 +35,12 @@ export const MATURITY_GATE: ReadSet = [
 ];
 
 /**
- * `scan:osv` runs osv-scanner `--recursive ./ --config=./osv-scanner.toml`. It
- * reads the pnpm lockfile and each Go service's module files: without `go.mod`
- * and `go.sum` the Go half of the scan disappears with no error. The ledger-firing
- * check reads `osv-scanner.toml` too. `pnpm run` reads `package.json`.
+ * `scan:osv` runs osv-scanner `--recursive ./ --config=./osv-scanner.toml` in a
+ * container. It extracts packages only from the pnpm lockfile and each Go
+ * service's module files (`go.mod`, with its `go.sum`): without them the Go half
+ * of the scan disappears with no error. Its walk skips `node_modules`, so a copy
+ * of this set reports what the whole scaffold does. The ledger-firing check reads
+ * `osv-scanner.toml` too. `pnpm run` reads `package.json`.
  */
 export function osvScan(components: readonly { type: string; name: string }[]): ReadSet {
   return [
@@ -66,14 +68,15 @@ export function goComponent(name: string): ReadSet {
 }
 
 /**
- * One frontend's image build, in a workspace the live stack has prepared:
+ * One frontend's image build, in a workspace `prepareLiveStack` has prepared:
  * Compose reads `compose.yaml` and the acceptance overlay; the build reads
- * `.dockerignore` and the sources its Dockerfile `COPY`s — the workspace
- * manifests and lockfile, `packages/`, `.gco.spec.json`, `i18n/` and the
- * frontend's own directory, which holds the overlay Dockerfile — and the overlay
- * copies the vendored devkit packages.
+ * `.dockerignore` and the sources its Dockerfile `COPY`s: the workspace
+ * manifests and lockfile, `packages/` (copied when the scaffold has a worker or
+ * Go service), `.gco.spec.json`, `i18n/` and the frontend's own directory, which
+ * holds the overlay Dockerfile. When the run links devkit packages
+ * (`vendored`), the overlay also copies `.devkit-vendored/`.
  */
-export function frontendImage(frontendDir: string): ReadSet {
+export function frontendImage(frontendDir: string, opts: { vendored: boolean }): ReadSet {
   return [
     'compose.yaml',
     'compose.acceptance.yaml',
@@ -84,7 +87,7 @@ export function frontendImage(frontendDir: string): ReadSet {
     'packages',
     '.gco.spec.json',
     'i18n',
-    '.devkit-vendored',
+    ...(opts.vendored ? ['.devkit-vendored'] : []),
     frontendDir,
   ];
 }

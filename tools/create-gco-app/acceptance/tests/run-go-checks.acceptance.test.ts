@@ -78,6 +78,7 @@ import {
   type CommandResult,
   type GeneratedScaffold,
   type InstanceBattery,
+  goComponent,
 } from '../harness/index.js';
 
 const gate = requireTier(Tier.Run);
@@ -226,7 +227,7 @@ function goChecks(
             timeout: 6 * 60_000,
           });
         },
-        { label: `go-${name}-fmt-neg` },
+        { label: `go-${name}-fmt-neg`, reads: goComponent(name) },
       );
       // make exits 2 when a recipe fails. A copy that cannot run the recipe
       // (no `gofmt` on PATH, no Makefile) also exits non-zero, so the finding
@@ -272,7 +273,7 @@ function goChecks(
             timeout: 6 * 60_000,
           });
         },
-        { label: `go-${name}-lint-neg` },
+        { label: `go-${name}-lint-neg`, reads: goComponent(name) },
       );
       // make exits 2 when a recipe fails, and so does a copy where
       // golangci-lint could not load the module. The finding is pinned from

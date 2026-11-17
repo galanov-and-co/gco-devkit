@@ -82,6 +82,9 @@ import {
   workerDir,
   goEnv,
   type GeneratedScaffold,
+  MATURITY_GATE,
+  osvScan,
+  SECRET_HISTORY_NEGATIVE,
   WITHOUT_NODE_MODULES,
 } from '../harness/index.js';
 import { prepareLedgerFiring, type LedgerFiring } from '../harness/ledger-firing.js';
@@ -360,8 +363,8 @@ describe('run — root checks (full-multi-stack) [run]', () => {
             timeout: 2 * 60_000,
           });
         },
-        // The guard reads one YAML file and installs nothing.
-        { reads: WITHOUT_NODE_MODULES },
+        // The guard is a builtins-only node script that reads one YAML file.
+        { reads: MATURITY_GATE },
       );
       // EXIT 1, NOT MERELY NON-ZERO — the guard reserves 2 for "could not run"
       // (unreadable file, duplicated key, malformed scalar), and a copy that
@@ -594,7 +597,9 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           const raw = await readFile(path.join(copy, 'semgrep.json'), 'utf-8').catch(() => undefined);
           return { result: run, report: raw };
         },
-        { label: 'semgrep-neg' },
+        // semgrep runs in a container and its `.semgrepignore` skips every
+        // `node_modules`, so the copy leaves them out.
+        { label: 'semgrep-neg', reads: WITHOUT_NODE_MODULES },
       );
       // EXIT 1 AND THE FINDING, NOT MERELY NON-ZERO. The wrapper exits 1 both on
       // ERROR findings and when the scan did not run, and `pnpm run` exits 1
@@ -781,8 +786,8 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           const log = await firing.writeLog(scan.output);
           return { scan, run: await firing.check({ cwd: copy, log, region: 'hand-authored' }) };
         },
-        // As the licence negative: osv-scanner reads lockfiles and never `node_modules`.
-        { label: 'ledger-firing-neg', reads: WITHOUT_NODE_MODULES },
+        // As the licence negative; the check reads `osv-scanner.toml` from the copy.
+        { label: 'ledger-firing-neg', reads: osvScan(scaffold.scenario.components) },
       );
       // The scan must have RUN, or a log with no fired lines would fail any entry.
       expect(licenseResolutionRan(scan), describeLicenseOutcome(scan)).toBe(true);
@@ -887,7 +892,9 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           );
           return { result: run, secret: planted };
         },
-        { label: 'secret-scan-history-neg', reads: WITHOUT_NODE_MODULES },
+        // The finding is the planted commit, so the history needs only what
+        // `pnpm run` and gitleaks read.
+        { label: 'secret-scan-history-neg', reads: SECRET_HISTORY_NEGATIVE },
       );
 
       expect(
@@ -946,12 +953,9 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           id: 'root:scan:osv(licence)',
           name: 'scan:osv',
           timeout: 10 * 60_000,
-          // osv-scanner resolves everything from lockfiles, respects
-          // `.gitignore`, and never walks `node_modules`. Copying it would add
-          // ~30 minutes and 1.7 GB per run and change nothing: verified by
-          // scanning this same scaffold with and without it — identical
-          // licence tables, 0.9s vs 30+ min to copy.
-          reads: WITHOUT_NODE_MODULES,
+          // osv-scanner resolves packages and licences from the lockfiles
+          // alone (`osvScan` in harness/read-sets.ts).
+          reads: osvScan(scaffold.scenario.components),
         },
         mutations.mutateCopyleftLockfileEntry,
       );
