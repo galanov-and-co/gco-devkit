@@ -6,12 +6,13 @@
  *   "lint:code": "eslint . --max-warnings 0"   check-only, what CI runs
  *   "lint:fix":  "eslint . --fix"              local and agent auto-fixing
  *
- * and no workspace package keeps a bare `lint` script, so `pnpm -r --if-present run lint:code` reaches every
- * linted package and a stray `lint` cannot hold a second, drifting definition.
+ * and no workspace project, the root included, keeps a bare `lint` script, so `pnpm -r --if-present run lint:code`
+ * reaches every linted package and a stray `lint` cannot hold a second, drifting definition. An ESLint config is
+ * any file name ESLint 10 loads: eslint.config.{js,mjs,cjs,ts,mts,cts}.
  *
  * Node built-ins only, like ci-test-shards.mjs, whose workspace reading this reuses.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -19,25 +20,30 @@ import { workspaceDirs } from './ci-test-shards.mjs';
 
 export const LINT_CODE = 'eslint . --max-warnings 0';
 export const LINT_FIX = 'eslint . --fix';
-const ESLINT_CONFIGS = [
-  'eslint.config.js',
-  'eslint.config.mjs',
-  'eslint.config.cjs',
-  'eslint.config.ts',
-];
+const ESLINT_CONFIG = /^eslint\.config\.[cm]?[jt]s$/;
+
+function bareLint(scripts) {
+  return Object.hasOwn(scripts, 'lint');
+}
 
 /** Each problem with the workspace's lint scripts, and the number of packages carrying an ESLint config. */
 export function lintScriptProblems(root) {
   const problems = [];
   let linted = 0;
+  const rootScripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts ?? {};
+  if (bareLint(rootScripts)) {
+    problems.push(
+      'root package.json: has a bare "lint" script; name the check-only script "lint:code"',
+    );
+  }
   for (const dir of workspaceDirs(root)) {
     const file = join(root, dir, 'package.json');
     if (!existsSync(file)) continue;
     const scripts = JSON.parse(readFileSync(file, 'utf8')).scripts ?? {};
-    if ('lint' in scripts) {
+    if (bareLint(scripts)) {
       problems.push(`${dir}: has a bare "lint" script; name the check-only script "lint:code"`);
     }
-    if (!ESLINT_CONFIGS.some((name) => existsSync(join(root, dir, name)))) continue;
+    if (!readdirSync(join(root, dir)).some((name) => ESLINT_CONFIG.test(name))) continue;
     linted += 1;
     if (scripts['lint:code'] !== LINT_CODE) {
       problems.push(`${dir}: "lint:code" must be "${LINT_CODE}"`);
