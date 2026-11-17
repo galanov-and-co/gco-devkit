@@ -11,10 +11,21 @@ FROM mcr.microsoft.com/playwright:v1.61.1
 # pnpm via corepack — pinned to the EXACT version the scaffold root pins in
 # `tools/create-gco-app/templates/root/package.json.eta` `packageManager` field.
 # Renovate's built-in dockerfile manager tracks the ARG annotation below.
+#
+# Corepack's cache lives in COREPACK_HOME under /opt, not in root's
+# `/root/.cache/node/corepack`: `/root` is `drwx------`, and the create-gco-app
+# scripts run this image as the caller's uid (`--user "$(id -u):$(id -g)"`),
+# which could not reach a cache under it.
+# `a+rwX` lets any uid run the pnpm baked here offline AND lets corepack add
+# another version when the project's `packageManager` pins a different pnpm
+# (Renovate bumps each product's pin on its own schedule). Every run is
+# `--rm`, so a write lands in that container's layer only.
 # renovate: datasource=npm depName=pnpm
 ARG PNPM_VERSION=11.1.2
+ENV COREPACK_HOME=/opt/corepack
 RUN corepack enable \
  && corepack prepare pnpm@${PNPM_VERSION} --activate \
+ && chmod -R a+rwX "$COREPACK_HOME" \
  && pnpm --version
 
 # A tiny static file server used by playwright.vrt.config.ts as the
@@ -46,41 +57,21 @@ WORKDIR /work
 # The image has no entrypoint of its own — scaffold scripts invoke
 # `pnpm exec playwright test --config=playwright.vrt.config.ts` directly.
 #
-# No `USER` — deliberate. Two reasons, the first decisive.
+# The caller supplies the uid; the image bakes in no `USER`. Every invocation
+# bind-mounts the caller's workspace at /work and writes back into it
+# (`.vrt/html-report/` and `.vrt/test-artifacts/` on `vrt:check`, the baseline
+# PNGs on `vrt:update`), so the container must run as the uid that owns that
+# workspace, which only the call site knows. The create-gco-app scripts pass
+# `--user "$(id -u):$(id -g)"`: see `vrt:check` / `vrt:update` in
+# `tools/create-gco-app/templates/components/frontend/package.json.eta`. On a
+# Linux host a run as root left root-owned files the user could not delete
+# (gco-devkit#1306); Docker Desktop on macOS maps every write to the host user
+# either way, so there the flag changes no file ownership. Projects whose scripts
+# predate the flag still run as root, which this image also supports.
 #
-# 1. A non-root USER cannot reach the pnpm pinned above. `corepack prepare`
-#    caches into root's `/root/.cache/node/corepack`, and `/root` is `drwx------`.
-#    Measured in this exact base image: as root, `pnpm --version` is `11.1.2`; as
-#    `pwuser` the cache is unreachable, corepack falls back to the NETWORK and
-#    resolves `11.21.0`. That silently defeats the version pin this file documents
-#    as exactly matching the scaffold root, and the "the container should NEVER
-#    reinstall" intent stated ten lines above. Baking in a USER would ship an
-#    image that downloads a different pnpm at run time.
-#
-# 2. The right uid is a property of the CALL SITE, not of the image. Every
-#    invocation bind-mounts the caller's workspace at /work and writes back into
-#    it — playwright's `.vrt/html-report/` and `.vrt/test-artifacts/` on
-#    `vrt:check`, the committed baseline PNGs on `vrt:update` — and no caller
-#    passes `--user`: see the `vrt:check` / `vrt:update` scripts in
-#    `tools/create-gco-app/templates/components/frontend/package.json.eta` and the
-#    `Run Visual Regression Tests` step in `.github/workflows/gco-frontend-ci.yml`.
-#    Measured: `pwuser` is uid 1001, which happens to match a GitHub-hosted
-#    runner's checkout owner but not a Linux workstation's usual 1000, and Docker
-#    Desktop on macOS maps ownership and is insensitive either way. So a baked-in
-#    uid is correct only for the hosts that happen to match it.
-#
-# The cost of getting either wrong is not local: this image ships on a floating
-# `v2` tag that consuming projects resolve at run time, so it lands in THEIR CI,
-# which devkit's own checks cannot see.
-#
-# What is left exposed, stated honestly rather than minimised: the container
-# publishes no port and is `--rm` per run, but both call sites pass `--ipc=host`,
-# which deliberately shares the host's IPC namespace — so this is not an isolated
-# container running as root, it is a partly-isolated one. The hardening that fits
-# is `--user "$(id -u):$(id -g)"` at the call site, where the uid IS known and the
-# corepack cache can be seeded for it; `$VRT_DOCKER_EXTRA_ARGS` in those scripts
-# is the existing hook. Moving every caller onto it is its own change with its own
-# blast radius, not a side effect of a scanner finding.
+# Any uid works, including one with no passwd entry (HOME=/): pnpm comes from
+# the COREPACK_HOME cache above, writable by all, the browsers sit in the
+# world-readable /ms-playwright, and nothing else writes outside /work and /tmp.
 #
 # nosemgrep: dockerfile.security.missing-user.missing-user
 CMD ["pnpm", "--version"]

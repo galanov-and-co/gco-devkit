@@ -15,7 +15,8 @@
  *
  * 2. The VRT container invocation — `vrt:check` / `vrt:update` must pin
  *    `--platform=linux/amd64`, must NOT use `--network=host`, and must keep
- *    `--ipc=host`. This has no other home: the pin is invisible to
+ *    `--ipc=host`, and must run as the caller (`--user`, gco-devkit#1306). This
+ *    has no other home: the pin is invisible to
  *    `run-frontend-checks` **by construction**, because that tier bootstraps its
  *    own baselines with `vrt:update` before checking — both sides move together,
  *    so an unpinned run compares arm64 against arm64 and passes. Only the
@@ -126,10 +127,12 @@ describe('structure — VRT container invocation: amd64 pin, no host networking 
         const body = scripts[script];
         expect(body, `${label} ${script} must exist`).toBeTypeOf('string');
 
+        // An exact release tag: `docker run` never re-pulls a floating tag it
+        // already holds, so `:v2` would stay at whatever release a machine pulled first.
         expect(
           body,
-          `${label} ${script} must use the released VRT runner major`,
-        ).toContain('ghcr.io/galanov-and-co/vrt-runner:v2');
+          `${label} ${script} must use an exact VRT runner release of major 2`,
+        ).toMatch(/ghcr\.io\/galanov-and-co\/vrt-runner:v2\.\d+\.\d+ /);
 
         // One baseline set is correct for exactly one architecture, and the
         // snapshot filename records only the OS — so an unpinned run on Apple
@@ -144,6 +147,11 @@ describe('structure — VRT container invocation: amd64 pin, no host networking 
         );
         // Chromium exhausts a container's default /dev/shm.
         expect(body, `${label} ${script} must keep --ipc=host`).toContain('--ipc=host');
+        // On a Linux host a root container leaves root-owned `.vrt/` and
+        // baselines in the user's repo (gco-devkit#1306).
+        expect(body, `${label} ${script} must run the container as the caller`).toContain(
+          '--user "$(id -u):$(id -g)"',
+        );
       }
     });
 
