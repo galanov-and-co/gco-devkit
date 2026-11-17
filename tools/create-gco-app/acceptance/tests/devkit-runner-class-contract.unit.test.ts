@@ -270,7 +270,8 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     const fleet = routings.filter((routing) => routing.runsOn.includes("vars."));
     // 36 -> 37: `devkit-ci.yml#acceptance-parity` joined, the acceptance parity guard on every PR.
     // 37 -> 38: `devkit-ci.yml#acceptance` joined, the acceptance suite's fleet shards.
-    expect(fleet).toHaveLength(38);
+    // 38 -> 39: `devkit-ci.yml#planner` joined, which packs the acceptance matrix and sets its flags.
+    expect(fleet).toHaveLength(39);
     expect([...new Set(fleet.map((routing) => routing.runsOn))]).toEqual([
       FLEET_EXPRESSION,
     ]);
@@ -278,12 +279,13 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
 
   // 38 -> 39 and 36 -> 37: `devkit-ci.yml#acceptance-parity` joined, a local fleet job.
   // 39 -> 40 and 37 -> 38: `devkit-ci.yml#acceptance` joined, a local fleet job, the acceptance suite's shards.
-  it("pins the complete 40-job fleet map and re-derives all 38 local entries", async () => {
-    expect(FLEET_ROUTE_CONTRACT.size).toBe(40);
+  // 40 -> 41 and 38 -> 39: `devkit-ci.yml#planner` joined, a local fleet job, the acceptance planner.
+  it("pins the complete 41-job fleet map and re-derives all 39 local entries", async () => {
+    expect(FLEET_ROUTE_CONTRACT.size).toBe(41);
     const expectedLocal = new Map(
       [...FLEET_ROUTE_CONTRACT].filter(([identity]) => !identity.includes("/")),
     );
-    expect(expectedLocal.size).toBe(38);
+    expect(expectedLocal.size).toBe(39);
 
     const { routings, scanProblems } = await observedLocalRoutings();
     const actualFleet = new Map<string, RunnerRoute>();
