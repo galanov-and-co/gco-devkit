@@ -181,7 +181,7 @@ describe('deploy rule — a template Worker with rendered deployments', () => {
     expect(found[0]).toMatch(/^deploy\/gco-home-stg\/gateway: wrangler\.toml does not parse: /);
   });
 
-  it('refuses a pattern that is not a relative path inside the project, and the field on a frontend', async () => {
+  it('refuses a pattern that is not a relative path inside the project, and the field on a website', async () => {
     write(TEMPLATE.path, 'wrangler.toml', TEMPLATE_TOML);
     for (const deployments of ['/abs/*/gateway', '../x/*', 'deploy/**/gateway', '', 7]) {
       const component = { ...TEMPLATE, deployments } as unknown as Component;
@@ -192,9 +192,9 @@ describe('deploy rule — a template Worker with rendered deployments', () => {
       expect(results[0]?.file).toBe('.gco.spec.json');
     }
 
-    const frontend: Component = { type: 'frontend', name: 'web', path: 'frontend/web', deployments: 'deploy/*/web' };
-    expect(errors(await run(frontend))).toContain(
-      'frontend/web: `deployments` is declared on a frontend; only a worker renders its deployments',
+    const website: Component = { type: 'website', name: 'web', path: 'website/web', deployments: 'deploy/*/web' };
+    expect(errors(await run(website))).toContain(
+      'website/web: `deployments` is declared on a website; only a worker renders its deployments',
     );
   });
 });

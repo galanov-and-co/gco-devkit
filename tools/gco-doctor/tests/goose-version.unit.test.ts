@@ -19,7 +19,7 @@ afterEach(() => {
 
 const API: Component = { type: 'go', name: 'api', path: 'server/api' };
 const JOBS: Component = { type: 'go', name: 'jobs', path: 'server/jobs' };
-const WEB: Component = { type: 'frontend', name: 'web', path: 'frontend/web' };
+const WEB: Component = { type: 'website', name: 'web', path: 'website/web' };
 const MAIN: DatabaseResource = { type: 'postgres', name: 'main', path: 'server/postgres/main', schemas: ['main'] };
 const PIN_FILE = 'server/postgres/main/node_modules/@galanov-and-co/postgres-migrate/goose-version';
 

@@ -10,10 +10,10 @@ import type { RuleResult } from '../types.js';
  * The pseudo-locale gates of a maxTier-shape product, wired or not (decisions.md PD-111 gap 1). Each gate is off
  * until the product turns it on, so a removed sweep or caller leaves every job green: this is what reports it.
  *
- * - The `en-XA` and `ar-XB` sweep of every frontend is one file at the product root, `e2e/i18n-sweep.e2e.test.ts`,
+ * - The `en-XA` and `ar-XB` sweep of every website is one file at the product root, `e2e/i18n-sweep.e2e.test.ts`,
  *   which runs only where a workflow calls gco-devkit's `gco-e2e-ci.yml` on the `e2e` directory.
  * - The pseudo scan runs only where a workflow calls gco-devkit's reusable with `enable-pseudo-scan: true` for the
- *   component: a frontend's CI and production deploy, a Worker's CI and deploy, a mobile app's CI.
+ *   component: a website's CI and production deploy, a Worker's CI and deploy, a mobile app's CI.
  *
  * A caller is matched by the gco-devkit reusable it calls (at any ref) and the inputs it passes, never by its own file
  * name, which a product may change. A fork's copy of a reusable is not gco-devkit's, and a job whose `if` is the
@@ -26,7 +26,7 @@ const INPUT = 'enable-pseudo-scan';
 interface Gate {
   readonly reusable: string;
   /** The input naming the component's directory. */
-  readonly pathInput: 'frontend-path' | 'service-path' | 'e2e-path';
+  readonly pathInput: 'website-path' | 'service-path' | 'e2e-path';
   /** The reusable's default for `pathInput`, when it declares one. */
   readonly defaultPath?: string;
   readonly what: string;
@@ -38,12 +38,12 @@ interface Gate {
 }
 
 const GATES: Readonly<Partial<Record<Component['type'], readonly Gate[]>>> = {
-  frontend: [
-    { reusable: 'gco-frontend-ci.yml', pathInput: 'frontend-path', defaultPath: 'frontend', what: 'CI' },
+  website: [
+    { reusable: 'gco-website-ci.yml', pathInput: 'website-path', defaultPath: 'website', what: 'CI' },
     {
-      reusable: 'gco-frontend-deploy-production.yml',
-      pathInput: 'frontend-path',
-      defaultPath: 'frontend',
+      reusable: 'gco-website-deploy-production.yml',
+      pathInput: 'website-path',
+      defaultPath: 'website',
       what: 'production deploy',
       dispatched: true,
     },
@@ -86,7 +86,7 @@ export function callersIn(file: string, text: string): Caller[] {
   });
 }
 
-/** `./frontend/web/` and `frontend/web` name one directory. */
+/** `./website/web/` and `website/web` name one directory. */
 const normalize = (dir: string): string => path.posix.join(dir.trim(), '.');
 
 /** Whether `caller` runs `gate` for the directory `dir`. */
@@ -137,12 +137,12 @@ async function workflowCallers(projectRoot: string): Promise<{ callers: Caller[]
 
 export async function pseudoWiring(projectRoot: string, components: Component[]): Promise<RuleResult[]> {
   const results: RuleResult[] = [];
-  const frontends = components.filter((component) => component.type === 'frontend');
-  if (frontends.length > 0 && !existsSync(path.join(projectRoot, SWEEP_FILE))) {
+  const websites = components.filter((component) => component.type === 'website');
+  if (websites.length > 0 && !existsSync(path.join(projectRoot, SWEEP_FILE))) {
     results.push({
       resource: 'project',
       file: SWEEP_FILE,
-      message: `no pseudo-locale sweep: ${SWEEP_FILE} is missing, so no en-XA or ar-XB page of ${frontends
+      message: `no pseudo-locale sweep: ${SWEEP_FILE} is missing, so no en-XA or ar-XB page of ${websites
         .map((component) => component.path)
         .join(', ')} is swept`,
       action: `Restore ${SWEEP_FILE} from the create-gco-app template; the e2e workflow runs it`,
@@ -152,7 +152,7 @@ export async function pseudoWiring(projectRoot: string, components: Component[])
   results.push(...unparsed);
   // A workflow that does not parse may hold the caller: asking for another would make a duplicate.
   const unread = unparsed.length > 0;
-  if (frontends.length > 0 && !unread && !callers.some((caller) => covers(caller, E2E, E2E_DIR))) {
+  if (websites.length > 0 && !unread && !callers.some((caller) => covers(caller, E2E, E2E_DIR))) {
     results.push({
       resource: 'project',
       file: '.github/workflows',

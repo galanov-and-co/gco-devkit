@@ -84,35 +84,35 @@ describe('buildRunsGate', () => {
 });
 
 describe('bundleInputGate', () => {
-  it('reports a Worker and an SSR frontend whose build does not run the gate, with the fix for each', async () => {
+  it('reports a Worker and an SSR website whose build does not run the gate, with the fix for each', async () => {
     const root = product(NEW_SHAPE, {
       'edge/workers/api': { type: 'worker', pkg: { scripts: { build: 'wrangler deploy --dry-run --outdir dist' } } },
-      'frontend/web': {
-        type: 'frontend',
+      'website/web': {
+        type: 'website',
         pkg: { scripts: { build: 'astro build' }, dependencies: { '@astrojs/cloudflare': 'catalog:' } },
       },
       // Where `pnpm mode:ssr` puts the adapter in a scaffold.
-      'frontend/dev': {
-        type: 'frontend',
+      'website/dev': {
+        type: 'website',
         pkg: { scripts: { build: 'astro build' }, devDependencies: { '@astrojs/cloudflare': 'catalog:' } },
       },
     });
     const results = await gate(root);
     expect(results.map((r) => [r.resource, r.file])).toEqual([
       ['edge/workers/api', 'package.json'],
-      ['frontend/web', 'package.json'],
-      ['frontend/dev', 'package.json'],
+      ['website/web', 'package.json'],
+      ['website/dev', 'package.json'],
     ]);
     expect(results[0]?.message).toContain('does not run the bundle-input gate (gco-i18n bundle-inputs)');
     expect(results[0]?.action).toContain('--metafile');
     expect(results[1]?.action).toContain('--record');
   });
 
-  it('passes gated builds, and does not ask a static frontend, a mobile app or a Go service for one', async () => {
+  it('passes gated builds, and does not ask a static website, a mobile app or a Go service for one', async () => {
     const root = product(NEW_SHAPE, {
       'edge/workers/api': { type: 'worker', pkg: { scripts: WORKER_GATED } },
-      'frontend/ssr': { type: 'frontend', pkg: { scripts: SSR_GATED, devDependencies: { '@astrojs/cloudflare': '1' } } },
-      'frontend/static': { type: 'frontend', pkg: { scripts: { build: 'astro build' } } },
+      'website/ssr': { type: 'website', pkg: { scripts: SSR_GATED, devDependencies: { '@astrojs/cloudflare': '1' } } },
+      'website/static': { type: 'website', pkg: { scripts: { build: 'astro build' } } },
       'mobile/app': { type: 'mobile', pkg: { scripts: { build: 'expo export' } } },
       'services/go': { type: 'go', pkg: {} },
     });

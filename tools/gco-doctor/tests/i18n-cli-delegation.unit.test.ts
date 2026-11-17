@@ -42,15 +42,15 @@ function newShapeProduct(installed: boolean): string {
   }
   const sync = spawnSync(process.execPath, [path.join(TOOL, 'dist/cli.js'), 'sync', '--root', root], { encoding: 'utf-8' });
   expect(sync.status, sync.stderr).toBe(0);
-  // Its one frontend wired for the pseudo-locale sweep, its e2e run and the scans, as a scaffold is; i18n-pseudo-wiring.unit.test.ts
+  // Its one website wired for the pseudo-locale sweep, its e2e run and the scans, as a scaffold is; i18n-pseudo-wiring.unit.test.ts
   // tests that check.
   fs.mkdirSync(path.join(root, 'e2e'));
   fs.writeFileSync(path.join(root, 'e2e/i18n-sweep.e2e.test.ts'), '');
   fs.mkdirSync(path.join(root, '.github/workflows'), { recursive: true });
   // Each with the inputs its reusable declares: the e2e workflow has no pseudo scan, and runs e2e by default.
   const inputs: Record<string, string> = {
-    'gco-frontend-ci.yml': 'enable-pseudo-scan: true',
-    'gco-frontend-deploy-production.yml': 'enable-pseudo-scan: true',
+    'gco-website-ci.yml': 'enable-pseudo-scan: true',
+    'gco-website-deploy-production.yml': 'enable-pseudo-scan: true',
     'gco-e2e-ci.yml': 'e2e-path: e2e',
   };
   for (const [reusable, input] of Object.entries(inputs)) {
@@ -75,7 +75,7 @@ function blockProduct(i18n: unknown, installed: boolean): string {
     org: 'galanov-and-co',
     domain: 'demo.dev',
     ...(i18n === undefined ? {} : { i18n }),
-    components: [{ name: 'web', type: 'frontend', path: 'frontend' }],
+    components: [{ name: 'web', type: 'website', path: 'website' }],
     databases: [],
   };
   fs.writeFileSync(path.join(root, '.gco.spec.json'), JSON.stringify(spec));
@@ -135,26 +135,26 @@ describe('i18n rule — the maxTier shape', () => {
   it("reports the tool's preflight problems, each with its file and fix, and the merge recovery once", async () => {
     const root = newShapeProduct(true);
     fs.writeFileSync(path.join(root, 'i18n/brief.md'), '');
-    fs.appendFileSync(path.join(root, 'frontend/src/i18n/locales.ts'), '// edited\n');
-    fs.appendFileSync(path.join(root, 'frontend/src/i18n/messages.d.ts'), '// edited\n');
+    fs.appendFileSync(path.join(root, 'website/src/i18n/locales.ts'), '// edited\n');
+    fs.appendFileSync(path.join(root, 'website/src/i18n/messages.d.ts'), '// edited\n');
     const lock = JSON.parse(fs.readFileSync(path.join(root, 'i18n/translate.lock'), 'utf-8')) as { files: Record<string, string> };
     const recorded = ['i18n/translate.lock', ...Object.keys(lock.files).sort()].join(' ');
     const results = await run(root);
     expect(results).toEqual([
       {
         resource: 'project',
-        file: 'frontend/src/i18n/locales.ts',
+        file: 'website/src/i18n/locales.ts',
         message: 'edited by hand; sync owns this file.',
         action:
-          'restore it (git checkout -- frontend/src/i18n/locales.ts), make the change in .gco.spec.json, then run sync. ' +
+          'restore it (git checkout -- website/src/i18n/locales.ts), make the change in .gco.spec.json, then run sync. ' +
           'If this follows a merge, see the merge recovery below.',
       },
       {
         resource: 'project',
-        file: 'frontend/src/i18n/messages.d.ts',
+        file: 'website/src/i18n/messages.d.ts',
         message: 'edited by hand; sync owns this file.',
         action:
-          'restore it (git checkout -- frontend/src/i18n/messages.d.ts), make the change in .gco.spec.json, then run sync. ' +
+          'restore it (git checkout -- website/src/i18n/messages.d.ts), make the change in .gco.spec.json, then run sync. ' +
           'If this follows a merge, see the merge recovery below.',
       },
       { resource: 'project', file: 'i18n/brief.md', message: 'empty.', action: 'write the product brief.' },

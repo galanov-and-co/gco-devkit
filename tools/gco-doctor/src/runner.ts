@@ -29,7 +29,7 @@ import type { Rule, RuleResult } from './types.js';
  * `templates/.github/workflows/common/expo-adoptable.yml.eta` is gated on a mobile
  * component by `shouldRenderCommonWorkflow`, but the `catalogs:` block was emitted
  * whenever ANY named catalog existed — which was always. Catalog unconditional, caller
- * mobile-gated: every frontend-only, worker-only and go-only scaffold was therefore born
+ * mobile-gated: every website-only, worker-only and go-only scaffold was therefore born
  * with an unclearable error on a REQUIRED check, and would have stayed that way
  * permanently, because no later step closes a window the caller was never able to close.
  *

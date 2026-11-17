@@ -10,7 +10,7 @@ import type { Rule, RuleResult } from '../types.js';
  * A file whose hash matches its entry here is still using the template default.
  *
  * If you change a placeholder file under
- * `tools/create-gco-app/templates/components/frontend/public/`, regenerate its
+ * `tools/create-gco-app/templates/components/website/public/`, regenerate its
  * hash with `shasum -a 256 <file>` and update the corresponding entry below —
  * otherwise the asset check silently stops flagging the new placeholder.
  */
@@ -40,7 +40,7 @@ async function sha256File(filePath: string): Promise<string> {
   return createHash('sha256').update(data).digest('hex');
 }
 
-/** Flag missing or placeholder branding assets in a frontend component. */
+/** Flag missing or placeholder branding assets in a website component. */
 async function checkAssets(componentDir: string, resource: string): Promise<RuleResult[]> {
   const results: RuleResult[] = [];
   const publicDir = path.join(componentDir, 'public');
@@ -117,7 +117,7 @@ export const assetsRule: Rule = {
     const results: RuleResult[] = [];
     for (const component of manifest.spec.components) {
       const componentDir = path.join(projectRoot, component.path);
-      if (component.type === 'frontend') {
+      if (component.type === 'website') {
         results.push(...(await checkAssets(componentDir, component.path)));
       } else if (component.type === 'mobile') {
         results.push(...(await checkMobileAssets(componentDir, component.path)));

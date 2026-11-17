@@ -8,8 +8,8 @@ import type { RuleResult } from '../types.js';
  * The bundle-input gate (`gco-i18n bundle-inputs`) refuses a Worker script built from the product's catalogs or
  * FormatJS locale data. Its own build script runs it, so a component whose build does not is built unguarded.
  *
- * It applies to each component whose build makes a Worker script: a `worker`, and a `frontend` on Astro's
- * Cloudflare adapter (SSR mode). A static frontend deploys assets only and has no script to check.
+ * It applies to each component whose build makes a Worker script: a `worker`, and a `website` on Astro's
+ * Cloudflare adapter (SSR mode). A static website deploys assets only and has no script to check.
  */
 const GATE = /(?:^|[\s;&|(])gco-i18n\s+bundle-inputs(?:\s|$)/;
 
@@ -45,14 +45,14 @@ export function buildRunsGate(scripts: Record<string, string>): boolean {
 
 function buildsWorkerScript(component: Component, pkg: PackageJson): boolean {
   if (component.type === 'worker') return true;
-  if (component.type !== 'frontend') return false;
+  if (component.type !== 'website') return false;
   return '@astrojs/cloudflare' in { ...pkg.dependencies, ...pkg.devDependencies };
 }
 
 export async function bundleInputGate(projectRoot: string, components: Component[]): Promise<RuleResult[]> {
   const results: RuleResult[] = [];
   for (const component of components) {
-    if (component.type !== 'worker' && component.type !== 'frontend') continue;
+    if (component.type !== 'worker' && component.type !== 'website') continue;
     let pkg: PackageJson;
     try {
       pkg = JSON.parse(await readFile(path.join(projectRoot, component.path, 'package.json'), 'utf-8')) as PackageJson;

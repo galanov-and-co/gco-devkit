@@ -5,7 +5,7 @@ export type DatabaseType = 'd1' | 'postgres';
 
 export interface Component {
   name: string;
-  type: 'frontend' | 'worker' | 'go' | 'mobile';
+  type: 'website' | 'worker' | 'go' | 'mobile';
   path: string;
   /**
    * A Worker whose `wrangler.toml` is a template: the path pattern, relative to the project root
@@ -36,6 +36,27 @@ export interface ProjectManifest {
   spec: GcoSpec;
 }
 
+/** `"a"`, `"a" and "b"`, `"a", "b" and "c"`. */
+function quotedList(names: readonly string[]): string {
+  const quoted = names.map((n) => `"${n}"`);
+  return quoted.length < 2 ? quoted.join('') : `${quoted.slice(0, -1).join(', ')} and ${quoted.at(-1)!}`;
+}
+
+/**
+ * Refuse a component of the retired `frontend` type. It is the `website` type under its old name, and is never read
+ * as one: the manifest says what it holds. Only the type changes; a recorded `path` keeps its directory.
+ */
+function refuseFrontendComponents(components: readonly { name: string; type: string }[]): void {
+  const names = components.filter((c) => c.type === 'frontend').map((c) => c.name);
+  if (names.length === 0) return;
+  const several = names.length > 1;
+  throw new Error(
+    `.gco.spec.json lists ${several ? 'components' : 'component'} ${quotedList(names)} as "type": "frontend", ` +
+      `a type gco-doctor no longer reads. In .gco.spec.json, write "type": "website" for ` +
+      `${quotedList(names)}; ${several ? 'their' : 'its'} "path" stays as it is.`,
+  );
+}
+
 /**
  * Read a GCO project manifest from `<projectRoot>/.gco.spec.json` — the single
  * source of truth for project identity and scaffold state.
@@ -63,13 +84,16 @@ export async function readManifest(projectRoot: string): Promise<ProjectManifest
     );
   }
 
+  const components = (spec['components'] as Component[] | undefined) ?? [];
+  refuseFrontendComponents(components);
+
   return {
     name,
     spec: {
       org: typeof spec['org'] === 'string' ? spec['org'] : '',
       domain: typeof spec['domain'] === 'string' ? spec['domain'] : '',
       i18n: spec['i18n'],
-      components: (spec['components'] as Component[] | undefined) ?? [],
+      components,
       databases: (spec['databases'] as DatabaseResource[] | undefined) ?? [],
     },
   };
