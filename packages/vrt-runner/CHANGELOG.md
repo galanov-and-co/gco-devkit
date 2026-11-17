@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.1](https://github.com/galanov-and-co/gco-devkit/compare/vrt-runner-v2.1.0...vrt-runner-v2.1.1) (2026-11-17)
+
+
+### Bug Fixes
+
+* **vrt-runner:** run the VRT container as the caller's uid ([#1308](https://github.com/galanov-and-co/gco-devkit/issues/1308)) ([2647ab7](https://github.com/galanov-and-co/gco-devkit/commit/2647ab7ac7b35f63488c685754fa3828b904d68f))
+
 ## [2.1.0](https://github.com/galanov-and-co/gco-devkit/compare/vrt-runner-v2.0.1...vrt-runner-v2.1.0) (2026-08-03)
 
 
