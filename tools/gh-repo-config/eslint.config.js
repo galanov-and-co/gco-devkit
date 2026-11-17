@@ -12,7 +12,7 @@ export default defineConfig([
 
   // Test files: the shared test-filename rule. It reports only files named like a test.
   {
-    files: ['**/*.{js,mjs}'],
+    files: ['**/*.{js,mjs,cjs}'],
     plugins: { local },
     rules: { 'local/test-filename-pattern': 'error' },
   },

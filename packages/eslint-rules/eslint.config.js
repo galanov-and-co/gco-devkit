@@ -45,6 +45,13 @@ export default defineConfig([
     },
   },
 
+  // vitest also runs `tests/**/*.test.js`: hold those to the same test-filename rule
+  {
+    files: ['tests/**/*.js'],
+    plugins: { local },
+    rules: { 'local/test-filename-pattern': 'error' },
+  },
+
   // Prettier last to disable conflicting rules
   prettierConfig,
 ]);
