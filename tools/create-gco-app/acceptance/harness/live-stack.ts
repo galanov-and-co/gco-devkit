@@ -854,7 +854,7 @@ export async function startLiveStack(
                   timeoutMs: 30_000,
                 }),
               ])
-            )[0]!,
+            )[0],
             12_000,
           );
     throw new Error(
