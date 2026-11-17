@@ -36,10 +36,15 @@ export { IMAGE_FILE_HOOK_TIMEOUT_MS };
  * Take this file's turn on the Docker engine for its image builds: call it in a `beforeAll` with
  * {@link IMAGE_FILE_HOOK_TIMEOUT_MS}, before every hook that builds. The turn lasts until the file
  * ends (`setup.ts` prunes and stops the builder, and releases the turn).
+ *
+ * `needGb` is the free Docker disk this file's builds take, measured for the file; without it the
+ * turn asks for the largest file's figure (`IMAGE_FILE_NEED_GB`).
  */
-export async function reserveImageFile(): Promise<void> {
+export async function reserveImageFile(opts: { readonly needGb?: number } = {}): Promise<void> {
   const builder = process.env[BUILDX_BUILDER_ENV];
-  if (builder !== undefined && heldTurn() !== builder) await takeImageFileTurn(builder);
+  if (builder === undefined || heldTurn() === builder) return;
+  if (opts.needGb === undefined) await takeImageFileTurn(builder);
+  else await takeImageFileTurn(builder, { needGb: opts.needGb });
 }
 
 /**

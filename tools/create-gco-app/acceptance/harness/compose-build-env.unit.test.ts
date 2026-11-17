@@ -5,7 +5,7 @@ import ts from 'typescript';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const hoisted = vi.hoisted(() => ({
-  take: vi.fn<(builder: string, opts?: { wait?: boolean }) => Promise<void>>(),
+  take: vi.fn<(builder: string, opts?: { wait?: boolean; needGb?: number }) => Promise<void>>(),
   held: vi.fn<() => string | undefined>(),
 }));
 
@@ -73,6 +73,16 @@ describe('reserveImageFile', () => {
     expect(hoisted.take.mock.calls).toEqual([[BUILDER]]);
     hoisted.held.mockReturnValue(BUILDER);
     await reserveImageFile();
+    expect(hoisted.take).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks the turn for the file's own need when it names one", async () => {
+    vi.stubEnv('BUILDX_BUILDER', BUILDER);
+    hoisted.take.mockResolvedValue(undefined);
+    await reserveImageFile({ needGb: 8 });
+    expect(hoisted.take.mock.calls).toEqual([[BUILDER, { needGb: 8 }]]);
+    hoisted.held.mockReturnValue(BUILDER);
+    await reserveImageFile({ needGb: 8 });
     expect(hoisted.take).toHaveBeenCalledTimes(1);
   });
 });
