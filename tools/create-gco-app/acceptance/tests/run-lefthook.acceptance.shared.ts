@@ -179,6 +179,7 @@ import {
   withUnpushedCommit,
   goBin,
   installGoTools,
+  collectedTestFiles,
 } from '../harness/index.js';
 import { pseudoFill } from '../harness/pseudo-fill.js';
 
@@ -1880,19 +1881,6 @@ function registerGlobbedHookTests(
 function runnerReportedFailure(output: string, file: string): boolean {
   const name = file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp(`FAIL[^\\n]*${name}`).test(output);
-}
-
-/**
- * The test files the runner collected, from its summary line: vitest's
- * `Test Files  2 passed (2)`, Jest's `Test Suites: 2 passed, 2 total`. vitest's
- * non-TTY reporter prints no per-file pass line, so the count is the evidence
- * of WHICH tests ran. `undefined` when no summary was printed (nothing collected).
- */
-function collectedTestFiles(output: string): { passed: number; total: number } | undefined {
-  const vitest = /Test Files\s+(\d+) passed \((\d+)\)/.exec(output);
-  const jest = /Test Suites:\s+(\d+) passed, (\d+) total/.exec(output);
-  const match = vitest ?? jest;
-  return match ? { passed: Number(match[1]), total: Number(match[2]) } : undefined;
 }
 
 /**
