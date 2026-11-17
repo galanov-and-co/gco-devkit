@@ -50,10 +50,10 @@ async function expectOwnedByCaller(frontendAbsDir: string, label: string): Promi
   const owned = await filesNotOwnedBy(frontendAbsDir, uid);
   const vrt = await filesNotOwnedBy(path.join(frontendAbsDir, '.vrt'), uid);
   console.log(
-    `[vrt] ${label}: ${owned.checked} entries (${owned.pngs} png, ${vrt.checked} under .vrt/) ` +
+    `[vrt] ${label}: ${owned.checked} entries (${owned.baselines} baselines, ${vrt.checked} under .vrt/) ` +
       `checked against uid ${uid}; ${owned.foreign.length} owned by another uid`,
   );
-  expect(owned.pngs, `${label}: the walk reached no baseline PNG`).toBeGreaterThan(0);
+  expect(owned.baselines, `${label}: the walk reached no baseline PNG`).toBeGreaterThan(0);
   expect(vrt.checked, `${label}: the walk found nothing under .vrt/`).toBeGreaterThan(0);
   expect(owned.foreign, `${label}: files the vrt run left owned by another uid`).toEqual([]);
 }

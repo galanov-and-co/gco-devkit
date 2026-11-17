@@ -30,6 +30,8 @@ async function tree(): Promise<string> {
   await writeFile(path.join(root, '.vrt', 'html-report', 'index.html'), '');
   await mkdir(path.join(root, 'tests', 'a.vrt.test.ts-snapshots'), { recursive: true });
   await writeFile(path.join(root, 'tests', 'a.vrt.test.ts-snapshots', 'home-linux.png'), '');
+  // A PNG outside a snapshots directory (a site asset) is not a baseline.
+  await writeFile(path.join(root, 'logo.png'), '');
   await mkdir(path.join(root, 'node_modules', 'x'), { recursive: true });
   await writeFile(path.join(root, 'node_modules', 'x', 'index.js'), '');
   await symlink('/nonexistent-target', path.join(root, 'dangling'));
@@ -58,20 +60,20 @@ describe('vrtRunnerImageRef', () => {
 });
 
 describe('filesNotOwnedBy', () => {
-  it('finds nothing foreign in a tree this process wrote, and counts the PNGs it walked', async () => {
+  it('finds nothing foreign in a tree this process wrote, and counts the baselines it walked', async () => {
     const root = await tree();
     const result = await filesNotOwnedBy(root, process.getuid!());
     expect(result.foreign).toEqual([]);
-    expect(result.pngs).toBe(1);
-    // .vrt, html-report, index.html, tests, snapshots dir, png, dangling symlink — node_modules skipped.
-    expect(result.checked).toBe(7);
+    expect(result.baselines).toBe(1);
+    // .vrt, html-report, index.html, tests, snapshots dir, baseline, logo.png, dangling symlink — node_modules skipped.
+    expect(result.checked).toBe(8);
   });
 
   it('reports every walked entry, without following symlinks, when another uid is expected', async () => {
     const root = await tree();
     const other = process.getuid!() + 1;
     const result = await filesNotOwnedBy(root, other);
-    expect(result.foreign).toHaveLength(7);
+    expect(result.foreign).toHaveLength(8);
     expect(result.foreign).toContain(`.vrt/html-report/index.html uid=${process.getuid!()}`);
     expect(result.foreign.some((entry) => entry.startsWith('node_modules'))).toBe(false);
   });

@@ -514,7 +514,7 @@
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > suiteBase on this host > is os.tmpdir() unless this is macOS with os.tmpdir() in the cleaner’s scope",
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > suiteBase on this host > names the copy-method probe dir like a root of this pid",
       "scaffolder|acceptance/harness/suite-base.unit.test.ts > suiteBase on this host > roots a scenario dir in it, under a name recording this pid",
-      "scaffolder|acceptance/harness/vrt-image.unit.test.ts > filesNotOwnedBy > finds nothing foreign in a tree this process wrote, and counts the PNGs it walked",
+      "scaffolder|acceptance/harness/vrt-image.unit.test.ts > filesNotOwnedBy > finds nothing foreign in a tree this process wrote, and counts the baselines it walked",
       "scaffolder|acceptance/harness/vrt-image.unit.test.ts > filesNotOwnedBy > reports every walked entry, without following symlinks, when another uid is expected",
       "scaffolder|acceptance/harness/vrt-image.unit.test.ts > vrtRunnerImageRef > reads an exact version tag whole",
       "scaffolder|acceptance/harness/vrt-image.unit.test.ts > vrtRunnerImageRef > reads the floating major tag the script runs",
