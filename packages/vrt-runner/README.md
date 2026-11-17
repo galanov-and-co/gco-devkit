@@ -8,7 +8,8 @@ and CI.
 
 - Registry: `ghcr.io/galanov-and-co/vrt-runner`
 - Base: `mcr.microsoft.com/playwright:v1.61.1` (browsers + fonts + libs)
-- Adds: `pnpm` via `corepack prepare pnpm@<pinned> --activate`
+- Adds: `pnpm` via `corepack prepare pnpm@<pinned> --activate`, cached in
+  `COREPACK_HOME=/opt/corepack` so any uid can run it
 - Adds: `serve` (a tiny static-file server) for the playwright `webServer`
 - Sets: `PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN=false`,
   `PNPM_CONFIG_CONFIRM_MODULES_PURGE=false`, `CI=true` — so `pnpm exec`
@@ -79,6 +80,7 @@ The `vrt:check` and `vrt:update` scripts in a scaffolded frontend's
 
 ```sh
 docker run --rm --platform=linux/amd64 --ipc=host \
+  --user "$(id -u):$(id -g)" \
   -e CI -e PREVIEW_URL -e PREVIEW_PORT \
   $VRT_DOCKER_EXTRA_ARGS \
   -v "$(cd ../.. && pwd)":/work \
@@ -86,6 +88,12 @@ docker run --rm --platform=linux/amd64 --ipc=host \
   ghcr.io/galanov-and-co/vrt-runner:v2 \
   pnpm exec playwright test --config=playwright.vrt.config.ts
 ```
+
+The scripts pass no `--pull`, so `docker run` uses a locally present
+`ghcr.io/galanov-and-co/vrt-runner:v2`. create-gco-app's acceptance suite relies
+on that: it builds this directory under that exact name before its VRT rows, so
+a pull request tests the image it ships, not the last release. On a laptop that
+leaves the local `:v2` at the build until the next `docker pull`.
 
 The mount is the workspace root (two directories up from a `frontend/<name>`
 component) so pnpm's workspace symlinks (`@playwright/test`,
@@ -111,6 +119,23 @@ GitHub-hosted x86 alike. It is inert on an x86 host; on Apple Silicon it costs
 roughly 1.5x under Rosetta. A Linux arm64 host has no Rosetta — there the pin
 needs `qemu-user-static` (typically 5–20x) and does not resolve at all until it
 is installed, which is why VRT is scheduled onto x86 runners.
+
+### `--user` — the container runs as the caller
+
+The run writes `.vrt/html-report/`, `.vrt/test-artifacts/` and, on
+`vrt:update`, the baseline PNGs into the mounted workspace. As root on a Linux
+host those files came back root-owned, and the user could not delete or rewrite
+them without sudo (gco-devkit#1306). `--user "$(id -u):$(id -g)"` makes every
+write belong to the caller.
+
+The image supports any uid, including one with no passwd entry: corepack's
+cache is in `COREPACK_HOME=/opt/corepack`, readable by all, so pnpm resolves
+the pinned version with no download. `/root` is `drwx------`, and a cache
+there made a non-root run download a different pnpm.
+
+Docker Desktop on macOS maps every bind-mount write to the host user whatever
+the container uid is (measured: a file written as uid 0 and one written as the
+host uid both read back as the host uid), so the flag is harmless there.
 
 ### No `--network=host` — the container keeps its own network namespace
 
