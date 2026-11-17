@@ -36,6 +36,7 @@ import {
 } from './acceptance/harness/capabilities.js';
 import { acceptanceLane, laneFileFilter } from './acceptance/harness/lanes.js';
 import { confineGitBelowAcceptanceRoots } from './acceptance/harness/outside-any-repository.js';
+import { acceptanceReporters } from './acceptance/harness/reporters.js';
 
 // Before anything spawns: no repository above `$TMPDIR` or the suite base is discoverable for the rest of the run,
 // `global-setup.ts` and the workers forked from this process included (gco-devkit#1037).
@@ -45,13 +46,15 @@ confineGitBelowAcceptanceRoots();
  * `-t`-filtered proof runs report every filtered-OUT test as skipped, so the
  * reporter has to come off for those. `GCO_ACCEPTANCE_ALLOW_SKIPS=1` is that
  * documented escape hatch — a full run must never set it.
+ * `GCO_ACCEPTANCE_JSON_REPORT=<path>` appends the JSON reporter CI's per-file
+ * times come from (`harness/reporters.ts`).
  */
-const reporters = [
-  'default',
-  ...(process.env[ALLOW_SKIPS_ENV] === '1'
-    ? []
-    : [new NoUnexpectedSkips({ allow: skipAllowList(undeclaredMissingCapabilities()) })]),
-];
+const reporters = acceptanceReporters({
+  env: process.env,
+  allowSkipsEnv: ALLOW_SKIPS_ENV,
+  noUnexpectedSkips: () =>
+    new NoUnexpectedSkips({ allow: skipAllowList(undeclaredMissingCapabilities()) }),
+});
 
 /**
  * The lane's files (`harness/lanes.ts`): `GCO_ACCEPTANCE_LANE=private` runs only
