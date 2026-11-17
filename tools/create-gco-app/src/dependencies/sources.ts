@@ -288,7 +288,7 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
       'GHSA-wq5f-xc86-pv6w (fixed 0.35.5). A worker resolves @cloudflare/vitest-pool-workers ' +
       '0.18.x → miniflare 4.20260722.0, which pins sharp 0.35.2 exactly, so no in-range update ' +
       "reaches the fix. Mirrors gco-devkit's own root override.",
-    expiry: 'remove when Phase 8 drops @cloudflare/vitest-pool-workers (gco-devkit#1174).',
+    expiry: 'remove when the worker template drops @cloudflare/vitest-pool-workers (gco-devkit#1174).',
     appliesTo: (components) => components.some((c) => c.type === 'worker'),
   },
 ];
