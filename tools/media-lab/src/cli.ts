@@ -97,8 +97,8 @@ import { STDIN_SOURCE, gradesPath, importGrades, parseGrades } from './grades.js
 import { foldManifest, readManifest, summariseCost } from './output.js';
 import type { ManifestRecord } from './output.js';
 import { DEFAULT_MAX_CALLS, UsageError, run } from './run.js';
-import { MixedFormatBlindError, UnknownRunError, emitSheet } from './sheet.js';
 import type { RunOptions, RunSummary } from './run.js';
+import { MixedFormatBlindError, UnknownRunError, emitSheet } from './sheet.js';
 import type { Provider } from './types.js';
 
 // ---------------------------------------------------------------------------
@@ -1548,7 +1548,7 @@ function readExport(file: string): string {
   } catch (cause) {
     const code =
       typeof cause === 'object' && cause !== null && 'code' in cause
-        ? String((cause as { code: unknown }).code)
+        ? String(cause.code)
         : '';
     if (code !== 'ENOENT' && code !== 'ENOTDIR') throw cause;
 
@@ -1769,6 +1769,7 @@ if (isProcessEntry()) {
   main({ argv: process.argv.slice(2) })
     .then((code) => {
       process.exitCode = code;
+      return code;
     })
     .catch((cause: unknown) => {
       console.error(`media-lab failed unexpectedly: ${String(cause)}`);

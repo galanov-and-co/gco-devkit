@@ -23,6 +23,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+
 import { parseMinVersion, parseOverrideKey } from '../src/specifier.js';
 
 describe('parseMinVersion — bug 1: /^>=(.+)$/ skipped every form the portfolio writes', () => {

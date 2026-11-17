@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+
 import { readManifest } from '../src/manifest.js';
 import { seoRule } from '../src/rules/seo.js';
 
@@ -17,7 +18,7 @@ afterEach(() => {
 
 const TOKEN = '__PLACEHOLDER_SITE_DESCRIPTION__';
 
-type Component = { name: string; type: string; path: string };
+interface Component { name: string; type: string; path: string }
 
 /** A product with `components`, whose `i18n/en.json` is `catalog` (a string is written as it stands; `null` writes no `i18n/`). */
 function productWith(components: Component[], catalog: Record<string, unknown> | string | null): string {

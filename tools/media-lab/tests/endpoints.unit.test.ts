@@ -1,10 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-
 import { describe, expect, it } from 'vitest';
 
-import { isMediaLabError } from '../src/errors.js';
 import {
   ENDPOINT_DESCRIPTORS,
   assertReferenceCap,
@@ -15,6 +13,7 @@ import {
   resolveReferences,
   validateReferenceCaps,
 } from '../src/endpoints.js';
+import { isMediaLabError } from '../src/errors.js';
 import type { EndpointDescriptor, ProviderRequest } from '../src/types.js';
 
 /**

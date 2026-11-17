@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ItemNode } from '../src/board.js';
+import { normaliseProjectItem } from '../src/board.js';
 import { EXIT_CANNOT_RUN, EXIT_OK, EXIT_REFUSED } from '../src/gh.js';
 import { canonicalOrder } from '../src/query.js';
 import { loadSchema } from '../src/schema/load.js';
-import { mutatedSchema, rawStatus } from './schema-fixtures.js';
 import { PROMOTION_BATCH_SIZE, READY_ALL_DEFAULT_LIMIT } from '../src/verbs/ready.js';
-import { normaliseProjectItem } from '../src/board.js';
 import {
   fieldWrites,
   issueNode,
@@ -17,6 +16,7 @@ import {
   scanPage,
   type Board,
 } from './helpers.js';
+import { mutatedSchema, rawStatus } from './schema-fixtures.js';
 
 const withItems = (items: ItemNode[]): Board => ({ nodes: items, item: items.slice(0, 1) });
 

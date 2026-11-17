@@ -26,7 +26,8 @@
     "build": "tsc",
     "prebuild": "rm -rf dist",
     "prepare": "pnpm build",
-    "lint:tsc": "tsc --noEmit",
+    "lint:tsc": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
+    "lint": "eslint . --max-warnings 0",
     "test:unit": "vitest run --config vitest.unit.config.ts",
     "test:go": "cd go && go vet -tags=integration ./... && go test -race -tags=integration -count=1 ./...",
     "test": "pnpm test:unit && pnpm test:go",
@@ -39,9 +40,13 @@
     "drizzle-orm": "^0.45.2"
   },
   "devDependencies": {
+    "@galanov-and-co/config-eslint": "workspace:*",
     "@galanov-and-co/config-typescript": "workspace:*",
+    "@galanov-and-co/eslint-rules": "workspace:*",
     "@galanov-and-co/vitest-no-skips": "workspace:*",
     "@types/node": "^24.0.0",
+    "eslint": "^10.0.0",
+    "globals": "^17.0.0",
     "typescript": "^6.0.0",
     "vitest": "^4.0.0"
   }

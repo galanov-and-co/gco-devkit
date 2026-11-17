@@ -8,10 +8,11 @@
  *   gco-doctor --list                       list available rules
  */
 import path from 'node:path';
+
 import { readManifest } from './manifest.js';
 import type { ProjectManifest } from './manifest.js';
-import { rules, runRules } from './runner.js';
 import { formatResults } from './output.js';
+import { rules, runRules } from './runner.js';
 
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);

@@ -107,7 +107,7 @@ interface WrapperNode extends AstNode {
  */
 function valueExpression(node: AstNode): AstNode {
   let current = node;
-  for (let parent = current.parent as WrapperNode | null | undefined; parent; parent = parent.parent as WrapperNode | null | undefined) {
+  for (let parent: WrapperNode | null | undefined = current.parent; parent; parent = parent.parent) {
     const wraps =
       ((parent.type === 'TSAsExpression' || parent.type === 'TSSatisfiesExpression') && parent.expression === current) ||
       (parent.type === 'ConditionalExpression' && (parent.consequent === current || parent.alternate === current));
@@ -123,7 +123,7 @@ function valueExpression(node: AstNode): AstNode {
 function isTextTransformValue(literal: AstNode): boolean {
   const node = valueExpression(literal);
   const parent = node.parent;
-  if (!parent || parent.type !== 'Property' || parent.value !== node) {
+  if (parent?.type !== 'Property' || parent.value !== node) {
     return false;
   }
   const key = parent.key as { type: string; name?: unknown; value?: unknown };
@@ -202,12 +202,12 @@ const rule: Rule.RuleModule = {
     return {
       Literal(node) {
         if (typeof node.value === 'string') {
-          check(node as unknown as AstNode, node.value);
+          check(node, node.value);
         }
       },
 
       TemplateElement(node) {
-        check(node as unknown as AstNode, node.value.cooked ?? node.value.raw);
+        check(node, node.value.cooked ?? node.value.raw);
       },
 
       // `.svelte`: an attribute's static text is a SvelteLiteral, not a Literal.
@@ -217,7 +217,7 @@ const rule: Rule.RuleModule = {
           check(literal, literal.value);
         }
       },
-    } as Rule.RuleListener;
+    };
   },
 };
 

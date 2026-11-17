@@ -3,6 +3,7 @@
  */
 
 import { RuleTester } from "eslint";
+
 import rule from "../../dist/plugin/rules/schema-ownership.js";
 
 const ruleTester = new RuleTester({

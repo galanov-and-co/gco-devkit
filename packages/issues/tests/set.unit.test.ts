@@ -54,7 +54,7 @@ describe('issues set', () => {
 
   it('matches the KEY, not only a lowercased name: an overridden key resolves to its display option', async () => {
     const schema = mutatedSchema((raw) => {
-      const effort = raw.fields.find((field) => field['key'] === 'effort') as { options: Array<Record<string, unknown>> };
+      const effort = raw.fields.find((field) => field['key'] === 'effort') as { options: Record<string, unknown>[] };
       effort.options[0]!['key'] = 'extra-small';
     });
     const { gh, calls } = makeGh();

@@ -29,7 +29,7 @@ function expectGhCause(text: string): void {
 describe('a read a write depends on prints its cause too', () => {
   it("log: the issue-id lookup, which fails soft", async () => {
     const { code, text } = await run(['log', '--issue', 'gco-portfolio#3', '--message', 'x'], {
-      fail: (call) => (/issue\(number: 3\) \{ id \} \}/.test(call.query) ? BAD_GATEWAY : undefined),
+      fail: (call) => (call.query.includes('issue(number: 3) { id } }') ? BAD_GATEWAY : undefined),
     });
     expect(code).toBe(EXIT_OK);
     expect(text).toContain('WARNING');

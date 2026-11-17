@@ -20,6 +20,7 @@
  * The `FAL_KEY` value is never logged, printed, or placed in an error message.
  */
 
+import { shown } from './internal.js';
 import type {
   Attempt,
   AttemptOutcome,
@@ -381,7 +382,7 @@ function describeFailure(status: number, body: unknown): string {
     const detail = (body as Record<string, unknown>)['detail'];
     if (Array.isArray(detail) && detail.length > 0) {
       const first = detail[0] as Record<string, unknown>;
-      return `HTTP ${status} ${String(first['type'] ?? 'unknown')}: ${String(first['msg'] ?? '')}`;
+      return `HTTP ${status} ${shown(first['type'] ?? 'unknown')}: ${shown(first['msg'] ?? '')}`;
     }
     const error = (body as Record<string, unknown>)['error'];
     if (typeof error === 'string') {
@@ -830,7 +831,7 @@ export function createFalProvider(options: FalProviderOptions): Provider {
       // `Uint8Array<ArrayBufferLike>` is not a `BlobPart`; the copy narrows the
       // backing buffer to a plain `ArrayBuffer`, which is.
       const part = new Uint8Array(bytes);
-      return client.storage.upload(new File([part.buffer as ArrayBuffer], filename));
+      return client.storage.upload(new File([part.buffer], filename));
     },
 
     submit: async (req: ProviderRequest, budget: CallBudget): Promise<ProviderResult> => {

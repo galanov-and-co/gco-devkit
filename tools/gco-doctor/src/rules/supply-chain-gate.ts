@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+
 import type { ProjectManifest } from '../manifest.js';
 import type { Rule, RuleResult } from '../types.js';
 import { expoBearingCatalogs } from './expo-notifier.js';
@@ -214,7 +215,7 @@ function readExclude(source: string, matches: RegExpMatchArray[]): ExcludeRead {
           `Values found: ${matches.map((m) => JSON.stringify(m[1])).join(', ')}`,
         'pnpm refuses a file with duplicate map keys, so there is no effective exemption list to ' +
           'grade. Remove the duplicates.',
-        lineAt(source, offsetOf(matches[1] as RegExpMatchArray)),
+        lineAt(source, offsetOf(matches[1]!)),
       ),
     };
   }

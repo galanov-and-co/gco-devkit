@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+
 import { buildComposeArgs } from '../src/index.js';
 
 // gco-e2e-ci.yml runs `pnpm stack:up -- -d --build` and relies on every flag reaching

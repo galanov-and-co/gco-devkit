@@ -93,7 +93,7 @@ export function parseJson(stdout: string): unknown {
  * log message) travels as a GraphQL VARIABLE instead, because a raw newline is not legal
  * inside a GraphQL string literal and a body is exactly where one appears.
  */
-export function graphqlString(value: unknown): string {
+export function graphqlString(value: string | number | null | undefined): string {
   return `"${String(value ?? '')
     .replace(/\\/g, '\\\\')
     .replace(/"/g, '\\"')

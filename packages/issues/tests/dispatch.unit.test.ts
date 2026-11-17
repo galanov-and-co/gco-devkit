@@ -1,17 +1,16 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { EXIT_CANNOT_RUN, EXIT_OK, EXIT_REFUSED } from '../src/gh.js';
 import { runCli } from '../src/cli.js';
+import { EXIT_CANNOT_RUN, EXIT_OK, EXIT_REFUSED } from '../src/gh.js';
 import { loadSchema } from '../src/schema/load.js';
 import { ITEM_VERBS, usage } from '../src/usage.js';
-
-const USAGE = usage(loadSchema());
 import { makeGh, makeNode, run, UNAUTHENTICATED, walk } from './helpers.js';
 import { mutatedSchema } from './schema-fixtures.js';
+
+const USAGE = usage(loadSchema());
 
 let sandbox: string;
 
@@ -135,7 +134,7 @@ describe('every call is gh api graphql', () => {
   // The verbs that resolve an existing item, each on its most common path. None may reach a
   // `gh project` or `gh issue` subcommand: their cost is invisible to `rateLimit`, and no
   // measurement shows one cheaper (see `MEASUREMENTS`).
-  const RESOLVING_VERBS: Array<[string, string[]]> = [
+  const RESOLVING_VERBS: [string, string[]][] = [
     ['capture', ['capture', '--repo', 'gco-wiki', '--title', 'A finding']],
     ['set --effort', ['set', '--issue', 'gco-portfolio#3', '--effort', 'M']],
     ['set --priority', ['set', '--issue', 'gco-portfolio#3', '--priority', 'P1', '--rationale', 'below #7']],
@@ -214,7 +213,7 @@ describe('the four states a whole-board listing could never report', () => {
 });
 
 describe('the fail-loud contract, with gh unauthenticated', () => {
-  const invocations: Array<[string, string[], string]> = [
+  const invocations: [string, string[], string][] = [
     ['capture', ['capture', '--repo', 'gco-wiki', '--title', 'A captured finding', '--body', 'Detail here.'], 'A captured finding'],
     ['set', ['set', '--issue', 'gco-wiki#1', '--effort', 'M'], 'gco-wiki#1'],
     ['set --priority', ['set', '--issue', 'gco-wiki#1', '--priority', 'P1', '--rationale', 'below #7'], 'below #7'],

@@ -18,16 +18,14 @@
 // 4. References: every `pinned_to` names a declared issue type, and every key code names
 //    (`CODE_KEYS`) resolves.
 
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-
 import { Ajv, type ErrorObject } from 'ajv';
 import addFormatsModule from 'ajv-formats';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 
 import { VERB_FLAGS, WRITER_VERBS } from '../usage.js';
 import { KEY_PATTERN, keyOf } from './key.js';
-import { CODE_STATUS_PICKS, describePick, statusPickCandidates } from './vocabulary.js';
 import {
   CODE_KEYS,
   NON_VERB_WRITERS,
@@ -38,6 +36,7 @@ import {
   type SchemaLabel,
   type SchemaOption,
 } from './types.js';
+import { CODE_STATUS_PICKS, describePick, statusPickCandidates } from './vocabulary.js';
 
 /**
  * The bundled schema, resolved from the PACKAGE ROOT. This module is `src/schema/load.ts`
@@ -220,11 +219,11 @@ function normalise(raw: RawSchema): IssueSchema {
 
 /** Every key that appears twice in one list, after derivation, as problem lines. */
 function duplicateKeys(schema: IssueSchema): string[] {
-  const lists: Array<[string, ReadonlyArray<{ key: string; name: string }>]> = [
+  const lists: [string, readonly { key: string; name: string }[]][] = [
     ['fields', schema.fields],
     ['issue_types', schema.issueTypes],
     ['labels', schema.labels],
-    ...schema.fields.flatMap((field, index): Array<[string, SchemaOption[]]> =>
+    ...schema.fields.flatMap((field, index): [string, SchemaOption[]][] =>
       field.options === undefined ? [] : [[`fields/${index}/options`, field.options]],
     ),
   ];
@@ -258,8 +257,8 @@ export function writerProblem(writer: string): string | null {
 
 /** Every writer across the schema that no verb, `hand` or `github` implements. */
 function writerProblems(schema: IssueSchema): string[] {
-  const entries: Array<[string, readonly string[]]> = [
-    ...schema.fields.flatMap((field, index): Array<[string, readonly string[]]> => [
+  const entries: [string, readonly string[]][] = [
+    ...schema.fields.flatMap((field, index): [string, readonly string[]][] => [
       [`/fields/${index}/written_by`, field.writtenBy],
       ...(field.options ?? []).map(
         (option, optionIndex): [string, readonly string[]] => [
@@ -269,7 +268,7 @@ function writerProblems(schema: IssueSchema): string[] {
       ),
     ]),
     ...schema.issueTypes.map((type, index): [string, readonly string[]] => [`/issue_types/${index}/written_by`, type.writtenBy]),
-    ...schema.labels.flatMap((label, index): Array<[string, readonly string[]]> => [
+    ...schema.labels.flatMap((label, index): [string, readonly string[]][] => [
       [`/labels/${index}/applied_by`, label.appliedBy],
       [`/labels/${index}/removed_by`, label.removedBy],
     ]),
@@ -324,8 +323,8 @@ function referenceProblems(schema: IssueSchema): string[] {
  * An explicit key is the JSON Schema's to check; a derived one only exists after `normalise`.
  */
 function derivedKeyProblems(schema: IssueSchema): string[] {
-  const entries: Array<[string, { key: string; name: string }]> = [
-    ...schema.fields.flatMap((field, index): Array<[string, { key: string; name: string }]> => [
+  const entries: [string, { key: string; name: string }][] = [
+    ...schema.fields.flatMap((field, index): [string, { key: string; name: string }][] => [
       [`/fields/${index}`, field],
       ...(field.options ?? []).map((option, optionIndex): [string, { key: string; name: string }] => [
         `/fields/${index}/options/${optionIndex}`,

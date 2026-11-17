@@ -25,11 +25,15 @@
     "prebuild": "rm -rf dist",
     "prepare": "pnpm build",
     "lint:tsc": "tsc --noEmit",
+    "lint": "eslint . --max-warnings 0",
     "quality:local": "pnpm lint:tsc && pnpm build"
   },
   "devDependencies": {
+    "@galanov-and-co/config-eslint": "workspace:*",
     "@galanov-and-co/config-typescript": "workspace:*",
     "@types/node": "^24.0.0",
+    "eslint": "^10.0.0",
+    "globals": "^17.0.0",
     "typescript": "^6.0.0"
   }
 }

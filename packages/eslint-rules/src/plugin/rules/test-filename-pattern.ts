@@ -13,11 +13,6 @@ const DEFAULT_PATTERN = '^.+\\.(unit|integration|e2e|vrt)\\.test\\.(ts|js)$';
 
 type Options = [{ pattern?: string }] | [];
 
-interface MessageIds {
-  badName: string;
-  specForbidden: string;
-}
-
 const rule: Rule.RuleModule = {
   meta: {
     type: 'problem',
@@ -41,7 +36,7 @@ const rule: Rule.RuleModule = {
     messages: {
       badName: 'Test filename must match {{pattern}}. Received: {{name}}',
       specForbidden: "Use '.test' (not '.spec'). Received: {{name}}",
-    } as Record<keyof MessageIds, string>,
+    },
   },
 
   create(context: Rule.RuleContext): Rule.RuleListener {
@@ -64,7 +59,7 @@ const rule: Rule.RuleModule = {
           name.includes('.spec.') ||
           name.endsWith('.test') ||
           name.endsWith('.spec') ||
-          name.match(/\.(test|spec)\.[a-zA-Z]+$/);
+          /\.(test|spec)\.[a-zA-Z]+$/.exec(name);
 
         if (!hasTestPattern) {
           return;
@@ -82,7 +77,7 @@ const rule: Rule.RuleModule = {
 
         // Only validate test files (should already be filtered by hasTestPattern)
         const isTestFile =
-          name.includes('.test.') || name.endsWith('.test') || name.match(/\.test\.[a-zA-Z]+$/);
+          name.includes('.test.') || name.endsWith('.test') || /\.test\.[a-zA-Z]+$/.exec(name);
 
         if (!isTestFile) {
           return;

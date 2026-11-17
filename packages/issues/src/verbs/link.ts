@@ -11,7 +11,7 @@ interface LinkEnd {
   number?: number;
   state?: string;
   parent?: { number?: number; repository?: { nameWithOwner?: string } | null } | null;
-  projectItems?: { nodes?: Array<ItemNode | null> | null } | null;
+  projectItems?: { nodes?: (ItemNode | null)[] | null } | null;
 }
 
 interface LinkReply {
@@ -74,7 +74,7 @@ export async function link(context: VerbContext): Promise<ExitCode> {
   context.resolver.absorb(answered.data);
   const reply = answered.data as LinkReply;
 
-  const ends: Array<[string, IssueRef, LinkEnd | null | undefined]> = [
+  const ends: [string, IssueRef, LinkEnd | null | undefined][] = [
     ['--issue', child, reply.child?.issue],
     ['--parent', parent, reply.parent?.issue],
   ];
@@ -110,7 +110,7 @@ export async function link(context: VerbContext): Promise<ExitCode> {
     });
   }
 
-  const admissions: Array<{ issue: IssueRef; issueId: string; closed: boolean; existing: FlatItem | null }> = [];
+  const admissions: { issue: IssueRef; issueId: string; closed: boolean; existing: FlatItem | null }[] = [];
   for (const [issue, node] of [
     [child, childNode],
     [parent, parentNode],

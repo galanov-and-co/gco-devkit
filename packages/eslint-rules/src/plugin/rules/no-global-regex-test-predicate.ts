@@ -70,13 +70,13 @@ function receiverRegexFlags(node: EsReceiver, sourceCode: SourceCode): string | 
 
   const variable = findVariable(sourceCode.getScope(node), node.name);
   // Undeclared, or declared more than once (redeclared) — not statically safe.
-  if (!variable || variable.defs.length !== 1) {
+  if (variable?.defs.length !== 1) {
     return null;
   }
 
   const def = variable.defs[0];
   // Parameters, imports, function/class names — not a bound regex literal.
-  if (!def || def.type !== 'Variable') {
+  if (def?.type !== 'Variable') {
     return null;
   }
 

@@ -1,7 +1,8 @@
-import { readFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+
 import type { Rule, RuleResult } from '../types.js';
 
 /**

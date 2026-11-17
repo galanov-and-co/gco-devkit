@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
+
 import { readManifest } from '../src/manifest.js';
 import { SWEEP_FILE, callersIn, pseudoWiring } from '../src/rules/i18n-pseudo-wiring.js';
 import { i18nRule } from '../src/rules/i18n.js';
