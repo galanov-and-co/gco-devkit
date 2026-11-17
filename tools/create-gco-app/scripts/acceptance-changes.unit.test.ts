@@ -1,0 +1,451 @@
+/**
+ * The `changes` rule devkit CI's planner runs: which changes run the acceptance suite (`run`, `visual`) and which skip
+ * `acceptance-parity` (`parity`).
+ *
+ * The file lists come from temporary repositories whose merge commit is built as GitHub builds a pull request's merge
+ * ref (the base tip first parent, the head second), listed with the step's own `git diff --no-renames HEAD^1 HEAD`.
+ * The workspace is devkit's real one, from `pnpm ls`, so "outside the closure" means what it means in CI.
+ */
+
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import ts from 'typescript';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DEVKIT_ROOT } from '../acceptance/harness/devkit-root.js';
+import {
+  CGA_RELEASE_BRANCH,
+  checkClosure,
+  classify,
+  decide,
+  fullRunArtifactName,
+  githubApi,
+  linkedPackageDirs,
+  readWorkspace,
+  summary,
+  type Deps,
+  type Workspace,
+} from './acceptance-changes.mjs';
+
+const scratch = mkdtempSync(path.join(tmpdir(), 'cga-acceptance-changes-unit-'));
+afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+
+let workspace: Workspace;
+let linked: string[];
+beforeAll(() => {
+  workspace = readWorkspace(DEVKIT_ROOT);
+  linked = linkedPackageDirs(DEVKIT_ROOT);
+});
+
+/** The real workspace, never pnpm or the network inside `decide`. */
+function deps(extra: Partial<Deps> = {}): Deps {
+  return { readWorkspace: () => workspace, linkedPackageDirs: () => linked, ...extra };
+}
+
+function sh(cwd: string, args: string[]): string {
+  return execFileSync('git', args, {
+    cwd,
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: 'Test',
+      GIT_AUTHOR_EMAIL: 'test@example.invalid',
+      GIT_COMMITTER_NAME: 'Test',
+      GIT_COMMITTER_EMAIL: 'test@example.invalid',
+    },
+  }).trim();
+}
+
+function write(repo: string, file: string, text: string): void {
+  mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+  writeFileSync(path.join(repo, file), text);
+}
+
+interface PullRequest {
+  /** Files on the base before the branch point. */
+  readonly base?: Record<string, string>;
+  /** Files the branch writes. */
+  readonly write?: Record<string, string>;
+  /** Renames the branch makes, from → to. */
+  readonly move?: Record<string, string>;
+  /** Files `main` writes after the branch point. */
+  readonly mainMoves?: Record<string, string>;
+}
+
+/**
+ * A repository checked out at a GitHub-shaped merge commit: `HEAD^1` the base tip, `HEAD^2` the head. Returns the repo
+ * and the head sha.
+ */
+function mergeRepo(pr: PullRequest): { repo: string; head: string } {
+  const repo = mkdtempSync(path.join(scratch, 'repo-'));
+  sh(repo, ['init', '-q', '-b', 'main']);
+  for (const [file, text] of Object.entries({ 'README.md': 'root\n', ...pr.base })) write(repo, file, text);
+  sh(repo, ['add', '-A']);
+  sh(repo, ['commit', '-q', '-m', 'base']);
+  sh(repo, ['checkout', '-q', '-b', 'feature']);
+  for (const [file, text] of Object.entries(pr.write ?? {})) write(repo, file, text);
+  for (const [from, to] of Object.entries(pr.move ?? {})) {
+    mkdirSync(path.dirname(path.join(repo, to)), { recursive: true });
+    sh(repo, ['mv', from, to]);
+  }
+  sh(repo, ['add', '-A']);
+  sh(repo, ['commit', '-q', '--allow-empty', '-m', 'head']);
+  const head = sh(repo, ['rev-parse', 'HEAD']);
+  sh(repo, ['checkout', '-q', 'main']);
+  if (pr.mainMoves) {
+    for (const [file, text] of Object.entries(pr.mainMoves)) write(repo, file, text);
+    sh(repo, ['add', '-A']);
+    sh(repo, ['commit', '-q', '-m', 'main moves']);
+  }
+  sh(repo, ['merge', '-q', '--no-ff', '--no-edit', 'feature']);
+  return { repo, head };
+}
+
+function prEnv(head: string, extra: Record<string, string> = {}): Record<string, string> {
+  return { GITHUB_EVENT_NAME: 'pull_request', PR_HEAD_SHA: head, GITHUB_REPOSITORY: 'o/r', ...extra };
+}
+
+/** The decision for a pull request writing `files`. */
+function decideFiles(files: string[]) {
+  const { repo, head } = mergeRepo({ write: Object.fromEntries(files.map((f) => [f, `${f}\n`])) });
+  return decide(repo, prEnv(head), deps());
+}
+
+const flags = (d: { run: boolean; visual: boolean; parity: boolean }) => ({
+  run: d.run,
+  visual: d.visual,
+  parity: d.parity,
+});
+
+describe('the workspace the rule reads', () => {
+  it('holds create-gco-app, the i18n CLI and start-stack in the closure, and postgres-migrate outside it', () => {
+    expect(workspace.closure).toEqual(expect.arrayContaining(['tools/create-gco-app', 'tools/i18n-cli', 'tools/start-stack']));
+    expect(workspace.packages).toContain('tools/postgres-migrate');
+    expect(workspace.closure).not.toContain('tools/postgres-migrate');
+    expect(workspace.closure).toContain('packages/agent-codex');
+  });
+
+  it('links the configs and packages, never a tools app', () => {
+    expect(linked).toEqual(expect.arrayContaining(['configs/eslint', 'packages/i18n']));
+    expect(linked.filter((d) => d.startsWith('tools/'))).toEqual([]);
+  });
+});
+
+describe('the parity skip set and the run rule', () => {
+  it("skips #1185's list: a release of a package outside the closure", () => {
+    const d = decideFiles([
+      'tools/postgres-migrate/CHANGELOG.md',
+      'tools/postgres-migrate/package.json',
+      '.release-please-manifest.json',
+    ]);
+    expect(flags(d)).toEqual({ run: false, visual: false, parity: false });
+  });
+
+  it('skips Markdown outside create-gco-app', () => {
+    expect(flags(decideFiles(['docs/notes.md', 'tools/i18n-cli/README.md']))).toEqual({
+      run: false,
+      visual: false,
+      parity: false,
+    });
+  });
+
+  it("runs #1181's list: agent-codex is in the closure", () => {
+    expect(decideFiles(['packages/agent-codex/src/index.ts']).parity).toBe(true);
+  });
+
+  it('runs on a non-ASCII create-gco-app path, matched as written', () => {
+    const file = 'tools/create-gco-app/templates/root/ünïcode-名前.txt';
+    const d = decideFiles([file]);
+    expect(d.files.map((f) => f.file)).toEqual([file]);
+    expect(flags(d)).toEqual({ run: true, visual: true, parity: true });
+  });
+
+  it.each([
+    ['a template', 'tools/create-gco-app/templates/root/package.json.eta', true],
+    ['a create-gco-app test', 'tools/create-gco-app/acceptance/tests/run-root-checks.acceptance.test.ts', true],
+    ['a closure package the templates link', 'packages/i18n/src/index.ts', true],
+    ['start-stack', 'tools/start-stack/src/compose-bake-workaround.ts', false],
+    ['a reusable workflow', '.github/workflows/gco-frontend-ci.yml', true],
+    ['a composite action', '.github/actions/setup-node-pnpm/action.yml', true],
+    ['the lockfile', 'pnpm-lock.yaml', false],
+    ['an unlisted root file', 'ci-install.mjs', false],
+  ])('runs the parity guard on %s', (_label, file, run) => {
+    const d = decideFiles([file]);
+    expect(d.parity).toBe(true);
+    expect(d.run).toBe(run);
+  });
+
+  it('never classes a root file as outside the closure', () => {
+    expect(classify('vitest.workspace.ts', { ...workspace, linked }).skip).toBe(false);
+  });
+});
+
+describe('the merge-commit list', () => {
+  it('runs when a guarded Markdown file moves out of create-gco-app to docs/', () => {
+    const { repo, head } = mergeRepo({
+      base: { 'tools/create-gco-app/NOTES.md': 'n\n' },
+      move: { 'tools/create-gco-app/NOTES.md': 'docs/NOTES.md' },
+    });
+    const d = decide(repo, prEnv(head), deps());
+    expect(d.files.map((f) => f.file).sort()).toEqual(['docs/NOTES.md', 'tools/create-gco-app/NOTES.md']);
+    expect(flags(d)).toEqual({ run: true, visual: true, parity: true });
+  });
+
+  it('runs when an acceptance file moves into a package outside the closure', () => {
+    const from = 'tools/create-gco-app/acceptance/tests/run-x.acceptance.test.ts';
+    const { repo, head } = mergeRepo({
+      base: { [from]: 'x\n' },
+      move: { [from]: 'tools/postgres-migrate/run-x.acceptance.test.ts' },
+    });
+    expect(flags(decide(repo, prEnv(head), deps()))).toEqual({ run: true, visual: true, parity: true });
+  });
+
+  it('runs a 31-file list whose one guarded file sorts last', () => {
+    const files = [
+      ...Array.from({ length: 30 }, (_, i) => `docs/page-${String(i).padStart(2, '0')}.md`),
+      'zz-root-file.txt',
+    ];
+    const d = decideFiles(files);
+    expect(d.files).toHaveLength(31);
+    expect(d.files.at(-1)?.file).toBe('zz-root-file.txt');
+    expect(d.parity).toBe(true);
+  });
+
+  it("skips a skip-set-only PR after main changed create-gco-app past its branch point", () => {
+    const { repo, head } = mergeRepo({
+      write: { 'docs/only.md': 'o\n' },
+      mainMoves: { 'tools/create-gco-app/src/later.ts': 'export {};\n' },
+    });
+    const d = decide(repo, prEnv(head), deps());
+    expect(d.files.map((f) => f.file)).toEqual(['docs/only.md']);
+    expect(flags(d)).toEqual({ run: false, visual: false, parity: false });
+  });
+});
+
+describe('no fallback', () => {
+  it('fails a checkout with no HEAD^2, as at depth 1', () => {
+    const { repo } = mergeRepo({ write: { 'docs/a.md': 'a\n' } });
+    const shallow = path.join(scratch, `shallow-${Date.now()}`);
+    sh(scratch, ['clone', '-q', '--depth', '1', `file://${repo}`, shallow]);
+    const head = sh(repo, ['rev-parse', 'HEAD^2']);
+    expect(() => decide(shallow, prEnv(head), deps())).toThrow(/no HEAD\^2/);
+  });
+
+  it('fails when the second parent is not the head sha', () => {
+    const { repo } = mergeRepo({ write: { 'docs/a.md': 'a\n' } });
+    expect(() => decide(repo, prEnv('0'.repeat(40)), deps())).toThrow(/is not the pull request head/);
+  });
+
+  it('fails an empty list', () => {
+    const { repo, head } = mergeRepo({});
+    expect(() => decide(repo, prEnv(head), deps())).toThrow(/changes no file/);
+  });
+
+  it('fails an event other than push or pull_request', () => {
+    expect(() => decide(scratch, { GITHUB_EVENT_NAME: 'workflow_dispatch' }, deps())).toThrow(/no rule/);
+  });
+
+  it.each([['tools/create-gco-app'], ['tools/i18n-cli']])('fails a closure lacking %s', (dir) => {
+    expect(() => checkClosure(workspace.closure.filter((d) => d !== dir))).toThrow(dir);
+    const { repo, head } = mergeRepo({ write: { 'docs/a.md': 'a\n' } });
+    const broken = deps({ readWorkspace: () => ({ ...workspace, closure: workspace.closure.filter((d) => d !== dir) }) });
+    expect(() => decide(repo, prEnv(head), broken)).toThrow(/closure lacks/);
+  });
+});
+
+describe('push', () => {
+  it('sets parity and nothing else, and diffs nothing', () => {
+    // `scratch` is no repository, so any git call would throw.
+    const d = decide(scratch, { GITHUB_EVENT_NAME: 'push' }, deps({ readWorkspace: () => { throw new Error('read'); } }));
+    expect(flags(d)).toEqual({ run: false, visual: false, parity: true });
+    expect(d.files).toEqual([]);
+  });
+});
+
+describe("create-gco-app's release pull request", () => {
+  const release = () => {
+    const { repo, head } = mergeRepo({
+      base: { 'tools/create-gco-app/package.json': '{"version":"1.0.0"}\n' },
+      write: {
+        'tools/create-gco-app/package.json': '{"version":"1.1.0"}\n',
+        'tools/create-gco-app/CHANGELOG.md': '# 1.1.0\n',
+        '.release-please-manifest.json': '{}\n',
+      },
+    });
+    return { repo, head, tree: sh(repo, ['rev-parse', 'HEAD^1^{tree}']) };
+  };
+
+  it('skips the suite when a green full run tested the base tree', () => {
+    const { repo, head, tree } = release();
+    const calls: string[] = [];
+    const ghApi = (p: string): unknown => {
+      calls.push(p);
+      if (p.includes('/artifacts?'))
+        return { artifacts: [{ name: fullRunArtifactName(tree), expired: false, workflow_run: { id: 7 } }] };
+      return { conclusion: 'success', html_url: 'https://example.invalid/7' };
+    };
+    const d = decide(repo, prEnv(head, { PR_HEAD_REF: CGA_RELEASE_BRANCH }), deps({ ghApi }));
+    expect(flags(d)).toEqual({ run: false, visual: false, parity: true });
+    expect(calls[0]).toContain(encodeURIComponent(fullRunArtifactName(tree)));
+    expect(summary(d)).toContain('run 7 already ran the suite green');
+  });
+
+  it('runs the suite when the only run for the tree failed or its artifact expired', () => {
+    const { repo, head, tree } = release();
+    const ghApi = (p: string): unknown =>
+      p.includes('/artifacts?')
+        ? {
+            artifacts: [
+              { name: fullRunArtifactName(tree), expired: true, workflow_run: { id: 1 } },
+              { name: fullRunArtifactName(tree), expired: false, workflow_run: { id: 2 } },
+            ],
+          }
+        : { conclusion: 'failure' };
+    expect(decide(repo, prEnv(head, { PR_HEAD_REF: CGA_RELEASE_BRANCH }), deps({ ghApi })).run).toBe(true);
+  });
+
+  it('fails on an API error instead of reading it as no run', () => {
+    const { repo, head } = release();
+    const ghApi = (): unknown => {
+      throw new Error('HTTP 502');
+    };
+    expect(() => decide(repo, prEnv(head, { PR_HEAD_REF: CGA_RELEASE_BRANCH }), deps({ ghApi }))).toThrow('HTTP 502');
+  });
+
+  it("follows the path rule for another component's release", () => {
+    const { repo, head } = release();
+    const d = decide(
+      repo,
+      prEnv(head, { PR_HEAD_REF: 'release-please--branches--main--components--i18n' }),
+      deps({ ghApi: () => { throw new Error('no lookup'); } }),
+    );
+    expect(d.run).toBe(true);
+  });
+});
+
+describe('the API call the release lookup makes', () => {
+  // A stand-in API in its own process: the call is synchronous and would block a server in this one.
+  const server = `
+    const http = require('node:http');
+    const s = http.createServer((req, res) => {
+      if (req.headers.authorization !== 'Bearer good') { res.writeHead(401); res.end('{"message":"Bad credentials"}'); return; }
+      if (req.url === '/repos/o/r/actions/runs/7') { res.writeHead(200); res.end('{"conclusion":"success"}'); return; }
+      res.writeHead(502); res.end('bad gateway');
+    });
+    s.listen(0, '127.0.0.1', () => console.log(s.address().port));`;
+  let child: ChildProcess;
+  let base: string;
+  beforeAll(async () => {
+    child = spawn(process.execPath, ['-e', server], { stdio: ['ignore', 'pipe', 'inherit'] });
+    const port = await new Promise<string>((resolve) => child.stdout!.once('data', (d: Buffer) => resolve(d.toString().trim())));
+    base = `http://127.0.0.1:${port}`;
+  });
+  afterAll(() => child.kill());
+  const env = (token?: string) => ({ PATH: process.env['PATH'], GITHUB_API_URL: base, GH_TOKEN: token });
+
+  it('returns the parsed body of a 2xx response', () => {
+    expect(githubApi('repos/o/r/actions/runs/7', env('good'))).toEqual({ conclusion: 'success' });
+  });
+
+  it('throws on a rejected token, never returning an empty listing', () => {
+    expect(() => githubApi('repos/o/r/actions/runs/7', env('bad'))).toThrow(/HTTP 401/);
+  });
+
+  it('throws on a server error', () => {
+    expect(() => githubApi('repos/o/r/actions/artifacts?name=x', env('good'))).toThrow(/HTTP 502/);
+  });
+
+  it('throws with no token, before any request', () => {
+    expect(() => githubApi('repos/o/r/actions/runs/7', env())).toThrow(/GH_TOKEN is not set/);
+  });
+
+  it('throws when the API cannot be reached', () => {
+    expect(() => githubApi('x', { PATH: process.env['PATH'], GITHUB_API_URL: 'http://127.0.0.1:1', GH_TOKEN: 'good' })).toThrow(/failed/);
+  });
+});
+
+// ── The closure holds what the guard loads ───────────────────────────────────
+
+const CGA = path.join(DEVKIT_ROOT, 'tools', 'create-gco-app');
+
+/** Every file the parity guard loads: `acceptance/` and `scripts/`, non-test `src/`, and the root `*.config.*`. */
+function guardLoadedFiles(): string[] {
+  const out: string[] = [];
+  const walk = (dir: string, keep: (f: string) => boolean): void => {
+    for (const name of readdirSync(dir)) {
+      if (name === 'node_modules' || name === '.out') continue;
+      const full = path.join(dir, name);
+      if (statSync(full).isDirectory()) walk(full, keep);
+      else if (/\.(?:[cm]?[jt]s)$/.test(name) && !name.endsWith('.d.ts') && keep(full)) out.push(full);
+    }
+  };
+  walk(path.join(CGA, 'acceptance'), () => true);
+  walk(path.join(CGA, 'scripts'), () => true);
+  walk(path.join(CGA, 'src'), (f) => !/\.test\.[jt]s$/.test(f));
+  for (const name of readdirSync(CGA)) if (/\.config\.[cm]?[jt]s$/.test(name)) out.push(path.join(CGA, name));
+  return out.sort();
+}
+
+/** Import and export declarations and `import()` with a literal, read with the TypeScript parser. */
+function importSpecifiers(file: string, text = readFileSync(file, 'utf8')): string[] {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const specs: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
+      specs.push(node.moduleSpecifier.text);
+    }
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments[0] !== undefined &&
+      ts.isStringLiteralLike(node.arguments[0])
+    ) {
+      specs.push(node.arguments[0].text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return specs;
+}
+
+/** Each relative import in `files` that leaves create-gco-app and lands in a workspace package outside the closure. */
+function importsOutsideClosure(files: { file: string; text?: string }[]): string[] {
+  const problems: string[] = [];
+  for (const { file, text } of files) {
+    for (const spec of importSpecifiers(file, text)) {
+      if (!spec.startsWith('.')) continue;
+      const target = path.relative(DEVKIT_ROOT, path.resolve(path.dirname(file), spec)).split(path.sep).join('/');
+      if (target.startsWith('tools/create-gco-app/')) continue;
+      const owner = workspace.packages
+        .filter((d) => d !== '.' && target.startsWith(`${d}/`))
+        .sort((a, b) => b.length - a.length)[0];
+      if (owner !== undefined && !workspace.closure.includes(owner)) {
+        problems.push(`${path.relative(DEVKIT_ROOT, file)} imports ${spec} (${owner}, outside the closure)`);
+      }
+    }
+  }
+  return problems;
+}
+
+describe('the closure holds what the guard loads', () => {
+  it('finds every relative import leaving create-gco-app inside a closure package or no workspace package', () => {
+    const files = guardLoadedFiles();
+    // No-op guard: the scan really reads the harness and sees its one import into start-stack.
+    expect(files).toContain(path.join(CGA, 'acceptance', 'harness', 'compose-build-env.ts'));
+    expect(importSpecifiers(path.join(CGA, 'acceptance', 'harness', 'compose-build-env.ts'))).toContain(
+      '../../../start-stack/src/compose-bake-workaround.js',
+    );
+    expect(importsOutsideClosure(files.map((file) => ({ file })))).toEqual([]);
+  });
+
+  it('flags a planted import into gco-doctor, and not one written inside a string or a vi.mock', () => {
+    const file = path.join(CGA, 'acceptance', 'harness', 'planted.ts');
+    const planted = "import { x } from '../../../gco-doctor/src/index.js';\nexport const y = x;\n";
+    expect(importsOutsideClosure([{ file, text: planted }])).toEqual([
+      "tools/create-gco-app/acceptance/harness/planted.ts imports ../../../gco-doctor/src/index.js (tools/gco-doctor, outside the closure)",
+    ]);
+    const inert = "const s = \"import '../../../gco-doctor/src/index.js'\";\nvi.mock('../../../gco-doctor/src/index.js');\n";
+    expect(importsOutsideClosure([{ file, text: inert }])).toEqual([]);
+  });
+});
