@@ -19,7 +19,7 @@ if (manifest) {
   if (manifest.private !== true) refuse('must be private');
   if (manifest.scripts?.validate !== 'node validate.mjs')
     refuse('must have a validate script that runs the payload validator');
-  if (manifest.scripts?.test !== 'node validate.mjs && node --test')
+  if (manifest.scripts?.test !== "node validate.mjs && node --test '**/*.test.{js,mjs,cjs}'")
     refuse('test must run validate and the mutation tests');
   if (manifest.scripts?.['quality:local'] !== 'pnpm test') refuse('quality:local must run test');
   if (!process.exitCode)

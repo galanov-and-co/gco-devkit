@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "validate": "node validate.mjs",
-    "test": "node validate.mjs && node --test",
+    "test": "node validate.mjs && node --test '**/*.test.{js,mjs,cjs}'",
     "quality:local": "pnpm test",
     "lint": "eslint . --max-warnings 0"
   },
