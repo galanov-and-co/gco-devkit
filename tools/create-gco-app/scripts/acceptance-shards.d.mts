@@ -30,6 +30,7 @@ export function readDurations(root?: string): Record<string, number>;
 export function weigh(files: readonly string[], durations: Readonly<Record<string, number>>): Required<Weighted>[];
 export function pack(weighted: readonly Weighted[], bound: number): Entry[];
 export function groups(mode: string, files: readonly string[]): { lane: Lane; files: string[] }[];
+export function fullRunFiles(files: readonly string[]): string[];
 export function matrix(
   mode: string,
   bound: number,

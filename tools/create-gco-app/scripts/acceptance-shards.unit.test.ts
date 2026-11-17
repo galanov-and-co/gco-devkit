@@ -9,6 +9,7 @@ import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { PRIVATE_LANE_FILES } from '../acceptance/harness/lanes.js';
 import {
+  fullRunFiles,
   groups,
   matrix,
   pack,
@@ -129,6 +130,12 @@ describe('groups and matrix', () => {
     expect(filesOf({ include: m.include.slice(1) }).sort()).toEqual([t('structure-a'), t('structure-b')]);
   });
 
+  it('a full run holds the run files and the visual file, never a structure file', () => {
+    expect(fullRunFiles(files)).toEqual(
+      [t('run-root-checks'), t('build-root'), VISUAL_FILE, PRIVATE_LANE_FILES[0]!, PRIVATE_LANE_FILES[1]!].sort(),
+    );
+  });
+
   it('refuses an unknown mode', () => {
     expect(() => groups('nightly', files)).toThrow(/unknown mode/);
   });
@@ -158,5 +165,18 @@ describe('readDurations', () => {
     expect(() => readDurations(root({}))).toThrow(/no "files"/);
     expect(() => readDurations(root({ files: { [t('a')]: 0 } }))).toThrow(/not a positive number/);
     expect(() => readDurations(root({ files: { [t('a')]: '3' } }))).toThrow(/not a positive number/);
+  });
+
+  it('reads an estimate marked unmeasured as a weight, and refuses a mark with no figure or no reason', () => {
+    const files = { [t('a')]: 2, [t('b')]: 40 };
+    expect(readDurations(root({ files, unmeasured: { [t('b')]: 'failed at its gate' } }))).toEqual(files);
+    expect(() => readDurations(root({ files, unmeasured: { [t('c')]: 'x' } }))).toThrow(/no figure/);
+    expect(() => readDurations(root({ files, unmeasured: { [t('b')]: ' ' } }))).toThrow(/no reason/);
+    expect(() => readDurations(root({ files, unmeasured: [] }))).toThrow(/not an object/);
+  });
+
+  it('the committed file reads, and every suite file has a figure', () => {
+    const durations = readDurations();
+    expect(suiteFiles().filter((f) => durations[f] === undefined)).toEqual([]);
   });
 });
