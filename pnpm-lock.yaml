@@ -717,6 +717,9 @@ importers:
       '@galanov-and-co/issues':
         specifier: workspace:*
         version: link:../../packages/issues
+      '@galanov-and-co/start-stack':
+        specifier: workspace:*
+        version: link:../start-stack
       '@galanov-and-co/vitest-no-skips':
         specifier: workspace:*
         version: link:../../packages/vitest-no-skips

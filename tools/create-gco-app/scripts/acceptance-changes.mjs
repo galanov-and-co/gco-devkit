@@ -1,0 +1,245 @@
+#!/usr/bin/env node
+/**
+ * The `changes` step of devkit CI's planner: which acceptance work a run needs.
+ *
+ *   node tools/create-gco-app/scripts/acceptance-changes.mjs
+ *
+ * Writes three flags to `$GITHUB_OUTPUT`, and the closure, each file's class and the decision to
+ * `$GITHUB_STEP_SUMMARY`:
+ *
+ * - `run`: the acceptance suite's fleet shards. True when the change touches `tools/create-gco-app/`, a package the
+ *   templates link (an `@galanov-and-co/*` package under `configs/` or `packages/`, as `discoverDevkitPackages` finds
+ *   them less the `tools/*` apps), a `gco-*.yml` reusable workflow or a composite action under `.github/actions/`.
+ * - `visual`: `run-frontend-visual`, in `acceptance-visual`. It follows `run`.
+ * - `parity`: `acceptance-parity`. False only when every changed file is in the skip set: a file of a workspace package
+ *   outside create-gco-app's dependency closure, a Markdown file outside `tools/create-gco-app/`, or
+ *   `.release-please-manifest.json`. Any other file runs it, an unlisted root file included.
+ *
+ * The changed files are what the pull request brings into `main`: the event's merge commit is checked out at depth 2,
+ * its second parent must be the head sha, and the list is `git diff --no-renames --name-only HEAD^1 HEAD`. On `push`
+ * nothing is diffed: `parity` is true, `run` and `visual` false, since the nightly covers `main`.
+ *
+ * create-gco-app's own release-please pull request does not follow the path rule for `run` and `visual`: it changes only
+ * the changelog, the version and the manifest, so the suite runs only when no green full run exists for the tree it
+ * releases, the base commit's. A full run uploads `acceptance-full-<tree>`; the lookup reads the artifacts API and an
+ * API error fails the step.
+ *
+ * Nothing falls back: a missing or wrong second parent, an empty list, another event, or a closure without
+ * `tools/create-gco-app` or `tools/i18n-cli` throws, which fails the planner and so `Build & Test`.
+ */
+
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const CREATE_GCO_APP = 'tools/create-gco-app';
+/** The packages the closure must hold: the scaffolder, and the i18n CLI its scaffolds run. */
+export const REQUIRED_IN_CLOSURE = [CREATE_GCO_APP, 'tools/i18n-cli'];
+export const RELEASE_MANIFEST = '.release-please-manifest.json';
+export const CGA_RELEASE_BRANCH = 'release-please--branches--main--components--create-gco-app';
+/** The roots `discoverDevkitPackages` reads that the templates link; `tools/*` apps are not linked. */
+const LINKED_ROOTS = ['configs', 'packages'];
+const INTERNAL_SCOPE = '@galanov-and-co/';
+
+/** The artifact name a green full acceptance run uploads for the tree it tested. */
+export function fullRunArtifactName(tree) {
+  return `acceptance-full-${tree}`;
+}
+
+/** `git` in `cwd`, stdout trimmed; throws on a non-zero exit. */
+export function git(cwd, args) {
+  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+/**
+ * The files the pull request brings into `main`, from the checked-out merge commit. Throws unless `HEAD^2` exists and
+ * is `headSha`, and on an empty list.
+ */
+export function changedFiles(cwd, headSha) {
+  let second;
+  try {
+    second = git(cwd, ['rev-parse', '--verify', '--quiet', 'HEAD^2']);
+  } catch {
+    throw new Error(
+      'the checkout has no HEAD^2: check out the pull request merge commit at fetch-depth 2. ' +
+        'A re-run reuses the same merge commit; push again to get a new one.',
+    );
+  }
+  if (second !== headSha) {
+    throw new Error(
+      `the merge commit's second parent ${second} is not the pull request head ${headSha}. ` +
+        'A re-run reuses the same merge commit; push again to get a new one.',
+    );
+  }
+  const out = git(cwd, ['-c', 'core.quotePath=false', 'diff', '--no-renames', '--name-only', 'HEAD^1', 'HEAD']);
+  const files = out === '' ? [] : out.split('\n');
+  if (files.length === 0) throw new Error('the merge commit changes no file');
+  return files;
+}
+
+/** Workspace package directories relative to `root` (`.` for the root importer), from `pnpm ls`. */
+export function pnpmPackageDirs(root, filterArgs) {
+  const out = execFileSync('pnpm', [...filterArgs, 'ls', '--depth', '-1', '--json'], {
+    cwd: root,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  return JSON.parse(out)
+    .map((p) => path.relative(root, p.path).split(path.sep).join('/') || '.')
+    .sort();
+}
+
+/** The workspace: every package directory, and create-gco-app's dependency closure, from the lockfile's graph. */
+export function readWorkspace(root) {
+  return {
+    packages: pnpmPackageDirs(root, ['-r']),
+    closure: pnpmPackageDirs(root, ['--filter', `${INTERNAL_SCOPE}create-gco-app...`]),
+  };
+}
+
+/** The package directories the templates link: `@galanov-and-co/*` packages under `configs/` and `packages/`. */
+export function linkedPackageDirs(root) {
+  const dirs = [];
+  for (const base of LINKED_ROOTS) {
+    const abs = path.join(root, base);
+    if (!existsSync(abs)) continue;
+    for (const entry of readdirSync(abs, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const manifest = path.join(abs, entry.name, 'package.json');
+      if (!existsSync(manifest)) continue;
+      const name = JSON.parse(readFileSync(manifest, 'utf8')).name;
+      if (typeof name === 'string' && name.startsWith(INTERNAL_SCOPE)) dirs.push(`${base}/${entry.name}`);
+    }
+  }
+  return dirs.sort();
+}
+
+/** The deepest workspace package directory holding `file`, or `.` for a root file. */
+function owningPackage(file, packages) {
+  let best = '.';
+  for (const dir of packages) {
+    if (dir !== '.' && file.startsWith(`${dir}/`) && dir.length > best.length) best = dir;
+  }
+  return best;
+}
+
+/**
+ * One file's class: whether it is in the parity skip set, and whether it sets `run`. `workspace` holds `packages`,
+ * `closure` and `linked`, each a list of package directories.
+ */
+export function classify(file, workspace) {
+  const runReason = file.startsWith(`${CREATE_GCO_APP}/`)
+    ? 'create-gco-app'
+    : workspace.linked.some((dir) => file.startsWith(`${dir}/`))
+      ? 'a package the templates link'
+      : /^\.github\/workflows\/gco-[^/]*\.yml$/.test(file)
+        ? 'a reusable workflow'
+        : file.startsWith('.github/actions/')
+          ? 'a composite action'
+          : undefined;
+  const owner = owningPackage(file, workspace.packages);
+  const skipReason =
+    file === RELEASE_MANIFEST
+      ? 'the release manifest'
+      : file.endsWith('.md') && !file.startsWith(`${CREATE_GCO_APP}/`)
+        ? 'Markdown outside create-gco-app'
+        : owner !== '.' && !workspace.closure.includes(owner)
+          ? `${owner}, outside create-gco-app's closure`
+          : undefined;
+  return { file, run: runReason !== undefined, runReason, skip: skipReason !== undefined, skipReason };
+}
+
+/** Throws unless the closure holds every package in `REQUIRED_IN_CLOSURE`. */
+export function checkClosure(closure) {
+  const missing = REQUIRED_IN_CLOSURE.filter((dir) => !closure.includes(dir));
+  if (missing.length > 0) {
+    throw new Error(`create-gco-app's closure lacks ${missing.join(', ')}: the pnpm query or the graph is wrong`);
+  }
+}
+
+/**
+ * Whether a green full run tested `tree`: an unexpired `acceptance-full-<tree>` artifact whose run succeeded. `ghApi`
+ * takes an API path and returns parsed JSON, throwing on an API error.
+ */
+export function greenFullRunExists(tree, ghApi, repository) {
+  const name = fullRunArtifactName(tree);
+  const listing = ghApi(`repos/${repository}/actions/artifacts?name=${encodeURIComponent(name)}&per_page=100`);
+  for (const artifact of listing.artifacts ?? []) {
+    if (artifact.expired || artifact.name !== name) continue;
+    const runId = artifact.workflow_run?.id;
+    if (runId === undefined) continue;
+    const run = ghApi(`repos/${repository}/actions/runs/${runId}`);
+    if (run.conclusion === 'success') return { runId, url: run.html_url };
+  }
+  return undefined;
+}
+
+/** `gh api <path>`, parsed. Throws on any API error, so a failed lookup is never read as "no run". */
+export function ghApiCli(apiPath) {
+  return JSON.parse(execFileSync('gh', ['api', apiPath], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
+}
+
+/**
+ * The decision for one event. `env` carries `GITHUB_EVENT_NAME`, and on `pull_request` `PR_HEAD_SHA`, `PR_HEAD_REF` and
+ * `GITHUB_REPOSITORY`; `deps` supplies the workspace reader and the API, so tests run without pnpm or the network.
+ */
+export function decide(root, env, deps = {}) {
+  const event = env.GITHUB_EVENT_NAME;
+  if (event === 'push') {
+    return { event, run: false, visual: false, parity: true, files: [], closure: [], reason: 'push: the nightly covers main' };
+  }
+  if (event !== 'pull_request') throw new Error(`no rule for a ${JSON.stringify(event)} event`);
+  const headSha = env.PR_HEAD_SHA;
+  if (!headSha) throw new Error('PR_HEAD_SHA is not set');
+
+  const workspace = (deps.readWorkspace ?? readWorkspace)(root);
+  checkClosure(workspace.closure);
+  const linked = (deps.linkedPackageDirs ?? linkedPackageDirs)(root);
+  const files = changedFiles(root, headSha).map((file) => classify(file, { ...workspace, linked }));
+  const parity = files.some((f) => !f.skip);
+
+  let run = files.some((f) => f.run);
+  let reason = run ? 'a changed file sets run' : 'no changed file sets run';
+  if (env.PR_HEAD_REF === CGA_RELEASE_BRANCH) {
+    const tree = git(root, ['rev-parse', 'HEAD^1^{tree}']);
+    const found = greenFullRunExists(tree, deps.ghApi ?? ghApiCli, env.GITHUB_REPOSITORY);
+    run = found === undefined;
+    reason = found
+      ? `create-gco-app release: run ${found.runId} already ran the suite green on base tree ${tree}`
+      : `create-gco-app release: no green full run of base tree ${tree}`;
+  }
+  return { event, run, visual: run, parity, files, closure: workspace.closure, reason };
+}
+
+/** The step summary: the closure, each file's class and the decision. */
+export function summary(decision) {
+  const lines = [
+    '### Acceptance changes',
+    '',
+    `run: ${decision.run}, visual: ${decision.visual}, parity: ${decision.parity} (${decision.reason})`,
+    '',
+  ];
+  if (decision.closure.length > 0) lines.push(`create-gco-app's closure: ${decision.closure.join(', ')}`, '');
+  if (decision.files.length > 0) {
+    lines.push('| File | Sets run | Parity skip set |', '|---|---|---|');
+    for (const f of decision.files) {
+      lines.push(`| \`${f.file}\` | ${f.runReason ?? 'no'} | ${f.skipReason ?? 'no'} |`);
+    }
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const root = git(process.cwd(), ['rev-parse', '--show-toplevel']);
+    const decision = decide(root, process.env);
+    const out = `run=${decision.run}\nvisual=${decision.visual}\nparity=${decision.parity}\n`;
+    process.stdout.write(out);
+    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, out);
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary(decision));
+  } catch (err) {
+    process.stderr.write(`::error title=Acceptance changes::${err.message}\n`);
+    process.exit(1);
+  }
+}
