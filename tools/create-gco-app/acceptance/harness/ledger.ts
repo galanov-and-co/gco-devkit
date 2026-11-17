@@ -71,7 +71,11 @@ export interface LedgerEntry {
   readonly ciStepsExecuted: readonly string[];
   readonly copies: number;
   readonly copyMs: number;
-  /** Each test that made a copy, by its suite-qualified name. Copies a hook made count only in `copies`. */
+  /**
+   * Each test that made a copy, by its suite-qualified name. Copies a `beforeAll` or
+   * `afterAll` hook made count only in `copies`; a `beforeEach` or `afterEach` copy
+   * counts toward the test it ran for.
+   */
   readonly copiesByTest: Readonly<Record<string, CopyTally>>;
   readonly testsPassed: number;
 }

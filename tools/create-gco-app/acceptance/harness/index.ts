@@ -183,7 +183,7 @@ export {
   type ReadSet,
 } from './workspace.js';
 
-// Read sets negatives declare (Phase 6).
+// Read sets negatives declare.
 export {
   WITHOUT_NODE_MODULES,
   MATURITY_GATE,
