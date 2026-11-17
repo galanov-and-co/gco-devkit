@@ -81,6 +81,7 @@ import {
   withoutCommandEcho,
   workerDir,
   goEnv,
+  installGoTools,
   type GeneratedScaffold,
   MATURITY_GATE,
   osvScan,
@@ -278,7 +279,11 @@ describe('run — root checks (full-multi-stack) [run]', () => {
     // (workers + Go) AND root-wide scan/deps checks via the shared install.
     const shared = await loadSharedScaffolds();
     scaffold = shared.fullMultiStack;
-  });
+    // The root `openapi:codegen` drives each Go service's `make openapi-codegen`,
+    // which needs the pinned `oapi-codegen`; a clean CI runner has none (packed run
+    // 44161895440: `oapi-codegen: No such file or directory`).
+    await installGoTools(['oapi-codegen']);
+  }, 15 * 60_000);
 
   // ── deps:maturity-gate:check ───────────────────────────────────────────
   //
