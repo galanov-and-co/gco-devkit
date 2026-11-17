@@ -87,7 +87,9 @@ export const readdirSync = (path: string): string[] => {
 export function readFileSync(path: string): Uint8Array;
 export function readFileSync(path: string, encoding: 'utf8'): string;
 export function readFileSync(path: string, encoding?: 'utf8'): string | Uint8Array {
-  return fs.readFileSync(given(path), encoding);
+  // Two calls, not one with `encoding` passed through: @types/node 26.4.0 and later have no overload that
+  // takes `'utf8' | undefined`.
+  return encoding === undefined ? fs.readFileSync(given(path)) : fs.readFileSync(given(path), encoding);
 }
 /** A link's target, as it is spelled. */
 export const readlinkSync = (path: string): string => {
