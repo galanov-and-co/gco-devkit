@@ -13,7 +13,10 @@
  * test that went through it would assert whatever this host happens to have.
  */
 
-import { describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
 import {
   ALL_CAPABILITIES,
   CAPABILITIES_ENV,
@@ -21,8 +24,16 @@ import {
   GATE_REASON_PLACEHOLDER,
   normalizeGateReasons,
   parseDeclaredCapabilities,
+  browsersInstalled,
+  browsersPlanCommand,
+  DIND_PROBE_IMAGE,
+  dindProbeCommand,
+  dindVisible,
+  planInstallLocations,
   probeCommand,
   probeCommandKey,
+  scaffoldPlaywrightVersion,
+  type ProbeRunner,
   skipAllowList,
   type Capability,
   type CapabilityEnvironment,
@@ -162,16 +173,11 @@ describe('normalizeGateReasons', () => {
 });
 
 describe('probe commands', () => {
-  it('resolves the three docker-backed capabilities through ONE command', () => {
-    // `undeclaredMissingCapabilities()` runs at vitest-config load, before
-    // anything collects. Three separate `docker info` spawns at a 20 s timeout
-    // each is up to a minute of dead time on the default (undeclared) posture;
-    // sharing the command means `commandCache` spawns once.
-    const keys = (['docker', 'docker-dind', 'browsers'] as const).map((c) =>
-      probeCommandKey(probeCommand(c)),
-    );
-    expect(new Set(keys).size).toBe(1);
-    expect(keys[0]).toBe('docker info --format {{.ServerVersion}}');
+  it('probes docker-dind and browsers by a check, not by the daemon probe', () => {
+    // A reachable daemon shows neither: the fleet's DinD sidecar sees only the paths bound into it, and Playwright's
+    // Chromium is a host install the daemon knows nothing about.
+    expect(() => probeCommand('docker-dind')).toThrow(/check/);
+    expect(() => probeCommand('browsers')).toThrow(/check/);
   });
 
   it('keeps the independent toolchain probes distinct', () => {
@@ -198,5 +204,124 @@ describe('skipAllowList', () => {
     // `NoUnexpectedSkips` requires BOTH globs to match; the entry is deliberately
     // blanket — the reporter cannot see WHY a test skipped (decisions.md §8).
     expect(allow[0]).toEqual({ file: '**', fullName: '*' });
+  });
+});
+
+const scratchDirs: string[] = [];
+afterAll(() => {
+  for (const dir of scratchDirs) rmSync(dir, { recursive: true, force: true });
+});
+
+/** A scratch directory for one test, removed after the file. */
+function scratch(): string {
+  const dir = mkdtempSync(path.join(tmpdir(), 'cga-capabilities-unit-'));
+  scratchDirs.push(dir);
+  return dir;
+}
+
+describe('dindVisible', () => {
+  /** A daemon that mounts `-v <host>:/probe` and answers `cat /probe/marker` from the host's file. */
+  const sharingDaemon: ProbeRunner = (command) => {
+    const mount = command[command.indexOf('-v') + 1]!;
+    const hostDir = mount.slice(0, mount.indexOf(':/probe'));
+    return readFileSync(path.join(hostDir, 'marker'), 'utf8') + '\n';
+  };
+
+  it('is true when the container reads back the marker written on the host', () => {
+    expect(dindVisible(sharingDaemon, scratch())).toBe(true);
+  });
+
+  it('is false when the daemon does not see the host path', () => {
+    // A DinD sidecar without the bind: the mount resolves to an empty directory in the daemon's own filesystem.
+    expect(dindVisible(() => undefined, scratch())).toBe(false);
+  });
+
+  it('is false when the container prints something other than the marker', () => {
+    expect(dindVisible(() => 'some-other-token\n', scratch())).toBe(false);
+  });
+
+  it('runs the pinned image over a read-only bind of a directory under the base, and removes it', () => {
+    const base = scratch();
+    let seen: readonly string[] = [];
+    dindVisible((command) => {
+      seen = command;
+      return undefined;
+    }, base);
+    const mount = seen[seen.indexOf('-v') + 1]!;
+    expect(path.dirname(mount.slice(0, mount.indexOf(':/probe')))).toBe(base);
+    expect(seen).toEqual(dindProbeCommand(mount.slice(0, mount.indexOf(':/probe'))));
+    expect(seen).toContain(DIND_PROBE_IMAGE);
+    expect(mount.endsWith(':/probe:ro')).toBe(true);
+    expect(readdirSync(base)).toEqual([]);
+  });
+
+  it('is false, not a throw, when the base cannot be written', () => {
+    expect(dindVisible(sharingDaemon, path.join(scratch(), 'missing'))).toBe(false);
+  });
+});
+
+describe('browsersInstalled', () => {
+  /** Two install dirs, each with or without Playwright's completion marker, and a plan naming them. */
+  function host(complete: readonly boolean[]): { plan: string } {
+    const root = scratch();
+    const lines = complete.map((done, i) => {
+      const dir = path.join(root, `component-${i}`);
+      mkdirSync(dir);
+      if (done) writeFileSync(path.join(dir, 'INSTALLATION_COMPLETE'), '');
+      return `Chrome for Testing ${i}\n  Install location:    ${dir}\n  Download url:        https://example.invalid/${i}.zip\n`;
+    });
+    return { plan: lines.join('\n') };
+  }
+
+  it('is true when every planned location holds the completion marker', () => {
+    const { plan } = host([true, true]);
+    expect(browsersInstalled(() => plan, '1.2.3')).toBe(true);
+  });
+
+  it('is false when one location lacks the completion marker', () => {
+    const { plan } = host([true, false]);
+    expect(browsersInstalled(() => plan, '1.2.3')).toBe(false);
+  });
+
+  it('is false when the plan command fails', () => {
+    expect(browsersInstalled(() => undefined, '1.2.3')).toBe(false);
+  });
+
+  it('is false when the plan names no location', () => {
+    expect(browsersInstalled(() => 'nothing to do\n', '1.2.3')).toBe(false);
+  });
+
+  it('asks the given Playwright version for a dry run of Chromium', () => {
+    let seen: readonly string[] = [];
+    browsersInstalled((command) => {
+      seen = command;
+      return undefined;
+    }, '1.2.3');
+    expect(seen).toEqual(browsersPlanCommand('1.2.3'));
+    expect(seen).toEqual(['npx', '--yes', 'playwright@1.2.3', 'install', '--dry-run', 'chromium']);
+  });
+
+  it('reads each install location from the plan', () => {
+    expect(
+      planInstallLocations(
+        'a\n  Install location:    /x/chromium-1\nb\n Install location: /y z/ffmpeg \n',
+      ),
+    ).toEqual(['/x/chromium-1', '/y z/ffmpeg']);
+  });
+});
+
+describe('scaffoldPlaywrightVersion', () => {
+  it('reads the exact @playwright/test the scaffold catalog pins', () => {
+    expect(scaffoldPlaywrightVersion()).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+
+  it('refuses a range or a missing entry', () => {
+    const dir = scratch();
+    const ranged = path.join(dir, 'ranged.yaml');
+    writeFileSync(ranged, "catalog:\n  '@playwright/test': ^1.2.3\n");
+    expect(() => scaffoldPlaywrightVersion(ranged)).toThrow(/not an exact version/);
+    const missing = path.join(dir, 'missing.yaml');
+    writeFileSync(missing, 'catalog: {}\n');
+    expect(() => scaffoldPlaywrightVersion(missing)).toThrow(/not an exact version/);
   });
 });
