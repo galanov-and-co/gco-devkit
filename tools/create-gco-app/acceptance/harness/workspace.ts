@@ -307,10 +307,9 @@ export function projectDirFor(scenarioDir: string, projectName: string): string 
  *
  * A read set that omits a file its check reads makes the check fail for that
  * reason instead of the mutation's, so a negative that declares one pins its
- * finding, never only a non-zero exit. That covers the paths whose absence
- * changes the check's outcome; a set keeps no path whose absence changes
- * nothing. Each entry must match at least one path in the source, or the copy
- * is refused: a misspelt entry would shrink the copy silently.
+ * finding, never only a non-zero exit. Each entry must match at least one path in
+ * the source, or the copy is refused: a misspelt entry would shrink the copy
+ * silently.
  */
 export type ReadSet = readonly string[];
 
@@ -887,16 +886,6 @@ async function hasDir(projectDir: string, rel: string): Promise<boolean> {
 }
 
 /**
- * Verify one copy against the samples `collectCopySamples` took from its
- * source. Every method goes through this — a method that errors OR fails
- * verification demotes; under a pin it is a hard error.
- *
- * Exported alongside `collectCopySamples` so the proof rows can hand it a
- * deliberately-broken copy. Nothing the ladder can be made to do produces an
- * absolutised symlink or a stripped exec bit on demand, so without direct rows
- * this whole function could be deleted unnoticed.
- */
-/**
  * Every symlink under `rel` in a read-set copy that does not resolve, project-relative.
  * Walks with `lstat`, never through a link, and skips `node_modules` (a read-set copy
  * holds none).
@@ -920,6 +909,16 @@ async function danglingLinks(root: string, rel: string): Promise<string[]> {
   return dangling.sort();
 }
 
+/**
+ * Verify one copy against the samples `collectCopySamples` took from its
+ * source. Every method goes through this — a method that errors OR fails
+ * verification demotes; under a pin it is a hard error.
+ *
+ * Exported alongside `collectCopySamples` so the proof rows can hand it a
+ * deliberately-broken copy. Nothing the ladder can be made to do produces an
+ * absolutised symlink or a stripped exec bit on demand, so without direct rows
+ * this whole function could be deleted unnoticed.
+ */
 export async function verifyCopy(dest: string, samples: CopySamples): Promise<void> {
   let actual: string[];
   try {

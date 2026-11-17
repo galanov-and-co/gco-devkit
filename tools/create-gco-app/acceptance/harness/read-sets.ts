@@ -9,8 +9,7 @@
  *
  * Each read set says why each path is in it. A path a check reads that the set
  * leaves out makes the check fail for that reason instead of the mutation's, so
- * every negative that takes one pins its finding, never only a non-zero exit, and
- * a set keeps no path whose absence changes nothing.
+ * every negative that takes one pins its finding, never only a non-zero exit.
  *
  * None of these copies holds `node_modules`. They rely on the suite running under
  * `pnpm exec vitest`, which exports `pnpm_config_verify_deps_before_run=false`;
