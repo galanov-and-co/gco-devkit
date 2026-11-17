@@ -91,6 +91,12 @@ describe('hermescFor — the hermesc Expo runs for an app (@expo/metro-config 57
     expect(hermescFor(APP, host({ exists: (file) => file === sdks }))).toBe(sdks);
   });
 
+  it("takes the hermes-compiler binary before react-native's sdks/hermesc when both exist", () => {
+    const sdks = `${REACT_NATIVE}/sdks/hermesc/linux64-bin/hermesc`;
+    const exists = (file: string): boolean => file === sdks || shipped(file);
+    expect(hermescFor(APP, host({ exists }))).toBe(`${COMPILER}/hermesc/linux64-bin/hermesc`);
+  });
+
   it("throws Expo's own error when no candidate exists", () => {
     expect(() => hermescFor(APP, host({ exists: () => false }))).toThrow('Cannot find the hermesc executable.');
   });
