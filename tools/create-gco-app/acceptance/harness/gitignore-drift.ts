@@ -51,7 +51,7 @@ export const NOT_WRITTEN_BY_ANY_CHECK: ReadonlySet<string> = new Set([
   '*.key',
   '*.mobileprovision',
   // Metro/Expo leftovers. `expo export` DOES run Metro against the shared
-  // scaffold (`run-mobile-checks` `build` positive) and was observed emitting
+  // scaffold (`run-mobile-hermes-export` `build` positive) and was observed emitting
   // none of these — verified, not assumed.
   'expo-env.d.ts.bak',
   '.metro-health-check*',

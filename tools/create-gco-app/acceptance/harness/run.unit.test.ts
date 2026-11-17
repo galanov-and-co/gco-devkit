@@ -12,6 +12,7 @@ import {
   rowGate,
   runRowKeys,
   VISUAL_ROW_KEYS,
+  HERMES_EXPORT_ROW_KEYS,
   type RowRegistrar,
 } from './run.js';
 
@@ -278,5 +279,16 @@ describe('VISUAL_ROW_KEYS — the frontend rows run-frontend-visual registers', 
     expect(() => rowGate('frontend', testApi, { battery: 'full', [kind]: [...VISUAL_ROW_KEYS, 'vrt:check:renamed'] })).toThrow(
       'the frontend row scope names vrt:check:renamed, which RUN_ROWS.frontend does not declare',
     );
+  });
+});
+
+describe('HERMES_EXPORT_ROW_KEYS — the mobile rows run-mobile-hermes-export registers', () => {
+  it('names only rows RUN_ROWS.mobile declares, each once', () => {
+    const mobile = runRowKeys()
+      .filter((row) => row.startsWith('mobile/'))
+      .map((row) => row.slice('mobile/'.length).split(' ')[0]);
+    expect(HERMES_EXPORT_ROW_KEYS.length).toBeGreaterThan(0);
+    expect(new Set(HERMES_EXPORT_ROW_KEYS).size).toBe(HERMES_EXPORT_ROW_KEYS.length);
+    for (const key of HERMES_EXPORT_ROW_KEYS) expect(mobile, key).toContain(key);
   });
 });

@@ -109,8 +109,9 @@ runs:
               exit 1
             fi
             # --clear: Metro caches transforms across EXPO_PUBLIC_APP_ENV values, so a warm cache can bundle the
-            # pseudo catalogs a production export resolves to nothing. --no-bytecode: hermes-compiler ships no linux
-            # arm64 hermesc, so a bytecode export dies on an arm64 runner ("hermesc: 1: ELF: not found"). The scan
+            # pseudo catalogs a production export resolves to nothing. --no-bytecode: hermes-compiler's only linux
+            # hermesc is an x86-64 ELF, so a bytecode export dies on an arm64 runner, where /bin/sh is handed the
+            # binary ("hermesc: 1: Syntax error: word unexpected (expecting ")")", gco-devkit#1311). The scan
             # reads text, and the bytecode compiler adds no string: the JavaScript bundle holds every one, the
             # sentinel as Metro escapes it (\u2063).
             EXPO_PUBLIC_APP_ENV=production EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 \

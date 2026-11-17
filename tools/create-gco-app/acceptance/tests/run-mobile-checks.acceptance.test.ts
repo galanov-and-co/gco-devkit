@@ -28,19 +28,24 @@
  *  |              |                                        | beside one allowed    |
  *  |              |                                        | to lack it (per-face  |
  *  |              |                                        | allowance)            |
- *  | build        | expo export emits a Hermes bundle      | unresolvable import   |
- *  | (expo export)| (>0 .hbc; Metro/babel/Uniwind assemble)| (Metro resolve error) |
- *  |              | AND the bundle carries tokens that     | root layout's         |
- *  |              | exist only in src/global.css           | `import '../global    |
- *  |              |                                        | .css'` deleted —      |
- *  |              |                                        | asserts EXIT 0 with   |
- *  |              |                                        | the tokens GONE       |
+ *  | build        | in `run-mobile-hermes-export` (below)  | unresolvable import   |
+ *  | (expo export)|                                        | (Metro resolve error) |
  *  | eas-build-   | EAS's order on an app with native keys:| the sync back in      |
  *  | pre-install  | the hook, then `expo prebuild` per     | `eas-build-post-      |
  *  |              | platform; every language's             | install`, run AFTER   |
  *  |              | `InfoPlist.strings` and `strings.xml`  | prebuild — asserts    |
  *  |              | holds its exact string and prebuild    | EXIT 0 with the files |
  *  |              | prints no locale-file warning          | ABSENT                |
+ *
+ * The `build` rows that compile Hermes bytecode — the positive (a Hermes bundle
+ * that carries the tokens only `src/global.css` holds) and the token-graph
+ * negative — are `RUN_ROWS.mobile` rows (`HERMES_EXPORT_ROW_KEYS`) registered by
+ * `run-mobile-hermes-export`. They need a host that runs the x86-64 `hermesc`
+ * (gco-devkit#1311); every row here runs on any host with Node and pnpm. This
+ * file registers every other mobile row (`{ except: HERMES_EXPORT_ROW_KEYS }`).
+ * `build:negative` stays here: Metro fails on the unresolvable import before
+ * hermesc runs. The describe titles are shared, so a row's name does not depend
+ * on the file.
  *
  * §6.4 NO-OP RULES applied here:
  *  - lint:code is check-only (`eslint . --max-warnings 0`); the positive proof runs
@@ -124,7 +129,8 @@
  *
  * ─────────────────────────────────────────────────────────────────────────────
  * PER-INSTANCE BATTERY (§6.7). The FIRST app (`rider`) runs every row above.
- * The SECOND (`driver`) runs three:
+ * The SECOND (`driver`) runs three, the `build` one in
+ * `run-mobile-hermes-export`:
  *
  *  | kept on a later app     | why it is per-instance                          |
  *  |-------------------------|-------------------------------------------------|
@@ -194,6 +200,7 @@ import {
   countEslintRule,
   countTotalTests,
   extractJson,
+  HERMES_EXPORT_ROW_KEYS,
   isFile,
   loadSharedScaffolds,
   makeScenarioDir,
@@ -247,54 +254,6 @@ function assertionVerdict(
   return test?.status === undefined
     ? undefined
     : { status: test.status, failureMessages: test.failureMessages ?? [] };
-}
-
-/**
- * Strings that reach a Hermes bundle ONLY through `src/global.css` — the proof
- * that the Tailwind token entry is in the bundler's module graph
- * (mobile/styling.md §1, gco-devkit#215).
- *
- * Both are pinned deliberately, and neither alone is enough:
- *
- *  - `--muted-foreground` is a token NAME, and `global.css` is the ONLY file in
- *    the mobile template that contains that exact string (measured:
- *    `grep -rn -e '--muted-foreground' templates/components/mobile` hits
- *    `src/global.css` three times and nothing else). `src/app/index.tsx` does
- *    carry `text-muted-foreground` — in a comment AND in two live `className`
- *    strings, which DO reach the bundle — but the leading `--` means the token
- *    name is not a substring of the utility class, so a hit on it attributes to
- *    the stylesheet and to nothing else.
- *  - `231 0 11` is the `destructive` light-scheme channel triplet, a token
- *    VALUE that exists in no source file but `global.css`. A pipeline that
- *    carried the names while dropping the values would pass on the name alone.
- *
- * Measured on a real scaffold before this assertion was written: absent from
- * both bundles without the root layout's import, present in both with it.
- */
-const GLOBAL_CSS_ONLY_TOKENS = ['--muted-foreground', '231 0 11'] as const;
-
-/**
- * Which of `GLOBAL_CSS_ONLY_TOKENS` appear in an export's Hermes bundles.
- *
- * Hermes bytecode is not text, but its string table is stored verbatim, so a
- * `latin1` read finds a literal byte sequence without the false negatives a
- * `utf-8` decode of arbitrary bytes would introduce.
- */
-async function readBundleTokens(
-  outDir: string,
-  bundles: string[],
-): Promise<string[]> {
-  const found = new Set<string>();
-  for (const file of bundles.filter((f) => f.endsWith('.hbc'))) {
-    const bytes = await readFile(
-      path.join(outDir, '_expo', 'static', 'js', 'ios', file),
-      'latin1',
-    );
-    for (const token of GLOBAL_CSS_ONLY_TOKENS) {
-      if (bytes.includes(token)) found.add(token);
-    }
-  }
-  return [...found];
 }
 
 /** What `expo prebuild` prints for a language whose `locales` file it cannot read; it then skips the language and exits 0. */
@@ -465,7 +424,7 @@ function mobileChecks(
      * observe which app it ran in, so a second run of them is not per-instance
      * coverage.
      */
-    const rows = rowGate('mobile', it, { battery });
+    const rows = rowGate('mobile', it, { battery, except: HERMES_EXPORT_ROW_KEYS });
 
     // ── deps:expo-catalog:check ──────────────────────────────────────────
     rows('deps:expo-catalog:check:positive').skipIf(gate.skip)(
@@ -1047,147 +1006,8 @@ function mobileChecks(
     );
 
     // ── build (expo export — JS/Metro/babel/Uniwind bundle) ──────────────
-    rows('build:positive').skipIf(gate.skip)(
-      'build — expo export emits a Hermes bundle [positive]',
-      async () => {
-        const scaffold = getScaffold();
-        const appDir = path.join(scaffold.projectDir, mobileDir(name));
-        // The JS "build": `expo export` runs Metro over the `expo-router/entry`
-        // graph (babel-preset-expo + `react-native-worklets/plugin` + Uniwind's
-        // Metro transform) and emits a Hermes bundle. DETERMINISTIC + OFFLINE
-        // (no live registry — unlike the exempt `expo-doctor` below), so it
-        // belongs in the acceptance tier: this is the gate that catches an Expo
-        // SDK bump breaking the entry point / babel / metro / plugin graph.
-        // The output BUNDLE goes to a scenario dir in the suite base (never written
-        // into the shared scaffold; Expo copies assets into it from the pnpm store,
-        // and such a copy lives in the suite base, gco-devkit#536); any incidental Metro/.expo cache Metro drops in the app dir
-        // is a tolerated idempotent artifact per the read-only contract — the
-        // same as the sibling format/lint/test:unit positive checks, which also
-        // run in place against the shared app dir.
-        const outDir = await makeScenarioDir(`mobile-${name}-export`);
-        try {
-          const result = await runCommand(
-            'pnpm',
-            [
-              'exec',
-              'expo',
-              'export',
-              '--platform',
-              'ios',
-              '--output-dir',
-              outDir,
-            ],
-            { cwd: appDir, timeout: 10 * 60_000 },
-          );
-          expect(
-            result.exitCode,
-            `mobile ${name} expo export failed:\n` + result.output.slice(-3000),
-          ).toBe(0);
-          // §6.4 no-op proof — a real Hermes bundle must exist. An export that
-          // silently emitted nothing (bad entry / empty graph) would exit 0 and
-          // vacuously pass without this.
-          const iosBundles = await readdir(
-            path.join(outDir, '_expo', 'static', 'js', 'ios'),
-          ).catch(() => [] as string[]);
-          expect(
-            iosBundles.some((f) => f.endsWith('.hbc')),
-            `mobile ${name} expo export emitted no Hermes bundle — no-op (§6.4)`,
-          ).toBe(true);
-          // gco-devkit#215 — a bundle EXISTING is not a bundle carrying the
-          // app's design tokens. `metro.config.js`'s `cssEntryFile` only tells
-          // Uniwind where `src/global.css` is; the root layout's import is what
-          // puts it in the module graph. Without it the export still exits 0
-          // with a ~6 MB Hermes bundle and prints nothing, so every assertion
-          // above passes while the app's styling is inert. Assert the tokens
-          // themselves reached the bundle.
-          const bundleTokens = await readBundleTokens(outDir, iosBundles);
-          for (const token of GLOBAL_CSS_ONLY_TOKENS) {
-            expect(
-              bundleTokens.includes(token),
-              `mobile ${name} Hermes bundle carries no '${token}' — the ` +
-                'Tailwind token entry (src/global.css) is outside the module ' +
-                'graph; check the root layout still imports it ' +
-                '(mobile/styling.md §1, gco-devkit#215)',
-            ).toBe(true);
-          }
-        } finally {
-          await cleanupDir(outDir);
-        }
-      },
-      12 * 60_000,
-    );
-
-    rows('build:token-graph:negative').skipIf(gate.skip)(
-      'build — a bundle without the token entry keeps exiting 0 [negative]',
-      async () => {
-        const scaffold = getScaffold();
-        const { exitCode, bundles, tokens } = await withMutatedCopy(
-          scaffold.projectDir,
-          async (copy) => {
-            await mutations.mutateMobileTokenEntryImport(copy, name);
-            const outDir = await makeScenarioDir(`mobile-${name}-export-tokens`);
-            try {
-              const run = await runCommand(
-                'pnpm',
-                [
-                  'exec',
-                  'expo',
-                  'export',
-                  '--platform',
-                  'ios',
-                  '--output-dir',
-                  outDir,
-                ],
-                { cwd: path.join(copy, mobileDir(name)), timeout: 10 * 60_000 },
-              );
-              const bundles = await readdir(
-                path.join(outDir, '_expo', 'static', 'js', 'ios'),
-              ).catch(() => [] as string[]);
-              return {
-                exitCode: run.exitCode,
-                output: run.output,
-                bundles,
-                tokens: await readBundleTokens(outDir, bundles),
-              };
-            } finally {
-              await cleanupDir(outDir);
-            }
-          },
-          { label: `mobile-${name}-build-tokens-neg` },
-        );
-        // The defect is SILENT, so this negative inverts the usual shape: the
-        // export must still SUCCEED. Asserting a non-zero exit here would be
-        // asserting the opposite of what gco-devkit#215 describes, and would go
-        // green on any unrelated Metro failure.
-        expect(
-          exitCode,
-          `mobile ${name} expo export must still exit 0 without the token ` +
-            'entry import — the whole point of #215 is that nothing reports',
-        ).toBe(0);
-        // §6.4 no-op proof, and it is load-bearing HERE in a way it is not in a
-        // normal negative: every assertion below is an ABSENCE. `readdir` on a
-        // missing directory falls back to `[]`, `readBundleTokens([])` then
-        // returns `[]`, and each `includes` is false — so a row that read
-        // ZERO bundles passes while the tokens are sitting in the bundle it
-        // never opened. Pin that a Hermes bundle was really read first.
-        expect(
-          bundles.some((f) => f.endsWith('.hbc')),
-          `mobile ${name} export emitted no Hermes bundle under ` +
-            '`_expo/static/js/ios` — the token assertions below would hold ' +
-            'vacuously against a bundle list that was never read (§6.4)',
-        ).toBe(true);
-        for (const token of GLOBAL_CSS_ONLY_TOKENS) {
-          expect(
-            tokens.includes(token),
-            `mobile ${name} bundle still carries '${token}' after the token ` +
-              'entry import was removed — the positive assertion above cannot ' +
-              'be distinguishing a wired pipeline from an unwired one',
-          ).toBe(false);
-        }
-      },
-      14 * 60_000,
-    );
-
+    // The bytecode rows (`build:positive`, `build:token-graph:negative`) are in
+    // `run-mobile-hermes-export`.
     rows('build:negative').skipIf(gate.skip)(
       'build — fails on an unresolvable import [negative]',
       async () => {
