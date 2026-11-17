@@ -38,7 +38,9 @@ jobs:
     # With ci-install.mjs's one retry, a stall costs up to 125 s of silence (it checks every 5 s), about 5 s of
     # diagnosis plus up to 15 s for each computing node, and a second install. Measured 2026-11-12 to 11-15 (30 green
     # setups: job max 479 s, install max 237 s), with one computing node a stall ends the job by ~14.5 min and a
-    # second stall fails the step by ~17 min, both inside this limit (gco-devkit#1236).
+    # second stall fails the step by ~17 min, both inside this limit (gco-devkit#1236). Those samples predate the
+    # `Lint the workspace` step (gco-devkit#193), which runs after install; 20 holds while the job's maximum stays at
+    # or under 600 s.
     timeout-minutes: 20
     steps:
       - name: Checkout
@@ -78,6 +80,11 @@ jobs:
       # a tsc under install's `prepare` sometimes never exits on the fleet (see the script's header).
       - name: Install dependencies
         run: node ci-install.mjs --frozen-lockfile
+
+      # devkit's own code gate (gco-devkit#193): every workspace package's `lint:code` script, the check-only lint
+      # code-style.md names. Local hooks are guards only; this step is what fails a PR on a lint error.
+      - name: Lint the workspace
+        run: pnpm -r --if-present run lint:code
 
       # Every workspace package with a test script is in exactly one shard of ci-test-shards.json, or no
       # `test` job would run its tests. A package added without an assignment fails here.
