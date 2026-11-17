@@ -7,6 +7,11 @@
  * every other Compose it is empty. Remove it once a Compose release carrying #14325 ships. The version check is start-stack's own, imported from source so the
  * harness and `pnpm stack:up` cannot disagree on which versions need it.
  *
+ * It also maps `NPMRC_PATH` from `NPM_CONFIG_USERCONFIG` ({@link npmrcEnv}), as gco-e2e-ci.yml does for
+ * `pnpm stack:up`: the scaffold's compose mounts `${NPMRC_PATH:-${HOME}/.npmrc}` as every pnpm-installing image's
+ * npmrc secret, and on CI the credential is the `$RUNNER_TEMP` file `NPM_CONFIG_USERCONFIG` names, never
+ * `$HOME/.npmrc` (the fleet scrubs `/root/.npmrc`).
+ *
  * It also holds the two halves of an image file's turn on the Docker engine
  * ({@link takeImageFileTurn}):
  * - {@link reserveImageFile} takes the turn, waiting for another run's image file if it must. Every
@@ -56,5 +61,15 @@ export async function composeBuildEnv(): Promise<Record<string, string>> {
   if (builder !== undefined && heldTurn() !== builder) {
     await takeImageFileTurn(builder, { wait: false });
   }
-  return bakeWorkaroundEnv(readComposeShortVersion());
+  return { ...bakeWorkaroundEnv(readComposeShortVersion()), ...npmrcEnv() };
+}
+
+/**
+ * `NPMRC_PATH` for the scaffold's npmrc build secret: the file `NPM_CONFIG_USERCONFIG` names, when it is set and
+ * `NPMRC_PATH` is not. Empty otherwise, so a developer's machine keeps the compose file's `$HOME/.npmrc` fallback.
+ */
+export function npmrcEnv(env: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  const userconfig = env['NPM_CONFIG_USERCONFIG'];
+  if (env['NPMRC_PATH'] || !userconfig) return {};
+  return { NPMRC_PATH: userconfig };
 }

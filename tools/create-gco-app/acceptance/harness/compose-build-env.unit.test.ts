@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const hoisted = vi.hoisted(() => ({
   take: vi.fn<(builder: string, opts?: { wait?: boolean; needGb?: number }) => Promise<void>>(),
@@ -20,9 +20,14 @@ vi.mock('../../../start-stack/src/compose-bake-workaround.js', () => ({
   bakeWorkaroundEnv: () => ({ BUILDX_BAKE_ENTITLEMENTS_FS: '0' }),
 }));
 
-const { composeBuildEnv, reserveImageFile } = await import('./compose-build-env.js');
+const { composeBuildEnv, npmrcEnv, reserveImageFile } = await import('./compose-build-env.js');
 // The real text: the mock above stands in for the turn, not for the hook it names.
 const { TURN_HOOK } = await vi.importActual<typeof import('./build-cache.js')>('./build-cache.js');
+
+beforeEach(() => {
+  // A CI runner sets it (setup-node); these cases pin the turn, not the npmrc mapping.
+  vi.stubEnv('NPM_CONFIG_USERCONFIG', undefined);
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -31,6 +36,23 @@ afterEach(() => {
 });
 
 const BUILDER = 'gco-acceptance-aaaaaa-33-1000';
+
+describe('npmrcEnv', () => {
+  it("maps NPMRC_PATH to the runner's npm userconfig, the file holding the registry token", () => {
+    expect(npmrcEnv({ NPM_CONFIG_USERCONFIG: '/runner/_temp/.npmrc' })).toEqual({ NPMRC_PATH: '/runner/_temp/.npmrc' });
+  });
+
+  it("keeps an NPMRC_PATH already set, and the compose file's $HOME fallback when neither is set", () => {
+    expect(npmrcEnv({ NPM_CONFIG_USERCONFIG: '/a/.npmrc', NPMRC_PATH: '/b/.npmrc' })).toEqual({});
+    expect(npmrcEnv({})).toEqual({});
+    expect(npmrcEnv({ NPM_CONFIG_USERCONFIG: '' })).toEqual({});
+  });
+
+  it('reaches every building compose call through composeBuildEnv', async () => {
+    vi.stubEnv('NPM_CONFIG_USERCONFIG', '/runner/_temp/.npmrc');
+    expect(await composeBuildEnv()).toEqual({ BUILDX_BAKE_ENTITLEMENTS_FS: '0', NPMRC_PATH: '/runner/_temp/.npmrc' });
+  });
+});
 
 describe('composeBuildEnv', () => {
   it('takes no turn while this process holds one', async () => {
