@@ -19,7 +19,7 @@
  */
 
 import path from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   frontendDir,
   loadSharedScaffolds,
@@ -36,7 +36,12 @@ import {
 } from '../harness/index.js';
 import { feScript, frontendBuildOnce } from '../harness/frontend-build.js';
 import { vrtDockerExtraArgs } from '../harness/vrt-mount.js';
-import { buildVrtRunnerImage, filesNotOwnedBy, frontendVrtImageRef } from '../harness/vrt-image.js';
+import {
+  buildVrtRunnerImage,
+  filesNotOwnedBy,
+  frontendVrtImageRef,
+  restoreVrtRunnerImages,
+} from '../harness/vrt-image.js';
 
 /**
  * Every file the vrt runs leave under the frontend at `frontendAbsDir` belongs to
@@ -112,7 +117,8 @@ function frontendVisual(
      * Bootstrap baselines via the scaffold's own `vrt:update` script, which
      * runs `ghcr.io/galanov-and-co/vrt-runner:v2` — built first from this
      * checkout's `packages/vrt-runner` under that name (`harness/vrt-image.ts`),
-     * so the rows test the image this checkout ships. Idempotent — a second `--update-snapshots` on already-matching
+     * so the rows test the image this checkout ships; the file's `afterAll` puts
+     * the developer's tag back. Idempotent — a second `--update-snapshots` on already-matching
      * baselines is a no-op. Positive and negative both call this so the order
      * they run in does not matter.
      *
@@ -206,6 +212,11 @@ function frontendVisual(
     );
   });
 }
+
+// The rows build the vrt-runner image under the developer's own `:v2` tag;
+// put it back (or remove it) whether the rows pass or fail. A no-op when no
+// row built anything.
+afterAll(() => restoreVrtRunnerImages(), 5 * 60_000);
 
 describe('run — frontend checks per-instance (full-multi-stack, §6.7) [run]', () => {
   let scaffold: GeneratedScaffold;
