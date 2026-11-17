@@ -297,6 +297,12 @@ export async function mutateExpoCatalogBoundary(
   });
 }
 
+/** Project-relative path `mutateSemgrepEval` writes, as `semgrep.json` reports it. */
+export const SEMGREP_PROBE_FILE = 'semgrep-negative-probe.js';
+
+/** The `--config auto` rule `mutateSemgrepEval`'s sink trips, at ERROR severity. */
+export const SEMGREP_PROBE_RULE = 'javascript.lang.security.detect-child-process.detect-child-process';
+
 /**
  * `semgrep` ← inject a command-injection sink. The scaffold's `scan:semgrep`
  * only FAILS on ≥1 ERROR-severity finding (its jq filter selects
@@ -311,7 +317,7 @@ export async function mutateSemgrepEval(projectDir: string): Promise<void> {
   // does not match) + `.exec`/`.execSync` of a concatenated argument is the
   // `detect-child-process` rule — ERROR severity.
   await writeFile(
-    path.join(projectDir, 'semgrep-negative-probe.js'),
+    path.join(projectDir, SEMGREP_PROBE_FILE),
     [
       "// T3 Phase-3 negative — known semgrep ERROR pattern (command injection).",
       "const cp = require('child_process');",

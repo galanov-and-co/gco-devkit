@@ -228,10 +228,19 @@ function goChecks(
         },
         { label: `go-${name}-fmt-neg`, excludeNodeModules: false },
       );
+      // make exits 2 when a recipe fails. A copy that cannot run the recipe
+      // (no `gofmt` on PATH, no Makefile) also exits non-zero, so the finding
+      // is pinned too: gofmt's own header and the mutated file, matched from
+      // the line start. The recipe lines are `@`-silenced, so make echoes none
+      // of this text.
       expect(
         result.exitCode,
-        `go ${name} fmt-check must FAIL on an unformatted .go file`,
-      ).not.toBe(0);
+        `go ${name} fmt-check must FAIL (make: 2) on an unformatted .go file:\n` +
+          result.output.slice(-1500),
+      ).toBe(2);
+      expect(result.output, 'the failure must be gofmt listing the mutated file').toMatch(
+        /^gofmt: unformatted files:\nmodules\/health\/types\.go$/m,
+      );
     }, 10 * 60_000);
 
     // ── lint (golangci-lint) ─────────────────────────────────────────────
@@ -265,11 +274,20 @@ function goChecks(
         },
         { label: `go-${name}-lint-neg`, excludeNodeModules: false },
       );
+      // make exits 2 when a recipe fails, and so does a copy where
+      // golangci-lint could not load the module. The finding is pinned from
+      // the line start: make echoes only the command line, never a
+      // `file:line:col:` finding.
       expect(
         result.exitCode,
-        `go ${name} lint must FAIL on a govet / unchecked-error violation:\n` +
+        `go ${name} lint must FAIL (make: 2) on a govet violation:\n` +
           result.output.slice(-1500),
-      ).not.toBe(0);
+      ).toBe(2);
+      expect(
+        result.output,
+        `the failure must be govet's printf finding on the mutated file:\n` +
+          result.output.slice(-1500),
+      ).toMatch(/^modules\/health\/types\.go:\d+:\d+: printf: .* \(govet\)$/m);
     }, 10 * 60_000);
 
     // ── openapi-codegen-check ────────────────────────────────────────────

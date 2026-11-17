@@ -245,6 +245,18 @@ function semgrepScannedPaths(report: unknown): string[] {
   return Array.isArray(scanned) ? scanned.filter((p): p is string => typeof p === 'string') : [];
 }
 
+/** `semgrep.json`'s ERROR-severity results, as path and rule id. */
+function semgrepErrorFindings(report: unknown): { path: string; checkId: string }[] {
+  const results = (report as { results?: unknown } | undefined)?.results;
+  if (!Array.isArray(results)) return [];
+  return results
+    .filter((r) => (r as { extra?: { severity?: unknown } }).extra?.severity === 'ERROR')
+    .map((r) => {
+      const { path: p, check_id: checkId } = r as { path?: unknown; check_id?: unknown };
+      return { path: String(p), checkId: String(checkId) };
+    });
+}
+
 describe('run — root checks (full-multi-stack) [run]', () => {
   let scaffold: GeneratedScaffold;
   // Installed on first use, not in `beforeAll`: `npm ci` reaches the registry, and only
@@ -564,7 +576,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
   it.skipIf(gate.skip)(
     'scan:semgrep — fails on an injected eval() ERROR pattern [negative]',
     async () => {
-      const result = await withMutatedCopy(
+      const { result, report } = await withMutatedCopy(
         scaffold.projectDir,
         async (copy) => {
           await mutations.mutateSemgrepEval(copy);
@@ -572,18 +584,44 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           // literally. This leg's subject is the wrapper's ERROR gate, not the
           // shipped scan-paths value, and the `eval()` mutation lands in a
           // component subtree that `.` and the cwd default cover identically.
-          return runCommand('pnpm', ['run', 'scan:semgrep'], {
+          const run = await runCommand('pnpm', ['run', 'scan:semgrep'], {
             cwd: copy,
             timeout: 10 * 60_000,
           });
+          // Read the report INSIDE the copy's lifetime — `withMutatedCopy`
+          // deletes the copy the moment the body returns.
+          const raw = await readFile(path.join(copy, 'semgrep.json'), 'utf-8').catch(() => undefined);
+          return { result: run, report: raw };
         },
         { label: 'semgrep-neg', excludeNodeModules: false },
       );
+      // EXIT 1 AND THE FINDING, NOT MERELY NON-ZERO. The wrapper exits 1 both on
+      // ERROR findings and when the scan did not run, and `pnpm run` exits 1
+      // with no output of semgrep's at all when the copy cannot run the script
+      // (a missing tool or file fails in under a second). Each of those
+      // satisfies `not.toBe(0)` while proving nothing about the gate.
       expect(
         result.exitCode,
-        `scan:semgrep must FAIL on an injected eval(userInput) ERROR ` +
-          `pattern:\n` + result.output.slice(-2000),
-      ).not.toBe(0);
+        `scan:semgrep must FAIL (1) on an injected command-injection sink:\n` +
+          result.output.slice(-2000),
+      ).toBe(1);
+      // Attribution on the ECHO-STRIPPED output: the script body `pnpm run`
+      // echoes contains every one of its own messages.
+      const emitted = withoutCommandEcho(result.output);
+      expect(
+        emitted,
+        `the failure must be the wrapper's ERROR verdict:\n${emitted.slice(-2000)}`,
+      ).toMatch(/^semgrep: [1-9]\d* ERROR-level finding\(s\)$/m);
+      expect(emitted).not.toContain('the scan did not run');
+      // And the ERROR findings are the injected sink and nothing else, read
+      // from the report rather than the table.
+      expect(report, 'scan:semgrep wrote no semgrep.json in the copy').toBeDefined();
+      const errors = semgrepErrorFindings(JSON.parse(report!));
+      expect(errors.length, 'semgrep.json holds no ERROR finding').toBeGreaterThan(0);
+      expect(
+        [...new Set(errors.map((e) => `${e.path} ${e.checkId}`))],
+        `the ERROR findings must all be ${mutations.SEMGREP_PROBE_RULE} on the probe`,
+      ).toEqual([`${mutations.SEMGREP_PROBE_FILE} ${mutations.SEMGREP_PROBE_RULE}`]);
     },
     14 * 60_000,
   );
