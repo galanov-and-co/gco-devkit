@@ -1,0 +1,38 @@
+/** Types for `acceptance-shards.mjs`, which CI runs under plain `node`. */
+
+export const DURATIONS_FILE: string;
+export const VISUAL_FILE: string;
+
+export type Lane = 'shared' | 'private';
+export type Mode = 'run' | 'structure';
+
+export interface Weighted {
+  readonly file: string;
+  readonly seconds: number;
+  readonly measured?: boolean;
+}
+
+export interface Entry {
+  readonly files: string[];
+  readonly seconds: number;
+}
+
+export interface MatrixEntry {
+  readonly name: string;
+  readonly lane: Lane;
+  /** Space-separated paths relative to the package. */
+  readonly files: string;
+  readonly seconds: number;
+}
+
+export function suiteFiles(root?: string): string[];
+export function readDurations(root?: string): Record<string, number>;
+export function weigh(files: readonly string[], durations: Readonly<Record<string, number>>): Required<Weighted>[];
+export function pack(weighted: readonly Weighted[], bound: number): Entry[];
+export function groups(mode: string, files: readonly string[]): { lane: Lane; files: string[] }[];
+export function matrix(
+  mode: string,
+  bound: number,
+  files: readonly string[],
+  durations: Readonly<Record<string, number>>,
+): { include: MatrixEntry[] };
