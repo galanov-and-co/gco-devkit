@@ -734,8 +734,7 @@ describe('copyScaffold — filtered copy', () => {
 
   it('drops node_modules and stays on method copy even when a faster method is available', async () => {
     // A read set is an `fs.cp` `filter` callback and neither
-    // `clonefile(2)` nor shell `cp` has an equivalent. It is live at four run
-    // sites and had NO default-suite coverage before this row.
+    // `clonefile(2)` nor shell `cp` has an equivalent.
     const built = await makeInvariantScaffold('filtered');
     const before = copyStats();
 

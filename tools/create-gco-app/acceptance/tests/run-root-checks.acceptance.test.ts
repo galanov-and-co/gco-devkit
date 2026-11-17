@@ -979,8 +979,6 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           id: 'root:scan:osv(licence)',
           name: 'scan:osv',
           timeout: 10 * 60_000,
-          // osv-scanner resolves packages and licences from the lockfiles
-          // alone (`osvScan` in harness/read-sets.ts).
           reads: osvScan(scaffold.scenario.components),
         },
         mutations.mutateCopyleftLockfileEntry,
