@@ -362,8 +362,7 @@ async function switchDependencies(mode: Mode): Promise<void> {
   );
   await writePackageJson({ ...pkg, devDependencies: sortedDevDependencies });
 
-  const args = dependencyPnpmArgs(install, remove);
-  if (args) await runPnpm(args);
+  await runPnpm(dependencyPnpmArgs(install));
 }
 
 /** Step 3: Write frontend-mode.ts and src/i18n/server-t.ts with the mode's re-exports. */

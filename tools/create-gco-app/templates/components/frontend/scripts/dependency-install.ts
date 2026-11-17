@@ -34,18 +34,15 @@ export function parseDependencySpec(spec: string): { name: string; version?: str
 
 /**
  * The pnpm command that brings the install in line with the package.json the
- * switch has just written, or `undefined` when nothing changed. A spec with no
- * version is added by name; otherwise the specs are already in package.json and
- * an install resolves them. That install must update the lockfile, so it says
- * `--no-frozen-lockfile`: pnpm makes a bare install frozen wherever `CI` is
- * set, which refuses exactly this change with ERR_PNPM_OUTDATED_LOCKFILE.
+ * switch has just written; the switch calls it only when a dependency changed.
+ * A spec with no version is added by name; otherwise the specs are already in
+ * package.json and an install resolves them. That install must update the
+ * lockfile, so it says `--no-frozen-lockfile`: pnpm makes a bare install frozen
+ * wherever `CI` is set, which refuses exactly this change with
+ * ERR_PNPM_OUTDATED_LOCKFILE.
  */
-export function dependencyPnpmArgs(
-  install: readonly string[],
-  remove: readonly string[],
-): string[] | undefined {
+export function dependencyPnpmArgs(install: readonly string[]): string[] {
   const bareInstalls = install.filter((depSpec) => !parseDependencySpec(depSpec).version);
   if (bareInstalls.length > 0) return ['add', '--save-dev', ...bareInstalls];
-  if (install.length > 0 || remove.length > 0) return ['install', '--no-frozen-lockfile'];
-  return undefined;
+  return ['install', '--no-frozen-lockfile'];
 }
