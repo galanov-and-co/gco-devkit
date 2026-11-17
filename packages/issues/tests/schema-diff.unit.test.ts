@@ -109,7 +109,7 @@ describe('diffSchema', () => {
   it('an undeclared option description is never compared, even when live carries one', () => {
     const undeclared = mutatedSchema((raw) => {
       const priority = raw.fields.find((field) => field['key'] === 'priority')!;
-      const p0 = (priority.options as Array<Record<string, unknown>>).find((option) => option['key'] === 'p0')!;
+      const p0 = priority.options!.find((option) => option['key'] === 'p0')!;
       delete p0['description'];
     });
     const live: Required<LiveStore> = {
@@ -125,7 +125,7 @@ describe('diffSchema', () => {
                 options: field.options.map((option) => ({
                   name: option.name,
                   description:
-                    option.key === 'p0' ? 'a live description the schema never declared' : (option.description as string),
+                    option.key === 'p0' ? 'a live description the schema never declared' : option.description!,
                 })),
               }),
         })),

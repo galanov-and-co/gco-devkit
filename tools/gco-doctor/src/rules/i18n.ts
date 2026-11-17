@@ -1,7 +1,7 @@
 import type { Rule, RuleResult } from '../types.js';
 import { bundleInputGate } from './i18n-bundle-inputs.js';
-import { pseudoWiring } from './i18n-pseudo-wiring.js';
 import { isNewShape, toolPreflight } from './i18n-cli.js';
+import { pseudoWiring } from './i18n-pseudo-wiring.js';
 
 /**
  * What `gco-i18n preflight` reports for an `i18n` block without `maxTier`, or no block at all, worded as the tool words

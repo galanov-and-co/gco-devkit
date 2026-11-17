@@ -12,6 +12,7 @@ import {
   labelAlias,
   normaliseProjectItem,
   readItemField,
+  readItemText,
   RATIONALE_BATCH_SIZE,
   rationaleTargets,
   SCAN_PAGE_LIMIT,
@@ -22,8 +23,6 @@ import {
 } from './board.js';
 import { SCAN_FLOOR_POINTS } from './budgets.js';
 import { RATIONALE_MARKER } from './constants.js';
-import { codeField, fieldName, triageLabel } from './schema/vocabulary.js';
-import type { FieldKey } from './schema/types.js';
 import {
   ensureResolved,
   failLoud,
@@ -40,9 +39,11 @@ import {
   buildSetIssueFieldMutation,
   type FieldValue,
 } from './mutations.js';
+import type { FieldKey } from './schema/types.js';
+import { codeField, fieldName, triageLabel } from './schema/vocabulary.js';
 
-export type Failure = { ok: false; message: string[] };
-export type Refusal = {
+export interface Failure { ok: false; message: string[] }
+export interface Refusal {
   ok: false;
   reason: ItemRefusalReason;
   refusal: string[];
@@ -50,7 +51,7 @@ export type Refusal = {
   issueId?: string;
   /** Whether that issue is closed — what `add` seeds its Status by. */
   issueClosed?: boolean;
-};
+}
 export type ItemRefusalReason =
   | 'no-repository'
   | 'is-pull-request'
@@ -80,8 +81,8 @@ interface ItemReply {
         issue?: {
           id?: string;
           state?: string;
-          labels?: { nodes?: Array<{ name?: string } | null> | null } | null;
-          projectItems?: { nodes?: Array<ItemNode | null> | null } | null;
+          labels?: { nodes?: ({ name?: string } | null)[] | null } | null;
+          projectItems?: { nodes?: (ItemNode | null)[] | null } | null;
         } | null;
       } & Record<string, unknown>)
     | null;
@@ -107,7 +108,7 @@ export function boardMembership({
   projectNumber,
   owner,
 }: {
-  nodes: ReadonlyArray<ItemNode | null> | null | undefined;
+  nodes: readonly (ItemNode | null)[] | null | undefined;
   issue: IssueRef;
   projectNumber: number;
   owner: string;
@@ -255,7 +256,7 @@ interface ScanReply {
     projectV2?: {
       items?: {
         pageInfo?: { hasNextPage?: boolean; endCursor?: string | null } | null;
-        nodes?: Array<ItemNode | null> | null;
+        nodes?: (ItemNode | null)[] | null;
       } | null;
     } | null;
   } | null;
@@ -601,7 +602,8 @@ export async function stampGroomed({
 /** The newest grooming rationale in a comment list, or why there is none. */
 export function latestRationale(comments: unknown): string {
   const rationales = (Array.isArray(comments) ? (comments as unknown[]) : [])
-    .map((comment) => String((comment as { body?: unknown } | null)?.body ?? ''))
+    .map((comment) => (comment as { body?: unknown } | null)?.body)
+    .map((body) => (typeof body === 'string' ? body : ''))
     .filter((body) => body.startsWith(RATIONALE_MARKER));
   const newest = rationales[rationales.length - 1];
   if (newest === undefined) return '(no rationale recorded)';
@@ -621,7 +623,7 @@ export function extractRationales({
   targets,
 }: {
   data: Record<string, unknown> | null | undefined;
-  targets: ReadonlyArray<{ alias: string; index: number }>;
+  targets: readonly { alias: string; index: number }[];
 }): Map<number, string> {
   const found = new Map<number, string>();
   for (const target of targets) {
@@ -708,7 +710,7 @@ export async function printBand({
   const candidates = items.filter((item) => itemLabel(item) !== exclude);
   const strays = candidates.filter((item) => readItemField(item, field) !== band);
   if (strays.length > 0) {
-    const named = strays.slice(0, 3).map((item) => `${itemLabel(item)} = ${String(readItemField(item, field) ?? 'unset')}`);
+    const named = strays.slice(0, 3).map((item) => `${itemLabel(item)} = ${readItemText(item, field) ?? 'unset'}`);
     return {
       ok: false,
       message: [

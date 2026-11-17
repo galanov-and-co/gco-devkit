@@ -7,6 +7,7 @@
  */
 
 import { RuleTester } from "eslint";
+
 import rule from "../../dist/plugin/rules/require-d1-session.js";
 
 const ruleTester = new RuleTester({

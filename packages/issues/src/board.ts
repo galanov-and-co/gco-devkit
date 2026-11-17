@@ -75,10 +75,10 @@ export interface ItemNode {
     title?: string;
     url?: string;
     repository?: { nameWithOwner?: string } | null;
-    labels?: { nodes?: Array<{ name?: string } | null> | null } | null;
-    issueFieldValues?: { nodes?: Array<IssueFieldValueNode | null> | null } | null;
+    labels?: { nodes?: ({ name?: string } | null)[] | null } | null;
+    issueFieldValues?: { nodes?: (IssueFieldValueNode | null)[] | null } | null;
   } | null;
-  fieldValues?: { nodes?: Array<FieldValueNode | null> | null } | null;
+  fieldValues?: { nodes?: (FieldValueNode | null)[] | null } | null;
 }
 
 /** One `IssueFieldValue` — an organization issue field's value, read off the ISSUE. */
@@ -115,7 +115,7 @@ export function hoistIssueFieldValues({
   nodes,
 }: {
   into: FlatItem;
-  nodes: ReadonlyArray<IssueFieldValueNode | null> | null | undefined;
+  nodes: readonly (IssueFieldValueNode | null)[] | null | undefined;
 }): void {
   for (const value of nodes ?? []) {
     const name = value?.field?.name;
@@ -170,6 +170,20 @@ export function readItemField(item: unknown, name: string): unknown {
     if (normalizeFieldName(key) === wanted) return value;
   }
   return undefined;
+}
+
+/**
+ * Read a field value off a flat item as text.
+ *
+ * The normaliser stores text, dates, single-select names and iteration titles as strings and
+ * numbers as numbers (`projectFieldValue`, `issueFieldValue`); a value of any other shape has no
+ * text and reads as absent, like a missing or `null` one.
+ */
+export function readItemText(item: unknown, name: string): string | undefined {
+  const value = readItemField(item, name);
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+    ? String(value)
+    : undefined;
 }
 
 /** A field name reduced to what identifies it: case and punctuation carry no meaning here. */
@@ -494,7 +508,7 @@ export function rationaleTargets({ items }: { items: readonly FlatItem[] }): Rat
 export function buildRationaleQuery({
   targets,
 }: {
-  targets: ReadonlyArray<Pick<RationaleTarget, 'alias' | 'owner' | 'repo' | 'number'>>;
+  targets: readonly Pick<RationaleTarget, 'alias' | 'owner' | 'repo' | 'number'>[];
 }): string {
   const parts = targets.map(
     (target) =>

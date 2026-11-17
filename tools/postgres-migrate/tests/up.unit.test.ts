@@ -2,6 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
 import { GOOSE_VERSION, gooseCommand, gooseFailure, systemGoose } from '../src/goose.js';
 import { selectSchemas, upSection } from '../src/schemas.js';
 import { parseUpArgs, readMigrationUrl, status, up } from '../src/up.js';

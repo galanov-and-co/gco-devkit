@@ -84,3 +84,12 @@ export function assertFullWrite(options: FullWriteAssertion): void {
       `${String(options.expected)} bytes. ${options.consequence}`,
   );
 }
+
+/**
+ * An untrusted value as text for a diagnostic. Primitives read as `String()`
+ * gives them; an object or array is shown as JSON, where `String()` would print
+ * `[object Object]` and lose what the value held.
+ */
+export function shown(value: unknown): string {
+  return typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
+}

@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import type * as NodeFs from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -157,7 +158,7 @@ describe('cache (contract §5)', () => {
       expect(Object.keys(MAGIC_BYTES)).toStrictEqual(['png', 'jpg']);
       // Two tables, not one aliased twice — an accidental `export const
       // REFERENCE_INPUT_MAGIC_BYTES = MAGIC_BYTES` would weld them together.
-      expect(REFERENCE_INPUT_MAGIC_BYTES as object).not.toBe(MAGIC_BYTES as object);
+      expect(REFERENCE_INPUT_MAGIC_BYTES as object).not.toBe(MAGIC_BYTES);
     });
 
     it('checks the input set against the same two signatures', () => {
@@ -400,7 +401,7 @@ describe('cache (contract §5)', () => {
       // manifest writer; this asserts it on the object writer.
       vi.resetModules();
       vi.doMock('node:fs', async () => {
-        const actual = await vi.importActual<typeof import('node:fs')>('node:fs');
+        const actual = await vi.importActual<typeof NodeFs>('node:fs');
         return {
           ...actual,
           default: actual,
@@ -461,7 +462,7 @@ describe('cache (contract §5)', () => {
     it('throws a plain Error, not a MediaLabError at exit 3', async () => {
       vi.resetModules();
       vi.doMock('node:fs', async () => {
-        const actual = await vi.importActual<typeof import('node:fs')>('node:fs');
+        const actual = await vi.importActual<typeof NodeFs>('node:fs');
         return {
           ...actual,
           default: actual,

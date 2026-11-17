@@ -110,7 +110,7 @@ export function citesIssue({
   rationale,
   subject,
 }: {
-  rationale: unknown;
+  rationale: string | null | undefined;
   subject?: { owner: string; repo: string; number: number };
 }): boolean {
   const text = String(rationale ?? '');
@@ -142,7 +142,7 @@ export function flagEnabled(value: unknown): boolean {
 }
 
 /** Significant lower-cased word tokens of a title. */
-export function normalizeTitle(title: unknown): string[] {
+export function normalizeTitle(title: string | null | undefined): string[] {
   return String(title ?? '')
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, ' ')

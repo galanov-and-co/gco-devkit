@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+
 import type { RuleResult } from '../types.js';
 
 /**
@@ -50,7 +51,7 @@ export function toolPreflight(projectRoot: string): RuleResult[] {
     ];
   }
   const { bin } = JSON.parse(readFileSync(manifest, 'utf-8')) as { bin: Record<string, string> };
-  const cli = path.join(path.dirname(manifest), bin['gco-i18n'] as string);
+  const cli = path.join(path.dirname(manifest), bin['gco-i18n']!);
   const run = spawnSync(process.execPath, [cli, 'preflight', '--json', '--root', projectRoot], {
     encoding: 'utf-8',
   });

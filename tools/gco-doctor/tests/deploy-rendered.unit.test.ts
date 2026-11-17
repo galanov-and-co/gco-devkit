@@ -2,8 +2,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { deployRule } from '../src/rules/deploy.js';
+
 import type { Component, ProjectManifest } from '../src/manifest.js';
+import { deployRule } from '../src/rules/deploy.js';
 import type { RuleResult } from '../src/types.js';
 
 /**

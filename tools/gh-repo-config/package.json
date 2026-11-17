@@ -6,9 +6,13 @@
   "scripts": {
     "validate": "node validate.mjs",
     "test": "node validate.mjs && node --test",
-    "quality:local": "pnpm test"
+    "quality:local": "pnpm test",
+    "lint": "eslint . --max-warnings 0"
   },
   "devDependencies": {
-    "ajv": "^8.20.0"
+    "@galanov-and-co/config-eslint": "workspace:*",
+    "ajv": "^8.20.0",
+    "eslint": "^10.0.0",
+    "globals": "^17.0.0"
   }
 }

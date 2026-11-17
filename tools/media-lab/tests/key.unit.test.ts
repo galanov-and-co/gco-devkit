@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
+import { resolveParams, type ArmConfig, type SubjectConfig } from '../src/config.js';
+import { ExitCode, MediaLabError, isMediaLabError } from '../src/errors.js';
 import {
   CANONICAL_JSON_ERROR_CODE,
   canonicalJson,
@@ -11,8 +13,6 @@ import {
   type CanonicalRejectionReason,
   type RequestKeyInput,
 } from '../src/key.js';
-import { resolveParams, type ArmConfig, type SubjectConfig } from '../src/config.js';
-import { ExitCode, MediaLabError, isMediaLabError } from '../src/errors.js';
 
 /**
  * Steps 2.3–2.5. Every assertion here is offline and deterministic: the whole
@@ -79,7 +79,7 @@ function rejectionOf(fn: () => unknown): CaughtRejection {
       exitCode: caught.exitCode,
       message: caught.message,
       reason: parsed['reason'] as CanonicalRejectionReason,
-      valuePath: parsed['path'] as string,
+      valuePath: parsed['path']!,
     };
   }
   throw new Error('expected a MediaLabError refusal, but nothing was thrown');
@@ -130,12 +130,10 @@ describe('canonicalJson — sparse arrays', () => {
    * constructor is the only way to build the value under test.
    */
   function oneHole(): string[] {
-    // eslint-disable-next-line @typescript-eslint/no-array-constructor
     return new Array<string>(1);
   }
 
   it('refuses a hole with the named error, at its own index', () => {
-    // eslint-disable-next-line no-sparse-arrays
     const sparse = [1, , 3];
     expect(sparse).toHaveLength(3);
     expect(Object.hasOwn(sparse, 1)).toBe(false);
@@ -151,7 +149,7 @@ describe('canonicalJson — sparse arrays', () => {
     // `Array#map` skips holes, so an implementation built on it left `parts`
     // sparse and `join(',')` rendered each hole as an empty string: `[1, , 3]`
     // serialised to `"[1,,3]"`, which `JSON.parse` rejects outright.
-    expect(() => canonicalJson([1, , 3])).toThrow(MediaLabError); // eslint-disable-line no-sparse-arrays
+    expect(() => canonicalJson([1, , 3])).toThrow(MediaLabError);  
     expect(JSON.parse(canonicalJson([1, 2, 3]))).toEqual([1, 2, 3]);
   });
 

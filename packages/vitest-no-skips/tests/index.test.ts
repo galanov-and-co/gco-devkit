@@ -5,6 +5,9 @@ import {
   findOffenders,
   globToRegExp,
   isInvoluntary,
+  type SuiteNode,
+  type TestCaseNode,
+  type TestModuleNode,
 } from '../dist/index.js';
 
 // ---------------------------------------------------------------------------
@@ -22,7 +25,18 @@ import {
 interface FakeTestSpec {
   fullName: string;
   mode?: string;
-  parent?: unknown;
+  parent?: SuiteNode;
+}
+
+/** A skipped test stub; `type` is carried as vitest carries it, though the code never reads it. */
+interface FakeTest extends TestCaseNode {
+  readonly type: 'test';
+}
+
+/** A module stub: the module a test belongs to, and the root of its parent chain. */
+interface FakeModule extends TestModuleNode {
+  readonly type: 'module';
+  _skipped: FakeTest[];
 }
 
 /**
@@ -33,12 +47,12 @@ function makeScenario(
   moduleId: string,
   tests: FakeTestSpec[],
   moduleState = 'passed',
-): any {
-  const mod: any = {
+): FakeModule {
+  const mod: FakeModule = {
     type: 'module',
     moduleId,
     state: () => moduleState,
-    _skipped: [] as any[],
+    _skipped: [],
     children: { allTests: () => mod._skipped },
   };
   mod._skipped = tests.map((t) => ({
@@ -52,9 +66,9 @@ function makeScenario(
 }
 
 function makeSuite(
-  moduleOrParent: any,
-  opts: { state?: string; parent?: any } = {},
-): any {
+  moduleOrParent: SuiteNode,
+  opts: { state?: string; parent?: SuiteNode } = {},
+): SuiteNode {
   const state = opts.state ?? 'passed';
   return {
     type: 'suite',
@@ -106,14 +120,14 @@ describe('isInvoluntary', () => {
 
   it('true for mode:"run" (authored to run, so a hook killed it)', () => {
     const mod = makeScenario(FILE, [{ fullName: 's > t', mode: 'run' }]);
-    expect(isInvoluntary(mod._skipped[0])).toBe(true);
+    expect(isInvoluntary(mod._skipped[0]!)).toBe(true);
   });
 
   it('true when a NESTED ancestor suite failed (walks the parent chain)', () => {
     const mod = makeScenario(FILE, []);
     const outer = makeSuite(mod, { state: 'failed' });
     const inner = makeSuite(mod, { state: 'passed', parent: outer });
-    const test = {
+    const test: FakeTest = {
       type: 'test',
       fullName: 'outer > inner > t',
       options: { mode: 'skip' },
@@ -125,7 +139,7 @@ describe('isInvoluntary', () => {
 
   it('false for an authored it.skip with all ancestors passing', () => {
     const mod = makeScenario(FILE, [{ fullName: 's > t', mode: 'skip' }]);
-    expect(isInvoluntary(mod._skipped[0])).toBe(false);
+    expect(isInvoluntary(mod._skipped[0]!)).toBe(false);
   });
 });
 
@@ -220,7 +234,7 @@ describe('NoUnexpectedSkips.onTestRunEnd', () => {
     ]);
     const reporter = new NoUnexpectedSkips();
     const prev = process.exitCode;
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     try {
       reporter.onTestRunEnd([mod]);
       expect(process.exitCode).toBe(1);
@@ -243,7 +257,7 @@ describe('NoUnexpectedSkips.onTestRunEnd', () => {
     const reporter = new NoUnexpectedSkips({ allow: OPENAPI_ALLOW });
     const prev = process.exitCode;
     process.exitCode = 0; // sentinel: an otherwise-green run
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     try {
       reporter.onTestRunEnd([mod]);
       expect(process.exitCode).toBe(0);

@@ -106,31 +106,33 @@ function fakeHandle(disk: FakeDisk, options: { permission?: string; log?: string
   const permission = options.permission ?? 'granted';
   return {
     log,
-    async requestPermission(): Promise<string> {
+    requestPermission(): Promise<string> {
       log.push('requestPermission');
-      return permission;
+      return Promise.resolve(permission);
     },
-    async getFile(): Promise<{ text: () => Promise<string> }> {
+    getFile(): Promise<{ text: () => Promise<string> }> {
       log.push('getFile');
       const snapshot = disk.text;
-      return { text: async (): Promise<string> => snapshot };
+      return Promise.resolve({ text: (): Promise<string> => Promise.resolve(snapshot) });
     },
-    async createWritable(): Promise<{ write: (data: string) => Promise<void>; close: () => Promise<void> }> {
+    createWritable(): Promise<{ write: (data: string) => Promise<void>; close: () => Promise<void> }> {
       log.push('createWritable');
       // The real `createWritable()` truncates. Reproduce it, or the tests here
       // cannot distinguish a page that merges from one that does not.
       disk.text = '';
       let buffer = '';
-      return {
-        async write(data: string): Promise<void> {
+      return Promise.resolve({
+        write(data: string): Promise<void> {
           log.push('write');
           buffer += data;
+          return Promise.resolve();
         },
-        async close(): Promise<void> {
+        close(): Promise<void> {
           log.push('close');
           disk.text = buffer;
+          return Promise.resolve();
         },
-      };
+      });
     },
   };
 }
@@ -139,11 +141,12 @@ function fakeHandle(disk: FakeDisk, options: { permission?: string; log?: string
 function fakeHandles(initial: unknown = null) {
   let held = initial;
   return {
-    async get(): Promise<unknown> {
-      return held;
+    get(): Promise<unknown> {
+      return Promise.resolve(held);
     },
-    async set(value: unknown): Promise<void> {
+    set(value: unknown): Promise<void> {
       held = value;
+      return Promise.resolve();
     },
   };
 }
@@ -165,10 +168,10 @@ function fakeStorage(): Record<string, unknown> {
 /** A `fetch` that serves one body — the no-handle read route. */
 function fakeFetch(body: string | null) {
   const calls: string[] = [];
-  const impl = async (url: string, init?: { cache?: string }): Promise<unknown> => {
+  const impl = (url: string, init?: { cache?: string }): Promise<unknown> => {
     calls.push(`${url}:${init?.cache ?? 'default'}`);
-    if (body === null) return { ok: false, status: 404, text: async (): Promise<string> => '' };
-    return { ok: true, status: 200, text: async (): Promise<string> => body };
+    if (body === null) return Promise.resolve({ ok: false, status: 404, text: (): Promise<string> => Promise.resolve('') });
+    return Promise.resolve({ ok: true, status: 200, text: (): Promise<string> => Promise.resolve(body) });
   };
   return { impl, calls };
 }
@@ -676,7 +679,7 @@ describe('the keymap (contract §7, fixed)', () => {
     page.press('1');
     page.press('n');
 
-    expect((page.grading['store'] as Record<string, unknown>)['noteOf'] as unknown).toBeDefined();
+    expect((page.grading['store'] as Record<string, unknown>)['noteOf']).toBeDefined();
     expect(((page.grading['store'] as Record<string, unknown>)['noteOf'] as (k: string) => string | null)(key(1))).toBe('left eye drifts');
   });
 
@@ -686,7 +689,7 @@ describe('the keymap (contract §7, fixed)', () => {
 
     page.press('n');
 
-    expect((page.grading['store'] as Record<string, unknown>)['records'] as unknown).toBeDefined();
+    expect((page.grading['store'] as Record<string, unknown>)['records']).toBeDefined();
     expect(((page.grading['store'] as Record<string, unknown>)['records'] as () => unknown[])()).toEqual([]);
     expect(page.doc.getElementById(DOM.id.status)?.textContent).toMatch(/1|2|3/u);
   });
@@ -805,8 +808,9 @@ describe('the unsaved-grade indicator', () => {
     const copied: string[] = [];
     const page = openPage({
       clipboard: {
-        writeText: async (text: string): Promise<void> => {
+        writeText: (text: string): Promise<void> => {
           copied.push(text);
+          return Promise.resolve();
         },
       },
     });
@@ -856,7 +860,7 @@ describe('the three export routes (contract §7)', () => {
         };
       }
       return element;
-    }) as typeof page.doc.createElement;
+    });
 
     await (page.grading['exportToDownload'] as () => Promise<boolean>)();
 
@@ -897,7 +901,7 @@ describe('guard 1 — merge on load AND again immediately before every write', (
     await ready(page);
 
     // The load-time merge is what makes the on-disk verdicts visible at all.
-    expect((page.grading['store'] as Record<string, unknown>)['verdictOf'] as unknown).toBeDefined();
+    expect((page.grading['store'] as Record<string, unknown>)['verdictOf']).toBeDefined();
     const verdictOf = (page.grading['store'] as Record<string, unknown>)['verdictOf'] as (k: string) => string | null;
     expect(verdictOf(key(7))).toBe('keep');
 
@@ -1010,9 +1014,9 @@ describe('guard 2 — the pre-write merge reads through getFile(), never a relat
     let fetches = 0;
     const grading = installGrading(view, {
       storage: fakeStorage(),
-      fetchImpl: async (): Promise<never> => {
+      fetchImpl: (): Promise<never> => {
         fetches += 1;
-        throw new Error('no response at all — the IDE server rejected the token');
+        return Promise.reject(new Error('no response at all — the IDE server rejected the token'));
       },
       handles: fakeHandles(fakeHandle(disk)),
     }) as unknown as Record<string, unknown>;
@@ -1186,9 +1190,7 @@ describe('a read that fails outright is reported, not swallowed (contract §7)',
       // Not a 404 — a 404 is an answer ("no grades yet"). This is a network
       // fault: the page then holds only `localStorage`, and every export route
       // is about to write a possible strict subset of the file.
-      fetchImpl: async (): Promise<unknown> => {
-        throw new Error('network down');
-      },
+      fetchImpl: (): Promise<unknown> => Promise.reject(new Error('network down')),
       handles: fakeHandles(null),
     }) as unknown as Record<string, unknown>;
 
@@ -1215,8 +1217,9 @@ describe('the pre-write merge reads through getFile() on ALL THREE routes (contr
       handle: fakeHandle(disk),
       fetchBody: '', // what a cache would replay from page-load time
       clipboard: {
-        writeText: async (text: string): Promise<void> => {
+        writeText: (text: string): Promise<void> => {
           copied.push(text);
+          return Promise.resolve();
         },
       },
     });
@@ -1252,11 +1255,9 @@ describe('the pre-write merge reads through getFile() on ALL THREE routes (contr
       fetchImpl: probe.impl,
       // A handle restored from IndexedDB whose read permission has lapsed.
       handles: fakeHandles({
-        getFile: async (): Promise<never> => {
-          throw new Error('NotAllowedError');
-        },
+        getFile: (): Promise<never> => Promise.reject(new Error('NotAllowedError')),
       }),
-      clipboard: { writeText: async (): Promise<void> => undefined },
+      clipboard: { writeText: (): Promise<void> => Promise.resolve() },
     }) as unknown as Record<string, unknown>;
     await (grading['ready'] as Promise<void>);
 
@@ -1281,7 +1282,7 @@ describe('the save control does not race the stored handle (guard 3)', () => {
     const grading = installGrading(view, {
       storage: fakeStorage(),
       fetchImpl: fakeFetch(null).impl,
-      handles: { get: async (): Promise<unknown> => await pending, set: async (): Promise<void> => undefined },
+      handles: { get: async (): Promise<unknown> => await pending, set: (): Promise<void> => Promise.resolve() },
     }) as unknown as Record<string, unknown>;
 
     const save = document.getElementById(DOM.id.save) as HTMLButtonElement | null;
@@ -1310,7 +1311,7 @@ describe('the save control does not race the stored handle (guard 3)', () => {
     const grading = installGrading(view, {
       storage: fakeStorage(),
       fetchImpl: fakeFetch(null).impl,
-      handles: { get: async (): Promise<unknown> => await new Promise(() => undefined), set: async (): Promise<void> => undefined },
+      handles: { get: async (): Promise<unknown> => await new Promise(() => undefined), set: (): Promise<void> => Promise.resolve() },
       handleTimeoutMs: 5,
     }) as unknown as Record<string, unknown>;
 
@@ -1347,9 +1348,9 @@ describe('the keymap is a closed table, not a prototype chain', () => {
 
 describe('the extension registration', () => {
   it('is registered at module scope, so boot() installs grading on the real page', async () => {
-    const fetchImpl = async (url: string): Promise<Response> => {
-      if (url === GRADES_URL) return { ok: false, status: 404, text: async () => '' } as unknown as Response;
-      return { ok: true, status: 200, json: async () => manifest(), text: async () => '' } as unknown as Response;
+    const fetchImpl = (url: string): Promise<Response> => {
+      if (url === GRADES_URL) return Promise.resolve({ ok: false, status: 404, text: () => Promise.resolve('') } as unknown as Response);
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(manifest()), text: () => Promise.resolve('') } as unknown as Response);
     };
 
     const view = (await boot({ doc: document, fetchImpl, imageBudget: 999 })) as unknown as Record<string, unknown>;

@@ -185,7 +185,7 @@ export async function capture(context: VerbContext): Promise<ExitCode> {
   }
 
   const nodes = (search.data as { search?: { nodes?: unknown } }).search?.nodes;
-  const candidates = (Array.isArray(nodes) ? (nodes as Array<Partial<DedupeCandidate> | null>) : []).flatMap(
+  const candidates = (Array.isArray(nodes) ? (nodes as (Partial<DedupeCandidate> | null)[]) : []).flatMap(
     (node) =>
       typeof node?.title === 'string' && typeof node.number === 'number'
         ? [{ number: node.number, title: node.title, url: String(node.url ?? '') }]

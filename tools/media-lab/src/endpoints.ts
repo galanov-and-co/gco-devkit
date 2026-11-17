@@ -166,7 +166,7 @@ const GPT_IMAGE_2_PRICE_USD: Record<string, Record<string, number>> = {
   '1048576': { low: 0.015, medium: 0.061, high: 0.219 },
 };
 
-function priceGptImage2(req: ProviderRequest, _billableUnits: number | null): number | null {
+function priceGptImage2(req: ProviderRequest): number | null {
   const area = readPixelArea(req.params, GPT_IMAGE_2_PRESETS);
   if (area === null) return null;
   const row = GPT_IMAGE_2_PRICE_USD[String(area)];
@@ -183,7 +183,7 @@ function priceGptImage2(req: ProviderRequest, _billableUnits: number | null): nu
  */
 const SEEDREAM_EXTRA_INPUT_USD = 0.0045;
 
-function priceSeedream(req: ProviderRequest, _billableUnits: number | null): number | null {
+function priceSeedream(req: ProviderRequest): number | null {
   const area = readPixelArea(req.params, SEEDREAM_PRESETS);
   if (area === null) return null;
   let output: number;
@@ -226,7 +226,7 @@ function priceFlux2Max(_req: ProviderRequest, billableUnits: number | null): num
  */
 const NANO_BANANA_MULTIPLIER: Record<string, number> = { '1K': 1, '2K': 1, '4K': 2 };
 
-function priceNanoBananaPro(req: ProviderRequest, _billableUnits: number | null): number | null {
+function priceNanoBananaPro(req: ProviderRequest): number | null {
   const resolution = req.params['resolution'] ?? '1K';
   if (typeof resolution !== 'string') return null;
   const multiplier = NANO_BANANA_MULTIPLIER[resolution];

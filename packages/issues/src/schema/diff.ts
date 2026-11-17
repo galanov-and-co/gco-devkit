@@ -20,7 +20,7 @@ export interface LiveField {
   name: string;
   /** GitHub's `dataType`: `SINGLE_SELECT`, `DATE`, … and, for system fields, `TITLE`, `ASSIGNEES`, … */
   dataType: string;
-  options?: Array<{ name: string; description?: string }>;
+  options?: { name: string; description?: string }[];
 }
 
 /** One scoped repository's labels. */
@@ -51,7 +51,7 @@ export interface LiveWorkflow {
 export interface LiveStore {
   projectFields?: LiveField[];
   issueFields?: LiveField[];
-  issueTypes?: Array<{ name: string }>;
+  issueTypes?: { name: string }[];
   repositories?: LiveRepository[];
   botLabels?: LiveBotLabel[];
   workflows?: LiveWorkflow[];
@@ -322,8 +322,8 @@ export interface PendingAdditions {
 
 /** A field with its location stripped, for comparing everything a relocation must not change. */
 function withoutLocation(field: SchemaField): string {
-  const { location: _location, pinnedTo: _pinnedTo, ...rest } = field;
-  return JSON.stringify(rest);
+  // `JSON.stringify` drops a key whose value is `undefined`.
+  return JSON.stringify({ ...field, location: undefined, pinnedTo: undefined });
 }
 
 export function pendingAdditions({ base, branch }: { base: IssueSchema; branch: IssueSchema }): PendingAdditions {

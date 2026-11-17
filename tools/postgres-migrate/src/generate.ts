@@ -1,10 +1,11 @@
+import { PGlite } from '@electric-sql/pglite';
+import { pgDump } from '@electric-sql/pglite-tools/pg_dump';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { PGlite } from '@electric-sql/pglite';
-import { pgDump } from '@electric-sql/pglite-tools/pg_dump';
+
 import { discoverSchemas, schemaMigrations, upSection } from './schemas.js';
 
 /** The Drizzle tables file, at the database package's root. */
@@ -38,8 +39,8 @@ export function normalizeDump(schema: string, dump: string): string {
     .filter(
       (line) =>
         !/^-- Dumped (from database|by pg_dump) version /.test(line) &&
-        !/^SET /.test(line) &&
-        !/^SELECT pg_catalog\.set_config\(/.test(line) &&
+        !line.startsWith("SET ") &&
+        !line.startsWith("SELECT pg_catalog.set_config(") &&
         !/^\\(un)?restrict /.test(line),
     )
     .join('\n')
@@ -350,7 +351,7 @@ async function leftItsSchema(
 /** What to do about the refusals a migration meets as its schema's migration role. */
 function migrationHint(reason: string, sql: string): string {
   if (/no schema has been selected to create in|permission denied for schema public\b/.test(reason)) return QUALIFY;
-  if (/^permission denied for schema /.test(reason)) return OWN_SCHEMA_ONLY;
+  if (reason.startsWith("permission denied for schema ")) return OWN_SCHEMA_ONLY;
   if (/^schema "[^"]+" does not exist/.test(reason)) return `: no such schema${OWN_SCHEMA_ONLY}`;
   const missing =
     /^(?:relation|type|function) "([^"]+)" does not exist/.exec(reason) ??
@@ -360,7 +361,7 @@ function migrationHint(reason: string, sql: string): string {
       ? ': no such object in the schema; check its name, and that the migration creating it has a lower version'
       : QUALIFY;
   }
-  if (/permission denied for database/.test(reason)) {
+  if (reason.includes('permission denied for database')) {
     if (/\bCREATE\s+SCHEMA\b/i.test(sql)) {
       return ': a migration never creates a schema; the platform creates every schema directory';
     }
@@ -409,7 +410,7 @@ async function buildFiles(dbRoot: string, schemas: string[], work: string): Prom
         try {
           await pg.exec('DISCARD ALL;');
         } catch (err) {
-          if (/inside a transaction block/.test(err instanceof Error ? err.message : String(err))) {
+          if ((err instanceof Error ? err.message : String(err)).includes('inside a transaction block')) {
             throw new Error(`${name}: it leaves a transaction open`);
           }
           throw err;

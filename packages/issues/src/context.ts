@@ -2,6 +2,7 @@
 // fail-loud and refusal contracts, and resolution on demand.
 
 import type { Flags } from './args.js';
+import { RATE_LIMIT_SELECTION } from './board.js';
 import { CostLedger, poolOf } from './budgets.js';
 import {
   EXIT_CANNOT_RUN,
@@ -14,7 +15,6 @@ import {
   type GhResult,
   type GhRunner,
 } from './gh.js';
-import { RATE_LIMIT_SELECTION } from './board.js';
 import { runGit, type GitRunner } from './git.js';
 import { Resolver } from './resolve.js';
 import { loadSchema } from './schema/load.js';

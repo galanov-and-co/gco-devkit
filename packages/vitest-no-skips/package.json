@@ -27,11 +27,15 @@
     "prepare": "pnpm build",
     "test": "vitest run --config vitest.config.ts",
     "lint:tsc": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
+    "lint": "eslint . --max-warnings 0",
     "quality:local": "pnpm build && pnpm lint:tsc && pnpm test"
   },
   "devDependencies": {
+    "@galanov-and-co/config-eslint": "workspace:*",
     "@galanov-and-co/config-typescript": "workspace:*",
     "@types/node": "catalog:",
+    "eslint": "^10.0.0",
+    "globals": "^17.0.0",
     "typescript": "^6.0.0",
     "vitest": "^4.0.0"
   }

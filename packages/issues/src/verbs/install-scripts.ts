@@ -97,7 +97,14 @@ function report({ log, changes, check }: { log: Logger; changes: readonly Script
  * made — usable by `gco-doctor` and CI. An unreadable or malformed manifest exits 2: nothing
  * was attempted.
  */
-export async function installScripts(context: VerbContext): Promise<ExitCode> {
+export function installScripts(context: VerbContext): Promise<ExitCode> {
+  // Every step is synchronous; the executor turns a throw into a rejection, as an `async` body would.
+  return new Promise((resolve) => {
+    resolve(installScriptsNow(context));
+  });
+}
+
+function installScriptsNow(context: VerbContext): ExitCode {
   const { log } = context;
   const check = context.flags['check'] !== undefined && flagEnabled(context.flags['check']);
   const file = path.join(context.cwd, 'package.json');

@@ -17,11 +17,11 @@
 //   the obvious candidate. Compared naively that is 448 false discrepancies and a stopped
 //   phase, so both sides are normalised before they are compared.
 
-import { readItemField, type FlatItem } from './board.js';
-import type { Failure } from './items.js';
+import { readItemText, type FlatItem } from './board.js';
+import { batchAlias } from './board.js';
 import type { VerbContext } from './context.js';
 import { runGraphql } from './context.js';
-import { batchAlias } from './board.js';
+import type { Failure } from './items.js';
 import { buildSetIssueFieldBatch, type IssueFieldWrite } from './mutations.js';
 
 /**
@@ -269,10 +269,7 @@ export function compareToDump({ dump, live }: { dump: readonly DumpRow[]; live: 
 
 /** One live item's grooming values, read off whichever surface carries them. */
 export function rowFromItem({ ref, item, names }: { ref: string; item: FlatItem; names: Record<(typeof COMPARED)[number], string> }): DumpRow {
-  const read = (field: (typeof COMPARED)[number]): string | undefined => {
-    const value = readItemField(item, names[field]);
-    return value === undefined || value === null ? undefined : String(value);
-  };
+  const read = (field: (typeof COMPARED)[number]): string | undefined => readItemText(item, names[field]);
   return { ref, priority: read('priority'), effort: read('effort'), groomed: read('groomed') };
 }
 

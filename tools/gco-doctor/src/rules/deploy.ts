@@ -3,6 +3,7 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { parse } from 'smol-toml';
 import { parse as parseYaml } from 'yaml';
+
 import { ENVIRONMENT_CLASSES, environmentClass } from '../environments.js';
 import type { Component } from '../manifest.js';
 import type { Rule, RuleResult } from '../types.js';
@@ -138,7 +139,8 @@ function checkRoutes(context: Context, env: string, table: Table, line?: number)
     );
   }
   const entries: unknown[] = [
-    ...(Array.isArray(routes) ? routes : []),
+    // `Array.isArray` narrows to `any[]`; the elements are unchecked TOML values.
+    ...(Array.isArray(routes) ? (routes as unknown[]) : []),
     ...(table['route'] === undefined ? [] : [table['route']]),
   ];
   if (entries.length === 0) {
@@ -335,7 +337,7 @@ function checkProdSiteUrl(
     } catch {
       parsed = undefined;
     }
-    if (parsed === undefined || parsed.search !== '' || parsed.hash !== '') {
+    if (parsed?.search !== '' || parsed.hash !== '') {
       context.results.push({
         resource: context.resource,
         file: verifyUrl.file,
@@ -456,7 +458,7 @@ async function checkRendered(projectRoot: string, dir: string): Promise<RuleResu
   const context: Context = { resource: dir, text, results };
   let top: Table;
   try {
-    top = parse(text) as Table;
+    top = parse(text);
   } catch (error) {
     report(context, `${WRANGLER} does not parse: ${(error as Error).message.split('\n')[0]}`, 'Fix the render');
     return results;
@@ -593,7 +595,7 @@ async function checkComponent(projectRoot: string, component: Component): Promis
   const context: Context = { resource: component.path, text, results };
   let top: Table;
   try {
-    top = parse(text) as Table;
+    top = parse(text);
   } catch (error) {
     report(context, `${WRANGLER} does not parse: ${(error as Error).message.split('\n')[0]}`, 'Fix the TOML syntax');
     return results;

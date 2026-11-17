@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+
 import { resolutionPerformed } from '../src/pnpm-output.js';
 
 describe('pnpm resolution evidence', () => {

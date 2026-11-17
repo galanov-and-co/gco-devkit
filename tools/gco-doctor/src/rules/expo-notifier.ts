@@ -1,5 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
+
 import type { Rule, RuleResult } from '../types.js';
 
 /**
@@ -72,14 +73,14 @@ function keyOf(line: string): string | null {
  * style would not be reading its pin with the notifier either, since the notifier's own
  * reader refuses that shape loudly.
  */
-export function expoBearingCatalogs(text: string): Array<{ name: string; line: number }> {
+export function expoBearingCatalogs(text: string): { name: string; line: number }[] {
   const lines = text.split('\n');
   const start = lines.findIndex(
     (line) => !isSkippable(line) && indentOf(line) === 0 && keyOf(line) === 'catalogs',
   );
   if (start === -1) return [];
 
-  const found: Array<{ name: string; line: number }> = [];
+  const found: { name: string; line: number }[] = [];
   let catalogIndent = -1;
   let current: { name: string; line: number; indent: number } | null = null;
 

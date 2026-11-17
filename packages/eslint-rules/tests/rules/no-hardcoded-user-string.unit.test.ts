@@ -10,8 +10,8 @@
  */
 
 import * as tsParser from '@typescript-eslint/parser';
-import { RuleTester } from 'eslint';
 import * as astroParser from 'astro-eslint-parser';
+import { RuleTester } from 'eslint';
 import * as svelteParser from 'svelte-eslint-parser';
 
 import rule from '../../dist/plugin/rules/no-hardcoded-user-string.js';

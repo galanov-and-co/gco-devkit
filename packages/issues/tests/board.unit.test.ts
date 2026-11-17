@@ -13,9 +13,9 @@ import {
   selectItem,
   type FlatItem,
 } from '../src/board.js';
+import { ITEM_CONTENT_FIELDS } from '../src/board.js';
 import { extractRationales, latestRationale } from '../src/items.js';
 import { buildAddSubIssueMutation, buildCreateIssueMutation, buildSetFieldBatch } from '../src/mutations.js';
-import { ITEM_CONTENT_FIELDS } from '../src/board.js';
 import { BOARD_NODES, makeNode } from './helpers.js';
 
 /** A flat item as a caller might hand one over, spelling keys however it likes. */

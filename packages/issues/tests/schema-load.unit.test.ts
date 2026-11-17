@@ -5,9 +5,9 @@ import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, w
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-
 import { afterEach, describe, expect, it } from 'vitest';
 
+import type * as Load from '../src/schema/load.js';
 import { loadSchema, parseSchema, SCHEMA_PATH, SchemaError } from '../src/schema/load.js';
 import { ROLES } from '../src/schema/types.js';
 import { rawSchema, rawStatus, schemaText } from './schema-fixtures.js';
@@ -270,7 +270,7 @@ describe('the YAML resolves from a packed-tarball layout', () => {
     writeFileSync(path.join(installed, 'package.json'), readFileSync(path.join(PACKAGE_ROOT, 'package.json')));
     symlinkSync(path.join(PACKAGE_ROOT, 'node_modules'), path.join(installed, 'node_modules'), 'dir');
 
-    const loader = (await import(pathToFileURL(path.join(installed, 'dist', 'schema', 'load.js')).href)) as typeof import('../src/schema/load.js');
+    const loader = (await import(pathToFileURL(path.join(installed, 'dist', 'schema', 'load.js')).href)) as typeof Load;
     expect(loader.SCHEMA_PATH).toBe(path.join(installed, 'issue-schema.yaml'));
     expect(loader.SCHEMA_PATH).not.toBe(SCHEMA_PATH);
     expect(loader.loadSchema().fields.map((field) => field.key)).toContain('status');

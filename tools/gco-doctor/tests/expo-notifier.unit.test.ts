@@ -15,12 +15,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import type { ProjectManifest } from '../src/manifest.js';
 import {
   expoBearingCatalogs,
   expoNotifierRule,
   schedulesTheNotifier,
 } from '../src/rules/expo-notifier.js';
-import type { ProjectManifest } from '../src/manifest.js';
 
 let root: string;
 
