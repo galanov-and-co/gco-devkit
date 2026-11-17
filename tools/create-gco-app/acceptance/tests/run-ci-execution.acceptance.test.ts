@@ -71,6 +71,7 @@ import {
   Tier,
   workspacePackageDirs,
   goEnv,
+  installGoTools,
   type CommandResult,
   type GeneratedScaffold,
 } from '../harness/index.js';
@@ -367,6 +368,10 @@ describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {
     };
     ({ steps, ciChecks } = await ciStepsToRun(scaffold));
     recordCiStepsDiscovered(steps.map((s) => `${s.kind}:${s.check}:${s.dir}`));
+    // The Go steps (`make quality`, `make openapi-codegen`, sqlc) need the pinned
+    // tools the Go CI installs. A host that already has them installs nothing; a
+    // clean CI runner has none (packed run 44161895440: `goimports: not found`).
+    await installGoTools();
     // openapi codegen is a prerequisite for the worker/go codegen-check CI
     // steps: each must see a non-empty pkg/api / src/generated dir before the
     // diff. Root-level `openapi:codegen` regenerates every Worker and Go
@@ -392,7 +397,7 @@ describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {
         });
       }
     }
-  }, 20 * 60_000);
+  }, 30 * 60_000);
 
   afterAll(async () => {
     // The copy lives one level below its own tracked parent; discard the parent.
