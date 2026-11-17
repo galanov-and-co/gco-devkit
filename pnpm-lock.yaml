@@ -994,6 +994,9 @@ importers:
       '@galanov-and-co/config-eslint':
         specifier: workspace:*
         version: link:../../configs/eslint
+      '@galanov-and-co/eslint-rules':
+        specifier: workspace:*
+        version: link:../../packages/eslint-rules
       ajv:
         specifier: ^8.20.0
         version: 8.20.0

@@ -11,6 +11,7 @@
   },
   "devDependencies": {
     "@galanov-and-co/config-eslint": "workspace:*",
+    "@galanov-and-co/eslint-rules": "workspace:*",
     "ajv": "^8.20.0",
     "eslint": "^10.0.0",
     "globals": "^17.0.0"
