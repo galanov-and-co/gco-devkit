@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { MODE_BUILD_ARTIFACTS, removeStaleModeArtifacts } from './mode-artifacts.ts';
+import { dependencyPnpmArgs } from './dependency-install.ts';
 import { compatibilityDateFor, renderWranglerTomlTemplate } from './wrangler-template.ts';
 
 describe('renderWranglerTomlTemplate', () => {
@@ -22,6 +23,28 @@ describe('renderWranglerTomlTemplate', () => {
     expect(rendered).toContain('name = "acceptance-main"');
     expect(rendered).toContain('compatibility_date = "2026-08-04"');
     expect(rendered).not.toContain('{{');
+  });
+});
+
+describe('dependencyPnpmArgs', () => {
+  it('installs catalog specs without a frozen lockfile, which CI would impose', () => {
+    // The static set as the switch writes it (getDependencyChanges('static')).
+    const install = ['satori@catalog:', 'satori-html@catalog:', '@resvg/resvg-js@catalog:'];
+    const remove = ['workers-og', '@astrojs/cloudflare', '@cloudflare/workers-types'];
+    expect(dependencyPnpmArgs(install, remove)).toEqual(['install', '--no-frozen-lockfile']);
+  });
+
+  it('installs a removal-only change without a frozen lockfile too', () => {
+    expect(dependencyPnpmArgs([], ['satori'])).toEqual(['install', '--no-frozen-lockfile']);
+  });
+
+  it('adds a spec with no version by name, and runs nothing when nothing changed', () => {
+    expect(dependencyPnpmArgs(['satori', 'workers-og@^0.0.27'], [])).toEqual([
+      'add',
+      '--save-dev',
+      'satori',
+    ]);
+    expect(dependencyPnpmArgs([], [])).toBeUndefined();
   });
 });
 
