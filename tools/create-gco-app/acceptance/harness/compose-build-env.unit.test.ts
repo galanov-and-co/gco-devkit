@@ -5,7 +5,7 @@ import ts from 'typescript';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const hoisted = vi.hoisted(() => ({
-  take: vi.fn<(builder: string, opts?: { wait?: boolean }) => Promise<void>>(),
+  take: vi.fn<(builder: string, opts?: { wait?: boolean; needGb?: number }) => Promise<void>>(),
   held: vi.fn<() => string | undefined>(),
 }));
 
@@ -75,6 +75,16 @@ describe('reserveImageFile', () => {
     await reserveImageFile();
     expect(hoisted.take).toHaveBeenCalledTimes(1);
   });
+
+  it("asks the turn for the file's own need when it names one", async () => {
+    vi.stubEnv('BUILDX_BUILDER', BUILDER);
+    hoisted.take.mockResolvedValue(undefined);
+    await reserveImageFile({ needGb: 10 });
+    expect(hoisted.take.mock.calls).toEqual([[BUILDER, { needGb: 10 }]]);
+    hoisted.held.mockReturnValue(BUILDER);
+    await reserveImageFile({ needGb: 10 });
+    expect(hoisted.take).toHaveBeenCalledTimes(1);
+  });
 });
 
 /** What a test module does with the engine turn, read from its syntax tree. */
@@ -89,7 +99,8 @@ interface TurnShape {
   readonly exportedBuilders: Set<string>;
 }
 
-const BUILD_CALLS = ['composeBuildEnv', 'startLiveStack'];
+// `buildVrtRunnerImage`: a raw `docker build` of packages/vrt-runner (harness/vrt-image.ts) on the run's builder.
+const BUILD_CALLS = ['buildVrtRunnerImage', 'composeBuildEnv', 'startLiveStack'];
 const REGISTRARS = new Set(['beforeAll', 'beforeEach', 'it', 'test']);
 
 /** Names called anywhere under `node`. */
@@ -307,6 +318,7 @@ describe('every image file takes its turn in a hook of its own, before any hook 
     ).toEqual([
       'run-dev-image-start.acceptance.test.ts',
       'run-e2e-checks.acceptance.test.ts',
+      'run-frontend-visual.acceptance.test.ts',
       'run-postgres-database.acceptance.test.ts',
     ]);
   });
