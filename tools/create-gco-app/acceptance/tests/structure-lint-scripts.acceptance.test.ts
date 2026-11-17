@@ -127,10 +127,12 @@ describe('structure — VRT container invocation: amd64 pin, no host networking 
         const body = scripts[script];
         expect(body, `${label} ${script} must exist`).toBeTypeOf('string');
 
+        // An exact release tag: `docker run` never re-pulls a floating tag it
+        // already holds, so `:v2` would stay at whatever release a machine pulled first.
         expect(
           body,
-          `${label} ${script} must use the released VRT runner major`,
-        ).toContain('ghcr.io/galanov-and-co/vrt-runner:v2');
+          `${label} ${script} must use an exact VRT runner release of major 2`,
+        ).toMatch(/ghcr\.io\/galanov-and-co\/vrt-runner:v2\.\d+\.\d+ /);
 
         // One baseline set is correct for exactly one architecture, and the
         // snapshot filename records only the OS — so an unpinned run on Apple

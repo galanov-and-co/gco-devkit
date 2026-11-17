@@ -152,7 +152,7 @@
     },
     {
       "customType": "regex",
-      "description": "vrt-runner image reference in templates (.eta) and scaffolded package.json",
+      "description": "vrt-runner image reference in templates (.eta) and scaffolded package.json. The scripts name an exact release tag (`vX.Y.Z`): `docker run` never re-pulls a tag it holds, so a floating `vX` would stay at whatever release a machine first pulled. This manager is what moves the exact tag after each vrt-runner release. `tools/create-gco-app/src/vrt-runner-alignment.test.ts` asserts it still captures the tag from the template.",
       "fileMatch": [
         "templates/components/frontend/package\\.json\\.eta$",
         "(^|/)package\\.json$"

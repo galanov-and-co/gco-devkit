@@ -118,6 +118,11 @@ function fakeDocker(initial: Record<string, string> = {}, labelled: string[] = [
     if (failOn.prefix && line.startsWith(failOn.prefix))
       return fail(`Error response from daemon: injected ${line}`);
     const [verb, sub] = args;
+    if (verb === 'image' && sub === 'inspect' && args.includes('{{len .RepoTags}}')) {
+      const target = args.at(-1)!;
+      if (!images.has(target)) return fail(`Error response from daemon: No such image: ${target}`);
+      return ok(`${[...tags.values()].filter((id) => id === target).length}\n`);
+    }
     if (verb === 'image' && sub === 'inspect') {
       const id = tags.get(args.at(-1)!);
       if (!id) return fail(`Error response from daemon: No such image: ${args.at(-1)}`);
@@ -210,7 +215,7 @@ describe('createVrtImageBuilder — the local tag is left as it was found', () =
     expect(fake.tags.has(REF)).toBe(false);
   });
 
-  it('leaves a tag the developer moved mid-run (docker pull) alone', async () => {
+  it('leaves a tag the developer moved mid-run (docker pull) alone, and deletes the build it untagged', async () => {
     const fake = fakeDocker({ [REF]: RELEASE });
     const builder = createVrtImageBuilder(fake.docker, '/devkit');
     await builder.build(REF);
@@ -218,6 +223,41 @@ describe('createVrtImageBuilder — the local tag is left as it was found', () =
     fake.tags.set(REF, 'sha256:newer');
     await builder.restore();
     expect(fake.tags.get(REF)).toBe('sha256:newer');
+    expect(fake.images.has('sha256:build1')).toBe(false);
+  });
+
+  it('restores two references to one build, deleting the build once', async () => {
+    const OTHER = 'ghcr.io/galanov-and-co/vrt-runner:v2.1.1';
+    const fake = fakeDocker({ [REF]: RELEASE });
+    const builder = createVrtImageBuilder(fake.docker, '/devkit');
+    await builder.build(REF);
+    // The second build gets its own ID in the fake; point both tags at one build, as a cached rebuild would.
+    await builder.build(OTHER);
+    fake.tags.set(OTHER, 'sha256:build1');
+    fake.images.delete('sha256:build2');
+    await builder.restore();
+    expect(fake.tags.get(REF)).toBe(RELEASE);
+    expect(fake.tags.has(OTHER)).toBe(false);
+    expect([...fake.images]).toEqual([RELEASE]);
+  });
+
+  it('takes the engine turn before it touches docker', async () => {
+    const fake = fakeDocker();
+    const order: string[] = [];
+    const builder = createVrtImageBuilder(
+      (args, timeout) => {
+        order.push(args[0]!);
+        return fake.docker(args, timeout);
+      },
+      '/devkit',
+      () => {
+        order.push('turn');
+        return Promise.resolve();
+      },
+    );
+    await builder.build(REF);
+    expect(order[0]).toBe('turn');
+    await builder.restore();
   });
 
   it('throws naming the reference when the retag fails, and keeps it for a retry', async () => {

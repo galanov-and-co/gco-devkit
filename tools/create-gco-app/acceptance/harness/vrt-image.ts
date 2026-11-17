@@ -2,22 +2,25 @@
  * The vrt-runner image a scaffold's `vrt:check` / `vrt:update` run, built from
  * this devkit checkout, and the ownership of what those runs write back.
  *
- * WHY BUILD IT. The scripts name the floating `ghcr.io/galanov-and-co/vrt-runner:v<N>`
- * and pass no `--pull`, so `docker run` uses that name when it is present locally.
- * Building `packages/vrt-runner` under the exact name the script runs makes the
- * suite test the image this checkout would release, not the last one published: a
- * Dockerfile change is proven before the release that ships it (gco-devkit#1306).
- * The name is read off the scaffold's own script, so the build can never land on a
- * tag the script does not run.
+ * WHY BUILD IT. The scripts name an exact release tag
+ * (`ghcr.io/galanov-and-co/vrt-runner:vX.Y.Z`) and pass no `--pull`, so `docker
+ * run` uses that name when it is present locally. Building `packages/vrt-runner`
+ * under the exact name the script runs makes the suite test the image this
+ * checkout would release, not the last one published: a Dockerfile change is
+ * proven before the release that ships it (gco-devkit#1306). The name is read off
+ * the scaffold's own script, so the build can never land on a tag the script does
+ * not run. The build is an image build like any other: it runs inside the file's
+ * turn on the Docker engine (`reserveImageFile`, with `composeBuildEnv` as the
+ * backstop here), on the run's own builder.
  *
  * WHY RESTORE. The tag is the developer's: their real projects' `vrt:check` runs
- * whatever `:v<N>` points at. So the build records the local image ID first (or
+ * whatever that tag points at. So the build records the local image ID first (or
  * that there was none), and {@link restoreVrtRunnerImages} — the visual file's
  * `afterAll`, which runs on failure too — puts that ID back under the tag, or
  * removes the tag, and deletes the build. A SIGKILL skips teardown and leaves the
  * tag on the build; the build carries {@link ACCEPTANCE_BUILD_LABEL}, so the next
- * run records a labelled `:v<N>` as "none" and its teardown removes the tag
- * (`docker pull` restores the release at any time).
+ * run records a labelled tag as "none" and its teardown removes it (`docker pull`
+ * restores the release at any time).
  *
  * WHY OWNERSHIP. The scripts run the container as the caller (`--user`); before
  * that, a Linux host got root-owned `.vrt/` and baselines it could not delete
@@ -27,6 +30,7 @@
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
+import { composeBuildEnv } from './compose-build-env.js';
 import { DEVKIT_ROOT } from './devkit-root.js';
 import { type CommandResult, runCommand } from './exec.js';
 
@@ -108,9 +112,10 @@ export interface VrtImageBuilder {
   build(imageRef: string): Promise<void>;
   /**
    * Put every reference {@link build} recorded back: while it still points at
-   * the build, retag the recorded ID and delete the build, or remove the tag
-   * when there was none. Attempts every
-   * reference, then throws one error naming each that failed. Idempotent.
+   * the build, retag the recorded ID, or remove the tag when there was none.
+   * Then delete every build nothing tags any more, including one a mid-run
+   * `docker pull` left untagged. Attempts every reference, then throws one
+   * error naming each that failed. Idempotent.
    */
   restore(): Promise<void>;
 }
@@ -118,15 +123,19 @@ export interface VrtImageBuilder {
 export function createVrtImageBuilder(
   docker: Docker = realDocker,
   devkitRoot: string = DEVKIT_ROOT,
+  takeTurn: () => Promise<void> = () => Promise.resolve(),
 ): VrtImageBuilder {
   const builds = new Map<string, Promise<void>>();
   /** Reference → the image ID it pointed at before the build, or null for none. */
   const recorded = new Map<string, string | null>();
+  /** Reference → the ID of the image the build made. */
+  const built = new Map<string, string>();
   return {
     build(imageRef) {
       let build = builds.get(imageRef);
       if (!build) {
         build = (async () => {
+          await takeTurn();
           const before = await localImage(docker, imageRef);
           // A labelled image is a build a killed run never restored, not the developer's.
           recorded.set(imageRef, before && !before.acceptanceBuild ? before.id : null);
@@ -148,6 +157,8 @@ export function createVrtImageBuilder(
               `docker build of ${context} as ${imageRef} failed:\n${result.output.slice(-2500)}`,
             );
           }
+          const after = await localImage(docker, imageRef);
+          if (after) built.set(imageRef, after.id);
           console.log(
             `[vrt] built ${context} as ${imageRef} (was ${recorded.get(imageRef) ?? 'absent'})`,
           );
@@ -158,26 +169,37 @@ export function createVrtImageBuilder(
     },
     async restore() {
       const failures: string[] = [];
+      /** Builds to delete once every tag is back: each goes only if nothing tags it any more. */
+      const leftovers = new Set<string>();
       for (const [ref, before] of recorded) {
         try {
           const now = await localImage(docker, ref);
           // Only our build is ours to move: a `docker pull` made mid-run stands.
           if (now?.acceptanceBuild) {
-            if (before === null) {
-              await mustRun(docker, ['image', 'rm', ref]);
-            } else {
-              await mustRun(docker, ['tag', before, ref]);
-              await mustRun(docker, ['image', 'rm', now.id]);
-            }
+            if (before === null) await mustRun(docker, ['image', 'rm', ref]);
+            else await mustRun(docker, ['tag', before, ref]);
+            leftovers.add(now.id);
             console.log(`[vrt] restored ${ref} to ${before ?? 'absent'}`);
           } else {
             console.log(`[vrt] left ${ref} at ${now?.id ?? 'absent'}: not the acceptance build`);
           }
+          const ours = built.get(ref);
+          if (ours) leftovers.add(ours);
           recorded.delete(ref);
+          built.delete(ref);
         } catch (error) {
           failures.push(
             `${ref} (to ${before ?? 'absent'}): ${error instanceof Error ? error.message : String(error)}`,
           );
+        }
+      }
+      for (const id of leftovers) {
+        try {
+          const tags = await docker(['image', 'inspect', '--format', '{{len .RepoTags}}', id]);
+          if (tags.exitCode !== 0) continue; // already gone with its last tag
+          if (tags.stdout.trim() === '0') await mustRun(docker, ['image', 'rm', id]);
+        } catch (error) {
+          failures.push(`build ${id}: ${error instanceof Error ? error.message : String(error)}`);
         }
       }
       builds.clear();
@@ -187,7 +209,10 @@ export function createVrtImageBuilder(
   };
 }
 
-const defaultBuilder = createVrtImageBuilder();
+// The real build takes the file's engine turn if the file's hook has not (`composeBuildEnv`'s backstop).
+const defaultBuilder = createVrtImageBuilder(realDocker, DEVKIT_ROOT, async () => {
+  await composeBuildEnv();
+});
 
 /** {@link VrtImageBuilder.build} on the real docker daemon. */
 export function buildVrtRunnerImage(imageRef: string): Promise<void> {

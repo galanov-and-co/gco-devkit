@@ -29,9 +29,11 @@ won't have populated.
 
 Each release publishes two tags:
 
-- `vX.Y.Z` — immutable; what Renovate pins by digest in scaffolded projects
-- `vX` — floating major tag; what the create-gco-app template references as
-  the human-readable pin (Renovate then bumps the digest underneath it)
+- `vX.Y.Z` — immutable; what the create-gco-app template and every scaffolded
+  project reference, and what Renovate moves
+- `vX` — floating major tag, for manual use. `docker run` never re-pulls a tag
+  it already holds, so a floating tag stays at whatever release a machine first
+  pulled; the scripts name the exact tag instead
 
 `v0.1.0` is the initial release.
 
@@ -60,11 +62,18 @@ Two mechanisms in `configs/renovate/default.json`:
    natively. When a new pnpm release ships, Renovate opens a PR against the
    Dockerfile.
 
-2. **`ghcr.io/galanov-and-co/vrt-runner:vX` references** in both
+2. **`ghcr.io/galanov-and-co/vrt-runner:vX.Y.Z` references** in both
    `tools/create-gco-app/templates/components/frontend/package.json.eta`
    (Renovate ignores `.eta` files by default) and the `package.json`
    emitted by scaffolded projects. A custom regex manager with the `docker`
-   datasource tracks new tags on the image.
+   datasource tracks new tags on the image and opens the bump after each
+   release. `tools/create-gco-app/src/vrt-runner-alignment.test.ts` fails if
+   the manager stops capturing the template's tag.
+
+A template change that needs a new image names the release it needs before that
+release exists, so **the vrt-runner release PR merges before the create-gco-app
+one**. If the order is reversed, a new scaffold's `vrt:check` fails at once with
+`manifest unknown` for the missing tag; it never runs against an older image.
 
 When this image bumps the pinned Playwright version, both the FROM line
 here and the `@playwright/test` catalog entry in
@@ -85,15 +94,16 @@ docker run --rm --platform=linux/amd64 --ipc=host \
   $VRT_DOCKER_EXTRA_ARGS \
   -v "$(cd ../.. && pwd)":/work \
   -w "/work/frontend/<name>" \
-  ghcr.io/galanov-and-co/vrt-runner:v2 \
+  ghcr.io/galanov-and-co/vrt-runner:v2.1.1 \
   pnpm exec playwright test --config=playwright.vrt.config.ts
 ```
 
-The scripts pass no `--pull`, so `docker run` uses a locally present
-`ghcr.io/galanov-and-co/vrt-runner:v2`. create-gco-app's acceptance suite relies
-on that: it builds this directory under that exact name before its VRT rows, so
-a pull request tests the image it ships, not the last release. Its teardown puts
-the local `:v2` back as it found it.
+The scripts name an exact release tag, so a machine pulls the release the
+project pins on first use and never runs an older image it happens to hold.
+create-gco-app's acceptance suite builds this directory under that exact name
+before its VRT rows (the scripts pass no `--pull`, so `docker run` uses the local
+build), so a pull request tests the image it ships, not the last release. Its
+teardown puts the tag back as it found it, or removes it.
 
 The mount is the workspace root (two directories up from a `frontend/<name>`
 component) so pnpm's workspace symlinks (`@playwright/test`,
@@ -128,14 +138,24 @@ host those files came back root-owned, and the user could not delete or rewrite
 them without sudo (gco-devkit#1306). `--user "$(id -u):$(id -g)"` makes every
 write belong to the caller.
 
-The image supports any uid, including one with no passwd entry: corepack's
-cache is in `COREPACK_HOME=/opt/corepack`, readable by all, so pnpm resolves
-the pinned version with no download. `/root` is `drwx------`, and a cache
-there made a non-root run download a different pnpm.
+From 2.1.1 the image supports any uid, including one with no passwd entry
+(HOME=/, as every macOS uid is inside the container): corepack's cache is in
+`COREPACK_HOME=/opt/corepack`, writable by all. A project pinning the pnpm baked
+here (`ARG PNPM_VERSION`) runs it with no download; a project pinning another
+pnpm has corepack download that version into the run's own container layer.
+Images up to 2.1.0 kept the cache under `/root` (`drwx------`): there a uid with
+no passwd entry fails with `EACCES ... mkdir '/.cache/node/corepack/v1'`, which
+is why the scripts pin the exact release that carries this change.
 
 Docker Desktop on macOS maps every bind-mount write to the host user whatever
 the container uid is (measured: a file written as uid 0 and one written as the
-host uid both read back as the host uid), so the flag is harmless there.
+host uid both read back as the host uid), so on macOS the flag changes no file
+ownership.
+
+A Linux workstation that ran VRT as root before keeps root-owned `.vrt/` and
+`*-snapshots/` directories, which a non-root run cannot rewrite. Give them back
+once, from the frontend directory:
+`sudo chown -R "$(id -u):$(id -g)" .vrt tests`.
 
 ### No `--network=host` — the container keeps its own network namespace
 
@@ -158,8 +178,8 @@ default.
 ## Local development of the image
 
 ```sh
-docker build --platform=linux/amd64 -t ghcr.io/galanov-and-co/vrt-runner:v2 packages/vrt-runner/
-docker run --rm ghcr.io/galanov-and-co/vrt-runner:v2 pnpm --version
+docker build --platform=linux/amd64 -t vrt-runner:dev packages/vrt-runner/
+docker run --rm --user "$(id -u):$(id -g)" vrt-runner:dev pnpm --version
 ```
 
 To publish a one-off build manually (the workflow normally handles this):
