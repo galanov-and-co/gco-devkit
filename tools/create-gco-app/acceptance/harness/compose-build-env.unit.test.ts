@@ -79,10 +79,10 @@ describe('reserveImageFile', () => {
   it("asks the turn for the file's own need when it names one", async () => {
     vi.stubEnv('BUILDX_BUILDER', BUILDER);
     hoisted.take.mockResolvedValue(undefined);
-    await reserveImageFile({ needGb: 8 });
-    expect(hoisted.take.mock.calls).toEqual([[BUILDER, { needGb: 8 }]]);
+    await reserveImageFile({ needGb: 10 });
+    expect(hoisted.take.mock.calls).toEqual([[BUILDER, { needGb: 10 }]]);
     hoisted.held.mockReturnValue(BUILDER);
-    await reserveImageFile({ needGb: 8 });
+    await reserveImageFile({ needGb: 10 });
     expect(hoisted.take).toHaveBeenCalledTimes(1);
   });
 });

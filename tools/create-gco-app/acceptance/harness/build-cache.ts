@@ -17,7 +17,8 @@
  * The disk a run takes is bounded per test file, not per run:
  * - One image file builds at a time per Docker engine. Each image file takes its turn in a
  *   `beforeAll` of its own ({@link takeImageFileTurn}, timeout {@link IMAGE_FILE_HOOK_TIMEOUT_MS}):
- *   it waits while another run is inside an image file, then needs {@link IMAGE_FILE_NEED_GB} free
+ *   it waits while another run is inside an image file, then needs {@link IMAGE_FILE_NEED_GB} free,
+ *   or the figure the file passes to `reserveImageFile({ needGb })` (10 GB for the visual file),
  *   or fails with the shortfall. The wait never counts against a build's or a test's own timeout,
  *   and while the file holds its turn its builds ask Docker nothing about it.
  * - When a file ends, {@link pruneAcceptanceBuilder} empties and stops the builder, so the cache
