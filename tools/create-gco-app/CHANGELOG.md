@@ -1,5 +1,14 @@
 # Changelog
 
+## [8.5.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v8.5.1...create-gco-app-v8.5.2) (2026-11-17)
+
+
+### Bug Fixes
+
+* **create-gco-app:** let the frontend mode switch update the lockfile on CI ([#1321](https://github.com/galanov-and-co/gco-devkit/issues/1321)) ([1125c5c](https://github.com/galanov-and-co/gco-devkit/commit/1125c5cc43502240985677f75f0832a46e70faaf))
+* **osv:** clear a fresh scaffold's OSV findings outside the lhci bump ([#1327](https://github.com/galanov-and-co/gco-devkit/issues/1327)) ([64d36f3](https://github.com/galanov-and-co/gco-devkit/commit/64d36f337b913374849673b856b1a79041fea800))
+* **osv:** ignore picomatch GHSA-fc5q-39xc-vjpf until a fixed version exists ([#1320](https://github.com/galanov-and-co/gco-devkit/issues/1320)) ([88f08b0](https://github.com/galanov-and-co/gco-devkit/commit/88f08b0929ee10fb8c7e76e7b0672a8dc7f1beb2))
+
 ## [8.5.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v8.5.0...create-gco-app-v8.5.1) (2026-11-17)
 
 
