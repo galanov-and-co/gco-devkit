@@ -73,8 +73,8 @@ export function buildVrtRunnerImage(imageRef: string, devkitRoot: string = DEVKI
 export interface Ownership {
   /** Every entry walked: files, directories and symlinks. */
   readonly checked: number;
-  /** The `.png` files among them, so a caller can prove the baselines were walked. */
-  readonly pngs: number;
+  /** Playwright baselines among them (`.png` in a `*-snapshots` directory), so a caller can prove the walk reached them. */
+  readonly baselines: number;
   /** `<path relative to the root> uid=<n>` for every entry another uid owns. */
   readonly foreign: readonly string[];
 }
@@ -89,7 +89,7 @@ export async function filesNotOwnedBy(
   skip: readonly string[] = ['node_modules'],
 ): Promise<Ownership> {
   let checked = 0;
-  let pngs = 0;
+  let baselines = 0;
   const foreign: string[] = [];
   const walk = async (dir: string): Promise<void> => {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -97,11 +97,11 @@ export async function filesNotOwnedBy(
       const full = path.join(dir, entry.name);
       const stat = await lstat(full);
       checked += 1;
-      if (entry.isFile() && entry.name.endsWith('.png')) pngs += 1;
+      if (entry.isFile() && entry.name.endsWith('.png') && path.basename(dir).endsWith('-snapshots')) baselines += 1;
       if (stat.uid !== uid) foreign.push(`${path.relative(root, full)} uid=${stat.uid}`);
       if (entry.isDirectory()) await walk(full);
     }
   };
   await walk(root);
-  return { checked, pngs, foreign };
+  return { checked, baselines, foreign };
 }
