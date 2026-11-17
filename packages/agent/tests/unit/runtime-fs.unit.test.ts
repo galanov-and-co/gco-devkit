@@ -523,6 +523,15 @@ describe('on Node', () => {
     expect(readFileSync(file, 'utf8')).toBe('x');
   });
 
+  it('reads a file as bytes without an encoding, and as text with utf8', () => {
+    const file = `${scratch}/read both ways.txt`;
+    runtimeFs.writeFileSync(file, 'é');
+    const bytes = runtimeFs.readFileSync(file);
+    expect(bytes).toBeInstanceOf(Uint8Array);
+    expect([...bytes]).toEqual([0xc3, 0xa9]);
+    expect(runtimeFs.readFileSync(file, 'utf8')).toBe('é');
+  });
+
   // A host can start Node without the global (`--no-experimental-global-navigator`).
   // tests/integration/server-without-navigator.integration.test.ts shows it on the built entry in such a process.
   it('loads where there is no global navigator, and gives a path as it is spelled', async () => {
