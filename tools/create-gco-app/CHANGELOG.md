@@ -1,5 +1,12 @@
 # Changelog
 
+## [8.5.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v8.5.0...create-gco-app-v8.5.1) (2026-11-17)
+
+
+### Bug Fixes
+
+* **vrt-runner:** run the VRT container as the caller's uid ([#1308](https://github.com/galanov-and-co/gco-devkit/issues/1308)) ([2647ab7](https://github.com/galanov-and-co/gco-devkit/commit/2647ab7ac7b35f63488c685754fa3828b904d68f))
+
 ## [8.5.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v8.4.0...create-gco-app-v8.5.0) (2026-11-16)
 
 
