@@ -7,7 +7,7 @@
  */
 import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import {
   CREATE,
@@ -26,6 +26,9 @@ import {
   type DbOptions,
   type StepResult,
 } from './helpers.js';
+
+// Each case spawns drizzle-kit or wrangler, and the concurrent cases share a fleet slot's CPUs.
+vi.setConfig({ testTimeout: 300_000 });
 
 afterAll(cleanupDbs);
 
