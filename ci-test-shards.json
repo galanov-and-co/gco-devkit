@@ -7,6 +7,7 @@
     "i18n-1": ["packages/i18n@1/2"],
     "i18n-2": ["packages/i18n@2/2"],
     "agent-pi-i18n-cli": ["packages/agent-pi", "tools/i18n-cli"],
+    "d1-migrate": ["tools/d1-migrate"],
     "others": [
       "configs/eslint",
       "configs/stylelint",
@@ -21,7 +22,6 @@
       "packages/workers-logging",
       "tools/check-stale-overrides",
       "tools/create-worktree",
-      "tools/d1-migrate",
       "tools/gco-doctor",
       "tools/gh-repo-config",
       "tools/media-lab",
