@@ -52,4 +52,6 @@ export function parseArgs(argv: readonly string[]): {
   bound: number;
   install: number | undefined;
   checks: number | undefined;
+  /** `run`'s `--select`: the selected files, space-separated; `''` selects none. */
+  select: string | undefined;
 };

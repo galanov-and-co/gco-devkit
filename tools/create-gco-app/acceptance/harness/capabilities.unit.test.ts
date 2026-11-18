@@ -13,11 +13,10 @@
  * test that went through it would assert whatever this host happens to have.
  */
 
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   ALL_CAPABILITIES,
   CAPABILITIES_ENV,
@@ -490,19 +489,20 @@ describe('verdicts shared with the forks (gco-devkit#1340)', () => {
     expect(probed).toHaveLength(ALL_CAPABILITIES.length);
   });
 
-  it('answers a gate in a fresh process from the inherited verdicts, without probing', () => {
+  it('answers a gate in a fresh module from the inherited verdicts, without probing', async () => {
     // A fork's view: the verdicts say Docker is absent, whatever this host has. Reading them, not probing, is what
-    // gives the shared cause back; a probe would name `docker info` or a container run instead.
+    // gives the shared cause back; a probe would name `docker info` or a container run instead. A fresh module
+    // instance reads the env as a fork's first import does.
     const verdicts = JSON.stringify({ ...present, docker: { present: false, cause: 'shared by the main process' } });
-    const script = [
-      "import { has, hostCapabilityEnvironment } from './acceptance/harness/capabilities.ts';",
-      "console.log(JSON.stringify({ docker: has('docker'), cause: hostCapabilityEnvironment().cause?.('docker') }));",
-    ].join('\n');
-    const out = execFileSync('pnpm', ['exec', 'tsx', '--eval', script], {
-      cwd: path.resolve(import.meta.dirname, '../..'),
-      encoding: 'utf8',
-      env: { ...process.env, [PROBE_VERDICTS_ENV]: verdicts },
-    });
-    expect(JSON.parse(out.trim().split('\n').at(-1)!)).toEqual({ docker: false, cause: 'shared by the main process' });
+    vi.stubEnv(PROBE_VERDICTS_ENV, verdicts);
+    vi.resetModules();
+    try {
+      const fresh = await import('./capabilities.js');
+      expect(fresh.has('docker')).toBe(false);
+      expect(fresh.hostCapabilityEnvironment().cause?.('docker')).toBe('shared by the main process');
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
   });
 });

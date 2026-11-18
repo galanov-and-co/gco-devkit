@@ -183,14 +183,15 @@ export async function acceptanceTests(listing?: string, list: typeof listTests =
 /**
  * The `collect` mode: list the acceptance suite, print its test IDs, and with `out` keep the listing there for
  * `check --acceptance-listing`. A stale file at `out` is removed first, so a failed collection leaves none behind.
+ * `write` writes a config's listing to a file and rejects on a collection error; tests pass their own.
  */
-async function collect(out?: string): Promise<number> {
+export async function collect(out?: string, write: typeof listAll = listAll): Promise<number> {
   let ids: string[];
   if (out === undefined) {
     ids = await acceptanceTests();
   } else {
     await rm(out, { force: true });
-    await listAll(VITEST_CONFIGS.acceptance, ACCEPTANCE_LIST_ENV, out);
+    await write(VITEST_CONFIGS.acceptance, ACCEPTANCE_LIST_ENV, out);
     ids = await acceptanceTests(out);
   }
   for (const id of ids) console.log(id);

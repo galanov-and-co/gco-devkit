@@ -530,11 +530,16 @@ jobs:
           matrix="$(node tools/create-gco-app/scripts/acceptance-shards.mjs run --bound 1200 --select "$SELECTED")"
           echo "matrix=${matrix}" >> "$GITHUB_OUTPUT"
           echo "Matrix: ${matrix}"
-          # Seconds, from acceptance-parity's 253 green single-job runs, 2026-11-14 to 17
-          # (phase-7/research/7.11-parity-baseline.md in the plan's run evidence): --install 175 is the median setup
-          # and install; --checks 228 the medians of collect 53, base fetch 1, inventory 140 and lint 34; --bound 900
-          # the job's p90 wall time, 904 s. One entry then holds the guards and the 368 s of structure files, as the
-          # single job did, and a second opens only once the structure tier outgrows the bound.
+          # Seconds. --bound 900 is acceptance-parity's p90 wall time, 904 s, over 253 green executions,
+          # 2026-11-14 to 17 (phase-7/research/7.11-parity-baseline.md in the plan's run evidence). --install 175 and
+          # --checks 228 are the medians from those same executions, taken before the guards probed once and listed the
+          # suite once (gco-devkit#1340): setup and install 175; collect 53, base fetch 1, inventory 140 and lint 34.
+          # They are conservative for the guards as they are now. gco-devkit#1346's three executions measured install
+          # 101, 181 and 134; collect 72, 55 and 59; inventory 171, 122 and 83; lint 43, 36 and 33. The first ran before
+          # the listing was reused.
+          # Re-derive all three figures from the medians of at least 10 green executions of the current shape once
+          # they exist, and again whenever the guards or the install change. A second entry opens once the structure
+          # files outgrow the room the checks entry leaves.
           parity="$(node tools/create-gco-app/scripts/acceptance-shards.mjs parity --bound 900 --install 175 --checks 228)"
           echo "parity-matrix=${parity}" >> "$GITHUB_OUTPUT"
           echo "Parity matrix: ${parity}"

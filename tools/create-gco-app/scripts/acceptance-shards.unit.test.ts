@@ -3,7 +3,7 @@
  * each entry stays under the bound unless one file alone is heavier.
  */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -167,22 +167,45 @@ describe('groups and matrix', () => {
     expect(() => parityMatrix(900, files, {}, { install: Number.NaN, checks: 228 })).toThrow(/install must be/);
   });
 
-  it('packs the real suite into one parity entry at the committed figures', () => {
-    // The planner's figures (devkit-ci.yml, `Pack the acceptance matrix`): 900, 175, 228.
+  it("packs the real suite at the planner's own figures: each structure file once, each entry under the bound", () => {
+    // Read from the planner's step, so a re-derived figure is tested as committed. More entries are allowed: the
+    // packer opens one by design once the structure tier outgrows the checks entry.
+    const workflow = readFileSync(path.resolve(import.meta.dirname, '../../../.github/workflows/devkit-ci.yml'), 'utf8');
+    const flags = /acceptance-shards\.mjs parity --bound (\d+) --install (\d+) --checks (\d+)/.exec(workflow);
+    expect(flags, 'the planner step that packs the parity matrix').not.toBeNull();
+    const [bound, install, checks] = flags!.slice(1).map(Number) as [number, number, number];
     const real = suiteFiles();
-    const m = parityMatrix(900, real, readDurations(), { install: 175, checks: 228 });
-    expect(m.include.map((e) => e.name)).toEqual(['checks']);
-    expect(m.include[0]!.files.split(' ').sort()).toEqual(real.filter((f) => f.includes('/structure-')).sort());
+    const m = parityMatrix(bound, real, readDurations(), { install, checks });
+    expect(m.include[0]).toMatchObject({ name: 'checks', checks: true });
+    expect(m.include.slice(1).every((e) => !e.checks && /^structure-\d+$/.test(e.name))).toBe(true);
+    expect(filesOf(m).filter(Boolean).sort()).toEqual(real.filter((f) => f.includes('/structure-')).sort());
+    for (const entry of m.include) {
+      const wall = install + (entry.checks ? checks : 0) + entry.seconds;
+      const single = entry.files.split(' ').length === 1;
+      expect(wall <= bound || (single && !entry.checks), `${entry.name}: ${wall} s against ${bound} s`).toBe(true);
+    }
   });
 
   it('reads parity flags in any order and refuses a missing, repeated or unknown one', () => {
-    expect(parseArgs(['parity', '--checks', '228', '--bound', '900', '--install', '175'])).toEqual({
+    expect(parseArgs(['parity', '--checks', '228', '--bound', '900', '--install', '175'])).toStrictEqual({
       mode: 'parity',
       bound: 900,
       install: 175,
       checks: 228,
+      select: undefined,
     });
-    expect(parseArgs(['run', '--bound', '1200'])).toEqual({ mode: 'run', bound: 1200, install: undefined, checks: undefined });
+    expect(parseArgs(['run', '--bound', '1200'])).toStrictEqual({
+      mode: 'run',
+      bound: 1200,
+      install: undefined,
+      checks: undefined,
+      select: undefined,
+    });
+    // #1341's selection: an empty one is a value, not a missing flag; parity takes none.
+    expect(parseArgs(['run', '--select', '', '--bound', '1200'])).toMatchObject({ mode: 'run', bound: 1200, select: '' });
+    expect(parseArgs(['run', '--bound', '1200', '--select', 'a b']).select).toBe('a b');
+    expect(() => parseArgs(['parity', '--bound', '900', '--install', '175', '--checks', '228', '--select', ''])).toThrow(/usage/);
+    expect(() => parseArgs(['run', '--bound', '1200', '--select'])).toThrow(/usage/);
     expect(() => parseArgs(['parity', '--bound', '900', '--install', '175'])).toThrow(/usage/);
     expect(() => parseArgs(['parity', '--bound', '900', '--bound', '900', '--install', '175', '--checks', '1'])).toThrow(/usage/);
     expect(() => parseArgs(['run', '--bound', '1200', '--install', '175'])).toThrow(/usage/);

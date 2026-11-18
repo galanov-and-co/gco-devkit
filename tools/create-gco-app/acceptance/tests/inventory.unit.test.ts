@@ -8,7 +8,7 @@
  */
 
 import { readdirSync, readFileSync } from 'node:fs';
-import { chmod, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
@@ -16,6 +16,7 @@ import {
   ACCEPTANCE_LIST_ENV,
   acceptanceTests,
   applyRenames,
+  collect,
   diffLines,
   INVENTORY_PATH,
   type Inventory,
@@ -150,6 +151,27 @@ describe('the acceptance listing collect keeps (gco-devkit#1340)', () => {
     const list = vi.fn(() => Promise.resolve(['listed now']));
     await expect(acceptanceTests(file, list)).rejects.toThrow(`${file}: no acceptance listing`);
     expect(list).not.toHaveBeenCalled();
+  });
+
+  it('collect fails on a collection error and leaves no listing, an old one included', async () => {
+    const file = path.join(await dir, 'stale.json');
+    await writeFile(file, JSON.stringify(listed));
+    const write = vi.fn(() => Promise.reject(new Error('collection error')));
+    await expect(collect(file, write)).rejects.toThrow('collection error');
+    expect(write).toHaveBeenCalledExactlyOnceWith(VITEST_CONFIGS.acceptance, ACCEPTANCE_LIST_ENV, file);
+    await expect(readFile(file, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('collect keeps the listing it wrote, for the check to read', async () => {
+    const file = path.join(await dir, 'kept.json');
+    const write = vi.fn((_config: string, _env: NodeJS.ProcessEnv, out: string) => writeFile(out, JSON.stringify(listed)));
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      expect(await collect(file, write)).toBe(0);
+    } finally {
+      log.mockRestore();
+    }
+    expect(await acceptanceTests(file)).toHaveLength(2);
   });
 
   it('takes --base and --acceptance-listing in either order, each once', () => {

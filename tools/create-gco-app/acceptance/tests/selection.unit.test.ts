@@ -286,6 +286,12 @@ describe('golden diffs per family', () => {
     }
   });
 
+  it('the root lockfile selects everything by its own rule, and a nested lockfile does not match it', () => {
+    expect(matchPath('pnpm-lock.yaml')).toMatchObject({ match: 'pnpm-lock.yaml', selects: 'all' });
+    expect(select(['pnpm-lock.yaml']).files).toEqual(suite);
+    expect(matchPath('tools/media-lab/pnpm-lock.yaml').match).not.toBe('pnpm-lock.yaml');
+  });
+
   it('an unmatched path selects everything and says so', () => {
     expect(matchPath(p('somewhere/new.ts'))).toMatchObject({ match: undefined, selects: 'all' });
   });

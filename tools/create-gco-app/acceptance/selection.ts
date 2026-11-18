@@ -182,6 +182,11 @@ export const SELECTION_RULES: readonly SelectionRule[] = [
   { match: pkg('acceptance/global-setup.ts'), select: 'all', reason: 'the shared scaffolds every run builds' },
   { match: pkg('acceptance/selection.ts'), select: 'all', reason: 'the selection map itself' },
   { match: pkg('vitest.acceptance.config.ts'), select: 'all', reason: "the acceptance suite's vitest config" },
+  {
+    match: 'pnpm-lock.yaml',
+    select: 'all',
+    reason: "the root lockfile: the linked packages' production dependencies resolve from it (gco-devkit#1340)",
+  },
 
   // Paths that select nothing of their own.
   {
