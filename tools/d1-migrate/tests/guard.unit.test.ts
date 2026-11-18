@@ -228,3 +228,89 @@ describe('referenced', () => {
     expect(checkMigration(input).drops).toHaveLength(1);
   });
 });
+
+/** The shapes drizzle-kit 0.31.11 does not write but a later release might: each stops generate. */
+describe('fails closed', () => {
+  const previousSnapshot = snap({ parent: table(['id']), child: table(['id', 'pid'], ['parent']) });
+  const newSnapshot = snap({ child: table(['id', 'pid'], ['parent']) });
+  const drop = (text: string, breakpoints = true): ReturnType<typeof checkMigration> =>
+    checkMigration({ sql: text, breakpoints, previousSnapshot, newSnapshot });
+  const unread = { fills: [], indexes: [], drops: [] };
+  const users = { previousSnapshot: snap({ users: table(['id', 'name']) }), newSnapshot: snap({ users: table(['id', 'name', 'x']) }) };
+
+  it('a double-quoted __new_ rebuild is read: a fill naming a column the table lacks is refused', () => {
+    const text = sql(
+      'CREATE TABLE "__new_users" (\n\t"id" text,\n\t"name" text,\n\t"x" text\n);\n',
+      'INSERT INTO "__new_users"("id", "name", "x") SELECT "id", "name", "x" FROM "users";',
+      'DROP TABLE "users";',
+      'ALTER TABLE "__new_users" RENAME TO "users";',
+    );
+    expect(checkMigration({ sql: text, breakpoints: true, ...users })).toEqual({
+      fills: [{ table: 'users', column: 'x' }],
+      indexes: [],
+      drops: [],
+    });
+  });
+  it('a bracket-quoted or upper-case __new_ rebuild is unrecognised', () => {
+    const bracket = sql(
+      'CREATE TABLE [__new_users] (\n\t[id] text,\n\t[name] text,\n\t[x] text\n);\n',
+      'INSERT INTO [__new_users]([id], [name], [x]) SELECT [id], [name], [x] FROM [users];',
+      'DROP TABLE [users];',
+      'ALTER TABLE [__new_users] RENAME TO [users];',
+    );
+    expect(checkMigration({ sql: bracket, breakpoints: true, ...users })).toEqual({
+      ...unread,
+      unrecognised: 'statement 2: this check cannot read its INSERT INTO',
+    });
+    expect(checkMigration({ sql: bracket.split(BP)[0] ?? '', breakpoints: true, ...users })).toEqual({
+      ...unread,
+      unrecognised: 'statement 1 names a `__new_` table outside a rebuild',
+    });
+    const upper = sql(...rebuild('users', ['id', 'name', 'x'])).replaceAll('__new_', '__NEW_');
+    expect(checkMigration({ sql: upper, breakpoints: true, ...users })).toEqual({
+      ...unread,
+      unrecognised: 'statement 1 names a `__new_` table outside a rebuild',
+    });
+  });
+  it('a comment before a DROP TABLE of a referenced table is unrecognised, in both modes', () => {
+    expect(drop(sql('-- drop the parent\nDROP TABLE `parent`;'))).toEqual({
+      ...unread,
+      unrecognised: 'statement 1 has a comment',
+    });
+    expect(drop('/* drop */ DROP TABLE `parent`;', false)).toEqual({
+      ...unread,
+      unrecognised: 'the migration has a comment',
+    });
+  });
+  it('an unquoted or schema-qualified DROP TABLE of a referenced table is unrecognised', () => {
+    const reason = { ...unread, unrecognised: 'statement 1: this check cannot read its DROP TABLE' };
+    expect(drop(sql('DROP TABLE parent;'))).toEqual(reason);
+    expect(drop(sql('DROP TABLE `main`.`parent`;'))).toEqual(reason);
+    expect(drop('DROP TABLE parent;', false)).toEqual(reason);
+  });
+  it('an unreadable RENAME TO or INSERT INTO is unrecognised', () => {
+    expect(drop(sql('ALTER TABLE parent RENAME TO mother;')).unrecognised).toBe(
+      'statement 1: this check cannot read its RENAME TO',
+    );
+    expect(drop(sql('INSERT INTO `parent` VALUES (1);')).unrecognised).toBe(
+      'statement 1: this check cannot read its INSERT INTO',
+    );
+  });
+  it('two statements in one breakpoint chunk are unrecognised', () => {
+    expect(drop(sql('DROP TABLE `other`;\nDROP TABLE `parent`;'))).toEqual({
+      ...unread,
+      unrecognised: 'statement 1 holds more than one statement',
+    });
+  });
+  it('keywords inside quoted names do not count', () => {
+    const prev = snap({ 'drop table': table(['id']) });
+    expect(
+      checkMigration({
+        sql: sql('ALTER TABLE `drop table` ADD `insert into` text;'),
+        breakpoints: true,
+        previousSnapshot: prev,
+        newSnapshot: snap({ 'drop table': table(['id', 'insert into']) }),
+      }),
+    ).toEqual(unread);
+  });
+});

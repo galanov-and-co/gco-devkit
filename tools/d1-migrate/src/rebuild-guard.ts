@@ -7,8 +7,10 @@
  * - A `DROP TABLE` that runs while another table holding rows references the dropped table:
  *   D1 keeps foreign keys on in a migration, so the drop deletes, nulls or fails those rows.
  * - A `CREATE INDEX` on a table before its rebuild, which the rebuild's `DROP TABLE` loses.
- * - Anything else that touches a `__new_` table in a shape this module does not know: refused
- *   as unrecognised, so a drizzle-kit release that changes the shape stops generation.
+ * - Anything else that touches a `__new_` table (any quoting, any case) in a shape this module
+ *   does not know, a `DROP TABLE`, `RENAME TO` or `INSERT INTO` it cannot read, a comment, or two
+ *   statements in one breakpoint chunk: refused as unrecognised, so a drizzle-kit release that
+ *   changes the shape stops generation.
  *
  * Pure: no file system. `generate.ts` picks the migration and its previous snapshot.
  */
@@ -101,6 +103,48 @@ function parseIdentList(list: string): string[] | undefined {
   return items;
 }
 
+/** A statement's text as the guard reads it outside quotes. */
+interface Lexed {
+  /** The top-level statements, split on `;` outside quotes. */
+  statements: string[];
+  /** The text with every quoted run replaced by `_`, so keywords inside names do not count. */
+  bare: string;
+  /** A `--` or `/*` comment outside quotes. */
+  comment: boolean;
+}
+
+function lex(sql: string): Lexed {
+  const statements: string[] = [];
+  let current = '';
+  let bare = '';
+  let comment = false;
+  let quote: string | undefined;
+  for (let i = 0; i < sql.length; i++) {
+    const c = sql[i] ?? '';
+    current += c;
+    if (quote !== undefined) {
+      if (c === quote) quote = undefined;
+    } else if (c === "'" || c === '"' || c === '`') {
+      quote = c;
+      bare += '_';
+    } else if (c === '[') {
+      quote = ']';
+      bare += '_';
+    } else if ((c === '-' && sql[i + 1] === '-') || (c === '/' && sql[i + 1] === '*')) {
+      comment = true;
+      bare += c;
+    } else if (c === ';') {
+      statements.push(current.trim());
+      current = '';
+      bare += c;
+    } else {
+      bare += c;
+    }
+  }
+  statements.push(current.trim());
+  return { statements: statements.filter((s) => s !== '' && s !== ';'), bare, comment };
+}
+
 /** Splits a migration's SQL into statements, trimmed, empty ones dropped. */
 export function splitStatements(sql: string, breakpoints: boolean): string[] {
   if (breakpoints) {
@@ -109,24 +153,7 @@ export function splitStatements(sql: string, breakpoints: boolean): string[] {
       .map((s) => s.trim())
       .filter((s) => s !== '');
   }
-  const statements: string[] = [];
-  let current = '';
-  let quote: string | undefined;
-  for (const c of sql) {
-    current += c;
-    if (quote !== undefined) {
-      if (c === quote) quote = undefined;
-    } else if (c === "'" || c === '"' || c === '`') {
-      quote = c;
-    } else if (c === '[') {
-      quote = ']';
-    } else if (c === ';') {
-      statements.push(current.trim());
-      current = '';
-    }
-  }
-  statements.push(current.trim());
-  return statements.filter((s) => s !== '' && s !== ';');
+  return lex(sql).statements;
 }
 
 type Statement =
@@ -219,10 +246,17 @@ function parseStatement(text: string): Statement | undefined {
   return { kind: 'other' };
 }
 
-/** A statement names a backtick-quoted identifier starting with `__new_`. */
+/** A statement names an identifier starting with `__new_`, under any quoting and in any case. */
 function namesNewTable(text: string): boolean {
-  return text.includes(`\`${NEW_PREFIX}`);
+  return /(^|[^A-Za-z0-9_$])__new_/i.test(text);
 }
+
+/** Keywords whose statement must parse to its kind, or the migration is unrecognised. */
+const KEYWORDS: [RegExp, Statement['kind'], string][] = [
+  [/\bDROP\s+TABLE\b/i, 'dropTable', 'DROP TABLE'],
+  [/\bRENAME\s+TO\b/i, 'renameTable', 'RENAME TO'],
+  [/\bINSERT\s+INTO\b/i, 'insertSelect', 'INSERT INTO'],
+];
 
 interface Block {
   table: string;
@@ -240,10 +274,19 @@ interface Parsed {
 
 function parse(sql: string, breakpoints: boolean): Parsed | string {
   const texts = splitStatements(sql, breakpoints);
+  if (!breakpoints && lex(sql).comment) return 'the migration has a comment';
   const statements: Statement[] = [];
   for (const [i, text] of texts.entries()) {
+    const lexed = lex(text);
+    if (lexed.comment) return `statement ${i + 1} has a comment`;
+    if (lexed.statements.length > 1) return `statement ${i + 1} holds more than one statement`;
     const statement = parseStatement(text);
     if (statement === undefined) return `statement ${i + 1} does not parse`;
+    for (const [re, kind, words] of KEYWORDS) {
+      if (re.test(lexed.bare) && statement.kind !== kind) {
+        return `statement ${i + 1}: this check cannot read its ${words}`;
+      }
+    }
     statements.push(statement);
   }
   return { texts, statements };

@@ -34,8 +34,11 @@ It refuses:
   table and the drop of a table a surviving table still references.
 - **A rebuild after a `CREATE INDEX` on the same table**, which the rebuild
   drops.
-- **A rebuild it cannot read**, so a drizzle-kit release that changes the
-  shape stops `generate` instead of passing it.
+- **A migration it cannot read**: a `__new_` name under any quoting or case
+  outside drizzle-kit's block, a `DROP TABLE`, `RENAME TO` or `INSERT INTO` it
+  cannot parse, a comment, or two statements in one breakpoint chunk. A
+  drizzle-kit release that changes the shape stops `generate` instead of
+  passing it.
 - **A last snapshot no journal entry names** (an undone migration's), before
   drizzle-kit runs, since drizzle-kit would diff against it.
 - **A drizzle-kit failure**, including an error it catches and exits 0 on,
@@ -53,6 +56,10 @@ That is the two-run split: one `db:generate` run for the change that adds or
 renames the column, the next for the change that rebuilds the table. A
 referenced table's rebuild has no split; `portfolio/how-to/d1.md` in gco-wiki
 ("Referenced tables") gives its way through and the way to undo a migration.
+
+A rebuild's `DROP TABLE` also removes the table's triggers. drizzle-kit does
+not model triggers, so the check cannot see them: after a rebuild of a table
+with a hand-written trigger, re-create the trigger in the same migration.
 
 Renames need drizzle-kit's interactive prompt, so run `db:generate` in a
 terminal.
@@ -77,4 +84,7 @@ for other generators of drizzle-kit SQLite migrations:
 create-gco-app catalog; `tests/pins.unit.test.ts` holds them together) over
 the fixtures in `tests/fixtures/`, renames answered under a pseudo-terminal,
 and applies accepted and refused migrations to a local D1 through `wrangler`.
+`tests/fixtures/captured/` holds migrations the pinned drizzle-kit wrote, one
+per rebuild trigger and per `ON DELETE` action, which the unit files check in
+milliseconds; re-run its `capture.ts` after a drizzle-kit bump.
 `pnpm test:unit` runs the fast unit files alone.
