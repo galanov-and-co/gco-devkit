@@ -7,10 +7,13 @@
  * - A `DROP TABLE` that runs while another table holding rows references the dropped table:
  *   D1 keeps foreign keys on in a migration, so the drop deletes, nulls or fails those rows.
  * - A `CREATE INDEX` on a table before its rebuild, which the rebuild's `DROP TABLE` loses.
- * - Anything else that touches a `__new_` table (any quoting, any case) in a shape this module
- *   does not know, a `DROP TABLE`, `RENAME TO` or `INSERT INTO` it cannot read, a comment, or two
- *   statements in one breakpoint chunk: refused as unrecognised, so a drizzle-kit release that
- *   changes the shape stops generation.
+ * - Anything outside an allowlist is refused as unrecognised, so a drizzle-kit release that
+ *   changes the shape stops generation. Every statement must parse into a shape drizzle-kit
+ *   0.31.11's SQLite convertors write: `CREATE TABLE`, `DROP TABLE`, `ALTER TABLE` `RENAME TO`,
+ *   `RENAME COLUMN`, `ADD` or `DROP COLUMN`, `CREATE INDEX`, `DROP INDEX`, an `INSERT … SELECT`
+ *   inside a `__new_` block, `PRAGMA foreign_keys`, `CREATE VIEW` or `DROP VIEW`. A `__new_`
+ *   name (any quoting, any case) outside a complete block, a comment, or two statements in one
+ *   breakpoint chunk is refused too.
  *
  * Pure: no file system. `generate.ts` picks the migration and its previous snapshot.
  */
@@ -164,7 +167,6 @@ type Statement =
   | { kind: 'renameColumn'; table: string; from: string; to: string }
   | { kind: 'addColumn'; table: string; column: string }
   | { kind: 'dropColumn'; table: string; column: string }
-  | { kind: 'alterOther'; table: string }
   | { kind: 'createIndex'; table: string; index: string }
   | { kind: 'dropIndex'; index: string }
   | { kind: 'other' };
@@ -222,10 +224,6 @@ const PATTERNS: [RegExp, (m: RegExpExecArray) => Statement | undefined][] = [
     (m) => ({ kind: 'dropColumn', table: unquote(m[1] ?? ''), column: unquote(m[2] ?? '') }),
   ],
   [
-    new RegExp(`^ALTER\\s+TABLE\\s+${IDENT}`, 'i'),
-    (m) => ({ kind: 'alterOther', table: unquote(m[1] ?? '') }),
-  ],
-  [
     new RegExp(
       `^CREATE\\s+(?:UNIQUE\\s+)?INDEX\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?${IDENT}\\s+ON\\s+${IDENT}`,
       'i',
@@ -252,6 +250,9 @@ function namesNewTable(text: string): boolean {
 }
 
 /** Keywords whose statement must parse to its kind, or the migration is unrecognised. */
+/** Statements drizzle-kit writes that the check need not read. */
+const PASSED = [/^PRAGMA\s+foreign_keys\s*=\s*(ON|OFF)\s*;?$/i, /^CREATE\s+VIEW\s/i, /^DROP\s+VIEW\s/i];
+
 const KEYWORDS: [RegExp, Statement['kind'], string][] = [
   [/\bDROP\s+TABLE\b/i, 'dropTable', 'DROP TABLE'],
   [/\bRENAME\s+TO\b/i, 'renameTable', 'RENAME TO'],
@@ -286,6 +287,12 @@ function parse(sql: string, breakpoints: boolean): Parsed | string {
       if (re.test(lexed.bare) && statement.kind !== kind) {
         return `statement ${i + 1}: this check cannot read its ${words}`;
       }
+    }
+    if (statement.kind === 'other' && !PASSED.some((re) => re.test(text))) {
+      return `statement ${i + 1}: this check cannot read it`;
+    }
+    if (statement.kind === 'insertSelect' && !statement.table.startsWith(NEW_PREFIX)) {
+      return `statement ${i + 1}: an INSERT outside a rebuild`;
     }
     statements.push(statement);
   }
@@ -392,7 +399,6 @@ function targetOf(s: Statement, previous: Snapshot | null): string | undefined {
     case 'renameColumn':
     case 'addColumn':
     case 'dropColumn':
-    case 'alterOther':
     case 'createIndex':
     case 'dropTable':
     case 'insertSelect':
