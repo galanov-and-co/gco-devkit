@@ -508,5 +508,7 @@ jobs:
           path: |
             ${{ inputs.component-path }}/.maestro/**/*.{png,mp4,xml}
             ${{ env.MAESTRO_DEBUG_DIR }}/**
+          # The flow directory is `.maestro/`, hidden, which the action skips by default.
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7

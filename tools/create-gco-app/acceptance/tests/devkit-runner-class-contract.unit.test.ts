@@ -87,6 +87,15 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   // "Update the runner image and agent"). Measured on the fleet: job 108782534338 failed with
   // "getaddrinfo ENOTFOUND" at the browser download. Hosted by that exclusion.
   "devkit-i18n-engines.yml#registry-engines",
+  // The acceptance suite's one visual file: its scaffolds' `vrt:check` runs the amd64 `vrt-runner`
+  // image, which an arm64 fleet box runs under QEMU (`# runner-class: slot-expensive` at the job).
+  "devkit-ci.yml#acceptance-visual",
+  // The nightly's visual job: the same file, hosted for the same reason.
+  "devkit-acceptance-nightly.yml#acceptance-visual",
+  // The Hermes bytecode file asserts an x86-64 host; the fleet is arm64 (gco-devkit#1311,
+  // `# runner-class: architecture-bound` at the job).
+  "devkit-ci.yml#acceptance-hermes",
+  "devkit-acceptance-nightly.yml#acceptance-hermes",
   "gco-cleanup-storage.yml#cleanup-artifacts",
   "gco-cleanup-storage.yml#cleanup-caches",
   "gco-frontend-deploy-production.yml#validate-inputs",
@@ -277,21 +286,29 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     const { routings } = await observedLocalRoutings();
     const fleet = routings.filter((routing) => routing.runsOn.includes("vars."));
     // 36 -> 37: `devkit-ci.yml#acceptance-parity` joined, the acceptance parity guard on every PR.
-    // 37 -> 47: the ten fleet jobs of `gco-website-ci.yml` and `gco-website-psi.yml` joined (RFC §6 rename step 1).
-    expect(fleet).toHaveLength(47);
+    // 37 -> 38: `devkit-ci.yml#acceptance` joined, the acceptance suite's fleet shards.
+    // 38 -> 39: `devkit-ci.yml#planner` joined, which packs the acceptance matrix and sets its flags.
+    // 39 -> 40: `devkit-ci.yml#acceptance-ledger` joined, which checks the union of the run's ledgers.
+    // 40 -> 43: `devkit-acceptance-nightly.yml`'s planner, shards and ledger job joined.
+    // 43 -> 53: the ten fleet jobs of `gco-website-ci.yml` and `gco-website-psi.yml` joined (RFC §6 rename step 1).
+    expect(fleet).toHaveLength(53);
     expect([...new Set(fleet.map((routing) => routing.runsOn))]).toEqual([
       FLEET_EXPRESSION,
     ]);
   });
 
   // 38 -> 39 and 36 -> 37: `devkit-ci.yml#acceptance-parity` joined, a local fleet job.
-  // 39 -> 49 and 37 -> 47: the ten website fleet jobs joined, twins of the frontend ones (RFC §6 rename step 1).
-  it("pins the complete 49-job fleet map and re-derives all 47 local entries", async () => {
-    expect(FLEET_ROUTE_CONTRACT.size).toBe(49);
+  // 39 -> 40 and 37 -> 38: `devkit-ci.yml#acceptance` joined, a local fleet job, the acceptance suite's shards.
+  // 40 -> 41 and 38 -> 39: `devkit-ci.yml#planner` joined, a local fleet job, the acceptance planner.
+  // 41 -> 42 and 39 -> 40: `devkit-ci.yml#acceptance-ledger` joined, a local fleet job, the acceptance ledger check.
+  // 42 -> 45 and 40 -> 43: `devkit-acceptance-nightly.yml`'s planner, shards and ledger job joined, local fleet jobs.
+  // 45 -> 55 and 43 -> 53: the ten website fleet jobs joined, twins of the frontend ones (RFC §6 rename step 1).
+  it("pins the complete 55-job fleet map and re-derives all 53 local entries", async () => {
+    expect(FLEET_ROUTE_CONTRACT.size).toBe(55);
     const expectedLocal = new Map(
       [...FLEET_ROUTE_CONTRACT].filter(([identity]) => !identity.includes("/")),
     );
-    expect(expectedLocal.size).toBe(47);
+    expect(expectedLocal.size).toBe(53);
 
     const { routings, scanProblems } = await observedLocalRoutings();
     const actualFleet = new Map<string, RunnerRoute>();
@@ -328,9 +345,13 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // once no repository called it.
     // 60 -> 61 -> 60: R13's one-off retag of vrt-runner's release parts joined (hub host plan
     // 41.6) and left with its workflow once it had run.
-    // 60 -> 69: the nine hosted jobs of the website reusables joined, twins of the frontend ones (RFC §6
+    // 60 -> 61: `devkit-ci.yml#acceptance-visual` joined, hosted for the amd64 `vrt-runner` image
+    // (recorded beside its entry above).
+    // 61 -> 62: `devkit-acceptance-nightly.yml#acceptance-visual` joined, the nightly's visual job.
+    // 62 -> 64: `devkit-ci.yml#acceptance-hermes` and the nightly's copy joined, hosted for the x86-64 `hermesc`.
+    // 64 -> 73: the nine hosted jobs of the website reusables joined, twins of the frontend ones (RFC §6
     // rename step 1).
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(69);
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(73);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(

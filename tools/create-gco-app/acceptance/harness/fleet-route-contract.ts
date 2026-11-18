@@ -58,6 +58,12 @@ export const FLEET_ROUTE_CONTRACT: ReadonlyMap<string, RunnerRoute> = new Map<st
   ["devkit-ci.yml#renovate-config", "FLEET"],
   ["devkit-ci.yml#expo-doctor-canary", "FLEET"],
   ["devkit-ci.yml#acceptance-parity", "FLEET"],
+  ["devkit-ci.yml#acceptance", "FLEET"],
+  ["devkit-ci.yml#planner", "FLEET"],
+  ["devkit-ci.yml#acceptance-ledger", "FLEET"],
+  ["devkit-acceptance-nightly.yml#planner", "FLEET"],
+  ["devkit-acceptance-nightly.yml#acceptance", "FLEET"],
+  ["devkit-acceptance-nightly.yml#acceptance-ledger", "FLEET"],
   ["gco-infra/.github/workflows/ci.yml#quality", "FLEET"],
   ["gco-iam/.github/workflows/utils-ci.yml#quality", "FLEET"],
 ]);

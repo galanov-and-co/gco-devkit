@@ -59,10 +59,12 @@ import {
   makeScenarioDir,
   probeCopyMethods,
   projectDirFor,
+  reflinkCpArgs,
   resolveCopyMethod,
   trackForCleanup,
   verifyCopy,
   withMutatedCopy,
+  type CopyHost,
   type CopySamples,
   type CopyMethod,
 } from './workspace.js';
@@ -394,6 +396,79 @@ describe('copy method probe', () => {
     ).resolves.toBe(handedOver);
     // …and the handover is not sticky: unset, the host's own probe is back.
     await expect(resolveCopyMethod()).resolves.toBe(BEST_METHOD);
+  });
+});
+
+/**
+ * A GNU `cp` stand-in for a linux filesystem: it logs its arguments beside itself,
+ * refuses `--reflink=always` with GNU's own message where the filesystem cannot
+ * clone, and otherwise copies with the host's `cp -R`, which keeps symlinks as
+ * symlinks on both GNU and BSD. `--reflink=auto` on ext4 succeeds, as GNU's does:
+ * that byte copy is what made the probe select the `reflink` method on the CI fleet.
+ */
+async function fakeLinuxCp(clones: boolean): Promise<{ host: CopyHost; args: () => Promise<string> }> {
+  const dir = await makeScenarioDir(clones ? 'cp-clones' : 'cp-ext4');
+  const cp = path.join(dir, 'cp');
+  await writeFile(
+    cp,
+    [
+      '#!/bin/sh',
+      'printf \'%s\\n\' "$*" >> "$0.args"',
+      // GNU's words; the harness fails the method on any stderr or a non-zero exit.
+      ...(clones
+        ? []
+        : [
+            'case " $* " in *" --reflink=always "*)',
+            '  echo "cp: failed to clone: Operation not supported" >&2; exit 1 ;;',
+            'esac',
+          ]),
+      'eval "src=\\${$(($# - 1))}"',
+      'eval "dest=\\${$#}"',
+      'exec cp -R "$src" "$dest"',
+      '',
+    ].join('\n'),
+  );
+  await chmod(cp, 0o755);
+  return {
+    host: { platform: 'linux', cp },
+    args: () => readFile(`${cp}.args`, 'utf-8').catch(() => ''),
+  };
+}
+
+describe('copy method probe — the reflink method only where cp clones', () => {
+  afterAll(async () => {
+    await cleanupAll();
+  });
+
+  it('drops the reflink method where `cp --reflink=always` cannot clone (ext4), leaving the copy method', async () => {
+    const ext4 = await fakeLinuxCp(false);
+    const methods = await probeCopyMethods(ext4.host);
+    expect(methods).not.toContain('reflink');
+    expect(methods).toContain('copy');
+    // The probe reached the stand-in and asked it to clone: without this the row
+    // would pass on a probe that never ran `cp` at all.
+    expect(await ext4.args()).toContain('--reflink=always');
+  });
+
+  it('keeps the reflink method where `cp --reflink=always` clones (btrfs, XFS)', async () => {
+    const clones = await fakeLinuxCp(true);
+    const methods = await probeCopyMethods(clones.host);
+    const args = await clones.args();
+    expect(args).toContain('--reflink=always');
+    expect(args).not.toContain('--reflink=auto');
+    expect(methods).toContain('reflink');
+  });
+
+  it('asks linux for a clone and leaves darwin on `cp -ac`', () => {
+    expect(reflinkCpArgs('linux', 'src', 'dest')).toEqual([
+      '--reflink=always',
+      '-R',
+      '-d',
+      '--preserve=mode,timestamps',
+      'src',
+      'dest',
+    ]);
+    expect(reflinkCpArgs('darwin', 'src', 'dest')).toEqual(['-ac', 'src', 'dest']);
   });
 });
 

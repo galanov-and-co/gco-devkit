@@ -126,6 +126,9 @@ const UNDICI_AND_ESLINT_FLOORS = {
   '@typescript-eslint/typescript-estree>minimatch': '^11.0.1',
 };
 
+/** A worker adds the sharp floor: its pool-workers → miniflare pins sharp 0.35.2. */
+const WORKER_FLOORS = { ...UNDICI_AND_ESLINT_FLOORS, 'sharp@0.35.2': '0.35.5' };
+
 afterEach(async () => {
   await Promise.all(
     tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })),
@@ -1206,7 +1209,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
   // GHSA-g3hv-75wg-m249, and a mobile app's @expo/fingerprint resolves it too.
   it.each<[string, Record<string, string[]>, Record<string, string>]>([
     ['a frontend', { frontend: ['main'] }, UNDICI_AND_ESLINT_FLOORS],
-    ['a worker', { worker: ['api'] }, UNDICI_AND_ESLINT_FLOORS],
+    ['a worker', { worker: ['api'] }, WORKER_FLOORS],
     ['a go', { go: ['api'] }, UNDICI_AND_ESLINT_FLOORS],
     [
       'a mobile',
@@ -1283,7 +1286,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
       overridesBlock(await readText(path.join(targetDir, 'pnpm-workspace.yaml')), expected.length),
     ).toEqual(renderedOverridesBlock(expected));
     expect(expected).toHaveLength(4);
-    expect(DEPENDENCY_OVERRIDES).toHaveLength(6);
+    expect(DEPENDENCY_OVERRIDES).toHaveLength(7);
   });
 
   it.each([
@@ -1309,7 +1312,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
       const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
       const parsed = parseYaml(content) as { overrides?: Record<string, string> };
-      expect(parsed.overrides).toEqual(UNDICI_AND_ESLINT_FLOORS);
+      expect(parsed.overrides).toEqual(type === 'worker' ? WORKER_FLOORS : UNDICI_AND_ESLINT_FLOORS);
       const expected = overridesFor([{ type }], []);
       expect(overridesBlock(content, expected.length)).toEqual(renderedOverridesBlock(expected));
     },
@@ -1464,7 +1467,8 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
       const parsed = parseYaml(await readText(wsPath)) as { overrides?: unknown };
       if (state === 'absent') {
         expect(result).not.toBeInstanceOf(Error);
-        expect(parsed.overrides).toEqual(UNDICI_AND_ESLINT_FLOORS);
+        // The worker row adds the sharp floor; the d1 row has no worker.
+        expect(parsed.overrides).toEqual(components.worker ? WORKER_FLOORS : UNDICI_AND_ESLINT_FLOORS);
       } else {
         expect((result as Error).message).toBe(
           `${wsPath}: \`overrides\` is not a mapping, so the dependency floors cannot be added to it.`,
@@ -1498,7 +1502,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
     const content = await readText(wsPath);
     const parsed = parseYaml(content) as { overrides?: Record<string, string> };
-    expect(parsed.overrides).toEqual(UNDICI_AND_ESLINT_FLOORS);
+    expect(parsed.overrides).toEqual(WORKER_FLOORS);
     const expected = overridesFor([{ type: 'worker' }], [{ type: 'd1' }]);
     expect(overridesBlock(content, expected.length)).toEqual(renderedOverridesBlock(expected));
   }, 180_000);

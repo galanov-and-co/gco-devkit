@@ -30,6 +30,7 @@ import {
   loadSharedScaffolds,
   requireTier,
   runCommand,
+  SCAFFOLD_COPY_ALLOWANCE_MS,
   Tier,
   withMutatedCopy,
   type CommandResult,
@@ -125,7 +126,8 @@ describe('run — shipped and pseudo-filled catalogs under gco-i18n check (full-
       expect(fill.written).toBeGreaterThanOrEqual(unfilled.length);
       expect(refilled.exitCode, refilled.output.slice(-3000)).toBe(0);
     },
-    5 * 60_000,
+    // 5 min for the work in the copy, and the full-multi-stack copy on top of it.
+    5 * 60_000 + SCAFFOLD_COPY_ALLOWANCE_MS,
   );
 
   it.skipIf(gate.skip)(
@@ -160,7 +162,8 @@ describe('run — shipped and pseudo-filled catalogs under gco-i18n check (full-
       // separate lines, so the negative matches the problem text alone, in any of the tool's spellings.
       expect(result.output).not.toMatch(/edited by hand/);
     },
-    5 * 60_000,
+    // 5 min for the work in the copy, and the full-multi-stack copy on top of it.
+    5 * 60_000 + SCAFFOLD_COPY_ALLOWANCE_MS,
   );
 
   it.skipIf(gate.skip)(
@@ -182,6 +185,7 @@ describe('run — shipped and pseudo-filled catalogs under gco-i18n check (full-
         new RegExp(`${escapeRegExp(PROBE_CATALOG)}\\n +missing\\.\\n +fix: run gco-i18n sync\\.`),
       );
     },
-    5 * 60_000,
+    // 5 min for the work in the copy, and the full-multi-stack copy on top of it.
+    5 * 60_000 + SCAFFOLD_COPY_ALLOWANCE_MS,
   );
 });

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.2](https://github.com/galanov-and-co/gco-devkit/compare/agent-v1.0.1...agent-v1.0.2) (2026-11-17)
+
+
+### Bug Fixes
+
+* **agent:** call readFileSync without a possibly undefined encoding ([#1328](https://github.com/galanov-and-co/gco-devkit/issues/1328)) ([b8f9113](https://github.com/galanov-and-co/gco-devkit/commit/b8f91139b30a35f1d2c36b1a97c9457c403c78e5))
+
 ## [1.0.1](https://github.com/galanov-and-co/gco-devkit/compare/agent-v1.0.0...agent-v1.0.1) (2026-11-13)
 
 
