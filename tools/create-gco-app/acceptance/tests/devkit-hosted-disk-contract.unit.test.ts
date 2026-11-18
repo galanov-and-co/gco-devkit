@@ -124,7 +124,7 @@ describe('hosted acceptance jobs free the disk before a disk-checked file', () =
     expect(problems).toEqual([]);
 
     // The visual file is found by its own source, not by a list.
-    const visual = 'acceptance/tests/run-frontend-visual.acceptance.test.ts';
+    const visual = 'acceptance/tests/run-website-visual.acceptance.test.ts';
     expect(callsReserveImageFile(src.get(visual)!)).toBe(true);
 
     // Negative controls on the real jobs: without its free step, each hosted job is named in each workflow.

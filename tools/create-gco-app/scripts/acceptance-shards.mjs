@@ -12,7 +12,7 @@
  * finds.
  *
  * - `run` packs every acceptance file except the `structure-*` files, which `acceptance-parity` runs, and the hosted
- *   files (`HOSTED_FILES`): `run-frontend-visual`, which `acceptance-visual` runs, and `run-mobile-hermes-export`,
+ *   files (`HOSTED_FILES`): `run-website-visual`, which `acceptance-visual` runs, and `run-mobile-hermes-export`,
  *   which `acceptance-hermes` runs. The lanes never share an entry: a private-lane entry runs
  *   with `GCO_SKIP_SHARED_SCAFFOLDS=1` and so cannot hold a file that reads the shared scaffolds.
  * - `structure` packs the `structure-*` files, all in the shared lane.
@@ -34,7 +34,7 @@ import { PRIVATE_LANE_FILES } from '../acceptance/harness/lanes.ts';
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TESTS_DIR = 'acceptance/tests';
 export const DURATIONS_FILE = 'acceptance/durations.json';
-export const VISUAL_FILE = `${TESTS_DIR}/run-frontend-visual.acceptance.test.ts`;
+export const VISUAL_FILE = `${TESTS_DIR}/run-website-visual.acceptance.test.ts`;
 export const HERMES_FILE = `${TESTS_DIR}/run-mobile-hermes-export.acceptance.test.ts`;
 /** The files a hosted amd64 job runs, each in a job of its own; the fleet shards leave them out. */
 export const HOSTED_FILES = [VISUAL_FILE, HERMES_FILE];
