@@ -194,6 +194,8 @@ const PARITY_BASE_RUN = [
   'echo "Parity base: ${base} (${EVENT_NAME})"',
   '',
 ].join('\n');
+/** Where the parity job's collect step keeps the acceptance listing for the inventory check. */
+const PARITY_LISTING = '"$RUNNER_TEMP/acceptance-listing.json"';
 const PARITY_STEPS: readonly {
   name: string;
   if: string;
@@ -203,7 +205,7 @@ const PARITY_STEPS: readonly {
   {
     name: 'Collect the acceptance suite',
     if: PARITY_CHECKS_IF,
-    run: 'pnpm -C tools/create-gco-app test:acceptance:collect',
+    run: `pnpm -C tools/create-gco-app test:acceptance:collect --out ${PARITY_LISTING}`,
   },
   {
     // Its behaviour per event is executed in devkit-parity-base.unit.test.ts (gco-devkit#1230).
@@ -218,7 +220,8 @@ const PARITY_STEPS: readonly {
   {
     name: 'Check the acceptance inventory and scaffold list',
     if: PARITY_CHECKS_IF,
-    run: 'pnpm -C tools/create-gco-app acceptance:inventory:check --base refs/parity/base',
+    // One listing per execution: the check reads the file the collect step wrote (gco-devkit#1340).
+    run: `pnpm -C tools/create-gco-app acceptance:inventory:check --base refs/parity/base --acceptance-listing ${PARITY_LISTING}`,
   },
   {
     name: 'Lint the acceptance files',
@@ -285,7 +288,7 @@ const PARITY_STEP_NAMES = [
 /** What the pinned guard commands run: `tools/create-gco-app/package.json`'s script bodies. */
 const PARITY_SCRIPTS: Readonly<Record<string, string>> = {
   'test:acceptance:collect':
-    'GCO_ACCEPTANCE_LANE= GCO_SKIP_SHARED_SCAFFOLDS=1 GCO_ACCEPTANCE_PROBE_ONCE=1 vitest list --config vitest.acceptance.config.ts',
+    'tsx scripts/acceptance-inventory.ts collect',
   'acceptance:inventory:check': 'tsx scripts/acceptance-inventory.ts check',
 };
 

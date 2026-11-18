@@ -5,6 +5,10 @@
  *   tsx scripts/acceptance-inventory.ts check            fail on any line that differs
  *   tsx scripts/acceptance-inventory.ts check --base <ref>
  *                                                        also compare <ref>'s inventory through the renames map
+ *   tsx scripts/acceptance-inventory.ts check --acceptance-listing <file>
+ *                                                        take the acceptance tests from `collect --out <file>`
+ *   tsx scripts/acceptance-inventory.ts collect [--out <file>]
+ *                                                        list the acceptance suite; a collection error fails it
  *   tsx scripts/acceptance-inventory.ts write            rewrite both records
  *   tsx scripts/acceptance-inventory.ts ledger-check --selected '<files>' <ledger.json>...
  *   tsx scripts/acceptance-inventory.ts run-record --tree <tree> --out <record.json> <ledger.json>...
@@ -33,6 +37,11 @@
  * requires only the CI steps a selected file pins (`RequiredCiStep.pinnedBy`): a run that selected no
  * `run-ci-execution` file checks none, and a run that selected everything, the nightly's and every `full: true`
  * one's, checks them all.
+ *
+ * `collect` lists the acceptance suite as the inventory reads it and prints the test IDs. With `--out` it also keeps
+ * the listing, and `check --acceptance-listing` reads that file in place of listing the suite again: the parity job
+ * collects first and checks after, and listing the suite a second time cost it about 70 s (gco-devkit#1340). Without
+ * the flag, `check` lists the suite itself.
  *
  * `run-record` writes what one CI run's ledgers show it ran: `{ "full": true|false, "tree": <tree>, "missing": [...] }`.
  * A run is full when every file a full run holds (`fullRunFiles`) has a ledger entry. CI uploads the record as
@@ -117,21 +126,89 @@ export async function listTests(config: string, env: NodeJS.ProcessEnv = {}): Pr
   const dir = await mkdtemp(path.join(tmpdir(), 'cga-acceptance-inventory-'));
   try {
     const out = path.join(dir, 'list.json');
-    await run('pnpm', ['exec', 'tsx', path.join('scripts', 'vitest-list-all.ts'), config, out], {
-      cwd: PACKAGE_ROOT,
-      env: { ...process.env, ...env },
-      maxBuffer: 256 * 1024 * 1024,
-    });
-    const listed = JSON.parse(await readFile(out, 'utf8')) as ListedTest[];
-    return listed
-      .map((test) => {
-        const id = `${path.relative(PACKAGE_ROOT, test.file)} > ${normalizeGateReasons(test.name)}`;
-        return test.projectName ? `${test.projectName}|${id}` : id;
-      })
-      .sort();
+    await listAll(config, env, out);
+    return testIds(JSON.parse(await readFile(out, 'utf8')) as ListedTest[]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+}
+
+/** Write `config`'s listing, skipped tests included, to `out`; it rejects on a collection error. */
+async function listAll(config: string, env: NodeJS.ProcessEnv, out: string): Promise<void> {
+  await run('pnpm', ['exec', 'tsx', path.join('scripts', 'vitest-list-all.ts'), config, out], {
+    cwd: PACKAGE_ROOT,
+    env: { ...process.env, ...env },
+    maxBuffer: 256 * 1024 * 1024,
+  });
+}
+
+/** A listing's test IDs, sorted. */
+function testIds(listed: readonly ListedTest[]): string[] {
+  return listed
+    .map((test) => {
+      const id = `${path.relative(PACKAGE_ROOT, test.file)} > ${normalizeGateReasons(test.name)}`;
+      return test.projectName ? `${test.projectName}|${id}` : id;
+    })
+    .sort();
+}
+
+/**
+ * The env the acceptance suite is listed under, by `collect` and by `check` alike, so a kept listing holds what
+ * `check` would list. Collection only: no shared scaffold is built for a list. No lane, so every file is listed.
+ * Collection executes nothing, so one probe per capability serves every fork (harness/capabilities.ts).
+ */
+export const ACCEPTANCE_LIST_ENV = {
+  GCO_SKIP_SHARED_SCAFFOLDS: '1',
+  GCO_ACCEPTANCE_LANE: '',
+  GCO_ACCEPTANCE_PROBE_ONCE: '1',
+} as const;
+
+/**
+ * The acceptance suite's test IDs: read from `listing`, which `collect --out` wrote earlier in the same job, or
+ * listed now through `list` when there is none. A missing listing fails: the collect step that writes it failed or
+ * did not run, and listing the suite here instead would hide that the reuse broke.
+ */
+export async function acceptanceTests(listing?: string, list: typeof listTests = listTests): Promise<string[]> {
+  if (listing === undefined) return list(VITEST_CONFIGS.acceptance, ACCEPTANCE_LIST_ENV);
+  let raw: string;
+  try {
+    raw = await readFile(listing, 'utf8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    throw new Error(`${listing}: no acceptance listing; \`collect --out ${listing}\` writes it, so it failed or did not run`);
+  }
+  return testIds(JSON.parse(raw) as ListedTest[]);
+}
+
+/**
+ * The `collect` mode: list the acceptance suite, print its test IDs, and with `out` keep the listing there for
+ * `check --acceptance-listing`. A stale file at `out` is removed first, so a failed collection leaves none behind.
+ */
+async function collect(out?: string): Promise<number> {
+  let ids: string[];
+  if (out === undefined) {
+    ids = await acceptanceTests();
+  } else {
+    await rm(out, { force: true });
+    await listAll(VITEST_CONFIGS.acceptance, ACCEPTANCE_LIST_ENV, out);
+    ids = await acceptanceTests(out);
+  }
+  for (const id of ids) console.log(id);
+  console.log(`${String(ids.length)} acceptance tests collected`);
+  return 0;
+}
+
+/** `check`'s flags, each optional and given at most once; undefined on anything else. */
+export function parseCheckArgs(args: readonly string[]): { base?: string; listing?: string } | undefined {
+  const parsed: { base?: string; listing?: string } = {};
+  for (let i = 0; i < args.length; i += 2) {
+    const [flag, value] = [args[i], args[i + 1]];
+    if (!value || value.startsWith('--')) return undefined;
+    if (flag === '--base' && parsed.base === undefined) parsed.base = value;
+    else if (flag === '--acceptance-listing' && parsed.listing === undefined) parsed.listing = value;
+    else return undefined;
+  }
+  return parsed;
 }
 
 /** Every vitest config in the package, by inventory section. A unit test pins it to the files on disk. */
@@ -142,18 +219,12 @@ export const VITEST_CONFIGS = {
 } as const satisfies Record<keyof Inventory['tests'], string>;
 
 /** Read the inventory from the suite as it is now. */
-export async function readInventory(): Promise<Inventory> {
+export async function readInventory(acceptanceListing?: string): Promise<Inventory> {
   return {
     tests: {
       default: await listTests(VITEST_CONFIGS.default),
       contract: await listTests(VITEST_CONFIGS.contract),
-      // Collection only: no shared scaffold is built for a list. No lane, so every file is listed.
-      acceptance: await listTests(VITEST_CONFIGS.acceptance, {
-        GCO_SKIP_SHARED_SCAFFOLDS: '1',
-        GCO_ACCEPTANCE_LANE: '',
-        // Collection executes nothing, so one probe per capability serves every fork (harness/capabilities.ts).
-        GCO_ACCEPTANCE_PROBE_ONCE: '1',
-      }),
+      acceptance: await acceptanceTests(acceptanceListing),
     },
     runRows: runRowKeys().sort(),
     requiredCiSteps: REQUIRED_CI_STEPS.map((step) => step.key).sort(),
@@ -332,11 +403,11 @@ export function withCommittedRenames(fresh: Inventory, committed: Partial<Invent
   return committed.renames ? { ...fresh, renames: committed.renames } : fresh;
 }
 
-async function check(base?: string): Promise<number> {
+async function check(base?: string, acceptanceListing?: string): Promise<number> {
   let failed = false;
   const committed = (await readCommitted(INVENTORY_PATH)) as Partial<Inventory>;
   const renames = committed.renames ?? {};
-  const fresh = await readInventory();
+  const fresh = await readInventory(acceptanceListing);
   // The map is committed data the suite does not produce, so the fresh read carries the committed one.
   const records: [string, unknown, unknown][] = [
     [INVENTORY_PATH, committed, withCommittedRenames(fresh, committed)],
@@ -492,14 +563,18 @@ export async function runRecordMode(
 async function main(argv: readonly string[]): Promise<number> {
   const [mode, ...rest] = argv;
   if (mode === 'check') {
-    if (rest.length === 0) return check();
-    if (rest.length === 2 && rest[0] === '--base' && rest[1]) return check(rest[1]);
+    const args = parseCheckArgs(rest);
+    if (args) return check(args.base, args.listing);
+  }
+  if (mode === 'collect') {
+    if (rest.length === 0) return collect();
+    if (rest.length === 2 && rest[0] === '--out' && rest[1]) return collect(rest[1]);
   }
   if (mode === 'write') return write();
   if (mode === 'ledger-check') return ledgerCheck(rest);
   if (mode === 'run-record') return runRecordMode(rest);
   console.error(
-    "usage: acceptance-inventory.ts check [--base <ref>] | write | ledger-check --selected '<files>' <ledger.json>... | run-record ...",
+    "usage: acceptance-inventory.ts check [--base <ref>] [--acceptance-listing <file>] | collect [--out <file>] | write | ledger-check --selected '<files>' <ledger.json>... | run-record ...",
   );
   return 2;
 }

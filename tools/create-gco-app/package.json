@@ -41,7 +41,7 @@
     "test:acceptance:shared": "GCO_ACCEPTANCE_LANE=shared vitest run --config vitest.acceptance.config.ts",
     "test:acceptance:private": "GCO_ACCEPTANCE_LANE=private GCO_SKIP_SHARED_SCAFFOLDS=1 vitest run --config vitest.acceptance.config.ts",
     "test:contract": "vitest run --config vitest.contract.config.ts",
-    "test:acceptance:collect": "GCO_ACCEPTANCE_LANE= GCO_SKIP_SHARED_SCAFFOLDS=1 GCO_ACCEPTANCE_PROBE_ONCE=1 vitest list --config vitest.acceptance.config.ts",
+    "test:acceptance:collect": "tsx scripts/acceptance-inventory.ts collect",
     "acceptance:inventory:check": "tsx scripts/acceptance-inventory.ts check",
     "acceptance:inventory:write": "tsx scripts/acceptance-inventory.ts write",
     "acceptance:ledger:check": "tsx scripts/acceptance-inventory.ts ledger-check",

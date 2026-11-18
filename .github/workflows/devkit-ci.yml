@@ -369,10 +369,12 @@ jobs:
       - name: Install dependencies
         run: node ci-install.mjs --frozen-lockfile
 
-      # Fails on an undeclared, duplicate or unregistered RUN_ROWS key, without building a scaffold.
+      # Fails on an undeclared, duplicate or unregistered RUN_ROWS key, without building a scaffold. It keeps the listing
+      # in the job's temp directory, and the inventory check below reads it instead of listing the suite again
+      # (gco-devkit#1340).
       - name: Collect the acceptance suite
         if: ${{ !cancelled() && matrix.checks }}
-        run: pnpm -C tools/create-gco-app test:acceptance:collect
+        run: pnpm -C tools/create-gco-app test:acceptance:collect --out "$RUNNER_TEMP/acceptance-listing.json"
 
       # The mapped check below compares against the commit this run's tree was built on (gco-devkit#1230), fetched to
       # refs/parity/base. A push compares with the main it replaced (`github.event.before`: the parent of a squash or a
@@ -419,7 +421,9 @@ jobs:
       # and reflag nothing.
       - name: Check the acceptance inventory and scaffold list
         if: ${{ !cancelled() && matrix.checks }}
-        run: pnpm -C tools/create-gco-app acceptance:inventory:check --base refs/parity/base
+        run: >-
+          pnpm -C tools/create-gco-app acceptance:inventory:check --base refs/parity/base
+          --acceptance-listing "$RUNNER_TEMP/acceptance-listing.json"
 
       # .skip, .only, .todo and a gate early return inside a test (acceptance/harness/skip-lint.ts).
       - name: Lint the acceptance files
