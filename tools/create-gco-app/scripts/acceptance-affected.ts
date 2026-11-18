@@ -11,13 +11,12 @@
  * code is non-zero when either lane fails. A change that selects nothing runs nothing and exits 0.
  */
 
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { type AcceptanceLane, PRIVATE_LANE_FILES } from '../acceptance/harness/lanes.js';
-import { ACCEPTANCE_CONCURRENT_LANES_ENV } from '../acceptance/harness/live-stack-timeout.js';
 import { type Selection, selectFiles } from '../acceptance/selection.js';
+import { runLane } from './acceptance-lane-run.js';
 import { suiteFiles } from './acceptance-shards.mjs';
 
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -78,28 +77,6 @@ export function laneFiles(files: readonly string[]): [AcceptanceLane, string[]][
     ['private', files.filter((f) => PRIVATE_LANE_FILES.includes(f))],
   ];
   return lanes.filter(([, list]) => list.length > 0);
-}
-
-/** Run one lane's script over its files; resolves to its exit code (1 for a signal). */
-function runLane(lane: AcceptanceLane, files: readonly string[], laneCount: number): Promise<number> {
-  return new Promise((resolve) => {
-    const child = spawn('pnpm', ['run', '--silent', `test:acceptance:${lane}`, ...files], {
-      cwd: PACKAGE_ROOT,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, [ACCEPTANCE_CONCURRENT_LANES_ENV]: String(laneCount) },
-    });
-    for (const [stream, out] of [
-      [child.stdout, process.stdout],
-      [child.stderr, process.stderr],
-    ] as const) {
-      createInterface({ input: stream }).on('line', (line) => out.write(`[${lane}] ${line}\n`));
-    }
-    child.on('error', (err) => {
-      process.stderr.write(`[${lane}] could not start: ${err.message}\n`);
-      resolve(1);
-    });
-    child.on('close', (code) => resolve(code ?? 1));
-  });
 }
 
 async function main(args: readonly string[]): Promise<number> {
