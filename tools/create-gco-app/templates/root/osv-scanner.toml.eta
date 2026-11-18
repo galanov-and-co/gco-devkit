@@ -304,24 +304,6 @@ id = "GHSA-mrhx-c7xc-m3w5"
 ignoreUntil = 2026-12-17T00:00:00Z
 reason = "zod@3.25.76 via @cloudflare/vitest-pool-workers 0.18.x, which pins it exactly (0.23.0 pins 4.4.3, also affected), so no in-range update reaches 4.6.6. A test-only Workers pool: a worker devDependency, never bundled, parsing only the project's own test config. Removed when the worker template drops pool-workers (gco-devkit#1174). The entry cannot be scoped to one path, so it also covers the same zod under @lhci/cli 0.15's chromium-bidi, which the @lhci/cli 0.16 bump removes."
 
-# decode-uri-component 0.2.2 reaches a mobile app as expo-router 57 -> query-string 7.1.3, the
-# last query-string 7, which declares `^0.2.2`. No fix is consumable: every fixed release
-# (0.4.x onward) is ESM-only, while query-string 7.1.3 is CommonJS and does a bare
-# `require('decode-uri-component')`, which then returns `{ default: fn }` and breaks parsing.
-# Both advisories are availability-only. The same entries, expiry and reasons as nightale's.
-# Remove these here, once, when the mobile template moves to Expo SDK 58, whose expo-router 58
-# drops query-string.
-
-[[IgnoredVulns]]
-id = "GHSA-vcc3-ghjq-m6fr"
-ignoreUntil = 2027-03-20T00:00:00Z
-reason = "decode-uri-component@0.2.2 via query-string@7.1.3 -> expo-router@57, denial of service via exponential decoding of malformed percent-encoded input (availability impact only, VA:H). Fixed in 0.5.0, but every fixed release is ESM-only while query-string@7.1.3 is CommonJS and does a bare `require('decode-uri-component')`; under CJS/ESM interop that returns `{ default: fn }` instead of the function, so `queryString.parse()` throws on any encoded input. query-string's declared range `^0.2.2` excludes every fixed version, and no CJS-fixed release exists. Expo SDK 58's expo-router 58 drops query-string. Review 2027-03-20."
-
-[[IgnoredVulns]]
-id = "GHSA-qr28-fpjm-wq7f"
-ignoreUntil = 2027-03-20T00:00:00Z
-reason = "decode-uri-component@0.2.2 via query-string@7.1.3 -> expo-router@57, denial of service via quadratic replacement of many distinct percent-encoded runs (availability impact only). Fixed in 0.5.1, which is ESM-only like every release from 0.4.x, while query-string@7.1.3 is CommonJS and does a bare `require('decode-uri-component')`, so the fix cannot be consumed (the same blocker as GHSA-vcc3-ghjq-m6fr). query-string's declared range `^0.2.2` excludes every fixed version. Expo SDK 58's expo-router 58 drops query-string. Review 2027-03-20."
-
 # basic-ftp 5.3.1 reaches a website as @lhci/cli -> proxy-agent -> pac-proxy-agent ->
 # get-uri -> basic-ftp, and every fix is in basic-ftp 6.2.x. Lighthouse CI runs at development
 # time only, and get-uri fetches over FTP only for a PAC file at an ftp:// URL, which nothing
