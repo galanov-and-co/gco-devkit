@@ -173,6 +173,9 @@ function checkNewMigration(schema: string, schemaDir: string, record: TreeRecord
   const unrecognised = (file: string, reason: string): string =>
     refusalMessage(schema, file, { fills: [], indexes: [], drops: [], unrecognised: reason }) ?? '';
   if (after === undefined) return unrecognised(path.join(schema, journalRel), 'the journal does not parse');
+  if (![...before, ...after].every((entry) => Number.isInteger(entry.idx))) {
+    return unrecognised(path.join(schema, journalRel), 'a journal entry has an idx that is not a whole number');
+  }
   const added = after.filter((entry) => Number(entry.idx) > lastIdx);
   if (added.length === 0) return undefined;
   const entry = added[0];

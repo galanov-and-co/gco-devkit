@@ -83,6 +83,31 @@ describe('refused run', () => {
     expect(treeHash(db.schemaDir())).toEqual(before);
   });
 
+  it('a journal idx that is not a whole number is unrecognised', async () => {
+    const db = seed('accepted');
+    const before = treeHash(db.schemaDir());
+    const runner = (dir: string): Promise<DrizzleKitRun> => {
+      const migrations = path.join(dir, 'migrations');
+      cpSync(path.join(CAPTURED, 'accepted', 'after'), migrations, { recursive: true });
+      const file = path.join(migrations, 'meta', '_journal.json');
+      const journal = JSON.parse(readFileSync(file, 'utf8')) as { entries: { idx: unknown }[] };
+      const last = journal.entries.at(-1);
+      if (last) last.idx = 'one';
+      writeFileSync(file, JSON.stringify(journal, null, 2));
+      return Promise.resolve({ status: 0, stderr: '' });
+    };
+    const result = await gen(db, runner);
+    expect(result.code).toBe(1);
+    expect(result.output).toBe(
+      [
+        'd1-migrate: cannot check public/migrations/meta/_journal.json: a table rebuild this check does not recognise',
+        '  a journal entry has an idx that is not a whole number',
+        'Nothing was written for public. Open an issue on galanov-and-co/gco-devkit with public/migrations/meta/_journal.json attached.',
+      ].join('\n'),
+    );
+    expect(treeHash(db.schemaDir())).toEqual(before);
+  });
+
   it('two new journal entries are unrecognised', async () => {
     const db = makeDb();
     writeFileSync(path.join(db.schemaDir(), 'schema.ts'), '// stand-in\n');
