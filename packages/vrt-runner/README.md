@@ -63,7 +63,7 @@ Two mechanisms in `configs/renovate/default.json`:
    Dockerfile.
 
 2. **`ghcr.io/galanov-and-co/vrt-runner:vX.Y.Z` references** in both
-   `tools/create-gco-app/templates/components/frontend/package.json.eta`
+   `tools/create-gco-app/templates/components/website/package.json.eta`
    (Renovate ignores `.eta` files by default) and the `package.json`
    emitted by scaffolded projects. A custom regex manager with the `docker`
    datasource tracks new tags on the image and opens the bump after each
@@ -84,7 +84,7 @@ separate PRs but are typically merged together.
 
 ## How scaffolded projects use the image
 
-The `vrt:check` and `vrt:update` scripts in a scaffolded frontend's
+The `vrt:check` and `vrt:update` scripts in a scaffolded website's
 `package.json` shell out to:
 
 ```sh
@@ -93,7 +93,7 @@ docker run --rm --platform=linux/amd64 --ipc=host \
   -e CI -e PREVIEW_URL -e PREVIEW_PORT \
   $VRT_DOCKER_EXTRA_ARGS \
   -v "$(cd ../.. && pwd)":/work \
-  -w "/work/frontend/<name>" \
+  -w "/work/website/<name>" \
   ghcr.io/galanov-and-co/vrt-runner:v2.1.1 \
   pnpm exec playwright test --config=playwright.vrt.config.ts
 ```
@@ -105,7 +105,7 @@ before its VRT rows (the scripts pass no `--pull`, so `docker run` uses the loca
 build), so a pull request tests the image it ships, not the last release. Its
 teardown puts the tag back as it found it, or removes it.
 
-The mount is the workspace root (two directories up from a `frontend/<name>`
+The mount is the workspace root (two directories up from a `website/<name>`
 component) so pnpm's workspace symlinks (`@playwright/test`,
 `@galanov-and-co/config-playwright`, etc.) resolve inside the container.
 
@@ -154,7 +154,7 @@ ownership.
 
 A Linux workstation that ran VRT as root before keeps root-owned `.vrt/` and
 `*-snapshots/` directories, which a non-root run cannot rewrite. Give them back
-once, from the frontend directory:
+once, from the website directory:
 `sudo chown -R "$(id -u):$(id -g)" .vrt tests`.
 
 ### No `--network=host` — the container keeps its own network namespace

@@ -81,7 +81,7 @@ async function compositeSteps(relativePath: string): Promise<CompositeStep[]> {
  *     `wrangler` and the reason a naive YAML read would emit
  *     `wrangler@4.119.0(@cloudflare/workers-types@5.20260804.1)`;
  *   - the tool as a `devDependency` in one importer and a `dependency` in
- *     another, because a scaffolded frontend and a worker do not agree;
+ *     another, because a scaffolded website and a worker do not agree;
  *   - `catalog:` as the declared specifier throughout — the literal string that
  *     broke `npm i` and the reason `package.json` cannot be the source;
  *   - an importer that declares the tool NOWHERE (`packages/iam`);
