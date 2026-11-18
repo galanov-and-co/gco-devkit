@@ -165,6 +165,14 @@ function env(): NodeJS.ProcessEnv {
 }
 
 /**
+ * The rename questions drizzle-kit has asked so far. drizzle-kit redraws a question after its
+ * answer, so a question counts once; a half-drawn one has no `?` yet and does not count.
+ */
+export function promptsAsked(output: string): number {
+  return new Set(output.match(/Is [^\r\n?]+ created or renamed from another (?:table|column)\?/g)).size;
+}
+
+/**
  * Runs `command args` from `cwd` under a pseudo-terminal and answers each rename prompt with
  * the next of `keys`. Returns the exit code and the terminal output, escape codes removed.
  */
@@ -175,7 +183,7 @@ export function runUnderPty(command: string, args: string[], cwd: string, keys: 
     let answered = 0;
     term.onData((data) => {
       raw += data;
-      const asked = raw.replace(ANSI, '').split('created or renamed').length - 1;
+      const asked = promptsAsked(raw.replace(ANSI, ''));
       if (asked > answered && answered < keys.length) {
         const key = keys[answered] ?? CREATE;
         answered++;
