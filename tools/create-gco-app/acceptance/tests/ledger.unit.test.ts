@@ -9,7 +9,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ledgerCheck } from '../../scripts/acceptance-inventory.js';
+import { ledgerCheck, runRecord, runRecordMode } from '../../scripts/acceptance-inventory.js';
 import {
   flushLedgerPart,
   LEDGER_DIR,
@@ -177,5 +177,80 @@ describe('acceptance:ledger:check exit codes', () => {
 
   it('reads the committed inventory by default', async () => {
     expect(await ledgerCheck([write('ok.json', ledgerOf(required))])).toBe(0);
+  });
+});
+
+describe('acceptance:run:record', () => {
+  const TREE = 'a'.repeat(40);
+  const entry = {
+    ciStepsDiscovered: [],
+    ciStepsExecuted: [],
+    copies: 0,
+    copyMs: 0,
+    copiesByTest: {},
+    testsPassed: 1,
+  };
+  const ledgerOf = (...files: string[]): Ledger => Object.fromEntries(files.map((f) => [f, entry]));
+  let dir: string;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(tmpdir(), 'cga-run-record-'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('is full when the union of the ledgers has an entry for every expected file', () => {
+    expect(runRecord([ledgerOf('a'), ledgerOf('b', 'c')], ['a', 'b'], TREE)).toEqual({
+      full: true,
+      tree: TREE,
+      missing: [],
+    });
+  });
+
+  it('is partial, naming each file without an entry, when a shard ran nothing', () => {
+    expect(runRecord([ledgerOf('a')], ['c', 'a', 'b'], TREE)).toEqual({
+      full: false,
+      tree: TREE,
+      missing: ['b', 'c'],
+    });
+  });
+
+  it('writes the record and exits 0, full or not', async () => {
+    const ledger = path.join(dir, 'ledger-shared-1.json');
+    writeFileSync(ledger, JSON.stringify(ledgerOf('a')));
+    const out = path.join(dir, 'record.json');
+    expect(await runRecordMode(['--tree', TREE, '--out', out, ledger], ['a', 'b'])).toBe(0);
+    expect(JSON.parse(readFileSync(out, 'utf8'))).toEqual({
+      full: false,
+      tree: TREE,
+      missing: ['b'],
+    });
+  });
+
+  it('exits 2 on a missing ledger list, a tree that is not a sha, or no --out', async () => {
+    const out = path.join(dir, 'record.json');
+    expect(await runRecordMode(['--tree', TREE, '--out', out], ['a'])).toBe(2);
+    expect(await runRecordMode(['--tree', 'HEAD', '--out', out, 'l.json'], ['a'])).toBe(2);
+    expect(await runRecordMode(['--tree', TREE, 'l.json'], ['a'])).toBe(2);
+    expect(existsSync(out)).toBe(false);
+  });
+
+  it('defaults to the real suite, where a single ledger is partial', async () => {
+    const ledger = path.join(dir, 'ledger-shared-1.json');
+    writeFileSync(
+      ledger,
+      JSON.stringify(ledgerOf('acceptance/tests/run-ci-execution.acceptance.test.ts')),
+    );
+    const out = path.join(dir, 'record.json');
+    expect(await runRecordMode(['--tree', TREE, '--out', out, ledger])).toBe(0);
+    const record = JSON.parse(readFileSync(out, 'utf8')) as { full: boolean; missing: string[] };
+    expect(record.full).toBe(false);
+    expect(record.missing).toContain('acceptance/tests/run-frontend-visual.acceptance.test.ts');
+    expect(record.missing).not.toContain('acceptance/tests/run-ci-execution.acceptance.test.ts');
   });
 });

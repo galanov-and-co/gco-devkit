@@ -69,11 +69,17 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
       logins.push({ file: f, password: ghcrLoginPassword(text) });
     }
 
-    // No-op guard: the two frontend reusables really do log in to ghcr.io.
+    // No-op guard: the two frontend reusables really do log in to ghcr.io, and so do devkit's own CI and its
+    // acceptance nightly, whose `acceptance-visual` jobs run the scaffolds' `vrt:check`.
     expect(
       logins.map((l) => l.file).sort(),
       'no devkit reusable logs in to ghcr.io — (b2) would be vacuous',
-    ).toEqual(['gco-frontend-ci.yml', 'gco-frontend-vrt-baselines.yml']);
+    ).toEqual([
+      'devkit-acceptance-nightly.yml',
+      'devkit-ci.yml',
+      'gco-frontend-ci.yml',
+      'gco-frontend-vrt-baselines.yml',
+    ]);
 
     const offenders = logins
       .filter((l) => l.password !== PACKAGES_SECRET)

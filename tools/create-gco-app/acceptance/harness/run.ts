@@ -1722,6 +1722,21 @@ export function withoutAnsi(text: string): string {
   return text.replace(/\x1b\[[0-9;]*m/g, '');
 }
 
+/**
+ * The test files the runner collected, from its summary line: vitest's
+ * `Test Files  2 passed (2)`, Jest's `Test Suites: 2 passed, 2 total`. vitest's
+ * non-TTY reporter prints no per-file pass line, so the count is the evidence
+ * of WHICH tests ran. `undefined` when no summary was printed (nothing collected).
+ * vitest colours the summary wherever `CI` is set, so the colour is stripped first.
+ */
+export function collectedTestFiles(output: string): { passed: number; total: number } | undefined {
+  const text = withoutAnsi(output);
+  const vitest = /Test Files\s+(\d+) passed \((\d+)\)/.exec(text);
+  const jest = /Test Suites:\s+(\d+) passed, (\d+) total/.exec(text);
+  const match = vitest ?? jest;
+  return match ? { passed: Number(match[1]), total: Number(match[2]) } : undefined;
+}
+
 /** One metric vitest's coverage gate refused. */
 export interface CoverageThresholdBreach {
   readonly metric: 'lines' | 'functions' | 'statements' | 'branches';

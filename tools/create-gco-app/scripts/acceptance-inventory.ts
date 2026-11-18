@@ -7,6 +7,7 @@
  *                                                        also compare <ref>'s inventory through the renames map
  *   tsx scripts/acceptance-inventory.ts write            rewrite both records
  *   tsx scripts/acceptance-inventory.ts ledger-check <ledger.json>...
+ *   tsx scripts/acceptance-inventory.ts run-record --tree <tree> --out <record.json> <ledger.json>...
  *
  * `acceptance/inventory/inventory.json` lists the test IDs of every vitest
  * config (`vitest list` per config, the contract config included), every
@@ -27,6 +28,11 @@
  * changed. A PR that changes the map fails on any such line: a rename moves
  * names and nothing else. A PR that leaves the map as `<ref>` holds it gets
  * the list as a report.
+ *
+ * `run-record` writes what one CI run's ledgers show it ran: `{ "full": true|false, "tree": <tree>, "missing": [...] }`.
+ * A run is full when every file a full run holds (`fullRunFiles`) has a ledger entry. CI uploads the record as
+ * `acceptance-full-<tree>` or `acceptance-partial-<tree>`, and a release's lookup reads the first name
+ * (`acceptance-changes.mjs`).
  */
 
 import { execFile } from 'node:child_process';
@@ -40,6 +46,7 @@ import { generatedFileHashes } from '../acceptance/harness/structural.js';
 import { runRowKeys } from '../acceptance/harness/run.js';
 import { cleanupAll } from '../acceptance/harness/workspace.js';
 import { SCENARIOS } from '../acceptance/scenarios.js';
+import { fullRunFiles, suiteFiles } from './acceptance-shards.mjs';
 
 const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..');
 const INVENTORY_DIR = path.join(PACKAGE_ROOT, 'acceptance', 'inventory');
@@ -425,6 +432,43 @@ export async function ledgerCheck(
   return 1;
 }
 
+/** What one run's ledgers show it ran. */
+export interface RunRecord {
+  readonly full: boolean;
+  readonly tree: string;
+  /** The files a full run holds that have no ledger entry, sorted. */
+  readonly missing: readonly string[];
+}
+
+/** The record of a run whose ledgers are `ledgers`, against the files a full run holds. */
+export function runRecord(ledgers: readonly Ledger[], expected: readonly string[], tree: string): RunRecord {
+  const ran = new Set(ledgers.flatMap((ledger) => Object.keys(ledger)));
+  const missing = expected.filter((file) => !ran.has(file)).sort();
+  return { full: missing.length === 0, tree, missing };
+}
+
+/** The `run-record` mode: 0 once the record is written, full or not; 2 on a usage error. */
+export async function runRecordMode(
+  args: readonly string[],
+  expected: readonly string[] = fullRunFiles(suiteFiles()),
+): Promise<number> {
+  const [treeFlag, tree, outFlag, out, ...files] = args;
+  if (treeFlag !== '--tree' || !tree || !/^[0-9a-f]{40,64}$/.test(tree) || outFlag !== '--out' || !out || files.length === 0) {
+    console.error('usage: acceptance-inventory.ts run-record --tree <tree sha> --out <record.json> <ledger.json>...');
+    return 2;
+  }
+  const ledgers: Ledger[] = [];
+  for (const file of files) ledgers.push(JSON.parse(await readFile(file, 'utf8')) as Ledger);
+  const record = runRecord(ledgers, expected, tree);
+  await writeFile(out, `${JSON.stringify(record, null, 2)}\n`);
+  console.log(
+    record.full
+      ? `full run of tree ${tree}: every one of ${String(expected.length)} files has a ledger entry`
+      : `partial run of tree ${tree}: no ledger entry for ${record.missing.join(', ')}`,
+  );
+  return 0;
+}
+
 async function main(argv: readonly string[]): Promise<number> {
   const [mode, ...rest] = argv;
   if (mode === 'check') {
@@ -433,8 +477,9 @@ async function main(argv: readonly string[]): Promise<number> {
   }
   if (mode === 'write') return write();
   if (mode === 'ledger-check') return ledgerCheck(rest);
+  if (mode === 'run-record') return runRecordMode(rest);
   console.error(
-    'usage: acceptance-inventory.ts check [--base <ref>] | write | ledger-check <ledger.json>...',
+    'usage: acceptance-inventory.ts check [--base <ref>] | write | ledger-check <ledger.json>... | run-record ...',
   );
   return 2;
 }

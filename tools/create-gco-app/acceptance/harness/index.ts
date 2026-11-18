@@ -272,6 +272,7 @@ export {
   commandFailureMessage,
   overridesSectionVerdicts,
   withoutAnsi,
+  collectedTestFiles,
   vitestThresholdBreaches,
   goCoverageGateBreach,
   istanbulFileStatements,

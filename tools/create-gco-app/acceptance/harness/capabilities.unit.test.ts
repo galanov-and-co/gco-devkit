@@ -13,7 +13,10 @@
  * test that went through it would assert whatever this host happens to have.
  */
 
-import { describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
 import {
   ALL_CAPABILITIES,
   CAPABILITIES_ENV,
@@ -21,8 +24,19 @@ import {
   GATE_REASON_PLACEHOLDER,
   normalizeGateReasons,
   parseDeclaredCapabilities,
+  browsersInstalled,
+  browsersPlanCommand,
+  DIND_PROBE_IMAGE,
+  dindProbeCommand,
+  dindVisible,
+  mountCovering,
+  runProbeCommand,
+  planInstallLocations,
   probeCommand,
   probeCommandKey,
+  scaffoldPlaywrightVersion,
+  type ProbeOutcome,
+  type ProbeRunner,
   skipAllowList,
   type Capability,
   type CapabilityEnvironment,
@@ -104,6 +118,19 @@ describe('evaluateCapabilityGate', () => {
     expect(message).toContain('declared: docker');
   });
 
+  it("carries each absent capability's cause from the probe, so the log says why", () => {
+    const withCause: CapabilityEnvironment = {
+      ...env(['docker-dind'], ['node', 'pnpm', 'go', 'docker', 'browsers']),
+      cause: (cap) => (cap === 'docker-dind' ? 'marker in /t/x: `docker run …` exited 1' : undefined),
+    };
+    expect(() => evaluateCapabilityGate(RUN, 'run', withCause)).toThrow(
+      'why "docker-dind" is absent: marker in /t/x: `docker run …` exited 1',
+    );
+    expect(() => evaluateCapabilityGate(RUN, 'run', env(['docker-dind'], ['node']))).toThrow(
+      'why "docker-dind" is absent: (the probe gave no cause)',
+    );
+  });
+
   it('skips — with a visible reason — when the absent capability is undeclared', () => {
     const gate = evaluateCapabilityGate(RUN, 'run', env(['go'], ['node', 'pnpm', 'go']));
     expect(gate.skip).toBe(true);
@@ -162,16 +189,11 @@ describe('normalizeGateReasons', () => {
 });
 
 describe('probe commands', () => {
-  it('resolves the three docker-backed capabilities through ONE command', () => {
-    // `undeclaredMissingCapabilities()` runs at vitest-config load, before
-    // anything collects. Three separate `docker info` spawns at a 20 s timeout
-    // each is up to a minute of dead time on the default (undeclared) posture;
-    // sharing the command means `commandCache` spawns once.
-    const keys = (['docker', 'docker-dind', 'browsers'] as const).map((c) =>
-      probeCommandKey(probeCommand(c)),
-    );
-    expect(new Set(keys).size).toBe(1);
-    expect(keys[0]).toBe('docker info --format {{.ServerVersion}}');
+  it('probes docker-dind and browsers by a check, not by the daemon probe', () => {
+    // A reachable daemon shows neither: the fleet's DinD sidecar sees only the paths bound into it, and Playwright's
+    // Chromium is a host install the daemon knows nothing about.
+    expect(() => probeCommand('docker-dind')).toThrow(/check/);
+    expect(() => probeCommand('browsers')).toThrow(/check/);
   });
 
   it('keeps the independent toolchain probes distinct', () => {
@@ -198,5 +220,219 @@ describe('skipAllowList', () => {
     // `NoUnexpectedSkips` requires BOTH globs to match; the entry is deliberately
     // blanket — the reporter cannot see WHY a test skipped (decisions.md §8).
     expect(allow[0]).toEqual({ file: '**', fullName: '*' });
+  });
+});
+
+const scratchDirs: string[] = [];
+afterAll(() => {
+  for (const dir of scratchDirs) rmSync(dir, { recursive: true, force: true });
+});
+
+/** A scratch directory for one test, removed after the file. */
+function scratch(): string {
+  const dir = mkdtempSync(path.join(tmpdir(), 'cga-capabilities-unit-'));
+  scratchDirs.push(dir);
+  return dir;
+}
+
+describe('runProbeCommand', () => {
+  const node = process.execPath;
+
+  it('returns stdout on exit 0', () => {
+    expect(runProbeCommand([node, '-e', 'process.stdout.write("hi")'], { timeoutMs: 20_000 })).toEqual({
+      ok: true,
+      stdout: 'hi',
+    });
+  });
+
+  it('names the exit code and quotes stderr on a non-zero exit', () => {
+    const out = runProbeCommand(
+      [node, '-e', 'process.stderr.write("cat: can\'t open\\n  /probe/marker"); process.exit(3)'],
+      { timeoutMs: 20_000 },
+    );
+    expect(out.ok).toBe(false);
+    expect(!out.ok && out.cause).toMatch(/ exited 3 after \d+ ms; stderr: cat: can't open \/probe\/marker$/);
+  });
+
+  it('says (empty) when a failing command wrote no stderr', () => {
+    const out = runProbeCommand([node, '-e', 'process.exit(1)'], { timeoutMs: 20_000 });
+    expect(!out.ok && out.cause).toMatch(/ exited 1 after \d+ ms; stderr: \(empty\)$/);
+  });
+
+  it('names a timeout and its budget', () => {
+    const out = runProbeCommand([node, '-e', 'setTimeout(() => {}, 30_000)'], { timeoutMs: 300 });
+    expect(!out.ok && out.cause).toMatch(/ timed out after \d+ ms \(budget 300 ms\)/);
+  });
+
+  it('names a binary that cannot run', () => {
+    const out = runProbeCommand(['cga-no-such-binary-for-probe'], { timeoutMs: 20_000 });
+    expect(!out.ok && out.cause).toMatch(/^`cga-no-such-binary-for-probe` could not run: .*ENOENT/);
+  });
+});
+
+describe('mountCovering', () => {
+  // Two lines of a fleet job container's table: its overlay root, and the host directory bound at TMPDIR.
+  const table = [
+    '600 500 0:51 / / rw,relatime master:1 - overlay overlay rw,lowerdir=/x',
+    '612 600 8:1 /data/gco/runner-1/tmp /tmp/runner\\0401 rw,relatime - ext4 /dev/sda1 rw',
+    '',
+  ].join('\n');
+
+  it('names the bind a path under it lies on, with the host directory it binds', () => {
+    expect(mountCovering(table, '/tmp/runner 1/cga-dind-probe-abc')).toBe(
+      '/tmp/runner 1 (ext4 /dev/sda1 root /data/gco/runner-1/tmp)',
+    );
+  });
+
+  it('names the root filesystem for a path no bind covers', () => {
+    expect(mountCovering(table, '/tmp/runner 10/x')).toBe('/ (overlay overlay)');
+  });
+
+  it('takes the later of two mounts on one point, as the kernel stacks them', () => {
+    const stacked = `${table}700 612 0:60 / /tmp/runner\\0401 rw - tmpfs tmpfs rw\n`;
+    expect(mountCovering(stacked, '/tmp/runner 1/x')).toBe('/tmp/runner 1 (tmpfs tmpfs)');
+  });
+});
+
+describe('dindVisible', () => {
+  /** A daemon that mounts `-v <host>:/probe` and answers `cat /probe/marker` from the host's file. */
+  const sharingDaemon: ProbeRunner = (command) => {
+    const mount = command[command.indexOf('-v') + 1]!;
+    const hostDir = mount.slice(0, mount.indexOf(':/probe'));
+    return { ok: true, stdout: readFileSync(path.join(hostDir, 'marker'), 'utf8') + '\n' };
+  };
+  const failing =
+    (cause: string): ProbeRunner =>
+    (): ProbeOutcome => ({ ok: false, cause });
+  const table = '600 500 0:51 / / rw - overlay overlay rw\n';
+
+  it('is present when the container reads back the marker written on the host', () => {
+    expect(dindVisible(sharingDaemon, scratch(), table)).toEqual({ present: true });
+  });
+
+  it('is absent when the daemon does not see the host path, naming the dir, its mount and the exit', () => {
+    // A DinD sidecar without the bind: the mount resolves to an empty directory in the daemon's own filesystem.
+    const base = scratch();
+    const verdict = dindVisible(failing("`docker run …` exited 1 after 900 ms; stderr: cat: can't open"), base, table);
+    expect(verdict.present).toBe(false);
+    expect(verdict.cause).toMatch(
+      new RegExp(`^marker in ${base}/cga-dind-probe-\\w+, on mount / \\(overlay overlay\\): \`docker run …\` exited 1 `),
+    );
+  });
+
+  it('is absent on a timeout, carrying the runner\'s cause', () => {
+    const verdict = dindVisible(failing('`docker run …` timed out after 120001 ms (budget 120000 ms)'), scratch(), table);
+    expect(verdict.cause).toContain('timed out after 120001 ms (budget 120000 ms)');
+  });
+
+  it('leaves the mount out where there is no mount table', () => {
+    const verdict = dindVisible(failing('x'), scratch(), null);
+    expect(verdict.cause).toMatch(/^marker in \S+: x$/);
+  });
+
+  it('is absent when the container prints something other than the marker, quoting it', () => {
+    const verdict = dindVisible(() => ({ ok: true, stdout: 'some-other-token\n' }), scratch(), table);
+    expect(verdict.present).toBe(false);
+    expect(verdict.cause).toMatch(/: the container printed "some-other-token", not the marker's token$/);
+  });
+
+  it('runs the pinned image over a read-only bind of a directory under the base, and removes it', () => {
+    const base = scratch();
+    let seen: readonly string[] = [];
+    dindVisible(
+      (command) => {
+        seen = command;
+        return { ok: false, cause: 'x' };
+      },
+      base,
+      table,
+    );
+    const mount = seen[seen.indexOf('-v') + 1]!;
+    expect(path.dirname(mount.slice(0, mount.indexOf(':/probe')))).toBe(base);
+    expect(seen).toEqual(dindProbeCommand(mount.slice(0, mount.indexOf(':/probe'))));
+    expect(seen).toContain(DIND_PROBE_IMAGE);
+    expect(mount.endsWith(':/probe:ro')).toBe(true);
+    expect(readdirSync(base)).toEqual([]);
+  });
+
+  it('is absent, not a throw, when the base cannot be written, naming the base', () => {
+    const base = path.join(scratch(), 'missing');
+    const verdict = dindVisible(sharingDaemon, base, table);
+    expect(verdict.present).toBe(false);
+    expect(verdict.cause).toMatch(new RegExp(`^could not write the marker under ${base}: ENOENT`));
+  });
+});
+
+describe('browsersInstalled', () => {
+  /** Two install dirs, each with or without Playwright's completion marker, and a plan naming them. */
+  function host(complete: readonly boolean[]): { plan: ProbeOutcome; dirs: string[] } {
+    const root = scratch();
+    const dirs: string[] = [];
+    const lines = complete.map((done, i) => {
+      const dir = path.join(root, `component-${i}`);
+      mkdirSync(dir);
+      dirs.push(dir);
+      if (done) writeFileSync(path.join(dir, 'INSTALLATION_COMPLETE'), '');
+      return `Chrome for Testing ${i}\n  Install location:    ${dir}\n  Download url:        https://example.invalid/${i}.zip\n`;
+    });
+    return { plan: { ok: true, stdout: lines.join('\n') }, dirs };
+  }
+
+  it('is present when every planned location holds the completion marker', () => {
+    const { plan } = host([true, true]);
+    expect(browsersInstalled(() => plan, '1.2.3')).toEqual({ present: true });
+  });
+
+  it('is absent when one location lacks the completion marker, naming it', () => {
+    const { plan, dirs } = host([true, false]);
+    expect(browsersInstalled(() => plan, '1.2.3')).toEqual({
+      present: false,
+      cause: `no INSTALLATION_COMPLETE in ${dirs[1]!}`,
+    });
+  });
+
+  it('is absent when the plan command fails, with its cause', () => {
+    expect(browsersInstalled(() => ({ ok: false, cause: 'npx exited 1' }), '1.2.3')).toEqual({
+      present: false,
+      cause: 'npx exited 1',
+    });
+  });
+
+  it('is absent when the plan names no location', () => {
+    expect(browsersInstalled(() => ({ ok: true, stdout: 'nothing to do\n' }), '1.2.3').present).toBe(false);
+  });
+
+  it('asks the given Playwright version for a dry run of Chromium', () => {
+    let seen: readonly string[] = [];
+    browsersInstalled((command) => {
+      seen = command;
+      return { ok: false, cause: 'x' };
+    }, '1.2.3');
+    expect(seen).toEqual(browsersPlanCommand('1.2.3'));
+    expect(seen).toEqual(['npx', '--yes', 'playwright@1.2.3', 'install', '--dry-run', 'chromium']);
+  });
+
+  it('reads each install location from the plan', () => {
+    expect(
+      planInstallLocations(
+        'a\n  Install location:    /x/chromium-1\nb\n Install location: /y z/ffmpeg \n',
+      ),
+    ).toEqual(['/x/chromium-1', '/y z/ffmpeg']);
+  });
+});
+
+describe('scaffoldPlaywrightVersion', () => {
+  it('reads the exact @playwright/test the scaffold catalog pins', () => {
+    expect(scaffoldPlaywrightVersion()).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+
+  it('refuses a range or a missing entry', () => {
+    const dir = scratch();
+    const ranged = path.join(dir, 'ranged.yaml');
+    writeFileSync(ranged, "catalog:\n  '@playwright/test': ^1.2.3\n");
+    expect(() => scaffoldPlaywrightVersion(ranged)).toThrow(/not an exact version/);
+    const missing = path.join(dir, 'missing.yaml');
+    writeFileSync(missing, 'catalog: {}\n');
+    expect(() => scaffoldPlaywrightVersion(missing)).toThrow(/not an exact version/);
   });
 });

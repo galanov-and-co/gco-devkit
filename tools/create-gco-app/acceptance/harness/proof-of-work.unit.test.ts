@@ -18,6 +18,7 @@ import { CI_STEP_PROOFS, ciStepProofsFor, type CiStepContext, type CiStepRef } f
 import type { CommandResult } from './exec.js';
 import {
   astroCheckSummary,
+  collectedTestFiles,
   countStylelintFiles,
   eslintMessages,
   goCoverageGateBreach,
@@ -148,6 +149,23 @@ describe('astro check summary', () => {
 
   it('reads nothing from an emptied script', () => {
     expect(astroCheckSummary('$ true\n')).toBeUndefined();
+  });
+});
+
+describe('collected test files', () => {
+  it('reads the vitest summary through the colours vitest prints under CI (job 134223500627)', () => {
+    const coloured =
+      '\x1b[2m Test Files \x1b[22m \x1b[1m\x1b[32m2 passed\x1b[39m\x1b[22m\x1b[90m (2)\x1b[39m\n';
+    expect(collectedTestFiles(coloured)).toEqual({ passed: 2, total: 2 });
+  });
+
+  it('reads a plain vitest summary and a Jest summary', () => {
+    expect(collectedTestFiles(' Test Files  1 passed (1)\n')).toEqual({ passed: 1, total: 1 });
+    expect(collectedTestFiles('Test Suites: 3 passed, 3 total\n')).toEqual({ passed: 3, total: 3 });
+  });
+
+  it('returns nothing when the runner printed no summary', () => {
+    expect(collectedTestFiles('No test files found, exiting with code 1\n')).toBeUndefined();
   });
 });
 
