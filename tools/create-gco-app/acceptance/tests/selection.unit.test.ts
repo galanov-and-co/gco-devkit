@@ -31,6 +31,28 @@ const stems = (files: readonly string[]) =>
 /** The fleet's part of a selection: what the planner packs into the `acceptance` matrix. */
 const fleet = (files: readonly string[]) => stems(groups('run', files).flatMap((g) => g.files)).sort();
 
+/** Every directory directly under `acceptance/fixtures/`, repository-relative, ending `/`. */
+function fixtureDirs(): string[] {
+  return readdirSync(path.join(PACKAGE_ROOT, 'acceptance/fixtures'), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => p(`acceptance/fixtures/${entry.name}/`))
+    .sort();
+}
+
+/** Every `package.json.eta` under a component or database template, repository-relative. */
+function templateManifests(): string[] {
+  const out: string[] = [];
+  for (const kind of ['components', 'databases']) {
+    for (const entry of readdirSync(path.join(PACKAGE_ROOT, 'templates', kind), { withFileTypes: true })) {
+      const rel = `templates/${kind}/${entry.name}/package.json.eta`;
+      if (entry.isDirectory() && readdirSync(path.join(PACKAGE_ROOT, 'templates', kind, entry.name)).includes('package.json.eta')) {
+        out.push(p(rel));
+      }
+    }
+  }
+  return out.sort();
+}
+
 /** Every directory under `templates/`, repository-relative, ending `/`. */
 function templateDirs(): string[] {
   const out: string[] = [];
@@ -74,22 +96,22 @@ const GOLDENS: Record<string, { path: string; files: string[] }> = {
       'run-worker-checks-openapi-contract',
     ],
   },
-  frontend: {
-    path: p('templates/components/frontend/astro.config.ts.eta'),
+  website: {
+    path: p('templates/components/website/astro.config.ts.eta'),
     files: [
       ...CROSS,
-      'build-frontend-no-install-deploy',
-      'build-install-and-typecheck-frontend',
+      'build-install-and-typecheck-website',
+      'build-website-no-install-deploy',
       'run-dev-image-start',
-      'run-frontend-checks',
       'run-frontend-mode-switch',
       'run-frontend-modes',
-      'run-frontend-visual',
-      'run-i18n-frontend-runtime',
       'run-i18n-hy-e2e',
       'run-i18n-image-sync',
       'run-i18n-live-count-island',
       'run-i18n-ssr-format',
+      'run-i18n-website-runtime',
+      'run-website-checks',
+      'run-website-visual',
     ],
   },
   go: {
@@ -120,7 +142,7 @@ const GOLDENS: Record<string, { path: string; files: string[] }> = {
     ],
   },
   postgres: {
-    path: p('templates/databases/postgres/package.json.eta'),
+    path: p('templates/databases/postgres/Dockerfile.eta'),
     files: [...CROSS, 'build-install-and-typecheck-go', 'run-dev-image-start', 'run-go-checks', 'run-postgres-database'],
   },
 };
@@ -129,20 +151,27 @@ const select = (changed: string[], rules?: readonly SelectionRule[]) => selectFi
 
 describe('the map covers the suite and the templates', () => {
   it('maps every acceptance file and template directory, every target exists, and every RUN_ROWS family has its file', () => {
-    expect(families).toEqual(['frontend', 'go', 'mobile', 'worker']);
-    expect(ruleProblems({ suite, templateDirs: templateDirs(), families })).toEqual([]);
+    expect(families).toEqual(['go', 'mobile', 'website', 'worker']);
+    expect(ruleProblems({ suite, templateDirs: templateDirs(), fixtureDirs: fixtureDirs(), families })).toEqual([]);
   });
 
   it('names an unmapped template directory, an unselected or missing file, a family with no file and a shared match', () => {
     const rules: SelectionRule[] = [
       ...SELECTION_RULES.filter((r) => r.match !== p('templates/components/go/')),
-      { match: p('templates/components/frontend/'), select: ['run-frontend-checks', 'run-gone'], reason: 'twice' },
+      { match: p('templates/components/website/'), select: ['run-website-checks', 'run-gone'], reason: 'twice' },
     ];
     const dirs = [...templateDirs(), p('templates/components/durable-object/')];
-    const problems = ruleProblems({ rules, suite, templateDirs: dirs, families: [...families, 'durable-object'] });
+    const problems = ruleProblems({
+      rules,
+      suite,
+      templateDirs: dirs,
+      fixtureDirs: [...fixtureDirs(), p('acceptance/fixtures/new-island/')],
+      families: [...families, 'durable-object'],
+    });
     expect(problems).toEqual(
       expect.arrayContaining([
-        `two rules match ${p('templates/components/frontend/')}`,
+        `two rules match ${p('templates/components/website/')}`,
+        `no rule maps the fixture directory ${p('acceptance/fixtures/new-island/')}`,
         `a rule selects ${acceptanceFile('run-gone')}, which does not exist`,
         `no rule maps the template directory ${p('templates/components/durable-object/')}`,
         `no rule maps the template directory ${p('templates/components/go/')}`,
@@ -154,7 +183,9 @@ describe('the map covers the suite and the templates', () => {
   });
 
   it('names an acceptance file no rule selects', () => {
-    const withoutGo = SELECTION_RULES.filter((r) => !/\/(go|postgres|postgres-schema)\/$/.test(r.match));
+    const withoutGo = SELECTION_RULES.filter(
+      (r) => !/\/(go|postgres|postgres-schema)\/(package\.json\.eta)?$/.test(r.match),
+    );
     expect(ruleProblems({ rules: withoutGo, suite, templateDirs: [], families })).toEqual([
       // build-install-and-typecheck-go stays selected by the shared install-and-typecheck rule.
       `no rule selects ${acceptanceFile('run-go-checks')}`,
@@ -200,9 +231,31 @@ describe('golden diffs per family', () => {
     expect(selection.files.some((f) => HOSTED_FILES.includes(f))).toBe(false);
   });
 
-  it('a frontend path selects the visual file; a worker path does not', () => {
-    expect(select([GOLDENS['frontend']!.path]).files).toContain(acceptanceFile('run-frontend-visual'));
-    expect(select([GOLDENS['worker']!.path]).files).not.toContain(acceptanceFile('run-frontend-visual'));
+  it('a website path selects the visual file; a worker path does not', () => {
+    expect(select([GOLDENS['website']!.path]).files).toContain(acceptanceFile('run-website-visual'));
+    expect(select([GOLDENS['worker']!.path]).files).not.toContain(acceptanceFile('run-website-visual'));
+  });
+
+  it("the website manifest selects the website set and the mobile catalog gate, nothing more", () => {
+    const selection = select([p('templates/components/website/package.json.eta')]);
+    expect(selection.files).toEqual(
+      [...GOLDENS['website']!.files, 'run-mobile-checks'].map(acceptanceFile).concat(STRUCTURE).sort(),
+    );
+    expect(selection.files).not.toContain(acceptanceFile('run-mobile-hermes-export'));
+  });
+
+  it("every component and database manifest selects run-mobile-checks: peer resolution is workspace-wide", () => {
+    const manifests = templateManifests();
+    expect(manifests).toEqual([
+      p('templates/components/mobile/package.json.eta'),
+      p('templates/components/website/package.json.eta'),
+      p('templates/components/worker/package.json.eta'),
+      p('templates/databases/d1/package.json.eta'),
+      p('templates/databases/postgres/package.json.eta'),
+    ]);
+    for (const manifest of manifests) {
+      expect(select([manifest]).files, manifest).toContain(acceptanceFile('run-mobile-checks'));
+    }
   });
 
   it('the scaffold list alone selects nothing', () => {

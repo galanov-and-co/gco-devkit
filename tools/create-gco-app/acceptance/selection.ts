@@ -70,7 +70,6 @@ const STRUCTURE = [
   'structure-ci-command-mapping',
   'structure-compose-config',
   'structure-dangling-refs',
-  'structure-frontend-base',
   'structure-full-stack-structural',
   'structure-go-image-architecture',
   'structure-i18n-sync-scope',
@@ -81,6 +80,7 @@ const STRUCTURE = [
   'structure-reusable-workflow-contract',
   'structure-secrets-env-guidance',
   'structure-semgrep-scan-paths',
+  'structure-website-base',
   'structure-worker-openapi-validator',
   'structure-workspace-maturity-gate',
 ] as const;
@@ -112,19 +112,19 @@ const WORKER = [
   'run-worker-checks-openapi-contract',
 ] as const;
 
-const FRONTEND = [
-  'build-frontend-no-install-deploy',
-  'build-install-and-typecheck-frontend',
+const WEBSITE = [
+  'build-install-and-typecheck-website',
+  'build-website-no-install-deploy',
   'run-dev-image-start',
-  'run-frontend-checks',
   'run-frontend-mode-switch',
   'run-frontend-modes',
-  'run-frontend-visual',
-  'run-i18n-frontend-runtime',
   'run-i18n-hy-e2e',
   'run-i18n-image-sync',
   'run-i18n-live-count-island',
   'run-i18n-ssr-format',
+  'run-i18n-website-runtime',
+  'run-website-checks',
+  'run-website-visual',
 ] as const;
 
 const GO = ['build-install-and-typecheck-go', 'run-go-checks'] as const;
@@ -143,6 +143,20 @@ const D1 = ['build-install-and-typecheck-d1', ...WORKER] as const;
 const POSTGRES = ['run-dev-image-start', 'run-postgres-database', ...GO] as const;
 
 const family = (files: readonly string[]): readonly string[] => [...new Set([...files, ...CROSS_CUTTING])].sort();
+
+/**
+ * A component's or database's `package.json.eta`. pnpm resolves an unpinned peer across the whole workspace, so any
+ * importer's dependencies can hand the mobile tree a second copy of a package: `run-mobile-checks` is the one file that
+ * runs the mobile `deps:expo-catalog:check` gate over a workspace holding every importer
+ * (`templates/components/mobile/tools/expo-catalog.mjs`).
+ */
+function manifestRule(name: string, dir: string, files: readonly string[]): SelectionRule {
+  return {
+    match: pkg(`templates/${dir}/package.json.eta`),
+    select: family([...files, 'run-mobile-checks']),
+    reason: `the ${name} manifest: its family, and the mobile catalog gate its dependencies reach through peer resolution`,
+  };
+}
 
 /** The template family rules: a component's or database's directory, and its CI workflow templates. */
 function familyRules(name: string, dirs: readonly string[], files: readonly string[]): SelectionRule[] {
@@ -185,11 +199,15 @@ export const SELECTION_RULES: readonly SelectionRule[] = [
 
   // Template families.
   ...familyRules('worker', ['components/worker', '.github/workflows/worker'], WORKER),
-  ...familyRules('frontend', ['components/frontend', '.github/workflows/frontend'], FRONTEND),
+  ...familyRules('website', ['components/website', '.github/workflows/website'], WEBSITE),
   ...familyRules('go', ['components/go', '.github/workflows/go'], GO),
   ...familyRules('mobile', ['components/mobile', '.github/workflows/mobile'], MOBILE),
   ...familyRules('d1', ['databases/d1', 'databases/d1-schema', '.github/workflows/d1'], D1),
   ...familyRules('postgres', ['databases/postgres', 'databases/postgres-schema', '.github/workflows/postgres'], POSTGRES),
+  manifestRule('worker', 'components/worker', WORKER),
+  manifestRule('website', 'components/website', WEBSITE),
+  manifestRule('d1', 'databases/d1', D1),
+  manifestRule('postgres', 'databases/postgres', POSTGRES),
 
   // Code shared by a set of acceptance files, and their fixtures.
   {
@@ -197,9 +215,9 @@ export const SELECTION_RULES: readonly SelectionRule[] = [
     select: [
       'build-install-and-typecheck-d1',
       'build-install-and-typecheck-e2e',
-      'build-install-and-typecheck-frontend',
       'build-install-and-typecheck-go',
       'build-install-and-typecheck-mobile',
+      'build-install-and-typecheck-website',
       'build-install-and-typecheck-worker',
     ],
     reason: 'the install-and-typecheck checks every family file registers',
@@ -222,8 +240,23 @@ export const SELECTION_RULES: readonly SelectionRule[] = [
   },
   {
     match: pkg('acceptance/fixtures/probe-island/'),
-    select: ['run-frontend-checks', 'structure-lefthook-globs'],
-    reason: 'the probe island the frontend checks and the lefthook globs copy in',
+    select: ['run-website-checks', 'structure-lefthook-globs'],
+    reason: 'the probe island the website checks and the lefthook globs copy in',
+  },
+  {
+    match: pkg('acceptance/fixtures/latin-without-nnbsp/'),
+    select: ['run-mobile-checks'],
+    reason: "the font face run-mobile-checks' NNBSP negative writes into the app",
+  },
+  {
+    match: pkg('acceptance/fixtures/expo-adoptable/'),
+    select: [],
+    reason: 'the expo-adoptable unit tests read it; no acceptance file does',
+  },
+  {
+    match: pkg('acceptance/fixtures/ledger-firing/'),
+    select: [],
+    reason: 'the ledger-firing unit tests read it; no acceptance file does',
   },
   {
     match: pkg('scripts/sync-issues-scripts.ts'),
@@ -307,18 +340,21 @@ export function selectFiles(
 
 /**
  * Every way the map departs from the suite and the templates: a target that is not on disk, an acceptance file no rule
- * selects, a template directory no rule covers, a `RUN_ROWS` family with no `run-<family>-checks` file selected, or
- * two rules with one `match`. `templateDirs` are repository-relative directories under `templates/`, each ending `/`.
+ * selects, a template or fixture directory no rule covers, a `RUN_ROWS` family with no `run-<family>-checks` file
+ * selected, or two rules with one `match`. `templateDirs` are repository-relative directories under `templates/`, and
+ * `fixtureDirs` those directly under `acceptance/fixtures/`, each ending `/`.
  */
 export function ruleProblems({
   rules = SELECTION_RULES,
   suite,
   templateDirs,
+  fixtureDirs = [],
   families,
 }: {
   readonly rules?: readonly SelectionRule[];
   readonly suite: readonly string[];
   readonly templateDirs: readonly string[];
+  readonly fixtureDirs?: readonly string[];
   readonly families: readonly string[];
 }): string[] {
   const problems = duplicateMatches(rules).map((m) => `two rules match ${m}`);
@@ -332,6 +368,9 @@ export function ruleProblems({
   for (const dir of templateDirs) {
     const covered = rules.some((r) => matches(r.match, dir) || r.match.startsWith(dir));
     if (!covered) problems.push(`no rule maps the template directory ${dir}`);
+  }
+  for (const dir of fixtureDirs) {
+    if (!rules.some((r) => matches(r.match, dir))) problems.push(`no rule maps the fixture directory ${dir}`);
   }
   for (const name of families) {
     if (!targets.has(acceptanceFile(`run-${name}-checks`))) problems.push(`no rule selects RUN_ROWS.${name}'s run-${name}-checks`);
