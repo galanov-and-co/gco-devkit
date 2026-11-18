@@ -10,10 +10,15 @@
  * - Anything outside an allowlist is refused as unrecognised, so a drizzle-kit release that
  *   changes the shape stops generation. Every statement must parse into a shape drizzle-kit
  *   0.31.11's SQLite convertors write: `CREATE TABLE`, `DROP TABLE`, `ALTER TABLE` `RENAME TO`,
- *   `RENAME COLUMN`, `ADD` or `DROP COLUMN`, `CREATE INDEX`, `DROP INDEX`, an `INSERT … SELECT`
- *   inside a `__new_` block, `PRAGMA foreign_keys`, `CREATE VIEW` or `DROP VIEW`. A `__new_`
- *   name (any quoting, any case) outside a complete block, a comment, or two statements in one
- *   breakpoint chunk is refused too.
+ *   `RENAME COLUMN`, `ADD` or `DROP COLUMN`, `CREATE INDEX`, `DROP INDEX`, `CREATE VIEW`,
+ *   `DROP VIEW`, or a rebuild. A rebuild is the four consecutive statements drizzle-kit writes:
+ *   `CREATE TABLE __new_<T>`, `INSERT INTO __new_<T> … SELECT … FROM <T>`, `DROP TABLE <T>`,
+ *   `ALTER TABLE __new_<T> RENAME TO <T>`. `PRAGMA foreign_keys=OFF` may stand only right
+ *   before the first rebuild and `=ON` only right after it, where drizzle-kit 0.31.11 writes
+ *   them (it drops the later rebuilds' copies as duplicates). Anything inside or between those
+ *   statements, an `INSERT` or `__new_` name (any quoting, any case) outside a rebuild, a
+ *   comment, or two statements in one breakpoint chunk is refused too. The reason names the
+ *   statement and quotes its text.
  *
  * Pure: no file system. `generate.ts` picks the migration and its previous snapshot.
  */
@@ -70,7 +75,7 @@ export interface RefusedDrop {
 export interface FillCheckResult {
   fills: OffendingFill[];
   indexes: IndexBeforeRebuild[];
-  /** Set when the migration touches a `__new_` table in a shape the guard does not read. */
+  /** Set when a statement or its position is outside the shapes the guard reads. */
   unrecognised?: string;
 }
 
@@ -249,10 +254,12 @@ function namesNewTable(text: string): boolean {
   return /(^|[^A-Za-z0-9_$])__new_/i.test(text);
 }
 
-/** Keywords whose statement must parse to its kind, or the migration is unrecognised. */
-/** Statements drizzle-kit writes that the check need not read. */
-const PASSED = [/^PRAGMA\s+foreign_keys\s*=\s*(ON|OFF)\s*;?$/i, /^CREATE\s+VIEW\s/i, /^DROP\s+VIEW\s/i];
+const PRAGMA = /^PRAGMA\s+foreign_keys\s*=\s*(ON|OFF)\s*;?$/i;
 
+/** Statements drizzle-kit writes that the check need not read; `findBlocks` places the PRAGMA. */
+const PASSED = [PRAGMA, /^CREATE\s+VIEW\s/i, /^DROP\s+VIEW\s/i];
+
+/** Keywords whose statement must parse to its kind, or the migration is unrecognised. */
 const KEYWORDS: [RegExp, Statement['kind'], string][] = [
   [/\bDROP\s+TABLE\b/i, 'dropTable', 'DROP TABLE'],
   [/\bRENAME\s+TO\b/i, 'renameTable', 'RENAME TO'],
@@ -334,25 +341,30 @@ function findBlocks({ texts, statements }: Parsed): Block[] | string {
   }
   const blocks: Block[] = [];
   for (const block of partial.values()) {
-    if (block.insert === undefined || block.rename === undefined || !block.fill) {
-      return `the rebuild of \`${block.table}\` is incomplete`;
+    const { table, create, insert, rename, fill } = block;
+    if (table === undefined || create === undefined || insert === undefined || rename === undefined || !fill) {
+      return `the rebuild of \`${block.table ?? ''}\` is incomplete`;
     }
-    let drop: number | undefined;
-    for (let i = block.insert + 1; i < block.rename; i++) {
-      const s = statements[i];
-      if (s?.kind === 'dropTable' && s.table === block.table) drop = i;
+    const drop = create + 2;
+    const s = statements[drop];
+    const inPlace = [insert === create + 1, s?.kind === 'dropTable' && s.table === table, rename === create + 3];
+    const misplaced = inPlace.indexOf(false);
+    if (misplaced >= 0) {
+      return `statement ${String(create + misplaced + 2)}: inside the rebuild of \`${table}\`, where drizzle-kit writes only its INSERT, DROP TABLE and RENAME TO`;
     }
-    if (drop === undefined) return `the rebuild of \`${block.table}\` has no DROP TABLE`;
-    blocks.push({
-      table: block.table ?? '',
-      create: block.create ?? 0,
-      insert: block.insert,
-      drop,
-      rename: block.rename,
-      fill: block.fill,
-    });
+    blocks.push({ table, create, insert, drop, rename, fill });
   }
-  return blocks.sort((a, b) => a.create - b.create);
+  blocks.sort((a, b) => a.create - b.create);
+  const first = blocks[0];
+  for (const [i, text] of texts.entries()) {
+    const pragma = PRAGMA.exec(text.trim());
+    if (!pragma) continue;
+    const off = pragma[1]?.toUpperCase() === 'OFF';
+    if (first === undefined || i !== (off ? first.create - 1 : first.rename + 1)) {
+      return `statement ${String(i + 1)}: a PRAGMA foreign_keys where drizzle-kit does not write one`;
+    }
+  }
+  return blocks;
 }
 
 /** Step 7: the migration's table renames, cross-checked with the new snapshot's `_meta.tables`. */
@@ -471,7 +483,27 @@ interface Analysis {
   result: FillCheckResult;
 }
 
+/** The statement's text on one line, cut to 200 characters, for a reason that names it. */
+function quote(text: string): string {
+  const line = text.replace(/\s+/g, ' ').trim();
+  return line.length > 200 ? `${line.slice(0, 199)}…` : line;
+}
+
+/** Appends the text of the statement a reason names (`statement N…`) to the reason. */
+function withText(reason: string, input: CheckInput): string {
+  const n = /^statement (\d+)/.exec(reason)?.[1];
+  const text = n === undefined ? undefined : splitStatements(input.sql, input.breakpoints)[Number(n) - 1];
+  return text === undefined ? reason : `${reason}: ${quote(text)}`;
+}
+
 function analyse(input: CheckInput): Analysis | FillCheckResult {
+  const found = analyseStatements(input);
+  return 'unrecognised' in found && found.unrecognised !== undefined
+    ? { fills: [], indexes: [], unrecognised: withText(found.unrecognised, input) }
+    : found;
+}
+
+function analyseStatements(input: CheckInput): Analysis | FillCheckResult {
   const result: FillCheckResult = { fills: [], indexes: [] };
   const parsed = parse(input.sql, input.breakpoints);
   if (typeof parsed === 'string') return { ...result, unrecognised: parsed };

@@ -109,7 +109,7 @@ describe('unrecognised', () => {
 
   it('a half block', () => {
     expect(check(sql(create, insert))).toMatch(/incomplete/);
-    expect(check(sql(create, insert, rename))).toMatch(/no DROP TABLE/);
+    expect(check(sql(create, insert, rename))).toMatch(/^statement 3: inside the rebuild of `users`/);
     expect(check(sql(insert, drop, rename))).toBeDefined();
   });
   it('unequal lists', () => {
@@ -160,7 +160,7 @@ describe('referenced', () => {
   const fk = (to: string): string => `,\n\tFOREIGN KEY (\`pid\`) REFERENCES \`${to}\`(\`id\`) ON UPDATE no action ON DELETE cascade`;
   it('a parent rebuilt after its child block, the child key in the previous snapshot: rebuilt, referenced', () => {
     const result = checkMigration({
-      sql: sql(pragma(false), ...rebuild('child', ['id', 'pid', 'm'], fk('parent')), ...rebuild('parent', ['id', 'n']), pragma(true)),
+      sql: sql(pragma(false), ...rebuild('child', ['id', 'pid', 'm'], fk('parent')), pragma(true), ...rebuild('parent', ['id', 'n'])),
       breakpoints: true,
       previousSnapshot: snap({ parent: table(['id', 'n']), child: table(['id', 'pid', 'm'], ['parent']) }),
       newSnapshot: snap({ parent: table(['id', 'n']), child: table(['id', 'pid', 'm'], ['parent']) }),
@@ -187,7 +187,7 @@ describe('referenced', () => {
   });
   it('a child block before its parent, its key not in the previous snapshot: key added first', () => {
     const result = checkMigration({
-      sql: sql(pragma(false), ...rebuild('child', ['id', 'pid'], fk('parent')), ...rebuild('parent', ['id', 'n']), pragma(true)),
+      sql: sql(pragma(false), ...rebuild('child', ['id', 'pid'], fk('parent')), pragma(true), ...rebuild('parent', ['id', 'n'])),
       breakpoints: true,
       previousSnapshot: snap({ parent: table(['id', 'n']), child: table(['id', 'pid']) }),
       newSnapshot: snap({ parent: table(['id', 'n']), child: table(['id', 'pid'], ['parent']) }),
@@ -260,22 +260,24 @@ describe('fails closed', () => {
     );
     expect(checkMigration({ sql: bracket, breakpoints: true, ...users })).toEqual({
       ...unread,
-      unrecognised: 'statement 1: this check cannot read it',
+      unrecognised: 'statement 1: this check cannot read it: CREATE TABLE [__new_users] ( [id] text, [name] text, [x] text );',
     });
     expect(checkMigration({ sql: bracket.split(BP)[1] ?? '', breakpoints: true, ...users })).toEqual({
       ...unread,
-      unrecognised: 'statement 1: this check cannot read its INSERT INTO',
+      unrecognised:
+        'statement 1: this check cannot read its INSERT INTO: INSERT INTO [__new_users]([id], [name], [x]) SELECT [id], [name], [x] FROM [users];',
     });
     const upper = sql(...rebuild('users', ['id', 'name', 'x'])).replaceAll('__new_', '__NEW_');
     expect(checkMigration({ sql: upper, breakpoints: true, ...users })).toEqual({
       ...unread,
-      unrecognised: 'statement 2: an INSERT outside a rebuild',
+      unrecognised:
+        'statement 2: an INSERT outside a rebuild: INSERT INTO `__NEW_users`("id", "name", "x") SELECT "id", "name", "x" FROM `users`;',
     });
   });
   it('a comment before a DROP TABLE of a referenced table is unrecognised, in both modes', () => {
     expect(drop(sql('-- drop the parent\nDROP TABLE `parent`;'))).toEqual({
       ...unread,
-      unrecognised: 'statement 1 has a comment',
+      unrecognised: 'statement 1 has a comment: -- drop the parent DROP TABLE `parent`;',
     });
     expect(drop('/* drop */ DROP TABLE `parent`;', false)).toEqual({
       ...unread,
@@ -283,17 +285,17 @@ describe('fails closed', () => {
     });
   });
   it('an unquoted or schema-qualified DROP TABLE of a referenced table is unrecognised', () => {
-    const reason = { ...unread, unrecognised: 'statement 1: this check cannot read its DROP TABLE' };
-    expect(drop(sql('DROP TABLE parent;'))).toEqual(reason);
-    expect(drop(sql('DROP TABLE `main`.`parent`;'))).toEqual(reason);
-    expect(drop('DROP TABLE parent;', false)).toEqual(reason);
+    const reason = (text: string): object => ({ ...unread, unrecognised: `statement 1: this check cannot read its DROP TABLE: ${text}` });
+    expect(drop(sql('DROP TABLE parent;'))).toEqual(reason('DROP TABLE parent;'));
+    expect(drop(sql('DROP TABLE `main`.`parent`;'))).toEqual(reason('DROP TABLE `main`.`parent`;'));
+    expect(drop('DROP TABLE parent;', false)).toEqual(reason('DROP TABLE parent;'));
   });
   it('an unreadable RENAME TO or INSERT INTO is unrecognised', () => {
     expect(drop(sql('ALTER TABLE parent RENAME TO mother;')).unrecognised).toBe(
-      'statement 1: this check cannot read its RENAME TO',
+      'statement 1: this check cannot read its RENAME TO: ALTER TABLE parent RENAME TO mother;',
     );
     expect(drop(sql('INSERT INTO `parent` VALUES (1);')).unrecognised).toBe(
-      'statement 1: this check cannot read its INSERT INTO',
+      'statement 1: this check cannot read its INSERT INTO: INSERT INTO `parent` VALUES (1);',
     );
   });
   it('a rebuild round trip through a table not named __new_ is unrecognised', () => {
@@ -305,11 +307,11 @@ describe('fails closed', () => {
       'DROP TABLE `tmp_users`;',
     );
     expect(checkMigration({ sql: text, breakpoints: true, ...users }).unrecognised).toBe(
-      'statement 1: this check cannot read it',
+      'statement 1: this check cannot read it: CREATE TABLE `tmp_users` AS SELECT * FROM `users`;',
     );
     const withoutCreateAs = text.split(BP).slice(1).join(BP);
     expect(checkMigration({ sql: withoutCreateAs, breakpoints: true, ...users }).unrecognised).toBe(
-      'statement 3: an INSERT outside a rebuild',
+      'statement 3: an INSERT outside a rebuild: INSERT INTO `users`("id", "name", "x") SELECT "id", "name", "x" FROM `tmp_users`;',
     );
   });
   describe('an unquoted statement before a rebuild under a table rename is unrecognised', () => {
@@ -326,7 +328,7 @@ describe('fails closed', () => {
       const text = sql('ALTER TABLE `members` RENAME TO `users`;', first, pragma(false), ...block, pragma(true));
       expect(checkMigration({ sql: text, breakpoints: true, ...renamed })).toEqual({
         ...unread,
-        unrecognised: 'statement 2: this check cannot read it',
+        unrecognised: `statement 2: this check cannot read it: ${first}`,
       });
     });
   });
@@ -342,7 +344,7 @@ describe('fails closed', () => {
     ] as const) {
       expect(checkMigration({ sql: text, breakpoints: true, ...users })).toEqual({
         ...unread,
-        unrecognised: `statement ${at}: this check cannot read it`,
+        unrecognised: `statement ${at}: this check cannot read it: ${unknown}`,
       });
     }
   });
@@ -360,10 +362,52 @@ describe('fails closed', () => {
       drops: [],
     });
   });
+  describe('a statement inside or between a rebuild\'s statements is unrecognised', () => {
+    // A fill naming only columns `users` has, so the block alone is accepted.
+    const block = rebuild('users', ['id', 'name']);
+    const inside = (at: number, statement: string): string =>
+      sql(pragma(false), ...block.slice(0, at), statement, ...block.slice(at), pragma(true));
+    it.each([
+      ['DROP COLUMN', 'ALTER TABLE `users` DROP COLUMN `name`;'],
+      ['RENAME COLUMN', 'ALTER TABLE `users` RENAME COLUMN "name" TO "nick";'],
+      ['CREATE INDEX', 'CREATE INDEX `users_name_idx` ON `users` (`name`);'],
+    ])('%s between CREATE TABLE and INSERT', (_, statement) => {
+      expect(checkMigration({ sql: inside(1, statement), breakpoints: true, ...users })).toEqual({
+        ...unread,
+        unrecognised: `statement 3: inside the rebuild of \`users\`, where drizzle-kit writes only its INSERT, DROP TABLE and RENAME TO: ${statement}`,
+      });
+    });
+    it.each([
+      ['between INSERT and DROP TABLE', 2, 4],
+      ['between DROP TABLE and RENAME TO', 3, 5],
+    ])('any statement %s', (_, at, n) => {
+      const statement = 'CREATE VIEW `v` AS select "id" from "users";';
+      expect(checkMigration({ sql: inside(at, statement), breakpoints: true, ...users })).toEqual({
+        ...unread,
+        unrecognised: `statement ${String(n)}: inside the rebuild of \`users\`, where drizzle-kit writes only its INSERT, DROP TABLE and RENAME TO: ${statement}`,
+      });
+    });
+    it('any statement between a PRAGMA and its rebuild, or a PRAGMA where drizzle-kit writes none', () => {
+      const view = 'DROP VIEW `v`;';
+      const misplaced = 'statement 1: a PRAGMA foreign_keys where drizzle-kit does not write one: PRAGMA foreign_keys=OFF;';
+      expect(checkMigration({ sql: sql(pragma(false), view, ...block, pragma(true)), breakpoints: true, ...users })).toEqual({
+        ...unread,
+        unrecognised: misplaced,
+      });
+      expect(checkMigration({ sql: sql(pragma(false), ...block, view, pragma(true)), breakpoints: true, ...users })).toEqual({
+        ...unread,
+        unrecognised: 'statement 7: a PRAGMA foreign_keys where drizzle-kit does not write one: PRAGMA foreign_keys=ON;',
+      });
+      expect(checkMigration({ sql: sql(pragma(false), view), breakpoints: true, ...users })).toEqual({
+        ...unread,
+        unrecognised: misplaced,
+      });
+    });
+  });
   it('two statements in one breakpoint chunk are unrecognised', () => {
     expect(drop(sql('DROP TABLE `other`;\nDROP TABLE `parent`;'))).toEqual({
       ...unread,
-      unrecognised: 'statement 1 holds more than one statement',
+      unrecognised: 'statement 1 holds more than one statement: DROP TABLE `other`; DROP TABLE `parent`;',
     });
   });
   it('keywords inside quoted names do not count', () => {
