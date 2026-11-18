@@ -151,11 +151,6 @@ reason = "CC-BY-4.0 on the browser-support dataset, not on code. Correctly repor
 # these unnecessary, and the entry stops firing when it does.
 
 [[PackageOverrides]]
-name = "exit"
-license.override = ["MIT"]
-reason = "MIT per its bundled LICENSE-MIT, declared through npm's deprecated `licenses` array so deps.dev reports UNKNOWN."
-
-[[PackageOverrides]]
 name = "parse-cache-control"
 license.override = ["BSD-3-Clause"]
 reason = "BSD-3-Clause per its bundled LICENSE (the hapi/Walmart three-clause text), declared through npm's deprecated `licenses` array as a bare 'BSD' so deps.dev reports UNKNOWN."

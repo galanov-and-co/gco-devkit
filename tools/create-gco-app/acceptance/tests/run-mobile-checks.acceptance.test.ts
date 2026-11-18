@@ -377,6 +377,18 @@ async function androidResDir(appDir: string): Promise<string> {
   return res;
 }
 
+/**
+ * The Android resource directory prebuild writes a language's strings under.
+ * From Expo SDK 58, `@expo/config-plugins`' Android locale writer names Hebrew,
+ * Indonesian and Yiddish by their legacy ISO 639 codes (`iw`, `in`, `ji`), the
+ * ones Android's `ResourcesImpl#adjustLanguageTag` looks resources up under.
+ */
+function androidValuesDir(tag: string): string {
+  const legacy: Record<string, string> = { he: 'iw', id: 'in', yi: 'ji' };
+  const qualifier = tag.replace(/^[a-z]+/i, (language) => legacy[language.toLowerCase()] ?? language);
+  return `values-b+${qualifier.replaceAll('-', '+')}`;
+}
+
 /** The languages prebuild wrote a strings file for, per platform, by directory name. */
 async function nativeStringDirs(appDir: string): Promise<{ ios: string[]; android: string[] }> {
   const ios = (await readdir(await iosSupportingDir(appDir))).filter((entry) => entry.endsWith('.lproj'));
@@ -1164,7 +1176,7 @@ function mobileChecks(
                   'utf-8',
                 ).catch(() => ''),
                 android: await readFile(
-                  path.join(res, `values-b+${tag.replaceAll('-', '+')}`, 'strings.xml'),
+                  path.join(res, androidValuesDir(tag), 'strings.xml'),
                   'utf-8',
                 ).catch(() => ''),
               };
@@ -1186,7 +1198,7 @@ function mobileChecks(
         expect(tags.length).toBeGreaterThan(1);
         expect(written.ios).toEqual(tags.map((tag) => `${tag}.lproj`).sort());
         expect(written.android).toEqual(
-          tags.map((tag) => `values-b+${tag.replaceAll('-', '+')}`).sort(),
+          tags.map(androidValuesDir).sort(),
         );
         const { ios, android } = mutations.MOBILE_NATIVE_KEYS;
         for (const tag of tags) {
