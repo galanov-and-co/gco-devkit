@@ -35,8 +35,8 @@ jobs:
     name: Acceptance planner
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung planner, as `devkit-ci.yml`'s planner: twice the measured job, rounded up to 5 (§13). In the
-    # first green packed run, 44204544587, it took 0.3 min (job 134467001726), so 5.
+    # Stops a hung planner, as `devkit-ci.yml`'s planner: twice the measured job, rounded up to 5 (§13). n=2, the
+    # packed runs 44204544587 and 44220123909 (2026-11-18): 21 s each (jobs 134467001726, 134519602180), so 5.
     timeout-minutes: 5
     permissions:
       contents: read
@@ -80,8 +80,9 @@ jobs:
     if: ${{ needs.planner.outputs.run == 'true' }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung entry: twice the longest entry of the first green packed run, rounded up to 5 (§13). In run
-    # 44204544587 the longest was `run-frontend-checks` alone, 103.5 min (job 134470382185), so 210.
+    # Stops a hung entry: twice the longest entry measured, rounded up to 5 (§13). n=2, the packed runs 44204544587
+    # and 44220123909 (2026-11-18): the longest is `run-frontend-checks` alone, 6,213 s (job 134470382185), with three
+    # other entries copying on the same box; it took 4,358 s in the second run. 103.5 min doubled, so 210.
     timeout-minutes: 210
     strategy:
       # Every entry reports, so one red file does not hide another.
@@ -211,9 +212,10 @@ jobs:
     #   baseline set fits one architecture — and an arm64 host means QEMU at 5-20x, holding a fleet slot for the
     #   length of the run. The frontend reusable's visual regression job is hosted for the same reason.
     runs-on: ubuntu-latest
-    # Stops a hung run: twice the measured job, rounded up to 5 (§13). In the first green packed run, 44204544587,
-    # the job took 10.9 min with its image build and free-disk step (job 134470381962), so 25.
-    timeout-minutes: 25
+    # Stops a hung run: twice the measured job, rounded up to 5 (§13). n=2, the packed runs 44204544587 and
+    # 44220123909 (2026-11-18), with the image build and free-disk step: the longest is 847 s (job 134519768559),
+    # 28.2 min doubled, so 30.
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -312,9 +314,10 @@ jobs:
     # runner-class: architecture-bound
     #   The file asserts an x86-64 host, and the fleet is arm64. A hosted amd64 runner is the x86-64 host CI has.
     runs-on: ubuntu-latest
-    # Stops a hung run: twice the measured job, rounded up to 5. Run 44104376339 (job 134112630168) took 499 s with
-    # no free-disk step, and that step took 46 s on the visual job (job 134077777396): 545 s, doubled 18.2 min.
-    timeout-minutes: 20
+    # Stops a hung run: twice the measured job, rounded up to 5 (§13). n=2, the packed runs 44204544587 and
+    # 44220123909 (2026-11-18), with the free-disk step: the longest is 601 s (job 134519768483), 20.0 min doubled,
+    # so 25.
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -421,9 +424,13 @@ jobs:
     if: ${{ !cancelled() && needs.planner.outputs.run == 'true' }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung check: twice the measured job, rounded up to 5 (§13). In the first green packed run, 44204544587,
-    # it took 1.9 min (job 134516595838), so 5.
-    timeout-minutes: 5
+    # Stops a hung check. Sized on its install, not on 2 x the samples (§13 would give 10): n=2, the packed runs
+    # 44204544587 and 44220123909 (2026-11-18), took 115 s and 191 s (jobs 134516595838, 134552392913), of which the
+    # install took 92 s and 163 s and the job's own steps at most 9 s. Over 253 parity runs, 2026-11-14T10:09Z to
+    # 11-17T07:33Z, setup plus install took up to 499 s. A stall in ci-install.mjs adds up to 125 s of silence and
+    # ~5 s of diagnosis before its one retry, and that install takes up to 217 s (the same runs' p90).
+    # 499 + 125 + 5 + 217 + 9 s = 855 s, 14.3 min, so 15.
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v7
