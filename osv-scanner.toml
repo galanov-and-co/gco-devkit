@@ -443,27 +443,3 @@ reason = "Unicode-3.0, correctly reported and OSI-approved permissive, on CLDR d
 # The old GHSA-vfj7-8cjw-p6xm (braces) entry was removed during gco-devkit#1070:
 # the pinned baseline and patched scans both reported it as unused. If OSV
 # reports that advisory again, assess the then-current graph and reachability.
-
-# GHSA-fc5q-39xc-vjpf (picomatch ReDoS on single-branch repeated extglobs) has no fixed
-# version: OSV marks 4.0.7, picomatch's latest release, as the last affected, so neither an
-# in-range update nor an override can reach a fix. `pnpm why -r picomatch` resolves two copies:
-#
-#   - picomatch 2.3.2: micromatch -> fast-glob / globby -> stylelint, a dependency of
-#     configs/stylelint; and jest-util -> jest-worker -> metro / @expo/metro-file-map, under
-#     expo, a devDependency of tools/create-gco-app.
-#   - picomatch 4.0.7: fdir / tinyglobby -> typescript-eslint and eslint-plugin-import-x
-#     (configs/eslint), orval's @orval/core (packages/openapi-toolkit), vite and vitest (the
-#     devDependency test runner of every package), and @expo/cli under expo
-#     (tools/create-gco-app devDependency).
-#
-# Every path is lint, codegen, bundler or test tooling run on a developer machine or a CI
-# runner. The patterns those tools match come from the repo's own lint, orval, vite and
-# metro config and its file tree, never from request input, so the crafted extglob the
-# advisory needs has no way in. No package here ships picomatch on a request path.
-# ignoreUntil is short on purpose: re-check then for a fixed picomatch, and delete this
-# entry once the lockfile resolves one. The scaffold template carries its own entry.
-
-[[IgnoredVulns]]
-id = "GHSA-fc5q-39xc-vjpf"
-ignoreUntil = 2026-12-17T00:00:00Z
-reason = "picomatch has no fixed version (4.0.7, its latest, is the last affected). 2.3.2 arrives through stylelint's micromatch/fast-glob (configs/stylelint) and metro's jest-worker (expo, a create-gco-app devDependency); 4.0.7 through tinyglobby/fdir under typescript-eslint (configs/eslint), orval (packages/openapi-toolkit), vite and vitest, and @expo/cli. All are lint, codegen, bundler or test tooling whose glob patterns come from this repo's own config, never from outside input."

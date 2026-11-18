@@ -283,10 +283,11 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
         'minimatch ^11, which clears GHSA-g3hv-75wg-m249 on the same path.',
       expiry:
         parent === 'test-exclude@7'
-          ? 'retire when a fresh, gated, override-free scaffold with a mobile app resolves no glob below ' +
-            '14.0.2 under any test-exclude. test-exclude 7 declares glob ^10.4.1 and 8.0.0 declares ^13.0.6, ' +
-            'both inside GHSA-3g3m-2fjr-6pw4, so a parent move to test-exclude 8 re-scopes this floor to ' +
-            'test-exclude@8 rather than retiring it.'
+          ? 'retire when a fresh, gated, override-free scaffold with a mobile app resolves no glob from ' +
+            '9.0.0 below 14.0.2 (GHSA-3g3m-2fjr-6pw4) under any test-exclude; the glob 7 of ' +
+            'test-exclude 6 is outside that range. test-exclude 7 declares glob ^10.4.1 and 8.0.0 ' +
+            'declares ^13.0.6, both inside it, so a parent move to test-exclude 8 re-scopes this floor ' +
+            'to test-exclude@8 rather than retiring it.'
           : `retire when a fresh, gated, override-free scaffold with a mobile app resolves ${parent} with glob >= 14.0.2.`,
       appliesTo: (components) => components.some((c) => c.type === 'mobile'),
     }),
@@ -298,9 +299,10 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
     reason: MINIMATCH_REASON,
     expiry:
       'retire when a fresh, gated, override-free scaffold with a mobile app resolves no minimatch ' +
-      'below 11.0.1 under any test-exclude. test-exclude 7.0.2 and 8.0.0 both declare minimatch ' +
-      '^10.2.2, inside GHSA-g3hv-75wg-m249, so a parent move to test-exclude 8 re-scopes this floor ' +
-      'to test-exclude@8 rather than retiring it.',
+      'from 7.0.0 below 11.0.1 (GHSA-g3hv-75wg-m249) under any test-exclude; the minimatch 3 of ' +
+      'test-exclude 6 is outside that range. test-exclude 7.0.2 and 8.0.0 both declare minimatch ' +
+      '^10.2.2, inside it, so a parent move to test-exclude 8 re-scopes this floor to test-exclude@8 ' +
+      'rather than retiring it.',
     appliesTo: (components) => components.some((c) => c.type === 'mobile'),
   },
   {
