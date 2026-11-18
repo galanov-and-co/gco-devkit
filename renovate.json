@@ -13,6 +13,16 @@
       "groupSlug": "expo-sdk"
     },
     {
+      "description": "Devkit-local override: re-enable `@react-native/jest-preset`, which the shared preset freezes, for the create-gco-app template catalog alone, inside the same 'expo-sdk' group as the Expo-owned catalog. The preset is a `catalog:mobile` entry the template keeps EXACTLY equal to `catalog:expo`'s `react-native` (create-gco-app's mobile integration test asserts it), and the SDK's `jest-expo` caret peer decides its line, so it must move in the same PR as `react-native` and `jest-expo`, never on its own: a lone proposal would either fail jest-expo's peer under strict peers or break the equality. Same 8-day minimum release age as the rule above, for the same reason.",
+      "matchFileNames": ["tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml"],
+      "matchDepTypes": ["pnpm.catalog.mobile"],
+      "matchPackageNames": ["@react-native/jest-preset"],
+      "enabled": true,
+      "minimumReleaseAge": "8 days",
+      "groupName": "expo-sdk",
+      "groupSlug": "expo-sdk"
+    },
+    {
       "description": "DO NOT RE-ENABLE. The `react-native` and `expo` devDependencies in tools/create-gco-app/package.json are not real dependencies of the CLI: each is a MIRROR of the catalog:expo pin of the same name, present only so a guard can read an authoritative file out of the installed package OFFLINE. `react-native` carries gradle/libs.versions.toml, whose targetSdk android-api-level.test.ts asserts the E2E emulator's api-level against; `expo` carries bundledNativeModules.json, the SDK's own record of which native versions it blesses, which bundled-natives.test.ts asserts every catalog:expo native pin against. catalog:expo is the source of truth for both and moves only on a deliberate SDK bump, so these mirrors must move only with it — by a human, in the same change. Left to the shared preset they match no catalog rule at all (every catalog rule in this repo and in the preset is scoped by depType to a catalog, and a devDependency in a package.json carries none), so they fall through to 'npm non-major dependencies' and Renovate bumps a mirror on its own weekly schedule while the catalog stays put — turning that PR red until a human intervenes, and inverting the source-of-truth relationship. Freezing them here is the fix; the guards still catch any desync.",
       "matchFileNames": ["tools/create-gco-app/package.json"],
       "matchPackageNames": ["react-native", "expo"],

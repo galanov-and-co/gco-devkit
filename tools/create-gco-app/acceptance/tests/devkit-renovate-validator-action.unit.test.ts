@@ -367,6 +367,16 @@ describe('validate-renovate-config: the image and its pin', () => {
       {
         file: 'renovate.json',
         key: 'minimumReleaseAge',
+        value: '8 days',
+        matchers: {
+          matchDepTypes: ['pnpm.catalog.mobile'],
+          matchFileNames: ['tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml'],
+          matchPackageNames: ['@react-native/jest-preset'],
+        },
+      },
+      {
+        file: 'renovate.json',
+        key: 'minimumReleaseAge',
         value: '7 days',
         matchers: {
           matchFileNames: [
