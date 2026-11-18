@@ -12,7 +12,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { checkMigration, type Snapshot } from '../src/rebuild-guard.js';
-import { FIXTURES } from './helpers.js';
+import { FIXTURES, PACKAGE_DIR } from './helpers.js';
 
 interface Captured {
   sql: string;
@@ -56,6 +56,21 @@ const TRIGGERS = [
   'delete_reference',
   'add_column_with_pk',
 ];
+
+describe('capture', () => {
+  it('was written by the pinned drizzle-kit', () => {
+    const pkg = JSON.parse(readFileSync(path.join(PACKAGE_DIR, 'package.json'), 'utf8')) as {
+      devDependencies: Record<string, string>;
+    };
+    const pinned = pkg.devDependencies['drizzle-kit'];
+    expect(
+      read<{ version: string }>('drizzle-kit.json').version,
+      `drizzle-kit is pinned at ${String(pinned)}, but the captured SQL was written by another version. ` +
+        'Re-capture from tools/d1-migrate: pnpm exec tsx tests/fixtures/captured/capture.ts, ' +
+        "then update TRIGGERS from the new version's sqliteCombineStatements.",
+    ).toBe(pinned);
+  });
+});
 
 describe('rebuild triggers', () => {
   const cases = read<TriggerCase[]>('triggers.json');

@@ -7,6 +7,8 @@
  *   pair is applied to an in-memory database holding one row per table, and a column whose value
  *   becomes its own name was filled from an unknown double-quoted name.
  * - actions.json: the referenced-table fixtures' last step under each `ON DELETE` action.
+ * - drizzle-kit.json: the drizzle-kit version that wrote them, which captured.unit.test.ts holds
+ *   equal to the package's pin.
  *
  * Run from tools/d1-migrate after a drizzle-kit bump: `pnpm exec tsx tests/fixtures/captured/capture.ts`.
  */
@@ -18,6 +20,7 @@ import {
   ACTIONS,
   DRIZZLE_KIT,
   FIXTURES,
+  NODE_MODULES,
   RENAME,
   cleanupDbs,
   makeDb,
@@ -223,4 +226,8 @@ for (const fixture of ACTION_FIXTURES) {
   }
 }
 writeFileSync(path.join(import.meta.dirname, 'actions.json'), `${JSON.stringify(actions, null, 2)}\n`);
+const { version } = JSON.parse(readFileSync(path.join(NODE_MODULES, 'drizzle-kit', 'package.json'), 'utf8')) as {
+  version: string;
+};
+writeFileSync(path.join(import.meta.dirname, 'drizzle-kit.json'), `${JSON.stringify({ version }, null, 2)}\n`);
 cleanupDbs();
