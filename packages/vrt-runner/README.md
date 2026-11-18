@@ -194,3 +194,5 @@ docker build \
 docker push ghcr.io/galanov-and-co/vrt-runner:v2.0.1
 docker push ghcr.io/galanov-and-co/vrt-runner:v2
 ```
+
+<!-- Scratch PR for the DO plan step 7.9 skip-set record: not for merge. -->
