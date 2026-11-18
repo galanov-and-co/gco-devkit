@@ -5,7 +5,8 @@
  *   node scripts/acceptance-shards.mjs run --bound <seconds> [--select '<files>']
  *                                                                 the `acceptance` matrix, of the selected files alone
  *   node scripts/acceptance-shards.mjs structure --bound <seconds>  the structure files' entries alone
- *   node scripts/acceptance-shards.mjs parity --bound <seconds>     the `acceptance-parity` matrix
+ *   node scripts/acceptance-shards.mjs parity --bound <seconds> --install <seconds> --checks <seconds>
+ *                                                                   the `acceptance-parity` matrix
  *
  * Prints `{"include":[...]}` for a `fromJSON` matrix: each entry has a `name`, its `lane` and its `files`, a
  * space-separated list of paths relative to the package. Every entry's summed seconds are at or under the bound, except
@@ -17,9 +18,11 @@
  *   which `acceptance-hermes` runs. The lanes never share an entry: a private-lane entry runs
  *   with `GCO_SKIP_SHARED_SCAFFOLDS=1` and so cannot hold a file that reads the shared scaffolds.
  * - `structure` packs the `structure-*` files, all in the shared lane.
- * - `parity` is `acceptance-parity`'s matrix: one `checks` entry, which runs the job's guards and no file, then the
- *   `structure` entries, named `structure-<n>`. Each entry carries a `kind`, `checks` or `structure`, that its steps
- *   run on.
+ * - `parity` is `acceptance-parity`'s matrix. Its bound is an entry's whole wall time, and every entry pays `--install`
+ *   seconds of setup and install before its own work, so a second entry only buys wall time and always costs an
+ *   install. The `checks` entry runs the job's guards (`--checks` seconds) and takes the `structure-*` files that fit
+ *   beside them; only what does not fit opens `structure-<n>` entries. Each entry carries `checks`, true on the
+ *   `checks` entry alone, which its guard steps run on (gco-devkit#1340).
  *
  * `--select` takes a space-separated list of package-relative acceptance files, the planner's selection
  * (`acceptance/selection.ts`), and packs only those; each must be on disk, and an empty list packs no entry. Without it
@@ -171,32 +174,83 @@ export function matrix(mode, bound, files, durations) {
   return { include };
 }
 
-/** The `acceptance-parity` matrix: the `checks` entry first, then the packed structure entries. */
-export function parityMatrix(bound, files, durations) {
-  const structure = matrix('structure', bound, files, durations).include.map((entry, i) => ({
-    ...entry,
-    name: `structure-${i + 1}`,
-    kind: 'structure',
-  }));
-  return { include: [{ name: 'checks', kind: 'checks', lane: 'shared', files: '', seconds: 0 }, ...structure] };
+/**
+ * The `acceptance-parity` matrix. `bound` is an entry's wall time in seconds, `install` what every entry pays before
+ * its own work, and `checks` the seconds of the guards the `checks` entry runs. First-fit decreasing, as `pack`, but
+ * the first bin is the `checks` entry, already holding the guards: a structure file joins the first entry whose
+ * `install + load` stays at or under `bound`, and opens a `structure-<n>` entry otherwise. A file whose
+ * `install + seconds` alone exceeds `bound` gets an entry of its own. `seconds` is each entry's file seconds.
+ */
+export function parityMatrix(bound, files, durations, { install, checks }) {
+  for (const [name, value] of Object.entries({ bound, install, checks })) {
+    if (!(value >= 0) || !Number.isFinite(value)) throw new Error(`the ${name} must be a number of seconds, not ${value}`);
+  }
+  const room = bound - install;
+  if (!(room >= checks)) {
+    throw new Error(`the bound ${bound} s leaves no room for the checks entry: install ${install} s + checks ${checks} s`);
+  }
+  const [structure] = groups('structure', files);
+  const sorted = weigh(structure.files, durations).sort((a, b) => b.seconds - a.seconds || a.file.localeCompare(b.file));
+  const bins = [{ checks: true, files: [], seconds: 0, load: checks }];
+  for (const item of sorted) {
+    const bin = item.seconds > room ? undefined : bins.find((b) => b.load + item.seconds <= room);
+    if (bin === undefined) bins.push({ checks: false, files: [item.file], seconds: item.seconds, load: item.seconds });
+    else {
+      bin.files.push(item.file);
+      bin.seconds += item.seconds;
+      bin.load += item.seconds;
+    }
+  }
+  const [first, ...rest] = bins;
+  const entry = (bin, name) => ({
+    name,
+    checks: bin.checks,
+    lane: 'shared',
+    files: [...bin.files].sort().join(' '),
+    seconds: Math.round(bin.seconds * 1000) / 1000,
+  });
+  rest.sort((a, b) => b.seconds - a.seconds || a.files[0].localeCompare(b.files[0]));
+  return { include: [entry(first, 'checks'), ...rest.map((bin, i) => entry(bin, `structure-${i + 1}`))] };
 }
 
-function parseArgs(argv) {
-  const [mode, flag, value, ...rest] = argv;
-  const usage = "usage: acceptance-shards.mjs <run|structure|parity> --bound <seconds> [--select '<files>' (run only)]";
-  if (flag !== '--bound' || value === undefined) throw new Error(usage);
-  if (rest.length === 0) return { mode, bound: Number(value), select: undefined };
-  if (mode !== 'run' || rest.length !== 2 || rest[0] !== '--select') throw new Error(usage);
-  return { mode, bound: Number(value), select: rest[1] };
+const USAGE =
+  "usage: acceptance-shards.mjs run --bound <seconds> [--select '<files>']\n" +
+  '       acceptance-shards.mjs structure --bound <seconds>\n' +
+  '       acceptance-shards.mjs parity --bound <seconds> --install <seconds> --checks <seconds>';
+
+/**
+ * `<mode> --flag <value> ...`: `--bound` always, for `parity` `--install` and `--checks` too, and for `run` an optional
+ * `--select '<files>'`. Each flag at most once.
+ */
+export function parseArgs(argv) {
+  const [mode, ...pairs] = argv;
+  const wanted = mode === 'parity' ? ['--bound', '--install', '--checks'] : ['--bound'];
+  const optional = mode === 'run' ? ['--select'] : [];
+  const values = {};
+  for (let i = 0; i < pairs.length; i += 2) {
+    const [flag, value] = [pairs[i], pairs[i + 1]];
+    if (![...wanted, ...optional].includes(flag) || value === undefined || flag in values) throw new Error(USAGE);
+    values[flag] = flag === '--select' ? value : Number(value);
+  }
+  if (wanted.some((flag) => !(flag in values))) throw new Error(USAGE);
+  return {
+    mode,
+    bound: values['--bound'],
+    install: values['--install'],
+    checks: values['--checks'],
+    select: values['--select'],
+  };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const { mode, bound, select } = parseArgs(process.argv.slice(2));
-    const build = mode === 'parity' ? parityMatrix : (b, f, d) => matrix(mode, b, f, d);
+    const { mode, bound, install, checks, select } = parseArgs(process.argv.slice(2));
     const suite = suiteFiles();
     const files = select === undefined ? suite : parseSelection(select, suite);
-    process.stdout.write(`${JSON.stringify(build(bound, files, readDurations()))}\n`);
+    const durations = readDurations();
+    const result =
+      mode === 'parity' ? parityMatrix(bound, files, durations, { install, checks }) : matrix(mode, bound, files, durations);
+    process.stdout.write(`${JSON.stringify(result)}\n`);
   } catch (err) {
     process.stderr.write(`acceptance-shards: ${err.message}\n`);
     process.exit(1);

@@ -13,6 +13,7 @@
  * test that went through it would assert whatever this host happens to have.
  */
 
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -24,6 +25,11 @@ import {
   GATE_REASON_PLACEHOLDER,
   normalizeGateReasons,
   parseDeclaredCapabilities,
+  parseSharedVerdicts,
+  PROBE_ONCE_ENV,
+  PROBE_VERDICTS_ENV,
+  shareProbeVerdicts,
+  type ProbeVerdict,
   browsersInstalled,
   browsersPlanCommand,
   DIND_PROBE_IMAGE,
@@ -434,5 +440,69 @@ describe('scaffoldPlaywrightVersion', () => {
     const missing = path.join(dir, 'missing.yaml');
     writeFileSync(missing, 'catalog: {}\n');
     expect(() => scaffoldPlaywrightVersion(missing)).toThrow(/not an exact version/);
+  });
+});
+
+describe('verdicts shared with the forks (gco-devkit#1340)', () => {
+  const present = Object.fromEntries(ALL_CAPABILITIES.map((c) => [c, { present: true }]));
+
+  it('reads an unset value as nothing shared', () => {
+    expect(parseSharedVerdicts(undefined)).toBeUndefined();
+  });
+
+  it('reads a verdict for every capability, an absent one with its cause', () => {
+    const verdicts = parseSharedVerdicts(
+      JSON.stringify({ ...present, docker: { present: false, cause: '`docker info` exited 1' } }),
+    );
+    expect(verdicts?.get('node')).toEqual({ present: true });
+    expect(verdicts?.get('docker')).toEqual({ present: false, cause: '`docker info` exited 1' });
+  });
+
+  it.each([
+    ['not JSON', '{', /not JSON/],
+    ['an array', '[]', /not an object of verdicts/],
+    ['an unknown capability', JSON.stringify({ ...present, gpu: { present: true } }), /unknown capability gpu/],
+    ['a missing capability', JSON.stringify({ ...present, go: undefined }), /go has no valid verdict/],
+    ['an absent verdict with no cause', JSON.stringify({ ...present, go: { present: false } }), /go has no valid verdict/],
+    ['a present flag that is not a boolean', JSON.stringify({ ...present, go: { present: 'yes' } }), /go has no valid verdict/],
+  ])('refuses %s rather than reading it as present or absent', (_label, raw, message) => {
+    expect(() => parseSharedVerdicts(raw)).toThrow(message);
+  });
+
+  it('probes each capability once and writes the verdicts, only when the run asks for it', () => {
+    const probed: Capability[] = [];
+    const verdictOf = (c: Capability): ProbeVerdict => {
+      probed.push(c);
+      return c === 'go' ? { present: false, cause: 'no go' } : { present: true };
+    };
+    const env: NodeJS.ProcessEnv = { [PROBE_ONCE_ENV]: '1' };
+    expect(shareProbeVerdicts(env, verdictOf)).toBe(true);
+    expect(probed).toEqual([...ALL_CAPABILITIES]);
+    expect(parseSharedVerdicts(env[PROBE_VERDICTS_ENV])?.get('go')).toEqual({ present: false, cause: 'no go' });
+
+    // Already shared: the config evaluated twice probes nothing again.
+    expect(shareProbeVerdicts(env, verdictOf)).toBe(false);
+    expect(probed).toHaveLength(ALL_CAPABILITIES.length);
+
+    const executing: NodeJS.ProcessEnv = {};
+    expect(shareProbeVerdicts(executing, verdictOf)).toBe(false);
+    expect(executing[PROBE_VERDICTS_ENV]).toBeUndefined();
+    expect(probed).toHaveLength(ALL_CAPABILITIES.length);
+  });
+
+  it('answers a gate in a fresh process from the inherited verdicts, without probing', () => {
+    // A fork's view: the verdicts say Docker is absent, whatever this host has. Reading them, not probing, is what
+    // gives the shared cause back; a probe would name `docker info` or a container run instead.
+    const verdicts = JSON.stringify({ ...present, docker: { present: false, cause: 'shared by the main process' } });
+    const script = [
+      "import { has, hostCapabilityEnvironment } from './acceptance/harness/capabilities.ts';",
+      "console.log(JSON.stringify({ docker: has('docker'), cause: hostCapabilityEnvironment().cause?.('docker') }));",
+    ].join('\n');
+    const out = execFileSync('pnpm', ['exec', 'tsx', '--eval', script], {
+      cwd: path.resolve(import.meta.dirname, '../..'),
+      encoding: 'utf8',
+      env: { ...process.env, [PROBE_VERDICTS_ENV]: verdicts },
+    });
+    expect(JSON.parse(out.trim().split('\n').at(-1)!)).toEqual({ docker: false, cause: 'shared by the main process' });
   });
 });

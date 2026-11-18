@@ -12,8 +12,8 @@
  * planner's flag false, and `acceptance-parity` with the planner's `parity` false alone. The ledger job checks the
  * union of the run's lane ledgers and records the run's coverage under its tree. `devkit-acceptance-nightly.yml` runs
  * on a schedule and on dispatch only, with a planner of its own and `devkit-ci.yml`'s four suite jobs step for step,
- * each without the pull-request part of its condition. `acceptance-parity` is a matrix from the planner: one `checks` entry runs
- * the guards, each `structure` entry runs its packed `structure-*` files, and each step is pinned to its kind. The gate
+ * each without the pull-request part of its condition. `acceptance-parity` is a matrix from the planner: the `checks` entry runs
+ * the guards, every entry with files runs its packed `structure-*` files, and each step is pinned to its flag. The gate
  * script is pinned as text and also run under bash for each combination. No `defaults` reach the pinned steps. A
  * shard key missing from the matrix would drop its packages' tests without a red anywhere.
  *
@@ -132,10 +132,11 @@ const RUN_TESTS_RUN = [
 /**
  * The acceptance parity guards, each pinned whole: a dropped step, a narrowed filter, a changed `if`
  * or a dropped capability declaration each lets a parity break through. `!cancelled()` runs every
- * guard after an earlier one went red, so one run names every break; the kind confines each step to its entry.
+ * guard after an earlier one went red, so one run names every break. The guards run on the `checks` entry alone; the
+ * structure step on every entry that holds files, the `checks` entry included (gco-devkit#1340).
  */
-const PARITY_CHECKS_IF = "${{ !cancelled() && matrix.kind == 'checks' }}";
-const PARITY_STRUCTURE_IF = "${{ !cancelled() && matrix.kind == 'structure' }}";
+const PARITY_CHECKS_IF = '${{ !cancelled() && matrix.checks }}';
+const PARITY_STRUCTURE_IF = "${{ !cancelled() && matrix.files != '' }}";
 /** The structure entry's run step. */
 const PARITY_STRUCTURE_STEP = "Run the entry's structure files";
 /** Its `run`: the entry's files alone, its ledger and times named by the entry. */
@@ -284,7 +285,7 @@ const PARITY_STEP_NAMES = [
 /** What the pinned guard commands run: `tools/create-gco-app/package.json`'s script bodies. */
 const PARITY_SCRIPTS: Readonly<Record<string, string>> = {
   'test:acceptance:collect':
-    'GCO_ACCEPTANCE_LANE= GCO_SKIP_SHARED_SCAFFOLDS=1 vitest list --config vitest.acceptance.config.ts',
+    'GCO_ACCEPTANCE_LANE= GCO_SKIP_SHARED_SCAFFOLDS=1 GCO_ACCEPTANCE_PROBE_ONCE=1 vitest list --config vitest.acceptance.config.ts',
   'acceptance:inventory:check': 'tsx scripts/acceptance-inventory.ts check',
 };
 
@@ -842,7 +843,8 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
       `acceptance parity step "Check the acceptance inventory and scaffold list" does not run on ${PARITY_CHECKS_IF}`,
     ]);
 
-    // A guard on every entry runs it once per structure entry; a structure step on the checks entry runs no file.
+    // A guard on every entry runs it once per structure entry; a structure step on the guards' flag skips the files of
+    // every structure-<n> entry.
     const everyEntry = doc();
     parityStep(everyEntry, 'Lint the acceptance files').if = '${{ !cancelled() }}';
     expect(shardWiringProblems(everyEntry, keys)).toEqual([
@@ -862,7 +864,7 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     ]);
     const fixedParityMatrix = doc();
     (fixedParityMatrix.jobs['acceptance-parity']!.strategy as { matrix?: unknown }).matrix = {
-      include: [{ name: 'checks', kind: 'checks', files: '' }],
+      include: [{ name: 'checks', checks: true, files: '' }],
     };
     expect(shardWiringProblems(fixedParityMatrix, keys)).toEqual([
       "acceptance-parity's matrix is not the planner's",

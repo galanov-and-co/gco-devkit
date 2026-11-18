@@ -331,20 +331,21 @@ jobs:
   # without the shared scaffolds, the inventory check generates the structure scenarios without installing them,
   # and the structure tier (`structure-` files) reads no shared scaffold. Each guard step runs even when an earlier one
   # failed, so one red guard does not hide another.
-  # The parity guards as a matrix from the planner (`acceptance-shards.mjs parity`): one `checks` entry runs the
-  # guards that read the whole suite, and each `structure` entry runs a packed group of the `structure-*` files, so
-  # the structure tier runs in parallel instead of after the guards. Every entry installs, so the bound is the median
-  # install the entry already pays. It runs on every event, drafts included, when the planner's `parity` is true:
-  # false only when every changed file is in the skip set.
+  # The parity guards as a matrix from the planner (`acceptance-shards.mjs parity`): the `checks` entry runs the
+  # guards that read the whole suite, then the `structure-*` files that fit beside them under the planner's wall
+  # bound; only files that do not fit open `structure-<n>` entries. Every entry pays a full setup and install, so a
+  # second entry costs an install and buys only wall time (gco-devkit#1340). It runs on every event, drafts included,
+  # when the planner's `parity` is true: false only when every changed file is in the skip set.
   acceptance-parity:
     name: Acceptance parity (${{ matrix.name }})
     needs: planner
     if: ${{ needs.planner.outputs.parity == 'true' }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung entry: twice the longest entry measured, rounded up to 5 (§13). n=2, the packed runs 44204544587
-    # and 44220123909 (2026-11-18): the longest is the checks entry, 987 s (job 134519768567), 32.9 min doubled, so 35.
-    timeout-minutes: 35
+    # Stops a hung entry: twice the longest execution measured, rounded up to 5 (§13). The checks entry with the
+    # structure files beside it is the single job 7.11 measured (n=253 green, 2026-11-14 to 17): at most 1,116 s,
+    # 37.2 min doubled, so 40.
+    timeout-minutes: 40
     strategy:
       # Every entry reports, so one red guard does not hide another.
       fail-fast: false
@@ -370,7 +371,7 @@ jobs:
 
       # Fails on an undeclared, duplicate or unregistered RUN_ROWS key, without building a scaffold.
       - name: Collect the acceptance suite
-        if: ${{ !cancelled() && matrix.kind == 'checks' }}
+        if: ${{ !cancelled() && matrix.checks }}
         run: pnpm -C tools/create-gco-app test:acceptance:collect
 
       # The mapped check below compares against the commit this run's tree was built on (gco-devkit#1230), fetched to
@@ -382,7 +383,7 @@ jobs:
       # reused workspace kept, so when any other event, or a missing or all-zero base, fails the step, the check below
       # cannot find a base.
       - name: Fetch the base commit for the mapped inventory check
-        if: ${{ !cancelled() && matrix.kind == 'checks' }}
+        if: ${{ !cancelled() && matrix.checks }}
         env:
           EVENT_NAME: ${{ github.event_name }}
           PUSH_BEFORE: ${{ github.event.before }}
@@ -417,12 +418,12 @@ jobs:
       # here. `--base` also maps the base's inventory through the `renames` map: a change to the map must add, remove
       # and reflag nothing.
       - name: Check the acceptance inventory and scaffold list
-        if: ${{ !cancelled() && matrix.kind == 'checks' }}
+        if: ${{ !cancelled() && matrix.checks }}
         run: pnpm -C tools/create-gco-app acceptance:inventory:check --base refs/parity/base
 
       # .skip, .only, .todo and a gate early return inside a test (acceptance/harness/skip-lint.ts).
       - name: Lint the acceptance files
-        if: ${{ !cancelled() && matrix.kind == 'checks' }}
+        if: ${{ !cancelled() && matrix.checks }}
         run: pnpm -C tools/create-gco-app exec eslint acceptance
 
       # Every capability is declared, so the skip check allows no skip (acceptance/harness/capabilities.ts:
@@ -431,7 +432,7 @@ jobs:
       # and the absent Go throws nothing. No Setup Go: with Go present every scaffold runs `go mod tidy`.
       # The entry's name names its ledger and its times, which the upload below keeps for `durations.json`.
       - name: Run the entry's structure files
-        if: ${{ !cancelled() && matrix.kind == 'structure' }}
+        if: ${{ !cancelled() && matrix.files != '' }}
         env:
           NAME: ${{ matrix.name }}
           FILES: ${{ matrix.files }}
@@ -444,7 +445,7 @@ jobs:
           pnpm -C tools/create-gco-app exec vitest run --config vitest.acceptance.config.ts "${files[@]}"
 
       - name: Upload the structure times and the ledger
-        if: ${{ !cancelled() && matrix.kind == 'structure' }}
+        if: ${{ !cancelled() && matrix.files != '' }}
         uses: actions/upload-artifact@v7
         with:
           name: acceptance-parity-${{ matrix.name }}
@@ -512,7 +513,8 @@ jobs:
       # aaa1eb51 (2026-11-18, boxes 627-630 and 634, the hosted files on their hosted jobs): n=1 per file, all passed,
       # every copy by the `copy` method with no demotion (the plan run's phase-7/impl/packed-44238846349/
       # durations-sources.tsv). A sample counts only when the file's own copy line shows no demotion. Copies cost about
-      # 100-230 s each under contention, so copy-heavy files weigh most. At this bound they pack into 15 entries.
+      # 59 s at the per-process median, 13-233 s in all, so copy-heavy files weigh most. At this bound they pack into
+      # 15 entries.
       # Those share the fleet's 16 runners with the parity entries and the test shards: in run 44220123909, 13 of its
       # 15 entries waited 375-991 s for a runner.
       - name: Pack the acceptance matrix
@@ -524,9 +526,12 @@ jobs:
           matrix="$(node tools/create-gco-app/scripts/acceptance-shards.mjs run --bound 1200 --select "$SELECTED")"
           echo "matrix=${matrix}" >> "$GITHUB_OUTPUT"
           echo "Matrix: ${matrix}"
-          # 175 s: the median setup-and-install time of acceptance-parity, 253 green runs
-          # (phase-7/research/7.11-parity-baseline.md in the plan's run evidence).
-          parity="$(node tools/create-gco-app/scripts/acceptance-shards.mjs parity --bound 175)"
+          # Seconds, from acceptance-parity's 253 green single-job runs, 2026-11-14 to 17
+          # (phase-7/research/7.11-parity-baseline.md in the plan's run evidence): --install 175 is the median setup
+          # and install; --checks 228 the medians of collect 53, base fetch 1, inventory 140 and lint 34; --bound 900
+          # the job's p90 wall time, 904 s. One entry then holds the guards and the 368 s of structure files, as the
+          # single job did, and a second opens only once the structure tier outgrows the bound.
+          parity="$(node tools/create-gco-app/scripts/acceptance-shards.mjs parity --bound 900 --install 175 --checks 228)"
           echo "parity-matrix=${parity}" >> "$GITHUB_OUTPUT"
           echo "Parity matrix: ${parity}"
 
@@ -893,12 +898,9 @@ jobs:
     if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.planner.outputs.run == 'true' || needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung check. Sized on its install, not on 2 x the samples (§13 would give 10): n=2, the packed runs
-    # 44204544587 and 44220123909 (2026-11-18), took 115 s and 191 s (jobs 134516595838, 134552392913), of which the
-    # install took 92 s and 163 s and the job's own steps at most 9 s. Over 253 parity runs, 2026-11-14T10:09Z to
-    # 11-17T07:33Z, setup plus install took up to 499 s. A stall in ci-install.mjs adds up to 125 s of silence and
-    # ~5 s of diagnosis before its one retry, and that install takes 217 s at the same runs' p90, and 237 s at
-    # most over 30 green setups (2026-11-12 to 11-15). 499 + 125 + 5 + 237 + 9 s = 875 s, 14.6 min, so 15.
+    # Stops a hung check: twice the longest run measured, rounded up to 5 (§13). n=12 over both workflows' ledger
+    # jobs, which run the same steps, 2026-11-17 to 18: the longest is 329 s (job 134685867846, nightly
+    # 44258023671, install 284 s), 11.0 min doubled, so 15.
     timeout-minutes: 15
     steps:
       - name: Checkout

@@ -17,6 +17,7 @@ import {
   matrix,
   pack,
   parityMatrix,
+  parseArgs,
   readDurations,
   suiteFiles,
   HERMES_FILE,
@@ -125,15 +126,67 @@ describe('groups and matrix', () => {
     expect(filesOf(m)).toEqual([t('structure-a')]);
   });
 
-  it('parity mode leads with one checks entry holding no file, then the structure entries', () => {
-    const m = parityMatrix(175, files, { [t('structure-a')]: 100, [t('structure-b')]: 100 });
-    expect(m.include.map((e) => [e.name, e.kind])).toEqual([
-      ['checks', 'checks'],
-      ['structure-1', 'structure'],
-      ['structure-2', 'structure'],
+  it('parity mode puts the structure files in the checks entry while its wall stays under the bound', () => {
+    // install 175 + checks 228 + 200 s of files = 603 s, under 900: one entry, one install.
+    const m = parityMatrix(900, files, { [t('structure-a')]: 100, [t('structure-b')]: 100 }, { install: 175, checks: 228 });
+    expect(m.include).toEqual([
+      { name: 'checks', checks: true, lane: 'shared', files: `${t('structure-a')} ${t('structure-b')}`, seconds: 200 },
     ]);
-    expect(m.include[0]!.files).toBe('');
-    expect(filesOf({ include: m.include.slice(1) }).sort()).toEqual([t('structure-a'), t('structure-b')]);
+  });
+
+  it('parity mode opens a structure entry only for what the checks entry cannot hold', () => {
+    // Room per entry: 600 - 175 = 425 s. The checks entry holds 228 + 150; the 300 s file opens structure-1.
+    const m = parityMatrix(600, files, { [t('structure-a')]: 300, [t('structure-b')]: 150 }, { install: 175, checks: 228 });
+    expect(m.include.map((e) => [e.name, e.checks, e.files])).toEqual([
+      ['checks', true, t('structure-b')],
+      ['structure-1', false, t('structure-a')],
+    ]);
+  });
+
+  it('parity mode counts the install: a light tail joins an entry instead of paying an install of its own', () => {
+    // gco-devkit#1340: at a 175 s bound that ignored the install, 24 s of files paid a ~230 s install alone.
+    const durations = { [t('structure-a')]: 172, [t('structure-b')]: 172, [t('structure-c')]: 24 };
+    const m = parityMatrix(900, [t('structure-a'), t('structure-b'), t('structure-c')], durations, {
+      install: 175,
+      checks: 228,
+    });
+    expect(m.include.map((e) => e.name)).toEqual(['checks']);
+    expect(m.include[0]!.seconds).toBe(368);
+  });
+
+  it('parity mode gives a file too heavy for any entry an entry of its own', () => {
+    const m = parityMatrix(500, files, { [t('structure-a')]: 400, [t('structure-b')]: 10 }, { install: 175, checks: 228 });
+    expect(m.include.map((e) => [e.name, e.files])).toEqual([
+      ['checks', t('structure-b')],
+      ['structure-1', t('structure-a')],
+    ]);
+  });
+
+  it('parity mode refuses a bound that cannot hold the checks entry, and costs that are not seconds', () => {
+    expect(() => parityMatrix(400, files, {}, { install: 175, checks: 228 })).toThrow(/no room for the checks entry/);
+    expect(() => parityMatrix(900, files, {}, { install: Number.NaN, checks: 228 })).toThrow(/install must be/);
+  });
+
+  it('packs the real suite into one parity entry at the committed figures', () => {
+    // The planner's figures (devkit-ci.yml, `Pack the acceptance matrix`): 900, 175, 228.
+    const real = suiteFiles();
+    const m = parityMatrix(900, real, readDurations(), { install: 175, checks: 228 });
+    expect(m.include.map((e) => e.name)).toEqual(['checks']);
+    expect(m.include[0]!.files.split(' ').sort()).toEqual(real.filter((f) => f.includes('/structure-')).sort());
+  });
+
+  it('reads parity flags in any order and refuses a missing, repeated or unknown one', () => {
+    expect(parseArgs(['parity', '--checks', '228', '--bound', '900', '--install', '175'])).toEqual({
+      mode: 'parity',
+      bound: 900,
+      install: 175,
+      checks: 228,
+    });
+    expect(parseArgs(['run', '--bound', '1200'])).toEqual({ mode: 'run', bound: 1200, install: undefined, checks: undefined });
+    expect(() => parseArgs(['parity', '--bound', '900', '--install', '175'])).toThrow(/usage/);
+    expect(() => parseArgs(['parity', '--bound', '900', '--bound', '900', '--install', '175', '--checks', '1'])).toThrow(/usage/);
+    expect(() => parseArgs(['run', '--bound', '1200', '--install', '175'])).toThrow(/usage/);
+    expect(() => parseArgs(['run', '--bound'])).toThrow(/usage/);
   });
 
   it('a full run holds the run files and the hosted files, never a structure file', () => {

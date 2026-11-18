@@ -5,6 +5,7 @@ import type { Selection } from '../acceptance/selection.ts';
 export const CREATE_GCO_APP: string;
 export const REQUIRED_IN_CLOSURE: string[];
 export const RELEASE_MANIFEST: string;
+export const ROOT_LOCKFILE: string;
 export const CGA_RELEASE_BRANCH: string;
 export const NIGHTLY_WORKFLOW: string;
 export const RELEASE_FILES: string[];
@@ -37,6 +38,8 @@ export interface Decision {
   readonly closure: string[];
   /** The selection with each file's rule, on a pull request the path rule lets through. */
   readonly selection: Selection | undefined;
+  /** The package directories the templates link (`linkedPackageDirs`); empty when no pull request was read. */
+  readonly linked: string[];
   readonly reason: string;
 }
 
@@ -70,3 +73,4 @@ export function githubApi(apiPath: string, env?: Readonly<Record<string, string 
 export function decide(root: string, env: Readonly<Record<string, string | undefined>>, deps?: Deps): Decision;
 export function flagsFor(selected: readonly string[]): { run: boolean; visual: boolean; hermes: boolean; selected: string[] };
 export function summary(decision: Decision): string;
+export function stepLog(decision: Decision): string;

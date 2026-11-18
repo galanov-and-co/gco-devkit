@@ -151,6 +151,8 @@ export async function readInventory(): Promise<Inventory> {
       acceptance: await listTests(VITEST_CONFIGS.acceptance, {
         GCO_SKIP_SHARED_SCAFFOLDS: '1',
         GCO_ACCEPTANCE_LANE: '',
+        // Collection executes nothing, so one probe per capability serves every fork (harness/capabilities.ts).
+        GCO_ACCEPTANCE_PROBE_ONCE: '1',
       }),
     },
     runRows: runRowKeys().sort(),
