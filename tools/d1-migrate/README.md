@@ -23,22 +23,32 @@ their migrations. An accepted migration stays exactly as drizzle-kit wrote it.
 
 It refuses:
 
-- **A rebuild that fills a column the table lacks.** drizzle-kit rebuilds a
-  table (`__new_<T>`) to drop a not-null, change a default or type, or add a
-  key or check. When the same run adds or renames a column, its fill list names
-  the new column in double quotes, which SQLite reads as a string: every row
-  would get the column's name as its value.
+- **A rebuild that fills a column the table lacks.** drizzle-kit 0.31.11
+  rebuilds a table (`__new_<T>`) for most changes to an existing column or
+  constraint, other than adding, renaming or dropping a column: setting or
+  dropping a not-null; setting, changing or dropping a default; changing a
+  type; adding, changing or removing a primary key, a composite key or
+  autoincrement; adding, changing or removing a foreign key (one on a column
+  added in the same run is written in its `ADD` instead); adding or dropping a
+  check; and adding a column that is a primary key. `unique()` is written as a
+  unique index and never rebuilds. When the same run adds or renames a column,
+  its fill list names the new column in double quotes, which SQLite reads as a
+  string: every row would get the column's name as its value.
 - **A `DROP TABLE` while another table references the dropped one.** D1 keeps
   foreign keys on, so the drop deletes or nulls the referencing rows, or fails
   the migration. This covers the rebuild of a referenced or self-referencing
   table and the drop of a table a surviving table still references.
 - **A rebuild after a `CREATE INDEX` on the same table**, which the rebuild
   drops.
-- **A migration it cannot read**: a `__new_` name under any quoting or case
-  outside drizzle-kit's block, a `DROP TABLE`, `RENAME TO` or `INSERT INTO` it
-  cannot parse, a comment, or two statements in one breakpoint chunk. A
-  drizzle-kit release that changes the shape stops `generate` instead of
-  passing it.
+- **A migration it cannot read.** Every statement must be one drizzle-kit
+  writes, with quoted names: `CREATE TABLE`, `DROP TABLE`, `ALTER TABLE` with
+  `RENAME TO`, `RENAME COLUMN`, `ADD` or `DROP COLUMN`, `CREATE INDEX`,
+  `DROP INDEX`, `CREATE VIEW`, `DROP VIEW`, `PRAGMA foreign_keys`, and the
+  `INSERT … SELECT` of a `__new_` block. Anything else is refused, and so are an
+  `INSERT` outside a `__new_` block, a `__new_` name under any quoting or case
+  outside drizzle-kit's block, a comment, two statements in one breakpoint
+  chunk, and a journal `idx` that is not a whole number. A drizzle-kit release
+  that changes the shape stops `generate` instead of passing it.
 - **A last snapshot no journal entry names** (an undone migration's), before
   drizzle-kit runs, since drizzle-kit would diff against it.
 - **A drizzle-kit failure**, including an error it catches and exits 0 on,
@@ -60,6 +70,15 @@ referenced table's rebuild has no split; `portfolio/how-to/d1.md` in gco-wiki
 A rebuild's `DROP TABLE` also removes the table's triggers. drizzle-kit does
 not model triggers, so the check cannot see them: after a rebuild of a table
 with a hand-written trigger, re-create the trigger in the same migration.
+
+Two rebuilds fail when the migration is applied, and the check does not catch
+them, since no rows are damaged:
+
+- A trigger on another table or a view that names the rebuilt table makes the
+  rebuild fail at `RENAME TO`. Drop the trigger or view in one run and
+  re-create it after the rebuild.
+- A table with a generated column cannot be rebuilt: drizzle-kit fills every
+  column, and SQLite refuses `cannot INSERT into generated column`.
 
 Renames need drizzle-kit's interactive prompt, so run `db:generate` in a
 terminal.
@@ -86,5 +105,7 @@ the fixtures in `tests/fixtures/`, renames answered under a pseudo-terminal,
 and applies accepted and refused migrations to a local D1 through `wrangler`.
 `tests/fixtures/captured/` holds migrations the pinned drizzle-kit wrote, one
 per rebuild trigger and per `ON DELETE` action, which the unit files check in
-milliseconds; re-run its `capture.ts` after a drizzle-kit bump.
+milliseconds. `drizzle-kit.json` there records the version that wrote them, and
+`tests/captured.unit.test.ts` fails until `capture.ts` is re-run after a
+drizzle-kit bump.
 `pnpm test:unit` runs the fast unit files alone.
