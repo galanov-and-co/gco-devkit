@@ -1202,8 +1202,10 @@ function mobileChecks(
         );
         const { ios, android } = mutations.MOBILE_NATIVE_KEYS;
         for (const tag of tags) {
+          // From Expo SDK 58, `@expo/config-plugins`' iOS writer quotes the key as
+          // well as the value: `"KEY" = "value";`, both valid `.strings` syntax.
           expect(strings[tag]?.ios, `${tag}: InfoPlist.strings`).toBe(
-            `${ios.name} = "${mutations.mobileNativeString('ios', tag)}";`,
+            `"${ios.name}" = "${mutations.mobileNativeString('ios', tag)}";`,
           );
           expect(strings[tag]?.android, `${tag}: strings.xml`).toContain(
             `<string name="${android.name}">"${mutations.mobileNativeString('android', tag)}"</string>`,

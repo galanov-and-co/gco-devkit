@@ -1217,7 +1217,12 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
       {
         ...UNDICI_AND_ESLINT_FLOORS,
         '@expo/fingerprint>minimatch': '^11.0.1',
-        '@expo/fingerprint>glob': '^14.0.3',
+        '@jest/reporters@30>glob': '^14.0.3',
+        'jest-config@30>glob': '^14.0.3',
+        'jest-runtime@30>glob': '^14.0.3',
+        '@sentry/bundler-plugins@10>glob': '^14.0.3',
+        'test-exclude@7>glob': '^14.0.3',
+        'test-exclude@7>minimatch': '^11.0.1',
       },
     ],
   ])('emits exactly the expected floor overrides for %s project', async (_label, components, expected) => {
@@ -1286,7 +1291,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
       overridesBlock(await readText(path.join(targetDir, 'pnpm-workspace.yaml')), expected.length),
     ).toEqual(renderedOverridesBlock(expected));
     expect(expected).toHaveLength(4);
-    expect(DEPENDENCY_OVERRIDES).toHaveLength(7);
+    expect(DEPENDENCY_OVERRIDES).toHaveLength(12);
   });
 
   it.each([
