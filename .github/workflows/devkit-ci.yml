@@ -52,7 +52,7 @@ jobs:
     # diagnosis plus up to 15 s for each computing node, and a second install. Measured 2026-11-12 to 11-15 (30 green
     # setups: job max 479 s, install max 237 s), with one computing node a stall ends the job by ~14.5 min and a
     # second stall fails the step by ~17 min (gco-devkit#1236). Those samples predate the `Lint the workspace` step
-    # (gco-devkit#193). With it, n=3 (runs 44115422376 2026-11-15, 44204544587 and 44220123909 2026-11-18): the
+    # (gco-devkit#193). With it, n=3 (runs 44115422376 2026-11-17, 44204544587 and 44220123909 2026-11-18): the
     # longest is 769 s (job 134519602473): 2 x 769 s = 25.6 min, rounded up to 30. A recovered stall (~14.5 min)
     # plus the lint and benchmark of run 44115422376 (342 s and 160 s) ends by ~23 min, inside it.
     timeout-minutes: 30
@@ -505,10 +505,12 @@ jobs:
 
       # The bound is in seconds of file time (`acceptance/durations.json`): 1,200 s, so an entry holds about 20 minutes
       # of files, and a heavier file runs alone. Every fleet file's time is measured on the fleet: run 44204544587's,
-      # except 8 files whose copies timed out there. Those take a sample from an entry with no timed-out copy where
-      # one exists, else their lowest sample (the plan run's phase-7/impl/packed-44220123909/durations-sources.tsv).
-      # At this bound they pack into 13 entries. Those share the fleet's 16 runners with the parity entries and the
-      # test shards: in run 44220123909, 13 of its 15 entries waited 375-991 s for a runner.
+      # except 8 files whose copies timed out there. Those take their lowest sample whose own copies had no timed-out
+      # reflink attempt where one exists (the plan run's phase-7/impl/packed-44220123909/durations-sources.tsv).
+      # The weights are copy-timeout-free, so the packing assumes the harness's reflink probe fix: without it a copy
+      # can spend 180 s timing out and then copy again. At this bound they pack into 13 entries. Those share the
+      # fleet's 16 runners with the parity entries and the test shards: in run 44220123909, 13 of its 15 entries
+      # waited 375-991 s for a runner.
       - name: Pack the acceptance matrix
         id: pack
         run: |
@@ -767,7 +769,7 @@ jobs:
     #   The file asserts an x86-64 host, and the fleet is arm64. A hosted amd64 runner is the x86-64 host CI has.
     runs-on: ubuntu-latest
     # Stops a hung run: twice the measured job, rounded up to 5 (§13). n=2, the packed runs 44204544587 and
-    # 44220123909 (2026-11-18), with the free-disk step: the longest is 601 s (job 134519768483), 20.0 min doubled,
+    # 44220123909 (2026-11-18), with the free-disk step: the longest is 601 s (job 134519768483), 20.03 min doubled,
     # so 25.
     timeout-minutes: 25
     steps:
@@ -886,8 +888,8 @@ jobs:
     # 44204544587 and 44220123909 (2026-11-18), took 115 s and 191 s (jobs 134516595838, 134552392913), of which the
     # install took 92 s and 163 s and the job's own steps at most 9 s. Over 253 parity runs, 2026-11-14T10:09Z to
     # 11-17T07:33Z, setup plus install took up to 499 s. A stall in ci-install.mjs adds up to 125 s of silence and
-    # ~5 s of diagnosis before its one retry, and that install takes up to 217 s (the same runs' p90).
-    # 499 + 125 + 5 + 217 + 9 s = 855 s, 14.3 min, so 15.
+    # ~5 s of diagnosis before its one retry, and that install takes 217 s at the same runs' p90, and 237 s at
+    # most over 30 green setups (2026-11-12 to 11-15). 499 + 125 + 5 + 237 + 9 s = 875 s, 14.6 min, so 15.
     timeout-minutes: 15
     steps:
       - name: Checkout

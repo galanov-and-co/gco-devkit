@@ -315,7 +315,7 @@ jobs:
     #   The file asserts an x86-64 host, and the fleet is arm64. A hosted amd64 runner is the x86-64 host CI has.
     runs-on: ubuntu-latest
     # Stops a hung run: twice the measured job, rounded up to 5 (§13). n=2, the packed runs 44204544587 and
-    # 44220123909 (2026-11-18), with the free-disk step: the longest is 601 s (job 134519768483), 20.0 min doubled,
+    # 44220123909 (2026-11-18), with the free-disk step: the longest is 601 s (job 134519768483), 20.03 min doubled,
     # so 25.
     timeout-minutes: 25
     steps:
@@ -428,8 +428,8 @@ jobs:
     # 44204544587 and 44220123909 (2026-11-18), took 115 s and 191 s (jobs 134516595838, 134552392913), of which the
     # install took 92 s and 163 s and the job's own steps at most 9 s. Over 253 parity runs, 2026-11-14T10:09Z to
     # 11-17T07:33Z, setup plus install took up to 499 s. A stall in ci-install.mjs adds up to 125 s of silence and
-    # ~5 s of diagnosis before its one retry, and that install takes up to 217 s (the same runs' p90).
-    # 499 + 125 + 5 + 217 + 9 s = 855 s, 14.3 min, so 15.
+    # ~5 s of diagnosis before its one retry, and that install takes 217 s at the same runs' p90, and 237 s at
+    # most over 30 green setups (2026-11-12 to 11-15). 499 + 125 + 5 + 237 + 9 s = 875 s, 14.6 min, so 15.
     timeout-minutes: 15
     steps:
       - name: Checkout
