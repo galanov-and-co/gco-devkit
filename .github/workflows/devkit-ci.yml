@@ -505,8 +505,10 @@ jobs:
 
       # The bound is in seconds of file time (`acceptance/durations.json`): 1,200 s, so an entry holds about 20 minutes
       # of files, and a heavier file runs alone. Every fleet file's time is measured on the fleet: run 44204544587's,
-      # except 8 files whose copies timed out there. Those take their lowest sample whose own copies had no timed-out
-      # reflink attempt where one exists (the plan run's phase-7/impl/packed-44220123909/durations-sources.tsv).
+      # except 8 files whose copies timed out there. Those take their lowest sample from the packed runs on boxes
+      # 627-634 (44161895440 to 44220123909) whose own copies had no timed-out reflink attempt; with none, their
+      # lowest passed packed sample (the plan run's phase-7/impl/packed-44220123909/durations-sources.tsv). The sizing
+      # run is left out: its boxes are gone, and its entries did not share a box's volume as packed entries do.
       # The weights are copy-timeout-free, so the packing assumes the harness's reflink probe fix: without it a copy
       # can spend 180 s timing out and then copy again. At this bound they pack into 13 entries. Those share the
       # fleet's 16 runners with the parity entries and the test shards: in run 44220123909, 13 of its 15 entries
