@@ -354,6 +354,14 @@ describe('the selection behind the path rule', () => {
     expect(withReadme.selection?.matches.map((m) => m.path)).toEqual([worker]);
   });
 
+  it('a file neither in the skip set nor setting run still reaches the map: ci-install.mjs beside a template change', () => {
+    const d = decideFiles([worker, 'ci-install.mjs']);
+    const install = d.files.find((f) => f.file === 'ci-install.mjs');
+    expect({ run: install?.run, skip: install?.skip }).toEqual({ run: false, skip: false });
+    expect(d.selection?.matches.map((m) => m.path)).toEqual(['ci-install.mjs', worker]);
+    expect(d.selection?.all).toBe(true);
+  });
+
   it('never selects an acceptance file the change deletes', () => {
     const gone = 'acceptance/tests/run-go-checks.acceptance.test.ts';
     const { repo, head } = mergeRepo({ write: { [`tools/create-gco-app/${gone}`]: 'x\n' } });
