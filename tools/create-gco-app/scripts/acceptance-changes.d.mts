@@ -47,6 +47,7 @@ export function changedFiles(cwd: string, headSha: string): string[];
 export function nonReleaseFiles(root: string, files: readonly string[]): string[];
 export function pnpmPackageDirs(root: string, filterArgs: readonly string[]): string[];
 export function readWorkspace(root: string): Workspace;
+export function templatePackageNames(root: string): string[];
 export function linkedPackageDirs(root: string): string[];
 export function classify(file: string, workspace: Workspace & { readonly linked: string[] }): FileClass;
 export function checkClosure(closure: readonly string[]): void;

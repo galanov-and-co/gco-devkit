@@ -130,8 +130,42 @@ describe('the workspace the rule reads', () => {
   });
 
   it('links the configs and packages, never a tools app', () => {
-    expect(linked).toEqual(expect.arrayContaining(['configs/eslint', 'packages/i18n']));
+    expect(linked).toEqual(expect.arrayContaining(['configs/eslint', 'packages/i18n', 'packages/agent']));
     expect(linked.filter((d) => d.startsWith('tools/'))).toEqual([]);
+  });
+
+  it('does not link agent-pi, which no template or catalog names', () => {
+    expect(linked).not.toContain('packages/agent-pi');
+  });
+});
+
+describe('a release of a package the templates do not link', () => {
+  // gco-devkit#1179's files: agent-pi's release.
+  const agentPiRelease = [
+    '.release-please-manifest.json',
+    'packages/agent-pi/CHANGELOG.md',
+    'packages/agent-pi/package.json',
+  ];
+
+  it("skips the suite on agent-pi's release, #1179", () => {
+    const { repo, head } = mergeRepo({ write: Object.fromEntries(agentPiRelease.map((f) => [f, `${f}\n`])) });
+    const d = decide(
+      repo,
+      prEnv(head, { PR_HEAD_REF: 'release-please--branches--main--components--agent-pi' }),
+      deps({ ghApi: () => { throw new Error('no lookup'); } }),
+    );
+    expect(flags(d)).toEqual({ run: false, visual: false, parity: false });
+  });
+
+  it('still runs the suite on a release of a package the templates link: agent, config-eslint', () => {
+    expect(decideFiles(['.release-please-manifest.json', 'packages/agent/CHANGELOG.md', 'packages/agent/package.json']).run).toBe(true);
+    expect(decideFiles(['configs/eslint/package.json']).run).toBe(true);
+  });
+
+  it("keeps vrt-runner's release, #1315: no run, and parity on its version.txt", () => {
+    expect(
+      flags(decideFiles(['.release-please-manifest.json', 'packages/vrt-runner/CHANGELOG.md', 'packages/vrt-runner/version.txt'])),
+    ).toEqual({ run: false, visual: false, parity: true });
   });
 });
 
