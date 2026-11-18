@@ -155,7 +155,7 @@ jobs:
       fail-fast: false
       matrix:
         # The keys of ci-test-shards.json; devkit-test-shards-contract.unit.test.ts holds them equal.
-        shard: [create-gco-app-1, create-gco-app-2, create-gco-app-cli-e2e, i18n-1, i18n-2, agent-pi-i18n-cli, d1-migrate, postgres-migrate, others]
+        shard: [create-gco-app-1, create-gco-app-2, create-gco-app-cli-e2e, i18n-1, i18n-2, agent-pi-i18n-cli, others]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
