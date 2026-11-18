@@ -1,0 +1,525 @@
+/**
+ * The rebuild guard: reads one drizzle-kit SQLite migration against the snapshot it was diffed
+ * from and the snapshot it wrote, and names what would damage rows when D1 applies it.
+ *
+ * - A table rebuild (`__new_<T>`) whose fill list names a column the old table lacks at that
+ *   point: SQLite reads an unknown double-quoted name as a string, so every row gets the name.
+ * - A `DROP TABLE` that runs while another table holding rows references the dropped table:
+ *   D1 keeps foreign keys on in a migration, so the drop deletes, nulls or fails those rows.
+ * - A `CREATE INDEX` on a table before its rebuild, which the rebuild's `DROP TABLE` loses.
+ * - Anything else that touches a `__new_` table in a shape this module does not know: refused
+ *   as unrecognised, so a drizzle-kit release that changes the shape stops generation.
+ *
+ * Pure: no file system. `generate.ts` picks the migration and its previous snapshot.
+ */
+export { findUnnamedSnapshot, recordTree, restoreTree, type TreeRecord } from './tree.js';
+
+/** The parts of a drizzle-kit SQLite snapshot the guard reads. */
+export interface SnapshotTable {
+  name?: string;
+  columns: Record<string, unknown>;
+  indexes?: Record<string, { name?: string } | undefined>;
+  foreignKeys?: Record<string, { tableTo?: string } | undefined>;
+}
+export interface Snapshot {
+  tables: Record<string, SnapshotTable | undefined>;
+  _meta?: { tables?: Record<string, string> };
+}
+
+export interface CheckInput {
+  /** The migration's SQL as drizzle-kit wrote it. */
+  sql: string;
+  /** The journal entry's `breakpoints`. */
+  breakpoints: boolean;
+  /** The snapshot drizzle-kit diffed against, or null for a schema's first migration. */
+  previousSnapshot: Snapshot | null;
+  /** The snapshot drizzle-kit wrote with the migration. */
+  newSnapshot: Snapshot;
+}
+
+/** A rebuilt table whose fill list names a column it lacks before the migration. */
+export interface OffendingFill {
+  table: string;
+  column: string;
+}
+
+/** A `CREATE INDEX` on a table before its rebuild, whose `DROP TABLE` loses the index. */
+export interface IndexBeforeRebuild {
+  table: string;
+  index: string;
+}
+
+export type RefusedDropKind =
+  | 'rebuilt-self-referencing'
+  | 'rebuilt-referenced'
+  | 'rebuilt-key-added-first'
+  | 'dropped-still-referenced';
+
+/** A `DROP TABLE` that acts on the rows of the tables that reference the dropped one. */
+export interface RefusedDrop {
+  table: string;
+  kind: RefusedDropKind;
+  referencing: string[];
+}
+
+export interface FillCheckResult {
+  fills: OffendingFill[];
+  indexes: IndexBeforeRebuild[];
+  /** Set when the migration touches a `__new_` table in a shape the guard does not read. */
+  unrecognised?: string;
+}
+
+export interface MigrationCheckResult extends FillCheckResult {
+  drops: RefusedDrop[];
+}
+
+const NEW_PREFIX = '__new_';
+const IDENT = '(`(?:[^`]|``)+`|"(?:[^"]|"")+")';
+const IDENT_LIST = `(${IDENT}(?:\\s*,\\s*${IDENT})*)`;
+
+function unquote(quoted: string): string {
+  const quote = quoted[0];
+  return quoted.slice(1, -1).replaceAll(`${quote}${quote}`, quote ?? '');
+}
+
+/** SQLite resolves names ASCII case-insensitively. */
+function fold(name: string): string {
+  return name.replace(/[A-Z]/g, (c) => c.toLowerCase());
+}
+
+function parseIdentList(list: string): string[] | undefined {
+  const items: string[] = [];
+  const re = new RegExp(`^\\s*${IDENT}\\s*(,|$)`);
+  let rest = list;
+  while (rest.trim() !== '') {
+    const match = re.exec(rest);
+    if (!match?.[1]) return undefined;
+    items.push(unquote(match[1]));
+    rest = rest.slice(match[0].length);
+    if (match[2] !== ',' && rest.trim() !== '') return undefined;
+  }
+  return items;
+}
+
+/** Splits a migration's SQL into statements, trimmed, empty ones dropped. */
+export function splitStatements(sql: string, breakpoints: boolean): string[] {
+  if (breakpoints) {
+    return sql
+      .split('--> statement-breakpoint')
+      .map((s) => s.trim())
+      .filter((s) => s !== '');
+  }
+  const statements: string[] = [];
+  let current = '';
+  let quote: string | undefined;
+  for (const c of sql) {
+    current += c;
+    if (quote !== undefined) {
+      if (c === quote) quote = undefined;
+    } else if (c === "'" || c === '"' || c === '`') {
+      quote = c;
+    } else if (c === '[') {
+      quote = ']';
+    } else if (c === ';') {
+      statements.push(current.trim());
+      current = '';
+    }
+  }
+  statements.push(current.trim());
+  return statements.filter((s) => s !== '' && s !== ';');
+}
+
+type Statement =
+  | { kind: 'createTable'; table: string }
+  | { kind: 'insertSelect'; table: string; into: string[]; select: string[]; from: string }
+  | { kind: 'dropTable'; table: string }
+  | { kind: 'renameTable'; table: string; to: string }
+  | { kind: 'renameColumn'; table: string; from: string; to: string }
+  | { kind: 'addColumn'; table: string; column: string }
+  | { kind: 'dropColumn'; table: string; column: string }
+  | { kind: 'alterOther'; table: string }
+  | { kind: 'createIndex'; table: string; index: string }
+  | { kind: 'dropIndex'; index: string }
+  | { kind: 'other' };
+
+const END = '\\s*;?\\s*$';
+const PATTERNS: [RegExp, (m: RegExpExecArray) => Statement | undefined][] = [
+  [
+    new RegExp(`^CREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?${IDENT}\\s*\\(`, 'i'),
+    (m) => ({ kind: 'createTable', table: unquote(m[1] ?? '') }),
+  ],
+  [
+    new RegExp(
+      `^INSERT\\s+INTO\\s+${IDENT}\\s*\\(${IDENT_LIST}\\)\\s*SELECT\\s+${IDENT_LIST}\\s+FROM\\s+${IDENT}${END}`,
+      'i',
+    ),
+    (m) => {
+      const into = parseIdentList(m[2] ?? '');
+      const select = parseIdentList(m[5] ?? '');
+      if (!into || !select) return undefined;
+      return {
+        kind: 'insertSelect',
+        table: unquote(m[1] ?? ''),
+        into,
+        select,
+        from: unquote(m[8] ?? ''),
+      };
+    },
+  ],
+  [
+    new RegExp(`^DROP\\s+TABLE\\s+(?:IF\\s+EXISTS\\s+)?${IDENT}${END}`, 'i'),
+    (m) => ({ kind: 'dropTable', table: unquote(m[1] ?? '') }),
+  ],
+  [
+    new RegExp(`^ALTER\\s+TABLE\\s+${IDENT}\\s+RENAME\\s+TO\\s+${IDENT}${END}`, 'i'),
+    (m) => ({ kind: 'renameTable', table: unquote(m[1] ?? ''), to: unquote(m[2] ?? '') }),
+  ],
+  [
+    new RegExp(
+      `^ALTER\\s+TABLE\\s+${IDENT}\\s+RENAME\\s+(?:COLUMN\\s+)?${IDENT}\\s+TO\\s+${IDENT}${END}`,
+      'i',
+    ),
+    (m) => ({
+      kind: 'renameColumn',
+      table: unquote(m[1] ?? ''),
+      from: unquote(m[2] ?? ''),
+      to: unquote(m[3] ?? ''),
+    }),
+  ],
+  [
+    new RegExp(`^ALTER\\s+TABLE\\s+${IDENT}\\s+ADD\\s+(?:COLUMN\\s+)?${IDENT}`, 'i'),
+    (m) => ({ kind: 'addColumn', table: unquote(m[1] ?? ''), column: unquote(m[2] ?? '') }),
+  ],
+  [
+    new RegExp(`^ALTER\\s+TABLE\\s+${IDENT}\\s+DROP\\s+(?:COLUMN\\s+)?${IDENT}${END}`, 'i'),
+    (m) => ({ kind: 'dropColumn', table: unquote(m[1] ?? ''), column: unquote(m[2] ?? '') }),
+  ],
+  [
+    new RegExp(`^ALTER\\s+TABLE\\s+${IDENT}`, 'i'),
+    (m) => ({ kind: 'alterOther', table: unquote(m[1] ?? '') }),
+  ],
+  [
+    new RegExp(
+      `^CREATE\\s+(?:UNIQUE\\s+)?INDEX\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?${IDENT}\\s+ON\\s+${IDENT}`,
+      'i',
+    ),
+    (m) => ({ kind: 'createIndex', index: unquote(m[1] ?? ''), table: unquote(m[2] ?? '') }),
+  ],
+  [
+    new RegExp(`^DROP\\s+INDEX\\s+(?:IF\\s+EXISTS\\s+)?${IDENT}${END}`, 'i'),
+    (m) => ({ kind: 'dropIndex', index: unquote(m[1] ?? '') }),
+  ],
+];
+
+function parseStatement(text: string): Statement | undefined {
+  for (const [re, build] of PATTERNS) {
+    const match = re.exec(text);
+    if (match) return build(match);
+  }
+  return { kind: 'other' };
+}
+
+/** A statement names a backtick-quoted identifier starting with `__new_`. */
+function namesNewTable(text: string): boolean {
+  return text.includes(`\`${NEW_PREFIX}`);
+}
+
+interface Block {
+  table: string;
+  create: number;
+  insert: number;
+  drop: number;
+  rename: number;
+  fill: string[];
+}
+
+interface Parsed {
+  texts: string[];
+  statements: Statement[];
+}
+
+function parse(sql: string, breakpoints: boolean): Parsed | string {
+  const texts = splitStatements(sql, breakpoints);
+  const statements: Statement[] = [];
+  for (const [i, text] of texts.entries()) {
+    const statement = parseStatement(text);
+    if (statement === undefined) return `statement ${i + 1} does not parse`;
+    statements.push(statement);
+  }
+  return { texts, statements };
+}
+
+/** Step 6: every statement naming a `__new_` table belongs to one complete block. */
+function findBlocks({ texts, statements }: Parsed): Block[] | string {
+  const partial = new Map<string, Partial<Block>>();
+  for (const [i, text] of texts.entries()) {
+    if (!namesNewTable(text)) continue;
+    const s = statements[i];
+    if (s?.kind === 'createTable' && s.table.startsWith(NEW_PREFIX)) {
+      const table = s.table.slice(NEW_PREFIX.length);
+      if (partial.has(table)) return `two rebuilds of \`${table}\``;
+      partial.set(table, { table, create: i });
+    } else if (s?.kind === 'insertSelect' && s.table.startsWith(NEW_PREFIX)) {
+      const block = partial.get(s.table.slice(NEW_PREFIX.length));
+      if (!block || block.insert !== undefined) return `statement ${i + 1}: an INSERT outside a rebuild`;
+      if (s.from !== block.table) return `statement ${i + 1}: a rebuild filled from another table`;
+      if (s.into.length !== s.select.length || s.into.some((c, k) => c !== s.select[k])) {
+        return `statement ${i + 1}: unequal fill lists`;
+      }
+      block.insert = i;
+      block.fill = s.into;
+    } else if (
+      s?.kind === 'renameTable' &&
+      s.table.startsWith(NEW_PREFIX) &&
+      s.to === s.table.slice(NEW_PREFIX.length)
+    ) {
+      const block = partial.get(s.to);
+      if (block?.insert === undefined || block.rename !== undefined) {
+        return `statement ${i + 1}: a RENAME TO outside a rebuild`;
+      }
+      block.rename = i;
+    } else {
+      return `statement ${i + 1} names a \`${NEW_PREFIX}\` table outside a rebuild`;
+    }
+  }
+  const blocks: Block[] = [];
+  for (const block of partial.values()) {
+    if (block.insert === undefined || block.rename === undefined || !block.fill) {
+      return `the rebuild of \`${block.table}\` is incomplete`;
+    }
+    let drop: number | undefined;
+    for (let i = block.insert + 1; i < block.rename; i++) {
+      const s = statements[i];
+      if (s?.kind === 'dropTable' && s.table === block.table) drop = i;
+    }
+    if (drop === undefined) return `the rebuild of \`${block.table}\` has no DROP TABLE`;
+    blocks.push({
+      table: block.table ?? '',
+      create: block.create ?? 0,
+      insert: block.insert,
+      drop,
+      rename: block.rename,
+      fill: block.fill,
+    });
+  }
+  return blocks.sort((a, b) => a.create - b.create);
+}
+
+/** Step 7: the migration's table renames, cross-checked with the new snapshot's `_meta.tables`. */
+function tableRenames(parsed: Parsed, newSnapshot: Snapshot): Map<string, string> | string {
+  const fromSql = new Map<string, string>();
+  for (const s of parsed.statements) {
+    if (s.kind === 'renameTable' && !s.table.startsWith(NEW_PREFIX)) fromSql.set(s.table, s.to);
+  }
+  const fromMeta = new Map<string, string>();
+  for (const [from, to] of Object.entries(newSnapshot._meta?.tables ?? {})) {
+    const f = parseIdentList(from)?.[0];
+    const t = parseIdentList(to)?.[0];
+    if (f === undefined || t === undefined) return 'the snapshot names a table rename this check cannot read';
+    fromMeta.set(f, t);
+  }
+  if (fromSql.size !== fromMeta.size || [...fromSql].some(([f, t]) => fromMeta.get(f) !== t)) {
+    return 'the table renames in the migration differ from its snapshot';
+  }
+  return fromSql;
+}
+
+function findTable(snapshot: Snapshot | null, name: string): SnapshotTable | undefined {
+  if (!snapshot) return undefined;
+  const direct = snapshot.tables[name];
+  if (direct) return direct;
+  const key = Object.keys(snapshot.tables).find((t) => fold(t) === fold(name));
+  return key === undefined ? undefined : snapshot.tables[key];
+}
+
+function indexTable(snapshot: Snapshot | null, index: string): string | undefined {
+  if (!snapshot) return undefined;
+  for (const [name, table] of Object.entries(snapshot.tables)) {
+    if (table?.indexes && Object.keys(table.indexes).some((i) => fold(i) === fold(index))) {
+      return name;
+    }
+  }
+  return undefined;
+}
+
+/** The table a statement acts on, as step 8 counts it; undefined when it acts on none. */
+function targetOf(s: Statement, previous: Snapshot | null): string | undefined {
+  switch (s.kind) {
+    case 'renameTable':
+    case 'renameColumn':
+    case 'addColumn':
+    case 'dropColumn':
+    case 'alterOther':
+    case 'createIndex':
+    case 'dropTable':
+    case 'insertSelect':
+      return s.table;
+    case 'dropIndex':
+      return indexTable(previous, s.index);
+    default:
+      return undefined;
+  }
+}
+
+/** Steps 7 and 8 for one block. */
+function checkBlock(
+  block: Block,
+  parsed: Parsed,
+  renames: Map<string, string>,
+  previous: Snapshot | null,
+  result: FillCheckResult,
+): string | undefined {
+  const renamedFrom = [...renames].find(([, to]) => to === block.table)?.[0];
+  const source = renamedFrom ?? block.table;
+  const sourceTable = findTable(previous, source);
+  if (!sourceTable) return `the rebuilt table \`${block.table}\` is not in the previous snapshot`;
+  let columns = Object.keys(sourceTable.columns);
+  let current = source;
+  for (let i = 0; i < block.create; i++) {
+    const s = parsed.statements[i];
+    if (!s) continue;
+    const target = targetOf(s, previous);
+    if (target === undefined) continue;
+    const onTable =
+      s.kind === 'dropIndex' ? fold(target) === fold(source) : fold(target) === fold(current);
+    if (!onTable) continue;
+    switch (s.kind) {
+      case 'renameTable':
+        current = s.to;
+        break;
+      case 'renameColumn':
+        columns = columns.map((c) => (fold(c) === fold(s.from) ? s.to : c));
+        break;
+      case 'addColumn':
+        columns = [...columns, s.column];
+        break;
+      case 'dropColumn':
+        columns = columns.filter((c) => fold(c) !== fold(s.column));
+        break;
+      case 'dropIndex':
+        break;
+      case 'createIndex':
+        result.indexes.push({ table: block.table, index: s.index });
+        break;
+      default:
+        return `statement ${i + 1} changes \`${block.table}\` before its rebuild`;
+    }
+  }
+  if (fold(current) !== fold(block.table)) {
+    return `\`${source}\` is not renamed to \`${block.table}\` before its rebuild`;
+  }
+  const have = new Set(columns.map(fold));
+  for (const column of block.fill) {
+    if (!have.has(fold(column))) result.fills.push({ table: block.table, column });
+  }
+  return undefined;
+}
+
+interface Analysis {
+  parsed: Parsed;
+  blocks: Block[];
+  renames: Map<string, string>;
+  result: FillCheckResult;
+}
+
+function analyse(input: CheckInput): Analysis | FillCheckResult {
+  const result: FillCheckResult = { fills: [], indexes: [] };
+  const parsed = parse(input.sql, input.breakpoints);
+  if (typeof parsed === 'string') return { ...result, unrecognised: parsed };
+  const blocks = findBlocks(parsed);
+  if (typeof blocks === 'string') return { ...result, unrecognised: blocks };
+  if (input.previousSnapshot === null && parsed.texts.some(namesNewTable)) {
+    return { ...result, unrecognised: `a \`${NEW_PREFIX}\` table in a migration with no previous snapshot` };
+  }
+  const renames = tableRenames(parsed, input.newSnapshot);
+  if (typeof renames === 'string') return { ...result, unrecognised: renames };
+  for (const block of blocks) {
+    const reason = checkBlock(block, parsed, renames, input.previousSnapshot, result);
+    if (reason !== undefined) return { fills: [], indexes: [], unrecognised: reason };
+  }
+  return { parsed, blocks, renames, result };
+}
+
+/**
+ * The fill check (Design steps 4-8): the rebuilds whose fill list names a column the old table
+ * lacks, the `CREATE INDEX` statements a rebuild would lose, or why the migration cannot be read.
+ */
+export function checkFills(input: CheckInput): FillCheckResult {
+  const analysis = analyse(input);
+  return 'parsed' in analysis ? analysis.result : analysis;
+}
+
+function keysTo(table: SnapshotTable | undefined): string[] {
+  return Object.values(table?.foreignKeys ?? {})
+    .map((fk) => fk?.tableTo)
+    .filter((to): to is string => typeof to === 'string');
+}
+
+/** The previous snapshot's tables and keys under the migration's new table names. */
+function renamedPrevious(previous: Snapshot | null, renames: Map<string, string>): Map<string, string[]> {
+  const rename = (name: string): string => renames.get(name) ?? name;
+  const out = new Map<string, string[]>();
+  for (const [name, table] of Object.entries(previous?.tables ?? {})) {
+    out.set(fold(rename(name)), keysTo(table).map((to) => fold(rename(to))));
+  }
+  return out;
+}
+
+/** Step 9: no `DROP TABLE` acts on rows that reference the table it drops. */
+function checkDrops(analysis: Analysis, input: CheckInput): RefusedDrop[] {
+  const { parsed, blocks, renames } = analysis;
+  const holding = new Map<string, { display: string; keys: string[] }>();
+  for (const [name, table] of Object.entries(input.previousSnapshot?.tables ?? {})) {
+    holding.set(fold(name), { display: name, keys: keysTo(table).map(fold) });
+  }
+  const previousRenamed = renamedPrevious(input.previousSnapshot, renames);
+  const blockDrops = new Map(blocks.map((b) => [b.drop, b]));
+  const refused = new Map<string, RefusedDrop>();
+  for (const [i, s] of parsed.statements.entries()) {
+    if (s.kind === 'insertSelect' && s.table.startsWith(NEW_PREFIX)) {
+      const rebuilt = s.table.slice(NEW_PREFIX.length);
+      const keys = keysTo(findTable(input.newSnapshot, rebuilt)).map(fold);
+      holding.set(fold(s.table), { display: s.table, keys });
+    } else if (s.kind === 'renameTable') {
+      const moved = holding.get(fold(s.table));
+      holding.delete(fold(s.table));
+      for (const entry of holding.values()) {
+        entry.keys = entry.keys.map((k) => (k === fold(s.table) ? fold(s.to) : k));
+      }
+      if (moved) {
+        moved.keys = moved.keys.map((k) => (k === fold(s.table) ? fold(s.to) : k));
+        holding.set(fold(s.to), { display: s.to, keys: moved.keys });
+      }
+    } else if (s.kind === 'dropTable') {
+      const dropped = fold(s.table);
+      const block = blockDrops.get(i);
+      for (const [name, entry] of holding) {
+        if (name === dropped || !entry.keys.includes(dropped)) continue;
+        const isCopy = name.startsWith(NEW_PREFIX);
+        const base = isCopy ? name.slice(NEW_PREFIX.length) : name;
+        let kind: RefusedDropKind;
+        if (!block) kind = 'dropped-still-referenced';
+        else if (isCopy && base === dropped) kind = 'rebuilt-self-referencing';
+        else if (!isCopy && previousRenamed.get(base)?.includes(dropped)) kind = 'rebuilt-referenced';
+        else if (isCopy && previousRenamed.get(base)?.includes(dropped)) kind = 'rebuilt-referenced';
+        else kind = 'rebuilt-key-added-first';
+        const display = entry.display.startsWith(NEW_PREFIX)
+          ? entry.display.slice(NEW_PREFIX.length)
+          : entry.display;
+        const id = `${dropped}\u0000${kind}`;
+        const drop = refused.get(id) ?? { table: s.table, kind, referencing: [] };
+        if (!drop.referencing.includes(display)) drop.referencing.push(display);
+        refused.set(id, drop);
+      }
+      holding.delete(dropped);
+    }
+  }
+  return [...refused.values()];
+}
+
+/** The fill check and the drop check (Design steps 4-9) for D1's `generate`. */
+export function checkMigration(input: CheckInput): MigrationCheckResult {
+  const analysis = analyse(input);
+  if (!('parsed' in analysis)) return { ...analysis, drops: [] };
+  return { ...analysis.result, drops: checkDrops(analysis, input) };
+}

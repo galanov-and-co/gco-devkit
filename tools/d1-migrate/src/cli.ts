@@ -8,35 +8,10 @@
  * Usage: d1-migrate [local|staging|production|status|generate|check]
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
-function isCompliantSchema(dir: string): boolean {
-  return (
-    existsSync(path.join(dir, 'schema.ts')) &&
-    existsSync(path.join(dir, 'drizzle.config.ts')) &&
-    existsSync(path.join(dir, 'migrations'))
-  );
-}
-
-function discoverSchemas(dbRoot: string): string[] {
-  const entries = readdirSync(dbRoot, { withFileTypes: true });
-  const schemas: string[] = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    const schemaDir = path.join(dbRoot, entry.name);
-    const hasMigrations = existsSync(path.join(schemaDir, 'migrations'));
-    const compliant = isCompliantSchema(schemaDir);
-    if (hasMigrations && !compliant) {
-      console.warn(
-        `Warning: "${entry.name}" has migrations/ but is missing schema.ts or drizzle.config.ts — skipping.`,
-      );
-      continue;
-    }
-    if (compliant) schemas.push(entry.name);
-  }
-  return schemas;
-}
+import { generate } from './generate.js';
+import { discoverSchemas } from './schemas.js';
 
 const dbRoot = process.cwd();
 const dbName = path.basename(dbRoot);
@@ -83,7 +58,11 @@ if (schemas.length === 0) {
   process.exit(1);
 }
 
-if (command === 'generate' || command === 'check') {
+if (command === 'generate') {
+  process.exit(await generate(dbRoot));
+}
+
+if (command === 'check') {
   for (const schema of schemas) {
     console.log(`drizzle-kit ${command}: ${schema}`);
     // drizzle-kit resolves the config's relative `schema` / `out` paths against
@@ -91,7 +70,7 @@ if (command === 'generate' || command === 'check') {
     // FROM the schema directory so `schema: './schema.ts'` and `out:
     // './migrations'` resolve to that schema's real files — otherwise `check`
     // silently validates a non-existent (auto-created, empty) folder and always
-    // reports success, and `generate` cannot find the schema.
+    // reports success.
     execFileSync('drizzle-kit', [command, '--config', './drizzle.config.ts'], {
       stdio: 'inherit',
       cwd: path.join(dbRoot, schema),
