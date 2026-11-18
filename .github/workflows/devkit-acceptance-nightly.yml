@@ -428,9 +428,9 @@ jobs:
     if: ${{ !cancelled() && (needs.planner.outputs.run == 'true' || needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung check: twice the longest run measured, rounded up to 5 (§13). n=12 over both workflows' ledger
-    # jobs, which run the same steps, 2026-11-17 to 18: the longest is 329 s (job 134685867846, nightly
-    # 44258023671, install 284 s), 11.0 min doubled, so 15.
+    # Stops a hung check: twice the longest run measured, rounded up to 5 (§13). Both workflows' ledger jobs, which
+    # run the same steps, 2026-11-17 to 18: n=21, 19 green and 2 failed; the longest is 329 s, in the nightly of
+    # 2026-11-18 (install 284 s), 11.0 min doubled, so 15.
     timeout-minutes: 15
     steps:
       - name: Checkout
