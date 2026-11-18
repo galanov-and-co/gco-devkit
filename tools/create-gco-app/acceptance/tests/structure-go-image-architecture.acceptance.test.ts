@@ -23,7 +23,8 @@
  *
  * WHAT THIS ASSERTS, and why it is a graph walk rather than a substring search:
  * the property is a relation between stages, not the presence of a token. The
- * test resolves the stage that compiles, follows its `FROM` to the stage that
+ * test resolves the stage that compiles the published binary (the one the final
+ * stage copies it from), follows its `FROM` to the stage that
  * supplies the toolchain, and checks the platform pin THERE — so moving the
  * `go build` to an unpinned stage, or re-pointing `base`, reddens it. A grep for
  * `$BUILDPLATFORM` anywhere in the file would not.
@@ -326,13 +327,22 @@ describe('structure — an emitted Go Dockerfile cross-compiles, never emulates 
           stages.filter((s) => s.name).map((s) => [s.name!.toLowerCase(), s]),
         );
 
-        // ── The stage that compiles ─────────────────────────────────────────
-        const compiling = stages.filter((s) =>
+        // ── The stage that compiles the published binary ────────────────────
+        // Followed from the runtime image's `COPY --from=`, not found by
+        // searching every stage for `go build`: the `dev` stage also runs one
+        // to warm its build cache, and that build never reaches the release.
+        const runtime = stages[stages.length - 1]!;
+        const copiedFrom = runtime.body.flatMap((l) => {
+          const m = /^COPY\b.*--from=(\S+)/.exec(l);
+          const stage = m ? byName.get(m[1]!.toLowerCase()) : undefined;
+          return stage ? [stage] : [];
+        });
+        const compiling = copiedFrom.filter((s) =>
           s.body.some((l) => /^RUN\b.*\bgo build\b/.test(l)),
         );
         expect(
           compiling.length,
-          `${repoPath}: expected exactly one stage running 'go build'`,
+          `${repoPath}: expected the final stage to copy from exactly one stage running 'go build'`,
         ).toBe(1);
         const build = compiling[0]!;
         const goBuild = build.body.find((l) => /^RUN\b.*\bgo build\b/.test(l))!;
@@ -367,7 +377,6 @@ describe('structure — an emitted Go Dockerfile cross-compiles, never emulates 
         ).toMatch(/^\$\{?BUILDPLATFORM\}?$/);
 
         // ── 3. The published runtime image is NOT pinned ────────────────────
-        const runtime = stages[stages.length - 1]!;
         expect(
           runtime.platform,
           `${repoPath}: the final stage '${runtime.name ?? '<unnamed>'}' must NOT be ` +
