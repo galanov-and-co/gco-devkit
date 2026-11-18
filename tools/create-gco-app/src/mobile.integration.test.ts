@@ -509,11 +509,12 @@ describe('createProject — mobile component', () => {
     }
     // Then pin the one invariant that is a RULE, not a version: the mobile catalog
     // stays on ESLint 9, deliberately BELOW the default catalog's ESLint 10
-    // (eslint-config-expo@57 calls sourceCode APIs removed in ESLint 10 —
-    // portfolio/rules/mobile/code-quality.md §1). Survives 9.x patch bumps; fails a
-    // stealth bump to 10, which must be a deliberate rule change. `@eslint/js`
-    // carries the same pin and must be declared beside it: without its own entry
-    // the mobile importer dedupes onto the website's ESLint 10 copy.
+    // (the eslint-plugin-import that eslint-config-expo depends on peers eslint
+    // only up to ^9 — portfolio/rules/mobile/code-quality.md §1). Survives 9.x
+    // patch bumps; fails a stealth bump to 10, which must be a deliberate rule
+    // change. `@eslint/js` carries the same pin and must be declared beside it:
+    // without its own entry the mobile importer dedupes onto the website's
+    // ESLint 10 copy.
     for (const pinned of ['eslint', '@eslint/js']) {
       expect(
         ws.catalogs?.['mobile']?.[pinned],
@@ -730,8 +731,8 @@ describe('createProject — mobile component', () => {
     // @sentry/react-native 7.11 found the CLI from the app directory, where
     // pnpm's isolated layout keeps a dependency of `@sentry/react-native` out of
     // reach, so undeclared, both EAS release uploads failed (gco-devkit#982).
-    // From 8.28.0 every upload step resolves it from `@sentry/react-native`'s
-    // own location, and the Gradle task falls back to
+    // On 8.28.0, the pinned release, every upload step resolves it from
+    // `@sentry/react-native`'s own location, and the Gradle task falls back to
     // `<app>/node_modules/@sentry/cli`. The declaration stays until a release
     // build's upload is exercised without it (gco-devkit#1350). The run tier's
     // `build:sentry-cli:positive` runs the CLI from an installed scaffold.

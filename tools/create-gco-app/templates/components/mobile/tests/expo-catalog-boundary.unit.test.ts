@@ -132,7 +132,7 @@ describe('the derivation is anchored to the installed SDK, not to a list', () =>
   it('reaches each of the five rules, so none of them is dead code', () => {
     // A rule that stopped matching would take its members out of `catalog:expo`
     // with assertion [2] then demanding they LEAVE the frozen catalog — the
-    // failure mode `@expo/html-elements` hits at the 57 → 58 major bump. Named
+    // failure mode `@expo/html-elements` hits at every SDK major bump. Named
     // here so a silently-dead rule is visible as itself.
     const ruleOf = (name: string) => tree.members.get(name)?.rule;
     expect(ruleOf('expo')).toBe('R1');

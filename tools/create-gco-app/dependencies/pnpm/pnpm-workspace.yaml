@@ -214,10 +214,11 @@ catalogs:
     # R4). The app declared it because `@sentry/react-native` 7.11's release-build
     # upload steps looked for the CLI from the app directory, where pnpm's
     # isolated layout keeps a dependency of `@sentry/react-native` out of reach,
-    # so both uploads failed (gco-devkit#982). From 8.28.0 the Gradle task
-    # (`sentry.gradle.kts` `resolveSentryCliPackagePath`) and both Xcode scripts
-    # resolve the CLI from `@sentry/react-native`'s own location, and
-    # `<app>/node_modules/@sentry/cli` is only the Gradle task's last fallback.
+    # so both uploads failed (gco-devkit#982). On 8.28.0, the pinned release,
+    # the Gradle task (`sentry.gradle.kts` `resolveSentryCliPackagePath`) and
+    # both Xcode scripts resolve the CLI from `@sentry/react-native`'s own
+    # location, and `<app>/node_modules/@sentry/cli` is only the Gradle task's
+    # last fallback.
     # The declaration stays until a release build's upload is exercised without
     # it (gco-devkit#1350). Until then, move it with `@sentry/react-native`, to
     # the version that release pins.
@@ -248,12 +249,15 @@ catalogs:
   # frozen in apps and moves with the SDK upgrade (its comment below).
   mobile:
     # ESLint 9, deliberately BELOW the default catalog's ESLint 10:
-    # `eslint-config-expo@58` depends on `eslint-plugin-import` `^2.30.0`, whose
-    # newest release, 2.32.0, peers `eslint` only up to `^9`, so an ESLint 10
-    # install fails. Not an Expo blessing — `eslint-config-expo`'s own peer range
-    # is `>=8.10`, which admits 10 — so the pin is ours and it lives here. A Renovate `allowedVersions: "<10"` cap is what
-    # holds it, because `strictPeerDependencies` provably cannot in a
-    # multi-component scaffold (`allowedVersions` is global, not per-importer).
+    # `eslint-config-expo` (58, as 57) depends on `eslint-plugin-import`
+    # `^2.30.0`, whose newest release, 2.32.0, peers `eslint` only up to `^9`,
+    # so under `strictPeerDependencies` an ESLint 10 install fails. Not an Expo
+    # blessing — `eslint-config-expo`'s own peer range is `>=8.10`, which admits
+    # 10 — so the pin is ours and it lives here. A Renovate
+    # `allowedVersions: "<10"` cap is what stops the bump being proposed: strict
+    # peers only turn the proposal red, and `peerDependencyRules.allowedVersions`
+    # is global, so one `eslint-plugin-import>eslint` allowance added for another
+    # importer would disarm the check for the mobile app too.
     eslint: '^9.39.0'
     # Same ESLint 9 pin, and it must be DECLARED by the mobile package rather
     # than inherited: `@galanov-and-co/config-eslint` peers

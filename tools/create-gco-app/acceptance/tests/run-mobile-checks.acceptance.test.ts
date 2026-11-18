@@ -1066,18 +1066,19 @@ function mobileChecks(
 
     // ── build — the release build's Sentry upload (gco-devkit#982) ────────
     rows('build:sentry-cli:positive').skipIf(gate.skip)(
-      'build — every Sentry upload step finds a sentry-cli that runs, from the app [positive]',
+      'build — the declared sentry-cli resolves and runs from the app and at the Gradle fallback path [positive]',
       async () => {
         const appDir = path.join(getScaffold().projectDir, mobileDir(name));
         // Proves the app's `@sentry/cli` declaration, which the template keeps
         // until a release build's upload is exercised without it
         // (gco-devkit#1350). @sentry/react-native 7.11 looked for the CLI from
         // the app directory (none of `android/` and `ios/` holds a
-        // `node_modules`). From 8.28.0 the Gradle task (`sentry.gradle.kts`
-        // `resolveSentryCliPackagePath`) and both Xcode scripts resolve it from
-        // `@sentry/react-native`'s own location first; the Gradle task falls
-        // back to `<app>/node_modules/@sentry/cli/bin/sentry-cli`. This row
-        // runs both the app-relative CLI and that fallback path.
+        // `node_modules`). On 8.28.0, the pinned release, the Gradle task
+        // (`sentry.gradle.kts` `resolveSentryCliPackagePath`) and both Xcode
+        // scripts resolve it from `@sentry/react-native`'s own location first;
+        // the Gradle task falls back to
+        // `<app>/node_modules/@sentry/cli/bin/sentry-cli`. This row runs both
+        // the app-relative CLI and that fallback path.
         const resolved = await runCommand(
           'node',
           ['--print', "require('path').dirname(require.resolve('@sentry/cli/package.json'))"],

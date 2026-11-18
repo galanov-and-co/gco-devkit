@@ -283,9 +283,10 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
         'minimatch ^11, which clears GHSA-g3hv-75wg-m249 on the same path.',
       expiry:
         parent === 'test-exclude@7'
-          ? 'retire when a fresh, gated, override-free scaffold with a mobile app resolves no test-exclude@7 ' +
-            '(babel-plugin-istanbul moving to test-exclude 8): test-exclude 7 declares glob ^10.4.1, so it never ' +
-            'resolves glob >= 14.0.2 itself.'
+          ? 'retire when a fresh, gated, override-free scaffold with a mobile app resolves no glob below ' +
+            '14.0.2 under any test-exclude. test-exclude 7 declares glob ^10.4.1 and 8.0.0 declares ^13.0.6, ' +
+            'both inside GHSA-3g3m-2fjr-6pw4, so a parent move to test-exclude 8 re-scopes this floor to ' +
+            'test-exclude@8 rather than retiring it.'
           : `retire when a fresh, gated, override-free scaffold with a mobile app resolves ${parent} with glob >= 14.0.2.`,
       appliesTo: (components) => components.some((c) => c.type === 'mobile'),
     }),
@@ -296,9 +297,10 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
     floor: '^11.0.1',
     reason: MINIMATCH_REASON,
     expiry:
-      'retire when a fresh, gated, override-free scaffold with a mobile app resolves no ' +
-      'test-exclude@7 (babel-plugin-istanbul moving to test-exclude 8): test-exclude 7 declares ' +
-      'minimatch ^10.2.2, so it never resolves minimatch >= 11.0.1 itself.',
+      'retire when a fresh, gated, override-free scaffold with a mobile app resolves no minimatch ' +
+      'below 11.0.1 under any test-exclude. test-exclude 7.0.2 and 8.0.0 both declare minimatch ' +
+      '^10.2.2, inside GHSA-g3hv-75wg-m249, so a parent move to test-exclude 8 re-scopes this floor ' +
+      'to test-exclude@8 rather than retiring it.',
     appliesTo: (components) => components.some((c) => c.type === 'mobile'),
   },
   {
@@ -349,8 +351,8 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
  * `pnpm why -r glob` and `pnpm why -r minimatch` on fresh gated Expo SDK 58
  * scaffolds, mobile alone and mobile with a website: the same five glob
  * parents and test-exclude 7 in both, so they arrive with a mobile app only.
- * @expo/fingerprint 0.21 (SDK 58) no longer depends on glob, so its SDK 57
- * glob floor is gone.
+ * @expo/fingerprint 0.21 (SDK 58) has no glob dependency, so it carries no
+ * glob floor.
  *
  * The sharp floor: measured on 2026-11-17 by `pnpm why sharp` on a published
  * scaffold with every component type and a D1 database. Only the worker's
