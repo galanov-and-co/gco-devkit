@@ -1,5 +1,5 @@
 /**
- * Where the frontend template declares vite's `ssr.optimizeDeps` (gco-devkit#552).
+ * Where the website template declares vite's `ssr.optimizeDeps` (gco-devkit#552).
  *
  * The SSR-environment include lives in the SSR Workers mode fragment and
  * nowhere else:
@@ -16,7 +16,7 @@
  * comments around these blocks name `ssr.optimizeDeps` themselves. A key the
  * walker cannot read (shorthand `{ ssr }`, a key computed from an expression)
  * fails the test instead of passing it; `['ssr']` is read as `ssr`. `astro.config.ts` renders
- * differently for one and for two frontends, so it is read in both shapes.
+ * differently for one and for two websites, so it is read in both shapes.
  */
 
 import { readdirSync, readFileSync } from 'node:fs';
@@ -27,34 +27,34 @@ import { describe, expect, it } from 'vitest';
 import { renderTemplate } from '../engine/template.js';
 import { fixtureContext } from '../engine/template-fixture.js';
 
-const FRONTEND_TEMPLATE_DIR = path.resolve(
+const WEBSITE_TEMPLATE_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  '../../templates/components/frontend',
+  '../../templates/components/website',
 );
 
-const soleFrontend = {
+const soleWebsite = {
   ...fixtureContext,
   componentName: 'main',
-  componentPath: 'frontend/main',
-  components: [{ name: 'main', type: 'frontend' as const, path: 'frontend/main' }],
-  hasComponentType: { frontend: true },
+  componentPath: 'website/main',
+  components: [{ name: 'main', type: 'website' as const, path: 'website/main' }],
+  hasComponentType: { website: true },
 };
 
-const twoFrontends = {
-  ...soleFrontend,
+const twoWebsites = {
+  ...soleWebsite,
   components: [
-    { name: 'main', type: 'frontend' as const, path: 'frontend/main' },
-    { name: 'admin', type: 'frontend' as const, path: 'frontend/admin' },
+    { name: 'main', type: 'website' as const, path: 'website/main' },
+    { name: 'admin', type: 'website' as const, path: 'website/admin' },
   ],
 };
 
 const SHAPES = [
-  ['one frontend', soleFrontend],
-  ['two frontends', twoFrontends],
+  ['one website', soleWebsite],
+  ['two websites', twoWebsites],
 ] as const;
 
-async function render(relative: string, context = soleFrontend): Promise<ts.SourceFile> {
-  const source = await renderTemplate(path.join(FRONTEND_TEMPLATE_DIR, relative), context);
+async function render(relative: string, context = soleWebsite): Promise<ts.SourceFile> {
+  const source = await renderTemplate(path.join(WEBSITE_TEMPLATE_DIR, relative), context);
   return ts.createSourceFile(relative, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
 }
 
@@ -116,7 +116,7 @@ function ssrIncludes(file: ts.SourceFile): (string[] | undefined)[] {
   });
 }
 
-describe('frontend template: ssr.optimizeDeps lives in the SSR Workers fragment only [gco-devkit#552]', () => {
+describe('website template: ssr.optimizeDeps lives in the SSR Workers fragment only [gco-devkit#552]', () => {
   it.each(SHAPES)('astro.config.ts (%s) declares no ssr.optimizeDeps, and still declares the client include', async (_shape, context) => {
     const config = await render('astro.config.ts.eta', context);
     expect(ssrIncludes(config)).toEqual(ssrIncludes(config).map(() => undefined));
@@ -146,7 +146,7 @@ describe('frontend template: ssr.optimizeDeps lives in the SSR Workers fragment 
     // an entry point that only a static-only file outside such a pair imports (`src/locale-router.ts`, harmless
     // while `src/middleware.ts` imports the same one), one imported for its types alone, and one imported in the
     // client `<script>` of an `.astro` file.
-    const src = path.join(FRONTEND_TEMPLATE_DIR, 'src');
+    const src = path.join(WEBSITE_TEMPLATE_DIR, 'src');
     const kept = readdirSync(src, { recursive: true, encoding: 'utf-8', withFileTypes: true }).filter(
       (entry) =>
         entry.isFile() &&
@@ -161,9 +161,9 @@ describe('frontend template: ssr.optimizeDeps lives in the SSR Workers fragment 
     );
     expect(kept.some((entry) => entry.name === 'ssr-workers.ts'), 'the walk found no SSR variant').toBe(true);
     // `src/i18n/catalog.ts` is `gco-i18n sync`'s, never a template: it names one of the two `catalogFor` entry points
-    // by the languages the frontend ships, so the source that imports it stands for both. No source takes a value
+    // by the languages the website ships, so the source that imports it stands for both. No source takes a value
     // from either entry point itself (`import type` is erased): that would put the FormatJS classes in the server
-    // script of a frontend none of whose languages needs them.
+    // script of a website none of whose languages needs them.
     expect(sources.filter((source) => /\bfrom '(?:\.\.?\/)+catalog\.ts'/.test(source))).toHaveLength(1);
     expect(sources.filter((source) => /^import \{[^}]*\} from '@galanov-and-co\/i18n\/workers(?:\/lean)?'/m.test(source))).toEqual([]);
     imported.add('@galanov-and-co/i18n/workers').add('@galanov-and-co/i18n/workers/lean');
@@ -185,7 +185,7 @@ describe('frontend template: ssr.optimizeDeps lives in the SSR Workers fragment 
     // a script imports is discovered on the first visit to its page (measured on 7.2.8, which the template's `^7.0.0`
     // admits; 7.3.5 scans the script). The walk reads each script's own imports, not what a local module it imports
     // goes on to import, and errs toward red: a type-only import counts.
-    const src = path.join(FRONTEND_TEMPLATE_DIR, 'src');
+    const src = path.join(WEBSITE_TEMPLATE_DIR, 'src');
     const scripts = readdirSync(src, { recursive: true, encoding: 'utf-8', withFileTypes: true })
       .filter((entry) => entry.isFile() && /\.astro(\.eta)?$/.test(entry.name))
       .flatMap((entry) =>

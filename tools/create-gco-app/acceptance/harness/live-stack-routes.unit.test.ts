@@ -4,16 +4,16 @@ import { routedHealthPaths, waitForRoutedHealth } from './live-stack-routes.js';
 // The service shapes `src/scaffold/project-files/compose.ts` emits for the
 // `full-multi-stack` scenario: a go service probed with its `healthcheck`
 // command (the path comes from its router rule), a worker
-// probed with node `fetch`, a frontend with no healthcheck, a database with
+// probed with node `fetch`, a website with no healthcheck, a database with
 // a healthcheck but no router, and a one-shot migration.
 const COMPOSE = `
 services:
   traefik:
     image: traefik:v3
-  frontend-main:
+  website-main:
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.frontend-main.rule=Host(\`localhost\`) && PathPrefix(\`/main\`)"
+      - "traefik.http.routers.website-main.rule=Host(\`localhost\`) && PathPrefix(\`/main\`)"
   go-api:
     labels:
       - traefik.enable=true

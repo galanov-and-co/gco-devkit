@@ -3,7 +3,7 @@ import type { DatabaseResource, DatabaseType } from './read.js';
 
 /**
  * Map a component type to the DB type it can bind to.
- * Workers bind D1; go services bind postgres; frontends and mobile apps bind
+ * Workers bind D1; go services bind postgres; websites and mobile apps bind
  * nothing (mobile is a pure API consumer via the OpenAPI `calls:` graph).
  */
 export function bindableDbType(componentType: Component['type']): DatabaseType | null {
@@ -43,7 +43,7 @@ export function resolveBoundDatabases(component: Component, databases: DatabaseR
 }
 
 /** `"a"`, `"a" and "b"`, `"a", "b" and "c"`. */
-function quotedList(names: string[]): string {
+export function quotedList(names: string[]): string {
   const quoted = names.map((n) => `"${n}"`);
   return quoted.length < 2 ? quoted.join('') : `${quoted.slice(0, -1).join(', ')} and ${quoted.at(-1)!}`;
 }
@@ -103,7 +103,7 @@ export function assertOnePostgresDatabase(
 
 /**
  * Refuse a manifest binding that names no database of the type the component binds: a go service's name must be a
- * Postgres database, a worker's a D1, and a frontend or mobile app binds none. `add` never writes one, so the
+ * Postgres database, a worker's a D1, and a website or mobile app binds none. `add` never writes one, so the
  * manifest was edited by hand.
  */
 function assertBindingsResolve(component: Component, databases: DatabaseResource[]): void {

@@ -1,5 +1,5 @@
 /**
- * run — each frontend mode serves every locale route from each of its servers
+ * run — each website mode serves every locale route from each of its servers
  * (gco-devkit#552).
  *
  * gco-devkit#552 was a config line that broke only `astro dev` in static mode:
@@ -7,7 +7,7 @@
  * and only the e2e smoke inside the Docker live stack saw it. Nothing ran the
  * servers of SSR Workers mode at all. These rows run them on the host, on
  * `withMutatedCopy` copies of the shared `fullMultiStack` scaffold's
- * `frontend/main` (the shared scaffold itself is never touched):
+ * `website/main` (the shared scaffold itself is never touched):
  *
  *  | mode   | server                         | asserts                         |
  *  |--------|--------------------------------|---------------------------------|
@@ -30,7 +30,7 @@
  *  |        |                                | staging noindex rule            |
  *
  * The static rows also hold the staging noindex rule at the assets root,
- * `dist/_headers`: `fullMultiStack` has several frontends, so the build writes
+ * `dist/_headers`: `fullMultiStack` has several websites, so the build writes
  * it there (`src/config/staging-headers.ts`) and `public/_headers` is absent.
  *
  * The SSR build redirects `wrangler deploy` to `dist/<name>/server/wrangler.json`,
@@ -66,7 +66,7 @@ import { parse as parseToml } from 'smol-toml';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   commandFailureMessage,
-  frontendDir,
+  websiteDir,
   isTestRunnerEnv,
   loadSharedScaffolds,
   optimizedDependencies,
@@ -82,7 +82,7 @@ import {
 
 const gate = requireTier(Tier.Run);
 
-const FRONTEND = 'main';
+const WEBSITE = 'main';
 const ROW_TIMEOUT = 40 * 60_000;
 
 async function runOrThrow(cwd: string, args: string[], label: string): Promise<void> {
@@ -92,15 +92,15 @@ async function runOrThrow(cwd: string, args: string[], label: string): Promise<v
 }
 
 /** A list of locales, read from a rendered export of `src/i18n/locales.ts`: `LOCALES` unless named. */
-async function declaredLocales(frontend: string, name = 'LOCALES'): Promise<string[]> {
-  const source = await readFile(path.join(frontend, 'src/i18n/locales.ts'), 'utf-8');
+async function declaredLocales(website: string, name = 'LOCALES'): Promise<string[]> {
+  const source = await readFile(path.join(website, 'src/i18n/locales.ts'), 'utf-8');
   const list = new RegExp(`export const ${name} = \\[([^\\]]*)\\] as const;`).exec(source)?.[1];
   const locales = [...(list ?? '').matchAll(/'([^']+)'/g)].map((match) => match[1] ?? '');
-  expect(locales.length, `no ${name} export in ${frontend}/src/i18n/locales.ts`).toBeGreaterThan(0);
+  expect(locales.length, `no ${name} export in ${website}/src/i18n/locales.ts`).toBeGreaterThan(0);
   return locales;
 }
 
-const routesFor = (locales: readonly string[]) => locales.map((locale) => `/${FRONTEND}/${locale}/`);
+const routesFor = (locales: readonly string[]) => locales.map((locale) => `/${WEBSITE}/${locale}/`);
 
 /**
  * Every locale route answered 200 with its own `lang` and a non-empty `<h1>`, and each `unserved` locale's route
@@ -141,7 +141,7 @@ function ogPaths(routes: readonly { ogImage: string | undefined }[]): string[] {
 }
 
 /**
- * The advertised image answered 200 as a PNG with a body under this frontend's base, and its unadvertised sibling
+ * The advertised image answered 200 as a PNG with a body under this website's base, and its unadvertised sibling
  * 404. The body counts: a request a reload cuts answers 200 with none.
  */
 function expectOgImage(label: string, served: ServeResult): void {
@@ -149,8 +149,8 @@ function expectOgImage(label: string, served: ServeResult): void {
     status === 200 ? { path: routePath, status, contentType, empty: length === 0 } : { path: routePath, status },
   );
   expect(answers, `${label}: the og:image URL the page advertises\n${served.output.slice(-4000)}`).toEqual([
-    { path: `/${FRONTEND}/og/site.png`, status: 200, contentType: 'image/png', empty: false },
-    { path: `/${FRONTEND}/og/no-such-image.png`, status: 404 },
+    { path: `/${WEBSITE}/og/site.png`, status: 200, contentType: 'image/png', empty: false },
+    { path: `/${WEBSITE}/og/no-such-image.png`, status: 404 },
   ]);
   console.log(`[frontend-modes] ${label}: ${JSON.stringify(answers)}`);
 }
@@ -194,12 +194,12 @@ async function devTwice(
   }
 }
 
-/** The staging noindex rule the build writes for this frontend, from its `STAGING_SITE_URL`. */
+/** The staging noindex rule the build writes for this website, from its `STAGING_SITE_URL`. */
 async function stagingRule(cwd: string): Promise<string> {
   const pkg = JSON.parse(await readFile(path.join(cwd, 'package.json'), 'utf-8')) as {
     config: { STAGING_SITE_URL: string };
   };
-  return `${new URL(pkg.config.STAGING_SITE_URL).origin}/${FRONTEND}/*\n  X-Robots-Tag: noindex\n`;
+  return `${new URL(pkg.config.STAGING_SITE_URL).origin}/${WEBSITE}/*\n  X-Robots-Tag: noindex\n`;
 }
 
 async function build(cwd: string, mode: string): Promise<void> {
@@ -207,7 +207,7 @@ async function build(cwd: string, mode: string): Promise<void> {
   await runOrThrow(cwd, ['run', 'build'], `${mode} astro build`);
 }
 
-describe('run — each frontend mode serves every locale route [gco-devkit#552]', () => {
+describe('run — each website mode serves every locale route [gco-devkit#552]', () => {
   let scaffold: GeneratedScaffold;
 
   beforeAll(async () => {
@@ -221,14 +221,14 @@ describe('run — each frontend mode serves every locale route [gco-devkit#552]'
       await withMutatedCopy(
         scaffold.projectDir,
         async (copy) => {
-          const cwd = path.join(copy, frontendDir(FRONTEND));
+          const cwd = path.join(copy, websiteDir(WEBSITE));
           expect(await readFile(path.join(cwd, 'src/config/frontend-mode.ts'), 'utf-8')).toContain(
             "from './modes/static.ts'",
           );
           const locales = await declaredLocales(cwd);
           await devTwice(cwd, 'static', locales);
           await build(cwd, 'static');
-          expect(existsSync(path.join(cwd, 'public/_headers')), 'a frontend of several has public/_headers').toBe(false);
+          expect(existsSync(path.join(cwd, 'public/_headers')), 'a website of several has public/_headers').toBe(false);
           expect(await readFile(path.join(cwd, 'dist/_headers'), 'utf-8')).toBe(await stagingRule(cwd));
           const preview = await serveAndFetch({
             cwd,
@@ -251,7 +251,7 @@ describe('run — each frontend mode serves every locale route [gco-devkit#552]'
       await withMutatedCopy(
         scaffold.projectDir,
         async (copy) => {
-          const cwd = path.join(copy, frontendDir(FRONTEND));
+          const cwd = path.join(copy, websiteDir(WEBSITE));
           await runOrThrow(cwd, ['run', 'mode:ssr'], 'mode:ssr');
           expect(await readFile(path.join(cwd, 'src/config/frontend-mode.ts'), 'utf-8')).toContain(
             "from './modes/ssr-workers.ts'",
@@ -266,7 +266,7 @@ describe('run — each frontend mode serves every locale route [gco-devkit#552]'
           // The Worker renders the pages: the build emits its server bundle
           // and no HTML document for any locale route, so a 200 below cannot
           // be a prerendered asset.
-          const dist = path.join(cwd, 'dist', FRONTEND);
+          const dist = path.join(cwd, 'dist', WEBSITE);
           expect(existsSync(path.join(dist, 'server/wrangler.json')), 'ssr build emitted no Worker config').toBe(true);
           const documents = (await readdir(dist, { recursive: true })).filter((file) => file.endsWith('.html'));
           expect(documents, 'ssr build prerendered HTML documents').toEqual([]);

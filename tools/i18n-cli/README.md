@@ -47,9 +47,9 @@ Install it as a root devDependency: `pnpm add -D -w @galanov-and-co/i18n-cli`.
 | `i18n/<tag>.json` | `sync` creates it empty; `translate` fills it | yes |
 | `i18n/translate.lock` | `sync` and `translate` | yes |
 | `i18n/resolved-sets.json` | `sync`: every component's languages in production | yes |
-| frontend and Worker `src/i18n/locales.ts`, `src/i18n/messages.d.ts`, `src/i18n/catalog.ts`, `public/.assetsignore`; frontend `src/i18n/astro-i18n.ts` | `sync` | yes |
+| website and Worker `src/i18n/locales.ts`, `src/i18n/messages.d.ts`, `src/i18n/catalog.ts`, `public/.assetsignore`; website `src/i18n/astro-i18n.ts` | `sync` | yes |
 | mobile `src/utils/i18n/{locales.ts,messages.d.ts,catalogs.ts,intl-data.ts}`, `expo-locales.json` | `sync` | yes |
-| frontend and Worker `public/_i18n/`, frontend `src/i18n/intl/`, mobile `src/utils/i18n/catalogs/`, `native-strings/` | `sync`, built from the catalogs | no: the template's `.gitignore` lists them |
+| website and Worker `public/_i18n/`, website `src/i18n/intl/`, mobile `src/utils/i18n/catalogs/`, `native-strings/` | `sync`, built from the catalogs | no: the template's `.gitignore` lists them |
 
 `src/i18n/catalog.ts` is one line, the `catalogFor` the component's server code imports:
 
@@ -68,9 +68,9 @@ The lean line needs `@galanov-and-co/i18n` 3.1.0, the first release with that en
 holds it: on a product whose installed `@galanov-and-co/i18n` is an older minor than the one this tool is built on,
 `sync` writes nothing and names the install to make.
 
-A frontend gets the file by the same rule, over its own languages. Its server is a Worker script in SSR mode
+A website gets the file by the same rule, over its own languages. Its server is a Worker script in SSR mode
 (Astro's Cloudflare adapter), where `src/i18n/server-t/ssr-workers.ts` imports `catalogFor` from it; a static
-frontend carries the file and imports it nowhere, and its build is the same with it.
+website carries the file and imports it nowhere, and its build is the same with it.
 
 `public/.assetsignore` keeps the pseudo-locales' pages and catalogs out of the upload. Its patterns are anchored with
 `**/`, one pair per pseudo-locale the registry knows:
@@ -83,18 +83,18 @@ frontend carries the file and imports it nowhere, and its build is the same with
 ```
 
 wrangler reads `.assetsignore` at the root of the assets directory only, and its matcher (the `ignore` package)
-applies the patterns there and under any directory. A frontend built under `base: '/<name>'` keeps `<name>/en-XA/`
+applies the patterns there and under any directory. A website built under `base: '/<name>'` keeps `<name>/en-XA/`
 and `<name>/_i18n/en-XA.json` back as well when the file sits at that root, as in an SSR build's `dist/<name>/client/`.
 A static build under a base copies it to `dist/<name>/.assetsignore` instead, where wrangler does not read it; the
-scaffold's frontend moves it to `dist/.assetsignore` once the build is done. Releases up to 2.3.0
-anchored them at the root (`/en-XA/`), which a based frontend's files never match. The next `sync` rewrites the file:
+scaffold's website moves it to `dist/.assetsignore` once the build is done. Releases up to 2.3.0
+anchored them at the root (`/en-XA/`), which a based website's files never match. The next `sync` rewrites the file:
 the old one still matches its recorded hash, so it is `sync`'s output, not a hand edit.
 
 ### One component: `--component`
 
 A component's image builds from a context that holds that component alone: the root manifests, `.gco.spec.json`,
 `i18n/` and the component's directory. It still runs `sync`, because the compiled catalogs and the format data are
-built, not committed. A plain `sync` there refuses each absent frontend or Worker sibling that gets FormatJS locale
+built, not committed. A plain `sync` there refuses each absent website or Worker sibling that gets FormatJS locale
 data: the Versions row finds no `package.json` declaring the packages. An absent mobile app or server is not refused.
 So the image runs
 
@@ -195,7 +195,7 @@ edit: delete the keys the preflight names, and `translate` writes them again fro
 takes the same fix in any language.
 
 A formatter's rewrite counts as a hand edit, so each component's `.prettierignore` lists the committed files `sync`
-writes there. Prettier also reads the `.gitignore`, which covers the built paths. The frontend's list:
+writes there. Prettier also reads the `.gitignore`, which covers the built paths. The website's list:
 
 ```
 /src/i18n/locales.ts
@@ -677,7 +677,7 @@ says to delete it. The lock:
     }
   },
   "files": {
-    "frontend/src/i18n/locales.ts": "…"
+    "website/src/i18n/locales.ts": "…"
   },
   "languages": {
     "fr": {"failing":0,"keys":6,"verdict":{"model":"…","provider":"…","row":"balanced","value":"native"}}
@@ -818,7 +818,7 @@ Worker ships loads format data, so the classes are in its script only because so
 `@galanov-and-co/i18n/workers` directly. The fix is one line, in that file:
 `import { catalogFor } from './i18n/catalog.js';` (by its path from the importing file). A Worker whose
 languages load none, and which took `catalogFor` from the package before this rule, fails the gate on its first build
-after `sync` writes the module, until that import changes. So does a frontend in SSR mode, whose build runs the gate
+after `sync` writes the module, until that import changes. So does a website in SSR mode, whose build runs the gate
 over a record: its import is in `src/i18n/server-t/ssr-workers.ts`.
 
 The other way round, where that module names `@galanov-and-co/i18n/workers`, or there is none under `--base-dir`,
@@ -831,7 +831,7 @@ that directory names one, so the classes were not checked.
 The inputs come from the
 esbuild metafile of `wrangler deploy --dry-run --metafile=<f>` (a Worker), or from the record
 `@galanov-and-co/i18n/build`'s `bundleInputsPlugin` writes (an Astro server build, which wrangler does not bundle).
-A scaffolded frontend's SSR mode has the plugin write `.astro/bundle-inputs.json`, and `pnpm mode:ssr` ends every
+A scaffolded website's SSR mode has the plugin write `.astro/bundle-inputs.json`, and `pnpm mode:ssr` ends every
 build script with `gco-i18n bundle-inputs --record .astro/bundle-inputs.json`; `pnpm mode:static` takes the gate out
 again.
 With `--outdir`, the dry run's output directory, it also refuses a script over its gzip budget: `--max-gzip`, else
@@ -875,8 +875,8 @@ EXPO_PUBLIC_APP_ENV=production EXPO_OFFLINE=1 pnpm exec expo export --clear --no
 pnpm exec gco-i18n pseudo-scan --dir /tmp/ios
 ```
 
-In CI, set `enable-pseudo-scan: true` on gco-devkit's `gco-frontend-ci`, `gco-workers-ci` and `gco-mobile-ci`
-reusables (the PR scan) and on `gco-frontend-deploy-production` and `gco-workers-deploy` (the deploy scan, which
+In CI, set `enable-pseudo-scan: true` on gco-devkit's `gco-website-ci`, `gco-workers-ci` and `gco-mobile-ci`
+reusables (the PR scan) and on `gco-website-deploy-production` and `gco-workers-deploy` (the deploy scan, which
 fails the deploy; the Worker's only for `environment: production`). They run the `pseudo-scan` composite action, which
 needs this package among the product's devDependencies. On a dist/ without wrangler's `.wrangler/deploy/config.json`
 pointer, the action dry-runs the Worker config the Astro SSR build wrote, `dist/server/wrangler.json` or, under a

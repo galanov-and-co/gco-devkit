@@ -1,5 +1,5 @@
 /**
- * Which `astro preview` servers belong to one frontend directory, found by
+ * Which `astro preview` servers belong to one website directory, found by
  * process, never by port.
  *
  * The port says nothing about whose server it is: Astro moves past a taken

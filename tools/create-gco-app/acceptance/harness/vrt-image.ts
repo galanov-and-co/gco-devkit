@@ -45,22 +45,22 @@ export function vrtRunnerImageRef(script: string): string {
   return ref;
 }
 
-/** The image the `script` of the frontend at `frontendAbsDir` runs. */
-export async function frontendVrtImageRef(
-  frontendAbsDir: string,
+/** The image the `script` of the website at `websiteAbsDir` runs. */
+export async function websiteVrtImageRef(
+  websiteAbsDir: string,
   script = 'vrt:check',
 ): Promise<string> {
-  const pkg = JSON.parse(await readFile(path.join(frontendAbsDir, 'package.json'), 'utf-8')) as {
+  const pkg = JSON.parse(await readFile(path.join(websiteAbsDir, 'package.json'), 'utf-8')) as {
     scripts?: Record<string, unknown>;
   };
   const body = pkg.scripts?.[script];
   if (typeof body !== 'string')
-    throw new Error(`${frontendAbsDir}/package.json has no ${script} script`);
+    throw new Error(`${websiteAbsDir}/package.json has no ${script} script`);
   return vrtRunnerImageRef(body);
 }
 
 /**
- * The free Docker disk `run-frontend-visual` reserves for its one image build, in GB. The basis is
+ * The free Docker disk `run-website-visual` reserves for its one image build, in GB. The basis is
  * not one measurement: the builder cache (3.54 GB, measured as the prune after the file, locally and
  * on hosted `ubuntu-latest`), plus the amd64 runner image the harness builds (3.50 GB, the 2.1.0
  * release's amd64 size), plus a margin for what nobody measured: the peak while `--load` streams

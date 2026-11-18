@@ -1,5 +1,5 @@
 /**
- * WHICH of a frontend's scripts read the BUILD OUTPUT — derived, never listed.
+ * WHICH of a website's scripts read the BUILD OUTPUT — derived, never listed.
  *
  * `src/create.integration.test.ts` needs this set: it asserts every
  * dist-reading step of `quality:local` runs AFTER `pnpm build`. It was written

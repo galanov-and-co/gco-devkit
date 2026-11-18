@@ -40,9 +40,9 @@ export function resolveSpec(product: Product, mode: Mode): { sets?: ResolvedSets
       ],
     };
   }
-  const paths = pathProblems(product);
+  const components = componentProblems(product);
   try {
-    return { sets: resolveSets(spec, { mode }), problems: paths };
+    return { sets: resolveSets(spec, { mode }), problems: components };
   } catch (error) {
     if (!(error instanceof I18nSpecError)) throw error;
     return {
@@ -51,7 +51,7 @@ export function resolveSpec(product: Product, mode: Mode): { sets?: ResolvedSets
           const at = text.indexOf(': ');
           return { file: SPEC_FILE, key: text.slice(0, at), problem: `${text.slice(at + 2)}.`, fix: FIX };
         }),
-        ...paths,
+        ...components,
       ],
     };
   }
@@ -67,11 +67,27 @@ export function pathOutside(at: string): string | undefined {
       : undefined;
 }
 
-/** A component's `path` must stay inside the product: the tool reads and writes there, and walks up from it to the root. */
-function pathProblems(product: Product): Problem[] {
+/**
+ * A component's `path` must stay inside the product: the tool reads and writes there, and walks up from it to the root.
+ * A component of the retired `frontend` type is refused: it is the `website` type under its old name, never read as one.
+ */
+function componentProblems(product: Product): Problem[] {
   return product.components.flatMap((component) => {
+    const retired: Problem[] =
+      component.type === 'frontend'
+        ? [
+            {
+              file: SPEC_FILE,
+              key: `components.${component.name}.type`,
+              problem: '"frontend" is a type gco-i18n no longer reads.',
+              fix: 'write "type": "website" in .gco.spec.json; its "path" stays as it is.',
+            },
+          ]
+        : [];
     const problem = pathOutside(component.path);
-    return problem === undefined ? [] : [{ file: SPEC_FILE, key: `components.${component.name}.path`, problem, fix: FIX }];
+    return problem === undefined
+      ? retired
+      : [...retired, { file: SPEC_FILE, key: `components.${component.name}.path`, problem, fix: FIX }];
   });
 }
 

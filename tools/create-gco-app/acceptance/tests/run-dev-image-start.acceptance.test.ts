@@ -10,9 +10,9 @@
  * Every Node image turns that check off (`pnpm_config_verify_deps_before_run=false`).
  *
  * Per Node image the row builds, sets the component's `package.json` mtime to now with its content unchanged, adds
- * one file beside it, rebuilds, and starts it; the Worker and the frontend must answer HTTP. Only the Worker row
+ * one file beside it, rebuilds, and starts it; the Worker and the website must answer HTTP. Only the Worker row
  * proves the defect on its own: it also reads the stale stamp out of its image, so it cannot pass on a build that
- * never produced it. The frontend re-links after its COPY, so its image does not hold that state; its row shows
+ * never produced it. The website re-links after its COPY, so its image does not hold that state; its row shows
  * only that it starts, and counts toward the fix with the static test that every Node image sets the ENV
  * (`src/toolchain-alignment.test.ts`).
  *
@@ -65,7 +65,7 @@ interface DevImage {
 
 const IMAGES: readonly DevImage[] = [
   { service: 'worker-api', dir: 'edge/workers/api', url: 'http://127.0.0.1:8787/edge/api/health' },
-  { service: 'frontend-main', dir: 'frontend/main', url: 'http://127.0.0.1:4321/' },
+  { service: 'website-main', dir: 'website/main', url: 'http://127.0.0.1:4321/' },
 ];
 
 const MIGRATE_SERVICE = 'postgres-migrate-main';
@@ -172,7 +172,7 @@ describe('run — dev images start after a warm rebuild with a newer package.jso
 
         if (image.service === 'worker-api') {
           // Non-vacuity: the rebuilt image holds a manifest newer than its install's stamp, the state pnpm 11
-          // reinstalls on. Only the Worker carries it (see the header): the frontend row rests on the static ENV
+          // reinstalls on. Only the Worker carries it (see the header): the website row rests on the static ENV
           // test.
           const { manifest: mtime, validated } = await staleness(image);
           expect(mtime, 'the Worker image must carry the newer manifest the check reacts to').toBeGreaterThan(validated);

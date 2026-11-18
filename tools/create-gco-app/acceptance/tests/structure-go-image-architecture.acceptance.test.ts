@@ -42,7 +42,7 @@
  * SCENARIO COVERAGE: iterates all §9 scenarios. Go-only (`go-only`, `multi-go`)
  * and mixed (`full-stack`, `full-multi-stack`, `single-postgres`, …) renders each
  * assert the contract on every emitted Go Dockerfile; Node-only and empty
- * renders (`root-only`, `single-worker`, `frontend-only`, `mobile-only`, …)
+ * renders (`root-only`, `single-worker`, `website-only`, `mobile-only`, …)
  * assert the absence sentinel — no Go Dockerfile is emitted at all. The no-op
  * guard names the scenarios that MUST contribute a Dockerfile, so a rename that
  * makes the walk find nothing cannot read as a pass.
@@ -55,7 +55,7 @@ import { resolveDatabasePath } from '../../src/add.js';
 import {
   cleanupDir,
   d1Dir,
-  frontendDir,
+  websiteDir,
   generateViaCreate,
   goDir,
   mobileDir,
@@ -143,14 +143,14 @@ const PROBE = '__probe__';
  * Every component-root convention, taken FROM the conventions rather than
  * restated beside them: the five `<type>Dir` helpers plus both database paths.
  * A literal depth threshold here was wrong in exactly the way this file has been
- * chasing all along — the families are not all the same depth. `frontend/<n>`,
+ * chasing all along — the families are not all the same depth. `website/<n>`,
  * `server/<n>` and `mobile/<n>` put a component root at depth 2, while
  * `edge/workers/<n>`, `edge/d1/<n>` and `server/postgres/<n>` put one at depth 3,
  * so a single number is necessarily wrong for one half. If a convention moves,
  * this set moves with it.
  */
 const COMPONENT_ROOTS: readonly string[] = [
-  frontendDir(PROBE),
+  websiteDir(PROBE),
   workerDir(PROBE),
   goDir(PROBE),
   d1Dir(PROBE),
@@ -196,7 +196,7 @@ function couldBeComponentRoot(rel: string): boolean {
  *
  * WHAT IS SKIPPED: `node_modules` and `.git` at any depth. A build-output name
  * (`dist`, `.astro`, `vendor`) is skipped only where `couldBeComponentRoot` says
- * no component could live — so `frontend/main/dist` and `server/api/vendor` are
+ * no component could live — so `website/main/dist` and `server/api/vendor` are
  * skipped, while `server/vendor`, `edge/workers/dist`, `edge/d1/vendor` and
  * `server/postgres/dist` are all descended, because each of those IS a legal
  * component root. The rule descends more than strictly necessary and that is the

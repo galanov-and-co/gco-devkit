@@ -20,7 +20,7 @@ import { isExcludedDir, isProtectedPath } from './integrity.js';
 
 /**
  * The exclusion list is DERIVED from the templates' gitignores, and derivation
- * by hand is what let `.seo` through: the frontend gitignore writes `.a11y/`
+ * by hand is what let `.seo` through: the website gitignore writes `.a11y/`
  * and `.performance/` with a trailing slash but `.seo` and `.e2e` without, so a
  * transcription pass caught the slashed ones and dropped one that was not. Every
  * full `run-` run would then have failed teardown on a file the suite writes by

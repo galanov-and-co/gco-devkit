@@ -1,7 +1,7 @@
 <% const comps = it.components || []; -%>
 <% const workers = comps.filter((c) => c.type === 'worker'); -%>
 <% const gos = comps.filter((c) => c.type === 'go'); -%>
-<% const frontends = comps.filter((c) => c.type === 'frontend'); -%>
+<% const websites = comps.filter((c) => c.type === 'website'); -%>
 <% const mobiles = comps.filter((c) => c.type === 'mobile'); -%>
 <% // Only the first go + first worker own an `api:` block (the surface owners); -%>
 <% // `calls` may reference only api-bearing components, so list those alone. -%>
@@ -10,7 +10,7 @@
 # `@galanov-and-co/openapi-toolkit` codegen pipeline (`openapi-build`,
 # `openapi-codegen`, `openapi-manifest-check`).
 #
-# Component `name`s are TYPE-SCOPED (`worker-api`, `go-api`, `frontend-main`)
+# Component `name`s are TYPE-SCOPED (`worker-api`, `go-api`, `website-main`)
 # so a worker and a go service sharing a short name do not collide — the
 # toolkit requires globally-unique component names.
 #
@@ -42,8 +42,8 @@ components:
       prefix: /edge/<%= worker.name %>
 <% } -%>
 <% }); -%>
-<% for (const fe of frontends) { -%>
-  - name: frontend-<%= fe.name %>
+<% for (const fe of websites) { -%>
+  - name: website-<%= fe.name %>
     path: <%= fe.path %>
 <% if (apiIds.length > 0) { -%>
     calls: [<%= apiIds.join(', ') %>]

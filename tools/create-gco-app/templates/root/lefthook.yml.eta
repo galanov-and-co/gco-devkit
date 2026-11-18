@@ -1,5 +1,5 @@
 # glob matcher has unique behavior: to match 0 or more depth directories we use /*.{} e.g.,
-# to match .ts files in frontend/src we should use frontend/src/*.{ts}
+# to match .ts files in website/src we should use website/src/*.{ts}
 glob_matcher: gobwas
 
 # Static skeleton. It carries exactly the UNCONDITIONAL hooks — the ones every project has

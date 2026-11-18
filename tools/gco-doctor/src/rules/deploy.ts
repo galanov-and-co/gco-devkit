@@ -9,7 +9,7 @@ import type { Component } from '../manifest.js';
 import type { Rule, RuleResult } from '../types.js';
 
 /**
- * What a frontend or Worker deploys to, read off its `wrangler.toml`.
+ * What a website or Worker deploys to, read off its `wrangler.toml`.
  *
  * The shared deploys run `wrangler deploy --env staging|production`, and each one's
  * route guard compares the environment's declared routes with Cloudflare's. So each
@@ -19,9 +19,9 @@ import type { Rule, RuleResult } from '../types.js';
  * would hand the production hosts to staging. Other environments are not deployed by
  * the shared workflows and are not checked.
  *
- * A frontend's `PROD_SITE_URL` must be an origin a production route serves. The
+ * A website's `PROD_SITE_URL` must be an origin a production route serves. The
  * production verify fetches it, or the `verify-url` its production caller passes, which
- * may carry the path a frontend serves when several share the host. Its
+ * may carry the path a website serves when several share the host. Its
  * `STAGING_SITE_URL` is only a warning: a staging host may differ on purpose (gco-iam
  * routes `auth-staging.` while the shared staging name stays).
  *
@@ -248,11 +248,11 @@ interface VerifyUrl {
   readonly file: string;
 }
 
-const PRODUCTION_DEPLOY = /\/gco-frontend-deploy-production\.ya?ml@/;
+const PRODUCTION_DEPLOY = /\/gco-website-deploy-production\.ya?ml@/;
 
 /**
  * The literal `verify-url` a workflow passes to the shared production deploy for this
- * frontend, if any. An expression (`${{ … }}`) cannot be read here and is skipped.
+ * website, if any. An expression (`${{ … }}`) cannot be read here and is skipped.
  */
 async function callerVerifyUrl(projectRoot: string, componentPath: string): Promise<VerifyUrl | undefined> {
   const dir = path.join(projectRoot, '.github', 'workflows');
@@ -274,9 +274,9 @@ async function callerVerifyUrl(projectRoot: string, componentPath: string): Prom
     for (const job of Object.values(jobs)) {
       if (!isTable(job) || typeof job['uses'] !== 'string' || !PRODUCTION_DEPLOY.test(job['uses'])) continue;
       const inputs = isTable(job['with']) ? job['with'] : {};
-      const frontendPath = inputs['frontend-path'];
-      if (typeof frontendPath !== 'string') continue;
-      if (frontendPath.replace(/^\.\//, '').replace(/\/+$/, '') !== wanted) continue;
+      const websitePath = inputs['website-path'];
+      if (typeof websitePath !== 'string') continue;
+      if (websitePath.replace(/^\.\//, '').replace(/\/+$/, '') !== wanted) continue;
       const value = inputs['verify-url'];
       if (typeof value === 'string' && value.trim() !== '' && !value.includes('${{')) {
         return { value: value.trim(), file: path.posix.join('.github', 'workflows', name) };
@@ -290,7 +290,7 @@ async function callerVerifyUrl(projectRoot: string, componentPath: string): Prom
  * `PROD_SITE_URL` must be an origin (canonical URLs and the sitemap build from it), and
  * a production route must serve its host. The production verify fetches the caller's
  * `verify-url` when one is passed, else `PROD_SITE_URL`, at its path: a URL whose path no
- * production route serves fails the verify after each upload. Several frontends sharing
+ * production route serves fails the verify after each upload. Several websites sharing
  * a host each serve only a path prefix, so their callers pass `verify-url` with it.
  */
 function checkProdSiteUrl(
@@ -342,7 +342,7 @@ function checkProdSiteUrl(
         resource: context.resource,
         file: verifyUrl.file,
         message: `verify-url ${verifyUrl.value} is not an origin, or an origin and a path`,
-        action: 'Pass the origin, or the origin and the path this frontend serves, e.g. https://example.com/admin/',
+        action: 'Pass the origin, or the origin and the path this website serves, e.g. https://example.com/admin/',
       });
       return;
     }
@@ -364,7 +364,7 @@ function checkProdSiteUrl(
     report(
       context,
       `The production verify fetches ${target.origin}${requestPath} (${source}), which no [env.production] route serves (${routed.join(', ')})`,
-      'Pass `verify-url` in the production caller with the path this frontend serves, e.g. https://example.com/admin/',
+      'Pass `verify-url` in the production caller with the path this website serves, e.g. https://example.com/admin/',
       line,
       true,
     );
@@ -572,11 +572,11 @@ async function checkComponent(projectRoot: string, component: Component): Promis
         action: `Check its routes by hand, or move the config to ${WRANGLER}`,
         severity: 'warn',
       });
-    } else if (component.type === 'frontend') {
+    } else if (component.type === 'website') {
       results.push({
         resource: component.path,
         file: WRANGLER,
-        message: `No ${WRANGLER}: the frontend has not chosen a mode yet`,
+        message: `No ${WRANGLER}: the website has not chosen a mode yet`,
         action: 'Run `pnpm mode:static` or `pnpm mode:ssr` to write it, then commit everything the switch changed',
         severity: 'warn',
       });
@@ -617,7 +617,7 @@ async function checkComponent(projectRoot: string, component: Component): Promis
     checkPublishedHosts(context, env, top, table, line);
   }
 
-  if (component.type === 'frontend') {
+  if (component.type === 'website') {
     const config = await siteUrls(componentDir);
     if (config) {
       const verifyUrl = await callerVerifyUrl(projectRoot, component.path);
@@ -633,7 +633,7 @@ export const deployRule: Rule = {
   async run(projectRoot, manifest) {
     const results: RuleResult[] = [];
     for (const component of manifest.spec.components) {
-      if (component.type !== 'frontend' && component.type !== 'worker') continue;
+      if (component.type !== 'website' && component.type !== 'worker') continue;
       results.push(...(await checkComponent(projectRoot, component)));
     }
     return results;

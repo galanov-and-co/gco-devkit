@@ -18,7 +18,7 @@ import {
   cleanupDir,
   commandFailureMessage,
   freeLoopbackPort,
-  frontendDir,
+  websiteDir,
   generateViaCreate,
   getScenario,
   requireCapabilities,
@@ -45,12 +45,12 @@ async function run(cwd: string, command: string, args: string[], label: string):
 
 describe('run — hy end to end: the Worker, a page as props and a runtime island print Armenian [run]', () => {
   let scaffold: GeneratedScaffold;
-  let frontend: string;
+  let website: string;
   let worker: string;
 
   async function build(): Promise<CommandResult> {
-    await rm(path.join(frontend, 'dist'), { recursive: true, force: true });
-    return runCommand('pnpm', ['run', 'build'], { cwd: frontend, timeout: 15 * 60_000 });
+    await rm(path.join(website, 'dist'), { recursive: true, force: true });
+    return runCommand('pnpm', ['run', 'build'], { cwd: website, timeout: 15 * 60_000 });
   }
 
   async function get(requestPath: string): Promise<string> {
@@ -63,15 +63,15 @@ describe('run — hy end to end: the Worker, a page as props and a runtime islan
   beforeAll(async () => {
     if (gate.skip) return;
     scaffold = await generateViaCreate(getScenario('full-stack'), { generateLockfile: true });
-    frontend = path.join(scaffold.projectDir, frontendDir('main'));
+    website = path.join(scaffold.projectDir, websiteDir('main'));
     worker = path.join(scaffold.projectDir, workerDir('api'));
-    await installHyE2e(frontend, worker, LOCALE);
+    await installHyE2e(website, worker, LOCALE);
     await run(scaffold.projectDir, 'pnpm', ['install'], 'install');
     // The pseudo-filled fixture: whatever this scaffold's set or fixture keys leave untranslated is filled, since a
     // tree short of a key fails its build closed.
     const fill = await pseudoFill(scaffold.projectDir, scaffold.scenarioDir);
     console.log(`[run-i18n-hy-e2e] pseudo-filled: ${fill.calls} fake calls, ${fill.written} catalogs written`);
-    const written = await writeHyE2eData(frontend, worker);
+    const written = await writeHyE2eData(website, worker);
     console.log(`hy E2E data: ${written.join(' ')}`);
   }, 30 * 60_000);
 
@@ -90,12 +90,12 @@ describe('run — hy end to end: the Worker, a page as props and a runtime islan
   it.skipIf(gate.skip)('the page’s props and the island’s runtime output are Armenian in Chromium; its native Intl is not', async () => {
     const built = await build();
     expect(built.exitCode, built.output.slice(-3000)).toBe(0);
-    const html = await readFile(path.join(frontend, 'dist', LOCALE, 'hy-e2e', 'index.html'), 'utf-8');
+    const html = await readFile(path.join(website, 'dist', LOCALE, 'hy-e2e', 'index.html'), 'utf-8');
     expect(html).toContain(HY_NUMBER);
     expect(html).toContain(HY_DATE);
 
-    await run(frontend, 'pnpm', ['exec', 'playwright', 'install', 'chromium'], 'install Chromium');
-    const probe = path.join(frontend, '.t3-hy-e2e');
+    await run(website, 'pnpm', ['exec', 'playwright', 'install', 'chromium'], 'install Chromium');
+    const probe = path.join(website, '.t3-hy-e2e');
     await mkdir(probe, { recursive: true });
     const port = await freeLoopbackPort();
     await writeFile(
@@ -147,12 +147,12 @@ describe('run — hy end to end: the Worker, a page as props and a runtime islan
       ].join('\n'),
       'utf-8',
     );
-    const result = await run(frontend, 'pnpm', ['exec', 'playwright', 'test', '--config=.t3-hy-e2e/playwright.config.ts', '--reporter=list'], `hy E2E in Chromium (port ${port})`);
+    const result = await run(website, 'pnpm', ['exec', 'playwright', 'test', '--config=.t3-hy-e2e/playwright.config.ts', '--reporter=list'], `hy E2E in Chromium (port ${port})`);
     console.log(result.stdout.slice(-2000));
   });
 
   it.skipIf(gate.skip)('control: the compiled module unguarded registers in Node and fails the page’s build (PD-82)', async () => {
-    const module = path.join(frontend, HY_E2E_COMPILED_MODULE);
+    const module = path.join(website, HY_E2E_COMPILED_MODULE);
     const source = await readFile(module, 'utf-8');
     const guard = "if (typeof document !== 'undefined') {";
     expect(source.split(guard)).toHaveLength(2);

@@ -34,7 +34,7 @@ interface Row {
 
 const ROWS: readonly Row[] = [
   {
-    component: { name: 'main', type: 'frontend', path: 'frontend/main' },
+    component: { name: 'main', type: 'website', path: 'website/main' },
     related: 'vitest related --run',
     architecture: 'src/architecture.unit.test.ts',
   },
@@ -61,7 +61,7 @@ async function unitHookRun(component: Component): Promise<string> {
   roots.push(root);
   await updateLefthook(root, component, {
     hadWorkerOrGoBefore: false,
-    hasComponentType: { frontend: component.type === 'frontend', worker: component.type === 'worker', go: false },
+    hasComponentType: { website: component.type === 'website', worker: component.type === 'worker', go: false },
   });
   const doc = yaml.parse(await readFile(path.join(root, 'lefthook.yml'), 'utf-8')) as {
     'pre-commit': { commands: Record<string, { run: string }> };

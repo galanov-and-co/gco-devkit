@@ -155,11 +155,11 @@ describe('add — the codegen notice on stderr', () => {
     expect(await warnedBy('mobile', 'app', [], true)).toBe(`\n${CODEGEN_NOTICE}\n`);
   });
 
-  it('a frontend in a project with a Go service: codegen, for the new caller', async () => {
-    expect(await warnedBy('frontend', 'admin', [], true)).toBe(`\n${CODEGEN_NOTICE}\n`);
+  it('a website in a project with a Go service: codegen, for the new caller', async () => {
+    expect(await warnedBy('website', 'admin', [], true)).toBe(`\n${CODEGEN_NOTICE}\n`);
   });
 
-  it('a frontend in a project with no Go service or Worker: nothing', async () => {
-    expect(await warnedBy('frontend', 'admin', [], false)).toBe('');
+  it('a website in a project with no Go service or Worker: nothing', async () => {
+    expect(await warnedBy('website', 'admin', [], false)).toBe('');
   });
 });

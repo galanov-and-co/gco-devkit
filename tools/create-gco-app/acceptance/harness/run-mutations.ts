@@ -35,7 +35,7 @@ import {
 import { PACKAGE_ROOT } from './devkit-root.js';
 import { git } from './git.js';
 import { isDirectory, isFile } from './build.js';
-import { frontendDir, goDir, mobileDir, workerDir } from './run.js';
+import { websiteDir, goDir, mobileDir, workerDir } from './run.js';
 
 /** Throw a uniform "scaffold no longer emits X" error for a missing target. */
 function missing(target: string): never {
@@ -87,11 +87,11 @@ export async function projectDefaultLocale(projectDir: string): Promise<string> 
 }
 
 /**
- * Resolve a file of the frontend's `src/pages/[locale]/` route, which renders every page once per language; a
+ * Resolve a file of the website's `src/pages/[locale]/` route, which renders every page once per language; a
  * mutation there reaches every language's build of the page.
  */
 function localePageFile(projectDir: string, name: string, file: string): string {
-  return path.join(projectDir, frontendDir(name), 'src/pages/[locale]', file);
+  return path.join(projectDir, websiteDir(name), 'src/pages/[locale]', file);
 }
 
 // ─── root checks ─────────────────────────────────────────────────────────────
@@ -190,12 +190,12 @@ export async function mutateMaturityGateExemption(projectDir: string): Promise<v
  * records as its precondition.
  *
  * WHAT IT PROVES, AND WHY IT NEEDS NO REINSTALL. `SINGLETON_EXCLUSIONS`'s
- * `react-refresh` entry carries `requiresWorkspaceImporterUnder: 'frontend/'`:
- * the second copy exists only because a frontend importer put a newer
+ * `react-refresh` entry carries `requiresWorkspaceImporterUnder: 'website/'`:
+ * the second copy exists only because a website importer put a newer
  * `react-refresh` in the workspace for pnpm to resolve `babel-preset-expo`'s peer
  * against, so in a mobile-only workspace there is one copy and the entry is inert
  * rather than stale. The precondition is read from `pnpm-workspace.yaml` on every
- * run, and the installed tree is not re-resolved — so deleting the `frontend/*`
+ * run, and the installed tree is not re-resolved — so deleting the `website/*`
  * importers from a COPY leaves the two `react-refresh` copies in `node_modules`
  * while withdrawing the entry that excuses them. The gate must then report the
  * duplicate by name.
@@ -212,10 +212,10 @@ export async function mutateSingletonExclusionShape(projectDir: string): Promise
   await patchFile(wsPath, (content) => {
     // Quote-agnostic: `useLocalDeps` re-serialises this file through the `yaml`
     // package, which writes the double-quoted form.
-    const items = [...content.matchAll(/^[ \t]*-[ \t]+(['"]?)frontend\/[^\s'"]+\1[ \t]*$/gm)];
+    const items = [...content.matchAll(/^[ \t]*-[ \t]+(['"]?)website\/[^\s'"]+\1[ \t]*$/gm)];
     if (items.length === 0) {
       throw new Error(
-        `mutateSingletonExclusionShape: ${wsPath} declares no \`frontend/*\` importer, so the ` +
+        `mutateSingletonExclusionShape: ${wsPath} declares no \`website/*\` importer, so the ` +
           'exclusion whose precondition this mutation withdraws was never armed — the fixture ' +
           'shape changed and this mutation injects nothing.',
       );
@@ -514,17 +514,17 @@ export async function mutateOpenapiManifestMissing(
   );
 }
 
-// ─── frontend checks ─────────────────────────────────────────────────────────
+// ─── website checks ─────────────────────────────────────────────────────────
 
 /**
  * FE `build` ← a build-breaking import. Astro `build` resolves every import; an
  * import of a non-existent module makes Vite fail the build.
  */
-export async function mutateFrontendBuild(
+export async function mutateWebsiteBuild(
   projectDir: string,
   name: string,
 ): Promise<void> {
-  const seo = path.join(projectDir, frontendDir(name), 'src/utils/seo.ts');
+  const seo = path.join(projectDir, websiteDir(name), 'src/utils/seo.ts');
   await appendOrThrow(
     seo,
     "\n// T3 Phase-3 negative — build-breaking import.\n" +
@@ -573,17 +573,17 @@ export const TAILWIND_SCAN_PROBES = {
  * how a content collection loses its utilities behind a green build
  * (gco-devkit#217).
  */
-export async function mutateFrontendTailwindScanProbes(
+export async function mutateWebsiteTailwindScanProbes(
   projectDir: string,
   name: string,
 ): Promise<void> {
-  const root = path.join(projectDir, frontendDir(name));
+  const root = path.join(projectDir, websiteDir(name));
   const scriptsProbe = path.join(root, 'scripts', 't3-tailwind-scan-probe.ts');
   const sourceProbe = path.join(root, 'src', 't3-tailwind-scan-probe.ts');
   const markdownProbe = path.join(root, 'src', 't3-tailwind-scan-probe.md');
   const htmlProbe = path.join(root, 'src', 't3-tailwind-scan-probe.html');
 
-  // `scripts/` and `src/` both ship in every frontend scaffold; if either has
+  // `scripts/` and `src/` both ship in every website scaffold; if either has
   // moved, the fixture is aimed at nothing and must be re-aimed rather than
   // silently creating a new tree.
   if (!(await isDirectory(path.join(root, 'scripts')))) missing(path.join(root, 'scripts'));
@@ -636,12 +636,12 @@ export const WORKER_ENTRY_NON_HANDLER_REFUSAL =
  * is the pre-fix shape exactly. A build, `tsc`, `astro preview` and
  * `quality:local` all stay green on it — only booting the runtime refuses.
  */
-export async function mutateFrontendWorkerEntryNamedExport(
+export async function mutateWebsiteWorkerEntryNamedExport(
   projectDir: string,
   name: string,
 ): Promise<void> {
   await appendOrThrow(
-    path.join(projectDir, frontendDir(name), 'src/locale-router.ts'),
+    path.join(projectDir, websiteDir(name), 'src/locale-router.ts'),
     `\nexport const COMPONENT_ROOT = '/${name}/';\n`,
   );
 }
@@ -650,11 +650,11 @@ export async function mutateFrontendWorkerEntryNamedExport(
  * FE `format:check` ← a mis-indented file. `prettier --check` fails on any file
  * whose formatting differs. We badly-indent an existing source file.
  */
-export async function mutateFrontendFormat(
+export async function mutateWebsiteFormat(
   projectDir: string,
   name: string,
 ): Promise<void> {
-  const seo = path.join(projectDir, frontendDir(name), 'src/utils/seo.ts');
+  const seo = path.join(projectDir, websiteDir(name), 'src/utils/seo.ts');
   await appendOrThrow(
     seo,
     '\n          export const __t3FormatProbe        =        ' +
@@ -669,11 +669,11 @@ export async function mutateFrontendFormat(
  * fixture also fails `lint:fix` / the pre-commit `eslint --fix` hook — an
  * auto-fixable violation would be silently repaired there.
  */
-export async function mutateFrontendLintCode(
+export async function mutateWebsiteLintCode(
   projectDir: string,
   name: string,
 ): Promise<void> {
-  const seo = path.join(projectDir, frontendDir(name), 'src/utils/seo.ts');
+  const seo = path.join(projectDir, websiteDir(name), 'src/utils/seo.ts');
   await appendOrThrow(
     seo,
     '\n// T3 Phase-3 negative — eslint no-unused-vars violation (non-fixable).\n' +
@@ -683,7 +683,7 @@ export async function mutateFrontendLintCode(
   );
 }
 
-/** The one rule {@link mutateFrontendLintCss}'s payload trips under the shared config. */
+/** The one rule {@link mutateWebsiteLintCss}'s payload trips under the shared config. */
 export const LINT_CSS_NEGATIVE_RULE = 'declaration-block-single-line-max-declarations';
 
 /**
@@ -692,13 +692,13 @@ export const LINT_CSS_NEGATIVE_RULE = 'declaration-block-single-line-max-declara
  * rule, {@link LINT_CSS_NEGATIVE_RULE}: the upper-case hex and property name are
  * not reported.
  */
-export async function mutateFrontendLintCss(
+export async function mutateWebsiteLintCss(
   projectDir: string,
   name: string,
 ): Promise<void> {
   const css = path.join(
     projectDir,
-    frontendDir(name),
+    websiteDir(name),
     'src/styles/global.css',
   );
   await appendOrThrow(
@@ -710,7 +710,7 @@ export async function mutateFrontendLintCss(
 
 /**
  * The `.astro` file the `lint:css` units negatives write, relative to the
- * frontend. The template ships no `<style>` block, so the rows bring their own;
+ * website. The template ships no `<style>` block, so the rows bring their own;
  * `src/layouts/` is a directory the template does ship, inside `lint:css`'s
  * `src/**` glob.
  */
@@ -732,7 +732,7 @@ async function writeUnitsProbeAstro(
   name: string,
   declarations: readonly string[],
 ): Promise<void> {
-  const fe = path.join(projectDir, frontendDir(name));
+  const fe = path.join(projectDir, websiteDir(name));
   const layouts = path.join(fe, 'src/layouts');
   if (!(await isDirectory(layouts))) missing(layouts);
   const probe = path.join(fe, UNITS_PROBE_ASTRO);
@@ -761,7 +761,7 @@ async function patchThemeBlock(
   name: string,
   lines: readonly string[],
 ): Promise<void> {
-  const css = path.join(projectDir, frontendDir(name), 'src/styles/global.css');
+  const css = path.join(projectDir, websiteDir(name), 'src/styles/global.css');
   if (!(await isFile(css))) missing(css);
   await patchFile(css, (content) => {
     const opener = '\n@theme {\n';
@@ -778,7 +778,7 @@ async function patchThemeBlock(
 }
 
 /** FE `lint:css` ← a px `font-size` in an `.astro` `<style>` block. */
-export async function mutateFrontendCssPxFontSizeAstro(
+export async function mutateWebsiteCssPxFontSizeAstro(
   projectDir: string,
   name: string,
 ): Promise<void> {
@@ -786,7 +786,7 @@ export async function mutateFrontendCssPxFontSizeAstro(
 }
 
 /** FE `lint:css` ← a px `--text-*` token in `global.css`'s `@theme`. */
-export async function mutateFrontendCssPxTextToken(
+export async function mutateWebsiteCssPxTextToken(
   projectDir: string,
   name: string,
 ): Promise<void> {
@@ -798,7 +798,7 @@ export async function mutateFrontendCssPxTextToken(
  * `font-size` (`reportDescriptionlessDisables`). The comment does silence the
  * px rule, so the only problem left is the missing description.
  */
-export async function mutateFrontendCssDescriptionlessDisable(
+export async function mutateWebsiteCssDescriptionlessDisable(
   projectDir: string,
   name: string,
 ): Promise<void> {
@@ -815,7 +815,7 @@ export const REASONED_PX_TOKEN = '--text-caption: 13px;';
  * FE `lint:css` positive copy ← the allowed exception: a px `--text-*` token in
  * `@theme` under a disable comment WITH a reason (styling.md §5 Units).
  */
-export async function mutateFrontendCssReasonedPxToken(
+export async function mutateWebsiteCssReasonedPxToken(
   projectDir: string,
   name: string,
 ): Promise<void> {
@@ -829,7 +829,7 @@ export async function mutateFrontendCssReasonedPxToken(
  * FE `lint:astro` ← an `astro check` type error inside an `.astro` page. We
  * inject a type-invalid expression into the index page's frontmatter.
  */
-export async function mutateFrontendLintAstro(
+export async function mutateWebsiteLintAstro(
   projectDir: string,
   name: string,
 ): Promise<void> {
@@ -846,14 +846,14 @@ export async function mutateFrontendLintAstro(
  * FE `test:unit` ← a failing unit test. We add a `.unit.test.ts` whose
  * assertion is guaranteed false; vitest exits non-zero.
  */
-export async function mutateFrontendTestUnit(
+export async function mutateWebsiteTestUnit(
   projectDir: string,
   name: string,
 ): Promise<void> {
   await writeFile(
     path.join(
       projectDir,
-      frontendDir(name),
+      websiteDir(name),
       'src',
       't3-negative.unit.test.ts',
     ),
@@ -871,7 +871,7 @@ export async function mutateFrontendTestUnit(
 }
 
 /**
- * The file the TypeScript coverage-drop mutations write: the frontend's under
+ * The file the TypeScript coverage-drop mutations write: the website's under
  * `src/utils/`, the worker's under `src/`. Its rows find it in istanbul's report
  * by this name, so the drop is attributed to it.
  */
@@ -881,7 +881,7 @@ export const UNCOVERED_TS_FILE = 't3-uncovered.ts';
 export const UNCOVERED_GO_FILE = 't3_uncovered.go';
 
 /**
- * FE `test:unit` coverage-drop ← an uncovered exported function. The frontend
+ * FE `test:unit` coverage-drop ← an uncovered exported function. The website
  * vitest config enforces a 90% istanbul threshold over non-excluded production
  * code. Adding a sizeable exported function that NO test exercises drops
  * coverage below 90% and `vitest run --coverage` exits non-zero.
@@ -889,14 +889,14 @@ export const UNCOVERED_GO_FILE = 't3_uncovered.go';
  * The function lives in `src/utils/` (a covered, non-excluded path) and has
  * many uncovered branches so the threshold breach is unambiguous.
  */
-export async function mutateFrontendCoverageDrop(
+export async function mutateWebsiteCoverageDrop(
   projectDir: string,
   name: string,
 ): Promise<void> {
   await writeFile(
     path.join(
       projectDir,
-      frontendDir(name),
+      websiteDir(name),
       'src',
       'utils',
       UNCOVERED_TS_FILE,
@@ -909,14 +909,14 @@ export async function mutateFrontendCoverageDrop(
 /**
  * FE `test:integration` ← a failing integration test.
  */
-export async function mutateFrontendTestIntegration(
+export async function mutateWebsiteTestIntegration(
   projectDir: string,
   name: string,
 ): Promise<void> {
   await writeFile(
     path.join(
       projectDir,
-      frontendDir(name),
+      websiteDir(name),
       'src',
       't3-negative.integration.test.ts',
     ),
@@ -937,7 +937,7 @@ export async function mutateFrontendTestIntegration(
  * FE `a11y` ← an `<img>` without `alt`. The a11y check runs axe against the
  * built `dist/`; an image with no `alt` attribute is an axe violation.
  */
-export async function mutateFrontendA11y(
+export async function mutateWebsiteA11y(
   projectDir: string,
   name: string,
 ): Promise<void> {
@@ -961,7 +961,7 @@ export async function mutateFrontendA11y(
  * injects beside an island) is treated as inline and never evaluated. Each
  * button carries text so `button-name` does not fire alongside.
  */
-export async function mutateFrontendA11yTargetSize(
+export async function mutateWebsiteA11yTargetSize(
   projectDir: string,
   name: string,
 ): Promise<void> {
@@ -986,7 +986,7 @@ export async function mutateFrontendA11yTargetSize(
  * name alone), so the mutation gives it one, through the `(t) => string` shape
  * `PageMeta` takes; every language's home page then builds the placeholder.
  */
-export async function mutateFrontendSeo(
+export async function mutateWebsiteSeo(
   projectDir: string,
   name: string,
 ): Promise<void> {
@@ -1009,11 +1009,11 @@ export async function mutateFrontendSeo(
  * which recompiles every catalog and would repair the mutation before the
  * assert read it.
  */
-export async function mutateFrontendEmptyCatalog(
+export async function mutateWebsiteEmptyCatalog(
   projectDir: string,
   name: string,
 ): Promise<string> {
-  const catalogs = path.join(projectDir, frontendDir(name), 'public/_i18n');
+  const catalogs = path.join(projectDir, websiteDir(name), 'public/_i18n');
   if (!(await isDirectory(catalogs))) missing(catalogs);
   const defaultLocale = await projectDefaultLocale(projectDir);
   const tag = (await readdir(catalogs))
@@ -1032,11 +1032,11 @@ export async function mutateFrontendEmptyCatalog(
  * `meta.title(t)` itself, so the languages page, whose title interpolates the
  * site's name, carries U+2068/U+2069 in its head.
  */
-export async function mutateFrontendHeadIsolates(
+export async function mutateWebsiteHeadIsolates(
   projectDir: string,
   name: string,
 ): Promise<void> {
-  const layout = path.join(projectDir, frontendDir(name), 'src/layouts/BaseLayout.astro');
+  const layout = path.join(projectDir, websiteDir(name), 'src/layouts/BaseLayout.astro');
   await patchFile(layout, (content) =>
     content.replace('stripIsolates(meta.title(t))', 'meta.title(t)'),
   );
@@ -1047,7 +1047,7 @@ export async function mutateFrontendHeadIsolates(
  * changed. The `/languages/` entry for `tag` is given another language's `lang`
  * while its `data-locale`, `dir` and name stay its own.
  */
-export async function mutateFrontendLanguageEntryLang(
+export async function mutateWebsiteLanguageEntryLang(
   projectDir: string,
   name: string,
   tag: string,
@@ -1076,7 +1076,7 @@ export async function mutateFrontendLanguageEntryLang(
  * document is measured unconditionally, whereas an external asset resolves
  * against the Astro `base` and might not be discovered at all.
  */
-export async function mutateFrontendPerfBudget(
+export async function mutateWebsitePerfBudget(
   projectDir: string,
   name: string,
 ): Promise<void> {
@@ -1092,7 +1092,7 @@ export async function mutateFrontendPerfBudget(
  * The caller installs the island first (`installProbeIsland`): the template
  * ships none.
  *
- * The sibling `mutateFrontendPerfBudget` above breaches through the rendered
+ * The sibling `mutateWebsitePerfBudget` above breaches through the rendered
  * HTML document, which the checker has measured since long before this tool
  * walked any graph. This one breaches through payload the page reaches ONLY by
  * following `<astro-island component-url>` into an emitted chunk and lexing that
@@ -1114,11 +1114,11 @@ export async function mutateFrontendPerfBudget(
  * so a template edit that moves either one surfaces loudly instead of leaving a
  * negative that silently stopped breaching.
  */
-export async function mutateFrontendIslandPayload(
+export async function mutateWebsiteIslandPayload(
   projectDir: string,
   name: string,
 ): Promise<void> {
-  const fe = path.join(projectDir, frontendDir(name));
+  const fe = path.join(projectDir, websiteDir(name));
   const islandDir = path.join(fe, 'src/modules/counter/components');
   await writeFile(
     path.join(islandDir, `${ISLAND_PAYLOAD_MODULE}.ts`),
@@ -1148,10 +1148,10 @@ export async function mutateFrontendIslandPayload(
  * both keys to show the difference is real rather than asserted.
  */
 export function reactProbePagePath(
-  frontendName: string,
+  websiteName: string,
   defaultLocale: string,
 ): string {
-  return `/${frontendName}/${defaultLocale}/react-probe`;
+  return `/${websiteName}/${defaultLocale}/react-probe`;
 }
 
 /**
@@ -1182,11 +1182,11 @@ export const REACT_PROBE_ROUTE = 'react-probe';
  * `[locale]` route, so it builds once, in the default language: one page, one
  * budget key.
  */
-export async function mutateFrontendReactIsland(
+export async function mutateWebsiteReactIsland(
   projectDir: string,
   name: string,
 ): Promise<void> {
-  const fe = path.join(projectDir, frontendDir(name));
+  const fe = path.join(projectDir, websiteDir(name));
   const moduleDir = path.join(fe, 'src/modules/react-probe');
   await mkdir(moduleDir, { recursive: true });
   await writeFile(
@@ -1271,7 +1271,7 @@ interface LighthouseBudgetEntry {
  * the caller from what the page actually MEASURED, so the control leg never
  * hard-codes a byte count and never has to be re-tuned when the React runtime
  * changes size. That is not hypothetical: the same probe page measures 59 KB of
- * JS on a frontend-only scaffold and 115 KB on `full-multi-stack`.
+ * JS on a website-only scaffold and 115 KB on `full-multi-stack`.
  *
  * The caller must cover EVERY budget the page exceeds, not only the category it
  * is nominally about — a page over the `script` budget by enough is usually over
@@ -1286,7 +1286,7 @@ export async function setPageWeightBudgetOverride(
 ): Promise<void> {
   const budgetsFile = path.join(
     projectDir,
-    frontendDir(name),
+    websiteDir(name),
     'performance-budgets.json',
   );
   await patchFile(budgetsFile, (content) => {
@@ -1404,25 +1404,25 @@ export async function mutateCopyleftLockfileEntry(
   await writeFile(lockPath, mutated, 'utf-8');
 }
 
-// ─── frontend Svelte-island checks ───────────────────────────────────────────
+// ─── website Svelte-island checks ───────────────────────────────────────────
 //
 // The template ships no island: these mutate the probe island the caller
 // installs into its copy first (`installProbeIsland`). `patchFile` throws when
 // the island is absent, so a caller that forgot the install fails loudly.
 
-/** The probe island's `.svelte` source, relative to its frontend. */
+/** The probe island's `.svelte` source, relative to its website. */
 export const SVELTE_ISLAND_FILE = 'src/modules/counter/components/Counter.svelte';
 
-/** Path to the probe island's `.svelte` source in a frontend. */
+/** Path to the probe island's `.svelte` source in a website. */
 function svelteIsland(projectDir: string, name: string): string {
-  return path.join(projectDir, frontendDir(name), SVELTE_ISLAND_FILE);
+  return path.join(projectDir, websiteDir(name), SVELTE_ISLAND_FILE);
 }
 
 /** Path to the probe island's co-located `@testing-library/svelte` unit test. */
 function svelteIslandTest(projectDir: string, name: string): string {
   return path.join(
     projectDir,
-    frontendDir(name),
+    websiteDir(name),
     'src/modules/counter/components/Counter.unit.test.ts',
   );
 }
@@ -1437,7 +1437,7 @@ function svelteIslandTest(projectDir: string, name: string): string {
  * making the failure attributable to the type gate rather than an incidental
  * unused-symbol error.
  */
-export async function mutateFrontendSvelteLint(
+export async function mutateWebsiteSvelteLint(
   projectDir: string,
   name: string,
 ): Promise<void> {
@@ -1457,7 +1457,7 @@ export async function mutateFrontendSvelteLint(
  * file-attributed positive: it proves the `.svelte` island test is
  * actually EXECUTED, not merely present in a suite whose other tests pass.
  */
-export async function mutateFrontendSvelteTest(
+export async function mutateWebsiteSvelteTest(
   projectDir: string,
   name: string,
 ): Promise<void> {
@@ -1478,7 +1478,7 @@ export async function mutateFrontendSvelteTest(
  * binding, so `no-unused-vars` never pre-empts it — the ONLY error is
  * `module-boundary`.
  */
-export async function mutateFrontendSvelteBoundary(
+export async function mutateWebsiteSvelteBoundary(
   projectDir: string,
   name: string,
 ): Promise<void> {
@@ -1501,7 +1501,7 @@ export async function mutateFrontendSvelteBoundary(
  * no `alt` triggers `a11y_missing_attribute` → `lint:code` exits non-zero.
  * This is the sole repeatable proof that the `.svelte` static-a11y gate fires.
  */
-export async function mutateFrontendSvelteA11y(
+export async function mutateWebsiteSvelteA11y(
   projectDir: string,
   name: string,
 ): Promise<void> {
@@ -1532,13 +1532,13 @@ export async function mutateFrontendSvelteA11y(
  * Throws if the scaffold no longer emits the fitness test itself: without it
  * nothing scans `src/shared/`, and the negative would pass vacuously.
  */
-export async function mutateFrontendArchitectureFitness(
+export async function mutateWebsiteArchitectureFitness(
   projectDir: string,
   name: string,
 ): Promise<void> {
   const fitnessTest = path.join(
     projectDir,
-    frontendDir(name),
+    websiteDir(name),
     'src',
     'architecture.unit.test.ts',
   );
@@ -1546,7 +1546,7 @@ export async function mutateFrontendArchitectureFitness(
 
   const probe = path.join(
     projectDir,
-    frontendDir(name),
+    websiteDir(name),
     'src',
     'shared',
     'components',
@@ -2521,7 +2521,7 @@ export async function mutateGoCoverageDrop(
  * survives every CSS layer and occupies a guaranteed-large pixel region the
  * screenshot diff can't miss on any viewport.
  */
-export async function mutateFrontendVrtStyle(
+export async function mutateWebsiteVrtStyle(
   projectDir: string,
   name: string,
 ): Promise<void> {
@@ -2594,7 +2594,7 @@ export async function mutateE2eLintCode(projectDir: string): Promise<void> {
 
 /**
  * An exported TS module with many uncovered branches and NO accompanying test —
- * the coverage-drop fixture for both the frontend and the worker. Big enough
+ * the coverage-drop fixture for both the website and the worker. Big enough
  * that, added to a small scaffold's coverage denominator, it pushes the
  * function/branch/line/statement ratios below the 90% istanbul threshold.
  */

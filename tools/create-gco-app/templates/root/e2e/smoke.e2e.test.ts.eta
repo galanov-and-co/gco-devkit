@@ -1,24 +1,24 @@
 <% const components = it.components; -%>
-<% const frontend = components.find((c) => c.type === 'frontend'); -%>
-<% const frontendBase = components.filter((c) => c.type === 'frontend').length === 1 ? '/' : `/${frontend?.name ?? ''}/`; -%>
-<% const frontendHome = `${frontendBase}en/`; -%>
+<% const website = components.find((c) => c.type === 'website'); -%>
+<% const websiteBase = components.filter((c) => c.type === 'website').length === 1 ? '/' : `/${website?.name ?? ''}/`; -%>
+<% const websiteHome = `${websiteBase}en/`; -%>
 <% const backend = components.find((c) => c.type === 'go'); -%>
 <% const worker = components.find((c) => c.type === 'worker'); -%>
-<% const hasHttpComponent = Boolean(frontend || backend || worker); -%>
+<% const hasHttpComponent = Boolean(website || backend || worker); -%>
 <% if (hasHttpComponent) { -%>
 import { expect, test } from '@playwright/test';
 <% } else { -%>
 import { test } from '@playwright/test';
 <% } -%>
 
-<% if (frontend) { -%>
-test('frontend home page responds @smoke', async ({ page }) => {
-  await page.goto('<%= frontendHome %>');
-  await expect(page.getByRole('heading', { name: '<%= frontend.name %>' })).toBeVisible();
+<% if (website) { -%>
+test('website home page responds @smoke', async ({ page }) => {
+  await page.goto('<%= websiteHome %>');
+  await expect(page.getByRole('heading', { name: '<%= website.name %>' })).toBeVisible();
 });
 <% } -%>
 <% if (backend) { -%>
-<%= frontend ? '\n' : '' %>test('backend health endpoint responds @smoke', async ({ request }) => {
+<%= website ? '\n' : '' %>test('backend health endpoint responds @smoke', async ({ request }) => {
   const response = await request.get('<%= it.goRoutePrefix(backend.name, components) %>/health');
   expect(response.ok()).toBe(true);
 
@@ -27,7 +27,7 @@ test('frontend home page responds @smoke', async ({ page }) => {
 });
 <% } -%>
 <% if (worker) { -%>
-<%= frontend || backend ? '\n' : '' %>test('worker health endpoint responds @smoke', async ({ request }) => {
+<%= website || backend ? '\n' : '' %>test('worker health endpoint responds @smoke', async ({ request }) => {
   const response = await request.get('/edge/<%= worker.name %>/health');
   expect(response.ok()).toBe(true);
 

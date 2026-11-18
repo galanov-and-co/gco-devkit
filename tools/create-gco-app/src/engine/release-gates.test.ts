@@ -317,7 +317,7 @@ const SETS: ComponentSet[] = [
   {
     name: 'no mobile',
     components: [
-      { name: 'web', type: 'frontend', path: 'frontend/web' },
+      { name: 'web', type: 'website', path: 'website/web' },
       { name: 'api', type: 'worker', path: 'edge/workers/api' },
     ],
     databases: [],
@@ -325,7 +325,7 @@ const SETS: ComponentSet[] = [
   {
     name: 'one mobile + web',
     components: [
-      { name: 'web', type: 'frontend', path: 'frontend/web' },
+      { name: 'web', type: 'website', path: 'website/web' },
       { name: 'app', type: 'mobile', path: 'mobile/app' },
     ],
     databases: [],
@@ -333,7 +333,7 @@ const SETS: ComponentSet[] = [
   {
     name: 'several mobile + api + web, with a D1 database',
     components: [
-      { name: 'web', type: 'frontend', path: 'frontend/web' },
+      { name: 'web', type: 'website', path: 'website/web' },
       { name: 'api', type: 'worker', path: 'edge/workers/api' },
       { name: 'svc', type: 'go', path: 'server/svc' },
       { name: 'rider', type: 'mobile', path: 'mobile/rider' },
@@ -356,7 +356,7 @@ const SETS: ComponentSet[] = [
     name: 'a component whose path extends a worker path, with a D1 database',
     components: [
       { name: 'api', type: 'worker', path: 'edge/workers/api' },
-      { name: 'api-v2', type: 'frontend', path: 'edge/workers/api-v2' },
+      { name: 'api-v2', type: 'website', path: 'edge/workers/api-v2' },
     ],
     databases: [{ type: 'd1', name: 'main', path: 'edge/d1/main', schemas: [] }],
   },
@@ -427,10 +427,10 @@ describe('the status-function model', () => {
     const { outcomes, expected } = table(set, mutant);
     expect(outcomes).not.toEqual(expected);
     expect(outcomes).toContain(
-      '[frontend/web] upload=["frontend/web"] migrate=skipped deploy=skipped',
+      '[website/web] upload=["website/web"] migrate=skipped deploy=skipped',
     );
     expect(expected).toContain(
-      '[frontend/web] upload=["frontend/web"] migrate=skipped deploy=["frontend/web"]',
+      '[website/web] upload=["website/web"] migrate=skipped deploy=["website/web"]',
     );
   });
 
@@ -457,7 +457,7 @@ describe('release.yml upload gate', () => {
     const jobs = await renderJobs({
       name: 'substring',
       components: [
-        { name: 'ap', type: 'frontend', path: 'mobile/ap' },
+        { name: 'ap', type: 'website', path: 'mobile/ap' },
         { name: 'app', type: 'mobile', path: 'mobile/app' },
       ],
       databases: [],

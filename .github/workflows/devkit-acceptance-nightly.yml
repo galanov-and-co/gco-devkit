@@ -288,7 +288,7 @@ jobs:
         env:
           GCO_ACCEPTANCE_CAPS: node,pnpm,go,docker,docker-dind,browsers
           GCO_ACCEPTANCE_JSON_REPORT: ${{ github.workspace }}/tools/create-gco-app/acceptance/.out/times-visual.json
-        run: pnpm -C tools/create-gco-app test:acceptance:shared acceptance/tests/run-frontend-visual.acceptance.test.ts
+        run: pnpm -C tools/create-gco-app test:acceptance:shared acceptance/tests/run-website-visual.acceptance.test.ts
 
       - name: Upload the times and the ledger
         if: ${{ always() }}

@@ -365,7 +365,7 @@ describe('the root template catalogs', () => {
       const dir = await imported();
       const lock = readLock(dir);
       lock.ledger['some-go-ahead'] = { calls: 3, outputTokens: 10, log: [] };
-      lock.files['frontend/web/src/i18n/locales.ts'] = 'DDDDDDDDDDDDDDDD';
+      lock.files['website/web/src/i18n/locales.ts'] = 'DDDDDDDDDDDDDDDD';
       lock.files['i18n/resolved-sets.json'] = 'EEEEEEEEEEEEEEEE';
       writeLock(dir, lock);
       const problems = await check(dir);
@@ -377,7 +377,7 @@ describe('the root template catalogs', () => {
       expect(Object.keys(written.files).sort()).toEqual(['i18n/ar-XB.json', 'i18n/en-XA.json', 'i18n/fr.json']);
       expect(dropped).toEqual([
         expect.stringContaining('the go-ahead ledger (some-go-ahead)'),
-        expect.stringMatching(/the hash of 2 file\(s\).*frontend\/web\/src\/i18n\/locales\.ts, i18n\/resolved-sets\.json/),
+        expect.stringMatching(/the hash of 2 file\(s\).*i18n\/resolved-sets\.json, website\/web\/src\/i18n\/locales\.ts/),
       ]);
     }, 60_000);
 

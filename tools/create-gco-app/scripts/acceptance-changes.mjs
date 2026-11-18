@@ -10,7 +10,7 @@
  * - `run`: the acceptance suite's fleet shards. True when the change touches `tools/create-gco-app/`, a package the
  *   templates link (a workspace package a scaffold installs, or one of its production dependencies: see
  *   `linkedPackageDirs`), a `gco-*.yml` reusable workflow or a composite action under `.github/actions/`.
- * - `visual`: `run-frontend-visual`, in `acceptance-visual`. It follows `run`.
+ * - `visual`: `run-website-visual`, in `acceptance-visual`. It follows `run`.
  * - `parity`: `acceptance-parity`. False only when every changed file is in the skip set: a file of a workspace package
  *   outside create-gco-app's dependency closure, a Markdown file outside `tools/create-gco-app/`, or
  *   `.release-please-manifest.json`. Any other file runs it, an unlisted root file included.

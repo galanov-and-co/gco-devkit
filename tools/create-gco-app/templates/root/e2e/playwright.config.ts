@@ -11,7 +11,7 @@ import { defineConfig, devices } from '@playwright/test';
  * Root-level Full-Stack E2E Configuration for Playwright
  *
  * This config runs end-to-end tests that exercise the complete request path:
- * browser -> Traefik -> Astro frontend / Go API -> Postgres database.
+ * browser -> Traefik -> Astro website / Go API -> Postgres database.
  *
  * Port Discovery Flow:
  * 1. Docker Compose is started externally: `pnpm stack:up` or `docker compose up`
@@ -32,7 +32,7 @@ const baseURL = process.env['BASE_URL'] ?? `http://localhost:${process.env['HOST
 
 // noinspection JSUnusedGlobalSymbols
 export default defineConfig({
-  // Test matching pattern — filename-based discovery (matches frontend convention)
+  // Test matching pattern — filename-based discovery (matches website convention)
   testMatch: '**/*.e2e.test.ts',
 
   // Global timeout settings (longer for full-stack flows)

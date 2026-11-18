@@ -17,7 +17,7 @@ const TEMPLATES_DIR = existsSync(_candidateDeep)
 type WorkflowType = Component['type'];
 
 const COMPONENT_WORKFLOW_TYPES: WorkflowType[] = [
-  'frontend',
+  'website',
   'worker',
   'go',
   'mobile',
@@ -117,7 +117,7 @@ function buildWorkflowContext(
     components,
     hasComponentType: {
       ...context.hasComponentType,
-      frontend: hasComponent(components, 'frontend'),
+      website: hasComponent(components, 'website'),
       worker: hasComponent(components, 'worker'),
       go: hasComponent(components, 'go'),
     },
@@ -131,7 +131,7 @@ function buildWorkflowContext(
  * Layout conventions:
  * - `common/` renders once (e2e/release/renovate/etc.), with a small feature
  *   gate for openapi.
- * - `{frontend,worker,go}/ci-like.yml.eta` renders once per component.
+ * - `{website,worker,go}/ci-like.yml.eta` renders once per component.
  * - `{worker,go}/deploy.yml.eta` renders once per component type.
  * - `{d1,postgres}/ci.yml.eta` renders once per database resource of its type.
  */

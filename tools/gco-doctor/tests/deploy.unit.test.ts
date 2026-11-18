@@ -17,7 +17,7 @@ afterEach(() => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-const FRONTEND: Component = { type: 'frontend', name: 'web', path: 'frontend/web' };
+const WEBSITE: Component = { type: 'website', name: 'web', path: 'website/web' };
 const WORKER: Component = { type: 'worker', name: 'api', path: 'edge/workers/api' };
 
 function manifest(...components: Component[]): ProjectManifest {
@@ -40,10 +40,10 @@ function write(component: Component, file: string, text: string): void {
 }
 
 function sitePackage(prod = 'https://demo.dev', staging = 'https://staging.demo.dev'): string {
-  return JSON.stringify({ name: '@frontend/web', config: { PROD_SITE_URL: prod, STAGING_SITE_URL: staging } });
+  return JSON.stringify({ name: '@website/web', config: { PROD_SITE_URL: prod, STAGING_SITE_URL: staging } });
 }
 
-/** The shape a scaffolded frontend's mode switch writes, with overridable env bodies. */
+/** The shape a scaffolded website's mode switch writes, with overridable env bodies. */
 function wrangler(options: { top?: string; staging?: string; production?: string } = {}): string {
   return [
     'name = "demo-web"',
@@ -68,12 +68,12 @@ function wrangler(options: { top?: string; staging?: string; production?: string
   ].join('\n');
 }
 
-/** Production routes that serve only the frontend's path prefix, as several frontends sharing a host do. */
+/** Production routes that serve only the website's path prefix, as several websites sharing a host do. */
 const PREFIX_ONLY =
   'workers_dev = false\npreview_urls = false\nroutes = [ { pattern = "demo.dev/web", zone_name = "demo.dev" }, { pattern = "demo.dev/web/*", zone_name = "demo.dev" } ]';
 
 /** A production caller of the shared deploy, as the scaffold writes one, passing `verifyUrl`. */
-function caller(file: string, verifyUrl: string, frontendPath = FRONTEND.path): void {
+function caller(file: string, verifyUrl: string, websitePath = WEBSITE.path): void {
   const dir = path.join(root, '.github', 'workflows');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(
@@ -82,9 +82,9 @@ function caller(file: string, verifyUrl: string, frontendPath = FRONTEND.path): 
       'on: workflow_dispatch',
       'jobs:',
       '  deploy:',
-      '    uses: galanov-and-co/gco-devkit/.github/workflows/gco-frontend-deploy-production.yml@v1',
+      '    uses: galanov-and-co/gco-devkit/.github/workflows/gco-website-deploy-production.yml@v1',
       '    with:',
-      `      frontend-path: ${frontendPath}`,
+      `      website-path: ${websitePath}`,
       `      verify-url: ${JSON.stringify(verifyUrl)}`,
       '    secrets: inherit',
       '',
@@ -101,49 +101,49 @@ const warnings = (results: RuleResult[]): string[] =>
   results.filter((r) => r.severity === 'warn').map((r) => r.message);
 
 describe('deploy rule — a conforming config', () => {
-  it('reports nothing for a frontend and a Worker that route both environments', async () => {
-    write(FRONTEND, 'wrangler.toml', wrangler());
-    write(FRONTEND, 'package.json', sitePackage());
+  it('reports nothing for a website and a Worker that route both environments', async () => {
+    write(WEBSITE, 'wrangler.toml', wrangler());
+    write(WEBSITE, 'package.json', sitePackage());
     write(WORKER, 'wrangler.toml', wrangler({ top: '' }).replace(/demo\.dev\/\*/g, 'demo.dev/api/*'));
-    expect(await run(FRONTEND, WORKER)).toEqual([]);
+    expect(await run(WEBSITE, WORKER)).toEqual([]);
   });
 
   it('accepts several routes, and a wildcard host and path matching the site root', async () => {
     write(
-      FRONTEND,
+      WEBSITE,
       'wrangler.toml',
       wrangler({
         production:
           'workers_dev = false\npreview_urls = false\nroutes = [ { pattern = "demo.dev/web/*", zone_name = "demo.dev" }, { pattern = "*demo.dev/*", zone_name = "demo.dev" } ]',
       }),
     );
-    write(FRONTEND, 'package.json', sitePackage('https://www.demo.dev'));
-    expect(await run(FRONTEND)).toEqual([]);
+    write(WEBSITE, 'package.json', sitePackage('https://www.demo.dev'));
+    expect(await run(WEBSITE)).toEqual([]);
   });
 
   it('reads an environment `route` table as a one-entry `routes`, as the route guard does', async () => {
     write(
-      FRONTEND,
+      WEBSITE,
       'wrangler.toml',
       wrangler({
         production:
           'workers_dev = false\npreview_urls = false\nroute = { pattern = "demo.dev/*", zone_name = "demo.dev" }',
       }),
     );
-    write(FRONTEND, 'package.json', sitePackage());
-    expect(await run(FRONTEND)).toEqual([]);
+    write(WEBSITE, 'package.json', sitePackage());
+    expect(await run(WEBSITE)).toEqual([]);
   });
 
   it('takes workers_dev and preview_urls from the top level when an environment omits them', async () => {
     write(
-      FRONTEND,
+      WEBSITE,
       'wrangler.toml',
       wrangler({
         staging: 'routes = [ { pattern = "staging.demo.dev/*", zone_name = "demo.dev" } ]',
       }),
     );
-    write(FRONTEND, 'package.json', sitePackage());
-    expect(await run(FRONTEND)).toEqual([]);
+    write(WEBSITE, 'package.json', sitePackage());
+    expect(await run(WEBSITE)).toEqual([]);
   });
 
   it('skips go and mobile components', async () => {
@@ -159,34 +159,34 @@ describe('deploy rule — a conforming config', () => {
 describe('deploy rule — each listed violation is an error', () => {
   it('a top-level `routes` or `route`', async () => {
     write(
-      FRONTEND,
+      WEBSITE,
       'wrangler.toml',
       wrangler({ top: 'routes = [ { pattern = "demo.dev/*", zone_name = "demo.dev" } ]' }),
     );
-    write(FRONTEND, 'package.json', sitePackage());
-    const results = await run(FRONTEND);
+    write(WEBSITE, 'package.json', sitePackage());
+    const results = await run(WEBSITE);
     expect(errors(results)).toEqual([
       'Top-level `routes` is inherited by every environment, so staging would claim the production hosts',
     ]);
     expect(results[0]?.line).toBe(5);
 
-    write(FRONTEND, 'wrangler.toml', wrangler({ top: 'route = "demo.dev/*"' }));
-    expect(errors(await run(FRONTEND))).toEqual([
+    write(WEBSITE, 'wrangler.toml', wrangler({ top: 'route = "demo.dev/*"' }));
+    expect(errors(await run(WEBSITE))).toEqual([
       'Top-level `route` is inherited by every environment, so staging would claim the production hosts',
     ]);
   });
 
   it('an environment with no routes, or with no table at all', async () => {
-    write(FRONTEND, 'wrangler.toml', wrangler({ staging: 'workers_dev = false\npreview_urls = false' }));
-    write(FRONTEND, 'package.json', sitePackage());
-    expect(errors(await run(FRONTEND))).toEqual(['[env.staging] declares no routes']);
+    write(WEBSITE, 'wrangler.toml', wrangler({ staging: 'workers_dev = false\npreview_urls = false' }));
+    write(WEBSITE, 'package.json', sitePackage());
+    expect(errors(await run(WEBSITE))).toEqual(['[env.staging] declares no routes']);
 
     write(
-      FRONTEND,
+      WEBSITE,
       'wrangler.toml',
       wrangler({ staging: 'workers_dev = false\npreview_urls = false\nroutes = []' }),
     );
-    expect(errors(await run(FRONTEND))).toEqual(['[env.staging] declares no routes']);
+    expect(errors(await run(WEBSITE))).toEqual(['[env.staging] declares no routes']);
 
     write(WORKER, 'wrangler.toml', 'name = "api"\nworkers_dev = false\npreview_urls = false\n');
     expect(errors(await run(WORKER))).toEqual(['No [env.staging]', 'No [env.production]']);
@@ -194,7 +194,7 @@ describe('deploy rule — each listed violation is an error', () => {
 
   it('a bare-string route, an env `route`, `custom_domain`, `zone_id`, or a missing key', async () => {
     write(
-      FRONTEND,
+      WEBSITE,
       'wrangler.toml',
       wrangler({
         production: [
@@ -205,8 +205,8 @@ describe('deploy rule — each listed violation is an error', () => {
         ].join('\n'),
       }),
     );
-    write(FRONTEND, 'package.json', sitePackage());
-    expect(errors(await run(FRONTEND))).toEqual([
+    write(WEBSITE, 'package.json', sitePackage());
+    expect(errors(await run(WEBSITE))).toEqual([
       '[env.production] declares both `route` and `routes`',
       '[env.production] route "demo.dev/*" is a bare string',
       '[env.production] route demo.dev is a custom domain',
@@ -220,7 +220,7 @@ describe('deploy rule — each listed violation is an error', () => {
 
   it('workers_dev or preview_urls not false, in the environment or inherited', async () => {
     write(
-      FRONTEND,
+      WEBSITE,
       'wrangler.toml',
       wrangler({
         production:
@@ -228,17 +228,17 @@ describe('deploy rule — each listed violation is an error', () => {
         // Drops the first, top-level, `preview_urls`, so production inherits nothing.
       }).replace(/^preview_urls = false\n/m, ''),
     );
-    write(FRONTEND, 'package.json', sitePackage());
-    expect(errors(await run(FRONTEND))).toEqual([
+    write(WEBSITE, 'package.json', sitePackage());
+    expect(errors(await run(WEBSITE))).toEqual([
       '[env.production] workers_dev is true',
       '[env.production] preview_urls is not set',
     ]);
   });
 
   it('the PROD_SITE_URL host served by no production route', async () => {
-    write(FRONTEND, 'wrangler.toml', wrangler());
-    write(FRONTEND, 'package.json', sitePackage('https://www.demo.dev'));
-    const results = await run(FRONTEND);
+    write(WEBSITE, 'wrangler.toml', wrangler());
+    write(WEBSITE, 'package.json', sitePackage('https://www.demo.dev'));
+    const results = await run(WEBSITE);
     expect(errors(results)).toEqual([
       'config.PROD_SITE_URL host www.demo.dev is served by no [env.production] route (demo.dev/*)',
     ]);
@@ -246,23 +246,23 @@ describe('deploy rule — each listed violation is an error', () => {
   });
 
   it('a PROD_SITE_URL that is missing, not a URL, or not an origin', async () => {
-    write(FRONTEND, 'wrangler.toml', wrangler());
+    write(WEBSITE, 'wrangler.toml', wrangler());
     for (const [config, message] of [
       [{}, 'config.PROD_SITE_URL is not set'],
       [{ PROD_SITE_URL: 'demo.dev' }, 'config.PROD_SITE_URL demo.dev is not a URL'],
       [{ PROD_SITE_URL: 'https://demo.dev/web' }, 'config.PROD_SITE_URL https://demo.dev/web is not an origin'],
     ] as const) {
-      write(FRONTEND, 'package.json', JSON.stringify({ name: '@frontend/web', config }));
-      const results = await run(FRONTEND);
+      write(WEBSITE, 'package.json', JSON.stringify({ name: '@website/web', config }));
+      const results = await run(WEBSITE);
       expect(errors(results)).toEqual([message]);
       expect(results[0]?.file).toBe('package.json');
     }
   });
 
   it('a wrangler.toml that does not parse, and a Worker with none', async () => {
-    write(FRONTEND, 'wrangler.toml', 'name = "demo-web\n');
-    write(FRONTEND, 'package.json', sitePackage());
-    const parsed = errors(await run(FRONTEND));
+    write(WEBSITE, 'wrangler.toml', 'name = "demo-web\n');
+    write(WEBSITE, 'package.json', sitePackage());
+    const parsed = errors(await run(WEBSITE));
     expect(parsed).toHaveLength(1);
     expect(parsed[0]).toMatch(/^wrangler\.toml does not parse: /);
 
@@ -273,15 +273,15 @@ describe('deploy rule — each listed violation is an error', () => {
 describe('deploy rule — warnings', () => {
   it('the STAGING_SITE_URL host served by no staging route is a warning only', async () => {
     write(
-      FRONTEND,
+      WEBSITE,
       'wrangler.toml',
       wrangler({
         staging:
           'workers_dev = false\npreview_urls = false\nroutes = [ { pattern = "auth-staging.demo.dev/*", zone_name = "demo.dev" } ]',
       }),
     );
-    write(FRONTEND, 'package.json', sitePackage());
-    const results = await run(FRONTEND);
+    write(WEBSITE, 'package.json', sitePackage());
+    const results = await run(WEBSITE);
     expect(errors(results)).toEqual([]);
     expect(warnings(results)).toEqual([
       'config.STAGING_SITE_URL host staging.demo.dev is served by no [env.staging] route (auth-staging.demo.dev/*)',
@@ -290,15 +290,15 @@ describe('deploy rule — warnings', () => {
 
   it('a production host served only under a path prefix: the verify fetches `/`', async () => {
     write(
-      FRONTEND,
+      WEBSITE,
       'wrangler.toml',
       wrangler({
         production:
           'workers_dev = false\npreview_urls = false\nroutes = [ { pattern = "demo.dev/web", zone_name = "demo.dev" }, { pattern = "demo.dev/web/*", zone_name = "demo.dev" } ]',
       }),
     );
-    write(FRONTEND, 'package.json', sitePackage());
-    const results = await run(FRONTEND);
+    write(WEBSITE, 'package.json', sitePackage());
+    const results = await run(WEBSITE);
     expect(errors(results)).toEqual([]);
     expect(warnings(results)).toEqual([
       'The production verify fetches https://demo.dev/ (config.PROD_SITE_URL), which no [env.production] route serves (demo.dev/web, demo.dev/web/*)',
@@ -306,22 +306,22 @@ describe('deploy rule — warnings', () => {
   });
 
   it('a production caller verify-url whose path no production route serves', async () => {
-    write(FRONTEND, 'wrangler.toml', wrangler({ production: PREFIX_ONLY }));
-    write(FRONTEND, 'package.json', sitePackage());
+    write(WEBSITE, 'wrangler.toml', wrangler({ production: PREFIX_ONLY }));
+    write(WEBSITE, 'package.json', sitePackage());
     caller('web-deploy-production.yml', 'https://demo.dev/admin/');
-    const results = await run(FRONTEND);
+    const results = await run(WEBSITE);
     expect(errors(results)).toEqual([]);
     expect(warnings(results)).toEqual([
       'The production verify fetches https://demo.dev/admin/ (verify-url in .github/workflows/web-deploy-production.yml), which no [env.production] route serves (demo.dev/web, demo.dev/web/*)',
     ]);
   });
 
-  it('a frontend before its first mode switch, and a JSON config', async () => {
-    expect(await run(FRONTEND)).toEqual([
+  it('a website before its first mode switch, and a JSON config', async () => {
+    expect(await run(WEBSITE)).toEqual([
       {
-        resource: 'frontend/web',
+        resource: 'website/web',
         file: 'wrangler.toml',
-        message: 'No wrangler.toml: the frontend has not chosen a mode yet',
+        message: 'No wrangler.toml: the website has not chosen a mode yet',
         action: 'Run `pnpm mode:static` or `pnpm mode:ssr` to write it, then commit everything the switch changed',
         severity: 'warn',
       },
@@ -336,33 +336,33 @@ describe('deploy rule — warnings', () => {
 
 describe('deploy rule — the production verify URL', () => {
   it("reads the caller's verify-url: a path the production routes serve passes", async () => {
-    write(FRONTEND, 'wrangler.toml', wrangler({ production: PREFIX_ONLY }));
-    write(FRONTEND, 'package.json', sitePackage());
+    write(WEBSITE, 'wrangler.toml', wrangler({ production: PREFIX_ONLY }));
+    write(WEBSITE, 'package.json', sitePackage());
     caller('web-deploy-production.yml', 'https://demo.dev/web/');
-    expect(await run(FRONTEND)).toEqual([]);
+    expect(await run(WEBSITE)).toEqual([]);
     caller('web-deploy-production.yml', 'https://demo.dev/web');
-    expect(await run(FRONTEND)).toEqual([]);
+    expect(await run(WEBSITE)).toEqual([]);
   });
 
-  it('ignores a caller for another frontend, and a verify-url expression it cannot read', async () => {
-    write(FRONTEND, 'wrangler.toml', wrangler({ production: PREFIX_ONLY }));
-    write(FRONTEND, 'package.json', sitePackage());
-    caller('other.yml', 'https://demo.dev/web/', 'frontend/other');
+  it('ignores a caller for another website, and a verify-url expression it cannot read', async () => {
+    write(WEBSITE, 'wrangler.toml', wrangler({ production: PREFIX_ONLY }));
+    write(WEBSITE, 'package.json', sitePackage());
+    caller('other.yml', 'https://demo.dev/web/', 'website/other');
     caller('web.yml', '${{ inputs.url }}');
-    expect(warnings(await run(FRONTEND))).toEqual([
+    expect(warnings(await run(WEBSITE))).toEqual([
       'The production verify fetches https://demo.dev/ (config.PROD_SITE_URL), which no [env.production] route serves (demo.dev/web, demo.dev/web/*)',
     ]);
   });
 
   it('a verify-url on an unrouted host, or with a query, is an error', async () => {
-    write(FRONTEND, 'wrangler.toml', wrangler());
-    write(FRONTEND, 'package.json', sitePackage());
+    write(WEBSITE, 'wrangler.toml', wrangler());
+    write(WEBSITE, 'package.json', sitePackage());
     caller('web.yml', 'https://other.dev/web/');
-    expect(errors(await run(FRONTEND))).toEqual([
+    expect(errors(await run(WEBSITE))).toEqual([
       'verify-url host other.dev (.github/workflows/web.yml) is served by no [env.production] route (demo.dev/*)',
     ]);
     caller('web.yml', 'https://demo.dev/web/?x=1');
-    const results = await run(FRONTEND);
+    const results = await run(WEBSITE);
     expect(errors(results)).toEqual(['verify-url https://demo.dev/web/?x=1 is not an origin, or an origin and a path']);
     expect(results[0]?.file).toBe('.github/workflows/web.yml');
   });
@@ -371,61 +371,61 @@ describe('deploy rule — the production verify URL', () => {
 describe('deploy rule — route forms and published hosts', () => {
   it('an environment declaring both `route` and `routes` is an error, even when both are well formed', async () => {
     write(
-      FRONTEND,
+      WEBSITE,
       'wrangler.toml',
       wrangler({
         production:
           'workers_dev = false\npreview_urls = false\nroute = { pattern = "demo.dev/*", zone_name = "demo.dev" }\nroutes = [ { pattern = "demo.dev/web/*", zone_name = "demo.dev" } ]',
       }),
     );
-    write(FRONTEND, 'package.json', sitePackage());
-    expect(errors(await run(FRONTEND))).toEqual(['[env.production] declares both `route` and `routes`']);
+    write(WEBSITE, 'package.json', sitePackage());
+    expect(errors(await run(WEBSITE))).toEqual(['[env.production] declares both `route` and `routes`']);
   });
 
   it('an empty or blank `zone_name` counts as missing', async () => {
     for (const zone of ['', '  ']) {
       write(
-        FRONTEND,
+        WEBSITE,
         'wrangler.toml',
         wrangler({
           production: `workers_dev = false\npreview_urls = false\nroutes = [ { pattern = "demo.dev/*", zone_name = "${zone}" } ]`,
         }),
       );
-      write(FRONTEND, 'package.json', sitePackage());
-      expect(errors(await run(FRONTEND))).toEqual(['[env.production] route demo.dev/* has no `zone_name`']);
+      write(WEBSITE, 'package.json', sitePackage());
+      expect(errors(await run(WEBSITE))).toEqual(['[env.production] route demo.dev/* has no `zone_name`']);
     }
   });
 
   it('matches hosts case-insensitively and reads a pattern with a scheme', async () => {
     write(
-      FRONTEND,
+      WEBSITE,
       'wrangler.toml',
       wrangler({
         production:
           'workers_dev = false\npreview_urls = false\nroutes = [ { pattern = "https://DEMO.dev/*", zone_name = "demo.dev" } ]',
       }),
     );
-    write(FRONTEND, 'package.json', sitePackage('https://Demo.DEV'));
-    expect(await run(FRONTEND)).toEqual([]);
+    write(WEBSITE, 'package.json', sitePackage('https://Demo.DEV'));
+    expect(await run(WEBSITE)).toEqual([]);
   });
 
   it('a production environment with no routes is an error', async () => {
-    write(FRONTEND, 'wrangler.toml', wrangler({ production: 'workers_dev = false\npreview_urls = false' }));
-    write(FRONTEND, 'package.json', sitePackage());
-    expect(errors(await run(FRONTEND))).toEqual(['[env.production] declares no routes']);
+    write(WEBSITE, 'wrangler.toml', wrangler({ production: 'workers_dev = false\npreview_urls = false' }));
+    write(WEBSITE, 'package.json', sitePackage());
+    expect(errors(await run(WEBSITE))).toEqual(['[env.production] declares no routes']);
   });
 
   it('staging workers_dev or preview_urls not false, a quoted string named as written', async () => {
     write(
-      FRONTEND,
+      WEBSITE,
       'wrangler.toml',
       wrangler({
         staging:
           'workers_dev = "false"\npreview_urls = true\nroutes = [ { pattern = "staging.demo.dev/*", zone_name = "demo.dev" } ]',
       }),
     );
-    write(FRONTEND, 'package.json', sitePackage());
-    expect(errors(await run(FRONTEND))).toEqual([
+    write(WEBSITE, 'package.json', sitePackage());
+    expect(errors(await run(WEBSITE))).toEqual([
       '[env.staging] workers_dev is "false"',
       '[env.staging] preview_urls is true',
     ]);

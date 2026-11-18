@@ -74,15 +74,15 @@ export function goComponent(name: string): ReadSet {
 }
 
 /**
- * One frontend's image build, in a workspace `prepareLiveStack` has prepared:
+ * One website's image build, in a workspace `prepareLiveStack` has prepared:
  * Compose reads `compose.yaml` and the acceptance overlay; the build reads
  * `.dockerignore` and the sources its Dockerfile `COPY`s: the workspace
  * manifests and lockfile, `packages/` (copied when the scaffold has a worker or
- * Go service), `.gco.spec.json`, `i18n/` and the frontend's own directory, which
+ * Go service), `.gco.spec.json`, `i18n/` and the website's own directory, which
  * holds the overlay Dockerfile. When the run links devkit packages
  * (`vendored`), the overlay also copies `.devkit-vendored/`.
  */
-export function frontendImage(frontendDir: string, opts: { vendored: boolean }): ReadSet {
+export function websiteImage(websiteDir: string, opts: { vendored: boolean }): ReadSet {
   return [
     'compose.yaml',
     'compose.acceptance.yaml',
@@ -94,6 +94,6 @@ export function frontendImage(frontendDir: string, opts: { vendored: boolean }):
     '.gco.spec.json',
     'i18n',
     ...(opts.vendored ? ['.devkit-vendored'] : []),
-    frontendDir,
+    websiteDir,
   ];
 }

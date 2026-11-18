@@ -8,12 +8,12 @@ import { goRoutePrefix } from './go-route-prefix.js';
 import { postgresDev } from './postgres-dev.js';
 import { workerPrefix } from './worker-names.js';
 
-/** A single project component (frontend, worker, go). */
+/** A single project component (website, worker, go). */
 export interface Component {
   /** Short identifier, e.g. "api", "main", "notifications" */
   name: string;
   /** Component type */
-  type: 'frontend' | 'worker' | 'go' | 'mobile';
+  type: 'website' | 'worker' | 'go' | 'mobile';
   /** Workspace-relative path, e.g. "edge/workers/api" */
   path: string;
   /**
@@ -36,9 +36,9 @@ export interface TemplateContext {
    * The project's component graph as of THIS render.
    *
    * REQUIRED: templates branch on it — the Astro
-   * `base` and `outDir` follow `components.filter(type === 'frontend').length`
+   * `base` and `outDir` follow `components.filter(type === 'website').length`
    * — and Eta stringifies a missing leaf as `undefined` rather than throwing, so
-   * an omitted graph silently selects the multi-frontend branch. A project with
+   * an omitted graph silently selects the multi-website branch. A project with
    * no components yet passes `[]`, which is a different statement from "not
    * supplied"; `tsc` is what keeps the two apart.
    */
@@ -58,7 +58,7 @@ export interface TemplateContext {
   schemaName?: string;
   dependencies?: TemplateDependencies;
   hasComponentType?: Partial<{
-    frontend: boolean;
+    website: boolean;
     worker: boolean;
     go: boolean;
   }>;

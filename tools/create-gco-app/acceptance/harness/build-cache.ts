@@ -23,7 +23,7 @@
  *   and while the file holds its turn its builds ask Docker nothing about it.
  * - When a file ends, {@link pruneAcceptanceBuilder} empties and stops the builder, so the cache
  *   holds one file's layers at most. Within a file every layer stays: the e2e row rebuilds its
- *   frontend from its own `pnpm install` layer, and asserts the rebuild finds it cached.
+ *   website from its own `pnpm install` layer, and asserts the rebuild finds it cached.
  * - BuildKit's GC caps the builder at {@link BUILDER_MAX_USED_MB}, above the largest file's cache.
  *   Its free-space floor is off: it counts every session's data on the disk.
  *

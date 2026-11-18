@@ -117,7 +117,7 @@ describe('the mapped check', () => {
       contract: [],
       acceptance: ['acceptance/tests/old-a.acceptance.test.ts > A [old] > runs'],
     },
-    oldRows: ['frontend/build:one laterInstances=true', 'worker/lint:one laterInstances=false'],
+    oldRows: ['website/build:one laterInstances=true', 'worker/lint:one laterInstances=false'],
     requiredCiSteps: ['make:quality:server/server'],
     scenarios: ['root-only'],
   };
@@ -129,7 +129,7 @@ describe('the mapped check', () => {
       'acceptance/tests/old-a.acceptance.test.ts > A [old] > runs':
         'acceptance/tests/new-a.acceptance.test.ts > A [new] > runs',
     },
-    rows: { 'frontend/build:one': 'frontend/build:uno', 'worker/lint:one': 'worker/lint:uno' },
+    rows: { 'website/build:one': 'website/build:uno', 'worker/lint:one': 'worker/lint:uno' },
   };
   const fresh = {
     tests: {
@@ -137,7 +137,7 @@ describe('the mapped check', () => {
       contract: [],
       acceptance: ['acceptance/tests/new-a.acceptance.test.ts > A [new] > runs'],
     },
-    [ROWS_SECTION]: ['frontend/build:uno laterInstances=true', 'worker/lint:uno laterInstances=false'],
+    [ROWS_SECTION]: ['website/build:uno laterInstances=true', 'worker/lint:uno laterInstances=false'],
     requiredCiSteps: ['make:quality:server/server'],
     scenarios: ['root-only'],
   };
@@ -170,10 +170,10 @@ describe('the mapped check', () => {
   it('lists a changed later-instance flag as a changed row, not a removed and an added one', () => {
     const flipped = {
       ...fresh,
-      [ROWS_SECTION]: ['frontend/build:uno laterInstances=false', 'worker/lint:uno laterInstances=false'],
+      [ROWS_SECTION]: ['website/build:uno laterInstances=false', 'worker/lint:uno laterInstances=false'],
     };
     expect(mappedDiff(applyRenames(base, renames), flipped)).toEqual([
-      `~ ${ROWS_SECTION}: frontend/build:uno laterInstances true -> false`,
+      `~ ${ROWS_SECTION}: website/build:uno laterInstances true -> false`,
     ]);
   });
 
@@ -191,14 +191,14 @@ describe('the mapped check', () => {
       tests: { ...fresh.tests, default: [...fresh.tests.default, added] },
       [ROWS_SECTION]: [...fresh[ROWS_SECTION], 'go/lint:negative laterInstances=true'],
       requiredCiSteps: [...fresh.requiredCiSteps, 'make:quality:go/go'],
-      scenarios: ['frontend-only'],
+      scenarios: ['website-only'],
     };
     expect(mappedDiff(applyRenames(base, renames), grown).sort()).toEqual(
       [
         `+ tests.default: ${added}`,
         `+ ${ROWS_SECTION}: go/lint:negative`,
         '+ requiredCiSteps: make:quality:go/go',
-        '+ scenarios: frontend-only',
+        '+ scenarios: website-only',
         '- scenarios: root-only',
       ].sort(),
     );
@@ -244,13 +244,13 @@ describe('the mapped check', () => {
         'd > x': 'd > x',
         'scaffolder|acceptance/harness/new.unit.test.ts > new > keeps': 'e > x',
       },
-      rows: { 'frontend/build:uno': 'frontend/build:dos' },
+      rows: { 'website/build:uno': 'website/build:dos' },
     };
     expect(renameProblems(bad, fresh)).toEqual([
       'renames.tests: a > x and c > x both map to b > x',
       'renames.tests: d > x maps to itself',
       'renames.tests: scaffolder|acceptance/harness/new.unit.test.ts > new > keeps is an old ID the suite still holds',
-      `renames.rows: frontend/build:uno is an old key the suite still holds`,
+      `renames.rows: website/build:uno is an old key the suite still holds`,
     ]);
   });
 

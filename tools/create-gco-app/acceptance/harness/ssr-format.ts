@@ -2,17 +2,17 @@
  * The `ssr-format` fixture (phase-11-scaffolder.md step 32, decisions.md PD-84): a page that formats a number and a
  * date through the server `t` alone and hands a third formatted message to a compiled island. Its static build (the
  * twin, formatted in Node) and its SSR build (formatted in workerd per request) must print the same text. The
- * templates never emit it; `installSsrFormat` copies it into a scaffold's frontend.
+ * templates never emit it; `installSsrFormat` copies it into a scaffold's website.
  */
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { SSR_FORMAT_PATTERN_TYPES } from '../fixtures/ssr-format/frontend/pattern-types.js';
+import { SSR_FORMAT_PATTERN_TYPES } from '../fixtures/ssr-format/website/pattern-types.js';
 import { PACKAGE_ROOT } from './devkit-root.js';
 import { runCommand } from './exec.js';
 
 export const SSR_FORMAT_FIXTURE = path.join(PACKAGE_ROOT, 'acceptance', 'fixtures', 'ssr-format');
-/** Where the island's module lands in the frontend. */
+/** Where the island's module lands in the website. */
 export const SSR_FORMAT_MODULE = path.join('src', 'modules', 'ssr-format');
 /** The page's elements, each `<output data-ssr-format="<name>">`: the island's `label` and `live` included. */
 export const SSR_FORMAT_ELEMENTS = ['count', 'date', 'label', 'live'] as const;
@@ -26,14 +26,14 @@ type Entries = Record<string, unknown>;
  * `hy` values are `manual`, so translation leaves them as written). Run `pseudoFill` (`pseudo-fill.ts`) and
  * `writeSsrFormatData` after.
  */
-export async function installSsrFormat(projectRoot: string, frontendRoot: string): Promise<void> {
-  const module = path.join(frontendRoot, SSR_FORMAT_MODULE);
+export async function installSsrFormat(projectRoot: string, websiteRoot: string): Promise<void> {
+  const module = path.join(websiteRoot, SSR_FORMAT_MODULE);
   await mkdir(module, { recursive: true });
   for (const file of ['SsrFormat.svelte', 'pattern-types.ts']) {
-    await cp(path.join(SSR_FORMAT_FIXTURE, 'frontend', file), path.join(module, file));
+    await cp(path.join(SSR_FORMAT_FIXTURE, 'website', file), path.join(module, file));
   }
   for (const file of ['ssr-format.astro', '_ssr-format.meta.ts']) {
-    await cp(path.join(SSR_FORMAT_FIXTURE, 'frontend', file), path.join(frontendRoot, 'src', 'pages', '[locale]', file));
+    await cp(path.join(SSR_FORMAT_FIXTURE, 'website', file), path.join(websiteRoot, 'src', 'pages', '[locale]', file));
   }
   const keys = JSON.parse(await readFile(path.join(SSR_FORMAT_FIXTURE, 'i18n.json'), 'utf-8')) as Record<string, Entries>;
   for (const [language, entries] of Object.entries(keys)) {
@@ -47,13 +47,13 @@ export async function installSsrFormat(projectRoot: string, frontendRoot: string
  * Writes the island's compiled number module, `./format-data/hy.js`, with the scaffold's installed
  * `@galanov-and-co/i18n/build`, for the declared type alone. Returns the files written.
  */
-export async function writeSsrFormatData(frontendRoot: string): Promise<string[]> {
+export async function writeSsrFormatData(websiteRoot: string): Promise<string[]> {
   const dir = path.join(SSR_FORMAT_MODULE, 'format-data');
   const script = [
     "import { writeCompiledNumber } from '@galanov-and-co/i18n/build';",
     `console.log(JSON.stringify(writeCompiledNumber(['hy'], ${JSON.stringify(SSR_FORMAT_PATTERN_TYPES)}, ${JSON.stringify(dir)})));`,
   ].join('\n');
-  const result = await runCommand('node', ['--input-type=module', '-e', script], { cwd: frontendRoot, timeout: 60_000 });
+  const result = await runCommand('node', ['--input-type=module', '-e', script], { cwd: websiteRoot, timeout: 60_000 });
   if (result.exitCode !== 0) throw new Error(`writeCompiledNumber failed:\n${result.output.slice(-3000)}`);
   return JSON.parse(result.stdout) as string[];
 }

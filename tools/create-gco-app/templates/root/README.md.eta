@@ -65,7 +65,7 @@ variables → Actions → Variables):
 | Variable | Needed by |
 |---|---|
 | `SENTRY_PROJECT` | mobile deploy (one Sentry project per app) |
-| `PREVIEW_URL` | frontend CI (preview-deployment checks) |
+| `PREVIEW_URL` | website CI (preview-deployment checks) |
 
 An unset variable resolves to an **empty string** and the workflow keeps going with
 a blank value rather than failing — so set each one the components you scaffolded

@@ -340,8 +340,8 @@ describe('every image file takes its turn in a hook of its own, before any hook 
     ).toEqual([
       'run-dev-image-start.acceptance.test.ts',
       'run-e2e-checks.acceptance.test.ts',
-      'run-frontend-visual.acceptance.test.ts',
       'run-postgres-database.acceptance.test.ts',
+      'run-website-visual.acceptance.test.ts',
     ]);
   });
 

@@ -407,7 +407,7 @@ export function readSubtree({ mobileDir = MOBILE_DIR, packageName = '(the mobile
   // Positive evidence that the walk actually walked (security-scanning.md §1).
   // Measured on freshly scaffolded apps at 2026-08-22T07:49Z, published
   // dependencies, maturity gate armed: 1123 distinct names mobile-only and 1124
-  // frontend+mobile; a tree with a local devkit checkout linked in runs higher
+  // website+mobile; a tree with a local devkit checkout linked in runs higher
   // still. The floor is not a pin on any of those — it is a separator. It sits
   // far under every measured graph and far over the ~70 a flat-layout walk would
   // report, so it fails loudly on the failure mode that matters — a walk that
@@ -532,7 +532,7 @@ try {
  * carries duplicates it does not name.
  *
  * FOUR ENTRIES: TWO CANNOT BE DEDUPED, AND TWO DELIBERATELY ARE NOT. Measured on
- * a freshly scaffolded frontend+mobile app, `@react-native/normalize-colors` and
+ * a freshly scaffolded website+mobile app, `@react-native/normalize-colors` and
  * `pretty-format` are upstream packages asking for RANGES THAT DO NOT INTERSECT —
  * there is no version to dedupe to, so an override could only force some package
  * outside its own declared range, silently, since overrides are not peer-checked.
@@ -552,7 +552,7 @@ try {
  * the staleness check but to say what the entry rests on:
  * `requiresWorkspaceImporterUnder` names the importer whose presence creates the
  * second copy, read LIVE from `pnpm-workspace.yaml` rather than baked in at
- * scaffold time, so `create-gco-app add frontend` arms the entry with no edit
+ * scaffold time, so `create-gco-app add website` arms the entry with no edit
  * here. Where the precondition does not hold the entry is inert in BOTH
  * directions — it is not judged stale, and it suppresses nothing either, so a
  * duplicate arriving for some other reason is still reported by name.
@@ -621,7 +621,7 @@ export const SINGLETON_EXCLUSIONS = [
       'PEER AUTO-RESOLUTION rather than a version conflict — worth stating, because the ' +
       'other three entries are not this. `babel-preset-expo@57.0.7` declares `react-refresh` ' +
       'as a PEER at `>=0.14.0 <1.0.0` and nothing in this package declares it, so pnpm ' +
-      "resolves that peer from whatever the WORKSPACE offers: a frontend importer's " +
+      "resolves that peer from whatever the WORKSPACE offers: a website importer's " +
       '`@vitejs/plugin-react@5.2.0` depends on 0.18.0, pnpm hands the preset that copy, and ' +
       '`react-native@0.86.2` keeps the 0.14.2 its own `^0.14.0` resolves to. THIS COULD BE ' +
       'DEDUPED — 0.14.2 satisfies every range in the tree — and it is not, for two reasons. ' +
@@ -637,12 +637,12 @@ export const SINGLETON_EXCLUSIONS = [
       '— either because the preset narrows its peer range onto the version React Native ' +
       'depends on, or because React Native moves up to the 0.18 line.',
     // The second copy has no source inside this package's own dependencies: it
-    // arrives because a FRONTEND importer put 0.18.0 in the workspace for pnpm to
-    // resolve the preset's peer against. With no frontend the peer resolves onto
+    // arrives because a WEBSITE importer put 0.18.0 in the workspace for pnpm to
+    // resolve the preset's peer against. With no website the peer resolves onto
     // `react-native`'s own 0.14.2, there is one copy, and this entry must be
     // inert rather than stale — a mobile-only, worker+mobile or root+mobile
     // workspace is a first-class shape, not a tree where upstream converged.
-    requiresWorkspaceImporterUnder: 'frontend/',
+    requiresWorkspaceImporterUnder: 'website/',
   },
 ];
 
@@ -653,7 +653,7 @@ export const SINGLETON_EXCLUSIONS = [
  * default and the three unconditional entries above take it. An entry that has
  * one applies only where `pnpm-workspace.yaml` declares an importer under that
  * directory, which is read on every run rather than resolved once at scaffold
- * time: `create-gco-app add frontend` appends to the same `packages:` sequence,
+ * time: `create-gco-app add website` appends to the same `packages:` sequence,
  * so the entry arms itself the moment the shape it describes exists.
  */
 export function exclusionApplies(entry, importers) {
@@ -670,8 +670,8 @@ export function exclusionApplies(entry, importers) {
 /**
  * The catalog-boundary assertions, scoped to THIS package's own `package.json`.
  *
- * It never reads the frontend's manifest, and that scoping is what stops the
- * naive both-directions form firing on a frontend's `react: catalog:` — an Astro
+ * It never reads the website's manifest, and that scoping is what stops the
+ * naive both-directions form firing on a website's `react: catalog:` — an Astro
  * bundle and a Hermes bundle are separate runtimes that never share an instance.
  *
  *   [1] every derived member this package declares is referenced as `catalog:expo`
@@ -766,7 +766,7 @@ export function boundaryFindings({ tree, catalogExpo, exclusions = BOUNDARY_EXCL
  * DERIVED, NOT LISTED — `fixpoint ∩ subtree`. Scoped to the mobile subtree because
  * the hazard (an invalid hook call, two native module registries) lives inside one
  * runtime: workspace-wide the assertion is red out of the box in any
- * frontend+mobile workspace, correctly, because the two bundles never share a
+ * website+mobile workspace, correctly, because the two bundles never share a
  * React instance.
  *
  * `importers` is the workspace's `packages:` list, and it is REQUIRED whenever an
@@ -980,8 +980,8 @@ export function readCatalogExpo({ workspaceFile = WORKSPACE_FILE } = {}) {
  * resolve raises rather than shrinking the scope.
  *
  * IT IS NOT A READ OF ANOTHER PACKAGE'S MANIFEST. The boundary assertions never
- * open the frontend's `package.json`, and that scoping is what stops them firing
- * on a frontend's `react: catalog:`. This reads only which directories the
+ * open the website's `package.json`, and that scoping is what stops them firing
+ * on a website's `react: catalog:`. This reads only which directories the
  * workspace declares as importers, which is the fact an exclusion's
  * `requiresWorkspaceImporterUnder` rests on.
  *

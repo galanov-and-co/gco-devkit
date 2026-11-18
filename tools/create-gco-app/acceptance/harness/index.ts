@@ -77,7 +77,7 @@ export {
   type ServeOptions,
   type ServeResult,
   type ServedRoute,
-} from './frontend-serve.js';
+} from './website-serve.js';
 
 // Tier + capability matrix (§6.2, §6.8) and the declared-capability contract.
 export {
@@ -191,7 +191,7 @@ export {
   SECRET_HISTORY_NEGATIVE,
   osvScan,
   goComponent,
-  frontendImage,
+  websiteImage,
 } from './read-sets.js';
 
 // Structure-tier assertions (§6.2, §6.4).
@@ -247,7 +247,7 @@ export {
 
 // §6.2 / §6.3 / §6.4 / §6.7 — run (full-execution) no-op parsers + scenario→check matrix.
 export {
-  frontendDir,
+  websiteDir,
   workerDir,
   goDir,
   d1Dir,

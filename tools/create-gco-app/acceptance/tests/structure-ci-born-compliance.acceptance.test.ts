@@ -121,7 +121,7 @@ import { interfaceFor } from '../harness/reusable-contract.js';
 
 /** The scenarios whose emitted CI covers the full secret/permission surface. */
 const SCENARIO_SLUGS = [
-  'frontend-only',
+  'website-only',
   'single-worker',
   'mobile-only',
   'full-stack',
@@ -144,15 +144,15 @@ const PINNED_OPTIONAL_MAPPINGS: readonly {
   readonly secrets: readonly string[];
 }[] = [
   {
-    caller: 'frontend/ci.yml',
-    emitted: /^frontend-.+-ci\.yml$/,
-    callee: 'gco-frontend-ci.yml',
+    caller: 'website/ci.yml',
+    emitted: /^website-.+-ci\.yml$/,
+    callee: 'gco-website-ci.yml',
     secrets: ['GH__CI__LIGHTHOUSE_CI_TOKEN'],
   },
   {
-    caller: 'frontend/psi.yml',
-    emitted: /^frontend-.+-psi\.yml$/,
-    callee: 'gco-frontend-psi.yml',
+    caller: 'website/psi.yml',
+    emitted: /^website-.+-psi\.yml$/,
+    callee: 'gco-website-psi.yml',
     secrets: ['GOOGLE__CI__PSI_R_TOKEN'],
   },
 ];

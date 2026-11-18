@@ -41,7 +41,7 @@ async function renderRootManifest(context: TemplateContext): Promise<RootManifes
 const ROOT_ONLY_CONTEXT: TemplateContext = {
   ...fixtureContext,
   components: [],
-  hasComponentType: { frontend: false, worker: false, go: false },
+  hasComponentType: { website: false, worker: false, go: false },
 };
 
 describe('scaffolded issues:* block — create-mode render', () => {

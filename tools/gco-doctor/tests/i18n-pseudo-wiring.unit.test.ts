@@ -1,6 +1,6 @@
 /**
  * The pseudo-locale wiring check of the `i18n` rule (decisions.md PD-111 gap 1): on the maxTier shape, a product with
- * a frontend and no `e2e/i18n-sweep.e2e.test.ts` or no e2e caller to run it, or a component whose CI or deploy calls
+ * a website and no `e2e/i18n-sweep.e2e.test.ts` or no e2e caller to run it, or a component whose CI or deploy calls
  * no gco-devkit reusable with `enable-pseudo-scan: true`, is reported. The fixture's callers are the create-gco-app templates' (Phase 11).
  */
 import fs from 'node:fs';
@@ -37,11 +37,11 @@ function caller(reusable: string, inputs: Record<string, string>): string {
   ].join('\n');
 }
 
-/** The callers a scaffold with a frontend `frontend/web`, a Worker `edge/workers/api` and a mobile app has. */
+/** The callers a scaffold with a website `website/web`, a Worker `edge/workers/api` and a mobile app has. */
 const WIRED: Record<string, string> = {
-  'frontend-web-ci.yml': caller('gco-frontend-ci.yml', { 'frontend-path': 'frontend/web', 'enable-pseudo-scan': 'true' }),
-  'frontend-web-deploy-production.yml': caller('gco-frontend-deploy-production.yml', {
-    'frontend-path': 'frontend/web',
+  'website-web-ci.yml': caller('gco-website-ci.yml', { 'website-path': 'website/web', 'enable-pseudo-scan': 'true' }),
+  'website-web-deploy-production.yml': caller('gco-website-deploy-production.yml', {
+    'website-path': 'website/web',
     'enable-pseudo-scan': 'true',
   }),
   'worker-api-ci.yml': caller('gco-workers-ci.yml', {
@@ -62,7 +62,7 @@ const WIRED: Record<string, string> = {
   'e2e-ci.yml': caller('gco-e2e-ci.yml', {}),
 };
 
-const COMPONENTS = { 'frontend/web': 'frontend', 'edge/workers/api': 'worker', 'mobile/app': 'mobile' };
+const COMPONENTS = { 'website/web': 'website', 'edge/workers/api': 'worker', 'mobile/app': 'mobile' };
 const NEW_SHAPE = { defaultLocale: 'en', maxTier: 1 };
 
 interface Shape {
@@ -109,14 +109,14 @@ describe('pseudoWiring', () => {
     expect(await wiring(product())).toEqual([]);
   });
 
-  it('reports a missing sweep once, naming every frontend', async () => {
-    const root = product({ sweep: false, components: { ...COMPONENTS, 'frontend/admin': 'frontend' } });
+  it('reports a missing sweep once, naming every website', async () => {
+    const root = product({ sweep: false, components: { ...COMPONENTS, 'website/admin': 'website' } });
     const results = (await wiring(root)).filter((r) => r.file === SWEEP_FILE);
     expect(results).toEqual([
       {
         resource: 'project',
         file: SWEEP_FILE,
-        message: `no pseudo-locale sweep: ${SWEEP_FILE} is missing, so no en-XA or ar-XB page of frontend/web, frontend/admin is swept`,
+        message: `no pseudo-locale sweep: ${SWEEP_FILE} is missing, so no en-XA or ar-XB page of website/web, website/admin is swept`,
         action: `Restore ${SWEEP_FILE} from the create-gco-app template; the e2e workflow runs it`,
       },
     ]);
@@ -129,7 +129,7 @@ describe('pseudoWiring', () => {
     expect((await wiring(root)).map((r) => r.file)).toEqual([SWEEP_FILE]);
   });
 
-  it('does not ask a product with no frontend for the sweep or its e2e caller', async () => {
+  it('does not ask a product with no website for the sweep or its e2e caller', async () => {
     const root = product({ sweep: false, components: { 'edge/workers/api': 'worker' }, workflows: without('e2e-ci.yml') });
     expect(await rows(root)).toEqual([]);
   });
@@ -140,15 +140,15 @@ describe('pseudoWiring', () => {
     const at = (dir: string) => ({ ...WIRED, 'e2e-ci.yml': caller('gco-e2e-ci.yml', { 'e2e-path': dir }) });
     expect(await rows(product({ workflows: at('tests') }))).toEqual([none]);
     expect(await rows(product({ workflows: at('${{ inputs.e2e-path }}') }))).toEqual([none]);
-    // The template's caller passes e2e-path: e2e and a matrix frontend-path.
-    const template = caller('gco-e2e-ci.yml', { 'e2e-path': 'e2e', 'frontend-path': '${{ matrix.frontend-path }}' });
+    // The template's caller passes e2e-path: e2e and a matrix website-path.
+    const template = caller('gco-e2e-ci.yml', { 'e2e-path': 'e2e', 'website-path': '${{ matrix.website-path }}' });
     expect(await rows(product({ workflows: { ...WIRED, 'e2e-ci.yml': template } }))).toEqual([]);
     expect(await rows(product({ workflows: at('./e2e/') }))).toEqual([]);
   });
 
   it.each([
-    ['frontend-web-ci.yml', 'frontend/web', 'gco-frontend-ci.yml', 'CI'],
-    ['frontend-web-deploy-production.yml', 'frontend/web', 'gco-frontend-deploy-production.yml', 'production deploy'],
+    ['website-web-ci.yml', 'website/web', 'gco-website-ci.yml', 'CI'],
+    ['website-web-deploy-production.yml', 'website/web', 'gco-website-deploy-production.yml', 'production deploy'],
     ['worker-api-ci.yml', 'edge/workers/api', 'gco-workers-ci.yml', 'CI'],
     ['worker-deploy.yml', 'edge/workers/api', 'gco-workers-deploy.yml', 'deploy'],
     ['mobile-app-ci.yml', 'mobile/app', 'gco-mobile-ci.yml', 'CI'],
@@ -196,11 +196,11 @@ describe('pseudoWiring', () => {
 
   it('accepts a path given as an expression for a deploy only', async () => {
     const expr = (file: string) =>
-      WIRED[file]!.replace('frontend-path: frontend/web', 'frontend-path: ${{ matrix.frontend-path }}');
-    const deploy = { ...WIRED, 'frontend-web-deploy-production.yml': expr('frontend-web-deploy-production.yml') };
+      WIRED[file]!.replace('website-path: website/web', 'website-path: ${{ matrix.website-path }}');
+    const deploy = { ...WIRED, 'website-web-deploy-production.yml': expr('website-web-deploy-production.yml') };
     expect(await rows(product({ workflows: deploy }))).toEqual([]);
-    expect(await rows(product({ workflows: { ...WIRED, 'frontend-web-ci.yml': expr('frontend-web-ci.yml') } }))).toEqual([
-      'frontend/web .github/workflows: no workflow calls gco-frontend-ci.yml for frontend/web with enable-pseudo-scan: true, so its CI runs no pseudo-locale scan',
+    expect(await rows(product({ workflows: { ...WIRED, 'website-web-ci.yml': expr('website-web-ci.yml') } }))).toEqual([
+      'website/web .github/workflows: no workflow calls gco-website-ci.yml for website/web with enable-pseudo-scan: true, so its CI runs no pseudo-locale scan',
     ]);
     const workerCi = WIRED['worker-api-ci.yml']!.replace('service-path: edge/workers/api', 'service-path: ${{ inputs.service-path }}');
     expect((await wiring(product({ workflows: { ...WIRED, 'worker-api-ci.yml': workerCi } }))).map((r) => r.message)).toEqual([
@@ -266,41 +266,55 @@ describe('pseudoWiring', () => {
   });
 
   it('matches a caller by the reusable and its inputs, not its file name or ref', async () => {
-    const renamed = without('frontend-web-ci.yml', {
-      'pr.yaml': WIRED['frontend-web-ci.yml']!.replace('@v1', '@0123456789abcdef0123456789abcdef01234567'),
+    const renamed = without('website-web-ci.yml', {
+      'pr.yaml': WIRED['website-web-ci.yml']!.replace('@v1', '@0123456789abcdef0123456789abcdef01234567'),
     });
     expect(await rows(product({ workflows: renamed }))).toEqual([]);
   });
 
   it('counts no other reusable passing the input, and no caller of another component', async () => {
-    const psi = caller('gco-frontend-psi.yml', { 'frontend-path': 'frontend/web', 'enable-pseudo-scan': 'true' });
-    expect(await rows(product({ workflows: without('frontend-web-ci.yml', { 'psi.yml': psi }) }))).toEqual([
-      'frontend/web .github/workflows: no workflow calls gco-frontend-ci.yml for frontend/web with enable-pseudo-scan: true, so its CI runs no pseudo-locale scan',
+    const psi = caller('gco-website-psi.yml', { 'website-path': 'website/web', 'enable-pseudo-scan': 'true' });
+    expect(await rows(product({ workflows: without('website-web-ci.yml', { 'psi.yml': psi }) }))).toEqual([
+      'website/web .github/workflows: no workflow calls gco-website-ci.yml for website/web with enable-pseudo-scan: true, so its CI runs no pseudo-locale scan',
     ]);
-    const other = WIRED['frontend-web-ci.yml']!.replace('frontend-path: frontend/web', 'frontend-path: frontend/admin');
-    expect(await rows(product({ workflows: { ...WIRED, 'frontend-web-ci.yml': other } }))).toEqual([
-      'frontend/web .github/workflows: no workflow calls gco-frontend-ci.yml for frontend/web with enable-pseudo-scan: true, so its CI runs no pseudo-locale scan',
+    const other = WIRED['website-web-ci.yml']!.replace('website-path: website/web', 'website-path: website/admin');
+    expect(await rows(product({ workflows: { ...WIRED, 'website-web-ci.yml': other } }))).toEqual([
+      'website/web .github/workflows: no workflow calls gco-website-ci.yml for website/web with enable-pseudo-scan: true, so its CI runs no pseudo-locale scan',
     ]);
   });
 
-  it("reads an omitted frontend-path as the reusable's default, frontend", async () => {
-    const omitted = (text: string) => text.replace('      frontend-path: frontend/web\n', '');
+  it('reports a website whose callers still call the gco-frontend-* reusables with frontend-path', async () => {
+    const old = (text: string) =>
+      text.replaceAll('gco-website-', 'gco-frontend-').replace('website-path: website/web', 'frontend-path: website/web');
     const workflows = {
       ...WIRED,
-      'frontend-web-ci.yml': omitted(WIRED['frontend-web-ci.yml']!),
-      'frontend-web-deploy-production.yml': omitted(WIRED['frontend-web-deploy-production.yml']!),
+      'website-web-ci.yml': old(WIRED['website-web-ci.yml']!),
+      'website-web-deploy-production.yml': old(WIRED['website-web-deploy-production.yml']!),
     };
-    const at = (p: string) => ({ [p]: 'frontend', 'edge/workers/api': 'worker', 'mobile/app': 'mobile' });
-    expect(await rows(product({ workflows, components: at('frontend') }))).toEqual([]);
-    expect((await wiring(product({ workflows, components: at('frontend/web') }))).map((r) => r.resource)).toEqual([
-      'frontend/web',
-      'frontend/web',
+    expect(await rows(product({ workflows }))).toEqual([
+      'website/web .github/workflows: no workflow calls gco-website-ci.yml for website/web with enable-pseudo-scan: true, so its CI runs no pseudo-locale scan',
+      'website/web .github/workflows: no workflow calls gco-website-deploy-production.yml for website/web with enable-pseudo-scan: true, so its production deploy runs no pseudo-locale scan',
     ]);
   });
 
-  it('reads ./frontend/web/ as frontend/web', async () => {
-    const dotted = WIRED['frontend-web-ci.yml']!.replace('frontend-path: frontend/web', 'frontend-path: ./frontend/web/');
-    expect(await rows(product({ workflows: { ...WIRED, 'frontend-web-ci.yml': dotted } }))).toEqual([]);
+  it("reads an omitted website-path as the reusable's default, website", async () => {
+    const omitted = (text: string) => text.replace('      website-path: website/web\n', '');
+    const workflows = {
+      ...WIRED,
+      'website-web-ci.yml': omitted(WIRED['website-web-ci.yml']!),
+      'website-web-deploy-production.yml': omitted(WIRED['website-web-deploy-production.yml']!),
+    };
+    const at = (p: string) => ({ [p]: 'website', 'edge/workers/api': 'worker', 'mobile/app': 'mobile' });
+    expect(await rows(product({ workflows, components: at('website') }))).toEqual([]);
+    expect((await wiring(product({ workflows, components: at('website/web') }))).map((r) => r.resource)).toEqual([
+      'website/web',
+      'website/web',
+    ]);
+  });
+
+  it('reads ./website/web/ as website/web', async () => {
+    const dotted = WIRED['website-web-ci.yml']!.replace('website-path: website/web', 'website-path: ./website/web/');
+    expect(await rows(product({ workflows: { ...WIRED, 'website-web-ci.yml': dotted } }))).toEqual([]);
   });
 
   it('counts only true or \'true\': false, an expression, another string and a commented-out line are reported', async () => {
@@ -327,8 +341,8 @@ describe('pseudoWiring', () => {
     expect((await wiring(product({ workflows: {}, sweep: false }))).map((r) => r.resource)).toEqual([
       'project',
       'project',
-      'frontend/web',
-      'frontend/web',
+      'website/web',
+      'website/web',
       'edge/workers/api',
       'edge/workers/api',
       'mobile/app',
@@ -349,15 +363,15 @@ describe('callersIn', () => {
 
   it('reads only a whole galanov-and-co/gco-devkit/.github/workflows/<file>@<ref> reference', () => {
     const uses = (ref: string) => `jobs:\n  a:\n    uses: '${ref}'\n`;
-    expect(callersIn('f.yml', uses(`https://github.com/${DEVKIT}/gco-frontend-ci.yml@v1`))).toEqual([]);
-    expect(callersIn('f.yml', uses(`${DEVKIT}/gco-frontend-ci.yml@v1 extra`))).toEqual([]);
-    expect(callersIn('f.yml', uses(`${DEVKIT}/gco-frontend-ci.yml@`))).toEqual([]);
-    expect(callersIn('f.yml', uses('./.github/workflows/gco-frontend-ci.yml'))).toEqual([]);
-    expect(callersIn('f.yml', uses('someone/gco-devkit/.github/workflows/gco-frontend-ci.yml@v1'))).toEqual([]);
-    expect(callersIn('f.yml', uses('galanov-and-co/gco-devkit-fork/.github/workflows/gco-frontend-ci.yml@v1'))).toEqual([]);
-    expect(callersIn('f.yml', uses(`x${DEVKIT}/gco-frontend-ci.yml@v1`))).toEqual([]);
-    expect(callersIn('f.yml', uses(`${DEVKIT}/gco-frontend-ci.yml@v1`)).map((c) => c.reusable)).toEqual([
-      'gco-frontend-ci.yml',
+    expect(callersIn('f.yml', uses(`https://github.com/${DEVKIT}/gco-website-ci.yml@v1`))).toEqual([]);
+    expect(callersIn('f.yml', uses(`${DEVKIT}/gco-website-ci.yml@v1 extra`))).toEqual([]);
+    expect(callersIn('f.yml', uses(`${DEVKIT}/gco-website-ci.yml@`))).toEqual([]);
+    expect(callersIn('f.yml', uses('./.github/workflows/gco-website-ci.yml'))).toEqual([]);
+    expect(callersIn('f.yml', uses('someone/gco-devkit/.github/workflows/gco-website-ci.yml@v1'))).toEqual([]);
+    expect(callersIn('f.yml', uses('galanov-and-co/gco-devkit-fork/.github/workflows/gco-website-ci.yml@v1'))).toEqual([]);
+    expect(callersIn('f.yml', uses(`x${DEVKIT}/gco-website-ci.yml@v1`))).toEqual([]);
+    expect(callersIn('f.yml', uses(`${DEVKIT}/gco-website-ci.yml@v1`)).map((c) => c.reusable)).toEqual([
+      'gco-website-ci.yml',
     ]);
   });
 
@@ -378,11 +392,11 @@ describe('i18n rule and the pseudo wiring', () => {
 
   // A block without maxTier, no sweep and no pseudo-scan caller: the rule reports the block alone.
   it.each([
-    ['a frontend and a Worker', { defaultLocale: 'en', locales: ['en', 'en-XA'] }, { frontend: 'frontend', 'cloudflare/workers/iam': 'worker' }],
+    ['a website and a Worker', { defaultLocale: 'en', locales: ['en', 'en-XA'] }, { website: 'website', 'cloudflare/workers/iam': 'worker' }],
     [
-      'a mobile app, a Worker and a frontend',
+      'a mobile app, a Worker and a website',
       { defaultLocale: 'en', locales: ['en'] },
-      { 'mobile/nightale': 'mobile', 'edge/workers/api': 'worker', 'frontend/nightale': 'frontend' },
+      { 'mobile/nightale': 'mobile', 'edge/workers/api': 'worker', 'website/nightale': 'website' },
     ],
   ])('does not check it on a block without maxTier (%s)', async (_name, i18n, components) => {
     const root = product({ i18n, components, workflows: {}, sweep: false });

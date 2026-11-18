@@ -38,8 +38,8 @@ const fixture = (name: string): string =>
   readFileSync(path.join(import.meta.dirname, 'fixtures', 'proof-of-work', name), 'utf-8');
 
 describe('coverage-drop attribution', () => {
-  it('reads every refused metric from the frontend and worker threshold lines', () => {
-    expect(vitestThresholdBreaches(fixture('vitest-coverage-drop-frontend.txt'))).toEqual([
+  it('reads every refused metric from the website and worker threshold lines', () => {
+    expect(vitestThresholdBreaches(fixture('vitest-coverage-drop-website.txt'))).toEqual([
       { metric: 'lines', actual: 87.03, threshold: 90 },
       { metric: 'statements', actual: 83.06, threshold: 90 },
       { metric: 'branches', actual: 79.86, threshold: 90 },
@@ -50,7 +50,7 @@ describe('coverage-drop attribution', () => {
   });
 
   it('finds no breach in a broken-test run, though it carries the echoed --coverage flag', () => {
-    for (const name of ['vitest-broken-test-frontend.txt', 'vitest-broken-test-worker.txt']) {
+    for (const name of ['vitest-broken-test-website.txt', 'vitest-broken-test-worker.txt']) {
       const output = fixture(name);
       expect(/coverage|threshold/i.test(output), name).toBe(true);
       expect(vitestThresholdBreaches(output), name).toEqual([]);
@@ -114,7 +114,7 @@ describe('openapi:manifest:check summary', () => {
 describe('astro check summary', () => {
   it('reads the root it checked, the file count and verdicts', () => {
     expect(astroCheckSummary(fixture('astro-check.txt'))).toEqual({
-      root: '/tmp/acceptance-app/frontend/main',
+      root: '/tmp/acceptance-app/website/main',
       files: 209,
       errors: 0,
       warnings: 0,
@@ -130,17 +130,17 @@ describe('astro check summary', () => {
     });
   });
 
-  it('names an empty root inside the frontend, where its count barely moves', () => {
+  it('names an empty root inside the website, where its count barely moves', () => {
     const output = [
       '$ dotenv -- astro check --root .empty',
-      '05:07:17 [check] Getting diagnostics for Astro files in /tmp/acceptance-app/frontend/main/.empty...',
+      '05:07:17 [check] Getting diagnostics for Astro files in /tmp/acceptance-app/website/main/.empty...',
       'Result (208 files): ',
       '- 0 errors',
       '- 0 warnings',
       '- 0 hints',
     ].join('\n');
     expect(astroCheckSummary(output)).toEqual({
-      root: '/tmp/acceptance-app/frontend/main/.empty',
+      root: '/tmp/acceptance-app/website/main/.empty',
       files: 208,
       errors: 0,
       warnings: 0,
@@ -177,7 +177,7 @@ describe('eslint JSON attribution', () => {
     output: stdout,
     timedOut: false,
     command: 'pnpm run lint:code --format json',
-    cwd: '/tmp/acceptance-app/frontend/main',
+    cwd: '/tmp/acceptance-app/website/main',
   });
 
   it('names the file, rule and compiler code of the a11y finding', () => {
@@ -208,7 +208,7 @@ describe('eslint JSON attribution', () => {
  * (`BaseLayout.astro`, `UnitsProbe.astro`, `global.css`), and `[ELIFECYCLE]`
  * glued to the closing `]`. `stylelint-config-error.txt` (an `extends` that does
  * not resolve) and `stylelint-invalid-option.json.txt` (an invalid rule option)
- * are real pnpm 12 runs over the frontend template's whole `src/`, normalised
+ * are real pnpm 12 runs over the website template's whole `src/`, normalised
  * the same way. The other three carry stylelint's real report bodies behind a
  * hand-written pnpm 10 `> main@0.0.0` echo.
  */
@@ -220,7 +220,7 @@ describe('stylelint JSON attribution', () => {
     output,
     timedOut: false,
     command: 'pnpm run lint:css --formatter json',
-    cwd: '/tmp/acceptance-app/frontend/main',
+    cwd: '/tmp/acceptance-app/website/main',
   });
 
   it('names the px rule and the file it fired in', () => {
@@ -230,7 +230,7 @@ describe('stylelint JSON attribution', () => {
     expect(countStylelintFiles(result)).toBe(3);
     expect(stylelintWarnings(result)).toEqual([
       {
-        source: '/tmp/acceptance-app/frontend/main/src/layouts/UnitsProbe.astro',
+        source: '/tmp/acceptance-app/website/main/src/layouts/UnitsProbe.astro',
         line: 5,
         rule: 'declaration-property-unit-disallowed-list',
         text: expect.stringMatching(/^px font size: use rem/) as string,
@@ -243,7 +243,7 @@ describe('stylelint JSON attribution', () => {
       stylelintWarnings(asResult(fixture('stylelint-descriptionless-disable.json.txt'))),
     ).toEqual([
       {
-        source: '/tmp/acceptance-app/frontend/main/src/layouts/UnitsProbe.astro',
+        source: '/tmp/acceptance-app/website/main/src/layouts/UnitsProbe.astro',
         line: 5,
         rule: '--report-descriptionless-disables',
         text: 'Disable for "declaration-property-unit-disallowed-list" is missing a description',
@@ -268,7 +268,7 @@ describe('lint:css failure digest', () => {
   const asResult = (
     output: string,
     exitCode: number,
-    cwd = '/tmp/acceptance-app/frontend/main',
+    cwd = '/tmp/acceptance-app/website/main',
   ): CommandResult => ({
     exitCode,
     stdout: '',
@@ -305,15 +305,15 @@ describe('lint:css failure digest', () => {
     expect(digest, 'the report itself stays out of the tail').not.toContain('deprecations');
   });
 
-  it('keeps a parse error and names sources relative to the frontend', () => {
+  it('keeps a parse error and names sources relative to the website', () => {
     const report = JSON.stringify([
       {
-        source: '/private/var/app/frontend/main/src/pages/[locale]/index.astro',
+        source: '/private/var/app/website/main/src/pages/[locale]/index.astro',
         warnings: [],
         parseErrors: [{ text: 'Unclosed block' }],
       },
     ]);
-    const digest = lintCssDigest(asResult(report, 2, '/var/app/frontend/main'));
+    const digest = lintCssDigest(asResult(report, 2, '/var/app/website/main'));
     expect(digest).toContain(
       `parse errors ${JSON.stringify([{ source: 'src/pages/[locale]/index.astro', text: 'Unclosed block' }])}`,
     );

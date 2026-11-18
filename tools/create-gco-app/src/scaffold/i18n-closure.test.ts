@@ -1,5 +1,5 @@
 /**
- * `FRONTEND_I18N_CLOSURE` is the list a retrofit copies to adopt the frontend's
+ * `WEBSITE_I18N_CLOSURE` is the list a retrofit copies to adopt the website's
  * i18n machinery (gco-devkit#218, #221; decisions.md PD-40). A hand-kept list
  * rots the day a listed file imports one that is not listed: the retrofit then
  * copies a file that does not compile, and nothing here would say so.
@@ -14,7 +14,7 @@
  *  - a listed file nothing reaches any more (deleted) → red
  *
  * An import that resolves to no template file must be one `gco-i18n sync`
- * writes (`FRONTEND_I18N_SYNC_WRITTEN`); anything else is a broken import.
+ * writes (`WEBSITE_I18N_SYNC_WRITTEN`); anything else is a broken import.
  */
 
 import { existsSync } from 'node:fs';
@@ -23,14 +23,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
-  FRONTEND_I18N_CLOSURE,
-  FRONTEND_I18N_DOCKERFILE_COPIES,
-  FRONTEND_I18N_SYNC_WRITTEN,
+  WEBSITE_I18N_CLOSURE,
+  WEBSITE_I18N_DOCKERFILE_COPIES,
+  WEBSITE_I18N_SYNC_WRITTEN,
 } from './component.js';
 
-const FRONTEND = path.resolve(
+const WEBSITE = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  '../../templates/components/frontend',
+  '../../templates/components/website',
 );
 
 const ENTRIES = ['src/middleware.ts', 'src/locale-router.ts'];
@@ -43,7 +43,7 @@ export function localImports(source: string): string[] {
 }
 
 /**
- * The template file an import names, relative to the frontend template, or
+ * The template file an import names, relative to the website template, or
  * the bare target when no template file matches.
  */
 function resolveImport(
@@ -54,7 +54,7 @@ function resolveImport(
     ? path.posix.join('src', specifier.slice(2))
     : path.posix.normalize(path.posix.join(path.posix.dirname(from), specifier));
   for (const candidate of [target, `${target}.eta`]) {
-    if (existsSync(path.join(FRONTEND, candidate))) {
+    if (existsSync(path.join(WEBSITE, candidate))) {
       return { target: candidate, isTemplate: true };
     }
   }
@@ -64,14 +64,14 @@ function resolveImport(
 async function machineryFiles(): Promise<string[]> {
   const found: string[] = [];
   for (const dir of MACHINERY_DIRS) {
-    const entries = await readdir(path.join(FRONTEND, dir), {
+    const entries = await readdir(path.join(WEBSITE, dir), {
       recursive: true,
       withFileTypes: true,
     });
     for (const entry of entries) {
       if (!entry.isFile() || entry.name.includes('.test.')) continue;
       const file = path.join(entry.parentPath, entry.name);
-      found.push(path.relative(FRONTEND, file).split(path.sep).join('/'));
+      found.push(path.relative(WEBSITE, file).split(path.sep).join('/'));
     }
   }
   return found;
@@ -102,19 +102,19 @@ async function deriveClosure(
 }
 
 const readTemplate = (file: string): Promise<string> =>
-  readFile(path.join(FRONTEND, file), 'utf-8');
+  readFile(path.join(WEBSITE, file), 'utf-8');
 
-describe('FRONTEND_I18N_CLOSURE', () => {
+describe('WEBSITE_I18N_CLOSURE', () => {
   it('equals the closure derived from the machinery files and the root entries', async () => {
     const seeds = [...(await machineryFiles()), ...ENTRIES];
     const { closure } = await deriveClosure(seeds, readTemplate);
-    expect(closure).toEqual([...FRONTEND_I18N_CLOSURE].sort());
+    expect(closure).toEqual([...WEBSITE_I18N_CLOSURE].sort());
   });
 
   it('imports nothing but template files and the files sync writes', async () => {
-    const { unresolved } = await deriveClosure(FRONTEND_I18N_CLOSURE, readTemplate);
+    const { unresolved } = await deriveClosure(WEBSITE_I18N_CLOSURE, readTemplate);
     const notSync = unresolved.filter(
-      (line) => !FRONTEND_I18N_SYNC_WRITTEN.some((file) => line.startsWith(`${file} `)),
+      (line) => !WEBSITE_I18N_SYNC_WRITTEN.some((file) => line.startsWith(`${file} `)),
     );
     expect(notSync).toEqual([]);
   });
@@ -124,13 +124,13 @@ describe('FRONTEND_I18N_CLOSURE', () => {
     // that gains an import of an unlisted template file reaches that file.
     const listed = 'src/i18n/format.ts';
     const unlisted = 'src/utils/seo.ts';
-    expect(FRONTEND_I18N_CLOSURE).not.toContain(unlisted);
-    const { closure } = await deriveClosure(FRONTEND_I18N_CLOSURE, async (file) =>
+    expect(WEBSITE_I18N_CLOSURE).not.toContain(unlisted);
+    const { closure } = await deriveClosure(WEBSITE_I18N_CLOSURE, async (file) =>
       file === listed
         ? `${await readTemplate(file)}\nimport '@/utils/seo.ts';\n`
         : readTemplate(file),
     );
-    expect(closure.filter((file) => !FRONTEND_I18N_CLOSURE.includes(file))).toContain(unlisted);
+    expect(closure.filter((file) => !WEBSITE_I18N_CLOSURE.includes(file))).toContain(unlisted);
   });
 
   it('reads every relative and `@/` import form', () => {
@@ -149,11 +149,11 @@ describe('FRONTEND_I18N_CLOSURE', () => {
   });
 });
 
-describe('FRONTEND_I18N_DOCKERFILE_COPIES', () => {
-  it('are lines of the frontend Dockerfile', async () => {
+describe('WEBSITE_I18N_DOCKERFILE_COPIES', () => {
+  it('are lines of the website Dockerfile', async () => {
     const dockerfile = await readTemplate('Dockerfile.eta');
     const lines = dockerfile.split('\n').map((line) => line.trim());
-    for (const copy of FRONTEND_I18N_DOCKERFILE_COPIES) {
+    for (const copy of WEBSITE_I18N_DOCKERFILE_COPIES) {
       expect(lines, copy).toContain(copy);
     }
   });

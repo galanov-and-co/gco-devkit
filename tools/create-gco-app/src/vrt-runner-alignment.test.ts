@@ -30,7 +30,7 @@ const CALLER_USER = '--user "$(id -u):$(id -g)"';
 /** The tag after the runner image name, exact or floating. */
 const RUNNER_TAG = /ghcr\.io\/galanov-and-co\/vrt-runner:(v\d+(?:\.\d+){0,2})(?=\s)/;
 const EXACT_TAG = /^v\d+\.\d+\.\d+$/;
-const TEMPLATE_REL_PATH = 'tools/create-gco-app/templates/components/frontend/package.json.eta';
+const TEMPLATE_REL_PATH = 'tools/create-gco-app/templates/components/website/package.json.eta';
 
 interface AlignmentInputs {
   dockerfile: string;
@@ -101,7 +101,7 @@ async function readInputs(): Promise<AlignmentInputs> {
     readFile(path.join(CREATE_GCO_APP_ROOT, 'dependencies/pnpm/pnpm-workspace.yaml'), 'utf-8'),
     renderTemplate(
       path.join(DEVKIT_ROOT, TEMPLATE_REL_PATH),
-      { ...fixtureContext, componentName: 'web', componentPath: 'frontend/web' },
+      { ...fixtureContext, componentName: 'web', componentPath: 'website/web' },
     ),
     readFile(path.join(DEVKIT_ROOT, '.release-please-manifest.json'), 'utf-8'),
   ]);
@@ -287,7 +287,7 @@ describe('VRT runner tag — Renovate reachability', () => {
       if (manager.managerFilePatterns && !delimited) throw new Error(`managerFilePatterns entry ${entry} is not /…/-delimited`);
       return delimited ? new RegExp(delimited[1]!, delimited[2]) : new RegExp(entry);
     });
-    for (const subject of [TEMPLATE_REL_PATH, 'frontend/web/package.json']) {
+    for (const subject of [TEMPLATE_REL_PATH, 'website/web/package.json']) {
       expect(
         patterns.some((pattern) => pattern.test(subject)),
         `no file pattern of the ${RUNNER_IMAGE} manager matches ${subject}`,

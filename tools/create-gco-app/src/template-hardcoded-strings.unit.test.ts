@@ -1,5 +1,5 @@
 /**
- * The `no-hardcoded-user-string` rule against the frontend template this package ships.
+ * The `no-hardcoded-user-string` rule against the website template this package ships.
  *
  * It lives here, not in `packages/eslint-rules`, because what it reads is this package's
  * `templates/`: a template change is then gated by this package's own `pnpm test`, and
@@ -28,13 +28,13 @@ const rule = exported;
 // The real template. Not a synthetic file: the copy that ships today.
 // ---------------------------------------------------------------------------
 
-const FRONTEND_SRC = path.resolve(
+const WEBSITE_SRC = path.resolve(
   import.meta.dirname,
-  '../templates/components/frontend/src',
+  '../templates/components/website/src',
 );
 
 /**
- * Every `.astro` file the frontend template ships with visible text: the two pages and the layout every page
+ * Every `.astro` file the website template ships with visible text: the two pages and the layout every page
  * renders inside. `[locale]` is a dynamic route: `getStaticPaths` serves one page per declared locale from one
  * source.
  */
@@ -50,7 +50,7 @@ const SHIPPED_ASTRO = [
  * with no render step to mirror.
  */
 function readShipped(file: (typeof SHIPPED_ASTRO)[number]): Promise<string> {
-  return readFile(path.join(FRONTEND_SRC, file), 'utf-8');
+  return readFile(path.join(WEBSITE_SRC, file), 'utf-8');
 }
 
 /** Lint an `.astro` source and return its reports, in order. */
@@ -88,7 +88,7 @@ function reportedTextOf(message: { messageId?: string | undefined; message: stri
   return { messageId: message.messageId, text: QUOTED_TEXT.exec(message.message)?.[1] };
 }
 
-describe('no-hardcoded-user-string against the shipped frontend template', () => {
+describe('no-hardcoded-user-string against the shipped website template', () => {
   it('reports nothing on the home page: every visible string is an expression', async () => {
     const page = await readShipped('pages/[locale]/index.astro');
 
@@ -143,7 +143,7 @@ describe('no-hardcoded-user-string against the shipped frontend template', () =>
   });
 
   /**
-   * The template ships no Svelte or React island since the frontend moved to sync's locale modules (the
+   * The template ships no Svelte or React island since the website moved to sync's locale modules (the
    * counter module and `markup-message.react.tsx` were removed with it). Those dialects stay covered by the
    * `.svelte` and `.tsx` RuleTester suites of `packages/eslint-rules`; no fixture is invented here for a file that
    * ships nowhere.

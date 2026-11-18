@@ -1,5 +1,5 @@
 /**
- * Boot a scaffolded frontend's static-mode Worker under a real `wrangler dev`
+ * Boot a scaffolded website's static-mode Worker under a real `wrangler dev`
  * and make one request against it.
  *
  * WHY THIS TIER EXISTS. A Worker's entry module has a START-UP contract that no
@@ -56,7 +56,7 @@ export interface WorkerBootResult {
 }
 
 export interface WorkerBootOptions {
-  /** The frontend component directory holding `wrangler.toml` and `dist/`. */
+  /** The website component directory holding `wrangler.toml` and `dist/`. */
   readonly cwd: string;
   /**
    * Path to request once the Worker is up, e.g. `/main/?utm_source=x`.

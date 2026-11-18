@@ -287,7 +287,7 @@ describe('6.2 create — all component types smoke test', () => {
         'create', 'my-test',
         '--org', 'test-org',
         '--domain', 'test.dev',
-        '--frontend', 'main',
+        '--website', 'main',
         '--worker', 'api',
         '--go', 'svc',
         '--d1', 'main',
@@ -309,7 +309,7 @@ describe('6.2 create — all component types smoke test', () => {
     expect(await fileExists(path.join(projectDir, '.github', 'workflows', 'release.yml')), 'release.yml').toBe(true);
 
     // Component directories
-    expect(await fileExists(path.join(projectDir, 'frontend', 'main', 'package.json')), 'frontend/main/package.json').toBe(true);
+    expect(await fileExists(path.join(projectDir, 'website', 'main', 'package.json')), 'website/main/package.json').toBe(true);
     expect(await fileExists(path.join(projectDir, 'edge', 'workers', 'api', 'package.json')), 'edge/workers/api/package.json').toBe(true);
     expect(await fileExists(path.join(projectDir, 'server', 'svc', 'go.mod')), 'server/svc/go.mod').toBe(true);
     expect(await fileExists(path.join(projectDir, 'edge', 'd1', 'main', 'package.json')), 'edge/d1/main/package.json').toBe(true);
@@ -327,16 +327,16 @@ describe('6.2 create — all component types smoke test', () => {
   });
 });
 
-// ─── 6.3 create minimal (frontend only) ──────────────────────────────────────
+// ─── 6.3 create minimal (website only) ──────────────────────────────────────
 
-describe('6.3 create — frontend-only minimal project', () => {
-  it('creates frontend and e2e, omits server and edge', async () => {
+describe('6.3 create — website-only minimal project', () => {
+  it('creates website and e2e, omits server and edge', async () => {
     const result = await runCLI(
       [
-        'create', 'my-frontend',
+        'create', 'my-website',
         '--org', 'test-org',
         '--domain', 'test.dev',
-        '--frontend', 'main',
+        '--website', 'main',
         '--no-install', '--no-git',
       ],
       { cwd: tmpDir },
@@ -344,10 +344,10 @@ describe('6.3 create — frontend-only minimal project', () => {
 
     expect(result.exitCode, `stderr: ${result.stderr}`).toBe(0);
 
-    const projectDir = path.join(tmpDir, 'my-frontend');
+    const projectDir = path.join(tmpDir, 'my-website');
 
     // Present
-    expect(await dirExists(path.join(projectDir, 'frontend', 'main')), 'frontend/main').toBe(true);
+    expect(await dirExists(path.join(projectDir, 'website', 'main')), 'website/main').toBe(true);
     expect(await dirExists(path.join(projectDir, 'e2e')), 'e2e').toBe(true);
 
     // Absent
@@ -360,13 +360,13 @@ describe('6.3 create — frontend-only minimal project', () => {
     ).toBe(false);
   });
 
-  it('does not create compose.edge.yaml for frontend-only', async () => {
+  it('does not create compose.edge.yaml for website-only', async () => {
     const { exitCode, stderr } = await runCLI(
       [
         'create', 'fe-only',
         '--org', 'test-org',
         '--domain', 'test.dev',
-        '--frontend', 'main',
+        '--website', 'main',
         '--no-install', '--no-git',
       ],
       { cwd: tmpDir },
@@ -395,7 +395,7 @@ describe('create — wiki seeding resolution and opt-out', () => {
   const CREATE_ARGS = [
     '--org', 'test-org',
     '--domain', 'test.dev',
-    '--frontend', 'main',
+    '--website', 'main',
     '--no-install', '--no-git',
   ];
 
@@ -652,7 +652,7 @@ describe('runTree', () => {
 // scaffold inside an enclosing repository. lefthook's npm postinstall runs `lefthook install` in the directory the
 // install was started from (2.1.x passes `-f`; 2.2.x passes nothing and overwrites the hooks all the same), and
 // returns early only when `CI` is set and `LEFTHOOK` is not; `LEFTHOOK=1` makes it run here in CI too, as it does on
-// a developer machine. Frontend-only for speed, which avoids Go dependency resolution; `--no-seed-wiki` loses
+// a developer machine. Website-only for speed, which avoids Go dependency resolution; `--no-seed-wiki` loses
 // nothing, since none of the three proofs reads the wiki seed.
 
 describe('create — inside another repository', () => {
@@ -703,7 +703,7 @@ describe('create — inside another repository', () => {
         'create', 'nested-app',
         '--org', 'test-org',
         '--domain', 'test.dev',
-        '--frontend', 'main',
+        '--website', 'main',
         '--no-seed-wiki',
       ],
       { cwd: enclosing, timeout: CREATE_INSTALL_TIMEOUT, env },
@@ -736,7 +736,7 @@ describe('create --no-install --no-git', () => {
         'create', 'later-install',
         '--org', 'test-org',
         '--domain', 'test.dev',
-        '--frontend', 'main',
+        '--website', 'main',
         '--no-install', '--no-git', '--no-seed-wiki',
       ],
       { cwd: tmpDir },
@@ -761,7 +761,7 @@ describe('6.6 add — worker to existing project', () => {
         'create', 'my-project',
         '--org', 'test-org',
         '--domain', 'test.dev',
-        '--frontend', 'main',
+        '--website', 'main',
         '--no-install', '--no-git',
       ],
       { cwd: tmpDir },
@@ -812,7 +812,7 @@ describe('6.6 add — owner extra-label lacking bot', () => {
         'create', 'label-project',
         '--org', 'test-org',
         '--domain', 'test.dev',
-        '--frontend', 'main',
+        '--website', 'main',
         '--no-install', '--no-git',
       ],
       { cwd: tmpDir },
@@ -847,7 +847,7 @@ describe('6.7 add — duplicate component fails', () => {
         'create', 'dup-project',
         '--org', 'test-org',
         '--domain', 'test.dev',
-        '--frontend', 'main',
+        '--website', 'main',
         '--no-install', '--no-git',
       ],
       { cwd: tmpDir },
@@ -869,14 +869,14 @@ describe('6.7 add — duplicate component fails', () => {
 // ─── 6.8 add multi-component test ────────────────────────────────────────────
 
 describe('6.8 add — multiple components accumulate in config', () => {
-  it('adds frontend admin + go payments, both appear in workspace and manifest', async () => {
+  it('adds website admin + go payments, both appear in workspace and manifest', async () => {
     // Create minimal project
     await runCLI(
       [
         'create', 'multi-project',
         '--org', 'test-org',
         '--domain', 'test.dev',
-        '--frontend', 'main',
+        '--website', 'main',
         '--no-install', '--no-git',
       ],
       { cwd: tmpDir },
@@ -884,31 +884,31 @@ describe('6.8 add — multiple components accumulate in config', () => {
 
     const projectDir = path.join(tmpDir, 'multi-project');
 
-    // Add frontend admin
-    const addFe = await runCLI(['add', 'frontend', 'admin'], { cwd: projectDir });
-    expect(addFe.exitCode, `add frontend admin failed: ${addFe.stderr}`).toBe(0);
+    // Add website admin
+    const addFe = await runCLI(['add', 'website', 'admin'], { cwd: projectDir });
+    expect(addFe.exitCode, `add website admin failed: ${addFe.stderr}`).toBe(0);
 
     // Add go payments
     const addBe = await runCLI(['add', 'go', 'payments'], { cwd: projectDir });
     expect(addBe.exitCode, `add go payments failed: ${addBe.stderr}`).toBe(0);
 
     // Both component directories exist
-    expect(await dirExists(path.join(projectDir, 'frontend', 'admin')), 'frontend/admin').toBe(true);
+    expect(await dirExists(path.join(projectDir, 'website', 'admin')), 'website/admin').toBe(true);
     expect(await dirExists(path.join(projectDir, 'server', 'payments')), 'server/payments').toBe(true);
 
-    // pnpm-workspace.yaml contains exact frontend paths
+    // pnpm-workspace.yaml contains exact website paths
     const wsContent = await readText(path.join(projectDir, 'pnpm-workspace.yaml'));
-    expect(wsContent).toContain('frontend/main');
-    expect(wsContent).toContain('frontend/admin');
+    expect(wsContent).toContain('website/main');
+    expect(wsContent).toContain('website/admin');
 
-    // Manifest has all three frontend components + go
+    // Manifest has all three website components + go
     const spec = await readJson(path.join(projectDir, '.gco.spec.json')) as Record<string, unknown>;
     const components = spec['components'] as { type: string; name: string }[];
 
-    const frontendNames = components.filter((c) => c.type === 'frontend').map((c) => c.name);
+    const websiteNames = components.filter((c) => c.type === 'website').map((c) => c.name);
     const backendNames = components.filter((c) => c.type === 'go').map((c) => c.name);
-    expect(frontendNames).toContain('main');
-    expect(frontendNames).toContain('admin');
+    expect(websiteNames).toContain('main');
+    expect(websiteNames).toContain('admin');
     expect(backendNames).toContain('payments');
   });
 });
@@ -922,7 +922,7 @@ describe('6.12 config validity — all generated YAML/JSON files parse cleanly',
         'create', 'config-validity',
         '--org', 'test-org',
         '--domain', 'test.dev',
-        '--frontend', 'main',
+        '--website', 'main',
         '--worker', 'api',
         '--go', 'svc',
         '--d1', 'main',
@@ -948,7 +948,7 @@ describe('6.12 config validity — all generated YAML/JSON files parse cleanly',
       // Component workflow files (all component types present in 6.12)
       '.github/workflows/worker-api-ci.yml',
       '.github/workflows/go-svc-ci.yml',
-      '.github/workflows/frontend-main-ci.yml',
+      '.github/workflows/website-main-ci.yml',
     ];
 
     for (const yamlFile of yamlFiles) {

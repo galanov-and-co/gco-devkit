@@ -67,17 +67,17 @@ export function goRouterRule(name: string, components: readonly NamedComponent[]
 }
 
 /**
- * Names no frontend may take: a frontend serves under `/<name>` once a product has two, so these would take
+ * Names no website may take: a website serves under `/<name>` once a product has two, so these would take
  * the backends' prefixes.
  */
 const RESERVED_ROUTE_NAMES: Readonly<Record<string, string>> = { server: SERVER_ROUTE_PREFIX, edge: '/edge' };
 
-/** Refuse a frontend named after a backend prefix (`server`, `edge`). Other types serve under a prefix of their own. */
+/** Refuse a website named after a backend prefix (`server`, `edge`). Other types serve under a prefix of their own. */
 export function assertNotReservedRouteName(type: string, name: string): void {
   const prefix = RESERVED_ROUTE_NAMES[name];
-  if (type !== 'frontend' || prefix === undefined) return;
+  if (type !== 'website' || prefix === undefined) return;
   throw new Error(
-    `Component name "${name}" is reserved: a frontend named "${name}" would serve at ${prefix}, a backend's ` +
+    `Component name "${name}" is reserved: a website named "${name}" would serve at ${prefix}, a backend's ` +
       `prefix. Choose another name.`,
   );
 }

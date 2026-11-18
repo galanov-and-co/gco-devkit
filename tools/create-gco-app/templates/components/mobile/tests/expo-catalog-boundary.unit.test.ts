@@ -11,7 +11,7 @@
  *
  * THREE ASSERTIONS, SCOPED TO THIS PACKAGE'S OWN `package.json` — it never reads
  * another importer's manifest, which is what stops the naive both-directions form
- * firing on a frontend's `react: catalog:`. An Astro bundle and a Hermes bundle
+ * firing on a website's `react: catalog:`. An Astro bundle and a Hermes bundle
  * are separate runtimes that never share an instance.
  *
  *   [1] every derived member declared here is referenced as `catalog:expo` — and,

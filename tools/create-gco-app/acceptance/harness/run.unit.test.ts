@@ -101,7 +101,7 @@ describe('Playwright JSON no-op proofs', () => {
  * failure message (gco-devkit#552). The fixture is REAL Playwright 1.61.1
  * `--reporter=json` stdout from that row on 2026-09-24, run against the
  * full-multi-stack live stack; only the temp-dir and node path prefixes were
- * rewritten. It holds two unexpected tests (the frontend home probe on both
+ * rewritten. It holds two unexpected tests (the website home probe on both
  * projects) beside four expected ones.
  */
 describe('playwrightFailures', () => {
@@ -125,12 +125,12 @@ describe('playwrightFailures', () => {
   it('names both unexpected tests of the captured report, with project and first error line', () => {
     expect(playwrightFailures({ ...result(captured), stdout: captured, stderr: '' })).toEqual([
       {
-        title: 'frontend home page responds @smoke',
+        title: 'website home page responds @smoke',
         project: 'chromium-desktop',
         error: 'Error: expect(locator).toBeVisible() failed',
       },
       {
-        title: 'frontend home page responds @smoke',
+        title: 'website home page responds @smoke',
         project: 'chromium-mobile',
         error: 'Error: expect(locator).toBeVisible() failed',
       },
@@ -183,7 +183,7 @@ describe('svelte-check denominator — both output shapes', () => {
     expect(
       countSvelteCheckFiles(
         result(
-          '1785904547113 START "/tmp/project/frontend/main"\n' +
+          '1785904547113 START "/tmp/project/website/main"\n' +
             '1785904547234 COMPLETED 2009 FILES 0 ERRORS 0 WARNINGS 0 FILES_WITH_PROBLEMS\n',
         ),
       ),
@@ -194,7 +194,7 @@ describe('svelte-check denominator — both output shapes', () => {
     expect(
       countSvelteCheckFiles(
         result(
-          'Loading svelte-check in workspace: /tmp/project/frontend/main\n' +
+          'Loading svelte-check in workspace: /tmp/project/website/main\n' +
             'Getting Svelte diagnostics...\n' +
             'svelte-check found 0 errors and 0 warnings in 2009 files\n',
         ),
@@ -246,7 +246,7 @@ describe('commandFailureMessage — a failed command says why', () => {
       output,
       timedOut,
       command: 'pnpm exec playwright test',
-      cwd: '/tmp/project/frontend/main',
+      cwd: '/tmp/project/website/main',
     };
   }
 
@@ -263,21 +263,21 @@ describe('commandFailureMessage — a failed command says why', () => {
   });
 });
 
-describe('VISUAL_ROW_KEYS — the frontend rows run-frontend-visual registers', () => {
+describe('VISUAL_ROW_KEYS — the website rows run-website-visual registers', () => {
   const testApi: RowRegistrar = { skipIf: () => () => undefined };
 
-  it('names only rows RUN_ROWS.frontend declares, each once', () => {
-    const frontend = runRowKeys()
-      .filter((row) => row.startsWith('frontend/'))
-      .map((row) => row.slice('frontend/'.length).split(' ')[0]);
+  it('names only rows RUN_ROWS.website declares, each once', () => {
+    const website = runRowKeys()
+      .filter((row) => row.startsWith('website/'))
+      .map((row) => row.slice('website/'.length).split(' ')[0]);
     expect(VISUAL_ROW_KEYS.length).toBeGreaterThan(0);
     expect(new Set(VISUAL_ROW_KEYS).size).toBe(VISUAL_ROW_KEYS.length);
-    for (const key of VISUAL_ROW_KEYS) expect(frontend, key).toContain(key);
+    for (const key of VISUAL_ROW_KEYS) expect(website, key).toContain(key);
   });
 
   it.each([['only'], ['except']] as const)('an unknown key in %s throws at collection', (kind) => {
-    expect(() => rowGate('frontend', testApi, { battery: 'full', [kind]: [...VISUAL_ROW_KEYS, 'vrt:check:renamed'] })).toThrow(
-      'the frontend row scope names vrt:check:renamed, which RUN_ROWS.frontend does not declare',
+    expect(() => rowGate('website', testApi, { battery: 'full', [kind]: [...VISUAL_ROW_KEYS, 'vrt:check:renamed'] })).toThrow(
+      'the website row scope names vrt:check:renamed, which RUN_ROWS.website does not declare',
     );
   });
 });

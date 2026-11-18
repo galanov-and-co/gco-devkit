@@ -33,7 +33,7 @@
  * staging-deploy matrix jobs via `strategy.matrix.exclude` (a job-level
  * `if: !startsWith(matrix.path, …)` cannot see the `matrix` context, so it never
  * fired): a native Expo app has no `pnpm run build` dist artifact — it ships via
- * EAS/store from `mobile/deploy.yml`. Likewise the e2e reusable builds only `inputs.frontend-
+ * EAS/store from `mobile/deploy.yml`. Likewise the e2e reusable builds only `inputs.website-
  * path`, never a mobile package. So a `pnpm build` matrix step never runs in
  * `mobile/*`, and treating mobile as a candidate would be a false §2 violation
  * (mobile has no `build` script — correctly). Mobile's real CI checks are

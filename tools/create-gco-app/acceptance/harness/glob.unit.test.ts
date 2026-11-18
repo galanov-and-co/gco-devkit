@@ -32,19 +32,19 @@ describe('gobwas matcher faithfulness (matcher choice proof)', () => {
     // The exact lefthook css glob shape against a nested file.
     expect(
       gobwasMatch(
-        'frontend/main/src/*.{css,astro,html,mdx}',
-        'frontend/main/src/styles/global.css',
+        'website/main/src/*.{css,astro,html,mdx}',
+        'website/main/src/styles/global.css',
       ),
     ).toBe(true);
     // …and against a direct child.
     expect(
-      gobwasMatch('frontend/main/src/*.{ts,tsx}', 'frontend/main/src/env.d.ts'),
+      gobwasMatch('website/main/src/*.{ts,tsx}', 'website/main/src/env.d.ts'),
     ).toBe(true);
   });
 
   it('does not match outside the glob prefix / extension set', () => {
     expect(
-      gobwasMatch('frontend/main/src/*.{ts,tsx}', 'frontend/main/src/x.css'),
+      gobwasMatch('website/main/src/*.{ts,tsx}', 'website/main/src/x.css'),
     ).toBe(false);
     expect(
       gobwasMatch('edge/workers/api/src/*.ts', 'edge/workers/edge/src/x.ts'),

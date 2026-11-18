@@ -17,7 +17,7 @@ describe('goRoutePrefix', () => {
   });
 
   it('serves every later Go component under /server/<name>', () => {
-    const components = [go('server'), { type: 'frontend', name: 'main' }, go('worker'), go('billing')];
+    const components = [go('server'), { type: 'website', name: 'main' }, go('worker'), go('billing')];
     expect(goRoutePrefix('server', components)).toBe('/server');
     expect(goRoutePrefix('worker', components)).toBe('/server/worker');
     expect(goRoutePrefix('billing', components)).toBe('/server/billing');
@@ -111,13 +111,13 @@ describe('assertGoRouteNames', () => {
 });
 
 describe('assertNotReservedRouteName', () => {
-  it('refuses a frontend named server or edge, naming the prefix it would take', () => {
-    expect(() => assertNotReservedRouteName('frontend', 'server')).toThrow(/"server" is reserved.*\/server/);
-    expect(() => assertNotReservedRouteName('frontend', 'edge')).toThrow(/"edge" is reserved.*\/edge/);
+  it('refuses a website named server or edge, naming the prefix it would take', () => {
+    expect(() => assertNotReservedRouteName('website', 'server')).toThrow(/"server" is reserved.*\/server/);
+    expect(() => assertNotReservedRouteName('website', 'edge')).toThrow(/"edge" is reserved.*\/edge/);
   });
 
-  it('accepts another frontend name, and those names for a component under a prefix of its own', () => {
-    expect(() => assertNotReservedRouteName('frontend', 'web')).not.toThrow();
+  it('accepts another website name, and those names for a component under a prefix of its own', () => {
+    expect(() => assertNotReservedRouteName('website', 'web')).not.toThrow();
     expect(() => assertNotReservedRouteName('go', 'server')).not.toThrow();
     expect(() => assertNotReservedRouteName('worker', 'edge')).not.toThrow();
   });

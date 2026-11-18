@@ -2,7 +2,7 @@
 
 Scaffold generator CLI for [gco](https://github.com/galanov-and-co) projects.
 
-Creates, extends, and upgrades full-stack monorepo projects with a frontend (Astro/React), Go backend, Cloudflare Workers, and D1 databases — all pre-wired with CI/CD, Docker Compose, Renovate, release-please, and lefthook.
+Creates, extends, and upgrades full-stack monorepo projects with a website (Astro/React), Go backend, Cloudflare Workers, and D1 databases — all pre-wired with CI/CD, Docker Compose, Renovate, release-please, and lefthook.
 
 ## Requirements
 
@@ -23,7 +23,7 @@ npx @galanov-and-co/create-gco-app create <project-name> [options]
 |---|---|---|
 | `--org <org>` | GitHub organization name | `--org my-org` |
 | `--domain <domain>` | Root domain for the project | `--domain myproduct.dev` |
-| `--frontend <name>` | Add a frontend component (repeatable) | `--frontend main` |
+| `--website <name>` | Add a website component (repeatable) | `--website main` |
 | `--worker <name>` | Add a Cloudflare Worker component (repeatable) | `--worker api` |
 | `--go <name>` | Add a Go service component (repeatable) | `--go svc` |
 | `--mobile <name>` | Add an Expo/React Native app component (repeatable) | `--mobile app` |
@@ -41,18 +41,18 @@ Full-stack project:
 npx @galanov-and-co/create-gco-app create my-product \
   --org my-org \
   --domain myproduct.dev \
-  --frontend main \
+  --website main \
   --worker api \
   --go svc \
   --d1 main
 ```
 
-Frontend-only project:
+Website-only project:
 ```bash
 npx @galanov-and-co/create-gco-app create my-site \
   --org my-org \
   --domain mysite.dev \
-  --frontend main
+  --website main
 ```
 
 A component name is unique across types: `--worker api --go api` is refused before anything is written, and so is
@@ -74,7 +74,7 @@ pnpm scaffold:dev --components none
 pnpm scaffold:dev --published
 ```
 
-Generates ignored output in `.scaffolded-dev-app/`. Default components: `frontend:main,worker:api,go:server,mobile:app,d1:main`.
+Generates ignored output in `.scaffolded-dev-app/`. Default components: `website:main,worker:api,go:server,mobile:app,d1:main`.
 By default, generated `@galanov-and-co/*` dependencies are linked to this devkit checkout through the `overrides:`
 block of the generated `pnpm-workspace.yaml`.
 Use `--published` to keep registry-backed dependency behavior for release parity checks.
@@ -173,7 +173,7 @@ npx @galanov-and-co/create-gco-app add <type> <name>
 
 | Type | Path | Description |
 |---|---|---|
-| `frontend` | `frontend/<name>/` | Astro/React frontend application |
+| `website` | `website/<name>/` | Astro/React website application |
 | `worker` | `edge/workers/<name>/` | Cloudflare Worker (Hono) |
 | `go` | `server/<name>/` | Go service |
 | `d1` | `edge/d1/<name>/` | Cloudflare D1 database |
@@ -181,8 +181,8 @@ npx @galanov-and-co/create-gco-app add <type> <name>
 **Examples**
 
 ```bash
-# Add a second frontend
-npx @galanov-and-co/create-gco-app add frontend admin
+# Add a second website
+npx @galanov-and-co/create-gco-app add website admin
 
 # Add a Cloudflare Worker
 npx @galanov-and-co/create-gco-app add worker notifications
@@ -291,9 +291,9 @@ The following variables are available in `.eta` template files:
 | `orgRepo` | `string` | `<org>/<projectName>` |
 | `domain` | `string` | Root domain |
 | `componentName` | `string` | Name of the current component (when rendering component templates) |
-| `componentPath` | `string` | Relative path of the current component (e.g. `frontend/main`) |
+| `componentPath` | `string` | Relative path of the current component (e.g. `website/main`) |
 | `components` | `Component[]` | All components in the project |
-| `hasComponentType.frontend` | `boolean` | Whether any frontend component exists |
+| `hasComponentType.website` | `boolean` | Whether any website component exists |
 | `hasComponentType.worker` | `boolean` | Whether any worker component exists |
 | `hasComponentType.go` | `boolean` | Whether any Go service component exists |
 | `hasComponentType.d1` | `boolean` | Whether any D1 component exists |
@@ -328,10 +328,10 @@ The following variables are available in `.eta` template files:
 
 ### Per component type
 
-**Frontend** (`frontend/<name>/`)
+**Website** (`website/<name>/`)
 - Astro + React application with Tailwind/DaisyUI
 - Vitest (unit + integration), Playwright (VRT)
-- Docker setup, CI workflow (`frontend-main-ci.yml`)
+- Docker setup, CI workflow (`website-main-ci.yml`)
 
 **Worker** (`edge/workers/<name>/`)
 - Hono application with Drizzle ORM

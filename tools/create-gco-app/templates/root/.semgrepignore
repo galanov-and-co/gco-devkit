@@ -44,41 +44,41 @@ semgrep.json
 osv-scan.log
 
 # =============================================================================
-# FRONTEND DOMAIN PATTERNS
+# WEBSITE DOMAIN PATTERNS
 # =============================================================================
 
-# Frontend build artifacts and generated files
-frontend/.astro/
-frontend/.next/
-frontend/.nuxt/
-frontend/public/assets/
-frontend/static/assets/
-frontend/src/env.d.ts
+# Website build artifacts and generated files
+website/.astro/
+website/.next/
+website/.nuxt/
+website/public/assets/
+website/static/assets/
+website/src/env.d.ts
 
-# Frontend test files and utilities
-frontend/**/*test*
-frontend/**/*spec*
-frontend/**/tests/
-frontend/**/test/
-frontend/**/__tests__/
-frontend/**/*.test.*
-frontend/**/*.spec.*
-frontend/src/test-utils/
-frontend/src/mocks/
-frontend/src/fixtures/
-frontend/scripts/**
+# Website test files and utilities
+website/**/*test*
+website/**/*spec*
+website/**/tests/
+website/**/test/
+website/**/__tests__/
+website/**/*.test.*
+website/**/*.spec.*
+website/src/test-utils/
+website/src/mocks/
+website/src/fixtures/
+website/scripts/**
 
-# Frontend third-party and vendored code
-frontend/src/vendor/
-frontend/src/lib/external/
+# Website third-party and vendored code
+website/src/vendor/
+website/src/lib/external/
 
-# Frontend example and demo files
-frontend/src/examples/
-frontend/src/demo/
+# Website example and demo files
+website/src/examples/
+website/src/demo/
 
 # Storybook
-frontend/.storybook/
-frontend/stories/
+website/.storybook/
+website/stories/
 
 # =============================================================================
 # MOBILE DOMAIN PATTERNS

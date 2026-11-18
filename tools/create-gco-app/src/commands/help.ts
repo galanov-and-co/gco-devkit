@@ -12,7 +12,7 @@ COMMANDS
     Options:
       --org <org>            GitHub org (e.g. galanov-and-co)
       --domain <domain>      Root domain (e.g. my-product.dev)
-      --frontend <name>      Add frontend component (repeatable)
+      --website <name>      Add website component (repeatable)
       --worker <name>        Add worker component (repeatable)
       --go <name>            Add Go server component (repeatable)
       --mobile <name>        Add mobile (Expo/React Native) component (repeatable)
@@ -29,7 +29,7 @@ COMMANDS
     Add a component, database, schema, or binding to an existing project.
     Run from anywhere inside the project tree.
     Forms:
-      add frontend <name>                 Astro/React frontend at frontend/<name>/
+      add website <name>                 Astro/React website at website/<name>/
       add worker   <name>                 Cloudflare Worker at edge/workers/<name>/
       add go       <name>                 Go service at server/<name>/
       add mobile   <name>                 Expo/React Native app at mobile/<name>/
@@ -68,7 +68,7 @@ EXAMPLES
   # Scaffold a full-stack project non-interactively
   create-gco-app create my-product \\
     --org my-org --domain my-product.dev \\
-    --frontend main --worker api --go svc --d1 main
+    --website main --worker api --go svc --d1 main
 
   # Add components to an existing project
   create-gco-app add worker notifications

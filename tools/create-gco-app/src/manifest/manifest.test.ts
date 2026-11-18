@@ -93,6 +93,47 @@ describe('readManifest — databases field', () => {
   });
 });
 
+describe('readManifest — the retired frontend type', () => {
+  async function specWith(components: unknown[]): Promise<string> {
+    const dir = makeTmpDir();
+    tempDirs.push(dir);
+    await mkdir(dir, { recursive: true });
+    await writeSpec(dir, { name: 'p', org: 'my-org', domain: 'example.com', components, databases: [] });
+    return dir;
+  }
+
+  it('refuses a frontend component, naming the line that fixes it', async () => {
+    const dir = await specWith([
+      { name: 'web', type: 'frontend', path: 'frontend/web' },
+      { name: 'api', type: 'worker', path: 'edge/workers/api' },
+    ]);
+
+    await expect(readManifest(dir)).rejects.toThrow(
+      '.gco.spec.json lists component "web" as "type": "frontend", a type create-gco-app no longer reads. ' +
+        'In .gco.spec.json, write "type": "website" for "web"; its "path" stays as it is.',
+    );
+  });
+
+  it('names every frontend component in one refusal', async () => {
+    const dir = await specWith([
+      { name: 'web', type: 'frontend', path: 'frontend/web' },
+      { name: 'docs', type: 'frontend', path: 'frontend/docs' },
+    ]);
+
+    await expect(readManifest(dir)).rejects.toThrow(
+      '.gco.spec.json lists components "web" and "docs" as "type": "frontend", a type create-gco-app no longer ' +
+        'reads. In .gco.spec.json, write "type": "website" for "web" and "docs"; their "path" stays as it is.',
+    );
+  });
+
+  it('reads a website component', async () => {
+    const website = { name: 'web', type: 'website', path: 'website/web' };
+    const dir = await specWith([website]);
+
+    expect((await readManifest(dir)).spec.components).toEqual([website]);
+  });
+});
+
 describe('readManifest — one Postgres database', () => {
   const pg = (name: string): DatabaseResource => ({
     type: 'postgres',
@@ -257,7 +298,7 @@ describe('writeManifest — i18n survives the round-trip', () => {
     await writePkg(dir, 'round-trip');
 
     const manifest = await readManifest(dir);
-    await appendComponent(dir, manifest, { name: 'main', type: 'frontend', path: 'frontend/main' });
+    await appendComponent(dir, manifest, { name: 'main', type: 'website', path: 'website/main' });
 
     const persisted = (await readSpec(dir)) as { i18n?: unknown };
     expect(persisted.i18n).toEqual(i18n);

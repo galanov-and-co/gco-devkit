@@ -39,10 +39,10 @@ const REQUIRED_SCENARIO_SHAPES = [
     components: ['go:api', 'go:worker'],
     databases: [],
   },
-  { slug: 'frontend-only', components: ['frontend:main'], databases: [] },
+  { slug: 'website-only', components: ['website:main'], databases: [] },
   {
-    slug: 'multi-frontend',
-    components: ['frontend:main', 'frontend:admin'],
+    slug: 'multi-website',
+    components: ['website:main', 'website:admin'],
     databases: [],
   },
   {
@@ -58,14 +58,14 @@ const REQUIRED_SCENARIO_SHAPES = [
   { slug: 'mobile-only', components: ['mobile:app'], databases: [] },
   {
     slug: 'full-stack',
-    components: ['frontend:main', 'worker:api', 'go:server'],
+    components: ['website:main', 'worker:api', 'go:server'],
     databases: ['d1:main'],
   },
   {
     slug: 'full-multi-stack',
     components: [
-      'frontend:main',
-      'frontend:admin',
+      'website:main',
+      'website:admin',
       'worker:api',
       'worker:edge',
       'go:server',

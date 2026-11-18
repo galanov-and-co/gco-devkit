@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Component } from '../engine/template.js';
-import { assertManifestDatabases } from './bindings.js';
+import { assertManifestDatabases, quotedList } from './bindings.js';
 import { SPEC_FILENAME } from './find.js';
 
 export type DatabaseType = 'd1' | 'postgres';
@@ -43,6 +43,21 @@ function readI18n(raw: unknown): I18nBlock | undefined {
 }
 
 /**
+ * Refuse a component of the retired `frontend` type. It is the `website` type under its old name, and is never read
+ * as an alias: the refusal names the one line of `.gco.spec.json` that fixes it. A recorded `path` keeps its directory.
+ */
+function refuseFrontendComponents(components: readonly { name: string; type: string }[]): void {
+  const names = components.filter((c) => c.type === 'frontend').map((c) => c.name);
+  if (names.length === 0) return;
+  const several = names.length > 1;
+  throw new Error(
+    `${SPEC_FILENAME} lists ${several ? 'components' : 'component'} ${quotedList(names)} as "type": "frontend", ` +
+      `a type create-gco-app no longer reads. In ${SPEC_FILENAME}, write "type": "website" for ` +
+      `${quotedList(names)}; ${several ? 'their' : 'its'} "path" stays as it is.`,
+  );
+}
+
+/**
  * Read the project manifest from `.gco.spec.json` — the single source of truth
  * for scaffold state and project identity (`name`). Falls back to
  * `package.json`'s `name` only when the spec predates the `name` field.
@@ -64,6 +79,7 @@ export async function readManifest(projectRoot: string): Promise<ProjectManifest
 
   const i18n = readI18n(spec['i18n']);
   const components = (spec['components'] as Component[] | undefined) ?? [];
+  refuseFrontendComponents(components);
   const databases = (spec['databases'] as DatabaseResource[] | undefined) ?? [];
   assertManifestDatabases(components, databases);
 

@@ -526,7 +526,7 @@ jobs:
 
   # The acceptance suite on the fleet: one entry per packed group of files (`acceptance-shards.mjs`), each running its
   # lane's own command (`harness/lanes.ts`) over its files, so a private-lane entry never waits for the shared
-  # scaffolds. `run-frontend-visual` runs in `acceptance-visual`. Pull requests out of draft only, and only when the
+  # scaffolds. `run-website-visual` runs in `acceptance-visual`. Pull requests out of draft only, and only when the
   # planner's `run` is true; never `push`, which the nightly covers.
   acceptance:
     name: Acceptance (${{ matrix.name }})
@@ -656,7 +656,7 @@ jobs:
           include-hidden-files: true
           retention-days: 30
 
-  # `run-frontend-visual`, the one acceptance file the fleet shards leave out. Its scaffolds' `vrt:check` runs the
+  # `run-website-visual`, the one acceptance file the fleet shards leave out. Its scaffolds' `vrt:check` runs the
   # amd64 `vrt-runner` image, so it runs where the website CI's visual job does.
   acceptance-visual:
     name: Acceptance (visual)
@@ -742,7 +742,7 @@ jobs:
         env:
           GCO_ACCEPTANCE_CAPS: node,pnpm,go,docker,docker-dind,browsers
           GCO_ACCEPTANCE_JSON_REPORT: ${{ github.workspace }}/tools/create-gco-app/acceptance/.out/times-visual.json
-        run: pnpm -C tools/create-gco-app test:acceptance:shared acceptance/tests/run-frontend-visual.acceptance.test.ts
+        run: pnpm -C tools/create-gco-app test:acceptance:shared acceptance/tests/run-website-visual.acceptance.test.ts
 
       - name: Upload the times and the ledger
         if: ${{ always() }}

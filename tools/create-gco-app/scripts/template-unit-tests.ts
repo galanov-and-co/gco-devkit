@@ -12,7 +12,7 @@
  * inside DEVKIT's dependency graph, AND its subject does not depend on the
  * ENVIRONMENT the generated project would run it in. Everything else is a test
  * of the GENERATED PROJECT and can only be truthful where that project exists,
- * which is the run tier. Devkit deliberately does not install the frontend template's
+ * which is the run tier. Devkit deliberately does not install the website template's
  * runtime (astro, jsdom, svelte, playwright) to make more of them collectable:
  * a second copy of those pins is a drift surface, and a test running against
  * devkit's version of a dependency stops describing the project's.
@@ -20,7 +20,7 @@
  * The environment half is the easier one to forget, because nothing goes red
  * when it is wrong. The `templates` vitest project runs EVERYTHING it collects
  * under `environment: 'node'`, with no setup files and no coverage thresholds.
- * The generated project runs the same files under jsdom (frontend unit tests)
+ * The generated project runs the same files under jsdom (website unit tests)
  * or `@cloudflare/vitest-pool-workers` (worker tests), each with its own setup
  * and thresholds. A test whose subject reaches for a DOM global, a Workers
  * runtime API, or anything a setup file installs can pass here and behave
@@ -46,7 +46,7 @@
  * app. A blanket `templates/**` glob would collect them into vitest and break.
  */
 export const DEVKIT_RUNNABLE_TEMPLATE_TREES = [
-  'templates/components/frontend',
+  'templates/components/website',
   'templates/components/worker',
   'templates/root',
 ] as const;
@@ -55,7 +55,7 @@ export const DEVKIT_RUNNABLE_TEMPLATE_TREES = [
  * DEVKIT-owned tests that must run in the `templates` project rather than the
  * `scaffolder` one, because they IMPORT a template module.
  *
- * The frontend template's tsconfig extends `astro/tsconfigs/strict`, which only
+ * The website template's tsconfig extends `astro/tsconfigs/strict`, which only
  * a generated project installs, and Vite rethrows when an `extends` will not
  * resolve — so the `scaffolder` project cannot transform a template file at all.
  * The `templates` project is where those compiler options are restated inline.
@@ -87,19 +87,19 @@ export const JEST_TEMPLATE_TREES = ['templates/components/mobile'] as const;
  * below are installed at the catalog's versions.
  */
 export const NEEDS_THE_GENERATED_PROJECT: Readonly<Record<string, string>> = {
-  'templates/components/frontend/scripts/seo/seo-validation.unit.test.ts':
+  'templates/components/website/scripts/seo/seo-validation.unit.test.ts':
     'its subject `seo-validation.ts` imports `jsdom`',
-  'templates/components/frontend/scripts/frontend-mode.unit.test.ts':
+  'templates/components/website/scripts/frontend-mode.unit.test.ts':
     'it imports `switch-frontend-mode.ts` — the only other writer of the file it ' +
     'parses — and that module imports `execa`, a generated-project dependency',
-  'templates/components/frontend/scripts/wrangler-worker-names.unit.test.ts':
+  'templates/components/website/scripts/wrangler-worker-names.unit.test.ts':
     'imports `wrangler`, a generated-project dependency, and reads Worker names with it',
-  'templates/components/frontend/scripts/performance/assert-page-weight-budgets.unit.test.ts':
+  'templates/components/website/scripts/performance/assert-page-weight-budgets.unit.test.ts':
     'imports `jsdom`, and its subject imports `es-module-lexer`',
-  'templates/components/frontend/src/i18n/format.unit.test.ts':
-    'imports `@galanov-and-co/i18n`, which is a generated frontend runtime dependency and is intentionally not installed in devkit',
-  'templates/components/frontend/scripts/a11y/config-manager.unit.test.ts':
-    'its subject `config-manager.ts` imports `zod`, a generated frontend runtime dependency',
+  'templates/components/website/src/i18n/format.unit.test.ts':
+    'imports `@galanov-and-co/i18n`, which is a generated website runtime dependency and is intentionally not installed in devkit',
+  'templates/components/website/scripts/a11y/config-manager.unit.test.ts':
+    'its subject `config-manager.ts` imports `zod`, a generated website runtime dependency',
   'templates/components/worker/tests/errors.unit.test.ts':
     'imports `cloudflare:workers` (the vitest-pool-workers runtime) and reads the catalog through ASSETS, ' +
     "which `gco-i18n sync` fills in the generated project",
@@ -115,24 +115,24 @@ export const NEEDS_THE_GENERATED_PROJECT: Readonly<Record<string, string>> = {
   'templates/components/worker/tests/i18n/request.unit.test.ts':
     'imports `cloudflare:workers` (the vitest-pool-workers runtime) and `src/i18n/locales.ts`, which ' +
     '`gco-i18n sync` writes in the generated project',
-  'templates/components/frontend/scripts/a11y/check-accessibility.unit.test.ts':
-    'keeps the real `ConfigLoadError` from `config-manager.ts`, which imports `zod`, a generated frontend runtime dependency',
-  'templates/components/frontend/src/locale-router.unit.test.ts':
+  'templates/components/website/scripts/a11y/check-accessibility.unit.test.ts':
+    'keeps the real `ConfigLoadError` from `config-manager.ts`, which imports `zod`, a generated website runtime dependency',
+  'templates/components/website/src/locale-router.unit.test.ts':
     'imports `src/i18n/component-root.ts`, which the scaffolder renders from its `.eta`, and ' +
     '`src/i18n/locales.ts`, which `gco-i18n sync` writes in the generated project',
-  'templates/components/frontend/src/middleware.unit.test.ts':
+  'templates/components/website/src/middleware.unit.test.ts':
     'its subject `src/middleware.ts` imports the `astro:middleware` virtual module, which only Astro resolves',
-  'templates/components/frontend/scripts/i18n/assert-build.unit.test.ts':
+  'templates/components/website/scripts/i18n/assert-build.unit.test.ts':
     'its subject imports `src/i18n/locales.ts`, which `gco-i18n sync` writes in the generated project',
-  'templates/components/frontend/src/i18n/fonts.unit.test.ts':
+  'templates/components/website/src/i18n/fonts.unit.test.ts':
     'imports `src/i18n/locales.ts`, which `gco-i18n sync` writes in the generated project',
-  'templates/components/frontend/src/i18n/language-list.unit.test.ts':
+  'templates/components/website/src/i18n/language-list.unit.test.ts':
     'imports `src/i18n/locales.ts`, which `gco-i18n sync` writes in the generated project',
-  'templates/components/frontend/src/i18n/self-hosted-fonts.unit.test.ts':
-    'its subject imports `@fontsource/*` CSS through Vite `?url`, and the packages are generated frontend ' +
+  'templates/components/website/src/i18n/self-hosted-fonts.unit.test.ts':
+    'its subject imports `@fontsource/*` CSS through Vite `?url`, and the packages are generated website ' +
     'dependencies',
-  'templates/components/frontend/src/i18n/seo-thresholds.unit.test.ts':
+  'templates/components/website/src/i18n/seo-thresholds.unit.test.ts':
     "reads the product's `i18n/en.json`, which exists only at a generated project's root",
-  'templates/components/frontend/src/i18n/served-locale.unit.test.ts':
+  'templates/components/website/src/i18n/served-locale.unit.test.ts':
     'its subject imports `src/i18n/locales.ts`, which `gco-i18n sync` writes in the generated project',
 };

@@ -8,7 +8,7 @@ import path from 'node:path';
  * BASE_URL environment variable. Docker Compose lifecycle is managed
  * externally — this setup does not spawn or kill any processes.
  *
- * All HTTP services (frontend, API, auth) are accessed through a single
+ * All HTTP services (website, API, auth) are accessed through a single
  * Traefik reverse proxy on HOST_PORT (default 3000).
  *
  * Port variable (read from .env or process environment):

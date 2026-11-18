@@ -67,7 +67,7 @@ function del(root: string, file: string, keys: string[]): void {
 describe('Owned files: the hand-edit refusal and the manual exception', () => {
   it('refuses a hand-edited sync surface, naming the file and the fix; restored, no refusal', () => {
     const root = translatedFixture('web-mobile-worker');
-    const file = 'frontend/src/i18n/locales.ts';
+    const file = 'website/src/i18n/locales.ts';
     const original = read(root, file);
     write(root, file, original.replace("'ru', ", "'ru', 'de', "));
     expect(lines(runPreflight(root, 'sync'))).toEqual([
@@ -82,7 +82,7 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
 
   // A merge that takes one side's hash for a sync output both branches regenerated leaves sync's own output under
   // the other side's hash: it is no hand edit, and the next sync records its hash.
-  it.each(['frontend/src/i18n/messages.d.ts', 'frontend/src/i18n/locales.ts', 'i18n/resolved-sets.json'])(
+  it.each(['website/src/i18n/messages.d.ts', 'website/src/i18n/locales.ts', 'i18n/resolved-sets.json'])(
     'takes %s as sync\'s when it equals what sync writes now, whatever hash the lock records',
     (file) => {
       const root = translatedFixture('web-only');
@@ -107,7 +107,7 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
 
   it('refuses a sync output edited to match no English: what sync writes is decided from the current en.json', () => {
     const root = translatedFixture('web-only');
-    const file = 'frontend/src/i18n/messages.d.ts';
+    const file = 'website/src/i18n/messages.d.ts';
     const en = readJson<Record<string, { message: string; context: string }>>(root, 'i18n/en.json');
     const before = read(root, file);
     en['home.subtitle'] = { message: 'Stories for tonight', context: 'Line under the heading.' };
@@ -122,14 +122,14 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
 
   it("refuses a sync output holding another output's content: sync's output is decided per file", () => {
     const root = translatedFixture('web-only');
-    const file = 'frontend/src/i18n/astro-i18n.ts';
-    write(root, file, read(root, 'frontend/src/i18n/locales.ts'));
+    const file = 'website/src/i18n/astro-i18n.ts';
+    write(root, file, read(root, 'website/src/i18n/locales.ts'));
     expect(lines(runPreflight(root))).toEqual([`${file}: edited by hand; sync owns this file. | ${syncEditAdvice(file)}`, recoveryLine(root)]);
   });
 
   it('refuses a sync output holding conflict markers with the recovery alone', () => {
     const root = translatedFixture('web-only');
-    const file = 'frontend/src/i18n/messages.d.ts';
+    const file = 'website/src/i18n/messages.d.ts';
     write(root, file, `<<<<<<< HEAD\n${read(root, file)}=======\nexport {};\n>>>>>>> a\n`);
     expect(lines(runPreflight(root))).toEqual([`${file}: has merge conflict markers; sync owns this file. | ${TAKE_ONE_SIDE}`, recoveryLine(root)]);
   });
@@ -229,7 +229,7 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
       expect(runPreflight(root)).toEqual([]);
       expect(runCheck(root)).toEqual([]);
       // The restored values reach the built catalog; the lock is not written.
-      expect(runSync(root).written).toEqual(['frontend/public/_i18n/fr.json']);
+      expect(runSync(root).written).toEqual(['website/public/_i18n/fr.json']);
       expect(listed(root)).not.toContain(file);
     });
 
@@ -843,14 +843,14 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     const root = translatedFixture('web-only');
     const recorded = Object.keys(readLock(path.join(root, LOCK_FILE)).files);
     const text = read(root, LOCK_FILE);
-    const line = text.split('\n').find((l) => l.startsWith('    "frontend/src/i18n/messages.d.ts": '))!;
-    write(root, LOCK_FILE, text.replace(`${line}\n`, `<<<<<<< HEAD\n${line}\n=======\n    "frontend/src/i18n/extra.ts": "x",\n>>>>>>> a\n`));
+    const line = text.split('\n').find((l) => l.startsWith('    "website/src/i18n/messages.d.ts": '))!;
+    write(root, LOCK_FILE, text.replace(`${line}\n`, `<<<<<<< HEAD\n${line}\n=======\n    "website/src/i18n/extra.ts": "x",\n>>>>>>> a\n`));
     const fr = read(root, 'i18n/fr.json');
     write(root, 'i18n/fr.json', `<<<<<<< HEAD\n${fr}=======\n{}\n>>>>>>> a\n`);
     expect(lines(runPreflight(root))).toEqual([
       `i18n/fr.json: has merge conflict markers. | ${TAKE_ONE_SIDE}`,
       `${LOCK_FILE}: has merge conflict markers. | ${TAKE_ONE_SIDE}`,
-      recoveryLine(root, [...recorded, 'frontend/src/i18n/extra.ts']),
+      recoveryLine(root, [...recorded, 'website/src/i18n/extra.ts']),
     ]);
   });
 
@@ -862,13 +862,13 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     const ru = readJson<Catalog>(root, 'i18n/ru.json');
     ru['home.title'] = 'Привет вручную';
     writeJson(root, 'i18n/ru.json', ru);
-    const types = 'frontend/src/i18n/messages.d.ts';
+    const types = 'website/src/i18n/messages.d.ts';
     write(root, types, `${read(root, types)}// edited\n`);
     rmSync(path.join(root, 'i18n/brief.md'));
     const expected = [
-      `${types}: edited by hand; sync owns this file. | ${syncEditAdvice(types)}`,
       `i18n/fr.json: edited by hand (home.title); translate owns this file. | ${reconcileAdvice('i18n/fr.json')}`,
       `i18n/ru.json: edited by hand (home.title); translate owns this file. | ${reconcileAdvice('i18n/ru.json')}`,
+      `${types}: edited by hand; sync owns this file. | ${syncEditAdvice(types)}`,
       'i18n/brief.md: missing. | write the product brief.',
       recoveryLine(root),
     ];
@@ -1245,12 +1245,12 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
 
   it('does not count a deleted surface as an edit: sync writes it again, and check reports it out of date', () => {
     const root = translatedFixture('web-only');
-    rmSync(path.join(root, 'frontend/src/i18n/astro-i18n.ts'));
+    rmSync(path.join(root, 'website/src/i18n/astro-i18n.ts'));
     expect(runPreflight(root)).toEqual([]);
     expect(lines(runCheck(root))).toEqual([
-      'frontend/src/i18n/astro-i18n.ts: out of date: sync would write it differently. | run gco-i18n sync.',
+      'website/src/i18n/astro-i18n.ts: out of date: sync would write it differently. | run gco-i18n sync.',
     ]);
-    expect(runSync(root).written).toEqual(['frontend/src/i18n/astro-i18n.ts']);
+    expect(runSync(root).written).toEqual(['website/src/i18n/astro-i18n.ts']);
     expect(runCheck(root)).toEqual([]);
   });
 });

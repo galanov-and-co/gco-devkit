@@ -77,10 +77,10 @@ function ownInstall(
   }
 }
 
-/** Every file sync wrote under the frontend's format-data directories, with its text. */
+/** Every file sync wrote under the website's format-data directories, with its text. */
 function formatDataFiles(root: string): Map<string, string> {
   const files = new Map<string, string>();
-  for (const dir of ['frontend/public/_i18n/intl', 'frontend/src/i18n/intl']) {
+  for (const dir of ['website/public/_i18n/intl', 'website/src/i18n/intl']) {
     const at = path.join(root, dir);
     if (!existsSync(at)) continue;
     for (const file of readdirSync(at)) files.set(`${dir}/${file}`, readFileSync(path.join(at, file), 'utf8'));
@@ -95,14 +95,14 @@ describe('sync reads FormatJS from each component’s own install', () => {
   it('a web page older than the tool’s FormatJS syncs, with its own install’s data', () => {
     const root = copyFixture('web-only', { formatJs: false });
     // Number, relative-time and list data older than the tool's; date at the floor own date data is held to.
-    ownInstall(root, 'frontend', SET_PACKAGES.map(([, pkg]) => pkg), WEB_LANGUAGES, { [DATE]: DATE_FLOOR });
+    ownInstall(root, 'website', SET_PACKAGES.map(([, pkg]) => pkg), WEB_LANGUAGES, { [DATE]: DATE_FLOOR });
 
     expect(runPreflight(root, 'sync')).toEqual([]);
     const result = runSync(root);
     expect(result.fromTool).toEqual([]);
     expect(runPreflight(root, 'doctor').filter((p) => p.key?.startsWith('@formatjs/'))).toEqual([]);
     // ar-XB's page loads ar's date data (PD-108): the component's own release's, marked.
-    expect(marked(root)).toEqual(['frontend/src/i18n/intl/ar-XB.js']);
+    expect(marked(root)).toEqual(['website/src/i18n/intl/ar-XB.js']);
   });
 
   it('a web page with no install of its own takes the tool’s, says so, and is held to the tool’s release', () => {
@@ -121,15 +121,15 @@ describe('sync reads FormatJS from each component’s own install', () => {
 
     // With one package missing from the component's own install, it takes the tool's for all, and the old floor holds.
     const partial = copyFixture('web-only', { formatJs: false });
-    ownInstall(partial, 'frontend', [DATE], WEB_LANGUAGES);
-    expect(lines(runPreflight(partial, 'sync'))).toContainEqual(expect.stringMatching(new RegExp(`^frontend/package.json ${DATE}: installed ${older(DATE)}; web loads the date data sync writes with `)));
+    ownInstall(partial, 'website', [DATE], WEB_LANGUAGES);
+    expect(lines(runPreflight(partial, 'sync'))).toContainEqual(expect.stringMatching(new RegExp(`^website/package.json ${DATE}: installed ${older(DATE)}; web loads the date data sync writes with `)));
   });
 
   it('a web page’s own date install below 7.8.0 is refused, naming the page, the release and the floor', () => {
     const root = copyFixture('web-only', { formatJs: false });
-    ownInstall(root, 'frontend', SET_PACKAGES.map(([, pkg]) => pkg), WEB_LANGUAGES, { [DATE]: '7.5.2' });
+    ownInstall(root, 'website', SET_PACKAGES.map(([, pkg]) => pkg), WEB_LANGUAGES, { [DATE]: '7.5.2' });
     expect(lines(runPreflight(root, 'sync'))).toEqual([
-      `frontend/package.json ${DATE}: installed 7.5.2; sync writes web's date data from this install, which needs ${DATE_FLOOR} or later. | use intl-datetimeformat ${DATE_FLOOR} or later: install ${DATE} ^${DATE_FLOOR} there.`,
+      `website/package.json ${DATE}: installed 7.5.2; sync writes web's date data from this install, which needs ${DATE_FLOOR} or later. | use intl-datetimeformat ${DATE_FLOOR} or later: install ${DATE} ^${DATE_FLOOR} there.`,
     ]);
   });
 

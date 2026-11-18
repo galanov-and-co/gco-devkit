@@ -364,7 +364,7 @@ describe('templates, reusable workflows and composite actions carry no plan coor
       'DA-1: the image is pinned',
       "      # DA-7's criterion is the credential's write reach",
       '# Step 5.12b. Keyed per `devkit/rules/reusable-workflows.md` §8 as amended by 5.12a:',
-      '# Keyed on `frontend-path` as well as the ref (§8, as amended by 5.12a). Inside a called',
+      '# Keyed on `website-path` as well as the ref (§8, as amended by 5.12a). Inside a called',
       "      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it",
       '      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the',
       '      # STEP 5.5 — RECORD the MEASURING MACHINE, not only the measurement.',

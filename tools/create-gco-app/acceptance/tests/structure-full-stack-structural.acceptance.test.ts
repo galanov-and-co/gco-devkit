@@ -9,13 +9,13 @@
  *    with the current devkit checkout linked (`generateViaCreate`).
  *  - structure — `docker compose config` PARSES and exposes exactly the
  *    expected service keys (§6.4 "service keys present, not just valid YAML").
- *  - structure — the frontend Dockerfile has no dangling `COPY` source
+ *  - structure — the website Dockerfile has no dangling `COPY` source
  *    (the F4-class bug).
  *  - Capability gating — the Docker-dependent assertion `skip`s VISIBLY when
  *    Docker is unavailable, never silently passes (§6.8).
  *  - Cleanup — the scenario temp dir is removed on success and failure.
  *
- * `full-stack` = frontend:main + worker:api + go:server + d1:main.
+ * `full-stack` = website:main + worker:api + go:server + d1:main.
  */
 
 import path from 'node:path';
@@ -44,7 +44,7 @@ import {
  */
 const EXPECTED_FULL_STACK_SERVICES = [
   'traefik',
-  'frontend-main',
+  'website-main',
   'worker-api',
   'go-server',
   'worker-d1-migrate-api-main',
@@ -100,10 +100,10 @@ describe('acceptance proof-of-life — full-stack [structure]', () => {
   // entry's `args` actually launch `@galanov-and-co/gco-wiki-mcp` — was ported
   // there first and proven to fail on a wrong package name.
 
-  it('structure — frontend Dockerfile has no dangling COPY source (F4 class)', async () => {
+  it('structure — website Dockerfile has no dangling COPY source (F4 class)', async () => {
     const dangling = await findDanglingCopyRefs(
       scaffold.projectDir,
-      'frontend/main/Dockerfile',
+      'website/main/Dockerfile',
     );
     expect(
       dangling,

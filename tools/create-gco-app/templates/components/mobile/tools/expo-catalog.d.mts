@@ -56,7 +56,7 @@ export interface Exclusion {
   expiry: string;
   /**
    * The workspace importer directory whose presence creates the collision this
-   * entry excuses, e.g. `frontend/`. Omitted for an entry whose collision is a
+   * entry excuses, e.g. `website/`. Omitted for an entry whose collision is a
    * property of this package's own dependency graph and therefore holds in every
    * workspace shape.
    *

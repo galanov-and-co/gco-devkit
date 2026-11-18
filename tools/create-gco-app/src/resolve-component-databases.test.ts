@@ -17,7 +17,7 @@ describe('resolveComponentDatabases', () => {
   });
 
   it('throws on a name it cannot resolve, rather than dropping it', () => {
-    for (const [type, name] of [['go', 'cache'], ['worker', 'nope'], ['frontend', 'main']] as const) {
+    for (const [type, name] of [['go', 'cache'], ['worker', 'nope'], ['website', 'main']] as const) {
       expect(() => resolveComponentDatabases({ type, name: 'c', path: 'x/c', databases: [name] }, all)).toThrow(
         `Component "${type}/c" binds "${name}", which resolves to no database it can bind. ` +
           'readManifest and add refuse such a binding before this point: this is a create-gco-app bug.',

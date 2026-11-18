@@ -75,7 +75,7 @@ describe('HELP_TEXT content', () => {
   });
 
   it('documents every add verb', () => {
-    for (const verb of ['frontend', 'worker', 'go', 'database', 'schema']) {
+    for (const verb of ['website', 'worker', 'go', 'database', 'schema']) {
       expect(HELP_TEXT).toContain(`add ${verb}`);
     }
   });

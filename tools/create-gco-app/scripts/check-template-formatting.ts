@@ -32,7 +32,7 @@
  * Prettier's OUTPUT is version-dependent, and the catalog pins it with a caret,
  * so "which prettier" is a real question with a changing answer. Measured while
  * building this gate: 3.8.3 and 3.9.6 disagree about
- * `frontend/scripts/performance/performance-budgets-parser.ts` in OPPOSITE
+ * `website/scripts/performance/performance-budgets-parser.ts` in OPPOSITE
  * directions — each reports the other's formatting as a violation. Devkit's
  * lockfile held 3.8.3 (deduped from another package) while a scaffold created
  * that day resolved 3.9.6, so the first run of this gate reported a template

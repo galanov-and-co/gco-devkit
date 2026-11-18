@@ -39,11 +39,11 @@ interface Workspace {
  */
 const SHAPES: Record<string, Parameters<typeof createProject>[0]['components']> = {
   'no component': {},
-  'a frontend': { frontend: ['main'] },
+  'a website': { website: ['main'] },
   'a worker': { worker: ['api'] },
   'a go service': { go: ['server'] },
   'a mobile app': { mobile: ['app'] },
-  'one of every type': { frontend: ['main'], worker: ['api'], go: ['server'], mobile: ['app'] },
+  'one of every type': { website: ['main'], worker: ['api'], go: ['server'], mobile: ['app'] },
 };
 
 const targetDirs = new Map<string, string>();

@@ -53,7 +53,7 @@ describe('dev scaffold argument parsing', () => {
     expect(config.watch).toBe(false);
     expect(config.published).toBe(false);
     expect(config.components).toEqual({
-      frontend: ['main'],
+      website: ['main'],
       worker: ['api'],
       go: ['server'],
       mobile: ['app'],
@@ -74,7 +74,7 @@ describe('dev scaffold argument parsing', () => {
     const config = parseDevScaffoldArgs(['--', '--components', 'worker:api,worker:admin']);
 
     expect(config.components).toEqual({
-      frontend: [],
+      website: [],
       worker: ['api', 'admin'],
       go: [],
       mobile: [],
@@ -86,7 +86,7 @@ describe('dev scaffold argument parsing', () => {
     const config = parseDevScaffoldArgs(['--components', 'none']);
 
     expect(config.components).toEqual({
-      frontend: [],
+      website: [],
       worker: [],
       go: [],
       mobile: [],
@@ -97,7 +97,7 @@ describe('dev scaffold argument parsing', () => {
   it('routes d1 and postgres into databases', () => {
     const { components, databases } = parseComponents('worker:api,d1:main,postgres:core');
 
-    expect(components).toEqual({ frontend: [], worker: ['api'], go: [], mobile: [] });
+    expect(components).toEqual({ website: [], worker: ['api'], go: [], mobile: [] });
     expect(databases).toEqual({ d1: ['main'], postgres: ['core'] });
   });
 
@@ -120,7 +120,7 @@ describe('dev scaffold regeneration', () => {
       projectName: 'dev-app',
       outDir,
       components: {
-        frontend: [],
+        website: [],
         worker: ['api'],
         go: [],
         mobile: [],
@@ -136,7 +136,7 @@ describe('dev scaffold regeneration', () => {
     expect(
       await exists(path.join(outDir, 'edge', 'workers', 'api', 'package.json')),
     ).toBe(true);
-    expect(await exists(path.join(outDir, 'frontend'))).toBe(false);
+    expect(await exists(path.join(outDir, 'website'))).toBe(false);
     expect(await exists(path.join(outDir, 'server'))).toBe(false);
     expect(await exists(path.join(outDir, 'e2e'))).toBe(true);
   });
@@ -156,7 +156,7 @@ describe('dev scaffold regeneration', () => {
       await regenerateDevScaffold({
         projectName: 'dev-app',
         outDir,
-        components: { frontend: [], worker: ['api'], go: [], mobile: [] },
+        components: { website: [], worker: ['api'], go: [], mobile: [] },
         databases: { d1: [], postgres: [] },
         watch: false,
         published: false,

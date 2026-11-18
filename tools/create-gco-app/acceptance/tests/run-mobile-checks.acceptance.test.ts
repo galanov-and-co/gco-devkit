@@ -73,11 +73,11 @@
  *    did not come across exits 2 on every mutation — which would satisfy a
  *    non-zero check while proving nothing. It also pins the `[1]` finding text,
  *    so an unrelated failure cannot stand in for the one being provoked.
- *  - deps:expo-catalog:check → `mutateSingletonExclusionShape` (the `frontend/*`
+ *  - deps:expo-catalog:check → `mutateSingletonExclusionShape` (the `website/*`
  *    importers deleted from the copy's `pnpm-workspace.yaml`, WITHOUT
  *    reinstalling). One of the four singleton exclusions records a workspace
  *    precondition — the second `react-refresh` copy exists only because a
- *    frontend importer put a newer one in the workspace — and the staleness
+ *    website importer put a newer one in the workspace — and the staleness
  *    check does not judge an entry whose precondition is absent, because
  *    otherwise the emitted gate is red on arrival in every mobile-only scaffold.
  *    Narrowing a §6 retirement mechanism is only safe if the suppression narrows
@@ -175,7 +175,7 @@
  *    §6.6 mapping tier. The design (§9 mobile row) deliberately scopes the
  *    mobile run execution triad to format/lint/test:unit + the architecture
  *    fitness test; integration wiring is proven by the lefthook `-test-unit`
- *    hook + the frontend/worker integration precedent rather than re-paid here.
+ *    hook + the website/worker integration precedent rather than re-paid here.
  *
  *  - NATIVE builds (`eas build`), Maestro E2E
  *    (`maestro test .maestro`), and store submission / OTA publish
@@ -185,7 +185,7 @@
  *    runs in the `eas-build-pre-install` rows; only the NATIVE compile/submit
  *    steps are exempt)
  *    a macOS host + a device emulator, with no pinned-container path (unlike
- *    the frontend VRT Playwright image). Proven in the generated project's own
+ *    the website VRT Playwright image). Proven in the generated project's own
  *    nightly E2E job + deploy workflow, and exercised in Phase 9 (account-gated,
  *    user-run). Design §9 lists these as deliberately out of scope.
  * ─────────────────────────────────────────────────────────────────────────────
@@ -221,7 +221,7 @@ import {
 // §6.8 — gate on the ACTUAL prerequisites, not the full run capability set. The
 // mobile execution checks (`format:check`/`lint:code`/`test:unit`) are
 // pure-Node: prettier, eslint, and jest-expo. They need NO Docker / DinD /
-// browsers (unlike the frontend a11y/vrt tier, which runs in the pinned
+// browsers (unlike the website a11y/vrt tier, which runs in the pinned
 // Playwright image). Gating on `node`+`pnpm` — the real prerequisites plus the
 // globalSetup-built shared scaffold — lets them run (non-vacuously) on any host
 // with the toolchain, instead of silently skipping wherever Docker is absent.
@@ -454,7 +454,7 @@ function mobileChecks(
         // clean tree. The floor separates those two regimes; it is deliberately
         // not a pin on a graph size. Measured 2026-08-22T07:49Z on published
         // dependencies: 1123 distinct names in a mobile-only scaffold, 1124 in
-        // frontend+mobile. THIS scaffold is `full-multi-stack` with the local
+        // website+mobile. THIS scaffold is `full-multi-stack` with the local
         // devkit checkout linked in, which drags devkit's own graph into the
         // fixture and runs higher than either.
         const summary = withoutCommandEcho(result.output);
@@ -519,7 +519,7 @@ function mobileChecks(
       'deps:expo-catalog:check — fails when a singleton exclusion loses the workspace shape it rests on [negative]',
       async () => {
         // The singleton exclusion list ships into every project shape, but one of
-        // its four entries describes a collision only a frontend importer creates.
+        // its four entries describes a collision only a website importer creates.
         // That entry therefore records its precondition, and the staleness check
         // does not judge it where the precondition does not hold — otherwise the
         // gate is RED on arrival in every mobile-only scaffold, which is the "a
@@ -527,7 +527,7 @@ function mobileChecks(
         // failure the design exists to avoid.
         //
         // The narrowing has to cut both ways or it is a mute button. This row
-        // removes the `frontend/*` importers from a copy WITHOUT reinstalling, so
+        // removes the `website/*` importers from a copy WITHOUT reinstalling, so
         // the two `react-refresh` copies are still on disk while the entry that
         // excuses them is inert — and the gate must report them.
         const scaffold = getScaffold();

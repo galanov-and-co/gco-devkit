@@ -92,7 +92,7 @@ const PINNED_COREPACK_REF = /corepack@\d/;
 
 /** The four Node templates that render the pnpm-acquisition line. */
 const NODE_DOCKERFILE_TEMPLATES = [
-  'components/frontend/Dockerfile.eta',
+  'components/website/Dockerfile.eta',
   'components/worker/Dockerfile.eta',
   'databases/d1/Dockerfile.eta',
   'databases/postgres/Dockerfile.eta',
@@ -215,10 +215,10 @@ describe('toolchain alignment — Dockerfile templates vs the CI they emit', () 
 
   it('finds every Dockerfile template (no-op guard)', () => {
     // If a refactor moves or renames the templates, every assertion below would
-    // vacuously pass over an empty list. 5 = frontend, worker, go, d1, postgres.
+    // vacuously pass over an empty list. 5 = website, worker, go, d1, postgres.
     expect(dockerfiles.map((d) => d.relPath).sort()).toEqual([
-      'components/frontend/Dockerfile.eta',
       'components/go/Dockerfile.eta',
+      'components/website/Dockerfile.eta',
       'components/worker/Dockerfile.eta',
       'databases/d1/Dockerfile.eta',
       'databases/postgres/Dockerfile.eta',
@@ -297,11 +297,11 @@ describe('toolchain alignment — Dockerfile templates vs the CI they emit', () 
 
   it('installs CA certificates in every node stage of an image that starts workerd', () => {
     // workerd loads the system's CA certificates at start and exits without them, and node:*-slim ships none. The
-    // worker's `wrangler dev`, the D1 image's local migration and an SSR frontend's dev server all start it; the
+    // worker's `wrangler dev`, the D1 image's local migration and an SSR website's dev server all start it; the
     // postgres image never does. The package may sit anywhere in the install's package list, on a continuation line
     // or after `RUN ... &&`.
     const WORKERD_DOCKERFILE_TEMPLATES = [
-      'components/frontend/Dockerfile.eta',
+      'components/website/Dockerfile.eta',
       'components/worker/Dockerfile.eta',
       'databases/d1/Dockerfile.eta',
     ];
@@ -343,7 +343,7 @@ describe('toolchain alignment — Dockerfile templates vs the CI they emit', () 
         expect(index, `${relPath}: "${line}" comes after the install`).toBeGreaterThan(install);
       });
     }
-    // Denominator: the frontend and the Worker each copy both inputs.
+    // Denominator: the website and the Worker each copy both inputs.
     expect(copies).toBe(4);
   });
 

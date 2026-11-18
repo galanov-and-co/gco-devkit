@@ -36,9 +36,9 @@ const execFileAsync = promisify(execFile);
 const DEFAULT_PROJECT_NAME = 'dev-app';
 const DEFAULT_ORG = 'galanov-and-co';
 const DEFAULT_DOMAIN = 'dev.local';
-const DEFAULT_COMPONENTS = 'frontend:main,worker:api,go:server,mobile:app,d1:main';
+const DEFAULT_COMPONENTS = 'website:main,worker:api,go:server,mobile:app,d1:main';
 
-const COMPONENT_TYPES = new Set<ComponentType>(['frontend', 'worker', 'go', 'mobile']);
+const COMPONENT_TYPES = new Set<ComponentType>(['website', 'worker', 'go', 'mobile']);
 const DATABASE_TYPES = new Set<DatabaseType>(['d1', 'postgres']);
 
 export function parseDevScaffoldArgs(argv: string[]): DevScaffoldConfig {
@@ -82,7 +82,7 @@ export function parseDevScaffoldArgs(argv: string[]): DevScaffoldConfig {
 }
 
 export function parseComponents(spec: string): { components: ComponentsByType; databases: DatabasesByType } {
-  const components: ComponentsByType = { frontend: [], worker: [], go: [], mobile: [] };
+  const components: ComponentsByType = { website: [], worker: [], go: [], mobile: [] };
   const databases: DatabasesByType = { d1: [], postgres: [] };
 
   const normalized = spec.trim();

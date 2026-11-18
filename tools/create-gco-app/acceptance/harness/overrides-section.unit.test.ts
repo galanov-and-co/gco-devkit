@@ -91,7 +91,7 @@ describe('overridesSectionVerdicts', () => {
     // THE SHAPE A SCAFFOLD HAS SINCE gco-devkit#593: the harness's `link:` entries
     // and the one override the template emits, in file order. Captured from
     // `pnpm deps:overrides:check` in a `scaffold:dev --components
-    // frontend:main,worker:api,d1:main` scaffold (linked, so the checker is the
+    // website:main,worker:api,d1:main` scaffold (linked, so the checker is the
     // workspace one the run rows run), 2026-09-27.
     const output = await fixture('check-stale-overrides-linked-undici-fresh.txt');
     const LINK_SKIPPED =

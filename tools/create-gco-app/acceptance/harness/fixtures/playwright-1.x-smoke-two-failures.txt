@@ -92,7 +92,7 @@
       "line": 0,
       "specs": [
         {
-          "title": "frontend home page responds @smoke",
+          "title": "website home page responds @smoke",
           "ok": false,
           "tags": [
             "smoke"
@@ -118,7 +118,7 @@
                       "column": 61,
                       "line": 5
                     },
-                    "snippet": "  3 | test('frontend home page responds @smoke', async ({ page }) => {\n  4 |   await page.goto('/main/en/');\n> 5 |   await expect(page.getByRole('heading', { name: 'main' })).toBeVisible();\n    |                                                             ^\n  6 | });\n  7 |\n  8 | test('backend health endpoint responds @smoke', async ({ request }) => {"
+                    "snippet": "  3 | test('website home page responds @smoke', async ({ page }) => {\n  4 |   await page.goto('/main/en/');\n> 5 |   await expect(page.getByRole('heading', { name: 'main' })).toBeVisible();\n    |                                                             ^\n  6 | });\n  7 |\n  8 | test('backend health endpoint responds @smoke', async ({ request }) => {"
                   },
                   "errors": [
                     {
@@ -127,7 +127,7 @@
                         "column": 61,
                         "line": 5
                       },
-                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('heading', { name: 'main' })\nExpected: visible\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('heading', { name: 'main' })\u001b[22m\n\n\n  3 | test('frontend home page responds @smoke', async ({ page }) => {\n  4 |   await page.goto('/main/en/');\n> 5 |   await expect(page.getByRole('heading', { name: 'main' })).toBeVisible();\n    |                                                             ^\n  6 | });\n  7 |\n  8 | test('backend health endpoint responds @smoke', async ({ request }) => {\n    at /tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/smoke.e2e.test.ts:5:61"
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('heading', { name: 'main' })\nExpected: visible\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('heading', { name: 'main' })\u001b[22m\n\n\n  3 | test('website home page responds @smoke', async ({ page }) => {\n  4 |   await page.goto('/main/en/');\n> 5 |   await expect(page.getByRole('heading', { name: 'main' })).toBeVisible();\n    |                                                             ^\n  6 | });\n  7 |\n  8 | test('backend health endpoint responds @smoke', async ({ request }) => {\n    at /tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/smoke.e2e.test.ts:5:61"
                     }
                   ],
                   "stdout": [],
@@ -139,22 +139,22 @@
                     {
                       "name": "screenshot",
                       "contentType": "image/png",
-                      "path": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/.e2e/test-artifacts/smoke.e2e-frontend-home-page-responds-smoke-chromium-desktop/test-failed-1.png"
+                      "path": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/.e2e/test-artifacts/smoke.e2e-website-home-page-responds-smoke-chromium-desktop/test-failed-1.png"
                     },
                     {
                       "name": "video",
                       "contentType": "video/webm",
-                      "path": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/.e2e/test-artifacts/smoke.e2e-frontend-home-page-responds-smoke-chromium-desktop/video.webm"
+                      "path": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/.e2e/test-artifacts/smoke.e2e-website-home-page-responds-smoke-chromium-desktop/video.webm"
                     },
                     {
                       "name": "error-context",
                       "contentType": "text/markdown",
-                      "path": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/.e2e/test-artifacts/smoke.e2e-frontend-home-page-responds-smoke-chromium-desktop/error-context.md"
+                      "path": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/.e2e/test-artifacts/smoke.e2e-website-home-page-responds-smoke-chromium-desktop/error-context.md"
                     },
                     {
                       "name": "trace",
                       "contentType": "application/zip",
-                      "path": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/.e2e/test-artifacts/smoke.e2e-frontend-home-page-responds-smoke-chromium-desktop/trace.zip"
+                      "path": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/.e2e/test-artifacts/smoke.e2e-website-home-page-responds-smoke-chromium-desktop/trace.zip"
                     }
                   ],
                   "errorLocation": {
@@ -186,7 +186,7 @@
                       "column": 61,
                       "line": 5
                     },
-                    "snippet": "  3 | test('frontend home page responds @smoke', async ({ page }) => {\n  4 |   await page.goto('/main/en/');\n> 5 |   await expect(page.getByRole('heading', { name: 'main' })).toBeVisible();\n    |                                                             ^\n  6 | });\n  7 |\n  8 | test('backend health endpoint responds @smoke', async ({ request }) => {"
+                    "snippet": "  3 | test('website home page responds @smoke', async ({ page }) => {\n  4 |   await page.goto('/main/en/');\n> 5 |   await expect(page.getByRole('heading', { name: 'main' })).toBeVisible();\n    |                                                             ^\n  6 | });\n  7 |\n  8 | test('backend health endpoint responds @smoke', async ({ request }) => {"
                   },
                   "errors": [
                     {
@@ -195,7 +195,7 @@
                         "column": 61,
                         "line": 5
                       },
-                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('heading', { name: 'main' })\nExpected: visible\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('heading', { name: 'main' })\u001b[22m\n\n\n  3 | test('frontend home page responds @smoke', async ({ page }) => {\n  4 |   await page.goto('/main/en/');\n> 5 |   await expect(page.getByRole('heading', { name: 'main' })).toBeVisible();\n    |                                                             ^\n  6 | });\n  7 |\n  8 | test('backend health endpoint responds @smoke', async ({ request }) => {\n    at /tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/smoke.e2e.test.ts:5:61"
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('heading', { name: 'main' })\nExpected: visible\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('heading', { name: 'main' })\u001b[22m\n\n\n  3 | test('website home page responds @smoke', async ({ page }) => {\n  4 |   await page.goto('/main/en/');\n> 5 |   await expect(page.getByRole('heading', { name: 'main' })).toBeVisible();\n    |                                                             ^\n  6 | });\n  7 |\n  8 | test('backend health endpoint responds @smoke', async ({ request }) => {\n    at /tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/smoke.e2e.test.ts:5:61"
                     }
                   ],
                   "stdout": [],
@@ -207,22 +207,22 @@
                     {
                       "name": "screenshot",
                       "contentType": "image/png",
-                      "path": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/.e2e/test-artifacts/smoke.e2e-frontend-home-page-responds-smoke-chromium-mobile/test-failed-1.png"
+                      "path": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/.e2e/test-artifacts/smoke.e2e-website-home-page-responds-smoke-chromium-mobile/test-failed-1.png"
                     },
                     {
                       "name": "video",
                       "contentType": "video/webm",
-                      "path": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/.e2e/test-artifacts/smoke.e2e-frontend-home-page-responds-smoke-chromium-mobile/video.webm"
+                      "path": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/.e2e/test-artifacts/smoke.e2e-website-home-page-responds-smoke-chromium-mobile/video.webm"
                     },
                     {
                       "name": "error-context",
                       "contentType": "text/markdown",
-                      "path": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/.e2e/test-artifacts/smoke.e2e-frontend-home-page-responds-smoke-chromium-mobile/error-context.md"
+                      "path": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/.e2e/test-artifacts/smoke.e2e-website-home-page-responds-smoke-chromium-mobile/error-context.md"
                     },
                     {
                       "name": "trace",
                       "contentType": "application/zip",
-                      "path": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/.e2e/test-artifacts/smoke.e2e-frontend-home-page-responds-smoke-chromium-mobile/trace.zip"
+                      "path": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/.e2e/test-artifacts/smoke.e2e-website-home-page-responds-smoke-chromium-mobile/trace.zip"
                     }
                   ],
                   "errorLocation": {

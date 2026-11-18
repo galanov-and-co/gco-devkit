@@ -24,8 +24,8 @@ export const SET_PACKAGES: readonly (readonly [FormatDataSet, string])[] = [
 
 /** Whether sync writes `set`'s FormatJS data for `tag` into a component of `type`. */
 export function writes(type: string, tag: string, set: FormatDataSet): boolean {
-  if (type !== 'frontend' && type !== 'worker') return false;
-  return formatDataSets(tag, 'workerd').includes(set) || (type === 'frontend' && browserFormatDataSets(tag).includes(set));
+  if (type !== 'website' && type !== 'worker') return false;
+  return formatDataSets(tag, 'workerd').includes(set) || (type === 'website' && browserFormatDataSets(tag).includes(set));
 }
 
 /** The nearest `node_modules/<pkg>` from `dir` up that holds a package.json, as its real path; undefined for none. */

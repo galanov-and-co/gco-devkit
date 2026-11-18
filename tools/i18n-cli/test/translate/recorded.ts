@@ -8,7 +8,7 @@
  * A change to a transliteration table moves only its language's `derived` hashes, and is re-recorded the same way
  * (uz-Cyrl after the ts-before-i fix). A change to the registry's languages moves only the resolved sets' hash, and is
  * re-recorded the same way (decisions.md PD-133's 20 exclusions). A new committed sync output adds only its own line
- * to `files`, and is re-recorded the same way (a frontend's `src/i18n/catalog.ts`). The fixture stands for a lock
+ * to `files`, and is re-recorded the same way (a website's `src/i18n/catalog.ts`). The fixture stands for a lock
  * written under the row labels `high-intelligence` and `max-intelligence`, which a lock keeps, so the run is recorded
  * on cells labelled with them.
  */

@@ -58,11 +58,6 @@
     }
   },
   "files": {
-    "frontend/public/.assetsignore": "K7VDAcWytfkaAAx8",
-    "frontend/src/i18n/astro-i18n.ts": "yZitGlU5SSsCtbHZ",
-    "frontend/src/i18n/catalog.ts": "P65huaLMA_quVaVt",
-    "frontend/src/i18n/locales.ts": "Ca1Vyn44r_h5yNZP",
-    "frontend/src/i18n/messages.d.ts": "oQZAqbCQ_P9QimsO",
     "i18n/ace.json": "pV76ah3Dp0avHutP",
     "i18n/ar-XB.json": "5ljNP2yFwN4He_kl",
     "i18n/en-XA.json": "2EvkqiqP6XDyhWj7",
@@ -70,7 +65,12 @@
     "i18n/gn.json": "pV76ah3Dp0avHutP",
     "i18n/resolved-sets.json": "hmmmfRXQm3qU1lPb",
     "i18n/uz-Cyrl.json": "pEGfSdusO24urhR3",
-    "i18n/uz.json": "pV76ah3Dp0avHutP"
+    "i18n/uz.json": "pV76ah3Dp0avHutP",
+    "website/public/.assetsignore": "K7VDAcWytfkaAAx8",
+    "website/src/i18n/astro-i18n.ts": "yZitGlU5SSsCtbHZ",
+    "website/src/i18n/catalog.ts": "P65huaLMA_quVaVt",
+    "website/src/i18n/locales.ts": "Ca1Vyn44r_h5yNZP",
+    "website/src/i18n/messages.d.ts": "oQZAqbCQ_P9QimsO"
   },
   "languages": {
     "ace": {"disputed":{"count":0,"model":"gpt-6-sol","provider":"codex","row":"high-intelligence"},"failing":0,"keys":5,"lid":{"failed":0,"model":"opus","provider":"claude","row":"high-intelligence"},"verdict":{"model":"opus","provider":"claude","row":"high-intelligence","value":"native"}},

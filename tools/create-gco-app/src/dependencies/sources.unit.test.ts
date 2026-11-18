@@ -218,7 +218,7 @@ describe('dependency sources', () => {
   });
 
   // Every shape `overridesFor` can be asked about, measured on a gated,
-  // lockfile-only resolution per shape. undici: a worker, frontend, mobile app
+  // lockfile-only resolution per shape. undici: a worker, website, mobile app
   // or go service resolves undici 7 below the floor through orval and
   // pool-workers; a D1 database does too, through wrangler's miniflare 5
   // (7.29.1); a Postgres database and a bare root resolve no undici 7 at all,
@@ -242,7 +242,7 @@ describe('dependency sources', () => {
     ['a worker alone', [{ type: 'worker' }], [], [...UNDICI, ...ESLINT, ...SHARP]],
     ['a worker and a d1 database', [{ type: 'worker' }], [{ type: 'd1' }], [...UNDICI, ...ESLINT, ...SHARP]],
     ['a mobile app alone', [{ type: 'mobile' }], [], [...UNDICI, ...ESLINT, ...EXPO]],
-    ['a frontend and a postgres database', [{ type: 'frontend' }], [{ type: 'postgres' }], [...UNDICI, ...ESLINT]],
+    ['a website and a postgres database', [{ type: 'website' }], [{ type: 'postgres' }], [...UNDICI, ...ESLINT]],
     ['a go service and a d1 database', [{ type: 'go' }], [{ type: 'd1' }], [...UNDICI, ...ESLINT]],
   ] as const)('overridesFor %s', (_label, components, databases, selectors) => {
     expect(overridesFor(components, databases).map((o) => o.selector)).toEqual(selectors);
@@ -310,7 +310,7 @@ describe('dependency sources', () => {
     const templatePaths = [
       'root/package.json.eta',
       'root/pnpm-workspace.yaml.eta',
-      'components/frontend/package.json.eta',
+      'components/website/package.json.eta',
       'components/worker/package.json.eta',
       'databases/d1/package.json.eta',
       'components/go/go.mod.eta',

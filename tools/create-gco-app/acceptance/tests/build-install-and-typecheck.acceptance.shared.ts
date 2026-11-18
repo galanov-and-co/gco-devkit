@@ -19,7 +19,7 @@
  * THE build CHECKS (§6.3 rows tagged build):
  *  - `FE/worker/e2e/d1 lint:tsc / build (tsc)` — run each TypeScript
  *    workspace's REAL typecheck/build script:
- *      · frontend → `lint:tsc`   (`tsc --noEmit`)
+ *      · website → `lint:tsc`   (`tsc --noEmit`)
  *      · worker   → `lint:tsc`   (`tsc --noEmit`)
  *      · e2e      → `lint:tsc`   (`tsc --noEmit`)
  *      · d1       → `build`      (`tsc` — EMITS `dist/`, compiles the Drizzle
@@ -40,7 +40,7 @@
  *
  * §6.4 NO-OP / "DID REAL WORK" PROOFS — a typecheck that exits 0 having
  * compiled nothing is a false pass:
- *  - `tsc --noEmit` (frontend/worker/e2e) emits no artifact, so the proof is
+ *  - `tsc --noEmit` (website/worker/e2e) emits no artifact, so the proof is
  *    "the workspace genuinely has ≥1 `.ts/.tsx/.astro` source to compile"
  *    (`countTsSources`).
  *  - d1 `build` (`tsc`, emitting) — proof is BOTH ≥1 `.ts` source AND that
@@ -107,7 +107,7 @@ import {
  * The component families the build checks split by, one test file each. `e2e`
  * also holds the shared-scaffold smoke check and the check inventory.
  */
-export type BuildFamily = 'e2e' | 'frontend' | 'worker' | 'mobile' | 'go' | 'd1';
+export type BuildFamily = 'e2e' | 'website' | 'worker' | 'mobile' | 'go' | 'd1';
 
 /** One TypeScript workspace whose tsc-based check build runs. */
 interface TsWorkspace {
@@ -155,7 +155,7 @@ interface D1Database {
 
 /**
  * Derive the build work items for a scenario. Pure function of the scenario
- * shape — mirrors the scaffolder's path conventions (frontend `frontend/<n>`,
+ * shape — mirrors the scaffolder's path conventions (website `website/<n>`,
  * worker `edge/workers/<n>`, d1 `edge/d1/<n>`, go `server/<n>`, e2e always
  * `e2e`). With `family`, only that family's items.
  */
@@ -184,12 +184,12 @@ function workItemsFor(
   });
 
   for (const comp of scenario.components) {
-    if (comp.type === 'frontend') {
-      // frontend tsconfig includes `**/*`; `src/utils/seo.ts` is always emitted.
+    if (comp.type === 'website') {
+      // website tsconfig includes `**/*`; `src/utils/seo.ts` is always emitted.
       tsWorkspaces.push({
-        family: 'frontend',
-        id: `frontend:${comp.name}`,
-        relDir: `frontend/${comp.name}`,
+        family: 'website',
+        id: `website:${comp.name}`,
+        relDir: `website/${comp.name}`,
         script: 'lint:tsc',
         emitsDist: false,
         mutationTarget: 'src/utils/seo.ts',
@@ -433,7 +433,7 @@ const goGate = requireCapabilities('go');
 /**
  * The two scenarios build actually executes. `root-only` proves install +
  * structural checks on a bare scaffold (absence sentinel); `full-multi-stack`
- * carries every workspace shape — 2×frontend / 2×worker / 2×go / 2×d1 — so a
+ * carries every workspace shape — 2×website / 2×worker / 2×go / 2×d1 — so a
  * single shared install covers every build work item with per-instance
  * assertions. Built once by `acceptance/global-setup.ts` and read here.
  */
@@ -737,7 +737,7 @@ export function registerBuildChecks(family: BuildFamily): void {
       }
       // Thresholds set to the OBSERVED counts on the 2-scenario shared set:
       //  - root-only: 1 e2e ts ws, 0 go, 0 d1
-      //  - full-multi-stack: 1 e2e + 2 frontend + 2 worker + 2 mobile + 2 d1 ts
+      //  - full-multi-stack: 1 e2e + 2 website + 2 worker + 2 mobile + 2 d1 ts
       //    ws = 9 ts, 2 go, 2 d1
       // Total: 10 ts / 2 go / 2 d1 — thresholds set one below to stay stable.
       expect(tsCount).toBeGreaterThanOrEqual(9);

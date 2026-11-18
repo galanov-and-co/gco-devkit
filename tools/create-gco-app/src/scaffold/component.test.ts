@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { rescaffoldComponentEtaFiles } from './component.js';
 import type { Component, TemplateContext } from '../engine/template.js';
 
-const FRONTEND: Component = { type: 'frontend', name: 'main', path: 'frontend/main' };
+const WEBSITE: Component = { type: 'website', name: 'main', path: 'website/main' };
 
 function contextFor(component: Component): TemplateContext {
   return {
@@ -26,7 +26,7 @@ function contextFor(component: Component): TemplateContext {
     domain: 'example.com',
     componentName: component.name,
     componentPath: component.path,
-    components: [FRONTEND],
+    components: [WEBSITE],
   };
 }
 
@@ -57,7 +57,7 @@ describe('rescaffoldComponentEtaFiles — named re-render paths', () => {
     const projectRoot = await makeProjectRoot();
 
     const error = await rejectionOf(
-      rescaffoldComponentEtaFiles(projectRoot, FRONTEND, contextFor(FRONTEND), [
+      rescaffoldComponentEtaFiles(projectRoot, WEBSITE, contextFor(WEBSITE), [
         'not-a-template.ts.eta',
       ]),
     );
@@ -70,13 +70,13 @@ describe('rescaffoldComponentEtaFiles — named re-render paths', () => {
 
     const rendered = await rescaffoldComponentEtaFiles(
       projectRoot,
-      FRONTEND,
-      contextFor(FRONTEND),
+      WEBSITE,
+      contextFor(WEBSITE),
       ['public/robots.txt.eta'],
     );
 
-    expect(rendered).toEqual([path.join(FRONTEND.path, 'public/robots.txt')]);
-    expect(existsSync(path.join(projectRoot, FRONTEND.path, 'public', 'robots.txt'))).toBe(
+    expect(rendered).toEqual([path.join(WEBSITE.path, 'public/robots.txt')]);
+    expect(existsSync(path.join(projectRoot, WEBSITE.path, 'public', 'robots.txt'))).toBe(
       true,
     );
   });

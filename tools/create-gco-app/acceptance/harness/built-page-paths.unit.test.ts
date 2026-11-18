@@ -18,8 +18,8 @@ import { builtPagePaths } from './run.js';
 
 const created: string[] = [];
 
-/** A frontend directory whose `dist/` holds `files` (paths relative to dist). */
-async function makeFrontend(files: readonly string[]): Promise<string> {
+/** A website directory whose `dist/` holds `files` (paths relative to dist). */
+async function makeWebsite(files: readonly string[]): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), 'gco-built-pages-'));
   created.push(dir);
   for (const file of files) {
@@ -39,7 +39,7 @@ afterEach(async () => {
 
 describe('builtPagePaths', () => {
   it('returns every locale page of the route, sorted, and no other page', async () => {
-    const fe = await makeFrontend([
+    const fe = await makeWebsite([
       'main/en/index.html',
       'main/en/about/index.html',
       'main/en/react-probe/index.html',
@@ -54,7 +54,7 @@ describe('builtPagePaths', () => {
   });
 
   it('finds a locale nobody declared — the list comes from the build', async () => {
-    const fe = await makeFrontend([
+    const fe = await makeWebsite([
       'main/en/react-probe/index.html',
       'main/qps-ploc/react-probe/index.html',
     ]);
@@ -65,14 +65,14 @@ describe('builtPagePaths', () => {
   });
 
   it('maps a file-format page (`<route>.html`) to the same path the checker keys', async () => {
-    const fe = await makeFrontend(['main/en/react-probe.html']);
+    const fe = await makeWebsite(['main/en/react-probe.html']);
     expect(await builtPagePaths(fe, 'react-probe')).toEqual([
       '/main/en/react-probe',
     ]);
   });
 
   it('anchors on the whole final segment: a route that merely contains it does not count', async () => {
-    const fe = await makeFrontend([
+    const fe = await makeWebsite([
       'main/en/react-probe-extra/index.html',
       'main/en/not-react-probe/index.html',
       'main/en/react-probe/child/index.html',
@@ -82,7 +82,7 @@ describe('builtPagePaths', () => {
   });
 
   it('ignores a same-route file that is not HTML', async () => {
-    const fe = await makeFrontend([
+    const fe = await makeWebsite([
       'main/en/react-probe.json',
       'main/en/react-probe.webp',
     ]);

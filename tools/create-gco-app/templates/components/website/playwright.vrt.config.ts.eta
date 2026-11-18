@@ -1,0 +1,128 @@
+<% const websiteCount = it.components.filter((c) => c.type === 'website').length; -%>
+<% const isSoleWebsite = websiteCount === 1; -%>
+import {
+  createBaseConfig,
+  createReporters,
+  desktopChromium,
+  mobileChromium,
+  TIMEOUTS,
+} from '@galanov-and-co/config-playwright';
+import { defineConfig, devices } from '@playwright/test';
+
+/**
+ * Visual Regression Testing (VRT) Configuration for Playwright
+ *
+ * This config is specifically designed for page-level visual regression testing.
+ * It runs tests against the built site on both desktop and mobile viewports.
+ *
+ * Why the `vrt:check` / `vrt:update` container is invoked as it is — an emitted
+ * `package.json` cannot carry a comment, so the reasoning lives here:
+ *
+ * - `--platform=linux/amd64`: Playwright's snapshot filename carries the OS
+ *   (`-linux`) but not the CPU architecture, so one baseline set is correct for
+ *   exactly one architecture. The runner image is a multi-architecture index, so
+ *   without the pin each host pulls its native variant — an Apple Silicon
+ *   machine then renders arm64 and compares against amd64 baselines. The drift
+ *   is small and entirely colour-emoji resampling (bitmap glyphs round
+ *   differently under NEON and SSE), but `maxDiffPixels` defaults to zero, so it
+ *   fails. The pin is inert on an x86 host and costs roughly 1.5x under Rosetta.
+ *
+ * - No `--network=host`: `serve` and Chromium both run inside the container, so
+ *   `localhost:PREVIEW_PORT` resolves in the container's own network namespace.
+ *   Host networking put that bind on the host's port instead, so two checkouts
+ *   running VRT at once collided on one port. A remote `PREVIEW_URL` needs only
+ *   outbound access, which bridge networking already provides.
+ *
+ * - `--ipc=host` stays: Chromium exhausts a container's default `/dev/shm`.
+ *
+ * - `--user "$(id -u):$(id -g)"`: the run writes `.vrt/` and the baselines into
+ *   the mounted workspace, and on a Linux host a root container leaves them
+ *   root-owned, so the user cannot delete them without sudo. Docker Desktop on
+ *   macOS maps writes to the host user anyway, so there it changes no ownership.
+ *
+ * - The exact runner tag (`vrt-runner:vX.Y.Z`, never the floating `vX`): `docker
+ *   run` never re-pulls a tag it holds, so a floating tag stays at whatever
+ *   release a machine first pulled, and runner images before 2.1.1 cannot run as
+ *   a uid with no passwd entry. Renovate moves the exact tag after each release.
+ */
+
+// Override with `PREVIEW_PORT` (the container forwards it) when the default is
+// unavailable — e.g. allocating a port per run. `||`, not `??`: `docker run -e
+// PREVIEW_PORT` forwards a set-but-empty value and `Number('')` is 0, which
+// serves the site on an OS-assigned port and points every test at
+// `localhost:0` — a port Chromium refuses outright (`net::ERR_UNSAFE_PORT`).
+const PREVIEW_PORT = Number(process.env['PREVIEW_PORT'] || 4321);
+const PREVIEW_URL = process.env['PREVIEW_URL'] || `http://localhost:${PREVIEW_PORT}`;
+
+// noinspection JSUnusedGlobalSymbols
+export default defineConfig({
+  // Test matching pattern - filename-based discovery
+  testMatch: '**/*.vrt.test.{ts,js}',
+
+  // Global timeout settings
+  timeout: TIMEOUTS.vrtTest,
+  expect: {
+    timeout: TIMEOUTS.expect,
+  },
+
+  // Fail the build on CI if any tests are skipped
+  forbidOnly: !!process.env['CI'],
+
+  // Never auto-create snapshots: a missing baseline must hard-fail the run.
+  // `vrt:update` overrides this with the `--update-snapshots` CLI flag, the
+  // only path allowed to write baselines.
+  updateSnapshots: 'none',
+
+  // Retry on CI, but not locally for faster feedback
+  retries: process.env['CI'] ? 2 : 0,
+
+  // Run tests in parallel, but limit workers to avoid overwhelming CI
+  workers: process.env['CI'] ? 2 : undefined,
+
+  // Reporter configuration - HTML report for detailed visual diffs
+  reporter: createReporters('vrt'),
+
+  // Configure output directories
+  outputDir: '.vrt/test-artifacts',
+
+  // Global test configuration
+  use: {
+    ...createBaseConfig(PREVIEW_URL),
+
+    // Stable browser settings for consistent screenshots
+    colorScheme: 'light',
+  },
+
+  // Test projects - different viewport configurations
+  projects: [desktopChromium(devices), mobileChromium(devices)],
+
+  // Web server configuration — only start if we're using localhost.
+  //
+  // The command runs inside the `ghcr.io/galanov-and-co/vrt-runner` container
+  // (mounted at the workspace root, working directory at this website), so
+  // we use the `serve` binary baked into the image to publish the static build
+  // output directly. This avoids `astro preview`, which would re-import
+  // vite/rollup and require Linux native binaries (e.g.
+  // `@rollup/rollup-linux-arm64-gnu`) the host's `pnpm install` did not
+  // populate.
+  webServer: PREVIEW_URL.includes('localhost')
+    ? {
+<% if (isSoleWebsite) { -%>
+        // Serve `dist/` at the server root. This website is the project's
+        // only one, so `astro.config.ts` sets `base: '/'` and
+        // `outDir: 'dist/'` — routes are absolute from `/` and `dist/` holds
+        // `index.html` directly.
+<% } else { -%>
+        // Serve the PARENT `dist/` (not `dist/<%= it.componentName %>/`) so
+        // `astro` request paths like `/<%= it.componentName %>/…` resolve
+        // identically to how `astro preview` would serve them — with two or
+        // more websites the build emits under the component-name
+        // subdirectory and routes are absolute (e.g. `/<%= it.componentName %>/`).
+<% } -%>
+        command: `serve -l ${PREVIEW_PORT} --no-clipboard --no-port-switching dist`,
+        port: PREVIEW_PORT,
+        timeout: 120000,
+        reuseExistingServer: !process.env['CI'],
+      }
+    : undefined,
+});

@@ -22,7 +22,7 @@ function sample(): Lock {
   };
   lock.entries['fr'] = { 'a.key': { source: 's1', value: 'v3', kind: 'copy', future: { z: 1, a: 2 } } };
   lock.files['i18n/fr.json'] = 'h1';
-  lock.files['frontend/src/i18n/locales.ts'] = 'h0';
+  lock.files['website/src/i18n/locales.ts'] = 'h0';
   lock.languages['ru'] = { keys: 2, failing: 0, verdict: { ...cell, value: 'native' } };
   lock.ledger['go-ahead-1'] = { calls: 3, outputTokens: 1200 };
   return lock;
@@ -44,8 +44,8 @@ describe('translate.lock format', () => {
         '    }',
         '  },',
         '  "files": {',
-        '    "frontend/src/i18n/locales.ts": "h0",',
-        '    "i18n/fr.json": "h1"',
+        '    "i18n/fr.json": "h1",',
+        '    "website/src/i18n/locales.ts": "h0"',
         '  },',
         '  "languages": {',
         '    "ru": {"failing":0,"keys":2,"verdict":{"model":"m","provider":"p","row":"balanced","value":"native"}}',

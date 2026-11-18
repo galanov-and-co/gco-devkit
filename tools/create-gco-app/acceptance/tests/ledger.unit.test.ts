@@ -250,7 +250,7 @@ describe('acceptance:run:record', () => {
     expect(await runRecordMode(['--tree', TREE, '--out', out, ledger])).toBe(0);
     const record = JSON.parse(readFileSync(out, 'utf8')) as { full: boolean; missing: string[] };
     expect(record.full).toBe(false);
-    expect(record.missing).toContain('acceptance/tests/run-frontend-visual.acceptance.test.ts');
+    expect(record.missing).toContain('acceptance/tests/run-website-visual.acceptance.test.ts');
     expect(record.missing).not.toContain('acceptance/tests/run-ci-execution.acceptance.test.ts');
   });
 });

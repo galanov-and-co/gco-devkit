@@ -7,8 +7,8 @@
  * `COPY <src>` referenced by `compose.yaml`'s `build:` blocks must resolve to a
  * path that EXISTS inside that build's context.
  *
- * This is the durable replacement for the F4 bug — the frontend Dockerfile's
- * ungated `COPY packages/ ./packages/` failing when a pure-frontend scaffold
+ * This is the durable replacement for the F4 bug — the website Dockerfile's
+ * ungated `COPY packages/ ./packages/` failing when a pure-website scaffold
  * has no `packages/` dir. `findDanglingComposeBuildRefs` is context-aware: the
  * Go service builds with `context: ./server/api`, so its `COPY go.mod ./` is
  * checked against `server/api/`, not the project root — a naive root-relative

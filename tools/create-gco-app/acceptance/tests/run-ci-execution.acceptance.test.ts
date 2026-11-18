@@ -101,7 +101,7 @@ interface CiStepToRun {
  * environment-bound in a way the dedicated file already documents.
  */
 const SKIP_CHECKS = new Set<string>([
-  // Covered three-phase by dedicated run files (run-{frontend,worker,go,e2e,
+  // Covered three-phase by dedicated run files (run-{website,worker,go,e2e,
   // root}-checks). §6.6's value here is proving the OTHER, glue-style CI steps
   // execute; the per-check suites already prove these.
   'test:unit',
@@ -115,11 +115,11 @@ const SKIP_CHECKS = new Set<string>([
   'lint:code',
   'lint:css',
   'lint:astro',
-  // Covered three-phase by run-frontend-checks (positive + no-op proof +
+  // Covered three-phase by run-website-checks (positive + no-op proof +
   // negative); re-running here duplicates cost without new coverage.
-  // The shared scaffold's frontend CI genuinely INCLUDES this step — its thin
+  // The shared scaffold's website CI genuinely INCLUDES this step — its thin
   // caller passes `svelte: true`, so the `if: inputs.svelte` gate in
-  // gco-frontend-ci.yml is active — so SKIP_CHECKS here + the structure
+  // gco-website-ci.yml is active — so SKIP_CHECKS here + the structure
   // ci-command-mapping pairing together give full coverage without the
   // duplicate execution.
   'lint:svelte',

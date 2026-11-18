@@ -101,7 +101,7 @@ describe('computeCompletions — create', () => {
     expect(result).toEqual([
       '--org',
       '--domain',
-      '--frontend',
+      '--website',
       '--worker',
       '--go',
       '--mobile',
@@ -134,7 +134,7 @@ describe('computeCompletions — add', () => {
   it('emits the 7 verbs at the verb position', async () => {
     const result = await computeCompletions(['add', '']);
     expect(result.sort()).toEqual(
-      ['binding', 'database', 'frontend', 'go', 'mobile', 'schema', 'worker'].sort(),
+      ['binding', 'database', 'website', 'go', 'mobile', 'schema', 'worker'].sort(),
     );
   });
 
@@ -153,8 +153,8 @@ describe('computeCompletions — add', () => {
     expect(await computeCompletions(['add', 'database', 'd1', ''])).toEqual([]);
   });
 
-  it('emits nothing for component-name positional after "add frontend"', async () => {
-    expect(await computeCompletions(['add', 'frontend', ''])).toEqual([]);
+  it('emits nothing for component-name positional after "add website"', async () => {
+    expect(await computeCompletions(['add', 'website', ''])).toEqual([]);
   });
 
   it('emits nothing past the 3rd positional for "add schema main <name>"', async () => {
@@ -184,7 +184,7 @@ describe('computeCompletions — add', () => {
   });
 
   it('does not count --type and its value as positionals', async () => {
-    const verbs = ['binding', 'database', 'frontend', 'go', 'mobile', 'schema', 'worker'];
+    const verbs = ['binding', 'database', 'go', 'mobile', 'schema', 'website', 'worker'];
     expect((await computeCompletions(['add', '--type', 'd1', ''])).sort()).toEqual(verbs);
     expect((await computeCompletions(['add', '--type=d1', ''])).sort()).toEqual(verbs);
     // bash splits --type=d1 at the "=" into three words.
@@ -400,7 +400,7 @@ describe('__complete (CLI end-to-end)', () => {
     expect(lines).toEqual([
       '--org',
       '--domain',
-      '--frontend',
+      '--website',
       '--worker',
       '--go',
       '--mobile',

@@ -8,13 +8,13 @@ import {
 } from './worker-names.js';
 
 describe('Worker names', () => {
-  it('prefix frontends and Workers with the project, per environment', () => {
+  it('prefix websites and Workers with the project, per environment', () => {
     expect(workerNamesFor('Acme App', { type: 'worker', name: 'api' })).toEqual([
       'acme-app-api',
       'acme-app-api-staging',
       'acme-app-api-production',
     ]);
-    expect(workerNamesFor('acme', { type: 'frontend', name: 'main' })).toEqual([
+    expect(workerNamesFor('acme', { type: 'website', name: 'main' })).toEqual([
       'acme-main',
       'acme-main-staging',
       'acme-main-production',
@@ -23,7 +23,7 @@ describe('Worker names', () => {
     expect(workerNamesFor('acme', { type: 'mobile', name: 'app' })).toEqual([]);
   });
 
-  it('normalize as the frontend mode switch does', () => {
+  it('normalize as the website mode switch does', () => {
     expect(normalizeWorkerName('--My__App--')).toBe('my-app');
     expect(workerPrefix('nightale.co')).toBe('nightale-co');
   });
@@ -36,8 +36,8 @@ describe('Worker names', () => {
 
   it('refuse one character more, naming the Worker, its length and the cut', () => {
     const project = 'p'.repeat(WORKER_NAME_MAX_LENGTH - 12);
-    expect(() => assertWorkerNamesFit(project, [{ type: 'frontend', name: 'x' }])).toThrow(
-      `frontend/x would deploy as the Cloudflare Worker "${project}-x-production", 64 characters; ` +
+    expect(() => assertWorkerNamesFit(project, [{ type: 'website', name: 'x' }])).toThrow(
+      `website/x would deploy as the Cloudflare Worker "${project}-x-production", 64 characters; ` +
         'Cloudflare allows 63. Shorten the project or component name by 1.',
     );
   });

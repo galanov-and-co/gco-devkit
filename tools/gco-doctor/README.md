@@ -22,19 +22,19 @@ installed. An installed postgres-migrate that publishes no `goose-version` (a re
 it) warns. A project with no Postgres database, or no go.mod requiring goose, has nothing to
 check.
 
-`deploy` reads the `wrangler.toml` of each frontend and Worker. `[env.staging]` and
+`deploy` reads the `wrangler.toml` of each website and Worker. `[env.staging]` and
 `[env.production]` must each declare routes, every one written `{ pattern, zone_name }`
 in `routes` or as a one-entry `route` table, never both (never a bare string, a custom
 domain, `zone_id` or an empty `zone_name`), and `workers_dev` and `preview_urls` must be
 `false` in each, set there or at the top level. A top-level `route` or `routes` is an
-error, since every environment inherits it. A frontend's `config.PROD_SITE_URL` must be an
+error, since every environment inherits it. A website's `config.PROD_SITE_URL` must be an
 origin whose host a production route serves (an error). The production verify fetches the
 literal `verify-url` its production caller in `.github/workflows/` passes, else
 `PROD_SITE_URL`: a `verify-url` on an unrouted host, or with a query or fragment, is an
 error, and a path no production route serves warns. Its `STAGING_SITE_URL` host is matched
 against the staging routes as a warning only. Hosts match case-insensitively, when equal,
 or by suffix when the pattern host begins with `*`; a scheme in front of a pattern is
-ignored. A frontend with no `wrangler.toml` yet (before `pnpm mode:static` or `mode:ssr`)
+ignored. A website with no `wrangler.toml` yet (before `pnpm mode:static` or `mode:ssr`)
 and a `wrangler.json(c)` are warnings; a Worker with no config is an error. Other
 environments are not checked.
 
@@ -50,7 +50,7 @@ holds), with its `name` written in it, and that table passes the route and
 `workers_dev`/`preview_urls` checks above; a top-level `route` or `routes` is an error
 there too. A pattern that matches no directory, a matched directory without a
 `wrangler.toml`, a pattern that is not relative (absolute, `.` or `..` segments, `**`)
-and `deployments` on a frontend are errors. A Worker without `deployments` is checked
+and `deployments` on a website are errors. A Worker without `deployments` is checked
 as above.
 
 `expo-notifier` (H1 of the adoptable-SDK notifier's heartbeat) errors on any
@@ -63,14 +63,14 @@ not achieve this: it is mobile-gated, so while the catalog was emitted
 unconditionally every non-mobile scaffold failed this rule from birth.
 `src/runner.ts` carries the registration constraint in full.
 
-`seo` reports, for a product with a frontend, the placeholder meta description
+`seo` reports, for a product with a website, the placeholder meta description
 (`__PLACEHOLDER_SITE_DESCRIPTION__`) where it is the `message` of a key in the
 product's English source catalog, `i18n/en.json`, on that line, and tells the
 developer to replace it and to remove `"translate": false` from the key in the
 same edit; a `seo.home.description` there whose message is written and which
 still carries `"translate": false`, since every language would then show the
 English; the placeholder in any `.astro`, `.ts`, `.tsx` or `.html` file under a
-frontend's `src/`; and the placeholder theme color in a frontend's
+website's `src/`; and the placeholder theme color in a website's
 `public/site.webmanifest`. A missing or malformed `i18n/en.json` reports nothing
 under `seo`.
 
@@ -82,11 +82,11 @@ gives. The doctor does not depend on the tool, whose dependencies it would
 otherwise carry into every project.
 
 The rule also asks for the bundle-input gate in every component whose build
-makes a Worker script: a `worker`, and a `frontend` that
+makes a Worker script: a `worker`, and a `website` that
 depends on `@astrojs/cloudflare` (SSR mode). Its `build` script, or a script that
 `build` runs by name (`pnpm <script>`, `pnpm run <script>`, `npm run <script>`,
 each with one-token flags such as `--silent`), must run `gco-i18n bundle-inputs`.
-A static frontend, a mobile app and a Go service build no Worker script and are
+A static website, a mobile app and a Go service build no Worker script and are
 not asked. The check reads the script text: it does not see the order of the
 commands or whether a failure stops the build, so `gco-i18n bundle-inputs || true`,
 or the gate placed before the build, passes it. A flag whose value is a separate
@@ -94,12 +94,12 @@ token is read as the script name: `pnpm --filter web build` is followed to `web`
 not `build`, and a filtered call runs another package's script anyway.
 
 The rule also reports a pseudo-locale gate that is not wired, since each is off until the
-product turns it on and a removed one leaves every job green. A product with a frontend must have the `en-XA` and
+product turns it on and a removed one leaves every job green. A product with a website must have the `en-XA` and
 `ar-XB` sweep, `e2e/i18n-sweep.e2e.test.ts`, and a workflow calling gco-devkit's `gco-e2e-ci.yml` on `e2e` (its
 `e2e-path` default), which runs it. Each component must have a workflow calling gco-devkit's reusable with
 `enable-pseudo-scan: true` (the YAML `true`, or the string `'true'`; an expression does not count) for its
-directory: a frontend `gco-frontend-ci.yml` and `gco-frontend-deploy-production.yml` (`frontend-path`, default
-`frontend`), a Worker `gco-workers-ci.yml` and `gco-workers-deploy.yml`, a mobile app `gco-mobile-ci.yml`
+directory: a website `gco-website-ci.yml` and `gco-website-deploy-production.yml` (`website-path`, default
+`website`), a Worker `gco-workers-ci.yml` and `gco-workers-deploy.yml`, a mobile app `gco-mobile-ci.yml`
 (`service-path`). A caller is matched by the `galanov-and-co/gco-devkit` reusable it calls, at any ref, and the
 inputs it passes, never by its own file name; a fork's copy and a job whose `if` is the literal `false` do not count.
 A deploy's path given as an expression, as a deploy chosen at dispatch passes it, covers every component of the type;

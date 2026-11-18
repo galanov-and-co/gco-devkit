@@ -40,7 +40,7 @@ async function grepInDir(
   return hits;
 }
 
-/** Flag placeholder SEO markers (meta description, theme color) in a frontend's own files. */
+/** Flag placeholder SEO markers (meta description, theme color) in a website's own files. */
 async function checkSeoReadiness(componentDir: string, resource: string): Promise<RuleResult[]> {
   const results: RuleResult[] = [];
   const srcDir = path.join(componentDir, 'src');
@@ -86,7 +86,7 @@ async function checkSeoReadiness(componentDir: string, resource: string): Promis
 
 const DESCRIPTION_PLACEHOLDER = '__PLACEHOLDER_SITE_DESCRIPTION__';
 
-/** The product's English source catalog, where a frontend's meta description is a message. */
+/** The product's English source catalog, where a website's meta description is a message. */
 const SOURCE_CATALOG = 'i18n/en.json';
 
 /** The key the template's home page reads its meta description from. */
@@ -172,11 +172,11 @@ export const seoRule: Rule = {
   name: 'seo',
   async run(projectRoot, manifest) {
     const results: RuleResult[] = [];
-    if (manifest.spec.components.some((component) => component.type === 'frontend')) {
+    if (manifest.spec.components.some((component) => component.type === 'website')) {
       results.push(...(await checkSourceCatalog(projectRoot)));
     }
     for (const component of manifest.spec.components) {
-      if (component.type !== 'frontend') continue;
+      if (component.type !== 'website') continue;
       const componentDir = path.join(projectRoot, component.path);
       results.push(...(await checkSeoReadiness(componentDir, component.path)));
     }

@@ -1,0 +1,33 @@
+name: <%= it.componentName %> - Deploy Staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Website package version to deploy (e.g., 1.2.3)'
+        required: true
+        type: string
+
+  workflow_call:
+    inputs:
+      version:
+        description: 'Website version to deploy. If omitted, reads from <%= it.componentPath %>/package.json.'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    uses: galanov-and-co/gco-devkit/.github/workflows/gco-website-deploy-staging.yml@v1
+    with:
+      version: ${{ inputs.version }}
+      website-path: <%= it.componentPath %>
+<% if (it.components.filter((c) => c.type === 'website').length === 1) { -%>
+      verify-url: https://staging.<%= it.domain %>
+<% } else { -%>
+      # Several websites share the host and none serves its `/`, so the verify checks this one's path.
+      verify-url: https://staging.<%= it.domain %>/<%= it.componentName %>/
+<% } -%>
+    secrets: inherit

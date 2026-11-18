@@ -237,7 +237,7 @@ describe('check', () => {
 
   it('stale sync output: a committed surface an older sync wrote', () => {
     const root = translatedFixture('web-only');
-    const file = 'frontend/src/i18n/locales.ts';
+    const file = 'website/src/i18n/locales.ts';
     const older = read(root, file).replace("export const RTL_LOCALES = ['ar-XB'] as const;\n", '');
     writeFileSync(path.join(root, file), older);
     const lock = readLock(path.join(root, 'i18n/translate.lock'));
@@ -246,7 +246,7 @@ describe('check', () => {
     expect(lines(runCheck(root))).toEqual([`${file}: out of date: sync would write it differently. | run gco-i18n sync.`]);
   });
 
-  it.each(['workers/api', 'frontend'])("stale sync output: %s's catalogFor module naming the entry its languages no longer take", (component) => {
+  it.each(['workers/api', 'website'])("stale sync output: %s's catalogFor module naming the entry its languages no longer take", (component) => {
     const root = translatedFixture('web-mobile-worker');
     const file = `${component}/src/i18n/catalog.ts`;
     expect(read(root, file)).toContain("from '@galanov-and-co/i18n/workers/lean';");

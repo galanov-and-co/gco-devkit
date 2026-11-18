@@ -1,0 +1,42 @@
+$ pnpm i18n:sync && vitest run --coverage --config vitest.unit.config.ts
+$ gco-i18n sync --root ../.. --component main
+i18n sync: 0 written, 0 removed
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - import "./tests/helpers/vitest-helpers" without a file extension (vitest.unit.config.ts:3:42). Add the file extension
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+5:08:44 AM [vite-plugin-svelte] no Svelte config found at /tmp/fe-main-cov-neg/acceptance-app/website/main - using default configuration.
+
+ RUN  v4.1.12 /tmp/fe-main-cov-neg/acceptance-app/website/main
+      Coverage enabled with istanbul
+
+ ❯ src/t3-negative.unit.test.ts (1 test | 1 failed) 5ms
+     × is a deliberately failing unit test 4ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/t3-negative.unit.test.ts > T3 Phase-3 negative > is a deliberately failing unit test
+AssertionError: expected 1 to be 2 // Object.is equality
+
+- Expected
++ Received
+
+- 2
++ 1
+
+ ❯ src/t3-negative.unit.test.ts:4:15
+      2| describe('T3 Phase-3 negative', () => {
+      3|   it('is a deliberately failing unit test', () => {
+      4|     expect(1).toBe(2);
+       |               ^
+      5|   });
+      6| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 37 passed (38)
+      Tests  1 failed | 482 passed (483)
+   Start at  05:08:44
+   Duration  18.39s (transform 2.86s, setup 7.69s, import 3.92s, tests 21.57s, environment 26.21s)
+
+[ELIFECYCLE] Command failed with exit code 1.

@@ -9,11 +9,11 @@
  * or root and the comparison goes red naming the element; `/_i18n/intl/hy.json` deleted from the built assets makes
  * the page a 500 whose `wrangler dev` log names `CatalogNotFoundError` and the path; the server `t` built on
  * `@galanov-and-co/i18n/workers/lean`, the `catalogFor` without the FormatJS classes that `gco-i18n sync` names only
- * for a frontend none of whose languages loads format data, is refused by the bundle-input gate an SSR build ends
+ * for a website none of whose languages loads format data, is refused by the bundle-input gate an SSR build ends
  * with, and the script it refused, served, is a 500 naming `FormatClassesMissingError`.
  *
- * Its own `frontend-only` scaffold, as the `hy` E2E and live-count scopes have their own, not the shared
- * `full-multi-stack` one: it adds a page, keys and the catalogs' translations, and switches mode. Its sole frontend
+ * Its own `website-only` scaffold, as the `hy` E2E and live-count scopes have their own, not the shared
+ * `full-multi-stack` one: it adds a page, keys and the catalogs' translations, and switches mode. Its sole website
  * serves at the root, where the server `t` reads `/_i18n/` through `ASSETS`.
  */
 import { existsSync } from 'node:fs';
@@ -25,7 +25,7 @@ import {
   bootWorker,
   cleanupDir,
   commandFailureMessage,
-  frontendDir,
+  websiteDir,
   generateViaCreate,
   getScenario,
   requireCapabilities,
@@ -45,8 +45,8 @@ import { pseudoFill } from '../harness/pseudo-fill.js';
 
 // It builds and serves in workerd; it needs no container or browser, so it asks for the two tools it runs.
 const gate = requireCapabilities('node', 'pnpm');
-const FRONTEND = 'main';
-/** The page's path: the scaffold's sole frontend serves at the root. */
+const WEBSITE = 'main';
+/** The page's path: the scaffold's sole website serves at the root. */
 const PAGE = '/hy/ssr-format/';
 /** Where `catalogFor` reads `hy`'s workerd format data through `ASSETS`. */
 const FORMAT_DATA = '/_i18n/intl/hy.json';
@@ -105,7 +105,7 @@ async function filesUnder(dir: string, prefix = ''): Promise<string[]> {
 
 describe('run — the ssr-format hy page served in workerd prints as its static twin [run]', () => {
   let scaffold: GeneratedScaffold;
-  let frontend: string;
+  let website: string;
   let twin: Record<SsrFormatElement, string>;
   const evidence = process.env['GCO_SSR_FORMAT_EVIDENCE_DIR'];
 
@@ -116,13 +116,13 @@ describe('run — the ssr-format hy page served in workerd prints as its static 
   /** `pnpm run build`, which must pass; its output. */
   async function build(label: string): Promise<string> {
     // Astro's `outDir` is cacheable: clear it so every page and asset read below is this build's.
-    await rm(path.join(frontend, 'dist'), { recursive: true, force: true });
-    return (await run(frontend, 'pnpm', ['run', 'build'], label)).output;
+    await rm(path.join(website, 'dist'), { recursive: true, force: true });
+    return (await run(website, 'pnpm', ['run', 'build'], label)).output;
   }
 
   async function serve(label: string): Promise<WorkerBootResult> {
     // wrangler's request line for the page follows whatever the Worker logged while serving it.
-    const boot = await bootWorker({ cwd: frontend, requestPath: PAGE, awaitOutput: REQUEST_LOGGED });
+    const boot = await bootWorker({ cwd: website, requestPath: PAGE, awaitOutput: REQUEST_LOGGED });
     await record(`${label}.wrangler-dev.log`, boot.output);
     expect(boot.started, boot.output.slice(-3000)).toBe(true);
     return boot;
@@ -130,7 +130,7 @@ describe('run — the ssr-format hy page served in workerd prints as its static 
 
   /** The built asset `hy`'s workerd format data is served from, wherever the adapter puts the client assets. */
   async function builtFormatData(): Promise<string> {
-    const dist = path.join(frontend, 'dist');
+    const dist = path.join(website, 'dist');
     const matches = (await filesUnder(dist)).filter((file) => `/${file.split(path.sep).join('/')}`.endsWith(FORMAT_DATA));
     expect(matches, `${FORMAT_DATA} under ${dist}`).toHaveLength(1);
     return path.join(dist, matches[0] ?? '');
@@ -138,14 +138,14 @@ describe('run — the ssr-format hy page served in workerd prints as its static 
 
   beforeAll(async () => {
     if (gate.skip) return;
-    scaffold = await generateViaCreate(getScenario('frontend-only'), { generateLockfile: true });
-    frontend = path.join(scaffold.projectDir, frontendDir(FRONTEND));
-    await installSsrFormat(scaffold.projectDir, frontend);
+    scaffold = await generateViaCreate(getScenario('website-only'), { generateLockfile: true });
+    website = path.join(scaffold.projectDir, websiteDir(WEBSITE));
+    await installSsrFormat(scaffold.projectDir, website);
     await run(scaffold.projectDir, 'pnpm', ['install'], 'install');
     console.log(`ssr-format catalogs: ${JSON.stringify(await pseudoFill(scaffold.projectDir, scaffold.scenarioDir))}`);
-    console.log(`ssr-format data: ${(await writeSsrFormatData(frontend)).join(' ')}`);
+    console.log(`ssr-format data: ${(await writeSsrFormatData(website)).join(' ')}`);
     await build('static build');
-    const html = await readFile(path.join(frontend, 'dist', 'hy', 'ssr-format', 'index.html'), 'utf-8');
+    const html = await readFile(path.join(website, 'dist', 'hy', 'ssr-format', 'index.html'), 'utf-8');
     twin = ssrFormatElements(html, 'the static twin');
     await record('static-twin.json', `${JSON.stringify(twin, null, 2)}\n`);
   }, 30 * 60_000);
@@ -162,7 +162,7 @@ describe('run — the ssr-format hy page served in workerd prints as its static 
     expect(stripIsolates(twin.label)).toBe('Ընդամենը՝ 1\u00a0234\u00a0567');
     // First paint: the island formats its own count only after hydration.
     expect(twin.live).toBe('');
-    const dist = path.join(frontend, 'dist');
+    const dist = path.join(website, 'dist');
     const files = await filesUnder(dist);
     expect(files.length).toBeGreaterThan(0);
     const importers: string[] = [];
@@ -173,7 +173,7 @@ describe('run — the ssr-format hy page served in workerd prints as its static 
   });
 
   it.skipIf(gate.skip)('pnpm mode:ssr, built and served in workerd, prints the twin’s number, date and island text', async () => {
-    await run(frontend, 'pnpm', ['mode:ssr'], 'mode:ssr');
+    await run(website, 'pnpm', ['mode:ssr'], 'mode:ssr');
     const built = await build('SSR build');
     await record('ssr.build.log', built);
     // An SSR build ends with the bundle-input gate. `hy` loads format data, so the classes are inputs it accepts.
@@ -187,7 +187,7 @@ describe('run — the ssr-format hy page served in workerd prints as its static 
   });
 
   it.skipIf(gate.skip)(`control: ${FORMAT_DATA} deleted from the assets is a 500 naming CatalogNotFoundError and the path`, async () => {
-    expect(existsSync(path.join(frontend, 'wrangler.toml'))).toBe(true);
+    expect(existsSync(path.join(website, 'wrangler.toml'))).toBe(true);
     const file = await builtFormatData();
     const parked = `${file}.parked`;
     await rename(file, parked);
@@ -205,15 +205,15 @@ describe('run — the ssr-format hy page served in workerd prints as its static 
 
   it.skipIf(gate.skip)('control: the lean catalogFor is refused by the build, and what it refused is a 500 naming FormatClassesMissingError, never English', async () => {
     // `hy` loads format data in workerd, so sync named the entry with the FormatJS classes, and the row above served it.
-    expect(await readFile(path.join(frontend, SYNCED_CATALOG_FOR), 'utf-8')).toContain("from '@galanov-and-co/i18n/workers';");
-    const variant = path.join(frontend, SSR_VARIANT);
+    expect(await readFile(path.join(website, SYNCED_CATALOG_FOR), 'utf-8')).toContain("from '@galanov-and-co/i18n/workers';");
+    const variant = path.join(website, SSR_VARIANT);
     const source = await readFile(variant, 'utf-8');
     expect(source).toContain(SYNCED_IMPORT);
     // The variant, not the synced module: `pnpm build` runs `gco-i18n sync` first, which would write that one back.
     await writeFile(variant, source.replace(SYNCED_IMPORT, "from '@galanov-and-co/i18n/workers/lean'"), 'utf-8');
     try {
-      await rm(path.join(frontend, 'dist'), { recursive: true, force: true });
-      const refused = await runCommand('pnpm', ['run', 'build'], { cwd: frontend, timeout: 15 * 60_000 });
+      await rm(path.join(website, 'dist'), { recursive: true, force: true });
+      const refused = await runCommand('pnpm', ['run', 'build'], { cwd: website, timeout: 15 * 60_000 });
       await record('control-lean-catalog-for.build.log', refused.output);
       expect(refused.output).toContain(GATE_REFUSES_LEAN);
       expect(refused.output).toContain(GATE_NAMES_FULL);
@@ -232,7 +232,7 @@ describe('run — the ssr-format hy page served in workerd prints as its static 
   });
 
   it.skipIf(gate.skip)('control: the server t on workerd’s own Intl prints English or root, red naming the element', async () => {
-    const variant = path.join(frontend, SSR_VARIANT);
+    const variant = path.join(website, SSR_VARIANT);
     const source = await readFile(variant, 'utf-8');
     expect(source).toContain('catalogFor(');
     await writeFile(variant, NATIVE_SERVER_T, 'utf-8');

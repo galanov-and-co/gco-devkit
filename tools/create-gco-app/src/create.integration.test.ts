@@ -147,7 +147,7 @@ describe('createProject — full create (all component types)', () => {
       org: 'test-org',
       domain: 'my-product.dev',
       targetDir,
-      components: { frontend: ['main'], worker: ['api'], go: ['svc'] },
+      components: { website: ['main'], worker: ['api'], go: ['svc'] },
       databases: { d1: ['db'] },
       install: false,
       git: false,
@@ -229,7 +229,7 @@ describe('createProject — full create (all component types)', () => {
       org: 'test-org',
       domain: 'my-product.dev',
       targetDir,
-      components: { frontend: ['main'] },
+      components: { website: ['main'] },
       databases: {},
       install: false,
       git: false,
@@ -411,7 +411,7 @@ describe('createProject — full create (all component types)', () => {
       domain: 'my-product.dev',
       targetDir,
       components: {
-        frontend: ['main'],
+        website: ['main'],
         worker: ['api'],
         go: ['svc'],
       },
@@ -422,11 +422,11 @@ describe('createProject — full create (all component types)', () => {
 
     const workflowsDir = path.join(targetDir, '.github', 'workflows');
     const expected = [
-      'frontend-main-ci.yml',
-      'frontend-main-deploy-staging.yml',
-      'frontend-main-deploy-production.yml',
-      'frontend-main-generate-vrt-baselines.yml',
-      'frontend-main-psi.yml',
+      'website-main-ci.yml',
+      'website-main-deploy-staging.yml',
+      'website-main-deploy-production.yml',
+      'website-main-generate-vrt-baselines.yml',
+      'website-main-psi.yml',
       'worker-api-ci.yml',
       'worker-deploy.yml',
       'go-svc-ci.yml',
@@ -490,7 +490,7 @@ describe('createProject — full create (all component types)', () => {
     );
   });
 
-  it('creates frontend/main/ directory', async () => {
+  it('creates website/main/ directory', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -499,15 +499,15 @@ describe('createProject — full create (all component types)', () => {
       org: 'test-org',
       domain: 'my-product.dev',
       targetDir,
-      components: { frontend: ['main'], worker: ['api'], go: ['svc'] },
+      components: { website: ['main'], worker: ['api'], go: ['svc'] },
       databases: { d1: ['db'] },
       install: false,
       git: false,
     });
 
-    expect(await dirExists(path.join(targetDir, 'frontend', 'main'))).toBe(true);
+    expect(await dirExists(path.join(targetDir, 'website', 'main'))).toBe(true);
     expect(
-      await fileExists(path.join(targetDir, 'frontend', 'main', 'package.json')),
+      await fileExists(path.join(targetDir, 'website', 'main', 'package.json')),
     ).toBe(true);
   });
 
@@ -520,7 +520,7 @@ describe('createProject — full create (all component types)', () => {
       org: 'test-org',
       domain: 'my-product.dev',
       targetDir,
-      components: { frontend: ['main'], worker: ['api'], go: ['svc'] },
+      components: { website: ['main'], worker: ['api'], go: ['svc'] },
       databases: { d1: ['db'] },
       install: false,
       git: false,
@@ -545,7 +545,7 @@ describe('createProject — full create (all component types)', () => {
       org: 'test-org',
       domain: 'my-product.dev',
       targetDir,
-      components: { frontend: ['main'], worker: ['api'], go: ['svc'] },
+      components: { website: ['main'], worker: ['api'], go: ['svc'] },
       databases: { d1: ['db'] },
       install: false,
       git: false,
@@ -566,7 +566,7 @@ describe('createProject — full create (all component types)', () => {
       org: 'test-org',
       domain: 'my-product.dev',
       targetDir,
-      components: { frontend: ['main'], worker: ['api'], go: ['svc'] },
+      components: { website: ['main'], worker: ['api'], go: ['svc'] },
       databases: { d1: ['db'] },
       install: false,
       git: false,
@@ -646,7 +646,7 @@ describe('createProject — full create (all component types)', () => {
       org: 'test-org',
       domain: 'my-product.dev',
       targetDir,
-      components: { frontend: ['main'], worker: ['api'], go: ['svc'], mobile: ['app'] },
+      components: { website: ['main'], worker: ['api'], go: ['svc'], mobile: ['app'] },
       databases: { d1: ['main'] },
       install: false,
       git: false,
@@ -672,7 +672,7 @@ describe('createProject — full create (all component types)', () => {
       'd1-main-ci.yml': false,
       // The pseudo-locale sweep reads `.gco.spec.json` and `i18n/resolved-sets.json`, and the stack serves the catalogs.
       'e2e-ci.yml': true,
-      'frontend-main-ci.yml': true,
+      'website-main-ci.yml': true,
       // A Go service has no locale surface.
       'go-svc-ci.yml': false,
       'mobile-app-ci.yml': true,
@@ -693,14 +693,14 @@ describe('createProject — full create (all component types)', () => {
       org: 'test-org',
       domain: 'my-product.dev',
       targetDir,
-      components: { frontend: ['main'], worker: ['api'] },
+      components: { website: ['main'], worker: ['api'] },
       databases: { d1: ['db'] },
       install: false,
       git: false,
     });
 
     const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
-    expect(content).toContain('frontend/main');
+    expect(content).toContain('website/main');
     expect(content).toContain('edge/workers/api');
     expect(content).toContain('edge/d1/db');
     expect(content).toContain('e2e');
@@ -735,7 +735,7 @@ describe('createProject — full create (all component types)', () => {
       org: 'test-org',
       domain: 'my-product.dev',
       targetDir,
-      components: { frontend: ['main'] },
+      components: { website: ['main'] },
       databases: {},
       install: false,
       git: false,
@@ -745,12 +745,12 @@ describe('createProject — full create (all component types)', () => {
       path.join(targetDir, '.github', 'release-please-config.json'),
     ) as Record<string, unknown>;
 
-    // After addComponent(), frontend/main should be in packages
+    // After addComponent(), website/main should be in packages
     const packages = config['packages'] as Record<string, unknown>;
-    expect(packages['frontend/main']).toBeDefined();
+    expect(packages['website/main']).toBeDefined();
     expect(config['tag-separator']).toBe('-');
     expect(config['include-component-in-tag']).toBe(true);
-    // The literal, carried through `updateReleasePlease` for the frontend.
+    // The literal, carried through `updateReleasePlease` for the website.
     expect(config['extra-label']).toBe('bot');
   });
 
@@ -763,7 +763,7 @@ describe('createProject — full create (all component types)', () => {
       org: 'test-org',
       domain: 'my-product.dev',
       targetDir,
-      components: { frontend: ['main'] },
+      components: { website: ['main'] },
       databases: {},
       install: false,
       git: false,
@@ -774,13 +774,13 @@ describe('createProject — full create (all component types)', () => {
     expect(await fileExists(manifestPath)).toBe(true);
 
     const manifest = await readJson(manifestPath) as Record<string, unknown>;
-    expect(manifest['frontend/main']).toBe('0.0.0');
+    expect(manifest['website/main']).toBe('0.0.0');
   });
 });
 
-// ─── 1b. Frontend ported parity files ────────────────────────────────────────
+// ─── 1b. Website ported parity files ────────────────────────────────────────
 
-describe('createProject — frontend ported parity files', () => {
+describe('createProject — website ported parity files', () => {
   it('builds before the page-weight step in quality:local', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
@@ -790,13 +790,13 @@ describe('createProject — frontend ported parity files', () => {
       org: 'test-org',
       domain: 'fe-quality.dev',
       targetDir,
-      components: { frontend: ['main'] },
+      components: { website: ['main'] },
       databases: {},
       install: false,
       git: false,
     });
 
-    const pkg = await readJson(path.join(targetDir, 'frontend', 'main', 'package.json')) as {
+    const pkg = await readJson(path.join(targetDir, 'website', 'main', 'package.json')) as {
       scripts: Record<string, string>;
     };
     expect(pkg.scripts['performance:page-weight']).toBe(
@@ -812,7 +812,7 @@ describe('createProject — frontend ported parity files', () => {
     const build = steps.indexOf('pnpm build');
     expect(build).toBeGreaterThanOrEqual(0);
 
-    const feRoot = path.join(targetDir, 'frontend', 'main');
+    const feRoot = path.join(targetDir, 'website', 'main');
     // Script name → the step string it came from, so a step written
     // `pnpm run x` is located again by what the chain actually says.
     const stepOf = new Map<string, string>();
@@ -870,7 +870,7 @@ describe('createProject — frontend ported parity files', () => {
     );
   });
 
-  it('ports SEO, OG, test setup, and config files into the frontend component', async () => {
+  it('ports SEO, OG, test setup, and config files into the website component', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -879,13 +879,13 @@ describe('createProject — frontend ported parity files', () => {
       org: 'test-org',
       domain: 'fe-parity.dev',
       targetDir,
-      components: { frontend: ['main'] },
+      components: { website: ['main'] },
       databases: {},
       install: false,
       git: false,
     });
 
-    const feRoot = path.join(targetDir, 'frontend', 'main');
+    const feRoot = path.join(targetDir, 'website', 'main');
 
     // The rule is an error, not a warning: generated projects use
     // `eslint --max-warnings 0`, so this is the literal-copy gate they receive.
@@ -957,7 +957,7 @@ describe('createProject — frontend ported parity files', () => {
     }
   });
 
-  it("keeps the build's Worker bundle out of the frontend's format:check", async () => {
+  it("keeps the build's Worker bundle out of the website's format:check", async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -966,14 +966,14 @@ describe('createProject — frontend ported parity files', () => {
       org: 'test-org',
       domain: 'fe-format.dev',
       targetDir,
-      components: { frontend: ['main'] },
+      components: { website: ['main'] },
       databases: {},
       install: false,
       git: false,
     });
 
-    const feRoot = path.join(targetDir, 'frontend', 'main');
-    // Each mode's build writes under `.wrangler/` inside the frontend: a static build's `worker:bundle` runs a
+    const feRoot = path.join(targetDir, 'website', 'main');
+    // Each mode's build writes under `.wrangler/` inside the website: a static build's `worker:bundle` runs a
     // wrangler dry run into OUTDIR, and an SSR build's Cloudflare adapter writes the MODE_BUILD_ARTIFACTS. Git
     // ignores them through the root .gitignore, but `prettier --check .` run here reads only this directory's two
     // ignore files, so a local build followed by format:check fails unless one of them names each path.
@@ -999,19 +999,19 @@ describe('createProject — frontend ported parity files', () => {
   });
 });
 
-// ─── 2. Frontend-only create ──────────────────────────────────────────────────
+// ─── 2. Website-only create ──────────────────────────────────────────────────
 
-describe('createProject — frontend-only', () => {
+describe('createProject — website-only', () => {
   it('renders the single smoke test without a trailing blank line', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
     await createProject({
-      projectName: 'frontend-only',
+      projectName: 'website-only',
       org: 'test-org',
       domain: 'test.dev',
       targetDir,
-      components: { frontend: ['main'] },
+      components: { website: ['main'] },
       databases: {},
       install: false,
       git: false,
@@ -1024,22 +1024,22 @@ describe('createProject — frontend-only', () => {
     expect(smoke).not.toMatch(/\n\n$/);
   });
 
-  it('creates frontend directory but no edge/ or server/ directory', async () => {
+  it('creates website directory but no edge/ or server/ directory', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
     await createProject({
-      projectName: 'frontend-only',
+      projectName: 'website-only',
       org: 'test-org',
       domain: 'test.dev',
       targetDir,
-      components: { frontend: ['main'] },
+      components: { website: ['main'] },
       databases: {},
       install: false,
       git: false,
     });
 
-    expect(await dirExists(path.join(targetDir, 'frontend', 'main'))).toBe(true);
+    expect(await dirExists(path.join(targetDir, 'website', 'main'))).toBe(true);
     expect(await dirExists(path.join(targetDir, 'edge'))).toBe(false);
     expect(await dirExists(path.join(targetDir, 'server'))).toBe(false);
   });
@@ -1049,11 +1049,11 @@ describe('createProject — frontend-only', () => {
     tempDirs.push(targetDir);
 
     await createProject({
-      projectName: 'frontend-only',
+      projectName: 'website-only',
       org: 'test-org',
       domain: 'test.dev',
       targetDir,
-      components: { frontend: ['main'] },
+      components: { website: ['main'] },
       databases: {},
       install: false,
       git: false,
@@ -1066,16 +1066,16 @@ describe('createProject — frontend-only', () => {
     ).toBe(false);
   });
 
-  it('does not create worker-deploy.yml workflow for frontend-only', async () => {
+  it('does not create worker-deploy.yml workflow for website-only', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
     await createProject({
-      projectName: 'frontend-only',
+      projectName: 'website-only',
       org: 'test-org',
       domain: 'test.dev',
       targetDir,
-      components: { frontend: ['main'] },
+      components: { website: ['main'] },
       databases: {},
       install: false,
       git: false,
@@ -1093,11 +1093,11 @@ describe('createProject — frontend-only', () => {
     tempDirs.push(targetDir);
 
     await createProject({
-      projectName: 'frontend-only',
+      projectName: 'website-only',
       org: 'test-org',
       domain: 'test.dev',
       targetDir,
-      components: { frontend: ['main'] },
+      components: { website: ['main'] },
       databases: {},
       install: false,
       git: false,
@@ -1110,13 +1110,13 @@ describe('createProject — frontend-only', () => {
     ).toBe(true);
   });
 
-  // Without a frontend nothing serves `/`: Traefik answers 404 there, and the reusable's
+  // Without a website nothing serves `/`: Traefik answers 404 there, and the reusable's
   // default probe fails a healthy stack. The probe asks what the smoke test checks.
   it.each([
     ['a Go service', { go: ['web'] }, '/server/health'],
     ['a Worker', { worker: ['api'] }, '/edge/api/health'],
     ['a Go service and a Worker', { go: ['web'], worker: ['api'] }, '/server/health'],
-    ['a frontend', { frontend: ['main'], go: ['web'] }, undefined],
+    ['a website', { website: ['main'], go: ['web'] }, undefined],
   ])('e2e-ci.yml probes the stack-health path of a project with %s', async (_shape, components, expected) => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
@@ -1200,7 +1200,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
   // 7.30.1 floor EXACTLY, so no range in the scaffold admits the fix: orval →
   // @scalar/json-magic 0.15.x → 7.29.1, @cloudflare/vitest-pool-workers 0.18.x →
   // miniflare 4 → 7.28.0, and wrangler → miniflare 5 → 7.29.1. Only an override
-  // moves them. Every component type resolves one of them (frontend and mobile
+  // moves them. Every component type resolves one of them (website and mobile
   // carry orval and openapi-toolkit themselves, worker too, go through the
   // root's openapi-toolkit), so every one of them gets the floor. The whole map is
   // asserted, so a second, unplanned override — or a bare `undici` key that would
@@ -1208,7 +1208,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
   // gco-devkit#1172: each also lints with ESLint 10, whose minimatch 10 carries
   // GHSA-g3hv-75wg-m249, and a mobile app's @expo/fingerprint resolves it too.
   it.each<[string, Record<string, string[]>, Record<string, string>]>([
-    ['a frontend', { frontend: ['main'] }, UNDICI_AND_ESLINT_FLOORS],
+    ['a website', { website: ['main'] }, UNDICI_AND_ESLINT_FLOORS],
     ['a worker', { worker: ['api'] }, WORKER_FLOORS],
     ['a go', { go: ['api'] }, UNDICI_AND_ESLINT_FLOORS],
     [
@@ -1275,13 +1275,13 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
       org: 'test-org',
       domain: 'test.dev',
       targetDir,
-      components: { frontend: ['main'] },
+      components: { website: ['main'] },
       databases: {},
       install: false,
       git: false,
     });
 
-    const expected = overridesFor([{ type: 'frontend' }], []);
+    const expected = overridesFor([{ type: 'website' }], []);
     expect(
       overridesBlock(await readText(path.join(targetDir, 'pnpm-workspace.yaml')), expected.length),
     ).toEqual(renderedOverridesBlock(expected));
@@ -1291,7 +1291,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
   it.each([
     ['worker', 'api'],
-    ['frontend', 'main'],
+    ['website', 'main'],
   ] as const)(
     'add %s on a root-only project inserts the floor, reason and RETIRE comment included',
     async (type, name) => {
@@ -1508,7 +1508,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
   }, 180_000);
 
   // The shape is checked before the component is scaffolded: refusing only at
-  // the workspace step left `frontend/main/` on disk with no manifest entry, so
+  // the workspace step left `website/main/` on disk with no manifest entry, so
   // the retry then refused as "already exists on disk".
   it('add refuses a non-mapping overrides before writing anything', async () => {
     const targetDir = makeTargetDir();
@@ -1529,7 +1529,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     const wsBefore = await readText(wsPath);
     const manifestBefore = await readText(manifestPath);
 
-    const error = await addComponent('frontend', 'main', {
+    const error = await addComponent('website', 'main', {
       projectRoot: targetDir,
       skipInstall: true,
     }).catch((err: unknown) => err);
@@ -1537,7 +1537,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     expect((error as Error).message).toBe(
       `${wsPath}: \`overrides\` is not a mapping, so the dependency floors cannot be added to it.`,
     );
-    expect(await fileExists(path.join(targetDir, 'frontend'))).toBe(false);
+    expect(await fileExists(path.join(targetDir, 'website'))).toBe(false);
     expect(await readText(wsPath)).toBe(wsBefore);
     expect(await readText(manifestPath)).toBe(manifestBefore);
   });
@@ -1568,7 +1568,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 });
 
 describe('createProject — root codegen covers later Go services and Workers', () => {
-  it('selects later Go and Worker entries, not the frontend with its wrangler.toml nor the mobile app', async () => {
+  it('selects later Go and Worker entries, not the website with its wrangler.toml nor the mobile app', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
     await createProject({
@@ -1576,23 +1576,23 @@ describe('createProject — root codegen covers later Go services and Workers', 
       org: 'test-org',
       domain: 'test.dev',
       targetDir,
-      components: { frontend: ['web'], mobile: ['app'], go: ['server'], worker: ['api'] },
+      components: { website: ['web'], mobile: ['app'], go: ['server'], worker: ['api'] },
       databases: {},
       install: false,
       git: false,
     });
     await addComponent('go', 'billing', { projectRoot: targetDir, skipInstall: true });
     await addComponent('worker', 'jobs', { projectRoot: targetDir, skipInstall: true });
-    // `pnpm mode:static` needs an install, which this tier does not run. Its step 5 writes the frontend's own
-    // wrangler.toml from the scaffold's static template; do that step, the one that gives the frontend a wrangler file.
-    const frontendDir = path.join(targetDir, 'frontend/web');
-    const staticTemplate = path.join(frontendDir, 'src/config/templates/wrangler.static.template.toml');
-    await writeFile(path.join(frontendDir, 'wrangler.toml'), await readText(staticTemplate));
+    // `pnpm mode:static` needs an install, which this tier does not run. Its step 5 writes the website's own
+    // wrangler.toml from the scaffold's static template; do that step, the one that gives the website a wrangler file.
+    const websiteDir = path.join(targetDir, 'website/web');
+    const staticTemplate = path.join(websiteDir, 'src/config/templates/wrangler.static.template.toml');
+    await writeFile(path.join(websiteDir, 'wrangler.toml'), await readText(staticTemplate));
 
     const config = parseYaml(await readText(path.join(targetDir, 'packages/openapi/config.yaml'))) as {
       components: Parameters<typeof selectSelfCodegenComponents>[0];
     };
-    expect(config.components.map((c) => c.name)).toEqual(expect.arrayContaining(['frontend-web', 'mobile-app']));
+    expect(config.components.map((c) => c.name)).toEqual(expect.arrayContaining(['website-web', 'mobile-app']));
 
     const selection = selectSelfCodegenComponents(config.components, targetDir);
     expect(selection.errors).toEqual([]);
@@ -1608,7 +1608,7 @@ describe('createProject — root codegen covers later Go services and Workers', 
 // ─── 5. Duplicate component prevention ───────────────────────────────────────
 
 describe('createProject — duplicate component prevention', () => {
-  it('throws when two frontend entries have the same name', async () => {
+  it('throws when two website entries have the same name', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -1618,7 +1618,7 @@ describe('createProject — duplicate component prevention', () => {
         org: 'test-org',
         domain: 'test.dev',
         targetDir,
-        components: { frontend: ['main', 'main'] },
+        components: { website: ['main', 'main'] },
         databases: {},
         install: false,
         git: false,
@@ -1654,12 +1654,12 @@ describe('createProject — duplicate component prevention', () => {
         org: 'test-org',
         domain: 'test.dev',
         targetDir,
-        components: { frontend: ['main'], worker: ['main'] },
+        components: { website: ['main'], worker: ['main'] },
         databases: {},
         install: false,
         git: false,
       }),
-    ).rejects.toThrow('Duplicate component name "main" for types "frontend" and "worker".');
+    ).rejects.toThrow('Duplicate component name "main" for types "website" and "worker".');
     expect(await fileExists(targetDir)).toBe(false);
   });
 });
@@ -1725,7 +1725,7 @@ describe('createProject — single compose.yaml', () => {
       org: 'test-org',
       domain: 'test.dev',
       targetDir,
-      components: { frontend: ['main'], worker: ['api'], go: ['svc'] },
+      components: { website: ['main'], worker: ['api'], go: ['svc'] },
       databases: { d1: ['db'] },
       install: false,
       git: false,
@@ -1808,7 +1808,7 @@ describe('createProject — single compose.yaml', () => {
       org: 'test-org',
       domain: 'test.dev',
       targetDir,
-      components: { frontend: ['main'], go: ['web', 'billing'] },
+      components: { website: ['main'], go: ['web', 'billing'] },
       databases: {},
       install: false,
       git: false,
@@ -1832,7 +1832,7 @@ describe('createProject — single compose.yaml', () => {
     expect(await readText(path.join(targetDir, 'e2e/smoke.e2e.test.ts'))).toContain(
       "request.get('/server/health')",
     );
-    expect(await readText(path.join(targetDir, 'frontend/main/src/config/dev-proxy.ts'))).toContain(
+    expect(await readText(path.join(targetDir, 'website/main/src/config/dev-proxy.ts'))).toContain(
       "'^/server([/?]|$)': {",
     );
     for (const file of ['compose.yaml', 'packages/openapi/config.yaml', 'e2e/smoke.e2e.test.ts']) {
@@ -1840,7 +1840,7 @@ describe('createProject — single compose.yaml', () => {
     }
   });
 
-  it("ranks a later Go service's router above the first's, and the first's above a frontend's", async () => {
+  it("ranks a later Go service's router above the first's, and the first's above a website's", async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
     await createProject({
@@ -1848,7 +1848,7 @@ describe('createProject — single compose.yaml', () => {
       org: 'test-org',
       domain: 'test.dev',
       targetDir,
-      components: { frontend: ['main'], go: ['web', 'b'] },
+      components: { website: ['main'], go: ['web', 'b'] },
       databases: {},
       install: false,
       git: false,
@@ -1866,7 +1866,7 @@ describe('createProject — single compose.yaml', () => {
     };
     // The shortest later name, one letter, is the closest its rule comes to the first's length.
     expect(priority('go-b')).toBeGreaterThan(priority('go-web'));
-    expect(priority('go-web')).toBeGreaterThan(priority('frontend-main'));
+    expect(priority('go-web')).toBeGreaterThan(priority('website-main'));
   });
 
   it("routes the standalone dev proxy's /server and /edge keys only within their path segments", async () => {
@@ -1877,16 +1877,16 @@ describe('createProject — single compose.yaml', () => {
       org: 'test-org',
       domain: 'test.dev',
       targetDir,
-      components: { frontend: ['main'], go: ['web'] },
+      components: { website: ['main'], go: ['web'] },
       databases: {},
       install: false,
       git: false,
     });
-    // Imported from a copy: the scaffolded frontend's tsconfig extends a package this checkout does not install.
+    // Imported from a copy: the scaffolded website's tsconfig extends a package this checkout does not install.
     const copyDir = await mkdtemp(path.join(tmpdir(), 'dev-proxy-'));
     tempDirs.push(copyDir);
     const copy = path.join(copyDir, 'dev-proxy.ts');
-    await writeFile(copy, await readText(path.join(targetDir, 'frontend/main/src/config/dev-proxy.ts')));
+    await writeFile(copy, await readText(path.join(targetDir, 'website/main/src/config/dev-proxy.ts')));
     const { resolveDevProxy } = (await import(copy)) as { resolveDevProxy: () => Record<string, unknown> };
     // Vite tries the keys in order against `req.url`: a key starting with `^` is a regular expression, any other
     // a plain string prefix.
@@ -1904,7 +1904,7 @@ describe('createProject — single compose.yaml', () => {
   it.each([
     ['server', '/server'],
     ['edge', '/edge'],
-  ])('refuses a frontend named %s, the reserved %s prefix, before writing anything', async (name, prefix) => {
+  ])('refuses a website named %s, the reserved %s prefix, before writing anything', async (name, prefix) => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
     await expect(
@@ -1913,7 +1913,7 @@ describe('createProject — single compose.yaml', () => {
         org: 'test-org',
         domain: 'test.dev',
         targetDir,
-        components: { frontend: [name], go: ['web'] },
+        components: { website: [name], go: ['web'] },
         databases: {},
         install: false,
         git: false,
@@ -1983,7 +1983,7 @@ describe('createProject — single compose.yaml', () => {
     }
   });
 
-  it('single frontend: its Traefik router owns the root, below the /server and /edge routers', async () => {
+  it('single website: its Traefik router owns the root, below the /server and /edge routers', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -1992,7 +1992,7 @@ describe('createProject — single compose.yaml', () => {
       org: 'test-org',
       domain: 'test.dev',
       targetDir,
-      components: { frontend: ['main'], worker: ['api'] },
+      components: { website: ['main'], worker: ['api'] },
       databases: {},
       install: false,
       git: false,
@@ -2001,14 +2001,14 @@ describe('createProject — single compose.yaml', () => {
     const parsed = parseYaml(await readText(path.join(targetDir, 'compose.yaml'))) as {
       services: Record<string, { labels: string[] }>;
     };
-    expect(parsed.services['frontend-main']?.labels).toEqual(
+    expect(parsed.services['website-main']?.labels).toEqual(
       expect.arrayContaining([
-        'traefik.http.routers.frontend-main.rule=Host(`localhost`) && PathPrefix(`/`)',
-        'traefik.http.routers.frontend-main.priority=1',
+        'traefik.http.routers.website-main.rule=Host(`localhost`) && PathPrefix(`/`)',
+        'traefik.http.routers.website-main.priority=1',
       ]),
     );
-    // The rule matches the frontend's Astro base.
-    expect(await readText(path.join(targetDir, 'frontend/main/astro.config.ts'))).toContain(
+    // The rule matches the website's Astro base.
+    expect(await readText(path.join(targetDir, 'website/main/astro.config.ts'))).toContain(
       "base: '/'",
     );
     expect(parsed.services['worker-api']?.labels).toContain(
@@ -2016,7 +2016,7 @@ describe('createProject — single compose.yaml', () => {
     );
   });
 
-  it('multi-frontend: each frontend has a path-prefixed Traefik router', async () => {
+  it('multi-website: each website has a path-prefixed Traefik router', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -2025,22 +2025,22 @@ describe('createProject — single compose.yaml', () => {
       org: 'test-org',
       domain: 'test.dev',
       targetDir,
-      components: { frontend: ['main', 'admin'] },
+      components: { website: ['main', 'admin'] },
       databases: {},
       install: false,
       git: false,
     });
 
     const content = await readText(path.join(targetDir, 'compose.yaml'));
-    expect(content).toContain('routers.frontend-main.rule');
-    expect(content).toContain('routers.frontend-admin.rule');
+    expect(content).toContain('routers.website-main.rule');
+    expect(content).toContain('routers.website-admin.rule');
     expect(content).toContain('PathPrefix(`/main`)');
     expect(content).toContain('PathPrefix(`/admin`)');
-    // The first frontend was added as the sole one, at the root; the second moved it under its name.
+    // The first website was added as the sole one, at the root; the second moved it under its name.
     expect(content).not.toContain('PathPrefix(`/`)');
   });
 
-  it('adding a second frontend leaves an edited router rule of the first alone', async () => {
+  it('adding a second website leaves an edited router rule of the first alone', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
     await createProject({
@@ -2048,23 +2048,23 @@ describe('createProject — single compose.yaml', () => {
       org: 'test-org',
       domain: 'test.dev',
       targetDir,
-      components: { frontend: ['main'] },
+      components: { website: ['main'] },
       databases: {},
       install: false,
       git: false,
     });
     const composePath = path.join(targetDir, 'compose.yaml');
-    const edited = 'traefik.http.routers.frontend-main.rule=Host(`app.localhost`)';
+    const edited = 'traefik.http.routers.website-main.rule=Host(`app.localhost`)';
     await writeFile(
       composePath,
       (await readText(composePath)).replace(
-        'traefik.http.routers.frontend-main.rule=Host(`localhost`) && PathPrefix(`/`)',
+        'traefik.http.routers.website-main.rule=Host(`localhost`) && PathPrefix(`/`)',
         edited,
       ),
       'utf-8',
     );
 
-    const result = await addComponent('frontend', 'admin', { projectRoot: targetDir, skipInstall: true });
+    const result = await addComponent('website', 'admin', { projectRoot: targetDir, skipInstall: true });
 
     const content = await readText(composePath);
     expect(content).toContain(edited);
@@ -2073,7 +2073,7 @@ describe('createProject — single compose.yaml', () => {
     expect(result.staleAfterRebase).toContain('compose.yaml');
   }, 180_000);
 
-  it('adding a third frontend names no router rule, edited or not: only 1 → 2 moves one', async () => {
+  it('adding a third website names no router rule, edited or not: only 1 → 2 moves one', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
     await createProject({
@@ -2081,23 +2081,23 @@ describe('createProject — single compose.yaml', () => {
       org: 'test-org',
       domain: 'test.dev',
       targetDir,
-      components: { frontend: ['main', 'admin'] },
+      components: { website: ['main', 'admin'] },
       databases: {},
       install: false,
       git: false,
     });
     const composePath = path.join(targetDir, 'compose.yaml');
-    const edited = 'traefik.http.routers.frontend-admin.rule=Host(`admin.localhost`)';
+    const edited = 'traefik.http.routers.website-admin.rule=Host(`admin.localhost`)';
     await writeFile(
       composePath,
       (await readText(composePath)).replace(
-        'traefik.http.routers.frontend-admin.rule=Host(`localhost`) && PathPrefix(`/admin`)',
+        'traefik.http.routers.website-admin.rule=Host(`localhost`) && PathPrefix(`/admin`)',
         edited,
       ),
       'utf-8',
     );
 
-    const result = await addComponent('frontend', 'ops', { projectRoot: targetDir, skipInstall: true });
+    const result = await addComponent('website', 'ops', { projectRoot: targetDir, skipInstall: true });
 
     const content = await readText(composePath);
     expect(content).toContain(edited);
@@ -2270,7 +2270,7 @@ describe('createProject — single compose.yaml', () => {
       org: 'test-org',
       domain: 'test.dev',
       targetDir,
-      components: { frontend: ['main'] },
+      components: { website: ['main'] },
       databases: { postgres: ['main'] },
       install: false,
       git: false,
@@ -2422,7 +2422,7 @@ describe('createProject — single compose.yaml', () => {
       org: 'test-org',
       domain: 'test.dev',
       targetDir,
-      components: { frontend: ['main'], worker: ['api'], go: ['svc'] },
+      components: { website: ['main'], worker: ['api'], go: ['svc'] },
       databases: { d1: ['db'] },
       install: false,
       git: false,
@@ -2432,7 +2432,7 @@ describe('createProject — single compose.yaml', () => {
     const parsed = parseYaml(content) as Record<string, unknown>;
     const services = parsed['services'] as Record<string, unknown>;
     expect(services['traefik']).toBeDefined();
-    expect(services['frontend-main']).toBeDefined();
+    expect(services['website-main']).toBeDefined();
     expect(services['worker-api']).toBeDefined();
     expect(services['go-svc']).toBeDefined();
     // Stateless go: no postgres unless explicitly bound.
@@ -2524,7 +2524,7 @@ describe('createProject — packages/openapi/ scaffold gate', () => {
     expect(result.openapiCodegenPending).toBe(true);
   });
 
-  it('frontend-only: does NOT create packages/openapi/ (gate fires)', async () => {
+  it('website-only: does NOT create packages/openapi/ (gate fires)', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -2533,7 +2533,7 @@ describe('createProject — packages/openapi/ scaffold gate', () => {
       org: 'test-org',
       domain: 'test.dev',
       targetDir,
-      components: { frontend: ['main'] },
+      components: { website: ['main'] },
       databases: {},
       install: false,
       git: false,
@@ -2671,7 +2671,7 @@ interface LefthookDoc {
 }
 
 describe('createProject — project-wide lefthook hooks', () => {
-  it('frontend + worker: openapi-codegen-check appears exactly once; main-page-weight present', async () => {
+  it('website + worker: openapi-codegen-check appears exactly once; main-page-weight present', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -2680,7 +2680,7 @@ describe('createProject — project-wide lefthook hooks', () => {
       org: 'test-org',
       domain: 'test.dev',
       targetDir,
-      components: { frontend: ['main'], worker: ['api'] },
+      components: { website: ['main'], worker: ['api'] },
       databases: {},
       install: false,
       git: false,
@@ -2701,8 +2701,8 @@ describe('createProject — project-wide lefthook hooks', () => {
     const perfOccurrences = content.match(/main-page-weight:/g) ?? [];
     expect(perfOccurrences).toHaveLength(1);
     expect(parsed['pre-push'].commands['main-page-weight']).toEqual({
-      root: 'frontend/main',
-      glob: 'frontend/main/src/*',
+      root: 'website/main',
+      glob: 'website/main/src/*',
       run: 'pnpm run build && pnpm performance:page-weight',
     });
 
@@ -2710,7 +2710,7 @@ describe('createProject — project-wide lefthook hooks', () => {
     expect(parsed['pre-push'].commands['gco-doctor']).toBeDefined();
   });
 
-  it('frontend-only: no openapi-codegen-check, but page-weight present', async () => {
+  it('website-only: no openapi-codegen-check, but page-weight present', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -2719,7 +2719,7 @@ describe('createProject — project-wide lefthook hooks', () => {
       org: 'test-org',
       domain: 'test.dev',
       targetDir,
-      components: { frontend: ['main'] },
+      components: { website: ['main'] },
       databases: {},
       install: false,
       git: false,
@@ -2840,12 +2840,12 @@ describe('expo-notifier (H1) — the catalog and its notifier caller', () => {
   }
 
   it.each([
-    ['frontend-only', { frontend: ['main'] }, false],
+    ['website-only', { website: ['main'] }, false],
     ['worker-only', { worker: ['api'] }, false],
     ['go-only', { go: ['svc'] }, false],
     ['root-only', {}, false],
     ['mobile-only', { mobile: ['app'] }, true],
-    ['frontend + mobile', { frontend: ['main'], mobile: ['app'] }, true],
+    ['website + mobile', { website: ['main'], mobile: ['app'] }, true],
   ] as [string, Record<string, string[]>, boolean][])(
     '%s — catalogs.expo ⟺ a mobile component, and H1 is clean',
     async (_label, components, expectExpo) => {
@@ -2872,7 +2872,7 @@ describe('expo-notifier (H1) — the catalog and its notifier caller', () => {
     // `ensureNamedCatalogs` this scaffold gains a mobile component referencing
     // `catalog:expo` (24 keys) and `catalog:mobile` (6) that the workspace does
     // not declare — an install that cannot resolve.
-    const { targetDir, expoCatalog } = await scaffoldAndGrade({ frontend: ['main'] });
+    const { targetDir, expoCatalog } = await scaffoldAndGrade({ website: ['main'] });
     expect(expoCatalog, 'precondition: no Expo catalog before the add').toBe(false);
 
     await addComponent('mobile', 'app', { projectRoot: targetDir, skipInstall: true });

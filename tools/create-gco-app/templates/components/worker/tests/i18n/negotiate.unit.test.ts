@@ -76,7 +76,7 @@ describe('negotiate', () => {
     },
   );
 
-  // The frontend's language switcher stores the reader's choice in the `locale` cookie, at `Path=/`, so it reaches the
+  // The website's language switcher stores the reader's choice in the `locale` cookie, at `Path=/`, so it reaches the
   // Worker too; a stored preference outranks `Accept-Language` (portfolio/rules/i18n.md §8).
   describe('the stored choice', () => {
     /** The `Cookie` header a browser sends after the switcher stored `tag`, beside another cookie. */

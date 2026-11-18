@@ -90,7 +90,7 @@ async function plant(root: string, tag: string, from: string): Promise<void> {
 
 describe('createProject — the template catalogs follow the product set', () => {
   it('a default scaffold passes check: every language it ships is translated, and it holds no other', async () => {
-    const root = await scaffold(1, { frontend: ['web'], worker: ['api'] });
+    const root = await scaffold(1, { website: ['web'], worker: ['api'] });
     expect(check(readProduct(root))).toEqual([]);
     const { orphans: found, shipped } = orphans(root);
     expect(found).toEqual([]);
@@ -108,7 +108,7 @@ describe('createProject — the template catalogs follow the product set', () =>
   it('a component added later ships no language the scaffold dropped: check stays clean', async () => {
     const root = await scaffold(1, { worker: ['api'] });
     expect(check(readProduct(root))).toEqual([]);
-    await addComponent('frontend', 'web', { projectRoot: root, skipInstall: true });
+    await addComponent('website', 'web', { projectRoot: root, skipInstall: true });
     await addComponent('mobile', 'app', { projectRoot: root, skipInstall: true });
     expect(check(readProduct(root))).toEqual([]);
   }, 120_000);

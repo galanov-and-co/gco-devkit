@@ -88,7 +88,7 @@ export interface CreateOptions {
    */
   i18n?: I18nBlock;
   components: {
-    frontend?: string[];
+    website?: string[];
     worker?: string[];
     go?: string[];
     mobile?: string[];
@@ -325,7 +325,7 @@ async function writeInitialConfigs(
     dependencies,
     components: [],
     hasComponentType: {
-      frontend: false,
+      website: false,
       worker: false,
       go: false,
     },
@@ -337,7 +337,7 @@ async function writeInitialConfigs(
     'utf-8',
   );
 
-  // compose.yaml — base structure (traefik only, no includes, no frontend services)
+  // compose.yaml — base structure (traefik only, no includes, no website services)
   const composeTemplatePath = path.join(
     TEMPLATES_DIR,
     'root',
@@ -347,7 +347,7 @@ async function writeInitialConfigs(
     ...context,
     components: [],
     hasComponentType: {
-      frontend: false,
+      website: false,
       worker: false,
       go: false,
     },
@@ -366,7 +366,7 @@ async function writeInitialConfigs(
     ...context,
     components: [],
     hasComponentType: {
-      frontend: false,
+      website: false,
       worker: false,
       go: false,
     },
@@ -580,14 +580,14 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   );
 
   const componentEntries: [ComponentType, string][] = [
-    ...((components.frontend ?? []).map((name) => ['frontend', name] as [ComponentType, string])),
+    ...((components.website ?? []).map((name) => ['website', name] as [ComponentType, string])),
     ...((components.worker ?? []).map((name) => ['worker', name] as [ComponentType, string])),
     ...((components.go ?? []).map((name) => ['go', name] as [ComponentType, string])),
     ...((components.mobile ?? []).map((name) => ['mobile', name] as [ComponentType, string])),
   ];
 
   // Fail before creating the target directory: Cloudflare rejects a Worker name over 63
-  // characters, and every frontend and Worker deploys as `<project>-<component>-production`.
+  // characters, and every website and Worker deploys as `<project>-<component>-production`.
   assertWorkerNamesFit(
     projectName,
     componentEntries.map(([type, name]) => ({ type, name })),
@@ -645,7 +645,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     components: requestedComponents,
     databases: requestedDatabases,
     hasComponentType: {
-      frontend: requestedComponents.some((c) => c.type === 'frontend'),
+      website: requestedComponents.some((c) => c.type === 'website'),
       worker: requestedComponents.some((c) => c.type === 'worker'),
       go: requestedComponents.some((c) => c.type === 'go'),
     },

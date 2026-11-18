@@ -32,7 +32,7 @@ async function checkConfigPlaceholders(
     }
   }
 
-  if (componentType === 'frontend') {
+  if (componentType === 'website') {
     const envPath = path.join(componentDir, '.env');
     if (!existsSync(envPath)) return results;
 

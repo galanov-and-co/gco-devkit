@@ -49,7 +49,7 @@
  * hid the `db:check` pollution. `integrity.unit.test.ts` reads the templates'
  * gitignores and fails when one of their entries is not accounted for here —
  * that gate exists because `.seo` was missed on the first pass, the one
- * frontend entry written WITHOUT a trailing slash.
+ * website entry written WITHOUT a trailing slash.
  *
  * MATCHING IS BY BASENAME, at any depth (the path TAILS are the exception —
  * they anchor) — broader than the gitignores, which anchor some entries to a
@@ -94,7 +94,7 @@ export const EXCLUDED_DIR_NAMES: ReadonlySet<string> = new Set([
   // Never part of the scaffold's own sources.
   'node_modules',
   '.git',
-  // Build output — root, frontend, worker, d1, mobile.
+  // Build output — root, website, worker, d1, mobile.
   'dist',
   'bin',
   'web-build',
@@ -119,7 +119,7 @@ export const EXCLUDED_DIR_NAMES: ReadonlySet<string> = new Set([
   '.visual-validation',
   // `seo:check` writes `<cwd>/.seo/seo-validation-{<ts>,latest}.json`
   // unconditionally (`generateJson` defaults true), and its positive
-  // runs against the SHARED scaffold's frontend dir.
+  // runs against the SHARED scaffold's website dir.
   '.seo',
   'test-results',
   'playwright-report',
@@ -141,9 +141,9 @@ export const EXCLUDED_DIR_TAILS: readonly string[] = [
   // acquires them without any check asking for them. `i18n/` and sync's
   // committed outputs (`locales.ts`, `messages.d.ts`, `catalogs.ts`,
   // `expo-locales.json`) stay protected.
-  //  - the compiled catalogs and workerd format data of a Worker and a frontend;
+  //  - the compiled catalogs and workerd format data of a Worker and a website;
   'public/_i18n',
-  //  - a frontend's browser format-data modules;
+  //  - a website's browser format-data modules;
   'src/i18n/intl',
   //  - the mobile app's compiled catalogs and OS strings.
   'src/utils/i18n/catalogs',
