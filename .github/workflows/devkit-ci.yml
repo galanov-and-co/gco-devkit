@@ -343,8 +343,12 @@ jobs:
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # Stops a hung entry: twice the longest execution measured, rounded up to 5 (§13). The checks entry with the
-    # structure files beside it is the single job 7.11 measured (n=253 green, 2026-11-14 to 17): at most 1,116 s,
-    # 37.2 min doubled, so 40.
+    # structure files beside it is the single job 7.11 measured, 2026-11-14 to 17: 253 green executions and 19
+    # failed ones (the failed peak at 934 s), so at most 1,116 s, 37.2 min doubled, 40. Departure from §13: the window
+    # also holds one timeout kill, a job stopped at 2,428 s by the then 40-minute limit after a 2,401 s hung install,
+    # which §13 counts as a run of at least the budget. It is set aside because it predates ci-install.mjs's stall
+    # watchdog (gco-devkit#1243), which now fails and retries an install that writes nothing for 120 s, so a hang like
+    # it ends in minutes, not at the job timeout.
     timeout-minutes: 40
     strategy:
       # Every entry reports, so one red guard does not hide another.
@@ -539,7 +543,7 @@ jobs:
           # install 101, 181, 134 and 136; collect 72, 55, 59 and 55; inventory 171, 122, 83 and 78; lint 43, 36, 33
           # and 38. The first ran before the listing was reused.
           # Re-derive --bound from the p90 wall time, and --install and --checks from the medians, of at least 10 green
-          # executions of the current shape once they exist, and again whenever the guards or the install change. A
+          # executions of the current shape (gco-devkit#1357), and again whenever the guards or the install change. A
           # median bound leaves no headroom, so the next re-weigh would split the entry. A second entry opens once the
           # structure files outgrow the room the checks entry leaves.
           parity="$(node tools/create-gco-app/scripts/acceptance-shards.mjs parity --bound 900 --install 175 --checks 228)"
