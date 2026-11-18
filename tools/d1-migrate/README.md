@@ -43,12 +43,18 @@ It refuses:
 - **A migration it cannot read.** Every statement must be one drizzle-kit
   writes, with quoted names: `CREATE TABLE`, `DROP TABLE`, `ALTER TABLE` with
   `RENAME TO`, `RENAME COLUMN`, `ADD` or `DROP COLUMN`, `CREATE INDEX`,
-  `DROP INDEX`, `CREATE VIEW`, `DROP VIEW`, `PRAGMA foreign_keys`, and the
-  `INSERT … SELECT` of a `__new_` block. Anything else is refused, and so are an
-  `INSERT` outside a `__new_` block, a `__new_` name under any quoting or case
-  outside drizzle-kit's block, a comment, two statements in one breakpoint
-  chunk, and a journal `idx` that is not a whole number. A drizzle-kit release
-  that changes the shape stops `generate` instead of passing it.
+  `DROP INDEX`, `CREATE VIEW`, `DROP VIEW`, or a rebuild. A rebuild is the four
+  consecutive statements drizzle-kit writes: `CREATE TABLE __new_<T>`,
+  `INSERT INTO __new_<T> … SELECT … FROM <T>`, `DROP TABLE <T>` and
+  `ALTER TABLE __new_<T> RENAME TO <T>`. `PRAGMA foreign_keys=OFF` may stand
+  only right before the first rebuild and `=ON` only right after it, where
+  drizzle-kit writes them. Anything else is refused, and so are a statement
+  inside a rebuild or between it and its `PRAGMA`, an `INSERT` or a `__new_`
+  name (under any quoting or case) outside a rebuild, a comment, two statements
+  in one breakpoint chunk, and a journal `idx` that is not a whole number. A
+  drizzle-kit release that changes the shape stops `generate` instead of
+  passing it. The message quotes the statement it cannot read and asks for an
+  issue with the message.
 - **A last snapshot no journal entry names** (an undone migration's), before
   drizzle-kit runs, since drizzle-kit would diff against it.
 - **A drizzle-kit failure**, including an error it catches and exits 0 on,
