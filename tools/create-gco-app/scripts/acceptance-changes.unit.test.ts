@@ -129,9 +129,53 @@ describe('the workspace the rule reads', () => {
     expect(workspace.closure).toContain('packages/agent-codex');
   });
 
-  it('links the configs and packages, never a tools app', () => {
-    expect(linked).toEqual(expect.arrayContaining(['configs/eslint', 'packages/i18n']));
-    expect(linked.filter((d) => d.startsWith('tools/'))).toEqual([]);
+  it('links what a scaffold installs, wherever it lives, and nothing else', () => {
+    expect(linked).toEqual(expect.arrayContaining(['configs/eslint', 'packages/i18n', 'packages/agent']));
+    expect(linked).toEqual(expect.arrayContaining(['tools/i18n-cli', 'tools/gco-doctor', 'tools/start-stack']));
+    expect(linked).not.toContain('tools/media-lab');
+    expect(linked).not.toContain('tools/create-gco-app');
+  });
+
+  it('does not link agent-pi, which no template or catalog names', () => {
+    expect(linked).not.toContain('packages/agent-pi');
+  });
+});
+
+describe('a release of a package the templates do not link', () => {
+  // gco-devkit#1179's files: agent-pi's release.
+  const agentPiRelease = [
+    '.release-please-manifest.json',
+    'packages/agent-pi/CHANGELOG.md',
+    'packages/agent-pi/package.json',
+  ];
+
+  it("skips the suite on agent-pi's release, #1179", () => {
+    const { repo, head } = mergeRepo({ write: Object.fromEntries(agentPiRelease.map((f) => [f, `${f}\n`])) });
+    const d = decide(
+      repo,
+      prEnv(head, { PR_HEAD_REF: 'release-please--branches--main--components--agent-pi' }),
+      deps({ ghApi: () => { throw new Error('no lookup'); } }),
+    );
+    expect(flags(d)).toEqual({ run: false, visual: false, parity: false });
+  });
+
+  it('still runs the suite on a release of a package the templates link: agent, config-eslint', () => {
+    expect(decideFiles(['.release-please-manifest.json', 'packages/agent/CHANGELOG.md', 'packages/agent/package.json']).run).toBe(true);
+    expect(decideFiles(['configs/eslint/package.json']).run).toBe(true);
+  });
+
+  it('runs the suite on an i18n-cli source change, which a scaffold installs', () => {
+    expect(decideFiles(['tools/i18n-cli/src/index.ts']).run).toBe(true);
+  });
+
+  it('skips the suite on media-lab, a tools app no scaffold installs', () => {
+    expect(decideFiles(['tools/media-lab/src/index.ts']).run).toBe(false);
+  });
+
+  it("keeps vrt-runner's release, #1315: no run, and parity on its version.txt", () => {
+    expect(
+      flags(decideFiles(['.release-please-manifest.json', 'packages/vrt-runner/CHANGELOG.md', 'packages/vrt-runner/version.txt'])),
+    ).toEqual({ run: false, visual: false, parity: true });
   });
 });
 
@@ -142,11 +186,12 @@ describe('the parity skip set and the run rule', () => {
       'tools/postgres-migrate/package.json',
       '.release-please-manifest.json',
     ]);
-    expect(flags(d)).toEqual({ run: false, visual: false, parity: false });
+    // A postgres scaffold installs postgres-migrate, so its release runs the suite; parity still skips it.
+    expect(flags(d)).toEqual({ run: true, visual: true, parity: false });
   });
 
   it('skips Markdown outside create-gco-app', () => {
-    expect(flags(decideFiles(['docs/notes.md', 'tools/i18n-cli/README.md']))).toEqual({
+    expect(flags(decideFiles(['docs/notes.md', 'tools/media-lab/README.md']))).toEqual({
       run: false,
       visual: false,
       parity: false,
@@ -168,7 +213,7 @@ describe('the parity skip set and the run rule', () => {
     ['a template', 'tools/create-gco-app/templates/root/package.json.eta', true],
     ['a create-gco-app test', 'tools/create-gco-app/acceptance/tests/run-root-checks.acceptance.test.ts', true],
     ['a closure package the templates link', 'packages/i18n/src/index.ts', true],
-    ['start-stack', 'tools/start-stack/src/compose-bake-workaround.ts', false],
+    ['start-stack', 'tools/start-stack/src/compose-bake-workaround.ts', true],
     ['a reusable workflow', '.github/workflows/gco-frontend-ci.yml', true],
     ['a composite action', '.github/actions/setup-node-pnpm/action.yml', true],
     ['the lockfile', 'pnpm-lock.yaml', false],

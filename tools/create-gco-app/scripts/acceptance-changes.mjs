@@ -8,8 +8,8 @@
  * `$GITHUB_STEP_SUMMARY`:
  *
  * - `run`: the acceptance suite's fleet shards. True when the change touches `tools/create-gco-app/`, a package the
- *   templates link (an `@galanov-and-co/*` package under `configs/` or `packages/`, as `discoverDevkitPackages` finds
- *   them less the `tools/*` apps), a `gco-*.yml` reusable workflow or a composite action under `.github/actions/`.
+ *   templates link (a workspace package a scaffold installs, or one of its production dependencies: see
+ *   `linkedPackageDirs`), a `gco-*.yml` reusable workflow or a composite action under `.github/actions/`.
  * - `visual`: `run-frontend-visual`, in `acceptance-visual`. It follows `run`.
  * - `parity`: `acceptance-parity`. False only when every changed file is in the skip set: a file of a workspace package
  *   outside create-gco-app's dependency closure, a Markdown file outside `tools/create-gco-app/`, or
@@ -35,7 +35,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -49,9 +49,12 @@ export const NIGHTLY_WORKFLOW = '.github/workflows/devkit-acceptance-nightly.yml
 /** The files create-gco-app's release changes whole; its `package.json` may change only its `version`. */
 export const RELEASE_FILES = [`${CREATE_GCO_APP}/CHANGELOG.md`, RELEASE_MANIFEST];
 export const RELEASE_PACKAGE_JSON = `${CREATE_GCO_APP}/package.json`;
-/** The roots `discoverDevkitPackages` reads that the templates link; `tools/*` apps are not linked. */
-const LINKED_ROOTS = ['configs', 'packages'];
 const INTERNAL_SCOPE = '@galanov-and-co/';
+/** The files that name the internal packages a scaffold installs: the scaffold's catalogs, and its manifests. */
+const TEMPLATE_CATALOG = `${CREATE_GCO_APP}/dependencies/pnpm/pnpm-workspace.yaml`;
+const TEMPLATES_DIR = `${CREATE_GCO_APP}/templates`;
+/** A dependency key naming an internal package, as a manifest or a catalog line writes it. */
+const INTERNAL_KEY = /^\s*['"]?(@galanov-and-co\/[a-z0-9-]+)['"]?\s*:/gm;
 
 /** The artifact name a green full acceptance run uploads for the tree it tested. */
 export function fullRunArtifactName(tree) {
@@ -109,21 +112,43 @@ export function readWorkspace(root) {
   };
 }
 
-/** The package directories the templates link: `@galanov-and-co/*` packages under `configs/` and `packages/`. */
-export function linkedPackageDirs(root) {
-  const dirs = [];
-  for (const base of LINKED_ROOTS) {
-    const abs = path.join(root, base);
-    if (!existsSync(abs)) continue;
-    for (const entry of readdirSync(abs, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const manifest = path.join(abs, entry.name, 'package.json');
-      if (!existsSync(manifest)) continue;
-      const name = JSON.parse(readFileSync(manifest, 'utf8')).name;
-      if (typeof name === 'string' && name.startsWith(INTERNAL_SCOPE)) dirs.push(`${base}/${entry.name}`);
+/** The `@galanov-and-co/*` names a scaffold installs: the keys of the scaffold's catalogs and of every template manifest. */
+export function templatePackageNames(root) {
+  const sources = [path.join(root, TEMPLATE_CATALOG)];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const abs = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(abs);
+      else if (/^package\.json(\.eta)?$/.test(entry.name)) sources.push(abs);
     }
+  };
+  walk(path.join(root, TEMPLATES_DIR));
+  const names = new Set();
+  for (const file of sources) {
+    for (const match of readFileSync(file, 'utf8').matchAll(INTERNAL_KEY)) names.add(match[1]);
   }
-  return dirs.sort();
+  if (names.size === 0) throw new Error(`no ${INTERNAL_SCOPE}* dependency in ${TEMPLATE_CATALOG} or the templates' manifests`);
+  return [...names].sort();
+}
+
+/**
+ * The package directories the templates link: a workspace package a scaffold installs, or one of its production
+ * dependencies, wherever it lives. The acceptance suite links each through `link:`. A package no template names, such
+ * as `packages/agent-pi` or `tools/media-lab`, is not linked, so its release does not run the suite.
+ */
+export function linkedPackageDirs(root) {
+  const listing = execFileSync('pnpm', ['-r', 'ls', '--depth', '-1', '--json'], {
+    cwd: root,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const inWorkspace = new Set(JSON.parse(listing).map((p) => p.name));
+  const names = templatePackageNames(root).filter((name) => inWorkspace.has(name));
+  if (names.length === 0) throw new Error('the templates install no workspace package: the template read is wrong');
+  return pnpmPackageDirs(
+    root,
+    names.flatMap((name) => ['--filter-prod', `${name}...`]),
+  );
 }
 
 /** The deepest workspace package directory holding `file`, or `.` for a root file. */
