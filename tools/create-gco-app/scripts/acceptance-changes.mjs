@@ -8,8 +8,8 @@
  * `$GITHUB_STEP_SUMMARY`:
  *
  * - `run`: the acceptance suite's fleet shards. True when the change touches `tools/create-gco-app/`, a package the
- *   templates link (a package under `configs/` or `packages/` that a scaffold installs: see `linkedPackageDirs`), a
- *   `gco-*.yml` reusable workflow or a composite action under `.github/actions/`.
+ *   templates link (a workspace package a scaffold installs, or one of its production dependencies: see
+ *   `linkedPackageDirs`), a `gco-*.yml` reusable workflow or a composite action under `.github/actions/`.
  * - `visual`: `run-frontend-visual`, in `acceptance-visual`. It follows `run`.
  * - `parity`: `acceptance-parity`. False only when every changed file is in the skip set: a file of a workspace package
  *   outside create-gco-app's dependency closure, a Markdown file outside `tools/create-gco-app/`, or
@@ -49,8 +49,6 @@ export const NIGHTLY_WORKFLOW = '.github/workflows/devkit-acceptance-nightly.yml
 /** The files create-gco-app's release changes whole; its `package.json` may change only its `version`. */
 export const RELEASE_FILES = [`${CREATE_GCO_APP}/CHANGELOG.md`, RELEASE_MANIFEST];
 export const RELEASE_PACKAGE_JSON = `${CREATE_GCO_APP}/package.json`;
-/** The roots whose packages can set `run` as linked; a `tools/*` app does not. */
-const LINKED_ROOTS = ['configs', 'packages'];
 const INTERNAL_SCOPE = '@galanov-and-co/';
 /** The files that name the internal packages a scaffold installs: the scaffold's catalogs, and its manifests. */
 const TEMPLATE_CATALOG = `${CREATE_GCO_APP}/dependencies/pnpm/pnpm-workspace.yaml`;
@@ -134,9 +132,9 @@ export function templatePackageNames(root) {
 }
 
 /**
- * The package directories the templates link: every workspace package a scaffold installs, through `link:` in the
- * acceptance suite, and their workspace production dependencies, less the `tools/*` apps. A package no scaffold
- * installs, such as `packages/agent-pi`, is not linked, so its release does not run the suite.
+ * The package directories the templates link: a workspace package a scaffold installs, or one of its production
+ * dependencies, wherever it lives. The acceptance suite links each through `link:`. A package no template names, such
+ * as `packages/agent-pi` or `tools/media-lab`, is not linked, so its release does not run the suite.
  */
 export function linkedPackageDirs(root) {
   const listing = execFileSync('pnpm', ['-r', 'ls', '--depth', '-1', '--json'], {
@@ -150,7 +148,7 @@ export function linkedPackageDirs(root) {
   return pnpmPackageDirs(
     root,
     names.flatMap((name) => ['--filter-prod', `${name}...`]),
-  ).filter((dir) => LINKED_ROOTS.some((base) => dir.startsWith(`${base}/`)));
+  );
 }
 
 /** The deepest workspace package directory holding `file`, or `.` for a root file. */
