@@ -1,5 +1,12 @@
 # Changelog
 
+## [8.5.3](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v8.5.2...create-gco-app-v8.5.3) (2026-11-18)
+
+
+### Bug Fixes
+
+* **create-gco-app:** warm the Go dev image's build cache so go run only links ([#1332](https://github.com/galanov-and-co/gco-devkit/issues/1332)) ([832378f](https://github.com/galanov-and-co/gco-devkit/commit/832378f56b3e80776a2f82cd70a7e423b5a06215))
+
 ## [8.5.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v8.5.1...create-gco-app-v8.5.2) (2026-11-17)
 
 
