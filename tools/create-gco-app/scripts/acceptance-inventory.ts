@@ -6,7 +6,7 @@
  *   tsx scripts/acceptance-inventory.ts check --base <ref>
  *                                                        also compare <ref>'s inventory through the renames map
  *   tsx scripts/acceptance-inventory.ts write            rewrite both records
- *   tsx scripts/acceptance-inventory.ts ledger-check <ledger.json>...
+ *   tsx scripts/acceptance-inventory.ts ledger-check --selected '<files>' <ledger.json>...
  *   tsx scripts/acceptance-inventory.ts run-record --tree <tree> --out <record.json> <ledger.json>...
  *
  * `acceptance/inventory/inventory.json` lists the test IDs of every vitest
@@ -29,6 +29,11 @@
  * names and nothing else. A PR that leaves the map as `<ref>` holds it gets
  * the list as a report.
  *
+ * `ledger-check` takes the run's selection (`acceptance/selection.ts`), its acceptance files space-separated, and
+ * requires only the CI steps a selected file pins (`RequiredCiStep.pinnedBy`): a run that selected no
+ * `run-ci-execution` file checks none, and a run that selected everything, the nightly's and every `full: true`
+ * one's, checks them all.
+ *
  * `run-record` writes what one CI run's ledgers show it ran: `{ "full": true|false, "tree": <tree>, "missing": [...] }`.
  * A run is full when every file a full run holds (`fullRunFiles`) has a ledger entry. CI uploads the record as
  * `acceptance-full-<tree>` or `acceptance-partial-<tree>`, and a release's lookup reads the first name
@@ -41,7 +46,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { normalizeGateReasons } from '../acceptance/harness/capabilities.js';
-import { ledgerProblems, REQUIRED_CI_STEPS, type Ledger } from '../acceptance/harness/ledger.js';
+import { ledgerProblems, REQUIRED_CI_STEPS, requiredForSelection, type Ledger } from '../acceptance/harness/ledger.js';
 import { generatedFileHashes } from '../acceptance/harness/structural.js';
 import { runRowKeys } from '../acceptance/harness/run.js';
 import { cleanupAll } from '../acceptance/harness/workspace.js';
@@ -405,15 +410,24 @@ async function write(): Promise<number> {
   return 0;
 }
 
-/** The `ledger-check` mode: 0 when the union passes, 1 on a problem, 2 on a usage or inventory error. */
+/**
+ * The `ledger-check` mode: 0 when the union passes, 1 on a problem, 2 on a usage or inventory error. `args` is
+ * `--selected '<files>'` and then the ledgers.
+ */
 export async function ledgerCheck(
-  files: readonly string[],
+  args: readonly string[],
   inventoryPath: string = INVENTORY_PATH,
 ): Promise<number> {
+  const [flag, selectedList, ...files] = args;
+  if (flag !== '--selected' || selectedList === undefined) {
+    console.error("acceptance:ledger:check: usage: --selected '<files>' <ledger.json>...");
+    return 2;
+  }
   if (files.length === 0) {
     console.error('acceptance:ledger:check: name one or more ledger files');
     return 2;
   }
+  const selected = selectedList.split(/\s+/).filter((f) => f !== '');
   const ledgers: Ledger[] = [];
   for (const file of files) {
     ledgers.push(JSON.parse(await readFile(file, 'utf8')) as Ledger);
@@ -423,7 +437,11 @@ export async function ledgerCheck(
     console.error(`${path.relative(PACKAGE_ROOT, inventoryPath)} lists no requiredCiSteps`);
     return 2;
   }
-  const problems = ledgerProblems(ledgers, requiredCiSteps);
+  const required = requiredForSelection(requiredCiSteps, selected);
+  console.log(
+    `${String(selected.length)} selected file(s) pin ${String(required.length)} of ${String(requiredCiSteps.length)} required CI step(s)`,
+  );
+  const problems = ledgerProblems(ledgers, required);
   if (problems.length === 0) {
     console.log(`${files.length} ledger(s): every required and discovered CI step executed`);
     return 0;
@@ -479,7 +497,7 @@ async function main(argv: readonly string[]): Promise<number> {
   if (mode === 'ledger-check') return ledgerCheck(rest);
   if (mode === 'run-record') return runRecordMode(rest);
   console.error(
-    'usage: acceptance-inventory.ts check [--base <ref>] | write | ledger-check <ledger.json>... | run-record ...',
+    "usage: acceptance-inventory.ts check [--base <ref>] | write | ledger-check --selected '<files>' <ledger.json>... | run-record ...",
   );
   return 2;
 }

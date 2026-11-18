@@ -29,8 +29,8 @@ env:
 jobs:
   # Decides whether the night needs a full run: none when a green nightly of this sha already uploaded
   # `acceptance-full-<tree>` (`acceptance-changes.mjs`), so the nightly runs only when `main` moved since its last green
-  # full run. An API error fails the lookup rather than reading as no run. Then it packs the fleet matrix as
-  # `devkit-ci.yml`'s planner does. `actions: read` is for the lookup (the artifacts API); the job writes nothing.
+  # full run. An API error fails the lookup rather than reading as no run. A night that runs selects every file. Then
+  # it packs the fleet matrix as `devkit-ci.yml`'s planner does. `actions: read` is for the lookup (the artifacts API); the job writes nothing.
   planner:
     name: Acceptance planner
     # runner-class: fleet — the job owns its route.
@@ -44,6 +44,8 @@ jobs:
     outputs:
       run: ${{ steps.changes.outputs.run }}
       visual: ${{ steps.changes.outputs.visual }}
+      hermes: ${{ steps.changes.outputs.hermes }}
+      selected: ${{ steps.changes.outputs.selected }}
       matrix: ${{ steps.pack.outputs.matrix }}
     steps:
       - name: Checkout
@@ -68,9 +70,11 @@ jobs:
       # The same bound as `devkit-ci.yml`'s planner, so a nightly entry is a pull request's entry.
       - name: Pack the acceptance matrix
         id: pack
+        env:
+          SELECTED: ${{ steps.changes.outputs.selected }}
         run: |
           set -euo pipefail
-          matrix="$(node tools/create-gco-app/scripts/acceptance-shards.mjs run --bound 1200)"
+          matrix="$(node tools/create-gco-app/scripts/acceptance-shards.mjs run --bound 1200 --select "$SELECTED")"
           echo "matrix=${matrix}" >> "$GITHUB_OUTPUT"
           echo "Matrix: ${matrix}"
 
@@ -310,7 +314,7 @@ jobs:
   acceptance-hermes:
     name: Acceptance (Hermes bytecode)
     needs: planner
-    if: ${{ needs.planner.outputs.run == 'true' }}
+    if: ${{ needs.planner.outputs.hermes == 'true' }}
     # runner-class: architecture-bound
     #   The file asserts an x86-64 host, and the fleet is arm64. A hosted amd64 runner is the x86-64 host CI has.
     runs-on: ubuntu-latest
@@ -459,11 +463,13 @@ jobs:
 
       # The lane ledgers alone, as in `devkit-ci.yml`. No ledger at all exits 2.
       - name: Check the union of the ledgers
+        env:
+          SELECTED: ${{ needs.planner.outputs.selected }}
         run: |
           shopt -s nullglob
           ledgers=("${RUNNER_TEMP}"/acceptance-run/ledger-shared-*.json "${RUNNER_TEMP}"/acceptance-run/ledger-private-*.json)
           echo "Ledgers: ${ledgers[*]}"
-          pnpm -C tools/create-gco-app acceptance:ledger:check "${ledgers[@]}"
+          pnpm -C tools/create-gco-app acceptance:ledger:check --selected "$SELECTED" "${ledgers[@]}"
 
       - name: Record what the run covered
         run: |

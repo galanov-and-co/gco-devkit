@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ledgerCheck, runRecord, runRecordMode } from '../../scripts/acceptance-inventory.js';
+import { suiteFiles } from '../../scripts/acceptance-shards.mjs';
 import {
   flushLedgerPart,
   LEDGER_DIR,
@@ -21,7 +22,9 @@ import {
   recordCiStepsDiscovered,
   recordTestCopies,
   recordTestPassed,
+  CI_EXECUTION_FILE,
   REQUIRED_CI_STEPS,
+  requiredForSelection,
   startLedgerRun,
   type Ledger,
 } from '../harness/ledger.js';
@@ -158,25 +161,58 @@ describe('acceptance:ledger:check exit codes', () => {
     return file;
   }
 
-  it('exits 2 when no ledger is named', async () => {
+  const ciExecution = ['--selected', `${CI_EXECUTION_FILE} acceptance/tests/run-go-checks.acceptance.test.ts`];
+
+  it('exits 2 when no ledger is named, or no selection', async () => {
     expect(await ledgerCheck([])).toBe(2);
+    expect(await ledgerCheck(['--selected', CI_EXECUTION_FILE])).toBe(2);
+    expect(await ledgerCheck([write('ok.json', ledgerOf(required))])).toBe(2);
   });
 
   it('exits 2 when the inventory lists no requiredCiSteps', async () => {
     const ledger = write('ledger.json', ledgerOf(required));
-    expect(await ledgerCheck([ledger], write('inventory.json', { tests: {} }))).toBe(2);
+    expect(await ledgerCheck([...ciExecution, ledger], write('inventory.json', { tests: {} }))).toBe(2);
   });
 
   it('exits 0 on a ledger that ran every step, and 1 when one did not run', async () => {
     const inventory = write('inventory.json', { requiredCiSteps: required });
-    expect(await ledgerCheck([write('ok.json', ledgerOf(required))], inventory)).toBe(0);
-    expect(await ledgerCheck([write('short.json', ledgerOf(required.slice(1)))], inventory)).toBe(
-      1,
-    );
+    expect(await ledgerCheck([...ciExecution, write('ok.json', ledgerOf(required))], inventory)).toBe(0);
+    expect(
+      await ledgerCheck([...ciExecution, write('short.json', ledgerOf(required.slice(1)))], inventory),
+    ).toBe(1);
   });
 
   it('reads the committed inventory by default', async () => {
-    expect(await ledgerCheck([write('ok.json', ledgerOf(required))])).toBe(0);
+    expect(await ledgerCheck([...ciExecution, write('ok.json', ledgerOf(required))])).toBe(0);
+  });
+
+  it('a run that selected no ci-execution file requires no pinned step; one that did still fails an emptied slot', async () => {
+    const workerOnly: Ledger = {
+      'acceptance/tests/run-worker-checks.acceptance.test.ts': {
+        ciStepsDiscovered: [],
+        ciStepsExecuted: [],
+        copies: 0,
+        copyMs: 0,
+        copiesByTest: {},
+        testsPassed: 1,
+      },
+    };
+    const selected = ['--selected', 'acceptance/tests/run-worker-checks.acceptance.test.ts'];
+    expect(await ledgerCheck([...selected, write('worker.json', workerOnly)])).toBe(0);
+    // ci-execution selected, one required slot emptied: still red.
+    expect(await ledgerCheck([...ciExecution, write('emptied.json', ledgerOf(required.slice(1)))])).toBe(1);
+    // A run that selected ci-execution but has no ledger of it fails: the pinned steps ran nowhere.
+    expect(await ledgerCheck(['--selected', CI_EXECUTION_FILE, write('worker2.json', workerOnly)])).toBe(1);
+  });
+
+  it('every pinning file is an acceptance file on disk', () => {
+    const suite = suiteFiles(PACKAGE_ROOT);
+    expect(REQUIRED_CI_STEPS.filter((step) => !suite.includes(step.pinnedBy))).toEqual([]);
+  });
+
+  it('requiredForSelection keeps a step it does not know', () => {
+    expect(requiredForSelection(['unknown:step:x', ...required], [])).toEqual(['unknown:step:x']);
+    expect(requiredForSelection(required, [CI_EXECUTION_FILE])).toEqual(required);
   });
 });
 

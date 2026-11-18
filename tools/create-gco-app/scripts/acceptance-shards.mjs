@@ -2,7 +2,8 @@
 /**
  * Packs the acceptance suite's files into CI entries by their measured seconds (`acceptance/durations.json`).
  *
- *   node scripts/acceptance-shards.mjs run --bound <seconds>        the `acceptance` matrix
+ *   node scripts/acceptance-shards.mjs run --bound <seconds> [--select '<files>']
+ *                                                                 the `acceptance` matrix, of the selected files alone
  *   node scripts/acceptance-shards.mjs structure --bound <seconds>  the structure files' entries alone
  *   node scripts/acceptance-shards.mjs parity --bound <seconds>     the `acceptance-parity` matrix
  *
@@ -19,6 +20,10 @@
  * - `parity` is `acceptance-parity`'s matrix: one `checks` entry, which runs the job's guards and no file, then the
  *   `structure` entries, named `structure-<n>`. Each entry carries a `kind`, `checks` or `structure`, that its steps
  *   run on.
+ *
+ * `--select` takes a space-separated list of package-relative acceptance files, the planner's selection
+ * (`acceptance/selection.ts`), and packs only those; each must be on disk, and an empty list packs no entry. Without it
+ * every file is packed.
  *
  * A file on disk with no measurement weighs its group's median, so a new file still runs; a measured file no longer
  * on disk is dropped. The file list is read from `acceptance/tests/`, never from the durations.
@@ -139,6 +144,22 @@ export function fullRunFiles(files) {
   return [...groups('run', files).flatMap((group) => group.files), ...HOSTED_FILES].sort();
 }
 
+/** The files the fleet's `acceptance` matrix runs out of `files`: the run mode's groups, both lanes. */
+export function fleetFiles(files) {
+  return groups('run', files).flatMap((group) => group.files).sort();
+}
+
+/**
+ * The files of a `--select` value that are on disk, in suite order. Throws on a file the suite does not hold, so a
+ * typo or a stale planner output fails the pack instead of dropping a file.
+ */
+export function parseSelection(value, suite) {
+  const listed = value.split(/\s+/).filter((f) => f !== '');
+  const unknown = listed.filter((f) => !suite.includes(f));
+  if (unknown.length > 0) throw new Error(`--select names files the suite does not hold: ${unknown.join(', ')}`);
+  return suite.filter((f) => listed.includes(f));
+}
+
 /** The matrix for `mode`: every group packed on its own under `bound`, entries named `<lane>-<n>`. */
 export function matrix(mode, bound, files, durations) {
   const include = [];
@@ -162,17 +183,20 @@ export function parityMatrix(bound, files, durations) {
 
 function parseArgs(argv) {
   const [mode, flag, value, ...rest] = argv;
-  if (flag !== '--bound' || value === undefined || rest.length > 0) {
-    throw new Error('usage: acceptance-shards.mjs <run|structure|parity> --bound <seconds>');
-  }
-  return { mode, bound: Number(value) };
+  const usage = "usage: acceptance-shards.mjs <run|structure|parity> --bound <seconds> [--select '<files>' (run only)]";
+  if (flag !== '--bound' || value === undefined) throw new Error(usage);
+  if (rest.length === 0) return { mode, bound: Number(value), select: undefined };
+  if (mode !== 'run' || rest.length !== 2 || rest[0] !== '--select') throw new Error(usage);
+  return { mode, bound: Number(value), select: rest[1] };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const { mode, bound } = parseArgs(process.argv.slice(2));
+    const { mode, bound, select } = parseArgs(process.argv.slice(2));
     const build = mode === 'parity' ? parityMatrix : (b, f, d) => matrix(mode, b, f, d);
-    process.stdout.write(`${JSON.stringify(build(bound, suiteFiles(), readDurations()))}\n`);
+    const suite = suiteFiles();
+    const files = select === undefined ? suite : parseSelection(select, suite);
+    process.stdout.write(`${JSON.stringify(build(bound, files, readDurations()))}\n`);
   } catch (err) {
     process.stderr.write(`acceptance-shards: ${err.message}\n`);
     process.exit(1);

@@ -14,6 +14,7 @@ import path from 'node:path';
 import ts from 'typescript';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../acceptance/harness/devkit-root.js';
+import { fleetFiles, HERMES_FILE, suiteFiles, VISUAL_FILE } from './acceptance-shards.mjs';
 import {
   CGA_RELEASE_BRANCH,
   nonReleaseFiles,
@@ -302,6 +303,57 @@ describe('no fallback', () => {
   });
 });
 
+describe('the selection behind the path rule', () => {
+  const worker = 'tools/create-gco-app/templates/components/worker/src/index.ts.eta';
+
+  it('a worker-only change selects the worker set: run, no visual, no Hermes', () => {
+    const d = decideFiles([worker, 'tools/create-gco-app/acceptance/inventory/scaffold-list.json']);
+    expect({ run: d.run, visual: d.visual, hermes: d.hermes }).toEqual({ run: true, visual: false, hermes: false });
+    expect(d.selection?.all).toBe(false);
+    expect(fleetFiles(d.selected)).toContain('acceptance/tests/run-worker-checks.acceptance.test.ts');
+    expect(fleetFiles(d.selected)).not.toContain('acceptance/tests/run-go-checks.acceptance.test.ts');
+    expect(summary(d)).toContain('the worker family');
+  });
+
+  it('a frontend change selects the visual file, a mobile change the Hermes file', () => {
+    const frontend = decideFiles(['tools/create-gco-app/templates/components/frontend/astro.config.ts.eta']);
+    expect(frontend.selected).toContain(VISUAL_FILE);
+    expect({ visual: frontend.visual, hermes: frontend.hermes }).toEqual({ visual: true, hermes: false });
+    const mobile = decideFiles(['tools/create-gco-app/templates/components/mobile/app.config.ts.eta']);
+    expect(mobile.selected).toContain(HERMES_FILE);
+    expect({ visual: mobile.visual, hermes: mobile.hermes }).toEqual({ visual: false, hermes: true });
+  });
+
+  it('a change whose selection holds no fleet file sets no flag: the scaffold list alone', () => {
+    const d = decideFiles(['tools/create-gco-app/acceptance/inventory/scaffold-list.json']);
+    expect({ run: d.run, visual: d.visual, hermes: d.hermes, selected: d.selected }).toEqual({
+      run: false,
+      visual: false,
+      hermes: false,
+      selected: [],
+    });
+    expect(d.parity).toBe(true);
+  });
+
+  it('a change the path rule skips is never selected: a root README', () => {
+    const d = decideFiles(['README.md']);
+    expect({ run: d.run, visual: d.visual, hermes: d.hermes, selected: d.selected, selection: d.selection }).toEqual({
+      run: false,
+      visual: false,
+      hermes: false,
+      selected: [],
+      selection: undefined,
+    });
+  });
+
+  it('never selects an acceptance file the change deletes', () => {
+    const gone = 'acceptance/tests/run-go-checks.acceptance.test.ts';
+    const { repo, head } = mergeRepo({ write: { [`tools/create-gco-app/${gone}`]: 'x\n' } });
+    const d = decide(repo, prEnv(head), deps({ suiteFiles: () => suiteFiles().filter((f) => f !== gone) }));
+    expect(d.selected).toEqual([]);
+  });
+});
+
 describe('push', () => {
   it('sets parity and nothing else, and diffs nothing', () => {
     // `scratch` is no repository, so any git call would throw.
@@ -334,7 +386,9 @@ describe('the nightly', () => {
   it('runs when main moved: the only green nightly of the tree tested another sha', () => {
     const { repo, tree } = main();
     const ghApi = api(tree, { conclusion: 'success', path: NIGHTLY_WORKFLOW, head_sha: '1'.repeat(40) });
-    expect(flags(decide(repo, env('schedule'), deps({ ghApi })))).toEqual({ run: true, visual: true, parity: false });
+    const d = decide(repo, env('schedule'), deps({ ghApi }));
+    expect(flags(d)).toEqual({ run: true, visual: true, parity: false });
+    expect({ hermes: d.hermes, selected: d.selected }).toEqual({ hermes: true, selected: suiteFiles() });
   });
 
   it("runs when the tree's green full run is a pull request's, not a nightly", () => {
@@ -382,6 +436,7 @@ describe("create-gco-app's release pull request", () => {
     };
     const d = decide(repo, prEnv(head, { PR_HEAD_REF: CGA_RELEASE_BRANCH }), deps({ ghApi }));
     expect(flags(d)).toEqual({ run: false, visual: false, parity: true });
+    expect({ hermes: d.hermes, selected: d.selected }).toEqual({ hermes: false, selected: [] });
     expect(calls[0]).toContain(encodeURIComponent(fullRunArtifactName(tree)));
     expect(summary(d)).toContain('run 7 already ran the suite green');
   });
@@ -397,7 +452,12 @@ describe("create-gco-app's release pull request", () => {
             ],
           }
         : { conclusion: 'failure' };
-    expect(decide(repo, prEnv(head, { PR_HEAD_REF: CGA_RELEASE_BRANCH }), deps({ ghApi })).run).toBe(true);
+    const d = decide(repo, prEnv(head, { PR_HEAD_REF: CGA_RELEASE_BRANCH }), deps({ ghApi }));
+    expect(d.run).toBe(true);
+    // Its changelog and package.json select everything; the manifest alone would select nothing.
+    expect(d.selection?.all).toBe(true);
+    expect(d.selected).toEqual(suiteFiles());
+    expect({ visual: d.visual, hermes: d.hermes }).toEqual({ visual: true, hermes: true });
   });
 
   it('fails on an API error instead of reading it as no run', () => {

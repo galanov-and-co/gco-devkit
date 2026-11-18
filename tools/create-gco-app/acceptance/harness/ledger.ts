@@ -33,7 +33,12 @@ import type { AcceptanceLane } from './lanes.js';
 export interface RequiredCiStep {
   readonly key: string;
   readonly why: string;
+  /** The acceptance file, package-relative, whose run executes and pins it: a run that selected it must execute it. */
+  readonly pinnedBy: string;
 }
+
+/** The file that discovers and executes every CI step of the full-stack scaffold. */
+export const CI_EXECUTION_FILE = 'acceptance/tests/run-ci-execution.acceptance.test.ts';
 
 /**
  * CI steps this suite DEPENDS ON being discovered and executed, pinned by
@@ -52,10 +57,12 @@ export const REQUIRED_CI_STEPS: readonly RequiredCiStep[] = [
       "the SOLE cover for go instance 2's deleted fmt-check / lint / " +
       'test-cover positives (phase-4-prune-coverage.md §C, rows G1/G3/G5) — ' +
       'instance-specific to `server/worker`',
+    pinnedBy: CI_EXECUTION_FILE,
   },
   {
     key: 'make:quality:server/server',
     why: "the first Go instance's aggregate quality target",
+    pinnedBy: CI_EXECUTION_FILE,
   },
 ];
 
@@ -216,6 +223,21 @@ function sortedLedger(ledger: Ledger): Ledger {
       .sort()
       .map((file) => [file, ledger[file]!]),
   );
+}
+
+/**
+ * The required CI steps a run that selected `selected` (package-relative acceptance files) must execute: those whose
+ * pinning file it selected. A key `steps` does not know stays required, so an inventory ahead of the code still checks.
+ */
+export function requiredForSelection(
+  keys: readonly string[],
+  selected: readonly string[],
+  steps: readonly RequiredCiStep[] = REQUIRED_CI_STEPS,
+): string[] {
+  return keys.filter((key) => {
+    const step = steps.find((s) => s.key === key);
+    return step === undefined || selected.includes(step.pinnedBy);
+  });
 }
 
 /**

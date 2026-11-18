@@ -52,6 +52,7 @@ const GATE_ENV: Readonly<Record<string, string>> = {
   PLANNER_RESULT: '${{ needs.planner.result }}',
   RUN: '${{ needs.planner.outputs.run }}',
   VISUAL: '${{ needs.planner.outputs.visual }}',
+  HERMES: '${{ needs.planner.outputs.hermes }}',
   PARITY: '${{ needs.planner.outputs.parity }}',
   ACCEPTANCE_RESULT: '${{ needs.acceptance.result }}',
   VISUAL_RESULT: '${{ needs.acceptance-visual.result }}',
@@ -75,7 +76,7 @@ const GATE_NEEDS = [
  * allows is held by behaviour as well as by text.
  */
 const GATE_RUN = [
-  'echo "event: ${EVENT_NAME}; draft: ${DRAFT}; run: ${RUN}; visual: ${VISUAL}; parity: ${PARITY}"',
+  'echo "event: ${EVENT_NAME}; draft: ${DRAFT}; run: ${RUN}; visual: ${VISUAL}; hermes: ${HERMES}; parity: ${PARITY}"',
   'echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}; acceptance parity: ${PARITY_RESULT}; planner: ${PLANNER_RESULT}; acceptance: ${ACCEPTANCE_RESULT}; acceptance-visual: ${VISUAL_RESULT}; acceptance-hermes: ${HERMES_RESULT}; acceptance ledger: ${LEDGER_RESULT}"',
   'problems=()',
   '[ "$SETUP_RESULT" = success ] || problems+=("setup is ${SETUP_RESULT}")',
@@ -100,7 +101,7 @@ const GATE_RUN = [
   'esac',
   'case "$HERMES_RESULT" in',
   '  success) ;;',
-  '  skipped) [ "$exempt" = true ] || [ "$RUN" = false ] || problems+=("acceptance-hermes is skipped with run=${RUN}") ;;',
+  '  skipped) [ "$exempt" = true ] || [ "$HERMES" = false ] || problems+=("acceptance-hermes is skipped with hermes=${HERMES}") ;;',
   '  *) problems+=("acceptance-hermes is ${HERMES_RESULT}") ;;',
   'esac',
   'case "$LEDGER_RESULT" in',
@@ -462,11 +463,13 @@ const LEDGER_DOWNLOAD = {
 };
 const LEDGER_CHECK = {
   name: 'Check the union of the ledgers',
+  // The planner's selection: the check requires only the CI steps a selected file pins.
+  env: { SELECTED: '${{ needs.planner.outputs.selected }}' },
   run: [
     'shopt -s nullglob',
     LEDGER_GLOB,
     'echo "Ledgers: ${ledgers[*]}"',
-    'pnpm -C tools/create-gco-app acceptance:ledger:check "${ledgers[@]}"',
+    'pnpm -C tools/create-gco-app acceptance:ledger:check --selected "$SELECTED" "${ledgers[@]}"',
     '',
   ].join('\n'),
 };
@@ -518,7 +521,9 @@ const PLANNER_PERMISSIONS = { contents: 'read', actions: 'read' };
 const PLANNER_OUTPUTS = {
   run: '${{ steps.changes.outputs.run }}',
   visual: '${{ steps.changes.outputs.visual }}',
+  hermes: '${{ steps.changes.outputs.hermes }}',
   parity: '${{ steps.changes.outputs.parity }}',
+  selected: '${{ steps.changes.outputs.selected }}',
   matrix: '${{ steps.pack.outputs.matrix }}',
   'parity-matrix': '${{ steps.pack.outputs.parity-matrix }}',
 };
@@ -537,7 +542,7 @@ const ACCEPTANCE_IFS: Readonly<Record<string, string>> = {
   'acceptance-visual':
     "${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.visual == 'true' }}",
   'acceptance-hermes':
-    "${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.run == 'true' }}",
+    "${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.hermes == 'true' }}",
 };
 const ACCEPTANCE_MATRIX = '${{ fromJSON(needs.planner.outputs.matrix) }}';
 
@@ -1008,6 +1013,7 @@ const ALL_GREEN: Readonly<Record<string, string>> = {
   PLANNER_RESULT: 'success',
   RUN: 'true',
   VISUAL: 'true',
+  HERMES: 'true',
   PARITY: 'true',
   ACCEPTANCE_RESULT: 'success',
   VISUAL_RESULT: 'success',
@@ -1030,7 +1036,7 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
     ['every job succeeded on a ready pull request', {}],
     [
       'push: both acceptance jobs skipped, flags false',
-      { EVENT_NAME: 'push', DRAFT: '', RUN: 'false', VISUAL: 'false', ...skipped },
+      { EVENT_NAME: 'push', DRAFT: '', RUN: 'false', VISUAL: 'false', HERMES: 'false', ...skipped },
     ],
     [
       'a draft: both acceptance jobs skipped with run and visual true',
@@ -1038,11 +1044,21 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
     ],
     [
       'a ready pull request with run and visual false',
-      { RUN: 'false', VISUAL: 'false', ...skipped },
+      { RUN: 'false', VISUAL: 'false', HERMES: 'false', ...skipped },
     ],
     [
-      'acceptance, the Hermes job and the ledger skipped with run false, the visual job green',
-      { RUN: 'false', ACCEPTANCE_RESULT: 'skipped', HERMES_RESULT: 'skipped', LEDGER_RESULT: 'skipped' },
+      'acceptance, the Hermes job and the ledger skipped with run and hermes false, the visual job green',
+      {
+        RUN: 'false',
+        HERMES: 'false',
+        ACCEPTANCE_RESULT: 'skipped',
+        HERMES_RESULT: 'skipped',
+        LEDGER_RESULT: 'skipped',
+      },
+    ],
+    [
+      'a selection without the Hermes file: acceptance green, the Hermes job skipped with hermes false',
+      { HERMES: 'false', HERMES_RESULT: 'skipped' },
     ],
     [
       'the visual job skipped with visual false, acceptance green',
@@ -1050,7 +1066,14 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
     ],
     [
       'a skip-set pull request: parity, run and visual false, all four jobs skipped',
-      { PARITY: 'false', PARITY_RESULT: 'skipped', RUN: 'false', VISUAL: 'false', ...skipped },
+      {
+        PARITY: 'false',
+        PARITY_RESULT: 'skipped',
+        RUN: 'false',
+        VISUAL: 'false',
+        HERMES: 'false',
+        ...skipped,
+      },
     ],
   ];
   it.each(passes)('passes: %s', (_label, overrides) => {
@@ -1076,7 +1099,7 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
     ],
     [
       'a failed planner',
-      { PLANNER_RESULT: 'failure', RUN: '', VISUAL: '', ...skipped },
+      { PLANNER_RESULT: 'failure', RUN: '', VISUAL: '', HERMES: '', ...skipped },
       'the planner is failure',
     ],
     ['a failed acceptance entry', { ACCEPTANCE_RESULT: 'failure' }, 'acceptance is failure'],
@@ -1097,14 +1120,14 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
       'the acceptance ledger is failure',
     ],
     [
-      'a skipped acceptance-hermes with run true on a ready pull request',
+      'a skipped acceptance-hermes with hermes true on a ready pull request',
       { HERMES_RESULT: 'skipped' },
-      'acceptance-hermes is skipped with run=true',
+      'acceptance-hermes is skipped with hermes=true',
     ],
     [
       'a skipped acceptance-hermes whose planner wrote no flag',
-      { RUN: '', ACCEPTANCE_RESULT: 'skipped', HERMES_RESULT: 'skipped', LEDGER_RESULT: 'skipped' },
-      'acceptance-hermes is skipped with run=',
+      { HERMES: '', HERMES_RESULT: 'skipped' },
+      'acceptance-hermes is skipped with hermes=',
     ],
     [
       'a failed acceptance-hermes on a draft',
@@ -1150,6 +1173,7 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
         SETUP_RESULT: 'cancelled',
         RUN: 'false',
         VISUAL: 'false',
+        HERMES: 'false',
         ...skipped,
       },
       'setup is cancelled',
@@ -1312,12 +1336,14 @@ const NIGHTLY = '.github/workflows/devkit-acceptance-nightly.yml';
 const NIGHTLY_IFS: Readonly<Record<string, string>> = {
   acceptance: "${{ needs.planner.outputs.run == 'true' }}",
   'acceptance-visual': "${{ needs.planner.outputs.visual == 'true' }}",
-  'acceptance-hermes': "${{ needs.planner.outputs.run == 'true' }}",
+  'acceptance-hermes': "${{ needs.planner.outputs.hermes == 'true' }}",
   'acceptance-ledger': "${{ !cancelled() && needs.planner.outputs.run == 'true' }}",
 };
 const NIGHTLY_PLANNER_OUTPUTS = {
   run: '${{ steps.changes.outputs.run }}',
   visual: '${{ steps.changes.outputs.visual }}',
+  hermes: '${{ steps.changes.outputs.hermes }}',
+  selected: '${{ steps.changes.outputs.selected }}',
   matrix: '${{ steps.pack.outputs.matrix }}',
 };
 const NIGHTLY_CHANGES_STEP = 'Decide whether the night needs a full run';
@@ -1345,7 +1371,7 @@ function nightlyProblems(nightly: unknown, ci: unknown): string[] {
   if (canonical(planner?.permissions) !== canonical(PLANNER_PERMISSIONS))
     problems.push("the nightly's planner does not hold exactly contents: read and actions: read");
   if (canonical(planner?.outputs) !== canonical(NIGHTLY_PLANNER_OUTPUTS))
-    problems.push("the nightly's planner does not output run, visual and matrix from its steps");
+    problems.push("the nightly's planner does not output run, visual, hermes, selected and matrix from its steps");
   const changes = (planner?.steps ?? []).filter((st) => st.name === NIGHTLY_CHANGES_STEP);
   if (changes.length !== 1 || changes[0]!.run !== CHANGES_RUN)
     problems.push("the nightly's changes step does not run its pinned command once");
