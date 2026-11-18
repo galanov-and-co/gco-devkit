@@ -59,7 +59,9 @@ const tracked = new Set<string>();
  *
  *  - `clonefile`: directory `clonefile(2)` — ONE syscall, no tree walk (~4 s for the
  *     full-multi-stack scaffold). darwin + APFS only.
- *  - `reflink`: the platform `cp` with per-file reflinks (~52 s).
+ *  - `reflink`: the platform `cp` with per-file reflinks (~52 s). Only where the
+ *     filesystem clones: APFS, or btrfs/XFS on linux. ext4 has no reflink, so it
+ *     copies with the `copy` method.
  *  - `copy`: `fs.cp({recursive})` (~72 s) — the correctness floor. Always attempted
  *     last, and the only method that can apply a `filter`.
  */
@@ -102,6 +104,12 @@ export const COPY_METHOD_PROBED_ENV = 'GCO_COPY_METHOD_PROBED';
  * two. Against the measured costs (the `clonefile` method ~0.4 s and the `reflink` method ~5 s per 38.7k
  * entries — so ~2 s and ~22 s extrapolated to the 172k-entry scaffold) 3
  * minutes is ~8× the slowest observed shell method, and 2 × 3 min still fits.
+ *
+ * Sized for a clone, so it holds only while both shell methods clone: the reflink
+ * method's `--reflink=always` (see {@link reflinkCpArgs}) is what keeps a byte copy
+ * out from under it. The `copy` method runs in-process with no ceiling of its own;
+ * its bound is the test's timeout, which {@link SCAFFOLD_COPY_ALLOWANCE_MS} sizes
+ * from the measured worst byte copy.
  */
 const SHELL_METHOD_TIMEOUT_MS = 3 * 60_000;
 
@@ -614,8 +622,47 @@ async function ladderFor(
   return ALL_METHODS.slice(ALL_METHODS.indexOf(best));
 }
 
+/**
+ * What the shell methods run on: the platform that picks the `reflink` method's `cp`
+ * arguments, and the `cp` binary. The process's own outside tests; `workspace.unit.test.ts`
+ * passes a GNU `cp` stand-in to probe a filesystem the test host does not have.
+ */
+export interface CopyHost {
+  readonly platform: NodeJS.Platform;
+  readonly cp: string;
+}
+
+const PROCESS_HOST: CopyHost = { platform: process.platform, cp: 'cp' };
+
+/**
+ * The `reflink` method's `cp` arguments.
+ *
+ * darwin: `-a` implies `-pPR`, so symlinks are preserved, and `-c` asks for
+ * per-file clonefile.
+ *
+ * linux: `--reflink=always`, never `auto`. `auto` exits 0 when the filesystem
+ * cannot clone and makes a full byte copy instead, so on ext4 (the CI fleet's
+ * only disk) the probe passed and every `reflink` copy was a 2.5 GB write under
+ * a ceiling sized for a clone. `always` fails on the first file it cannot clone
+ * (`Operation not supported`), so the probe drops the method and the host copies
+ * with the `copy` method from the start. Not bare GNU `-a` (= `-dR --preserve=all`),
+ * which also implies `--preserve=links` (preserving intra-tree hard links that
+ * neither macOS `cp -R` nor `fs.cp` reproduces, giving the Linux copy aliasing
+ * the other methods lack) and `--preserve=ownership` (which exits non-zero on
+ * files you do not own as non-root — a spurious demotion).
+ */
+export function reflinkCpArgs(platform: NodeJS.Platform, source: string, dest: string): string[] {
+  return platform === 'darwin'
+    ? ['-ac', source, dest]
+    : ['--reflink=always', '-R', '-d', '--preserve=mode,timestamps', source, dest];
+}
+
 /** Run one method's mechanism. Throws on any failure; never verifies. */
-async function attemptMethod(method: CopyMethod, spec: CopyAttempt): Promise<void> {
+async function attemptMethod(
+  method: CopyMethod,
+  spec: CopyAttempt,
+  host: CopyHost = PROCESS_HOST,
+): Promise<void> {
   if (method === 'clonefile') {
     // Paths as ARGV, never interpolated into the script body.
     const result = await runMethodCommand('python3', [
@@ -639,9 +686,6 @@ async function attemptMethod(method: CopyMethod, spec: CopyAttempt): Promise<voi
     return;
   }
   if (method === 'reflink') {
-    // darwin: `-a` implies `-pPR`, so symlinks are preserved, and `-c` asks for
-    // per-file clonefile.
-    //
     // MEASURED, and it contradicts the design doc: `cp -ac` does NOT copy a
     // unix SOCKET. It prints "<path> is a socket (not copied)" to stderr,
     // SKIPS it, and still exits 0 — at any depth. (FIFOs it does copy.) So a
@@ -651,24 +695,8 @@ async function attemptMethod(method: CopyMethod, spec: CopyAttempt): Promise<voi
     // sits at the TOP LEVEL; a nested one is not caught, because verification
     // deliberately does not walk. Recorded here so the gap is known rather
     // than discovered.
-    //
-    // linux: NOT bare GNU `-a` (= `-dR --preserve=all`),
-    // which also implies `--preserve=links` (preserving intra-tree hard links
-    // that neither macOS `cp -R` nor `fs.cp` reproduces, giving the Linux copy
-    // aliasing the other methods lack) and `--preserve=ownership` (which exits
-    // non-zero on files you do not own as non-root — a spurious demotion).
-    const args =
-      process.platform === 'darwin'
-        ? ['-ac', spec.source, spec.dest]
-        : [
-            '--reflink=auto',
-            '-R',
-            '-d',
-            '--preserve=mode,timestamps',
-            spec.source,
-            spec.dest,
-          ];
-    const result = await runMethodCommand('cp', args);
+    const args = reflinkCpArgs(host.platform, spec.source, spec.dest);
+    const result = await runMethodCommand(host.cp, args);
     // NON-EMPTY STDERR IS A FAILURE, exit code notwithstanding — the same rule
     // the `clonefile` method applies. `cp -ac` skips a unix socket at ANY depth, says so on
     // stderr, and exits 0, so an exit-code-only check accepts a tree that is
@@ -1140,14 +1168,15 @@ export function resolveCopyMethod(): Promise<CopyMethod> {
 /**
  * Every method that works on this host, fastest first. Used by the per-method proof
  * rows so a host that cannot clonefile does not red the suite on a method it
- * structurally lacks — and so the rows it CAN run are still run.
+ * structurally lacks — and so the rows it CAN run are still run. `host` replaces the
+ * process's own `cp` and platform, for `workspace.unit.test.ts` only.
  */
-export async function probeCopyMethods(): Promise<CopyMethod[]> {
+export async function probeCopyMethods(host: CopyHost = PROCESS_HOST): Promise<CopyMethod[]> {
   const probeDir = await makeProbeTree();
   try {
     const supported: CopyMethod[] = [];
     for (const method of ALL_METHODS) {
-      if (await methodWorks(method, probeDir)) supported.push(method);
+      if (await methodWorks(method, probeDir, host)) supported.push(method);
     }
     return supported;
   } finally {
@@ -1159,7 +1188,7 @@ async function probeBestMethod(): Promise<CopyMethod> {
   const probeDir = await makeProbeTree();
   try {
     for (const method of ALL_METHODS) {
-      if (await methodWorks(method, probeDir)) {
+      if (await methodWorks(method, probeDir, PROCESS_HOST)) {
         console.log(`[workspace] copy method ${method} selected (probed)`);
         return method;
       }
@@ -1193,13 +1222,16 @@ export async function makeProbeTree(): Promise<string> {
   return dir;
 }
 
-/** Does `method` produce a faithful copy of the probe tree on this host? */
-async function methodWorks(method: CopyMethod, probeDir: string): Promise<boolean> {
+/**
+ * Does `method` produce a faithful copy of the probe tree on `host`? The `reflink`
+ * method passes only where `cp` actually clones (see {@link reflinkCpArgs}).
+ */
+async function methodWorks(method: CopyMethod, probeDir: string, host: CopyHost): Promise<boolean> {
   const source = path.join(probeDir, 'src');
   const dest = path.join(probeDir, `dest-${method}`);
   try {
     await rm(dest, { recursive: true, force: true });
-    await attemptMethod(method, { source, dest });
+    await attemptMethod(method, { source, dest }, host);
     const names = (await readdir(dest)).sort();
     const link = await readlink(path.join(dest, 'nested', 'link.txt'));
     return names.join(',') === 'file.txt,nested' && link === '../file.txt';
@@ -1287,6 +1319,23 @@ const REAP_CONCURRENCY = 2;
  * `ENOTEMPTY` — which `Promise.allSettled` would swallow into a silent leak.
  */
 const REAP_RM = { recursive: true, force: true, maxRetries: 5, retryDelay: 200 } as const;
+
+/**
+ * What a full copy of the full-multi-stack scaffold may take. A test that sets a
+ * timeout below the 15-minute default and makes a full copy adds this to the
+ * budget it sets for its own work, so the copy cannot spend the budget that guards
+ * the check against a hang:
+ *
+ *   it('…', async () => { await withMutatedCopy(…) }, 5 * 60_000 + SCAFFOLD_COPY_ALLOWANCE_MS);
+ *
+ * 7 minutes. The slowest full `fs.cp` copy measured on the CI fleet took 332 s:
+ * 2.5 GB, about 184k entries, on an ext4 volume capped at about 72 MB/s, with
+ * four runners on the box copying at once (58 copies across runs 44204544587 and
+ * 44220123909, each the time recorded after its 180 s `reflink` attempt was
+ * killed). 420 s leaves about a quarter over that. A read-set copy (`reads`) holds
+ * no `node_modules` and takes seconds.
+ */
+export const SCAFFOLD_COPY_ALLOWANCE_MS = 7 * 60_000;
 
 const reapQueue: string[] = [];
 const activeReaps = new Set<Promise<void>>();

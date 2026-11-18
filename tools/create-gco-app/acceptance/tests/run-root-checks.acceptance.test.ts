@@ -77,6 +77,7 @@ import {
   parseLicenseViolations,
   requireTier,
   runCommand,
+  SCAFFOLD_COPY_ALLOWANCE_MS,
   Tier,
   withMutatedCopy,
   withoutCommandEcho,
@@ -1114,7 +1115,8 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           result.output.slice(-2500),
       ).toBe(0);
     },
-    6 * 60_000,
+    // 6 min for the work in the copy, and the full-multi-stack copy on top of it.
+    6 * 60_000 + SCAFFOLD_COPY_ALLOWANCE_MS,
   );
 
   // ── openapi:codegen:check (root) ───────────────────────────────────────

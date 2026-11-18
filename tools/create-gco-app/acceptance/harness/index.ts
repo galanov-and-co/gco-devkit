@@ -175,6 +175,7 @@ export {
   projectDirFor,
   copyScaffold,
   withMutatedCopy,
+  SCAFFOLD_COPY_ALLOWANCE_MS,
   cleanupDir,
   cleanupAll,
   ensureDir,
