@@ -315,10 +315,10 @@ describe('the selection behind the path rule', () => {
     expect(summary(d)).toContain('the worker family');
   });
 
-  it('a frontend change selects the visual file, a mobile change the Hermes file', () => {
-    const frontend = decideFiles(['tools/create-gco-app/templates/components/frontend/astro.config.ts.eta']);
-    expect(frontend.selected).toContain(VISUAL_FILE);
-    expect({ visual: frontend.visual, hermes: frontend.hermes }).toEqual({ visual: true, hermes: false });
+  it('a website change selects the visual file, a mobile change the Hermes file', () => {
+    const website = decideFiles(['tools/create-gco-app/templates/components/website/astro.config.ts.eta']);
+    expect(website.selected).toContain(VISUAL_FILE);
+    expect({ visual: website.visual, hermes: website.hermes }).toEqual({ visual: true, hermes: false });
     const mobile = decideFiles(['tools/create-gco-app/templates/components/mobile/app.config.ts.eta']);
     expect(mobile.selected).toContain(HERMES_FILE);
     expect({ visual: mobile.visual, hermes: mobile.hermes }).toEqual({ visual: false, hermes: true });
@@ -344,6 +344,14 @@ describe('the selection behind the path rule', () => {
       selected: [],
       selection: undefined,
     });
+  });
+
+  it('a skip-set file beside a template change does not widen the selection: a root README', () => {
+    const alone = decideFiles([worker]);
+    const withReadme = decideFiles([worker, 'README.md']);
+    expect(withReadme.selection?.all).toBe(false);
+    expect(withReadme.selected).toEqual(alone.selected);
+    expect(withReadme.selection?.matches.map((m) => m.path)).toEqual([worker]);
   });
 
   it('never selects an acceptance file the change deletes', () => {

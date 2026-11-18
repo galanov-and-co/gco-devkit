@@ -106,7 +106,7 @@ const GATE_RUN = [
   'esac',
   'case "$LEDGER_RESULT" in',
   '  success) ;;',
-  '  skipped) [ "$exempt" = true ] || [ "$RUN" = false ] || problems+=("the acceptance ledger is skipped with run=${RUN}") ;;',
+  '  skipped) [ "$exempt" = true ] || { [ "$RUN" = false ] && [ "$VISUAL" = false ] && [ "$HERMES" = false ]; } || problems+=("the acceptance ledger is skipped with run=${RUN}, visual=${VISUAL}, hermes=${HERMES}") ;;',
   '  *) problems+=("the acceptance ledger is ${LEDGER_RESULT}") ;;',
   'esac',
   'if [ "${#problems[@]}" -gt 0 ]; then',
@@ -448,7 +448,7 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
 const LEDGER_NEEDS = ['planner', 'acceptance', 'acceptance-visual', 'acceptance-hermes'];
 /** `!cancelled()`: a red entry still has its ledgers checked, so a ledger missing from a red run is named. */
 const LEDGER_IF =
-  "${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.run == 'true' }}";
+  "${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.planner.outputs.run == 'true' || needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}";
 /** The lane ledgers alone (`ledger-<lane>-<shard>.json`): the parity entries' `ledger-parity-*` stay out. */
 const LEDGER_GLOB =
   'ledgers=("${RUNNER_TEMP}"/acceptance-run/ledger-shared-*.json "${RUNNER_TEMP}"/acceptance-run/ledger-private-*.json)';
@@ -1047,14 +1047,8 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
       { RUN: 'false', VISUAL: 'false', HERMES: 'false', ...skipped },
     ],
     [
-      'acceptance, the Hermes job and the ledger skipped with run and hermes false, the visual job green',
-      {
-        RUN: 'false',
-        HERMES: 'false',
-        ACCEPTANCE_RESULT: 'skipped',
-        HERMES_RESULT: 'skipped',
-        LEDGER_RESULT: 'skipped',
-      },
+      'acceptance and the Hermes job skipped with run and hermes false, the visual job and the ledger green',
+      { RUN: 'false', HERMES: 'false', ACCEPTANCE_RESULT: 'skipped', HERMES_RESULT: 'skipped' },
     ],
     [
       'a selection without the Hermes file: acceptance green, the Hermes job skipped with hermes false',
@@ -1106,12 +1100,23 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
     [
       'a skipped ledger with run true on a ready pull request',
       { LEDGER_RESULT: 'skipped' },
-      'the acceptance ledger is skipped with run=true',
+      'the acceptance ledger is skipped with run=true, visual=true, hermes=true',
     ],
     [
       'a skipped ledger whose planner wrote no flag',
       { RUN: '', ACCEPTANCE_RESULT: 'skipped', LEDGER_RESULT: 'skipped' },
-      'the acceptance ledger is skipped with run=',
+      'the acceptance ledger is skipped with run=, visual=true, hermes=true',
+    ],
+    [
+      'a skipped ledger with only visual true: the visual job ran, so its ledger is checked',
+      {
+        RUN: 'false',
+        HERMES: 'false',
+        ACCEPTANCE_RESULT: 'skipped',
+        HERMES_RESULT: 'skipped',
+        LEDGER_RESULT: 'skipped',
+      },
+      'the acceptance ledger is skipped with run=false, visual=true, hermes=false',
     ],
     ['a failed ledger check', { LEDGER_RESULT: 'failure' }, 'the acceptance ledger is failure'],
     [
@@ -1337,7 +1342,8 @@ const NIGHTLY_IFS: Readonly<Record<string, string>> = {
   acceptance: "${{ needs.planner.outputs.run == 'true' }}",
   'acceptance-visual': "${{ needs.planner.outputs.visual == 'true' }}",
   'acceptance-hermes': "${{ needs.planner.outputs.hermes == 'true' }}",
-  'acceptance-ledger': "${{ !cancelled() && needs.planner.outputs.run == 'true' }}",
+  'acceptance-ledger':
+    "${{ !cancelled() && (needs.planner.outputs.run == 'true' || needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}",
 };
 const NIGHTLY_PLANNER_OUTPUTS = {
   run: '${{ steps.changes.outputs.run }}',

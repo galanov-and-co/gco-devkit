@@ -320,7 +320,12 @@ export function decide(root, env, deps = {}) {
       ? `create-gco-app release: run ${found.runId} already ran the suite green on base tree ${tree}`
       : `create-gco-app release: no green full run of base tree ${tree}`;
   }
-  const selection = run ? selectFiles(files.map((f) => f.file), { suite: suite() }) : undefined;
+  // A file in the parity skip set that sets no run (Markdown outside the package, a package outside the closure the
+  // templates do not link) never reaches the map: it matches no rule, so it would select everything. A skip-set file
+  // that sets run, such as a linked package outside the closure, still does.
+  const selection = run
+    ? selectFiles(files.filter((f) => f.run || !f.skip).map((f) => f.file), { suite: suite() })
+    : undefined;
   return { event, ...flagsFor(selection?.files ?? []), parity, files, closure: workspace.closure, selection, reason };
 }
 

@@ -885,11 +885,12 @@ jobs:
   # `run-ci-execution` file requires none), or a discovered one in none. The record then says what the run covered: it is
   # uploaded as `acceptance-full-<tree>` when every file a full run holds has a ledger entry, else as
   # `acceptance-partial-<tree>`, and a create-gco-app release's lookup reads the first (`acceptance-changes.mjs`).
-  # It runs whenever `acceptance` was due, a red entry included, so a ledger missing from a red run is named too.
+  # It runs whenever any suite job was due (`run`, `visual` or `hermes`), a red entry included, so a ledger missing from a
+  # red run is named too.
   acceptance-ledger:
     name: Acceptance ledger
     needs: [planner, acceptance, acceptance-visual, acceptance-hermes]
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.run == 'true' }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.planner.outputs.run == 'true' || needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # Stops a hung check. Sized on its install, not on 2 x the samples (§13 would give 10): n=2, the packed runs
@@ -959,8 +960,8 @@ jobs:
   # report even when a job it needs failed or was cancelled, so a red shard is a red Build & Test and
   # never a skipped one. `setup`, the test shards and the planner must succeed; acceptance parity may be skipped only
   # when the planner's `parity` is false. `acceptance` and the ledger job may be skipped only on `push`, on a draft, or
-  # when the planner's `run` is false; `acceptance-visual` and `acceptance-hermes` only on `push`, on a draft, or when
-  # their flag, `visual` or `hermes`, is false. Any other result fails, a skip with a flag the planner never wrote included.
+  # when the planner's `run` is false (the ledger job: when `run`, `visual` and `hermes` all are); `acceptance-visual`
+  # and `acceptance-hermes` only on `push`, on a draft, or when their flag, `visual` or `hermes`, is false. Any other result fails, a skip with a flag the planner never wrote included.
   ci:
     name: Build & Test
     needs: [setup, test, acceptance-parity, planner, acceptance, acceptance-visual, acceptance-hermes, acceptance-ledger]
@@ -1017,7 +1018,7 @@ jobs:
           esac
           case "$LEDGER_RESULT" in
             success) ;;
-            skipped) [ "$exempt" = true ] || [ "$RUN" = false ] || problems+=("the acceptance ledger is skipped with run=${RUN}") ;;
+            skipped) [ "$exempt" = true ] || { [ "$RUN" = false ] && [ "$VISUAL" = false ] && [ "$HERMES" = false ]; } || problems+=("the acceptance ledger is skipped with run=${RUN}, visual=${VISUAL}, hermes=${HERMES}") ;;
             *) problems+=("the acceptance ledger is ${LEDGER_RESULT}") ;;
           esac
           if [ "${#problems[@]}" -gt 0 ]; then
