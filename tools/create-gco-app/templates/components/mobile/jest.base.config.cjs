@@ -1,3 +1,5 @@
+const path = require('node:path');
+
 /**
  * Shared jest-expo base, kept thin: it leans on the jest-expo preset.
  * `jest.unit.config.js` and `jest.integration.config.js` extend this; the
@@ -32,9 +34,14 @@ module.exports = {
   },
   // MSW (`msw/native`) and its interceptor deps ship `.mjs` ESM; jest-expo's
   // preset transform only matches `.[jt]sx?`. Add an `.mjs → babel-jest`
-  // transform (merges with the preset's) so those files parse.
+  // transform (merges with the preset's) so those files parse. babel-jest is
+  // resolved from jest-expo's directory, as jest-expo resolves its own: the
+  // `@react-native/jest-preset` installs a babel-jest 29 beside Jest 30's, and a
+  // bare name would take whichever one hoisting puts first.
   transform: {
-    '^.+\\.mjs$': 'babel-jest',
+    '^.+\\.mjs$': require.resolve('babel-jest', {
+      paths: [path.dirname(require.resolve('jest-expo/package.json'))],
+    }),
   },
   // Reproduces jest-expo's default transformIgnorePatterns (the `.pnpm` entry is
   // what makes pnpm's nested store work — under pnpm it already forces transform

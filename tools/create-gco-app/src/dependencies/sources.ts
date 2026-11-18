@@ -281,7 +281,12 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
         'calls only `glob()` or `glob.sync()` with `cwd`, `nodir`, `dot`, `posix`, `absolute`, `root`, ' +
         '`windowsPathsNoEscape` and relative `ignore` patterns, which 14 keeps; 14 depends on ' +
         'minimatch ^11, which clears GHSA-g3hv-75wg-m249 on the same path.',
-      expiry: `retire when a fresh, gated, override-free scaffold with a mobile app resolves ${parent} with glob >= 14.0.2.`,
+      expiry:
+        parent === 'test-exclude@7'
+          ? 'retire when a fresh, gated, override-free scaffold with a mobile app resolves no test-exclude@7 ' +
+            '(babel-plugin-istanbul moving to test-exclude 8): test-exclude 7 declares glob ^10.4.1, so it never ' +
+            'resolves glob >= 14.0.2 itself.'
+          : `retire when a fresh, gated, override-free scaffold with a mobile app resolves ${parent} with glob >= 14.0.2.`,
       appliesTo: (components) => components.some((c) => c.type === 'mobile'),
     }),
   ),
@@ -291,8 +296,9 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
     floor: '^11.0.1',
     reason: MINIMATCH_REASON,
     expiry:
-      'retire when a fresh, gated, override-free scaffold with a mobile app resolves ' +
-      'test-exclude@7 with minimatch >= 11.0.1.',
+      'retire when a fresh, gated, override-free scaffold with a mobile app resolves no ' +
+      'test-exclude@7 (babel-plugin-istanbul moving to test-exclude 8): test-exclude 7 declares ' +
+      'minimatch ^10.2.2, so it never resolves minimatch >= 11.0.1 itself.',
     appliesTo: (components) => components.some((c) => c.type === 'mobile'),
   },
   {

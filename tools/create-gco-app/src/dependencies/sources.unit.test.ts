@@ -189,9 +189,15 @@ describe('dependency sources', () => {
       }
       expect(semver.satisfies('14.0.3', floor)).toBe(true);
     }
-    // Non-vacuity of the parent range: test-exclude 6 stays out.
-    expect(semver.satisfies('7.0.2', '7')).toBe(true);
-    expect(semver.satisfies('6.0.0', '7')).toBe(false);
+    // Non-vacuity of the parent range, read from the selector itself: the
+    // test-exclude 7 the advisory reaches is in, the test-exclude 6 beside it
+    // (glob 7, no advisory) stays out.
+    const testExcludeRange = /^test-exclude@([^>]+)>glob$/.exec(
+      glob.find((o) => o.selector.startsWith('test-exclude@'))?.selector ?? '',
+    )?.[1];
+    expect(testExcludeRange).toBeDefined();
+    expect(semver.satisfies('7.0.2', testExcludeRange ?? '')).toBe(true);
+    expect(semver.satisfies('6.0.0', testExcludeRange ?? '')).toBe(false);
   });
 
   // gco-devkit#1172. GHSA-g3hv-75wg-m249 affects every minimatch below 11.0.1,

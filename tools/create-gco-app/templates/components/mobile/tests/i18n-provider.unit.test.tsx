@@ -94,9 +94,10 @@ beforeEach(() => {
   layoutReports(false);
   // A microtask is left real: it runs inside the task that queued it, and the
   // tests tell the two apart. `Intl` is left real too, as `jest.base.config.cjs`
-  // leaves it, since this list replaces that one; `@types/jest` does not name
-  // `Intl` among the fakeable APIs, which Jest's fake timers do fake.
-  jest.useFakeTimers({ doNotFake: ['queueMicrotask', 'Intl' as 'queueMicrotask'] });
+  // leaves it, since this list replaces that one. `@types/jest` 30's
+  // `FakeableAPI` omits `Intl`, which Jest 30's fake timers do fake, so the list
+  // is widened to the type rather than passing `Intl` off as another API.
+  jest.useFakeTimers({ doNotFake: ['queueMicrotask', 'Intl'] as unknown as FakeableAPI[] });
 });
 
 afterEach(() => {
