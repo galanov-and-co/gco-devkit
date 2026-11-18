@@ -530,16 +530,18 @@ jobs:
           matrix="$(node tools/create-gco-app/scripts/acceptance-shards.mjs run --bound 1200 --select "$SELECTED")"
           echo "matrix=${matrix}" >> "$GITHUB_OUTPUT"
           echo "Matrix: ${matrix}"
-          # Seconds. --bound 900 is acceptance-parity's p90 wall time, 904 s, over 253 green executions,
-          # 2026-11-14 to 17 (phase-7/research/7.11-parity-baseline.md in the plan's run evidence). --install 175 and
-          # --checks 228 are the medians from those same executions, taken before the guards probed once and listed the
-          # suite once (gco-devkit#1340): setup and install 175; collect 53, base fetch 1, inventory 140 and lint 34.
-          # They are conservative for the guards as they are now. gco-devkit#1346's three executions measured install
-          # 101, 181 and 134; collect 72, 55 and 59; inventory 171, 122 and 83; lint 43, 36 and 33. The first ran before
-          # the listing was reused.
-          # Re-derive all three figures from the medians of at least 10 green executions of the current shape once
-          # they exist, and again whenever the guards or the install change. A second entry opens once the structure
-          # files outgrow the room the checks entry leaves.
+          # Seconds, from acceptance-parity's 253 green executions, 2026-11-14 to 17
+          # (phase-7/research/7.11-parity-baseline.md in the plan's run evidence). --bound 900 is their p90 wall time,
+          # 904 s, rounded down to 15 whole minutes; that takes 4 s from the room the checks entry has for the
+          # structure files. --install 175 and --checks 228 are their medians, taken before the guards probed once and
+          # listed the suite once (gco-devkit#1340): setup and install 175; collect 53, base fetch 1, inventory 140 and
+          # lint 34. Both are conservative for the guards as they are now. gco-devkit#1346's four executions measured
+          # install 101, 181, 134 and 136; collect 72, 55, 59 and 55; inventory 171, 122, 83 and 78; lint 43, 36, 33
+          # and 38. The first ran before the listing was reused.
+          # Re-derive --bound from the p90 wall time, and --install and --checks from the medians, of at least 10 green
+          # executions of the current shape once they exist, and again whenever the guards or the install change. A
+          # median bound leaves no headroom, so the next re-weigh would split the entry. A second entry opens once the
+          # structure files outgrow the room the checks entry leaves.
           parity="$(node tools/create-gco-app/scripts/acceptance-shards.mjs parity --bound 900 --install 175 --checks 228)"
           echo "parity-matrix=${parity}" >> "$GITHUB_OUTPUT"
           echo "Parity matrix: ${parity}"
