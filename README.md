@@ -1,6 +1,6 @@
 # gco-devkit
 
-Shared developer tooling packages, presets, and automation for Galanov & Co projects. Published npm packages use the
+Shared developer tooling packages, presets and automation for Galanov & Co projects. Published npm packages use the
 `@galanov-and-co` namespace.
 
 ## Structure
