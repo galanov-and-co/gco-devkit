@@ -219,13 +219,13 @@ effectiveUntil = 2027-07-31T00:00:00Z
 [[PackageOverrides]]
 name = "@inlang/plugin-message-format"
 license.override = ["MIT"]
-reason = "MIT per the LICENSE file inside the published tarball (verified with `npm pack @inlang/plugin-message-format@4.4.1`: `package/LICENSE`, the MIT text, Copyright (c) 2024 Opral US Inc.). Its package.json declares no `license` field and no `licenses` array, so deps.dev holds no identifier and the scan reports UNKNOWN. Reaches gco-iam as a direct devDependency of the website — it is the inlang message-format plugin the paraglide i18n compile step reads."
+reason = "MIT per the LICENSE file inside the published tarball (verified with `npm pack @inlang/plugin-message-format@4.4.1`: `package/LICENSE`, the MIT text, Copyright (c) 2024 Opral US Inc.). Its package.json declares no `license` field and no `licenses` array, so deps.dev holds no identifier and the scan reports UNKNOWN. Reaches gco-iam as a direct devDependency of the frontend — it is the inlang message-format plugin the paraglide i18n compile step reads."
 effectiveUntil = 2027-07-31T00:00:00Z
 
 [[PackageOverrides]]
 name = "sqlite-wasm-kysely"
 license.override = ["MIT"]
-reason = "MIT per the LICENSE file inside the published tarball (verified with `npm pack sqlite-wasm-kysely@0.3.0`: `package/LICENSE`, the MIT text, Copyright (c) 2024 Opral US Inc.). Its package.json declares no `license` field and no `licenses` array, so deps.dev holds no identifier and the scan reports UNKNOWN. Reaches gco-iam as a transitive of @inlang/sdk and @lix-js/sdk, under @inlang/paraglide-js in the website."
+reason = "MIT per the LICENSE file inside the published tarball (verified with `npm pack sqlite-wasm-kysely@0.3.0`: `package/LICENSE`, the MIT text, Copyright (c) 2024 Opral US Inc.). Its package.json declares no `license` field and no `licenses` array, so deps.dev holds no identifier and the scan reports UNKNOWN. Reaches gco-iam as a transitive of @inlang/sdk and @lix-js/sdk, under @inlang/paraglide-js in the frontend."
 effectiveUntil = 2027-07-31T00:00:00Z
 
 # Copyleft on a build-time binary. The scaffolder template carries an
@@ -240,7 +240,7 @@ effectiveUntil = 2027-07-31T00:00:00Z
 # `utils/capture-animation.ts` imports ffmpeg-static purely to locate the
 # binary and runs it with execFileSync — a separate process, never linked. It
 # is reachable only through the root `capture:animation` script, a local
-# development tool for recording animation captures; no website build, worker
+# development tool for recording animation captures; no frontend build, worker
 # bundle, or deployed artifact references it. That non-distribution argument is
 # the whole exception, and it is void the moment anything bundles or ships the
 # binary — hence the expiry, which forces the argument to be re-made rather than
@@ -249,7 +249,7 @@ effectiveUntil = 2027-07-31T00:00:00Z
 [[PackageOverrides]]
 name = "ffmpeg-static"
 license.ignore = true
-reason = "GPL-3.0-or-later prebuilt ffmpeg binaries, correctly reported. Direct devDependency of the `utils` workspace, used only by utils/capture-animation.ts, which invokes the binary as a separate process via execFileSync for local animation captures; it is never linked into or shipped with any website build, worker bundle, or deployed artifact, so no distribution obligation is triggered. Void if anything bundles it."
+reason = "GPL-3.0-or-later prebuilt ffmpeg binaries, correctly reported. Direct devDependency of the `utils` workspace, used only by utils/capture-animation.ts, which invokes the binary as a separate process via execFileSync for local animation captures; it is never linked into or shipped with any frontend build, worker bundle, or deployed artifact, so no distribution obligation is triggered. Void if anything bundles it."
 effectiveUntil = 2027-07-31T00:00:00Z
 
 # Vulnerability exceptions. Keep ignores rare, scoped, and time-bound.
