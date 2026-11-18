@@ -49,6 +49,8 @@ export const KEPT = {
       'gco-frontend-deploy-production.yml',
       'gco-frontend-deploy-staging.yml',
       'gco-release-deploy-staging.yml',
+      'gco-website-deploy-production.yml',
+      'gco-website-deploy-staging.yml',
       'gco-workers-deploy.yml',
     ],
   } as Readonly<Record<string, readonly string[]>>,

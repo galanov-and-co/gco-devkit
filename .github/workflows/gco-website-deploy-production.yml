@@ -1,0 +1,504 @@
+# The website twin of the same-named `gco-frontend-` reusable (RFC §6 rename step 1): the same jobs, inputs and
+# outputs, with `frontend` renamed `website` in every key and value but `src/config/frontend-mode.ts`. Change both
+# files together until the frontend one is deleted; `devkit-website-frontend-pair.unit.test.ts` fails when they
+# drift. The run ids, samples and incidents cited in the comments below were measured on the frontend twin and its
+# callers; each job's timeout-minutes is its twin's, derived per `devkit/rules/reusable-workflows.md` §13 from the
+# steps the two share, which are all of them.
+name: Website - Deploy Production
+
+on:
+  workflow_call:
+    inputs:
+      website-path:
+        description: 'Path to the website workspace'
+        required: false
+        type: string
+        default: 'website'
+      release_tag:
+        description: 'Website release tag to deploy (e.g., website-v1.3.0) — <release-please component>-v<version>'
+        required: true
+        type: string
+      enable-pseudo-scan:
+        description: >-
+          Before the deploy, scan a production-env wrangler dry run of the release artifact for a pseudo-locale
+          (gco-i18n pseudo-scan) and deploy only if it is clean. The product installs @galanov-and-co/i18n-cli,
+          so the caller maps GH__CI__PACKAGES_R_TOKEN.
+        required: false
+        type: boolean
+        default: false
+      route-change:
+        description: >-
+          Set true to let this deploy change the Worker's production routes. Without it a production deploy whose
+          declared routes differ from the live ones fails before upload. Setting it states that the Cloudflare token
+          has Zone › Workers Routes › Edit on every zone the routes name.
+        required: false
+        type: boolean
+        default: false
+      verify-url:
+        description: 'Origin the post-deploy verify checks, or an origin and a path when several websites share the host (https://example.com/admin/). Empty (default) means config.PROD_SITE_URL in the tag''s website package.json.'
+        required: false
+        type: string
+        default: ''
+      expect-www-redirect:
+        description: 'Verify that https://www.<host>/ redirects permanently to https://<host>/ (a zone Single Redirect rule).'
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      # Kept until every repository can read CLOUDFLARE__CI__WORKERS_RW_TOKEN: one outside its selected list cannot.
+      CLOUDFLARE_API_TOKEN:
+        required: false
+      CLOUDFLARE__CI__WORKERS_RW_TOKEN:
+        required: false
+      GH__CI__PACKAGES_R_TOKEN:
+        description: 'Organization secret (classic PAT, read:packages) for the pseudo scan to install private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
+        required: false
+  workflow_dispatch:
+    inputs:
+      website-path:
+        description: 'Path to the website workspace'
+        required: false
+        default: 'website'
+        type: string
+      release_tag:
+        description: 'Website release tag to deploy (e.g., website-v1.3.0) — <release-please component>-v<version>. Find available releases in the GitHub Releases page'
+        required: true
+        type: string
+      enable-pseudo-scan:
+        description: >-
+          Before the deploy, scan a production-env wrangler dry run of the release artifact for a pseudo-locale
+          (gco-i18n pseudo-scan) and deploy only if it is clean. The product installs @galanov-and-co/i18n-cli.
+        required: false
+        type: boolean
+        default: false
+      route-change:
+        description: 'Allow this deploy to change the production routes (the token must have Zone › Workers Routes › Edit).'
+        required: false
+        type: boolean
+        default: false
+      verify-url:
+        description: 'Origin, or origin and path, the post-deploy verify checks. Empty means config.PROD_SITE_URL from the tag.'
+        required: false
+        type: string
+        default: ''
+      expect-www-redirect:
+        description: 'Verify that https://www.<host>/ redirects permanently to https://<host>/.'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# setup-node-pnpm reads GH_PACKAGES_TOKEN from the inherited job env — a composite cannot
+# read `secrets`. Only the pseudo-scan job installs anything.
+env:
+  GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
+
+# portfolio/rules/devops/cicd.md §12 — one deploy per service+environment at a time; never cancel
+# an in-progress deploy. This reusable always targets production (no environment input), so the
+# environment segment is the literal `production`.
+concurrency:
+  group: deploy-${{ inputs.website-path }}-production
+  cancel-in-progress: false
+
+jobs:
+  validate-inputs:
+    name: Validate Website Release
+    # runner-class: credential-bearing (write-capable organisation secret)
+    #   Every job in this workflow is pinned: `CLOUDFLARE__CI__WORKERS_RW_TOKEN` is declared at
+    #   workflow-call level and deploys arbitrary code to production Workers. It is
+    #   rotated by hand and is unbounded until somebody does — unlike the built-in token,
+    #   which expires by itself.
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      is-valid: ${{ steps.validate.outputs.is-valid }}
+      package-name: ${{ steps.validate.outputs.package-name }}
+      version: ${{ steps.validate.outputs.version }}
+      site-url: ${{ steps.site-url.outputs.site-url }}
+    steps:
+      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
+      # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
+      # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
+      # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
+      # So the raw log is the evidence source and the summary append is a convenience that
+      # is allowed to fail loudly without failing the job.
+      #
+      # The built-in token's reach is NOT echoed here: the runner already emits it
+      # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
+      # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
+      # declared block and no `github` context property can show. Verified against run
+      # 30688590091, where `gco-secret-scan` logged `Contents: read / Metadata: read /
+      # PullRequests: write`.
+      - name: Record runner identity
+        # Runs BEFORE checkout, so it must not inherit the job\'s default
+        # working-directory — that path does not exist yet.
+        working-directory: ${{ github.workspace }}
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
+      # D1: the config, the manifest and the lockfile come from the release being deployed,
+      # never from the dispatched branch.
+      - name: Checkout at release tag
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release_tag }}
+
+      # THE TAG AND THE ARCHIVE STEM ARE TWO DIFFERENT NAMES, and this job resolves both.
+      # `portfolio/rules/devops/cicd.md` §1 declares them separately:
+      #
+      #   release tag   = <release-please `component`>-v<version>   — from `.github/release-please-config.json`
+      #   archive name  = <package.json `.name`>-<version>.tar.gz   — from the frontend manifest
+      #
+      # They coincide only by accident. `create-gco-app` emits a frontend named
+      # `@frontend/<component>` against a release-please component of `frontend-<component>`
+      # (`templates/components/frontend/package.json.eta`, `componentId` in
+      # `src/scaffold/project-files/release-please.ts`), so on a scaffolded repo they
+      # NEVER match — and gco-iam's frontend is `frontend-template` against the component
+      # `frontend`. This step used to compare the tag's component against the manifest name and
+      # refuse when they differed, which no scaffolded repository could ever satisfy: every
+      # `Frontend - Deploy Production` run failed at this job before touching Cloudflare
+      # (galanov-and-co/gco-iam#168; measured on gco-iam run 33157831962).
+      #
+      # `gco-website-deploy-staging.yml` already reads both names from their own sources, and
+      # this job now mirrors it. That parity is a claim about the LOGIC only — not a deployment
+      # record: `Frontend - Deploy Staging` has 0 runs in gco-iam, and the release pipeline's
+      # frontend staging job has not reached it either (galanov-and-co/gco-iam#167), so the
+      # frontend's staging path is unexercised too. What is measured is the production one: its
+      # single run failed here.
+      #
+      # So: the tag is graded against the component, and `package-name` — which every downstream
+      # step turns into the archive stem — carries the MANIFEST name that
+      # `gco-release-upload-artifacts.yml:123` actually built the asset from.
+      - name: Read release identity
+        id: package-info
+        shell: bash
+        env:
+          WEBSITE_PATH: ${{ inputs.website-path }}
+        run: |
+          PACKAGE_NAME=$(jq -r '.name' "$WEBSITE_PATH/package.json")
+          COMPONENT=$(jq -r '.packages["'"$WEBSITE_PATH"'"].component' .github/release-please-config.json)
+
+          if [[ -z "$PACKAGE_NAME" || "$PACKAGE_NAME" == "null" ]]; then
+            echo "::error::No name found in $WEBSITE_PATH/package.json"
+            exit 1
+          fi
+          if [[ -z "$COMPONENT" || "$COMPONENT" == "null" ]]; then
+            echo "::error::No component found in release-please-config.json for path: $WEBSITE_PATH"
+            exit 1
+          fi
+
+          echo "package-name=$PACKAGE_NAME" >> "$GITHUB_OUTPUT"
+          echo "component=$COMPONENT" >> "$GITHUB_OUTPUT"
+
+      - name: Validate website release tag
+        id: validate
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          WEBSITE_PATH: ${{ inputs.website-path }}
+          WEBSITE_NAME: ${{ steps.package-info.outputs.package-name }}
+          WEBSITE_COMPONENT: ${{ steps.package-info.outputs.component }}
+        run: |
+          echo "Release tag: $RELEASE_TAG"
+          echo "Website component: $WEBSITE_COMPONENT"
+          echo "Website package: $WEBSITE_NAME"
+
+          if [[ ! "$RELEASE_TAG" =~ ^[a-zA-Z0-9._-]+-v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]; then
+            echo "Invalid tag format. Expected: <component>-v1.0.0"
+            echo "is-valid=false" >> $GITHUB_OUTPUT
+            exit 1
+          fi
+
+          TAG_COMPONENT=${RELEASE_TAG%-v*}
+          # `##`: the version follows the LAST `-v`, so a component that contains `-v`
+          # (`website-vault-v1.0.0`) splits correctly (gco-devkit#357).
+          VERSION=${RELEASE_TAG##*-v}
+
+          if [[ "$TAG_COMPONENT" != "$WEBSITE_COMPONENT" ]]; then
+            echo "Release tag '$RELEASE_TAG' is not a release of '$WEBSITE_PATH'."
+            echo "Its component is '$TAG_COMPONENT'; release-please-config.json gives that path the component '$WEBSITE_COMPONENT'."
+            echo "is-valid=false" >> $GITHUB_OUTPUT
+            exit 1
+          fi
+
+          echo "is-valid=true" >> $GITHUB_OUTPUT
+          # The MANIFEST name, not the tag component: downstream steps build the archive stem
+          # from this, and the uploader built the asset from `package.json` `.name`.
+          echo "package-name=$WEBSITE_NAME" >> $GITHUB_OUTPUT
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+      # Production always verifies, so a deploy with no site to verify is refused here,
+      # before anything uploads.
+      - name: Resolve the site to verify
+        id: site-url
+        env:
+          VERIFY_URL: ${{ inputs.verify-url }}
+          WEBSITE_PATH: ${{ inputs.website-path }}
+        run: |
+          # verify-url is an origin, or an origin and a path (several websites on one host);
+          # config.PROD_SITE_URL stays an origin. Neither takes a query or fragment.
+          if [[ -n "$VERIFY_URL" ]]; then
+            SITE_URL="$VERIFY_URL"
+            if [[ ! "$SITE_URL" =~ ^https?://[^/?#]+(/[^?#]*)?$ ]]; then
+              echo "::error::verify-url must be an origin such as https://example.com, or an origin and a path such as https://example.com/admin/ (found '$SITE_URL')"
+              exit 1
+            fi
+          else
+            SITE_URL=$(jq -r '.config.PROD_SITE_URL // ""' "$WEBSITE_PATH/package.json")
+            if [[ ! "$SITE_URL" =~ ^https?://[^/?#]+/?$ ]]; then
+              echo "::error::No site to verify: pass verify-url (an origin, or an origin and a path), or set config.PROD_SITE_URL in $WEBSITE_PATH/package.json to an origin such as https://example.com (found '$SITE_URL')"
+              exit 1
+            fi
+          fi
+          echo "Site to verify: ${SITE_URL%/}"
+          echo "site-url=${SITE_URL%/}" >> "$GITHUB_OUTPUT"
+
+  check-release-exists:
+    name: Check Release Exists
+    needs: validate-inputs
+    if: needs.validate-inputs.outputs.is-valid == 'true'
+    # runner-class: credential-bearing (write-capable organisation secret)
+    #   As `validate-inputs` above — `CLOUDFLARE__CI__WORKERS_RW_TOKEN`, hand-rotated, unbounded.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      release-exists: ${{ steps.check.outputs.release-exists }}
+    steps:
+      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
+      # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
+      # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
+      # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
+      # So the raw log is the evidence source and the summary append is a convenience that
+      # is allowed to fail loudly without failing the job.
+      #
+      # The built-in token's reach is NOT echoed here: the runner already emits it
+      # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
+      # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
+      # declared block and no `github` context property can show. Verified against run
+      # 30688590091, where `gco-secret-scan` logged `Contents: read / Metadata: read /
+      # PullRequests: write`.
+      - name: Record runner identity
+        # Runs BEFORE checkout, so it must not inherit the job\'s default
+        # working-directory — that path does not exist yet.
+        working-directory: ${{ github.workspace }}
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
+      - name: Check if release and artifacts exist
+        id: check
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          PACKAGE_NAME: ${{ needs.validate-inputs.outputs.package-name }}
+          VERSION: ${{ needs.validate-inputs.outputs.version }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Match the filesystem-safe archive stem (@scope/pkg → scope-pkg).
+          SAFE_NAME="${PACKAGE_NAME#@}"
+          SAFE_NAME="${SAFE_NAME//\//-}"
+          if gh release view "$RELEASE_TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            ARTIFACT_NAME="$SAFE_NAME-$VERSION.tar.gz"
+            if gh release view "$RELEASE_TAG" --repo "$GH_REPO" --json assets | jq -r '.assets[].name' | grep -q "$ARTIFACT_NAME"; then
+              echo "release-exists=true" >> $GITHUB_OUTPUT
+            else
+              echo "Artifact $ARTIFACT_NAME not found in release $RELEASE_TAG"
+              echo "release-exists=false" >> $GITHUB_OUTPUT
+              exit 1
+            fi
+          else
+            echo "Release $RELEASE_TAG not found"
+            echo "release-exists=false" >> $GITHUB_OUTPUT
+            exit 1
+          fi
+
+  pseudo-scan:
+    name: Pseudo-locale Scan
+    needs: [validate-inputs, check-release-exists]
+    if: inputs.enable-pseudo-scan && needs.check-release-exists.outputs.release-exists == 'true'
+    # runner-class: credential-bearing (write-capable organisation secret)
+    #   As `validate-inputs` above: every job in this workflow is pinned by `CLOUDFLARE__CI__WORKERS_RW_TOKEN`.
+    #   This job installs the product, so it is a job of its own: the deploy job installs nothing.
+    runs-on: ubuntu-latest
+    # §13, no run history: the job has never run (every caller's run of it, in gco-iam and nightale, is skipped).
+    #   Derived from the measured durations of the steps it shares with sibling jobs, each at its longest. Install,
+    #   setup and the scan: the five CI jobs that run them before the same scan action, on the same fleet (gco-iam
+    #   fe-ci and workers-iam-ci, nightale frontend-nightale-ci, worker-api-ci and the mobile-nightale-ci Lint job;
+    #   2026-10-07 to 2026-10-17): checkout 12 s, Setup Node & pnpm 48 s, scan 21 s (n=240 successes of the first
+    #   four), install 632 s (job 115889902387, a Lint job killed at its 12-minute budget after its install step
+    #   completed; §13 counts the kill, and the step's own duration is a full measurement). The artifact steps and
+    #   the job's own overhead: the hosted staging and production deploy jobs (n=6 successes, 2026-10-03 to
+    #   2026-10-11): set-up 5 s, runner identity 1 s, download and verify 3 s, extract 0 s, post steps 10 s. Install
+    #   and scan have no hosted measurement; the fleet maximum stands in. Derived worst case 732 s (12m12s); doubled
+    #   and rounded up to 5: 25.
+    timeout-minutes: 25
+    steps:
+      - name: Record runner identity
+        working-directory: ${{ github.workspace }}
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
+      # D1: the config, the manifest and the lockfile come from the release being deployed,
+      # never from the dispatched branch.
+      - name: Checkout at release tag
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release_tag }}
+
+      - name: Download and verify release artifact
+        uses: galanov-and-co/gco-devkit/.github/actions/verify-artifact-integrity@v1
+        with:
+          release-tag: ${{ inputs.release_tag }}
+          package-name: ${{ needs.validate-inputs.outputs.package-name }}
+          version: ${{ needs.validate-inputs.outputs.version }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-repository: ${{ github.repository }}
+
+      - name: Extract artifact
+        env:
+          VERSION: ${{ needs.validate-inputs.outputs.version }}
+          PACKAGE_NAME: ${{ needs.validate-inputs.outputs.package-name }}
+          WEBSITE_PATH: ${{ inputs.website-path }}
+        run: |
+          SAFE_NAME="${PACKAGE_NAME#@}"
+          SAFE_NAME="${SAFE_NAME//\//-}"
+          mkdir -p "$WEBSITE_PATH/dist"
+          tar -xzf "$SAFE_NAME-$VERSION.tar.gz" -C "$WEBSITE_PATH/dist/"
+
+      - name: Setup Node & pnpm
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Pseudo-locale scan of the production upload
+        uses: galanov-and-co/gco-devkit/.github/actions/pseudo-scan@v1
+        with:
+          working-directory: ${{ inputs.website-path }}
+          target: wrangler
+
+  deploy-website-production:
+    name: Website Deploy Production
+    needs: [validate-inputs, check-release-exists, pseudo-scan]
+    # The scan is skipped when it is off; a skipped need would skip this job without `!cancelled()`.
+    if: >-
+      !cancelled() && needs.check-release-exists.outputs.release-exists == 'true' &&
+      (needs.pseudo-scan.result == 'success' || needs.pseudo-scan.result == 'skipped')
+    # runner-class: credential-bearing (write-capable organisation secret)
+    #   Consumes `CLOUDFLARE__CI__WORKERS_RW_TOKEN` directly. A CI compromise here escalates
+    #   straight into a production one, which is what settles it.
+    runs-on: ubuntu-latest
+    # An environment with no protection rules: the deployment is recorded per environment, and a
+    # later per-environment token is a secrets-only change.
+    environment: production
+    # §13, derived. Measured with the guard, read-back and verify steps: one run, 56 s (nightale staging, run
+    #   37111240386, 2026-10-03, through the staging reusable, which runs the same steps). Excluded: the 1516 s
+    #   timeout kill before it (run 37109602142, job 111164819230), a fixed defect: the `wrangler tail` grandchild
+    #   kept the step's pipe open after its parent was killed. verify.mjs now kills the whole process group, and
+    #   devkit-verify-deployment.unit.test.ts ("stops the whole tail process tree, grandchildren included") guards
+    #   it. Departs from 2 x measured (5): one success exercises no retry or wait. Analytic bound of each step at
+    #   its limits, in minutes: the job's other steps 0.5; wrangler reader install 2; route guard 1 per declared
+    #   zone (2 requests per zone in each of the two checks, 15 s each; every frontend caller declares one zone
+    #   today); read-back 4.25 (4 status reads cut at 60 s, 5 s apart: 255 s); site status 1.5 (the 60 s window, a 5
+    #   s pause and a last 15 s request); www redirect 0.25; tail probe 1.25 (the 60 s window plus 5 s to stop the
+    #   tail); project hook 3 (verify.mjs kills it at 3). Worst case about 13.75 min (14.75 with two zones); doubled
+    #   and rounded up to 5: 30.
+    timeout-minutes: 30
+    steps:
+      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
+      # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
+      # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
+      # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
+      # So the raw log is the evidence source and the summary append is a convenience that
+      # is allowed to fail loudly without failing the job.
+      #
+      # The built-in token's reach is NOT echoed here: the runner already emits it
+      # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
+      # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
+      # declared block and no `github` context property can show. Verified against run
+      # 30688590091, where `gco-secret-scan` logged `Contents: read / Metadata: read /
+      # PullRequests: write`.
+      - name: Record runner identity
+        # Runs BEFORE checkout, so it must not inherit the job\'s default
+        # working-directory — that path does not exist yet.
+        working-directory: ${{ github.workspace }}
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
+      # D1: the config, the manifest and the lockfile come from the release being deployed,
+      # never from the dispatched branch.
+      - name: Checkout at release tag
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release_tag }}
+
+      - name: Download and verify release artifact
+        uses: galanov-and-co/gco-devkit/.github/actions/verify-artifact-integrity@v1
+        with:
+          release-tag: ${{ inputs.release_tag }}
+          package-name: ${{ needs.validate-inputs.outputs.package-name }}
+          version: ${{ needs.validate-inputs.outputs.version }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-repository: ${{ github.repository }}
+
+      - name: Extract artifact
+        env:
+          VERSION: ${{ needs.validate-inputs.outputs.version }}
+          PACKAGE_NAME: ${{ needs.validate-inputs.outputs.package-name }}
+          WEBSITE_PATH: ${{ inputs.website-path }}
+        run: |
+          # Match the filesystem-safe archive stem (@scope/pkg → scope-pkg).
+          SAFE_NAME="${PACKAGE_NAME#@}"
+          SAFE_NAME="${SAFE_NAME//\//-}"
+          mkdir -p ${WEBSITE_PATH}/dist
+          tar -xzf "$SAFE_NAME-$VERSION.tar.gz" -C ${WEBSITE_PATH}/dist/
+
+      - name: Deploy to production
+        id: deploy
+        uses: galanov-and-co/gco-devkit/.github/actions/deploy-workers@v1
+        with:
+          service-path: ${{ inputs.website-path }}
+          environment: production
+          route-change: ${{ inputs.route-change }}
+          # Kept until every repository can read CLOUDFLARE__CI__WORKERS_RW_TOKEN: one outside its selected list cannot.
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
+
+      - name: Verify the live site
+        uses: galanov-and-co/gco-devkit/.github/actions/verify-deployment@v1
+        with:
+          site-url: ${{ needs.validate-inputs.outputs.site-url }}
+          environment: production
+          expect-www-redirect: ${{ inputs.expect-www-redirect }}
+          version-id: ${{ steps.deploy.outputs.version-id }}
+          service-path: ${{ inputs.website-path }}
+          # The probe requests `/` under the site URL's path: the root a sole website serves, or
+          # https://example.com/admin/ for a website that serves a path (several on one host).
+          version-probe-path: /
+          # Kept until every repository can read CLOUDFLARE__CI__WORKERS_RW_TOKEN: one outside its selected list cannot.
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
+
+      - name: Production deployment summary
+        env:
+          VERSION: ${{ needs.validate-inputs.outputs.version }}
+          PACKAGE_NAME: ${{ needs.validate-inputs.outputs.package-name }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          GH_REPO: ${{ github.repository }}
+          VERSION_ID: ${{ steps.deploy.outputs.version-id }}
+          ROUTES: ${{ steps.deploy.outputs.routes }}
+        run: |
+          echo "## Website Production Deployment" >> $GITHUB_STEP_SUMMARY
+          echo "**Package:** $PACKAGE_NAME" >> $GITHUB_STEP_SUMMARY
+          echo "**Version:** $VERSION" >> $GITHUB_STEP_SUMMARY
+          echo "**Release Tag:** $RELEASE_TAG" >> $GITHUB_STEP_SUMMARY
+          echo "**Version id:** $VERSION_ID" >> $GITHUB_STEP_SUMMARY
+          echo "**Routes:** $ROUTES" >> $GITHUB_STEP_SUMMARY
+          echo "**Deployed At:** $(date -u '+%Y-%m-%d %H:%M:%S UTC')" >> $GITHUB_STEP_SUMMARY
+          echo "- [Release Notes](https://github.com/$GH_REPO/releases/tag/$RELEASE_TAG)" >> $GITHUB_STEP_SUMMARY
