@@ -33,6 +33,8 @@ export function weigh(files: readonly string[], durations: Readonly<Record<strin
 export function pack(weighted: readonly Weighted[], bound: number): Entry[];
 export function groups(mode: string, files: readonly string[]): { lane: Lane; files: string[] }[];
 export function fullRunFiles(files: readonly string[]): string[];
+export function fleetFiles(files: readonly string[]): string[];
+export function parseSelection(value: string, suite: readonly string[]): string[];
 export function matrix(
   mode: string,
   bound: number,

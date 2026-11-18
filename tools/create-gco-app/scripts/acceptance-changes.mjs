@@ -4,13 +4,18 @@
  *
  *   node tools/create-gco-app/scripts/acceptance-changes.mjs
  *
- * Writes three flags to `$GITHUB_OUTPUT`, and the closure, each file's class and the decision to
- * `$GITHUB_STEP_SUMMARY`:
+ * Writes four flags and the selection to `$GITHUB_OUTPUT`, and the closure, each file's class, the selection rule each
+ * file matched and the decision to `$GITHUB_STEP_SUMMARY`:
  *
- * - `run`: the acceptance suite's fleet shards. True when the change touches `tools/create-gco-app/`, a package the
+ * - The path rule first: a pull request needs the suite when it touches `tools/create-gco-app/`, a package the
  *   templates link (a workspace package a scaffold installs, or one of its production dependencies: see
  *   `linkedPackageDirs`), a `gco-*.yml` reusable workflow or a composite action under `.github/actions/`.
- * - `visual`: `run-website-visual`, in `acceptance-visual`. It follows `run`.
+ * - `selected`: when the path rule lets the pull request through, the acceptance files the selection map
+ *   (`acceptance/selection.ts`) picks from its files, space-separated and package-relative; empty otherwise. The
+ *   nightly selects every file.
+ * - `run`: the acceptance suite's fleet shards. True when `selected` holds a file the fleet runs (`fleetFiles`).
+ * - `visual`: `run-website-visual`, in `acceptance-visual`. True when `selected` holds it.
+ * - `hermes`: `run-mobile-hermes-export`, in `acceptance-hermes`. True when `selected` holds it.
  * - `parity`: `acceptance-parity`. False only when every changed file is in the skip set: a file of a workspace package
  *   outside create-gco-app's dependency closure, a Markdown file outside `tools/create-gco-app/`, or
  *   `.release-please-manifest.json`. Any other file runs it, an unlisted root file included.
@@ -39,6 +44,8 @@ import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
+import { selectFiles } from '../acceptance/selection.ts';
+import { fleetFiles, HERMES_FILE, suiteFiles, VISUAL_FILE } from './acceptance-shards.mjs';
 
 export const CREATE_GCO_APP = 'tools/create-gco-app';
 /** The packages the closure must hold: the scaffolder, and the i18n CLI its scaffolds run. */
@@ -276,19 +283,19 @@ export function githubApi(apiPath, env = process.env) {
  */
 export function decide(root, env, deps = {}) {
   const event = env.GITHUB_EVENT_NAME;
+  const suite = deps.suiteFiles ?? (() => suiteFiles());
   if (event === 'push') {
-    return { event, run: false, visual: false, parity: true, files: [], closure: [], reason: 'push: the nightly covers main' };
+    return { event, ...flagsFor([]), parity: true, files: [], closure: [], selection: undefined, reason: 'push: the nightly covers main' };
   }
   if (event === 'schedule' || event === 'workflow_dispatch') {
     const sha = git(root, ['rev-parse', 'HEAD']);
     const tree = git(root, ['rev-parse', 'HEAD^{tree}']);
     const ghApi = deps.ghApi ?? ((apiPath) => githubApi(apiPath, env));
     const found = greenFullRunExists(tree, ghApi, env.GITHUB_REPOSITORY, { workflowPath: NIGHTLY_WORKFLOW, headSha: sha });
-    const run = found === undefined;
     const reason = found
       ? `nightly: run ${found.runId} already ran the suite green on ${sha}`
       : `nightly: no green nightly of ${sha}`;
-    return { event, run, visual: run, parity: false, files: [], closure: [], reason };
+    return { event, ...flagsFor(found === undefined ? suite() : []), parity: false, files: [], closure: [], selection: undefined, reason };
   }
   if (event !== 'pull_request') throw new Error(`no rule for a ${JSON.stringify(event)} event`);
   const headSha = env.PR_HEAD_SHA;
@@ -313,7 +320,26 @@ export function decide(root, env, deps = {}) {
       ? `create-gco-app release: run ${found.runId} already ran the suite green on base tree ${tree}`
       : `create-gco-app release: no green full run of base tree ${tree}`;
   }
-  return { event, run, visual: run, parity, files, closure: workspace.closure, reason };
+  // A file in the parity skip set that sets no run (Markdown outside the package, a package outside the closure the
+  // templates do not link) never reaches the map: it matches no rule, so it would select everything. A skip-set file
+  // that sets run, such as a linked package outside the closure, still does.
+  const selection = run
+    ? selectFiles(files.filter((f) => f.run || !f.skip).map((f) => f.file), { suite: suite() })
+    : undefined;
+  return { event, ...flagsFor(selection?.files ?? []), parity, files, closure: workspace.closure, selection, reason };
+}
+
+/**
+ * The job flags of a selection: `run` when it holds a file the fleet runs, `visual` and `hermes` when it holds their
+ * hosted file, and `selected` the files themselves.
+ */
+export function flagsFor(selected) {
+  return {
+    run: fleetFiles(selected).length > 0,
+    visual: selected.includes(VISUAL_FILE),
+    hermes: selected.includes(HERMES_FILE),
+    selected: [...selected],
+  };
 }
 
 /** The step summary: the closure, each file's class and the decision. */
@@ -321,7 +347,9 @@ export function summary(decision) {
   const lines = [
     '### Acceptance changes',
     '',
-    `run: ${decision.run}, visual: ${decision.visual}, parity: ${decision.parity} (${decision.reason})`,
+    `run: ${decision.run}, visual: ${decision.visual}, hermes: ${decision.hermes}, parity: ${decision.parity} (${decision.reason})`,
+    '',
+    `selected (${decision.selected.length}): ${decision.selected.join(' ') || 'none'}`,
     '',
   ];
   if (decision.closure.length > 0) lines.push(`create-gco-app's closure: ${decision.closure.join(', ')}`, '');
@@ -331,6 +359,13 @@ export function summary(decision) {
       lines.push(`| \`${f.file}\` | ${f.runReason ?? 'no'} | ${f.skipReason ?? 'no'} |`);
     }
   }
+  if (decision.selection !== undefined) {
+    lines.push('', '| File | Selection rule | Selects |', '|---|---|---|');
+    for (const m of decision.selection.matches) {
+      const selects = m.selects === 'all' ? 'everything' : m.selects.length === 0 ? 'nothing' : m.selects.length;
+      lines.push(`| \`${m.path}\` | ${m.match === undefined ? m.reason : `\`${m.match}\`: ${m.reason}`} | ${selects} |`);
+    }
+  }
   return `${lines.join('\n')}\n`;
 }
 
@@ -338,7 +373,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     const root = git(process.cwd(), ['rev-parse', '--show-toplevel']);
     const decision = decide(root, process.env);
-    const out = `run=${decision.run}\nvisual=${decision.visual}\nparity=${decision.parity}\n`;
+    const out =
+      `run=${decision.run}\nvisual=${decision.visual}\nhermes=${decision.hermes}\nparity=${decision.parity}\n` +
+      `selected=${decision.selected.join(' ')}\n`;
     process.stdout.write(out);
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, out);
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary(decision));

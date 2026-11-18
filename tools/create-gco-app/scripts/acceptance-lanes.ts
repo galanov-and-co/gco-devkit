@@ -15,33 +15,10 @@
  * them with no file to run. Run one lane's script to filter.
  */
 
-import { spawn } from 'node:child_process';
-import { createInterface } from 'node:readline';
 import type { AcceptanceLane } from '../acceptance/harness/lanes.js';
-import { ACCEPTANCE_CONCURRENT_LANES_ENV } from '../acceptance/harness/live-stack-timeout.js';
+import { runLane } from './acceptance-lane-run.js';
 
 const LANES: readonly AcceptanceLane[] = ['shared', 'private'];
-
-/** Run one lane's script; resolves to its exit code (1 for a signal). */
-function runLane(lane: AcceptanceLane): Promise<number> {
-  return new Promise((resolve) => {
-    const child = spawn('pnpm', ['run', '--silent', `test:acceptance:${lane}`], {
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, [ACCEPTANCE_CONCURRENT_LANES_ENV]: String(LANES.length) },
-    });
-    for (const [stream, out] of [
-      [child.stdout, process.stdout],
-      [child.stderr, process.stderr],
-    ] as const) {
-      createInterface({ input: stream }).on('line', (line) => out.write(`[${lane}] ${line}\n`));
-    }
-    child.on('error', (err) => {
-      process.stderr.write(`[${lane}] could not start: ${err.message}\n`);
-      resolve(1);
-    });
-    child.on('close', (code) => resolve(code ?? 1));
-  });
-}
 
 async function main(args: readonly string[]): Promise<number> {
   if (args.length > 0) {
@@ -50,7 +27,7 @@ async function main(args: readonly string[]): Promise<number> {
     );
     return 2;
   }
-  const codes = await Promise.all(LANES.map(runLane));
+  const codes = await Promise.all(LANES.map((lane) => runLane(lane, [], LANES.length)));
   LANES.forEach((lane, i) => console.log(`[${lane}] exit ${String(codes[i])}`));
   return codes.every((code) => code === 0) ? 0 : 1;
 }

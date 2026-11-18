@@ -8,8 +8,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { PRIVATE_LANE_FILES } from '../acceptance/harness/lanes.js';
+import { runRecord } from './acceptance-inventory.js';
 import {
+  fleetFiles,
   fullRunFiles,
+  parseSelection,
   groups,
   matrix,
   pack,
@@ -188,5 +191,35 @@ describe('readDurations', () => {
   it('the committed file reads, and every suite file has a figure', () => {
     const durations = readDurations();
     expect(suiteFiles().filter((f) => durations[f] === undefined)).toEqual([]);
+  });
+});
+
+describe('a selection', () => {
+  const suite = suiteFiles();
+  const durations = readDurations();
+
+  it('an empty selection packs no entry and no fleet file, so the planner sets run false', () => {
+    expect(matrix('run', 1200, parseSelection('', suite), durations)).toEqual({ include: [] });
+    expect(fleetFiles([])).toEqual([]);
+  });
+
+  it('a selection of everything packs every fleet file, and its ledgers record a full run', () => {
+    const m = matrix('run', 1200, parseSelection(suite.join(' '), suite), durations);
+    expect(filesOf(m).sort()).toEqual(fleetFiles(suite));
+    const ran = [...filesOf(m), ...HOSTED_FILES];
+    const ledger = Object.fromEntries(ran.map((f) => [f, { ciStepsDiscovered: [], ciStepsExecuted: [], copies: 0, copyMs: 0, copiesByTest: {}, testsPassed: 1 }]));
+    expect(runRecord([ledger], fullRunFiles(suite), 'a'.repeat(40))).toEqual({ full: true, tree: 'a'.repeat(40), missing: [] });
+  });
+
+  it('a partial selection packs its fleet files alone, and its ledgers record a partial run', () => {
+    const picked = [t('run-worker-checks'), t('run-ci-execution'), t('structure-lint-scripts')];
+    const m = matrix('run', 1200, parseSelection(picked.join(' '), suite), durations);
+    expect(filesOf(m).sort()).toEqual([t('run-ci-execution'), t('run-worker-checks')]);
+    const ledger = Object.fromEntries(filesOf(m).map((f) => [f, { ciStepsDiscovered: [], ciStepsExecuted: [], copies: 0, copyMs: 0, copiesByTest: {}, testsPassed: 1 }]));
+    expect(runRecord([ledger], fullRunFiles(suite), 'a'.repeat(40)).full).toBe(false);
+  });
+
+  it('refuses a selected file the suite does not hold', () => {
+    expect(() => parseSelection(`${t('run-worker-checks')} ${t('run-gone')}`, suite)).toThrow(/run-gone/);
   });
 });

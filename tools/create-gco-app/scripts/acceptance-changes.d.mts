@@ -1,5 +1,7 @@
 /** Types for `acceptance-changes.mjs`, which CI runs under plain `node`. */
 
+import type { Selection } from '../acceptance/selection.ts';
+
 export const CREATE_GCO_APP: string;
 export const REQUIRED_IN_CLOSURE: string[];
 export const RELEASE_MANIFEST: string;
@@ -27,9 +29,14 @@ export interface Decision {
   readonly event: string;
   readonly run: boolean;
   readonly visual: boolean;
+  readonly hermes: boolean;
+  /** The selected acceptance files, package-relative; empty when the path rule or a reusable run skips the suite. */
+  readonly selected: string[];
   readonly parity: boolean;
   readonly files: FileClass[];
   readonly closure: string[];
+  /** The selection with each file's rule, on a pull request the path rule lets through. */
+  readonly selection: Selection | undefined;
   readonly reason: string;
 }
 
@@ -39,6 +46,8 @@ export interface Deps {
   readonly readWorkspace?: (root: string) => Workspace;
   readonly linkedPackageDirs?: (root: string) => string[];
   readonly ghApi?: GhApi;
+  /** The acceptance files on disk, package-relative (default: `suiteFiles()`). */
+  readonly suiteFiles?: () => string[];
 }
 
 export function fullRunArtifactName(tree: string): string;
@@ -59,4 +68,5 @@ export function greenFullRunExists(
 ): { runId: number; url: string } | undefined;
 export function githubApi(apiPath: string, env?: Readonly<Record<string, string | undefined>>): unknown;
 export function decide(root: string, env: Readonly<Record<string, string | undefined>>, deps?: Deps): Decision;
+export function flagsFor(selected: readonly string[]): { run: boolean; visual: boolean; hermes: boolean; selected: string[] };
 export function summary(decision: Decision): string;

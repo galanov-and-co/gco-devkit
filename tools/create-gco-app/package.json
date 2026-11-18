@@ -37,6 +37,7 @@
     "lint:tsc": "tsc --noEmit",
     "test": "vitest run ${GCO_VITEST_SHARD:+--shard=$GCO_VITEST_SHARD} ${GCO_VITEST_FILE}",
     "test:acceptance": "tsx scripts/acceptance-lanes.ts",
+    "test:acceptance:affected": "tsx scripts/acceptance-affected.ts",
     "test:acceptance:shared": "GCO_ACCEPTANCE_LANE=shared vitest run --config vitest.acceptance.config.ts",
     "test:acceptance:private": "GCO_ACCEPTANCE_LANE=private GCO_SKIP_SHARED_SCAFFOLDS=1 vitest run --config vitest.acceptance.config.ts",
     "test:contract": "vitest run --config vitest.contract.config.ts",
