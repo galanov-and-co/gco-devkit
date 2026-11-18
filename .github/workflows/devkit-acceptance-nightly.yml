@@ -35,9 +35,9 @@ jobs:
     name: Acceptance planner
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung planner. Analytic until it has run (§13), as `devkit-ci.yml`'s planner: well under 5 minutes,
-    # doubled and rounded up to 5.
-    timeout-minutes: 10
+    # Stops a hung planner, as `devkit-ci.yml`'s planner: twice the measured job, rounded up to 5 (§13). In the
+    # first green packed run, 44204544587, it took 0.3 min (job 134467001726), so 5.
+    timeout-minutes: 5
     permissions:
       contents: read
       actions: read
@@ -80,10 +80,9 @@ jobs:
     if: ${{ needs.planner.outputs.run == 'true' }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung entry. Analytic until a green packed run (§13): the heaviest entry, `run-frontend-checks` alone, is
-    # 1,086 s on a laptop, about 116 minutes at the slowest fleet factor measured, 6.4 times, plus install and the shared
-    # build, about 130 minutes; doubled, 260. Re-derived from the first green packed run.
-    timeout-minutes: 260
+    # Stops a hung entry: twice the longest entry of the first green packed run, rounded up to 5 (§13). In run
+    # 44204544587 the longest was `run-frontend-checks` alone, 103.5 min (job 134470382185), so 210.
+    timeout-minutes: 210
     strategy:
       # Every entry reports, so one red file does not hide another.
       fail-fast: false
@@ -212,10 +211,9 @@ jobs:
     #   baseline set fits one architecture — and an arm64 host means QEMU at 5-20x, holding a fleet slot for the
     #   length of the run. The frontend reusable's visual regression job is hosted for the same reason.
     runs-on: ubuntu-latest
-    # Stops a hung run. The one hosted sample, job 133989752138, took 6.8 min, before the job built the vrt-runner
-    # image (gco-devkit#1308) and freed the disk, so it is not the job as it runs now. 50 is held, not derived
-    # (§13), until a packed run measures the job; 2 x that run, rounded up to 5, replaces it.
-    timeout-minutes: 50
+    # Stops a hung run: twice the measured job, rounded up to 5 (§13). In the first green packed run, 44204544587,
+    # the job took 10.9 min with its image build and free-disk step (job 134470381962), so 25.
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -423,9 +421,9 @@ jobs:
     if: ${{ !cancelled() && needs.planner.outputs.run == 'true' }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung check. Analytic until it has run (§13): the install, median 175 s in acceptance-parity, and two
-    # short scripts, about 4 minutes, doubled and rounded up to 5. Re-derived from the first runs.
-    timeout-minutes: 10
+    # Stops a hung check: twice the measured job, rounded up to 5 (§13). In the first green packed run, 44204544587,
+    # it took 1.9 min (job 134516595838), so 5.
+    timeout-minutes: 5
     steps:
       - name: Checkout
         uses: actions/checkout@v7
