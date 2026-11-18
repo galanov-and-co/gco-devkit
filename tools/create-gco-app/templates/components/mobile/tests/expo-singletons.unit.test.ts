@@ -17,14 +17,14 @@
  * two bundles never share an instance.
  *
  * WHY THE EXCLUSION LIST IS NOT EMPTY. Deriving the set makes this tree red on
- * arrival, in four directions. TWO OF
- * THE FOUR ARE IMPOSSIBLE AND TWO ARE TRADED JUDGEMENTS, and the difference
- * matters: `@react-native/normalize-colors` and `pretty-format` are upstream
- * packages asking for ranges that DO NOT INTERSECT, so there is no version to
- * dedupe to at all, while `babel-plugin-syntax-hermes-parser` and `react-refresh`
- * COULD be deduped and deliberately are not — each entry in
+ * arrival, in six directions. FIVE OF
+ * THE SIX ARE IMPOSSIBLE AND ONE IS A TRADED JUDGEMENT, and the difference
+ * matters: `@react-native/normalize-colors`, `@sentry/cli`,
+ * `expo-modules-autolinking`, `flow-parser` and `pretty-format` are asked for at
+ * ranges that DO NOT INTERSECT, so there is no version to dedupe to at all, while
+ * `react-refresh` COULD be deduped and deliberately is not — each entry in
  * `tools/expo-catalog.mjs` says which kind it is and why. A summary that read all
- * four as impossibilities is how the next reader stops checking them. Each was
+ * six as impossibilities is how the next reader stops checking them. Each was
  * decided explicitly before this gate was wired in, with its reason and its
  * expiry recorded beside it, and the staleness check below retires each of them
  * automatically. A gate that ships red with no decision recorded is a gate
@@ -111,7 +111,7 @@ describe('the subtree walk reaches the whole resolution graph, not the direct de
       'react-native',
       'react-native-reanimated',
       'react-native-worklets',
-      'react-test-renderer',
+      'test-renderer',
       'expo',
     ]) {
       expect(asserted).toContain(name);
@@ -127,8 +127,9 @@ describe('every derived member installed under the mobile app resolves to one ve
   });
 
   it('the packages the hazard actually lives in are singletons, not exclusions', () => {
-    // The four exclusions are a build-time Babel plugin, a test formatter, a
-    // web-only colour shim and the dev-only Fast Refresh module. This pins that
+    // The six exclusions are a web-only colour shim, a build-time upload CLI, a
+    // build-time native-module linker, a build-time Flow parser, a test
+    // formatter and the dev-only Fast Refresh module. This pins that
     // none of them is `react`, a React renderer, or the scheduler behind one —
     // i.e. that the list has not drifted into covering the thing the gate exists
     // for. Asserted against the SUBTREE directly, so it holds even if an
@@ -146,12 +147,14 @@ describe('every derived member installed under the mobile app resolves to one ve
 });
 
 describe('the singleton exclusion list is bounded, justified and self-retiring', () => {
-  it('names exactly the four measured on a fresh scaffold, each with a reason and an expiry', () => {
+  it('names exactly the six measured on a fresh scaffold, each with a reason and an expiry', () => {
     // Pinned by NAME, so a fifth entry is a deliberate act with a review attached
     // rather than a line someone adds to make a red gate green.
     expect(SINGLETON_EXCLUSIONS.map((entry) => entry.name)).toEqual([
       '@react-native/normalize-colors',
-      'babel-plugin-syntax-hermes-parser',
+      '@sentry/cli',
+      'expo-modules-autolinking',
+      'flow-parser',
       'pretty-format',
       'react-refresh',
     ]);
@@ -174,7 +177,7 @@ describe('the singleton exclusion list is bounded, justified and self-retiring',
   it('polices itself — an entry that suppresses nothing fails, naming its expiry', () => {
     // The retirement checker (`security-scanning.md` §6). For each entry the
     // assertion is re-run WITHOUT it; an unchanged result means upstream has
-    // converged and the entry is dead. This is what stops the four surviving the
+    // converged and the entry is dead. This is what stops the six surviving the
     // duplicates they were written for.
     expect(
       staleExclusions({

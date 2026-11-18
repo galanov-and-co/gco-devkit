@@ -89,8 +89,8 @@
     "msw": "catalog:",
     "orval": "catalog:",
     "prettier": "catalog:",
-    "react-test-renderer": "catalog:expo",
     "tailwindcss": "catalog:",
+    "test-renderer": "catalog:expo",
     "typescript": "catalog:",
     "typescript-eslint": "catalog:"
   }

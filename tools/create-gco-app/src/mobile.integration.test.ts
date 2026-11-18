@@ -468,7 +468,7 @@ describe('createProject — mobile component', () => {
       'react-native-svg',
       'react-native-web',
       'react-native-worklets',
-      'react-test-renderer',
+      'test-renderer',
     ];
     const EXPECTED_MOBILE_CATALOG = [
       '@eslint/js',
@@ -527,6 +527,10 @@ describe('createProject — mobile component', () => {
     // unrs-resolver (transitive of eslint-config-expo) is build-approved so
     // `pnpm install` doesn't stall on an unapproved native build.
     expect(ws.allowBuilds?.['unrs-resolver']).toBe(true);
+    // Jest 30's jest-haste-map pulls in @parcel/watcher, whose install script
+    // is a from-source fallback beside its prebuilt optional binaries. It is
+    // decided (off) so pnpm 11 does not fail the install on an unreviewed build.
+    expect(ws.allowBuilds?.['@parcel/watcher']).toBe(false);
     // The gluestack bake-in adds react-native-reanimated 4 + its worklets
     // runtime as native builds (they drive gluestack's Overlay/Toast
     // animation). Both are build-approved for the same reason, and ride the
@@ -703,13 +707,16 @@ describe('createProject — mobile component', () => {
       catalog?: Record<string, string>;
       catalogs?: Record<string, Record<string, string>>;
     };
-    // EXACTLY react-native's version. `react-native` peers the preset at its own
-    // exact version; the peer is optional, but this package always installs the
-    // preset, and pnpm checks an installed optional peer's version. A tilde
-    // resolved to 0.86.3 against react-native 0.86.2 and broke every scaffold's
-    // install under `strictPeerDependencies`. It moves in lockstep with React
-    // Native, so a react-native bump without this entry fails here, not in a
-    // consumer's install.
+    // EXACTLY react-native's version, by the template's convention. What binds
+    // the preset is the SDK's `jest-expo`, whose non-optional CARET peer
+    // (`^0.88.1` on SDK 58) decides the preset's line; keeping it equal to
+    // `react-native` keeps it on that line. `react-native` itself peered the
+    // preset exactly only up to 0.86 (a tilde resolved to 0.86.3 against
+    // react-native 0.86.2 and broke every scaffold's install under
+    // `strictPeerDependencies`); from 0.87 it does not peer it at all. Renovate
+    // never moves the preset in an app: the shared preset freezes it, and the
+    // SDK upgrade moves it. So a react-native bump without this entry fails here,
+    // not in a consumer's install.
     const reactNative = ws.catalogs?.['expo']?.['react-native'];
     expect(reactNative).toMatch(/^\d+\.\d+\.\d+$/);
     expect(ws.catalogs?.['mobile']?.['@react-native/jest-preset']).toBe(reactNative);
@@ -784,10 +791,10 @@ describe('createProject — mobile component', () => {
       catalog?: Record<string, string>;
       catalogs?: Record<string, Record<string, string>>;
     };
-    // A caret admits 57.x minors ABOVE the version bundledNativeModules
+    // A caret admits 58.x minors ABOVE the version bundledNativeModules
     // blesses, which is exactly what turns `expo-doctor` red. Every native
     // sibling in this catalog is a tilde or an exact pin for that reason.
-    expect(ws.catalogs?.['expo']?.['expo-localization']).toBe('~57.0.1');
+    expect(ws.catalogs?.['expo']?.['expo-localization']).toBe('~58.0.5');
     expect(ws.catalog?.['expo-localization']).toBeUndefined();
   });
 

@@ -31,17 +31,20 @@
  *   R2  `expo/bundledNativeModules.json`                        → the blessed set
  *   R3  `expo/package.json` `dependencies`                      → `babel-preset-expo`, …
  *   R4  NON-OPTIONAL EXACT `dependencies`/`peerDependencies` of
- *       anything already derived, to a fixpoint                 → `react-test-renderer`, …
+ *       anything already derived, to a fixpoint                 → `test-renderer`, …
  *   R5  Expo's namespaces (`expo`, `expo-*`, `@expo/*`) AND
  *       `major(pkg) === major(expo)`, over DECLARED packages    → `@expo/html-elements`
  *
- * R4 SKIPS OPTIONAL ENTRIES: `react-native@0.86.2` peers `@react-native/jest-preset`
- * at exactly `0.86.2` and then marks it optional, which states a compatibility
- * fact about a package that may not be present at all — not a version the SDK
- * decides. R4'S RESOLUTION ROOT IS PINNED TO THIS PACKAGE'S DIRECTORY, never to
- * the installed `expo`'s own directory: the two roots give materially different
- * fixpoints and a fail-closed required test must not compute a
- * different thing depending on which root the runtime happens to pick.
+ * R4 SKIPS OPTIONAL ENTRIES: an optional exact peer states a compatibility fact
+ * about a package that may not be present at all — not a version the SDK
+ * decides. No member of the SDK 58 tree carries one, so the installed tree does
+ * not exercise the rule; gco-devkit's `parity/catalog-boundary.unit.test.ts`
+ * proves it on a fixture that builds one (`react-native@0.86.2`'s optional
+ * exact peer on `@react-native/jest-preset`). R4'S RESOLUTION ROOT IS PINNED TO
+ * THIS PACKAGE'S DIRECTORY, never to the installed `expo`'s own directory: the
+ * two roots give materially different fixpoints and a fail-closed required test
+ * must not compute a different thing depending on which root the runtime
+ * happens to pick.
  *
  * R5's unscoped `expo-` prefix is a deliberate exemption from
  * `mobile/security.md` §5's "glob a namespace only when the registry enforces who
@@ -159,8 +162,8 @@ export function resolvePackageJson({ name, fromDir }) {
  *
  * The first rule to reach a name owns it, in R1 → R2 → R3 → R5 → R4 order. That
  * ordering is what makes the reported reason the STRONGEST one: `expo` is R1 and
- * not "some dependency of a blessed package", and `react-test-renderer` is R4
- * because no earlier rule reaches it at all.
+ * not "some dependency of a blessed package", and `test-renderer` is R4 (pinned
+ * exactly by `jest-expo`) because no earlier rule reaches it at all.
  */
 export function deriveExpoOwned({ mobileDir = MOBILE_DIR } = {}) {
   const mobilePkgPath = path.join(mobileDir, 'package.json');
@@ -531,16 +534,18 @@ try {
  * `react-native-worklets`) was rejected because it passes green while the tree
  * carries duplicates it does not name.
  *
- * FOUR ENTRIES: TWO CANNOT BE DEDUPED, AND TWO DELIBERATELY ARE NOT. Measured on
- * a freshly scaffolded website+mobile app, `@react-native/normalize-colors` and
- * `pretty-format` are upstream packages asking for RANGES THAT DO NOT INTERSECT —
- * there is no version to dedupe to, so an override could only force some package
- * outside its own declared range, silently, since overrides are not peer-checked.
- * `babel-plugin-syntax-hermes-parser` and `react-refresh` are the other kind: a
- * version satisfying everyone EXISTS, and each entry says so and says why it is
- * not taken. Do not read this list as "four impossibilities" — two are impossible
- * and two are traded judgements, and a suppression register whose summary
- * overstates its entries is how the next reader stops checking them.
+ * SIX ENTRIES: FIVE CANNOT BE DEDUPED, AND ONE DELIBERATELY IS NOT. Measured on
+ * freshly scaffolded mobile-only and website+mobile apps on SDK 58.0.23, both
+ * under the 7-day gate and ungated, `@react-native/normalize-colors`,
+ * `pretty-format`, `@sentry/cli`, `flow-parser` and `expo-modules-autolinking`
+ * are packages asked for at RANGES THAT DO NOT INTERSECT — there is no version
+ * to dedupe to, so an override could only force some package outside its own
+ * declared range, silently, since overrides are not peer-checked.
+ * `react-refresh` is the other kind: a version satisfying everyone EXISTS, and
+ * its entry says so and says why it is not taken. Do not read this list as "six
+ * impossibilities" — five are impossible and one is a traded judgement, and a
+ * suppression register whose summary overstates its entries is how the next
+ * reader stops checking them.
  *
  * ONE ENTRY IS CONDITIONAL ON THE WORKSPACE SHAPE, and that field exists because
  * this file ships into every project the scaffolder emits while the list was
@@ -557,12 +562,13 @@ try {
  * directions — it is not judged stale, and it suppresses nothing either, so a
  * duplicate arriving for some other reason is still reported by name.
  *
- * What makes all four cheap is the same fact: the hazard the assertion exists to
+ * What makes all six cheap is the same fact: the hazard the assertion exists to
  * catch — an invalid hook call, or two native module registries — is a
  * WITHIN-ONE-RUNTIME hazard, and the packages that carry it (`react`, `react-dom`,
  * `react-native`, `react-native-reanimated`, `react-native-worklets`,
- * `react-test-renderer`, `scheduler`, every `expo-*`) are singletons here and are
- * asserted as such.
+ * `test-renderer`, `scheduler`, every `expo-*` module the app loads) are
+ * singletons here and are asserted as such. `expo-modules-autolinking` is the one
+ * `expo-*` entry, and it is a build-time tool that the app bundle never loads.
  *
  * Each entry states the ranges that collide, because that is the fact whose change
  * retires it — and the retirement is automatic: `staleExclusions` re-runs the
@@ -575,63 +581,84 @@ export const SINGLETON_EXCLUSIONS = [
   {
     name: '@react-native/normalize-colors',
     reason:
-      'the colour normaliser, at 0.74.89 and 0.86.2. `react-native-web@0.21.2` depends on ' +
-      '`^0.74.1`, which stops below 0.75.0, while `react-native@0.86.2` and ' +
-      '`expo-system-ui@57.0.2` both pin exactly 0.86.2. The ranges DO NOT INTERSECT, so ' +
-      'there is no version to dedupe to. The 0.74 copy is reachable only through ' +
-      '`react-native-web`, which the native runtime never loads; it is a pure-function ' +
-      'module with no registry and no shared state.',
+      'the colour normaliser, at 0.74.89 and 0.88.1. `react-native-web@0.21.4` depends on ' +
+      '`^0.74.1`, which stops below 0.75.0, while `react-native@0.88.1`, ' +
+      '`expo-system-ui@58.0.7`, `expo-router@58.0.30` and `@expo/prebuild-config@58.0.20` ' +
+      'all pin exactly 0.88.1. The ranges DO NOT INTERSECT, so there is no version to ' +
+      'dedupe to. The 0.74 copy is reachable only through `react-native-web`, which the ' +
+      'native runtime never loads; it is a pure-function module with no registry and no ' +
+      'shared state.',
     expiry:
       'retire when `react-native-web` widens its `@react-native/normalize-colors` range onto ' +
       'the `react-native` line catalog:expo carries.',
   },
   {
-    name: 'babel-plugin-syntax-hermes-parser',
+    name: '@sentry/cli',
     reason:
-      'a BUILD-TIME Babel plugin, at 0.36.0 and 0.36.1, in no bundle at all. ' +
-      '`react-native@0.86.2` pins exactly 0.36.0; `babel-preset-expo@57.0.7` asks for ' +
-      '`^0.36.0` and resolves 0.36.1. THIS ONE COULD BE DEDUPED — 0.36.0 satisfies both — ' +
-      'and it deliberately is not: the override would pin an exact version of a transitive ' +
-      'plugin that `react-native` re-pins every minor, so the next SDK bump would hold ' +
-      "Metro's parser plugin behind what React Native actually requires. That is a real " +
-      'hazard traded for a nil one.',
+      'the Sentry upload CLI, at 2.58.6 and 3.8.0, both inside `@sentry/react-native@8.28.0`: ' +
+      'it pins `@sentry/cli` exactly at 3.8.0 (the copy this package declares and its ' +
+      'upload steps run) and also pins `@sentry/bundler-plugins@10.75.2`, which asks for ' +
+      '`^2.58.6`. Two majors, so the ranges DO NOT INTERSECT. It is a build-time binary ' +
+      'that the app bundle never loads.',
     expiry:
-      'retire when `babel-preset-expo` and `react-native` agree on one version — either ' +
-      'because the preset pins exactly, or because `react-native` moves onto the version ' +
-      'the caret already picks.',
+      'retire when the `@sentry/bundler-plugins` that `@sentry/react-native` pins moves onto ' +
+      'the 3.x CLI line its own `@sentry/cli` pin is on.',
+  },
+  {
+    name: 'expo-modules-autolinking',
+    reason:
+      'the build-time native-module linker, at 58.0.17 and 58.1.0. `expo@58.0.23` declares ' +
+      '`~58.0.17`; `@expo/prebuild-config@58.0.20`, reached through the `@expo/cli` caret ' +
+      '(`^58.1.19`) the pinned SDK cannot fix, declares `~58.1.0`. The tildes DO NOT ' +
+      'INTERSECT. It runs at prebuild and native-build time, never in the app bundle.',
+    expiry:
+      'retire when the `expo` pin in catalog:expo declares `expo-modules-autolinking` on the ' +
+      'line `@expo/prebuild-config` asks for: `expo@58.0.24` and later declare `~58.1.0`.',
+  },
+  {
+    name: 'flow-parser',
+    reason:
+      'the Flow parser Babel and Metro use to strip Flow types at build time, at 0.327.0, ' +
+      '0.331.0 and 0.336.0, each an EXACT pin: `react-native@0.88.1` and its ' +
+      '`@react-native/*@0.88.1` build packages pin 0.327.0, `metro-babel-transformer@0.87.1` ' +
+      '(through `@expo/metro@58.0.0`, which pins `metro` 0.87.1) pins 0.331.0, and ' +
+      "`metro-babel-transformer@0.87.3` (through `react-native`'s `^0.87.1` Metro) pins " +
+      '0.336.0. Exact pins that differ DO NOT INTERSECT. It is in no bundle at all.',
+    expiry:
+      'retire when `react-native` and the Metro releases the SDK resolves pin one ' +
+      '`flow-parser` version.',
   },
   {
     name: 'pretty-format',
     reason:
-      'the Jest value formatter, at 27.5.1, 29.7.0 and 30.4.1 — three majors, requested as ' +
-      '`^27.0.2` by `@testing-library/dom@10.4.1` (reached through `expo-router`), ' +
-      '`^29.7.0` by `expo@57.0.12` itself and by `react-native@0.86.2`, and `^30.0.5` by ' +
-      '`@testing-library/react-native@13.3.3`. NO VERSION SATISFIES ALL THREE, so there is ' +
-      'nothing to dedupe to. It formats values in failure output and holds no state a ' +
-      'second copy could split.',
+      'the Jest value formatter, at 29.7.0 and 30.5.1 — two majors, requested as `^29.7.0` ' +
+      'by `expo@58.0.23` itself, by `react-native@0.88.1` and by the Jest 29 packages ' +
+      '`@react-native/jest-preset@0.88.1` depends on, and as `^30.4.1` by ' +
+      '`@testing-library/react-native@14.1.0` and by Jest 30. NO VERSION SATISFIES BOTH, so ' +
+      'there is nothing to dedupe to. It formats values in failure output and holds no ' +
+      'state a second copy could split.',
     expiry:
-      'retire when the three consumers converge on one major — most likely once ' +
-      '`react-native` and `@testing-library/dom` reach the Jest 30 line ' +
-      '`@testing-library/react-native` is already on.',
+      'retire when `expo` and `react-native` reach the Jest 30 line ' +
+      '`@testing-library/react-native` and Jest are already on.',
   },
   {
     name: 'react-refresh',
     reason:
       'the Fast Refresh plugin and runtime, at 0.14.2 and 0.18.0, and the mechanism is ' +
       'PEER AUTO-RESOLUTION rather than a version conflict — worth stating, because the ' +
-      'other three entries are not this. `babel-preset-expo@57.0.7` declares `react-refresh` ' +
+      'other five entries are not this. `babel-preset-expo@58.0.25` declares `react-refresh` ' +
       'as a PEER at `>=0.14.0 <1.0.0` and nothing in this package declares it, so pnpm ' +
       "resolves that peer from whatever the WORKSPACE offers: a website importer's " +
       '`@vitejs/plugin-react@5.2.0` depends on 0.18.0, pnpm hands the preset that copy, and ' +
-      '`react-native@0.86.2` keeps the 0.14.2 its own `^0.14.0` resolves to. THIS COULD BE ' +
+      '`react-native@0.88.1` keeps the 0.14.2 its own `^0.14.0` resolves to. THIS COULD BE ' +
       'DEDUPED — 0.14.2 satisfies every range in the tree — and it is not, for two reasons. ' +
-      'An override would pin a transitive that `react-native` re-pins every minor, exactly ' +
-      'as above. And the alternative fix, DECLARING `react-refresh` here so the peer ' +
-      'resolves to the pinned copy, would add a 25th member to catalog:expo that the live ' +
-      "app does not declare, breaking the invariant that the template's Expo-owned set is a " +
-      "strict SUBSET of the app's. The cost is bounded: `react-refresh` is dev-only (Metro " +
-      'injects the runtime, the preset applies the Babel plugin) and is in no production ' +
-      'bundle, so the worst case is a Fast Refresh skew in the dev loop.',
+      'An override would pin a transitive that `react-native` re-pins every minor. And the ' +
+      'alternative fix, DECLARING `react-refresh` here so the peer resolves to the pinned ' +
+      'copy, would add a 27th member to catalog:expo that the live app does not declare, ' +
+      "breaking the invariant that the template's Expo-owned set is a strict SUBSET of the " +
+      "app's. The cost is bounded: `react-refresh` is dev-only (Metro injects the runtime, " +
+      'the preset applies the Babel plugin) and is in no production bundle, so the worst ' +
+      'case is a Fast Refresh skew in the dev loop.',
     expiry:
       'retire when `react-native` and `babel-preset-expo` land on one `react-refresh` line ' +
       '— either because the preset narrows its peer range onto the version React Native ' +
@@ -650,7 +677,7 @@ export const SINGLETON_EXCLUSIONS = [
  * Whether an exclusion's recorded precondition holds in THIS workspace.
  *
  * An entry with no `requiresWorkspaceImporterUnder` always applies — that is the
- * default and the three unconditional entries above take it. An entry that has
+ * default and the five unconditional entries above take it. An entry that has
  * one applies only where `pnpm-workspace.yaml` declares an importer under that
  * directory, which is read on every run rather than resolved once at scaffold
  * time: `create-gco-app add website` appends to the same `packages:` sequence,
