@@ -1,14 +1,15 @@
 /**
  * `d1-migrate generate` on real drizzle-kit output: every fixture under tests/fixtures is a
  * sequence of schema.ts files generated in turn by the pinned drizzle-kit with the template's
- * drizzle config. A rename is answered under a pseudo-terminal through the built CLI.
+ * drizzle config. A rename is answered under a pseudo-terminal through the built CLI. Each real
+ * shape runs once, under `ON DELETE cascade`; captured.unit.test.ts checks the other actions on
+ * the captured SQL. Cases run concurrently, each in its own directory.
  */
-import { appendFileSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import {
-  ACTIONS,
   CREATE,
   RENAME,
   cleanupDbs,
@@ -51,7 +52,6 @@ interface Case {
   fixture: string;
   step?: number;
   keys?: string[];
-  actions?: Action[];
   /** The lines a refusal prints; absent when the migration is accepted. */
   refused?: string[];
 }
@@ -67,9 +67,13 @@ async function runCase(c: Case, action: Action, options: DbOptions = {}): Promis
   const before = migrations(db);
   const result = await step(db, c.fixture, n, { action, keys: c.keys });
   if (c.refused) {
-    expect(result.output, result.output).toMatch(/d1-migrate: refused public\/migrations\/\S+\.sql/);
-    for (const line of c.refused) expect(result.output).toContain(line);
-    expect(result.output).toContain('Nothing was written for public.');
+    // The whole refusal: its head, exactly the bad pairs named, and the ways out.
+    const lines = result.output.split(/\r?\n/);
+    const head = lines.findIndex((l) => /^d1-migrate: refused public\/migrations\/\S+\.sql$/.test(l));
+    expect(head, result.output).toBeGreaterThanOrEqual(0);
+    const end = lines.findIndex((l, i) => i > head && l.startsWith('Nothing was written for public.'));
+    expect(lines.slice(head + 1, end)).toEqual(c.refused.filter((l) => l.startsWith('  ')));
+    expect(lines[end]).toBe(['Nothing was written for public.', ...c.refused.filter((l) => !l.startsWith('  '))].join(' '));
     expect(result.code).toBe(1);
     expect(treeHash(db.schemaDir())).toEqual(result.before);
     if (result.calls !== -1) {
@@ -90,14 +94,11 @@ async function runCase(c: Case, action: Action, options: DbOptions = {}): Promis
 }
 
 function cases(scope: string, list: Case[]): void {
-  describe(scope, () => {
+  describe.concurrent(scope, () => {
     for (const c of list) {
-      for (const action of c.actions ?? ['cascade']) {
-        const label = c.actions ? `${c.name} (${action})` : c.name;
-        it(label, async () => {
-          await runCase(c, action);
-        });
-      }
+      it(c.name, async () => {
+        await runCase(c, 'cascade');
+      });
     }
   });
 }
@@ -106,10 +107,10 @@ cases('add with rebuild', [
   { name: 'add x and drop y not-null in one run', fixture: 'add-with-rebuild', refused: [fill('users', 'x'), FILLS] },
 ]);
 cases('rename with rebuild', [
-  { name: 'x renamed to z with a rebuild', fixture: 'rename-with-rebuild', keys: [RENAME], refused: [fill('users', 'z')] },
+  { name: 'x renamed to z with a rebuild', fixture: 'rename-with-rebuild', keys: [RENAME], refused: [fill('users', 'z'), FILLS] },
 ]);
 cases('create with rebuild', [
-  { name: 'x dropped and z created with a rebuild', fixture: 'rename-with-rebuild', keys: [CREATE], refused: [fill('users', 'z')] },
+  { name: 'x dropped and z created with a rebuild', fixture: 'rename-with-rebuild', keys: [CREATE], refused: [fill('users', 'z'), FILLS] },
 ]);
 cases('rebuild alone', [
   { name: 'not-null dropped', fixture: 'rebuild-not-null-dropped' },
@@ -126,8 +127,8 @@ cases('no rebuild', [
 ]);
 cases('drop with rebuild', [{ name: 'w dropped, y not-null dropped', fixture: 'drop-with-rebuild' }]);
 cases('several tables', [
-  { name: 'one bad of two', fixture: 'several-one-bad', refused: [fill('b', 'x')] },
-  { name: 'two bad of two', fixture: 'several-two-bad', refused: [fill('a', 'x'), fill('b', 'x')] },
+  { name: 'one bad of two', fixture: 'several-one-bad', refused: [fill('b', 'x'), FILLS] },
+  { name: 'two bad of two', fixture: 'several-two-bad', refused: [fill('a', 'x'), fill('b', 'x'), FILLS] },
 ]);
 cases('identifiers', [
   { name: 'keywords, a space, mixed case, <schema>__ and __new_ names rebuilt and present', fixture: 'identifiers' },
@@ -136,12 +137,14 @@ cases('identifiers', [
     fixture: 'identifiers',
     step: 3,
     refused: [
-      fill('order', 'select'),
-      fill('my table', 'last name'),
-      fill('MixedCase', 'OtherCol'),
+      // In the migration's block order.
       fill('analytics__events', 'x'),
       fill('orders__new_items', 'x'),
+      fill('MixedCase', 'OtherCol'),
       fill('name', 'named'),
+      fill('order', 'select'),
+      fill('my table', 'last name'),
+      FILLS,
     ],
   },
   { name: 'a rename that changes only case', fixture: 'case-only-rename', keys: [RENAME] },
@@ -151,7 +154,7 @@ cases('renamed table', [
   { name: 'renamed with a not-null set', fixture: 'renamed-table-alone', keys: [RENAME] },
   { name: 'renamed, a column added with a new check (ADD kept)', fixture: 'renamed-table-add-check', keys: [RENAME] },
   { name: 'renamed, a column renamed with a not-null set', fixture: 'renamed-table-rename-column', keys: [RENAME, RENAME] },
-  { name: 'renamed, a column added with a not-null dropped (ADD lost)', fixture: 'renamed-table-add-lost', keys: [RENAME], refused: [fill('mother', 'x')] },
+  { name: 'renamed, a column added with a not-null dropped (ADD lost)', fixture: 'renamed-table-add-lost', keys: [RENAME], refused: [fill('mother', 'x'), FILLS] },
   {
     name: 'renamed, an index added with a new check (CREATE INDEX before the rebuild)',
     fixture: 'renamed-table-index',
@@ -165,17 +168,17 @@ cases('renamed table', [
 ]);
 cases('on that table', [{ name: 'case Q: a new child and its index before the parent rebuild', fixture: 'on-that-table' }]);
 cases('referenced table', [
-  { name: 'parent rebuilt under its child', fixture: 'referenced', actions: ACTIONS, refused: [referenced('parent', 'child'), HOW_TO] },
-  { name: 'self-referencing table rebuilt', fixture: 'self-referencing', actions: ACTIONS, refused: [selfRef('node'), HOW_TO] },
-  { name: 'SK: an existing column given a key to its own table', fixture: 'self-key', actions: ACTIONS, refused: [selfRef('node'), HOW_TO] },
+  { name: 'parent rebuilt under its child', fixture: 'referenced', refused: [referenced('parent', 'child'), HOW_TO] },
+  { name: 'self-referencing table rebuilt', fixture: 'self-referencing', refused: [selfRef('node'), HOW_TO] },
+  { name: 'SK: an existing column given a key to its own table', fixture: 'self-key', refused: [selfRef('node'), HOW_TO] },
   { name: 'X1: the child drops an index and gains its key', fixture: 'key-added-first-x1', refused: keyFirst('parent', 'child') },
   { name: 'X3: both set a not-null, the child sorting first', fixture: 'key-added-first-x3', refused: keyFirst('parent', 'child') },
-  { name: 'a child rebuilt', fixture: 'child-rebuilt', actions: ACTIONS },
-  { name: 'GK: the parent block first, then the child gains its key', fixture: 'key-added-after-gk', actions: ACTIONS },
+  { name: 'a child rebuilt', fixture: 'child-rebuilt' },
+  { name: 'GK: the parent block first, then the child gains its key', fixture: 'key-added-after-gk' },
   { name: 'X3a: the parent sorting first', fixture: 'key-added-after-x3a' },
-  { name: 'T1: the child dropped before the parent rebuild', fixture: 'child-dropped-first-t1', actions: ACTIONS },
-  { name: 'KD: the child removes its key first', fixture: 'key-removed-first-kd', actions: ACTIONS },
-  { name: 'KDi: the child removes its key, the parent drops an index', fixture: 'key-removed-first-kdi', actions: ACTIONS },
+  { name: 'T1: the child dropped before the parent rebuild', fixture: 'child-dropped-first-t1' },
+  { name: 'KD: the child removes its key first', fixture: 'key-removed-first-kd' },
+  { name: 'KDi: the child removes its key, the parent drops an index', fixture: 'key-removed-first-kdi' },
   { name: 'GK and T1 in one run', fixture: 'gk-t1-one-run' },
 ]);
 cases('renamed referenced table', [
@@ -187,11 +190,11 @@ cases('renamed referenced table', [
   { name: 'RNG: parent renamed, a grandchild under child', fixture: 'renamed-grandparent-rng', keys: [RENAME], refused: [referenced('child', 'grandchild'), HOW_TO] },
 ]);
 cases('dropped table', [
-  { name: 'parent dropped while its child loses the key', fixture: 'dropped-still-referenced', actions: ACTIONS, refused: dropped('parent', 'child') },
-  { name: 'parent and child dropped together', fixture: 'dropped-together', actions: ACTIONS },
+  { name: 'parent dropped while its child loses the key', fixture: 'dropped-still-referenced', refused: dropped('parent', 'child') },
+  { name: 'parent and child dropped together', fixture: 'dropped-together' },
 ]);
 
-describe('pass-through', () => {
+describe.concurrent('pass-through', () => {
   it('a new table with an index is accepted; a run with no change writes nothing', async () => {
     await runCase({ name: 'new table', fixture: 'pass-through' }, 'cascade');
   });
@@ -206,7 +209,7 @@ describe('pass-through', () => {
   });
 });
 
-describe('no terminal', () => {
+describe.concurrent('no terminal', () => {
   it('a rename drizzle-kit cannot ask about fails, the tree unchanged', async () => {
     const db = makeDb();
     await generateUpTo(db, 'renamed-parent-rn-p', 2);
@@ -226,7 +229,7 @@ describe('no terminal', () => {
   });
 });
 
-describe('swallowed errors', () => {
+describe.concurrent('swallowed errors', () => {
   it('a merge-conflicted journal: drizzle-kit runs once, its SyntaxError passed through, exit 1', async () => {
     const db = makeDb();
     await generateUpTo(db, 'add-with-rebuild', 2);
@@ -260,7 +263,7 @@ describe('swallowed errors', () => {
   });
 });
 
-describe('config variants', () => {
+describe.concurrent('config variants', () => {
   for (const options of [{ prefix: 'index' as const }, { breakpoints: false }]) {
     const label = JSON.stringify(options);
     it(`${label}: an add with rebuild is refused`, async () => {
@@ -294,7 +297,7 @@ function appendHandWritten(db: Db): void {
   writeFileSync(path.join(db.migrationsDir(), `${tag}.sql`), "INSERT INTO `users` (`name`, `y`) VALUES ('seed', 'seed');\n");
 }
 
-describe('entries without snapshots', () => {
+describe.concurrent('entries without snapshots', () => {
   it('gco-iam shape: an add with rebuild is refused', async () => {
     const db = makeDb({ prefix: 'index' });
     await generateUpTo(db, 'add-with-rebuild', 2);
@@ -313,7 +316,7 @@ describe('entries without snapshots', () => {
   });
 });
 
-describe('unnamed snapshot', () => {
+describe.concurrent('unnamed snapshot', () => {
   for (const prefix of ['timestamp', 'index'] as const) {
     it(`${prefix}: an undone migration's snapshot is refused before drizzle-kit runs`, async () => {
       const db = makeDb({ prefix });
@@ -365,11 +368,6 @@ describe('unnamed snapshot', () => {
     await nextSecond(db);
     const result = await generateInProcess(db);
     expect(result.code, result.output).toBe(0);
-    const sql = Object.entries(result.written).find(([name]) => !existsSync(path.join(db.migrationsDir(), name)) || name !== '')?.[1];
     expect(Object.values(result.written).some((s) => s.trim() === 'ALTER TABLE `users` ADD `y` text;')).toBe(true);
-    expect(sql).toBeDefined();
   });
 });
-
-// Keeps appendFileSync referenced for the hand-written journal helpers above.
-void appendFileSync;

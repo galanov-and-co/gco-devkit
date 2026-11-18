@@ -163,12 +163,12 @@ describe('package export', () => {
   it('@galanov-and-co/d1-migrate/rebuild-guard exports the check and the tree functions from dist/', () => {
     const script = [
       "const m = await import('@galanov-and-co/d1-migrate/rebuild-guard');",
-      "console.log(['checkFills', 'recordTree', 'restoreTree', 'findUnnamedSnapshot'].map((n) => typeof m[n]).join(','));",
+      "console.log(['checkFills', 'checkMigration', 'recordTree', 'restoreTree', 'findUnnamedSnapshot'].map((n) => typeof m[n]).join(','));",
     ].join('\n');
     const run = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: PACKAGE_DIR, encoding: 'utf8' });
     expect(run.stderr).toBe('');
-    expect(run.stdout.trim()).toBe('function,function,function,function');
+    expect(run.stdout.trim()).toBe('function,function,function,function,function');
     const types = readFileSync(path.join(PACKAGE_DIR, 'dist', 'rebuild-guard.d.ts'), 'utf8');
-    for (const name of ['checkFills', 'findUnnamedSnapshot', 'recordTree', 'restoreTree']) expect(types).toContain(name);
+    for (const name of ['checkFills', 'checkMigration', 'findUnnamedSnapshot', 'recordTree', 'restoreTree']) expect(types).toContain(name);
   });
 });

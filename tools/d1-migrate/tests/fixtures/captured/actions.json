@@ -1,0 +1,3836 @@
+[
+  {
+    "fixture": "referenced",
+    "action": "cascade",
+    "sql": "PRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_parent` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`n` text NOT NULL\n);\n--> statement-breakpoint\nINSERT INTO `__new_parent`(\"id\", \"n\") SELECT \"id\", \"n\" FROM `parent`;--> statement-breakpoint\nDROP TABLE `parent`;--> statement-breakpoint\nALTER TABLE `__new_parent` RENAME TO `parent`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;",
+    "previousSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "cascade",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "cascade",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": true,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "referenced",
+    "action": "set null",
+    "sql": "PRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_parent` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`n` text NOT NULL\n);\n--> statement-breakpoint\nINSERT INTO `__new_parent`(\"id\", \"n\") SELECT \"id\", \"n\" FROM `parent`;--> statement-breakpoint\nDROP TABLE `parent`;--> statement-breakpoint\nALTER TABLE `__new_parent` RENAME TO `parent`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;",
+    "previousSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "set null",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "set null",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": true,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "referenced",
+    "action": "no action",
+    "sql": "PRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_parent` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`n` text NOT NULL\n);\n--> statement-breakpoint\nINSERT INTO `__new_parent`(\"id\", \"n\") SELECT \"id\", \"n\" FROM `parent`;--> statement-breakpoint\nDROP TABLE `parent`;--> statement-breakpoint\nALTER TABLE `__new_parent` RENAME TO `parent`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;",
+    "previousSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "no action",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "no action",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": true,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "self-referencing",
+    "action": "cascade",
+    "sql": "PRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_node` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`pid` integer,\n\t`n` text NOT NULL,\n\tFOREIGN KEY (`pid`) REFERENCES `node`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nINSERT INTO `__new_node`(\"id\", \"pid\", \"n\") SELECT \"id\", \"pid\", \"n\" FROM `node`;--> statement-breakpoint\nDROP TABLE `node`;--> statement-breakpoint\nALTER TABLE `__new_node` RENAME TO `node`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;",
+    "previousSnapshot": {
+      "tables": {
+        "node": {
+          "name": "node",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "node_pid_node_id_fk": {
+              "name": "node_pid_node_id_fk",
+              "tableFrom": "node",
+              "tableTo": "node",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "cascade",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "node": {
+          "name": "node",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": true,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "node_pid_node_id_fk": {
+              "name": "node_pid_node_id_fk",
+              "tableFrom": "node",
+              "tableTo": "node",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "cascade",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "self-referencing",
+    "action": "set null",
+    "sql": "PRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_node` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`pid` integer,\n\t`n` text NOT NULL,\n\tFOREIGN KEY (`pid`) REFERENCES `node`(`id`) ON UPDATE no action ON DELETE set null\n);\n--> statement-breakpoint\nINSERT INTO `__new_node`(\"id\", \"pid\", \"n\") SELECT \"id\", \"pid\", \"n\" FROM `node`;--> statement-breakpoint\nDROP TABLE `node`;--> statement-breakpoint\nALTER TABLE `__new_node` RENAME TO `node`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;",
+    "previousSnapshot": {
+      "tables": {
+        "node": {
+          "name": "node",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "node_pid_node_id_fk": {
+              "name": "node_pid_node_id_fk",
+              "tableFrom": "node",
+              "tableTo": "node",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "set null",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "node": {
+          "name": "node",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": true,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "node_pid_node_id_fk": {
+              "name": "node_pid_node_id_fk",
+              "tableFrom": "node",
+              "tableTo": "node",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "set null",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "self-referencing",
+    "action": "no action",
+    "sql": "PRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_node` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`pid` integer,\n\t`n` text NOT NULL,\n\tFOREIGN KEY (`pid`) REFERENCES `node`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nINSERT INTO `__new_node`(\"id\", \"pid\", \"n\") SELECT \"id\", \"pid\", \"n\" FROM `node`;--> statement-breakpoint\nDROP TABLE `node`;--> statement-breakpoint\nALTER TABLE `__new_node` RENAME TO `node`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;",
+    "previousSnapshot": {
+      "tables": {
+        "node": {
+          "name": "node",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "node_pid_node_id_fk": {
+              "name": "node_pid_node_id_fk",
+              "tableFrom": "node",
+              "tableTo": "node",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "no action",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "node": {
+          "name": "node",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": true,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "node_pid_node_id_fk": {
+              "name": "node_pid_node_id_fk",
+              "tableFrom": "node",
+              "tableTo": "node",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "no action",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "self-key",
+    "action": "cascade",
+    "sql": "PRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_node` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`pid` integer,\n\t`n` text,\n\tFOREIGN KEY (`pid`) REFERENCES `node`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nINSERT INTO `__new_node`(\"id\", \"pid\", \"n\") SELECT \"id\", \"pid\", \"n\" FROM `node`;--> statement-breakpoint\nDROP TABLE `node`;--> statement-breakpoint\nALTER TABLE `__new_node` RENAME TO `node`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;",
+    "previousSnapshot": {
+      "tables": {
+        "node": {
+          "name": "node",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "node": {
+          "name": "node",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "node_pid_node_id_fk": {
+              "name": "node_pid_node_id_fk",
+              "tableFrom": "node",
+              "tableTo": "node",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "cascade",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "self-key",
+    "action": "set null",
+    "sql": "PRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_node` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`pid` integer,\n\t`n` text,\n\tFOREIGN KEY (`pid`) REFERENCES `node`(`id`) ON UPDATE no action ON DELETE set null\n);\n--> statement-breakpoint\nINSERT INTO `__new_node`(\"id\", \"pid\", \"n\") SELECT \"id\", \"pid\", \"n\" FROM `node`;--> statement-breakpoint\nDROP TABLE `node`;--> statement-breakpoint\nALTER TABLE `__new_node` RENAME TO `node`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;",
+    "previousSnapshot": {
+      "tables": {
+        "node": {
+          "name": "node",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "node": {
+          "name": "node",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "node_pid_node_id_fk": {
+              "name": "node_pid_node_id_fk",
+              "tableFrom": "node",
+              "tableTo": "node",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "set null",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "self-key",
+    "action": "no action",
+    "sql": "PRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_node` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`pid` integer,\n\t`n` text,\n\tFOREIGN KEY (`pid`) REFERENCES `node`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nINSERT INTO `__new_node`(\"id\", \"pid\", \"n\") SELECT \"id\", \"pid\", \"n\" FROM `node`;--> statement-breakpoint\nDROP TABLE `node`;--> statement-breakpoint\nALTER TABLE `__new_node` RENAME TO `node`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;",
+    "previousSnapshot": {
+      "tables": {
+        "node": {
+          "name": "node",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "node": {
+          "name": "node",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "node_pid_node_id_fk": {
+              "name": "node_pid_node_id_fk",
+              "tableFrom": "node",
+              "tableTo": "node",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "no action",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "child-rebuilt",
+    "action": "cascade",
+    "sql": "PRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_child` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`pid` integer,\n\t`m` text NOT NULL,\n\tFOREIGN KEY (`pid`) REFERENCES `parent`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nINSERT INTO `__new_child`(\"id\", \"pid\", \"m\") SELECT \"id\", \"pid\", \"m\" FROM `child`;--> statement-breakpoint\nDROP TABLE `child`;--> statement-breakpoint\nALTER TABLE `__new_child` RENAME TO `child`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;",
+    "previousSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            },
+            "m": {
+              "name": "m",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "cascade",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            },
+            "m": {
+              "name": "m",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": true,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "cascade",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "child-rebuilt",
+    "action": "set null",
+    "sql": "PRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_child` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`pid` integer,\n\t`m` text NOT NULL,\n\tFOREIGN KEY (`pid`) REFERENCES `parent`(`id`) ON UPDATE no action ON DELETE set null\n);\n--> statement-breakpoint\nINSERT INTO `__new_child`(\"id\", \"pid\", \"m\") SELECT \"id\", \"pid\", \"m\" FROM `child`;--> statement-breakpoint\nDROP TABLE `child`;--> statement-breakpoint\nALTER TABLE `__new_child` RENAME TO `child`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;",
+    "previousSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            },
+            "m": {
+              "name": "m",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "set null",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            },
+            "m": {
+              "name": "m",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": true,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "set null",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "child-rebuilt",
+    "action": "no action",
+    "sql": "PRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_child` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`pid` integer,\n\t`m` text NOT NULL,\n\tFOREIGN KEY (`pid`) REFERENCES `parent`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nINSERT INTO `__new_child`(\"id\", \"pid\", \"m\") SELECT \"id\", \"pid\", \"m\" FROM `child`;--> statement-breakpoint\nDROP TABLE `child`;--> statement-breakpoint\nALTER TABLE `__new_child` RENAME TO `child`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;",
+    "previousSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            },
+            "m": {
+              "name": "m",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "no action",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            },
+            "m": {
+              "name": "m",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": true,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "no action",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "key-added-after-gk",
+    "action": "cascade",
+    "sql": "PRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_parent` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`n` text NOT NULL\n);\n--> statement-breakpoint\nINSERT INTO `__new_parent`(\"id\", \"n\") SELECT \"id\", \"n\" FROM `parent`;--> statement-breakpoint\nDROP TABLE `parent`;--> statement-breakpoint\nALTER TABLE `__new_parent` RENAME TO `parent`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;--> statement-breakpoint\nCREATE TABLE `__new_child` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`pid` integer,\n\tFOREIGN KEY (`pid`) REFERENCES `parent`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nINSERT INTO `__new_child`(\"id\", \"pid\") SELECT \"id\", \"pid\" FROM `child`;--> statement-breakpoint\nDROP TABLE `child`;--> statement-breakpoint\nALTER TABLE `__new_child` RENAME TO `child`;",
+    "previousSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "cascade",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": true,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "key-added-after-gk",
+    "action": "set null",
+    "sql": "PRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_parent` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`n` text NOT NULL\n);\n--> statement-breakpoint\nINSERT INTO `__new_parent`(\"id\", \"n\") SELECT \"id\", \"n\" FROM `parent`;--> statement-breakpoint\nDROP TABLE `parent`;--> statement-breakpoint\nALTER TABLE `__new_parent` RENAME TO `parent`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;--> statement-breakpoint\nCREATE TABLE `__new_child` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`pid` integer,\n\tFOREIGN KEY (`pid`) REFERENCES `parent`(`id`) ON UPDATE no action ON DELETE set null\n);\n--> statement-breakpoint\nINSERT INTO `__new_child`(\"id\", \"pid\") SELECT \"id\", \"pid\" FROM `child`;--> statement-breakpoint\nDROP TABLE `child`;--> statement-breakpoint\nALTER TABLE `__new_child` RENAME TO `child`;",
+    "previousSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "set null",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": true,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "key-added-after-gk",
+    "action": "no action",
+    "sql": "PRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_parent` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`n` text NOT NULL\n);\n--> statement-breakpoint\nINSERT INTO `__new_parent`(\"id\", \"n\") SELECT \"id\", \"n\" FROM `parent`;--> statement-breakpoint\nDROP TABLE `parent`;--> statement-breakpoint\nALTER TABLE `__new_parent` RENAME TO `parent`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;--> statement-breakpoint\nCREATE TABLE `__new_child` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`pid` integer,\n\tFOREIGN KEY (`pid`) REFERENCES `parent`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nINSERT INTO `__new_child`(\"id\", \"pid\") SELECT \"id\", \"pid\" FROM `child`;--> statement-breakpoint\nDROP TABLE `child`;--> statement-breakpoint\nALTER TABLE `__new_child` RENAME TO `child`;",
+    "previousSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "no action",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": true,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "child-dropped-first-t1",
+    "action": "cascade",
+    "sql": "DROP TABLE `child`;--> statement-breakpoint\nPRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_parent` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`n` text NOT NULL\n);\n--> statement-breakpoint\nINSERT INTO `__new_parent`(\"id\", \"n\") SELECT \"id\", \"n\" FROM `parent`;--> statement-breakpoint\nDROP TABLE `parent`;--> statement-breakpoint\nALTER TABLE `__new_parent` RENAME TO `parent`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;",
+    "previousSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "cascade",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": true,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "child-dropped-first-t1",
+    "action": "set null",
+    "sql": "DROP TABLE `child`;--> statement-breakpoint\nPRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_parent` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`n` text NOT NULL\n);\n--> statement-breakpoint\nINSERT INTO `__new_parent`(\"id\", \"n\") SELECT \"id\", \"n\" FROM `parent`;--> statement-breakpoint\nDROP TABLE `parent`;--> statement-breakpoint\nALTER TABLE `__new_parent` RENAME TO `parent`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;",
+    "previousSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "set null",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": true,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "child-dropped-first-t1",
+    "action": "no action",
+    "sql": "DROP TABLE `child`;--> statement-breakpoint\nPRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_parent` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`n` text NOT NULL\n);\n--> statement-breakpoint\nINSERT INTO `__new_parent`(\"id\", \"n\") SELECT \"id\", \"n\" FROM `parent`;--> statement-breakpoint\nDROP TABLE `parent`;--> statement-breakpoint\nALTER TABLE `__new_parent` RENAME TO `parent`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;",
+    "previousSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "no action",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": true,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "key-removed-first-kd",
+    "action": "cascade",
+    "sql": "PRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_child` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`pid` integer\n);\n--> statement-breakpoint\nINSERT INTO `__new_child`(\"id\", \"pid\") SELECT \"id\", \"pid\" FROM `child`;--> statement-breakpoint\nDROP TABLE `child`;--> statement-breakpoint\nALTER TABLE `__new_child` RENAME TO `child`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;--> statement-breakpoint\nCREATE TABLE `__new_parent` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`n` text NOT NULL\n);\n--> statement-breakpoint\nINSERT INTO `__new_parent`(\"id\", \"n\") SELECT \"id\", \"n\" FROM `parent`;--> statement-breakpoint\nDROP TABLE `parent`;--> statement-breakpoint\nALTER TABLE `__new_parent` RENAME TO `parent`;",
+    "previousSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "cascade",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": true,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "key-removed-first-kd",
+    "action": "set null",
+    "sql": "PRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_child` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`pid` integer\n);\n--> statement-breakpoint\nINSERT INTO `__new_child`(\"id\", \"pid\") SELECT \"id\", \"pid\" FROM `child`;--> statement-breakpoint\nDROP TABLE `child`;--> statement-breakpoint\nALTER TABLE `__new_child` RENAME TO `child`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;--> statement-breakpoint\nCREATE TABLE `__new_parent` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`n` text NOT NULL\n);\n--> statement-breakpoint\nINSERT INTO `__new_parent`(\"id\", \"n\") SELECT \"id\", \"n\" FROM `parent`;--> statement-breakpoint\nDROP TABLE `parent`;--> statement-breakpoint\nALTER TABLE `__new_parent` RENAME TO `parent`;",
+    "previousSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "set null",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": true,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "key-removed-first-kd",
+    "action": "no action",
+    "sql": "PRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_child` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`pid` integer\n);\n--> statement-breakpoint\nINSERT INTO `__new_child`(\"id\", \"pid\") SELECT \"id\", \"pid\" FROM `child`;--> statement-breakpoint\nDROP TABLE `child`;--> statement-breakpoint\nALTER TABLE `__new_child` RENAME TO `child`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;--> statement-breakpoint\nCREATE TABLE `__new_parent` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`n` text NOT NULL\n);\n--> statement-breakpoint\nINSERT INTO `__new_parent`(\"id\", \"n\") SELECT \"id\", \"n\" FROM `parent`;--> statement-breakpoint\nDROP TABLE `parent`;--> statement-breakpoint\nALTER TABLE `__new_parent` RENAME TO `parent`;",
+    "previousSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "no action",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": true,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "key-removed-first-kdi",
+    "action": "cascade",
+    "sql": "PRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_child` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`pid` integer\n);\n--> statement-breakpoint\nINSERT INTO `__new_child`(\"id\", \"pid\") SELECT \"id\", \"pid\" FROM `child`;--> statement-breakpoint\nDROP TABLE `child`;--> statement-breakpoint\nALTER TABLE `__new_child` RENAME TO `child`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;--> statement-breakpoint\nCREATE TABLE `__new_parent` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`n` text NOT NULL\n);\n--> statement-breakpoint\nINSERT INTO `__new_parent`(\"id\", \"n\") SELECT \"id\", \"n\" FROM `parent`;--> statement-breakpoint\nDROP TABLE `parent`;--> statement-breakpoint\nALTER TABLE `__new_parent` RENAME TO `parent`;",
+    "previousSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "cascade",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {
+            "parent_n_idx": {
+              "name": "parent_n_idx",
+              "columns": [
+                "n"
+              ],
+              "isUnique": false
+            }
+          },
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": true,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "key-removed-first-kdi",
+    "action": "set null",
+    "sql": "PRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_child` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`pid` integer\n);\n--> statement-breakpoint\nINSERT INTO `__new_child`(\"id\", \"pid\") SELECT \"id\", \"pid\" FROM `child`;--> statement-breakpoint\nDROP TABLE `child`;--> statement-breakpoint\nALTER TABLE `__new_child` RENAME TO `child`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;--> statement-breakpoint\nCREATE TABLE `__new_parent` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`n` text NOT NULL\n);\n--> statement-breakpoint\nINSERT INTO `__new_parent`(\"id\", \"n\") SELECT \"id\", \"n\" FROM `parent`;--> statement-breakpoint\nDROP TABLE `parent`;--> statement-breakpoint\nALTER TABLE `__new_parent` RENAME TO `parent`;",
+    "previousSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "set null",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {
+            "parent_n_idx": {
+              "name": "parent_n_idx",
+              "columns": [
+                "n"
+              ],
+              "isUnique": false
+            }
+          },
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": true,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "key-removed-first-kdi",
+    "action": "no action",
+    "sql": "PRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_child` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`pid` integer\n);\n--> statement-breakpoint\nINSERT INTO `__new_child`(\"id\", \"pid\") SELECT \"id\", \"pid\" FROM `child`;--> statement-breakpoint\nDROP TABLE `child`;--> statement-breakpoint\nALTER TABLE `__new_child` RENAME TO `child`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;--> statement-breakpoint\nCREATE TABLE `__new_parent` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`n` text NOT NULL\n);\n--> statement-breakpoint\nINSERT INTO `__new_parent`(\"id\", \"n\") SELECT \"id\", \"n\" FROM `parent`;--> statement-breakpoint\nDROP TABLE `parent`;--> statement-breakpoint\nALTER TABLE `__new_parent` RENAME TO `parent`;",
+    "previousSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "no action",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {
+            "parent_n_idx": {
+              "name": "parent_n_idx",
+              "columns": [
+                "n"
+              ],
+              "isUnique": false
+            }
+          },
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": true,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "dropped-still-referenced",
+    "action": "cascade",
+    "sql": "DROP TABLE `parent`;--> statement-breakpoint\nPRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_child` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`pid` integer\n);\n--> statement-breakpoint\nINSERT INTO `__new_child`(\"id\", \"pid\") SELECT \"id\", \"pid\" FROM `child`;--> statement-breakpoint\nDROP TABLE `child`;--> statement-breakpoint\nALTER TABLE `__new_child` RENAME TO `child`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;",
+    "previousSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "cascade",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "dropped-still-referenced",
+    "action": "set null",
+    "sql": "DROP TABLE `parent`;--> statement-breakpoint\nPRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_child` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`pid` integer\n);\n--> statement-breakpoint\nINSERT INTO `__new_child`(\"id\", \"pid\") SELECT \"id\", \"pid\" FROM `child`;--> statement-breakpoint\nDROP TABLE `child`;--> statement-breakpoint\nALTER TABLE `__new_child` RENAME TO `child`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;",
+    "previousSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "set null",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "dropped-still-referenced",
+    "action": "no action",
+    "sql": "DROP TABLE `parent`;--> statement-breakpoint\nPRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_child` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`pid` integer\n);\n--> statement-breakpoint\nINSERT INTO `__new_child`(\"id\", \"pid\") SELECT \"id\", \"pid\" FROM `child`;--> statement-breakpoint\nDROP TABLE `child`;--> statement-breakpoint\nALTER TABLE `__new_child` RENAME TO `child`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;",
+    "previousSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "no action",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "dropped-together",
+    "action": "cascade",
+    "sql": "DROP TABLE `child`;--> statement-breakpoint\nDROP TABLE `parent`;",
+    "previousSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "cascade",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "users": {
+          "name": "users",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "name": {
+              "name": "name",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "users": {
+          "name": "users",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "name": {
+              "name": "name",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "dropped-together",
+    "action": "set null",
+    "sql": "DROP TABLE `child`;--> statement-breakpoint\nDROP TABLE `parent`;",
+    "previousSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "set null",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "users": {
+          "name": "users",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "name": {
+              "name": "name",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "users": {
+          "name": "users",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "name": {
+              "name": "name",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  },
+  {
+    "fixture": "dropped-together",
+    "action": "no action",
+    "sql": "DROP TABLE `child`;--> statement-breakpoint\nDROP TABLE `parent`;",
+    "previousSnapshot": {
+      "tables": {
+        "child": {
+          "name": "child",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "pid": {
+              "name": "pid",
+              "type": "integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {
+            "child_pid_parent_id_fk": {
+              "name": "child_pid_parent_id_fk",
+              "tableFrom": "child",
+              "tableTo": "parent",
+              "columnsFrom": [
+                "pid"
+              ],
+              "columnsTo": [
+                "id"
+              ],
+              "onDelete": "no action",
+              "onUpdate": "no action"
+            }
+          },
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "parent": {
+          "name": "parent",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "n": {
+              "name": "n",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        },
+        "users": {
+          "name": "users",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "name": {
+              "name": "name",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    },
+    "newSnapshot": {
+      "tables": {
+        "users": {
+          "name": "users",
+          "columns": {
+            "id": {
+              "name": "id",
+              "type": "integer",
+              "primaryKey": true,
+              "notNull": true,
+              "autoincrement": false
+            },
+            "name": {
+              "name": "name",
+              "type": "text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoincrement": false
+            }
+          },
+          "indexes": {},
+          "foreignKeys": {},
+          "compositePrimaryKeys": {},
+          "uniqueConstraints": {},
+          "checkConstraints": {}
+        }
+      },
+      "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+      }
+    }
+  }
+]
