@@ -86,13 +86,17 @@ describe('refused run', () => {
   it('a journal idx that is not a whole number is unrecognised', async () => {
     const db = seed('accepted');
     const before = treeHash(db.schemaDir());
+    let tag = '';
     const runner = (dir: string): Promise<DrizzleKitRun> => {
       const migrations = path.join(dir, 'migrations');
       cpSync(path.join(CAPTURED, 'accepted', 'after'), migrations, { recursive: true });
       const file = path.join(migrations, 'meta', '_journal.json');
-      const journal = JSON.parse(readFileSync(file, 'utf8')) as { entries: { idx: unknown }[] };
+      const journal = JSON.parse(readFileSync(file, 'utf8')) as { entries: { idx: unknown; tag: string }[] };
       const last = journal.entries.at(-1);
-      if (last) last.idx = 'one';
+      if (last) {
+        last.idx = 'one';
+        tag = last.tag;
+      }
       writeFileSync(file, JSON.stringify(journal, null, 2));
       return Promise.resolve({ status: 0, stderr: '' });
     };
@@ -100,9 +104,9 @@ describe('refused run', () => {
     expect(result.code).toBe(1);
     expect(result.output).toBe(
       [
-        'd1-migrate: cannot check public/migrations/meta/_journal.json: a table rebuild this check does not recognise',
-        '  a journal entry has an idx that is not a whole number',
-        'Nothing was written for public. Open an issue on galanov-and-co/gco-devkit with public/migrations/meta/_journal.json attached.',
+        `d1-migrate: cannot check public/migrations/${tag}.sql: a migration this check cannot read`,
+        '  its journal entry has idx "one", which is not a whole number',
+        'Nothing was written for public. Open an issue on galanov-and-co/gco-devkit with this message.',
       ].join('\n'),
     );
     expect(treeHash(db.schemaDir())).toEqual(before);
@@ -114,7 +118,7 @@ describe('refused run', () => {
     const before = treeHash(db.schemaDir());
     const result = await gen(db, standIn('accepted', 0).runner);
     expect(result.code).toBe(1);
-    expect(result.output).toMatch(/^d1-migrate: cannot check public\/migrations\/\S+\.sql: a table rebuild this check does not recognise\n  more than one new journal entry\nNothing was written for public\. Open an issue on galanov-and-co\/gco-devkit with /);
+    expect(result.output).toMatch(/^d1-migrate: cannot check public\/migrations\/\S+\.sql: a migration this check cannot read\n  more than one new journal entry\nNothing was written for public\. Open an issue on galanov-and-co\/gco-devkit with this message\.$/);
     expect(treeHash(db.schemaDir())).toEqual(before);
   });
 });

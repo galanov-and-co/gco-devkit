@@ -112,11 +112,9 @@ export function refusalMessage(
 ): string | undefined {
   if (result.unrecognised !== undefined) {
     return [
-      `d1-migrate: cannot check ${file}: a table rebuild this check does not recognise`,
+      `d1-migrate: cannot check ${file}: a migration this check cannot read`,
       `  ${result.unrecognised}`,
-      nothingWritten(schema, [
-        `Open an issue on galanov-and-co/gco-devkit with ${file} attached.`,
-      ]),
+      nothingWritten(schema, ['Open an issue on galanov-and-co/gco-devkit with this message.']),
     ].join('\n');
   }
   const lines: string[] = [];
@@ -173,8 +171,12 @@ function checkNewMigration(schema: string, schemaDir: string, record: TreeRecord
   const unrecognised = (file: string, reason: string): string =>
     refusalMessage(schema, file, { fills: [], indexes: [], drops: [], unrecognised: reason }) ?? '';
   if (after === undefined) return unrecognised(path.join(schema, journalRel), 'the journal does not parse');
-  if (![...before, ...after].every((entry) => Number.isInteger(entry.idx))) {
-    return unrecognised(path.join(schema, journalRel), 'a journal entry has an idx that is not a whole number');
+  const badIdx = [...before, ...after].find((entry) => !Number.isInteger(entry.idx));
+  if (badIdx) {
+    return unrecognised(
+      path.join(schema, 'migrations', `${String(badIdx.tag)}.sql`),
+      `its journal entry has idx ${JSON.stringify(badIdx.idx)}, which is not a whole number`,
+    );
   }
   const added = after.filter((entry) => Number(entry.idx) > lastIdx);
   if (added.length === 0) return undefined;
