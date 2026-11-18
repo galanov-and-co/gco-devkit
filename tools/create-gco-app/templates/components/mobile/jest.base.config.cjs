@@ -24,6 +24,16 @@ module.exports = {
   // `renderRouter` turns fake timers on, so `Intl` stays real. A test that
   // passes its own `doNotFake` replaces this list, so it names `Intl` too.
   fakeTimers: { doNotFake: ['Intl'] },
+  // CI runs jest on a cold transform cache, on shared runners. A test whose
+  // first step renders the app transforms what it reaches inside the test: the
+  // router, the providers, and the catalog and Intl data a language loads. On
+  // an idle machine at Expo SDK 58 that first render takes about 5 s (2.6 s on
+  // SDK 57), because react-native-reanimated 4.7's mock loads its native
+  // initializers and the Sentry SDK resolves to an ESM build that is
+  // transformed. Under load it took 4 to 20 s locally on both SDKs, and CI ran
+  // one such file in 184 s. jest's 5 s default fails these tests on load alone,
+  // so each test gets 60 s. A hung test still fails, at 60 s.
+  testTimeout: 60_000,
   // `@/*` path alias — mirrors tsconfig `paths` so tests import the same way
   // source does.
   moduleNameMapper: {
