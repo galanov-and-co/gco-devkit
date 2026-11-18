@@ -2,8 +2,8 @@
 
 # Base: Microsoft Playwright container — pre-installed Chromium/Firefox/WebKit,
 # system fonts, and the Linux deps required for deterministic screenshots.
-# Pin EXACTLY matches the version the create-gco-app frontend template uses
-# (templates/components/frontend/package.json.eta `@playwright/test` catalog
+# Pin EXACTLY matches the version the create-gco-app website template uses
+# (templates/components/website/package.json.eta `@playwright/test` catalog
 # entry). Renovate bumps this in lock-step with the template via the `docker`
 # manager on FROM lines.
 FROM mcr.microsoft.com/playwright:v1.61.1
@@ -63,7 +63,7 @@ WORKDIR /work
 # PNGs on `vrt:update`), so the container must run as the uid that owns that
 # workspace, which only the call site knows. The create-gco-app scripts pass
 # `--user "$(id -u):$(id -g)"`: see `vrt:check` / `vrt:update` in
-# `tools/create-gco-app/templates/components/frontend/package.json.eta`. On a
+# `tools/create-gco-app/templates/components/website/package.json.eta`. On a
 # Linux host a run as root left root-owned files the user could not delete
 # (gco-devkit#1306); Docker Desktop on macOS maps every write to the host user
 # either way, so there the flag changes no file ownership. Projects whose scripts
