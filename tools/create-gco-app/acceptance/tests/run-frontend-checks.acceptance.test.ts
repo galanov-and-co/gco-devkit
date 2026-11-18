@@ -320,6 +320,14 @@ async function installBrowsers(
  */
 let lighthouseEnv: Record<string, string> = {};
 
+/**
+ * Chromium will not start as root with its sandbox on (`Running as root without
+ * --no-sandbox is not supported`), and the fleet runs its jobs as root (packed run
+ * 44182296011). `autorun` hands every `--collect.*` flag to its `collect` step.
+ */
+const lighthouseArgs: string[] =
+  process.getuid?.() === 0 ? ['--collect.settings.chromeFlags=--no-sandbox'] : [];
+
 async function playwrightChromium(
   scaffold: GeneratedScaffold,
   frontendName: string,
@@ -2157,6 +2165,7 @@ function frontendChecks(
         const startedAt = Date.now();
         const result = await feScript(scaffold, name, {
           script: 'performance:lighthouse',
+          args: lighthouseArgs,
           timeout: 12 * 60_000,
           env: lighthouseEnv,
         });

@@ -278,6 +278,19 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
       '@expo/fingerprint with glob >= 14.0.2.',
     appliesTo: (components) => components.some((c) => c.type === 'mobile'),
   },
+  {
+    // `@0.35.2`: wrangler and astro already resolve sharp 0.35.5 in range, so
+    // only the exactly pinned copy is moved.
+    selector: 'sharp@0.35.2',
+    floor: '0.35.5',
+    reason:
+      'sharp 0.35.5 is the first release clear of GHSA-rgj7-g3m4-5g8c (fixed 0.35.4) and ' +
+      'GHSA-wq5f-xc86-pv6w (fixed 0.35.5). A worker resolves @cloudflare/vitest-pool-workers ' +
+      '0.18.x → miniflare 4.20260722.0, which pins sharp 0.35.2 exactly, so no in-range update ' +
+      "reaches the fix. Mirrors gco-devkit's own root override.",
+    expiry: 'remove when the worker template drops @cloudflare/vitest-pool-workers (gco-devkit#1174).',
+    appliesTo: (components) => components.some((c) => c.type === 'worker'),
+  },
 ];
 
 /**
@@ -308,6 +321,12 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
  * three arrive with the first component or database (`anyComponentOrDatabase`).
  * A root-only project carries no ESLint. The @expo/fingerprint minimatch and
  * glob floors arrive with a mobile app only.
+ *
+ * The sharp floor: measured on 2026-11-17 by `pnpm why sharp` on a published
+ * scaffold with every component type and a D1 database. Only the worker's
+ * @cloudflare/vitest-pool-workers → miniflare resolves sharp 0.35.2; wrangler
+ * (a worker or a D1 database) and astro (a frontend) resolve 0.35.5 already, so
+ * the floor arrives with a worker only.
  */
 export function overridesFor(
   components: readonly { type: string }[],

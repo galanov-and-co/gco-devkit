@@ -204,6 +204,19 @@ describe('dependency sources', () => {
     expect(semver.satisfies('0.21.2', '0.23')).toBe(false);
   });
 
+  // GHSA-rgj7-g3m4-5g8c is fixed in sharp 0.35.4 and GHSA-wq5f-xc86-pv6w in
+  // 0.35.5. The key names the exactly pinned 0.35.2 only, so the copies wrangler
+  // and astro resolve in range are left alone.
+  it('moves the pinned sharp 0.35.2 to 0.35.5, past both advisories', () => {
+    const sharp = DEPENDENCY_OVERRIDES.find((o) => o.selector.startsWith('sharp'));
+    expect([sharp?.selector, sharp?.floor]).toEqual(['sharp@0.35.2', '0.35.5']);
+    expect(sharp?.expiry).toContain('gco-devkit#1174');
+    for (const affected of ['0.35.2', '0.35.4']) {
+      expect(semver.satisfies(affected, sharp?.floor ?? '')).toBe(false);
+    }
+    expect(semver.satisfies('0.35.5', sharp?.floor ?? '')).toBe(true);
+  });
+
   // Every shape `overridesFor` can be asked about, measured on a gated,
   // lockfile-only resolution per shape. undici: a worker, frontend, mobile app
   // or go service resolves undici 7 below the floor through orval and
@@ -211,7 +224,8 @@ describe('dependency sources', () => {
   // (7.29.1); a Postgres database and a bare root resolve no undici 7 at all,
   // where the checker grades the floor NOT USED and the weekly job strips it.
   // ESLint's minimatch: every component and every database lints with ESLint
-  // 10, a bare root does not. @expo/fingerprint: a mobile app only.
+  // 10, a bare root does not. @expo/fingerprint: a mobile app only. sharp: a
+  // worker only, through pool-workers' miniflare.
   const UNDICI = ['undici@7'];
   const ESLINT = [
     'eslint@10>minimatch',
@@ -219,12 +233,14 @@ describe('dependency sources', () => {
     '@typescript-eslint/typescript-estree>minimatch',
   ];
   const EXPO = ['@expo/fingerprint>minimatch', '@expo/fingerprint>glob'];
+  const SHARP = ['sharp@0.35.2'];
   it.each([
     ['nothing', [], [], []],
     ['a postgres database alone', [], [{ type: 'postgres' }], ESLINT],
     ['a d1 database alone', [], [{ type: 'd1' }], [...UNDICI, ...ESLINT]],
     ['a d1 and a postgres database', [], [{ type: 'postgres' }, { type: 'd1' }], [...UNDICI, ...ESLINT]],
-    ['a worker alone', [{ type: 'worker' }], [], [...UNDICI, ...ESLINT]],
+    ['a worker alone', [{ type: 'worker' }], [], [...UNDICI, ...ESLINT, ...SHARP]],
+    ['a worker and a d1 database', [{ type: 'worker' }], [{ type: 'd1' }], [...UNDICI, ...ESLINT, ...SHARP]],
     ['a mobile app alone', [{ type: 'mobile' }], [], [...UNDICI, ...ESLINT, ...EXPO]],
     ['a frontend and a postgres database', [{ type: 'frontend' }], [{ type: 'postgres' }], [...UNDICI, ...ESLINT]],
     ['a go service and a d1 database', [{ type: 'go' }], [{ type: 'd1' }], [...UNDICI, ...ESLINT]],
