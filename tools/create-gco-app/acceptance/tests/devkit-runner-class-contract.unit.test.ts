@@ -54,6 +54,10 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "gco-frontend-ci.yml#performance_checks",
   "gco-frontend-ci.yml#visual_regression_tests",
   "gco-frontend-vrt-baselines.yml#generate_baselines",
+  // The website twins of the three frontend entries above (RFC §6 rename step 1), hosted for the same reasons.
+  "gco-website-ci.yml#performance_checks",
+  "gco-website-ci.yml#visual_regression_tests",
+  "gco-website-vrt-baselines.yml#generate_baselines",
   "gco-mobile-e2e-android.yml#android-e2e",
   "devkit-renovate.yml#renovate",
   "gco-check-overrides.yml#check-overrides",
@@ -102,6 +106,13 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "gco-frontend-deploy-production.yml#pseudo-scan",
   "gco-frontend-deploy-staging.yml#validate-inputs",
   "gco-frontend-deploy-staging.yml#deploy-frontend-staging",
+  // The website twins of the six frontend deploy entries above (RFC §6 rename step 1), pinned by the same token.
+  "gco-website-deploy-production.yml#validate-inputs",
+  "gco-website-deploy-production.yml#check-release-exists",
+  "gco-website-deploy-production.yml#deploy-website-production",
+  "gco-website-deploy-production.yml#pseudo-scan",
+  "gco-website-deploy-staging.yml#validate-inputs",
+  "gco-website-deploy-staging.yml#deploy-website-staging",
   "gco-mobile-deploy.yml#store-release",
   "gco-mobile-deploy.yml#ota-update",
   "gco-publish-docker.yml#publish",
@@ -279,7 +290,8 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // 38 -> 39: `devkit-ci.yml#planner` joined, which packs the acceptance matrix and sets its flags.
     // 39 -> 40: `devkit-ci.yml#acceptance-ledger` joined, which checks the union of the run's ledgers.
     // 40 -> 43: `devkit-acceptance-nightly.yml`'s planner, shards and ledger job joined.
-    expect(fleet).toHaveLength(43);
+    // 43 -> 53: the ten fleet jobs of `gco-website-ci.yml` and `gco-website-psi.yml` joined (RFC §6 rename step 1).
+    expect(fleet).toHaveLength(53);
     expect([...new Set(fleet.map((routing) => routing.runsOn))]).toEqual([
       FLEET_EXPRESSION,
     ]);
@@ -290,12 +302,13 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
   // 40 -> 41 and 38 -> 39: `devkit-ci.yml#planner` joined, a local fleet job, the acceptance planner.
   // 41 -> 42 and 39 -> 40: `devkit-ci.yml#acceptance-ledger` joined, a local fleet job, the acceptance ledger check.
   // 42 -> 45 and 40 -> 43: `devkit-acceptance-nightly.yml`'s planner, shards and ledger job joined, local fleet jobs.
-  it("pins the complete 45-job fleet map and re-derives all 43 local entries", async () => {
-    expect(FLEET_ROUTE_CONTRACT.size).toBe(45);
+  // 45 -> 55 and 43 -> 53: the ten website fleet jobs joined, twins of the frontend ones (RFC §6 rename step 1).
+  it("pins the complete 55-job fleet map and re-derives all 53 local entries", async () => {
+    expect(FLEET_ROUTE_CONTRACT.size).toBe(55);
     const expectedLocal = new Map(
       [...FLEET_ROUTE_CONTRACT].filter(([identity]) => !identity.includes("/")),
     );
-    expect(expectedLocal.size).toBe(43);
+    expect(expectedLocal.size).toBe(53);
 
     const { routings, scanProblems } = await observedLocalRoutings();
     const actualFleet = new Map<string, RunnerRoute>();
@@ -336,7 +349,9 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // (recorded beside its entry above).
     // 61 -> 62: `devkit-acceptance-nightly.yml#acceptance-visual` joined, the nightly's visual job.
     // 62 -> 64: `devkit-ci.yml#acceptance-hermes` and the nightly's copy joined, hosted for the x86-64 `hermesc`.
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(64);
+    // 64 -> 73: the nine hosted jobs of the website reusables joined, twins of the frontend ones (RFC §6
+    // rename step 1).
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(73);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
@@ -394,9 +409,10 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
   // tripwire on the DIRECTORY, so a reusable added or deleted has to be acknowledged here
   // rather than slipping past every assertion below it.
   // 31 -> 30: `gco-go-deploy.yml` deleted once no repository called it.
-  it("all 30 reusables expose no runner-selection input", async () => {
+  // 30 -> 35: the five `gco-website-*` reusables joined beside their frontend twins (RFC §6 rename step 1).
+  it("all 35 reusables expose no runner-selection input", async () => {
     const files = await workflowFiles("gco-");
-    expect(files).toHaveLength(30);
+    expect(files).toHaveLength(35);
     const problems: string[] = [];
     for (const file of files) {
       problems.push(

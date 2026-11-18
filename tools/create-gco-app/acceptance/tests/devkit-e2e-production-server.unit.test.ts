@@ -33,6 +33,9 @@ const SERVE = 'Serve production build';
 const STOP = 'Stop production build server';
 const UPLOAD = 'Upload production server log';
 const RUN_TESTS = 'Run E2E Tests';
+const BUILD = 'Build frontend';
+/** The build directory: `website-path`, or `frontend-path` while that input exists (RFC §6 rename step 1). */
+const BUILD_DIRECTORY = '${{ inputs.website-path || inputs.frontend-path }}';
 /**
  * Wrangler 4.124.0 logs a generic error's message at `error` and its stack at `debug`
  * (`wrangler-dist/cli.js` 479071-479076), and inspects the error its dev environment emits, with
@@ -54,6 +57,7 @@ interface Step {
 
 interface Workflow {
   on: { workflow_call: { inputs: Record<string, Record<string, unknown>> } };
+  concurrency?: { group?: string; 'cancel-in-progress'?: boolean };
   env?: Record<string, string>;
   jobs: Record<string, { env?: Record<string, string>; steps?: Step[] }>;
 }
@@ -72,6 +76,56 @@ async function step(name: string): Promise<Step> {
   return found[0]!;
 }
 
+describe('gco-e2e-ci — website-path beside frontend-path', () => {
+  it('declares both path inputs, optional and empty by default', async () => {
+    const inputs = (await workflow()).on.workflow_call.inputs;
+
+    for (const name of ['website-path', 'frontend-path'])
+      expect(inputs[name], name).toMatchObject({ required: false, type: 'string', default: '' });
+  });
+
+  it('builds in whichever path is set, and only when one is', async () => {
+    const build = await step(BUILD);
+
+    expect(build.if).toBe("inputs.website-path != '' || inputs.frontend-path != ''");
+    expect(build['working-directory']).toBe(BUILD_DIRECTORY);
+  });
+
+  it('reads frontend-path nowhere without website-path beside it', async () => {
+    const lines = (await readFile(WORKFLOW, 'utf-8'))
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('#'));
+    const reads = lines.filter((line) => line.includes('inputs.frontend-path'));
+
+    // The build's `if:` and directory, the serve directory and the concurrency group.
+    expect(reads).toHaveLength(4);
+    expect(reads.filter((line) => !line.includes('inputs.website-path'))).toEqual([]);
+  });
+
+  it('keys the concurrency group on both inputs, each in its own slot, so two callers never share one', async () => {
+    const concurrency = (await workflow()).concurrency;
+
+    expect(concurrency).toEqual({
+      group: 'e2e-${{ inputs.frontend-path }}-${{ inputs.website-path }}-${{ github.ref }}',
+      'cancel-in-progress': true,
+    });
+    const group = (frontend: string, website: string): string =>
+      (concurrency?.group ?? '')
+        .replace('${{ inputs.frontend-path }}', frontend)
+        .replace('${{ inputs.website-path }}', website)
+        .replace('${{ github.ref }}', 'refs/pull/1/merge');
+    // The same directory through either input, two matrix legs of either, and the two mixed.
+    const callers = [
+      group('frontend/a', ''),
+      group('', 'frontend/a'),
+      group('frontend/b', ''),
+      group('', 'website/a'),
+      group('', 'website/b'),
+    ];
+    expect(new Set(callers).size).toBe(callers.length);
+  });
+});
+
 describe('gco-e2e-ci — the production-port input and its three steps', () => {
   it('declares one optional input, off by default', async () => {
     const inputs = (await workflow()).on.workflow_call.inputs;
@@ -80,11 +134,11 @@ describe('gco-e2e-ci — the production-port input and its three steps', () => {
     expect(typeof inputs[INPUT]?.['description']).toBe('string');
   });
 
-  it('serves in the frontend directory, only when the input is set, from the step’s own env', async () => {
+  it('serves in the website directory, only when the input is set, from the step’s own env', async () => {
     const serve = await step(SERVE);
 
     expect(serve.if).toBe(ENABLED);
-    expect(serve['working-directory']).toBe('${{ inputs.frontend-path }}');
+    expect(serve['working-directory']).toBe(BUILD_DIRECTORY);
     expect(serve.env).toEqual({ PRODUCTION_PORT: `\${{ inputs.${INPUT} }}` });
     // The input reaches the shell as a variable, never as text in the script.
     expect(serve.run).not.toContain('${{');
@@ -106,7 +160,7 @@ describe('gco-e2e-ci — the production-port input and its three steps', () => {
       return names.indexOf(name);
     };
 
-    expect(at('Build frontend')).toBeLessThan(at(SERVE));
+    expect(at(BUILD)).toBeLessThan(at(SERVE));
     // After the stack is up: the serve step's busy-port check then sees a stack that took the port.
     expect(at('Wait for stack health')).toBeLessThan(at(SERVE));
     expect(at(SERVE)).toBeLessThan(at(RUN_TESTS));
