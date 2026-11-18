@@ -18,8 +18,8 @@ function Greeting() {
 }
 
 describe('render smoke', () => {
-  it('renders a className-styled component', () => {
-    render(<Greeting />);
+  it('renders a className-styled component', async () => {
+    await render(<Greeting />);
     expect(screen.getByText('Hello from mobile')).toBeTruthy();
   });
 });

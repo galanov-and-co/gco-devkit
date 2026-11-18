@@ -19,7 +19,7 @@ jest.mock('expo-file-system', () => ({
     textSync(): string {
       return mockFiles.get(this.uri) ?? '';
     }
-    write(text: string): void {
+    writeSync(text: string): void {
       if (!mockFiles.has(this.uri)) throw new Error('no such file');
       mockFiles.set(this.uri, text);
     }

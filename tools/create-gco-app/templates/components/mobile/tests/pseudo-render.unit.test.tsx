@@ -104,17 +104,17 @@ describe('routes in en-XA', () => {
     expect(routes()).toEqual(expect.arrayContaining(['/', '/languages']));
   });
 
-  it.each(routes())('%s shows only pseudo-localized copy', (url) => {
-    renderRouter(APP, { initialUrl: url });
+  it.each(routes())('%s shows only pseudo-localized copy', async (url) => {
+    await renderRouter(APP, { initialUrl: url });
     const text = shown(screen.toJSON()).join('\n');
     const english = englishWords.filter((word) => new RegExp(`\\b${word}\\b`, 'u').test(text));
     expect(english).toEqual([]);
     expect(text).toMatch(/⁣⁣\[/);
   });
 
-  it('switches to en-XA from a cold language/en-XA link and keeps it', () => {
+  it('switches to en-XA from a cold language/en-XA link and keeps it', async () => {
     mockStored = {};
-    renderRouter(APP, { initialUrl: '/language/en-XA' });
+    await renderRouter(APP, { initialUrl: '/language/en-XA' });
     expect(screen.getByTestId('welcome-heading')).toHaveTextContent(/⁣⁣\[/);
     expect(mockStored).toEqual({ language: 'en-XA' });
   });

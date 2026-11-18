@@ -41,5 +41,5 @@ export function writeStored(change: StoredLanguage): void {
   const stored = file();
   const next = { ...readStored(), ...change };
   if (!stored.exists) stored.create();
-  stored.write(JSON.stringify(next));
+  stored.writeSync(JSON.stringify(next));
 }
