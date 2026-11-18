@@ -299,10 +299,11 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
     reason: MINIMATCH_REASON,
     expiry:
       'retire when a fresh, gated, override-free scaffold with a mobile app resolves no minimatch ' +
-      'from 7.0.0 below 11.0.1 (GHSA-g3hv-75wg-m249) under any test-exclude; the minimatch 3 of ' +
-      'test-exclude 6 is outside that range. test-exclude 7.0.2 and 8.0.0 both declare minimatch ' +
-      '^10.2.2, inside it, so a parent move to test-exclude 8 re-scopes this floor to test-exclude@8 ' +
-      'rather than retiring it.',
+      'from 7.0.0 below 11.0.1 (GHSA-g3hv-75wg-m249) as a direct dependency of any test-exclude; ' +
+      'the minimatch 3 of test-exclude 6 is outside that range, and the minimatch 9 that glob 10 ' +
+      'brings under test-exclude 7 belongs to the glob floor. test-exclude 7.0.2 and 8.0.0 both ' +
+      'declare minimatch ^10.2.2, inside it, so a parent move to test-exclude 8 re-scopes this ' +
+      'floor to test-exclude@8 rather than retiring it.',
     appliesTo: (components) => components.some((c) => c.type === 'mobile'),
   },
   {
