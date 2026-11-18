@@ -17,8 +17,8 @@
  *   before the first rebuild and `=ON` only right after it, where drizzle-kit 0.31.11 writes
  *   them (it drops the later rebuilds' copies as duplicates). Anything inside or between those
  *   statements, an `INSERT` or `__new_` name (any quoting, any case) outside a rebuild, a
- *   comment, or two statements in one breakpoint chunk is refused too. The reason names the
- *   statement and quotes its text.
+ *   comment, a statement ending inside an open quote, or two statements in one breakpoint chunk
+ *   is refused too. The reason names the statement and quotes its text.
  *
  * Pure: no file system. `generate.ts` picks the migration and its previous snapshot.
  */
@@ -119,6 +119,8 @@ interface Lexed {
   bare: string;
   /** A `--` or `/*` comment outside quotes. */
   comment: boolean;
+  /** The text ends inside a quote, so whatever follows it would be read as part of that quote. */
+  open: boolean;
 }
 
 function lex(sql: string): Lexed {
@@ -150,7 +152,7 @@ function lex(sql: string): Lexed {
     }
   }
   statements.push(current.trim());
-  return { statements: statements.filter((s) => s !== '' && s !== ';'), bare, comment };
+  return { statements: statements.filter((s) => s !== '' && s !== ';'), bare, comment, open: quote !== undefined };
 }
 
 /** Splits a migration's SQL into statements, trimmed, empty ones dropped. */
@@ -283,9 +285,12 @@ interface Parsed {
 function parse(sql: string, breakpoints: boolean): Parsed | string {
   const texts = splitStatements(sql, breakpoints);
   if (!breakpoints && lex(sql).comment) return 'the migration has a comment';
+  // SQLite reads the whole file: a quote left open in one chunk swallows the breakpoint after it.
+  if (!breakpoints && lex(sql).open) return 'the migration ends inside an open quote';
   const statements: Statement[] = [];
   for (const [i, text] of texts.entries()) {
     const lexed = lex(text);
+    if (lexed.open) return `statement ${i + 1} ends inside an open quote`;
     if (lexed.comment) return `statement ${i + 1} has a comment`;
     if (lexed.statements.length > 1) return `statement ${i + 1} holds more than one statement`;
     const statement = parseStatement(text);
@@ -346,6 +351,7 @@ function findBlocks({ texts, statements }: Parsed): Block[] | string {
       return `the rebuild of \`${block.table ?? ''}\` is incomplete`;
     }
     const drop = create + 2;
+    if (rename === drop) return `the rebuild of \`${table}\` has no DROP TABLE`;
     const s = statements[drop];
     const inPlace = [insert === create + 1, s?.kind === 'dropTable' && s.table === table, rename === create + 3];
     const misplaced = inPlace.indexOf(false);

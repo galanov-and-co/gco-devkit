@@ -109,7 +109,7 @@ describe('unrecognised', () => {
 
   it('a half block', () => {
     expect(check(sql(create, insert))).toMatch(/incomplete/);
-    expect(check(sql(create, insert, rename))).toMatch(/^statement 3: inside the rebuild of `users`/);
+    expect(check(sql(create, insert, rename))).toBe('the rebuild of `users` has no DROP TABLE');
     expect(check(sql(insert, drop, rename))).toBeDefined();
   });
   it('unequal lists', () => {
@@ -402,6 +402,19 @@ describe('fails closed', () => {
         ...unread,
         unrecognised: misplaced,
       });
+    });
+  });
+  it('a statement that ends inside an open quote is unrecognised, in both modes', () => {
+    // drizzle-kit 0.31.11's output for two raw-SQL views, `select 'a` and `select '; DELETE FROM users; select 'b'`.
+    // SQLite reads the whole file, so the first view's open quote swallows the breakpoint and the DELETE runs.
+    const views = "CREATE VIEW `v` AS select 'a;--> statement-breakpoint\nCREATE VIEW `w` AS select '; DELETE FROM users; select 'b';";
+    expect(checkMigration({ sql: views, breakpoints: true, ...users })).toEqual({
+      ...unread,
+      unrecognised: "statement 1 ends inside an open quote: CREATE VIEW `v` AS select 'a;",
+    });
+    expect(checkMigration({ sql: "CREATE VIEW `v` AS select 'a;", breakpoints: false, ...users })).toEqual({
+      ...unread,
+      unrecognised: 'the migration ends inside an open quote',
     });
   });
   it('two statements in one breakpoint chunk are unrecognised', () => {

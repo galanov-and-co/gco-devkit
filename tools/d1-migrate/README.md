@@ -50,8 +50,10 @@ It refuses:
   only right before the first rebuild and `=ON` only right after it, where
   drizzle-kit writes them. Anything else is refused, and so are a statement
   inside a rebuild or between it and its `PRAGMA`, an `INSERT` or a `__new_`
-  name (under any quoting or case) outside a rebuild, a comment, two statements
-  in one breakpoint chunk, and a journal `idx` that is not a whole number. A
+  name (under any quoting or case) outside a rebuild, a comment, a statement
+  that ends inside an open quote (SQLite reads the whole file, so the quote
+  would swallow the breakpoint after it), two statements in one breakpoint
+  chunk, and a journal `idx` that is not a whole number. A
   drizzle-kit release that changes the shape stops `generate` instead of
   passing it. The message quotes the statement it cannot read and asks for an
   issue with the message.
