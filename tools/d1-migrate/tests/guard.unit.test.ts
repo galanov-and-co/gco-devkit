@@ -1,0 +1,230 @@
+/**
+ * The pure check on SQL derived from real drizzle-kit 0.31.11 output: the shapes drizzle-kit
+ * cannot be made to write (a half block, a `DROP COLUMN` kept before a rebuild, a `__new_` in a
+ * first migration) and the drop walk's classes.
+ */
+import { describe, expect, it } from 'vitest';
+
+import { checkFills, checkMigration, splitStatements, type Snapshot, type SnapshotTable } from '../src/rebuild-guard.js';
+
+const BP = '--> statement-breakpoint';
+
+function table(columns: string[], keysTo: string[] = []): SnapshotTable {
+  return {
+    columns: Object.fromEntries(columns.map((c) => [c, { name: c }])),
+    foreignKeys: Object.fromEntries(keysTo.map((to, i) => [`fk${i}`, { tableTo: to }])),
+  };
+}
+function snap(tables: Record<string, SnapshotTable>, renames: Record<string, string> = {}): Snapshot {
+  return {
+    tables,
+    _meta: { tables: Object.fromEntries(Object.entries(renames).map(([f, t]) => [`"${f}"`, `"${t}"`])) },
+  };
+}
+
+/** drizzle-kit's rebuild block for `t`, its fill list `cols`, double-quoted as it writes them. */
+function rebuild(t: string, cols: string[], fk = ''): string[] {
+  const list = cols.map((c) => `"${c}"`).join(', ');
+  return [
+    `CREATE TABLE \`__new_${t}\` (\n\t${cols.map((c) => `\`${c}\` text`).join(',\n\t')}${fk}\n);\n`,
+    `INSERT INTO \`__new_${t}\`(${list}) SELECT ${list} FROM \`${t}\`;`,
+    `DROP TABLE \`${t}\`;`,
+    `ALTER TABLE \`__new_${t}\` RENAME TO \`${t}\`;`,
+  ];
+}
+const sql = (...statements: string[]): string => statements.join(BP);
+const pragma = (on: boolean): string => `PRAGMA foreign_keys=${on ? 'ON' : 'OFF'};`;
+
+describe('split', () => {
+  it('splits at breakpoints, and at statement ends with breakpoints false, ignoring quoted semicolons', () => {
+    expect(splitStatements(`A;${BP}\nB;`, true)).toEqual(['A;', 'B;']);
+    expect(splitStatements("CREATE TABLE `a;b` (`c` text DEFAULT ';');\nDROP TABLE `x`;", false)).toEqual([
+      "CREATE TABLE `a;b` (`c` text DEFAULT ';');",
+      'DROP TABLE `x`;',
+    ]);
+  });
+});
+
+describe('no previous snapshot', () => {
+  it('a __new_ statement in a first migration is unrecognised; one without passes', () => {
+    const newSnapshot = snap({ users: table(['id', 'name']) });
+    expect(
+      checkFills({ sql: sql(...rebuild('users', ['id', 'name'])), breakpoints: true, previousSnapshot: null, newSnapshot })
+        .unrecognised,
+    ).toMatch(/no previous snapshot/);
+    expect(
+      checkFills({
+        sql: 'CREATE TABLE `users` (\n\t`id` integer PRIMARY KEY NOT NULL\n);\n',
+        breakpoints: true,
+        previousSnapshot: null,
+        newSnapshot,
+      }),
+    ).toEqual({ fills: [], indexes: [] });
+  });
+});
+
+describe('replay', () => {
+  const previousSnapshot = snap({ users: table(['id', 'name', 'y']) }, {});
+  it('a DROP COLUMN before a rebuild leaves the column out: a fill naming it is refused', () => {
+    const result = checkFills({
+      sql: sql('ALTER TABLE `users` DROP COLUMN `y`;', pragma(false), ...rebuild('users', ['id', 'name', 'y']), pragma(true)),
+      breakpoints: true,
+      previousSnapshot,
+      newSnapshot: snap({ users: table(['id', 'name', 'y']) }),
+    });
+    expect(result.fills).toEqual([{ table: 'users', column: 'y' }]);
+  });
+  it('ADD and RENAME COLUMN before a rebuild (double-quoted, as drizzle-kit writes it) are replayed', () => {
+    const result = checkFills({
+      sql: sql(
+        'ALTER TABLE `users` RENAME TO `members`;',
+        'ALTER TABLE `members` RENAME COLUMN "y" TO "z";',
+        'ALTER TABLE `members` ADD `x` text;',
+        'DROP INDEX `users_name_idx`;',
+        ...rebuild('members', ['id', 'name', 'z', 'x']),
+      ),
+      breakpoints: true,
+      previousSnapshot: snap({ users: { ...table(['id', 'name', 'y']), indexes: { users_name_idx: {} } } }),
+      newSnapshot: snap({ members: table(['id', 'name', 'z', 'x']) }, { users: 'members' }),
+    });
+    expect(result).toEqual({ fills: [], indexes: [] });
+  });
+  it('a case-only difference is the same column, as SQLite resolves names', () => {
+    const result = checkFills({
+      sql: sql(...rebuild('users', ['ID', 'Name', 'Y'])),
+      breakpoints: true,
+      previousSnapshot,
+      newSnapshot: snap({ users: table(['ID', 'Name', 'Y']) }),
+    });
+    expect(result.fills).toEqual([]);
+  });
+});
+
+describe('unrecognised', () => {
+  const previousSnapshot = snap({ users: table(['id', 'name']) });
+  const newSnapshot = snap({ users: table(['id', 'name']) });
+  const check = (text: string): string | undefined =>
+    checkFills({ sql: text, breakpoints: true, previousSnapshot, newSnapshot }).unrecognised;
+  const [create, insert, drop, rename] = rebuild('users', ['id', 'name']) as [string, string, string, string];
+
+  it('a half block', () => {
+    expect(check(sql(create, insert))).toMatch(/incomplete/);
+    expect(check(sql(create, insert, rename))).toMatch(/no DROP TABLE/);
+    expect(check(sql(insert, drop, rename))).toBeDefined();
+  });
+  it('unequal lists', () => {
+    expect(check(sql(create, 'INSERT INTO `__new_users`("id", "name") SELECT "id", "nick" FROM `users`;', drop, rename))).toMatch(
+      /unequal/,
+    );
+  });
+  it('an unparseable name', () => {
+    expect(check(sql(create, 'INSERT INTO `__new_users`("id", name) SELECT "id", name FROM `users`;', drop, rename))).toBeDefined();
+  });
+  it('a fill from another table, and a table not in the previous snapshot', () => {
+    expect(check(sql(create, 'INSERT INTO `__new_users`("id", "name") SELECT "id", "name" FROM `other`;', drop, rename))).toMatch(
+      /another table/,
+    );
+    expect(
+      checkFills({ sql: sql(...rebuild('ghost', ['id'])), breakpoints: true, previousSnapshot, newSnapshot }).unrecognised,
+    ).toMatch(/not in the previous snapshot/);
+  });
+  it('another statement on the table before its rebuild, and a rename the snapshot does not name', () => {
+    expect(check(sql('ALTER TABLE `users` ALTER COLUMN `name` SET NOT NULL;', create, insert, drop, rename))).toMatch(
+      /changes `users` before its rebuild/,
+    );
+    expect(check(sql('ALTER TABLE `people` RENAME TO `users`;', create, insert, drop, rename))).toMatch(/renames/);
+  });
+  it('a CREATE INDEX before the rebuild is a known shape', () => {
+    const result = checkFills({
+      sql: sql('CREATE INDEX `users_name_idx` ON `users` (`name`);', create, insert, drop, rename),
+      breakpoints: true,
+      previousSnapshot,
+      newSnapshot,
+    });
+    expect(result).toEqual({ fills: [], indexes: [{ table: 'users', index: 'users_name_idx' }] });
+  });
+  it('a name that only contains __new_ is not a rebuild', () => {
+    const prev = snap({ orders__new_items: table(['id']) });
+    expect(
+      checkFills({
+        sql: 'ALTER TABLE `orders__new_items` ADD `x` text;',
+        breakpoints: true,
+        previousSnapshot: prev,
+        newSnapshot: snap({ orders__new_items: table(['id', 'x']) }),
+      }),
+    ).toEqual({ fills: [], indexes: [] });
+  });
+});
+
+describe('referenced', () => {
+  const fk = (to: string): string => `,\n\tFOREIGN KEY (\`pid\`) REFERENCES \`${to}\`(\`id\`) ON UPDATE no action ON DELETE cascade`;
+  it('a parent rebuilt after its child block, the child key in the previous snapshot: rebuilt, referenced', () => {
+    const result = checkMigration({
+      sql: sql(pragma(false), ...rebuild('child', ['id', 'pid', 'm'], fk('parent')), ...rebuild('parent', ['id', 'n']), pragma(true)),
+      breakpoints: true,
+      previousSnapshot: snap({ parent: table(['id', 'n']), child: table(['id', 'pid', 'm'], ['parent']) }),
+      newSnapshot: snap({ parent: table(['id', 'n']), child: table(['id', 'pid', 'm'], ['parent']) }),
+    });
+    expect(result.drops).toEqual([{ table: 'parent', kind: 'rebuilt-referenced', referencing: ['child'] }]);
+  });
+  it('keys under renamed tables: RN_P reads the old child key to parent as a key to mother', () => {
+    const result = checkMigration({
+      sql: sql('ALTER TABLE `parent` RENAME TO `mother`;', pragma(false), ...rebuild('mother', ['id', 'n']), pragma(true)),
+      breakpoints: true,
+      previousSnapshot: snap({ parent: table(['id', 'n']), child: table(['id', 'pid'], ['parent']) }),
+      newSnapshot: snap({ mother: table(['id', 'n']), child: table(['id', 'pid'], ['mother']) }, { parent: 'mother' }),
+    });
+    expect(result.drops).toEqual([{ table: 'mother', kind: 'rebuilt-referenced', referencing: ['child'] }]);
+  });
+  it("SK's file is self-referencing, not key added first", () => {
+    const result = checkMigration({
+      sql: sql(pragma(false), ...rebuild('node', ['id', 'pid'], fk('node')), pragma(true)),
+      breakpoints: true,
+      previousSnapshot: snap({ node: table(['id', 'pid']) }),
+      newSnapshot: snap({ node: table(['id', 'pid'], ['node']) }),
+    });
+    expect(result.drops).toEqual([{ table: 'node', kind: 'rebuilt-self-referencing', referencing: ['node'] }]);
+  });
+  it('a child block before its parent, its key not in the previous snapshot: key added first', () => {
+    const result = checkMigration({
+      sql: sql(pragma(false), ...rebuild('child', ['id', 'pid'], fk('parent')), ...rebuild('parent', ['id', 'n']), pragma(true)),
+      breakpoints: true,
+      previousSnapshot: snap({ parent: table(['id', 'n']), child: table(['id', 'pid']) }),
+      newSnapshot: snap({ parent: table(['id', 'n']), child: table(['id', 'pid'], ['parent']) }),
+    });
+    expect(result.drops).toEqual([{ table: 'parent', kind: 'rebuilt-key-added-first', referencing: ['child'] }]);
+  });
+  it('an ADD of a key column adds no referencing row', () => {
+    const result = checkMigration({
+      sql: sql(
+        'ALTER TABLE `child` ADD `pid` integer REFERENCES parent(id);',
+        pragma(false),
+        ...rebuild('parent', ['id', 'n']),
+        pragma(true),
+      ),
+      breakpoints: true,
+      previousSnapshot: snap({ parent: table(['id', 'n']), child: table(['id']) }),
+      newSnapshot: snap({ parent: table(['id', 'n']), child: table(['id', 'pid'], ['parent']) }),
+    });
+    expect(result.drops).toEqual([]);
+  });
+  it('a parent dropped while a surviving child references it: dropped, still referenced', () => {
+    const result = checkMigration({
+      sql: sql('DROP TABLE `parent`;', pragma(false), ...rebuild('child', ['id', 'pid']), pragma(true)),
+      breakpoints: true,
+      previousSnapshot: snap({ parent: table(['id']), child: table(['id', 'pid'], ['parent']) }),
+      newSnapshot: snap({ child: table(['id', 'pid']) }),
+    });
+    expect(result.drops).toEqual([{ table: 'parent', kind: 'dropped-still-referenced', referencing: ['child'] }]);
+  });
+  it('checkFills leaves the drop check out', () => {
+    const input = {
+      sql: sql('DROP TABLE `parent`;'),
+      breakpoints: true,
+      previousSnapshot: snap({ parent: table(['id']), child: table(['id', 'pid'], ['parent']) }),
+      newSnapshot: snap({ child: table(['id', 'pid'], ['parent']) }),
+    };
+    expect(checkFills(input)).toEqual({ fills: [], indexes: [] });
+    expect(checkMigration(input).drops).toHaveLength(1);
+  });
+});

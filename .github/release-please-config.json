@@ -139,7 +139,8 @@
     "tools/d1-migrate": {
       "release-type": "node",
       "component": "d1-migrate",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["tools/d1-migrate/tests"]
     },
     "tools/postgres-migrate": {
       "release-type": "node",

@@ -21,6 +21,7 @@
       "packages/workers-logging",
       "tools/check-stale-overrides",
       "tools/create-worktree",
+      "tools/d1-migrate",
       "tools/gco-doctor",
       "tools/gh-repo-config",
       "tools/media-lab",
