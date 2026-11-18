@@ -30,6 +30,12 @@ COPY . .
 
 ENV GOCACHE=/tmp/go-build
 
+# Compile once here, so each container start's `go run` finds every package in
+# GOCACHE and only links. A cold compile at start prints nothing and, on a
+# CPU-limited host, outlasts the compose healthcheck window. The cache is handed
+# to `nobody` so a restart after a source change recompiles only what changed.
+RUN go build -o /dev/null ./cmd/main.go && chown -R nobody:nobody "$GOCACHE"
+
 USER nobody
 
 CMD ["go", "run", "./cmd/main.go"]
