@@ -140,6 +140,7 @@ describe('every derived member installed under the mobile app resolves to one ve
       'react-native',
       'react-native-worklets',
       'scheduler',
+      'test-renderer',
     ]) {
       expect([name, [...(subtree.get(name)?.keys() ?? [])]]).toEqual([name, [expect.any(String)]]);
     }
@@ -148,7 +149,7 @@ describe('every derived member installed under the mobile app resolves to one ve
 
 describe('the singleton exclusion list is bounded, justified and self-retiring', () => {
   it('names exactly the six measured on a fresh scaffold, each with a reason and an expiry', () => {
-    // Pinned by NAME, so a fifth entry is a deliberate act with a review attached
+    // Pinned by NAME, so any entry beyond these is a deliberate act with a review attached
     // rather than a line someone adds to make a red gate green.
     expect(SINGLETON_EXCLUSIONS.map((entry) => entry.name)).toEqual([
       '@react-native/normalize-colors',

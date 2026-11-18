@@ -727,13 +727,14 @@ describe('createProject — mobile component', () => {
     const targetDir = await scaffoldMobileOnly();
     const pkg = await readJson(path.join(targetDir, 'mobile', 'app', 'package.json'));
     const devDeps = pkg['devDependencies'] as Record<string, string>;
-    // @sentry/react-native 7.11 finds the CLI from the app directory: the
-    // Android Gradle task runs `<app>/node_modules/@sentry/cli/bin/sentry-cli`
-    // when `require.resolve('@sentry/cli/package.json')` from `android/` fails,
-    // and the iOS phases resolve it from `ios/`. Under pnpm's isolated layout a
-    // dependency of `@sentry/react-native` is not in the app's `node_modules`,
-    // so undeclared, both EAS release uploads fail (gco-devkit#982). The run tier's
-    // `build:sentry-cli:positive` runs the CLI each step finds in an installed scaffold.
+    // @sentry/react-native 7.11 found the CLI from the app directory, where
+    // pnpm's isolated layout keeps a dependency of `@sentry/react-native` out of
+    // reach, so undeclared, both EAS release uploads failed (gco-devkit#982).
+    // From 8.28.0 every upload step resolves it from `@sentry/react-native`'s
+    // own location, and the Gradle task falls back to
+    // `<app>/node_modules/@sentry/cli`. The declaration stays until a release
+    // build's upload is exercised without it (gco-devkit#1350). The run tier's
+    // `build:sentry-cli:positive` runs the CLI from an installed scaffold.
     expect(devDeps['@sentry/cli']).toBe('catalog:expo');
     expect(pkg['dependencies']).not.toHaveProperty('@sentry/cli');
 
