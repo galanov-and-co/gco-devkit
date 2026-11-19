@@ -339,6 +339,7 @@ describe('run', () => {
 
   it('a task scheduled again during its failing last attempt neither gives up nor is marked failed', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const stub = freshObject();
     await inObject(stub, async (_instance, state) => {
       const gaveUp: string[] = [];
@@ -363,5 +364,19 @@ describe('run', () => {
       expect(await state.storage.getAlarm()).toBe(T0 + 10 * MINUTE);
     });
     expect(errors).not.toHaveBeenCalled();
+    // The failure is still logged, with no next try: the task's next run is the one its handler scheduled.
+    expect(warnings.mock.calls).toEqual([
+      [
+        {
+          event: 'scheduler_task_failed',
+          level: 'warn',
+          task: 'turn',
+          ref: 'r',
+          attempt: 1,
+          error: 'turn fails after scheduling itself again',
+          errorName: 'Error',
+        },
+      ],
+    ]);
   });
 });

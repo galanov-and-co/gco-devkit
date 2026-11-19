@@ -92,6 +92,10 @@ update, so a task may run twice: write handlers to be safe to repeat.
 - Concurrent calls compare against the time the alarm is being set to, so the alarm ends at the earliest of them.
   When a `setAlarm()` or `deleteAlarm()` fails, the call throws, and the next call reads the alarm again and sets it
   to the earliest `due_at`.
+- The run's end takes its time from the table, then lets calls compare against that time while its write is under
+  way, so a `schedule()` that lands then, such as one a handler started without awaiting it, still arms its row. When
+  the run's write fails, the failure is logged and the run ends normally: armed rows wait for the next `schedule()`
+  or `cancel()`.
 
 So the object's code never calls `setAlarm()`, `deleteAlarm()` or defines its own timers: the scheduler owns them.
 
@@ -146,7 +150,7 @@ Lines have the edge shape `{ event, level, ...fields }`:
 
 | Event | Level | When |
 |---|---|---|
-| `scheduler_task_failed` | warn | An attempt failed and another follows (`nextTry`) |
+| `scheduler_task_failed` | warn | An attempt failed and another follows (`nextTry`); no `nextTry` when the handler scheduled the task again during the attempt |
 | `scheduler_task_gave_up` | error | The last attempt failed |
 | `scheduler_give_up_failed` | error | A `giveUp` step threw |
 | `scheduler_task_unknown` | error | A due row names a task the code does not register |

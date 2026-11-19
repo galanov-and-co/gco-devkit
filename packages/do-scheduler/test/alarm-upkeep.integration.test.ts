@@ -7,9 +7,11 @@ import { evictDurableObject, runDurableObjectAlarm } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
 
-import { gate, journal } from './fixture/worker.ts';
+import { createScheduler } from '../src/index.js';
+import type { Scheduler } from '../src/index.js';
+import { gate, journal, strayTicks } from './fixture/worker.ts';
 import type { ScheduledObject } from './fixture/worker.ts';
-import { MINUTE, T0, freshObject, inObject, startClock, stopClock } from './helpers.ts';
+import { MINUTE, T0, freshObject, inObject, rows, startClock, stopClock } from './helpers.ts';
 import type { Stub } from './helpers.ts';
 
 beforeEach(startClock);
@@ -170,6 +172,56 @@ describe('alarm upkeep', () => {
     },
   );
 
+  it.each([
+    [
+      'schedule()',
+      (scheduler: Scheduler<'hold' | 'ok'>) =>
+        scheduler.schedule('ok', { ref: 'new', at: T0 + 20 * MINUTE }),
+      [[T0 + 20 * MINUTE]],
+    ],
+    [
+      'cancel()',
+      (scheduler: Scheduler<'hold' | 'ok'>) => scheduler.cancel('ok', { ref: 'missing' }),
+      [],
+    ],
+  ])(
+    'a %s whose alarm read resolves while a run is in flight leaves the alarm to the run',
+    async (_, call, sets) => {
+      const stub = freshObject();
+      const result = await inObject(stub, async (_instance, state) => {
+        let finishRead: (at: number | null) => void = () => undefined;
+        let pending: Promise<void> = Promise.resolve();
+        const tasks = {
+          // Holds the run open until the call's alarm read has resolved and the call has returned.
+          hold: {
+            run: async () => {
+              finishRead(null);
+              await pending;
+            },
+          },
+          ok: { run: () => undefined },
+        };
+        await createScheduler(state, tasks).schedule('hold', { at: T0 });
+        // A scheduler with fresh memory, as a new wake builds one: its first call reads the alarm.
+        const scheduler = createScheduler(state, tasks);
+        let run: Promise<void> = Promise.resolve();
+        vi.spyOn(state.storage, 'getAlarm').mockImplementationOnce(() => {
+          run = scheduler.alarm();
+          return new Promise((resolve) => {
+            finishRead = resolve;
+          });
+        });
+        const set = vi.spyOn(state.storage, 'setAlarm');
+        pending = call(scheduler);
+        await pending;
+        await run;
+        return set.mock.calls;
+      });
+      // Only the run's end touched the alarm; the call, resuming while the run was in flight, did not.
+      expect(result).toEqual(sets);
+    },
+  );
+
   it('an alarm read that a whole run overtakes does not replace the time the run set', async () => {
     const stub = freshObject();
     await stub.schedule('ok', { ref: 'a', at: T0 + 5 * MINUTE });
@@ -218,5 +270,42 @@ describe('alarm upkeep', () => {
     // The second schedule() reads the alarm again, and re-arms it to the earliest row, the first schedule()'s.
     expect(result.reads).toBe(1);
     expect(result.alarm).toBe(T0 + MINUTE);
+  });
+
+  it('after a failed alarm write, a cancel() of a row that never held the alarm sets it from the table', async () => {
+    const stub = freshObject();
+    await stub.schedule('ok', { ref: 'far', at: T0 + 60 * MINUTE });
+    await stub.schedule('ok', { ref: 'other', at: T0 + 90 * MINUTE });
+    const alarm = await inObject(stub, async (instance, state) => {
+      vi.spyOn(state.storage, 'setAlarm').mockRejectedValueOnce(new Error('setAlarm failed'));
+      await expect(
+        instance.scheduler.schedule('ok', { ref: 'a', at: T0 + MINUTE }),
+      ).rejects.toThrow('setAlarm failed');
+      await instance.scheduler.cancel('ok', { ref: 'other' });
+      return state.storage.getAlarm();
+    });
+    expect(alarm).toBe(T0 + MINUTE);
+  });
+
+  it("a handler's un-awaited schedule() that lands during the run's end is armed, wherever it lands", async () => {
+    const missed: number[] = [];
+    for (let ticks = 0; ticks < 16; ticks++) {
+      strayTicks.n = ticks;
+      const stub = freshObject();
+      await stub.schedule('stray', { ref: 'r', at: T0 });
+      await evictDurableObject(stub);
+      const state = await inObject(stub, async (instance, objectState) => {
+        await instance.scheduler.alarm();
+        for (let tick = 0; tick < 4 * strayTicks.n + 50; tick++) {
+          await Promise.resolve();
+        }
+        const armed = rows(objectState).flatMap((row) => (row.due_at === null ? [] : [row.due_at]));
+        return { alarm: await objectState.storage.getAlarm(), armed };
+      });
+      if (state.armed.length !== 1 || state.alarm !== state.armed[0]) {
+        missed.push(ticks);
+      }
+    }
+    expect(missed).toEqual([]);
   });
 });

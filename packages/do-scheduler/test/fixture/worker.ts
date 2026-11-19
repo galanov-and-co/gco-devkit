@@ -25,6 +25,12 @@ export const journal: JournalEntry[] = [];
  */
 export const gate = { open: false };
 
+/**
+ * How many microtask ticks a `stray` run waits before its un-awaited `schedule()`, so a test can land that call
+ * anywhere in the run's end, with no mock on storage.
+ */
+export const strayTicks = { n: 0 };
+
 type TaskName =
   | 'ok'
   | 'fail'
@@ -38,7 +44,8 @@ type TaskName =
   | 'meddle'
   | 'rewind'
   | 'later'
-  | 'practical';
+  | 'practical'
+  | 'stray';
 
 export class ScheduledObject extends DurableObject {
   scheduler: Scheduler<TaskName>;
@@ -55,6 +62,18 @@ export class ScheduledObject extends DurableObject {
     };
     return createScheduler(this.ctx, {
       ok: { run: record('ok') },
+      // Starts a schedule() it does not await, as a handler that fires off a helper does.
+      stray: {
+        run: (run) => {
+          record('stray')(run);
+          void (async () => {
+            for (let tick = 0; tick < strayTicks.n; tick++) {
+              await Promise.resolve();
+            }
+            await this.scheduler.schedule('ok', { ref: 'stray', at: Date.now() + 60_000 });
+          })();
+        },
+      },
       // The practical check's task under `wrangler dev`: it records its run and logs it, so the dev log shows the fire.
       practical: {
         run: (run) => {

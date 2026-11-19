@@ -80,9 +80,17 @@ async function runOne(
   try {
     await definition.run(run);
   } catch (error) {
-    // A task scheduled again during its attempt is a new task: the failure neither retries it nor gives it up.
+    // A task scheduled again during its attempt is a new task: the failure neither retries it nor gives it up, and
+    // is logged with no next try of its own.
     if (holdsWritten(storage.sql, written)) {
       await failed({ definition, run, error, nextTry: dueAt, task: row.task });
+    } else {
+      log('warn', 'scheduler_task_failed', {
+        task: row.task,
+        ref: run.ref,
+        attempt,
+        ...errorFields(error),
+      });
     }
     return true;
   }

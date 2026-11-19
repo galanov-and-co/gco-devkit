@@ -59,17 +59,15 @@ export class AlarmKeeper {
     this.#at = null;
   }
 
-  /** A run ends: the alarm holds the earliest `due_at`, or is deleted when no row is armed. */
+  /**
+   * A run ends: the alarm holds the earliest `due_at`, or is deleted when no row is armed. The write starts, which
+   * puts its time in memory, and the run's flag clears before the write is awaited: a `schedule()` or `cancel()`
+   * that lands during the write was not in the earliest read, so it compares against that time and re-arms itself.
+   */
   async endRun(earliest: number | null): Promise<void> {
-    try {
-      if (earliest === null) {
-        await this.#delete();
-      } else {
-        await this.#set(earliest);
-      }
-    } finally {
-      this.#running = false;
-    }
+    const write = earliest === null ? this.#delete() : this.#set(earliest);
+    this.#running = false;
+    await write;
   }
 
   async #read(): Promise<void> {
