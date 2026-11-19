@@ -1,0 +1,165 @@
+# @galanov-and-co/do-scheduler
+
+The one owner of a Durable Object's alarm. An object has one alarm; the scheduler keeps tasks by name and ref in a
+table it creates itself, runs the due ones when the alarm fires, retries failures with backoff, and calls
+`setAlarm()` only when the alarm's time changes.
+
+It depends on nothing at runtime. Its types are the Workers types (`DurableObjectState`, `SqlStorage`), which the
+host gets from `@cloudflare/workers-types` or `wrangler types`. It runs in workerd only, never on Node or Hermes.
+
+## API
+
+Create the scheduler once, in the object's constructor, and delegate `alarm()` to it:
+
+```ts
+import { DurableObject } from 'cloudflare:workers';
+import { createScheduler } from '@galanov-and-co/do-scheduler';
+
+export class Room extends DurableObject<Env> {
+  private readonly scheduler = createScheduler(this.ctx, {
+    expireInvite: { run: ({ ref }) => this.expireInvite(ref) },
+    sendDigest: {
+      attempts: 5,
+      run: () => this.sendDigest(),
+      giveUp: ({ error }) => this.recordDigestFailure(error),
+    },
+  });
+
+  async invite(id: string): Promise<void> {
+    // ...
+    await this.scheduler.schedule('expireInvite', { ref: id, at: Date.now() + 86_400_000 });
+  }
+
+  async revoke(id: string): Promise<void> {
+    await this.scheduler.cancel('expireInvite', { ref: id });
+  }
+
+  override async alarm(): Promise<void> {
+    await this.scheduler.alarm();
+  }
+}
+```
+
+| Call | Does |
+|---|---|
+| `createScheduler(ctx, tasks, { maxWakesPerHour }?)` | Registers each task's handler by name. Touches no storage. |
+| `schedule(name, { ref?, at })` | Runs the task once at `at` (Unix ms). One task per name and ref: scheduling again replaces it and resets its attempts. |
+| `cancel(name, { ref? }?)` | Removes the task, if there is one. |
+| `alarm()` | Runs the due tasks. Never throws: the platform retries a throwing alarm, each retry a wake of its own. |
+
+- A name not in `tasks` does not compile, and is refused at run time.
+- `ref` is text naming the row the task is for; leave it out for an object-wide task. A row carries no payload: the
+  handler reads its data from the row `ref` names.
+- A task is `{ run, attempts?, giveUp? }`. `run` gets `{ ref, attempt }`; a throw or a rejection is a failed attempt.
+  `attempts` defaults to 3. `giveUp` runs once after the last failed attempt.
+- `maxWakesPerHour` is accepted and validated; this version does not enforce it (see [Not in this version](#not-in-this-version)).
+
+## A run
+
+When the alarm fires, the scheduler reads the due tasks, 50 at a time in due order, until none is due. For each:
+
+1. It writes the task's attempt number and its next try, and waits for the write to commit, before the handler runs.
+   A handler that resets the object therefore cannot loop: the retried alarm finds the task not yet due.
+2. A success deletes the task only if `due_at` still holds the value written in step 1, so a task scheduled again
+   during its run is kept.
+3. A failure waits for its next try: 1 minute after the first attempt, then 2, doubling, so the default three tries
+   run at the due time and 1 and 3 minutes later. The last attempt's write marks the row failed ahead of the run
+   (`failed_at`, no `due_at`); a success still deletes it. After the last failure `giveUp` runs and the failure is
+   logged.
+4. A row whose task name the code no longer registers is marked failed and logged, rather than waking the object
+   forever.
+
+A handler that schedules its own task again for a time already past runs once in this run; the run's end arms the
+alarm for it, so it runs again in the next wake. The handler's own writes are not in a transaction with the row's
+update, so a task may run twice: write handlers to be safe to repeat.
+
+## The alarm
+
+- The scheduler reads the alarm once per wake and keeps its time in memory.
+- `schedule()` sets the alarm only for an earlier time; `cancel()` only when its row held the alarm's time.
+- While a run is in progress, no `schedule()` or `cancel()`, from a handler or a concurrent call, touches the alarm.
+  The run ends by setting the alarm to the earliest `due_at`, or deleting it when no row is armed.
+- A `schedule()` or `cancel()` outside a run that finds no alarm while rows are armed sets it to the earliest
+  `due_at`, as after something else deleted the alarm.
+
+So the object's code never calls `setAlarm()`, `deleteAlarm()` or defines its own timers: the scheduler owns them.
+
+## The table
+
+The scheduler owns one table, `__scheduled_task`, in the object's SQLite storage. The host's migrations never hold
+it, and the host prepares nothing.
+
+| Column | |
+|---|---|
+| `task`, `ref` | The primary key; `ref` is `''` for an object-wide task |
+| `due_at` | Unix ms of the next run; null once a task that runs once has failed |
+| `cron` | Reserved for repeating tasks; null for a task that runs once |
+| `attempts` | Attempts made since the task was last scheduled |
+| `failed_at` | When the task gave up |
+| `created_at`, `updated_at` | Unix ms |
+
+It is `STRICT` and `WITHOUT ROWID`. Besides its key it has one index, `__scheduled_task_by_due_at`, on `due_at`
+`WHERE due_at IS NOT NULL`: it holds only armed rows. The due read and the earliest-due read both filter on `due_at`,
+so SQLite uses it; no call reads the whole table except the daily step.
+
+- **Created by `schedule()` only**, at its first call in a wake, after which an in-memory flag skips the check. A
+  `cancel()` or an alarm on an object without the table creates nothing and writes nothing, so an object that never
+  schedules stays empty.
+- **Upgraded by the package.** The table's version is a key in the object's synchronous KV store
+  (`ctx.storage.kv`), `__scheduled_task.version`; no key means the first version. The package's list of table steps
+  runs at the first access in a wake that finds the table, a read included, each step once per object.
+- **The daily failed-task step** rides on wakes that happen anyway: the end of an alarm run, a `schedule()` or a
+  `cancel()`, at most once a day per object (its last run is the KV key `__scheduled_task.failed_checked_at`). It
+  logs the failed tasks as one `scheduler_failed_tasks` line and deletes failed rows that hold no next run and failed
+  more than 30 days ago. It never sets the alarm and never creates the table.
+
+## Costs
+
+Rows written, as each statement's `rowsWritten` reports them under workerd:
+
+| Operation | Rows written |
+|---|---|
+| Schedule a task that runs once, or schedule it again | 2 (the row and its index row) |
+| Fire it and delete it | 3 (the write-ahead update: the row and its index row; the delete: 1) |
+| Each `setAlarm()` | 1, billed as a row written; made only when the alarm's time changes |
+| Creating the table | Once per object, at its first `schedule()` |
+
+Reads: the alarm is read once per wake; a `schedule()` after the first in a wake runs one statement.
+
+## Logs
+
+Lines have the edge shape `{ event, level, ...fields }`:
+
+| Event | Level | When |
+|---|---|---|
+| `scheduler_task_failed` | warn | An attempt failed and another follows (`nextTry`) |
+| `scheduler_task_gave_up` | error | The last attempt failed |
+| `scheduler_give_up_failed` | error | A `giveUp` step threw |
+| `scheduler_task_unknown` | error | A due row names a task the code does not register |
+| `scheduler_failed_tasks` | warn | The daily step found failed tasks (`count`, up to 100 `tasks`) |
+| `scheduler_run_failed` | error | A run hit a storage error, such as a table erased under it |
+
+## What the host does
+
+- Creates the scheduler in its constructor and delegates `alarm()` to it.
+- Never calls `setAlarm()` or `deleteAlarm()` itself.
+- When it erases the object (`deleteAll()`), replaces the scheduler with a fresh one, so the new scheduler finds no
+  table. A stray alarm that reaches the erased object finds none and ends with no alarm.
+
+## Not in this version
+
+Repeating tasks (`schedule(name, { ref, cron })`), the wake breaker that `maxWakesPerHour` sets, the pause switch,
+typed spend-limit errors, the object's start step and `status()`.
+
+## Development
+
+The tests run inside workerd under `@cloudflare/vitest-plugin`, beside the fixture worker in `test/fixture/`, whose one
+Durable Object class creates a scheduler. `pnpm test` type-checks (the type test in `test/types/` among it) and runs
+them with coverage at 90%.
+
+```bash
+pnpm quality:local
+```
+
+The fixture also runs under `wrangler dev --config test/fixture/wrangler.toml`: `GET /schedule?in=10000` schedules a
+task 10 seconds out, which logs `fixture_task_ran` when it fires, and returns the alarm's time; `GET /alarm` reads the alarm and the tasks that ran.
