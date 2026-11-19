@@ -9,86 +9,86 @@ importers:
   .:
     devDependencies:
       playwright:
-        specifier: 1.63.0
-        version: 1.63.0
+        specifier: 1.65.0
+        version: 1.65.0
       workerd:
-        specifier: 1.20260920.1
-        version: 1.20260920.1
+        specifier: 1.20261112.1
+        version: 1.20261112.1
 
 packages:
 
-  '@cloudflare/workerd-darwin-64@1.20260920.1':
-    resolution: {integrity: sha512-Vhromi2Rxztud4cRjgvkhrgHO+LTyFCzDWYljn9rOAlvbXuVsveGhlWeHZJhC+zHPsAclQxGKnnLe4eAJNsT7w==}
+  '@cloudflare/workerd-darwin-64@1.20261112.1':
+    resolution: {integrity: sha512-VeHFKYRITaoJScHG1quIEYEfGwrBxzPvBhaVhIv2Gf6iW2XoxQvi0HpUsYPZ69HVmBVf87XK6EF6vDmvDPsZmw==}
     engines: {node: '>=16'}
     cpu: [x64]
     os: [darwin]
 
-  '@cloudflare/workerd-darwin-arm64@1.20260920.1':
-    resolution: {integrity: sha512-TSbNf63x0O4zuQMJsOKo6l+JE+Z3enHl/dEptr+r5fg9IFFYOn8Y2I+H6240MCFj54WbBVIlS6KJxMyH/nIjCQ==}
+  '@cloudflare/workerd-darwin-arm64@1.20261112.1':
+    resolution: {integrity: sha512-lBzZv+bM3hxP28p3f6cYJOrE5eYps+s6TrlBgHhyqyrDwMoAHeL28/e3nlLvz7u4imcjbzn/aDMEmRMUV5F2Hg==}
     engines: {node: '>=16'}
     cpu: [arm64]
     os: [darwin]
 
-  '@cloudflare/workerd-linux-64@1.20260920.1':
-    resolution: {integrity: sha512-Eex5yZK8Ve9jKe3jrQb/znvu5rVsKH+/5YBFhg38gYN9R6t/gCJihTOWbi6EpNy3N6EcYElTxuOHGSArJBfWOA==}
+  '@cloudflare/workerd-linux-64@1.20261112.1':
+    resolution: {integrity: sha512-IPM9rQ5w8076KOjTURcfdugzkhLRN7J9mMpVft7d1seqTs3r3YbM0GSn7vbynQ8+Np/9sVodL4BCOlpe+/PEmg==}
     engines: {node: '>=16'}
     cpu: [x64]
     os: [linux]
 
-  '@cloudflare/workerd-linux-arm64@1.20260920.1':
-    resolution: {integrity: sha512-bHNRkh+jgVR/GndLGYvoWM7n+m7+EzAofYo3s8m5iLsrWP595WyfIfL/cwMXLHzA2Bu9AT2/w1AYXTCc5D7bdg==}
+  '@cloudflare/workerd-linux-arm64@1.20261112.1':
+    resolution: {integrity: sha512-Uy5ThzPbIDzaWY94sO8mKbnhtbV5kswCoBAu/+TaJ5BBQxj6THLTMMgW0+ARwfn3FXtaKk1PBwCxW1n7LFJbpw==}
     engines: {node: '>=16'}
     cpu: [arm64]
     os: [linux]
 
-  '@cloudflare/workerd-windows-64@1.20260920.1':
-    resolution: {integrity: sha512-gdhetEOY2zmd3II1YnfVGAiIbu8eZCfFJ8DGQ26CSKmy7UcYdw3EdrJq4tiQc97x7oLJ4jN1JXfijZI/DBNYsA==}
+  '@cloudflare/workerd-windows-64@1.20261112.1':
+    resolution: {integrity: sha512-k4+8R3gHc5QuNIfx3jYq3jEtX7vEy1y9ZfYbyKaKww6zJscl6R7FE+z8/AAe80PSMrWs0EcCfK1nob5zJqN4sg==}
     engines: {node: '>=16'}
     cpu: [x64]
     os: [win32]
 
-  playwright-core@1.63.0:
-    resolution: {integrity: sha512-rYCsBF/M5HjUch52bbtVONEFjv6Xu8sm8h72dNlR5bzIE1fvC/bxgspzkjSfU+MweEMmPM8KJebG6nnyxo5mCg==}
+  playwright-core@1.65.0:
+    resolution: {integrity: sha512-vNSKgH6YqtN7cdT/L334zo0a+YwkrpicyrHJlWWPIm/Q+Nn2SWInil01oT0mbu96U4GgoRtCYQD9CzJQgju+lA==}
     engines: {node: '>=20'}
     hasBin: true
 
-  playwright@1.63.0:
-    resolution: {integrity: sha512-+7ziBLidS4NaNCdt57SUDT+wYmmd5fmiQejUic/kb+YsYSCPyOOE9sebzMjNmQrsnNpDJqd4WHvV/8lfKfUDUg==}
+  playwright@1.65.0:
+    resolution: {integrity: sha512-F3AMWcR44qMBt4kq+6Kb6mX7bjGXshktKFOPULd7reED6ZJWevjbNRqysP7q+AATE9kdPEZBibex1BYsvpVoeA==}
     engines: {node: '>=20'}
     hasBin: true
 
-  workerd@1.20260920.1:
-    resolution: {integrity: sha512-H+SGtMqGPR0NYNxZxw7hqTTVTOJdlfPKNve9SMBu1E3OfilFLnk1Bb0GNGs4GVOUE3KXTx8H4nCcERn83Yix3g==}
+  workerd@1.20261112.1:
+    resolution: {integrity: sha512-ESBRrPFPyAGEW7QD2PuqF2RF+mjO+my1uA3lCfMeK0HfogmMQ9j2M7lain3FOVinD/El6d+77JA5AQJ85GDtFg==}
     engines: {node: '>=16'}
     hasBin: true
 
 snapshots:
 
-  '@cloudflare/workerd-darwin-64@1.20260920.1':
+  '@cloudflare/workerd-darwin-64@1.20261112.1':
     optional: true
 
-  '@cloudflare/workerd-darwin-arm64@1.20260920.1':
+  '@cloudflare/workerd-darwin-arm64@1.20261112.1':
     optional: true
 
-  '@cloudflare/workerd-linux-64@1.20260920.1':
+  '@cloudflare/workerd-linux-64@1.20261112.1':
     optional: true
 
-  '@cloudflare/workerd-linux-arm64@1.20260920.1':
+  '@cloudflare/workerd-linux-arm64@1.20261112.1':
     optional: true
 
-  '@cloudflare/workerd-windows-64@1.20260920.1':
+  '@cloudflare/workerd-windows-64@1.20261112.1':
     optional: true
 
-  playwright-core@1.63.0: {}
+  playwright-core@1.65.0: {}
 
-  playwright@1.63.0:
+  playwright@1.65.0:
     dependencies:
-      playwright-core: 1.63.0
+      playwright-core: 1.65.0
 
-  workerd@1.20260920.1:
+  workerd@1.20261112.1:
     optionalDependencies:
-      '@cloudflare/workerd-darwin-64': 1.20260920.1
-      '@cloudflare/workerd-darwin-arm64': 1.20260920.1
-      '@cloudflare/workerd-linux-64': 1.20260920.1
-      '@cloudflare/workerd-linux-arm64': 1.20260920.1
-      '@cloudflare/workerd-windows-64': 1.20260920.1
+      '@cloudflare/workerd-darwin-64': 1.20261112.1
+      '@cloudflare/workerd-darwin-arm64': 1.20261112.1
+      '@cloudflare/workerd-linux-64': 1.20261112.1
+      '@cloudflare/workerd-linux-arm64': 1.20261112.1
+      '@cloudflare/workerd-windows-64': 1.20261112.1
