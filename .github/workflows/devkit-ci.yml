@@ -47,15 +47,14 @@ jobs:
     name: Build setup
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung setup: 2 x its longest measured run, rounded up to 5 (reusable-workflows.md §13); the samples are in gco-devkit#1150.
-    # With ci-install.mjs's one retry, a stall costs up to 125 s of silence (it checks every 5 s), about 5 s of
-    # diagnosis plus up to 15 s for each computing node, and a second install. Measured 2026-11-12 to 11-15 (30 green
-    # setups: job max 479 s, install max 237 s), with one computing node a stall ends the job by ~14.5 min and a
-    # second stall fails the step by ~17 min (gco-devkit#1236). Those samples predate the `Lint the workspace` step
-    # (gco-devkit#193). With it, n=3 (runs 44115422376 2026-11-17, 44204544587 and 44220123909 2026-11-18): the
-    # longest is 769 s (job 134519602473): 2 x 769 s = 25.6 min, rounded up to 30. A recovered stall (~14.5 min)
-    # plus the lint and benchmark of run 44115422376 (342 s and 160 s) ends by ~23 min, inside it.
-    timeout-minutes: 30
+    # Stops a hung setup: 2 x its longest measured run, rounded up to 5 (reusable-workflows.md §13). Every execution
+    # with the `Lint the workspace` step (gco-devkit#193) started 2026-11-17 to 18 (UTC), a re-run's carried
+    # copies counted once: n=70, 63 green, 3 failed and 4 cancelled mid-run. The longest is 946 s, 31.5 min doubled,
+    # so 35. With ci-install.mjs's one retry, a stall costs up to 125 s of silence (it checks every 5 s), about 5 s of
+    # diagnosis plus up to 15 s for each computing node, and a second install, at most 300 s in the sample
+    # (gco-devkit#1236). With one computing node the longest setup plus one recovered stall ends by ~23 min, and a
+    # second stall fails the step.
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -141,14 +140,14 @@ jobs:
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # Stops a hung shard: 2 x the longest measured shard run, rounded up to 5 (reusable-workflows.md §13).
-    # Sample: every attempt of the 56 devkit-ci.yml runs on main since this shard layout landed (ef02a3a2, #1150),
-    # 2026-11-09 to 2026-11-15, plus the first two PR runs of the cli-e2e split (43682970837, 43684604543): n=351
-    # distinct executions (374 job records less 20 copies a failed-jobs re-run carried into its next attempt, less
-    # 3 timeout kills); longest 1384 s (others, run 43359102698) -> 2 x 23.1 min -> 50.
-    # Departure from §13: the 3 timeout kills at the old 35 m (jobs 131442386047 2026-11-12, 131668502032
-    # 2026-11-13, 132424818130 2026-11-14) are not counted as 35 m runs. Each hung in "Install dependencies" for
-    # 2077-2093 s, a step that takes 103-204 s in the 14 PR-run shards, so they measure an install hang, the thing
-    # this budget exists to stop, not test duration.
+    # Sample: every shard execution started up to 2026-11-15 (UTC) in runs created after this shard layout's
+    # landing (#1150, 2026-11-09), every branch and event, a re-run's carried copies counted once: n=1,970, 1,880
+    # green, 81 failed and 9 cancelled mid-run. The longest is 1,384 s (the `others` shard on main, 2026-11-13),
+    # 46.1 min doubled, so 50.
+    # Departure from §13: the window's 6 timeout kills at the then 35 minutes (2026-11-12 to 15) are not counted as
+    # 35-minute runs. Each hung in "Install dependencies" for 2,054-2,099 s, a step whose median is 158 s and longest
+    # 430 s across the sample, before ci-install.mjs's stall watchdog (gco-devkit#1243) existed. They measure an
+    # install hang, the thing this budget exists to stop, not test duration.
     timeout-minutes: 50
     strategy:
       # Every shard reports, so one red shard does not hide another.
@@ -331,20 +330,27 @@ jobs:
   # without the shared scaffolds, the inventory check generates the structure scenarios without installing them,
   # and the structure tier (`structure-` files) reads no shared scaffold. Each guard step runs even when an earlier one
   # failed, so one red guard does not hide another.
-  # The parity guards as a matrix from the planner (`acceptance-shards.mjs parity`): one `checks` entry runs the
-  # guards that read the whole suite, and each `structure` entry runs a packed group of the `structure-*` files, so
-  # the structure tier runs in parallel instead of after the guards. Every entry installs, so the bound is the median
-  # install the entry already pays. It runs on every event, drafts included, when the planner's `parity` is true:
-  # false only when every changed file is in the skip set.
+  # The parity guards as a matrix from the planner (`acceptance-shards.mjs parity`): the `checks` entry runs the
+  # guards that read the whole suite, then the `structure-*` files that fit beside them under the planner's wall
+  # bound; only files that do not fit open `structure-<n>` entries. Every entry pays a full setup and install, so a
+  # second entry costs an install and buys only wall time (gco-devkit#1340). It runs on every event, drafts included,
+  # when the planner's `parity` is true: false only when every changed file is in the skip set.
   acceptance-parity:
     name: Acceptance parity (${{ matrix.name }})
     needs: planner
     if: ${{ needs.planner.outputs.parity == 'true' }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung entry: twice the longest entry measured, rounded up to 5 (§13). n=2, the packed runs 44204544587
-    # and 44220123909 (2026-11-18): the longest is the checks entry, 987 s (job 134519768567), 32.9 min doubled, so 35.
-    timeout-minutes: 35
+    # Stops a hung entry: twice the longest execution measured, rounded up to 5 (§13). The checks entry with the
+    # structure files beside it is measured by the single job it split from: every execution started
+    # 2026-11-14 to 17 (UTC), a re-run's carried copies counted once: n=353, 318 green, 28 failed and 7 cancelled
+    # mid-run (counted at their length so far). The longest is 1,411 s, cancelled by hand mid-run (the longest
+    # finished one is 1,352 s), 47.0 min doubled, so 50. Departure from §13: the window also holds one timeout kill, a
+    # job stopped at 2,428 s by the then 40-minute limit after a 2,401 s hung install, which §13 counts as a run of
+    # at least the budget. It is set aside because it predates
+    # ci-install.mjs's stall watchdog (gco-devkit#1243), which now fails and retries an install that writes nothing
+    # for 120 s, so a hang like it ends in minutes, not at the job timeout.
+    timeout-minutes: 50
     strategy:
       # Every entry reports, so one red guard does not hide another.
       fail-fast: false
@@ -368,10 +374,12 @@ jobs:
       - name: Install dependencies
         run: node ci-install.mjs --frozen-lockfile
 
-      # Fails on an undeclared, duplicate or unregistered RUN_ROWS key, without building a scaffold.
+      # Fails on an undeclared, duplicate or unregistered RUN_ROWS key, without building a scaffold. It keeps the listing
+      # in the job's temp directory, and the inventory check below reads it instead of listing the suite again
+      # (gco-devkit#1340).
       - name: Collect the acceptance suite
-        if: ${{ !cancelled() && matrix.kind == 'checks' }}
-        run: pnpm -C tools/create-gco-app test:acceptance:collect
+        if: ${{ !cancelled() && matrix.checks }}
+        run: pnpm -C tools/create-gco-app test:acceptance:collect --out "$RUNNER_TEMP/acceptance-listing.json"
 
       # The mapped check below compares against the commit this run's tree was built on (gco-devkit#1230), fetched to
       # refs/parity/base. A push compares with the main it replaced (`github.event.before`: the parent of a squash or a
@@ -382,7 +390,7 @@ jobs:
       # reused workspace kept, so when any other event, or a missing or all-zero base, fails the step, the check below
       # cannot find a base.
       - name: Fetch the base commit for the mapped inventory check
-        if: ${{ !cancelled() && matrix.kind == 'checks' }}
+        if: ${{ !cancelled() && matrix.checks }}
         env:
           EVENT_NAME: ${{ github.event_name }}
           PUSH_BEFORE: ${{ github.event.before }}
@@ -417,12 +425,14 @@ jobs:
       # here. `--base` also maps the base's inventory through the `renames` map: a change to the map must add, remove
       # and reflag nothing.
       - name: Check the acceptance inventory and scaffold list
-        if: ${{ !cancelled() && matrix.kind == 'checks' }}
-        run: pnpm -C tools/create-gco-app acceptance:inventory:check --base refs/parity/base
+        if: ${{ !cancelled() && matrix.checks }}
+        run: >-
+          pnpm -C tools/create-gco-app acceptance:inventory:check --base refs/parity/base
+          --acceptance-listing "$RUNNER_TEMP/acceptance-listing.json"
 
       # .skip, .only, .todo and a gate early return inside a test (acceptance/harness/skip-lint.ts).
       - name: Lint the acceptance files
-        if: ${{ !cancelled() && matrix.kind == 'checks' }}
+        if: ${{ !cancelled() && matrix.checks }}
         run: pnpm -C tools/create-gco-app exec eslint acceptance
 
       # Every capability is declared, so the skip check allows no skip (acceptance/harness/capabilities.ts:
@@ -431,7 +441,7 @@ jobs:
       # and the absent Go throws nothing. No Setup Go: with Go present every scaffold runs `go mod tidy`.
       # The entry's name names its ledger and its times, which the upload below keeps for `durations.json`.
       - name: Run the entry's structure files
-        if: ${{ !cancelled() && matrix.kind == 'structure' }}
+        if: ${{ !cancelled() && matrix.files != '' }}
         env:
           NAME: ${{ matrix.name }}
           FILES: ${{ matrix.files }}
@@ -444,7 +454,7 @@ jobs:
           pnpm -C tools/create-gco-app exec vitest run --config vitest.acceptance.config.ts "${files[@]}"
 
       - name: Upload the structure times and the ledger
-        if: ${{ !cancelled() && matrix.kind == 'structure' }}
+        if: ${{ !cancelled() && matrix.files != '' }}
         uses: actions/upload-artifact@v7
         with:
           name: acceptance-parity-${{ matrix.name }}
@@ -468,8 +478,8 @@ jobs:
     name: Acceptance planner
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung planner: twice the measured job, rounded up to 5 (§13). n=2, the packed runs 44204544587 and
-    # 44220123909 (2026-11-18): 21 s each (jobs 134467001726, 134519602180), so 5.
+    # Stops a hung planner: twice the measured job, rounded up to 5 (§13). Every execution in both workflows
+    # started 2026-11-17 to 18 (UTC): n=71, all green. The longest is 41 s, so 5.
     timeout-minutes: 5
     permissions:
       contents: read
@@ -508,13 +518,14 @@ jobs:
           node tools/create-gco-app/scripts/acceptance-changes.mjs
 
       # The bound is in seconds of file time (`acceptance/durations.json`): 1,200 s, so an entry holds about 20 minutes
-      # of files, and a heavier file runs alone. Every file's time is one sample from packed run 44238846349 on
-      # aaa1eb51 (2026-11-18, boxes 627-630 and 634, the hosted files on their hosted jobs): n=1 per file, all passed,
-      # every copy by the `copy` method with no demotion (the plan run's phase-7/impl/packed-44238846349/
-      # durations-sources.tsv). A sample counts only when the file's own copy line shows no demotion. Copies cost about
-      # 100-230 s each under contention, so copy-heavy files weigh most. At this bound they pack into 15 entries.
-      # Those share the fleet's 16 runners with the parity entries and the test shards: in run 44220123909, 13 of its
-      # 15 entries waited 375-991 s for a runner.
+      # of files, and a heavier file runs alone. Every file's time is one sample from the third packed run of
+      # 2026-11-18 (on five fleet boxes, the hosted files on their hosted jobs): n=1 per file, all passed, every copy by
+      # the `copy` method with no demotion (durations-sources.tsv in the plan run's evidence). A sample counts only
+      # when the file's own copy line shows no demotion. Over the 22 processes that copied for at least 6 s, a copy
+      # averages about 59 s at the median, 13-233 s across those processes, so copy-heavy files weigh most. At this
+      # bound they pack into 15 entries.
+      # Those share the fleet's 16 runners with the parity entries and the test shards: in the second packed run of
+      # 2026-11-18, 13 of its 15 entries waited 375-991 s for a runner.
       - name: Pack the acceptance matrix
         id: pack
         env:
@@ -524,9 +535,19 @@ jobs:
           matrix="$(node tools/create-gco-app/scripts/acceptance-shards.mjs run --bound 1200 --select "$SELECTED")"
           echo "matrix=${matrix}" >> "$GITHUB_OUTPUT"
           echo "Matrix: ${matrix}"
-          # 175 s: the median setup-and-install time of acceptance-parity, 253 green runs
-          # (phase-7/research/7.11-parity-baseline.md in the plan's run evidence).
-          parity="$(node tools/create-gco-app/scripts/acceptance-shards.mjs parity --bound 175)"
+          # Seconds, from acceptance-parity's 253 green executions from 2026-11-14 to 2026-11-17 07:33 UTC (the parity
+          # baseline in the plan run's evidence, which gco-devkit#1340 cites). --bound 900 is their p90 wall time,
+          # 904 s, rounded down to 15 whole minutes; that takes 4 s from the room the checks entry has for the structure
+          # files. --install 175 and --checks 228 are their medians, taken before the guards probed once and listed
+          # the suite once (gco-devkit#1340): setup and install 175; collect 53, base fetch 1, inventory 140 and lint
+          # 34. They stand until at least 10 green executions of the current shape exist, because a median of fewer
+          # is not the sample the rule below asks for. gco-devkit#1357 tracks the per-run guard and install times until
+          # then.
+          # Re-derive --bound from the p90 wall time, and --install and --checks from the medians, of at least 10 green
+          # executions of the current shape (gco-devkit#1357), and again whenever the guards or the install change. A
+          # median bound leaves no headroom, so the next re-weigh would split the entry. A second entry opens once the
+          # structure files outgrow the room the checks entry leaves.
+          parity="$(node tools/create-gco-app/scripts/acceptance-shards.mjs parity --bound 900 --install 175 --checks 228)"
           echo "parity-matrix=${parity}" >> "$GITHUB_OUTPUT"
           echo "Parity matrix: ${parity}"
 
@@ -540,10 +561,11 @@ jobs:
     if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.run == 'true' }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung entry: twice the longest entry measured, rounded up to 5 (§13). n=2, the packed runs 44204544587
-    # and 44220123909 (2026-11-18): the longest is `run-frontend-checks` alone, 6,213 s (job 134470382185), with three
-    # other entries copying on the same box; it took 4,358 s in the second run. 103.5 min doubled, so 210.
-    timeout-minutes: 210
+    # Stops a hung entry: twice the longest entry measured, rounded up to 5 (§13). Every fleet entry in both
+    # workflows started 2026-11-17 to 18 (UTC), a re-run's carried copies counted once: n=335, 259 green, 37
+    # failed and 39 cancelled mid-run (counted at their length so far). The longest is 6,646 s, a green `shared-1`
+    # entry on 2026-11-18, 221.5 min doubled, so 225.
+    timeout-minutes: 225
     strategy:
       # Every entry reports, so one red file does not hide another.
       fail-fast: false
@@ -613,8 +635,8 @@ jobs:
 
       # Every capability is declared, so an absent one throws in its gate instead of skipping, and the skip reporter
       # allows no skip (harness/capabilities.ts). The live-stack setup deadline is a hang detector: four runners share
-      # a box, and run-e2e-checks' image builds and `up` took the whole 20-minute default on gco-runner-630-2 (packed
-      # run 44161895440), so the fleet allows twice that.
+      # a box, and in a packed run of 2026-11-17 run-e2e-checks' image builds and `up` took the whole 20-minute default
+      # on one fleet runner, so the fleet allows twice that.
       - name: Run the entry's files
         env:
           LANE: ${{ matrix.lane }}
@@ -673,9 +695,9 @@ jobs:
     #   baseline set fits one architecture — and an arm64 host means QEMU at 5-20x, holding a fleet slot for the
     #   length of the run. The frontend reusable's visual regression job is hosted for the same reason.
     runs-on: ubuntu-latest
-    # Stops a hung run: twice the measured job, rounded up to 5 (§13). n=2, the packed runs 44204544587 and
-    # 44220123909 (2026-11-18), with the image build and free-disk step: the longest is 847 s (job 134519768559),
-    # 28.2 min doubled, so 30.
+    # Stops a hung run: twice the measured job, rounded up to 5 (§13). Every execution in both workflows
+    # started 2026-11-17 to 18 (UTC), with the image build and free-disk step: n=31, 22 green, 5 failed and 4
+    # cancelled mid-run. The longest is 879 s, 29.3 min doubled, so 30.
     timeout-minutes: 30
     steps:
       - name: Checkout
@@ -737,7 +759,7 @@ jobs:
 
       # A stock hosted runner has 6-9 GB free, and the visual file refuses its image build under 10 GB free
       # (`reserveImageFile({ needGb: VRT_IMAGE_FILE_NEED_GB })`). Deleting the preinstalled .NET, Android and GHC SDKs,
-      # which no step here uses, took / from 9.0 GB to 30 GB free in 46 s (run 44094417263, job 134077777396).
+      # which no step here uses, took / from 9.0 GB to 30 GB free in 46 s (a visual proof run of 2026-11-17).
       - name: Free the hosted disk
         run: |
           df -h /
@@ -775,9 +797,9 @@ jobs:
     # runner-class: architecture-bound
     #   The file asserts an x86-64 host, and the fleet is arm64. A hosted amd64 runner is the x86-64 host CI has.
     runs-on: ubuntu-latest
-    # Stops a hung run: twice the measured job, rounded up to 5 (§13). n=2, the packed runs 44204544587 and
-    # 44220123909 (2026-11-18), with the free-disk step: the longest is 601 s (job 134519768483), 20.03 min doubled,
-    # so 25.
+    # Stops a hung run: twice the measured job, rounded up to 5 (§13). Every execution in both workflows
+    # started 2026-11-17 to 18 (UTC), with the free-disk step: n=26, 23 green, 1 failed and 2 cancelled mid-run. The
+    # longest is 654 s, 21.8 min doubled, so 25.
     timeout-minutes: 25
     steps:
       - name: Checkout
@@ -819,7 +841,7 @@ jobs:
       - name: Install dependencies
         run: node ci-install.mjs --frozen-lockfile
 
-      # The file used 5.7 GiB of / at its peak on a hosted runner (run 44104376339, job 134112630168: 9.7 GiB free
+      # The file used 5.7 GiB of / at its peak on a hosted runner (a measurement run of 2026-11-17: 9.7 GiB free
       # before it, 4.0 GiB at the lowest). That is above 3 GB, half the 6 GB a stock runner was seen to have free. The
       # same step as the visual job's frees the preinstalled .NET, Android and GHC SDKs, which no step here uses.
       - name: Free the hosted disk
@@ -893,12 +915,9 @@ jobs:
     if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.planner.outputs.run == 'true' || needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung check. Sized on its install, not on 2 x the samples (§13 would give 10): n=2, the packed runs
-    # 44204544587 and 44220123909 (2026-11-18), took 115 s and 191 s (jobs 134516595838, 134552392913), of which the
-    # install took 92 s and 163 s and the job's own steps at most 9 s. Over 253 parity runs, 2026-11-14T10:09Z to
-    # 11-17T07:33Z, setup plus install took up to 499 s. A stall in ci-install.mjs adds up to 125 s of silence and
-    # ~5 s of diagnosis before its one retry, and that install takes 217 s at the same runs' p90, and 237 s at
-    # most over 30 green setups (2026-11-12 to 11-15). 499 + 125 + 5 + 237 + 9 s = 875 s, 14.6 min, so 15.
+    # Stops a hung check: twice the longest run measured, rounded up to 5 (§13). Every ledger job, which runs the
+    # same steps in both workflows, started 2026-11-17 to 18 (UTC): n=20, 18 green and 2 failed. The longest
+    # is 329 s, in the nightly of 2026-11-18 (install 284 s), 11.0 min doubled, so 15.
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -968,7 +987,8 @@ jobs:
     if: ${{ always() }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung gate: 2 x its longest measured run, rounded up to 5 (reusable-workflows.md §13); the samples are in gco-devkit#1150.
+    # Stops a hung gate: 2 x its longest measured run, rounded up to 5 (reusable-workflows.md §13). Every execution
+    # started 2026-11-17 to 18 (UTC): n=158, 106 green and 52 failed. The longest is 20 s, so 5.
     timeout-minutes: 5
     steps:
       - name: Require every job to succeed or to be skipped where allowed
@@ -1040,11 +1060,11 @@ jobs:
   renovate-config:
     name: Validate Renovate preset
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Departs from 2 x the longest run (reusable-workflows.md §13). Runs on the action, 2026-11-15: 46 to 62 s with
-    # a cold pull (n=4, jobs 132942228759, 132944242303, 132946359388, 132950191775) and 28 s with the image already
-    # on the host (job 132950205708), so 2 x 62 s gives 5 min. That is below the action's own worst case, a pull and
-    # a validation that both run to their limits (180 + 10 s and 90 + 10 s) plus setup and checkout (under a
-    # minute): 350 s. The job must outlast it so the action, not this limit, names what stalled. Rounded up: 10.
+    # Stops a hung validation: 2 x the longest run, rounded up to 5 (reusable-workflows.md §13). Every execution
+    # started 2026-11-17 to 18 (UTC), after the action reached main: n=146, 144 green and 2 failed. The longest
+    # is 191 s, 6.4 min doubled, so 10. That also covers the action's own worst case, a pull and a validation that
+    # both run to their limits (180 + 10 s and 90 + 10 s) plus setup and checkout (under a minute): 350 s. The job
+    # must outlast it so the action, not this limit, names what stalled.
     timeout-minutes: 10
     permissions:
       contents: read
@@ -1066,8 +1086,8 @@ jobs:
       #
       # THE ACTION RUNS RENOVATE'S OWN IMAGE, pinned by digest, and installs nothing (gco-devkit#1236). The npm
       # install it replaced built re2 from source on every fleet run (its prebuilt needs glibc 2.38, the runner
-      # image has 2.36), about 155 s of a 203 s step, and job 132753549384 was killed at this job's limit with
-      # node-gyp alive and silent under re2's rebuild. The action proves RE2 is active before it validates.
+      # image has 2.36), about 155 s of a 203 s step, and on 2026-11-15 one run of this job was killed at its limit
+      # with node-gyp alive and silent under re2's rebuild. The action proves RE2 is active before it validates.
       - name: Validate the Renovate configs
         uses: ./.github/actions/validate-renovate-config
         with:

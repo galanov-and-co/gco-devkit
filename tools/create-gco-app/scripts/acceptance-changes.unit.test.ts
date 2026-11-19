@@ -27,7 +27,9 @@ import {
   githubApi,
   linkedPackageDirs,
   readWorkspace,
+  stepLog,
   summary,
+  templatePackageNames,
   type Deps,
   type Workspace,
 } from './acceptance-changes.mjs';
@@ -180,6 +182,74 @@ describe('a release of a package the templates do not link', () => {
   });
 });
 
+describe('the linked set reads the templates', () => {
+  /** A pnpm workspace under the scratch dir: `packages` maps a directory to its package name. */
+  function fixtureRoot(templates: Record<string, string>, packages: Record<string, string> = {}): string {
+    const root = mkdtempSync(path.join(scratch, 'ws-'));
+    write(root, 'package.json', JSON.stringify({ name: 'fixture-root', private: true }));
+    write(root, 'pnpm-workspace.yaml', 'packages:\n  - "pkgs/*"\n');
+    for (const [dir, name] of Object.entries(packages)) {
+      write(root, `${dir}/package.json`, JSON.stringify({ name, version: '0.0.0' }));
+    }
+    for (const [file, text] of Object.entries(templates)) write(root, file, text);
+    return root;
+  }
+
+  const catalog = 'tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml';
+
+  it('throws when neither the catalog nor any template manifest names an internal package', () => {
+    const root = fixtureRoot({
+      [catalog]: 'catalog:\n  vitest: 4.0.0\n',
+      'tools/create-gco-app/templates/root/package.json.eta': JSON.stringify({ dependencies: { zod: '4.0.0' } }, null, 2),
+    });
+    expect(() => templatePackageNames(root)).toThrow(
+      'no @galanov-and-co/* dependency in tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml or the templates\' manifests',
+    );
+  });
+
+  it('reads the names from the catalog and from nested template manifests', () => {
+    const root = fixtureRoot({
+      [catalog]: "catalog:\n  '@galanov-and-co/config-eslint': 1.0.0\n",
+      'tools/create-gco-app/templates/worker/package.json.eta': JSON.stringify({
+        devDependencies: { '@galanov-and-co/start-stack': 'catalog:' },
+      }, null, 2),
+    });
+    expect(templatePackageNames(root)).toEqual(['@galanov-and-co/config-eslint', '@galanov-and-co/start-stack']);
+  });
+
+  it('throws when the templates name no package the workspace holds', () => {
+    const root = fixtureRoot(
+      { [catalog]: "catalog:\n  '@galanov-and-co/not-in-this-workspace': 1.0.0\n", 'tools/create-gco-app/templates/.keep': '' },
+      { 'pkgs/other': '@galanov-and-co/other' },
+    );
+    expect(() => linkedPackageDirs(root)).toThrow('the templates install no workspace package: the template read is wrong');
+  });
+
+  it('links the workspace package the templates name, in the same fixture shape', () => {
+    const root = fixtureRoot(
+      { [catalog]: "catalog:\n  '@galanov-and-co/other': 1.0.0\n", 'tools/create-gco-app/templates/.keep': '' },
+      { 'pkgs/other': '@galanov-and-co/other' },
+    );
+    expect(linkedPackageDirs(root)).toEqual(['pkgs/other']);
+  });
+});
+
+describe('the step log', () => {
+  it('prints the closure and the linked set, start-stack included, beside the flags', () => {
+    const d = decideFiles(['tools/start-stack/src/compose-bake-workaround.ts']);
+    const log = stepLog(d);
+    const closureLine = log.split('\n').find((line) => line.startsWith("create-gco-app's closure: "));
+    const linkedLine = log.split('\n').find((line) => line.startsWith('linked packages: '));
+    expect(closureLine?.split(': ')[1]?.split(', ')).toContain('tools/start-stack');
+    expect(linkedLine?.split(': ')[1]?.split(', ')).toContain('tools/start-stack');
+    expect(log).toContain('run: true, visual: true, hermes: true, parity: true');
+    expect(log).toContain('tools/start-stack/src/compose-bake-workaround.ts: run (a package the templates link), parity');
+    // The selection, as the summary shows it: the count, and each file's rule.
+    expect(log).toMatch(/^selected \(\d+\): \S/m);
+    expect(log).toMatch(/^tools\/start-stack\/src\/compose-bake-workaround\.ts: selection .*, selects \S+$/m);
+  });
+});
+
 describe('the parity skip set and the run rule', () => {
   it("skips #1185's list: a release of a package outside the closure", () => {
     const d = decideFiles([
@@ -217,12 +287,37 @@ describe('the parity skip set and the run rule', () => {
     ['start-stack', 'tools/start-stack/src/compose-bake-workaround.ts', true],
     ['a reusable workflow', '.github/workflows/gco-frontend-ci.yml', true],
     ['a composite action', '.github/actions/setup-node-pnpm/action.yml', true],
-    ['the lockfile', 'pnpm-lock.yaml', false],
+    ['the root lockfile', 'pnpm-lock.yaml', true],
     ['an unlisted root file', 'ci-install.mjs', false],
   ])('runs the parity guard on %s', (_label, file, run) => {
     const d = decideFiles([file]);
     expect(d.parity).toBe(true);
     expect(d.run).toBe(run);
+  });
+
+  it('runs the suite on a root-lockfile-only change, as Renovate lockfile maintenance makes', () => {
+    // The harness links devkit packages (`useLocalDeps`) whose production dependencies resolve from this lockfile, so
+    // a transitive bump can break a scaffold.
+    const d = decideFiles(['pnpm-lock.yaml']);
+    expect(flags(d)).toEqual({ run: true, visual: true, parity: true });
+    expect(d.files[0]?.runReason).toBe('the root lockfile');
+  });
+
+  it('skips the suite on Markdown-only edits to the linked tools apps and packages', () => {
+    const d = decideFiles([
+      'tools/i18n-cli/README.md',
+      'tools/start-stack/CHANGELOG.md',
+      'tools/gco-doctor/docs/usage.md',
+      'packages/i18n/README.md',
+    ]);
+    expect(flags(d)).toEqual({ run: false, visual: false, parity: false });
+  });
+
+  it("runs the suite on Markdown under a linked package's src/, which it reads at runtime", () => {
+    // packages/agent-claude/src/options.ts reads `./prompt.md` at import.
+    const d = decideFiles(['packages/agent-claude/src/prompt.md']);
+    expect(d.run).toBe(true);
+    expect(d.files[0]?.runReason).toBe('a package the templates link');
   });
 
   it('never classes a root file as outside the closure', () => {

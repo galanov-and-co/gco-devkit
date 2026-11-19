@@ -35,8 +35,8 @@ jobs:
     name: Acceptance planner
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung planner, as `devkit-ci.yml`'s planner: twice the measured job, rounded up to 5 (§13). n=2, the
-    # packed runs 44204544587 and 44220123909 (2026-11-18): 21 s each (jobs 134467001726, 134519602180), so 5.
+    # Stops a hung planner, as `devkit-ci.yml`'s planner: twice the measured job, rounded up to 5 (§13). Every
+    # execution in both workflows started 2026-11-17 to 18 (UTC): n=71, all green. The longest is 41 s, so 5.
     timeout-minutes: 5
     permissions:
       contents: read
@@ -84,10 +84,11 @@ jobs:
     if: ${{ needs.planner.outputs.run == 'true' }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung entry: twice the longest entry measured, rounded up to 5 (§13). n=2, the packed runs 44204544587
-    # and 44220123909 (2026-11-18): the longest is `run-frontend-checks` alone, 6,213 s (job 134470382185), with three
-    # other entries copying on the same box; it took 4,358 s in the second run. 103.5 min doubled, so 210.
-    timeout-minutes: 210
+    # Stops a hung entry: twice the longest entry measured, rounded up to 5 (§13). Every fleet entry in both
+    # workflows started 2026-11-17 to 18 (UTC), a re-run's carried copies counted once: n=335, 259 green, 37
+    # failed and 39 cancelled mid-run (counted at their length so far). The longest is 6,646 s, a green `shared-1`
+    # entry on 2026-11-18, 221.5 min doubled, so 225.
+    timeout-minutes: 225
     strategy:
       # Every entry reports, so one red file does not hide another.
       fail-fast: false
@@ -158,8 +159,8 @@ jobs:
 
       # Every capability is declared, so an absent one throws in its gate instead of skipping, and the skip reporter
       # allows no skip (harness/capabilities.ts). The live-stack setup deadline is a hang detector: four runners share
-      # a box, and run-e2e-checks' image builds and `up` took the whole 20-minute default on gco-runner-630-2 (packed
-      # run 44161895440), so the fleet allows twice that.
+      # a box, and in a packed run of 2026-11-17 run-e2e-checks' image builds and `up` took the whole 20-minute default
+      # on one fleet runner, so the fleet allows twice that.
       - name: Run the entry's files
         env:
           LANE: ${{ matrix.lane }}
@@ -216,9 +217,9 @@ jobs:
     #   baseline set fits one architecture — and an arm64 host means QEMU at 5-20x, holding a fleet slot for the
     #   length of the run. The frontend reusable's visual regression job is hosted for the same reason.
     runs-on: ubuntu-latest
-    # Stops a hung run: twice the measured job, rounded up to 5 (§13). n=2, the packed runs 44204544587 and
-    # 44220123909 (2026-11-18), with the image build and free-disk step: the longest is 847 s (job 134519768559),
-    # 28.2 min doubled, so 30.
+    # Stops a hung run: twice the measured job, rounded up to 5 (§13). Every execution in both workflows
+    # started 2026-11-17 to 18 (UTC), with the image build and free-disk step: n=31, 22 green, 5 failed and 4
+    # cancelled mid-run. The longest is 879 s, 29.3 min doubled, so 30.
     timeout-minutes: 30
     steps:
       - name: Checkout
@@ -281,7 +282,7 @@ jobs:
 
       # A stock hosted runner has 6-9 GB free, and the visual file refuses its image build under 10 GB free
       # (`reserveImageFile({ needGb: VRT_IMAGE_FILE_NEED_GB })`). Deleting the preinstalled .NET, Android and GHC SDKs,
-      # which no step here uses, took / from 9.0 GB to 30 GB free in 46 s (run 44094417263, job 134077777396).
+      # which no step here uses, took / from 9.0 GB to 30 GB free in 46 s (a visual proof run of 2026-11-17).
       - name: Free the hosted disk
         run: |
           df -h /
@@ -318,9 +319,9 @@ jobs:
     # runner-class: architecture-bound
     #   The file asserts an x86-64 host, and the fleet is arm64. A hosted amd64 runner is the x86-64 host CI has.
     runs-on: ubuntu-latest
-    # Stops a hung run: twice the measured job, rounded up to 5 (§13). n=2, the packed runs 44204544587 and
-    # 44220123909 (2026-11-18), with the free-disk step: the longest is 601 s (job 134519768483), 20.03 min doubled,
-    # so 25.
+    # Stops a hung run: twice the measured job, rounded up to 5 (§13). Every execution in both workflows
+    # started 2026-11-17 to 18 (UTC), with the free-disk step: n=26, 23 green, 1 failed and 2 cancelled mid-run. The
+    # longest is 654 s, 21.8 min doubled, so 25.
     timeout-minutes: 25
     steps:
       - name: Checkout
@@ -362,7 +363,7 @@ jobs:
       - name: Install dependencies
         run: node ci-install.mjs --frozen-lockfile
 
-      # The file used 5.7 GiB of / at its peak on a hosted runner (run 44104376339, job 134112630168: 9.7 GiB free
+      # The file used 5.7 GiB of / at its peak on a hosted runner (a measurement run of 2026-11-17: 9.7 GiB free
       # before it, 4.0 GiB at the lowest). That is above 3 GB, half the 6 GB a stock runner was seen to have free. The
       # same step as the visual job's frees the preinstalled .NET, Android and GHC SDKs, which no step here uses.
       - name: Free the hosted disk
@@ -428,12 +429,9 @@ jobs:
     if: ${{ !cancelled() && (needs.planner.outputs.run == 'true' || needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung check. Sized on its install, not on 2 x the samples (§13 would give 10): n=2, the packed runs
-    # 44204544587 and 44220123909 (2026-11-18), took 115 s and 191 s (jobs 134516595838, 134552392913), of which the
-    # install took 92 s and 163 s and the job's own steps at most 9 s. Over 253 parity runs, 2026-11-14T10:09Z to
-    # 11-17T07:33Z, setup plus install took up to 499 s. A stall in ci-install.mjs adds up to 125 s of silence and
-    # ~5 s of diagnosis before its one retry, and that install takes 217 s at the same runs' p90, and 237 s at
-    # most over 30 green setups (2026-11-12 to 11-15). 499 + 125 + 5 + 237 + 9 s = 875 s, 14.6 min, so 15.
+    # Stops a hung check: twice the longest run measured, rounded up to 5 (§13). Every ledger job, which runs the
+    # same steps in both workflows, started 2026-11-17 to 18 (UTC): n=20, 18 green and 2 failed. The longest
+    # is 329 s, in the nightly of 2026-11-18 (install 284 s), 11.0 min doubled, so 15.
     timeout-minutes: 15
     steps:
       - name: Checkout

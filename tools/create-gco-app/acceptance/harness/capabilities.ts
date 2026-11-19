@@ -432,14 +432,83 @@ export function skipAllowList(undeclaredMissing: readonly Capability[]): SkipAll
 
 /**
  * Process-lifetime cache so each probe spawns at most once per process. Vitest runs each acceptance file in its own
- * fork, so each file that gates on a capability probes it afresh.
+ * fork, so each file that gates on a capability probes it afresh, unless the run shares one set of verdicts
+ * (`PROBE_ONCE_ENV`).
  */
 const detectionCache = new Map<Capability, ProbeVerdict>();
+
+/**
+ * Env var that makes a run probe each capability once, in the vitest main process, and hand the verdicts to every
+ * fork through `PROBE_VERDICTS_ENV`. For runs that collect and execute nothing (`test:acceptance:collect`, the
+ * inventory's listing): there, per-fork probing is pure cost. The `docker-dind` check runs a container and the
+ * `browsers` check runs `npx playwright`, so probing in each of the ~50 forks took the collect step from about 50 s
+ * to about 200 s (gco-devkit#1340). A run that executes tests leaves it unset, so a daemon that dies mid-run still
+ * throws at the next file's collection.
+ */
+export const PROBE_ONCE_ENV = 'GCO_ACCEPTANCE_PROBE_ONCE';
+
+/** Env var carrying the verdicts the main process probed (`PROBE_ONCE_ENV`): `{ <capability>: ProbeVerdict }`. */
+export const PROBE_VERDICTS_ENV = 'GCO_ACCEPTANCE_PROBE_VERDICTS';
+
+/**
+ * The verdicts in a `PROBE_VERDICTS_ENV` value, or `undefined` when it is unset. Throws on anything else that is not
+ * a verdict for every known capability: a malformed value must not read as "absent" or "present".
+ */
+export function parseSharedVerdicts(raw: string | undefined): ReadonlyMap<Capability, ProbeVerdict> | undefined {
+  if (raw === undefined) return undefined;
+  let doc: unknown;
+  try {
+    doc = JSON.parse(raw);
+  } catch (err) {
+    throw new Error(`${PROBE_VERDICTS_ENV}: not JSON: ${(err as Error).message}`);
+  }
+  if (doc === null || typeof doc !== 'object' || Array.isArray(doc)) {
+    throw new Error(`${PROBE_VERDICTS_ENV}: not an object of verdicts`);
+  }
+  const record = doc as Record<string, unknown>;
+  const unknownIds = Object.keys(record).filter((id) => !ALL_CAPABILITIES.includes(id as Capability));
+  if (unknownIds.length > 0) throw new Error(`${PROBE_VERDICTS_ENV}: unknown capability ${unknownIds.join(', ')}`);
+  const verdicts = new Map<Capability, ProbeVerdict>();
+  for (const id of ALL_CAPABILITIES) {
+    const v = record[id] as { present?: unknown; cause?: unknown } | null | undefined;
+    const valid =
+      v !== null &&
+      typeof v === 'object' &&
+      typeof v.present === 'boolean' &&
+      (v.present ? v.cause === undefined : typeof v.cause === 'string');
+    if (!valid) throw new Error(`${PROBE_VERDICTS_ENV}: ${id} has no valid verdict: ${JSON.stringify(v)}`);
+    verdicts.set(id, v.present ? { present: true } : { present: false, cause: v.cause as string });
+  }
+  return verdicts;
+}
+
+/**
+ * With `PROBE_ONCE_ENV=1` in `env` and no verdicts there yet, probes every capability and writes the verdicts to
+ * `env[PROBE_VERDICTS_ENV]`, which the forks inherit. Otherwise does nothing. The vitest config calls it before any
+ * fork spawns. Returns whether it wrote the verdicts.
+ */
+export function shareProbeVerdicts(
+  env: NodeJS.ProcessEnv = process.env,
+  verdictOf: (capability: Capability) => ProbeVerdict = detect,
+): boolean {
+  if (env[PROBE_ONCE_ENV] !== '1' || env[PROBE_VERDICTS_ENV] !== undefined) return false;
+  env[PROBE_VERDICTS_ENV] = JSON.stringify(Object.fromEntries(ALL_CAPABILITIES.map((c) => [c, verdictOf(c)])));
+  return true;
+}
+
+/** The verdicts this process inherited (`PROBE_VERDICTS_ENV`), read once; `null` until read. */
+let inherited: ReadonlyMap<Capability, ProbeVerdict> | undefined | null = null;
 
 /** The named capability's verdict on this host (cached). */
 function detect(capability: Capability): ProbeVerdict {
   const cached = detectionCache.get(capability);
   if (cached !== undefined) return cached;
+  if (inherited === null) inherited = parseSharedVerdicts(process.env[PROBE_VERDICTS_ENV]);
+  const shared = inherited?.get(capability);
+  if (shared !== undefined) {
+    detectionCache.set(capability, shared);
+    return shared;
+  }
   const probe = PROBES.find((p) => p.id === capability);
   if (!probe) throw new Error(`Unknown capability "${capability}".`);
   const verdict =

@@ -31,6 +31,7 @@ import { NoUnexpectedSkips } from '@galanov-and-co/vitest-no-skips';
 import { configDefaults, defineConfig } from 'vitest/config';
 import {
   ALLOW_SKIPS_ENV,
+  shareProbeVerdicts,
   skipAllowList,
   undeclaredMissingCapabilities,
 } from './acceptance/harness/capabilities.js';
@@ -41,6 +42,10 @@ import { acceptanceReporters } from './acceptance/harness/reporters.js';
 // Before anything spawns: no repository above `$TMPDIR` or the suite base is discoverable for the rest of the run,
 // `global-setup.ts` and the workers forked from this process included (gco-devkit#1037).
 confineGitBelowAcceptanceRoots();
+
+// A collection-only run (`GCO_ACCEPTANCE_PROBE_ONCE=1`) probes each capability here, once, and the forks read the
+// verdicts from the env they inherit instead of probing again per file (`harness/capabilities.ts`).
+shareProbeVerdicts();
 
 /**
  * `-t`-filtered proof runs report every filtered-OUT test as skipped, so the

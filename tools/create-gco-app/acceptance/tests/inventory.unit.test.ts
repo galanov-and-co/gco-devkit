@@ -8,18 +8,22 @@
  */
 
 import { readdirSync, readFileSync } from 'node:fs';
-import { chmod, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  ACCEPTANCE_LIST_ENV,
+  acceptanceTests,
   applyRenames,
+  collect,
   diffLines,
   INVENTORY_PATH,
   type Inventory,
   listTests,
   mappedDiff,
   mappedVerdict,
+  parseCheckArgs,
   recordLines,
   renameProblems,
   type Renames,
@@ -106,6 +110,81 @@ describe('the inventory', () => {
   it('matches the committed inventory line for line when nothing changed', () => {
     const lines = recordLines(committedInventory());
     expect(diffLines(lines, [...lines].reverse())).toEqual([]);
+  });
+});
+
+describe('the acceptance listing collect keeps (gco-devkit#1340)', () => {
+  const dir = mkdtemp(path.join(tmpdir(), 'cga-inventory-listing-'));
+  afterAll(async () => {
+    await rm(await dir, { recursive: true, force: true });
+  });
+  const pkg = path.resolve(import.meta.dirname, '..', '..');
+  const listed = [
+    { name: 'b test', file: path.join(pkg, 'acceptance', 'tests', 'b.test.ts'), projectName: 'acceptance' },
+    { name: 'a test', file: path.join(pkg, 'acceptance', 'tests', 'a.test.ts'), projectName: 'acceptance' },
+  ];
+
+  it('reads the kept listing and lists nothing again', async () => {
+    const file = path.join(await dir, 'listing.json');
+    await writeFile(file, JSON.stringify(listed));
+    const list = vi.fn(() => Promise.resolve(['never used']));
+    expect(await acceptanceTests(file, list)).toEqual([
+      'acceptance|acceptance/tests/a.test.ts > a test',
+      'acceptance|acceptance/tests/b.test.ts > b test',
+    ]);
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it('lists the suite itself, under the env collect uses, when no listing is given', async () => {
+    const list = vi.fn(() => Promise.resolve(['listed now']));
+    expect(await acceptanceTests(undefined, list)).toEqual(['listed now']);
+    expect(list).toHaveBeenCalledExactlyOnceWith(VITEST_CONFIGS.acceptance, ACCEPTANCE_LIST_ENV);
+    expect(ACCEPTANCE_LIST_ENV).toEqual({
+      GCO_SKIP_SHARED_SCAFFOLDS: '1',
+      GCO_ACCEPTANCE_LANE: '',
+      GCO_ACCEPTANCE_PROBE_ONCE: '1',
+    });
+  });
+
+  it('fails on a missing listing rather than listing the suite again', async () => {
+    const file = path.join(await dir, 'absent.json');
+    const list = vi.fn(() => Promise.resolve(['listed now']));
+    await expect(acceptanceTests(file, list)).rejects.toThrow(`${file}: no acceptance listing`);
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it('collect fails on a collection error and leaves no listing, an old one included', async () => {
+    const file = path.join(await dir, 'stale.json');
+    await writeFile(file, JSON.stringify(listed));
+    const write = vi.fn(() => Promise.reject(new Error('collection error')));
+    await expect(collect(file, write)).rejects.toThrow('collection error');
+    expect(write).toHaveBeenCalledExactlyOnceWith(VITEST_CONFIGS.acceptance, ACCEPTANCE_LIST_ENV, file);
+    await expect(readFile(file, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('collect keeps the listing it wrote, for the check to read', async () => {
+    const file = path.join(await dir, 'kept.json');
+    const write = vi.fn((_config: string, _env: NodeJS.ProcessEnv, out: string) => writeFile(out, JSON.stringify(listed)));
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      expect(await collect(file, write)).toBe(0);
+    } finally {
+      log.mockRestore();
+    }
+    expect(await acceptanceTests(file)).toHaveLength(2);
+  });
+
+  it('takes --base and --acceptance-listing in either order, each once', () => {
+    expect(parseCheckArgs([])).toEqual({});
+    expect(parseCheckArgs(['--base', 'main'])).toEqual({ base: 'main' });
+    expect(parseCheckArgs(['--acceptance-listing', 'l.json', '--base', 'main'])).toEqual({
+      base: 'main',
+      listing: 'l.json',
+    });
+    expect(parseCheckArgs(['--base'])).toBeUndefined();
+    expect(parseCheckArgs(['--base', '--acceptance-listing'])).toBeUndefined();
+    expect(parseCheckArgs(['--base', 'a', '--base', 'b'])).toBeUndefined();
+    expect(parseCheckArgs(['--other', 'x'])).toBeUndefined();
   });
 });
 

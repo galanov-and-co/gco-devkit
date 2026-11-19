@@ -3,7 +3,7 @@
  * each entry stays under the bound unless one file alone is heavier.
  */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -17,6 +17,7 @@ import {
   matrix,
   pack,
   parityMatrix,
+  parseArgs,
   readDurations,
   suiteFiles,
   HERMES_FILE,
@@ -125,15 +126,90 @@ describe('groups and matrix', () => {
     expect(filesOf(m)).toEqual([t('structure-a')]);
   });
 
-  it('parity mode leads with one checks entry holding no file, then the structure entries', () => {
-    const m = parityMatrix(175, files, { [t('structure-a')]: 100, [t('structure-b')]: 100 });
-    expect(m.include.map((e) => [e.name, e.kind])).toEqual([
-      ['checks', 'checks'],
-      ['structure-1', 'structure'],
-      ['structure-2', 'structure'],
+  it('parity mode puts the structure files in the checks entry while its wall stays under the bound', () => {
+    // install 175 + checks 228 + 200 s of files = 603 s, under 900: one entry, one install.
+    const m = parityMatrix(900, files, { [t('structure-a')]: 100, [t('structure-b')]: 100 }, { install: 175, checks: 228 });
+    expect(m.include).toEqual([
+      { name: 'checks', checks: true, lane: 'shared', files: `${t('structure-a')} ${t('structure-b')}`, seconds: 200 },
     ]);
-    expect(m.include[0]!.files).toBe('');
-    expect(filesOf({ include: m.include.slice(1) }).sort()).toEqual([t('structure-a'), t('structure-b')]);
+  });
+
+  it('parity mode opens a structure entry only for what the checks entry cannot hold', () => {
+    // Room per entry: 600 - 175 = 425 s. The checks entry holds 228 + 150; the 300 s file opens structure-1.
+    const m = parityMatrix(600, files, { [t('structure-a')]: 300, [t('structure-b')]: 150 }, { install: 175, checks: 228 });
+    expect(m.include.map((e) => [e.name, e.checks, e.files])).toEqual([
+      ['checks', true, t('structure-b')],
+      ['structure-1', false, t('structure-a')],
+    ]);
+  });
+
+  it('parity mode counts the install: a light tail joins an entry instead of paying an install of its own', () => {
+    // gco-devkit#1340: at a 175 s bound that ignored the install, 24 s of files paid a ~230 s install alone.
+    const durations = { [t('structure-a')]: 172, [t('structure-b')]: 172, [t('structure-c')]: 24 };
+    const m = parityMatrix(900, [t('structure-a'), t('structure-b'), t('structure-c')], durations, {
+      install: 175,
+      checks: 228,
+    });
+    expect(m.include.map((e) => e.name)).toEqual(['checks']);
+    expect(m.include[0]!.seconds).toBe(368);
+  });
+
+  it('parity mode gives a file too heavy for any entry an entry of its own', () => {
+    const m = parityMatrix(500, files, { [t('structure-a')]: 400, [t('structure-b')]: 10 }, { install: 175, checks: 228 });
+    expect(m.include.map((e) => [e.name, e.files])).toEqual([
+      ['checks', t('structure-b')],
+      ['structure-1', t('structure-a')],
+    ]);
+  });
+
+  it('parity mode refuses a bound that cannot hold the checks entry, and costs that are not seconds', () => {
+    expect(() => parityMatrix(400, files, {}, { install: 175, checks: 228 })).toThrow(/no room for the checks entry/);
+    expect(() => parityMatrix(900, files, {}, { install: Number.NaN, checks: 228 })).toThrow(/install must be/);
+  });
+
+  it("packs the real suite at the planner's own figures: each structure file once, each entry under the bound", () => {
+    // Read from the planner's step, so a re-derived figure is tested as committed. More entries are allowed: the
+    // packer opens one by design once the structure tier outgrows the checks entry.
+    const workflow = readFileSync(path.resolve(import.meta.dirname, '../../../.github/workflows/devkit-ci.yml'), 'utf8');
+    const flags = /acceptance-shards\.mjs parity --bound (\d+) --install (\d+) --checks (\d+)/.exec(workflow);
+    expect(flags, 'the planner step that packs the parity matrix').not.toBeNull();
+    const [bound, install, checks] = flags!.slice(1).map(Number) as [number, number, number];
+    const real = suiteFiles();
+    const m = parityMatrix(bound, real, readDurations(), { install, checks });
+    expect(m.include[0]).toMatchObject({ name: 'checks', checks: true });
+    expect(m.include.slice(1).every((e) => !e.checks && /^structure-\d+$/.test(e.name))).toBe(true);
+    expect(filesOf(m).filter(Boolean).sort()).toEqual(real.filter((f) => f.includes('/structure-')).sort());
+    for (const entry of m.include) {
+      const wall = install + (entry.checks ? checks : 0) + entry.seconds;
+      const single = entry.files.split(' ').length === 1;
+      expect(wall <= bound || (single && !entry.checks), `${entry.name}: ${wall} s against ${bound} s`).toBe(true);
+    }
+  });
+
+  it('reads parity flags in any order and refuses a missing, repeated or unknown one', () => {
+    expect(parseArgs(['parity', '--checks', '228', '--bound', '900', '--install', '175'])).toStrictEqual({
+      mode: 'parity',
+      bound: 900,
+      install: 175,
+      checks: 228,
+      select: undefined,
+    });
+    expect(parseArgs(['run', '--bound', '1200'])).toStrictEqual({
+      mode: 'run',
+      bound: 1200,
+      install: undefined,
+      checks: undefined,
+      select: undefined,
+    });
+    // #1341's selection: an empty one is a value, not a missing flag; parity takes none.
+    expect(parseArgs(['run', '--select', '', '--bound', '1200'])).toMatchObject({ mode: 'run', bound: 1200, select: '' });
+    expect(parseArgs(['run', '--bound', '1200', '--select', 'a b']).select).toBe('a b');
+    expect(() => parseArgs(['parity', '--bound', '900', '--install', '175', '--checks', '228', '--select', ''])).toThrow(/usage/);
+    expect(() => parseArgs(['run', '--bound', '1200', '--select'])).toThrow(/usage/);
+    expect(() => parseArgs(['parity', '--bound', '900', '--install', '175'])).toThrow(/usage/);
+    expect(() => parseArgs(['parity', '--bound', '900', '--bound', '900', '--install', '175', '--checks', '1'])).toThrow(/usage/);
+    expect(() => parseArgs(['run', '--bound', '1200', '--install', '175'])).toThrow(/usage/);
+    expect(() => parseArgs(['run', '--bound'])).toThrow(/usage/);
   });
 
   it('a full run holds the run files and the hosted files, never a structure file', () => {

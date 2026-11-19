@@ -4,12 +4,15 @@
  *
  *   node tools/create-gco-app/scripts/acceptance-changes.mjs
  *
- * Writes four flags and the selection to `$GITHUB_OUTPUT`, and the closure, each file's class, the selection rule each
- * file matched and the decision to `$GITHUB_STEP_SUMMARY`:
+ * Writes four flags and the selection to `$GITHUB_OUTPUT`, and the closure, the linked set, each file's class, the
+ * selection rule each file matched and the decision to the step log and to `$GITHUB_STEP_SUMMARY` (the API returns no
+ * step summary, so the log is the run's record):
  *
  * - The path rule first: a pull request needs the suite when it touches `tools/create-gco-app/`, a package the
  *   templates link (a workspace package a scaffold installs, or one of its production dependencies: see
- *   `linkedPackageDirs`), a `gco-*.yml` reusable workflow or a composite action under `.github/actions/`.
+ *   `linkedPackageDirs`), the root `pnpm-lock.yaml`, a `gco-*.yml` reusable workflow or a composite action under
+ *   `.github/actions/`. Markdown in a linked package sets it only under the package's `src/`, which a package reads
+ *   at runtime (agent-claude's `prompt.md`); a README, changelog or doc there changes no scaffold.
  * - `selected`: when the path rule lets the pull request through, the acceptance files the selection map
  *   (`acceptance/selection.ts`) picks from its files, space-separated and package-relative; empty otherwise. The
  *   nightly selects every file.
@@ -40,7 +43,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -51,6 +54,11 @@ export const CREATE_GCO_APP = 'tools/create-gco-app';
 /** The packages the closure must hold: the scaffolder, and the i18n CLI its scaffolds run. */
 export const REQUIRED_IN_CLOSURE = [CREATE_GCO_APP, 'tools/i18n-cli'];
 export const RELEASE_MANIFEST = '.release-please-manifest.json';
+/**
+ * The root lockfile. The harness links devkit packages into each scaffold (`useLocalDeps`), and their production
+ * dependencies resolve from it, so a lockfile-only change (Renovate's lockfile maintenance) can break a scaffold.
+ */
+export const ROOT_LOCKFILE = 'pnpm-lock.yaml';
 export const CGA_RELEASE_BRANCH = 'release-please--branches--main--components--create-gco-app';
 export const NIGHTLY_WORKFLOW = '.github/workflows/devkit-acceptance-nightly.yml';
 /** The files create-gco-app's release changes whole; its `package.json` may change only its `version`. */
@@ -99,15 +107,19 @@ export function changedFiles(cwd, headSha) {
   return files;
 }
 
-/** Workspace package directories relative to `root` (`.` for the root importer), from `pnpm ls`. */
+/**
+ * Workspace package directories relative to `root` (`.` for the root importer), from `pnpm ls`. pnpm prints real
+ * paths, so `root` is resolved too: a root reached through a symlink (macOS's `/var`) would otherwise relate as `../..`.
+ */
 export function pnpmPackageDirs(root, filterArgs) {
   const out = execFileSync('pnpm', [...filterArgs, 'ls', '--depth', '-1', '--json'], {
     cwd: root,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+  const real = realpathSync(root);
   return JSON.parse(out)
-    .map((p) => path.relative(root, p.path).split(path.sep).join('/') || '.')
+    .map((p) => path.relative(real, p.path).split(path.sep).join('/') || '.')
     .sort();
 }
 
@@ -172,15 +184,18 @@ function owningPackage(file, packages) {
  * `closure` and `linked`, each a list of package directories.
  */
 export function classify(file, workspace) {
+  const linkedDir = workspace.linked.find((dir) => file.startsWith(`${dir}/`));
   const runReason = file.startsWith(`${CREATE_GCO_APP}/`)
     ? 'create-gco-app'
-    : workspace.linked.some((dir) => file.startsWith(`${dir}/`))
+    : linkedDir !== undefined && (!file.endsWith('.md') || file.startsWith(`${linkedDir}/src/`))
       ? 'a package the templates link'
-      : /^\.github\/workflows\/gco-[^/]*\.yml$/.test(file)
-        ? 'a reusable workflow'
-        : file.startsWith('.github/actions/')
-          ? 'a composite action'
-          : undefined;
+      : file === ROOT_LOCKFILE
+        ? 'the root lockfile'
+        : /^\.github\/workflows\/gco-[^/]*\.yml$/.test(file)
+          ? 'a reusable workflow'
+          : file.startsWith('.github/actions/')
+            ? 'a composite action'
+            : undefined;
   const owner = owningPackage(file, workspace.packages);
   const skipReason =
     file === RELEASE_MANIFEST
@@ -285,7 +300,16 @@ export function decide(root, env, deps = {}) {
   const event = env.GITHUB_EVENT_NAME;
   const suite = deps.suiteFiles ?? (() => suiteFiles());
   if (event === 'push') {
-    return { event, ...flagsFor([]), parity: true, files: [], closure: [], selection: undefined, reason: 'push: the nightly covers main' };
+    return {
+      event,
+      ...flagsFor([]),
+      parity: true,
+      files: [],
+      closure: [],
+      linked: [],
+      selection: undefined,
+      reason: 'push: the nightly covers main',
+    };
   }
   if (event === 'schedule' || event === 'workflow_dispatch') {
     const sha = git(root, ['rev-parse', 'HEAD']);
@@ -295,7 +319,16 @@ export function decide(root, env, deps = {}) {
     const reason = found
       ? `nightly: run ${found.runId} already ran the suite green on ${sha}`
       : `nightly: no green nightly of ${sha}`;
-    return { event, ...flagsFor(found === undefined ? suite() : []), parity: false, files: [], closure: [], selection: undefined, reason };
+    return {
+      event,
+      ...flagsFor(found === undefined ? suite() : []),
+      parity: false,
+      files: [],
+      closure: [],
+      linked: [],
+      selection: undefined,
+      reason,
+    };
   }
   if (event !== 'pull_request') throw new Error(`no rule for a ${JSON.stringify(event)} event`);
   const headSha = env.PR_HEAD_SHA;
@@ -326,7 +359,7 @@ export function decide(root, env, deps = {}) {
   const selection = run
     ? selectFiles(files.filter((f) => f.run || !f.skip).map((f) => f.file), { suite: suite() })
     : undefined;
-  return { event, ...flagsFor(selection?.files ?? []), parity, files, closure: workspace.closure, selection, reason };
+  return { event, ...flagsFor(selection?.files ?? []), parity, files, closure: workspace.closure, linked, selection, reason };
 }
 
 /**
@@ -353,6 +386,7 @@ export function summary(decision) {
     '',
   ];
   if (decision.closure.length > 0) lines.push(`create-gco-app's closure: ${decision.closure.join(', ')}`, '');
+  if (decision.linked.length > 0) lines.push(`linked packages: ${decision.linked.join(', ')}`, '');
   if (decision.files.length > 0) {
     lines.push('| File | Sets run | Parity skip set |', '|---|---|---|');
     for (const f of decision.files) {
@@ -369,6 +403,29 @@ export function summary(decision) {
   return `${lines.join('\n')}\n`;
 }
 
+/**
+ * The step log: the same facts as the summary in plain lines, one per file. The REST API returns no step summary, so
+ * this is what a run's record keeps.
+ */
+export function stepLog(decision) {
+  const lines = [
+    `run: ${decision.run}, visual: ${decision.visual}, hermes: ${decision.hermes}, parity: ${decision.parity} (${decision.reason})`,
+    `selected (${decision.selected.length}): ${decision.selected.join(' ') || 'none'}`,
+  ];
+  if (decision.closure.length > 0) lines.push(`create-gco-app's closure: ${decision.closure.join(', ')}`);
+  if (decision.linked.length > 0) lines.push(`linked packages: ${decision.linked.join(', ')}`);
+  for (const f of decision.files) {
+    const run = f.runReason === undefined ? 'no run' : `run (${f.runReason})`;
+    const parity = f.skipReason === undefined ? 'parity' : `parity skip (${f.skipReason})`;
+    lines.push(`${f.file}: ${run}, ${parity}`);
+  }
+  for (const m of decision.selection?.matches ?? []) {
+    const selects = m.selects === 'all' ? 'everything' : m.selects.length === 0 ? 'nothing' : String(m.selects.length);
+    lines.push(`${m.path}: selection ${m.match === undefined ? m.reason : `${m.match}: ${m.reason}`}, selects ${selects}`);
+  }
+  return `${lines.join('\n')}\n`;
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const root = git(process.cwd(), ['rev-parse', '--show-toplevel']);
@@ -377,6 +434,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       `run=${decision.run}\nvisual=${decision.visual}\nhermes=${decision.hermes}\nparity=${decision.parity}\n` +
       `selected=${decision.selected.join(' ')}\n`;
     process.stdout.write(out);
+    process.stdout.write(stepLog(decision));
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, out);
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary(decision));
   } catch (err) {

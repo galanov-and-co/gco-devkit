@@ -45,4 +45,13 @@ export function parityMatrix(
   bound: number,
   files: readonly string[],
   durations: Readonly<Record<string, number>>,
-): { include: (MatrixEntry & { readonly kind: 'checks' | 'structure' })[] };
+  costs: { readonly install: number; readonly checks: number },
+): { include: (MatrixEntry & { readonly checks: boolean })[] };
+export function parseArgs(argv: readonly string[]): {
+  mode: string | undefined;
+  bound: number;
+  install: number | undefined;
+  checks: number | undefined;
+  /** `run`'s `--select`: the selected files, space-separated; `''` selects none. */
+  select: string | undefined;
+};
