@@ -654,15 +654,20 @@ language ([#797](https://github.com/galanov-and-co/gco-devkit/issues/797)): `mil
 `mille%` and `2 mila%`. No call throws in any registry language loaded alone, over the option shapes
 `test/format-data/option-sweep.ts` lists (`option-sweep.engines.test.ts`, in `pnpm test:engines`).
 
-The same entry repairs a FormatJS 6.3.15 defect: a fraction reached a language's rule as `1.0.5` for 1.5, without
-its trailing zeros, and rounded in standard notation whatever the instance's, so `uz` selected `one` for 1.5, `hr`
-`one` for 1.10 at two fraction digits and `en` ordinal `one` for 1000.5 in compact notation (ICU reads 1K as 1000).
-Every locale's rule, imported before or after the entry, now gets the count as FormatJS's `NumberFormat` rounds it in
-that tag's language, under the instance's digit options and notation, with the compact or scientific exponent
-beside it. Until that language's number data is loaded, the rule gets FormatJS's string as before. One upstream
-defect remains: FormatJS tests a CLDR integer range as an interval, so 16 languages still differ from ICU on some
-fractions (`ar`'s 11.5 selects `many`). The list is in
-`test/format-data/react-native-plural-fractions.integration.test.ts`.
+The same entry repairs FormatJS's plural operand. At intl-pluralrules 6.3.15 a fraction reached a language's rule as
+`1.0.5` for 1.5, without its trailing zeros, and rounded in standard notation whatever the instance's, so `uz` selected
+`one` for 1.5, `hr` `one` for 1.10 at two fraction digits and `en` ordinal `one` for 1000.5 in compact notation (ICU
+reads 1K as 1000). 6.4.0 hands the rule the rounded string, but still rounds in standard notation, so without the repair
+`en` ordinal still selects `one` for 1000.5 in compact notation and `es` `other` for 0.0015 in scientific notation,
+where ICU selects `many` (1.5E-3). At 6.3.15 FormatJS also tests a CLDR integer range as an interval, so 16 languages
+differ from ICU on some fractions (`ar`'s 11.5 selects `many`), which the repair does not change; 6.4.0 selects as ICU
+does there. Every locale's rule, imported before or after the entry, gets the count as FormatJS's `NumberFormat` rounds
+it in that tag's language, under the instance's digit options and notation, with the compact or scientific exponent
+beside it. Until that language's number data is loaded, the rule gets FormatJS's string as before. One upstream defect
+remains: from 6.4.0 FormatJS's `fr` and `pt` rules test `one` (an integer part of 0 or 1) before `many` (an exponent
+outside 0 to 5), so a count under 1 in scientific or engineering notation selects `one` where ICU selects `many` (`fr`'s
+0.5 is 5E-1). The samples are listed in `test/format-data/react-native-plural-fractions.integration.test.ts`. Tracked as
+galanov-and-co/gco-devkit#1371.
 
 Locale data is **not** imported by that entry, and cannot be: which locales exist is a property of the
 consuming project, and a static list here would either ship every locale's data in every bundle or

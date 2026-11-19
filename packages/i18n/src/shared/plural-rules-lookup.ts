@@ -188,17 +188,18 @@ function withOperands<T>(rules: Intl.PluralRules, values: readonly unknown[], se
 /**
  * Wraps each registered locale's rule function, once, to read the pending count's operand in place of FormatJS's.
  *
- * Compensates for @formatjs/intl-pluralrules 6.3.15 (index.js). `GetOperands` keeps the point in the fraction,
+ * Compensates for @formatjs/intl-pluralrules (index.js). At 6.3.15 `GetOperands` keeps the point in the fraction,
  * `fv = s.slice(dp, s.length);`, and drops its trailing zeros, `FractionDigits: f.toNumber()`; `PluralRuleSelect` then
  * composes `` `${IntegerDigits}.${FractionDigits}` ``. So 1.5 reached the rule as `1.0.5` (integer 1, fraction `0`),
- * and 1.10 at two fraction digits, had the point been dropped, as `1.1`. And `ResolvePluralInternal` rounds the count
- * in standard notation whatever the instance's (`FormatNumericToString(internalSlots, n)`), with exponent 0 but in
- * compact notation for a locale whose plural data carries compact exponents; ICU rounds the mantissa and keeps the
- * exponent. Exactly when the notation is standard and FormatJS's string has no point, it is ICU's already: FormatJS
- * rounded it by the same options, and only a fraction is mangled. It then goes to the rule unformatted.
+ * and 1.10 at two fraction digits, had the point been dropped, as `1.1`. 6.4.0 hands the rule the rounded string
+ * itself. At both, `ResolvePluralInternal` rounds the count in standard notation whatever the instance's
+ * (`FormatNumericToString(internalSlots, n)`), with exponent 0 but in compact notation for a locale whose plural data
+ * carries compact exponents; ICU rounds the mantissa and keeps the exponent. Exactly when the notation is standard and
+ * FormatJS's string has no point, it is ICU's already: FormatJS rounded it by the same options. It then goes to the
+ * rule unformatted.
  * Delete this, `formatOf`, `operandOf`, `withOperands` and the subclass's `select` and `selectRange` once FormatJS hands
- * the rule its formatted string and exponent. A call outside them (an instance built before the install) reads
- * FormatJS's string, as before.
+ * the rule its mantissa and exponent in every notation, and the peer range starts there. A call outside them (an
+ * instance built before the install) reads FormatJS's string, as before.
  */
 function repairRules(localeData: PluralRulesClass['localeData']): void {
   for (const data of Object.values(localeData ?? {})) {
