@@ -259,6 +259,7 @@ export {
   countStylelintFiles,
   countSvelteCheckFiles,
   countTestsForFile,
+  vitestTestFailure,
   golangciLintRan,
   countPlaywrightTests,
   playwrightFailures,

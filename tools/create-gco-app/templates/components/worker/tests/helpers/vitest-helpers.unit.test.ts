@@ -12,7 +12,7 @@ describe('createWorkersTestConfig', () => {
 
     const config = createWorkersTestConfig(options);
 
-    // v4: no poolOptions — cloudflare config is handled by the cloudflareTest() plugin
+    // no poolOptions — the cloudflareTest() plugin carries the Workers config
     expect(config).not.toHaveProperty('poolOptions');
     expect(config.test).toBeDefined();
   });

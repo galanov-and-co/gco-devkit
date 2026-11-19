@@ -311,6 +311,39 @@ export function countTestsForFile(
 }
 
 /**
+ * The failure messages of the vitest test titled `title`, joined, when the
+ * JSON report shows it failed; `undefined` when it passed, was skipped, is
+ * absent, or no report parses. A probe proves a named test fails, and the
+ * report lists that title, timestamps and durations whatever the outcome, so
+ * a substring check on the raw report cannot.
+ */
+export function vitestTestFailure(
+  result: CommandResult | VitestJsonResult,
+  title: string,
+): string | undefined {
+  const parsed = extractJson(jsonReportText(result));
+  if (!parsed || typeof parsed !== 'object') return undefined;
+  const testResults = (parsed as { testResults?: unknown }).testResults;
+  if (!Array.isArray(testResults)) return undefined;
+  for (const entry of testResults) {
+    if (!entry || typeof entry !== 'object') continue;
+    const assertions = (entry as { assertionResults?: unknown }).assertionResults;
+    if (!Array.isArray(assertions)) continue;
+    for (const assertion of assertions) {
+      if (!assertion || typeof assertion !== 'object') continue;
+      const { title: name, status, failureMessages } = assertion as {
+        title?: unknown;
+        status?: unknown;
+        failureMessages?: unknown;
+      };
+      if (name !== title || status !== 'failed') continue;
+      return Array.isArray(failureMessages) ? failureMessages.join('\n') : '';
+    }
+  }
+  return undefined;
+}
+
+/**
  * Count `@smoke`-tagged Playwright tests from a Playwright JSON report. The
  * F7 bug was `test:e2e:smoke` matching ZERO tests because no `@smoke` tag
  * existed; this counts the tests Playwright actually SELECTED (every suite/spec

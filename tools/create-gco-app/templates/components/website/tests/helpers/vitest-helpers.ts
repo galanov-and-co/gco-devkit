@@ -46,8 +46,8 @@ export interface WebsiteTestConfigOptions {
    * Glob(s) of production code coverage MEASURES. Default `src/**\/*`. Scope
    * this to the directories that genuinely carry unit tests: a broad
    * `src/**` triggers istanbul's "uncovered coverage" pass over every file,
-   * which under vitest 4 double-instruments already-tested files and reports
-   * them at a wrong (too-low) percentage. The unit config narrows this to the
+   * which has double-instrumented already-tested files and reported them at
+   * a wrong (too-low) percentage (seen on vitest 4). The unit config narrows this to the
    * unit-tested production tree (`src/utils/**`).
    */
   coverageInclude?: string[];

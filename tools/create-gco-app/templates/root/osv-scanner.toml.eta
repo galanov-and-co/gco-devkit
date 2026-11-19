@@ -276,9 +276,7 @@ reason = "golang.org/x/crypto/openpgp is unmaintained (GO-2026-5932) and no x/cr
 # chromium-bidi 14, which declares zod ^3.24.1, and GHSA-mrhx-c7xc-m3w5 is fixed only in zod
 # 4.6.6, so no in-range update reaches it. Lighthouse CI runs at development time only, a
 # website devDependency that no bundle includes. That copy leaves with the @lhci/cli 0.16 bump;
-# remove this entry here, once, then. The worker's copy, through @cloudflare/vitest-pool-workers
-# 0.18.x, left when the worker template moved to @cloudflare/vitest-plugin, which pins zod 4.6.6
-# (gco-devkit#1174).
+# remove this entry here, once, then.
 
 [[IgnoredVulns]]
 id = "GHSA-mrhx-c7xc-m3w5"

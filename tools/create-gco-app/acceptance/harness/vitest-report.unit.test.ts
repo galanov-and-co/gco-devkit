@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { countTotalTests, vitestJsonArgs, type VitestJsonResult } from './exec.js';
-import { countTestsForFile } from './run.js';
+import { countTestsForFile, vitestTestFailure } from './run.js';
 
 const REPORT = JSON.stringify({
   numTotalTests: 3,
@@ -55,5 +55,38 @@ describe('counters read the report file, not stdout', () => {
 
   it('a missing report counts 0 even when stdout carries a report', () => {
     expect(countTotalTests(withReport('', REPORT))).toBe(0);
+  });
+});
+
+describe('vitestTestFailure', () => {
+  const report = (status: string, failureMessages: string[]): string =>
+    JSON.stringify({
+      startTime: 1763404000400,
+      testResults: [
+        {
+          name: '/p/tests/c.integration.test.ts',
+          assertionResults: [
+            { title: 'the probed test', status, failureMessages },
+            { title: 'a sibling', status: 'skipped', failureMessages: [] },
+          ],
+        },
+      ],
+    });
+
+  it('returns the failure messages of the named test when it failed', () => {
+    const result = withReport(report('failed', ['AssertionError: expected 404 to be 200']));
+    expect(vitestTestFailure(result, 'the probed test')).toBe('AssertionError: expected 404 to be 200');
+  });
+
+  it('returns undefined when the named test passed, though its title and digits are in the report', () => {
+    const result = withReport(report('passed', []));
+    expect(result.report).toContain('the probed test');
+    expect(result.report).toContain('400');
+    expect(vitestTestFailure(result, 'the probed test')).toBeUndefined();
+  });
+
+  it('returns undefined for a test the report does not name, or a missing report', () => {
+    expect(vitestTestFailure(withReport(report('failed', ['x'])), 'another test')).toBeUndefined();
+    expect(vitestTestFailure(withReport(''), 'the probed test')).toBeUndefined();
   });
 });
