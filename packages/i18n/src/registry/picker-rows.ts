@@ -37,8 +37,6 @@ export interface PickerRowsOptions {
 }
 
 const BY_CODE = new Map(LANGUAGES.map((language) => [language.code, language]));
-/** Root collation, so the rows keep one order on every page. */
-const byOwnName = createComparator(toLocaleTag('und'));
 
 /**
  * One row per shipped registry language, pseudo-locales dropped (`portfolio/rules/i18n.md` §3), ordered by their own
@@ -62,5 +60,7 @@ export function pickerRows({ page, shipped, t, hrefFor }: PickerRowsOptions): Pi
       current: tag === page,
     });
   }
+  // Root collation, so the rows keep one order on every page.
+  const byOwnName = createComparator(toLocaleTag('und'));
   return rows.sort((a, b) => byOwnName(a.own, b.own));
 }
