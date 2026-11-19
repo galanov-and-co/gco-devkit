@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.5.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.4.3...i18n-v3.5.0) (2026-11-19)
+
+
+### Features
+
+* **i18n:** picker names, rows and match table ([#1373](https://github.com/galanov-and-co/gco-devkit/issues/1373)) ([4709761](https://github.com/galanov-and-co/gco-devkit/commit/4709761df207c4ea195de4240029a705531cd95e))
+
 ## [3.4.3](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.4.2...i18n-v3.4.3) (2026-11-16)
 
 
