@@ -183,6 +183,76 @@ function nearest(candidates: readonly Candidate[], locales: readonly Locale[]): 
   return undefined;
 }
 
+/** Step 1 for one request: the nearest declared locale of the same language and script, else the first in order. */
+function sameLanguage(locale: Locale, candidates: readonly Candidate[]): Candidate | undefined {
+  const same = candidates.filter((c) => c.locale.language === locale.language && c.locale.script === locale.script);
+  return nearest(same, chain(locale)) ?? same[0];
+}
+
+/** Step 2 for one request: the nearest declared locale on its parent chain into another language. */
+function acrossLanguages(locale: Locale, candidates: readonly Candidate[]): Candidate | undefined {
+  return nearest(candidates, chain(locale).filter((entry) => entry.language !== locale.language));
+}
+
+interface Declared {
+  readonly candidates: readonly Candidate[];
+  readonly pseudo: ReadonlyMap<string, string>;
+}
+
+/**
+ * The last declared set read, with its mode: a product matches every request against one set, and reading it is most
+ * of a match's cost. Compared tag by tag, so a caller that reuses a mutated array still gets its current tags.
+ */
+let lastDeclared: { readonly tags: readonly string[]; readonly mode: Mode; readonly read: Declared } | undefined;
+
+/** {@link readDeclared}, for the set read last when `declared` holds the same tags in the same mode. */
+function candidatesOf(declared: readonly string[], mode: Mode): Declared {
+  const last = lastDeclared;
+  if (last?.mode === mode && last.tags.length === declared.length && last.tags.every((tag, i) => tag === declared[i])) {
+    return last.read;
+  }
+  const read = readDeclared(declared, mode);
+  lastDeclared = { tags: [...declared], mode, read };
+  return read;
+}
+
+/** The declared tags as step 0 reads them, the pseudo-locales apart: kept outside `production`, dropped in it. */
+function readDeclared(declared: readonly string[], mode: Mode): Declared {
+  const pseudo = new Map<string, string>();
+  const candidates: Candidate[] = [];
+  for (const tag of declared) {
+    const parsed = parse(tag);
+    if (parsed === undefined) continue;
+    if (getPseudoLocale(parsed.tag) !== undefined) {
+      if (mode !== 'production') pseudo.set(parsed.tag, tag);
+      continue;
+    }
+    candidates.push({ declared: tag, locale: normalize(parsed) });
+  }
+  return { candidates, pseudo };
+}
+
+/** What each pass takes for one requested tag alone: the declared tag, or `undefined`. */
+export interface RequestHits {
+  readonly same: string | undefined;
+  readonly across: string | undefined;
+}
+
+/**
+ * Per requested tag, what step 1 and step 2 take for it alone against `declared` in production. `match` is the first
+ * request's `same` over the list, else the first `across`, else `en`; `./build`'s match-table writer tabulates these.
+ * Not exported by `./registry`.
+ */
+export function productionHits(declared: readonly string[]): (tag: string) => RequestHits {
+  const { candidates } = candidatesOf(declared, 'production');
+  return (tag) => {
+    const parsed = parse(tag);
+    if (parsed === undefined) return { same: undefined, across: undefined };
+    const locale = normalize(parsed);
+    return { same: sameLanguage(locale, candidates)?.declared, across: acrossLanguages(locale, candidates)?.declared };
+  };
+}
+
 /**
  * The declared tag to serve for a user's preferred tags, most preferred first;
  * `en` when none matches.
@@ -198,17 +268,7 @@ export function match(
   { mode }: { readonly mode: Mode },
 ): string {
   assertMode(mode);
-  const pseudo = new Map<string, string>();
-  const candidates: Candidate[] = [];
-  for (const tag of declared) {
-    const parsed = parse(tag);
-    if (parsed === undefined) continue;
-    if (getPseudoLocale(parsed.tag) !== undefined) {
-      if (mode !== 'production') pseudo.set(parsed.tag, tag);
-      continue;
-    }
-    candidates.push({ declared: tag, locale: normalize(parsed) });
-  }
+  const { candidates, pseudo } = candidatesOf(declared, mode);
 
   // Step 0 for the requests; a malformed one is skipped.
   const requests: { readonly tag: string; readonly locale: Locale }[] = [];
@@ -221,17 +281,13 @@ export function match(
   for (const request of requests) {
     const exactPseudo = pseudo.get(request.tag);
     if (exactPseudo !== undefined) return exactPseudo;
-    const same = candidates.filter(
-      (c) => c.locale.language === request.locale.language && c.locale.script === request.locale.script,
-    );
-    const best = nearest(same, chain(request.locale)) ?? same[0];
+    const best = sameLanguage(request.locale, candidates);
     if (best !== undefined) return best.declared;
   }
 
   // Step 2: each request's parent chain into another language, in the user's order.
   for (const request of requests) {
-    const across = chain(request.locale).filter((locale) => locale.language !== request.locale.language);
-    const hit = nearest(candidates, across);
+    const hit = acrossLanguages(request.locale, candidates);
     if (hit !== undefined) return hit.declared;
   }
 
