@@ -6,10 +6,10 @@ import {
   scanArchitecturalImports,
   scanModuleImports,
   scanSqlStrings,
-} from './tests/helpers/architecture';
-import { productMessageKeys } from './tests/helpers/product-catalog';
-import { createWorkersTestConfig } from './tests/helpers/vitest-helpers';
-import { createWorkersRuntimeConfig } from './tests/helpers/vitest-runtime-helpers';
+} from './tests/helpers/architecture.ts';
+import { productMessageKeys } from './tests/helpers/product-catalog.ts';
+import { createWorkersTestConfig } from './tests/helpers/vitest-helpers.ts';
+import { createWorkersRuntimeConfig } from './tests/helpers/vitest-runtime-helpers.ts';
 
 const runtimeConfig = await createWorkersRuntimeConfig({ projectRoot: import.meta.dirname });
 

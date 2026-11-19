@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config';
 
-import { createWebsiteTestConfig } from './tests/helpers/vitest-helpers';
+import { createWebsiteTestConfig } from './tests/helpers/vitest-helpers.ts';
 
 // noinspection JSUnusedGlobalSymbols
 export default defineConfig(

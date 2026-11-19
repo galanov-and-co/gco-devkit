@@ -2,8 +2,8 @@
 
 import { defineConfig } from 'vitest/config';
 
-import { createWorkersTestConfig } from './tests/helpers/vitest-helpers';
-import { createWorkersRuntimeConfig } from './tests/helpers/vitest-runtime-helpers';
+import { createWorkersTestConfig } from './tests/helpers/vitest-helpers.ts';
+import { createWorkersRuntimeConfig } from './tests/helpers/vitest-runtime-helpers.ts';
 
 const runtimeConfig = await createWorkersRuntimeConfig({ projectRoot: import.meta.dirname });
 const workersTestConfig = createWorkersTestConfig({
