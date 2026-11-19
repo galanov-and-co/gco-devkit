@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.0](https://github.com/galanov-and-co/gco-devkit/compare/d1-migrate-v2.0.1...d1-migrate-v2.1.0) (2026-11-19)
+
+
+### Features
+
+* **d1-migrate:** refuse a rebuild that fills a missing column or drops a referenced table ([#1342](https://github.com/galanov-and-co/gco-devkit/issues/1342)) ([4caa3fa](https://github.com/galanov-and-co/gco-devkit/commit/4caa3faf8d6412f0469c3ee2b43ab17f6544589b))
+
 ## [2.0.1](https://github.com/galanov-and-co/gco-devkit/compare/d1-migrate-v1.0.0...d1-migrate-v2.0.1) (2026-07-18)
 
 
