@@ -71,8 +71,8 @@ catalog:
   daisyui: ^5.5.19
   dotenv: ^17.4.2
   dotenv-cli: ^11.0.0
-  drizzle-kit: ^0.31.10
-  drizzle-orm: ^0.45.2
+  drizzle-kit: ^0.31.11
+  drizzle-orm: ^0.45.4
   es-module-lexer: ^2.1.0
   eslint: ^10.0.0
   eslint-config-prettier: ^10.1.8
