@@ -333,7 +333,7 @@ languages:
       workerd: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
       chromium: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
       webkit: { plural: true, number: true, date: true, relativeTime: true, list: false, collator: true }
-      gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: false }
+      gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
       hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: false }
       hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
     glotlid: tha_Thai
@@ -734,8 +734,8 @@ languages:
       chromium: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
       webkit: { plural: true, number: true, date: true, relativeTime: true, list: false, collator: true }
       gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: false, collator: true }
-      hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: false, collator: true }
+      hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
+      hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
     glotlid: heb_Hebr
     lid: on
     reach: "~9M speakers, Israel and diaspora; ~8M est. digitally reachable"
@@ -1510,7 +1510,7 @@ languages:
       workerd: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
       chromium: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
       webkit: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: true }
-      gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: false }
+      gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
       hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: false }
       hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
     glotlid: tel_Telu
@@ -2853,7 +2853,7 @@ languages:
       workerd: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
       chromium: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
       webkit: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: false }
+      gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
       hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: false }
       hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
     glotlid: bod_Tibt
@@ -4734,22 +4734,22 @@ excluded:
 probed:
   - engine: node
     build: node v26.9.0 (ICU 78.3, CLDR 48.0)
-    measured: 2026-10-06T11:42:59.035Z
+    measured: 2026-11-19T08:15:47.405Z
   - engine: workerd
-    build: workerd 2026-09-20 (compatibility date 2026-09-20)
-    measured: 2026-10-05T22:43:03.613Z
+    build: workerd 2026-11-12 (compatibility date 2026-11-12)
+    measured: 2026-11-19T08:15:49.423Z
   - engine: chromium
-    build: chromium 153.0.8010.12
-    measured: 2026-10-05T22:43:10.180Z
+    build: chromium 158.0.8127.18
+    measured: 2026-11-19T08:15:52.626Z
   - engine: webkit
-    build: webkit 26.6 (playwright webkit v2359)
-    measured: 2026-10-05T22:43:18.518Z
+    build: webkit 27.2 (playwright webkit v2388)
+    measured: 2026-11-19T08:16:02.207Z
   - engine: gecko
-    build: firefox 155.0
-    measured: 2026-10-06T11:43:03.038Z
+    build: firefox 159.0
+    measured: 2026-11-19T08:16:07.307Z
   - engine: hermes-ios
-    build: 'hermes {"Bytecode Version":98,"Static Hermes":true,"Builtins Frozen":false,"VM Experiments":0,"Build":"Release","GC":"hades (concurrent)","OSS Release Version":"250829098.0.17","Debugger Enabled":true,"CommonJS Modules":"None"} on ios 26.5 (co.galanov.b.app: ./react-native entry, generated loader, each language loaded alone; collator native)'
-    measured: 2026-10-06T09:05:55.864Z
+    build: 'hermes {"Bytecode Version":99,"Static Hermes":true,"JIT Enabled":false,"Builtins Frozen":false,"VM Experiments":0,"Build":"Release","GC":"hades (concurrent)","OSS Release Version":"260318099.0.5","Debugger Enabled":true,"CommonJS Modules":"None"} on ios 26.5 (co.galanov.b.app: ./react-native entry, generated loader, each language loaded alone; collator native)'
+    measured: 2026-11-19T08:58:59.663Z
   - engine: hermes-android
-    build: 'hermes {"Bytecode Version":98,"Static Hermes":true,"Builtins Frozen":false,"VM Experiments":0,"Build":"Release","GC":"hades (concurrent)","OSS Release Version":"250829098.0.17","Debugger Enabled":true,"CommonJS Modules":"None"} on android 36 (co.galanov.b.app: ./react-native entry, generated loader, each language loaded alone; collator native)'
-    measured: 2026-10-06T11:29:43.674Z
+    build: 'hermes {"Bytecode Version":99,"Static Hermes":true,"JIT Enabled":false,"Builtins Frozen":false,"VM Experiments":0,"Build":"Release","GC":"hades (concurrent)","OSS Release Version":"260318099.0.5","Debugger Enabled":true,"CommonJS Modules":"None"} on android 36 (co.galanov.b.app: ./react-native entry, generated loader, each language loaded alone; collator native)'
+    measured: 2026-11-19T16:01:57.415Z

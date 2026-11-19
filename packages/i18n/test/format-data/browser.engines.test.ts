@@ -226,7 +226,7 @@ globalThis.out = out;
         ),
       );
       expect(page['kmr']).toEqual(KMR);
-      expect(page['he']).toEqual([HE_LIST.formatJs.latin2, HE_LIST.formatJs.latin3, HE_LIST.hebrew.three, HE_LIST.native.latin2]);
+      expect(page['he']).toEqual([HE_LIST.latin.two, HE_LIST.latin.three, HE_LIST.hebrew.three, HE_LIST.latin.two]);
       expect(page['haw']).toBe(HAW_DATE);
     },
     ENGINE_TIMEOUT_MS,

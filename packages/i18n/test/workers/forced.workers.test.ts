@@ -68,11 +68,11 @@ describe('the forced FormatJS path in workerd', () => {
     }).toEqual(KMR);
   });
 
-  it('prints the he list’s FormatJS form beside ICU’s, and both agree on Hebrew items', () => {
-    expect(new Intl.ListFormat('he').format(['A', 'B'])).toBe(HE_LIST.native.latin2);
+  it('prints the he list on the FormatJS path as ICU does, Latin items and Hebrew ones', () => {
+    expect(new Intl.ListFormat('he').format(['A', 'B'])).toBe(HE_LIST.latin.two);
     force('he');
-    expect(formatList(['A', 'B'], tag('he'))).toBe(HE_LIST.formatJs.latin2);
-    expect(formatList(['A', 'B', 'C'], tag('he'))).toBe(HE_LIST.formatJs.latin3);
+    expect(formatList(['A', 'B'], tag('he'))).toBe(HE_LIST.latin.two);
+    expect(formatList(['A', 'B', 'C'], tag('he'))).toBe(HE_LIST.latin.three);
     expect(formatList(['א', 'ב', 'ג'], tag('he'))).toBe(HE_LIST.hebrew.three);
     expect(new Intl.ListFormat('he').format(['א', 'ב', 'ג'])).toBe(HE_LIST.hebrew.three);
   });

@@ -36,10 +36,12 @@ export const RELATIVE_ONE_DAY: Readonly<Record<string, string>> = Object.fromEnt
 /** (i): `kmr` with its alias target `ku`'s data, every set. */
 export const KMR = { number: '1.234.567,891', date: '15ê rêbendana 2026an', relativeTime: 'piştî 3 rojan', list: 'A, B û C' };
 
-/** (iii): the he list, FormatJS's raw pattern beside ICU's hyphen; Hebrew items agree. */
+/**
+ * (iii): the he list as ICU prints it, `ו-` before a Latin item and `ו` before a Hebrew one. FormatJS prints the same
+ * from intl-listformat 8.4.0; before it, CLDR's pattern as written (`A וB`).
+ */
 export const HE_LIST = {
-  formatJs: { latin2: 'A וB', latin3: 'A, B וC' },
-  native: { latin2: 'A ו-B' },
+  latin: { two: 'A ו-B', three: 'A, B ו-C' },
   hebrew: { two: 'א וב', three: 'א, ב וג' },
 };
 
@@ -75,7 +77,10 @@ export const SPLIT_ZONES = [
 export const UNKNOWN_ZONE = 'Mars/Olympus';
 /** The IANA names of UTC, in any case, which FormatJS resolves to no zone or throws on: each formats as UTC. */
 export const UTC_NAMES = ['Etc/UTC', 'Etc/GMT', 'GMT', 'Etc/UCT', 'Etc/Zulu', 'Etc/Universal', 'UCT', 'Zulu', 'Universal', 'etc/utc', 'ZULU'] as const;
-/** Two of the zones FormatJS resolves to `Africa/Abidjan`, which formats only with the entry `readTimeZoneData` adds. */
+/**
+ * Two of the zones FormatJS resolves to `Africa/Abidjan`, which formats only with an entry for it: FormatJS's own from
+ * intl-datetimeformat 7.9.0, the one `readTimeZoneData` adds before that.
+ */
 export const ABIDJAN_LINKS = ['Atlantic/Reykjavik', 'Africa/Accra'] as const;
 /** The zone name `format` prints at `LATE`. */
 export const zoneLabel = (format: Intl.DateTimeFormat): string | undefined =>

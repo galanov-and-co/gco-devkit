@@ -82,10 +82,10 @@ function languageCase(language: RegistryLanguage, engine: Engine, skipped: Skipp
   if (number !== undefined) entry.number = number;
   const date = loadedCase('date') ?? (ships('date') ? resolveFormatLocale(code, 'date') : undefined);
   if (date !== undefined) entry.date = date;
-  // (iii)'s he list, pinned per path: FormatJS's raw pattern where the app loads the list set, ICU's hyphen natively.
+  // (iii)'s he list: ICU's hyphen on either path, through FormatJS where the app loads the list set (its data added).
   if (code === 'he') {
-    const formatJs = load('list') !== undefined;
-    entry.list = { locale: 'he', expected: formatJs ? HE_LIST.formatJs.latin2 : HE_LIST.native.latin2 };
+    load('list');
+    entry.list = { locale: 'he', expected: HE_LIST.latin.two };
   }
   if (Object.keys(formatData).length > 0) entry.formatData = formatData;
   if (language.plurals === 'other') entry.plural = 'other';

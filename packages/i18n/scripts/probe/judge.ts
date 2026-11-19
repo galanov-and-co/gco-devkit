@@ -270,7 +270,8 @@ export function judge(raw: RawProbe, codes: readonly string[], cldr: Cldr, refer
       const ownData = v !== null && (e[0] !== rootList[0] || e[1] !== rootList[1]);
       // ICU writes Hebrew "ו" as "ו-" before a non-Hebrew item (ListFormatter's contextual rule, which the CLDR
       // pattern cannot carry), so "A ו-B" is Hebrew's own pattern applied to Latin items. The pattern filled in
-      // as it stands, "A וB", is a mismatch: FormatJS prints it, and it is what the detail's `cldr` shows.
+      // as it stands, "A וB", is a mismatch: FormatJS printed it before intl-listformat 8.4.0, and it is what the
+      // detail's `cldr` shows.
       const icu = (x: string): string => (v?.cldrLocale === 'he' ? x.replace(/ ו(?=[A-Z])/g, ' ו-') : x);
       const matches = v !== null && r.list.out[0] === icu(e[0]) && r.list.out[1] === icu(e[1]);
       const isRoot = r.list.out[0] === rootList[0] && r.list.out[1] === rootList[1];

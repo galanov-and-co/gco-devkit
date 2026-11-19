@@ -103,10 +103,10 @@ describe('controls', () => {
     expect(runCorrectness(wrong).filter((r) => r.actual !== r.expected).map((r) => r.name)).toEqual([`ht date (${date.locale}, FormatJS)`]);
   });
 
-  it('the he list expected as ICU prints it on the FormatJS path fails', () => {
+  it('the he list expected as CLDR’s pattern is written on the FormatJS path fails', () => {
     const { plan } = correctnessPlan('chromium', ['he']);
-    expect(plan.languages[0]?.list?.expected).toBe('A וB');
-    const wrong = { ...plan, languages: plan.languages.map((l) => ({ ...l, list: { locale: 'he', expected: 'A ו-B' } })) };
+    expect(plan.languages[0]?.list?.expected).toBe('A ו-B');
+    const wrong = { ...plan, languages: plan.languages.map((l) => ({ ...l, list: { locale: 'he', expected: 'A וB' } })) };
     expect(runCorrectness(wrong).filter((r) => r.actual !== r.expected).map((r) => r.name)).toEqual(['he list (he, FormatJS)']);
   });
 });

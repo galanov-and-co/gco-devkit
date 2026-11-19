@@ -24,7 +24,7 @@ export const LANGUAGE_ROWS: readonly LanguageRow[] = [
   ["pl","Polish","Polski",0,"Latn","ltr","cldr",null,31,[63,63,63,63,63,31,63],"pol_Latn","on",["pol_Latn"]],
   ["pt","Portuguese (Brazil default)","Português",0,"Latn","ltr","cldr",null,31,[63,63,63,63,63,63,63],"por_Latn","on",["por_Latn"]],
   ["ru","Russian","Русский",0,"Cyrl","ltr","cldr",null,31,[63,63,63,63,63,63,63],"rus_Cyrl","on",["rus_Cyrl"]],
-  ["th","Thai","ไทย",0,"Thai","ltr","cldr",null,31,[63,63,63,47,31,31,63],"tha_Thai","on",["tha_Thai"]],
+  ["th","Thai","ไทย",0,"Thai","ltr","cldr",null,31,[63,63,63,47,63,31,63],"tha_Thai","on",["tha_Thai"]],
   ["tr","Turkish","Türkçe",0,"Latn","ltr","cldr",null,31,[63,63,63,63,63,31,63],"tur_Latn","on",["tur_Latn"]],
   ["vi","Vietnamese","Tiếng Việt",0,"Latn","ltr","cldr",null,31,[63,63,63,59,63,31,63],"vie_Latn","on",["vie_Latn"]],
   ["zh-Hans","Chinese (Simplified)","简体中文",0,"Hans","ltr","cldr",null,31,[63,63,63,63,63,63,63],"cmn_Hani","on",["cmn_Hani","wuu_Hani"]],
@@ -43,7 +43,7 @@ export const LANGUAGE_ROWS: readonly LanguageRow[] = [
   ["fil","Filipino","Filipino",1,"Latn","ltr","cldr",null,31,[63,63,63,63,63,63,63],"fil_Latn","on",["fil_Latn"]],
   ["gu","Gujarati","ગુજરાતી",1,"Gujr","ltr","cldr",null,31,[63,63,63,63,63,31,63],"guj_Gujr","on",["guj_Gujr"]],
   ["ha","Hausa","Harshen Hausa",1,"Latn","ltr","cldr",null,31,[63,1,1,63,63,31,63],"hau_Latn","on",["hau_Latn"]],
-  ["he","Hebrew","עברית",1,"Hebr","rtl","cldr",null,31,[63,63,63,47,63,47,47],"heb_Hebr","on",["heb_Hebr"]],
+  ["he","Hebrew","עברית",1,"Hebr","rtl","cldr",null,31,[63,63,63,47,63,63,63],"heb_Hebr","on",["heb_Hebr"]],
   ["hr","Croatian","Hrvatski",1,"Latn","ltr","cldr",null,31,[63,63,63,63,63,63,63],"hrv_Latn","on",["hrv_Latn"]],
   ["hu","Hungarian","Magyar",1,"Latn","ltr","cldr",null,31,[63,63,63,63,63,31,63],"hun_Latn","on",["hun_Latn"]],
   ["hy","Armenian","Հայերեն",1,"Armn","ltr","cldr",null,31,[63,1,1,63,63,63,63],"hye_Armn","on",["hye_Armn"]],
@@ -80,7 +80,7 @@ export const LANGUAGE_ROWS: readonly LanguageRow[] = [
   ["sv","Swedish","Svenska",1,"Latn","ltr","cldr",null,31,[63,63,63,63,63,63,63],"swe_Latn","on",["swe_Latn"]],
   ["sw","Swahili","Kiswahili",1,"Latn","ltr","cldr",null,31,[63,63,63,63,63,63,63],"swh_Latn","on",["swh_Latn"]],
   ["ta","Tamil","தமிழ்",1,"Taml","ltr","cldr",null,31,[63,63,63,31,63,31,63],"tam_Taml","on",["tam_Taml"]],
-  ["te","Telugu","తెలుగు",1,"Telu","ltr","cldr",null,31,[63,63,63,59,31,31,63],"tel_Telu","on",["tel_Telu"]],
+  ["te","Telugu","తెలుగు",1,"Telu","ltr","cldr",null,31,[63,63,63,59,63,31,63],"tel_Telu","on",["tel_Telu"]],
   ["uk","Ukrainian","Українська",1,"Cyrl","ltr","cldr",null,31,[63,63,63,63,63,63,63],"ukr_Cyrl","on",["ukr_Cyrl"]],
   ["ur","Urdu","اردو",1,"Arab","rtl","cldr",null,31,[63,63,63,45,63,63,63],"urd_Arab","on",["urd_Arab"]],
   ["uz","Uzbek","Oʻzbekcha",1,"Latn","ltr","cldr",null,31,[63,1,1,63,63,63,63],"uzn_Latn","on",["uzn_Latn"]],
@@ -143,7 +143,7 @@ export const LANGUAGE_ROWS: readonly LanguageRow[] = [
   ["bcl","Central Bikol","Bikol Sentral",3,"Latn","ltr","other","fil",0,[0,0,0,0,0,0,0],"bcl_Latn","on",["bcl_Latn"]],
   ["bi","Bislama","Bislama",3,"Latn","ltr","other","en",0,[0,0,0,0,0,0,0],"bis_Latn","off",["bis_Latn"]],
   ["bjn","Banjar","Bahasa Banjar",3,"Latn","ltr","other","id",0,[0,0,0,0,0,0,0],"bjn_Latn","on",["bjn_Latn"]],
-  ["bo","Tibetan","བོད་སྐད་",3,"Tibt","ltr","cldr",null,31,[47,1,1,63,31,31,63],"bod_Tibt","off",["bod_Tibt"]],
+  ["bo","Tibetan","བོད་སྐད་",3,"Tibt","ltr","cldr",null,31,[47,1,1,63,63,31,63],"bod_Tibt","off",["bod_Tibt"]],
   ["br","Breton","Brezhoneg",3,"Latn","ltr","cldr",null,31,[63,1,1,63,63,63,63],"bre_Latn","on",["bre_Latn"]],
   ["ce","Chechen","Нохчийн мотт",3,"Cyrl","ltr","cldr",null,31,[15,1,1,31,31,63,63],"che_Cyrl","on",["che_Cyrl"]],
   ["ckb","Kurdish (Sorani)","کوردیی ناوەندی",3,"Arab","rtl","cldr",null,31,[15,1,1,15,31,63,63],"ckb_Arab","on",["ckb_Arab"]],
@@ -335,13 +335,13 @@ export const EXCLUDED_ROWS: readonly ExcludedRow[] = [
 ];
 
 export const PROBED_ROWS: readonly ProbedRow[] = [
-  ["node","node v26.9.0 (ICU 78.3, CLDR 48.0)","2026-10-06T11:42:59.035Z"],
-  ["workerd","workerd 2026-09-20 (compatibility date 2026-09-20)","2026-10-05T22:43:03.613Z"],
-  ["chromium","chromium 153.0.8010.12","2026-10-05T22:43:10.180Z"],
-  ["webkit","webkit 26.6 (playwright webkit v2359)","2026-10-05T22:43:18.518Z"],
-  ["gecko","firefox 155.0","2026-10-06T11:43:03.038Z"],
-  ["hermes-ios","hermes {\"Bytecode Version\":98,\"Static Hermes\":true,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"250829098.0.17\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on ios 26.5 (co.galanov.b.app: ./react-native entry, generated loader, each language loaded alone; collator native)","2026-10-06T09:05:55.864Z"],
-  ["hermes-android","hermes {\"Bytecode Version\":98,\"Static Hermes\":true,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"250829098.0.17\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on android 36 (co.galanov.b.app: ./react-native entry, generated loader, each language loaded alone; collator native)","2026-10-06T11:29:43.674Z"],
+  ["node","node v26.9.0 (ICU 78.3, CLDR 48.0)","2026-11-19T08:15:47.405Z"],
+  ["workerd","workerd 2026-11-12 (compatibility date 2026-11-12)","2026-11-19T08:15:49.423Z"],
+  ["chromium","chromium 158.0.8127.18","2026-11-19T08:15:52.626Z"],
+  ["webkit","webkit 27.2 (playwright webkit v2388)","2026-11-19T08:16:02.207Z"],
+  ["gecko","firefox 159.0","2026-11-19T08:16:07.307Z"],
+  ["hermes-ios","hermes {\"Bytecode Version\":99,\"Static Hermes\":true,\"JIT Enabled\":false,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"260318099.0.5\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on ios 26.5 (co.galanov.b.app: ./react-native entry, generated loader, each language loaded alone; collator native)","2026-11-19T08:58:59.663Z"],
+  ["hermes-android","hermes {\"Bytecode Version\":99,\"Static Hermes\":true,\"JIT Enabled\":false,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"260318099.0.5\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on android 36 (co.galanov.b.app: ./react-native entry, generated loader, each language loaded alone; collator native)","2026-11-19T16:01:57.415Z"],
 ];
 
 export const BROWSER_ALLOWLIST: Readonly<Record<string, readonly DataSet[]>> = {

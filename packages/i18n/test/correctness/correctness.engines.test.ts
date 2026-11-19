@@ -101,8 +101,8 @@ describe.each([
       expect(plan.languages.filter((l) => l.number !== undefined).length).toBeGreaterThan(100);
       expect(tier1Misses(results)).toEqual([]);
       expect(skipped.map((s) => `${s.code}.${s.set}`).sort()).toEqual(unresolvedPlurals(engine).sort());
-      // (iii): an off-allowlist he page lists on the FormatJS path, with its raw pattern.
-      expect(results.find((r) => r.name.startsWith('he list'))).toEqual({ name: 'he list (he, FormatJS)', actual: 'A וB', expected: 'A וB' });
+      // (iii): an off-allowlist he page lists on the FormatJS path, as ICU does.
+      expect(results.find((r) => r.name.startsWith('he list'))).toEqual({ name: 'he list (he, FormatJS)', actual: 'A ו-B', expected: 'A ו-B' });
     },
     ENGINE_TIMEOUT_MS,
   );
