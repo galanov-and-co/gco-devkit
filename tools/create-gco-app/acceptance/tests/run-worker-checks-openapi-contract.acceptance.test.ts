@@ -256,8 +256,9 @@ describe('run — installed Worker OpenAPI contract [run]', () => {
             return runWorkerTest(mutated, 'generated route accepts a validated path parameter');
           }, { label: 'worker-openapi-route-original-defect' });
           expect(routeProbe.exitCode).not.toBe(0);
-          expect(routeProbe.output).toContain('generated route accepts a validated path parameter');
-          expect(routeProbe.output).toContain('404');
+          // The failing test's name and assertion message are in the JSON report.
+          expect(routeProbe.report).toContain('generated route accepts a validated path parameter');
+          expect(routeProbe.report).toContain('404');
 
           const validatorProbe = await withMutatedCopy(projectDir, async (mutated) => {
             const file = path.join(workerRoot(mutated), 'src/middleware/openapi-validator.ts');
@@ -268,10 +269,10 @@ describe('run — installed Worker OpenAPI contract [run]', () => {
             );
           }, { label: 'worker-openapi-validator-original-defect' });
           expect(validatorProbe.exitCode).not.toBe(0);
-          expect(validatorProbe.output).toContain(
+          expect(validatorProbe.report).toContain(
             'generated route rejects an invalid path parameter with the exact envelope',
           );
-          expect(validatorProbe.output).toContain('400');
+          expect(validatorProbe.report).toContain('400');
         },
         { label: 'worker-openapi-contract-positive' },
       );
