@@ -52,9 +52,9 @@ jobs:
     # diagnosis plus up to 15 s for each computing node, and a second install. Measured 2026-11-12 to 11-15 (30 green
     # setups: job max 479 s, install max 237 s), with one computing node a stall ends the job by ~14.5 min and a
     # second stall fails the step by ~17 min (gco-devkit#1236). Those samples predate the `Lint the workspace` step
-    # (gco-devkit#193). With it, n=3 (runs 44115422376 2026-11-17, 44204544587 and 44220123909 2026-11-18): the
-    # longest is 769 s (job 134519602473): 2 x 769 s = 25.6 min, rounded up to 30. A recovered stall (~14.5 min)
-    # plus the lint and benchmark of run 44115422376 (342 s and 160 s) ends by ~23 min, inside it.
+    # (gco-devkit#193). With it, n=3 (one run of 2026-11-17 and the two packed runs of 2026-11-18): the longest is
+    # 769 s: 2 x 769 s = 25.6 min, rounded up to 30. A recovered stall (~14.5 min) plus the lint and benchmark of the
+    # 2026-11-17 run (342 s and 160 s) ends by ~23 min, inside it.
     timeout-minutes: 30
     steps:
       - name: Checkout
@@ -142,11 +142,11 @@ jobs:
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # Stops a hung shard: 2 x the longest measured shard run, rounded up to 5 (reusable-workflows.md §13).
     # Sample: every attempt of the 56 devkit-ci.yml runs on main since this shard layout landed (ef02a3a2, #1150),
-    # 2026-11-09 to 2026-11-15, plus the first two PR runs of the cli-e2e split (43682970837, 43684604543): n=351
-    # distinct executions (374 job records less 20 copies a failed-jobs re-run carried into its next attempt, less
-    # 3 timeout kills); longest 1384 s (others, run 43359102698) -> 2 x 23.1 min -> 50.
-    # Departure from §13: the 3 timeout kills at the old 35 m (jobs 131442386047 2026-11-12, 131668502032
-    # 2026-11-13, 132424818130 2026-11-14) are not counted as 35 m runs. Each hung in "Install dependencies" for
+    # 2026-11-09 to 2026-11-15, plus the first two PR runs of the cli-e2e split (both 2026-11-15): n=351 distinct
+    # executions (374 job records less 20 copies a failed-jobs re-run carried into its next attempt, less 3 timeout
+    # kills); longest 1384 s (the `others` shard on main, 2026-11-13) -> 2 x 23.1 min -> 50.
+    # Departure from §13: the 3 timeout kills at the old 35 m (one each on 2026-11-12, 2026-11-13 and 2026-11-14)
+    # are not counted as 35 m runs. Each hung in "Install dependencies" for
     # 2077-2093 s, a step that takes 103-204 s in the 14 PR-run shards, so they measure an install hang, the thing
     # this budget exists to stop, not test duration.
     timeout-minutes: 50
@@ -477,8 +477,8 @@ jobs:
     name: Acceptance planner
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung planner: twice the measured job, rounded up to 5 (§13). n=2, the packed runs 44204544587 and
-    # 44220123909 (2026-11-18): 21 s each (jobs 134467001726, 134519602180), so 5.
+    # Stops a hung planner: twice the measured job, rounded up to 5 (§13). n=2, the two packed runs of 2026-11-18:
+    # 21 s each, so 5.
     timeout-minutes: 5
     permissions:
       contents: read
@@ -560,9 +560,9 @@ jobs:
     if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.run == 'true' }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung entry: twice the longest entry measured, rounded up to 5 (§13). n=2, the packed runs 44204544587
-    # and 44220123909 (2026-11-18): the longest is `run-frontend-checks` alone, 6,213 s (job 134470382185), with three
-    # other entries copying on the same box; it took 4,358 s in the second run. 103.5 min doubled, so 210.
+    # Stops a hung entry: twice the longest entry measured, rounded up to 5 (§13). n=2, the two packed runs of
+    # 2026-11-18: the longest is `run-frontend-checks` alone, 6,213 s in the first, with three other entries copying
+    # on the same box; it took 4,358 s in the second. 103.5 min doubled, so 210.
     timeout-minutes: 210
     strategy:
       # Every entry reports, so one red file does not hide another.
@@ -633,8 +633,8 @@ jobs:
 
       # Every capability is declared, so an absent one throws in its gate instead of skipping, and the skip reporter
       # allows no skip (harness/capabilities.ts). The live-stack setup deadline is a hang detector: four runners share
-      # a box, and run-e2e-checks' image builds and `up` took the whole 20-minute default on gco-runner-630-2 (packed
-      # run 44161895440), so the fleet allows twice that.
+      # a box, and in a packed run of 2026-11-17 run-e2e-checks' image builds and `up` took the whole 20-minute default
+      # on one fleet runner, so the fleet allows twice that.
       - name: Run the entry's files
         env:
           LANE: ${{ matrix.lane }}
@@ -693,9 +693,8 @@ jobs:
     #   baseline set fits one architecture — and an arm64 host means QEMU at 5-20x, holding a fleet slot for the
     #   length of the run. The frontend reusable's visual regression job is hosted for the same reason.
     runs-on: ubuntu-latest
-    # Stops a hung run: twice the measured job, rounded up to 5 (§13). n=2, the packed runs 44204544587 and
-    # 44220123909 (2026-11-18), with the image build and free-disk step: the longest is 847 s (job 134519768559),
-    # 28.2 min doubled, so 30.
+    # Stops a hung run: twice the measured job, rounded up to 5 (§13). n=2, the two packed runs of 2026-11-18, with
+    # the image build and free-disk step: the longest is 847 s, 28.2 min doubled, so 30.
     timeout-minutes: 30
     steps:
       - name: Checkout
@@ -757,7 +756,7 @@ jobs:
 
       # A stock hosted runner has 6-9 GB free, and the visual file refuses its image build under 10 GB free
       # (`reserveImageFile({ needGb: VRT_IMAGE_FILE_NEED_GB })`). Deleting the preinstalled .NET, Android and GHC SDKs,
-      # which no step here uses, took / from 9.0 GB to 30 GB free in 46 s (run 44094417263, job 134077777396).
+      # which no step here uses, took / from 9.0 GB to 30 GB free in 46 s (a visual proof run of 2026-11-17).
       - name: Free the hosted disk
         run: |
           df -h /
@@ -795,9 +794,8 @@ jobs:
     # runner-class: architecture-bound
     #   The file asserts an x86-64 host, and the fleet is arm64. A hosted amd64 runner is the x86-64 host CI has.
     runs-on: ubuntu-latest
-    # Stops a hung run: twice the measured job, rounded up to 5 (§13). n=2, the packed runs 44204544587 and
-    # 44220123909 (2026-11-18), with the free-disk step: the longest is 601 s (job 134519768483), 20.03 min doubled,
-    # so 25.
+    # Stops a hung run: twice the measured job, rounded up to 5 (§13). n=2, the two packed runs of 2026-11-18, with
+    # the free-disk step: the longest is 601 s, 20.03 min doubled, so 25.
     timeout-minutes: 25
     steps:
       - name: Checkout
@@ -839,7 +837,7 @@ jobs:
       - name: Install dependencies
         run: node ci-install.mjs --frozen-lockfile
 
-      # The file used 5.7 GiB of / at its peak on a hosted runner (run 44104376339, job 134112630168: 9.7 GiB free
+      # The file used 5.7 GiB of / at its peak on a hosted runner (a measurement run of 2026-11-17: 9.7 GiB free
       # before it, 4.0 GiB at the lowest). That is above 3 GB, half the 6 GB a stock runner was seen to have free. The
       # same step as the visual job's frees the preinstalled .NET, Android and GHC SDKs, which no step here uses.
       - name: Free the hosted disk
@@ -1058,10 +1056,10 @@ jobs:
     name: Validate Renovate preset
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # Departs from 2 x the longest run (reusable-workflows.md §13). Runs on the action, 2026-11-15: 46 to 62 s with
-    # a cold pull (n=4, jobs 132942228759, 132944242303, 132946359388, 132950191775) and 28 s with the image already
-    # on the host (job 132950205708), so 2 x 62 s gives 5 min. That is below the action's own worst case, a pull and
-    # a validation that both run to their limits (180 + 10 s and 90 + 10 s) plus setup and checkout (under a
-    # minute): 350 s. The job must outlast it so the action, not this limit, names what stalled. Rounded up: 10.
+    # a cold pull (n=4) and 28 s with the image already on the host (n=1), so 2 x 62 s gives 5 min. That is below
+    # the action's own worst case, a pull and a validation that both run to their limits (180 + 10 s and 90 + 10 s)
+    # plus setup and checkout (under a minute): 350 s. The job must outlast it so the action, not this limit, names
+    # what stalled. Rounded up: 10.
     timeout-minutes: 10
     permissions:
       contents: read
@@ -1083,8 +1081,8 @@ jobs:
       #
       # THE ACTION RUNS RENOVATE'S OWN IMAGE, pinned by digest, and installs nothing (gco-devkit#1236). The npm
       # install it replaced built re2 from source on every fleet run (its prebuilt needs glibc 2.38, the runner
-      # image has 2.36), about 155 s of a 203 s step, and job 132753549384 was killed at this job's limit with
-      # node-gyp alive and silent under re2's rebuild. The action proves RE2 is active before it validates.
+      # image has 2.36), about 155 s of a 203 s step, and on 2026-11-15 one run of this job was killed at its limit
+      # with node-gyp alive and silent under re2's rebuild. The action proves RE2 is active before it validates.
       - name: Validate the Renovate configs
         uses: ./.github/actions/validate-renovate-config
         with:

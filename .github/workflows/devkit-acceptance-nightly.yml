@@ -36,7 +36,7 @@ jobs:
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # Stops a hung planner, as `devkit-ci.yml`'s planner: twice the measured job, rounded up to 5 (§13). n=2, the
-    # packed runs 44204544587 and 44220123909 (2026-11-18): 21 s each (jobs 134467001726, 134519602180), so 5.
+    # two packed runs of 2026-11-18: 21 s each, so 5.
     timeout-minutes: 5
     permissions:
       contents: read
@@ -84,9 +84,9 @@ jobs:
     if: ${{ needs.planner.outputs.run == 'true' }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung entry: twice the longest entry measured, rounded up to 5 (§13). n=2, the packed runs 44204544587
-    # and 44220123909 (2026-11-18): the longest is `run-frontend-checks` alone, 6,213 s (job 134470382185), with three
-    # other entries copying on the same box; it took 4,358 s in the second run. 103.5 min doubled, so 210.
+    # Stops a hung entry: twice the longest entry measured, rounded up to 5 (§13). n=2, the two packed runs of
+    # 2026-11-18: the longest is `run-frontend-checks` alone, 6,213 s in the first, with three other entries copying
+    # on the same box; it took 4,358 s in the second. 103.5 min doubled, so 210.
     timeout-minutes: 210
     strategy:
       # Every entry reports, so one red file does not hide another.
@@ -158,8 +158,8 @@ jobs:
 
       # Every capability is declared, so an absent one throws in its gate instead of skipping, and the skip reporter
       # allows no skip (harness/capabilities.ts). The live-stack setup deadline is a hang detector: four runners share
-      # a box, and run-e2e-checks' image builds and `up` took the whole 20-minute default on gco-runner-630-2 (packed
-      # run 44161895440), so the fleet allows twice that.
+      # a box, and in a packed run of 2026-11-17 run-e2e-checks' image builds and `up` took the whole 20-minute default
+      # on one fleet runner, so the fleet allows twice that.
       - name: Run the entry's files
         env:
           LANE: ${{ matrix.lane }}
@@ -216,9 +216,8 @@ jobs:
     #   baseline set fits one architecture — and an arm64 host means QEMU at 5-20x, holding a fleet slot for the
     #   length of the run. The frontend reusable's visual regression job is hosted for the same reason.
     runs-on: ubuntu-latest
-    # Stops a hung run: twice the measured job, rounded up to 5 (§13). n=2, the packed runs 44204544587 and
-    # 44220123909 (2026-11-18), with the image build and free-disk step: the longest is 847 s (job 134519768559),
-    # 28.2 min doubled, so 30.
+    # Stops a hung run: twice the measured job, rounded up to 5 (§13). n=2, the two packed runs of 2026-11-18, with
+    # the image build and free-disk step: the longest is 847 s, 28.2 min doubled, so 30.
     timeout-minutes: 30
     steps:
       - name: Checkout
@@ -281,7 +280,7 @@ jobs:
 
       # A stock hosted runner has 6-9 GB free, and the visual file refuses its image build under 10 GB free
       # (`reserveImageFile({ needGb: VRT_IMAGE_FILE_NEED_GB })`). Deleting the preinstalled .NET, Android and GHC SDKs,
-      # which no step here uses, took / from 9.0 GB to 30 GB free in 46 s (run 44094417263, job 134077777396).
+      # which no step here uses, took / from 9.0 GB to 30 GB free in 46 s (a visual proof run of 2026-11-17).
       - name: Free the hosted disk
         run: |
           df -h /
@@ -318,9 +317,8 @@ jobs:
     # runner-class: architecture-bound
     #   The file asserts an x86-64 host, and the fleet is arm64. A hosted amd64 runner is the x86-64 host CI has.
     runs-on: ubuntu-latest
-    # Stops a hung run: twice the measured job, rounded up to 5 (§13). n=2, the packed runs 44204544587 and
-    # 44220123909 (2026-11-18), with the free-disk step: the longest is 601 s (job 134519768483), 20.03 min doubled,
-    # so 25.
+    # Stops a hung run: twice the measured job, rounded up to 5 (§13). n=2, the two packed runs of 2026-11-18, with
+    # the free-disk step: the longest is 601 s, 20.03 min doubled, so 25.
     timeout-minutes: 25
     steps:
       - name: Checkout
@@ -362,7 +360,7 @@ jobs:
       - name: Install dependencies
         run: node ci-install.mjs --frozen-lockfile
 
-      # The file used 5.7 GiB of / at its peak on a hosted runner (run 44104376339, job 134112630168: 9.7 GiB free
+      # The file used 5.7 GiB of / at its peak on a hosted runner (a measurement run of 2026-11-17: 9.7 GiB free
       # before it, 4.0 GiB at the lowest). That is above 3 GB, half the 6 GB a stock runner was seen to have free. The
       # same step as the visual job's frees the preinstalled .NET, Android and GHC SDKs, which no step here uses.
       - name: Free the hosted disk
