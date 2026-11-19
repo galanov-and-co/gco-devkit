@@ -12,7 +12,7 @@ import { pickerRows } from './picker-rows.js';
 
 const SHIPPED = ['en', 'ar', 'de', 'ht', 'ja', 'zh-Hant', 'en-XA', 'ar-XB'];
 
-/** A page's `t` over the names sync merges into its built catalog: `language.<tag>` and `language.fallback`. */
+/** A page's `t` over a built catalog holding the names: `language.<tag>` and `language.fallback`. */
 function pageT(page: string, shipped: readonly string[] = SHIPPED): T {
   const { names, fallback } = languageNames(page, shipped);
   const messages = { ...names, fallback: fallback.join(' ') };
