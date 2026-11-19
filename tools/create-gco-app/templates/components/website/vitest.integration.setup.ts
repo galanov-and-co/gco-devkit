@@ -1,4 +1,4 @@
-import '@testing-library/jest-dom';
+import '@testing-library/jest-dom/vitest';
 import { faker } from '@faker-js/faker';
 import { setupServer } from 'msw/node';
 import { vi, beforeAll, afterEach, afterAll } from 'vitest';
