@@ -70,12 +70,15 @@ no generated module, needs none.
 
 **FormatJS versions tested:** intl-datetimeformat 7.9.0, intl-numberformat 9.5.0, intl-relativetimeformat 12.4.0,
 intl-listformat 8.4.0, intl-pluralrules 6.4.0, intl-locale 5.4.3 and intl-getcanonicallocales 3.3.1, the
-package's devDependencies. A peer range starts above its major's first release only where the suites fail there:
-intl-listformat `^8.3.13`, intl-numberformat `^9.3.14` and intl-relativetimeformat `^12.3.13`, because at 8.0.0, 9.0.0
-and 12.0.0 some languages' list, number or relative-time data do not load; and intl-datetimeformat `^7.5.2`,
-because 7.0.0–7.0.4 do not export the time-zone data (`add-golden-tz.js`) this package reads. intl-getcanonicallocales,
-intl-locale and intl-pluralrules, which only `./react-native` uses, pass at their first releases and keep `^3.0.0`,
-`^5.0.0` and `^6.0.0`.
+package's devDependencies. A peer range starts above its major's first release only where data does not load or an
+export is missing there: intl-listformat `^8.3.13`, intl-numberformat `^9.3.14` and intl-relativetimeformat
+`^12.3.13`, because at 8.0.0, 9.0.0 and 12.0.0 some languages' list, number or relative-time data do not load; and
+intl-datetimeformat `^7.5.2`, because 7.0.0–7.0.4 do not export the time-zone data (`add-golden-tz.js`) this package
+reads. intl-getcanonicallocales, intl-locale and intl-pluralrules, which only `./react-native` uses, keep `^3.0.0`,
+`^5.0.0` and `^6.0.0`. The suites assert the tested versions' output, which older releases in range do not all
+print: before intl-listformat 8.4.0 Hebrew's list is CLDR's pattern as written (`A, B וC`) where ICU writes
+`A, B ו-C`, and at intl-pluralrules 6.3.15 a plural rule gets `1.0.5` for 1.5 until the language's number data is
+loaded, and 16 languages select differently from ICU for some fractions (`ar`'s 11.5 is `many`).
 
 **Use intl-datetimeformat 7.8.0 or later.** Measured at 7.5.2:
 
@@ -860,7 +863,7 @@ a development build against Metro (`"Debugger Enabled": true`), not a release bu
 `"Build": "Release"` in `build` is how the Hermes VM itself was compiled.
 
 `he`'s list is `own` in both Hermes records. Every engine is judged by what ICU prints, and intl-listformat writes
-Hebrew's `ו` as `ו-` before an item that is not Hebrew (`A, B ו-C`), as ICU does.
+Hebrew's `ו` as `ו-` before an item that is not Hebrew (`A, B ו-C`), as ICU does, from intl-listformat 8.4.0.
 
 Off a device, `test/registry/probe.integration.test.ts` covers the driver's argument reading, the reading of a
 `.part` file, the assembly of a run from its answers and the judging of two runs. Only a device run exercises the
