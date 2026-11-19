@@ -532,8 +532,8 @@ importers:
         specifier: ^7.7.1
         version: 7.7.1
       cldr-core:
-        specifier: 48.2.0
-        version: 48.2.0
+        specifier: 48.0.0
+        version: 48.0.0
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
@@ -4846,8 +4846,8 @@ packages:
   cjs-module-lexer@2.3.0:
     resolution: {integrity: sha512-lmNyBzi6iYiqyrExTctfmjd8tInx+dHu9PBomTfH5RXS53c27JMFJgzNv5TyAnm3PgGf+MLy0+Ws41/HlVxdKQ==}
 
-  cldr-core@48.2.0:
-    resolution: {integrity: sha512-zfmLothncSwfv2jlevoSrgI2VGgH8SDGHXst6jUEotHA8nq9Igeg9jzdJDFtBso9pgJuG89DK16TzrmZDdo2Bg==}
+  cldr-core@48.0.0:
+    resolution: {integrity: sha512-iQnK68eOjEsHEOwCvi2CI7xbjcVlCdaSNTQrkwCgEMnyZUbHCgF0GPw2CXi0D2IGz+9Pj80cmcWzRFcF6zdrYQ==}
 
   cli-cursor@2.1.0:
     resolution: {integrity: sha512-8lgKz8LmCRYZZQDpRyT2m5rKJ08TnU4tR9FFFW2rxpxR1FzWi4PQ/NfyODchAatHaUgnSPVcx/R5w6NuTBzFiw==}
@@ -11859,7 +11859,7 @@ snapshots:
 
   cjs-module-lexer@2.3.0: {}
 
-  cldr-core@48.2.0: {}
+  cldr-core@48.0.0: {}
 
   cli-cursor@2.1.0:
     dependencies:

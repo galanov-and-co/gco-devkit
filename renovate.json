@@ -29,6 +29,12 @@
       "enabled": false
     },
     {
+      "description": "No cldr-core updates for packages/i18n. Its version is the CLDR of the Node that probed the registry, not a free dependency: `scripts/registry-build.ts` refuses a cldr-core other than the CLDR in `registry/probe/cldr.json` (\"pin them together\"), and `scripts/registry-probe.ts` (`openCldr`) refuses judging against CLDR other than Node's own (`process.versions.cldr`). So a bump on its own is red, and only a Node whose CLDR moved can move it. Nothing has to be remembered: `test/registry/registry.integration.test.ts` fails once CI's Node is not the build the node column names (its build string carries ICU and CLDR), and the re-probe that clears it, per packages/i18n/README.md \"Re-probing the engines\", has to move cldr-core to the new Node's CLDR, since `scripts/registry-build.ts` refuses any other.",
+      "matchFileNames": ["packages/i18n/package.json"],
+      "matchPackageNames": ["cldr-core"],
+      "enabled": false
+    },
+    {
       "description": "Agent vendor pins (portfolio/planning/2026/09/20260930-universal-llm-layer, D3/D14). Every runtime dependency of packages/agent and of its harness packages (packages/agent-pi, packages/agent-claude, packages/agent-codex, which hold the vendor packages) is pinned exactly: the contract suite's recordings are taken against one vendor SDK version, and the replay tier cannot see a vendor's behaviour change. One grouped PR, never automerged; the reviewer checks the live-run log before merging. The 7-day floor matches the workspace's pnpm minimumReleaseAge.",
       "matchFileNames": [
         "packages/agent/package.json",
