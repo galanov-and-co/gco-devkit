@@ -14,3 +14,11 @@ export const RELEASE_BEGIN_MARK =
   '# BEGIN generated: release — change with create-gco-app add; never hand-edit';
 
 export const RELEASE_END_MARK = '# END generated: release';
+
+/**
+ * Whether `line` (split on `\n`) is `release.yml`'s end mark. The mark starts the line, as
+ * a mark inside a block scalar never does; a trailing `\r` or trailing spaces still match.
+ */
+export function isReleaseEndMark(line: string): boolean {
+  return line.trimEnd() === RELEASE_END_MARK;
+}

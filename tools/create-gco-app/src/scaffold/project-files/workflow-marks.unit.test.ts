@@ -188,6 +188,33 @@ describe("release.yml's text after the end mark", () => {
     expect(after.slice(end)).toBe(`${RELEASE_END_MARK}\n${PRODUCT_JOB}`);
   });
 
+  it.each([
+    ['CRLF line endings', (text: string) => text.replaceAll('\n', '\r\n')],
+    ['trailing spaces after the end mark', (text: string) => text.replace(RELEASE_END_MARK, `${RELEASE_END_MARK}  `)],
+  ])('keeps the product job of a file with %s', async (_label, edit) => {
+    const first = (await render(WEBSITE_ONLY)).get('release.yml')!;
+    const seeded = edit(first + PRODUCT_JOB);
+    const target = await seedRelease(seeded);
+
+    await renderWorkflows(root, WEBSITE_ONLY);
+
+    const after = await readFile(target, 'utf-8');
+    const keptFrom = seeded.indexOf('\n', seeded.indexOf(RELEASE_END_MARK)) + 1;
+    expect(after).toBe(first + seeded.slice(keptFrom));
+    expect(after).toContain('  notify:');
+  });
+
+  it('reads an end mark only at the start of a line', async () => {
+    const first = (await render(WEBSITE_ONLY)).get('release.yml')!;
+    const target = await seedRelease(
+      first.replace(`${RELEASE_END_MARK}\n`, `  ${RELEASE_END_MARK}\n`) + PRODUCT_JOB,
+    );
+
+    await renderWorkflows(root, WEBSITE_ONLY);
+
+    expect(await readFile(target, 'utf-8')).toBe(first);
+  });
+
   it('writes a file without the end mark as before, keeping nothing of it', async () => {
     const target = await seedRelease('name: hand-written\njobs:\n  mine:\n    runs-on: ubuntu-latest\n');
 

@@ -7,7 +7,12 @@ import type { Component, TemplateContext } from '../../engine/template.js';
 import { templateDestPath } from '../template-path.js';
 import { resolveBoundDatabases } from '../../manifest/bindings.js';
 import { hasMobileComponent } from '../../dependencies/named-catalogs.js';
-import { RELEASE_BEGIN_MARK, RELEASE_END_MARK, WHOLE_FILE_MARK } from '../../generated/marks.js';
+import {
+  RELEASE_BEGIN_MARK,
+  RELEASE_END_MARK,
+  WHOLE_FILE_MARK,
+  isReleaseEndMark,
+} from '../../generated/marks.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const _candidateDeep = path.resolve(__dirname, '../../../templates');
@@ -136,11 +141,12 @@ async function textAfterReleaseEnd(destPath: string): Promise<string> {
   let existing: string;
   try {
     existing = await readFile(destPath, 'utf-8');
-  } catch {
-    return '';
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return '';
+    throw error;
   }
   const lines = existing.split('\n');
-  const end = lines.indexOf(RELEASE_END_MARK);
+  const end = lines.findIndex(isReleaseEndMark);
   if (end === -1) return '';
   return lines.slice(end + 1).join('\n');
 }
@@ -200,7 +206,9 @@ export async function renderWorkflows(
     const rendered = await renderTemplate(srcPath, {
       ...workflowContext,
       workflowFileName: destRelPath,
-      releaseMarks: { begin: RELEASE_BEGIN_MARK, end: RELEASE_END_MARK },
+      ...(destRelPath === RELEASE_WORKFLOW
+        ? { releaseMarks: { begin: RELEASE_BEGIN_MARK, end: RELEASE_END_MARK } }
+        : {}),
     });
 
     await writeWorkflow(destPath, destRelPath, rendered);
