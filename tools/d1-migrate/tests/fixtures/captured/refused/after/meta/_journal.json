@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1795008397840,
+      "tag": "20261118132637_sparkling_vulcan",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1795008398733,
+      "tag": "20261118132638_loose_bloodscream",
+      "breakpoints": true
+    }
+  ]
+}
