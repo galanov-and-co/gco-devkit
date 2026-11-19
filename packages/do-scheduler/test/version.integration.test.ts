@@ -121,4 +121,26 @@ describe('version', () => {
     });
     expect(applied).toEqual(['one']);
   });
+
+  it('a step that throws leaves the table unknown, and the next access tries the step again', async () => {
+    const stub = freshObject();
+    await stub.schedule('ok', { ref: 'a', at: T0 + MINUTE });
+    await inObject(stub, (_instance, state) => {
+      let calls = 0;
+      const flaky: TableStep = (sql) => {
+        calls += 1;
+        if (calls === 1) {
+          throw new Error('the step fails once');
+        }
+        sql.exec(`ALTER TABLE ${TABLE} ADD COLUMN note_flaky TEXT`);
+      };
+      const table = new TaskTable(state.storage, [flaky]);
+      expect(() => table.readable()).toThrow('the step fails once');
+      expect(table.known).toBe(false);
+      expect(table.readable()).toBe(true);
+      expect(calls).toBe(2);
+      expect(state.storage.kv.get(VERSION_KEY)).toBe(2);
+      expect(columns(state)).toContain('note_flaky');
+    });
+  });
 });

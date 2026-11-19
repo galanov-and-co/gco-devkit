@@ -11,7 +11,7 @@ export interface TaskDefinition {
   run(task: TaskRun): Promise<void> | void;
   /** How many attempts the task gets before it gives up; 3 when left out. */
   attempts?: number;
-  /** Runs once after the last failed attempt, before the row is marked failed. */
+  /** Runs once after the last attempt fails. The row was already marked failed, ahead of that attempt. */
   giveUp?(task: TaskRun & { error: unknown }): Promise<void> | void;
 }
 

@@ -56,7 +56,8 @@ export class Room extends DurableObject<Env> {
 
 ## A run
 
-When the alarm fires, the scheduler reads the due tasks, 50 at a time in due order, until none is due. For each:
+When the alarm fires, the scheduler reads the due tasks in due order, 50 more than have already run at a time, until
+none is due. For each:
 
 1. It writes the task's attempt number and its next try, and waits for the write to commit, before the handler runs.
    A handler that resets the object therefore cannot loop: the retried alarm finds the task not yet due. The write
@@ -67,7 +68,8 @@ When the alarm fires, the scheduler reads the due tasks, 50 at a time in due ord
 3. A failure waits for its next try: 1 minute after the first attempt, then 2, doubling, so the default three tries
    run at the due time and 1 and 3 minutes later. The last attempt's write marks the row failed ahead of the run
    (`failed_at`, no `due_at`); a success still deletes it. After the last failure `giveUp` runs and the failure is
-   logged. A handler that kills the object on its last attempt leaves the row failed with no `giveUp` and no log
+   logged. A failed attempt of a task scheduled again during it neither retries nor gives up: the new schedule
+   stands. A handler that kills the object on its last attempt leaves the row failed with no `giveUp` and no log
    line; the daily step reports it.
 4. A row whose task name the code no longer registers is marked failed and logged, rather than waking the object
    forever.
@@ -87,6 +89,9 @@ update, so a task may run twice: write handlers to be safe to repeat.
   fails, the alarm is set one minute out instead, so armed rows are not left without a wake.
 - A `schedule()` or `cancel()` outside a run that finds no alarm while rows are armed sets it to the earliest
   `due_at`, as after something else deleted the alarm.
+- Concurrent calls compare against the time the alarm is being set to, so the alarm ends at the earliest of them.
+  When a `setAlarm()` or `deleteAlarm()` fails, the call throws, and the next call reads the alarm again and sets it
+  to the earliest `due_at`.
 
 So the object's code never calls `setAlarm()`, `deleteAlarm()` or defines its own timers: the scheduler owns them.
 
@@ -132,7 +137,8 @@ Rows written, as each statement's `rowsWritten` reports them under workerd:
 | The daily step | At most once a day: one KV write, plus the deleted rows |
 
 Reads: the alarm is read once per wake; a `schedule()` after the first in a wake runs one statement. The daily step
-reads the whole table once to count the failed rows, and at most 100 of them.
+reads the whole table once, for the failed rows' count and the oldest 100, and scans it again to delete only when the
+oldest failed row is past 30 days.
 
 ## Logs
 

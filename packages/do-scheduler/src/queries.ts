@@ -129,25 +129,43 @@ export function deleteIfUnchanged(
     .toArray();
 }
 
-/** The daily step's read of the failed rows: their count, and the oldest `limit` of them. */
+/**
+ * The daily step's read of the failed rows, in one scan of the table: their count, and the oldest `limit` of them.
+ * The count is a window over every failed row, taken before the limit.
+ */
 export function failedTasks(
   sql: SqlStorage,
   limit: number,
 ): { count: number; oldest: FailedTask[] } {
-  const count = sql
-    .exec<{ count: number }>(`SELECT COUNT(*) AS count FROM ${TABLE} WHERE failed_at IS NOT NULL`)
-    .one().count;
-  if (count === 0) {
-    return { count, oldest: [] };
-  }
-  const oldest = sql
-    .exec<{ task: string; ref: string; failed_at: number }>(
-      `SELECT task, ref, failed_at FROM ${TABLE} WHERE failed_at IS NOT NULL ORDER BY failed_at LIMIT ?`,
+  const rows = sql
+    .exec<{ task: string; ref: string; failed_at: number; count: number }>(
+      `SELECT task, ref, failed_at, COUNT(*) OVER () AS count FROM ${TABLE}
+       WHERE failed_at IS NOT NULL ORDER BY failed_at LIMIT ?`,
       limit,
     )
-    .toArray()
-    .map((row) => ({ task: row.task, ref: row.ref, failedAt: row.failed_at }));
-  return { count, oldest };
+    .toArray();
+  return {
+    count: rows[0]?.count ?? 0,
+    oldest: rows.map((row) => ({ task: row.task, ref: row.ref, failedAt: row.failed_at })),
+  };
+}
+
+/** Whether a task's row still holds what a run wrote: no schedule and no other run since. */
+export function holdsWritten(
+  sql: SqlStorage,
+  row: { task: string; ref: string; dueAt: number | null; attempts: number },
+): boolean {
+  return (
+    sql
+      .exec(
+        `SELECT 1 FROM ${TABLE} WHERE task = ? AND ref = ? AND due_at IS ? AND attempts = ?`,
+        row.task,
+        row.ref,
+        row.dueAt,
+        row.attempts,
+      )
+      .toArray().length === 1
+  );
 }
 
 /** Deletes failed rows that hold no next run and failed before `before`. */

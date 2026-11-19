@@ -44,7 +44,10 @@ export class FailedStep {
         tasks: JSON.stringify(oldest.map((task) => [task.task, task.ref])),
       });
     }
-    deleteFailedBefore(this.storage.sql, now - FAILED_RETENTION_MS);
+    // The read is oldest first: only when its first row is past retention is there a row to delete.
+    if (first !== undefined && first.failedAt < now - FAILED_RETENTION_MS) {
+      deleteFailedBefore(this.storage.sql, now - FAILED_RETENTION_MS);
+    }
     this.storage.kv.put(FAILED_CHECKED_KEY, now);
     this.#checkedAt = now;
   }

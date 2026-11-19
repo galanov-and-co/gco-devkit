@@ -336,4 +336,32 @@ describe('run', () => {
       'behind',
     ]);
   });
+
+  it('a task scheduled again during its failing last attempt neither gives up nor is marked failed', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const stub = freshObject();
+    await inObject(stub, async (_instance, state) => {
+      const gaveUp: string[] = [];
+      const scheduler = createScheduler(state, {
+        turn: {
+          attempts: 1,
+          run: async ({ ref }) => {
+            await scheduler.schedule('turn', { ref, at: Date.now() + 10 * MINUTE });
+            throw new Error('turn fails after scheduling itself again');
+          },
+          giveUp: () => {
+            gaveUp.push('turn');
+          },
+        },
+      });
+      await scheduler.schedule('turn', { ref: 'r', at: T0 });
+      await scheduler.alarm();
+      expect(gaveUp).toEqual([]);
+      expect(rows(state).map((row) => [row.due_at, row.attempts, row.failed_at])).toEqual([
+        [T0 + 10 * MINUTE, 0, null],
+      ]);
+      expect(await state.storage.getAlarm()).toBe(T0 + 10 * MINUTE);
+    });
+    expect(errors).not.toHaveBeenCalled();
+  });
 });

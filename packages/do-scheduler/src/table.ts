@@ -79,10 +79,12 @@ export class TaskTable {
    */
   readable(): boolean {
     if (this.#exists === undefined) {
-      this.#exists = this.#found();
-      if (this.#exists) {
+      const found = this.#found();
+      if (found) {
+        // Known only once its steps applied: a step that throws is tried again at the next access.
         upgrade(this.storage, this.steps, storedVersion(this.storage));
       }
+      this.#exists = found;
     }
     return this.#exists;
   }

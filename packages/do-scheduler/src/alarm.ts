@@ -8,6 +8,8 @@ export class AlarmKeeper {
   #known = false;
   #at: number | null = null;
   #running = false;
+  /** A write failed: the alarm may not hold the earliest `due_at`, so the next call sets it from the table. */
+  #repair = false;
 
   constructor(
     private readonly storage: DurableObjectStorage,
@@ -19,11 +21,13 @@ export class AlarmKeeper {
     if (this.#running) {
       return;
     }
-    const at = await this.#read();
+    await this.#read();
     if (this.#running) {
       return;
     }
-    if (at === null) {
+    // The time as it is now, not as the read found it: a concurrent call may have set it during the await.
+    const at = this.#at;
+    if (at === null || this.#repair) {
       await this.#arm(this.earliest());
     } else if (dueAt < at) {
       await this.#set(dueAt);
@@ -38,11 +42,12 @@ export class AlarmKeeper {
     if (this.#running) {
       return;
     }
-    const at = await this.#read();
+    await this.#read();
     if (this.#running) {
       return;
     }
-    if (at === null || (removed !== undefined && removed === at)) {
+    const at = this.#at;
+    if (at === null || this.#repair || (removed !== undefined && removed === at)) {
       await this.#arm(this.earliest());
     }
   }
@@ -58,8 +63,7 @@ export class AlarmKeeper {
   async endRun(earliest: number | null): Promise<void> {
     try {
       if (earliest === null) {
-        await this.storage.deleteAlarm();
-        this.#at = null;
+        await this.#delete();
       } else {
         await this.#set(earliest);
       }
@@ -68,7 +72,7 @@ export class AlarmKeeper {
     }
   }
 
-  async #read(): Promise<number | null> {
+  async #read(): Promise<void> {
     if (!this.#known) {
       const at = await this.storage.getAlarm();
       // A run that began during the read now owns the alarm's time; the read is stale.
@@ -77,24 +81,41 @@ export class AlarmKeeper {
         this.#known = true;
       }
     }
-    return this.#at;
   }
 
   /** Sets the alarm to `time`, deletes it for `null`; does nothing when it already holds that. */
   async #arm(time: number | null): Promise<void> {
-    if (time === this.#at) {
+    if (time === this.#at && !this.#repair) {
       return;
     }
     if (time === null) {
-      await this.storage.deleteAlarm();
-      this.#at = null;
+      await this.#delete();
       return;
     }
     await this.#set(time);
   }
 
+  // The time in memory changes before the write is awaited, so a concurrent call compares against the alarm as it
+  // will be, not as it was. A failed write leaves the time unknown and marks the alarm for repair: the next call
+  // reads it again and sets it from the table.
   async #set(time: number): Promise<void> {
-    await this.storage.setAlarm(time);
     this.#at = time;
+    await this.#write(() => this.storage.setAlarm(time));
+  }
+
+  async #delete(): Promise<void> {
+    this.#at = null;
+    await this.#write(() => this.storage.deleteAlarm());
+  }
+
+  async #write(write: () => Promise<void>): Promise<void> {
+    this.#repair = false;
+    try {
+      await write();
+    } catch (error) {
+      this.#known = false;
+      this.#repair = true;
+      throw error;
+    }
   }
 }

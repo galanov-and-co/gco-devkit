@@ -15,6 +15,7 @@ import {
   freshObject,
   inObject,
   rows,
+  spyOnSql,
   startClock,
   stopClock,
   userTables,
@@ -170,5 +171,26 @@ describe('failed', () => {
     const [line] = dailyLines();
     expect(line?.count).toBe(101);
     expect(JSON.parse(line?.tasks ?? '[]')).toHaveLength(100);
+  });
+
+  it('reads the table once, and deletes only when the oldest failed row is past 30 days', async () => {
+    const stub = await withFailedTask('a');
+    vi.setSystemTime(T0 + DAY_MS);
+    const statements = await inObject(stub, async (instance, state) => {
+      const sql = spyOnSql(state);
+      await instance.scheduler.cancel('ok', { ref: 'missing' });
+      const statements = sql.statements();
+      sql.exec.mockRestore();
+      return statements;
+    });
+    expect(
+      statements.filter((statement) => statement.includes('failed_at IS NOT NULL')),
+    ).toHaveLength(1);
+    expect(
+      statements.some((statement) =>
+        statement.startsWith('DELETE FROM __scheduled_task WHERE due_at IS NULL'),
+      ),
+    ).toBe(false);
+    expect(dailyLines()).toHaveLength(1);
   });
 });

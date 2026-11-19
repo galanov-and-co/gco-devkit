@@ -139,28 +139,36 @@ describe('alarm upkeep', () => {
       'schedule()',
       (instance: ScheduledObject) =>
         instance.scheduler.schedule('ok', { ref: 'new', at: T0 + 20 * MINUTE }),
+      T0 + 5 * MINUTE,
     ],
-    ['cancel()', (instance: ScheduledObject) => instance.scheduler.cancel('ok', { ref: 'a' })],
-  ])('a %s whose alarm read a run overtakes leaves the alarm to the run', async (_, call) => {
-    const stub = freshObject();
-    await stub.schedule('ok', { ref: 'a', at: T0 + 5 * MINUTE });
-    await stub.schedule('ok', { ref: 'b', at: T0 + 10 * MINUTE });
-    await evictDurableObject(stub);
-    const set = await inObject(stub, async (instance, state) => {
-      const set = vi.spyOn(state.storage, 'setAlarm');
-      let run: Promise<void> | undefined;
-      // The run starts while the call awaits its alarm read, as a concurrent alarm would.
-      vi.spyOn(state.storage, 'getAlarm').mockImplementationOnce(() => {
-        run = instance.scheduler.alarm();
-        return Promise.resolve(null);
+    [
+      'cancel()',
+      (instance: ScheduledObject) => instance.scheduler.cancel('ok', { ref: 'a' }),
+      T0 + 10 * MINUTE,
+    ],
+  ])(
+    'a %s whose alarm read a run overtakes leaves the alarm to the run',
+    async (_, call, runEnd) => {
+      const stub = freshObject();
+      await stub.schedule('ok', { ref: 'a', at: T0 + 5 * MINUTE });
+      await stub.schedule('ok', { ref: 'b', at: T0 + 10 * MINUTE });
+      await evictDurableObject(stub);
+      const set = await inObject(stub, async (instance, state) => {
+        const set = vi.spyOn(state.storage, 'setAlarm');
+        let run: Promise<void> | undefined;
+        // The run starts while the call awaits its alarm read, as a concurrent alarm would.
+        vi.spyOn(state.storage, 'getAlarm').mockImplementationOnce(() => {
+          run = instance.scheduler.alarm();
+          return Promise.resolve(null);
+        });
+        await call(instance);
+        await run;
+        return set.mock.calls;
       });
-      await call(instance);
-      await run;
-      return set.mock.calls;
-    });
-    // Only the run's end set the alarm; the call, finding a run in progress, did not.
-    expect(set).toHaveLength(1);
-  });
+      // Only the run's end set the alarm, to the earliest armed row; the call, finding a run in progress, did not.
+      expect(set).toEqual([[runEnd]]);
+    },
+  );
 
   it('an alarm read that a whole run overtakes does not replace the time the run set', async () => {
     const stub = freshObject();
@@ -178,5 +186,37 @@ describe('alarm upkeep', () => {
     });
     expect(result.set).toEqual([[T0 + 5 * MINUTE]]);
     expect(result.alarm).toBe(T0 + 5 * MINUTE);
+  });
+
+  it('concurrent schedule() calls below the alarm end with the alarm at the earliest, set once', async () => {
+    const stub = freshObject();
+    await stub.schedule('ok', { ref: 'far', at: T0 + 60 * MINUTE });
+    const result = await inObject(stub, async (instance, state) => {
+      const set = vi.spyOn(state.storage, 'setAlarm');
+      await Promise.all([
+        instance.scheduler.schedule('ok', { ref: 'a', at: T0 + MINUTE }),
+        instance.scheduler.schedule('ok', { ref: 'b', at: T0 + 30 * MINUTE }),
+      ]);
+      return { set: set.mock.calls, alarm: await state.storage.getAlarm() };
+    });
+    expect(result.set).toEqual([[T0 + MINUTE]]);
+    expect(result.alarm).toBe(T0 + MINUTE);
+  });
+
+  it('a failed alarm write leaves the time unknown, so the next call reads it and sets it from the table', async () => {
+    const stub = freshObject();
+    await stub.schedule('ok', { ref: 'far', at: T0 + 60 * MINUTE });
+    const result = await inObject(stub, async (instance, state) => {
+      vi.spyOn(state.storage, 'setAlarm').mockRejectedValueOnce(new Error('setAlarm failed'));
+      await expect(
+        instance.scheduler.schedule('ok', { ref: 'a', at: T0 + MINUTE }),
+      ).rejects.toThrow('setAlarm failed');
+      const get = vi.spyOn(state.storage, 'getAlarm');
+      await instance.scheduler.schedule('ok', { ref: 'b', at: T0 + 2 * MINUTE });
+      return { reads: get.mock.calls.length, alarm: await state.storage.getAlarm() };
+    });
+    // The second schedule() reads the alarm again, and re-arms it to the earliest row, the first schedule()'s.
+    expect(result.reads).toBe(1);
+    expect(result.alarm).toBe(T0 + MINUTE);
   });
 });

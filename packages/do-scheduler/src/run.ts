@@ -5,7 +5,13 @@
  * during its run is kept.
  */
 import { errorFields, log } from './log.js';
-import { OBJECT_WIDE_REF, deleteIfUnchanged, dueTasks, writeAhead } from './queries.js';
+import {
+  OBJECT_WIDE_REF,
+  deleteIfUnchanged,
+  dueTasks,
+  holdsWritten,
+  writeAhead,
+} from './queries.js';
 import type { DueTask } from './queries.js';
 import type { TaskMap, TaskRun } from './types.js';
 
@@ -70,13 +76,17 @@ async function runOne(
   await storage.sync();
 
   const run: TaskRun = { ref: row.ref === OBJECT_WIDE_REF ? undefined : row.ref, attempt };
+  const written = { task: row.task, ref: row.ref, dueAt, attempts: attempt };
   try {
     await definition.run(run);
   } catch (error) {
-    await failed({ definition, run, error, nextTry: dueAt, task: row.task });
+    // A task scheduled again during its attempt is a new task: the failure neither retries it nor gives it up.
+    if (holdsWritten(storage.sql, written)) {
+      await failed({ definition, run, error, nextTry: dueAt, task: row.task });
+    }
     return true;
   }
-  deleteIfUnchanged(storage.sql, { task: row.task, ref: row.ref, dueAt, attempts: attempt });
+  deleteIfUnchanged(storage.sql, written);
   return true;
 }
 
