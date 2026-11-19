@@ -35,6 +35,12 @@
       "enabled": false
     },
     {
+      "description": "No ignore updates for tools/i18n-cli. Its devDependency is the matcher wrangler applies to `.assetsignore`, pinned to the release wrangler bundles (5.3.1, in `wrangler-dist/cli.js` at 4.124.0 and 4.160.1), so `test/assetsignore.unit.test.ts` runs what a deploy runs. A newer ignore changes the matcher's rules. Nothing has to be remembered: that test's first case reads the bundled release out of i18n-cli's wrangler devDependency and fails once it differs from the pin, which is then moved by hand.",
+      "matchFileNames": ["tools/i18n-cli/package.json"],
+      "matchPackageNames": ["ignore"],
+      "enabled": false
+    },
+    {
       "description": "Agent vendor pins (portfolio/planning/2026/09/20260930-universal-llm-layer, D3/D14). Every runtime dependency of packages/agent and of its harness packages (packages/agent-pi, packages/agent-claude, packages/agent-codex, which hold the vendor packages) is pinned exactly: the contract suite's recordings are taken against one vendor SDK version, and the replay tier cannot see a vendor's behaviour change. One grouped PR, never automerged; the reviewer checks the live-run log before merging. The 7-day floor matches the workspace's pnpm minimumReleaseAge.",
       "matchFileNames": [
         "packages/agent/package.json",
