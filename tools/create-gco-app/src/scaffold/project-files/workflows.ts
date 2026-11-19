@@ -1,4 +1,4 @@
-import { readdir, mkdir, writeFile } from 'node:fs/promises';
+import { readdir, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +7,12 @@ import type { Component, TemplateContext } from '../../engine/template.js';
 import { templateDestPath } from '../template-path.js';
 import { resolveBoundDatabases } from '../../manifest/bindings.js';
 import { hasMobileComponent } from '../../dependencies/named-catalogs.js';
+import {
+  RELEASE_BEGIN_MARK,
+  RELEASE_END_MARK,
+  WHOLE_FILE_MARK,
+  isReleaseEndMark,
+} from '../../generated/marks.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const _candidateDeep = path.resolve(__dirname, '../../../templates');
@@ -124,6 +130,42 @@ function buildWorkflowContext(
   };
 }
 
+/** The one workflow file whose generated part is a region, not the whole file. */
+const RELEASE_WORKFLOW = 'release.yml';
+
+/**
+ * The text an existing `release.yml` holds after its end mark: a product's own jobs.
+ * Empty when the file is absent or holds no end mark, so such a file is written whole.
+ */
+async function textAfterReleaseEnd(destPath: string): Promise<string> {
+  let existing: string;
+  try {
+    existing = await readFile(destPath, 'utf-8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return '';
+    throw error;
+  }
+  const lines = existing.split('\n');
+  const end = lines.findIndex(isReleaseEndMark);
+  if (end === -1) return '';
+  return lines.slice(end + 1).join('\n');
+}
+
+/**
+ * Write one rendered workflow file with its mark: the whole-file mark on line 1, or, for
+ * `release.yml`, whose template renders its own begin and end marks, the existing file's
+ * text after its end mark appended unchanged.
+ */
+async function writeWorkflow(destPath: string, destRelPath: string, rendered: string): Promise<void> {
+  await mkdir(path.dirname(destPath), { recursive: true });
+  if (destRelPath === RELEASE_WORKFLOW) {
+    const kept = await textAfterReleaseEnd(destPath);
+    await writeFile(destPath, rendered + kept, 'utf-8');
+    return;
+  }
+  await writeFile(destPath, `${WHOLE_FILE_MARK}\n${rendered}`, 'utf-8');
+}
+
 /**
  * Render GitHub workflow templates from `templates/.github/workflows/` into
  * `<projectRoot>/.github/workflows/`.
@@ -134,6 +176,10 @@ function buildWorkflowContext(
  * - `{website,worker,go}/ci-like.yml.eta` renders once per component.
  * - `{worker,go}/deploy.yml.eta` renders once per component type.
  * - `{d1,postgres}/ci.yml.eta` renders once per database resource of its type.
+ *
+ * Every file carries its mark (`src/generated/marks.ts`): `release.yml` is generated
+ * from line 1 through its end mark, and keeps what an existing copy holds after it;
+ * every other file opens with the whole-file mark.
  */
 export async function renderWorkflows(
   projectRoot: string,
@@ -160,10 +206,12 @@ export async function renderWorkflows(
     const rendered = await renderTemplate(srcPath, {
       ...workflowContext,
       workflowFileName: destRelPath,
+      ...(destRelPath === RELEASE_WORKFLOW
+        ? { releaseMarks: { begin: RELEASE_BEGIN_MARK, end: RELEASE_END_MARK } }
+        : {}),
     });
 
-    await mkdir(path.dirname(destPath), { recursive: true });
-    await writeFile(destPath, rendered, 'utf-8');
+    await writeWorkflow(destPath, destRelPath, rendered);
     written.push(path.join('.github', 'workflows', destRelPath));
   }
 
@@ -182,8 +230,7 @@ export async function renderWorkflows(
           workflowFileName: destRelPath,
         });
 
-        await mkdir(path.dirname(destPath), { recursive: true });
-        await writeFile(destPath, rendered, 'utf-8');
+        await writeWorkflow(destPath, destRelPath, rendered);
         written.push(path.join('.github', 'workflows', destRelPath));
         continue;
       }
@@ -200,8 +247,7 @@ export async function renderWorkflows(
           workflowFileName: destRelPath,
         });
 
-        await mkdir(path.dirname(destPath), { recursive: true });
-        await writeFile(destPath, rendered, 'utf-8');
+        await writeWorkflow(destPath, destRelPath, rendered);
         written.push(path.join('.github', 'workflows', destRelPath));
       }
     }
@@ -228,8 +274,7 @@ export async function renderWorkflows(
           workflowFileName: destRelPath,
         });
 
-        await mkdir(path.dirname(destPath), { recursive: true });
-        await writeFile(destPath, rendered, 'utf-8');
+        await writeWorkflow(destPath, destRelPath, rendered);
         written.push(path.join('.github', 'workflows', destRelPath));
       }
     }
