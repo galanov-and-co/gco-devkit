@@ -45,8 +45,8 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     name: '@galanov-and-co/i18n',
     floor: '3.4.1',
     because:
-      'it is the first release tested on the `@formatjs/intl-datetimeformat` 7.8.1 this catalog pins, and its ' +
-      'matcher reads an alias that carries a region',
+      'it was the first release tested on `@formatjs/intl-datetimeformat` 7.8.1, the version this catalog ' +
+      'pinned when the floor was set, and its matcher reads an alias that carries a region',
     source: 'packages/i18n/package.json',
   },
   {
