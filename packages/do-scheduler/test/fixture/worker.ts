@@ -26,7 +26,19 @@ export const journal: JournalEntry[] = [];
 export const gate = { open: false };
 
 type TaskName =
-  'ok' | 'fail' | 'flaky' | 'doomed' | 'kill' | 'again' | 'loop' | 'arm' | 'slow' | 'practical';
+  | 'ok'
+  | 'fail'
+  | 'flaky'
+  | 'doomed'
+  | 'kill'
+  | 'again'
+  | 'loop'
+  | 'arm'
+  | 'slow'
+  | 'meddle'
+  | 'rewind'
+  | 'later'
+  | 'practical';
 
 export class ScheduledObject extends DurableObject {
   scheduler: Scheduler<TaskName>;
@@ -101,6 +113,28 @@ export class ScheduledObject extends DurableObject {
         run: async (run) => {
           record('loop')(run);
           await this.scheduler.schedule('loop', { ref: run.ref, at: Date.now() });
+        },
+      },
+      // Cancels `ok` for `b` and moves `ok` for `c` a day out, both read as due in the same run.
+      meddle: {
+        run: async (run) => {
+          record('meddle')(run);
+          await this.scheduler.cancel('ok', { ref: 'b' });
+          await this.scheduler.schedule('ok', { ref: 'c', at: Date.now() + 86_400_000 });
+        },
+      },
+      // Schedules itself one minute out: the very time a failed first attempt's next try would be.
+      later: {
+        run: async (run) => {
+          record('later')(run);
+          await this.scheduler.schedule('later', { ref: run.ref, at: Date.now() + 60_000 });
+        },
+      },
+      // Schedules itself for a time long past, so it sorts ahead of every due row.
+      rewind: {
+        run: async (run) => {
+          record('rewind')(run);
+          await this.scheduler.schedule('rewind', { ref: run.ref, at: 0 });
         },
       },
       arm: {

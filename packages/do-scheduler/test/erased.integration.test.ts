@@ -45,7 +45,7 @@ describe('erased', () => {
     });
   });
 
-  it('a run whose end cannot read the next due time, or cannot set the alarm, logs it and does not throw', async () => {
+  it('a run whose end cannot read the next due time sets a retry alarm; one that cannot set the alarm logs it; neither throws', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const stub = freshObject();
     await stub.schedule('ok', { ref: 'a', at: T0 + 5 * MINUTE });
@@ -60,6 +60,8 @@ describe('erased', () => {
           return exec(query, ...bindings);
         });
       await expect(instance.scheduler.alarm()).resolves.toBeUndefined();
+      // The rows may still be armed: the alarm is set for a retry, not deleted.
+      expect(await state.storage.getAlarm()).toBe(T0 + MINUTE);
       sql.mockRestore();
       vi.spyOn(state.storage, 'setAlarm').mockRejectedValue(new Error('setAlarm failed'));
       await expect(instance.scheduler.alarm()).resolves.toBeUndefined();

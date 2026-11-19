@@ -70,8 +70,12 @@ export class AlarmKeeper {
 
   async #read(): Promise<number | null> {
     if (!this.#known) {
-      this.#at = await this.storage.getAlarm();
-      this.#known = true;
+      const at = await this.storage.getAlarm();
+      // A run that began during the read now owns the alarm's time; the read is stale.
+      if (!this.#known) {
+        this.#at = at;
+        this.#known = true;
+      }
     }
     return this.#at;
   }

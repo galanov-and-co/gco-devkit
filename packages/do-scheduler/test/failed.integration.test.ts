@@ -34,11 +34,16 @@ afterEach(() => {
 });
 
 /** The daily step's log lines so far. */
-function dailyLines(): { count: number; tasks: { task: string; ref: string }[] }[] {
+interface DailyLine {
+  event: string;
+  count: number;
+  oldestFailedAt: number;
+  tasks: string;
+}
+
+function dailyLines(): DailyLine[] {
   return warnings.mock.calls
-    .map(
-      ([line]) => line as { event: string; count: number; tasks: { task: string; ref: string }[] },
-    )
+    .map(([line]) => line as DailyLine)
     .filter((line) => line.event === 'scheduler_failed_tasks');
 }
 
@@ -61,29 +66,32 @@ describe('failed', () => {
   });
 
   it.each([
-    ['cancel()', (stub: Stub) => stub.cancel('ok', { ref: 'missing' })],
+    ['cancel()', (stub: Stub) => stub.cancel('ok', { ref: 'missing' }), []],
     [
       'schedule()',
       (stub: Stub) => stub.schedule('ok', { ref: 'later', at: Date.now() + 60 * MINUTE }),
+      // The schedule()'s own arming; the step adds none.
+      [[T0 + DAY_MS + 60 * MINUTE]],
     ],
   ])(
     'a %s a day later runs it once and logs the failed tasks; it never arms the alarm',
-    async (_, call) => {
+    async (_, call, ownArming) => {
       const stub = await withFailedTask('a');
       vi.setSystemTime(T0 + DAY_MS);
       const setAlarm = await inObject(stub, (_instance, state) =>
         vi.spyOn(state.storage, 'setAlarm'),
       );
-      await stub.cancel('ok', { ref: 'missing' });
+      await call(stub);
       expect(dailyLines()).toEqual([
         {
           event: 'scheduler_failed_tasks',
           level: 'warn',
           count: 1,
-          tasks: [expect.objectContaining({ task: 'doomed', ref: 'a', failedAt: T0 })],
+          oldestFailedAt: T0,
+          tasks: JSON.stringify([['doomed', 'a']]),
         },
       ]);
-      expect(setAlarm).not.toHaveBeenCalled();
+      expect(setAlarm.mock.calls).toEqual(ownArming);
       await call(stub);
       await evictDurableObject(stub);
       await call(stub);
@@ -149,5 +157,18 @@ describe('failed', () => {
     await inObject(stub, (_instance, state) => {
       expect(state.storage.kv.get(FAILED_CHECKED_KEY)).toBe(T0 + MINUTE);
     });
+  });
+
+  it('names the oldest 100 failed tasks in its one line and counts them all', async () => {
+    const stub = freshObject();
+    for (let index = 0; index < 101; index += 1) {
+      await stub.schedule('doomed', { ref: `r${String(index).padStart(3, '0')}`, at: T0 });
+    }
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    vi.setSystemTime(T0 + DAY_MS);
+    await stub.cancel('ok', { ref: 'missing' });
+    const [line] = dailyLines();
+    expect(line?.count).toBe(101);
+    expect(JSON.parse(line?.tasks ?? '[]')).toHaveLength(100);
   });
 });

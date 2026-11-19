@@ -6,8 +6,9 @@ import { AlarmKeeper } from './alarm.js';
 import { FailedStep } from './failed.js';
 import { errorFields, log } from './log.js';
 import { OBJECT_WIDE_REF, deleteTask, earliestDueAt, upsertOnce } from './queries.js';
-import { runDue } from './run.js';
-import { TaskTable } from './table.js';
+import { FIRST_RETRY_MS, runDue } from './run.js';
+import { TABLE_STEPS, TaskTable } from './table.js';
+import type { TableStep } from './table.js';
 import type { Scheduler, ScheduleOnce, SchedulerOptions, TaskMap, TaskTarget } from './types.js';
 
 export function createScheduler<Tasks extends TaskMap>(
@@ -15,10 +16,20 @@ export function createScheduler<Tasks extends TaskMap>(
   tasks: Tasks,
   options: SchedulerOptions = {},
 ): Scheduler<Extract<keyof Tasks, string>> {
+  return schedulerWithSteps(ctx, tasks, { options, steps: TABLE_STEPS });
+}
+
+/** `createScheduler()` over a given list of table steps; the package's own list outside its tests. */
+export function schedulerWithSteps<Tasks extends TaskMap>(
+  ctx: DurableObjectState,
+  tasks: Tasks,
+  config: { options: SchedulerOptions; steps: readonly TableStep[] },
+): Scheduler<Extract<keyof Tasks, string>> {
+  probeStorage(ctx);
   validateTasks(tasks);
-  validateOptions(options);
+  validateOptions(config.options);
   const storage = ctx.storage;
-  const table = new TaskTable(storage);
+  const table = new TaskTable(storage, config.steps);
   const earliest = (): number | null => (table.known ? earliestDueAt(storage.sql) : null);
   const alarm = new AlarmKeeper(storage, earliest);
   const failedStep = new FailedStep(storage, table);
@@ -26,9 +37,9 @@ export function createScheduler<Tasks extends TaskMap>(
   return {
     async schedule(name, when: ScheduleOnce) {
       const ref = refOf(tasks, name, when);
-      if (typeof when.at !== 'number' || !Number.isFinite(when.at)) {
+      if (!Number.isSafeInteger(when.at)) {
         throw new TypeError(
-          `do-scheduler: \`at\` must be a finite number of Unix milliseconds, got ${String(when.at)}`,
+          `do-scheduler: \`at\` must be a whole number of Unix milliseconds, got ${String(when.at)}`,
         );
       }
       const now = Date.now();
@@ -63,13 +74,17 @@ export function createScheduler<Tasks extends TaskMap>(
     },
   };
 
-  /** The run's end: the alarm holds the earliest `due_at` or is deleted; then the daily step. Never throws. */
+  /**
+   * The run's end: the alarm holds the earliest `due_at` or is deleted; then the daily step. Never throws. When the
+   * earliest `due_at` cannot be read, armed rows may remain, so the alarm is set for a retry rather than deleted.
+   */
   async function endRun(): Promise<void> {
-    let next: number | null = null;
+    let next: number | null;
     try {
       next = table.readable() ? earliestDueAt(storage.sql) : null;
     } catch (error) {
       log('error', 'scheduler_run_failed', errorFields(error));
+      next = Date.now() + FIRST_RETRY_MS;
     }
     try {
       await alarm.endRun(next);
@@ -93,6 +108,16 @@ function refOf(tasks: TaskMap, name: string, target: TaskTarget): string {
     );
   }
   return target.ref;
+}
+
+/** The scheduler needs a SQLite-backed object: without `sql` and the synchronous `kv`, refuse at construction. */
+function probeStorage(ctx: DurableObjectState): void {
+  const storage = ctx.storage as Partial<DurableObjectStorage>;
+  if (typeof storage.sql?.exec !== 'function' || typeof storage.kv?.get !== 'function') {
+    throw new TypeError(
+      'do-scheduler: the object has no SQLite storage (`ctx.storage.sql` and `ctx.storage.kv`); declare its class in `new_sqlite_classes`',
+    );
+  }
 }
 
 function validateTasks(tasks: TaskMap): void {

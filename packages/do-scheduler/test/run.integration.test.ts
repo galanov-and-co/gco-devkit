@@ -179,10 +179,13 @@ describe('run', () => {
         'no task named "toString"',
       );
       await expect(untyped.schedule('ok', { at: Number.NaN })).rejects.toThrow(
-        '`at` must be a finite number',
+        '`at` must be a whole number',
       );
       await expect(untyped.schedule('ok', { at: String(T0) })).rejects.toThrow(
-        '`at` must be a finite number',
+        '`at` must be a whole number',
+      );
+      await expect(untyped.schedule('ok', { at: T0 + 0.5 })).rejects.toThrow(
+        '`at` must be a whole number',
       );
       await expect(untyped.schedule('ok', { ref: '', at: T0 })).rejects.toThrow(
         '`ref` must be a non-empty string',
@@ -249,6 +252,88 @@ describe('run', () => {
         task: 'bare',
         error: 'bare fails',
       }),
+    ]);
+  });
+
+  it('a row an earlier handler cancelled or moved after the due read does not run', async () => {
+    const stub = freshObject();
+    await stub.schedule('meddle', { ref: 'a', at: T0 - 2 });
+    await stub.schedule('ok', { ref: 'b', at: T0 - 1 });
+    await stub.schedule('ok', { ref: 'c', at: T0 - 1 });
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect(journal.map((entry) => [entry.task, entry.ref])).toEqual([['meddle', 'a']]);
+    await inObject(stub, async (_instance, state) => {
+      expect(rows(state).map((row) => [row.task, row.ref, row.due_at, row.attempts])).toEqual([
+        ['ok', 'c', T0 + 24 * 60 * MINUTE, 0],
+      ]);
+      expect(await state.storage.getAlarm()).toBe(T0 + 24 * 60 * MINUTE);
+    });
+  });
+
+  it('keeps a task its handler scheduled again for the very time the write-ahead wrote', async () => {
+    const stub = freshObject();
+    await stub.schedule('later', { ref: 'r', at: T0 });
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    await inObject(stub, async (_instance, state) => {
+      // The write-ahead set attempt 1's next try, T0 + 1 minute; the handler scheduled T0 + 1 minute too.
+      expect(rows(state).map((row) => [row.task, row.ref, row.due_at, row.attempts])).toEqual([
+        ['later', 'r', T0 + MINUTE, 0],
+      ]);
+      expect(await state.storage.getAlarm()).toBe(T0 + MINUTE);
+    });
+  });
+
+  it('refuses an object without SQLite storage at construction', () => {
+    const ctx = { storage: {} } as unknown as DurableObjectState;
+    expect(() => createScheduler(ctx, { ok: { run: () => undefined } })).toThrow(
+      'the object has no SQLite storage',
+    );
+  });
+
+  it('logs a failure whose value has no string form and still runs the rest', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const stub = freshObject();
+    await inObject(stub, async (_instance, state) => {
+      const ran: string[] = [];
+      const scheduler = createScheduler(state, {
+        odd: {
+          attempts: 1,
+          run: () => {
+            ran.push('odd');
+            // A thrown value with no string form: `String()` throws for it.
+            throw Object.create(null);
+          },
+        },
+        next: {
+          run: () => {
+            ran.push('next');
+          },
+        },
+      });
+      await scheduler.schedule('odd', { ref: 'a', at: T0 - 1 });
+      await scheduler.schedule('next', { ref: 'a', at: T0 });
+      await expect(scheduler.alarm()).resolves.toBeUndefined();
+      expect(ran).toEqual(['odd', 'next']);
+    });
+    expect(errors.mock.calls.map(([line]): unknown => line)).toEqual([
+      expect.objectContaining({
+        event: 'scheduler_task_gave_up',
+        task: 'odd',
+        error: '[object Object]',
+      }),
+    ]);
+  });
+
+  it('rows that ran and were scheduled again into the past never crowd out a due row behind them', async () => {
+    const stub = freshObject();
+    for (let index = 0; index < 50; index += 1) {
+      await stub.schedule('rewind', { ref: `r${String(index)}`, at: T0 - 100 });
+    }
+    await stub.schedule('ok', { ref: 'behind', at: T0 - 50 });
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect(journal.filter((entry) => entry.task === 'rewind')).toHaveLength(50);
+    expect(journal.filter((entry) => entry.task === 'ok').map((entry) => entry.ref)).toEqual([
+      'behind',
     ]);
   });
 });

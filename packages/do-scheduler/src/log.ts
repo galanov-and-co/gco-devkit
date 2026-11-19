@@ -1,6 +1,9 @@
 type Level = 'warn' | 'error';
 
-/** One structured line in the edge log shape `{ event, level, ...fields }`. */
+/**
+ * One structured line in the edge log shape `{ event, level, ...fields }`. Through `console`, not
+ * `@galanov-and-co/workers-logging`: the package depends on nothing at runtime but the Workers types.
+ */
 export function log(level: Level, event: string, fields: Record<string, unknown> = {}): void {
   const line = { ...fields, event, level };
   if (level === 'error') {
@@ -15,5 +18,10 @@ export function errorFields(error: unknown): Record<string, unknown> {
   if (error instanceof Error) {
     return { error: error.message, errorName: error.name };
   }
-  return { error: String(error) };
+  try {
+    return { error: String(error) };
+  } catch {
+    // A value with no string form, such as `Object.create(null)`.
+    return { error: Object.prototype.toString.call(error) };
+  }
 }

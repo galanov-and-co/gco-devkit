@@ -6,6 +6,7 @@
 import { evictDurableObject } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { schedulerWithSteps } from '../src/scheduler.js';
 import { TABLE, TABLE_STEPS, TaskTable, VERSION_KEY } from '../src/table.js';
 import type { TableStep } from '../src/table.js';
 import { MINUTE, T0, freshObject, inObject, startClock, stopClock, userTables } from './helpers.ts';
@@ -99,5 +100,25 @@ describe('version', () => {
       expect(state.storage.kv.get(VERSION_KEY)).toBeUndefined();
     });
     expect(applied).toEqual([]);
+  });
+
+  it("an alarm wake's run applies a step before it reads the due rows", async () => {
+    const stub = freshObject();
+    await stub.schedule('ok', { ref: 'a', at: T0 });
+    await evictDurableObject(stub);
+    const applied: string[] = [];
+    await inObject(stub, async (_instance, state) => {
+      const ran: (string | undefined)[] = [];
+      const scheduler = schedulerWithSteps(
+        state,
+        { ok: { run: ({ ref }) => void ran.push(ref) } },
+        { options: {}, steps: [countingStep(applied, 'one')] },
+      );
+      await scheduler.alarm();
+      expect(ran).toEqual(['a']);
+      expect(state.storage.kv.get(VERSION_KEY)).toBe(2);
+      expect(columns(state)).toContain('note_one');
+    });
+    expect(applied).toEqual(['one']);
   });
 });

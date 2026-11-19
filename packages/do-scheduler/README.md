@@ -42,8 +42,8 @@ export class Room extends DurableObject<Env> {
 
 | Call | Does |
 |---|---|
-| `createScheduler(ctx, tasks, { maxWakesPerHour }?)` | Registers each task's handler by name. Touches no storage. |
-| `schedule(name, { ref?, at })` | Runs the task once at `at` (Unix ms). One task per name and ref: scheduling again replaces it and resets its attempts. |
+| `createScheduler(ctx, tasks, { maxWakesPerHour }?)` | Registers each task's handler by name. Touches no storage; refuses an object without SQLite storage (`ctx.storage.sql` and `ctx.storage.kv`). |
+| `schedule(name, { ref?, at })` | Runs the task once at `at`, a whole number of Unix ms. One task per name and ref: scheduling again replaces it and resets its attempts. |
 | `cancel(name, { ref? }?)` | Removes the task, if there is one. |
 | `alarm()` | Runs the due tasks. Never throws: the platform retries a throwing alarm, each retry a wake of its own. |
 
@@ -59,13 +59,16 @@ export class Room extends DurableObject<Env> {
 When the alarm fires, the scheduler reads the due tasks, 50 at a time in due order, until none is due. For each:
 
 1. It writes the task's attempt number and its next try, and waits for the write to commit, before the handler runs.
-   A handler that resets the object therefore cannot loop: the retried alarm finds the task not yet due.
-2. A success deletes the task only if `due_at` still holds the value written in step 1, so a task scheduled again
-   during its run is kept.
+   A handler that resets the object therefore cannot loop: the retried alarm finds the task not yet due. The write
+   applies only while the row still holds what the due read saw: a row an earlier handler or a concurrent call
+   cancelled or scheduled again since the read does not run.
+2. A success deletes the task only if the row still holds what step 1 wrote. Scheduling resets a row's attempts, so a
+   task scheduled again during its run is kept, even for the very time step 1 wrote.
 3. A failure waits for its next try: 1 minute after the first attempt, then 2, doubling, so the default three tries
    run at the due time and 1 and 3 minutes later. The last attempt's write marks the row failed ahead of the run
    (`failed_at`, no `due_at`); a success still deletes it. After the last failure `giveUp` runs and the failure is
-   logged.
+   logged. A handler that kills the object on its last attempt leaves the row failed with no `giveUp` and no log
+   line; the daily step reports it.
 4. A row whose task name the code no longer registers is marked failed and logged, rather than waking the object
    forever.
 
@@ -76,9 +79,12 @@ update, so a task may run twice: write handlers to be safe to repeat.
 ## The alarm
 
 - The scheduler reads the alarm once per wake and keeps its time in memory.
-- `schedule()` sets the alarm only for an earlier time; `cancel()` only when its row held the alarm's time.
+- `schedule()` sets the alarm only for an earlier time; `cancel()` only when its row held the alarm's time. So moving
+  the task that holds the alarm's time to a later time leaves the alarm where it was: that wake finds nothing due and
+  ends by setting the alarm to the earliest `due_at`.
 - While a run is in progress, no `schedule()` or `cancel()`, from a handler or a concurrent call, touches the alarm.
-  The run ends by setting the alarm to the earliest `due_at`, or deleting it when no row is armed.
+  The run ends by setting the alarm to the earliest `due_at`, or deleting it when no row is armed. When that read
+  fails, the alarm is set one minute out instead, so armed rows are not left without a wake.
 - A `schedule()` or `cancel()` outside a run that finds no alarm while rows are armed sets it to the earliest
   `due_at`, as after something else deleted the alarm.
 
@@ -110,8 +116,8 @@ so SQLite uses it; no call reads the whole table except the daily step.
   runs at the first access in a wake that finds the table, a read included, each step once per object.
 - **The daily failed-task step** rides on wakes that happen anyway: the end of an alarm run, a `schedule()` or a
   `cancel()`, at most once a day per object (its last run is the KV key `__scheduled_task.failed_checked_at`). It
-  logs the failed tasks as one `scheduler_failed_tasks` line and deletes failed rows that hold no next run and failed
-  more than 30 days ago. It never sets the alarm and never creates the table.
+  counts the failed rows, logs the oldest 100 as one `scheduler_failed_tasks` line, and deletes failed rows that hold
+  no next run and failed more than 30 days ago. It never sets the alarm and never creates the table.
 
 ## Costs
 
@@ -122,9 +128,11 @@ Rows written, as each statement's `rowsWritten` reports them under workerd:
 | Schedule a task that runs once, or schedule it again | 2 (the row and its index row) |
 | Fire it and delete it | 3 (the write-ahead update: the row and its index row; the delete: 1) |
 | Each `setAlarm()` | 1, billed as a row written; made only when the alarm's time changes |
-| Creating the table | Once per object, at its first `schedule()` |
+| Creating the table | Once per object, at its first `schedule()`, with one KV write (the daily step's first time) |
+| The daily step | At most once a day: one KV write, plus the deleted rows |
 
-Reads: the alarm is read once per wake; a `schedule()` after the first in a wake runs one statement.
+Reads: the alarm is read once per wake; a `schedule()` after the first in a wake runs one statement. The daily step
+reads the whole table once to count the failed rows, and at most 100 of them.
 
 ## Logs
 
@@ -136,8 +144,10 @@ Lines have the edge shape `{ event, level, ...fields }`:
 | `scheduler_task_gave_up` | error | The last attempt failed |
 | `scheduler_give_up_failed` | error | A `giveUp` step threw |
 | `scheduler_task_unknown` | error | A due row names a task the code does not register |
-| `scheduler_failed_tasks` | warn | The daily step found failed tasks (`count`, up to 100 `tasks`) |
+| `scheduler_failed_tasks` | warn | The daily step found failed tasks: `count`, `oldestFailedAt`, and `tasks`, the oldest 100 as JSON text of `[task, ref]` pairs |
 | `scheduler_run_failed` | error | A run hit a storage error, such as a table erased under it |
+
+Lines go through `console`, not `@galanov-and-co/workers-logging`: the package depends on nothing at runtime.
 
 ## What the host does
 

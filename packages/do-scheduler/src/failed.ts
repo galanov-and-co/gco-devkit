@@ -11,7 +11,7 @@ import type { TaskTable } from './table.js';
 
 export const DAY_MS = 86_400_000;
 export const FAILED_RETENTION_MS = 30 * DAY_MS;
-/** How many failed tasks one log line names; the count covers them all. */
+/** How many failed tasks one log line names, oldest first; the count covers them all. */
 export const FAILED_LOG_LIMIT = 100;
 
 export class FailedStep {
@@ -34,11 +34,14 @@ export class FailedStep {
     if (this.#checkedAt !== null && now - this.#checkedAt < DAY_MS) {
       return;
     }
-    const failed = failedTasks(this.storage.sql);
-    if (failed.length > 0) {
+    const { count, oldest } = failedTasks(this.storage.sql, FAILED_LOG_LIMIT);
+    const first = oldest[0];
+    if (first !== undefined) {
+      // Flat fields: the tasks as one JSON text of [task, ref] pairs, oldest first.
       log('warn', 'scheduler_failed_tasks', {
-        count: failed.length,
-        tasks: failed.slice(0, FAILED_LOG_LIMIT),
+        count,
+        oldestFailedAt: first.failedAt,
+        tasks: JSON.stringify(oldest.map((task) => [task.task, task.ref])),
       });
     }
     deleteFailedBefore(this.storage.sql, now - FAILED_RETENTION_MS);

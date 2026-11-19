@@ -1,7 +1,6 @@
 /**
- * Scope "row costs": a task that runs once costs 2 rows written to schedule, the row and
- * its index row, and 3 more to fire and delete. Counted from each statement cursor's `rowsWritten`, the figure
- * Cloudflare bills.
+ * Scope "row costs": a task that runs once costs 2 rows written to schedule, the row and its index row, and 3 more to
+ * fire and delete. Counted from each statement cursor's `rowsWritten` as workerd reports it.
  */
 import { runDurableObjectAlarm } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';

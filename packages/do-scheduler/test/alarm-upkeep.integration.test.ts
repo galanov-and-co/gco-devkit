@@ -66,7 +66,7 @@ describe('alarm upkeep', () => {
     expect(await alarmOf(stub)).toBe(T0 + 2 * MINUTE);
   });
 
-  it('an alarm set inside a handler persists after the run', async () => {
+  it("a handler's schedule() is armed by the run's end, which sets the alarm once", async () => {
     const stub = freshObject();
     await stub.schedule('arm', { ref: 'r', at: T0 });
     const spies = await spyOnAlarm(stub);
@@ -160,5 +160,23 @@ describe('alarm upkeep', () => {
     });
     // Only the run's end set the alarm; the call, finding a run in progress, did not.
     expect(set).toHaveLength(1);
+  });
+
+  it('an alarm read that a whole run overtakes does not replace the time the run set', async () => {
+    const stub = freshObject();
+    await stub.schedule('ok', { ref: 'a', at: T0 + 5 * MINUTE });
+    await evictDurableObject(stub);
+    const result = await inObject(stub, async (instance, state) => {
+      const set = vi.spyOn(state.storage, 'setAlarm');
+      // The run starts and ends while schedule() awaits its alarm read, which then returns a stale time.
+      vi.spyOn(state.storage, 'getAlarm').mockImplementationOnce(async () => {
+        await instance.scheduler.alarm();
+        return T0 + 60 * MINUTE;
+      });
+      await instance.scheduler.schedule('ok', { ref: 'b', at: T0 + 20 * MINUTE });
+      return { set: set.mock.calls, alarm: await state.storage.getAlarm() };
+    });
+    expect(result.set).toEqual([[T0 + 5 * MINUTE]]);
+    expect(result.alarm).toBe(T0 + 5 * MINUTE);
   });
 });

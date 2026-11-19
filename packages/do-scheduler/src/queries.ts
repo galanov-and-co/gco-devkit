@@ -30,7 +30,6 @@ export interface DueTask {
 export interface FailedTask {
   task: string;
   ref: string;
-  attempts: number;
   failedAt: number;
 }
 
@@ -83,59 +82,72 @@ export function earliestDueAt(sql: SqlStorage): number | null {
   return row === undefined ? null : row.due_at;
 }
 
-/** The write before a handler runs: its attempt number, its next try, and `failed_at` ahead of a last attempt. */
+/**
+ * The write before a handler runs: its attempt number, its next try, and `failed_at` ahead of a last attempt. It
+ * applies only while the row still holds what the due read saw (`seen`), and says whether it did: a row cancelled or
+ * scheduled again since the read is left as it is, and its handler does not run.
+ */
 export function writeAhead(
   sql: SqlStorage,
-  row: {
-    task: string;
-    ref: string;
-    attempts: number;
-    dueAt: number | null;
-    failedAt: number | null;
-    now: number;
-  },
-): void {
-  sql
-    .exec(
-      `UPDATE ${TABLE} SET attempts = ?, due_at = ?, failed_at = ?, updated_at = ? WHERE task = ? AND ref = ?`,
-      row.attempts,
-      row.dueAt,
-      row.failedAt,
-      row.now,
-      row.task,
-      row.ref,
-    )
-    .toArray();
+  seen: DueTask,
+  next: { attempts: number; dueAt: number | null; failedAt: number | null; now: number },
+): boolean {
+  return (
+    sql
+      .exec(
+        `UPDATE ${TABLE} SET attempts = ?, due_at = ?, failed_at = ?, updated_at = ?
+         WHERE task = ? AND ref = ? AND due_at = ? AND attempts = ? RETURNING 1`,
+        next.attempts,
+        next.dueAt,
+        next.failedAt,
+        next.now,
+        seen.task,
+        seen.ref,
+        seen.dueAt,
+        seen.attempts,
+      )
+      .toArray().length === 1
+  );
 }
 
-/** Deletes a finished task only if `due_at` still holds what the run wrote, so a task scheduled again is kept. */
+/**
+ * Deletes a finished task only if the row still holds what the run wrote. A schedule since then resets `attempts` to
+ * 0, which no write-ahead writes, so a task scheduled again is kept even for the very time the run wrote.
+ */
 export function deleteIfUnchanged(
   sql: SqlStorage,
-  row: { task: string; ref: string; dueAt: number | null },
+  row: { task: string; ref: string; dueAt: number | null; attempts: number },
 ): void {
   sql
     .exec(
-      `DELETE FROM ${TABLE} WHERE task = ? AND ref = ? AND due_at IS ?`,
+      `DELETE FROM ${TABLE} WHERE task = ? AND ref = ? AND due_at IS ? AND attempts = ?`,
       row.task,
       row.ref,
       row.dueAt,
+      row.attempts,
     )
     .toArray();
 }
 
-/** Every failed row; the daily step's one read of the whole table. */
-export function failedTasks(sql: SqlStorage): FailedTask[] {
-  return sql
-    .exec<{ task: string; ref: string; attempts: number; failed_at: number }>(
-      `SELECT task, ref, attempts, failed_at FROM ${TABLE} WHERE failed_at IS NOT NULL ORDER BY failed_at`,
+/** The daily step's read of the failed rows: their count, and the oldest `limit` of them. */
+export function failedTasks(
+  sql: SqlStorage,
+  limit: number,
+): { count: number; oldest: FailedTask[] } {
+  const count = sql
+    .exec<{ count: number }>(`SELECT COUNT(*) AS count FROM ${TABLE} WHERE failed_at IS NOT NULL`)
+    .one().count;
+  if (count === 0) {
+    return { count, oldest: [] };
+  }
+  const oldest = sql
+    .exec<{ task: string; ref: string; failed_at: number }>(
+      `SELECT task, ref, failed_at FROM ${TABLE} WHERE failed_at IS NOT NULL ORDER BY failed_at LIMIT ?`,
+      limit,
     )
     .toArray()
-    .map((row) => ({
-      task: row.task,
-      ref: row.ref,
-      attempts: row.attempts,
-      failedAt: row.failed_at,
-    }));
+    .map((row) => ({ task: row.task, ref: row.ref, failedAt: row.failed_at }));
+  return { count, oldest };
 }
 
 /** Deletes failed rows that hold no next run and failed before `before`. */
