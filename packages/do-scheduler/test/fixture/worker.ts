@@ -29,7 +29,7 @@ export const gate = { open: false };
  * How many microtask ticks a `stray` run waits before its un-awaited `schedule()`, so a test can land that call
  * anywhere in the run's end, with no mock on storage.
  */
-export const strayTicks = { n: 0 };
+export const strayTicks: { n: number; onLand?: () => void } = { n: 0 };
 
 type TaskName =
   | 'ok'
@@ -70,6 +70,7 @@ export class ScheduledObject extends DurableObject {
             for (let tick = 0; tick < strayTicks.n; tick++) {
               await Promise.resolve();
             }
+            strayTicks.onLand?.();
             await this.scheduler.schedule('ok', { ref: 'stray', at: Date.now() + 60_000 });
           })();
         },

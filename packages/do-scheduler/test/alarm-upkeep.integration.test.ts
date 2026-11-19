@@ -289,12 +289,30 @@ describe('alarm upkeep', () => {
 
   it("a handler's un-awaited schedule() that lands during the run's end is armed, wherever it lands", async () => {
     const missed: number[] = [];
+    const duringWrite: number[] = [];
     for (let ticks = 0; ticks < 16; ticks++) {
       strayTicks.n = ticks;
       const stub = freshObject();
       await stub.schedule('stray', { ref: 'r', at: T0 });
       await evictDurableObject(stub);
       const state = await inObject(stub, async (instance, objectState) => {
+        // The run drains the table, so its end deletes the alarm: note whether the call lands while that is pending.
+        const storage = objectState.storage;
+        const remove = storage.deleteAlarm.bind(storage);
+        let removing = false;
+        vi.spyOn(storage, 'deleteAlarm').mockImplementation(async (...args) => {
+          removing = true;
+          try {
+            await remove(...args);
+          } finally {
+            removing = false;
+          }
+        });
+        strayTicks.onLand = () => {
+          if (removing) {
+            duringWrite.push(ticks);
+          }
+        };
         await instance.scheduler.alarm();
         for (let tick = 0; tick < 4 * strayTicks.n + 50; tick++) {
           await Promise.resolve();
@@ -306,6 +324,9 @@ describe('alarm upkeep', () => {
         missed.push(ticks);
       }
     }
+    strayTicks.onLand = undefined;
+    // At least one landing fell inside the end's write, the window the run's end must cover.
+    expect(duringWrite).not.toEqual([]);
     expect(missed).toEqual([]);
   });
 });

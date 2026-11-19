@@ -68,8 +68,8 @@ none is due. For each:
 3. A failure waits for its next try: 1 minute after the first attempt, then 2, doubling, so the default three tries
    run at the due time and 1 and 3 minutes later. The last attempt's write marks the row failed ahead of the run
    (`failed_at`, no `due_at`); a success still deletes it. After the last failure `giveUp` runs and the failure is
-   logged. A failed attempt of a task scheduled again during it neither retries nor gives up: the new schedule
-   stands. A handler that kills the object on its last attempt leaves the row failed with no `giveUp` and no log
+   logged. A failed attempt of a task scheduled again or cancelled during it neither retries nor gives up: the new
+   schedule, or the cancel, stands. A handler that kills the object on its last attempt leaves the row failed with no `giveUp` and no log
    line; the daily step reports it.
 4. A row whose task name the code no longer registers is marked failed and logged, rather than waking the object
    forever.
@@ -150,7 +150,7 @@ Lines have the edge shape `{ event, level, ...fields }`:
 
 | Event | Level | When |
 |---|---|---|
-| `scheduler_task_failed` | warn | An attempt failed and another follows (`nextTry`); no `nextTry` when the handler scheduled the task again during the attempt |
+| `scheduler_task_failed` | warn | An attempt failed and another follows (`nextTry`); no `nextTry` when the task was scheduled again or cancelled during the attempt |
 | `scheduler_task_gave_up` | error | The last attempt failed |
 | `scheduler_give_up_failed` | error | A `giveUp` step threw |
 | `scheduler_task_unknown` | error | A due row names a task the code does not register |
