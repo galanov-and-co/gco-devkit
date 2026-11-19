@@ -24,8 +24,8 @@
 
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
-import type { CommandResult } from './exec.js';
-import { extractJson } from './exec.js';
+import type { CommandResult, VitestJsonResult } from './exec.js';
+import { extractJson, jsonReportText } from './exec.js';
 import type { Scenario } from '../scenarios.js';
 
 // ─── Path conventions (mirror the scaffolder) ────────────────────────────────
@@ -290,10 +290,10 @@ export function golangciLintRan(result: CommandResult): boolean {
  * the file is absent from the report (not collected — the no-op signal).
  */
 export function countTestsForFile(
-  result: CommandResult,
+  result: CommandResult | VitestJsonResult,
   fileSuffix: string,
 ): number {
-  const parsed = extractJson(result.stdout);
+  const parsed = extractJson(jsonReportText(result));
   if (!parsed || typeof parsed !== 'object') return 0;
   const testResults = (parsed as { testResults?: unknown }).testResults;
   if (!Array.isArray(testResults)) return 0;
@@ -308,6 +308,39 @@ export function countTestsForFile(
     if (Array.isArray(assertions)) count += assertions.length;
   }
   return count;
+}
+
+/**
+ * The failure messages of the vitest test titled `title`, joined, when the
+ * JSON report shows it failed; `undefined` when it passed, was skipped, is
+ * absent, or no report parses. A probe proves a named test fails, and the
+ * report lists that title, timestamps and durations whatever the outcome, so
+ * a substring check on the raw report cannot.
+ */
+export function vitestTestFailure(
+  result: CommandResult | VitestJsonResult,
+  title: string,
+): string | undefined {
+  const parsed = extractJson(jsonReportText(result));
+  if (!parsed || typeof parsed !== 'object') return undefined;
+  const testResults = (parsed as { testResults?: unknown }).testResults;
+  if (!Array.isArray(testResults)) return undefined;
+  for (const entry of testResults) {
+    if (!entry || typeof entry !== 'object') continue;
+    const assertions = (entry as { assertionResults?: unknown }).assertionResults;
+    if (!Array.isArray(assertions)) continue;
+    for (const assertion of assertions) {
+      if (!assertion || typeof assertion !== 'object') continue;
+      const { title: name, status, failureMessages } = assertion as {
+        title?: unknown;
+        status?: unknown;
+        failureMessages?: unknown;
+      };
+      if (name !== title || status !== 'failed') continue;
+      return Array.isArray(failureMessages) ? failureMessages.join('\n') : '';
+    }
+  }
+  return undefined;
 }
 
 /**

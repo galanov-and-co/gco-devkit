@@ -133,41 +133,18 @@ describe('dependency sources', () => {
     expect(drift).toEqual([]);
   });
 
-  // gco-devkit#593, gco-devkit#637. The floor is the first undici 7 clear of
-  // every published 7.x advisory: GHSA-3wwx-pv8p-q78v and the batch beside it
-  // are fixed in 7.29.1, and GHSA-xjj6-f33q-929c, GHSA-4qv8-2p9j-2685 and
-  // GHSA-f72v-6w45-q472 in 7.30.1 (published 2026-10-15T14:18Z, so past the
-  // scaffold's 7-day gate with no exemption). A `^7.29.0` floor admitted the
-  // affected 7.29.0 itself.
-  it('floors undici 7 at the first release clear of every published 7.x advisory', () => {
-    const [undici] = DEPENDENCY_OVERRIDES;
-    expect(undici?.floor).toBe('^7.30.1');
-    // Non-vacuity: the floor refuses every version an advisory names.
-    for (const affected of ['7.28.0', '7.29.0', '7.29.1', '7.30.0']) {
-      expect(semver.satisfies(affected, undici?.floor ?? '')).toBe(false);
-    }
-    expect(semver.satisfies('7.30.1', undici?.floor ?? '')).toBe(true);
-  });
-
-  // The RETIRE line is what a human acts on, so its facts are pinned: the
-  // releases through which each exact pin was measured (pool-workers 0.23.0 and
-  // wrangler 4.152.0 still pin undici below 7.30.1 through miniflare), and the
-  // moment orval 8.45.0, the first orval whose @scalar/json-magic pins 7.30.1,
-  // clears the 7-day maturity gate (published 2026-10-25T12:33Z).
-  it('names the retirement facts in the undici@7 override', () => {
+  // gco-devkit#593, gco-devkit#637, gco-devkit#1174. The undici@7 and sharp@0.35.2
+  // floors existed because exact pins held undici 7 below 7.30.1 (orval's
+  // @scalar/json-magic 0.15, @cloudflare/vitest-pool-workers' miniflare 4,
+  // wrangler's miniflare 5) and sharp at 0.35.2 (the pool's miniflare 4). With the
+  // pool replaced by @cloudflare/vitest-plugin, a fresh, gated, override-free
+  // scaffold with every component type and a D1 database resolves undici 7 at
+  // 7.30.1 and above and sharp at 0.35.5 only, so both retired by their own
+  // conditions. Neither may come back unmeasured.
+  it('carries no undici or sharp floor', () => {
     expect(
-      DEPENDENCY_OVERRIDES.filter((o) => o.selector === 'undici@7').map((o) => ({
-        selector: o.selector,
-        floor: o.floor,
-        facts: o.expiry.match(/\b\d+\.\d+\.\d+\b|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z/g),
-      })),
-    ).toEqual([
-      {
-        selector: 'undici@7',
-        floor: '^7.30.1',
-        facts: ['7.30.1', '7.30.1', '0.23.0', '4.152.0', '8.45.0', '0.16.1', '7.30.1', '2026-11-01T12:33Z'],
-      },
-    ]);
+      DEPENDENCY_OVERRIDES.map((o) => o.selector).filter((s) => /^(undici|sharp)\b/.test(s)),
+    ).toEqual([]);
   });
 
   // GHSA-3g3m-2fjr-6pw4 affects glob 9.0.0 up to 14.0.2. Expo SDK 58's Jest 30
@@ -226,29 +203,10 @@ describe('dependency sources', () => {
     expect(semver.satisfies('0.21.2', '0.23')).toBe(false);
   });
 
-  // GHSA-rgj7-g3m4-5g8c is fixed in sharp 0.35.4 and GHSA-wq5f-xc86-pv6w in
-  // 0.35.5. The key names the exactly pinned 0.35.2 only, so the copies wrangler
-  // and astro resolve in range are left alone.
-  it('moves the pinned sharp 0.35.2 to 0.35.5, past both advisories', () => {
-    const sharp = DEPENDENCY_OVERRIDES.find((o) => o.selector.startsWith('sharp'));
-    expect([sharp?.selector, sharp?.floor]).toEqual(['sharp@0.35.2', '0.35.5']);
-    expect(sharp?.expiry).toContain('gco-devkit#1174');
-    for (const affected of ['0.35.2', '0.35.4']) {
-      expect(semver.satisfies(affected, sharp?.floor ?? '')).toBe(false);
-    }
-    expect(semver.satisfies('0.35.5', sharp?.floor ?? '')).toBe(true);
-  });
-
   // Every shape `overridesFor` can be asked about, measured on a gated,
-  // lockfile-only resolution per shape. undici: a worker, website, mobile app
-  // or go service resolves undici 7 below the floor through orval and
-  // pool-workers; a D1 database does too, through wrangler's miniflare 5
-  // (7.29.1); a Postgres database and a bare root resolve no undici 7 at all,
-  // where the checker grades the floor NOT USED and the weekly job strips it.
-  // ESLint's minimatch: every component and every database lints with ESLint
-  // 10, a bare root does not. @expo/fingerprint: a mobile app only. sharp: a
-  // worker only, through pool-workers' miniflare.
-  const UNDICI = ['undici@7'];
+  // lockfile-only resolution per shape. ESLint's minimatch: every component and
+  // every database lints with ESLint 10, a bare root does not. @expo/fingerprint,
+  // and the Jest and Sentry glob parents: a mobile app only.
   const ESLINT = [
     'eslint@10>minimatch',
     '@eslint/config-array@0.23>minimatch',
@@ -263,17 +221,16 @@ describe('dependency sources', () => {
     'test-exclude@7>glob',
     'test-exclude@7>minimatch',
   ];
-  const SHARP = ['sharp@0.35.2'];
   it.each([
     ['nothing', [], [], []],
     ['a postgres database alone', [], [{ type: 'postgres' }], ESLINT],
-    ['a d1 database alone', [], [{ type: 'd1' }], [...UNDICI, ...ESLINT]],
-    ['a d1 and a postgres database', [], [{ type: 'postgres' }, { type: 'd1' }], [...UNDICI, ...ESLINT]],
-    ['a worker alone', [{ type: 'worker' }], [], [...UNDICI, ...ESLINT, ...SHARP]],
-    ['a worker and a d1 database', [{ type: 'worker' }], [{ type: 'd1' }], [...UNDICI, ...ESLINT, ...SHARP]],
-    ['a mobile app alone', [{ type: 'mobile' }], [], [...UNDICI, ...ESLINT, ...EXPO]],
-    ['a website and a postgres database', [{ type: 'website' }], [{ type: 'postgres' }], [...UNDICI, ...ESLINT]],
-    ['a go service and a d1 database', [{ type: 'go' }], [{ type: 'd1' }], [...UNDICI, ...ESLINT]],
+    ['a d1 database alone', [], [{ type: 'd1' }], ESLINT],
+    ['a d1 and a postgres database', [], [{ type: 'postgres' }, { type: 'd1' }], ESLINT],
+    ['a worker alone', [{ type: 'worker' }], [], ESLINT],
+    ['a worker and a d1 database', [{ type: 'worker' }], [{ type: 'd1' }], ESLINT],
+    ['a mobile app alone', [{ type: 'mobile' }], [], [...ESLINT, ...EXPO]],
+    ['a website and a postgres database', [{ type: 'website' }], [{ type: 'postgres' }], ESLINT],
+    ['a go service and a d1 database', [{ type: 'go' }], [{ type: 'd1' }], ESLINT],
   ] as const)('overridesFor %s', (_label, components, databases, selectors) => {
     expect(overridesFor(components, databases).map((o) => o.selector)).toEqual(selectors);
   });

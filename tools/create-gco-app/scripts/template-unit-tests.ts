@@ -21,7 +21,7 @@
  * when it is wrong. The `templates` vitest project runs EVERYTHING it collects
  * under `environment: 'node'`, with no setup files and no coverage thresholds.
  * The generated project runs the same files under jsdom (website unit tests)
- * or `@cloudflare/vitest-pool-workers` (worker tests), each with its own setup
+ * or `@cloudflare/vitest-plugin` (worker tests), each with its own setup
  * and thresholds. A test whose subject reaches for a DOM global, a Workers
  * runtime API, or anything a setup file installs can pass here and behave
  * differently there — green in seconds, with only the run tier able to see the difference.
@@ -101,19 +101,19 @@ export const NEEDS_THE_GENERATED_PROJECT: Readonly<Record<string, string>> = {
   'templates/components/website/scripts/a11y/config-manager.unit.test.ts':
     'its subject `config-manager.ts` imports `zod`, a generated website runtime dependency',
   'templates/components/worker/tests/errors.unit.test.ts':
-    'imports `cloudflare:workers` (the vitest-pool-workers runtime) and reads the catalog through ASSETS, ' +
+    'imports `cloudflare:workers` (the @cloudflare/vitest-plugin runtime) and reads the catalog through ASSETS, ' +
     "which `gco-i18n sync` fills in the generated project",
   'templates/components/worker/tests/middleware/error-handler.unit.test.ts':
-    'imports `cloudflare:workers` (the vitest-pool-workers runtime) and reads the catalog through ASSETS, ' +
+    'imports `cloudflare:workers` (the @cloudflare/vitest-plugin runtime) and reads the catalog through ASSETS, ' +
     "which `gco-i18n sync` fills in the generated project",
   'templates/components/worker/tests/greeting/routes.unit.test.ts':
-    'imports `cloudflare:workers` (the vitest-pool-workers runtime) and reads the catalog through ASSETS, ' +
+    'imports `cloudflare:workers` (the @cloudflare/vitest-plugin runtime) and reads the catalog through ASSETS, ' +
     "which `gco-i18n sync` fills in the generated project",
   'templates/components/worker/tests/i18n/negotiate.unit.test.ts':
     'imports `src/i18n/locales.ts`, which `gco-i18n sync` writes in the generated project, and ' +
     '`@galanov-and-co/i18n`, a generated Worker runtime dependency',
   'templates/components/worker/tests/i18n/request.unit.test.ts':
-    'imports `cloudflare:workers` (the vitest-pool-workers runtime) and `src/i18n/locales.ts`, which ' +
+    'imports `cloudflare:workers` (the @cloudflare/vitest-plugin runtime) and `src/i18n/locales.ts`, which ' +
     '`gco-i18n sync` writes in the generated project',
   'templates/components/website/scripts/a11y/check-accessibility.unit.test.ts':
     'keeps the real `ConfigLoadError` from `config-manager.ts`, which imports `zod`, a generated website runtime dependency',

@@ -14,9 +14,11 @@ import { describe, expect, it } from 'vitest';
 import { type DependencyOverride, overridesFor } from '../../dependencies/sources.js';
 import { ensureDependencyOverrides } from './workspace.js';
 
-/** A worker calls for the undici floor and ESLint's minimatch floors; see `overridesFor`. */
+/** A worker calls for ESLint's minimatch floors; see `overridesFor`. */
 const WORKER = [{ type: 'worker' }];
 const WORKER_FLOORS = overridesFor(WORKER, []);
+/** The floor the edge rows below write by hand, in a project's own spelling. */
+const EDITED = 'eslint@10>minimatch';
 
 function render(overrides: readonly DependencyOverride[]): string {
   return overrides
@@ -26,9 +28,9 @@ function render(overrides: readonly DependencyOverride[]): string {
 
 const RENDERED_ENTRY = render(WORKER_FLOORS);
 
-/** The worker's floors other than undici, as bare `'selector': floor` lines at this indent. */
+/** The worker's floors other than {@link EDITED}, as bare `'selector': floor` lines at this indent. */
 function otherFloors(indent: string): string {
-  return WORKER_FLOORS.filter((o) => o.selector !== 'undici@7')
+  return WORKER_FLOORS.filter((o) => o.selector !== EDITED)
     .map((o) => `${indent}'${o.selector}': ${o.floor}\n`)
     .join('');
 }
@@ -78,7 +80,7 @@ describe('ensureDependencyOverrides', () => {
   });
 
   it("leaves a project's own edit of the floor alone, byte for byte", async () => {
-    const original = `packages:\n  - e2e\noverrides:\n  'undici@7': ^7.30.0\n${otherFloors('  ')}`;
+    const original = `packages:\n  - e2e\noverrides:\n  '${EDITED}': ^11.1.0\n${otherFloors('  ')}`;
     const { root, wsPath } = await workspaceWith(original);
 
     await ensureDependencyOverrides(root, WORKER, []);
@@ -91,7 +93,7 @@ describe('ensureDependencyOverrides', () => {
   // become two, stacked blank lines collapse), so a pass that always wrote would
   // reformat a project's hand-kept workspace on every `add`.
   it('does not rewrite a workspace that already carries every floor, however it is formatted', async () => {
-    const original = `packages:\n    - e2e\n\n\noverrides:\n    'undici@7':   ^7.29.0\n${otherFloors('    ')}`;
+    const original = `packages:\n    - e2e\n\n\noverrides:\n    '${EDITED}':   ^11.0.1\n${otherFloors('    ')}`;
     const { root, wsPath } = await workspaceWith(original);
 
     await ensureDependencyOverrides(root, WORKER, []);
@@ -108,29 +110,28 @@ describe('ensureDependencyOverrides', () => {
     expect(await readFile(wsPath, 'utf-8')).toBe(original);
   });
 
-  // gco-devkit#637: wrangler's miniflare 5 pins undici 7.29.1, below the floor,
-  // so the first D1 database of a root-only project brings it too, with
-  // ESLint's minimatch floors (gco-devkit#1172).
-  it('appends the floor for a project whose only resource is a d1 database', async () => {
+  // gco-devkit#1172: the D1 package lints with ESLint 10, so the first D1
+  // database of a root-only project brings ESLint's minimatch floors.
+  it('appends the floors for a project whose only resource is a d1 database', async () => {
     const { root, wsPath } = await workspaceWith('packages:\n  - e2e\n');
 
     await ensureDependencyOverrides(root, [], [{ type: 'd1' }]);
 
     const expected = overridesFor([], [{ type: 'd1' }]);
-    expect(expected.map((o) => o.selector)).toContain('undici@7');
+    expect(expected.map((o) => o.selector)).toContain(EDITED);
     expect(await readFile(wsPath, 'utf-8')).toBe(
       `packages:\n  - e2e\noverrides:\n${render(expected)}`,
     );
   });
 
-  // gco-devkit#1172: the Postgres package lints with ESLint 10, and resolves no undici.
-  it('appends only the ESLint minimatch floors for a project whose only resource is a postgres database', async () => {
+  // gco-devkit#1172: the Postgres package lints with ESLint 10.
+  it('appends the ESLint minimatch floors for a project whose only resource is a postgres database', async () => {
     const { root, wsPath } = await workspaceWith('packages:\n  - e2e\n');
 
     await ensureDependencyOverrides(root, [], [{ type: 'postgres' }]);
 
     const expected = overridesFor([], [{ type: 'postgres' }]);
-    expect(expected.map((o) => o.selector)).not.toContain('undici@7');
+    expect(expected.map((o) => o.selector)).toContain(EDITED);
     expect(await readFile(wsPath, 'utf-8')).toBe(
       `packages:\n  - e2e\noverrides:\n${render(expected)}`,
     );

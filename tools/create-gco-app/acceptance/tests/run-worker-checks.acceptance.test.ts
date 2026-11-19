@@ -79,6 +79,7 @@ import {
   requireTier,
   rowGate,
   runCommand,
+  runVitestJson,
   Tier,
   vitestThresholdBreaches,
   withMutatedCopy,
@@ -645,17 +646,8 @@ function workerChecks(
       async () => {
         const scaffold = getScaffold();
         // Run vitest with a JSON reporter to count tests for the §6.4 proof.
-        const result = await runCommand(
-          'pnpm',
-          [
-            'exec',
-            'vitest',
-            'run',
-            '--config',
-            'vitest.unit.config.ts',
-            '--coverage',
-            '--reporter=json',
-          ],
+        const result = await runVitestJson(
+          ['run', '--config', 'vitest.unit.config.ts', '--coverage'],
           {
             cwd: path.join(scaffold.projectDir, workerDir(name)),
             timeout: 8 * 60_000,

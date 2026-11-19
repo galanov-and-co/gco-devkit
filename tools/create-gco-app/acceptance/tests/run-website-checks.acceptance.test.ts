@@ -189,6 +189,7 @@ import {
   requireTier,
   rowGate,
   runCommand,
+  runVitestJson,
   VISUAL_ROW_KEYS,
   Tier,
   vitestThresholdBreaches,
@@ -196,6 +197,7 @@ import {
   type CommandResult,
   type GeneratedScaffold,
   type InstanceBattery,
+  type VitestJsonResult,
   withoutCommandEcho,
 } from '../harness/index.js';
 import {
@@ -1020,12 +1022,8 @@ function websiteChecks(
      * and folding a file-attribution positive onto it would report a
      * coverage-threshold regression as "the island test was not collected".
      */
-    const unitSuiteJson = (fe: string): Promise<CommandResult> =>
-      runCommand(
-        'pnpm',
-        ['exec', 'vitest', 'run', '--config', 'vitest.unit.config.ts', '--reporter=json'],
-        { cwd: fe, timeout: 8 * 60_000 },
-      );
+    const unitSuiteJson = (fe: string): Promise<VitestJsonResult> =>
+      runVitestJson(['run', '--config', 'vitest.unit.config.ts'], { cwd: fe, timeout: 8 * 60_000 });
 
     // ── test:unit — Svelte island file (file-attributed, NOT suite-wide) ──
     // The `.svelte` compile path of the existing Vitest check, on a copy
@@ -1256,17 +1254,8 @@ function websiteChecks(
       'test:unit — passes; numTotalTests > 0 [positive]',
       async () => {
         const scaffold = getScaffold();
-        const result = await runCommand(
-          'pnpm',
-          [
-            'exec',
-            'vitest',
-            'run',
-            '--coverage',
-            '--config',
-            'vitest.unit.config.ts',
-            '--reporter=json',
-          ],
+        const result = await runVitestJson(
+          ['run', '--coverage', '--config', 'vitest.unit.config.ts'],
           { cwd: feDir(scaffold), timeout: 8 * 60_000 },
         );
         expect(
@@ -1348,16 +1337,8 @@ function websiteChecks(
       'test:integration — passes; numTotalTests > 0 [positive]',
       async () => {
         const scaffold = getScaffold();
-        const result = await runCommand(
-          'pnpm',
-          [
-            'exec',
-            'vitest',
-            'run',
-            '--config',
-            'vitest.integration.config.ts',
-            '--reporter=json',
-          ],
+        const result = await runVitestJson(
+          ['run', '--config', 'vitest.integration.config.ts'],
           { cwd: feDir(scaffold), timeout: 8 * 60_000 },
         );
         expect(
@@ -1616,9 +1597,8 @@ function websiteChecks(
       async () => {
         const scaffold = getScaffold();
         await ensureBuilt();
-        const result = await runCommand(
-          'pnpm',
-          ['exec', 'vitest', 'run', '--config', 'vitest.build.config.ts', '--reporter=json'],
+        const result = await runVitestJson(
+          ['run', '--config', 'vitest.build.config.ts'],
           { cwd: feDir(scaffold), timeout: 6 * 60_000 },
         );
         expect(

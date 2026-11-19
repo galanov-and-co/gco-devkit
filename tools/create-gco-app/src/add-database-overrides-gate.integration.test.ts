@@ -1,10 +1,10 @@
 // `overridesFor` is the one place that decides which databases bring the
 // dependency floors (gco-devkit#637); `addDatabase` must defer to it rather than
 // re-encode the rule. Here `overridesFor` is widened to give a Postgres database
-// every floor, the undici one included, which the real rule gives it only with a
-// component or a D1: were `addDatabase` to keep its own copy of the rule, `create`
+// every floor, the mobile app's included, which the real rule gives only with a
+// mobile app: were `addDatabase` to keep its own copy of the rule, `create`
 // would emit a floor for a Postgres project while a Postgres `add` skipped it —
-// the create/add gap gco-devkit#637 closes for D1.
+// the create/add gap gco-devkit#637 closed for D1.
 import { readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -59,6 +59,6 @@ describe('addDatabase overrides gate', () => {
     expect(parsed.overrides).toEqual(
       Object.fromEntries(DEPENDENCY_OVERRIDES.map((o) => [o.selector, o.floor])),
     );
-    expect(parsed.overrides).toHaveProperty(['undici@7']);
+    expect(parsed.overrides).toHaveProperty(['@expo/fingerprint>minimatch']);
   }, 180_000);
 });

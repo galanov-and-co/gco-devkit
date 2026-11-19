@@ -11,7 +11,9 @@ import {
   loadSharedScaffolds,
   requireTier,
   runCommand,
+  runVitestJson,
   Tier,
+  vitestTestFailure,
   withMutatedCopy,
   workerDir,
 } from '../harness/index.js';
@@ -212,11 +214,11 @@ async function checked(command: string, args: string[], cwd: string): Promise<vo
 
 async function runWorkerTest(projectDir: string, testName?: string) {
   const args = [
-    'exec', 'vitest', 'run', '--config', 'vitest.integration.config.ts',
-    'tests/openapi-contract.integration.test.ts', '--reporter=json',
+    'run', '--config', 'vitest.integration.config.ts',
+    'tests/openapi-contract.integration.test.ts',
     ...(testName ? ['--testNamePattern', testName] : []),
   ];
-  return runCommand('pnpm', args, { cwd: workerRoot(projectDir), timeout: 5 * 60_000 });
+  return runVitestJson(args, { cwd: workerRoot(projectDir), timeout: 5 * 60_000 });
 }
 
 describe('run — installed Worker OpenAPI contract [run]', () => {
@@ -255,8 +257,10 @@ describe('run — installed Worker OpenAPI contract [run]', () => {
             return runWorkerTest(mutated, 'generated route accepts a validated path parameter');
           }, { label: 'worker-openapi-route-original-defect' });
           expect(routeProbe.exitCode).not.toBe(0);
-          expect(routeProbe.output).toContain('generated route accepts a validated path parameter');
-          expect(routeProbe.output).toContain('404');
+          expect(
+            vitestTestFailure(routeProbe, 'generated route accepts a validated path parameter'),
+            routeProbe.output.slice(-3000),
+          ).toContain('404');
 
           const validatorProbe = await withMutatedCopy(projectDir, async (mutated) => {
             const file = path.join(workerRoot(mutated), 'src/middleware/openapi-validator.ts');
@@ -267,10 +271,13 @@ describe('run — installed Worker OpenAPI contract [run]', () => {
             );
           }, { label: 'worker-openapi-validator-original-defect' });
           expect(validatorProbe.exitCode).not.toBe(0);
-          expect(validatorProbe.output).toContain(
-            'generated route rejects an invalid path parameter with the exact envelope',
-          );
-          expect(validatorProbe.output).toContain('400');
+          expect(
+            vitestTestFailure(
+              validatorProbe,
+              'generated route rejects an invalid path parameter with the exact envelope',
+            ),
+            validatorProbe.output.slice(-3000),
+          ).toContain('400');
         },
         { label: 'worker-openapi-contract-positive' },
       );

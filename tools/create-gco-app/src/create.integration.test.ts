@@ -110,24 +110,12 @@ function overridesBlock(content: string, entries: number): string[] {
   return lines.slice(start, start + 1 + entries * 3);
 }
 
-/** The override map `overridesFor` gives these shapes. */
-function overridesMap(
-  components: readonly { type: string }[],
-  databases: readonly { type: string }[],
-): Record<string, string> {
-  return Object.fromEntries(overridesFor(components, databases).map((o) => [o.selector, o.floor]));
-}
-
-/** The undici floor and ESLint's three minimatch floors: every non-mobile component or D1. */
-const UNDICI_AND_ESLINT_FLOORS = {
-  'undici@7': '^7.30.1',
+/** ESLint's three minimatch floors: every component and every database. */
+const ESLINT_FLOORS = {
   'eslint@10>minimatch': '^11.0.1',
   '@eslint/config-array@0.23>minimatch': '^11.0.1',
   '@typescript-eslint/typescript-estree>minimatch': '^11.0.1',
 };
-
-/** A worker adds the sharp floor: its pool-workers → miniflare pins sharp 0.35.2. */
-const WORKER_FLOORS = { ...UNDICI_AND_ESLINT_FLOORS, 'sharp@0.35.2': '0.35.5' };
 
 afterEach(async () => {
   await Promise.all(
@@ -1196,26 +1184,19 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     expect(packages).toEqual(['e2e']);
   });
 
-  // gco-devkit#593, gco-devkit#637. Three parents pin an undici 7 below the
-  // 7.30.1 floor EXACTLY, so no range in the scaffold admits the fix: orval →
-  // @scalar/json-magic 0.15.x → 7.29.1, @cloudflare/vitest-pool-workers 0.18.x →
-  // miniflare 4 → 7.28.0, and wrangler → miniflare 5 → 7.29.1. Only an override
-  // moves them. Every component type resolves one of them (website and mobile
-  // carry orval and openapi-toolkit themselves, worker too, go through the
-  // root's openapi-toolkit), so every one of them gets the floor. The whole map is
-  // asserted, so a second, unplanned override — or a bare `undici` key that would
-  // drag undici 8 down to 7 — fails here as surely as a missing one.
-  // gco-devkit#1172: each also lints with ESLint 10, whose minimatch 10 carries
-  // GHSA-g3hv-75wg-m249, and a mobile app's @expo/fingerprint resolves it too.
+  // gco-devkit#1172: every component type lints with ESLint 10, whose minimatch 10
+  // carries GHSA-g3hv-75wg-m249, and a mobile app's @expo/fingerprint resolves it
+  // too. The whole map is asserted, so a second, unplanned override fails here as
+  // surely as a missing one.
   it.each<[string, Record<string, string[]>, Record<string, string>]>([
-    ['a website', { website: ['main'] }, UNDICI_AND_ESLINT_FLOORS],
-    ['a worker', { worker: ['api'] }, WORKER_FLOORS],
-    ['a go', { go: ['api'] }, UNDICI_AND_ESLINT_FLOORS],
+    ['a website', { website: ['main'] }, ESLINT_FLOORS],
+    ['a worker', { worker: ['api'] }, ESLINT_FLOORS],
+    ['a go', { go: ['api'] }, ESLINT_FLOORS],
     [
       'a mobile',
       { mobile: ['app'] },
       {
-        ...UNDICI_AND_ESLINT_FLOORS,
+        ...ESLINT_FLOORS,
         '@expo/fingerprint>minimatch': '^11.0.1',
         '@jest/reporters@30>glob': '^14.0.3',
         'jest-config@30>glob': '^14.0.3',
@@ -1245,11 +1226,11 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     expect(parsed.overrides).toEqual(expected);
   }, 180_000);
 
-  // A root-only project resolves no undici at all, so `deps:overrides:check`
-  // grades the floor NOT USED there and the scaffold's weekly
-  // `check-overrides.yml --apply` strips it — after which a later `add` brings the
-  // vulnerable parents back with no floor. The floor arrives with the first
-  // component instead (the `add` rows below).
+  // A root-only project carries no ESLint, so `deps:overrides:check` would grade
+  // the floors NOT USED there and the scaffold's weekly
+  // `check-overrides.yml --apply` would strip them — after which a later `add`
+  // brings the vulnerable parents back with no floor. The floors arrive with the
+  // first component or database instead (the `add` rows below).
   it('emits no overrides block for a root-only project', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
@@ -1290,8 +1271,8 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     expect(
       overridesBlock(await readText(path.join(targetDir, 'pnpm-workspace.yaml')), expected.length),
     ).toEqual(renderedOverridesBlock(expected));
-    expect(expected).toHaveLength(4);
-    expect(DEPENDENCY_OVERRIDES).toHaveLength(12);
+    expect(expected).toHaveLength(3);
+    expect(DEPENDENCY_OVERRIDES).toHaveLength(10);
   });
 
   it.each([
@@ -1317,22 +1298,18 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
       const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
       const parsed = parseYaml(content) as { overrides?: Record<string, string> };
-      expect(parsed.overrides).toEqual(type === 'worker' ? WORKER_FLOORS : UNDICI_AND_ESLINT_FLOORS);
+      expect(parsed.overrides).toEqual(ESLINT_FLOORS);
       const expected = overridesFor([{ type }], []);
       expect(overridesBlock(content, expected.length)).toEqual(renderedOverridesBlock(expected));
     },
     180_000,
   );
 
-  // gco-devkit#637. A D1 database alone resolves undici through wrangler's
-  // miniflare 5, which pins 7.29.1 — below the floor, so the checker grades it
-  // NEEDED there — and a Postgres database alone resolves no undici at all. So a
-  // D1 database brings the floor the way a component does, and a Postgres one
-  // does not. Both lint with ESLint 10, so both bring its minimatch floors
-  // (gco-devkit#1172).
+  // gco-devkit#1172: a D1 and a Postgres database both lint with ESLint 10, so
+  // each brings its minimatch floors the way a component does.
   it.each<[string, { d1?: string[]; postgres?: string[] }, Record<string, string> | undefined]>([
-    ['a d1', { d1: ['main'] }, UNDICI_AND_ESLINT_FLOORS],
-    ['a postgres', { postgres: ['main'] }, overridesMap([], [{ type: 'postgres' }])],
+    ['a d1', { d1: ['main'] }, ESLINT_FLOORS],
+    ['a postgres', { postgres: ['main'] }, ESLINT_FLOORS],
   ])('create with %s database alone emits the expected overrides', async (_label, databases, expected) => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
@@ -1372,14 +1349,14 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
     const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
     const parsed = parseYaml(content) as { overrides?: Record<string, string> };
-    expect(parsed.overrides).toEqual(UNDICI_AND_ESLINT_FLOORS);
+    expect(parsed.overrides).toEqual(ESLINT_FLOORS);
     const expected = overridesFor([], [{ type: 'd1' }]);
     expect(overridesBlock(content, expected.length)).toEqual(renderedOverridesBlock(expected));
   });
 
   // gco-devkit#1172: the Postgres package lints with ESLint 10, so its add brings
-  // ESLint's minimatch floors, and no undici floor.
-  it('addDatabase postgres on a root-only project inserts the ESLint minimatch floors only', async () => {
+  // ESLint's minimatch floors.
+  it('addDatabase postgres on a root-only project inserts the ESLint minimatch floors', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
     await createProject({
@@ -1398,8 +1375,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
     const parsed = parseYaml(content) as { overrides?: Record<string, string> };
     const expected = overridesFor([], [{ type: 'postgres' }]);
-    expect(parsed.overrides).toEqual(overridesMap([], [{ type: 'postgres' }]));
-    expect(parsed.overrides).not.toHaveProperty(['undici@7']);
+    expect(parsed.overrides).toEqual(ESLINT_FLOORS);
     expect(overridesBlock(content, expected.length)).toEqual(renderedOverridesBlock(expected));
   });
 
@@ -1472,8 +1448,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
       const parsed = parseYaml(await readText(wsPath)) as { overrides?: unknown };
       if (state === 'absent') {
         expect(result).not.toBeInstanceOf(Error);
-        // The worker row adds the sharp floor; the d1 row has no worker.
-        expect(parsed.overrides).toEqual(components.worker ? WORKER_FLOORS : UNDICI_AND_ESLINT_FLOORS);
+        expect(parsed.overrides).toEqual(ESLINT_FLOORS);
       } else {
         expect((result as Error).message).toBe(
           `${wsPath}: \`overrides\` is not a mapping, so the dependency floors cannot be added to it.`,
@@ -1483,9 +1458,9 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     }
   }, 360_000);
 
-  // A D1 add brings the floor whatever else the project holds: the D1 alone
-  // resolves undici 7 below it.
-  it('addDatabase d1 on a project with components whose overrides is absent inserts the floor', async () => {
+  // A D1 add brings the floors whatever else the project holds: the D1 alone
+  // lints with ESLint 10.
+  it('addDatabase d1 on a project with components whose overrides is absent inserts the floors', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
     await createProject({
@@ -1507,7 +1482,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
     const content = await readText(wsPath);
     const parsed = parseYaml(content) as { overrides?: Record<string, string> };
-    expect(parsed.overrides).toEqual(WORKER_FLOORS);
+    expect(parsed.overrides).toEqual(ESLINT_FLOORS);
     const expected = overridesFor([{ type: 'worker' }], [{ type: 'd1' }]);
     expect(overridesBlock(content, expected.length)).toEqual(renderedOverridesBlock(expected));
   }, 180_000);

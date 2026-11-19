@@ -156,8 +156,10 @@ export {
   assertDidRealWork,
   countTotalTests,
   extractJson,
+  runVitestJson,
   type CommandResult,
   type RunOptions,
+  type VitestJsonResult,
 } from './exec.js';
 
 // Three-phase wrappers (§6.1).
@@ -257,6 +259,7 @@ export {
   countStylelintFiles,
   countSvelteCheckFiles,
   countTestsForFile,
+  vitestTestFailure,
   golangciLintRan,
   countPlaywrightTests,
   playwrightFailures,
