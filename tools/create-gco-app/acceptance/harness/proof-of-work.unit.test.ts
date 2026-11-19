@@ -378,14 +378,21 @@ describe('report-file readers', () => {
     const fe = await scratch();
     const lhr = (url: string) =>
       JSON.stringify({ requestedUrl: url, categories: { performance: { score: 0.98 }, seo: { score: null } } });
-    await put('.lighthouseci/lhr-1000.json', lhr('http://localhost:4321/en/old'));
-    await put('.lighthouseci/lhr-2000.json', lhr('http://localhost:4321/en/'));
+    await put('.lighthouseci/lhr-1000-208.json', lhr('http://localhost:4321/en/old'));
+    await put('.lighthouseci/lhr-2000-311.json', lhr('http://localhost:4321/en/'));
+    await put('.lighthouseci/lhr-3000-417.json', lhr('http://localhost:4321/en/about/'));
     await put('.lighthouseci/assertion-results.json', '[]');
     expect(await readLighthouseRuns(fe, 1500)).toEqual([
       {
-        file: 'lhr-2000.json',
+        file: 'lhr-2000-311.json',
         savedAt: 2000,
         requestedUrl: 'http://localhost:4321/en/',
+        scores: { performance: 0.98, seo: null },
+      },
+      {
+        file: 'lhr-3000-417.json',
+        savedAt: 3000,
+        requestedUrl: 'http://localhost:4321/en/about/',
         scores: { performance: 0.98, seo: null },
       },
     ]);
