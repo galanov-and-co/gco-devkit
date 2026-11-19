@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
 import {
   MAX_INSTALL_ATTEMPTS,
+  PARSED_PNPM_VERSION,
   RELEASE_AGE_SETTLE_MS,
   RELEASE_AGE_WAIT_LIMIT_MS,
   installWithReleaseAgeRetry,
@@ -49,6 +52,14 @@ describe('parseImmatureVersion', () => {
       name: '@sentry/server-utils',
       version: '11.12.0',
     });
+  });
+
+  it("reads pnpm's coloured output, as printed with FORCE_COLOR set", () => {
+    const coloured =
+      '\u001b[41m\u001b[31m[\u001b[39m\u001b[49m\u001b[41m\u001b[30mERR_PNPM_NO_MATURE_MATCHING_VERSION\u001b[39m\u001b[49m' +
+      '\u001b[41m\u001b[31m]\u001b[39m\u001b[49m \u001b[31mVersion 11.13.0 (released 2 days ago) of ' +
+      '@sentry/server-runtime-injection does not meet the minimumReleaseAge constraint\u001b[39m';
+    expect(parseImmatureVersion(coloured)).toEqual({ name: '@sentry/server-runtime-injection', version: '11.13.0' });
   });
 
   it('reads an unscoped package and a prerelease version', () => {
@@ -165,6 +176,17 @@ describe('installWithReleaseAgeRetry', () => {
     ]);
   });
 
+  it('times the wait by the gate the config gives, not a fixed seven days', async () => {
+    // A one-day gate: core 11.12.0 (published 2026-11-10T16:07:00.457Z) passed it on 11-11.
+    const h = harness({
+      start: '2026-11-11T16:06:00.457Z',
+      attempts: [fail(CORE_TOO_YOUNG), ok],
+      gateMinutes: 1_440,
+    });
+    expect(await installWithReleaseAgeRetry(h.install, h.deps)).toBe(ok);
+    expect(h.sleeps).toEqual([60_000 + RELEASE_AGE_SETTLE_MS]);
+  });
+
   // 2026-11-17: @sentry/core 11.12.0 cleared the gate at 16:07:00Z and its sibling
   // @sentry/server-utils 11.12.0 at 16:09:07Z. A job failing on core at 16:06:52Z
   // fails its first retry on server-utils, which is why the retry is not once only.
@@ -189,6 +211,7 @@ describe('installWithReleaseAgeRetry', () => {
     expect(await installWithReleaseAgeRetry(h.install, h.deps)).toBe(again);
     expect(h.calls()).toBe(2);
     expect(h.sleeps).toHaveLength(1);
+    expect(h.logs[1]).toBe('not waiting for @sentry/core@11.12.0 again: it was already waited for');
   });
 
   it(`stops after ${String(MAX_INSTALL_ATTEMPTS)} installs`, async () => {
@@ -211,7 +234,9 @@ describe('installWithReleaseAgeRetry', () => {
     const h = harness({ start: '2026-11-17T15:51:00Z', attempts: [first] });
     expect(await installWithReleaseAgeRetry(h.install, h.deps)).toBe(first);
     expect(h.sleeps).toEqual([]);
-    expect(h.logs).toEqual([]);
+    expect(h.logs).toEqual([
+      'not waiting for @sentry/core@11.12.0: it passes the release-age gate in 966 s, past the 900 s limit',
+    ]);
   });
 
   it('counts the limit over every wait, not each wait alone', async () => {
@@ -251,6 +276,7 @@ describe('installWithReleaseAgeRetry', () => {
     expect(await installWithReleaseAgeRetry(h.install, h.deps)).toBe(first);
     expect(h.calls()).toBe(1);
     expect(h.sleeps).toEqual([]);
+    expect(h.logs).toEqual(['not waiting for @sentry/core@11.12.0: registry unreachable']);
   });
 
   it('passes the error through when the gate cannot be read', async () => {
@@ -259,5 +285,14 @@ describe('installWithReleaseAgeRetry', () => {
     expect(await installWithReleaseAgeRetry(h.install, h.deps)).toBe(first);
     expect(h.calls()).toBe(1);
     expect(h.sleeps).toEqual([]);
+  });
+});
+
+describe('the parsed message form', () => {
+  // The fixtures above are pnpm 11.1.2's single-version form; pnpm 11.28 and 12 print others the parser does not read
+  // (it then fails as before). A scaffold pnpm bump must re-fixture and re-check the parser, so it turns this red.
+  it('belongs to the pnpm version scaffolds pin', () => {
+    const template = readFileSync(new URL('../../templates/root/package.json.eta', import.meta.url), 'utf-8');
+    expect(/"packageManager": "pnpm@([^+"]+)/.exec(template)?.[1]).toBe(PARSED_PNPM_VERSION);
   });
 });

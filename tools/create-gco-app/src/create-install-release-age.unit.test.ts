@@ -10,11 +10,12 @@ vi.mock('node:child_process', async (importOriginal) => ({
 import { runPnpm } from './create.js';
 import { TOO_YOUNG, fakeReleaseAge } from './release-age/fake-deps.js';
 
-// A child that prints `output` on stdout and exits with `code`.
-function childPrinting(output: string, code: number): () => EventEmitter {
+// A child that prints `output` on stdout (and `errorOutput` on stderr) and exits with `code`.
+function childPrinting(output: string, code: number, errorOutput = ''): () => EventEmitter {
   return () => {
     const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter() });
     setImmediate(() => {
+      if (errorOutput !== '') child.stderr.emit('data', Buffer.from(errorOutput));
       if (output !== '') child.stdout.emit('data', Buffer.from(output));
       child.emit('close', code);
     });
@@ -32,11 +33,17 @@ describe("create-gco-app's install waits out the release-age race (gco-devkit#13
 
   it('passes the output through, then retries the identical install once the named version passes the gate', async () => {
     const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
-    spawn.mockImplementationOnce(childPrinting(TOO_YOUNG, 1)).mockImplementationOnce(childPrinting('Done', 0));
+    const writeError = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    spawn
+      .mockImplementationOnce(childPrinting(TOO_YOUNG, 1, 'WARN deprecated subdependency'))
+      .mockImplementationOnce(childPrinting('Done', 0));
     const { deps, sleeps, logs } = fakeReleaseAge();
     await runPnpm('/project', ['install'], environment, deps);
     expect(spawn).toHaveBeenCalledTimes(2);
     expect(spawn.mock.calls[1]).toEqual(spawn.mock.calls[0]);
+    // Piped, not inherited: an inherited stdout leaves nothing to read, and the retry would never fire.
+    expect(spawn.mock.calls[0]?.[2]).toMatchObject({ stdio: ['inherit', 'pipe', 'pipe'] });
+    expect(writeError.mock.calls.map(([chunk]) => String(chunk)).join('')).toContain('WARN deprecated subdependency');
     expect(sleeps).toHaveLength(1);
     expect(logs[0]).toMatch(/^waiting \d+ s for @sentry\/core@11\.12\.0 to pass the release-age gate/);
     // The developer still sees pnpm's own output, error included.

@@ -17,6 +17,8 @@
  * Every side effect is injected, and nothing here imports from create-gco-app, so the module moves as-is.
  */
 
+import { stripVTControlCharacters } from 'node:util';
+
 /** The longest total time spent waiting across every retry of one install. */
 export const RELEASE_AGE_WAIT_LIMIT_MS = 15 * 60_000;
 
@@ -50,15 +52,20 @@ export interface ReleaseAgeDeps {
   log(line: string): void;
 }
 
+/** The pnpm whose message form the parser reads: the one scaffolds pin. Later forms are not parsed, and fail as before. */
+export const PARSED_PNPM_VERSION = '11.1.2';
+
 const ERROR_CODE = /\bERR_PNPM_[A-Z0-9_]+\b/g;
 const IMMATURE =
   /\[ERR_PNPM_NO_MATURE_MATCHING_VERSION\] Version (\S+) \(released [^)]*\) of (\S+) does not meet the minimumReleaseAge constraint/g;
 
 /**
- * The one package@version pnpm 11.1.2 names as too young, or `undefined` when the output carries any other pnpm
+ * The one package@version pnpm {@link PARSED_PNPM_VERSION} names as too young, or `undefined` when the output carries any other pnpm
  * error code, a form that names no single version, or two different versions.
  */
-export function parseImmatureVersion(output: string): ImmatureVersion | undefined {
+export function parseImmatureVersion(raw: string): ImmatureVersion | undefined {
+  // With colour forced (`FORCE_COLOR`, `color=always`) pnpm puts escape codes inside the brackets.
+  const output = stripVTControlCharacters(raw);
   const codes = new Set(output.match(ERROR_CODE) ?? []);
   if (codes.size !== 1 || !codes.has('ERR_PNPM_NO_MATURE_MATCHING_VERSION')) return undefined;
   const named = [...output.matchAll(IMMATURE)].map(([, version = '', name = '']) => ({ name, version }));
@@ -75,17 +82,22 @@ export function releaseAgeWaitMs(input: { publishedAt: Date; gateMinutes: number
   return Math.max(0, passesAt - input.now.getTime()) + RELEASE_AGE_SETTLE_MS;
 }
 
-/** How long to wait before the next attempt, or `undefined` when the failure is not one to wait out. */
-async function plannedWait(
+type Plan = { wait: true; target: string; ms: number } | { wait: false; reason?: string };
+
+/**
+ * Whether to wait before the next attempt, and for how long. A declined wait on this error says why, so a red that
+ * follows shows the retry was considered; any other failure declines silently, as it is none of this module's business.
+ */
+async function plan(
   result: InstallResult,
   waitedFor: Set<string>,
   waitedMs: number,
   deps: ReleaseAgeDeps,
-): Promise<{ target: string; ms: number } | undefined> {
+): Promise<Plan> {
   const immature = parseImmatureVersion(result.output);
-  if (immature === undefined) return undefined;
+  if (immature === undefined) return { wait: false };
   const target = `${immature.name}@${immature.version}`;
-  if (waitedFor.has(target)) return undefined;
+  if (waitedFor.has(target)) return { wait: false, reason: `not waiting for ${target} again: it was already waited for` };
   let ms: number;
   try {
     const [gateMinutes, publishedAt] = await Promise.all([
@@ -93,11 +105,23 @@ async function plannedWait(
       deps.publishedAt(immature.name, immature.version),
     ]);
     ms = releaseAgeWaitMs({ publishedAt, gateMinutes, now: deps.now() });
-  } catch {
-    return undefined;
+  } catch (error) {
+    return { wait: false, reason: `not waiting for ${target}: ${error instanceof Error ? error.message : String(error)}` };
   }
-  if (!Number.isFinite(ms) || waitedMs + ms > RELEASE_AGE_WAIT_LIMIT_MS) return undefined;
-  return { target, ms };
+  if (!Number.isFinite(ms) || waitedMs + ms > RELEASE_AGE_WAIT_LIMIT_MS) {
+    const already = waitedMs > 0 ? ` after ${seconds(waitedMs)} s of waiting` : '';
+    return {
+      wait: false,
+      reason:
+        `not waiting for ${target}: it passes the release-age gate in ${seconds(ms)} s, ` +
+        `past the ${seconds(RELEASE_AGE_WAIT_LIMIT_MS)} s limit${already}`,
+    };
+  }
+  return { wait: true, target, ms };
+}
+
+function seconds(ms: number): string {
+  return String(Math.ceil(ms / 1000));
 }
 
 /**
@@ -112,15 +136,18 @@ export async function installWithReleaseAgeRetry(
   let waitedMs = 0;
   let result = await install();
   for (let attempt = 2; attempt <= MAX_INSTALL_ATTEMPTS && result.exitCode !== 0; attempt += 1) {
-    const wait = await plannedWait(result, waitedFor, waitedMs, deps);
-    if (wait === undefined) break;
+    const next = await plan(result, waitedFor, waitedMs, deps);
+    if (!next.wait) {
+      if (next.reason !== undefined) deps.log(next.reason);
+      break;
+    }
     deps.log(
-      `waiting ${String(Math.ceil(wait.ms / 1000))} s for ${wait.target} to pass the release-age gate, ` +
+      `waiting ${seconds(next.ms)} s for ${next.target} to pass the release-age gate, ` +
         `then retrying the install (attempt ${String(attempt)} of ${String(MAX_INSTALL_ATTEMPTS)})`,
     );
-    waitedFor.add(wait.target);
-    waitedMs += wait.ms;
-    await deps.sleep(wait.ms);
+    waitedFor.add(next.target);
+    waitedMs += next.ms;
+    await deps.sleep(next.ms);
     result = await install();
   }
   return result;
