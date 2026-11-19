@@ -601,7 +601,7 @@ describe('addComponent — a second website rebases the first', () => {
 });
 
 // ──────────────────────────────────────────────────────────────
-// 2. add worker notifications
+// 1c. release.yml's text after the end mark survives add
 // ──────────────────────────────────────────────────────────────
 
 describe("addComponent — release.yml's text after the end mark", () => {
@@ -642,6 +642,10 @@ describe("addComponent — release.yml's text after the end mark", () => {
     expect(after.slice(after.indexOf(RELEASE_END_MARK))).toBe(`${RELEASE_END_MARK}\n${productJob}`);
   }, 120_000);
 });
+
+// ──────────────────────────────────────────────────────────────
+// 2. add worker notifications
+// ──────────────────────────────────────────────────────────────
 
 describe('add worker notifications', () => {
   it('creates edge/workers/notifications/ directory', async () => {
