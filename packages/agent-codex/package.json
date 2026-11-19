@@ -42,7 +42,7 @@
     "quality:local": "pnpm lint:tsc && pnpm lint:code && pnpm format:check && pnpm build && pnpm test"
   },
   "dependencies": {
-    "@openai/codex": "0.157.1"
+    "@openai/codex": "0.167.2"
   },
   "peerDependencies": {
     "@galanov-and-co/agent": "workspace:^"
