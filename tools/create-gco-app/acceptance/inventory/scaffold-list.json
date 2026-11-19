@@ -1257,7 +1257,7 @@
     "website/admin/vitest.build.config.ts 100644 893bac4498ce4d90e079dbdf8251598f0a325479fb310e557b17c3b664d8c964",
     "website/admin/vitest.integration.config.ts 100644 872e94171a4b80ee32120edfb5da6062dc232eb0ca5ee845cefb792a030d2b8d",
     "website/admin/vitest.integration.setup.ts 100644 c14f85edc0a623fa302f8ce62f7d3f110ccd13032ff9c628d696946597159327",
-    "website/admin/vitest.unit.config.ts 100644 7c8b6df9379c8216587705581c769c85877efb1a646b57126afec89f50ba7cce",
+    "website/admin/vitest.unit.config.ts 100644 272545f518fa52436187dc235a33a86d5b509ff828033d38c8e44147191d86cd",
     "website/admin/vitest.unit.setup.ts 100644 7202f6ecf69cedd7def8669e6a701d303f75e7cd3f2bf0d9076749906fd89418",
     "website/main/.axe.json 100644 e068c424b0bb2a5356f30026c27efb8c7e02163f4602739977feb6b04e379048",
     "website/main/.env.example 100644 32568a55e1a25eb3ee5e37c40de561a638b7af21b02cd1c3080630c1687573a2",
@@ -1592,7 +1592,7 @@
     "website/main/vitest.build.config.ts 100644 893bac4498ce4d90e079dbdf8251598f0a325479fb310e557b17c3b664d8c964",
     "website/main/vitest.integration.config.ts 100644 872e94171a4b80ee32120edfb5da6062dc232eb0ca5ee845cefb792a030d2b8d",
     "website/main/vitest.integration.setup.ts 100644 c14f85edc0a623fa302f8ce62f7d3f110ccd13032ff9c628d696946597159327",
-    "website/main/vitest.unit.config.ts 100644 7c8b6df9379c8216587705581c769c85877efb1a646b57126afec89f50ba7cce",
+    "website/main/vitest.unit.config.ts 100644 272545f518fa52436187dc235a33a86d5b509ff828033d38c8e44147191d86cd",
     "website/main/vitest.unit.setup.ts 100644 7202f6ecf69cedd7def8669e6a701d303f75e7cd3f2bf0d9076749906fd89418"
   ],
   "full-stack": [
@@ -2300,7 +2300,7 @@
     "website/main/vitest.build.config.ts 100644 893bac4498ce4d90e079dbdf8251598f0a325479fb310e557b17c3b664d8c964",
     "website/main/vitest.integration.config.ts 100644 872e94171a4b80ee32120edfb5da6062dc232eb0ca5ee845cefb792a030d2b8d",
     "website/main/vitest.integration.setup.ts 100644 c14f85edc0a623fa302f8ce62f7d3f110ccd13032ff9c628d696946597159327",
-    "website/main/vitest.unit.config.ts 100644 7c8b6df9379c8216587705581c769c85877efb1a646b57126afec89f50ba7cce",
+    "website/main/vitest.unit.config.ts 100644 272545f518fa52436187dc235a33a86d5b509ff828033d38c8e44147191d86cd",
     "website/main/vitest.unit.setup.ts 100644 7202f6ecf69cedd7def8669e6a701d303f75e7cd3f2bf0d9076749906fd89418"
   ],
   "go-only": [
@@ -3868,7 +3868,7 @@
     "website/admin/vitest.build.config.ts 100644 893bac4498ce4d90e079dbdf8251598f0a325479fb310e557b17c3b664d8c964",
     "website/admin/vitest.integration.config.ts 100644 872e94171a4b80ee32120edfb5da6062dc232eb0ca5ee845cefb792a030d2b8d",
     "website/admin/vitest.integration.setup.ts 100644 c14f85edc0a623fa302f8ce62f7d3f110ccd13032ff9c628d696946597159327",
-    "website/admin/vitest.unit.config.ts 100644 7c8b6df9379c8216587705581c769c85877efb1a646b57126afec89f50ba7cce",
+    "website/admin/vitest.unit.config.ts 100644 272545f518fa52436187dc235a33a86d5b509ff828033d38c8e44147191d86cd",
     "website/admin/vitest.unit.setup.ts 100644 7202f6ecf69cedd7def8669e6a701d303f75e7cd3f2bf0d9076749906fd89418",
     "website/main/.axe.json 100644 e068c424b0bb2a5356f30026c27efb8c7e02163f4602739977feb6b04e379048",
     "website/main/.env.example 100644 32568a55e1a25eb3ee5e37c40de561a638b7af21b02cd1c3080630c1687573a2",
@@ -4203,7 +4203,7 @@
     "website/main/vitest.build.config.ts 100644 893bac4498ce4d90e079dbdf8251598f0a325479fb310e557b17c3b664d8c964",
     "website/main/vitest.integration.config.ts 100644 872e94171a4b80ee32120edfb5da6062dc232eb0ca5ee845cefb792a030d2b8d",
     "website/main/vitest.integration.setup.ts 100644 c14f85edc0a623fa302f8ce62f7d3f110ccd13032ff9c628d696946597159327",
-    "website/main/vitest.unit.config.ts 100644 7c8b6df9379c8216587705581c769c85877efb1a646b57126afec89f50ba7cce",
+    "website/main/vitest.unit.config.ts 100644 272545f518fa52436187dc235a33a86d5b509ff828033d38c8e44147191d86cd",
     "website/main/vitest.unit.setup.ts 100644 7202f6ecf69cedd7def8669e6a701d303f75e7cd3f2bf0d9076749906fd89418"
   ],
   "multi-worker": [
@@ -5766,7 +5766,7 @@
     "website/main/vitest.build.config.ts 100644 893bac4498ce4d90e079dbdf8251598f0a325479fb310e557b17c3b664d8c964",
     "website/main/vitest.integration.config.ts 100644 872e94171a4b80ee32120edfb5da6062dc232eb0ca5ee845cefb792a030d2b8d",
     "website/main/vitest.integration.setup.ts 100644 c14f85edc0a623fa302f8ce62f7d3f110ccd13032ff9c628d696946597159327",
-    "website/main/vitest.unit.config.ts 100644 7c8b6df9379c8216587705581c769c85877efb1a646b57126afec89f50ba7cce",
+    "website/main/vitest.unit.config.ts 100644 272545f518fa52436187dc235a33a86d5b509ff828033d38c8e44147191d86cd",
     "website/main/vitest.unit.setup.ts 100644 7202f6ecf69cedd7def8669e6a701d303f75e7cd3f2bf0d9076749906fd89418"
   ],
   "worker-plus-d1": [
