@@ -1,11 +1,17 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const { spawn } = vi.hoisted(() => ({ spawn: vi.fn() }));
-vi.mock('node:child_process', () => ({ spawn }));
+const { spawn, execFile } = vi.hoisted(() => ({ spawn: vi.fn(), execFile: vi.fn<(...args: unknown[]) => void>() }));
+vi.mock('node:child_process', () => ({ spawn, execFile }));
 
 import { regenerateLockfile } from './live-stack.js';
-import { TOO_YOUNG, fakeReleaseAge } from '../../src/release-age/fake-deps.js';
+import {
+  DECLINED_PAST_LIMIT,
+  PNPM_LOOKUPS,
+  TOO_YOUNG,
+  fakeReleaseAge,
+  pnpmLookupsPublishedNow,
+} from '../../src/release-age/fake-deps.js';
 
 // A child that exits 0 at once, with no output.
 function exitingChild(): EventEmitter {
@@ -82,5 +88,17 @@ describe('regenerateLockfile waits out the release-age race (gco-devkit#1372)', 
     await expect(regenerateLockfile('/scaffold', deps)).rejects.toThrow(other);
     expect(spawn).toHaveBeenCalledTimes(1);
     expect(sleeps).toEqual([]);
+  });
+
+  it('by default asks pnpm in the scaffold and explains in the log', async () => {
+    const explain = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    execFile.mockImplementation(pnpmLookupsPublishedNow);
+    spawn.mockImplementationOnce(childPrinting(TOO_YOUNG, 1));
+    await expect(regenerateLockfile('/scaffold')).rejects.toThrow('ERR_PNPM_NO_MATURE_MATCHING_VERSION');
+    expect(execFile.mock.calls.map((call) => call[1])).toEqual(PNPM_LOOKUPS);
+    for (const call of execFile.mock.calls) expect(call[2]).toMatchObject({ cwd: '/scaffold' });
+    expect(explain).toHaveBeenCalledWith(expect.stringMatching(DECLINED_PAST_LIMIT));
+    explain.mockRestore();
+    execFile.mockReset();
   });
 });

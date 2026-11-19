@@ -45,9 +45,21 @@ const PUBLISHED: Record<string, string> = {
 };
 const SEVEN_DAYS_MINUTES = 10_080;
 
+const PNPM_12_TOO_YOUNG = [
+  'Error: ERR_PNPM_NO_MATURE_MATCHING_VERSION',
+  '',
+  '  × installing dependencies',
+  '  ╰─▶ 1 version does not meet the minimumReleaseAge constraint:',
+  '        is-number@7.0.0 was published at 2018-07-04T15:08:58.238Z, within the',
+  '      minimumReleaseAge cutoff (1836-10-02T05:05:27.189Z)',
+].join('\n');
+
 describe('parseImmatureVersion', () => {
   it("reads the package and version from pnpm's message", () => {
-    expect(parseImmatureVersion(CORE_TOO_YOUNG)).toEqual({ name: '@sentry/core', version: '11.12.0' });
+    expect(parseImmatureVersion(CORE_TOO_YOUNG)).toEqual({
+      name: '@sentry/core',
+      version: '11.12.0',
+    });
     expect(parseImmatureVersion(SERVER_UTILS_TOO_YOUNG)).toEqual({
       name: '@sentry/server-utils',
       version: '11.12.0',
@@ -59,7 +71,10 @@ describe('parseImmatureVersion', () => {
       '\u001b[41m\u001b[31m[\u001b[39m\u001b[49m\u001b[41m\u001b[30mERR_PNPM_NO_MATURE_MATCHING_VERSION\u001b[39m\u001b[49m' +
       '\u001b[41m\u001b[31m]\u001b[39m\u001b[49m \u001b[31mVersion 11.13.0 (released 2 days ago) of ' +
       '@sentry/server-runtime-injection does not meet the minimumReleaseAge constraint\u001b[39m';
-    expect(parseImmatureVersion(coloured)).toEqual({ name: '@sentry/server-runtime-injection', version: '11.13.0' });
+    expect(parseImmatureVersion(coloured)).toEqual({
+      name: '@sentry/server-runtime-injection',
+      version: '11.13.0',
+    });
   });
 
   it('reads an unscoped package and a prerelease version', () => {
@@ -74,10 +89,17 @@ describe('parseImmatureVersion', () => {
     ['another error', '[ERR_PNPM_FETCH_404] GET https://registry.npmjs.org/nope: Not Found - 404'],
     ['no error at all', 'Progress: resolved 10, reused 0, downloaded 0, added 0'],
     // pnpm 11.28's form lists several versions and names no single one.
-    ['the several-versions form', '[ERR_PNPM_NO_MATURE_MATCHING_VERSION] 4 versions do not meet the minimumReleaseAge constraint:'],
-    // pnpm 12.19's bare form names nothing.
-    ['the bare code', 'Error: ERR_PNPM_NO_MATURE_MATCHING_VERSION'],
-    ['the code beside another error code', `${CORE_TOO_YOUNG}\n[ERR_PNPM_PEER_DEP_ISSUES] Unmet peer dependencies`],
+    [
+      'the several-versions form',
+      '[ERR_PNPM_NO_MATURE_MATCHING_VERSION] 4 versions do not meet the minimumReleaseAge constraint:',
+    ],
+    // pnpm 12.19's form, as captured: it names the version and its publish time in another, wrapped shape, which
+    // this parser is pinned to 11.1.2 and must not read.
+    ['the pnpm 12.19 form', PNPM_12_TOO_YOUNG],
+    [
+      'the code beside another error code',
+      `${CORE_TOO_YOUNG}\n[ERR_PNPM_PEER_DEP_ISSUES] Unmet peer dependencies`,
+    ],
     ['two different packages named', `${CORE_TOO_YOUNG}\n${SERVER_UTILS_TOO_YOUNG}`],
   ])('returns undefined for %s', (_label, output) => {
     expect(parseImmatureVersion(output)).toBeUndefined();
@@ -103,12 +125,16 @@ describe('releaseAgeWaitMs', () => {
 
   it('takes the gate it is given, not a fixed seven days', () => {
     const now = new Date('2026-11-10T17:06:00.457Z');
-    expect(releaseAgeWaitMs({ publishedAt, gateMinutes: 60, now })).toBe(60_000 + RELEASE_AGE_SETTLE_MS);
+    expect(releaseAgeWaitMs({ publishedAt, gateMinutes: 60, now })).toBe(
+      60_000 + RELEASE_AGE_SETTLE_MS,
+    );
   });
 
   it('waits only the settle margin once the gate is already passed', () => {
     const now = new Date('2026-11-18T00:00:00.000Z');
-    expect(releaseAgeWaitMs({ publishedAt, gateMinutes: SEVEN_DAYS_MINUTES, now })).toBe(RELEASE_AGE_SETTLE_MS);
+    expect(releaseAgeWaitMs({ publishedAt, gateMinutes: SEVEN_DAYS_MINUTES, now })).toBe(
+      RELEASE_AGE_SETTLE_MS,
+    );
   });
 });
 
@@ -221,7 +247,9 @@ describe('installWithReleaseAgeRetry', () => {
         `[ERR_PNPM_NO_MATURE_MATCHING_VERSION] Version ${v} (released 6 days ago) of pkg does not meet the minimumReleaseAge constraint`,
       ),
     );
-    const published = Object.fromEntries(versions.map((v) => [`pkg@${v}`, '2026-11-10T16:07:00.000Z']));
+    const published = Object.fromEntries(
+      versions.map((v) => [`pkg@${v}`, '2026-11-10T16:07:00.000Z']),
+    );
     const h = harness({ start: '2026-11-17T16:06:00Z', attempts: tooYoung, published });
     expect(await installWithReleaseAgeRetry(h.install, h.deps)).toBe(tooYoung[3]);
     expect(h.calls()).toBe(MAX_INSTALL_ATTEMPTS);
@@ -247,7 +275,11 @@ describe('installWithReleaseAgeRetry', () => {
       '@sentry/core@11.12.0': '2026-11-10T16:07:00.000Z',
       '@sentry/server-utils@11.12.0': '2026-11-10T16:13:00.000Z',
     };
-    const h = harness({ start: '2026-11-17T15:57:00Z', attempts: [fail(CORE_TOO_YOUNG), second], published });
+    const h = harness({
+      start: '2026-11-17T15:57:00Z',
+      attempts: [fail(CORE_TOO_YOUNG), second],
+      published,
+    });
     expect(await installWithReleaseAgeRetry(h.install, h.deps)).toBe(second);
     expect(h.sleeps).toHaveLength(1);
     expect(h.sleeps.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(RELEASE_AGE_WAIT_LIMIT_MS);
@@ -260,7 +292,10 @@ describe('installWithReleaseAgeRetry', () => {
   });
 
   it.each([
-    ['another error', fail('[ERR_PNPM_FETCH_404] GET https://registry.npmjs.org/nope: Not Found - 404')],
+    [
+      'another error',
+      fail('[ERR_PNPM_FETCH_404] GET https://registry.npmjs.org/nope: Not Found - 404'),
+    ],
     ['an unparseable message', fail('Error: ERR_PNPM_NO_MATURE_MATCHING_VERSION')],
     ['a failure with no output', fail('')],
   ])('passes %s through untouched, with no lookup and no wait', async (_label, result) => {
@@ -286,7 +321,11 @@ describe('installWithReleaseAgeRetry', () => {
 
   it('passes the error through when the gate cannot be read', async () => {
     const first = fail(CORE_TOO_YOUNG);
-    const h = harness({ start: '2026-11-17T16:06:52Z', attempts: [first], gateMinutes: new Error('no gate') });
+    const h = harness({
+      start: '2026-11-17T16:06:52Z',
+      attempts: [first],
+      gateMinutes: new Error('no gate'),
+    });
     expect(await installWithReleaseAgeRetry(h.install, h.deps)).toBe(first);
     expect(h.calls()).toBe(1);
     expect(h.sleeps).toEqual([]);
@@ -298,7 +337,10 @@ describe('the parsed message form', () => {
   // The fixtures above are pnpm 11.1.2's single-version form; pnpm 11.28 and 12 print others the parser does not read
   // (it then fails as before). A scaffold pnpm bump must re-fixture and re-check the parser, so it turns this red.
   it('belongs to the pnpm version scaffolds pin', () => {
-    const template = readFileSync(new URL('../../templates/root/package.json.eta', import.meta.url), 'utf-8');
+    const template = readFileSync(
+      new URL('../../templates/root/package.json.eta', import.meta.url),
+      'utf-8',
+    );
     expect(/"packageManager": "pnpm@([^+"]+)/.exec(template)?.[1]).toBe(PARSED_PNPM_VERSION);
   });
 });

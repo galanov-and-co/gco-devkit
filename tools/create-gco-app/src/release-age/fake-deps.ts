@@ -31,3 +31,27 @@ export function fakeReleaseAge(): { deps: ReleaseAgeDeps; sleeps: number[]; logs
   };
   return { deps, sleeps, logs };
 }
+
+/**
+ * An `execFile` stand-in for the real lookups: a 7-day gate, and `@sentry/core` 11.12.0 published just now. The
+ * wait is then past the limit, so code on its default lookups declines at once and never really waits.
+ */
+export function pnpmLookupsPublishedNow(...args: unknown[]): void {
+  const pnpmArgs = args[1] as string[];
+  const stdout =
+    pnpmArgs[0] === 'config' ? '10080\n' : JSON.stringify({ '11.12.0': new Date().toISOString() });
+  (args.at(-1) as (error: null, result: { stdout: string; stderr: string }) => void)(null, {
+    stdout,
+    stderr: '',
+  });
+}
+
+/** The two commands {@link pnpmLookupsPublishedNow} answers, in the order the retry asks them. */
+export const PNPM_LOOKUPS = [
+  ['config', 'get', 'minimumReleaseAge'],
+  ['view', '@sentry/core@11.12.0', 'time', '--json'],
+];
+
+/** What a default that declines {@link pnpmLookupsPublishedNow}'s version logs. */
+export const DECLINED_PAST_LIMIT =
+  /^not waiting for @sentry\/core@11\.12\.0: it passes the release-age gate in \d+ s/;
