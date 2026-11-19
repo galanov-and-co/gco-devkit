@@ -652,9 +652,11 @@ function checkAllowedVersions(
         detail: `a scrubbed resolution without this allowance fails: ${failureDiagnostic}`,
       });
     } else {
+      // pnpm's whole message, not only its codes: the lines after the code name what failed, such as the version
+      // still inside the release-age gate (gco-devkit#1372).
       throw new FailClosed(
         `failed to re-resolve without peer allowance ${key}; no isolated peer failure was proven: ` +
-          (errorCodes.join(', ') || failureDiagnostic),
+          `${errorCodes.join(', ') || failureDiagnostic}\n${outcome.stderr}`,
       );
     }
   }

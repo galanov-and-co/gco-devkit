@@ -289,6 +289,31 @@ describe('an allowance probe requires evidence of a peer verdict', () => {
     });
   }
 
+  it("keeps pnpm's whole message when a probe fails on another error, so the package is named (gco-devkit#1372)", () => {
+    const tooYoung =
+      'Progress: resolved 1355, reused 0, downloaded 0, added 0\n' +
+      '[ERR_PNPM_NO_MATURE_MATCHING_VERSION] Version 11.12.0 (released 6 days ago) of @sentry/core does not ' +
+      'meet the minimumReleaseAge constraint\n\n' +
+      'This error happened while installing the dependencies of lighthouse@13.6.0\n' +
+      ' at @sentry/node@11.12.0';
+    const io = new FakeIo(ROOT, (yaml, fake) => {
+      if (yaml.includes('overrides:') && !yaml.includes('react-native-css-interop>tailwindcss')) {
+        return { ok: false, stderr: tooYoung } as const;
+      }
+      return pnpmLike(yaml, fake);
+    })
+      .seed('pnpm-workspace.yaml', WORKSPACE)
+      .seed('package.json', '{"name":"app"}')
+      .seed('pnpm-lock.yaml', LOCKFILE_WITH_OVERRIDES);
+
+    const { outcome } = entriesOf(io, { apply: false, skipRegistry: true });
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.report.errors).toEqual([
+      'failed to re-resolve without peer allowance react-native-css-interop>tailwindcss; no isolated peer ' +
+        `failure was proven: ERR_PNPM_NO_MATURE_MATCHING_VERSION\n${tooYoung}`,
+    ]);
+  });
+
   it('does not treat an incidental peer code after a registry failure as the cause', () => {
     const io = new FakeIo(ROOT, (yaml, fake) => {
       if (yaml.includes('overrides:') && !yaml.includes('react-native-css-interop>tailwindcss')) {
