@@ -11,13 +11,16 @@
  * every declared language is inside it. So the grid of every language, script and region the data names, with the
  * two sentinels, covers every request.
  *
- * **Format.** `declared|entry;entry;…`, the declared tags comma-separated. An entry is the language as written, its
- * value for a bare request, its default script (left out for `Latn`, `!` for none) and `,KEY:value` overrides, where
- * KEY is a script, a region, `Script-REGION`, or `*` for any script not listed. A value is the declared index of the
- * pass-1 hit, `-1 - index` of the pass-2 hit, or empty for no hit. An entry equal to an earlier one is written
- * `language>earlier`. A language with no hit anywhere is left out. The lean matcher looks up `Script-REGION`, then
- * drops the default script, then the script (else `*`, else no hit), else the region, else the bare value.
+ * **Format.** `declared|entry;entry;…`, the declared tags comma-separated. An entry is the language as written, the
+ * bare row's value, its default script (left out for `Latn`, `!` for none) and `,KEY:value` overrides. A row is a
+ * request's script: the bare row for none or the default, a script's own row where it differs from the `*` row, which
+ * holds every other script. KEY is the row (a script, or `*`), a region in the bare row, or `row-REGION` in another,
+ * and a row's `ZZ` key holds every region the row lists no key for. A value is the declared index of the pass-1 hit,
+ * `-1 - index` of the pass-2 hit, or empty for no hit. An entry equal to an earlier one is written `language>earlier`;
+ * a language with no hit anywhere is left out. The table checks itself with the lean matcher, the sentinels spelled
+ * as a script and region the data never names.
  */
+import { leanMatch } from '../picker/match.js';
 import { LANGUAGE_ALIASES, LIKELY_SUBTAGS, PARENT_LOCALES } from '../registry/data.generated.js';
 import { LANGUAGES } from '../registry/languages.js';
 import { productionHits } from '../registry/match.js';
@@ -28,6 +31,9 @@ import { I18nError } from '../shared/errors.js';
 /** The script and region that stand for every one the data does not name. */
 export const SENTINEL_SCRIPT = 'Zzzz';
 export const SENTINEL_REGION = 'ZZ';
+/** A script and region the data never names either, spelled otherwise: a check that the sentinels stand for them. */
+export const UNNAMED_SCRIPT = 'Qaaa';
+export const UNNAMED_REGION = 'QM';
 
 /** Per language as written, the scripts and regions its requests can turn on. */
 export interface MatchDomain {
@@ -94,9 +100,10 @@ function readDomain(): MatchDomain {
       }
     }
   }
-  const all = [...scripts.values(), ...regions.values()].flatMap((set) => [...set]);
-  if (all.includes(SENTINEL_SCRIPT) || all.includes(SENTINEL_REGION)) {
-    throw new I18nError(`The registry data names ${SENTINEL_SCRIPT} or ${SENTINEL_REGION}, the match table's sentinels`);
+  const all = new Set([...scripts.values(), ...regions.values()].flatMap((set) => [...set]));
+  const named = [SENTINEL_SCRIPT, SENTINEL_REGION, UNNAMED_SCRIPT, UNNAMED_REGION].filter((code) => all.has(code));
+  if (named.length > 0) {
+    throw new I18nError(`The registry data names ${named.join(', ')}, which the match table reads as unnamed`);
   }
   return { scripts, regions };
 }
@@ -116,63 +123,48 @@ export function matchGrid(domain: MatchDomain = matchDomain()): string[] {
 
 type Value = number | null;
 
-/** One language's entry while it is built: the value for a bare request under `''`, overrides under their keys. */
+/** One language's entry while it is built: the bare row's value under `''`, every other key as the format names it. */
 interface Draft {
   readonly values: Map<string, Value>;
-  script: string | undefined;
+  readonly script: string | undefined;
 }
 
-/** The lean matcher's lookup, on a draft (the same order as `src/picker/match.ts`). */
-function lookup(entry: Draft, script: string | undefined, region: string | undefined): Value {
-  const { values } = entry;
-  const both = script !== undefined && region !== undefined ? `${script}-${region}` : undefined;
-  if (both !== undefined && values.has(both)) return values.get(both) ?? null;
-  const own = script === entry.script ? undefined : script;
-  // `has`, never `??`: an override may hold an explicit null, which must not fall through to `*`.
-  if (own !== undefined) return (values.has(own) ? values.get(own) : values.get('*')) ?? null;
-  return (region !== undefined && values.has(region) ? values.get(region) : values.get('')) ?? null;
-}
+/** A row's key for a region: the bare row's is the region alone. */
+const keyOf = (row: string, region: string): string => (row === '' ? region : `${row}-${region}`);
 
-/** One language's entry: the fewest keys whose lookups give `value` for every cell of its grid. */
+/** One language's entry: each row its value, `ZZ` where any other region differs, and each region that differs from that. */
 function entryFor(language: string, domain: MatchDomain, value: (tag: string) => Value): Draft | undefined {
   const scripts = [...(domain.scripts.get(language) ?? [])];
-  const regions = [...(domain.regions.get(language) ?? []), SENTINEL_REGION];
+  const regions = [...(domain.regions.get(language) ?? [])];
   const at = (script?: string, region?: string): Value =>
     value([language, script, region].filter((part) => part !== undefined).join('-'));
-  const cells: [string | undefined, string | undefined, Value][] = [];
-  for (const script of [undefined, ...scripts, SENTINEL_SCRIPT]) {
-    for (const region of [undefined, ...regions]) cells.push([script, region, at(script, region)]);
-  }
-  if (cells.every(([, , v]) => v === null)) return undefined;
+  const rowOf = (script?: string): Value[] => [at(script), at(script, SENTINEL_REGION), ...regions.map((r) => at(script, r))];
+  const same = (a: Value[], b: Value[]): boolean => a.every((v, i) => v === b[i]);
+  const empty = (row: Value[]): boolean => row.every((v) => v === null);
+  const bare = rowOf();
+  const any = rowOf(SENTINEL_SCRIPT);
+  if (empty(bare) && empty(any) && scripts.every((script) => empty(rowOf(script)))) return undefined;
 
-  const bare = at();
-  const entry: Draft = { values: new Map([['', bare]]), script: undefined };
-  for (const region of regions) {
-    const v = at(undefined, region);
-    if (v !== bare) entry.values.set(region, v);
-  }
-  // The default script: the one whose every cell equals the same cell without a script.
-  entry.script = scripts.find((script) =>
-    cells.filter(([s]) => s === script).every(([, region, v]) => v === at(undefined, region)),
-  );
-  const any = at(SENTINEL_SCRIPT);
-  if (any !== null) entry.values.set('*', any);
-  for (const script of scripts) {
-    if (script === entry.script) continue;
-    const v = at(script);
-    if (v !== (entry.values.get('*') ?? null)) entry.values.set(script, v);
-  }
-  for (const [script, region, v] of cells) {
-    if (script !== undefined && region !== undefined && lookup(entry, script, region) !== v) {
-      entry.values.set(`${script}-${region}`, v);
+  const values = new Map<string, Value>();
+  const put = (row: string, script?: string): void => {
+    const own = at(script);
+    const otherRegion = at(script, SENTINEL_REGION);
+    values.set(row, own);
+    if (otherRegion !== own) values.set(keyOf(row, SENTINEL_REGION), otherRegion);
+    for (const region of regions) {
+      const v = at(script, region);
+      if (v !== otherRegion) values.set(keyOf(row, region), v);
     }
+  };
+  // The default script: the one whose row is the bare row, so a request may name it or not.
+  const script = scripts.find((s) => same(rowOf(s), bare));
+  put('');
+  if (!empty(any)) put('*', SENTINEL_SCRIPT);
+  for (const s of scripts) {
+    const row = rowOf(s);
+    if (s !== script && !same(row, empty(any) ? row.map(() => null) : any)) put(s, s);
   }
-  for (const [script, region, v] of cells) {
-    if (lookup(entry, script, region) !== v) {
-      throw new I18nError(`The match table cannot hold ${[language, script, region].filter(Boolean).join('-')}`);
-    }
-  }
-  return entry;
+  return { values, script };
 }
 
 function encode(entry: Draft): string {
@@ -216,5 +208,16 @@ export function writeMatchTable(declared: readonly string[]): string {
       entries.push(`${language}>${earlier}`);
     }
   }
-  return `${declared.join(',')}|${entries.join(';')}`;
+  const table = `${declared.join(',')}|${entries.join(';')}`;
+  // The lean matcher must read every request as match() answers it, a script or region the data never names included.
+  const answer = (v: Value): string | undefined => (v === null ? undefined : declared[v < 0 ? -1 - v : v]);
+  for (const tag of matchGrid(domain)) {
+    const unnamed = tag.replace(`-${SENTINEL_SCRIPT}`, `-${UNNAMED_SCRIPT}`).replace(new RegExp(`-${SENTINEL_REGION}$`), `-${UNNAMED_REGION}`);
+    for (const request of new Set([tag, unnamed])) {
+      if (leanMatch([request], table) !== answer(value(request))) {
+        throw new I18nError(`The match table cannot hold ${request}`);
+      }
+    }
+  }
+  return table;
 }

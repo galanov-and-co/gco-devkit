@@ -489,7 +489,7 @@ a visitor the language their browser asks for. `gco-i18n sync` writes both from 
   is the registry's English `name` (CLDR's English name for a pseudo-locale), and the tag joins `fallback`, which a
   picker marks `lang="en"`. A locale without data resolves to the host's default, so the check is what keeps English
   names from being labelled as the page's. Nothing is recorded: an ICU that gains a language's data names it from
-  CLDR, and one that loses it falls back to English, listed. On Node 26.5.0 (ICU 78.3, CLDR 48.0), six page languages
+  CLDR, and one that loses it falls back to English, listed. On ICU 78.3 (CLDR 48.0), six page languages
   of tiers 0–2 have no data (`ht`, `ny`, `pap`, `ss`, `ts`, `ve`); `kmr` is read through CLDR's `ku`, which is
   Kurmanji, as `Intl` canonicalizes it. A pseudo-locale page gets the English names pseudo-localized, and no fallback.
 
@@ -503,8 +503,8 @@ a visitor the language their browser asks for. `gco-i18n sync` writes both from 
   its data. `leanMatch` returns the declared tag `match` would, or `undefined` where `match` falls back to `en`, so an
   offer never fires on a fallback. The table holds every request the data can tell apart: each language as written,
   aliases and ISO 639-2/3 synonyms included, with the scripts and regions the registry, alias, likely-subtags and
-  parent data name for it, and the sentinels `Zzzz` and `ZZ` for every other one. `src/build/picker-table.ts`
-  documents the format. A pseudo-locale or a tag outside the registry throws.
+  parent data name for it, and one script and one region standing for every script and region the data does not name.
+  `src/build/picker-table.ts` documents the format. A pseudo-locale or a tag outside the registry throws.
 
 ## Build gates
 
@@ -537,8 +537,9 @@ command line.
 - **Lean matcher parity.** `test/picker-match-parity.integration.test.ts` holds `leanMatch(requested,
   writeMatchTable(set)) ?? 'en'` equal to `match(requested, set, { mode: 'production' })` for tiers 0, 0–1, 0–2 and
   0–3, over every registry tag, a list of browser tags, preference lists, the table's whole grid and seeded random
-  lists, and fails on any mismatch. It also fails when the lean matcher imports any module. It is held under 10
-  seconds on a fleet runner by trimming the random lists, never the grid.
+  lists, and fails on any mismatch. The grid runs twice, the second time with its sentinels spelled as a script and
+  region the data never names. It also fails when the lean matcher imports any module. It is held under 10 seconds
+  in CI by trimming the random lists, never the grid.
 - **Font coverage.** `readCmap(face)` reads the characters an uncompressed `.ttf` or `.otf` face maps, from the
   Unicode subtables of formats 4 and 12; a collection, a WOFF or WOFF2 file, a face with no such subtable and a
   truncated file throw `FontCmapError`, so a face it cannot read never passes as covering anything.

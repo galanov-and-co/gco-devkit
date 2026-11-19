@@ -76,15 +76,25 @@ function subtags(tag: string): [string, string | undefined, string | undefined] 
   return [(parts[0] ?? '').toLowerCase(), script, region];
 }
 
-/** The entry's value for a script and region: script-region, then script (the default read as none), then region. */
+/** The region the data never names: a request's region without a key of its own reads its row's `ZZ`. */
+const ANY_REGION = 'ZZ';
+
+/**
+ * The entry's value for a script and region. The script picks a row: none or the default script the bare row, a listed
+ * script its own, any other the `*` row (no hit without one). The region then picks `row-REGION`, else `row-ZZ`, else
+ * the row's own value; the bare row's keys are the region alone.
+ */
 function lookup(entry: Entry, script: string | undefined, region: string | undefined): number | null | undefined {
   const { values } = entry;
-  if (script !== undefined && region !== undefined && values.has(`${script}-${region}`)) {
-    return values.get(`${script}-${region}`);
+  const row =
+    script === undefined || script === entry.script ? '' : values.has(script) ? script : values.has('*') ? '*' : undefined;
+  if (row === undefined) return null;
+  if (region !== undefined) {
+    for (const key of row === '' ? [region, ANY_REGION] : [`${row}-${region}`, `${row}-${ANY_REGION}`]) {
+      if (values.has(key)) return values.get(key);
+    }
   }
-  const own = script === entry.script ? undefined : script;
-  if (own !== undefined) return values.has(own) ? values.get(own) : values.has('*') ? values.get('*') : null;
-  return region !== undefined && values.has(region) ? values.get(region) : values.get('');
+  return values.get(row);
 }
 
 /**

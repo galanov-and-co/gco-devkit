@@ -63,9 +63,10 @@ describe('pickerRows', () => {
     const orders = ['en', 'de', 'ar', 'ht', 'ja', 'en-XA'].map((page) =>
       pickerRows({ page, shipped: SHIPPED, t: pageT(page) }).map((row) => row.tag),
     );
+    // English collation is CLDR's root, and unlike 'und' it never resolves to the host's default locale.
     const expected = SHIPPED.filter((tag) => !tag.includes('-X'))
       .map((tag) => [tag, nativeName(tag)] as const)
-      .sort(([, a], [, b]) => new Intl.Collator('und').compare(a, b))
+      .sort(([, a], [, b]) => new Intl.Collator('en').compare(a, b))
       .map(([tag]) => tag);
     for (const order of orders) expect(order).toEqual(expected);
   });

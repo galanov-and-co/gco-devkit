@@ -84,6 +84,15 @@ describe('leanMatch', () => {
     expect(leanMatch(['ar-XB'], table0)).toBe('ar');
   });
 
+  it('reads a script or region the data never names as the sentinel: cnr-US is Serbian in Cyrillic, as cnr-ZZ is', () => {
+    const declared = LANGUAGES.filter((language) => language.tier <= 1).map((language) => language.code);
+    const table = writeMatchTable(declared);
+    for (const tag of ['cnr-US', 'cnr-999', 'cnr-ZZ', 'cnr-Qaaa-US', 'cnr-Latn-US', 'cnr-ME']) {
+      expect([tag, leanMatch([tag], table) ?? 'en']).toEqual([tag, match([tag], declared, { mode: 'production' })]);
+    }
+    expect(leanMatch(['cnr-US'], table)).toBe('sr');
+  });
+
   it('switches tables when a page passes another', () => {
     expect(leanMatch(['ha'], table0)).toBeUndefined();
     expect(leanMatch(['ha'], table2)).toBe('ha');

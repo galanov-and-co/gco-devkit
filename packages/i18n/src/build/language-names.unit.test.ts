@@ -9,7 +9,7 @@ const english = (code: string): string => LANGUAGES.find((language) => language.
 const tiers = (max: number): string[] => LANGUAGES.filter((language) => language.tier <= max).map((language) => language.code);
 const PSEUDO = PSEUDO_LOCALES.map((pseudo) => pseudo.code);
 
-/** The page languages Node 26's ICU has no display names for, kmr read through ku (decision 64). */
+/** The page languages ICU 78.3 (CLDR 48.0) has no display names for. */
 const NO_DATA = ['ht', 'ny', 'pap', 'ss', 'ts', 've'];
 
 describe('languageNames', () => {
