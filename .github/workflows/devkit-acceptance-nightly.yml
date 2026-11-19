@@ -35,8 +35,8 @@ jobs:
     name: Acceptance planner
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung planner, as `devkit-ci.yml`'s planner: twice the measured job, rounded up to 5 (§13). n=4, the
-    # four packed runs of 2026-11-18, all green: 21 to 29 s, so 5.
+    # Stops a hung planner, as `devkit-ci.yml`'s planner: twice the measured job, rounded up to 5 (§13). Every
+    # execution in both workflows' runs created 2026-11-17 to 18 (UTC): n=71, all green. The longest is 41 s, so 5.
     timeout-minutes: 5
     permissions:
       contents: read
@@ -84,10 +84,11 @@ jobs:
     if: ${{ needs.planner.outputs.run == 'true' }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung entry: twice the longest entry measured, rounded up to 5 (§13). n=56 entries over the four packed
-    # runs of 2026-11-18, 54 green and 2 failed: the longest is `run-frontend-checks` alone, 6,213 s in the first run,
-    # with three other entries copying on the same box; it took 4,358 s in the second. 103.5 min doubled, so 210.
-    timeout-minutes: 210
+    # Stops a hung entry: twice the longest entry measured, rounded up to 5 (§13). Every fleet entry in both
+    # workflows' runs created 2026-11-17 to 18 (UTC), a re-run's carried copies counted once: n=345, 269 green, 37
+    # failed and 39 cancelled mid-run (counted at their length so far). The longest is 6,646 s, a green `shared-1`
+    # entry on 2026-11-18, 110.8 min doubled, so 225.
+    timeout-minutes: 225
     strategy:
       # Every entry reports, so one red file does not hide another.
       fail-fast: false
@@ -216,8 +217,9 @@ jobs:
     #   baseline set fits one architecture — and an arm64 host means QEMU at 5-20x, holding a fleet slot for the
     #   length of the run. The frontend reusable's visual regression job is hosted for the same reason.
     runs-on: ubuntu-latest
-    # Stops a hung run: twice the measured job, rounded up to 5 (§13). n=4, the four packed runs of 2026-11-18, all
-    # green, with the image build and free-disk step: the longest is 879 s, 29.3 min doubled, so 30.
+    # Stops a hung run: twice the measured job, rounded up to 5 (§13). Every execution in both workflows' runs
+    # created 2026-11-17 to 18 (UTC), with the image build and free-disk step: n=31, 22 green, 5 failed and 4
+    # cancelled mid-run. The longest is 879 s, 29.3 min doubled, so 30.
     timeout-minutes: 30
     steps:
       - name: Checkout
@@ -317,8 +319,9 @@ jobs:
     # runner-class: architecture-bound
     #   The file asserts an x86-64 host, and the fleet is arm64. A hosted amd64 runner is the x86-64 host CI has.
     runs-on: ubuntu-latest
-    # Stops a hung run: twice the measured job, rounded up to 5 (§13). n=4, the four packed runs of 2026-11-18, all
-    # green, with the free-disk step: the longest is 601 s, 20.03 min doubled, so 25.
+    # Stops a hung run: twice the measured job, rounded up to 5 (§13). Every execution in both workflows' runs
+    # created 2026-11-17 to 18 (UTC), with the free-disk step: n=26, 23 green, 1 failed and 2 cancelled mid-run. The
+    # longest is 654 s, 21.8 min doubled, so 25.
     timeout-minutes: 25
     steps:
       - name: Checkout
@@ -426,9 +429,9 @@ jobs:
     if: ${{ !cancelled() && (needs.planner.outputs.run == 'true' || needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung check: twice the longest run measured, rounded up to 5 (§13). Both workflows' ledger jobs, which
-    # run the same steps, 2026-11-17 to 18: n=21, 19 green and 2 failed; the longest is 329 s, in the nightly of
-    # 2026-11-18 (install 284 s), 11.0 min doubled, so 15.
+    # Stops a hung check: twice the longest run measured, rounded up to 5 (§13). Every ledger job, which runs the
+    # same steps in both workflows, in runs created 2026-11-17 to 18 (UTC): n=21, 19 green and 2 failed. The longest
+    # is 329 s, in the nightly of 2026-11-18 (install 284 s), 11.0 min doubled, so 15.
     timeout-minutes: 15
     steps:
       - name: Checkout
