@@ -16,8 +16,8 @@ One folder under `src/` and one entry point per place the code runs. Every entry
 | `./workers/lean` | The same `catalogFor` without the FormatJS classes, for a Worker, or a frontend's server on Workers, none of whose languages loads format data (`src/workers/lean.ts`; see [Messages](#messages), "In a Worker") | Cloudflare Worker |
 | `./routing` | A frontend's root negotiation, `createLocaleRouter`, `localeRedirect`, `isComponentRoot`, `acceptLanguageTags` and `cookieValue`; the cookie it reads the stored preference from, `LOCALE_COOKIE_NAME`; and that cookie's writer for a language switcher, `localeCookie` with `LOCALE_COOKIE_MAX_AGE_SECONDS` (see [Routing](#routing)) (`src/routing/`) | Cloudflare Worker, SSR middleware, browser (the cookie writer) |
 | `./react` | `withJsx`: `t.jsx` for React and React Native; React is a peer declared optional (see [Install](#install)) (`src/react/`) | React, React Native |
-| `./build` | The catalog compiler and the type generator `gco-i18n sync` runs, the pseudo-locale and transliteration transforms `gco-i18n translate` runs, and the [build gates](#build-gates) (`src/build/`) | Build step (Node) |
-| `./registry` | The language registry, the matcher, format resolution and the `.gco.spec.json` language sets (`src/registry/`) | Everywhere |
+| `./build` | The catalog compiler and the type generator `gco-i18n sync` runs, the pseudo-locale and transliteration transforms `gco-i18n translate` runs, a picker's [language names and match table](#build-language-names-and-the-match-table), and the [build gates](#build-gates) (`src/build/`) | Build step (Node) |
+| `./registry` | The language registry, the matcher, a picker's rows (`pickerRows`), format resolution and the `.gco.spec.json` language sets (`src/registry/`) | Everywhere |
 | `./react-native` | The `Intl` polyfill wiring (`src/react-native/`) | React Native |
 | `./polyfill/react-native` | Alias of `./react-native`, the path a React Native root layout imports; it resolves to the same module, so importing both installs the polyfills once | React Native |
 
@@ -478,6 +478,34 @@ Each runtime gets the data one way:
 | Browser | None by default: an island whose date set formats through FormatJS formats every named zone split, the engine's offset label (`GMT+7`) standing for its name. Only on an explicit requirement for translated zone names in add-on languages, `writeFormatData(tags, 'browser', outDir, { sets, timeZones: true })` also writes `_tz.js` (126,674 B gzip), which each module with a date set imports; count it in the page's budget entry. Formatted props need neither. |
 | React Native | Import `add-golden-tz.js`, as "React Native" shows. |
 
+## Build: language names and the match table
+
+A language picker lists each shipped language under its own name and its name in the page's language, and offers
+a visitor the language their browser asks for. A build writes both with these two functions.
+
+- **Names.** `languageNames(page, shipped)` returns `{ names, fallback }`: every shipped tag's name in the page's
+  language, and the tags named in English. A name comes from CLDR, through the build's `Intl.DisplayNames`, only when
+  the page language resolves to itself (language and script, region ignored) and CLDR names the target; otherwise it
+  is the registry's English `name` (CLDR's English name for a pseudo-locale), and the tag joins `fallback`, which a
+  picker marks `lang="en"`. A locale without data resolves to the host's default, so the check is what keeps English
+  names from being labelled as the page's. Nothing is recorded: an ICU that gains a language's data names it from
+  CLDR, and one that loses it falls back to English, listed. On ICU 78.3 (CLDR 48.0), six page languages
+  of tiers 0–2 have no data (`ht`, `ny`, `pap`, `ss`, `ts`, `ve`); `kmr` is read through CLDR's `ku`, which is
+  Kurmanji, as `Intl` canonicalizes it. A pseudo-locale page gets the English names pseudo-localized, and no fallback.
+
+  ```ts
+  languageNames('de', ['en', 'de', 'kmr']); // { names: { en: 'Englisch', de: 'Deutsch', kmr: 'Kurdisch' }, fallback: [] }
+  languageNames('ht', ['en', 'de']); // { names: { en: 'English', de: 'German' }, fallback: ['en', 'de'] }
+  ```
+
+- **The match table.** `writeMatchTable(declared)` writes, for a production shipped set, the compact string the lean
+  matcher (`src/picker/match.ts`, `leanMatch(requested, table)`) reads in a browser instead of bundling `match` and
+  its data. `leanMatch` returns the declared tag `match` would, or `undefined` where `match` falls back to `en`, so an
+  offer never fires on a fallback. The table holds every request the data can tell apart: each language as written,
+  aliases and ISO 639-2/3 synonyms included, with the scripts and regions the registry, alias, likely-subtags and
+  parent data name for it, and one script and one region standing for every script and region the data does not name.
+  `src/build/picker-table.ts` documents the format. A pseudo-locale or a tag outside the registry throws.
+
 ## Build gates
 
 `./build` checks what a build produced, so a production upload carries no catalog in its script and no
@@ -506,6 +534,12 @@ command line.
   ignored files as `scanFiles(dir, files, ignored)`: a path written in a file whose whole quoted string names one of
   them, read from the assets root with one leading `/` dropped, is not a finding (an Astro server manifest lists every
   `public/` file).
+- **Lean matcher parity.** `test/picker-match-parity.integration.test.ts` holds `leanMatch(requested,
+  writeMatchTable(set)) ?? 'en'` equal to `match(requested, set, { mode: 'production' })` for tiers 0, 0–1, 0–2 and
+  0–3, over every registry tag, a list of browser tags, preference lists, the table's whole grid and seeded random
+  lists, and fails on any mismatch. The grid runs twice, the second time with its sentinels spelled as a script and
+  region the data never names. It also fails when the lean matcher imports any module. It is held under 10 seconds
+  in CI by trimming the random lists, never the grid.
 - **Font coverage.** `readCmap(face)` reads the characters an uncompressed `.ttf` or `.otf` face maps, from the
   Unicode subtables of formats 4 and 12; a collection, a WOFF or WOFF2 file, a face with no such subtable and a
   truncated file throw `FontCmapError`, so a face it cannot read never passes as covering anything.
@@ -750,6 +784,15 @@ resolves what a person sent (a cookie, `Accept-Language`, a deep link) drops suc
 `isPseudoRequest(tag)` is that test: the tag's region, as the matcher parses it, is `XA` or `XB`. So it holds for
 `AR-xb`, ` ar-XB `, `ar-Arab-XB`, `ar-XB-u-nu-latn` and `fr-XA`, and not for `ar-EG`, `ar-x-xb`, or a tag the
 matcher skips as malformed (`ar_XB`).
+
+**Picker rows.** `pickerRows({ page, shipped, t, hrefFor? })` returns the rows a language picker draws on one page,
+from the page's `t` over a built catalog that holds `language.<tag>` for each shipped tag, and `language.fallback`,
+the space-separated tags named in English. Pseudo-locales are dropped. Each row is
+`{ tag, own, name, nameLang?, dir, href?, current }`: `own` is the registry's `nativeName`, `name` the page-language
+name, `nameLang` is `'en'` where that name is the English fallback, `dir` the language's direction, `href` is
+`hrefFor(tag)` when `hrefFor` is given, and `current` marks the page's language, so no row on a pseudo-locale page.
+Rows are ordered by `own` under the root collation, the same on every page. A tag outside the registry throws, and
+a name the catalog lacks throws as `t` does.
 
 **The spec.** `resolveSets(spec, { mode })` validates `.gco.spec.json`'s `i18n` (`defaultLocale` must be
 `en`; `maxTier`; `omit`, each a registry language inside the tier set and never `en`; `index.maxTier`;

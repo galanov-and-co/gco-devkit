@@ -192,6 +192,16 @@ describe('match', () => {
     expect(match(requested, declared, { mode })).toBe(expected);
   });
 
+  it('reads the declared set again when its tags or the mode change, the same array mutated included', () => {
+    const declared = ['en', 'de'];
+    expect(match(['de-AT'], declared, { mode: 'production' })).toBe('de');
+    declared[1] = 'fr';
+    expect(match(['de-AT'], declared, { mode: 'production' })).toBe('en');
+    declared.push('ar-XB');
+    expect(match(['ar-XB'], declared, { mode: 'staging' })).toBe('ar-XB');
+    expect(match(['ar-XB'], declared, { mode: 'production' })).toBe('en');
+  });
+
   it('refuses an unknown mode rather than reading it as not production', () => {
     expect(() => match(['en-XA'], ALL, { mode: 'prod' as Mode })).toThrow(I18nError);
   });
