@@ -517,14 +517,14 @@ jobs:
           node tools/create-gco-app/scripts/acceptance-changes.mjs
 
       # The bound is in seconds of file time (`acceptance/durations.json`): 1,200 s, so an entry holds about 20 minutes
-      # of files, and a heavier file runs alone. Every file's time is one sample from packed run 44238846349 on
-      # aaa1eb51 (2026-11-18, boxes 627-630 and 634, the hosted files on their hosted jobs): n=1 per file, all passed,
-      # every copy by the `copy` method with no demotion (the plan run's phase-7/impl/packed-44238846349/
-      # durations-sources.tsv). A sample counts only when the file's own copy line shows no demotion. A copy costs about
+      # of files, and a heavier file runs alone. Every file's time is one sample from one packed run on aaa1eb51
+      # (2026-11-18, on five fleet boxes, the hosted files on their hosted jobs): n=1 per file, all passed, every copy
+      # by the `copy` method with no demotion (durations-sources.tsv in the plan run's phase-7 evidence). A sample
+      # counts only when the file's own copy line shows no demotion. A copy costs about
       # 59 s at the median of per-process averages; over the processes that copied for at least 6 s, those averages
       # range 13-233 s, so copy-heavy files weigh most. At this bound they pack into 15 entries.
-      # Those share the fleet's 16 runners with the parity entries and the test shards: in run 44220123909, 13 of its
-      # 15 entries waited 375-991 s for a runner.
+      # Those share the fleet's 16 runners with the parity entries and the test shards: in a packed run of 2026-11-18,
+      # 13 of its 15 entries waited 375-991 s for a runner.
       - name: Pack the acceptance matrix
         id: pack
         env:
