@@ -36,4 +36,4 @@
  * `it.dependencies.corepackVersion`; devkit itself holds no other copy.
  */
 // renovate: datasource=npm depName=corepack
-export const COREPACK_VERSION = '0.35.0';
+export const COREPACK_VERSION = '0.36.0';
