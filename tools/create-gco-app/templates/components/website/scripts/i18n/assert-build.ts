@@ -4,8 +4,10 @@
  * `fallback` is refused earlier, by the `noI18nFallback` integration, and a script with no font stack by
  * `assertFontStacks` in `astro.config.ts`; this script checks what only the output shows:
  *
- * - every compiled catalog in `public/_i18n/` carries exactly the keys of `i18n/en.json`: a compiler that reports
- *   success while producing nothing, or a language whose translation is short, fails here, never on a page;
+ * - every compiled catalog in `public/_i18n/` carries exactly the keys of `i18n/en.json`, plus the names `gco-i18n
+ *   sync` adds where the catalog holds the language picker's keys (`language.<tag>` for each shipped language and
+ *   `language.fallback`): a compiler that reports success while producing nothing, or a language whose translation
+ *   is short, fails here, never on a page;
  * - this Node formats every language natively in each set the registry says Node has: the registry was measured on
  *   one Node build, and `loadFormatData` loads FormatJS data only for the sets it says Node lacks, so a Node whose
  *   ICU lost a language would print another language's dates with no error;
@@ -45,12 +47,20 @@ const CONSTRUCTORS: Readonly<
 
 const FORMAT_SETS = DATA_SETS.filter((set): set is FormatSet => set !== 'plural');
 
-/** Each catalog whose key set is not `en.json`'s, with the keys it lacks and the keys it has beyond them. */
+/**
+ * Each catalog whose key set is not `en.json`'s, with the keys it lacks and the keys it has beyond them. Beyond
+ * them, a catalog may hold the names sync adds: `language.<tag>` for each tag of `shipped`, and `language.fallback`.
+ */
 export function catalogProblems(
   sourceKeys: readonly string[],
   catalogs: ReadonlyMap<string, readonly string[]>,
+  shipped: readonly string[],
 ): string[] {
-  const source = new Set(sourceKeys);
+  const source = new Set([
+    ...sourceKeys,
+    ...shipped.map((tag) => `language.${tag}`),
+    'language.fallback',
+  ]);
   const problems: string[] = [];
   for (const [tag, keys] of catalogs) {
     const own = new Set(keys);
@@ -170,7 +180,7 @@ export function assertBuild(root: string): void {
   const files = listFiles(dist);
 
   const problems = [
-    ...catalogProblems(Object.keys(source), catalogs),
+    ...catalogProblems(Object.keys(source), catalogs, LOCALES),
     ...engineProblems(LOCALES).map(
       (pair) =>
         `Node ${process.version} has no data for ${pair}, which the registry says Node formats natively: build on the Node the registry was measured on`,
