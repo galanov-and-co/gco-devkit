@@ -1,0 +1,67 @@
+import { EventEmitter } from 'node:events';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const { spawn } = vi.hoisted(() => ({ spawn: vi.fn() }));
+vi.mock('node:child_process', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:child_process')>()),
+  spawn,
+}));
+
+import { runPnpm } from './create.js';
+import { TOO_YOUNG, fakeReleaseAge } from './release-age/fake-deps.js';
+
+// A child that prints `output` on stdout and exits with `code`.
+function childPrinting(output: string, code: number): () => EventEmitter {
+  return () => {
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter() });
+    setImmediate(() => {
+      if (output !== '') child.stdout.emit('data', Buffer.from(output));
+      child.emit('close', code);
+    });
+    return child;
+  };
+}
+
+const environment = { set: {}, unset: [] };
+
+describe("create-gco-app's install waits out the release-age race (gco-devkit#1372)", () => {
+  afterEach(() => {
+    spawn.mockReset();
+    vi.restoreAllMocks();
+  });
+
+  it('passes the output through, then retries the identical install once the named version passes the gate', async () => {
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    spawn.mockImplementationOnce(childPrinting(TOO_YOUNG, 1)).mockImplementationOnce(childPrinting('Done', 0));
+    const { deps, sleeps, logs } = fakeReleaseAge();
+    await runPnpm('/project', ['install'], environment, deps);
+    expect(spawn).toHaveBeenCalledTimes(2);
+    expect(spawn.mock.calls[1]).toEqual(spawn.mock.calls[0]);
+    expect(sleeps).toHaveLength(1);
+    expect(logs[0]).toMatch(/^waiting \d+ s for @sentry\/core@11\.12\.0 to pass the release-age gate/);
+    // The developer still sees pnpm's own output, error included.
+    expect(write.mock.calls.map(([chunk]) => String(chunk)).join('')).toContain(TOO_YOUNG);
+  });
+
+  it('fails as before on any other error, without retrying', async () => {
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    spawn.mockImplementationOnce(childPrinting('[ERR_PNPM_FETCH_404] GET https://registry.npmjs.org/nope', 1));
+    const { deps, sleeps } = fakeReleaseAge();
+    await expect(runPnpm('/project', ['install'], environment, deps)).rejects.toThrow(
+      'pnpm install exited with code 1',
+    );
+    expect(spawn).toHaveBeenCalledTimes(1);
+    expect(sleeps).toEqual([]);
+  });
+
+  it('never retries a command other than install, which keeps the terminal', async () => {
+    spawn.mockImplementationOnce(childPrinting('', 1));
+    const { deps, sleeps } = fakeReleaseAge();
+    await expect(runPnpm('/project', ['openapi:codegen'], environment, deps)).rejects.toThrow(
+      'pnpm openapi:codegen exited with code 1',
+    );
+    expect(spawn).toHaveBeenCalledTimes(1);
+    expect(spawn.mock.calls[0]?.[2]).toMatchObject({ stdio: 'inherit' });
+    expect(sleeps).toEqual([]);
+  });
+});

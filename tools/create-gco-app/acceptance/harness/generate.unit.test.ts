@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { runCommand } from './exec.js';
+import { runCommand, type CommandResult } from './exec.js';
 import { runLockfileOnly } from './generate.js';
+import { TOO_YOUNG, fakeReleaseAge } from '../../src/release-age/fake-deps.js';
 
 // `runCommand` hands the child `process.env` as it is at spawn time, so the mock
 // records it at call time: a value set before the call and restored after it
@@ -35,5 +36,38 @@ describe("runLockfileOnly resolves under the scaffold's own maturity gate", () =
     ]);
     expect(envAtCall).toEqual([runEnv]);
     expect(process.env).toEqual(runEnv);
+  });
+});
+
+function failed(output: string): CommandResult {
+  return { exitCode: 1, output, stdout: output, stderr: '', timedOut: false, command: 'pnpm install', cwd: '/scaffold' };
+}
+
+describe('runLockfileOnly waits out the release-age race (gco-devkit#1372)', () => {
+  afterEach(() => {
+    vi.mocked(runCommand).mockClear();
+    envAtCall.length = 0;
+  });
+
+  it('retries the identical command once the named version passes the gate', async () => {
+    vi.mocked(runCommand).mockImplementationOnce(() =>
+      Promise.resolve(failed(TOO_YOUNG)),
+    );
+    const { deps, sleeps } = fakeReleaseAge();
+    await runLockfileOnly('/scaffold', deps);
+    const call = ['pnpm', ['install', '--lockfile-only', '--ignore-scripts'], { cwd: '/scaffold', timeout: 600_000 }];
+    expect(vi.mocked(runCommand).mock.calls).toEqual([call, call]);
+    expect(sleeps).toHaveLength(1);
+  });
+
+  it('throws with the original output on any other error, without retrying', async () => {
+    const other = '[ERR_PNPM_FETCH_404] GET https://registry.npmjs.org/nope: Not Found - 404';
+    vi.mocked(runCommand).mockImplementationOnce(() =>
+      Promise.resolve(failed(other)),
+    );
+    const { deps, sleeps } = fakeReleaseAge();
+    await expect(runLockfileOnly('/scaffold', deps)).rejects.toThrow(other);
+    expect(vi.mocked(runCommand)).toHaveBeenCalledTimes(1);
+    expect(sleeps).toEqual([]);
   });
 });

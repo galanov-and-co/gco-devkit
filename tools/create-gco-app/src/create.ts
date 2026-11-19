@@ -42,6 +42,8 @@ import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { renderTemplate } from './engine/template.js';
+import { nodeReleaseAgeDeps } from './release-age/node-deps.js';
+import { installWithReleaseAgeRetry, type InstallResult, type ReleaseAgeDeps } from './release-age/retry.js';
 import type { Component, TemplateContext } from './engine/template.js';
 import {
   addComponent,
@@ -427,23 +429,64 @@ async function writeInitialConfigs(
 
 // ─── pnpm install ─────────────────────────────────────────────────────────────
 
-async function runPnpm(targetDir: string, args: string[], environment: RunEnvironment): Promise<void> {
+/**
+ * Spawns one `pnpm` command in the target directory. An `install` has its output piped through to this process's and
+ * kept, so a failure on a version still inside the release-age gate can be read, waited out and retried
+ * (`release-age/retry.ts`, gco-devkit#1372); every other command inherits the terminal.
+ */
+export async function runPnpm(
+  targetDir: string,
+  args: string[],
+  environment: RunEnvironment,
+  releaseAge?: ReleaseAgeDeps,
+): Promise<void> {
+  const env = applyRunEnvironment(environment);
+  const result =
+    args[0] === 'install'
+      ? await installWithReleaseAgeRetry(
+          () => spawnPnpm(targetDir, args, env, true),
+          releaseAge ??
+            nodeReleaseAgeDeps({
+              cwd: targetDir,
+              env,
+              log: (line) => {
+                console.error(line);
+              },
+            }),
+        )
+      : await spawnPnpm(targetDir, args, env, false);
+  if (result.exitCode !== 0) {
+    throw new Error(`pnpm ${args.join(' ')} exited with code ${String(result.exitCode)}`);
+  }
+}
+
+async function spawnPnpm(
+  targetDir: string,
+  args: string[],
+  env: NodeJS.ProcessEnv,
+  capture: boolean,
+): Promise<InstallResult> {
   const { spawn } = await import('node:child_process');
 
-  await new Promise<void>((resolve, reject) => {
+  return new Promise<InstallResult>((resolve, reject) => {
     const child = spawn('pnpm', args, {
       cwd: targetDir,
-      env: applyRunEnvironment(environment),
-      stdio: 'inherit',
+      env,
+      stdio: capture ? ['inherit', 'pipe', 'pipe'] : 'inherit',
       shell: false,
+    });
+    let output = '';
+    child.stdout?.on('data', (chunk: Buffer) => {
+      output += chunk.toString();
+      process.stdout.write(chunk);
+    });
+    child.stderr?.on('data', (chunk: Buffer) => {
+      output += chunk.toString();
+      process.stderr.write(chunk);
     });
     child.on('error', reject);
     child.on('close', (code) => {
-      if (code === 0) {
-        resolve();
-      } else {
-        reject(new Error(`pnpm ${args.join(' ')} exited with code ${code}`));
-      }
+      resolve({ exitCode: code, output });
     });
   });
 }
