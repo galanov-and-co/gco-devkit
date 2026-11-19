@@ -2,13 +2,13 @@
 // noinspection ES6PreferShortImport
 
 <% if (dbs.length > 0) { -%>
-import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-pool-workers';
+import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin';
 <% } else { -%>
 // No bound D1 databases — `readD1Migrations` is referenced only as a type
 // (`typeof readD1Migrations` below), so it is a type-only import; the value
 // import would fail check-only lint (`@typescript-eslint/consistent-type-imports`).
-import { cloudflareTest } from '@cloudflare/vitest-pool-workers';
-import type { readD1Migrations } from '@cloudflare/vitest-pool-workers';
+import { cloudflareTest } from '@cloudflare/vitest-plugin';
+import type { readD1Migrations } from '@cloudflare/vitest-plugin';
 <% } -%>
 import path from 'node:path';
 import type { ViteUserConfig } from 'vitest/config';

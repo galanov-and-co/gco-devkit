@@ -272,19 +272,18 @@ id = "GO-2026-5932"
 ignoreUntil = 2026-12-31T00:00:00Z
 reason = "golang.org/x/crypto/openpgp is unmaintained (GO-2026-5932) and no x/crypto release fixes it; the fix is an unreleased commit after 0.58.0. The advisory affects only the x/crypto/openpgp import paths, and no package of the Go service imports them: x/crypto arrives through testcontainers-go's ssh use and goose."
 
-# zod 3.25.76 reaches a worker through @cloudflare/vitest-pool-workers 0.18.x, which pins it
-# exactly, and GHSA-mrhx-c7xc-m3w5 is fixed only in zod 4.6.6. No pool-workers release fixes it:
-# 0.23.0 pins zod 4.4.3, also affected. The pool is the worker's test runner, a devDependency
-# that no worker bundle includes, and it parses only the project's own test config. osv-scanner
-# cannot scope an `[[IgnoredVulns]]` entry to one path, so this also covers the same zod
-# 3.25.76 under @lhci/cli 0.15 -> lighthouse 12 -> puppeteer-core -> chromium-bidi 14 (a
-# website devDependency); that copy leaves with the @lhci/cli 0.16 bump. Remove this entry
-# here, once, when the worker template drops @cloudflare/vitest-pool-workers (gco-devkit#1174).
+# zod 3.25.76 reaches a website through @lhci/cli 0.15 -> lighthouse 12 -> puppeteer-core ->
+# chromium-bidi 14, which declares zod ^3.24.1, and GHSA-mrhx-c7xc-m3w5 is fixed only in zod
+# 4.6.6, so no in-range update reaches it. Lighthouse CI runs at development time only, a
+# website devDependency that no bundle includes. That copy leaves with the @lhci/cli 0.16 bump;
+# remove this entry here, once, then. The worker's copy, through @cloudflare/vitest-pool-workers
+# 0.18.x, left when the worker template moved to @cloudflare/vitest-plugin, which pins zod 4.6.6
+# (gco-devkit#1174).
 
 [[IgnoredVulns]]
 id = "GHSA-mrhx-c7xc-m3w5"
 ignoreUntil = 2026-12-17T00:00:00Z
-reason = "zod@3.25.76 via @cloudflare/vitest-pool-workers 0.18.x, which pins it exactly (0.23.0 pins 4.4.3, also affected), so no in-range update reaches 4.6.6. A test-only Workers pool: a worker devDependency, never bundled, parsing only the project's own test config. Removed when the worker template drops pool-workers (gco-devkit#1174). The entry cannot be scoped to one path, so it also covers the same zod under @lhci/cli 0.15's chromium-bidi, which the @lhci/cli 0.16 bump removes."
+reason = "zod@3.25.76 via @lhci/cli 0.15 -> lighthouse 12 -> puppeteer-core -> chromium-bidi 14, which declares zod ^3.24.1, so no in-range update reaches 4.6.6. Lighthouse CI is a website devDependency run at development time only, never bundled. Removed with the @lhci/cli 0.16 bump."
 
 # basic-ftp 5.3.1 reaches a website as @lhci/cli -> proxy-agent -> pac-proxy-agent ->
 # get-uri -> basic-ftp, and every fix is in basic-ftp 6.2.x. Lighthouse CI runs at development

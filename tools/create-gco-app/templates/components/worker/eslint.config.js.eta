@@ -65,7 +65,7 @@ export default defineConfig([
 
 <% } -%>
   // ============================================================================
-  // Test Files (run in vitest-pool-workers, simulates Workers environment)
+  // Test Files (run under @cloudflare/vitest-plugin, simulates Workers environment)
   // ============================================================================
   {
     ...createTestConfig(rules, globals.serviceworker, import.meta.dirname, {

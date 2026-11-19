@@ -24,8 +24,8 @@
 
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
-import type { CommandResult } from './exec.js';
-import { extractJson } from './exec.js';
+import type { CommandResult, VitestJsonResult } from './exec.js';
+import { extractJson, jsonReportText } from './exec.js';
 import type { Scenario } from '../scenarios.js';
 
 // ─── Path conventions (mirror the scaffolder) ────────────────────────────────
@@ -290,10 +290,10 @@ export function golangciLintRan(result: CommandResult): boolean {
  * the file is absent from the report (not collected — the no-op signal).
  */
 export function countTestsForFile(
-  result: CommandResult,
+  result: CommandResult | VitestJsonResult,
   fileSuffix: string,
 ): number {
-  const parsed = extractJson(result.stdout);
+  const parsed = extractJson(jsonReportText(result));
   if (!parsed || typeof parsed !== 'object') return 0;
   const testResults = (parsed as { testResults?: unknown }).testResults;
   if (!Array.isArray(testResults)) return 0;

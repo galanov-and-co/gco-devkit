@@ -177,7 +177,7 @@ export const PEER_ALLOWANCES: readonly PeerAllowance[] = [
  * {@link overridesFor} is the one place that applies it.
  * `create` renders the entries when it is asked for either; `add` inserts any
  * that are missing on every component and every database that brings them
- * (today: a D1) (`ensureDependencyOverrides`), because
+ * (today: every database) (`ensureDependencyOverrides`), because
  * `pnpm-workspace.yaml` is rendered once and later amended, never re-rendered.
  *
  * RETIREMENT IS BY HAND, HERE. The scaffold's weekly `check-overrides.yml` job
@@ -204,10 +204,6 @@ export interface DependencyOverride {
   appliesTo: (components: readonly { type: string }[], databases: readonly { type: string }[]) => boolean;
 }
 
-/** A component or a D1 database: every shape that resolves orval, pool-workers or wrangler. */
-const anyComponentOrD1 = (components: readonly { type: string }[], databases: readonly { type: string }[]): boolean =>
-  components.length > 0 || databases.some((db) => db.type === 'd1');
-
 /** A component or any database: every shape whose packages lint with ESLint. */
 const anyComponentOrDatabase = (
   components: readonly { type: string }[],
@@ -223,27 +219,6 @@ const MINIMATCH_REASON =
 
 /** The overrides, in emission order. */
 export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
-  {
-    // `@7`: a scaffold with a website also resolves undici 8 (astro → unifont),
-    // which a bare `undici` key would force down onto 7.
-    selector: 'undici@7',
-    floor: '^7.30.1',
-    reason:
-      'undici 7.30.1 is the first 7.x clear of every published undici 7 advisory ' +
-      '(GHSA-3wwx-pv8p-q78v and the batch beside it, fixed in 7.29.1; GHSA-xjj6-f33q-929c, ' +
-      'GHSA-4qv8-2p9j-2685 and GHSA-f72v-6w45-q472, fixed in 7.30.1), and three parents pin ' +
-      'a version below it exactly: orval → @scalar/json-magic 0.15.x → 7.29.1, ' +
-      '@cloudflare/vitest-pool-workers 0.18.x → miniflare 4, directly and through wrangler → ' +
-      '7.28.0, and wrangler → miniflare 5 → 7.29.1 (gco-devkit#593, gco-devkit#637).',
-    expiry:
-      'retire when a fresh, gated, override-free scaffold with every component type and a D1 ' +
-      'database resolves no undici 7 below 7.30.1. That needs all three pins to move: a ' +
-      "catalog @cloudflare/vitest-pool-workers floor at a release whose miniflare and wrangler " +
-      'both pin undici >= 7.30.1 (none through 0.23.0), a wrangler whose miniflare does (none ' +
-      'through 4.152.0), and orval 8.45.0 (json-magic ^0.16.1, which pins 7.30.1) past the ' +
-      'maturity gate at 2026-11-01T12:33Z.',
-    appliesTo: anyComponentOrD1,
-  },
   // `eslint@10` and `@eslint/config-array@0.23`: a mobile app also resolves
   // eslint 9 → config-array 0.21, which call minimatch 3's default export, so
   // an unversioned parent would break its lint. minimatch 3 has no advisory.
@@ -306,41 +281,11 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
       'floor to test-exclude@8 rather than retiring it.',
     appliesTo: (components) => components.some((c) => c.type === 'mobile'),
   },
-  {
-    // `@0.35.2`: wrangler and astro already resolve sharp 0.35.5 in range, so
-    // only the exactly pinned copy is moved.
-    selector: 'sharp@0.35.2',
-    floor: '0.35.5',
-    reason:
-      'sharp 0.35.5 is the first release clear of GHSA-rgj7-g3m4-5g8c (fixed 0.35.4) and ' +
-      'GHSA-wq5f-xc86-pv6w (fixed 0.35.5). A worker resolves @cloudflare/vitest-pool-workers ' +
-      '0.18.x → miniflare 4.20260722.0, which pins sharp 0.35.2 exactly, so no in-range update ' +
-      "reaches the fix. Mirrors gco-devkit's own root override.",
-    expiry: 'remove when the worker template drops @cloudflare/vitest-pool-workers (gco-devkit#1174).',
-    appliesTo: (components) => components.some((c) => c.type === 'worker'),
-  },
 ];
 
 /**
  * The overrides a project with these components and databases carries: the
  * entries whose `appliesTo` holds for it.
- *
- * The undici floor (`anyComponentOrD1`): measured per shape on a gated, published scaffold (gco-devkit#593, cycle 1):
- * a website, a mobile app, a worker and a go service each resolve undici 7
- * below the floor on their own — website and mobile through their own orval
- * and openapi-toolkit, worker through the same plus vitest-pool-workers, go
- * through the root's openapi-toolkit — and the checker grades the floor NEEDED
- * in every one. Re-measured for gco-devkit#637 on 2026-10-26 by a gated
- * (7-day), lockfile-only resolution of the parents at their catalog ranges:
- * orval resolves undici 7.29.1, pool-workers 7.28.0, and wrangler — the one
- * undici parent a D1 database carries — 7.29.1, so a D1 database is held up as
- * well. A
- * root-only project resolves no undici, and the Postgres migrator's own
- * dependencies none either: there the floor would grade NOT USED, the weekly
- * `check-overrides.yml --apply` would strip it, and a later `add` would then
- * bring the vulnerable parents back with no floor. So the floor arrives with
- * the first component or D1 database instead. A Postgres database does not
- * count.
  *
  * The minimatch floors: measured on 2026-11-11 by a gated, lockfile-only
  * resolution of a fresh scaffold per shape (gco-devkit#1172). A website, a
@@ -356,12 +301,6 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
  * parents and test-exclude 7 in both, so they arrive with a mobile app only.
  * @expo/fingerprint 0.21 (SDK 58) has no glob dependency, so it carries no
  * glob floor.
- *
- * The sharp floor: measured on 2026-11-17 by `pnpm why sharp` on a published
- * scaffold with every component type and a D1 database. Only the worker's
- * @cloudflare/vitest-pool-workers → miniflare resolves sharp 0.35.2; wrangler
- * (a worker or a D1 database) and astro (a website) resolve 0.35.5 already, so
- * the floor arrives with a worker only.
  */
 export function overridesFor(
   components: readonly { type: string }[],

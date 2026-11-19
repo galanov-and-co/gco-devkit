@@ -11,6 +11,7 @@ import {
   loadSharedScaffolds,
   requireTier,
   runCommand,
+  runVitestJson,
   Tier,
   withMutatedCopy,
   workerDir,
@@ -212,11 +213,11 @@ async function checked(command: string, args: string[], cwd: string): Promise<vo
 
 async function runWorkerTest(projectDir: string, testName?: string) {
   const args = [
-    'exec', 'vitest', 'run', '--config', 'vitest.integration.config.ts',
-    'tests/openapi-contract.integration.test.ts', '--reporter=json',
+    'run', '--config', 'vitest.integration.config.ts',
+    'tests/openapi-contract.integration.test.ts',
     ...(testName ? ['--testNamePattern', testName] : []),
   ];
-  return runCommand('pnpm', args, { cwd: workerRoot(projectDir), timeout: 5 * 60_000 });
+  return runVitestJson(args, { cwd: workerRoot(projectDir), timeout: 5 * 60_000 });
 }
 
 describe('run — installed Worker OpenAPI contract [run]', () => {

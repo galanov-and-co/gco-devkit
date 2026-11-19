@@ -14,6 +14,9 @@
  */
 
 import { spawn } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 // ─── Process-group ownership ─────────────────────────────────────────────────
 //
@@ -350,16 +353,62 @@ export function assertDidRealWork(
   }
 }
 
+/** A vitest run whose JSON report was read from the output file it named. */
+export interface VitestJsonResult extends CommandResult {
+  /** The report file's text; empty when vitest wrote none. */
+  readonly report: string;
+}
+
 /**
- * Parse a vitest/Jest-style JSON reporter blob from a check's stdout and
- * return `numTotalTests`. Returns `0` when no parseable report is found — a
- * `0` is itself the §6.4 no-op signal for test runners.
+ * The `pnpm` argv for a vitest run that writes its JSON report to `reportFile`.
  *
- * Accepts either a full-stdout JSON document or a single JSON line embedded in
- * mixed output (vitest `--reporter=json` to stdout).
+ * Vitest 5's JSON reporter prints nothing to stdout: without an output file it
+ * writes `<root>/.vitest/json/output.json`, inside the scaffold under test. A
+ * named file outside the project keeps shared scaffolds unwritten and gives the
+ * counters one place to read.
  */
-export function countTotalTests(result: CommandResult): number {
-  const parsed = extractJson(result.stdout);
+export function vitestJsonArgs(vitestArgs: readonly string[], reportFile: string): string[] {
+  return ['exec', 'vitest', ...vitestArgs, '--reporter=json', `--outputFile.json=${reportFile}`];
+}
+
+/**
+ * Run `pnpm exec vitest <vitestArgs>` with a JSON report written to a private
+ * temporary file, and return the result with that report attached. Pass the
+ * result to `countTotalTests` / `countTestsForFile`.
+ */
+export async function runVitestJson(
+  vitestArgs: readonly string[],
+  opts: RunOptions,
+): Promise<VitestJsonResult> {
+  const dir = await mkdtemp(path.join(tmpdir(), 'gco-vitest-report-'));
+  try {
+    const reportFile = path.join(dir, 'report.json');
+    const result = await runCommand('pnpm', vitestJsonArgs(vitestArgs, reportFile), opts);
+    const report = await readFile(reportFile, 'utf-8').catch(() => '');
+    return { ...result, report };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * The text a test runner's JSON report lives in: the report file a
+ * `runVitestJson` run named, else stdout (Jest `--json` prints the report).
+ */
+export function jsonReportText(result: CommandResult | VitestJsonResult): string {
+  return 'report' in result ? result.report : result.stdout;
+}
+
+/**
+ * Parse a vitest/Jest-style JSON report and return `numTotalTests`. Returns `0`
+ * when no parseable report is found — a `0` is itself the §6.4 no-op signal for
+ * test runners.
+ *
+ * Reads the report file of a `runVitestJson` result, or stdout otherwise (a
+ * full-stdout JSON document or a single JSON line embedded in mixed output).
+ */
+export function countTotalTests(result: CommandResult | VitestJsonResult): number {
+  const parsed = extractJson(jsonReportText(result));
   if (parsed && typeof parsed === 'object' && 'numTotalTests' in parsed) {
     const n: unknown = parsed.numTotalTests;
     return typeof n === 'number' ? n : 0;

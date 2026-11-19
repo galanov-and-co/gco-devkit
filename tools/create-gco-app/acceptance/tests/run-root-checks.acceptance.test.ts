@@ -11,8 +11,9 @@
  *  - `deps:overrides:check` — runs, and NAMES `pnpm-workspace.yaml` as the source
  *                             it read; never exit 2; the overrides half of the
  *                             fresh multi-stack scaffold holds exactly the
- *                             template's own `undici@7` floor (gco-devkit#593),
- *                             graded NEEDED (a root-only scaffold carries none).
+ *                             template's own floors, each decidable one graded
+ *                             NEEDED and each parent-scoped one SKIPPED (a
+ *                             root-only scaffold carries none).
  *                             Negative: an override in `pnpm-workspace.yaml`
  *                             that reaches nothing, asserted at EXIT 1 with its
  *                             verdict pinned.
@@ -102,11 +103,12 @@ import { readManifest } from '../../src/manifest/read.js';
 const gate = requireTier(Tier.Run);
 
 /**
- * The template's undici floor (gco-devkit#593), read from the source that
- * renders it rather than restated. Every scaffold shape emits it, so its
- * presence is what proves the rows below read the emitted floors at all.
+ * The template's ESLint minimatch floor (gco-devkit#1172), read from the source
+ * that renders it rather than restated. Every scaffold shape with a component or
+ * a database emits it, so its presence is what proves the rows below read the
+ * emitted floors at all.
  */
-const TEMPLATE_OVERRIDE = DEPENDENCY_OVERRIDES.find((o) => o.selector === 'undici@7')!;
+const TEMPLATE_OVERRIDE = DEPENDENCY_OVERRIDES.find((o) => o.selector === 'eslint@10>minimatch')!;
 
 /**
  * A floor the checker can decide: a bare or `name@range` key, which it grades
@@ -124,10 +126,10 @@ function isDecidable(o: DependencyOverride): boolean {
  * disk, and only `readManifest` nests it under `spec`.
  *
  * The manifest must record exactly the components and databases the scenario
- * scaffolded. `readManifest` defaults an absent key to `[]`, and `undici@7`
- * still applies to the D1 databases alone, so a manifest that lost its
- * components would pass the undici check below while the rows graded a smaller
- * set (no mobile or worker floors) without a failure.
+ * scaffolded. `readManifest` defaults an absent key to `[]`, and ESLint's
+ * floors still apply to the databases alone, so a manifest that lost its
+ * components would pass the floor check below while the rows graded a smaller
+ * set (no mobile floors) without a failure.
  */
 async function emittedOverrides(scaffold: GeneratedScaffold): Promise<DependencyOverride[]> {
   const { spec } = await readManifest(scaffold.projectDir);
@@ -476,14 +478,12 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       // one `link:` override per first-party package into every generated fixture,
       // which the checker reports as SKIPPED (a `link:` specifier has no floor to
       // compare against); those lines are the harness's. The template emits
-      // the floors `overridesFor` gives this shape. Each decidable one must
-      // grade NEEDED: since gco-devkit#593 `undici@7` (miniflare 4, pinned by
-      // the catalog's `@cloudflare/vitest-pool-workers`, pins undici 7.28.0
-      // exactly, and this fixture carries workers), and since gco-devkit#1327
-      // the worker's `sharp@0.35.2` (the same miniflare pins sharp 0.35.2).
-      // Since gco-devkit#1172 it also emits parent-scoped floors, each graded
-      // `SKIPPED — undecidable`. Anything else in the section is the scaffolder
-      // emitting a suppression that suppresses nothing.
+      // the floors `overridesFor` gives this shape. Each decidable one (a bare
+      // or `name@range` key) must grade NEEDED; none is emitted since the
+      // undici@7 and sharp@0.35.2 floors retired with the Workers test pool
+      // (gco-devkit#1174). Since gco-devkit#1172 it emits parent-scoped floors,
+      // each graded `SKIPPED — undecidable`. Anything else in the section is the
+      // scaffolder emitting a suppression that suppresses nothing.
       const section = overridesSectionVerdicts(result.output);
       // Non-vacuity of the filter: the section really did hold the harness's
       // link overrides, so an empty remainder below is the template being clean
@@ -500,6 +500,11 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       const decidable = emitted.filter(isDecidable);
       const decidableAt = decidableOverridesAt(section, emitted, result.output);
       decidable.forEach((o, i) => expectNeeded(o, section[decidableAt[i]! + 1] ?? ''));
+      // With no decidable floor emitted, every entry in the section is a link or
+      // a parent-scoped key, and the checker closes it with this note. It is the
+      // expected verdict only while that holds; a decidable floor that went
+      // undecided must still fail.
+      const undecidedNote = 'no entry could be decided from the lockfile';
 
       expect(
         section.filter(
@@ -509,7 +514,8 @@ describe('run — root checks (full-multi-stack) [run]', () => {
             !scopedAt.includes(index) &&
             !line.startsWith('@galanov-and-co/') &&
             !line.startsWith('SKIPPED —') &&
-            !line.startsWith('every entry has'),
+            !line.startsWith('every entry has') &&
+            !(decidable.length === 0 && line === undecidedNote),
         ),
         `a freshly scaffolded project reported an override the scaffolder emitted ` +
           `beyond the floors overridesFor gives its shape — a suppression that ` +
