@@ -259,24 +259,24 @@ describe('installWithReleaseAgeRetry', () => {
 
   it('fails at once when the wait would pass the limit', async () => {
     const first = fail(CORE_TOO_YOUNG);
-    // 16 minutes before core clears the gate.
-    const h = harness({ start: '2026-11-17T15:51:00Z', attempts: [first] });
+    // 11 minutes before core clears the gate.
+    const h = harness({ start: '2026-11-17T15:56:00Z', attempts: [first] });
     expect(await installWithReleaseAgeRetry(h.install, h.deps)).toBe(first);
     expect(h.sleeps).toEqual([]);
     expect(h.logs).toEqual([
-      'not waiting for @sentry/core@11.12.0: it passes the release-age gate in 966 s, past the 900 s limit',
+      'not waiting for @sentry/core@11.12.0: it passes the release-age gate in 666 s, past the 600 s limit',
     ]);
   });
 
   it('counts the limit over every wait, not each wait alone', async () => {
     const second = fail(SERVER_UTILS_TOO_YOUNG);
-    // Core clears in 10 min; server-utils 6 min after that would bring the total past 15 min…
+    // Core clears in 6 min; server-utils 6 min after that would bring the total past 10 min…
     const published = {
       '@sentry/core@11.12.0': '2026-11-10T16:07:00.000Z',
       '@sentry/server-utils@11.12.0': '2026-11-10T16:13:00.000Z',
     };
     const h = harness({
-      start: '2026-11-17T15:57:00Z',
+      start: '2026-11-17T16:01:00Z',
       attempts: [fail(CORE_TOO_YOUNG), second],
       published,
     });
@@ -287,7 +287,7 @@ describe('installWithReleaseAgeRetry', () => {
     expect(h.calls()).toBe(2);
     expect(h.logs[1]).toBe(
       'not waiting for @sentry/server-utils@11.12.0: it passes the release-age gate in 360 s, ' +
-        'past the 900 s limit after 605 s of waiting',
+        'past the 600 s limit after 365 s of waiting',
     );
   });
 

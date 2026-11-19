@@ -20,7 +20,7 @@
 import { stripVTControlCharacters } from 'node:util';
 
 /** The longest total time spent waiting across every retry of one install. */
-export const RELEASE_AGE_WAIT_LIMIT_MS = 15 * 60_000;
+export const RELEASE_AGE_WAIT_LIMIT_MS = 10 * 60_000;
 
 /** The most installs one call runs, the first included. */
 export const MAX_INSTALL_ATTEMPTS = 4;
