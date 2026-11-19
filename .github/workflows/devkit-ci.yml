@@ -540,10 +540,10 @@ jobs:
           # 904 s, rounded down to 15 whole minutes; that takes 4 s from the room the checks entry has for the structure
           # files. --install 175 and --checks 228 are their medians, taken before the guards probed once and listed
           # the suite once (gco-devkit#1340): setup and install 175; collect 53, base fetch 1, inventory 140 and lint
-          # 34. They stay until the re-derivation below. gco-devkit#1346's four green executions of the current shape,
-          # with the listing reused, are under its 10-execution minimum. Their guard-sum median is 195 s, and setup and
-          # install, which the reuse does not touch, has a median of 151 s over all five of its green executions; both
-          # are under the figures. Single executions reached 228 s and 294 s.
+          # 34. They stay until the re-derivation below. gco-devkit#1346's five green executions of the current shape,
+          # with the listing reused, are under its 10-execution minimum. Their guard-sum median is 202 s, and setup and
+          # install, which the reuse does not touch, has a median of 174 s over all six of its green executions; both
+          # are under the figures. Single executions reached 509 s of setup and install and a 294 s guard sum.
           # Re-derive --bound from the p90 wall time, and --install and --checks from the medians, of at least 10 green
           # executions of the current shape (gco-devkit#1357), and again whenever the guards or the install change. A
           # median bound leaves no headroom, so the next re-weigh would split the entry. A second entry opens once the
