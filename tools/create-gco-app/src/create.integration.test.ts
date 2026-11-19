@@ -117,6 +117,9 @@ const ESLINT_FLOORS = {
   '@typescript-eslint/typescript-estree>minimatch': '^11.0.1',
 };
 
+/** A website adds the fflate floor: every satori clear of its own advisory pins fflate 0.7.3. */
+const WEBSITE_FLOORS = { ...ESLINT_FLOORS, 'satori>fflate': '^0.7.5' };
+
 afterEach(async () => {
   await Promise.all(
     tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })),
@@ -1186,10 +1189,11 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
   // gco-devkit#1172: every component type lints with ESLint 10, whose minimatch 10
   // carries GHSA-g3hv-75wg-m249, and a mobile app's @expo/fingerprint resolves it
-  // too. The whole map is asserted, so a second, unplanned override fails here as
-  // surely as a missing one.
+  // too. A website also floors satori's exactly pinned fflate
+  // (GHSA-px8p-9vwx-vf98). The whole map is asserted, so a second, unplanned
+  // override fails here as surely as a missing one.
   it.each<[string, Record<string, string[]>, Record<string, string>]>([
-    ['a website', { website: ['main'] }, ESLINT_FLOORS],
+    ['a website', { website: ['main'] }, WEBSITE_FLOORS],
     ['a worker', { worker: ['api'] }, ESLINT_FLOORS],
     ['a go', { go: ['api'] }, ESLINT_FLOORS],
     [
@@ -1271,8 +1275,8 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     expect(
       overridesBlock(await readText(path.join(targetDir, 'pnpm-workspace.yaml')), expected.length),
     ).toEqual(renderedOverridesBlock(expected));
-    expect(expected).toHaveLength(3);
-    expect(DEPENDENCY_OVERRIDES).toHaveLength(10);
+    expect(expected).toHaveLength(4);
+    expect(DEPENDENCY_OVERRIDES).toHaveLength(11);
   });
 
   it.each([
@@ -1298,7 +1302,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
       const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
       const parsed = parseYaml(content) as { overrides?: Record<string, string> };
-      expect(parsed.overrides).toEqual(ESLINT_FLOORS);
+      expect(parsed.overrides).toEqual(type === 'worker' ? ESLINT_FLOORS : WEBSITE_FLOORS);
       const expected = overridesFor([{ type }], []);
       expect(overridesBlock(content, expected.length)).toEqual(renderedOverridesBlock(expected));
     },

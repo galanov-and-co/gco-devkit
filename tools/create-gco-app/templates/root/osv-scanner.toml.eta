@@ -272,23 +272,12 @@ id = "GO-2026-5932"
 ignoreUntil = 2026-12-31T00:00:00Z
 reason = "golang.org/x/crypto/openpgp is unmaintained (GO-2026-5932) and no x/crypto release fixes it; the fix is an unreleased commit after 0.58.0. The advisory affects only the x/crypto/openpgp import paths, and no package of the Go service imports them: x/crypto arrives through testcontainers-go's ssh use and goose."
 
-# zod 3.25.76 reaches a website through @lhci/cli 0.15 -> lighthouse 12 -> puppeteer-core ->
-# chromium-bidi 14, which declares zod ^3.24.1, and GHSA-mrhx-c7xc-m3w5 is fixed only in zod
-# 4.6.6, so no in-range update reaches it. Lighthouse CI runs at development time only, a
-# website devDependency that no bundle includes. That copy leaves with the @lhci/cli 0.16 bump;
-# remove this entry here, once, then.
-
-[[IgnoredVulns]]
-id = "GHSA-mrhx-c7xc-m3w5"
-ignoreUntil = 2026-12-17T00:00:00Z
-reason = "zod@3.25.76 via @lhci/cli 0.15 -> lighthouse 12 -> puppeteer-core -> chromium-bidi 14, which declares zod ^3.24.1, so no in-range update reaches 4.6.6. Lighthouse CI is a website devDependency run at development time only, never bundled. Removed with the @lhci/cli 0.16 bump."
-
 # basic-ftp 5.3.1 reaches a website as @lhci/cli -> proxy-agent -> pac-proxy-agent ->
 # get-uri -> basic-ftp, and every fix is in basic-ftp 6.2.x. Lighthouse CI runs at development
 # time only, and get-uri fetches over FTP only for a PAC file at an ftp:// URL, which nothing
-# here configures. proxy-agent 8.0.3 (get-uri 8.0.2, basic-ftp ^6.2.4) fixes it in range once
-# @lhci/cli 0.16.1 is in the catalog, and passes the 7-day release-age gate around
-# 2026-11-23. Remove these here, once, on the re-lock that resolves basic-ftp 6.2.4 or later.
+# here configures. proxy-agent 8.0.3 (get-uri 8.0.2, basic-ftp ^6.2.4) fixes it in range and
+# passes the 7-day release-age gate around 2026-11-23. Remove these here, once, on the re-lock
+# that resolves basic-ftp 6.2.4 or later.
 
 [[IgnoredVulns]]
 id = "GHSA-5pm8-86m8-9m6r"
@@ -304,19 +293,6 @@ reason = "basic-ftp@5.3.1 via @lhci/cli -> proxy-agent -> pac-proxy-agent -> get
 id = "GHSA-r4jh-29pc-gfqr"
 ignoreUntil = 2026-11-30T00:00:00Z
 reason = "basic-ftp@5.3.1 via @lhci/cli -> proxy-agent -> pac-proxy-agent -> get-uri. Development-time Lighthouse CI only; the FTP-over-PAC path is never used. Fixed by an in-range re-lock once proxy-agent 8.0.3 passes the release-age gate around 2026-11-23."
-
-# satori 0.26.0 is a website devDependency, and GHSA-wx4j-mvgx-mqwp is improper escaping of
-# values in the SVG it generates (fixed in 0.33.5). The website's static OG endpoint
-# (`src/og/endpoints/static.ts`) renders one fixed template at build time: a gradient and the
-# project's own `public/logo.png` as a data URL, with no text and no request input. Its SVG
-# goes straight to resvg and only the PNG is served. Every satori from 0.33.5 pins fflate
-# 0.7.3 exactly (GHSA-px8p-9vwx-vf98), so the PR that takes the satori bump also carries a
-# `satori>fflate` override. Remove this entry here, once, when that bump lands.
-
-[[IgnoredVulns]]
-id = "GHSA-wx4j-mvgx-mqwp"
-ignoreUntil = 2026-12-17T00:00:00Z
-reason = "satori@0.26.0, a website devDependency. The static OG endpoint renders one fixed template at build time (a gradient and the project's own logo as a data URL, no text, no request input), and only resvg's PNG of the SVG is served, so no attacker-controlled value reaches the unescaped SVG output. Removed when the satori bump lands with its satori>fflate override."
 
 # --- END template-managed overrides. Hand-authored entries below. ---
 

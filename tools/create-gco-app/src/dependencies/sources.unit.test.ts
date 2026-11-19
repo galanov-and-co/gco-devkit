@@ -133,6 +133,19 @@ describe('dependency sources', () => {
     expect(drift).toEqual([]);
   });
 
+  // GHSA-px8p-9vwx-vf98 is fixed in fflate 0.7.5, and every satori from 0.33.5
+  // pins fflate 0.7.3 exactly. The floor stays on the 0.7 line satori declares.
+  it('floors fflate under satori at the first 0.7.x clear of GHSA-px8p-9vwx-vf98', () => {
+    const fflate = DEPENDENCY_OVERRIDES.filter((o) => o.selector === 'satori>fflate');
+    expect(fflate.map((o) => o.floor)).toEqual(['^0.7.5']);
+    const floor = fflate[0]?.floor ?? '';
+    for (const affected of ['0.7.3', '0.7.4']) {
+      expect(semver.satisfies(affected, floor)).toBe(false);
+    }
+    expect(semver.satisfies('0.7.5', floor)).toBe(true);
+    expect(semver.satisfies('0.8.0', floor)).toBe(false);
+  });
+
   // gco-devkit#593, gco-devkit#637, gco-devkit#1174. The undici@7 and sharp@0.35.2
   // floors existed because exact pins held undici 7 below 7.30.1 (orval's
   // @scalar/json-magic 0.15, @cloudflare/vitest-pool-workers' miniflare 4,
@@ -206,7 +219,8 @@ describe('dependency sources', () => {
   // Every shape `overridesFor` can be asked about, measured on a gated,
   // lockfile-only resolution per shape. ESLint's minimatch: every component and
   // every database lints with ESLint 10, a bare root does not. @expo/fingerprint,
-  // and the Jest and Sentry glob parents: a mobile app only.
+  // and the Jest and Sentry glob parents: a mobile app only. fflate: a website
+  // only, through satori.
   const ESLINT = [
     'eslint@10>minimatch',
     '@eslint/config-array@0.23>minimatch',
@@ -221,6 +235,7 @@ describe('dependency sources', () => {
     'test-exclude@7>glob',
     'test-exclude@7>minimatch',
   ];
+  const SATORI = ['satori>fflate'];
   it.each([
     ['nothing', [], [], []],
     ['a postgres database alone', [], [{ type: 'postgres' }], ESLINT],
@@ -229,7 +244,7 @@ describe('dependency sources', () => {
     ['a worker alone', [{ type: 'worker' }], [], ESLINT],
     ['a worker and a d1 database', [{ type: 'worker' }], [{ type: 'd1' }], ESLINT],
     ['a mobile app alone', [{ type: 'mobile' }], [], [...ESLINT, ...EXPO]],
-    ['a website and a postgres database', [{ type: 'website' }], [{ type: 'postgres' }], ESLINT],
+    ['a website and a postgres database', [{ type: 'website' }], [{ type: 'postgres' }], [...ESLINT, ...SATORI]],
     ['a go service and a d1 database', [{ type: 'go' }], [{ type: 'd1' }], ESLINT],
   ] as const)('overridesFor %s', (_label, components, databases, selectors) => {
     expect(overridesFor(components, databases).map((o) => o.selector)).toEqual(selectors);

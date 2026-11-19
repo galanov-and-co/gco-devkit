@@ -48,7 +48,7 @@ catalog:
   '@gluestack-ui/utils': ^5.0.6
   '@hono/zod-validator': ^0.9.1
   '@legendapp/motion': ^2.5.3
-  '@lhci/cli': ^0.16.0
+  '@lhci/cli': ^0.16.1
   '@playwright/cli': ^0.1.11
   '@playwright/test': 1.61.1
   '@redocly/cli': ^2.39.0
