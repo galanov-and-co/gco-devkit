@@ -297,7 +297,7 @@ describe('the parity skip set and the run rule', () => {
 
   it('runs the suite on a root-lockfile-only change, as Renovate lockfile maintenance makes', () => {
     // The harness links devkit packages (`useLocalDeps`) whose production dependencies resolve from this lockfile, so
-    // a transitive bump can break a scaffold (Phase 12 review, Su4).
+    // a transitive bump can break a scaffold.
     const d = decideFiles(['pnpm-lock.yaml']);
     expect(flags(d)).toEqual({ run: true, visual: true, parity: true });
     expect(d.files[0]?.runReason).toBe('the root lockfile');

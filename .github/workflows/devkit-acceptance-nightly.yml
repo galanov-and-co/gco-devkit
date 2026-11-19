@@ -36,7 +36,7 @@ jobs:
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # Stops a hung planner, as `devkit-ci.yml`'s planner: twice the measured job, rounded up to 5 (§13). Every
-    # execution in both workflows' runs created 2026-11-17 to 18 (UTC): n=71, all green. The longest is 41 s, so 5.
+    # execution in both workflows started 2026-11-17 to 18 (UTC): n=71, all green. The longest is 41 s, so 5.
     timeout-minutes: 5
     permissions:
       contents: read
@@ -85,7 +85,7 @@ jobs:
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # Stops a hung entry: twice the longest entry measured, rounded up to 5 (§13). Every fleet entry in both
-    # workflows' runs created 2026-11-17 to 18 (UTC), a re-run's carried copies counted once: n=345, 269 green, 37
+    # workflows started 2026-11-17 to 18 (UTC), a re-run's carried copies counted once: n=335, 259 green, 37
     # failed and 39 cancelled mid-run (counted at their length so far). The longest is 6,646 s, a green `shared-1`
     # entry on 2026-11-18, 110.8 min doubled, so 225.
     timeout-minutes: 225
@@ -217,8 +217,8 @@ jobs:
     #   baseline set fits one architecture — and an arm64 host means QEMU at 5-20x, holding a fleet slot for the
     #   length of the run. The frontend reusable's visual regression job is hosted for the same reason.
     runs-on: ubuntu-latest
-    # Stops a hung run: twice the measured job, rounded up to 5 (§13). Every execution in both workflows' runs
-    # created 2026-11-17 to 18 (UTC), with the image build and free-disk step: n=31, 22 green, 5 failed and 4
+    # Stops a hung run: twice the measured job, rounded up to 5 (§13). Every execution in both workflows
+    # started 2026-11-17 to 18 (UTC), with the image build and free-disk step: n=31, 22 green, 5 failed and 4
     # cancelled mid-run. The longest is 879 s, 29.3 min doubled, so 30.
     timeout-minutes: 30
     steps:
@@ -319,8 +319,8 @@ jobs:
     # runner-class: architecture-bound
     #   The file asserts an x86-64 host, and the fleet is arm64. A hosted amd64 runner is the x86-64 host CI has.
     runs-on: ubuntu-latest
-    # Stops a hung run: twice the measured job, rounded up to 5 (§13). Every execution in both workflows' runs
-    # created 2026-11-17 to 18 (UTC), with the free-disk step: n=26, 23 green, 1 failed and 2 cancelled mid-run. The
+    # Stops a hung run: twice the measured job, rounded up to 5 (§13). Every execution in both workflows
+    # started 2026-11-17 to 18 (UTC), with the free-disk step: n=26, 23 green, 1 failed and 2 cancelled mid-run. The
     # longest is 654 s, 21.8 min doubled, so 25.
     timeout-minutes: 25
     steps:
@@ -430,7 +430,7 @@ jobs:
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # Stops a hung check: twice the longest run measured, rounded up to 5 (§13). Every ledger job, which runs the
-    # same steps in both workflows, in runs created 2026-11-17 to 18 (UTC): n=21, 19 green and 2 failed. The longest
+    # same steps in both workflows, started 2026-11-17 to 18 (UTC): n=20, 18 green and 2 failed. The longest
     # is 329 s, in the nightly of 2026-11-18 (install 284 s), 11.0 min doubled, so 15.
     timeout-minutes: 15
     steps:
