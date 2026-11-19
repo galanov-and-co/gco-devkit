@@ -430,49 +430,51 @@ async function writeInitialConfigs(
 // ─── pnpm install ─────────────────────────────────────────────────────────────
 
 /**
- * Spawns one `pnpm` command in the target directory. An `install` has its output piped through to this process's and
- * kept, so a failure on a version still inside the release-age gate can be read, waited out and retried
- * (`release-age/retry.ts`, gco-devkit#1372); every other command inherits the terminal.
+ * A runner for one `pnpm` command in the target directory. An `install` has its output piped through to this
+ * process's and kept, so a failure on a version still inside the release-age gate can be read, waited out and retried
+ * (`release-age/retry.ts`, gco-devkit#1372); every other command inherits the terminal. Tests pass `releaseAge`.
  */
-export async function runPnpm(
-  targetDir: string,
-  args: string[],
-  environment: RunEnvironment,
+export function pnpmRunner(
   releaseAge?: ReleaseAgeDeps,
-): Promise<void> {
-  const env = applyRunEnvironment(environment);
-  const result =
-    args[0] === 'install'
-      ? await installWithReleaseAgeRetry(
-          () => spawnPnpm(targetDir, args, env, true),
-          releaseAge ??
-            nodeReleaseAgeDeps({
-              cwd: targetDir,
-              env,
-              log: (line) => {
-                console.error(line);
-              },
-            }),
-        )
-      : await spawnPnpm(targetDir, args, env, false);
-  if (result.exitCode !== 0) {
-    throw new Error(`pnpm ${args.join(' ')} exited with code ${String(result.exitCode)}`);
-  }
+): (targetDir: string, args: string[], environment: RunEnvironment) => Promise<void> {
+  return async (targetDir, args, environment) => {
+    const env = applyRunEnvironment(environment);
+    const command = { cwd: targetDir, args, env };
+    const result =
+      args[0] === 'install'
+        ? await installWithReleaseAgeRetry(
+            () => spawnPnpm({ ...command, capture: true }),
+            releaseAge ??
+              nodeReleaseAgeDeps({
+                cwd: targetDir,
+                env,
+                log: (line) => {
+                  console.error(line);
+                },
+              }),
+          )
+        : await spawnPnpm({ ...command, capture: false });
+    if (result.exitCode !== 0) {
+      throw new Error(`pnpm ${args.join(' ')} exited with code ${String(result.exitCode)}`);
+    }
+  };
 }
 
-async function spawnPnpm(
-  targetDir: string,
-  args: string[],
-  env: NodeJS.ProcessEnv,
-  capture: boolean,
-): Promise<InstallResult> {
+const runPnpm = pnpmRunner();
+
+async function spawnPnpm(command: {
+  cwd: string;
+  args: string[];
+  env: NodeJS.ProcessEnv;
+  capture: boolean;
+}): Promise<InstallResult> {
   const { spawn } = await import('node:child_process');
 
   return new Promise<InstallResult>((resolve, reject) => {
-    const child = spawn('pnpm', args, {
-      cwd: targetDir,
-      env,
-      stdio: capture ? ['inherit', 'pipe', 'pipe'] : 'inherit',
+    const child = spawn('pnpm', command.args, {
+      cwd: command.cwd,
+      env: command.env,
+      stdio: command.capture ? ['inherit', 'pipe', 'pipe'] : 'inherit',
       shell: false,
     });
     let output = '';

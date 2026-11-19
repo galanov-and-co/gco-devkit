@@ -82,18 +82,20 @@ export function releaseAgeWaitMs(input: { publishedAt: Date; gateMinutes: number
   return Math.max(0, passesAt - input.now.getTime()) + RELEASE_AGE_SETTLE_MS;
 }
 
+/** What one install call has waited for so far. */
+interface Waited {
+  readonly targets: Set<string>;
+  ms: number;
+}
+
 type Plan = { wait: true; target: string; ms: number } | { wait: false; reason?: string };
 
 /**
  * Whether to wait before the next attempt, and for how long. A declined wait on this error says why, so a red that
  * follows shows the retry was considered; any other failure declines silently, as it is none of this module's business.
  */
-async function plan(
-  result: InstallResult,
-  waitedFor: Set<string>,
-  waitedMs: number,
-  deps: ReleaseAgeDeps,
-): Promise<Plan> {
+async function plan(result: InstallResult, waited: Waited, deps: ReleaseAgeDeps): Promise<Plan> {
+  const { targets: waitedFor, ms: waitedMs } = waited;
   const immature = parseImmatureVersion(result.output);
   if (immature === undefined) return { wait: false };
   const target = `${immature.name}@${immature.version}`;
@@ -132,21 +134,24 @@ export async function installWithReleaseAgeRetry(
   install: () => Promise<InstallResult>,
   deps: ReleaseAgeDeps,
 ): Promise<InstallResult> {
-  const waitedFor = new Set<string>();
-  let waitedMs = 0;
+  const waited: Waited = { targets: new Set<string>(), ms: 0 };
   let result = await install();
-  for (let attempt = 2; attempt <= MAX_INSTALL_ATTEMPTS && result.exitCode !== 0; attempt += 1) {
-    const next = await plan(result, waitedFor, waitedMs, deps);
+  for (let attempt = 2; result.exitCode !== 0; attempt += 1) {
+    const next = await plan(result, waited, deps);
     if (!next.wait) {
       if (next.reason !== undefined) deps.log(next.reason);
+      break;
+    }
+    if (attempt > MAX_INSTALL_ATTEMPTS) {
+      deps.log(`not waiting for ${next.target}: the install already ran ${String(MAX_INSTALL_ATTEMPTS)} times`);
       break;
     }
     deps.log(
       `waiting ${seconds(next.ms)} s for ${next.target} to pass the release-age gate, ` +
         `then retrying the install (attempt ${String(attempt)} of ${String(MAX_INSTALL_ATTEMPTS)})`,
     );
-    waitedFor.add(next.target);
-    waitedMs += next.ms;
+    waited.targets.add(next.target);
+    waited.ms += next.ms;
     await deps.sleep(next.ms);
     result = await install();
   }

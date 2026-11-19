@@ -7,7 +7,7 @@ vi.mock('node:child_process', async (importOriginal) => ({
   spawn,
 }));
 
-import { runPnpm } from './create.js';
+import { pnpmRunner } from './create.js';
 import { TOO_YOUNG, fakeReleaseAge } from './release-age/fake-deps.js';
 
 // A child that prints `output` on stdout (and `errorOutput` on stderr) and exits with `code`.
@@ -38,7 +38,7 @@ describe("create-gco-app's install waits out the release-age race (gco-devkit#13
       .mockImplementationOnce(childPrinting(TOO_YOUNG, 1, 'WARN deprecated subdependency'))
       .mockImplementationOnce(childPrinting('Done', 0));
     const { deps, sleeps, logs } = fakeReleaseAge();
-    await runPnpm('/project', ['install'], environment, deps);
+    await pnpmRunner(deps)('/project', ['install'], environment);
     expect(spawn).toHaveBeenCalledTimes(2);
     expect(spawn.mock.calls[1]).toEqual(spawn.mock.calls[0]);
     // Piped, not inherited: an inherited stdout leaves nothing to read, and the retry would never fire.
@@ -54,7 +54,7 @@ describe("create-gco-app's install waits out the release-age race (gco-devkit#13
     vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     spawn.mockImplementationOnce(childPrinting('[ERR_PNPM_FETCH_404] GET https://registry.npmjs.org/nope', 1));
     const { deps, sleeps } = fakeReleaseAge();
-    await expect(runPnpm('/project', ['install'], environment, deps)).rejects.toThrow(
+    await expect(pnpmRunner(deps)('/project', ['install'], environment)).rejects.toThrow(
       'pnpm install exited with code 1',
     );
     expect(spawn).toHaveBeenCalledTimes(1);
@@ -64,7 +64,7 @@ describe("create-gco-app's install waits out the release-age race (gco-devkit#13
   it('never retries a command other than install, which keeps the terminal', async () => {
     spawn.mockImplementationOnce(childPrinting('', 1));
     const { deps, sleeps } = fakeReleaseAge();
-    await expect(runPnpm('/project', ['openapi:codegen'], environment, deps)).rejects.toThrow(
+    await expect(pnpmRunner(deps)('/project', ['openapi:codegen'], environment)).rejects.toThrow(
       'pnpm openapi:codegen exited with code 1',
     );
     expect(spawn).toHaveBeenCalledTimes(1);

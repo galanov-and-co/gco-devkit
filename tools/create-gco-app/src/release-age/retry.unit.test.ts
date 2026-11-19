@@ -226,6 +226,7 @@ describe('installWithReleaseAgeRetry', () => {
     expect(await installWithReleaseAgeRetry(h.install, h.deps)).toBe(tooYoung[3]);
     expect(h.calls()).toBe(MAX_INSTALL_ATTEMPTS);
     expect(h.sleeps).toHaveLength(MAX_INSTALL_ATTEMPTS - 1);
+    expect(h.logs.at(-1)).toBe('not waiting for pkg@1.0.3: the install already ran 4 times');
   });
 
   it('fails at once when the wait would pass the limit', async () => {
@@ -252,6 +253,10 @@ describe('installWithReleaseAgeRetry', () => {
     expect(h.sleeps.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(RELEASE_AGE_WAIT_LIMIT_MS);
     // …so it fails on the second error instead of waiting on.
     expect(h.calls()).toBe(2);
+    expect(h.logs[1]).toBe(
+      'not waiting for @sentry/server-utils@11.12.0: it passes the release-age gate in 360 s, ' +
+        'past the 900 s limit after 605 s of waiting',
+    );
   });
 
   it.each([
@@ -285,6 +290,7 @@ describe('installWithReleaseAgeRetry', () => {
     expect(await installWithReleaseAgeRetry(h.install, h.deps)).toBe(first);
     expect(h.calls()).toBe(1);
     expect(h.sleeps).toEqual([]);
+    expect(h.logs).toEqual(['not waiting for @sentry/core@11.12.0: no gate']);
   });
 });
 

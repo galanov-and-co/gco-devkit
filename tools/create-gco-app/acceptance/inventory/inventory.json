@@ -3391,6 +3391,8 @@
       "scaffolder|src/packaging.test.ts > packaging — the published tarball > ships every template git tracks — npm drops some names silently",
       "scaffolder|src/packaging.test.ts > packaging — the published tarball > ships the root registry template, so a scaffold from npm finds @galanov-and-co packages",
       "scaffolder|src/packaging.test.ts > packaging — the published tarball > ships the values-free env templates the secrets convention points at",
+      "scaffolder|src/release-age/node-deps.unit.test.ts > nodeReleaseAgeDeps asks pnpm itself > reads the gate with `pnpm config get minimumReleaseAge` where the install ran",
+      "scaffolder|src/release-age/node-deps.unit.test.ts > nodeReleaseAgeDeps asks pnpm itself > reads the publish time with `pnpm view <name>@<version> time --json`",
       "scaffolder|src/release-age/node-deps.unit.test.ts > parseGateMinutes > reads the minutes pnpm prints",
       "scaffolder|src/release-age/node-deps.unit.test.ts > parseGateMinutes > refuses \"\"",
       "scaffolder|src/release-age/node-deps.unit.test.ts > parseGateMinutes > refuses \"-1\"",
