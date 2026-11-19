@@ -7,6 +7,12 @@
   "web.nav.languages": "تىللار",
   "web.languages.heading": "تىل تاللاڭ",
   "web.notice.machineTranslation": "بۇ بەت ماشىنا تەرىپىدىن تەرجىمە قىلىنغان، خاتالىقلار بولۇشى مۇمكىن.",
+  "web.picker.label": "تىل",
+  "web.picker.search": "تىل ئىزدەش",
+  "web.picker.empty": "ماس كېلىدىغان تىل تېپىلمىدى",
+  "web.offer.line": "بۇ بەتنىڭ ئۇيغۇرچىسىمۇ بار.",
+  "web.offer.link": "ئۇيغۇرچە ئوقۇڭ",
+  "web.offer.close": "تاقاش",
   "api.greeting": "ياخشىمۇسىز، {name}!",
   "error.not_found": "بۇ ئادرېستا ھېچنېمە تېپىلمىدى.",
   "error.invalid_request": "ئىلتىماسنى ئوقۇغىلى بولمىدى. ئەۋەتىلگەن ئۇچۇرلارنى تەكشۈرۈپ قايتا سىناڭ.",
@@ -22,5 +28,9 @@
   "app.language.title": "تىل",
   "app.language.restartTitle": "ئورۇنلاشتۇرۇشنى ئۆزگەرتىش ئۈچۈن قايتا قوزغىتىڭ",
   "app.language.restartBody": "ئەپ بۇ تىلغا ماس ھالدا ئېكرانلىرىنى ئورۇنلاشتۇرۇش ئۈچۈن قايتا قوزغىلىدۇ.",
-  "app.language.restart": "قايتا قوزغىتىش"
+  "app.language.restart": "قايتا قوزغىتىش",
+  "app.picker.label": "تىل",
+  "app.picker.search": "تىل ئىزدەش",
+  "app.picker.empty": "ماس كېلىدىغان تىل تېپىلمىدى",
+  "app.picker.close": "يېپىش"
 }

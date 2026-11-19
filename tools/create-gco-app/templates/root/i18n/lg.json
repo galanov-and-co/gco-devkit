@@ -7,6 +7,12 @@
   "web.nav.languages": "Ennimi",
   "web.languages.heading": "Londa olulimi",
   "web.notice.machineTranslation": "Olupapula luno lwavvuunulwa ekyuma, era luyinza okuba n'ensobi.",
+  "web.picker.label": "Olulimi",
+  "web.picker.search": "Noonya ennimi",
+  "web.picker.empty": "Tewali lulimi luzuuliddwa",
+  "web.offer.line": "Olupapula luno lusangibwa ne mu Luganda.",
+  "web.offer.link": "Lusome mu Luganda",
+  "web.offer.close": "Ggalawo",
   "api.greeting": "Oli otya, {name}!",
   "error.not_found": "Tewali kyazuuliddwa ku ndagiriro eno.",
   "error.invalid_request": "Okusaba tekusobodde kusomwa. Kebera ebyaweerezebwa, oluvannyuma ddamu ogezeeko.",
@@ -22,5 +28,9 @@
   "app.language.title": "Olulimi",
   "app.language.restartTitle": "Ddamu okutandika okukyusa entereeza",
   "app.language.restartBody": "Apulikeesoni eddamu okutandika okutereeza entimbe zaayo olw'olulimi luno.",
-  "app.language.restart": "Ddamu okutandika"
+  "app.language.restart": "Ddamu okutandika",
+  "app.picker.label": "Olulimi",
+  "app.picker.search": "Noonya ennimi",
+  "app.picker.empty": "Tewali lulimi luzuuliddwa",
+  "app.picker.close": "Ggalawo"
 }

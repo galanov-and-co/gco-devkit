@@ -7,6 +7,12 @@
   "web.nav.languages": "ভাষা",
   "web.languages.heading": "একটি ভাষা বেছে নিন",
   "web.notice.machineTranslation": "এই পৃষ্ঠাটি যন্ত্রে অনুবাদ করা হয়েছে, এতে ভুল থাকতে পারে।",
+  "web.picker.label": "ভাষা",
+  "web.picker.search": "ভাষা খুঁজুন",
+  "web.picker.empty": "কোনো ভাষা মেলেনি",
+  "web.offer.line": "এই পৃষ্ঠাটি বাংলাতেও পাওয়া যায়।",
+  "web.offer.link": "বাংলায় পড়ুন",
+  "web.offer.close": "বন্ধ করুন",
   "api.greeting": "নমস্কার, {name}!",
   "error.not_found": "এই ঠিকানায় কিছু পাওয়া যায়নি।",
   "error.invalid_request": "অনুরোধটি পড়া গেল না। কী পাঠানো হয়েছে তা দেখে আবার চেষ্টা করুন।",
@@ -22,5 +28,9 @@
   "app.language.title": "ভাষা",
   "app.language.restartTitle": "লেআউট বদলাতে আবার চালু করুন",
   "app.language.restartBody": "এই ভাষার জন্য স্ক্রিনগুলি সাজাতে অ্যাপটি আবার চালু হবে।",
-  "app.language.restart": "আবার চালু করুন"
+  "app.language.restart": "আবার চালু করুন",
+  "app.picker.label": "ভাষা",
+  "app.picker.search": "ভাষা খুঁজুন",
+  "app.picker.empty": "কোনো ভাষা মেলেনি",
+  "app.picker.close": "বন্ধ করুন"
 }

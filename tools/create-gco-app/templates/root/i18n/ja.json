@@ -7,6 +7,12 @@
   "web.nav.languages": "言語",
   "web.languages.heading": "言語を選択",
   "web.notice.machineTranslation": "このページは機械翻訳されているため、誤りが含まれている場合があります。",
+  "web.picker.label": "言語",
+  "web.picker.search": "言語を検索",
+  "web.picker.empty": "一致する言語がありません",
+  "web.offer.line": "このページは日本語でもご覧いただけます。",
+  "web.offer.link": "日本語で読む",
+  "web.offer.close": "閉じる",
   "api.greeting": "こんにちは、{name} さん！",
   "error.not_found": "このアドレスには何も見つかりませんでした。",
   "error.invalid_request": "リクエストを読み取れませんでした。送信内容を確認して、もう一度お試しください。",
@@ -22,5 +28,9 @@
   "app.language.title": "言語",
   "app.language.restartTitle": "再起動してレイアウトを変更します",
   "app.language.restartBody": "この言語に合わせて画面を配置するため、アプリを再起動します。",
-  "app.language.restart": "再起動"
+  "app.language.restart": "再起動",
+  "app.picker.label": "言語",
+  "app.picker.search": "言語を検索",
+  "app.picker.empty": "一致する言語がありません",
+  "app.picker.close": "閉じる"
 }

@@ -7,6 +7,12 @@
   "web.nav.languages": "Мовы",
   "web.languages.heading": "Выберыце мову",
   "web.notice.machineTranslation": "Гэтая старонка перакладзена машынай і можа змяшчаць памылкі.",
+  "web.picker.label": "Мова",
+  "web.picker.search": "Пошук моў",
+  "web.picker.empty": "Ніводная мова не адпавядае запыту",
+  "web.offer.line": "Гэтая старонка таксама даступная па-беларуску.",
+  "web.offer.link": "Чытаць па-беларуску",
+  "web.offer.close": "Закрыць",
   "api.greeting": "Прывітанне, {name}!",
   "error.not_found": "Па гэтым адрасе нічога не знойдзена.",
   "error.invalid_request": "Не ўдалося прачытаць запыт. Праверце адпраўленыя даныя і паўтарыце спробу.",
@@ -22,5 +28,9 @@
   "app.language.title": "Мова",
   "app.language.restartTitle": "Перазапусціце, каб змяніць кампаноўку",
   "app.language.restartBody": "Дадатак перазапусціцца, каб размясціць экраны для гэтай мовы.",
-  "app.language.restart": "Перазапусціць"
+  "app.language.restart": "Перазапусціць",
+  "app.picker.label": "Мова",
+  "app.picker.search": "Пошук моў",
+  "app.picker.empty": "Ніводная мова не адпавядае запыту",
+  "app.picker.close": "Закрыць"
 }

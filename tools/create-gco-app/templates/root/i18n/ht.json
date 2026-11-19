@@ -7,6 +7,12 @@
   "web.nav.languages": "Lang",
   "web.languages.heading": "Chwazi yon lang",
   "web.notice.machineTranslation": "Se yon machin ki tradui paj sa a, kidonk li ka gen erè.",
+  "web.picker.label": "Lang",
+  "web.picker.search": "Chèche yon lang",
+  "web.picker.empty": "Pa gen okenn lang ki koresponn",
+  "web.offer.line": "Paj sa a disponib an kreyòl ayisyen tou.",
+  "web.offer.link": "Li l an kreyòl ayisyen",
+  "web.offer.close": "Fèmen",
   "api.greeting": "Bonjou, {name}!",
   "error.not_found": "Nou pa jwenn anyen nan adrès sa a.",
   "error.invalid_request": "Nou pa t kapab li demann nan. Tcheke sa ki te voye epi eseye ankò.",
@@ -22,5 +28,9 @@
   "app.language.title": "Lang",
   "app.language.restartTitle": "Rekòmanse pou chanje dispozisyon an",
   "app.language.restartBody": "Aplikasyon an ap rekòmanse pou l ranje ekran li yo pou lang sa a.",
-  "app.language.restart": "Rekòmanse"
+  "app.language.restart": "Rekòmanse",
+  "app.picker.label": "Lang",
+  "app.picker.search": "Chèche yon lang",
+  "app.picker.empty": "Pa gen okenn lang ki koresponn",
+  "app.picker.close": "Fèmen"
 }

@@ -7,6 +7,12 @@
   "web.nav.languages": "Lingwi",
   "web.languages.heading": "Agħżel lingwa",
   "web.notice.machineTranslation": "Din il-paġna ġiet tradotta b'magna u jista' jkun fiha żbalji.",
+  "web.picker.label": "Lingwa",
+  "web.picker.search": "Fittex il-lingwi",
+  "web.picker.empty": "L-ebda lingwa ma taqbel",
+  "web.offer.line": "Din il-paġna tinsab ukoll bil-Malti.",
+  "web.offer.link": "Aqraha bil-Malti",
+  "web.offer.close": "Agħlaq",
   "api.greeting": "Bonġu, {name}!",
   "error.not_found": "Ma nstab xejn f'dan l-indirizz.",
   "error.invalid_request": "It-talba ma setgħetx tinqara. Iċċekkja dak li ntbagħat u erġa' pprova.",
@@ -22,5 +28,9 @@
   "app.language.title": "Lingwa",
   "app.language.restartTitle": "Ibda mill-ġdid biex jinbidel it-tqassim",
   "app.language.restartBody": "L-app tibda mill-ġdid biex tqassam l-iskrins tagħha għal din il-lingwa.",
-  "app.language.restart": "Ibda mill-ġdid"
+  "app.language.restart": "Ibda mill-ġdid",
+  "app.picker.label": "Lingwa",
+  "app.picker.search": "Fittex il-lingwi",
+  "app.picker.empty": "L-ebda lingwa ma taqbel",
+  "app.picker.close": "Agħlaq"
 }

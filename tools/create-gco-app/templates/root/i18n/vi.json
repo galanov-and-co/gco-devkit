@@ -7,6 +7,12 @@
   "web.nav.languages": "Ngôn ngữ",
   "web.languages.heading": "Chọn một ngôn ngữ",
   "web.notice.machineTranslation": "Trang này được dịch bằng máy và có thể có sai sót.",
+  "web.picker.label": "Ngôn ngữ",
+  "web.picker.search": "Tìm ngôn ngữ",
+  "web.picker.empty": "Không có ngôn ngữ nào phù hợp",
+  "web.offer.line": "Trang này cũng có bản tiếng Việt.",
+  "web.offer.link": "Đọc bằng tiếng Việt",
+  "web.offer.close": "Đóng",
   "api.greeting": "Xin chào, {name}!",
   "error.not_found": "Không tìm thấy gì tại địa chỉ này.",
   "error.invalid_request": "Không thể đọc được yêu cầu. Hãy kiểm tra lại dữ liệu đã gửi và thử lại.",
@@ -22,5 +28,9 @@
   "app.language.title": "Ngôn ngữ",
   "app.language.restartTitle": "Khởi động lại để đổi bố cục",
   "app.language.restartBody": "Ứng dụng sẽ khởi động lại để bố trí các màn hình cho ngôn ngữ này.",
-  "app.language.restart": "Khởi động lại"
+  "app.language.restart": "Khởi động lại",
+  "app.picker.label": "Ngôn ngữ",
+  "app.picker.search": "Tìm ngôn ngữ",
+  "app.picker.empty": "Không có ngôn ngữ nào phù hợp",
+  "app.picker.close": "Đóng"
 }

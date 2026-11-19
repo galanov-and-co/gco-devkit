@@ -7,6 +7,12 @@
   "web.nav.languages": "Mga Lengguwahe",
   "web.languages.heading": "Magpili nin lengguwahe",
   "web.notice.machineTranslation": "An pahinang ini tinradusir nin makina asin tibaad igwa nin mga sala.",
+  "web.picker.label": "Lengguwahe",
+  "web.picker.search": "Maghanap nin lengguwahe",
+  "web.picker.empty": "Mayong nakuang lengguwahe",
+  "web.offer.line": "Igwa man an pahinang ini sa Bikol Sentral.",
+  "web.offer.link": "Basahon sa Bikol Sentral",
+  "web.offer.close": "Isara",
   "api.greeting": "Kumusta, {name}!",
   "error.not_found": "Mayong nakua sa direksyon na ini.",
   "error.invalid_request": "Dai nabasa an kahagadan. Siyasaton an ipinadara asin probaran giraray.",
@@ -22,5 +28,9 @@
   "app.language.title": "Lengguwahe",
   "app.language.restartTitle": "I-restart tanganing mabago an layout",
   "app.language.restartBody": "Mare-restart an app tanganing iayos an mga screen kaini para sa lengguwaheng ini.",
-  "app.language.restart": "I-restart"
+  "app.language.restart": "I-restart",
+  "app.picker.label": "Lengguwahe",
+  "app.picker.search": "Maghanap nin lengguwahe",
+  "app.picker.empty": "Mayong nakuang lengguwahe",
+  "app.picker.close": "Isara"
 }

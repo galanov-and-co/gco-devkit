@@ -7,6 +7,12 @@
   "web.nav.languages": "भासो",
   "web.languages.heading": "भास वेंचात",
   "web.notice.machineTranslation": "हें पान यंत्रान अणकारलां, तातूंत चुको आसूंक शकतात.",
+  "web.picker.label": "भास",
+  "web.picker.search": "भासो सोदात",
+  "web.picker.empty": "जुळपी भास मेळ्ळी ना",
+  "web.offer.line": "हें पान कोंकणींतय आसा.",
+  "web.offer.link": "कोंकणींत वाचात",
+  "web.offer.close": "बंद करात",
   "api.greeting": "नमस्कार, {name}!",
   "error.not_found": "ह्या पत्त्यार कांयच मेळ्ळें ना.",
   "error.invalid_request": "विनंती वाचूंक मेळ्ळी ना. किदें धाडलां तें तपासात आनी परत यत्न करात.",
@@ -22,5 +28,9 @@
   "app.language.title": "भास",
   "app.language.restartTitle": "मांडावळ बदलपाक परत सुरू करात",
   "app.language.restartBody": "ह्या भाशेखातीर पडदे मांडपाक ॲप परत सुरू जाता.",
-  "app.language.restart": "परत सुरू करात"
+  "app.language.restart": "परत सुरू करात",
+  "app.picker.label": "भास",
+  "app.picker.search": "भासो सोदात",
+  "app.picker.empty": "जुळपी भास मेळ्ळी ना",
+  "app.picker.close": "बंद करात"
 }

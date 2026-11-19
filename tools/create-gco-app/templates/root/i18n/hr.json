@@ -7,6 +7,12 @@
   "web.nav.languages": "Jezici",
   "web.languages.heading": "Odaberite jezik",
   "web.notice.machineTranslation": "Ova je stranica strojno prevedena i može sadržavati pogreške.",
+  "web.picker.label": "Jezik",
+  "web.picker.search": "Pretražite jezike",
+  "web.picker.empty": "Nijedan jezik ne odgovara pretrazi",
+  "web.offer.line": "Ova je stranica dostupna i na hrvatskom.",
+  "web.offer.link": "Pročitajte je na hrvatskom",
+  "web.offer.close": "Zatvorite",
   "api.greeting": "Pozdrav, {name}!",
   "error.not_found": "Na ovoj adresi nije pronađeno ništa.",
   "error.invalid_request": "Zahtjev nije bilo moguće pročitati. Provjerite poslane podatke i pokušajte ponovno.",
@@ -22,5 +28,9 @@
   "app.language.title": "Jezik",
   "app.language.restartTitle": "Ponovno pokretanje radi promjene rasporeda",
   "app.language.restartBody": "Aplikacija se ponovno pokreće kako bi rasporedila zaslone za ovaj jezik.",
-  "app.language.restart": "Ponovno pokrenite"
+  "app.language.restart": "Ponovno pokrenite",
+  "app.picker.label": "Jezik",
+  "app.picker.search": "Pretražite jezike",
+  "app.picker.empty": "Nijedan jezik ne odgovara pretrazi",
+  "app.picker.close": "Zatvorite"
 }

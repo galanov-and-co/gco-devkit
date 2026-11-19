@@ -7,6 +7,12 @@
   "web.nav.languages": "Línguas",
   "web.languages.heading": "Skolhe un língua",
   "web.notice.machineTranslation": "Es pájina foi traduzidu pa máquina i pode ten eru.",
+  "web.picker.label": "Língua",
+  "web.picker.search": "Buska línguas",
+  "web.picker.empty": "Nu ka atxa nenhun língua",
+  "web.offer.line": "Es pájina sta tanbê na kabuverdianu.",
+  "web.offer.link": "Lé-l na kabuverdianu",
+  "web.offer.close": "Fitxa",
   "api.greeting": "Olá, {name}!",
   "error.not_found": "Nu ka atxa nada na es endereso.",
   "error.invalid_request": "Nu ka konsigi lé pedidu. Verifika kuza ki bu manda i tenta otu ves.",
@@ -22,5 +28,9 @@
   "app.language.title": "Língua",
   "app.language.restartTitle": "Reinisia pa muda disposison di ekran",
   "app.language.restartBody": "Aplikason ta reinisia pa organiza ses ekran pa es língua.",
-  "app.language.restart": "Reinisia"
+  "app.language.restart": "Reinisia",
+  "app.picker.label": "Língua",
+  "app.picker.search": "Buska línguas",
+  "app.picker.empty": "Nu ka atxa nenhun língua",
+  "app.picker.close": "Fitxa"
 }

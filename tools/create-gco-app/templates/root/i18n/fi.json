@@ -7,6 +7,12 @@
   "web.nav.languages": "Kielet",
   "web.languages.heading": "Valitse kieli",
   "web.notice.machineTranslation": "Tämä sivu on konekäännetty ja voi sisältää virheitä.",
+  "web.picker.label": "Kieli",
+  "web.picker.search": "Hae kieliä",
+  "web.picker.empty": "Hakua vastaavaa kieltä ei löytynyt",
+  "web.offer.line": "Tämä sivu on saatavilla myös suomeksi.",
+  "web.offer.link": "Lue suomeksi",
+  "web.offer.close": "Sulje",
   "api.greeting": "Hei, {name}!",
   "error.not_found": "Tästä osoitteesta ei löytynyt mitään.",
   "error.invalid_request": "Pyyntöä ei voitu lukea. Tarkista lähetetyt tiedot ja yritä uudelleen.",
@@ -22,5 +28,9 @@
   "app.language.title": "Kieli",
   "app.language.restartTitle": "Käynnistä uudelleen, jotta asettelu vaihtuu",
   "app.language.restartBody": "Sovellus käynnistyy uudelleen ja asettelee näkymänsä tälle kielelle.",
-  "app.language.restart": "Käynnistä uudelleen"
+  "app.language.restart": "Käynnistä uudelleen",
+  "app.picker.label": "Kieli",
+  "app.picker.search": "Hae kieliä",
+  "app.picker.empty": "Hakua vastaavaa kieltä ei löytynyt",
+  "app.picker.close": "Sulje"
 }

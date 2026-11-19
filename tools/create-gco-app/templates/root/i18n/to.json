@@ -7,6 +7,12 @@
   "web.nav.languages": "Ngaahi lea",
   "web.languages.heading": "Fili ha lea",
   "web.notice.machineTranslation": "Naʻe liliu ʻa e peesi ni ʻe ha mīsini, pea ʻe ʻi ai nai ha ngaahi fehalaaki.",
+  "web.picker.label": "Lea",
+  "web.picker.search": "Kumi ha lea",
+  "web.picker.empty": "Naʻe ʻikai ʻilo ha lea",
+  "web.offer.line": "ʻOku maʻu foki ʻa e peesi ni ʻi he lea faka-Tonga.",
+  "web.offer.link": "Lau ia ʻi he lea faka-Tonga",
+  "web.offer.close": "Tāpuni",
   "api.greeting": "Mālō e lelei, {name}!",
   "error.not_found": "Naʻe ʻikai ʻilo ha meʻa ʻi he tuʻasila ni.",
   "error.invalid_request": "Naʻe ʻikai lava ʻo lau ʻa e kole. Vakaiʻi ʻa e meʻa naʻe ʻave pea toe feinga.",
@@ -22,5 +28,9 @@
   "app.language.title": "Lea",
   "app.language.restartTitle": "Toe kamata ke liliu ʻa e fōtunga",
   "app.language.restartBody": "ʻE toe kamata ʻa e polokalama ke fokotuʻutuʻu ʻa e ngaahi mata ki he lea ni.",
-  "app.language.restart": "Toe kamata"
+  "app.language.restart": "Toe kamata",
+  "app.picker.label": "Lea",
+  "app.picker.search": "Kumi ha lea",
+  "app.picker.empty": "Naʻe ʻikai ʻilo ha lea",
+  "app.picker.close": "Tāpuni"
 }

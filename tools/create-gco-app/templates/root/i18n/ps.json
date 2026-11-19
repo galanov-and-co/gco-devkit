@@ -7,6 +7,12 @@
   "web.nav.languages": "ژبې",
   "web.languages.heading": "یوه ژبه وټاکئ",
   "web.notice.machineTranslation": "دا پاڼه د ماشین له خوا ژباړل شوې ده او کېدای شي تېروتنې ولري.",
+  "web.picker.label": "ژبه",
+  "web.picker.search": "ژبې ولټوئ",
+  "web.picker.empty": "له لټون سره هېڅ ژبه سمون نه خوري",
+  "web.offer.line": "دا پاڼه په پښتو هم شته.",
+  "web.offer.link": "په پښتو یې ولولئ",
+  "web.offer.close": "بندول",
   "api.greeting": "سلام، {name}!",
   "error.not_found": "په دې پته هېڅ نه وموندل شو.",
   "error.invalid_request": "غوښتنه ونه لوستل شوه. وګورئ چې څه ولېږل شول او بیا هڅه وکړئ.",
@@ -22,5 +28,9 @@
   "app.language.title": "ژبه",
   "app.language.restartTitle": "د ترتیب بدلولو لپاره بیا پیل",
   "app.language.restartBody": "اپلیکیشن بیا پیلېږي ترڅو خپلې پردې د دې ژبې لپاره ترتیب کړي.",
-  "app.language.restart": "بیا پیل"
+  "app.language.restart": "بیا پیل",
+  "app.picker.label": "ژبه",
+  "app.picker.search": "ژبې ولټوئ",
+  "app.picker.empty": "له لټون سره هېڅ ژبه سمون نه خوري",
+  "app.picker.close": "بندول"
 }

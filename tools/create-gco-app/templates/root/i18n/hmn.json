@@ -7,6 +7,12 @@
   "web.nav.languages": "Cov Hom Lus",
   "web.languages.heading": "Xaiv ib hom lus",
   "web.notice.machineTranslation": "Nplooj ntawv no raug txhais los ntawm tshuab thiab tej zaum muaj qhov yuam kev.",
+  "web.picker.label": "Hom Lus",
+  "web.picker.search": "Nrhiav hom lus",
+  "web.picker.empty": "Tsis muaj hom lus twg phim qhov koj nrhiav",
+  "web.offer.line": "Nplooj ntawv no kuj muaj ua lus Hmoob.",
+  "web.offer.link": "Nyeem ua lus Hmoob",
+  "web.offer.close": "Kaw",
   "api.greeting": "Nyob zoo, {name}!",
   "error.not_found": "Tsis pom dab tsi ntawm qhov chaw nyob no.",
   "error.invalid_request": "Nyeem tsis tau qhov kev thov. Xyuas tej yam uas xa tuaj thiab sim dua.",
@@ -22,5 +28,9 @@
   "app.language.title": "Hom Lus",
   "app.language.restartTitle": "Rov qhib dua kom hloov kev teeb nplooj ntawv",
   "app.language.restartBody": "Lub app yuav rov qhib dua kom teeb nws cov nplooj raws hom lus no.",
-  "app.language.restart": "Rov qhib dua"
+  "app.language.restart": "Rov qhib dua",
+  "app.picker.label": "Hom Lus",
+  "app.picker.search": "Nrhiav hom lus",
+  "app.picker.empty": "Tsis muaj hom lus twg phim qhov koj nrhiav",
+  "app.picker.close": "Kaw"
 }

@@ -7,6 +7,12 @@
   "web.nav.languages": "Thiomi",
   "web.languages.heading": "Thuura rũthiomi",
   "web.notice.machineTranslation": "Karatathĩ gaka nĩgataũrĩtwo nĩ mũthini, na no gakorwo na mahĩtia.",
+  "web.picker.label": "Rũthiomi",
+  "web.picker.search": "Caria thiomi",
+  "web.picker.empty": "Gũtirĩ rũthiomi rũringanĩte na ũrĩa ũracaria",
+  "web.offer.line": "Karatathĩ gaka karĩ ho o na Gĩkũyũ.",
+  "web.offer.link": "Gathome na Gĩkũyũ",
+  "web.offer.close": "Eheria",
   "api.greeting": "Wĩ mwega, {name}!",
   "error.not_found": "Gũtirĩ kĩndũ kĩonekete harĩ aderesi ĩno.",
   "error.invalid_request": "Ihooya rĩaku rĩtingĩthomeka. Rora kĩrĩa gĩatũmwo, ũcooke ũgerie rĩngĩ.",
@@ -22,5 +28,9 @@
   "app.language.title": "Rũthiomi",
   "app.language.restartTitle": "Ambĩrĩria rĩngĩ nĩguo ũgarũre mũhaarĩro",
   "app.language.restartBody": "Porogiramu nĩĩkwambĩrĩria rĩngĩ nĩguo ĩhaarĩrĩrie mĩonereria yayo kũringana na rũthiomi rũrũ.",
-  "app.language.restart": "Ambĩrĩria rĩngĩ"
+  "app.language.restart": "Ambĩrĩria rĩngĩ",
+  "app.picker.label": "Rũthiomi",
+  "app.picker.search": "Caria thiomi",
+  "app.picker.empty": "Gũtirĩ rũthiomi rũringanĩte na ũrĩa ũracaria",
+  "app.picker.close": "Hinga"
 }

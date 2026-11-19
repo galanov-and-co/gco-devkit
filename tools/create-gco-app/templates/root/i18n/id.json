@@ -7,6 +7,12 @@
   "web.nav.languages": "Bahasa",
   "web.languages.heading": "Pilih bahasa",
   "web.notice.machineTranslation": "Halaman ini diterjemahkan oleh mesin dan mungkin mengandung kesalahan.",
+  "web.picker.label": "Bahasa",
+  "web.picker.search": "Cari bahasa",
+  "web.picker.empty": "Tidak ada bahasa yang cocok",
+  "web.offer.line": "Halaman ini juga tersedia dalam bahasa Indonesia.",
+  "web.offer.link": "Baca dalam bahasa Indonesia",
+  "web.offer.close": "Tutup",
   "api.greeting": "Halo, {name}!",
   "error.not_found": "Tidak ada yang ditemukan di alamat ini.",
   "error.invalid_request": "Permintaan tidak dapat dibaca. Periksa data yang dikirim, lalu coba lagi.",
@@ -22,5 +28,9 @@
   "app.language.title": "Bahasa",
   "app.language.restartTitle": "Mulai ulang untuk mengubah tata letak",
   "app.language.restartBody": "Aplikasi akan dimulai ulang untuk menata layarnya sesuai bahasa ini.",
-  "app.language.restart": "Mulai ulang"
+  "app.language.restart": "Mulai ulang",
+  "app.picker.label": "Bahasa",
+  "app.picker.search": "Cari bahasa",
+  "app.picker.empty": "Tidak ada bahasa yang cocok",
+  "app.picker.close": "Tutup"
 }

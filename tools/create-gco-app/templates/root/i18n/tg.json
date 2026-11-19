@@ -7,6 +7,12 @@
   "web.nav.languages": "Забонҳо",
   "web.languages.heading": "Забонро интихоб кунед",
   "web.notice.machineTranslation": "Ин саҳифа бо мошин тарҷума шудааст ва метавонад хато дошта бошад.",
+  "web.picker.label": "Забон",
+  "web.picker.search": "Ҷустуҷӯи забонҳо",
+  "web.picker.empty": "Забони мувофиқ ёфт нашуд",
+  "web.offer.line": "Ин саҳифа бо забони тоҷикӣ низ дастрас аст.",
+  "web.offer.link": "Онро бо забони тоҷикӣ хонед",
+  "web.offer.close": "Пӯшидан",
   "api.greeting": "Салом, {name}!",
   "error.not_found": "Дар ин суроға ҳеҷ чиз ёфт нашуд.",
   "error.invalid_request": "Дархост хонда нашуд. Маълумоти фиристодашударо санҷед ва бори дигар кӯшиш кунед.",
@@ -22,5 +28,9 @@
   "app.language.title": "Забон",
   "app.language.restartTitle": "Барои тағйири тарҳбандӣ аз нав оғоз кунед",
   "app.language.restartBody": "Барнома аз нав оғоз мешавад, то саҳифаҳои худро барои ин забон тарҳбандӣ кунад.",
-  "app.language.restart": "Аз нав оғоз кардан"
+  "app.language.restart": "Аз нав оғоз кардан",
+  "app.picker.label": "Забон",
+  "app.picker.search": "Ҷустуҷӯи забонҳо",
+  "app.picker.empty": "Забони мувофиқ ёфт нашуд",
+  "app.picker.close": "Пӯшидан"
 }

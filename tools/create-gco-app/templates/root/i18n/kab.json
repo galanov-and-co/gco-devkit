@@ -7,6 +7,12 @@
   "web.nav.languages": "Tutlayin",
   "web.languages.heading": "Fren tutlayt",
   "web.notice.machineTranslation": "Asebter-a yettwasuqel s wudem awurman, yezmer ad yesɛu tuccḍiwin.",
+  "web.picker.label": "Tutlayt",
+  "web.picker.search": "Nadi tutlayin",
+  "web.picker.empty": "Ulac tutlayt i yemṣadan",
+  "web.offer.line": "Asebter-a yella daɣen s teqbaylit.",
+  "web.offer.link": "Ɣer-it s teqbaylit",
+  "web.offer.close": "Mdel",
   "api.greeting": "Azul, {name}!",
   "error.not_found": "Ulac acemma deg tansa-agi.",
   "error.invalid_request": "Asuter ur yettwaɣra ara. Senqed ayen i yettwaznen, sakin ɛreḍ tikkelt-nniḍen.",
@@ -22,5 +28,9 @@
   "app.language.title": "Tutlayt",
   "app.language.restartTitle": "Ales asenker akken ad ibeddel uɣawas",
   "app.language.restartBody": "Asnas ad yales asenker akken ad yeg aɣawas n yigdilen-is i tutlayt-a.",
-  "app.language.restart": "Ales asenker"
+  "app.language.restart": "Ales asenker",
+  "app.picker.label": "Tutlayt",
+  "app.picker.search": "Nadi tutlayin",
+  "app.picker.empty": "Ulac tutlayt i yemṣadan",
+  "app.picker.close": "Mdel"
 }

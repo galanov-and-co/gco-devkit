@@ -7,6 +7,12 @@
   "web.nav.languages": "Zinenero",
   "web.languages.heading": "Sankhani chinenero",
   "web.notice.machineTranslation": "Tsamba ili linamasuliridwa ndi makina ndipo lingakhale ndi zolakwika.",
+  "web.picker.label": "Chinenero",
+  "web.picker.search": "Sakani zinenero",
+  "web.picker.empty": "Palibe chinenero chogwirizana ndi zimene mwasaka",
+  "web.offer.line": "Tsamba ili likupezekanso m'Chichewa.",
+  "web.offer.link": "Liwerengeni m'Chichewa",
+  "web.offer.close": "Tsekani",
   "api.greeting": "Moni, {name}!",
   "error.not_found": "Palibe chimene chapezeka pa adiresi iyi.",
   "error.invalid_request": "Pempho lanu silinawerengeke. Onani zimene zatumizidwa ndipo yesaninso.",
@@ -22,5 +28,9 @@
   "app.language.title": "Chinenero",
   "app.language.restartTitle": "Yambitsaninso kuti masanjidwe asinthe",
   "app.language.restartBody": "Pulogalamuyi idzayambiranso kuti ikonze mawonekedwe a zenera lake molingana ndi chinenerochi.",
-  "app.language.restart": "Yambitsaninso"
+  "app.language.restart": "Yambitsaninso",
+  "app.picker.label": "Chinenero",
+  "app.picker.search": "Sakani zinenero",
+  "app.picker.empty": "Palibe chinenero chogwirizana ndi zimene mwasaka",
+  "app.picker.close": "Tsekani"
 }

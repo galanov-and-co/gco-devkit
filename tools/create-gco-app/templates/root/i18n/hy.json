@@ -7,6 +7,12 @@
   "web.nav.languages": "Լեզուներ",
   "web.languages.heading": "Ընտրեք լեզու",
   "web.notice.machineTranslation": "Այս էջը թարգմանվել է մեքենայական եղանակով և կարող է սխալներ պարունակել։",
+  "web.picker.label": "Լեզու",
+  "web.picker.search": "Որոնել լեզուներ",
+  "web.picker.empty": "Համապատասխան լեզու չգտնվեց",
+  "web.offer.line": "Այս էջը հասանելի է նաև հայերենով։",
+  "web.offer.link": "Կարդալ հայերենով",
+  "web.offer.close": "Փակել",
   "api.greeting": "Բարև, {name}!",
   "error.not_found": "Այս հասցեում ոչինչ չգտնվեց։",
   "error.invalid_request": "Հարցումը չհաջողվեց կարդալ։ Ստուգեք ուղարկված տվյալները և նորից փորձեք։",
@@ -22,5 +28,9 @@
   "app.language.title": "Լեզու",
   "app.language.restartTitle": "Վերագործարկեք դասավորությունը փոխելու համար",
   "app.language.restartBody": "Հավելվածը վերագործարկվում է, որպեսզի էկրանները դասավորի այս լեզվի համար։",
-  "app.language.restart": "Վերագործարկել"
+  "app.language.restart": "Վերագործարկել",
+  "app.picker.label": "Լեզու",
+  "app.picker.search": "Որոնել լեզուներ",
+  "app.picker.empty": "Համապատասխան լեզու չգտնվեց",
+  "app.picker.close": "Փակել"
 }

@@ -7,6 +7,12 @@
   "web.nav.languages": "Sprog",
   "web.languages.heading": "Vælg et sprog",
   "web.notice.machineTranslation": "Denne side er maskinoversat og kan indeholde fejl.",
+  "web.picker.label": "Sprog",
+  "web.picker.search": "Søg efter sprog",
+  "web.picker.empty": "Intet sprog passer til søgningen",
+  "web.offer.line": "Denne side findes også på dansk.",
+  "web.offer.link": "Læs den på dansk",
+  "web.offer.close": "Luk",
   "api.greeting": "Hej {name}!",
   "error.not_found": "Der blev ikke fundet noget på denne adresse.",
   "error.invalid_request": "Anmodningen kunne ikke læses. Kontrollér det, der blev sendt, og prøv igen.",
@@ -22,5 +28,9 @@
   "app.language.title": "Sprog",
   "app.language.restartTitle": "Genstart for at ændre layoutet",
   "app.language.restartBody": "Appen genstarter for at tilpasse skærmenes layout til dette sprog.",
-  "app.language.restart": "Genstart"
+  "app.language.restart": "Genstart",
+  "app.picker.label": "Sprog",
+  "app.picker.search": "Søg efter sprog",
+  "app.picker.empty": "Intet sprog passer til søgningen",
+  "app.picker.close": "Luk"
 }

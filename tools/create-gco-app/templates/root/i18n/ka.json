@@ -7,6 +7,12 @@
   "web.nav.languages": "ენები",
   "web.languages.heading": "აირჩიეთ ენა",
   "web.notice.machineTranslation": "ეს გვერდი მანქანურად ითარგმნა და შეიძლება შეცდომები შეიცავდეს.",
+  "web.picker.label": "ენა",
+  "web.picker.search": "ენების ძიება",
+  "web.picker.empty": "შესაბამისი ენა ვერ მოიძებნა",
+  "web.offer.line": "ეს გვერდი ქართულადაც არის ხელმისაწვდომი.",
+  "web.offer.link": "წაიკითხეთ ქართულად",
+  "web.offer.close": "დახურვა",
   "api.greeting": "გამარჯობა, {name}!",
   "error.not_found": "ამ მისამართზე ვერაფერი მოიძებნა.",
   "error.invalid_request": "მოთხოვნის წაკითხვა ვერ მოხერხდა. შეამოწმეთ გაგზავნილი მონაცემები და სცადეთ ხელახლა.",
@@ -22,5 +28,9 @@
   "app.language.title": "ენა",
   "app.language.restartTitle": "განლაგების შესაცვლელად გადატვირთეთ",
   "app.language.restartBody": "აპი გადაიტვირთება, რომ ეკრანები ამ ენისთვის განალაგოს.",
-  "app.language.restart": "გადატვირთვა"
+  "app.language.restart": "გადატვირთვა",
+  "app.picker.label": "ენა",
+  "app.picker.search": "ენების ძიება",
+  "app.picker.empty": "შესაბამისი ენა ვერ მოიძებნა",
+  "app.picker.close": "დახურვა"
 }

@@ -7,6 +7,12 @@
   "web.nav.languages": "Minɔ́kɔ",
   "web.languages.heading": "Poná monɔ́kɔ",
   "web.notice.machineTranslation": "Lokásá oyo ebongolámí na masíni, mpé ekokí kozala na mabungá.",
+  "web.picker.label": "Monɔ́kɔ",
+  "web.picker.search": "Luká minɔ́kɔ",
+  "web.picker.empty": "Monɔ́kɔ mɔ́kɔ́ tɛ́ ekokání na oyo olukí",
+  "web.offer.line": "Lokásá oyo ezali mpé na lingála.",
+  "web.offer.link": "Tángá yango na lingála",
+  "web.offer.close": "Longolá",
   "api.greeting": "Mbóte, {name}!",
   "error.not_found": "Eloko mɔ́kɔ́ tɛ́ ezwámí na adrɛsi oyo.",
   "error.invalid_request": "Bosɛngi ekokaki kotángama tɛ́. Talá maye matindámaki mpé meká lisusu.",
@@ -22,5 +28,9 @@
   "app.language.title": "Monɔ́kɔ",
   "app.language.restartTitle": "Bandá lisusu mpɔ̂ na kobóngola bobongisi ya ekránɛ",
   "app.language.restartBody": "Aplikasyɔ ekobanda lisusu mpɔ̂ na kobongisa ekránɛ na yango mpɔ̂ na monɔ́kɔ oyo.",
-  "app.language.restart": "Bandá lisusu"
+  "app.language.restart": "Bandá lisusu",
+  "app.picker.label": "Monɔ́kɔ",
+  "app.picker.search": "Luká minɔ́kɔ",
+  "app.picker.empty": "Monɔ́kɔ mɔ́kɔ́ tɛ́ ekokání na oyo olukí",
+  "app.picker.close": "Kangá"
 }

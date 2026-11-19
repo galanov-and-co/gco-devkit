@@ -7,6 +7,12 @@
   "web.nav.languages": "Bahsa",
   "web.languages.heading": "Pilèh bahsa",
   "web.notice.machineTranslation": "Laman nyoe geutarjamah lé mesén, mungkén na keusalahan.",
+  "web.picker.label": "Bahsa",
+  "web.picker.search": "Mita bahsa",
+  "web.picker.empty": "Hana bahsa nyang cocok",
+  "web.offer.line": "Laman nyoe na cit ngon bahsa Acèh.",
+  "web.offer.link": "Beuet ngon bahsa Acèh",
+  "web.offer.close": "Tôp",
   "api.greeting": "Hai, {name}!",
   "error.not_found": "Hana meuteumèe sapeue bak alamat nyoe.",
   "error.invalid_request": "Peumeunta nyan hana hase teubaca. Pareksa peue nyang ka teukirém, laju ci lom.",
@@ -22,5 +28,9 @@
   "app.language.title": "Bahsa",
   "app.language.restartTitle": "Peuphôn lom keu gantoe susunan",
   "app.language.restartBody": "Aplikasi nyoe peuphôn lom mangat susunan layar cocok ngon bahsa nyoe.",
-  "app.language.restart": "Peuphôn lom"
+  "app.language.restart": "Peuphôn lom",
+  "app.picker.label": "Bahsa",
+  "app.picker.search": "Mita bahsa",
+  "app.picker.empty": "Hana bahsa nyang cocok",
+  "app.picker.close": "Tôp"
 }

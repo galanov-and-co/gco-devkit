@@ -7,6 +7,12 @@
   "web.nav.languages": "Språk",
   "web.languages.heading": "Vel eit språk",
   "web.notice.machineTranslation": "Denne sida er maskinomsett og kan innehalde feil.",
+  "web.picker.label": "Språk",
+  "web.picker.search": "Søk etter språk",
+  "web.picker.empty": "Fann ingen språk",
+  "web.offer.line": "Denne sida finst òg på nynorsk.",
+  "web.offer.link": "Les sida på nynorsk",
+  "web.offer.close": "Lukk",
   "api.greeting": "Hei, {name}!",
   "error.not_found": "Fann ingenting på denne adressa.",
   "error.invalid_request": "Klarte ikkje å lese førespurnaden. Sjekk det som blei sendt, og prøv på nytt.",
@@ -22,5 +28,9 @@
   "app.language.title": "Språk",
   "app.language.restartTitle": "Start på nytt for å endre oppsettet",
   "app.language.restartBody": "Appen startar på nytt for å tilpasse skjermane til dette språket.",
-  "app.language.restart": "Start på nytt"
+  "app.language.restart": "Start på nytt",
+  "app.picker.label": "Språk",
+  "app.picker.search": "Søk etter språk",
+  "app.picker.empty": "Fann ingen språk",
+  "app.picker.close": "Lukk"
 }

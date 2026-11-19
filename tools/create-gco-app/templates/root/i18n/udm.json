@@ -7,6 +7,12 @@
   "web.nav.languages": "Кылъёс",
   "web.languages.heading": "Кылэз быръы",
   "web.notice.machineTranslation": "Та бам машинаен берыктэмын, соин ик янгышъёс луыны быгатозы.",
+  "web.picker.label": "Кыл",
+  "web.picker.search": "Кылъёсты утчаны",
+  "web.picker.empty": "Тупась кыл шедьтэмын ӧвӧл",
+  "web.offer.line": "Та бам удмурт кылын но вань.",
+  "web.offer.link": "Удмурт кылын лыдӟыны",
+  "web.offer.close": "Ватыны",
   "api.greeting": "Ӟечбур, {name}!",
   "error.not_found": "Та адресъя номыр шедьтэмын ӧвӧл.",
   "error.invalid_request": "Куронэз валаны ӧз луы. Ыстэм иворъёсты эскеры но нош ик выриськы.",
@@ -22,5 +28,9 @@
   "app.language.title": "Кыл",
   "app.language.restartTitle": "Радъянэз воштон понна выльысь кутскытоно",
   "app.language.restartBody": "Приложение выльысь кутскоз, экранъёсыз та кыллы тупатыны.",
-  "app.language.restart": "Выльысь кутскытыны"
+  "app.language.restart": "Выльысь кутскытыны",
+  "app.picker.label": "Кыл",
+  "app.picker.search": "Кылъёсты утчаны",
+  "app.picker.empty": "Тупась кыл шедьтэмын ӧвӧл",
+  "app.picker.close": "Пытсаны"
 }

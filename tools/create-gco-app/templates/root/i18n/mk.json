@@ -7,6 +7,12 @@
   "web.nav.languages": "Јазици",
   "web.languages.heading": "Изберете јазик",
   "web.notice.machineTranslation": "Оваа страница е преведена машински и може да содржи грешки.",
+  "web.picker.label": "Јазик",
+  "web.picker.search": "Пребарајте јазици",
+  "web.picker.empty": "Нема јазици што одговараат на пребарувањето",
+  "web.offer.line": "Оваа страница е достапна и на македонски.",
+  "web.offer.link": "Прочитајте ја на македонски",
+  "web.offer.close": "Затворете",
   "api.greeting": "Здраво, {name}!",
   "error.not_found": "Ништо не е најдено на оваа адреса.",
   "error.invalid_request": "Барањето не можеше да се прочита. Проверете што е испратено и обидете се повторно.",
@@ -22,5 +28,9 @@
   "app.language.title": "Јазик",
   "app.language.restartTitle": "Рестартирајте за да се промени распоредот",
   "app.language.restartBody": "Апликацијата се рестартира за да ги приспособи екраните на овој јазик.",
-  "app.language.restart": "Рестартирајте"
+  "app.language.restart": "Рестартирајте",
+  "app.picker.label": "Јазик",
+  "app.picker.search": "Пребарајте јазици",
+  "app.picker.empty": "Нема јазици што одговараат на пребарувањето",
+  "app.picker.close": "Затворете"
 }

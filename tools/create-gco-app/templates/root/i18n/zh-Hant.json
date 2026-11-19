@@ -7,6 +7,12 @@
   "web.nav.languages": "語言",
   "web.languages.heading": "選擇語言",
   "web.notice.machineTranslation": "本頁由機器翻譯，可能含有錯誤。",
+  "web.picker.label": "語言",
+  "web.picker.search": "搜尋語言",
+  "web.picker.empty": "沒有符合的語言",
+  "web.offer.line": "本頁也提供繁體中文版。",
+  "web.offer.link": "以繁體中文閱讀",
+  "web.offer.close": "關閉",
   "api.greeting": "您好，{name}！",
   "error.not_found": "這個位址上找不到任何內容。",
   "error.invalid_request": "無法讀取這項請求。請檢查傳送的內容後再試一次。",
@@ -22,5 +28,9 @@
   "app.language.title": "語言",
   "app.language.restartTitle": "重新啟動以變更版面配置",
   "app.language.restartBody": "應用程式將重新啟動，以依照此語言排列畫面。",
-  "app.language.restart": "重新啟動"
+  "app.language.restart": "重新啟動",
+  "app.picker.label": "語言",
+  "app.picker.search": "搜尋語言",
+  "app.picker.empty": "沒有符合的語言",
+  "app.picker.close": "關閉"
 }

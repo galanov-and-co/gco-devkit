@@ -7,6 +7,12 @@
   "web.nav.languages": "Nyelvek",
   "web.languages.heading": "Válasszon nyelvet",
   "web.notice.machineTranslation": "Ezt az oldalt gép fordította, ezért hibákat tartalmazhat.",
+  "web.picker.label": "Nyelv",
+  "web.picker.search": "Nyelvek keresése",
+  "web.picker.empty": "Nincs a keresésnek megfelelő nyelv",
+  "web.offer.line": "Ez az oldal magyarul is elérhető.",
+  "web.offer.link": "Olvassa el magyarul",
+  "web.offer.close": "Bezárás",
   "api.greeting": "Üdv, {name}!",
   "error.not_found": "Ezen a címen nem található semmi.",
   "error.invalid_request": "A kérést nem sikerült értelmezni. Ellenőrizze az elküldött adatokat, és próbálja újra.",
@@ -22,5 +28,9 @@
   "app.language.title": "Nyelv",
   "app.language.restartTitle": "Újraindítás az elrendezés módosításához",
   "app.language.restartBody": "Az alkalmazás újraindul, hogy a képernyőket ehhez a nyelvhez igazítsa.",
-  "app.language.restart": "Újraindítás"
+  "app.language.restart": "Újraindítás",
+  "app.picker.label": "Nyelv",
+  "app.picker.search": "Nyelvek keresése",
+  "app.picker.empty": "Nincs a keresésnek megfelelő nyelv",
+  "app.picker.close": "Bezárás"
 }

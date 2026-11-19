@@ -7,6 +7,12 @@
   "web.nav.languages": "语言",
   "web.languages.heading": "选择语言",
   "web.notice.machineTranslation": "本页由机器翻译，可能存在错误。",
+  "web.picker.label": "语言",
+  "web.picker.search": "搜索语言",
+  "web.picker.empty": "没有匹配的语言",
+  "web.offer.line": "本页也提供简体中文版。",
+  "web.offer.link": "阅读简体中文版",
+  "web.offer.close": "关闭",
   "api.greeting": "您好，{name}！",
   "error.not_found": "此地址下未找到任何内容。",
   "error.invalid_request": "无法读取该请求。请检查发送的内容后重试。",
@@ -22,5 +28,9 @@
   "app.language.title": "语言",
   "app.language.restartTitle": "重启以更改布局",
   "app.language.restartBody": "应用将重启，以便按此语言排布界面。",
-  "app.language.restart": "重启"
+  "app.language.restart": "重启",
+  "app.picker.label": "语言",
+  "app.picker.search": "搜索语言",
+  "app.picker.empty": "没有匹配的语言",
+  "app.picker.close": "关闭"
 }

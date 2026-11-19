@@ -7,6 +7,12 @@
   "web.nav.languages": "Меттанаш",
   "web.languages.heading": "Мотт харжа",
   "web.notice.machineTranslation": "Хӏара агӏо машинас гочйина, цу тӏехь гӏалаташ хила тарло.",
+  "web.picker.label": "Мотт",
+  "web.picker.search": "Меттанаш лаха",
+  "web.picker.empty": "Цхьа а мотт ца карийна",
+  "web.offer.line": "Хӏара агӏо нохчийн маттахь а ю.",
+  "web.offer.link": "Нохчийн маттахь еша",
+  "web.offer.close": "Дӏадаккха",
   "api.greeting": "Маршалла ду хьоьга, {name}!",
   "error.not_found": "Хӏокху адресехь хӏумма а ца карийна.",
   "error.invalid_request": "Дехар кхеташ ца делира. Хьажа, хӏун дӏадахьийтина, тӏаккха юха а гӏортахь.",
@@ -22,5 +28,9 @@
   "app.language.title": "Мотт",
   "app.language.restartTitle": "Экранан куц хийцархьама юха дӏадолае",
   "app.language.restartBody": "Хӏокху маттана экранаш нисдархьама приложени юха дӏадолало.",
-  "app.language.restart": "Юха дӏадолае"
+  "app.language.restart": "Юха дӏадолае",
+  "app.picker.label": "Мотт",
+  "app.picker.search": "Меттанаш лаха",
+  "app.picker.empty": "Цхьа а мотт ца карийна",
+  "app.picker.close": "Дӏакъовла"
 }

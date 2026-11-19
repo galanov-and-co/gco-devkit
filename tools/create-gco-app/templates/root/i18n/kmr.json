@@ -7,6 +7,12 @@
   "web.nav.languages": "Ziman",
   "web.languages.heading": "Zimanekî hilbijêrin",
   "web.notice.machineTranslation": "Ev rûpel ji hêla makîneyê ve hatiye wergerandin û dibe ku xeletî tê de hebin.",
+  "web.picker.label": "Ziman",
+  "web.picker.search": "Li zimanan bigerin",
+  "web.picker.empty": "Tu ziman nehat dîtin",
+  "web.offer.line": "Ev rûpel bi kurmancî jî heye.",
+  "web.offer.link": "Bi kurmancî bixwînin",
+  "web.offer.close": "Bigirin",
   "api.greeting": "Silav, {name}!",
   "error.not_found": "Li vê navnîşanê tiştek nehat dîtin.",
   "error.invalid_request": "Daxwaz nehat xwendin. Tiştê ku hatiye şandin kontrol bikin û dîsa biceribînin.",
@@ -22,5 +28,9 @@
   "app.language.title": "Ziman",
   "app.language.restartTitle": "Ji bo guhertina sêwiranê ji nû ve dest pê bikin",
   "app.language.restartBody": "Sepan ji nû ve dest pê dike, da ku ekranên xwe li gorî vî zimanî bi rêz bike.",
-  "app.language.restart": "Ji nû ve dest pê bikin"
+  "app.language.restart": "Ji nû ve dest pê bikin",
+  "app.picker.label": "Ziman",
+  "app.picker.search": "Li zimanan bigerin",
+  "app.picker.empty": "Tu ziman nehat dîtin",
+  "app.picker.close": "Bigirin"
 }

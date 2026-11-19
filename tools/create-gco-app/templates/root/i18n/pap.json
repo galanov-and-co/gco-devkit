@@ -7,6 +7,12 @@
   "web.nav.languages": "Idiomanan",
   "web.languages.heading": "Skohe un idioma",
   "web.notice.machineTranslation": "E página aki a ser tradusí pa un mashin i por kontené eror.",
+  "web.picker.label": "Idioma",
+  "web.picker.search": "Buska idiomanan",
+  "web.picker.empty": "No a haña ningun idioma",
+  "web.offer.line": "E página aki ta disponibel tambe na Papiamentu.",
+  "web.offer.link": "Lesa e página na Papiamentu",
+  "web.offer.close": "Kita",
   "api.greeting": "Halo, {name}!",
   "error.not_found": "No a haña nada na e adres aki.",
   "error.invalid_request": "No tabata posibel lesa e petishon. Kontrolá loke a ser mandá i purba atrobe.",
@@ -22,5 +28,9 @@
   "app.language.title": "Idioma",
   "app.language.restartTitle": "Reinisiá pa kambia e lay-out",
   "app.language.restartBody": "E app ta reinisiá pa organisá su pantayanan pa e idioma aki.",
-  "app.language.restart": "Reinisiá"
+  "app.language.restart": "Reinisiá",
+  "app.picker.label": "Idioma",
+  "app.picker.search": "Buska idiomanan",
+  "app.picker.empty": "No a haña ningun idioma",
+  "app.picker.close": "Sera"
 }

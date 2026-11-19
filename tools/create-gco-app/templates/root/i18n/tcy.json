@@ -7,6 +7,12 @@
   "web.nav.languages": "ಭಾಷೆಲು",
   "web.languages.heading": "ಒಂಜಿ ಭಾಷೆ ಆಯ್ಕೆ ಮಲ್ಪುಲೆ",
   "web.notice.machineTranslation": "ಈ ಪುಟೊನು ಯಂತ್ರೊ ಅನುವಾದ ಮಲ್ತ್ಂಡ್, ಅವೆಟ್ ತಪ್ಪುಲು ಇಪ್ಪೆರೆ ಸಾಧ್ಯ ಉಂಡು.",
+  "web.picker.label": "ಭಾಷೆ",
+  "web.picker.search": "ಭಾಷೆಲೆನ್ ನಾಡ್ಲೆ",
+  "web.picker.empty": "ಒವ್ವೇ ಭಾಷೆ ತಿಕ್ಕ್‌ಜಿ",
+  "web.offer.line": "ಈ ಪುಟೊ ತುಳುಟ್‌ಲಾ ಉಂಡು.",
+  "web.offer.link": "ತುಳುಟ್ ಓದುಲೆ",
+  "web.offer.close": "ಮುಚ್ಚುಲೆ",
   "api.greeting": "ನಮಸ್ಕಾರ, {name}!",
   "error.not_found": "ಈ ವಿಳಾಸೊಡು ದಾಲಾ ತಿಕ್ಕ್‌ಜಿ.",
   "error.invalid_request": "ಕೋರಿಕೆನ್ ಓದೆರೆ ಆತಿಜಿ. ಕಡಪುಡಿನವೆನ್ ಪರಿಶೀಲನೆ ಮಲ್ತ್‌ದ್ ಪಿರ ಪ್ರಯತ್ನ ಮಲ್ಪುಲೆ.",
@@ -22,5 +28,9 @@
   "app.language.title": "ಭಾಷೆ",
   "app.language.restartTitle": "ವಿನ್ಯಾಸ ಬದಲ್ ಆಯೆರೆ ಪಿರ ಸುರು ಮಲ್ಪುಲೆ",
   "app.language.restartBody": "ಈ ಭಾಷೆಗ್ ಸರಿಯಾದ್ ಪರದೆಕುಲೆನ್ ಜೋಡಿಸಾಯೆರೆ ಆ್ಯಪ್ ಪಿರ ಸುರು ಆಪುಂಡು.",
-  "app.language.restart": "ಪಿರ ಸುರು ಮಲ್ಪುಲೆ"
+  "app.language.restart": "ಪಿರ ಸುರು ಮಲ್ಪುಲೆ",
+  "app.picker.label": "ಭಾಷೆ",
+  "app.picker.search": "ಭಾಷೆಲೆನ್ ನಾಡ್ಲೆ",
+  "app.picker.empty": "ಒವ್ವೇ ಭಾಷೆ ತಿಕ್ಕ್‌ಜಿ",
+  "app.picker.close": "ಮುಚ್ಚುಲೆ"
 }

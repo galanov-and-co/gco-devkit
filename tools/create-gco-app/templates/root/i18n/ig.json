@@ -7,6 +7,12 @@
   "web.nav.languages": "Asụsụ",
   "web.languages.heading": "Họrọ asụsụ",
   "web.notice.machineTranslation": "Igwe tụgharịrị ibe a, o nwere ike inwe mperi.",
+  "web.picker.label": "Asụsụ",
+  "web.picker.search": "Chọọ asụsụ",
+  "web.picker.empty": "Ọ dịghị asụsụ dabara",
+  "web.offer.line": "Ibe a dịkwa n'asụsụ Igbo.",
+  "web.offer.link": "Gụọ ya n'asụsụ Igbo",
+  "web.offer.close": "Mechie",
   "api.greeting": "Ndewo, {name}!",
   "error.not_found": "Ọ dịghị ihe a hụrụ na adreesị a.",
   "error.invalid_request": "Enweghị ike ịgụ arịrịọ ahụ. Lelee ihe e zigara ma gbalịa ọzọ.",
@@ -22,5 +28,9 @@
   "app.language.title": "Asụsụ",
   "app.language.restartTitle": "Malitegharịa ka e gbanwee nhazi ya",
   "app.language.restartBody": "Ngwa a na-amalitegharị ka o hazie ihuenyo ya maka asụsụ a.",
-  "app.language.restart": "Malitegharịa"
+  "app.language.restart": "Malitegharịa",
+  "app.picker.label": "Asụsụ",
+  "app.picker.search": "Chọọ asụsụ",
+  "app.picker.empty": "Ọ dịghị asụsụ dabara",
+  "app.picker.close": "Mechie"
 }

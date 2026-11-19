@@ -7,6 +7,12 @@
   "web.nav.languages": "Kanw",
   "web.languages.heading": "Kan dɔ sugandi",
   "web.notice.machineTranslation": "Ɲɛ in bayɛlɛmana masin fɛ, filiw bɛ se ka kɛ a kɔnɔ.",
+  "web.picker.label": "Kan",
+  "web.picker.search": "Kanw ɲini",
+  "web.picker.empty": "Kan si ma sɔrɔ",
+  "web.offer.line": "Ɲɛ in bɛ sɔrɔ Bamanankan na fana.",
+  "web.offer.link": "A kalan Bamanankan na",
+  "web.offer.close": "A datugu",
   "api.greeting": "I ni ce, {name}!",
   "error.not_found": "Foyi ma sɔrɔ ladɛrɛsi in na.",
   "error.invalid_request": "Ɲininkali in ma se ka kalan. Fɛn min cira, o lajɛ, ka segin a kan.",
@@ -22,5 +28,9 @@
   "app.language.title": "Kan",
   "app.language.restartTitle": "A daminɛ kokura walasa ɲɛjirali ka yɛlɛma",
   "app.language.restartBody": "Porogaramu bɛna daminɛ kokura walasa k'a ɲɛw labɛn kan in kama.",
-  "app.language.restart": "Daminɛ kokura"
+  "app.language.restart": "Daminɛ kokura",
+  "app.picker.label": "Kan",
+  "app.picker.search": "Kanw ɲini",
+  "app.picker.empty": "Kan si ma sɔrɔ",
+  "app.picker.close": "A datugu"
 }

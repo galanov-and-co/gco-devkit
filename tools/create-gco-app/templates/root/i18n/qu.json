@@ -7,6 +7,12 @@
   "web.nav.languages": "Simikuna",
   "web.languages.heading": "Simita akllay",
   "web.notice.machineTranslation": "Kay p'anqata makina t'ikrarqan, chayrayku pantaykuna kanman.",
+  "web.picker.label": "Simi",
+  "web.picker.search": "Simikunata maskay",
+  "web.picker.empty": "Mana ima simipas tupanchu",
+  "web.offer.line": "Kay p'anqaqa runasimipipas kachkan.",
+  "web.offer.link": "Runasimipi ñawinchay",
+  "web.offer.close": "Wisq'ay",
   "api.greeting": "Napaykullayki, {name}!",
   "error.not_found": "Kay dirisyunpi mana imapas tarikunchu.",
   "error.invalid_request": "Mañakuyta mana ñawinchayta atikurqanchu. Imatachus apachisqaykita qhawariy, hinaspa yapamanta ruway.",
@@ -22,5 +28,9 @@
   "app.language.title": "Simi",
   "app.language.restartTitle": "Musuqmanta qallariy pantallap churakuyninta tikranapaq",
   "app.language.restartBody": "Kay simipaq pantallankunata allichanapaq aplikasiyun musuqmanta qallarin.",
-  "app.language.restart": "Musuqmanta qallariy"
+  "app.language.restart": "Musuqmanta qallariy",
+  "app.picker.label": "Simi",
+  "app.picker.search": "Simikunata maskay",
+  "app.picker.empty": "Mana ima simipas tupanchu",
+  "app.picker.close": "Wisq'ay"
 }

@@ -7,6 +7,12 @@
   "web.nav.languages": "Языки",
   "web.languages.heading": "Выберите язык",
   "web.notice.machineTranslation": "Эта страница переведена автоматически и может содержать ошибки.",
+  "web.picker.label": "Язык",
+  "web.picker.search": "Поиск языка",
+  "web.picker.empty": "Подходящих языков нет",
+  "web.offer.line": "Эта страница есть и на русском языке.",
+  "web.offer.link": "Читать на русском",
+  "web.offer.close": "Закрыть",
   "api.greeting": "Привет, {name}!",
   "error.not_found": "По этому адресу ничего не найдено.",
   "error.invalid_request": "Не удалось прочитать запрос. Проверьте отправленные данные и попробуйте снова.",
@@ -22,5 +28,9 @@
   "app.language.title": "Язык",
   "app.language.restartTitle": "Перезапустите, чтобы изменить расположение элементов",
   "app.language.restartBody": "Приложение перезапустится, чтобы настроить расположение экранов под этот язык.",
-  "app.language.restart": "Перезапустить"
+  "app.language.restart": "Перезапустить",
+  "app.picker.label": "Язык",
+  "app.picker.search": "Поиск языка",
+  "app.picker.empty": "Подходящих языков нет",
+  "app.picker.close": "Закрыть"
 }

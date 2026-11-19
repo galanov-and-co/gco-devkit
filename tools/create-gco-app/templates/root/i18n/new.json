@@ -7,6 +7,12 @@
   "web.nav.languages": "भाषात",
   "web.languages.heading": "भाषा ल्ययादिसँ",
   "web.notice.machineTranslation": "थ्व पेज मेसिनं भाषान्तर यानातःगु खः, थुकिलि गल्ती दयेफु।",
+  "web.picker.label": "भाषा",
+  "web.picker.search": "भाषा मालेगु",
+  "web.picker.empty": "ल्वःगु छुं भाषा मदु",
+  "web.offer.line": "थ्व पेज नेपाल भाषाय् नं दु।",
+  "web.offer.link": "नेपाल भाषाय् ब्वनादिसँ",
+  "web.offer.close": "लिकयेगु",
   "api.greeting": "ज्वजलपा, {name}!",
   "error.not_found": "थ्व थासय् छुं मदु।",
   "error.invalid_request": "अनुरोध थुइके मफुत। छ्वयातःगु खँ स्वयादिसँ व हानं कुतः यानादिसँ।",
@@ -22,5 +28,9 @@
   "app.language.title": "भाषा",
   "app.language.restartTitle": "लेआउट हिलेत हानं न्ह्यायेकादिसँ",
   "app.language.restartBody": "थ्व भाषाया कथं स्क्रिनया लेआउट तयेत एप हानं न्ह्यायेकी।",
-  "app.language.restart": "हानं न्ह्यायेकेगु"
+  "app.language.restart": "हानं न्ह्यायेकेगु",
+  "app.picker.label": "भाषा",
+  "app.picker.search": "भाषा मालेगु",
+  "app.picker.empty": "ल्वःगु छुं भाषा मदु",
+  "app.picker.close": "बन्द यायेगु"
 }

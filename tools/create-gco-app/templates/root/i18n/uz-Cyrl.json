@@ -7,6 +7,12 @@
   "web.nav.languages": "Тиллар",
   "web.languages.heading": "Тилни танланг",
   "web.notice.machineTranslation": "Бу саҳифа машина томонидан таржима қилинган ва хатолар бўлиши мумкин.",
+  "web.picker.label": "Тил",
+  "web.picker.search": "Тилларни қидириш",
+  "web.picker.empty": "Мос тил топилмади",
+  "web.offer.line": "Бу саҳифа ўзбек тилида ҳам мавжуд.",
+  "web.offer.link": "Ўзбек тилида ўқинг",
+  "web.offer.close": "Ёпиш",
   "api.greeting": "Салом, {name}!",
   "error.not_found": "Бу манзилда ҳеч нарса топилмади.",
   "error.invalid_request": "Сўровни ўқиб бўлмади. Юборилган маълумотларни текшириб, қайта уриниб кўринг.",
@@ -22,5 +28,9 @@
   "app.language.title": "Тил",
   "app.language.restartTitle": "Жойлашувни ўзгартириш учун қайта ишга туширинг",
   "app.language.restartBody": "Илова экранларини бу тилга мослаб жойлаштириш учун қайта ишга тушади.",
-  "app.language.restart": "Қайта ишга тушириш"
+  "app.language.restart": "Қайта ишга тушириш",
+  "app.picker.label": "Тил",
+  "app.picker.search": "Тилларни қидириш",
+  "app.picker.empty": "Мос тил топилмади",
+  "app.picker.close": "Ёпиш"
 }

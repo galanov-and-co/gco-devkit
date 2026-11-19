@@ -7,6 +7,12 @@
   "web.nav.languages": "Basa",
   "web.languages.heading": "Pilih basa",
   "web.notice.machineTranslation": "Ieu kaca ditarjamahkeun ku mesin sareng tiasa aya kasalahan.",
+  "web.picker.label": "Basa",
+  "web.picker.search": "Milarian basa",
+  "web.picker.empty": "Teu aya basa nu cocog",
+  "web.offer.line": "Ieu kaca ogé sayogi dina basa Sunda.",
+  "web.offer.link": "Baca dina basa Sunda",
+  "web.offer.close": "Tutup",
   "api.greeting": "Halo, {name}!",
   "error.not_found": "Teu aya nanaon nu kapanggih dina alamat ieu.",
   "error.invalid_request": "Pamundut teu tiasa dibaca. Parios naon nu dikirim, teras cobi deui.",
@@ -22,5 +28,9 @@
   "app.language.title": "Basa",
   "app.language.restartTitle": "Balikan deui pikeun ngarobih tata perenah",
   "app.language.restartBody": "Aplikasi dibalikan deui pikeun nyusun layarna luyu sareng basa ieu.",
-  "app.language.restart": "Balikan deui"
+  "app.language.restart": "Balikan deui",
+  "app.picker.label": "Basa",
+  "app.picker.search": "Milarian basa",
+  "app.picker.empty": "Teu aya basa nu cocog",
+  "app.picker.close": "Tutup"
 }

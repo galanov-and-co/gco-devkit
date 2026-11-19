@@ -7,6 +7,12 @@
   "web.nav.languages": "Fiteny",
   "web.languages.heading": "Misafidiana fiteny",
   "web.notice.machineTranslation": "Nadikan'ny milina ity pejy ity, ka mety hisy diso.",
+  "web.picker.label": "Fiteny",
+  "web.picker.search": "Hikaroka fiteny",
+  "web.picker.empty": "Tsy misy fiteny mifanaraka amin'izany",
+  "web.offer.line": "Misy amin'ny teny malagasy koa ity pejy ity.",
+  "web.offer.link": "Vakio amin'ny teny malagasy",
+  "web.offer.close": "Akatony",
   "api.greeting": "Salama, {name}!",
   "error.not_found": "Tsy nisy na inona na inona hita tamin'ity adiresy ity.",
   "error.invalid_request": "Tsy azo novakiana ny fangatahana. Hamarino izay nalefa, dia andramo indray.",
@@ -22,5 +28,9 @@
   "app.language.title": "Fiteny",
   "app.language.restartTitle": "Avereno alefa hanovana ny firafitra",
   "app.language.restartBody": "Miverina mandeha ny rindranasa mba handamina ny efijery ho an'ity fiteny ity.",
-  "app.language.restart": "Avereno alefa"
+  "app.language.restart": "Avereno alefa",
+  "app.picker.label": "Fiteny",
+  "app.picker.search": "Hikaroka fiteny",
+  "app.picker.empty": "Tsy misy fiteny mifanaraka amin'izany",
+  "app.picker.close": "Akatony"
 }

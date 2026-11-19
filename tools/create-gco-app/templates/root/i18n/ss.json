@@ -7,6 +7,12 @@
   "web.nav.languages": "Tilwimi",
   "web.languages.heading": "Khetsa lulwimi",
   "web.notice.machineTranslation": "Leli khasi lihunyushwe ngumshini, futsi lingase libe nemaphutsa.",
+  "web.picker.label": "Lulwimi",
+  "web.picker.search": "Funa tilwimi",
+  "web.picker.empty": "Akukho lulwimi loluhambisana nalokufunako",
+  "web.offer.line": "Leli khasi liyatfolakala nangesiSwati.",
+  "web.offer.link": "Lifundze ngesiSwati",
+  "web.offer.close": "Vala",
   "api.greeting": "Sawubona, {name}!",
   "error.not_found": "Akukho lutfo lolutfolakele kuleli kheli.",
   "error.invalid_request": "Sicelo besingakhoni kufundvwa. Hlola loko lokutfunyelwe bese uyazama futsi.",
@@ -22,5 +28,9 @@
   "app.language.title": "Lulwimi",
   "app.language.restartTitle": "Cala kabusha kutjintja kuhleleka kwesikrini",
   "app.language.restartBody": "Luhlelo lucala kabusha kute luhlele tikrini talo ngalolulwimi.",
-  "app.language.restart": "Cala kabusha"
+  "app.language.restart": "Cala kabusha",
+  "app.picker.label": "Lulwimi",
+  "app.picker.search": "Funa tilwimi",
+  "app.picker.empty": "Akukho lulwimi loluhambisana nalokufunako",
+  "app.picker.close": "Vala"
 }

@@ -7,6 +7,12 @@
   "web.nav.languages": "Linguas",
   "web.languages.heading": "Tscherni ina lingua",
   "web.notice.machineTranslation": "Questa pagina è vegnida translatada automaticamain e po cuntegnair sbagls.",
+  "web.picker.label": "Lingua",
+  "web.picker.search": "Tschertgar linguas",
+  "web.picker.empty": "Nagina lingua correspunda",
+  "web.offer.line": "Questa pagina exista er en rumantsch.",
+  "web.offer.link": "Legiai la pagina en rumantsch",
+  "web.offer.close": "Serrar",
   "api.greeting": "Allegra, {name}!",
   "error.not_found": "A questa adressa n'è vegnì chattà nagut.",
   "error.invalid_request": "La dumonda n'ha betg pudì vegnir legida. Controllai las datas tramessas ed empruvai danovamain.",
@@ -22,5 +28,9 @@
   "app.language.title": "Lingua",
   "app.language.restartTitle": "Reaviar per adattar la disposiziun",
   "app.language.restartBody": "L'app vegn reaviada per adattar la disposiziun da las paginas a questa lingua.",
-  "app.language.restart": "Reaviar"
+  "app.language.restart": "Reaviar",
+  "app.picker.label": "Lingua",
+  "app.picker.search": "Tschertgar linguas",
+  "app.picker.empty": "Nagina lingua correspunda",
+  "app.picker.close": "Serrar"
 }

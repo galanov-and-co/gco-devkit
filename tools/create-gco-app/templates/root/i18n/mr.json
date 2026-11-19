@@ -7,6 +7,12 @@
   "web.nav.languages": "भाषा",
   "web.languages.heading": "भाषा निवडा",
   "web.notice.machineTranslation": "हे पान यंत्राने भाषांतरित केले आहे आणि त्यात चुका असू शकतात.",
+  "web.picker.label": "भाषा",
+  "web.picker.search": "भाषा शोधा",
+  "web.picker.empty": "कोणतीही भाषा जुळत नाही",
+  "web.offer.line": "हे पान मराठीतही उपलब्ध आहे.",
+  "web.offer.link": "मराठीत वाचा",
+  "web.offer.close": "बंद करा",
   "api.greeting": "नमस्कार, {name}!",
   "error.not_found": "या पत्त्यावर काहीही आढळले नाही.",
   "error.invalid_request": "विनंती वाचता आली नाही. काय पाठवले ते तपासा आणि पुन्हा प्रयत्न करा.",
@@ -22,5 +28,9 @@
   "app.language.title": "भाषा",
   "app.language.restartTitle": "मांडणी बदलण्यासाठी पुन्हा सुरू करा",
   "app.language.restartBody": "या भाषेनुसार स्क्रीनची मांडणी करण्यासाठी अ‍ॅप पुन्हा सुरू होईल.",
-  "app.language.restart": "पुन्हा सुरू करा"
+  "app.language.restart": "पुन्हा सुरू करा",
+  "app.picker.label": "भाषा",
+  "app.picker.search": "भाषा शोधा",
+  "app.picker.empty": "कोणतीही भाषा जुळत नाही",
+  "app.picker.close": "बंद करा"
 }

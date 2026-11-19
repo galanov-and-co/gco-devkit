@@ -7,6 +7,12 @@
   "web.nav.languages": "Tale",
   "web.languages.heading": "Kies 'n taal",
   "web.notice.machineTranslation": "Hierdie bladsy is deur 'n masjien vertaal en kan foute bevat.",
+  "web.picker.label": "Taal",
+  "web.picker.search": "Soek tale",
+  "web.picker.empty": "Geen tale pas by jou soektog nie",
+  "web.offer.line": "Hierdie bladsy is ook in Afrikaans beskikbaar.",
+  "web.offer.link": "Lees dit in Afrikaans",
+  "web.offer.close": "Maak toe",
   "api.greeting": "Hallo, {name}!",
   "error.not_found": "Niks is by hierdie adres gevind nie.",
   "error.invalid_request": "Die versoek kon nie gelees word nie. Kontroleer wat gestuur is en probeer weer.",
@@ -22,5 +28,9 @@
   "app.language.title": "Taal",
   "app.language.restartTitle": "Herbegin om die uitleg te verander",
   "app.language.restartBody": "Die app herbegin om sy skerms vir hierdie taal uit te lê.",
-  "app.language.restart": "Herbegin"
+  "app.language.restart": "Herbegin",
+  "app.picker.label": "Taal",
+  "app.picker.search": "Soek tale",
+  "app.picker.empty": "Geen tale pas by jou soektog nie",
+  "app.picker.close": "Maak toe"
 }

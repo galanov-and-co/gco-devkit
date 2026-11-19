@@ -7,6 +7,12 @@
   "web.nav.languages": "Dipuo",
   "web.languages.heading": "Tlhopha puo",
   "web.notice.machineTranslation": "Tsebe e e ranoletswe ke motšhini mme e ka nna le diphoso.",
+  "web.picker.label": "Puo",
+  "web.picker.search": "Batla dipuo",
+  "web.picker.empty": "Ga go na puo e e tsamaelanang le patlo",
+  "web.offer.line": "Tsebe eno e teng le ka Setswana.",
+  "web.offer.link": "E bale ka Setswana",
+  "web.offer.close": "Tswala",
   "api.greeting": "Dumela, {name}!",
   "error.not_found": "Ga go a bonwa sepe mo atereseng e.",
   "error.invalid_request": "Kopo ga e a kgona go balwa. Tlhola se se rometsweng o bo o leke gape.",
@@ -22,5 +28,9 @@
   "app.language.title": "Puo",
   "app.language.restartTitle": "Simolola gape go fetola thulaganyo",
   "app.language.restartBody": "Porogoramo e simolola gape gore e rulaganye dikirini tsa yona go tsamaelana le puo e.",
-  "app.language.restart": "Simolola gape"
+  "app.language.restart": "Simolola gape",
+  "app.picker.label": "Puo",
+  "app.picker.search": "Batla dipuo",
+  "app.picker.empty": "Ga go na puo e e tsamaelanang le patlo",
+  "app.picker.close": "Tswala"
 }

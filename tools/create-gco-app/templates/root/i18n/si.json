@@ -7,6 +7,12 @@
   "web.nav.languages": "භාෂා",
   "web.languages.heading": "භාෂාවක් තෝරන්න",
   "web.notice.machineTranslation": "මෙම පිටුව යන්ත්‍රයකින් පරිවර්තනය කළ බැවින් වැරදි තිබිය හැකිය.",
+  "web.picker.label": "භාෂාව",
+  "web.picker.search": "භාෂා සොයන්න",
+  "web.picker.empty": "ගැළපෙන භාෂාවක් නැත",
+  "web.offer.line": "මෙම පිටුව සිංහලෙන් ද ලබා ගත හැකිය.",
+  "web.offer.link": "සිංහලෙන් කියවන්න",
+  "web.offer.close": "ඉවත් කරන්න",
   "api.greeting": "ආයුබෝවන්, {name}!",
   "error.not_found": "මෙම ලිපිනයේ කිසිවක් හමු නොවිණි.",
   "error.invalid_request": "ඉල්ලීම කියවිය නොහැකි විය. යැවූ දේ පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
@@ -22,5 +28,9 @@
   "app.language.title": "භාෂාව",
   "app.language.restartTitle": "සැකැස්ම වෙනස් කිරීමට නැවත අරඹන්න",
   "app.language.restartBody": "මෙම භාෂාවට තිර සකසා දැක්වීම සඳහා යෙදුම නැවත ආරම්භ වේ.",
-  "app.language.restart": "නැවත අරඹන්න"
+  "app.language.restart": "නැවත අරඹන්න",
+  "app.picker.label": "භාෂාව",
+  "app.picker.search": "භාෂා සොයන්න",
+  "app.picker.empty": "ගැළපෙන භාෂාවක් නැත",
+  "app.picker.close": "වසන්න"
 }

@@ -7,6 +7,12 @@
   "web.nav.languages": "Lugha",
   "web.languages.heading": "Chagua lugha",
   "web.notice.machineTranslation": "Ukurasa huu ulitafsiriwa kwa mashine na unaweza kuwa na makosa.",
+  "web.picker.label": "Lugha",
+  "web.picker.search": "Tafuta lugha",
+  "web.picker.empty": "Hakuna lugha inayolingana",
+  "web.offer.line": "Ukurasa huu unapatikana pia kwa Kiswahili.",
+  "web.offer.link": "Soma kwa Kiswahili",
+  "web.offer.close": "Funga",
   "api.greeting": "Habari, {name}!",
   "error.not_found": "Hakuna kitu kilichopatikana katika anwani hii.",
   "error.invalid_request": "Ombi hili halikuweza kusomeka. Angalia kilichotumwa na ujaribu tena.",
@@ -22,5 +28,9 @@
   "app.language.title": "Lugha",
   "app.language.restartTitle": "Anzisha upya ili kubadilisha mpangilio",
   "app.language.restartBody": "Programu itaanza upya ili kupanga skrini zake kwa lugha hii.",
-  "app.language.restart": "Anzisha upya"
+  "app.language.restart": "Anzisha upya",
+  "app.picker.label": "Lugha",
+  "app.picker.search": "Tafuta lugha",
+  "app.picker.empty": "Hakuna lugha inayolingana",
+  "app.picker.close": "Funga"
 }

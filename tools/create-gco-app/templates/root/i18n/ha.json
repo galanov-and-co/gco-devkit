@@ -7,6 +7,12 @@
   "web.nav.languages": "Harsuna",
   "web.languages.heading": "Ku zaɓi harshe",
   "web.notice.machineTranslation": "An fassara wannan shafi da na'ura, kuma yana iya ƙunsar kurakurai.",
+  "web.picker.label": "Harshe",
+  "web.picker.search": "Nemi harsuna",
+  "web.picker.empty": "Babu harshen da ya yi daidai",
+  "web.offer.line": "Ana samun wannan shafin a Hausa ma.",
+  "web.offer.link": "Karanta shi a Hausa",
+  "web.offer.close": "Rufe",
   "api.greeting": "Sannu, {name}!",
   "error.not_found": "Ba a sami kome a wannan adireshin ba.",
   "error.invalid_request": "Ba a iya karanta buƙatar ba. Ku duba abin da aka aika sannan ku sake gwadawa.",
@@ -22,5 +28,9 @@
   "app.language.title": "Harshe",
   "app.language.restartTitle": "Sake kunnawa don canza shimfiɗa",
   "app.language.restartBody": "Manhajar za ta sake kunnawa don shimfiɗa shafukanta bisa ga wannan harshe.",
-  "app.language.restart": "Sake kunnawa"
+  "app.language.restart": "Sake kunnawa",
+  "app.picker.label": "Harshe",
+  "app.picker.search": "Nemi harsuna",
+  "app.picker.empty": "Babu harshen da ya yi daidai",
+  "app.picker.close": "Rufe"
 }

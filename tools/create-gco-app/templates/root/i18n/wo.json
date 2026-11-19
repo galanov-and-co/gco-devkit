@@ -7,6 +7,12 @@
   "web.nav.languages": "Làkk yi",
   "web.languages.heading": "Tànnal benn làkk",
   "web.notice.machineTranslation": "Masin la tekki xët wii, mën na am njuumte.",
+  "web.picker.label": "Làkk",
+  "web.picker.search": "Wut ab làkk",
+  "web.picker.empty": "Amul benn làkk bu dëppoo",
+  "web.offer.line": "Xët wii am na itam ci wolof.",
+  "web.offer.link": "Jàng ko ci wolof",
+  "web.offer.close": "Tëjal",
   "api.greeting": "Salaam, {name}!",
   "error.not_found": "Amul dara ci adrees bii.",
   "error.invalid_request": "Mënuñu woon a jàng ñaan bi. Seetlul li ñu yónnee te jéemaatal.",
@@ -22,5 +28,9 @@
   "app.language.title": "Làkk",
   "app.language.restartTitle": "Tàmbaliwaat ngir soppi tëralin wi",
   "app.language.restartBody": "Aplikaasyoŋ bi dina tàmbaliwaat ngir tëral ekraan yi ci làkk wii.",
-  "app.language.restart": "Tàmbaliwaat"
+  "app.language.restart": "Tàmbaliwaat",
+  "app.picker.label": "Làkk",
+  "app.picker.search": "Wut ab làkk",
+  "app.picker.empty": "Amul benn làkk bu dëppoo",
+  "app.picker.close": "Tëjal"
 }

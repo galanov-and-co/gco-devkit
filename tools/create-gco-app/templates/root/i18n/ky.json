@@ -7,6 +7,12 @@
   "web.nav.languages": "Тилдер",
   "web.languages.heading": "Тил тандаңыз",
   "web.notice.machineTranslation": "Бул бет машина аркылуу которулган, ошондуктан каталар болушу мүмкүн.",
+  "web.picker.label": "Тил",
+  "web.picker.search": "Тилдерди издөө",
+  "web.picker.empty": "Издөөңүзгө дал келген тил табылган жок",
+  "web.offer.line": "Бул бет кыргыз тилинде да бар.",
+  "web.offer.link": "Кыргызча окуңуз",
+  "web.offer.close": "Жабуу",
   "api.greeting": "Салам, {name}!",
   "error.not_found": "Бул дарек боюнча эч нерсе табылган жок.",
   "error.invalid_request": "Сурамды окуу мүмкүн болбоду. Жөнөтүлгөн маалыматты текшерип, кайра аракет кылыңыз.",
@@ -22,5 +28,9 @@
   "app.language.title": "Тил",
   "app.language.restartTitle": "Жайгашууну өзгөртүү үчүн кайра иштетиңиз",
   "app.language.restartBody": "Экрандарды бул тилге ылайык жайгаштыруу үчүн тиркеме кайра иштетилет.",
-  "app.language.restart": "Кайра иштетүү"
+  "app.language.restart": "Кайра иштетүү",
+  "app.picker.label": "Тил",
+  "app.picker.search": "Тилдерди издөө",
+  "app.picker.empty": "Издөөңүзгө дал келген тил табылган жок",
+  "app.picker.close": "Жабуу"
 }

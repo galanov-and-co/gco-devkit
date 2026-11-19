@@ -7,6 +7,12 @@
   "web.nav.languages": "ٻولیاں",
   "web.languages.heading": "ٻولی چݨو",
   "web.notice.machineTranslation": "ایہ صفحہ مشین نال ترجمہ تھیا ہے تے ایندے وچ غلطیاں تھی سڳدیاں ہن۔",
+  "web.picker.label": "ٻولی",
+  "web.picker.search": "ٻولیاں ڳولو",
+  "web.picker.empty": "کوئی ٻولی نہ ملی",
+  "web.offer.line": "ایہ صفحہ سرائیکی وچ وی موجود ہے۔",
+  "web.offer.link": "ایکوں سرائیکی وچ پڑھو",
+  "web.offer.close": "بند کرو",
   "api.greeting": "سلام، {name}!",
   "error.not_found": "ایں پتے تے کُجھ وی نہ ملیا۔",
   "error.invalid_request": "درخواست پڑھی نہ ونڄ سڳی۔ جو کُجھ بھیڄیا ڳیا ہے اوندی پڑتال کرو تے ولدا کوشش کرو۔",
@@ -22,5 +28,9 @@
   "app.language.title": "ٻولی",
   "app.language.restartTitle": "ترتیب بدلݨ کیتے ایپ ولدا چالو کرو",
   "app.language.restartBody": "ایپ ایں ٻولی کیتے آپݨیاں سکرینیں دی ترتیب بݨاوݨ کیتے ولدا چالو تھیندی ہے۔",
-  "app.language.restart": "ولدا چالو کرو"
+  "app.language.restart": "ولدا چالو کرو",
+  "app.picker.label": "ٻولی",
+  "app.picker.search": "ٻولیاں ڳولو",
+  "app.picker.empty": "کوئی ٻولی نہ ملی",
+  "app.picker.close": "بند کرو"
 }

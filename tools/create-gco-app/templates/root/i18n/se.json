@@ -7,6 +7,12 @@
   "web.nav.languages": "Gielat",
   "web.languages.heading": "Vállje giela",
   "web.notice.machineTranslation": "Dát siidu lea mašiinnalaččat jorgaluvvon, ja dat sáhttá sisttisdoallat meattáhusaid.",
+  "web.picker.label": "Giella",
+  "web.picker.search": "Oza gielaid",
+  "web.picker.empty": "Ii oktage giella heive ohcamii",
+  "web.offer.line": "Dát siidu gávdno maiddái davvisámegillii.",
+  "web.offer.link": "Loga dan davvisámegillii",
+  "web.offer.close": "Gidde",
   "api.greeting": "Bures, {name}!",
   "error.not_found": "Dán čujuhusas ii gávdnon mihkkege.",
   "error.invalid_request": "Jearahusa ii lean vejolaš lohkat. Dárkkis maid sáddejuvvui ja geahččal ođđasit.",
@@ -22,5 +28,9 @@
   "app.language.title": "Giella",
   "app.language.restartTitle": "Álgge ođđasit vai siidohápmi rievdá",
   "app.language.restartBody": "Applikašuvdna álggahuvvo ođđasit vai siiddut ortnejuvvojit dán gillii.",
-  "app.language.restart": "Álgge ođđasit"
+  "app.language.restart": "Álgge ođđasit",
+  "app.picker.label": "Giella",
+  "app.picker.search": "Oza gielaid",
+  "app.picker.empty": "Ii oktage giella heive ohcamii",
+  "app.picker.close": "Gidde"
 }

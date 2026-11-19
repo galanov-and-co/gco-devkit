@@ -7,6 +7,12 @@
   "web.nav.languages": "Dipuo",
   "web.languages.heading": "Kgetha puo",
   "web.notice.machineTranslation": "Leqephe lena le fetoletswe ke motjhine mme le ka ba le diphoso.",
+  "web.picker.label": "Puo",
+  "web.picker.search": "Batla dipuo",
+  "web.picker.empty": "Ha ho puo e fumanweng",
+  "web.offer.line": "Leqephe lena le fumaneha le ka Sesotho.",
+  "web.offer.link": "Bala ka Sesotho",
+  "web.offer.close": "Kwala",
   "api.greeting": "Dumela, {name}!",
   "error.not_found": "Ha ho letho le fumanweng atereseng ena.",
   "error.invalid_request": "Kopo ha e balehe. Hlahloba seo se rometsweng, ebe o leka hape.",
@@ -22,5 +28,9 @@
   "app.language.title": "Puo",
   "app.language.restartTitle": "Qala hape ho fetola sebopeho",
   "app.language.restartBody": "Sesebediswa se qala hape hore se hlophise dikrine tsa sona bakeng sa puo ena.",
-  "app.language.restart": "Qala hape"
+  "app.language.restart": "Qala hape",
+  "app.picker.label": "Puo",
+  "app.picker.search": "Batla dipuo",
+  "app.picker.empty": "Ha ho puo e fumanweng",
+  "app.picker.close": "Kwala"
 }

@@ -7,6 +7,12 @@
   "web.nav.languages": "언어",
   "web.languages.heading": "언어 선택",
   "web.notice.machineTranslation": "이 페이지는 기계 번역되었으며 오류가 있을 수 있습니다.",
+  "web.picker.label": "언어",
+  "web.picker.search": "언어 검색",
+  "web.picker.empty": "일치하는 언어가 없습니다",
+  "web.offer.line": "이 페이지는 한국어로도 제공됩니다.",
+  "web.offer.link": "한국어로 읽기",
+  "web.offer.close": "닫기",
   "api.greeting": "{name}님, 안녕하세요!",
   "error.not_found": "해당 주소에서 아무것도 찾을 수 없습니다.",
   "error.invalid_request": "요청을 읽을 수 없습니다. 보낸 내용을 확인하고 다시 시도하세요.",
@@ -22,5 +28,9 @@
   "app.language.title": "언어",
   "app.language.restartTitle": "레이아웃 변경을 위한 재시작",
   "app.language.restartBody": "이 언어에 맞게 화면을 배치하기 위해 앱을 재시작합니다.",
-  "app.language.restart": "재시작"
+  "app.language.restart": "재시작",
+  "app.picker.label": "언어",
+  "app.picker.search": "언어 검색",
+  "app.picker.empty": "일치하는 언어가 없습니다",
+  "app.picker.close": "닫기"
 }

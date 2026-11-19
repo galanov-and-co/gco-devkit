@@ -7,6 +7,12 @@
   "web.nav.languages": "Llingües",
   "web.languages.heading": "Escueyi una llingua",
   "web.notice.machineTranslation": "Esta páxina tradúxola una máquina y pue contener errores.",
+  "web.picker.label": "Llingua",
+  "web.picker.search": "Buscar llingües",
+  "web.picker.empty": "Nun hai nenguna llingua que coincida",
+  "web.offer.line": "Esta páxina tamién ta n'asturianu.",
+  "web.offer.link": "Lleila n'asturianu",
+  "web.offer.close": "Descartar",
   "api.greeting": "¡Hola, {name}!",
   "error.not_found": "Nun s'atopó nada nesta direición.",
   "error.invalid_request": "Nun se pudo lleer la solicitú. Comprueba lo que s'envió y volvi intentalo.",
@@ -22,5 +28,9 @@
   "app.language.title": "Llingua",
   "app.language.restartTitle": "Reiniciar pa camudar la disposición",
   "app.language.restartBody": "L'aplicación reiníciase p'adaptar les pantalles a esta llingua.",
-  "app.language.restart": "Reiniciar"
+  "app.language.restart": "Reiniciar",
+  "app.picker.label": "Llingua",
+  "app.picker.search": "Buscar llingües",
+  "app.picker.empty": "Nun hai nenguna llingua que coincida",
+  "app.picker.close": "Zarrar"
 }

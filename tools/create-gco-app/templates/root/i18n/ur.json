@@ -7,6 +7,12 @@
   "web.nav.languages": "زبانیں",
   "web.languages.heading": "زبان منتخب کریں",
   "web.notice.machineTranslation": "اس صفحے کا ترجمہ مشین نے کیا ہے اور اس میں غلطیاں ہو سکتی ہیں۔",
+  "web.picker.label": "زبان",
+  "web.picker.search": "زبانیں تلاش کریں",
+  "web.picker.empty": "تلاش کے مطابق کوئی زبان نہیں ملی",
+  "web.offer.line": "یہ صفحہ اردو میں بھی دستیاب ہے۔",
+  "web.offer.link": "اسے اردو میں پڑھیں",
+  "web.offer.close": "بند کریں",
   "api.greeting": "سلام، {name}!",
   "error.not_found": "اس پتے پر کچھ نہیں ملا۔",
   "error.invalid_request": "درخواست پڑھی نہیں جا سکی۔ جو بھیجا گیا ہے اس کی جانچ کریں اور دوبارہ کوشش کریں۔",
@@ -22,5 +28,9 @@
   "app.language.title": "زبان",
   "app.language.restartTitle": "ترتیب بدلنے کے لیے دوبارہ شروع کریں",
   "app.language.restartBody": "اس زبان کے مطابق اسکرینیں ترتیب دینے کے لیے ایپ دوبارہ شروع ہو گی۔",
-  "app.language.restart": "دوبارہ شروع کریں"
+  "app.language.restart": "دوبارہ شروع کریں",
+  "app.picker.label": "زبان",
+  "app.picker.search": "زبانیں تلاش کریں",
+  "app.picker.empty": "تلاش کے مطابق کوئی زبان نہیں ملی",
+  "app.picker.close": "بند کریں"
 }

@@ -7,6 +7,12 @@
   "web.nav.languages": "Тілдер",
   "web.languages.heading": "Тілді таңдаңыз",
   "web.notice.machineTranslation": "Бұл бет машина арқылы аударылған және қателері болуы мүмкін.",
+  "web.picker.label": "Тіл",
+  "web.picker.search": "Тілдерді іздеу",
+  "web.picker.empty": "Сәйкес тіл табылмады",
+  "web.offer.line": "Бұл бет қазақ тілінде де бар.",
+  "web.offer.link": "Қазақ тілінде оқыңыз",
+  "web.offer.close": "Жабу",
   "api.greeting": "Сәлем, {name}!",
   "error.not_found": "Бұл мекенжайда ештеңе табылмады.",
   "error.invalid_request": "Сұрауды оқу мүмкін болмады. Жіберілген деректерді тексеріп, қайта көріңіз.",
@@ -22,5 +28,9 @@
   "app.language.title": "Тіл",
   "app.language.restartTitle": "Экран орналасуын өзгерту үшін қайта іске қосыңыз",
   "app.language.restartBody": "Қолданба экрандарын осы тілге сәйкес орналастыру үшін қайта іске қосылады.",
-  "app.language.restart": "Қайта іске қосу"
+  "app.language.restart": "Қайта іске қосу",
+  "app.picker.label": "Тіл",
+  "app.picker.search": "Тілдерді іздеу",
+  "app.picker.empty": "Сәйкес тіл табылмады",
+  "app.picker.close": "Жабу"
 }

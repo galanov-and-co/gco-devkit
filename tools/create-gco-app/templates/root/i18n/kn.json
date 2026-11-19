@@ -7,6 +7,12 @@
   "web.nav.languages": "ಭಾಷೆಗಳು",
   "web.languages.heading": "ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ",
   "web.notice.machineTranslation": "ಈ ಪುಟವನ್ನು ಯಂತ್ರದಿಂದ ಅನುವಾದಿಸಲಾಗಿದ್ದು, ಇದರಲ್ಲಿ ತಪ್ಪುಗಳಿರಬಹುದು.",
+  "web.picker.label": "ಭಾಷೆ",
+  "web.picker.search": "ಭಾಷೆಗಳನ್ನು ಹುಡುಕಿ",
+  "web.picker.empty": "ಹೊಂದಿಕೆಯಾಗುವ ಭಾಷೆ ಯಾವುದೂ ಇಲ್ಲ",
+  "web.offer.line": "ಈ ಪುಟ ಕನ್ನಡದಲ್ಲೂ ಲಭ್ಯವಿದೆ.",
+  "web.offer.link": "ಕನ್ನಡದಲ್ಲಿ ಓದಿ",
+  "web.offer.close": "ಮುಚ್ಚಿ",
   "api.greeting": "ನಮಸ್ಕಾರ, {name}!",
   "error.not_found": "ಈ ವಿಳಾಸದಲ್ಲಿ ಏನೂ ಸಿಗಲಿಲ್ಲ.",
   "error.invalid_request": "ವಿನಂತಿಯನ್ನು ಓದಲು ಆಗಲಿಲ್ಲ. ಕಳುಹಿಸಿದ್ದನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
@@ -22,5 +28,9 @@
   "app.language.title": "ಭಾಷೆ",
   "app.language.restartTitle": "ವಿನ್ಯಾಸ ಬದಲಾಯಿಸಲು ಮರುಪ್ರಾರಂಭಿಸಿ",
   "app.language.restartBody": "ಈ ಭಾಷೆಗೆ ತಕ್ಕಂತೆ ಪರದೆಗಳನ್ನು ಜೋಡಿಸಲು ಆ್ಯಪ್ ಮರುಪ್ರಾರಂಭವಾಗುತ್ತದೆ.",
-  "app.language.restart": "ಮರುಪ್ರಾರಂಭಿಸಿ"
+  "app.language.restart": "ಮರುಪ್ರಾರಂಭಿಸಿ",
+  "app.picker.label": "ಭಾಷೆ",
+  "app.picker.search": "ಭಾಷೆಗಳನ್ನು ಹುಡುಕಿ",
+  "app.picker.empty": "ಹೊಂದಿಕೆಯಾಗುವ ಭಾಷೆ ಯಾವುದೂ ಇಲ್ಲ",
+  "app.picker.close": "ಮುಚ್ಚಿ"
 }

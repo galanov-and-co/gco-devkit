@@ -7,6 +7,12 @@
   "web.nav.languages": "ภาษา",
   "web.languages.heading": "เลือกภาษา",
   "web.notice.machineTranslation": "หน้านี้แปลด้วยเครื่อง จึงอาจมีข้อผิดพลาด",
+  "web.picker.label": "ภาษา",
+  "web.picker.search": "ค้นหาภาษา",
+  "web.picker.empty": "ไม่พบภาษาที่ตรงกัน",
+  "web.offer.line": "หน้านี้มีให้อ่านเป็นภาษาไทยด้วย",
+  "web.offer.link": "อ่านเป็นภาษาไทย",
+  "web.offer.close": "ปิด",
   "api.greeting": "สวัสดี {name}!",
   "error.not_found": "ไม่พบสิ่งใดในที่อยู่นี้",
   "error.invalid_request": "ไม่สามารถอ่านคำขอนี้ได้ โปรดตรวจสอบข้อมูลที่ส่งมาแล้วลองอีกครั้ง",
@@ -22,5 +28,9 @@
   "app.language.title": "ภาษา",
   "app.language.restartTitle": "รีสตาร์ทเพื่อเปลี่ยนการจัดวางหน้าจอ",
   "app.language.restartBody": "แอปจะรีสตาร์ทเพื่อจัดวางหน้าจอให้เหมาะกับภาษานี้",
-  "app.language.restart": "รีสตาร์ท"
+  "app.language.restart": "รีสตาร์ท",
+  "app.picker.label": "ภาษา",
+  "app.picker.search": "ค้นหาภาษา",
+  "app.picker.empty": "ไม่พบภาษาที่ตรงกัน",
+  "app.picker.close": "ปิด"
 }

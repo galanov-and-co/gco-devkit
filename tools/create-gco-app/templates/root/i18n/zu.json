@@ -7,6 +7,12 @@
   "web.nav.languages": "Izilimi",
   "web.languages.heading": "Khetha ulimi",
   "web.notice.machineTranslation": "Leli khasi lihunyushwe ngomshini futhi lingase libe namaphutha.",
+  "web.picker.label": "Ulimi",
+  "web.picker.search": "Sesha izilimi",
+  "web.picker.empty": "Alukho ulimi oluhambelanayo",
+  "web.offer.line": "Leli khasi liyatholakala nangesiZulu.",
+  "web.offer.link": "Lifunde ngesiZulu",
+  "web.offer.close": "Vala",
   "api.greeting": "Sawubona, {name}!",
   "error.not_found": "Akutholakalanga lutho kuleli kheli.",
   "error.invalid_request": "Isicelo asikwazanga ukufundwa. Hlola okuthunyelwe bese uzama futhi.",
@@ -22,5 +28,9 @@
   "app.language.title": "Ulimi",
   "app.language.restartTitle": "Qala kabusha ukuze ushintshe ukuhlelwa kwesikrini",
   "app.language.restartBody": "Uhlelo lokusebenza luqala kabusha ukuze luhlele izikrini zalo ngalolu limi.",
-  "app.language.restart": "Qala kabusha"
+  "app.language.restart": "Qala kabusha",
+  "app.picker.label": "Ulimi",
+  "app.picker.search": "Sesha izilimi",
+  "app.picker.empty": "Alukho ulimi oluhambelanayo",
+  "app.picker.close": "Vala"
 }

@@ -7,6 +7,12 @@
   "web.nav.languages": "மொழிகள்",
   "web.languages.heading": "ஒரு மொழியைத் தேர்ந்தெடுங்கள்",
   "web.notice.machineTranslation": "இந்தப் பக்கம் இயந்திரத்தால் மொழிபெயர்க்கப்பட்டது; இதில் பிழைகள் இருக்கக்கூடும்.",
+  "web.picker.label": "மொழி",
+  "web.picker.search": "மொழிகளைத் தேடுங்கள்",
+  "web.picker.empty": "பொருந்தும் மொழி எதுவும் இல்லை",
+  "web.offer.line": "இந்தப் பக்கம் தமிழிலும் உள்ளது.",
+  "web.offer.link": "இதைத் தமிழில் படியுங்கள்",
+  "web.offer.close": "மூடுங்கள்",
   "api.greeting": "வணக்கம், {name}!",
   "error.not_found": "இந்த முகவரியில் எதுவும் கிடைக்கவில்லை.",
   "error.invalid_request": "கோரிக்கையைப் படிக்க முடியவில்லை. அனுப்பியதைச் சரிபார்த்து மீண்டும் முயலுங்கள்.",
@@ -22,5 +28,9 @@
   "app.language.title": "மொழி",
   "app.language.restartTitle": "தளவமைப்பை மாற்ற மறுதொடக்கம் செய்யுங்கள்",
   "app.language.restartBody": "இந்த மொழிக்கேற்ப திரைகளை அமைப்பதற்காக பயன்பாடு மறுதொடக்கம் ஆகிறது.",
-  "app.language.restart": "மறுதொடக்கம்"
+  "app.language.restart": "மறுதொடக்கம்",
+  "app.picker.label": "மொழி",
+  "app.picker.search": "மொழிகளைத் தேடுங்கள்",
+  "app.picker.empty": "பொருந்தும் மொழி எதுவும் இல்லை",
+  "app.picker.close": "மூடுங்கள்"
 }

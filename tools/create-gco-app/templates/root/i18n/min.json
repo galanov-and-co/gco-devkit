@@ -7,6 +7,12 @@
   "web.nav.languages": "Baso",
   "web.languages.heading": "Piliah baso",
   "web.notice.machineTranslation": "Laman ko ditarjamahkan dek mesin, mungkin ado nan salah.",
+  "web.picker.label": "Baso",
+  "web.picker.search": "Cari baso",
+  "web.picker.empty": "Indak ado baso nan cocok",
+  "web.offer.line": "Laman ko ado pulo dalam Baso Minang.",
+  "web.offer.link": "Baco dalam Baso Minang",
+  "web.offer.close": "Tutuik",
   "api.greeting": "Halo, {name}!",
   "error.not_found": "Indak ado nan tajumpo di alamaik ko.",
   "error.invalid_request": "Pamintaan indak dapek dibaco. Pariso apo nan dikirim, sudah tu cubo baliak.",
@@ -22,5 +28,9 @@
   "app.language.title": "Baso",
   "app.language.restartTitle": "Muloi baliak untuak mangubah tata letak",
   "app.language.restartBody": "Aplikasi dimuloi baliak untuak manyusun layarnyo sasuai jo baso ko.",
-  "app.language.restart": "Muloi baliak"
+  "app.language.restart": "Muloi baliak",
+  "app.picker.label": "Baso",
+  "app.picker.search": "Cari baso",
+  "app.picker.empty": "Indak ado baso nan cocok",
+  "app.picker.close": "Tutuik"
 }

@@ -7,6 +7,12 @@
   "web.nav.languages": "زَبانہ",
   "web.languages.heading": "اَکھ زَبان ژارِو",
   "web.notice.machineTranslation": "یہِ صَفہٕ چھُ مٔشینَن ترجمہٕ کۆرمُت تہٕ اَمہِ مَنٛز ہیٚکَن غَلطی ٲسِتھ۔",
+  "web.picker.label": "زَبان",
+  "web.picker.search": "زَبانہ ژھانٛڑِو",
+  "web.picker.empty": "کانٛہہ زَبان آیہٕ نہٕ لَبنہٕ",
+  "web.offer.line": "یہِ صَفہٕ چھُ کٲشِرِس مَنٛز تہِ دَستِیاب۔",
+  "web.offer.link": "یہِ کٲشِرِس مَنٛز پَرِو",
+  "web.offer.close": "بَنٛد کَرِو",
   "api.greeting": "آداب، {name}!",
   "error.not_found": "اَتھ پَتَس پؠٹھ آو نہٕ کینٛہہ لَبنہٕ۔",
   "error.invalid_request": "دَرخاس پَرِنہٕ نہٕ آیہٕ۔ چیٚک کَرِو زِ کِیاہ سۄزنہٕ آو تہٕ دوبارٕ کوشِش کَرِو۔",
@@ -22,5 +28,9 @@
   "app.language.title": "زَبان",
   "app.language.restartTitle": "ترتیٖب بَدلٲوَنہٕ خٲطرٕ دوبارٕ شُروٗ کَرِو",
   "app.language.restartBody": "ایٚپ چھُ دوبارٕ شُروٗ گَژھان تاکہِ پنٕنہِ سکریٖنہ یَتھ زَبانِ خٲطرٕ ترتیٖب دِنہٕ یِن۔",
-  "app.language.restart": "دوبارٕ شُروٗ کَرِو"
+  "app.language.restart": "دوبارٕ شُروٗ کَرِو",
+  "app.picker.label": "زَبان",
+  "app.picker.search": "زَبانہ ژھانٛڑِو",
+  "app.picker.empty": "کانٛہہ زَبان آیہٕ نہٕ لَبنہٕ",
+  "app.picker.close": "بَنٛد کَرِو"
 }

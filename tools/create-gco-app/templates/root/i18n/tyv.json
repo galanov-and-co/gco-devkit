@@ -7,6 +7,12 @@
   "web.nav.languages": "Дылдар",
   "web.languages.heading": "Дыл шилиңер",
   "web.notice.machineTranslation": "Бо арынны машина очулдурган, ынчангаш частырыглар турар болгу дег.",
+  "web.picker.label": "Дыл",
+  "web.picker.search": "Дыл дилээр",
+  "web.picker.empty": "Тааржыр дыл тывылбаан",
+  "web.offer.line": "Бо арын тыва дылда база бар.",
+  "web.offer.link": "Тыва дылга номчуңар",
+  "web.offer.close": "Хаар",
   "api.greeting": "Экии, {name}!",
   "error.not_found": "Бо адрестен чүү-даа тывылбаан.",
   "error.invalid_request": "Дилегни номчуп шыдаваан. Чүнү чорутканыңарны хынап, катап шенеңер.",
@@ -22,5 +28,9 @@
   "app.language.title": "Дыл",
   "app.language.restartTitle": "Тургузугну өскертир дээш катап ажыдар",
   "app.language.restartBody": "Программа бо дылга экраннарын тургузар дээш катап ажыттынар.",
-  "app.language.restart": "Катап ажыдар"
+  "app.language.restart": "Катап ажыдар",
+  "app.picker.label": "Дыл",
+  "app.picker.search": "Дыл дилээр",
+  "app.picker.empty": "Тааржыр дыл тывылбаан",
+  "app.picker.close": "Хаар"
 }

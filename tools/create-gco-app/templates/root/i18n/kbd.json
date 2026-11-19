@@ -7,6 +7,12 @@
   "web.nav.languages": "Бзэхэр",
   "web.languages.heading": "Бзэ къыхэх",
   "web.notice.machineTranslation": "Мы напэкӀуэцӀыр машинэм зэридзэкӀащ, щыуагъэхэр хэтынкӀэ хъунущ.",
+  "web.picker.label": "Бзэ",
+  "web.picker.search": "Бзэхэр лъыхъуэн",
+  "web.picker.empty": "Апхуэдэ бзэ къыщагъуэтакъым",
+  "web.offer.line": "Мы напэкӀуэцӀыр къэбэрдеибзэкӀи щыӀэщ.",
+  "web.offer.link": "КъэбэрдеибзэкӀэ къеджэ",
+  "web.offer.close": "ЗэхуэщӀын",
   "api.greeting": "ФӀэхъус, {name}!",
   "error.not_found": "Мы адресым зыри къыщагъуэтакъым.",
   "error.invalid_request": "ЛъэӀур къыдгурыӀуакъым. Зэбгъэхьар къэпщытэжи, иджыри зэ иужь ихьэ.",
@@ -22,5 +28,9 @@
   "app.language.title": "Бзэ",
   "app.language.restartTitle": "ЗэхэтыкӀэр зэхъуэкӀын папщӀэ щӀэдзэжын",
   "app.language.restartBody": "Мы бзэм хуэкӀуэу экранхэр зэтегъэпсыхьын папщӀэ, программэр щӀедзэж.",
-  "app.language.restart": "ЩӀэдзэжын"
+  "app.language.restart": "ЩӀэдзэжын",
+  "app.picker.label": "Бзэ",
+  "app.picker.search": "Бзэхэр лъыхъуэн",
+  "app.picker.empty": "Апхуэдэ бзэ къыщагъуэтакъым",
+  "app.picker.close": "ЗэхуэщӀын"
 }

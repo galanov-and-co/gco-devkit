@@ -7,6 +7,12 @@
   "web.nav.languages": "Tungumál",
   "web.languages.heading": "Veldu tungumál",
   "web.notice.machineTranslation": "Þessi síða var þýdd af vél og getur innihaldið villur.",
+  "web.picker.label": "Tungumál",
+  "web.picker.search": "Leita að tungumáli",
+  "web.picker.empty": "Ekkert tungumál passar við leitina",
+  "web.offer.line": "Þessi síða er líka til á íslensku.",
+  "web.offer.link": "Lesa hana á íslensku",
+  "web.offer.close": "Loka",
   "api.greeting": "Halló, {name}!",
   "error.not_found": "Ekkert fannst á þessu veffangi.",
   "error.invalid_request": "Ekki var hægt að lesa beiðnina. Athugaðu það sem var sent og prófaðu aftur.",
@@ -22,5 +28,9 @@
   "app.language.title": "Tungumál",
   "app.language.restartTitle": "Endurræsa til að breyta útliti",
   "app.language.restartBody": "Forritið endurræsist til að stilla skjáina að þessu tungumáli.",
-  "app.language.restart": "Endurræsa"
+  "app.language.restart": "Endurræsa",
+  "app.picker.label": "Tungumál",
+  "app.picker.search": "Leita að tungumáli",
+  "app.picker.empty": "Ekkert tungumál passar við leitina",
+  "app.picker.close": "Loka"
 }

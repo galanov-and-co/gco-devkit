@@ -7,6 +7,12 @@
   "web.nav.languages": "Кельть",
   "web.languages.heading": "Кочкадо кель",
   "web.notice.machineTranslation": "Те лопась ютавтозь машинасо ды эйсэнзэ паряк улить ильведевкст.",
+  "web.picker.label": "Кель",
+  "web.picker.search": "Вешнемс кель",
+  "web.picker.empty": "Истямо кель эзь муеве",
+  "web.offer.line": "Те лопась ули эрзянь кельсэяк.",
+  "web.offer.link": "Ловнодо эрзянь кельсэ",
+  "web.offer.close": "Пекстамс",
   "api.greeting": "Шумбратадо, {name}!",
   "error.not_found": "Те адресэнть коряс мезеяк эзь муеве.",
   "error.invalid_request": "Вешемась эзь ловново. Ваннодо, мезе кучозель, ды снартнеде одов.",
@@ -22,5 +28,9 @@
   "app.language.title": "Кель",
   "app.language.restartTitle": "Аравтоманть полавтомань кис ушодык одов",
   "app.language.restartBody": "Приложениясь ушодови одов, штобу экрантнэнь аравтомс те келенть коряс.",
-  "app.language.restart": "Ушодомс одов"
+  "app.language.restart": "Ушодомс одов",
+  "app.picker.label": "Кель",
+  "app.picker.search": "Вешнемс кель",
+  "app.picker.empty": "Истямо кель эзь муеве",
+  "app.picker.close": "Пекстамс"
 }

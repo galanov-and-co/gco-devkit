@@ -7,6 +7,12 @@
   "web.nav.languages": "Hizkuntzak",
   "web.languages.heading": "Aukeratu hizkuntza bat",
   "web.notice.machineTranslation": "Orri hau automatikoki itzuli da eta akatsak izan ditzake.",
+  "web.picker.label": "Hizkuntza",
+  "web.picker.search": "Bilatu hizkuntzak",
+  "web.picker.empty": "Ez dago bat datorren hizkuntzarik",
+  "web.offer.line": "Orri hau euskaraz ere badago.",
+  "web.offer.link": "Irakurri euskaraz",
+  "web.offer.close": "Baztertu",
   "api.greeting": "Kaixo, {name}!",
   "error.not_found": "Ez da ezer aurkitu helbide honetan.",
   "error.invalid_request": "Ezin izan da eskaera irakurri. Egiaztatu bidalitakoa eta saiatu berriro.",
@@ -22,5 +28,9 @@
   "app.language.title": "Hizkuntza",
   "app.language.restartTitle": "Berrabiarazi diseinua aldatzeko",
   "app.language.restartBody": "Aplikazioa berrabiaraziko da pantailak hizkuntza honen arabera antolatzeko.",
-  "app.language.restart": "Berrabiarazi"
+  "app.language.restart": "Berrabiarazi",
+  "app.picker.label": "Hizkuntza",
+  "app.picker.search": "Bilatu hizkuntzak",
+  "app.picker.empty": "Ez dago bat datorren hizkuntzarik",
+  "app.picker.close": "Itxi"
 }

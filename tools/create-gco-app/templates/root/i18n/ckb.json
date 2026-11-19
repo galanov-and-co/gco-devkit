@@ -7,6 +7,12 @@
   "web.nav.languages": "زمانەکان",
   "web.languages.heading": "زمانێک هەڵبژێرە",
   "web.notice.machineTranslation": "ئەم پەڕەیە بە ئامێر وەرگێردراوە و لەوانەیە هەڵە تێدا بێت.",
+  "web.picker.label": "زمان",
+  "web.picker.search": "گەڕان لە زمانەکاندا",
+  "web.picker.empty": "هیچ زمانێک نەدۆزرایەوە",
+  "web.offer.line": "ئەم پەڕەیە بە کوردیی ناوەندیش بەردەستە.",
+  "web.offer.link": "بە کوردیی ناوەندی بیخوێنەوە",
+  "web.offer.close": "داخستن",
   "api.greeting": "سڵاو، {name}!",
   "error.not_found": "هیچ شتێک لەم ناونیشانەدا نەدۆزرایەوە.",
   "error.invalid_request": "نەتوانرا داواکارییەکە بخوێنرێتەوە. سەیری ئەوە بکە چی نێردراوە و دووبارە هەوڵ بدە.",
@@ -22,5 +28,9 @@
   "app.language.title": "زمان",
   "app.language.restartTitle": "دووبارە دەستپێکردنەوە بۆ گۆڕینی ڕێکخستنی ڕووپەر",
   "app.language.restartBody": "بەرنامەکە دووبارە دەستپێدەکاتەوە تاکو ڕووپەرەکانی بۆ ئەم زمانە ڕێک بخاتەوە.",
-  "app.language.restart": "دەستپێکردنەوە"
+  "app.language.restart": "دەستپێکردنەوە",
+  "app.picker.label": "زمان",
+  "app.picker.search": "گەڕان لە زمانەکاندا",
+  "app.picker.empty": "هیچ زمانێک نەدۆزرایەوە",
+  "app.picker.close": "داخستن"
 }

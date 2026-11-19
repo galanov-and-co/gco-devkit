@@ -7,6 +7,12 @@
   "web.nav.languages": "Телдәр",
   "web.languages.heading": "Тел һайлағыҙ",
   "web.notice.machineTranslation": "Был бит машина менән тәржемә ителгән, шуға хаталар булыуы мөмкин.",
+  "web.picker.label": "Тел",
+  "web.picker.search": "Телдәрҙе эҙләү",
+  "web.picker.empty": "Тура килгән тел табылманы",
+  "web.offer.line": "Был бит башҡортса ла бар.",
+  "web.offer.link": "Башҡортса уҡығыҙ",
+  "web.offer.close": "Ябыу",
   "api.greeting": "Һаумыһығыҙ, {name}!",
   "error.not_found": "Был адрес буйынса бер нәмә лә табылманы.",
   "error.invalid_request": "Һорауҙы уҡып булмай. Ебәрелгән мәғлүмәттәрҙе тикшерегеҙ һәм тағы ҡабатлап ҡарағыҙ.",
@@ -22,5 +28,9 @@
   "app.language.title": "Тел",
   "app.language.restartTitle": "Экран төҙөлөшөн үҙгәртеү өсөн ҡабаттан эшләтеү",
   "app.language.restartBody": "Ҡушымта экрандарын был телгә яраҡлы итеп урынлаштырыу өсөн ҡабаттан эшләтелә.",
-  "app.language.restart": "Ҡабаттан эшләтеү"
+  "app.language.restart": "Ҡабаттан эшләтеү",
+  "app.picker.label": "Тел",
+  "app.picker.search": "Телдәрҙе эҙләү",
+  "app.picker.empty": "Тура килгән тел табылманы",
+  "app.picker.close": "Ябыу"
 }

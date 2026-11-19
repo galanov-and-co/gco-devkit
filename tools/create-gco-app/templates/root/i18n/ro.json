@@ -7,6 +7,12 @@
   "web.nav.languages": "Limbi",
   "web.languages.heading": "Alegeți o limbă",
   "web.notice.machineTranslation": "Această pagină a fost tradusă automat și poate conține greșeli.",
+  "web.picker.label": "Limbă",
+  "web.picker.search": "Căutați o limbă",
+  "web.picker.empty": "Nu s-a găsit nicio limbă",
+  "web.offer.line": "Această pagină este disponibilă și în română.",
+  "web.offer.link": "Citiți-o în română",
+  "web.offer.close": "Închideți",
   "api.greeting": "Bună, {name}!",
   "error.not_found": "Nu s-a găsit nimic la această adresă.",
   "error.invalid_request": "Cererea nu a putut fi citită. Verificați datele trimise și încercați din nou.",
@@ -22,5 +28,9 @@
   "app.language.title": "Limbă",
   "app.language.restartTitle": "Reporniți pentru a schimba aspectul",
   "app.language.restartBody": "Aplicația repornește pentru a-și aranja ecranele potrivit acestei limbi.",
-  "app.language.restart": "Reporniți"
+  "app.language.restart": "Reporniți",
+  "app.picker.label": "Limbă",
+  "app.picker.search": "Căutați o limbă",
+  "app.picker.empty": "Nu s-a găsit nicio limbă",
+  "app.picker.close": "Închideți"
 }
