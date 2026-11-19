@@ -20,10 +20,13 @@
  * output tag is replaced by a placeholder naming its line, and the parsed document, with
  * aliases resolved, refuses a placeholder in any key or any `uses:` value, and a line that is
  * wholly one output tag outside a block scalar of a document that parses cleanly. A tag's
- * rendered text is not checked. A backstop fails any template whose raw text names a
+ * rendered text is not checked. The one exception is `release.yml.eta`'s two mark slots,
+ * whose render data is a fixed comment line (`src/generated/marks.ts`): each is read as the
+ * line it renders. A backstop fails any template whose raw text names a
  * draft-gated reusable but does not parse as calling it.
  *
- * Leaf imports only (`harness/devkit-root.js`, `harness/reusable-contract.js`), never
+ * Leaf imports only (`harness/devkit-root.js`, `harness/reusable-contract.js`,
+ * `src/generated/marks.js`), never
  * `harness/index.js`: the barrel installs process signal handlers at import time.
  */
 
@@ -43,6 +46,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 import { refFilename } from '../harness/reusable-contract.js';
+import { RELEASE_BEGIN_MARK, RELEASE_END_MARK } from '../../src/generated/marks.js';
 
 const WORKFLOWS = path.join(DEVKIT_ROOT, '.github', 'workflows');
 const WORKFLOW_TEMPLATES = path.join(
@@ -91,6 +95,12 @@ const OUTPUT_LINE = /^\s*<%[-_]?\s*[=~](?:(?!%>)[\s\S])*%>\s*$/;
 const PLACEHOLDER_PREFIX = 'ZetaL';
 const PLACEHOLDER = new RegExp(`${PLACEHOLDER_PREFIX}(\\d+)x`, 'g');
 
+/** `release.yml.eta`'s mark slots, each with the comment line `workflows.ts` renders into it. */
+const MARK_SLOTS = new Map([
+  ['<%= it.releaseMarks.begin %>', RELEASE_BEGIN_MARK],
+  ['<%= it.releaseMarks.end %>', RELEASE_END_MARK],
+]);
+
 /** A node, or the node an alias names. */
 const resolved = (doc: Document, node: unknown): unknown =>
   isAlias(node) ? node.resolve(doc) : node;
@@ -126,7 +136,7 @@ const isUsesKey = (doc: Document, key: unknown): boolean => {
  * Duplicate keys stay as separate pairs under `uniqueKeys: false`.
  */
 function parseWorkflow(text: string): Document {
-  const source = text.split('\n');
+  const source = text.split('\n').map((line) => MARK_SLOTS.get(line) ?? line);
   const refuse = (n: number): never => {
     throw new Error(`unsupported Eta tag on line ${String(n)}: ${(source[n - 1] ?? '').trim()}`);
   };
