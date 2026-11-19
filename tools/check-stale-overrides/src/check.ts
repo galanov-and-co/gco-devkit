@@ -653,10 +653,10 @@ function checkAllowedVersions(
       });
     } else {
       // pnpm's whole message, not only its codes: the lines after the code name what failed, such as the version
-      // still inside the release-age gate (gco-devkit#1372).
+      // still inside the release-age gate (gco-devkit#1372). With no code, the message alone says it.
       throw new FailClosed(
         `failed to re-resolve without peer allowance ${key}; no isolated peer failure was proven: ` +
-          `${errorCodes.join(', ') || failureDiagnostic}\n${outcome.stderr}`,
+          (errorCodes.length > 0 ? `${errorCodes.join(', ')}\n${outcome.stderr}` : outcome.stderr),
       );
     }
   }

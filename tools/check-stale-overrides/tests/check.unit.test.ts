@@ -253,7 +253,7 @@ describe('an allowance probe requires evidence of a peer verdict', () => {
       const { outcome, byKey } = entriesOf(io, { apply, skipRegistry: true });
 
       expect(outcome.exitCode).toBe(2);
-      expect(outcome.report.errors.join('\n')).toContain('ERR_PNPM_FETCH_401');
+      expect(outcome.report.errors.join('\n')).toContain('no isolated peer failure was proven: ERR_PNPM_FETCH_401\n');
       expect(byKey.get('react-native-css-interop>tailwindcss')?.verdict).not.toBe('NEEDED');
       expect(outcome.report.removable.allowedVersions).toEqual([]);
       expect(io.read('pnpm-workspace.yaml')).toBe(WORKSPACE);
