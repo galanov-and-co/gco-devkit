@@ -481,7 +481,7 @@ Each runtime gets the data one way:
 ## Build: language names and the match table
 
 A language picker lists each shipped language under its own name and its name in the page's language, and offers
-a visitor the language their browser asks for. `gco-i18n sync` writes both from these two functions.
+a visitor the language their browser asks for. A build writes both with these two functions.
 
 - **Names.** `languageNames(page, shipped)` returns `{ names, fallback }`: every shipped tag's name in the page's
   language, and the tags named in English. A name comes from CLDR, through the build's `Intl.DisplayNames`, only when
@@ -786,8 +786,8 @@ resolves what a person sent (a cookie, `Accept-Language`, a deep link) drops suc
 matcher skips as malformed (`ar_XB`).
 
 **Picker rows.** `pickerRows({ page, shipped, t, hrefFor? })` returns the rows a language picker draws on one page,
-from the page's `t` over a built catalog that holds the names `gco-i18n sync` merges in (`language.<tag>`, and
-`language.fallback`, the space-separated tags named in English). Pseudo-locales are dropped. Each row is
+from the page's `t` over a built catalog that holds `language.<tag>` for each shipped tag, and `language.fallback`,
+the space-separated tags named in English. Pseudo-locales are dropped. Each row is
 `{ tag, own, name, nameLang?, dir, href?, current }`: `own` is the registry's `nativeName`, `name` the page-language
 name, `nameLang` is `'en'` where that name is the English fallback, `dir` the language's direction, `href` is
 `hrefFor(tag)` when `hrefFor` is given, and `current` marks the page's language, so no row on a pseudo-locale page.

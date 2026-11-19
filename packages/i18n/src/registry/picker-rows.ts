@@ -1,6 +1,6 @@
 /**
- * The rows a language picker draws for one page, from the page's own `t`: the names `gco-i18n sync` merges into each
- * built catalog (`language.<tag>`, and `language.fallback` listing the tags named in English). Runtime-safe, so a
+ * The rows a language picker draws for one page, from the page's own `t` over a built catalog that holds
+ * `language.<tag>` for each shipped tag and `language.fallback`, the tags named in English. Runtime-safe, so a
  * Worker's server render and a mobile app build the same rows a static page does.
  */
 import { I18nError } from '../shared/errors.js';
