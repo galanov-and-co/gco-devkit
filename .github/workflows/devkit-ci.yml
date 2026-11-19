@@ -564,7 +564,7 @@ jobs:
     # Stops a hung entry: twice the longest entry measured, rounded up to 5 (§13). Every fleet entry in both
     # workflows started 2026-11-17 to 18 (UTC), a re-run's carried copies counted once: n=335, 259 green, 37
     # failed and 39 cancelled mid-run (counted at their length so far). The longest is 6,646 s, a green `shared-1`
-    # entry on 2026-11-18, 110.8 min doubled, so 225.
+    # entry on 2026-11-18, 221.5 min doubled, so 225.
     timeout-minutes: 225
     strategy:
       # Every entry reports, so one red file does not hide another.
