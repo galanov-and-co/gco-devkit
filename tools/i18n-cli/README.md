@@ -166,7 +166,7 @@ i18n sync: web resolves no FormatJS install of its own; the data came from gco-i
 ```
 
 That release's data may be newer than the component's install, and an older runtime may reject it. Measured on the
-data the tool writes today, for all 218 tags:
+data the tool wrote when it resolved `intl-datetimeformat` 7.8.0 and `intl-numberformat` 9.4.3, for all 218 tags:
 
 - `@formatjs/intl-datetimeformat` 7.5.2, 7.6.0 and 7.6.1 reject every date file 7.8.0 writes; 7.6.2 reads them;
 - `@formatjs/intl-numberformat` 9.3.14 and 9.4.0 reject 9.4.3's number data for languages with their own digits

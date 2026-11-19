@@ -286,7 +286,7 @@ reason = "golang.org/x/crypto/openpgp is unmaintained (GO-2026-5932) and no x/cr
 # `.github/actions/resolve-locked-tool/package-lock.json` — the pnpm lockfile
 # reader the `deploy-workers` composite installs to read a consumer's pinned
 # wrangler version. Committing that lockfile is what puts the reader under
-# Renovate's native npm manager; it also brings its 68-package tree into this
+# Renovate's native npm manager; it also brings its 70-package tree into this
 # repo's scan, which is correct: those packages run on a production deploy
 # runner.
 #

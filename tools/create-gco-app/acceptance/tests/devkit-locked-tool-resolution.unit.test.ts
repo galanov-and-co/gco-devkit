@@ -379,11 +379,12 @@ describe('resolve-locked-tool — resolving a version from a pnpm lockfile', () 
   it('refuses a lockfile format it was not written for, instead of reporting a false absence', () => {
     // THE FAILURE THIS PREVENTS IS LOUD BUT FALSE, which is worse than loud and
     // correct. `readWantedLockfile` applies its v9+ conversion unconditionally
-    // unless `wantedVersions` is passed (`@pnpm/lockfile.fs/lib/read.js:110-124`
-    // guards the compatibility branch on it), and against a real v5.4 importer
-    // that conversion yields `{ specifiers: {}, devDependencies: {} }`. Without
-    // the guard this resolver says "importer 'frontend' declares no 'wrangler'"
-    // about a file whose very next line declares wrangler.
+    // unless `wantedVersions` is passed (`isCompatibleLockfileVersion` in
+    // `@pnpm/lockfile.fs/lib/read.js` accepts any lockfile without it), and
+    // against a real v5.4 importer that conversion yields
+    // `{ specifiers: {}, devDependencies: {} }`. Without the guard this resolver
+    // says "importer 'frontend' declares no 'wrangler'" about a file whose very
+    // next line declares wrangler.
     const run = resolveTool({
       WORKSPACE_ROOT: legacyWorkspaceRoot,
       IMPORTER: 'frontend',
