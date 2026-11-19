@@ -1,3 +1,4 @@
+import { RELEASE_BEGIN_MARK, RELEASE_END_MARK } from '../generated/marks.js';
 import type { TemplateContext } from './template.js';
 
 /**
@@ -27,6 +28,7 @@ export const fixtureContext: TemplateContext = {
   componentName: 'api',
   componentPath: 'edge/workers/api',
   workflowFileName: 'worker-api-ci.yml',
+  releaseMarks: { begin: RELEASE_BEGIN_MARK, end: RELEASE_END_MARK },
   components: [
     { name: 'website', type: 'website', path: 'website' },
     { name: 'api', type: 'worker', path: 'edge/workers/api' },

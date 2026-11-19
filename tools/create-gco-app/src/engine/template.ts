@@ -33,6 +33,11 @@ export interface TemplateContext {
   componentPath?: string;
   workflowFileName?: string;
   /**
+   * `release.yml` rendering: the marks that open and close its generated part
+   * (`src/generated/marks.ts`). The template holds only their slots.
+   */
+  releaseMarks?: { begin: string; end: string };
+  /**
    * The project's component graph as of THIS render.
    *
    * REQUIRED: templates branch on it — the Astro

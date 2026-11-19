@@ -1,3 +1,4 @@
+<%= it.releaseMarks.begin %>
 <% const mobileComponents = (it.components || []).filter((c) => c.type === 'mobile'); -%>
 <% const postgresDatabases = (it.databases || []).filter((db) => db.type === 'postgres'); -%>
 <% /* A Postgres database package is released for its migration image. */ -%>
@@ -155,3 +156,4 @@ jobs:
           gh workflow run deploy-staging.yml --repo "$REPOSITORY" --ref main -f paths="$paths" -f sha="$SHA"
           echo "Dispatched deploy-staging.yml on main for $paths at $SHA"
 <% } -%>
+<%= it.releaseMarks.end %>

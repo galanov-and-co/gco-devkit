@@ -15,6 +15,7 @@ import { addBinding, addComponent, addDatabase, addSchema } from './add.js';
 import { createProject } from './create.js';
 import { updateRootPackageJson } from './scaffold/update-root-package-json.js';
 import { describePostgresMigrateCatalogChange } from './scaffold/project-files/workspace.js';
+import { RELEASE_END_MARK } from './generated/marks.js';
 
 // Isolation: createProject seeds the wiki when a checkout is reachable, and the
 // GCO_WIKI_PATH fallback would point at the developer's REAL corpus. Unset it for
@@ -602,6 +603,45 @@ describe('addComponent — a second website rebases the first', () => {
 // ──────────────────────────────────────────────────────────────
 // 2. add worker notifications
 // ──────────────────────────────────────────────────────────────
+
+describe("addComponent — release.yml's text after the end mark", () => {
+  it('keeps a product job after the end mark byte for byte below the new end mark', async () => {
+    const projectRoot = path.join(tmpDir, 'app');
+    await createProject({
+      projectName: 'test-project',
+      org: 'test-org',
+      domain: 'test.example.com',
+      targetDir: projectRoot,
+      components: { website: ['web'] },
+      databases: {},
+      install: false,
+      git: false,
+      seedWiki: false,
+    });
+    const releasePath = path.join(projectRoot, '.github', 'workflows', 'release.yml');
+    const created = await readText(releasePath);
+    expect(created.endsWith(`${RELEASE_END_MARK}\n`)).toBe(true);
+
+    // Trailing spaces and a blank line are kept as written, not normalised.
+    const productJob = [
+      '',
+      '  # A job the product owns, after the generated part.',
+      '  notify:',
+      '    needs: [release]',
+      "    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}",
+      '    timeout-minutes: 5',
+      '    steps:',
+      '      - run: echo released  ',
+      '',
+    ].join('\n');
+    await writeFile(releasePath, created + productJob, 'utf-8');
+
+    await addComponent('website', 'docs', { projectRoot });
+
+    const after = await readText(releasePath);
+    expect(after.slice(after.indexOf(RELEASE_END_MARK))).toBe(`${RELEASE_END_MARK}\n${productJob}`);
+  }, 120_000);
+});
 
 describe('add worker notifications', () => {
   it('creates edge/workers/notifications/ directory', async () => {
