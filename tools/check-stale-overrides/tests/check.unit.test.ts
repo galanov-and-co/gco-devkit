@@ -314,6 +314,25 @@ describe('an allowance probe requires evidence of a peer verdict', () => {
     ]);
   });
 
+  it('prints the message once when a failed probe carries no error code', () => {
+    const io = new FakeIo(ROOT, (yaml, fake) => {
+      if (yaml.includes('overrides:') && !yaml.includes('react-native-css-interop>tailwindcss')) {
+        return { ok: false, stderr: 'boom' } as const;
+      }
+      return pnpmLike(yaml, fake);
+    })
+      .seed('pnpm-workspace.yaml', WORKSPACE)
+      .seed('package.json', '{"name":"app"}')
+      .seed('pnpm-lock.yaml', LOCKFILE_WITH_OVERRIDES);
+
+    const { outcome } = entriesOf(io, { apply: false, skipRegistry: true });
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.report.errors).toEqual([
+      'failed to re-resolve without peer allowance react-native-css-interop>tailwindcss; no isolated peer ' +
+        'failure was proven: boom',
+    ]);
+  });
+
   it('does not treat an incidental peer code after a registry failure as the cause', () => {
     const io = new FakeIo(ROOT, (yaml, fake) => {
       if (yaml.includes('overrides:') && !yaml.includes('react-native-css-interop>tailwindcss')) {
