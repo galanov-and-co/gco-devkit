@@ -125,30 +125,33 @@ describe('the derivation is anchored to the installed SDK, not to a list', () =>
       'react-native-svg',
       'react-native-web',
       'react-native-worklets',
-      'react-test-renderer',
+      'test-renderer',
     ]);
   });
 
   it('reaches each of the five rules, so none of them is dead code', () => {
     // A rule that stopped matching would take its members out of `catalog:expo`
     // with assertion [2] then demanding they LEAVE the frozen catalog — the
-    // failure mode `@expo/html-elements` hits at the 57 → 58 major bump. Named
+    // failure mode `@expo/html-elements` hits at every SDK major bump. Named
     // here so a silently-dead rule is visible as itself.
     const ruleOf = (name: string) => tree.members.get(name)?.rule;
     expect(ruleOf('expo')).toBe('R1');
     expect(ruleOf('expo-router')).toBe('R2');
     expect(ruleOf('babel-preset-expo')).toBe('R3');
-    expect(ruleOf('react-test-renderer')).toBe('R4');
+    expect(ruleOf('test-renderer')).toBe('R4');
     expect(ruleOf('@expo/html-elements')).toBe('R5');
   });
 
-  it('reads only NON-OPTIONAL exact requirements in R4', () => {
-    // `react-native@0.86.2` peers `@react-native/jest-preset` at exactly `0.86.2`
-    // and then marks it optional. An optional peer states a compatibility fact
-    // about a package that may not be present at all, so reading it as
-    // version-fixing derives a constraint binding nothing — and it would drag
-    // `@react-native/jest-preset` into the frozen catalog, whose real owner is
-    // `jest-expo`'s CARET peer. Its absence here is the corrected rule, measured.
+  it('keeps @react-native/jest-preset out of catalog:expo', () => {
+    // No rule makes the preset Expo-owned: it is absent from the blessed manifest
+    // and from expo's own dependencies, `@react-native/*` is not an Expo
+    // namespace, and `jest-expo` peers it by CARET (`^0.88.1`), which R4 does not
+    // read as fixing a version. It is a `catalog:mobile` entry the template keeps
+    // equal to `react-native`. This case checks that membership only. R4's rule
+    // that an OPTIONAL exact peer fixes nothing is not exercised by this tree —
+    // from react-native 0.87 no member carries one — and is proven in gco-devkit
+    // by `parity/catalog-boundary.unit.test.ts`, on a fixture that builds
+    // `react-native@0.86.2`'s optional exact peer on the preset.
     expect(tree.members.has('@react-native/jest-preset')).toBe(false);
   });
 });

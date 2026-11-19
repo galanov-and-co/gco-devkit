@@ -468,7 +468,7 @@ describe('createProject — mobile component', () => {
       'react-native-svg',
       'react-native-web',
       'react-native-worklets',
-      'react-test-renderer',
+      'test-renderer',
     ];
     const EXPECTED_MOBILE_CATALOG = [
       '@eslint/js',
@@ -509,11 +509,12 @@ describe('createProject — mobile component', () => {
     }
     // Then pin the one invariant that is a RULE, not a version: the mobile catalog
     // stays on ESLint 9, deliberately BELOW the default catalog's ESLint 10
-    // (eslint-config-expo@57 calls sourceCode APIs removed in ESLint 10 —
-    // portfolio/rules/mobile/code-quality.md §1). Survives 9.x patch bumps; fails a
-    // stealth bump to 10, which must be a deliberate rule change. `@eslint/js`
-    // carries the same pin and must be declared beside it: without its own entry
-    // the mobile importer dedupes onto the website's ESLint 10 copy.
+    // (the eslint-plugin-import that eslint-config-expo depends on peers eslint
+    // only up to ^9 — portfolio/rules/mobile/code-quality.md §1). Survives 9.x
+    // patch bumps; fails a stealth bump to 10, which must be a deliberate rule
+    // change. `@eslint/js` carries the same pin and must be declared beside it:
+    // without its own entry the mobile importer dedupes onto the website's
+    // ESLint 10 copy.
     for (const pinned of ['eslint', '@eslint/js']) {
       expect(
         ws.catalogs?.['mobile']?.[pinned],
@@ -527,6 +528,10 @@ describe('createProject — mobile component', () => {
     // unrs-resolver (transitive of eslint-config-expo) is build-approved so
     // `pnpm install` doesn't stall on an unapproved native build.
     expect(ws.allowBuilds?.['unrs-resolver']).toBe(true);
+    // Jest 30's jest-haste-map pulls in @parcel/watcher, whose install script
+    // is a from-source fallback beside its prebuilt optional binaries. It is
+    // decided (off) so pnpm 11 does not fail the install on an unreviewed build.
+    expect(ws.allowBuilds?.['@parcel/watcher']).toBe(false);
     // The gluestack bake-in adds react-native-reanimated 4 + its worklets
     // runtime as native builds (they drive gluestack's Overlay/Toast
     // animation). Both are build-approved for the same reason, and ride the
@@ -703,13 +708,16 @@ describe('createProject — mobile component', () => {
       catalog?: Record<string, string>;
       catalogs?: Record<string, Record<string, string>>;
     };
-    // EXACTLY react-native's version. `react-native` peers the preset at its own
-    // exact version; the peer is optional, but this package always installs the
-    // preset, and pnpm checks an installed optional peer's version. A tilde
-    // resolved to 0.86.3 against react-native 0.86.2 and broke every scaffold's
-    // install under `strictPeerDependencies`. It moves in lockstep with React
-    // Native, so a react-native bump without this entry fails here, not in a
-    // consumer's install.
+    // EXACTLY react-native's version, by the template's convention. What binds
+    // the preset is the SDK's `jest-expo`, whose non-optional CARET peer
+    // (`^0.88.1` on SDK 58) decides the preset's line; keeping it equal to
+    // `react-native` keeps it on that line. `react-native` itself peered the
+    // preset exactly only up to 0.86 (a tilde resolved to 0.86.3 against
+    // react-native 0.86.2 and broke every scaffold's install under
+    // `strictPeerDependencies`); from 0.87 it does not peer it at all. Renovate
+    // never moves the preset in an app: the shared preset freezes it, and the
+    // SDK upgrade moves it. So a react-native bump without this entry fails here,
+    // not in a consumer's install.
     const reactNative = ws.catalogs?.['expo']?.['react-native'];
     expect(reactNative).toMatch(/^\d+\.\d+\.\d+$/);
     expect(ws.catalogs?.['mobile']?.['@react-native/jest-preset']).toBe(reactNative);
@@ -720,13 +728,14 @@ describe('createProject — mobile component', () => {
     const targetDir = await scaffoldMobileOnly();
     const pkg = await readJson(path.join(targetDir, 'mobile', 'app', 'package.json'));
     const devDeps = pkg['devDependencies'] as Record<string, string>;
-    // @sentry/react-native 7.11 finds the CLI from the app directory: the
-    // Android Gradle task runs `<app>/node_modules/@sentry/cli/bin/sentry-cli`
-    // when `require.resolve('@sentry/cli/package.json')` from `android/` fails,
-    // and the iOS phases resolve it from `ios/`. Under pnpm's isolated layout a
-    // dependency of `@sentry/react-native` is not in the app's `node_modules`,
-    // so undeclared, both EAS release uploads fail (gco-devkit#982). The run tier's
-    // `build:sentry-cli:positive` runs the CLI each step finds in an installed scaffold.
+    // @sentry/react-native 7.11 found the CLI from the app directory, where
+    // pnpm's isolated layout keeps a dependency of `@sentry/react-native` out of
+    // reach, so undeclared, both EAS release uploads failed (gco-devkit#982).
+    // On 8.28.0, the pinned release, every upload step resolves it from
+    // `@sentry/react-native`'s own location, and the Gradle task falls back to
+    // `<app>/node_modules/@sentry/cli`. The declaration stays until a release
+    // build's upload is exercised without it (gco-devkit#1350). The run tier's
+    // `build:sentry-cli:positive` runs the CLI from an installed scaffold.
     expect(devDeps['@sentry/cli']).toBe('catalog:expo');
     expect(pkg['dependencies']).not.toHaveProperty('@sentry/cli');
 
@@ -784,10 +793,10 @@ describe('createProject — mobile component', () => {
       catalog?: Record<string, string>;
       catalogs?: Record<string, Record<string, string>>;
     };
-    // A caret admits 57.x minors ABOVE the version bundledNativeModules
+    // A caret admits 58.x minors ABOVE the version bundledNativeModules
     // blesses, which is exactly what turns `expo-doctor` red. Every native
     // sibling in this catalog is a tilde or an exact pin for that reason.
-    expect(ws.catalogs?.['expo']?.['expo-localization']).toBe('~57.0.1');
+    expect(ws.catalogs?.['expo']?.['expo-localization']).toBe('~58.0.5');
     expect(ws.catalog?.['expo-localization']).toBeUndefined();
   });
 

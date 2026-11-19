@@ -265,17 +265,45 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
       '@expo/fingerprint with minimatch >= 11.0.1.',
     appliesTo: (components) => components.some((c) => c.type === 'mobile'),
   },
+  // The mobile app's Jest 30 and Sentry parents, which declare glob below 14:
+  // `@jest/reporters`, `jest-config` and `jest-runtime` 30.5 and
+  // `@sentry/bundler-plugins` 10.75 at ^13, `test-exclude` 7 (Jest's coverage,
+  // through babel-plugin-istanbul) at ^10. Each is versioned: the same tree
+  // holds test-exclude 6, whose glob 7 has no advisory and whose default-export
+  // call glob 14 dropped.
+  ...['@jest/reporters@30', 'jest-config@30', 'jest-runtime@30', '@sentry/bundler-plugins@10', 'test-exclude@7'].map(
+    (parent): DependencyOverride => ({
+      selector: `${parent}>glob`,
+      floor: '^14.0.3',
+      reason:
+        'glob 14.0.2 is the first release clear of GHSA-3g3m-2fjr-6pw4 (AbortSignal cancellation ' +
+        'bypass, glob 9.0.0 up to 14.0.2), and the parent ranges admit 13 or 10 only. Each parent ' +
+        'calls only `glob()` or `glob.sync()` with `cwd`, `nodir`, `dot`, `posix`, `absolute`, `root`, ' +
+        '`windowsPathsNoEscape` and relative `ignore` patterns, which 14 keeps; 14 depends on ' +
+        'minimatch ^11, which clears GHSA-g3hv-75wg-m249 on the same path.',
+      expiry:
+        parent === 'test-exclude@7'
+          ? 'retire when a fresh, gated, override-free scaffold with a mobile app resolves no glob from ' +
+            '9.0.0 below 14.0.2 (GHSA-3g3m-2fjr-6pw4) under any test-exclude; the glob 7 of ' +
+            'test-exclude 6 is outside that range. test-exclude 7 declares glob ^10.4.1 and 8.0.0 ' +
+            'declares ^13.0.6, both inside it, so a parent move to test-exclude 8 re-scopes this floor ' +
+            'to test-exclude@8 rather than retiring it.'
+          : `retire when a fresh, gated, override-free scaffold with a mobile app resolves ${parent} with glob >= 14.0.2.`,
+      appliesTo: (components) => components.some((c) => c.type === 'mobile'),
+    }),
+  ),
   {
-    selector: '@expo/fingerprint>glob',
-    floor: '^14.0.3',
-    reason:
-      'glob 14.0.2 is the first release clear of GHSA-3g3m-2fjr-6pw4 (AbortSignal cancellation ' +
-      'bypass, glob 9.0.0 up to 14.0.2). @expo/fingerprint 0.20.15, the newest of the 0.20 line ' +
-      'expo 57 declares, still declares glob ^13; it calls only `glob(pattern, {cwd, ignore, ' +
-      'follow})`, which 14 keeps (gco-devkit#1172).',
+    // `@7`: test-exclude 6 in the same tree calls minimatch 3's default export.
+    selector: 'test-exclude@7>minimatch',
+    floor: '^11.0.1',
+    reason: MINIMATCH_REASON,
     expiry:
-      'retire when a fresh, gated, override-free scaffold with a mobile app resolves ' +
-      '@expo/fingerprint with glob >= 14.0.2.',
+      'retire when a fresh, gated, override-free scaffold with a mobile app resolves no minimatch ' +
+      'from 7.0.0 below 11.0.1 (GHSA-g3hv-75wg-m249) as a direct dependency of any test-exclude; ' +
+      'the minimatch 3 of test-exclude 6 is outside that range, and the minimatch 9 that glob 10 ' +
+      'brings under test-exclude 7 belongs to the glob floor. test-exclude 7.0.2 and 8.0.0 both ' +
+      'declare minimatch ^10.2.2, inside it, so a parent move to test-exclude 8 re-scopes this ' +
+      'floor to test-exclude@8 rather than retiring it.',
     appliesTo: (components) => components.some((c) => c.type === 'mobile'),
   },
   {
@@ -319,8 +347,15 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
  * worker, a go service, a D1 and a Postgres database each resolve eslint 10,
  * @eslint/config-array 0.23 and typescript-estree with minimatch 10, so those
  * three arrive with the first component or database (`anyComponentOrDatabase`).
- * A root-only project carries no ESLint. The @expo/fingerprint minimatch and
- * glob floors arrive with a mobile app only.
+ * A root-only project carries no ESLint. The @expo/fingerprint minimatch floor
+ * arrives with a mobile app only.
+ *
+ * The mobile glob and test-exclude minimatch floors: measured on 2026-11-18 by
+ * `pnpm why -r glob` and `pnpm why -r minimatch` on fresh gated Expo SDK 58
+ * scaffolds, mobile alone and mobile with a website: the same five glob
+ * parents and test-exclude 7 in both, so they arrive with a mobile app only.
+ * @expo/fingerprint 0.21 (SDK 58) has no glob dependency, so it carries no
+ * glob floor.
  *
  * The sharp floor: measured on 2026-11-17 by `pnpm why sharp` on a published
  * scaffold with every component type and a D1 database. Only the worker's

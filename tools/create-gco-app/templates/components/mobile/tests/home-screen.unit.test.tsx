@@ -46,8 +46,8 @@ function classes(text: Node): string[] {
 }
 
 describe('the home screen', () => {
-  it("draws every text in its container's width, or on one line", () => {
-    renderRouter(path.resolve(__dirname, '../src/app'), { initialUrl: '/' });
+  it("draws every text in its container's width, or on one line", async () => {
+    await renderRouter(path.resolve(__dirname, '../src/app'), { initialUrl: '/' });
     const found = texts(screen.toJSON());
     // The walk reaches the screen's texts: the rule below holds of none otherwise.
     expect(found.map((text) => text.props['testID'])).toContain('welcome-heading');

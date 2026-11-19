@@ -22,8 +22,8 @@ function Linked({ tag }: { tag: string }) {
 
 beforeEach(() => writeStored.mockClear());
 
-it.each(['en-XA', 'ar-XB', 'xx'])('ignores language/%s', (tag) => {
-  render(
+it.each(['en-XA', 'ar-XB', 'xx'])('ignores language/%s', async (tag) => {
+  await render(
     <I18nProvider restart={() => Promise.resolve()}>
       <Linked tag={tag} />
     </I18nProvider>,

@@ -56,11 +56,6 @@ overrides:
   "@eslint/config-array>minimatch": "^11.0.1"
   "@typescript-eslint/typescript-estree>minimatch": "^11.0.1"
   "@expo/fingerprint>minimatch": "^11.0.1"
-  # GHSA-3g3m-2fjr-6pw4 (glob 9.0.0 up to 14.0.2): @expo/fingerprint 0.20.15, the newest
-  # 0.20.x and the line expo 57 declares (^0.20.12), still declares glob ^13. It calls only
-  # `glob(pattern, {cwd, ignore, follow})`, which 14 keeps. RETIRE when a 0.20.x release
-  # declares glob >= 14.0.2.
-  "@expo/fingerprint>glob": "^14.0.3"
 
 allowBuilds:
   esbuild: true

@@ -170,28 +170,50 @@ describe('dependency sources', () => {
     ]);
   });
 
-  // gco-devkit#1172. GHSA-3g3m-2fjr-6pw4 affects glob 9.0.0 up to 14.0.2.
-  it('floors @expo/fingerprint glob at the first release clear of GHSA-3g3m-2fjr-6pw4', () => {
-    const glob = DEPENDENCY_OVERRIDES.find((o) => o.selector === '@expo/fingerprint>glob');
-    expect(glob?.floor).toBe('^14.0.3');
-    for (const affected of ['13.0.6', '13.0.7', '14.0.1']) {
-      expect(semver.satisfies(affected, glob?.floor ?? '')).toBe(false);
+  // GHSA-3g3m-2fjr-6pw4 affects glob 9.0.0 up to 14.0.2. Expo SDK 58's Jest 30
+  // and Sentry parents declare glob ^13 (test-exclude 7: ^10). Each parent is
+  // named by major, because test-exclude 6 in the same tree calls glob 7's
+  // default export, which 14 dropped.
+  it('floors glob at the first release clear of GHSA-3g3m-2fjr-6pw4 under the mobile parents only', () => {
+    const glob = DEPENDENCY_OVERRIDES.filter((o) => o.selector.endsWith('>glob'));
+    expect(glob.map((o) => [o.selector, o.floor])).toEqual([
+      ['@jest/reporters@30>glob', '^14.0.3'],
+      ['jest-config@30>glob', '^14.0.3'],
+      ['jest-runtime@30>glob', '^14.0.3'],
+      ['@sentry/bundler-plugins@10>glob', '^14.0.3'],
+      ['test-exclude@7>glob', '^14.0.3'],
+    ]);
+    for (const { floor } of glob) {
+      for (const affected of ['10.5.0', '13.0.7', '14.0.1']) {
+        expect(semver.satisfies(affected, floor)).toBe(false);
+      }
+      expect(semver.satisfies('14.0.3', floor)).toBe(true);
     }
-    expect(semver.satisfies('14.0.3', glob?.floor ?? '')).toBe(true);
+    // Non-vacuity of the parent range, read from the selector itself: the
+    // test-exclude 7 the advisory reaches is in, the test-exclude 6 beside it
+    // (glob 7, no advisory) stays out.
+    const testExcludeRange = /^test-exclude@([^>]+)>glob$/.exec(
+      glob.find((o) => o.selector.startsWith('test-exclude@'))?.selector ?? '',
+    )?.[1];
+    expect(testExcludeRange).toBeDefined();
+    expect(semver.satisfies('7.0.2', testExcludeRange ?? '')).toBe(true);
+    expect(semver.satisfies('6.0.0', testExcludeRange ?? '')).toBe(false);
   });
 
   // gco-devkit#1172. GHSA-g3hv-75wg-m249 affects every minimatch below 11.0.1,
   // and the parents' ranges admit 10 at most. The parents are named, and
   // eslint and config-array by major, because two consumers cannot take 11:
   // eslint-plugin-import-x 4.17.1 imports `makeRe`, which 11 removed, and a
-  // mobile app's eslint 9 → config-array 0.21 call minimatch 3's default export.
-  it('floors minimatch at 11.0.1 under the ESLint and Expo parents only', () => {
+  // mobile app's eslint 9 → config-array 0.21 and test-exclude 6 call minimatch
+  // 3's default export.
+  it('floors minimatch at 11.0.1 under the ESLint, Expo and test-exclude 7 parents only', () => {
     const minimatch = DEPENDENCY_OVERRIDES.filter((o) => o.selector.endsWith('>minimatch'));
     expect(minimatch.map((o) => [o.selector, o.floor])).toEqual([
       ['eslint@10>minimatch', '^11.0.1'],
       ['@eslint/config-array@0.23>minimatch', '^11.0.1'],
       ['@typescript-eslint/typescript-estree>minimatch', '^11.0.1'],
       ['@expo/fingerprint>minimatch', '^11.0.1'],
+      ['test-exclude@7>minimatch', '^11.0.1'],
     ]);
     for (const { floor } of minimatch) {
       expect(semver.satisfies('10.2.6', floor)).toBe(false);
@@ -232,7 +254,15 @@ describe('dependency sources', () => {
     '@eslint/config-array@0.23>minimatch',
     '@typescript-eslint/typescript-estree>minimatch',
   ];
-  const EXPO = ['@expo/fingerprint>minimatch', '@expo/fingerprint>glob'];
+  const EXPO = [
+    '@expo/fingerprint>minimatch',
+    '@jest/reporters@30>glob',
+    'jest-config@30>glob',
+    'jest-runtime@30>glob',
+    '@sentry/bundler-plugins@10>glob',
+    'test-exclude@7>glob',
+    'test-exclude@7>minimatch',
+  ];
   const SHARP = ['sharp@0.35.2'];
   it.each([
     ['nothing', [], [], []],

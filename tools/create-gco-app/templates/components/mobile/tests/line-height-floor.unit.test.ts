@@ -49,6 +49,19 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 
+// `@tailwindcss/node` registers a module loader hook when it loads
+// (`module.registerHooks`, else `module.register`). Jest's sandboxed `module`
+// throws on both, since the hook would attach to the loader running Jest
+// itself. The compile here never loads a stylesheet module through that hook,
+// so the sandbox's `module` goes without the two and Tailwind skips the step.
+jest.mock('module', () =>
+  Object.fromEntries(
+    Object.entries(jest.requireActual<Record<string, unknown>>('module')).filter(
+      ([key]) => key !== 'register' && key !== 'registerHooks',
+    ),
+  ),
+);
+
 const LINE_HEIGHT_FLOOR = 1.5;
 const ROOT = path.resolve(__dirname, '..');
 const CSS_PATH = path.join(ROOT, 'src', 'global.css');

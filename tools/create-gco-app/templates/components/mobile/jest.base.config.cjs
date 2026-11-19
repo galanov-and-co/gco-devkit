@@ -1,3 +1,5 @@
+const path = require('node:path');
+
 /**
  * Shared jest-expo base, kept thin: it leans on the jest-expo preset.
  * `jest.unit.config.js` and `jest.integration.config.js` extend this; the
@@ -14,6 +16,24 @@ module.exports = {
   // code must not read it. Retire once upstream guards `window.screen` in
   // packages/react-aria/src/utils/keyboard.tsx.
   globals: { screen: {} },
+  // Jest's fake timers also fake `Intl` (so `DateTimeFormat` reads the fake
+  // clock), with a copy of the `Intl` the test environment started with: the
+  // engine's own. That drops the app's FormatJS polyfill for the rest of the
+  // file, and locale data loaded meanwhile parks in a global FormatJS buffer
+  // for the next polyfill install to take. `expo-router/testing-library`'s
+  // `renderRouter` turns fake timers on, so `Intl` stays real. A test that
+  // passes its own `doNotFake` replaces this list, so it names `Intl` too.
+  fakeTimers: { doNotFake: ['Intl'] },
+  // CI runs jest on a cold transform cache, on shared runners. A test whose
+  // first step renders the app transforms what it reaches inside the test: the
+  // router, the providers, and the catalog and Intl data a language loads. On
+  // an idle machine at Expo SDK 58 that first render takes about 5 s (2.6 s on
+  // SDK 57), because react-native-reanimated 4.7's mock loads its native
+  // initializers and the Sentry SDK resolves to an ESM build that is
+  // transformed. Under load it took 4 to 20 s locally on both SDKs, and CI ran
+  // one such file in 184 s. jest's 5 s default fails these tests on load alone,
+  // so each test gets 60 s. A hung test still fails, at 60 s.
+  testTimeout: 60_000,
   // `@/*` path alias — mirrors tsconfig `paths` so tests import the same way
   // source does.
   moduleNameMapper: {
@@ -24,9 +44,14 @@ module.exports = {
   },
   // MSW (`msw/native`) and its interceptor deps ship `.mjs` ESM; jest-expo's
   // preset transform only matches `.[jt]sx?`. Add an `.mjs → babel-jest`
-  // transform (merges with the preset's) so those files parse.
+  // transform (merges with the preset's) so those files parse. babel-jest is
+  // resolved from jest-expo's directory, as jest-expo resolves its own: the
+  // `@react-native/jest-preset` installs a babel-jest 29 beside Jest 30's, and a
+  // bare name would take whichever one hoisting puts first.
   transform: {
-    '^.+\\.mjs$': 'babel-jest',
+    '^.+\\.mjs$': require.resolve('babel-jest', {
+      paths: [path.dirname(require.resolve('jest-expo/package.json'))],
+    }),
   },
   // Reproduces jest-expo's default transformIgnorePatterns (the `.pnpm` entry is
   // what makes pnpm's nested store work — under pnpm it already forces transform
@@ -35,11 +60,14 @@ module.exports = {
   // client (shipped as TypeScript source, imported by every generated client), MSW + its ESM
   // tree, Uniwind, and gluestack-ui's ESM tree (@gluestack-ui,
   // @legendapp/motion, react-aria/react-stately + their @react-* scopes,
-  // tailwind-variants) so they get transformed rather than required raw.
+  // tailwind-variants) so they get transformed rather than required raw. It
+  // also covers the rest of the Sentry SDK (`@sentry/core` and its siblings, and
+  // `@sentry-internal`): their `react-native` export condition, which jest-expo
+  // resolves with, points at an ESM build.
   // react-native-svg/-worklets and @expo/html-elements are already covered by
   // the `react-native`/`@expo` prefixes above.
   transformIgnorePatterns: [
-    '/node_modules/(?!(.pnpm|@galanov-and-co/i18n|@galanov-and-co/openapi-toolkit|@formatjs|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|uniwind|@gluestack-ui|@legendapp|react-aria|react-stately|@react-aria|@react-stately|@react-types|tailwind-variants|msw|@mswjs|@bundled-es-modules|@open-draft|until-async|rettime|is-node-process|headers-polyfill|strict-event-emitter|outvariant|graphql))',
+    '/node_modules/(?!(.pnpm|@galanov-and-co/i18n|@galanov-and-co/openapi-toolkit|@formatjs|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|uniwind|@gluestack-ui|@legendapp|react-aria|react-stately|@react-aria|@react-stately|@react-types|tailwind-variants|@sentry|msw|@mswjs|@bundled-es-modules|@open-draft|until-async|rettime|is-node-process|headers-polyfill|strict-event-emitter|outvariant|graphql))',
     '/node_modules/react-native-reanimated/plugin/',
     '/node_modules/@react-native/babel-preset/',
   ],

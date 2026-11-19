@@ -14,8 +14,8 @@ import { render, screen } from '@testing-library/react-native';
 import { Button, ButtonText } from '@/components/ui/button';
 
 describe('gluestack Button render smoke', () => {
-  it('renders <Button><ButtonText/> and exposes its text', () => {
-    render(
+  it('renders <Button><ButtonText/> and exposes its text', async () => {
+    await render(
       <Button>
         <ButtonText>Get started</ButtonText>
       </Button>,
@@ -23,10 +23,10 @@ describe('gluestack Button render smoke', () => {
     expect(screen.getByText('Get started')).toBeTruthy();
   });
 
-  it('keeps the label on one line unless the caller says otherwise', () => {
+  it('keeps the label on one line unless the caller says otherwise', async () => {
     // Android painted a label changed while mounted wrapped at the old label's
     // width, and the one-line box hid the second line (a Hindi label lost a word).
-    render(
+    await render(
       <Button>
         <ButtonText>Get started</ButtonText>
         <ButtonText numberOfLines={2}>Two lines</ButtonText>
@@ -36,8 +36,8 @@ describe('gluestack Button render smoke', () => {
     expect(screen.getByText('Two lines').props).toMatchObject({ numberOfLines: 2 });
   });
 
-  it('centres the label, so a wrapped one sits where a one-line one does', () => {
-    render(
+  it('centres the label, so a wrapped one sits where a one-line one does', async () => {
+    await render(
       <Button>
         <ButtonText numberOfLines={2}>A label long enough to wrap</ButtonText>
       </Button>,
