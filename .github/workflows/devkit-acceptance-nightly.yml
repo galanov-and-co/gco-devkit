@@ -35,8 +35,8 @@ jobs:
     name: Acceptance planner
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung planner, as `devkit-ci.yml`'s planner: twice the measured job, rounded up to 5 (§13). n=2, the
-    # two packed runs of 2026-11-18: 21 s each, so 5.
+    # Stops a hung planner, as `devkit-ci.yml`'s planner: twice the measured job, rounded up to 5 (§13). n=4, the
+    # four packed runs of 2026-11-18, all green: 21 to 29 s, so 5.
     timeout-minutes: 5
     permissions:
       contents: read
@@ -84,9 +84,9 @@ jobs:
     if: ${{ needs.planner.outputs.run == 'true' }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Stops a hung entry: twice the longest entry measured, rounded up to 5 (§13). n=2, the two packed runs of
-    # 2026-11-18: the longest is `run-frontend-checks` alone, 6,213 s in the first, with three other entries copying
-    # on the same box; it took 4,358 s in the second. 103.5 min doubled, so 210.
+    # Stops a hung entry: twice the longest entry measured, rounded up to 5 (§13). n=56 entries over the four packed
+    # runs of 2026-11-18, 54 green and 2 failed: the longest is `run-frontend-checks` alone, 6,213 s in the first run,
+    # with three other entries copying on the same box; it took 4,358 s in the second. 103.5 min doubled, so 210.
     timeout-minutes: 210
     strategy:
       # Every entry reports, so one red file does not hide another.
@@ -216,8 +216,8 @@ jobs:
     #   baseline set fits one architecture — and an arm64 host means QEMU at 5-20x, holding a fleet slot for the
     #   length of the run. The frontend reusable's visual regression job is hosted for the same reason.
     runs-on: ubuntu-latest
-    # Stops a hung run: twice the measured job, rounded up to 5 (§13). n=2, the two packed runs of 2026-11-18, with
-    # the image build and free-disk step: the longest is 847 s, 28.2 min doubled, so 30.
+    # Stops a hung run: twice the measured job, rounded up to 5 (§13). n=4, the four packed runs of 2026-11-18, all
+    # green, with the image build and free-disk step: the longest is 879 s, 29.3 min doubled, so 30.
     timeout-minutes: 30
     steps:
       - name: Checkout
@@ -317,8 +317,8 @@ jobs:
     # runner-class: architecture-bound
     #   The file asserts an x86-64 host, and the fleet is arm64. A hosted amd64 runner is the x86-64 host CI has.
     runs-on: ubuntu-latest
-    # Stops a hung run: twice the measured job, rounded up to 5 (§13). n=2, the two packed runs of 2026-11-18, with
-    # the free-disk step: the longest is 601 s, 20.03 min doubled, so 25.
+    # Stops a hung run: twice the measured job, rounded up to 5 (§13). n=4, the four packed runs of 2026-11-18, all
+    # green, with the free-disk step: the longest is 601 s, 20.03 min doubled, so 25.
     timeout-minutes: 25
     steps:
       - name: Checkout
