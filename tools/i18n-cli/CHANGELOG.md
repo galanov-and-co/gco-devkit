@@ -1,5 +1,17 @@
 # Changelog
 
+## [7.0.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v6.0.3...i18n-cli-v7.0.0) (2026-11-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* **create-gco-app:** the frontend component type and add frontend are removed. Write "type": "website" in .gco.spec.json for each frontend component; its "path" stays as it is. create --frontend is now create --website.
+
+### Features
+
+* **create-gco-app:** name the web component type website ([d23b7e7](https://github.com/galanov-and-co/gco-devkit/commit/d23b7e7d834bcec49a652c2f77f086358afc289a))
+* **i18n-cli:** language picker outputs ([#1388](https://github.com/galanov-and-co/gco-devkit/issues/1388)) ([408abc8](https://github.com/galanov-and-co/gco-devkit/commit/408abc8ddc83de1e5467d9b6a1d1a5ab0158f04c))
+
 ## [6.0.3](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v6.0.2...i18n-cli-v6.0.3) (2026-10-18)
 
 
