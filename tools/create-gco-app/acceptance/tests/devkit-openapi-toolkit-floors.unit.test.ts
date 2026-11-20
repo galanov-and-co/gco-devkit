@@ -11,6 +11,9 @@
  * version the toolkit just moved off. The floors live in two files that no
  * other gate compares, so the drift is silent.
  *
+ * The toolkit's floors are its `dependencies` and its `peerDependencies` together: orval is a peer
+ * (gco-devkit#1232), and a peer's floor binds the scaffold's copy just as a dependency's does.
+ *
  * The intersection is pinned by name, so a change that empties the comparison
  * (a renamed catalog key, a parser that reads nothing) fails here instead of
  * passing over zero pairs. A range in either place that is not `^x.y.z` is an
@@ -53,11 +56,17 @@ function isBelow(a: Version, b: Version): boolean {
   return false;
 }
 
+/** The toolkit's `dependencies` and `peerDependencies`, merged; a name in both is an error, not a silent pick. */
 async function toolkitDependencies(): Promise<Record<string, string>> {
   const manifest = JSON.parse(await readFile(TOOLKIT_MANIFEST, 'utf-8')) as {
     dependencies?: Record<string, string>;
+    peerDependencies?: Record<string, string>;
   };
-  return manifest.dependencies ?? {};
+  const dependencies = manifest.dependencies ?? {};
+  const peers = manifest.peerDependencies ?? {};
+  const both = Object.keys(peers).filter((name) => Object.hasOwn(dependencies, name));
+  if (both.length > 0) throw new Error(`openapi-toolkit declares ${both.join(', ')} as a dependency and a peer`);
+  return { ...dependencies, ...peers };
 }
 
 async function templateCatalog(): Promise<Record<string, string>> {
