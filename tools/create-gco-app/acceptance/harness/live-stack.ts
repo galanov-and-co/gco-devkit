@@ -37,6 +37,8 @@ import {
   acceptanceLiveStackBuildConcurrency,
   acceptanceLiveStackTimeoutMs,
 } from './live-stack-timeout.js';
+import { nodeReleaseAgeDeps } from '../../src/release-age/node-deps.js';
+import { installWithReleaseAgeRetry, type ReleaseAgeDeps } from '../../src/release-age/retry.js';
 import { composeBuildEnv } from './compose-build-env.js';
 import { composeHostPortVars, freeComposeHostPorts } from './free-port.js';
 
@@ -313,11 +315,18 @@ async function rewriteOverridesToVendored(
  * command where no row can see it afterwards. `live-stack-lockfile.unit.test.ts`
  * pins the call.
  */
-export async function regenerateLockfile(projectDir: string): Promise<void> {
-  const result = await runCapture(
-    'pnpm',
-    ['install', '--lockfile-only', '--ignore-scripts'],
-    { cwd: projectDir, timeoutMs: 10 * 60_000 },
+export async function regenerateLockfile(
+  projectDir: string,
+  releaseAge: ReleaseAgeDeps = nodeReleaseAgeDeps({ cwd: projectDir, log: console.log }),
+): Promise<void> {
+  // A version still inside the release-age gate is waited out, never exempted (`src/release-age/retry.ts`).
+  const result = await installWithReleaseAgeRetry(
+    () =>
+      runCapture('pnpm', ['install', '--lockfile-only', '--ignore-scripts'], {
+        cwd: projectDir,
+        timeoutMs: 10 * 60_000,
+      }),
+    releaseAge,
   );
   if (result.exitCode !== 0) {
     throw new Error(

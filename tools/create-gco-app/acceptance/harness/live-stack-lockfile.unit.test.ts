@@ -1,10 +1,17 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const { spawn } = vi.hoisted(() => ({ spawn: vi.fn() }));
-vi.mock('node:child_process', () => ({ spawn }));
+const { spawn, execFile } = vi.hoisted(() => ({ spawn: vi.fn(), execFile: vi.fn<(...args: unknown[]) => void>() }));
+vi.mock('node:child_process', () => ({ spawn, execFile }));
 
 import { regenerateLockfile } from './live-stack.js';
+import {
+  DECLINED_PAST_LIMIT,
+  PNPM_LOOKUPS,
+  TOO_YOUNG,
+  fakeReleaseAge,
+  pnpmLookupsPublishedNow,
+} from '../../src/release-age/fake-deps.js';
 
 // A child that exits 0 at once, with no output.
 function exitingChild(): EventEmitter {
@@ -41,5 +48,57 @@ describe("regenerateLockfile resolves under the scaffold's own maturity gate", (
       ],
     ]);
     expect(process.env).toEqual(runEnv);
+  });
+});
+
+// A child that prints `output` on stdout and exits with `code`.
+function childPrinting(output: string, code: number): () => EventEmitter {
+  return () => {
+    const child = Object.assign(new EventEmitter(), {
+      stdout: new EventEmitter(),
+      stderr: new EventEmitter(),
+      kill: vi.fn(),
+    });
+    setImmediate(() => {
+      child.stdout.emit('data', Buffer.from(output));
+      child.emit('close', code);
+    });
+    return child;
+  };
+}
+
+describe('regenerateLockfile waits out the release-age race (gco-devkit#1372)', () => {
+  afterEach(() => {
+    spawn.mockReset();
+  });
+
+  it('retries the identical command once the named version passes the gate', async () => {
+    spawn.mockImplementationOnce(childPrinting(TOO_YOUNG, 1)).mockImplementationOnce(exitingChild);
+    const { deps, sleeps } = fakeReleaseAge();
+    await regenerateLockfile('/scaffold', deps);
+    expect(spawn).toHaveBeenCalledTimes(2);
+    expect(spawn.mock.calls[1]).toEqual(spawn.mock.calls[0]);
+    expect(sleeps).toHaveLength(1);
+  });
+
+  it('throws with the original output on any other error, without retrying', async () => {
+    const other = '[ERR_PNPM_FETCH_404] GET https://registry.npmjs.org/nope: Not Found - 404';
+    spawn.mockImplementationOnce(childPrinting(other, 1));
+    const { deps, sleeps } = fakeReleaseAge();
+    await expect(regenerateLockfile('/scaffold', deps)).rejects.toThrow(other);
+    expect(spawn).toHaveBeenCalledTimes(1);
+    expect(sleeps).toEqual([]);
+  });
+
+  it('by default asks pnpm in the scaffold and explains in the log', async () => {
+    const explain = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    execFile.mockImplementation(pnpmLookupsPublishedNow);
+    spawn.mockImplementationOnce(childPrinting(TOO_YOUNG, 1));
+    await expect(regenerateLockfile('/scaffold')).rejects.toThrow('ERR_PNPM_NO_MATURE_MATCHING_VERSION');
+    expect(execFile.mock.calls.map((call) => call[1])).toEqual(PNPM_LOOKUPS);
+    for (const call of execFile.mock.calls) expect(call[2]).toMatchObject({ cwd: '/scaffold' });
+    expect(explain).toHaveBeenCalledWith(expect.stringMatching(DECLINED_PAST_LIMIT));
+    explain.mockRestore();
+    execFile.mockReset();
   });
 });

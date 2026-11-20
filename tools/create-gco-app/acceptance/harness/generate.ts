@@ -26,6 +26,8 @@ import {
   addSchema,
 } from '../../src/add.js';
 import { useLocalDeps } from '../../src/dev/deps.js';
+import { nodeReleaseAgeDeps } from '../../src/release-age/node-deps.js';
+import { installWithReleaseAgeRetry, type ReleaseAgeDeps } from '../../src/release-age/retry.js';
 import type { I18nBlock } from '../../src/manifest/read.js';
 import type { Scenario } from '../scenarios.js';
 import { makeScenarioDir, projectDirFor } from './workspace.js';
@@ -120,11 +122,18 @@ export interface GenerateOptions {
  * command where no row can see it afterwards. `generate.unit.test.ts` pins the
  * call.
  */
-export async function runLockfileOnly(projectDir: string): Promise<void> {
-  const result = await runCommand(
-    'pnpm',
-    ['install', '--lockfile-only', '--ignore-scripts'],
-    { cwd: projectDir, timeout: 10 * 60_000 },
+export async function runLockfileOnly(
+  projectDir: string,
+  releaseAge: ReleaseAgeDeps = nodeReleaseAgeDeps({ cwd: projectDir, log: console.log }),
+): Promise<void> {
+  // A version still inside the release-age gate is waited out, never exempted (`src/release-age/retry.ts`).
+  const result = await installWithReleaseAgeRetry(
+    () =>
+      runCommand('pnpm', ['install', '--lockfile-only', '--ignore-scripts'], {
+        cwd: projectDir,
+        timeout: 10 * 60_000,
+      }),
+    releaseAge,
   );
   if (result.exitCode !== 0) {
     throw new Error(
