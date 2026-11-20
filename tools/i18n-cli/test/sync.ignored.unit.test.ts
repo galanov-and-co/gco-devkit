@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { preflight } from '../src/preflight/index.js';
 import type { Product } from '../src/product.js';
 import { LOCK_FILE, readProduct } from '../src/product.js';
-import { generate } from '../src/sync/index.js';
+import { builtDirectories, generate, listFiles } from '../src/sync/index.js';
 import { FIXTURE_NAMES, copyFixture, runSync } from './helpers.js';
 
 /** Every `.gitignore` in the tree. */
@@ -56,9 +56,9 @@ async function formatted(product: Product, files: readonly string[]): Promise<st
 /**
  * The timeout of the test below. Its narrowed-mobile case is the file's first sync of a Tier 1 product, so it pays the
  * process's cold FormatJS date work (`writeFormatData`'s kept-date-keys program and data reads), which later syncs
- * reuse: its sync took 4.7 s of 5.5 s on a loaded laptop. In every CI run of this test from 2026-11-17 to 2026-11-20
- * (gco-devkit#1407: 235 executions) it took 7.3 s to 37.3 s, median 14.9 s, and four passed Vitest's 30 s. 75 s is
- * twice the slowest.
+ * reuse: its sync took 4.7 s of 5.5 s on a loaded laptop. In every CI execution that reached this test from 2026-11-17
+ * to 2026-11-20 (244, sampled on gco-devkit#1407) it took 7.3 s to 37.3 s, median 14.9 s, and four exceeded the
+ * config's 30 s `testTimeout`. 75 s is twice the slowest.
  */
 const COLD_SYNC_TIMEOUT_MS = 75_000;
 
@@ -75,6 +75,8 @@ describe('generated paths (gco-devkit#309)', () => {
     const committed = [...generate(product, ready!, { built: false }).map((o) => o.file), LOCK_FILE];
     const built = written.filter((file) => !committed.includes(file));
     expect(built.length).toBeGreaterThan(0);
+    // A built file sync left unwritten, since it was there before, would escape the check: none is.
+    expect([...built].sort()).toEqual(builtDirectories(product).flatMap((dir) => listFiles(root, dir)).sort());
     expect(ignored(root, built)).toEqual([...built].sort());
     expect(ignored(root, committed)).toEqual([]);
   }, COLD_SYNC_TIMEOUT_MS);
