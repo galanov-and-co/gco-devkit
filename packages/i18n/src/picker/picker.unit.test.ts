@@ -252,6 +252,34 @@ describe('initLanguagePicker', () => {
     }
   });
 
+  it.each([
+    ['Escape', () => press(search(), 'Escape')],
+    ['a click outside', () => dismiss()],
+    ['its trigger', () => q('[popovertarget="languages"]').click()],
+  ])('reopens unfiltered, browser languages first, after a search it closed on by %s', (_, close) => {
+    setLanguages(['fr-CA', 'de']);
+    load();
+    const order = visibleTags();
+    expect(order.slice(0, 2)).toEqual(['fr', 'de']);
+    for (const query of ['portugu', 'zzz']) {
+      type(query);
+      expect(visibleTags()).not.toEqual(order);
+      search().focus();
+      close();
+      expect(q('[popovertarget="languages"]').getAttribute('aria-expanded')).toBe('false');
+      q('[popovertarget="languages"]').click();
+      expect(search().value).toBe('');
+      expect(visibleTags()).toEqual(order);
+      expect(q('[data-lang-empty]').hidden).toBe(true);
+      // The keyboard walks the restored rows, not the last search's.
+      search().focus();
+      press(search(), 'ArrowDown');
+      expect(document.activeElement).toBe(link('fr'));
+      press(link('fr'), 'End');
+      expect(document.activeElement).toBe(link(order[order.length - 1]!));
+    }
+  });
+
   it('stores the choice in the locale cookie when a row is clicked', () => {
     load();
     link('es').addEventListener('click', (event) => event.preventDefault());

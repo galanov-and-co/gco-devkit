@@ -614,6 +614,8 @@ the `hidden` attribute, so a product style that sets `display` on rows, the empt
   printable key on a link moves to search and lands in it. Escape closes the picker in one press (`preventDefault()`,
   then `hidePopover()`, since a search field would otherwise only clear) and returns focus to the trigger that
   opened it.
+- **Closing resets the search.** However the picker closes (Escape, a click outside or its trigger), the module
+  empties the search and restores every row in its first order, browser languages first, so it reopens unfiltered.
 - **The stored choice.** A click on a row link or the offer link writes the `locale` cookie through `localeCookie`
   (`./routing`), which a root redirect reads.
 - **The offer.** At init, with neither a `locale` nor a `lang-offer` cookie, `leanMatch(navigator.languages,
