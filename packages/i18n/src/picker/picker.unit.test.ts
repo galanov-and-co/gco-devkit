@@ -40,7 +40,7 @@ function load(
   const picker = document.querySelector<HTMLElement>('[data-lang-picker]')!;
   // jsdom has no popover API and hides every [popover], since its :popover-open never matches, and it will not
   // focus inside a `display: none` ancestor. The stub holds the open state as an inline display, which beats that
-  // rule, and fires toggle at once, where a browser queues it, and only on a change, as a browser does.
+  // rule, and fires toggle once per change and at once, where a browser queues it and may merge a task's changes.
   let isOpen = false;
   const setOpen = (state: boolean): void => {
     if (state === isOpen) return;
@@ -125,6 +125,9 @@ describe('initLanguagePicker', () => {
     q('[popovertarget="languages"]').click();
     expect(expanded()).toEqual(['true', 'true']);
     q('[popovertarget="languages"]').click();
+    expect(expanded()).toEqual(['false', 'false']);
+    // A browser may merge an open and a close in one task into one toggle, so the state comes from newState.
+    q('[data-lang-picker]').dispatchEvent(Object.assign(new Event('toggle'), { newState: 'closed' }));
     expect(expanded()).toEqual(['false', 'false']);
   });
 
