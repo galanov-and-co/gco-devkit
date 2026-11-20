@@ -127,6 +127,17 @@ describe('initLanguagePicker', () => {
     expect(q('[data-lang-empty]').hidden).toBe(true);
   });
 
+  it('leads with each matched row once when several browser languages match the same row', () => {
+    setLanguages(['en-US', 'en', 'de']);
+    load();
+    expect(visibleTags().slice(0, 3)).toEqual(['en', 'de', 'ar']);
+    search().focus();
+    press(search(), 'ArrowDown');
+    expect(document.activeElement).toBe(link('en'));
+    press(link('en'), 'ArrowDown');
+    expect(document.activeElement).toBe(link('de'));
+  });
+
   it('moves through links with the arrows, Home and End, and sends a printable key to search', () => {
     load();
     search().focus();
@@ -183,7 +194,8 @@ describe('initLanguagePicker', () => {
 
   it('closes on one Escape, keeping the browser from clearing the field, and returns focus to the trigger', () => {
     load();
-    const trigger = q('[popovertarget="languages"]');
+    // The second trigger opens it, so focus must return to that one, not the first.
+    const trigger = q('footer [popovertarget="languages"]');
     trigger.click();
     type('deu');
     search().focus();
@@ -196,7 +208,8 @@ describe('initLanguagePicker', () => {
   it('stores the choice in the locale cookie when a row is clicked', () => {
     load();
     link('es').addEventListener('click', (event) => event.preventDefault());
-    link('es').click();
+    // A real click lands on the text inside the link.
+    link('es').querySelector<HTMLElement>('[lang]')!.click();
     expect(document.cookie).toBe('locale=es');
   });
 });

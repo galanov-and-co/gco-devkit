@@ -111,6 +111,14 @@ describe('checkPickerMarkup', () => {
       /row de's link has no own-name element with lang="de" and dir/,
     ],
     [
+      'another language marked ahead of the own name',
+      (d) => {
+        const own = one(d, 'a[hreflang="ar"] [lang]');
+        own.before(Object.assign(d.createElement('span'), { lang: 'en', dir: 'ltr', textContent: 'Arabic' }), ' ');
+      },
+      /row ar's link's first \[lang\]\[dir\] has lang="en", not its own name's "ar"/,
+    ],
+    [
       'an own name without dir',
       (d) => one(d, 'a[hreflang="ar"] [lang]').removeAttribute('dir'),
       /row ar's link has no own-name element/,

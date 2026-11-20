@@ -584,7 +584,7 @@ Importing the entry touches no browser global; only `initLanguagePicker` does. R
 | `[popovertarget="<root id>"]` | every trigger | at least one | Sets `aria-expanded="false"` at init, syncs it on the root's `toggle` |
 | `data-lang-search` | an `input`, labelled | no | Filters and ranks rows on `input` |
 | `data-lang-list` | the rows' parent | yes | Its direct children are rows; each holds one `a[href][hreflang]` |
-| `[lang][dir]` inside the row's link | the own-name element | yes | Read for the offer's `lang` and `dir` |
+| The first `[lang][dir]` inside the row's link | the own-name element | yes | Read for the offer's `lang` and `dir` |
 | `aria-current="true"` | the current row's link | yes, but no current on a pseudo-locale page | Read only |
 | `data-lang-empty` | a `role="status"` element shipped `hidden` | yes | Shown when no row matches |
 | `data-lang-offer="<url prefix>"` | the suggestion line, shipped `hidden` | no | Decides and shows the offer |
@@ -594,7 +594,9 @@ The module writes `hidden` on rows, the empty element and the offer; the order o
 `data-lang-suggested` on the rows it moves up; `aria-expanded` on triggers; focus; the offer's slot text, its link's
 `href` and `hreflang`, its `lang` and `dir`, and the close button's `aria-label`; and the `locale` and `lang-offer`
 cookies. Everything else is the product's markup. Without JavaScript the rows are links and the popover is native,
-so the picker opens and every link works; search, ordering and the offer need the module.
+so the picker opens and every link works; search, ordering and the offer need the module. The module hides with
+the `hidden` attribute, so a product style that sets `display` on rows, the empty element or the offer must leave
+`[hidden]` hidden.
 
 ### Behaviour
 
@@ -607,9 +609,9 @@ so the picker opens and every link works; search, ordering and the offer need th
   rest are hidden, and with none left the empty element shows. `searchLanguages(rows, query)` is the same ranking
   over `{ tag, own, name }` rows. Keep whitespace between the two names inside the link: without it they read as one
   word, and a query for the second ranks as a substring match.
-- **Keyboard.** ArrowDown and ArrowUp move through the visible links, in their on-screen order; ArrowDown from search reaches the first link,
-  and ArrowUp on the first link returns to search. Home and End act on links only. A printable key on a link moves
-  to search and lands in it. Escape closes the picker in one press (`preventDefault()`, then `hidePopover()`, since
+- **Keyboard.** ArrowDown and ArrowUp move through the visible links, in their on-screen order; ArrowDown from
+  search reaches the first link, and ArrowUp on the first link returns to search. Home and End act on links only. A
+  printable key on a link moves to search and lands in it. Escape closes the picker in one press (`preventDefault()`, then `hidePopover()`, since
   a search field would otherwise only clear) and returns focus to the trigger that opened it.
 - **The stored choice.** A click on a row link or the offer link writes the `locale` cookie through `localeCookie`
   (`./routing`), which a root redirect reads.
@@ -632,7 +634,7 @@ naming it, and an empty list when the markup is complete. A product's build test
 - a trigger with an accessible name and no static `aria-expanded`;
 - a labelled search, when present;
 - rows whose `hreflang` set equals the shipped set without the pseudo-locales;
-- each row's own-name element, inside its link, with the row's `lang` and the registry's `dir`;
+- each row's own-name element, the first `[lang][dir]` inside its link, with the row's `lang` and the registry's `dir`;
 - exactly one `aria-current="true"` row, on `current`, or none on a pseudo-locale page;
 - the empty element with `role="status"` and `hidden`;
 - when present, the offer's URL prefix, its slots, its close `<button>`, and `hidden`.
