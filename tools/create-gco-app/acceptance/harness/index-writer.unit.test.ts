@@ -2,7 +2,7 @@ import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { commitUnderIndexWriter } from './index-writer.js';
+import { commitUnderIndexWriter, liveMembersOfGroup } from './index-writer.js';
 import { git } from './git.js';
 
 // Real git repos, a stand-in pre-commit hook and seeded lock holders. The rows
@@ -20,7 +20,16 @@ let root: string;
 let repo: string;
 let lock: string;
 /** Marker files, all under `root`. */
-let marks: { hookStarted: string; waitTook: string; took: string; waitRewrite: string; heldPastStop: string; released: string };
+let marks: {
+  hookStarted: string;
+  waitTook: string;
+  took: string;
+  waitRewrite: string;
+  heldPastStop: string;
+  released: string;
+  launched: string;
+  memberDone: string;
+};
 
 async function mustGit(args: string[]): Promise<string> {
   const r = await git(repo, args);
@@ -58,6 +67,14 @@ function hookScript(): string {
     'exit 1',
     '',
   ].join('\n');
+}
+
+/**
+ * A writer pass that starts, once, a background subshell inside the writer's
+ * process group, marks `took` for the hook, and goes on as a normal pass.
+ */
+function groupMemberPass(member: string): string {
+  return `[ -e '${marks.launched}' ] || { : > '${marks.launched}'; ( ${member} ) & : > '${marks.took}'; }; sleep 0.02`;
 }
 
 /**
@@ -128,6 +145,8 @@ beforeEach(async () => {
     waitRewrite: path.join(root, 'wait-rewrite'),
     heldPastStop: path.join(root, 'held-past-stop'),
     released: path.join(root, 'released'),
+    launched: path.join(root, 'launched'),
+    memberDone: path.join(root, 'member-done'),
   };
   const init = await git(root, ['init', '-q', '--initial-branch=main', repo]);
   if (init.exitCode !== 0) throw new Error(init.output);
@@ -226,6 +245,41 @@ describe('commitUnderIndexWriter', () => {
     expect(await exists(lock), 'the lock the killed writer held must not reach the next step').toBe(false);
   }, 30_000);
 
+  it('waits for a writer process that outlives the leader before it clears the lock', async () => {
+    // A member of the writer's group waits for the stop, then creates the lock
+    // 300 ms after the writer's `sh` has exited, holds it 300 ms, removes it and
+    // marks `member-done`. Returning on the leader's exit alone misses all of it.
+    await writeFile(marks.waitTook, '');
+    const member =
+      `until [ -e "$GCO_INDEX_WRITER_STOP" ]; do sleep 0.01; done; sleep 0.3; : > .git/index.lock; ` +
+      `sleep 0.3; rm -f .git/index.lock; : > '${marks.memberDone}'`;
+    const { result } = await commitUnderIndexWriter(repo, 'test: group outlives leader', {
+      touched: TOUCHED,
+      iteration: groupMemberPass(member),
+    });
+    expect(result.output).toContain('leaks found: 1');
+    expect(await exists(marks.memberDone), 'the call returned while a writer process was still live').toBe(true);
+    const unstage = await git(repo, ['rm', '-q', '--cached', PROBE]);
+    expect(unstage.exitCode, unstage.output).toBe(0);
+  }, 30_000);
+
+  it('kills a writer process that outlives the leader past the bound, naming it', async () => {
+    // A member of the writer's group that never looks at the stop file.
+    await writeFile(marks.waitTook, '');
+    const call = commitUnderIndexWriter(repo, 'test: deaf group member', {
+      touched: TOUCHED,
+      iteration: groupMemberPass('while :; do sleep 0.05; done'),
+      groupExitBudgetMs: 300,
+    });
+    const error = await call.then(
+      () => undefined,
+      (e: unknown) => (e instanceof Error ? e.message : String(e)),
+    );
+    expect(error).toMatch(/process group \d+ outlived its leader by 300 ms; killed it[\s\S]*commit: exit 1/);
+    const pgid = Number(/process group (\d+)/.exec(error ?? '')?.[1]);
+    expect(() => process.kill(-pgid, 0), 'the writer process is still live').toThrow();
+  }, 30_000);
+
   it('fails naming index.lock when the commit could not take it before the hook', async () => {
     // The test holds the lock itself, so the commit dies before its hook.
     await writeFile(lock, '');
@@ -252,4 +306,12 @@ describe('commitUnderIndexWriter', () => {
       expect(await exists(lock), `cycle ${cycle}: index.lock was left behind`).toBe(false);
     }
   }, 60_000);
+});
+
+describe('liveMembersOfGroup', () => {
+  it('counts the group members ps lists, leaving out zombies and other groups', () => {
+    const ps = ['    1 Ss', ' 4242 S', ' 4242 Z', ' 4242 R+', ' 4242 Z+', '42420 S', ''].join('\n');
+    expect(liveMembersOfGroup(ps, 4242)).toBe(2);
+    expect(liveMembersOfGroup(' 4242 Z\n 4242 Z+\n', 4242)).toBe(0);
+  });
 });

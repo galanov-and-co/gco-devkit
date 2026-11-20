@@ -19,11 +19,12 @@
  * bounded time for it to go, then removes it and fails, naming it.
  */
 
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { promisify } from 'node:util';
 import { killProcessGroup, runCommand, trackProcessGroup, untrackProcessGroup } from './exec.js';
 import type { CommandResult } from './exec.js';
 
@@ -43,7 +44,10 @@ const UNLOCK_BUDGET_MS = 10_000;
  */
 const STOP_BUDGET_MS = 60_000;
 
-/** How long the writer's group may outlive its leader: a killed process finishing its syscall. */
+/**
+ * How long the writer's group may outlive its leader: a killed process
+ * finishing its syscall. A group still live after it is killed.
+ */
 const GROUP_EXIT_BUDGET_MS = 10_000;
 
 /** The trace2 event git writes as it starts the pre-commit hook. */
@@ -60,6 +64,8 @@ export interface IndexWriterOptions {
   readonly unlockBudgetMs?: number;
   /** Overrides {@link STOP_BUDGET_MS}. Unit tests only. */
   readonly stopBudgetMs?: number;
+  /** Overrides {@link GROUP_EXIT_BUDGET_MS}. Unit tests only. */
+  readonly groupExitBudgetMs?: number;
 }
 
 export interface IndexWriterCommit {
@@ -78,8 +84,9 @@ export interface IndexWriterCommit {
  *
  * Throws when the commit could not run, when the hook never started (the
  * commit failed before it, so the attempt tested nothing), when the writer
- * does not stop and has to be killed, and when `index.lock` outlasts the
- * writer by the unlock budget. Each of these that holds is in the message.
+ * does not stop and has to be killed, when a process of its group outlives it
+ * and has to be killed, and when `index.lock` outlasts the writer by the
+ * unlock budget. Each of these that holds is in the message.
  * The unlock step runs on every path, the kill included, and only once the
  * writer's whole process group is gone, so no writer process can create the
  * lock after it.
@@ -105,7 +112,7 @@ export async function commitUnderIndexWriter(
     } catch (error) {
       commitError = error instanceof Error ? error.message : String(error);
     }
-    const stopError = await writer.stop(opts.stopBudgetMs ?? STOP_BUDGET_MS);
+    const stopError = await writer.stop(opts.stopBudgetMs ?? STOP_BUDGET_MS, opts.groupExitBudgetMs ?? GROUP_EXIT_BUDGET_MS);
     const unlockError = await awaitIndexUnlocked(checkout, opts.unlockBudgetMs ?? UNLOCK_BUDGET_MS);
     const hookStarted = PRE_COMMIT_STARTED.test(await readIfPresent(trace));
 
@@ -137,14 +144,14 @@ interface WriterFiles {
 }
 
 /**
- * Start the writer, idle until the hook starts. `stop` returns once it has
- * exited, with the reason when it had to be killed.
+ * Start the writer, idle until the hook starts. `stop` returns once its whole
+ * process group is gone, with the reason when any of it had to be killed.
  */
 function startIndexWriter(
   checkout: string,
   opts: IndexWriterOptions,
   files: WriterFiles,
-): { stop: (budgetMs: number) => Promise<string | undefined> } {
+): { stop: (budgetMs: number, groupBudgetMs: number) => Promise<string | undefined> } {
   const pass = opts.iteration ?? `touch '${opts.touched}'; git status >/dev/null 2>&1`;
   const script = [
     `while [ ! -e "$${INDEX_WRITER_STOP_ENV}" ]; do`,
@@ -174,7 +181,7 @@ function startIndexWriter(
     writer.once('error', () => resolve());
   });
   return {
-    stop: async (budgetMs) => {
+    stop: async (budgetMs, groupBudgetMs) => {
       await writeFile(files.stop, '');
       const timer = new AbortController();
       const stopped = await Promise.race([
@@ -192,8 +199,13 @@ function startIndexWriter(
         // The leader's exit is not the group's. A SIGKILLed `git status` dies
         // only when the syscall it is in returns, and that syscall can be the
         // create of `index.lock`; the unlock step must come after it.
-        if (!(await awaitGroupGone(pid, GROUP_EXIT_BUDGET_MS))) {
-          problems.push(`the index writer's process group ${String(pid)} outlived its leader by ${String(GROUP_EXIT_BUDGET_MS)} ms`);
+        if (!(await awaitGroupGone(pid, groupBudgetMs))) {
+          killProcessGroup(pid);
+          const gone = await awaitGroupGone(pid, groupBudgetMs);
+          problems.push(
+            `the index writer's process group ${String(pid)} outlived its leader by ${String(groupBudgetMs)} ms; ` +
+              (gone ? 'killed it' : `it was still live ${String(groupBudgetMs)} ms after being killed`),
+          );
         }
         untrackProcessGroup(pid);
       }
@@ -202,18 +214,46 @@ function startIndexWriter(
   };
 }
 
-/** Wait, polling, until no process of the group is left; false when it outlives the budget. */
+/** Wait, polling, until no live process of the group is left; false when it outlives the budget. */
 async function awaitGroupGone(pgid: number, budgetMs: number): Promise<boolean> {
   const deadline = Date.now() + budgetMs;
   for (;;) {
-    try {
-      process.kill(-pgid, 0);
-    } catch {
-      return true; // ESRCH: the group is empty
-    }
+    if (!(await groupHasLiveMember(pgid))) return true;
     if (Date.now() >= deadline) return false;
     await delay(10);
   }
+}
+
+const execFileAsync = promisify(execFile);
+
+/**
+ * Whether the group holds a process that can still act. A zombie cannot, yet
+ * signal 0 reaches it, and where nothing reaps orphans (a container whose
+ * PID 1 is not an init) a zombie lasts until the container does. So a group
+ * signal 0 still reaches is checked with `ps`; if `ps` fails, it counts as live.
+ */
+async function groupHasLiveMember(pgid: number): Promise<boolean> {
+  try {
+    process.kill(-pgid, 0);
+  } catch {
+    return false; // ESRCH: the group is empty
+  }
+  try {
+    const { stdout } = await execFileAsync('ps', ['-A', '-o', 'pgid=,stat=']);
+    return liveMembersOfGroup(stdout, pgid) > 0;
+  } catch {
+    return true;
+  }
+}
+
+/** Count the processes of `ps -A -o pgid=,stat=` output in group `pgid` that are not zombies. */
+export function liveMembersOfGroup(psOutput: string, pgid: number): number {
+  let live = 0;
+  for (const line of psOutput.split('\n')) {
+    const [group, state] = line.trim().split(/\s+/);
+    if (group === String(pgid) && state !== undefined && !state.startsWith('Z')) live++;
+  }
+  return live;
 }
 
 /**
