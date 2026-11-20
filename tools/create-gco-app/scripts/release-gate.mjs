@@ -53,26 +53,36 @@ const WORKSPACE_PACKAGE = /^(packages|tools|configs)\/[^/]+\/package\.json$/;
 
 /**
  * The first-party entries of every catalog, the default `catalog:` block and each named one under `catalogs:`, as
- * `[name, spec]` pairs. A named catalog is read too, so a first-party pin there is never passed unread. An entry
- * repeated at the same spec is listed once.
+ * `[name, spec]` pairs. A named catalog is read too, so a first-party pin there is never passed unread. An entry's spec
+ * is the rest of its line, unquoted, with any comment dropped, so a value of any shape is compared and an unexpected
+ * one is refused rather than skipped. An entry repeated at the same spec is listed once. A top-level `catalog` or
+ * `catalogs` key that does not open a block, and a first-party name in a line that is no entry, throw: those pins could
+ * not be read.
  */
 export function firstPartyCatalog(text) {
   const entries = [];
   let inCatalogs = false;
   for (const line of text.split('\n')) {
-    if (/^catalogs?:\s*$/.test(line)) {
-      inCatalogs = true;
-      continue;
-    }
     if (line.trim() === '' || /^\s*#/.test(line)) continue;
     if (!/^\s/.test(line)) {
-      inCatalogs = false;
+      const top = /^(['"]?)([^'":\s]+)\1\s*:/.exec(line)?.[2];
+      inCatalogs = top === 'catalog' || top === 'catalogs';
+      if (inCatalogs && !/^(['"]?)catalogs?\1\s*:\s*(&\S+\s*)?(#.*)?$/.test(line)) {
+        throw new Error(`the catalog's \`${top}\` key does not open a block: ${line}`);
+      }
       continue;
     }
     if (!inCatalogs) continue;
-    const entry = /^\s+(['"]?)(@galanov-and-co\/[^'":\s]+)\1\s*:\s*(['"]?)([^'"\s#]+)\3/.exec(line);
-    if (entry === null) continue;
-    const [, , name = '', , spec = ''] = entry;
+    const entry = /^\s+(['"]?)(@galanov-and-co\/[^'":\s]+)\1\s*:(.*)$/.exec(line);
+    if (entry === null) {
+      // A comment may name a first-party package, such as a held entry's blocker; only the value side is checked.
+      if (line.replace(/\s+#.*$/, '').includes(SCOPE))
+        throw new Error(`a first-party name the catalog read cannot parse: ${line.trim()}`);
+      continue;
+    }
+    const [, , name = '', rest = ''] = entry;
+    const raw = rest.replace(/\s+#.*$/, '').trim();
+    const spec = /^(['"])(.*)\1$/.exec(raw)?.[2] ?? raw;
     if (!entries.some(([n, s]) => n === name && s === spec)) entries.push([name, spec]);
   }
   return entries;

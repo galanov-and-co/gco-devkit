@@ -1058,8 +1058,8 @@ jobs:
     if: ${{ github.event_name == 'pull_request' }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Two API calls. Each starts no retry after 20 s, even when a 429's Retry-After asks for a longer wait, and each try
-    # takes at most 15 s, so one call ends within 35 s. Add the runner's job setup. Measured 2026-11-20 (UTC), n=2:
+    # Two API calls. Each decides no retry after 20 s, even when a 429's Retry-After asks for a longer wait; with the
+    # last 2 s backoff and a 15 s try, one call ends within 37 s. Add the runner's job setup. Measured 2026-11-20 (UTC), n=2:
     # 7 s each. The derived worst case is under 2 minutes; doubled and rounded up, 5 (reusable-workflows.md §13).
     timeout-minutes: 5
     permissions:

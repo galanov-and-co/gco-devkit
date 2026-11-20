@@ -286,6 +286,60 @@ describe('release-gate.mjs decide', () => {
     expect(description).toBe(`${TOOLKIT} is pinned at ^3.0.0; main has 3.0.0`);
   });
 
+  it('compares a quoted pin of any shape, a union included, rather than skipping it', () => {
+    const s = green();
+    s.head[CATALOG_PATH] = catalogFile([
+      `'${I18N}': 3.5.0`,
+      `'${TOOLKIT}': '^3.0.0 || ^4.0.0' # moving`,
+    ]);
+    expect(failure(s).description).toBe(`${TOOLKIT} is pinned at ^3.0.0 || ^4.0.0; main has 3.0.0`);
+  });
+
+  it('reads the default block under a header with a comment or an anchor', () => {
+    for (const header of ['catalog: # pins', 'catalog: &base', "'catalog':"]) {
+      const s = green();
+      s.head[CATALOG_PATH] = catalogFile([`'${I18N}': 3.5.0`, `'${TOOLKIT}': 2.2.0`]).replace(
+        /^catalog:$/m,
+        header,
+      );
+      expect(failure(s).description).toBe(`${TOOLKIT} is pinned at 2.2.0; main has 3.0.0`);
+    }
+  });
+
+  it('posts error on a catalog it cannot read: a flow-mapped block, or a first-party name outside an entry', () => {
+    for (const text of [
+      `catalog: { '${TOOLKIT}': 3.0.0 }\n`,
+      catalogFile([`'${I18N}': 3.5.0`], [`m: { '${TOOLKIT}': 3.0.0 }`]),
+    ]) {
+      const s = green();
+      s.head[CATALOG_PATH] = text;
+      const { code, calls } = decide(s);
+      expect(code).toBe(1);
+      expect(posts(calls).map((p) => p.state)).toEqual(['error']);
+    }
+  });
+
+  it('reads a third-party entry whose comment names a first-party package', () => {
+    const s = green();
+    s.head[CATALOG_PATH] = catalogFile([
+      `'${I18N}': 3.5.0`,
+      `'${TOOLKIT}': 3.0.0`,
+      `typescript: 6.0.3 # held at 6: 7 waits for ${TOOLKIT}'s peer`,
+    ]);
+    const { code, calls } = decide(s);
+    expect(code).toBe(0);
+    expect(posts(calls).map((p) => p.state)).toEqual(['success']);
+  });
+
+  it('reads no top-level block after the catalogs', () => {
+    const s = green();
+    s.head[CATALOG_PATH] =
+      `${catalogFile([`'${I18N}': 3.5.0`, `'${TOOLKIT}': 3.0.0`])}overrides:\n  '${TOOLKIT}': 1.0.0\n`;
+    const { code, calls } = decide(s);
+    expect(code).toBe(0);
+    expect(posts(calls).map((p) => p.state)).toEqual(['success']);
+  });
+
   it('reads a first-party pin in a named catalog, so it is never passed unread', () => {
     const s = green();
     s.head[CATALOG_PATH] = catalogFile(
@@ -672,7 +726,7 @@ describe("devkit-ci.yml's release-gate job", () => {
     expect(statusPosts(calls)).toEqual([]);
   });
 
-  it('bounds every API call: at most 15 s a try and no retry started after 20 s, as the timeout comment derives', () => {
+  it('bounds every API call: at most 15 s a try and no retry decided after 20 s, as the timeout comment derives', () => {
     const { calls } = runStep('feat/x', OTHER_SHA, { pulls: releasePulls });
     const curls = calls.filter((c) => c.cmd === 'curl');
     expect(curls).toHaveLength(2);
