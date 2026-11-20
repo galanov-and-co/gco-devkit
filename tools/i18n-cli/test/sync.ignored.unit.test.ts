@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest';
 
 import { preflight } from '../src/preflight/index.js';
 import type { Product } from '../src/product.js';
-import { readProduct } from '../src/product.js';
-import { generate } from '../src/sync/index.js';
+import { LOCK_FILE, readProduct } from '../src/product.js';
+import { builtDirectories, generate, listFiles } from '../src/sync/index.js';
 import { FIXTURE_NAMES, copyFixture, runSync } from './helpers.js';
 
 /** Every `.gitignore` in the tree. */
@@ -53,21 +53,34 @@ async function formatted(product: Product, files: readonly string[]): Promise<st
   return out.sort();
 }
 
+/**
+ * The timeout of the test below. Its narrowed-mobile case is the file's first sync of a Tier 1 product, so it pays the
+ * process's cold FormatJS date work (`writeFormatData`'s kept-date-keys program and data reads), which later syncs
+ * reuse: its sync took 4.7 s of 5.5 s on a loaded laptop. In every CI execution of this test that finished, in the
+ * devkit-ci runs created from 2026-11-17 to 2026-11-20 13:04 UTC (244, sample in gco-devkit#1411), it took 7.3 s to
+ * 37.3 s, median 14.9 s, and four exceeded the config's 30 s `testTimeout`. 75 s is twice the slowest.
+ */
+const COLD_SYNC_TIMEOUT_MS = 75_000;
+
 describe('generated paths (gco-devkit#309)', () => {
   it.each(FIXTURE_NAMES)('%s: every file sync writes and does not commit is gitignored; sync writes no .gitignore', (name) => {
     const root = copyFixture(name);
     const before = gitignores(root);
-    runSync(root);
+    const { written } = runSync(root);
     expect(gitignores(root)).toEqual(before);
     const product = readProduct(root);
     const ready = preflight(product, 'sync').ready;
     expect(ready).toBeDefined();
-    const built = generate(product, ready!, { built: true }).filter((o) => o.kind === 'built').map((o) => o.file);
+    // What is committed: the files check compares, and the lock. The rest of what sync wrote is built.
+    const committed = [...generate(product, ready!, { built: false }).map((o) => o.file), LOCK_FILE];
+    const built = written.filter((file) => !committed.includes(file));
     expect(built.length).toBeGreaterThan(0);
+    // Every file in the built directories is one sync wrote this run: a built file left unwritten, since it was there
+    // before, would escape the ignore check, and a file written outside them would be built but never pruned.
+    expect([...built].sort()).toEqual(builtDirectories(product).flatMap((dir) => listFiles(root, dir)).sort());
     expect(ignored(root, built)).toEqual([...built].sort());
-    const committed = generate(product, ready!, { built: false }).map((o) => o.file);
     expect(ignored(root, committed)).toEqual([]);
-  });
+  }, COLD_SYNC_TIMEOUT_MS);
 
   it.each(FIXTURE_NAMES)(
     "%s: prettier in each component leaves every file sync writes there alone, since check compares their bytes",
