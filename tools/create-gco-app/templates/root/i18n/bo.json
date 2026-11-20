@@ -7,6 +7,12 @@
   "web.nav.languages": "སྐད་རིགས",
   "web.languages.heading": "སྐད་རིགས་ཤིག་འདེམས་རོགས།",
   "web.notice.machineTranslation": "ཤོག་ངོས་འདི་འཕྲུལ་ཆས་ཀྱིས་བསྒྱུར་བ་ཡིན་པས། ནོར་འཁྲུལ་ཡོད་སྲིད།",
+  "web.picker.label": "སྐད་རིགས",
+  "web.picker.search": "སྐད་རིགས་འཚོལ་བ།",
+  "web.picker.empty": "མཐུན་པའི་སྐད་རིགས་མ་རྙེད།",
+  "web.offer.line": "ཤོག་ངོས་འདི་བོད་སྐད་ཐོག་ཀྱང་ཡོད།",
+  "web.offer.link": "བོད་སྐད་ཐོག་ཀློག་རོགས།",
+  "web.offer.close": "ཁ་རྒྱག",
   "api.greeting": "བཀྲ་ཤིས་བདེ་ལེགས། {name} ལགས།",
   "error.not_found": "ས་གནས་འདིར་གང་ཡང་མ་རྙེད།",
   "error.invalid_request": "ཞུ་བ་ཀློག་མི་ཐུབ། བསྐུར་བའི་ནང་དོན་ཞིབ་བཤེར་བྱས་ནས་ཡང་བསྐྱར་ཚོད་ལྟ་གནང་།",
@@ -22,5 +28,9 @@
   "app.language.title": "སྐད་རིགས།",
   "app.language.restartTitle": "བཀོད་སྒྲིག་བསྒྱུར་ཆེད་ཡང་བསྐྱར་འགོ་འཛུགས།",
   "app.language.restartBody": "མཉེན་ཆས་འདི་ཡང་བསྐྱར་འགོ་འཛུགས་ནས། སྐད་རིགས་འདིའི་ཆེད་དུ་བརྙན་ངོས་ཚང་མ་བཀོད་སྒྲིག་བྱེད་ཀྱི་རེད།",
-  "app.language.restart": "ཡང་བསྐྱར་འགོ་འཛུགས།"
+  "app.language.restart": "ཡང་བསྐྱར་འགོ་འཛུགས།",
+  "app.picker.label": "སྐད་རིགས",
+  "app.picker.search": "སྐད་རིགས་འཚོལ་བ།",
+  "app.picker.empty": "མཐུན་པའི་སྐད་རིགས་མ་རྙེད།",
+  "app.picker.close": "ཁ་རྒྱག"
 }

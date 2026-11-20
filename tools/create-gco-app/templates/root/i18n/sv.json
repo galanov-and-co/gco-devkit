@@ -7,6 +7,12 @@
   "web.nav.languages": "Språk",
   "web.languages.heading": "Välj ett språk",
   "web.notice.machineTranslation": "Den här sidan är maskinöversatt och kan innehålla fel.",
+  "web.picker.label": "Språk",
+  "web.picker.search": "Sök språk",
+  "web.picker.empty": "Inga språk matchar sökningen",
+  "web.offer.line": "Den här sidan finns även på svenska.",
+  "web.offer.link": "Läs den på svenska",
+  "web.offer.close": "Stäng",
   "api.greeting": "Hej {name}!",
   "error.not_found": "Ingenting hittades på den här adressen.",
   "error.invalid_request": "Förfrågan kunde inte läsas. Kontrollera vad som skickades och försök igen.",
@@ -22,5 +28,9 @@
   "app.language.title": "Språk",
   "app.language.restartTitle": "Starta om för att ändra layouten",
   "app.language.restartBody": "Appen startas om för att anpassa skärmarnas layout till det här språket.",
-  "app.language.restart": "Starta om"
+  "app.language.restart": "Starta om",
+  "app.picker.label": "Språk",
+  "app.picker.search": "Sök språk",
+  "app.picker.empty": "Inga språk matchar sökningen",
+  "app.picker.close": "Stäng"
 }

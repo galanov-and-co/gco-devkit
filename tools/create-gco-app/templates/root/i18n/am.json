@@ -7,6 +7,12 @@
   "web.nav.languages": "ቋንቋዎች",
   "web.languages.heading": "ቋንቋ ይምረጡ",
   "web.notice.machineTranslation": "ይህ ገጽ በማሽን ተተርጉሟል፤ ስህተቶች ሊኖሩበት ይችላሉ።",
+  "web.picker.label": "ቋንቋ",
+  "web.picker.search": "ቋንቋዎችን ይፈልጉ",
+  "web.picker.empty": "የሚዛመድ ቋንቋ አልተገኘም",
+  "web.offer.line": "ይህ ገጽ በአማርኛም ይገኛል።",
+  "web.offer.link": "በአማርኛ ያንብቡት",
+  "web.offer.close": "ይዝጉ",
   "api.greeting": "ሰላም፣ {name}!",
   "error.not_found": "በዚህ አድራሻ ምንም አልተገኘም።",
   "error.invalid_request": "ጥያቄው ሊነበብ አልቻለም። የተላከውን አረጋግጠው እንደገና ይሞክሩ።",
@@ -22,5 +28,9 @@
   "app.language.title": "ቋንቋ",
   "app.language.restartTitle": "አቀማመጡን ለመቀየር እንደገና ያስጀምሩ",
   "app.language.restartBody": "መተግበሪያው ማያ ገጾቹን ለዚህ ቋንቋ ለማስተካከል እንደገና ይጀምራል።",
-  "app.language.restart": "እንደገና ያስጀምሩ"
+  "app.language.restart": "እንደገና ያስጀምሩ",
+  "app.picker.label": "ቋንቋ",
+  "app.picker.search": "ቋንቋዎችን ይፈልጉ",
+  "app.picker.empty": "የሚዛመድ ቋንቋ አልተገኘም",
+  "app.picker.close": "ይዝጉ"
 }

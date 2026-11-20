@@ -7,6 +7,12 @@
   "web.nav.languages": "Ṭawngte",
   "web.languages.heading": "Ṭawng pakhat thlang rawh",
   "web.notice.machineTranslation": "He phek hi machine-in a lehlin a ni a, diklohna a awm thei.",
+  "web.picker.label": "Ṭawng",
+  "web.picker.search": "Ṭawng zawng rawh",
+  "web.picker.empty": "Ṭawng inmil a awm lo",
+  "web.offer.line": "He phek hi Mizo ṭawngin a awm bawk.",
+  "web.offer.link": "Mizo ṭawngin chhiar rawh",
+  "web.offer.close": "Khar rawh",
   "api.greeting": "Chibai, {name}!",
   "error.not_found": "He address-ah hian engmah hmuh a ni lo.",
   "error.invalid_request": "Request chu chhiar a ni thei lo. Thil thawn chu en la, tum nawn leh rawh.",
@@ -22,5 +28,9 @@
   "app.language.title": "Ṭawng",
   "app.language.restartTitle": "Layout thlâk nân ṭan nawn rawh",
   "app.language.restartBody": "He ṭawng atâna screen dah dân siam nân app hi a ṭan nawn ang.",
-  "app.language.restart": "Ṭan nawn"
+  "app.language.restart": "Ṭan nawn",
+  "app.picker.label": "Ṭawng",
+  "app.picker.search": "Ṭawng zawng rawh",
+  "app.picker.empty": "Ṭawng inmil a awm lo",
+  "app.picker.close": "Khar rawh"
 }

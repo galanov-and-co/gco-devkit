@@ -7,6 +7,12 @@
   "web.nav.languages": "Afaanota",
   "web.languages.heading": "Afaan filadhu",
   "web.notice.machineTranslation": "Fuulli kun maashiniidhaan hiikameera, dogoggorawwanis qabaachuu dandaʼa.",
+  "web.picker.label": "Afaan",
+  "web.picker.search": "Afaanota barbaadi",
+  "web.picker.empty": "Afaan walsimu hin argamne",
+  "web.offer.line": "Fuulli kun Afaan Oromootiinis ni argama.",
+  "web.offer.link": "Afaan Oromootiin dubbisi",
+  "web.offer.close": "Cufi",
   "api.greeting": "Akkam, {name}!",
   "error.not_found": "Teessoo kana irratti homaa hin argamne.",
   "error.invalid_request": "Gaaffiin dubbifamuu hin dandeenye. Wanta ergame mirkaneessii irra deebiʼii yaali.",
@@ -22,5 +28,9 @@
   "app.language.title": "Afaan",
   "app.language.restartTitle": "Qindaaʼina jijjiiruuf irra deebiʼii jalqabi",
   "app.language.restartBody": "Aplikeeshiniin kun iskiriinota isaa afaan kanaaf qindeessuuf irra deebiʼee jalqaba.",
-  "app.language.restart": "Irra deebiʼii jalqabi"
+  "app.language.restart": "Irra deebiʼii jalqabi",
+  "app.picker.label": "Afaan",
+  "app.picker.search": "Afaanota barbaadi",
+  "app.picker.empty": "Afaan walsimu hin argamne",
+  "app.picker.close": "Cufi"
 }

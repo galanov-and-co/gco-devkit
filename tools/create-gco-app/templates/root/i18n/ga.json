@@ -7,6 +7,12 @@
   "web.nav.languages": "Teangacha",
   "web.languages.heading": "Roghnaigh teanga",
   "web.notice.machineTranslation": "Aistríodh an leathanach seo le meaisín agus seans go bhfuil botúin ann.",
+  "web.picker.label": "Teanga",
+  "web.picker.search": "Cuardaigh teangacha",
+  "web.picker.empty": "Níl aon teanga ag teacht leis an gcuardach",
+  "web.offer.line": "Tá an leathanach seo ar fáil i nGaeilge freisin.",
+  "web.offer.link": "Léigh é i nGaeilge",
+  "web.offer.close": "Dún",
   "api.greeting": "Dia duit, {name}!",
   "error.not_found": "Níor aimsíodh aon rud ag an seoladh seo.",
   "error.invalid_request": "Níorbh fhéidir an t-iarratas a léamh. Seiceáil an méid a seoladh agus bain triail eile as.",
@@ -22,5 +28,9 @@
   "app.language.title": "Teanga",
   "app.language.restartTitle": "Atosaigh chun an leagan amach a athrú",
   "app.language.restartBody": "Atosaíonn an aip chun na scáileáin a leagan amach don teanga seo.",
-  "app.language.restart": "Atosaigh"
+  "app.language.restart": "Atosaigh",
+  "app.picker.label": "Teanga",
+  "app.picker.search": "Cuardaigh teangacha",
+  "app.picker.empty": "Níl aon teanga ag teacht leis an gcuardach",
+  "app.picker.close": "Dún"
 }

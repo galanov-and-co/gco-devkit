@@ -7,6 +7,12 @@
   "web.nav.languages": "Nā ʻŌlelo",
   "web.languages.heading": "E koho i kekahi ʻōlelo",
   "web.notice.machineTranslation": "Ua unuhi mīkini ʻia kēia ʻaoʻao a he mau hewa paha ko loko.",
+  "web.picker.label": "ʻŌlelo",
+  "web.picker.search": "Huli i nā ʻōlelo",
+  "web.picker.empty": "ʻAʻohe ʻōlelo i kūlike",
+  "web.offer.line": "Loaʻa pū kēia ʻaoʻao ma ka ʻōlelo Hawaiʻi.",
+  "web.offer.link": "E heluhelu ma ka ʻōlelo Hawaiʻi",
+  "web.offer.close": "Pani",
   "api.greeting": "Aloha, {name}!",
   "error.not_found": "ʻAʻohe mea i loaʻa ma kēia wahi.",
   "error.invalid_request": "ʻAʻole hiki ke heluhelu ʻia ka noi. E nānā i ka mea i hoʻouna ʻia a e hoʻāʻo hou.",
@@ -22,5 +28,9 @@
   "app.language.title": "ʻŌlelo",
   "app.language.restartTitle": "E hoʻomaka hou no ka hoʻololi ʻana i ka hoʻonohonoho",
   "app.language.restartBody": "E hoʻomaka hou ana ka polokalamu i mea e hoʻonohonoho ai i kāna mau pale no kēia ʻōlelo.",
-  "app.language.restart": "Hoʻomaka hou"
+  "app.language.restart": "Hoʻomaka hou",
+  "app.picker.label": "ʻŌlelo",
+  "app.picker.search": "Huli i nā ʻōlelo",
+  "app.picker.empty": "ʻAʻohe ʻōlelo i kūlike",
+  "app.picker.close": "Pani"
 }

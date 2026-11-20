@@ -7,6 +7,12 @@
   "web.nav.languages": "Vosa",
   "web.languages.heading": "Digia e dua na vosa",
   "web.notice.machineTranslation": "Na tabana oqo e vakadewataki ena misini, ka rawa ni tiko kina eso na cala.",
+  "web.picker.label": "Vosa",
+  "web.picker.search": "Vakasaqara na vosa",
+  "web.picker.empty": "E sega ni dua na vosa e veiganiti kei na nomu vakasaqaqara.",
+  "web.offer.line": "Na tabana oqo e tu tale ga ena vosa Vakaviti.",
+  "web.offer.link": "Wilika ena vosa Vakaviti",
+  "web.offer.close": "Sogota",
   "api.greeting": "Bula, {name}!",
   "error.not_found": "E sega na ka e kune ena itikotiko oqo.",
   "error.invalid_request": "E sega ni rawa ni wiliki na kerekere. Raica vakavinaka na ka a vakauti ka tovolea tale.",
@@ -22,5 +28,9 @@
   "app.language.title": "Vosa",
   "app.language.restartTitle": "Tekivu tale me veisau na ivakarau ni kena biu",
   "app.language.restartBody": "Ena tekivu tale na porokaramu me vakarautaka na kena sikirini me kilikili kei na vosa oqo.",
-  "app.language.restart": "Tekivu tale"
+  "app.language.restart": "Tekivu tale",
+  "app.picker.label": "Vosa",
+  "app.picker.search": "Vakasaqara na vosa",
+  "app.picker.empty": "E sega ni dua na vosa e veiganiti kei na nomu vakasaqaqara.",
+  "app.picker.close": "Sogota"
 }

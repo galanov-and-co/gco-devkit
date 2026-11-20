@@ -22,6 +22,7 @@ src/generated/
 /src/i18n/messages.d.ts
 /src/i18n/astro-i18n.ts
 /src/i18n/catalog.ts
+/src/i18n/picker-table.ts
 
 # Lockfile-adjacent / dependency dirs
 node_modules/

@@ -7,6 +7,12 @@
   "web.nav.languages": "Kalbos",
   "web.languages.heading": "Pasirinkite kalbą",
   "web.notice.machineTranslation": "Šis puslapis išverstas mašininiu būdu, todėl jame gali būti klaidų.",
+  "web.picker.label": "Kalba",
+  "web.picker.search": "Ieškoti kalbos",
+  "web.picker.empty": "Nerasta atitinkančių kalbų",
+  "web.offer.line": "Šis puslapis yra ir lietuvių kalba.",
+  "web.offer.link": "Skaityti lietuvių kalba",
+  "web.offer.close": "Uždaryti",
   "api.greeting": "Sveiki, {name}!",
   "error.not_found": "Šiuo adresu nieko nerasta.",
   "error.invalid_request": "Užklausos nepavyko perskaityti. Patikrinkite, kas išsiųsta, ir bandykite dar kartą.",
@@ -22,5 +28,9 @@
   "app.language.title": "Kalba",
   "app.language.restartTitle": "Paleiskite iš naujo, kad pakeistumėte išdėstymą",
   "app.language.restartBody": "Programa paleidžiama iš naujo, kad ekranai būtų išdėstyti pagal šią kalbą.",
-  "app.language.restart": "Paleisti iš naujo"
+  "app.language.restart": "Paleisti iš naujo",
+  "app.picker.label": "Kalba",
+  "app.picker.search": "Ieškoti kalbos",
+  "app.picker.empty": "Nerasta atitinkančių kalbų",
+  "app.picker.close": "Uždaryti"
 }

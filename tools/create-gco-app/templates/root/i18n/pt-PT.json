@@ -7,6 +7,12 @@
   "web.nav.languages": "Idiomas",
   "web.languages.heading": "Escolha um idioma",
   "web.notice.machineTranslation": "Esta página foi traduzida automaticamente e pode conter erros.",
+  "web.picker.label": "Idioma",
+  "web.picker.search": "Pesquisar idiomas",
+  "web.picker.empty": "Nenhum idioma corresponde à pesquisa",
+  "web.offer.line": "Esta página também está disponível em português.",
+  "web.offer.link": "Ler em português",
+  "web.offer.close": "Fechar",
   "api.greeting": "Olá, {name}!",
   "error.not_found": "Não foi encontrado nada neste endereço.",
   "error.invalid_request": "Não foi possível ler o pedido. Verifique os dados enviados e tente novamente.",
@@ -22,5 +28,9 @@
   "app.language.title": "Idioma",
   "app.language.restartTitle": "Reiniciar para mudar a disposição",
   "app.language.restartBody": "A aplicação reinicia para dispor os ecrãs neste idioma.",
-  "app.language.restart": "Reiniciar"
+  "app.language.restart": "Reiniciar",
+  "app.picker.label": "Idioma",
+  "app.picker.search": "Pesquisar idiomas",
+  "app.picker.empty": "Nenhum idioma corresponde à pesquisa",
+  "app.picker.close": "Fechar"
 }

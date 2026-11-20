@@ -7,6 +7,12 @@
   "web.nav.languages": "Ol Tok Ples",
   "web.languages.heading": "Makim wanpela tok ples",
   "web.notice.machineTranslation": "Masin i tanim dispela pes, olsem na ating i gat sampela popaia long en.",
+  "web.picker.label": "Tok Ples",
+  "web.picker.search": "Painim tok ples",
+  "web.picker.empty": "I no gat tok ples i stret wantaim tok yu raitim.",
+  "web.offer.line": "Dispela pes i stap long Tok Pisin tu.",
+  "web.offer.link": "Ritim long Tok Pisin",
+  "web.offer.close": "Pasim",
   "api.greeting": "Halo, {name}!",
   "error.not_found": "I no gat samting i stap long dispela adres.",
   "error.invalid_request": "I no inap ritim dispela askim. Lukim gen wanem samting yu salim, na traim gen.",
@@ -22,5 +28,9 @@
   "app.language.title": "Tok Ples",
   "app.language.restartTitle": "Startim gen bilong senisim we ol samting i stap long skrin",
   "app.language.restartBody": "Ap i startim gen bilong stretim ol skrin bilong dispela tok ples.",
-  "app.language.restart": "Startim gen"
+  "app.language.restart": "Startim gen",
+  "app.picker.label": "Tok Ples",
+  "app.picker.search": "Painim tok ples",
+  "app.picker.empty": "I no gat tok ples i stret wantaim tok yu raitim.",
+  "app.picker.close": "Pasim"
 }

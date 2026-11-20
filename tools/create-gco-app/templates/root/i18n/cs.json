@@ -7,6 +7,12 @@
   "web.nav.languages": "Jazyky",
   "web.languages.heading": "Vyberte jazyk",
   "web.notice.machineTranslation": "Tato stránka byla přeložena strojově a může obsahovat chyby.",
+  "web.picker.label": "Jazyk",
+  "web.picker.search": "Hledat jazyk",
+  "web.picker.empty": "Žádný jazyk neodpovídá hledanému výrazu.",
+  "web.offer.line": "Tato stránka je k dispozici i v češtině.",
+  "web.offer.link": "Přečtěte si ji v češtině",
+  "web.offer.close": "Zavřít",
   "api.greeting": "Ahoj, {name}!",
   "error.not_found": "Na této adrese se nic nenašlo.",
   "error.invalid_request": "Požadavek se nepodařilo přečíst. Zkontrolujte odeslaná data a zkuste to znovu.",
@@ -22,5 +28,9 @@
   "app.language.title": "Jazyk",
   "app.language.restartTitle": "Restart kvůli změně rozvržení",
   "app.language.restartBody": "Aplikace se restartuje, aby přizpůsobila rozložení obrazovek tomuto jazyku.",
-  "app.language.restart": "Restartovat"
+  "app.language.restart": "Restartovat",
+  "app.picker.label": "Jazyk",
+  "app.picker.search": "Hledat jazyk",
+  "app.picker.empty": "Žádný jazyk neodpovídá hledanému výrazu.",
+  "app.picker.close": "Zavřít"
 }

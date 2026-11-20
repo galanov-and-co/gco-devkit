@@ -7,6 +7,12 @@
   "web.nav.languages": "Tongo",
   "web.languages.heading": "Teki wan tongo",
   "web.notice.machineTranslation": "Wan masyin vertaal a pagina disi, dus a kan abi fowtu.",
+  "web.picker.label": "Tongo",
+  "web.picker.search": "Suku tongo",
+  "web.picker.empty": "No wan tongo e fiti",
+  "web.offer.line": "A pagina disi de na Sranantongo tu.",
+  "web.offer.link": "Leisi en na Sranantongo",
+  "web.offer.close": "Tapu",
   "api.greeting": "Odi, {name}!",
   "error.not_found": "Wi no feni notinoti na a adres disi.",
   "error.invalid_request": "Wi no ben man leisi a aksi. Luku san yu seni èn pruberi baka.",
@@ -22,5 +28,9 @@
   "app.language.title": "Tongo",
   "app.language.restartTitle": "Bigin baka fu kenki a fasi fa sani de poti",
   "app.language.restartBody": "A app e bigin baka fu poti den skrin na a fasi fu a tongo disi.",
-  "app.language.restart": "Bigin baka"
+  "app.language.restart": "Bigin baka",
+  "app.picker.label": "Tongo",
+  "app.picker.search": "Suku tongo",
+  "app.picker.empty": "No wan tongo e fiti",
+  "app.picker.close": "Tapu"
 }

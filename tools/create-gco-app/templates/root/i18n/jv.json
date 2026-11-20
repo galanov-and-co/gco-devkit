@@ -7,6 +7,12 @@
   "web.nav.languages": "Basa",
   "web.languages.heading": "Pilih basa",
   "web.notice.machineTranslation": "Kaca iki diterjemahake nganggo mesin lan bisa uga ana kaluputane.",
+  "web.picker.label": "Basa",
+  "web.picker.search": "Golek basa",
+  "web.picker.empty": "Ora ana basa sing cocog",
+  "web.offer.line": "Kaca iki uga kasedhiya nganggo basa Jawa.",
+  "web.offer.link": "Wacanen nganggo basa Jawa",
+  "web.offer.close": "Tutup",
   "api.greeting": "Halo, {name}!",
   "error.not_found": "Ora ana apa-apa sing ditemokake ing alamat iki.",
   "error.invalid_request": "Panjalukane ora bisa diwaca. Priksanen apa sing dikirim, banjur coba maneh.",
@@ -22,5 +28,9 @@
   "app.language.title": "Basa",
   "app.language.restartTitle": "Wiwiti maneh kanggo ngganti tata letak",
   "app.language.restartBody": "Aplikasine diwiwiti maneh supaya layare ditata cocog karo basa iki.",
-  "app.language.restart": "Wiwiti maneh"
+  "app.language.restart": "Wiwiti maneh",
+  "app.picker.label": "Basa",
+  "app.picker.search": "Golek basa",
+  "app.picker.empty": "Ora ana basa sing cocog",
+  "app.picker.close": "Tutup"
 }

@@ -7,6 +7,12 @@
   "web.nav.languages": "Bhâsa-bhâsa",
   "web.languages.heading": "Pèlè bhâsa",
   "web.notice.machineTranslation": "Kaca rèya etèrjemahagi bi' mesin, daddi bisa badâ sè sala.",
+  "web.picker.label": "Bhâsa",
+  "web.picker.search": "Sarè bhâsa",
+  "web.picker.empty": "Tadâ' bhâsa sè cocok",
+  "web.offer.line": "Kaca rèya kèya badâ ngangguy Bhâsa Madhurâ.",
+  "web.offer.link": "Maos ngangguy Bhâsa Madhurâ",
+  "web.offer.close": "Totop",
   "api.greeting": "Salam, {name}!",
   "error.not_found": "Tadâ' pa-apa sè etemmo e alamat rèya.",
   "error.invalid_request": "Panyo'on ta' ekenneng bâca. Pareksa apa sè ekèrèm, pas cobâ'è polè.",
@@ -22,5 +28,9 @@
   "app.language.title": "Bhâsa",
   "app.language.restartTitle": "Buka polè kaangguy ngoba' tata lètak",
   "app.language.restartBody": "Aplikasina ebuka polè sopaja layarra etata norot bhâsa rèya.",
-  "app.language.restart": "Buka polè"
+  "app.language.restart": "Buka polè",
+  "app.picker.label": "Bhâsa",
+  "app.picker.search": "Sarè bhâsa",
+  "app.picker.empty": "Tadâ' bhâsa sè cocok",
+  "app.picker.close": "Totop"
 }

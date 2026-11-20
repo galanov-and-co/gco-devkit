@@ -7,6 +7,12 @@
   "web.nav.languages": "Ɗemɗe",
   "web.languages.heading": "Suɓo ɗemngal",
   "web.notice.machineTranslation": "Hello ngol firtaama e masiŋ, ina waawi jogaade juumreeji.",
+  "web.picker.label": "Ɗemngal",
+  "web.picker.search": "Yiylo ɗemɗe",
+  "web.picker.empty": "Alaa ɗemngal fotiingal",
+  "web.offer.line": "Hello ngol woodi kadi e Pulaar.",
+  "web.offer.link": "Janngu ngol e Pulaar",
+  "web.offer.close": "Uddu",
   "api.greeting": "Jam tan, {name}!",
   "error.not_found": "Hay huunde heɓaaka e ndee ñiiɓirde.",
   "error.invalid_request": "Ñaagol ngol waawaaka taraade. Ƴeewto ko neldaa, refti eto kadi.",
@@ -22,5 +28,9 @@
   "app.language.title": "Ɗemngal",
   "app.language.restartTitle": "Fuɗɗit ngam waylude ngonka ɓanngingol",
   "app.language.restartBody": "Jaaɓnirgal ngal fuɗɗitto ngam toppitaade ngonka hellaaji mum e ngal ɗemngal.",
-  "app.language.restart": "Fuɗɗit"
+  "app.language.restart": "Fuɗɗit",
+  "app.picker.label": "Ɗemngal",
+  "app.picker.search": "Yiylo ɗemɗe",
+  "app.picker.empty": "Alaa ɗemngal fotiingal",
+  "app.picker.close": "Uddu"
 }

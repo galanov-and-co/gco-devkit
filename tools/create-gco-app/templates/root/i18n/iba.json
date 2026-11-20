@@ -7,6 +7,12 @@
   "web.nav.languages": "Jaku",
   "web.languages.heading": "Pilih jaku",
   "web.notice.machineTranslation": "Lambar tu udah disalin ngena mesin, lalu engka bisi penyalah.",
+  "web.picker.label": "Jaku",
+  "web.picker.search": "Giga jaku",
+  "web.picker.empty": "Nadai jaku ditemu",
+  "web.offer.line": "Lambar tu bisi mega dalam jaku Iban.",
+  "web.offer.link": "Bacha dalam jaku Iban",
+  "web.offer.close": "Tutup",
   "api.greeting": "Halo, {name}!",
   "error.not_found": "Nadai utai ditemu ba alamat tu.",
   "error.invalid_request": "Pemintaan nya enda ulih dibacha. Peresa utai ti dikirum lalu uji baru.",
@@ -22,5 +28,9 @@
   "app.language.title": "Jaku",
   "app.language.restartTitle": "Hidupka baru kena nukar susunan skrin",
   "app.language.restartBody": "Aplikasi tu deka hidup baru kena nyusun skrin iya nitihka jaku tu.",
-  "app.language.restart": "Hidupka baru"
+  "app.language.restart": "Hidupka baru",
+  "app.picker.label": "Jaku",
+  "app.picker.search": "Giga jaku",
+  "app.picker.empty": "Nadai jaku ditemu",
+  "app.picker.close": "Tutup"
 }

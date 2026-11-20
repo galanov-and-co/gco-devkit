@@ -7,6 +7,12 @@
   "web.nav.languages": "Kajin ko",
   "web.languages.heading": "Kālet juon kajin",
   "web.notice.machineTranslation": "Juon mejin ear ukōt peij in, im emaroñ wōr bōd ko ie.",
+  "web.picker.label": "Kajin",
+  "web.picker.search": "Pukot kajin ko",
+  "web.picker.empty": "Ejjeļo̧k kajin ej ekkar ñan am̧ pukot",
+  "web.offer.line": "Peij in ej bar pād ilo Kajin M̧ajeļ.",
+  "web.offer.link": "Riiti ilo Kajin M̧ajeļ",
+  "web.offer.close": "Kilōk",
   "api.greeting": "Io̧kwe, {name}!",
   "error.not_found": "Ejjeļo̧k men ej pād ilo adres in.",
   "error.invalid_request": "Ejjab maroñ riiti kajjitōk eo. Etale ta eo kar jilkinļo̧k im kajjioñ bar juon alen.",
@@ -22,5 +28,9 @@
   "app.language.title": "Kajin",
   "app.language.restartTitle": "Bar jino ñan ukōt wāween waļo̧k",
   "app.language.restartBody": "App eo enaaj bar jino bwe en ekkar wāween waļo̧k an peij ko ñan kajin in.",
-  "app.language.restart": "Bar jino"
+  "app.language.restart": "Bar jino",
+  "app.picker.label": "Kajin",
+  "app.picker.search": "Pukot kajin ko",
+  "app.picker.empty": "Ejjeļo̧k kajin ej ekkar ñan am̧ pukot",
+  "app.picker.close": "Kilōk"
 }

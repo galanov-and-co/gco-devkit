@@ -7,6 +7,12 @@
   "web.nav.languages": "Kasa Ahorow",
   "web.languages.heading": "Paw kasa",
   "web.notice.machineTranslation": "Afidie na ɛkyerɛɛ krataafa yi ase, enti ebia mfomsoɔ bi wɔ mu.",
+  "web.picker.label": "Kasa",
+  "web.picker.search": "Hwehwɛ kasa ahorow",
+  "web.picker.empty": "Kasa biara ne deɛ wohwehwɛeɛ no nhyia.",
+  "web.offer.line": "Krataafa yi wɔ Akan kasa mu nso.",
+  "web.offer.link": "Kenkan no wɔ Akan kasa mu",
+  "web.offer.close": "Yi fi hɔ",
   "api.greeting": "Agoo, {name}!",
   "error.not_found": "Yɛanhu hwee wɔ adrɛs yi so.",
   "error.invalid_request": "Yɛantumi ankenkan abisadeɛ no. Hwɛ deɛ wɔde kɔeɛ no na sɔ hwɛ bio.",
@@ -22,5 +28,9 @@
   "app.language.title": "Kasa",
   "app.language.restartTitle": "San fi ase na nhyehyɛeɛ no asesa",
   "app.language.restartBody": "Dwumadi no san fi ase sɛdeɛ ɛbɛhyehyɛ ne skrin ahorow ama kasa yi.",
-  "app.language.restart": "San fi ase"
+  "app.language.restart": "San fi ase",
+  "app.picker.label": "Kasa",
+  "app.picker.search": "Hwehwɛ kasa ahorow",
+  "app.picker.empty": "Kasa biara ne deɛ wohwehwɛeɛ no nhyia.",
+  "app.picker.close": "To mu"
 }

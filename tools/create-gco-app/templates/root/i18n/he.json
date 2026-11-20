@@ -7,6 +7,12 @@
   "web.nav.languages": "שפות",
   "web.languages.heading": "בחרו שפה",
   "web.notice.machineTranslation": "הדף הזה תורגם על ידי מכונה ועלול להכיל שגיאות.",
+  "web.picker.label": "שפה",
+  "web.picker.search": "חיפוש שפות",
+  "web.picker.empty": "לא נמצאה שפה מתאימה",
+  "web.offer.line": "הדף הזה זמין גם בעברית.",
+  "web.offer.link": "לקריאה בעברית",
+  "web.offer.close": "סגירה",
   "api.greeting": "שלום, {name}!",
   "error.not_found": "לא נמצא שום דבר בכתובת הזאת.",
   "error.invalid_request": "לא הצלחנו לקרוא את הבקשה. בדקו מה נשלח ונסו שוב.",
@@ -22,5 +28,9 @@
   "app.language.title": "שפה",
   "app.language.restartTitle": "הפעלה מחדש כדי לשנות את הפריסה",
   "app.language.restartBody": "האפליקציה תופעל מחדש כדי לסדר את המסכים בהתאם לשפה הזאת.",
-  "app.language.restart": "הפעלה מחדש"
+  "app.language.restart": "הפעלה מחדש",
+  "app.picker.label": "שפה",
+  "app.picker.search": "חיפוש שפות",
+  "app.picker.empty": "לא נמצאה שפה מתאימה",
+  "app.picker.close": "סגירה"
 }

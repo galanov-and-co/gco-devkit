@@ -7,6 +7,12 @@
   "web.nav.languages": "ਭਾਸ਼ਾਵਾਂ",
   "web.languages.heading": "ਭਾਸ਼ਾ ਚੁਣੋ",
   "web.notice.machineTranslation": "ਇਸ ਪੰਨੇ ਦਾ ਅਨੁਵਾਦ ਮਸ਼ੀਨ ਨੇ ਕੀਤਾ ਹੈ ਅਤੇ ਇਸ ਵਿੱਚ ਗ਼ਲਤੀਆਂ ਹੋ ਸਕਦੀਆਂ ਹਨ।",
+  "web.picker.label": "ਭਾਸ਼ਾ",
+  "web.picker.search": "ਭਾਸ਼ਾਵਾਂ ਖੋਜੋ",
+  "web.picker.empty": "ਕੋਈ ਭਾਸ਼ਾ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ",
+  "web.offer.line": "ਇਹ ਪੰਨਾ ਪੰਜਾਬੀ ਵਿੱਚ ਵੀ ਉਪਲਬਧ ਹੈ।",
+  "web.offer.link": "ਇਸ ਨੂੰ ਪੰਜਾਬੀ ਵਿੱਚ ਪੜ੍ਹੋ",
+  "web.offer.close": "ਹਟਾਓ",
   "api.greeting": "ਹੈਲੋ, {name}!",
   "error.not_found": "ਇਸ ਪਤੇ ਉੱਤੇ ਕੁਝ ਨਹੀਂ ਮਿਲਿਆ।",
   "error.invalid_request": "ਬੇਨਤੀ ਪੜ੍ਹੀ ਨਹੀਂ ਜਾ ਸਕੀ। ਜੋ ਭੇਜਿਆ ਗਿਆ ਸੀ ਉਸ ਦੀ ਜਾਂਚ ਕਰੋ ਅਤੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
@@ -22,5 +28,9 @@
   "app.language.title": "ਭਾਸ਼ਾ",
   "app.language.restartTitle": "ਖਾਕਾ ਬਦਲਣ ਲਈ ਮੁੜ ਸ਼ੁਰੂ ਕਰੋ",
   "app.language.restartBody": "ਇਸ ਭਾਸ਼ਾ ਮੁਤਾਬਕ ਸਕ੍ਰੀਨਾਂ ਦਾ ਖਾਕਾ ਸੈੱਟ ਕਰਨ ਲਈ ਐਪ ਮੁੜ ਸ਼ੁਰੂ ਹੁੰਦੀ ਹੈ।",
-  "app.language.restart": "ਮੁੜ ਸ਼ੁਰੂ ਕਰੋ"
+  "app.language.restart": "ਮੁੜ ਸ਼ੁਰੂ ਕਰੋ",
+  "app.picker.label": "ਭਾਸ਼ਾ",
+  "app.picker.search": "ਭਾਸ਼ਾਵਾਂ ਖੋਜੋ",
+  "app.picker.empty": "ਕੋਈ ਭਾਸ਼ਾ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ",
+  "app.picker.close": "ਬੰਦ ਕਰੋ"
 }

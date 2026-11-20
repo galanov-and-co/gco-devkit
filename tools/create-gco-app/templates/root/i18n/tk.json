@@ -7,6 +7,12 @@
   "web.nav.languages": "Diller",
   "web.languages.heading": "Dil saýlaň",
   "web.notice.machineTranslation": "Bu sahypa maşyn tarapyndan terjime edildi we ýalňyşlyklar bolup biler.",
+  "web.picker.label": "Dil",
+  "web.picker.search": "Dilleri gözläň",
+  "web.picker.empty": "Gabat gelýän dil tapylmady",
+  "web.offer.line": "Bu sahypa türkmen dilinde hem bar.",
+  "web.offer.link": "Türkmen dilinde okaň",
+  "web.offer.close": "Ýap",
   "api.greeting": "Salam, {name}!",
   "error.not_found": "Bu salgyda hiç zat tapylmady.",
   "error.invalid_request": "Talaby okamak başartmady. Iberilen maglumatlary barlaň we täzeden synanyşyň.",
@@ -22,5 +28,9 @@
   "app.language.title": "Dil",
   "app.language.restartTitle": "Ýerleşişi üýtgetmek üçin täzeden başladyň",
   "app.language.restartBody": "Programma ekranlaryny bu dile görä ýerleşdirmek üçin täzeden başlaýar.",
-  "app.language.restart": "Täzeden başlat"
+  "app.language.restart": "Täzeden başlat",
+  "app.picker.label": "Dil",
+  "app.picker.search": "Dilleri gözläň",
+  "app.picker.empty": "Gabat gelýän dil tapylmady",
+  "app.picker.close": "Ýap"
 }

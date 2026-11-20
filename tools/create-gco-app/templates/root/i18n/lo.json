@@ -7,6 +7,12 @@
   "web.nav.languages": "ພາສາ",
   "web.languages.heading": "ເລືອກພາສາ",
   "web.notice.machineTranslation": "ໜ້ານີ້ແປດ້ວຍເຄື່ອງ ແລະ ອາດມີຂໍ້ຜິດພາດ.",
+  "web.picker.label": "ພາສາ",
+  "web.picker.search": "ຊອກຫາພາສາ",
+  "web.picker.empty": "ບໍ່ພົບພາສາທີ່ກົງກັບຄຳຄົ້ນຫາ",
+  "web.offer.line": "ໜ້ານີ້ຍັງມີໃຫ້ອ່ານເປັນພາສາລາວ.",
+  "web.offer.link": "ອ່ານເປັນພາສາລາວ",
+  "web.offer.close": "ປິດ",
   "api.greeting": "ສະບາຍດີ, {name}!",
   "error.not_found": "ບໍ່ພົບສິ່ງໃດໃນທີ່ຢູ່ນີ້.",
   "error.invalid_request": "ບໍ່ສາມາດອ່ານຄຳຂໍໄດ້. ກວດສອບສິ່ງທີ່ສົ່ງໄປ ແລ້ວລອງໃໝ່.",
@@ -22,5 +28,9 @@
   "app.language.title": "ພາສາ",
   "app.language.restartTitle": "ເປີດຄືນໃໝ່ເພື່ອປ່ຽນການຈັດວາງ",
   "app.language.restartBody": "ແອັບຈະເປີດຄືນໃໝ່ເພື່ອຈັດວາງໜ້າຈໍໃຫ້ເໝາະກັບພາສານີ້.",
-  "app.language.restart": "ເປີດຄືນໃໝ່"
+  "app.language.restart": "ເປີດຄືນໃໝ່",
+  "app.picker.label": "ພາສາ",
+  "app.picker.search": "ຊອກຫາພາສາ",
+  "app.picker.empty": "ບໍ່ພົບພາສາທີ່ກົງກັບຄຳຄົ້ນຫາ",
+  "app.picker.close": "ປິດ"
 }

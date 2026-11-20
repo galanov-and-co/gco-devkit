@@ -7,6 +7,12 @@
   "web.nav.languages": "Ngā reo",
   "web.languages.heading": "Kōwhiria he reo",
   "web.notice.machineTranslation": "Nā te mīhini tēnei whārangi i whakamāori, tērā pea he hapa kei roto.",
+  "web.picker.label": "Te reo",
+  "web.picker.search": "Rapua ngā reo",
+  "web.picker.empty": "Kāore he reo i kitea",
+  "web.offer.line": "Kei te reo Māori anō tēnei whārangi.",
+  "web.offer.link": "Pānuihia i te reo Māori",
+  "web.offer.close": "Kati",
   "api.greeting": "Kia ora, {name}!",
   "error.not_found": "Kāore he mea i kitea ki tēnei wāhitau.",
   "error.invalid_request": "Kāore i taea te pānui i te tono. Tirohia ngā mea i tukuna, kātahi ka ngana anō.",
@@ -22,5 +28,9 @@
   "app.language.title": "Te reo",
   "app.language.restartTitle": "Tīmata anō kia huri te whakatakotoranga",
   "app.language.restartBody": "Ka tīmata anō te taupānga ki te whakatakoto i ōna mata mō tēnei reo.",
-  "app.language.restart": "Tīmata anō"
+  "app.language.restart": "Tīmata anō",
+  "app.picker.label": "Te reo",
+  "app.picker.search": "Rapua ngā reo",
+  "app.picker.empty": "Kāore he reo i kitea",
+  "app.picker.close": "Kati"
 }

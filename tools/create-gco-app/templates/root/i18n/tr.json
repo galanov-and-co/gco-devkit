@@ -7,6 +7,12 @@
   "web.nav.languages": "Diller",
   "web.languages.heading": "Bir dil seçin",
   "web.notice.machineTranslation": "Bu sayfa makine çevirisiyle hazırlandı ve hatalar içerebilir.",
+  "web.picker.label": "Dil",
+  "web.picker.search": "Dil ara",
+  "web.picker.empty": "Eşleşen dil yok",
+  "web.offer.line": "Bu sayfanın Türkçe sürümü de var.",
+  "web.offer.link": "Türkçe okuyun",
+  "web.offer.close": "Kapat",
   "api.greeting": "Merhaba, {name}!",
   "error.not_found": "Bu adreste hiçbir şey bulunamadı.",
   "error.invalid_request": "İstek okunamadı. Gönderilenleri kontrol edip tekrar deneyin.",
@@ -22,5 +28,9 @@
   "app.language.title": "Dil",
   "app.language.restartTitle": "Düzeni değiştirmek için yeniden başlatın",
   "app.language.restartBody": "Uygulama, ekranlarını bu dile göre düzenlemek için yeniden başlatılır.",
-  "app.language.restart": "Yeniden başlat"
+  "app.language.restart": "Yeniden başlat",
+  "app.picker.label": "Dil",
+  "app.picker.search": "Dil ara",
+  "app.picker.empty": "Eşleşen dil yok",
+  "app.picker.close": "Kapat"
 }

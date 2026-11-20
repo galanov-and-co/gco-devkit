@@ -7,6 +7,12 @@
   "web.nav.languages": "Tiller",
   "web.languages.heading": "Til saylañız",
   "web.notice.machineTranslation": "Bu saife maşina tarafından tercime etilgen ve hatalar ola bile.",
+  "web.picker.label": "Til",
+  "web.picker.search": "Tillerni qıdırıñız",
+  "web.picker.empty": "Uyğun til tapılmadı",
+  "web.offer.line": "Bu saife qırımtatar tilinde de bar.",
+  "web.offer.link": "Qırımtatar tilinde oquñız",
+  "web.offer.close": "Qapat",
   "api.greeting": "Merhaba, {name}!",
   "error.not_found": "Bu adreste iç bir şey tapılmadı.",
   "error.invalid_request": "Sorav oqulamadı. Yiberilgen malümatnı teşkeriñiz ve yañıdan deñeñiz.",
@@ -22,5 +28,9 @@
   "app.language.title": "Til",
   "app.language.restartTitle": "Yerleşimni deñiştirmek içün yañıdan başlatuv",
   "app.language.restartBody": "Uyğulama bu tilge köre ekranlarını tizmek içün yañıdan başlatıla.",
-  "app.language.restart": "Yañıdan başlat"
+  "app.language.restart": "Yañıdan başlat",
+  "app.picker.label": "Til",
+  "app.picker.search": "Tillerni qıdırıñız",
+  "app.picker.empty": "Uyğun til tapılmadı",
+  "app.picker.close": "Qapat"
 }

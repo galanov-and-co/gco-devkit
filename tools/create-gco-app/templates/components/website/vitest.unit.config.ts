@@ -26,6 +26,7 @@ export default defineConfig(
       // built-output tests (`tests/build/`) exercise them.
       'src/i18n/locales.ts',
       'src/i18n/astro-i18n.ts',
+      'src/i18n/picker-table.ts',
       'src/i18n/intl/**/*',
       'src/i18n/server-t.ts',
       'src/i18n/server-t/**/*',

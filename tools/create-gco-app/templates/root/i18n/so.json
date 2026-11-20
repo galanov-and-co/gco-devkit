@@ -7,6 +7,12 @@
   "web.nav.languages": "Luqadaha",
   "web.languages.heading": "Dooro luqad",
   "web.notice.machineTranslation": "Boggan mashiin baa turjumay, waxaana laga yaabaa in khaladaad ku jiraan.",
+  "web.picker.label": "Luqad",
+  "web.picker.search": "Raadi luqadaha",
+  "web.picker.empty": "Luqad raadintaada ku habboon lama helin",
+  "web.offer.line": "Boggan waxa kale oo lagu heli karaa af Soomaali.",
+  "web.offer.link": "Ku akhri af Soomaali",
+  "web.offer.close": "Xir",
   "api.greeting": "Salaan, {name}!",
   "error.not_found": "Waxba lagama helin cinwaankan.",
   "error.invalid_request": "Codsiga lama akhriyi karin. Hubi waxa la soo diray oo isku day mar kale.",
@@ -22,5 +28,9 @@
   "app.language.title": "Luqad",
   "app.language.restartTitle": "Dib u bilow si qaabaynta loo beddelo",
   "app.language.restartBody": "Barnaamijka wuu dib u bilaabmayaa si shaashadihiisa loogu habeeyo luqaddan.",
-  "app.language.restart": "Dib u bilow"
+  "app.language.restart": "Dib u bilow",
+  "app.picker.label": "Luqad",
+  "app.picker.search": "Raadi luqadaha",
+  "app.picker.empty": "Luqad raadintaada ku habboon lama helin",
+  "app.picker.close": "Xir"
 }

@@ -7,6 +7,12 @@
   "web.nav.languages": "Volūdas",
   "web.languages.heading": "Izavielit volūdu",
   "web.notice.machineTranslation": "Itei lopa ir tulkuota ar mašinu i var saturēt klaidas.",
+  "web.picker.label": "Volūda",
+  "web.picker.search": "Mekleit volūdas",
+  "web.picker.empty": "Nav atrosta nivīna volūda",
+  "web.offer.line": "Itei lopa ir pīejama ari latgaliski.",
+  "web.offer.link": "Lasit latgaliski",
+  "web.offer.close": "Aiztaiseit",
   "api.greeting": "Vasali, {name}!",
   "error.not_found": "Itamā adresē nikas nav atrosts.",
   "error.invalid_request": "Pīprasejumu navarēja nūlaseit. Puorbaudit, kas tika nūsyuteits, i mieginojit vēļreiz.",
@@ -22,5 +28,9 @@
   "app.language.title": "Volūda",
   "app.language.restartTitle": "Puorsuocit, lai mainitu izkuortuojumu",
   "app.language.restartBody": "Lītuotne puorsuoksīs, lai izkuortuotu sovus ekranus itai volūdai.",
-  "app.language.restart": "Puorsuokt"
+  "app.language.restart": "Puorsuokt",
+  "app.picker.label": "Volūda",
+  "app.picker.search": "Mekleit volūdas",
+  "app.picker.empty": "Nav atrosta nivīna volūda",
+  "app.picker.close": "Aiztaiseit"
 }

@@ -7,6 +7,12 @@
   "web.nav.languages": "Чӗлхесем",
   "web.languages.heading": "Чӗлхе суйлӑр",
   "web.notice.machineTranslation": "Ҫак страницӑна машина куҫарнӑ, ҫавӑнпа унта йӑнӑшсем пулма пултараҫҫӗ.",
+  "web.picker.label": "Чӗлхе",
+  "web.picker.search": "Чӗлхе шырӑр",
+  "web.picker.empty": "Ҫавӑн пек чӗлхе тупӑнмарӗ",
+  "web.offer.line": "Ҫак страница чӑвашла та пур.",
+  "web.offer.link": "Чӑвашла вулӑр",
+  "web.offer.close": "Хупӑр",
   "api.greeting": "Сывлӑх сунатӑп, {name}!",
   "error.not_found": "Ҫак адреспа нимӗн те тупӑнмарӗ.",
   "error.invalid_request": "Ыйтӑва вулама пулмарӗ. Мӗн янине тӗрӗслесе тепӗр хут хӑтланса пӑхӑр.",
@@ -22,5 +28,9 @@
   "app.language.title": "Чӗлхе",
   "app.language.restartTitle": "Вырнаҫӑва улӑштарма ҫӗнӗрен тапратмалла",
   "app.language.restartBody": "Приложени, экранӗсене ҫак чӗлхе валли вырнаҫтарас тесе, ҫӗнӗрен тапранать.",
-  "app.language.restart": "Ҫӗнӗрен тапратӑр"
+  "app.language.restart": "Ҫӗнӗрен тапратӑр",
+  "app.picker.label": "Чӗлхе",
+  "app.picker.search": "Чӗлхе шырӑр",
+  "app.picker.empty": "Ҫавӑн пек чӗлхе тупӑнмарӗ",
+  "app.picker.close": "Хупӑр"
 }

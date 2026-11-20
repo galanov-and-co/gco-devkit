@@ -7,6 +7,12 @@
   "web.nav.languages": "Maleme",
   "web.languages.heading": "Kgetha leleme",
   "web.notice.machineTranslation": "Letlakala le le fetoletšwe ke motšhene gomme le ka ba le diphošo.",
+  "web.picker.label": "Leleme",
+  "web.picker.search": "Nyaka maleme",
+  "web.picker.empty": "Ga go leleme le le hweditšwego",
+  "web.offer.line": "Letlakala le le hwetšagala gape ka Sepedi.",
+  "web.offer.link": "Le bale ka Sepedi",
+  "web.offer.close": "Tswalela",
   "api.greeting": "Dumela, {name}!",
   "error.not_found": "Ga go selo se se hweditšwego mo atereseng ye.",
   "error.invalid_request": "Kgopelo e ka se balwe. Lekola seo se rometšwego gomme o leke gape.",
@@ -22,5 +28,9 @@
   "app.language.title": "Leleme",
   "app.language.restartTitle": "Thoma gape go fetola peakanyo",
   "app.language.restartBody": "Tirišo e thoma gape gore e beakanye diskirini tša yona go leleme le.",
-  "app.language.restart": "Thoma gape"
+  "app.language.restart": "Thoma gape",
+  "app.picker.label": "Leleme",
+  "app.picker.search": "Nyaka maleme",
+  "app.picker.empty": "Ga go leleme le le hweditšwego",
+  "app.picker.close": "Tswalela"
 }

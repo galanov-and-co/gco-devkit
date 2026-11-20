@@ -7,6 +7,12 @@
   "web.nav.languages": "⁣⁣[Ļåñĝûåĝéš one]",
   "web.languages.heading": "⁣⁣[Çĥööšé å ļåñĝûåĝé one two]",
   "web.notice.machineTranslation": "⁣⁣[Ţĥîš þåĝé ŵåš ţŕåñšļåţéð ƀý å ɱåçĥîñé åñð ɱåý çöñţåîñ ɱîšţåķéš. one two three four]",
+  "web.picker.label": "⁣⁣[Ļåñĝûåĝé one]",
+  "web.picker.search": "⁣⁣[Šéåŕçĥ ļåñĝûåĝéš one two]",
+  "web.picker.empty": "⁣⁣[Ñö ļåñĝûåĝé ɱåţçĥéš one two]",
+  "web.offer.line": "⁣⁣[Ţĥîš þåĝé îš åļšö îñ Éñĝļîšĥ. one two]",
+  "web.offer.link": "⁣⁣[Ŕéåð îţ îñ Éñĝļîšĥ one two]",
+  "web.offer.close": "⁣⁣[Ðîšɱîšš one]",
   "api.greeting": "⁣⁣[Ĥéļļö, {name}! one]",
   "error.not_found": "⁣⁣[Ñöţĥîñĝ ŵåš ƒöûñð åţ ţĥîš åððŕéšš. one two three]",
   "error.invalid_request": "⁣⁣[Ţĥé ŕéǫûéšţ çöûļð ñöţ ƀé ŕéåð. Çĥéçķ ŵĥåţ ŵåš šéñţ åñð ţŕý åĝåîñ. one two three four]",
@@ -22,5 +28,9 @@
   "app.language.title": "⁣⁣[Ļåñĝûåĝé one]",
   "app.language.restartTitle": "⁣⁣[Ŕéšţåŕţ ţö çĥåñĝé ţĥé ļåýöûţ one two]",
   "app.language.restartBody": "⁣⁣[Ţĥé åþþ ŕéšţåŕţš ţö ļåý öûţ îţš šçŕééñš ƒöŕ ţĥîš ļåñĝûåĝé. one two three four]",
-  "app.language.restart": "⁣⁣[Ŕéšţåŕţ one]"
+  "app.language.restart": "⁣⁣[Ŕéšţåŕţ one]",
+  "app.picker.label": "⁣⁣[Ļåñĝûåĝé one]",
+  "app.picker.search": "⁣⁣[Šéåŕçĥ ļåñĝûåĝéš one two]",
+  "app.picker.empty": "⁣⁣[Ñö ļåñĝûåĝé ɱåţçĥéš one two]",
+  "app.picker.close": "⁣⁣[Çļöšé one]"
 }

@@ -7,6 +7,12 @@
   "web.nav.languages": "Keeled",
   "web.languages.heading": "Vali keel",
   "web.notice.machineTranslation": "See leht on masintõlgitud ja võib sisaldada vigu.",
+  "web.picker.label": "Keel",
+  "web.picker.search": "Otsi keeli",
+  "web.picker.empty": "Sobivat keelt ei leitud",
+  "web.offer.line": "See leht on saadaval ka eesti keeles.",
+  "web.offer.link": "Loe eesti keeles",
+  "web.offer.close": "Sulge",
   "api.greeting": "Tere, {name}!",
   "error.not_found": "Sellel aadressil ei leitud midagi.",
   "error.invalid_request": "Päringut ei õnnestunud lugeda. Kontrolli saadetud andmeid ja proovi uuesti.",
@@ -22,5 +28,9 @@
   "app.language.title": "Keel",
   "app.language.restartTitle": "Paigutuse muutmiseks taaskäivita",
   "app.language.restartBody": "Rakendus taaskäivitub, et paigutada ekraanid selle keele jaoks ümber.",
-  "app.language.restart": "Taaskäivita"
+  "app.language.restart": "Taaskäivita",
+  "app.picker.label": "Keel",
+  "app.picker.search": "Otsi keeli",
+  "app.picker.empty": "Sobivat keelt ei leitud",
+  "app.picker.close": "Sulge"
 }

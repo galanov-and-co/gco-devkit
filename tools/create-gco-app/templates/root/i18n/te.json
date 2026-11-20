@@ -7,6 +7,12 @@
   "web.nav.languages": "భాషలు",
   "web.languages.heading": "ఒక భాషను ఎంచుకోండి",
   "web.notice.machineTranslation": "ఈ పేజీని యంత్రం అనువదించింది, ఇందులో పొరపాట్లు ఉండవచ్చు.",
+  "web.picker.label": "భాష",
+  "web.picker.search": "భాషలను వెతకండి",
+  "web.picker.empty": "ఏ భాషా సరిపోలలేదు",
+  "web.offer.line": "ఈ పేజీ తెలుగులో కూడా అందుబాటులో ఉంది.",
+  "web.offer.link": "తెలుగులో చదవండి",
+  "web.offer.close": "మూసివేయండి",
   "api.greeting": "నమస్కారం, {name}!",
   "error.not_found": "ఈ చిరునామాలో ఏమీ కనిపించలేదు.",
   "error.invalid_request": "అభ్యర్థనను చదవడం సాధ్యం కాలేదు. పంపిన సమాచారాన్ని సరిచూసి మళ్లీ ప్రయత్నించండి.",
@@ -22,5 +28,9 @@
   "app.language.title": "భాష",
   "app.language.restartTitle": "లేఅవుట్ మార్చడానికి పునఃప్రారంభించండి",
   "app.language.restartBody": "ఈ భాష కోసం స్క్రీన్‌లను అమర్చడానికి యాప్ పునఃప్రారంభమవుతుంది.",
-  "app.language.restart": "పునఃప్రారంభించండి"
+  "app.language.restart": "పునఃప్రారంభించండి",
+  "app.picker.label": "భాష",
+  "app.picker.search": "భాషలను వెతకండి",
+  "app.picker.empty": "ఏ భాషా సరిపోలలేదు",
+  "app.picker.close": "మూసివేయండి"
 }

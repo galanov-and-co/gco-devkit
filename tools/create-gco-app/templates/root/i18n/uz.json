@@ -7,6 +7,12 @@
   "web.nav.languages": "Tillar",
   "web.languages.heading": "Tilni tanlang",
   "web.notice.machineTranslation": "Bu sahifa mashina tomonidan tarjima qilingan va xatolar boʻlishi mumkin.",
+  "web.picker.label": "Til",
+  "web.picker.search": "Tillarni qidirish",
+  "web.picker.empty": "Mos til topilmadi",
+  "web.offer.line": "Bu sahifa oʻzbek tilida ham mavjud.",
+  "web.offer.link": "Oʻzbek tilida oʻqing",
+  "web.offer.close": "Yopish",
   "api.greeting": "Salom, {name}!",
   "error.not_found": "Bu manzilda hech narsa topilmadi.",
   "error.invalid_request": "Soʻrovni oʻqib boʻlmadi. Yuborilgan maʼlumotlarni tekshirib, qayta urinib koʻring.",
@@ -22,5 +28,9 @@
   "app.language.title": "Til",
   "app.language.restartTitle": "Joylashuvni oʻzgartirish uchun qayta ishga tushiring",
   "app.language.restartBody": "Ilova ekranlarini bu tilga moslab joylashtirish uchun qayta ishga tushadi.",
-  "app.language.restart": "Qayta ishga tushirish"
+  "app.language.restart": "Qayta ishga tushirish",
+  "app.picker.label": "Til",
+  "app.picker.search": "Tillarni qidirish",
+  "app.picker.empty": "Mos til topilmadi",
+  "app.picker.close": "Yopish"
 }

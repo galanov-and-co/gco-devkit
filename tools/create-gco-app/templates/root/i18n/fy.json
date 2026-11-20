@@ -7,6 +7,12 @@
   "web.nav.languages": "Talen",
   "web.languages.heading": "Kies in taal",
   "web.notice.machineTranslation": "Dizze side is masinaal oerset en kin flaters befetsje.",
+  "web.picker.label": "Taal",
+  "web.picker.search": "Talen sykje",
+  "web.picker.empty": "Gjin taal fûn",
+  "web.offer.line": "Dizze side is ek yn it Frysk beskikber.",
+  "web.offer.link": "Lês it yn it Frysk",
+  "web.offer.close": "Slute",
   "api.greeting": "Hallo, {name}!",
   "error.not_found": "Op dit adres is neat fûn.",
   "error.invalid_request": "It fersyk koe net lêzen wurde. Kontrolearje wat ferstjoerd is en besykje it nochris.",
@@ -22,5 +28,9 @@
   "app.language.title": "Taal",
   "app.language.restartTitle": "Opnij starte om de yndieling te feroarjen",
   "app.language.restartBody": "De app start opnij om de skermen foar dizze taal yn te dielen.",
-  "app.language.restart": "Opnij starte"
+  "app.language.restart": "Opnij starte",
+  "app.picker.label": "Taal",
+  "app.picker.search": "Talen sykje",
+  "app.picker.empty": "Gjin taal fûn",
+  "app.picker.close": "Slute"
 }

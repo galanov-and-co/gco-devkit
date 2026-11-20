@@ -51,6 +51,9 @@ export default defineConfig([
       'src/generated/**/*',
       // What `gco-i18n sync` builds: the format-data modules, regenerated on every sync.
       'src/i18n/intl',
+      // What `gco-i18n sync` writes where the catalog holds the language picker's keys: generated and
+      // committed, so `gco-i18n check` refuses any edit to it, a lint fix's included.
+      'src/i18n/picker-table.ts',
     ],
   },
 

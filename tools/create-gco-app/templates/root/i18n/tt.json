@@ -7,6 +7,12 @@
   "web.nav.languages": "Телләр",
   "web.languages.heading": "Тел сайлагыз",
   "web.notice.machineTranslation": "Бу бит машина ярдәмендә тәрҗемә ителгән һәм анда хаталар булырга мөмкин.",
+  "web.picker.label": "Тел",
+  "web.picker.search": "Телләрне эзләү",
+  "web.picker.empty": "Туры килгән тел табылмады",
+  "web.offer.line": "Бу бит татар телендә дә бар.",
+  "web.offer.link": "Татар телендә укыгыз",
+  "web.offer.close": "Ябу",
   "api.greeting": "Исәнмесез, {name}!",
   "error.not_found": "Бу адрес буенча бернәрсә дә табылмады.",
   "error.invalid_request": "Сорауны укып булмады. Җибәрелгән мәгълүматларны тикшерегез һәм яңадан карап карагыз.",
@@ -22,5 +28,9 @@
   "app.language.title": "Тел",
   "app.language.restartTitle": "Урнашуны үзгәртү өчен яңадан эшләтеп җибәрү",
   "app.language.restartBody": "Кушымта экраннарын бу телгә туры китереп урнаштыру өчен яңадан эшли башлаячак.",
-  "app.language.restart": "Яңадан эшләтү"
+  "app.language.restart": "Яңадан эшләтү",
+  "app.picker.label": "Тел",
+  "app.picker.search": "Телләрне эзләү",
+  "app.picker.empty": "Туры килгән тел табылмады",
+  "app.picker.close": "Ябу"
 }

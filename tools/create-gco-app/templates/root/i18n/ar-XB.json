@@ -7,6 +7,12 @@
   "web.nav.languages": "⁣⁣‏‮Languages‬‏",
   "web.languages.heading": "⁣⁣‏‮Choose a language‬‏",
   "web.notice.machineTranslation": "⁣⁣‏‮This page was translated by a machine and may contain mistakes.‬‏",
+  "web.picker.label": "⁣⁣‏‮Language‬‏",
+  "web.picker.search": "⁣⁣‏‮Search languages‬‏",
+  "web.picker.empty": "⁣⁣‏‮No language matches‬‏",
+  "web.offer.line": "⁣⁣‏‮This page is also in English.‬‏",
+  "web.offer.link": "⁣⁣‏‮Read it in English‬‏",
+  "web.offer.close": "⁣⁣‏‮Dismiss‬‏",
   "api.greeting": "⁣⁣‏‮Hello, ‬{name}‮!‬‏",
   "error.not_found": "⁣⁣‏‮Nothing was found at this address.‬‏",
   "error.invalid_request": "⁣⁣‏‮The request could not be read. Check what was sent and try again.‬‏",
@@ -22,5 +28,9 @@
   "app.language.title": "⁣⁣‏‮Language‬‏",
   "app.language.restartTitle": "⁣⁣‏‮Restart to change the layout‬‏",
   "app.language.restartBody": "⁣⁣‏‮The app restarts to lay out its screens for this language.‬‏",
-  "app.language.restart": "⁣⁣‏‮Restart‬‏"
+  "app.language.restart": "⁣⁣‏‮Restart‬‏",
+  "app.picker.label": "⁣⁣‏‮Language‬‏",
+  "app.picker.search": "⁣⁣‏‮Search languages‬‏",
+  "app.picker.empty": "⁣⁣‏‮No language matches‬‏",
+  "app.picker.close": "⁣⁣‏‮Close‬‏"
 }

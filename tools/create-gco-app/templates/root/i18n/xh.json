@@ -7,6 +7,12 @@
   "web.nav.languages": "Iilwimi",
   "web.languages.heading": "Khetha ulwimi",
   "web.notice.machineTranslation": "Eli phepha liguqulelwe ngumatshini yaye lisenokuba neempazamo.",
+  "web.picker.label": "Ulwimi",
+  "web.picker.search": "Khangela iilwimi",
+  "web.picker.empty": "Akukho lwimi luhambelanayo",
+  "web.offer.line": "Eli phepha likwafumaneka nangesiXhosa.",
+  "web.offer.link": "Lifunde ngesiXhosa",
+  "web.offer.close": "Vala",
   "api.greeting": "Molo, {name}!",
   "error.not_found": "Akukho nto ifumanekileyo kule dilesi.",
   "error.invalid_request": "Isicelo asifundekanga. Khangela oko kuthunyelweyo uze uzame kwakhona.",
@@ -22,5 +28,9 @@
   "app.language.title": "Ulwimi",
   "app.language.restartTitle": "Yiqale kwakhona ukuze utshintshe ubume",
   "app.language.restartBody": "I-app iza kuqala kwakhona ukuze ihlele izikrini zayo ngolu lwimi.",
-  "app.language.restart": "Qalisa kwakhona"
+  "app.language.restart": "Qalisa kwakhona",
+  "app.picker.label": "Ulwimi",
+  "app.picker.search": "Khangela iilwimi",
+  "app.picker.empty": "Akukho lwimi luhambelanayo",
+  "app.picker.close": "Vala"
 }

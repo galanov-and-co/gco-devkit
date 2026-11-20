@@ -7,6 +7,12 @@
   "web.nav.languages": "Lian sira",
   "web.languages.heading": "Hili lian ida",
   "web.notice.machineTranslation": "Makina mak tradús pájina ne'e, no bele iha sala balu.",
+  "web.picker.label": "Lian",
+  "web.picker.search": "Buka lian sira",
+  "web.picker.empty": "La hetan lian ida",
+  "web.offer.line": "Pájina ne'e mós iha lian Tetun.",
+  "web.offer.link": "Lee iha lian Tetun",
+  "web.offer.close": "Taka",
   "api.greeting": "Olá, {name}!",
   "error.not_found": "La hetan buat ida iha enderesu ne'e.",
   "error.invalid_request": "La bele lee pedidu ne'e. Verifika saida mak haruka ona no koko fali.",
@@ -22,5 +28,9 @@
   "app.language.title": "Lian",
   "app.language.restartTitle": "Reinisia atu troka leiaute",
   "app.language.restartBody": "Aplikasaun sei reinisia atu arranja nia ekrán sira ba lian ne'e.",
-  "app.language.restart": "Reinisia"
+  "app.language.restart": "Reinisia",
+  "app.picker.label": "Lian",
+  "app.picker.search": "Buka lian sira",
+  "app.picker.empty": "La hetan lian ida",
+  "app.picker.close": "Taka"
 }

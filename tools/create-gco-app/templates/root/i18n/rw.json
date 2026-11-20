@@ -7,6 +7,12 @@
   "web.nav.languages": "Indimi",
   "web.languages.heading": "Hitamo ururimi",
   "web.notice.machineTranslation": "Uru rupapuro rwahinduwe n'imashini, rushobora kuba rurimo amakosa.",
+  "web.picker.label": "Ururimi",
+  "web.picker.search": "Shakisha indimi",
+  "web.picker.empty": "Nta rurimi ruhuye n'ibyo washakishije",
+  "web.offer.line": "Uru rupapuro ruboneka no mu Kinyarwanda.",
+  "web.offer.link": "Rusome mu Kinyarwanda",
+  "web.offer.close": "Funga",
   "api.greeting": "Muraho, {name}!",
   "error.not_found": "Nta kintu cyabonetse kuri iyi aderesi.",
   "error.invalid_request": "Ubusabe ntibwashoboye gusomwa. Reba ibyoherejwe hanyuma ongera ugerageze.",
@@ -22,5 +28,9 @@
   "app.language.title": "Ururimi",
   "app.language.restartTitle": "Ongera utangize kugira ngo imiterere ihinduke",
   "app.language.restartBody": "Porogaramu izongera gutangira kugira ngo itunganye amashusho yayo mu buryo bujyanye n'uru rurimi.",
-  "app.language.restart": "Ongera utangize"
+  "app.language.restart": "Ongera utangize",
+  "app.picker.label": "Ururimi",
+  "app.picker.search": "Shakisha indimi",
+  "app.picker.empty": "Nta rurimi ruhuye n'ibyo washakishije",
+  "app.picker.close": "Funga"
 }

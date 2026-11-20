@@ -7,6 +7,12 @@
   "web.nav.languages": "ᱯᱟᱹᱨᱥᱤ ᱠᱚ",
   "web.languages.heading": "ᱢᱤᱫ ᱯᱟᱹᱨᱥᱤ ᱵᱟᱪᱷᱟᱣ ᱢᱮ",
   "web.notice.machineTranslation": "ᱱᱚᱶᱟ ᱥᱟᱦᱴᱟ ᱫᱚ ᱢᱮᱥᱤᱱ ᱫᱟᱹᱨᱟᱭ ᱛᱮ ᱛᱚᱨᱡᱚᱢᱟ ᱠᱟᱱᱟ, ᱚᱱᱟ ᱨᱮ ᱵᱷᱩᱞ ᱠᱚ ᱛᱟᱦᱮᱸᱱ ᱫᱟᱲᱮᱭᱟᱜ-ᱟ᱾",
+  "web.picker.label": "ᱯᱟᱹᱨᱥᱤ",
+  "web.picker.search": "ᱯᱟᱹᱨᱥᱤ ᱥᱮᱸᱫᱽᱨᱟ",
+  "web.picker.empty": "ᱡᱟᱦᱟᱸᱱ ᱯᱟᱹᱨᱥᱤ ᱵᱟᱝ ᱧᱟᱢ ᱞᱮᱱᱟ",
+  "web.offer.line": "ᱱᱚᱶᱟ ᱥᱟᱦᱴᱟ ᱫᱚ ᱥᱟᱱᱛᱟᱲᱤ ᱨᱮ ᱦᱚᱸ ᱢᱮᱱᱟᱜ-ᱟ᱾",
+  "web.offer.link": "ᱥᱟᱱᱛᱟᱲᱤ ᱛᱮ ᱯᱟᱲᱦᱟᱣ ᱢᱮ",
+  "web.offer.close": "ᱵᱚᱸᱫ ᱢᱮ",
   "api.greeting": "ᱡᱚᱦᱟᱨ, {name}!",
   "error.not_found": "ᱱᱚᱶᱟ ᱴᱷᱤᱠᱬᱟ ᱨᱮ ᱡᱟᱦᱟᱱᱟᱜ ᱵᱟᱝ ᱧᱟᱢ ᱞᱮᱱᱟ᱾",
   "error.invalid_request": "ᱠᱩᱞᱤ ᱫᱚ ᱵᱟᱝ ᱯᱟᱲᱦᱟᱣ ᱫᱟᱲᱮᱭᱟᱱᱟ᱾ ᱪᱮᱫ ᱠᱩᱞᱟᱠᱟᱱᱟ ᱚᱱᱟ ᱧᱮᱞ ᱢᱮ ᱟᱨ ᱫᱩᱦᱲᱟᱹ ᱠᱩᱨᱩᱢᱩᱴᱩ ᱢᱮ᱾",
@@ -22,5 +28,9 @@
   "app.language.title": "ᱯᱟᱹᱨᱥᱤ",
   "app.language.restartTitle": "ᱥᱟᱡᱟᱣ ᱵᱚᱫᱚᱞ ᱞᱟᱹᱜᱤᱫ ᱫᱩᱦᱲᱟᱹ ᱮᱦᱚᱵ ᱢᱮ",
   "app.language.restartBody": "ᱱᱚᱶᱟ ᱯᱟᱹᱨᱥᱤ ᱞᱟᱹᱜᱤᱫ ᱥᱠᱨᱤᱱ ᱠᱚ ᱥᱟᱡᱟᱣ ᱞᱟᱹᱜᱤᱫ ᱮᱯ ᱫᱚ ᱫᱩᱦᱲᱟᱹ ᱮᱦᱚᱵᱚᱜ-ᱟ᱾",
-  "app.language.restart": "ᱫᱩᱦᱲᱟᱹ ᱮᱦᱚᱵ"
+  "app.language.restart": "ᱫᱩᱦᱲᱟᱹ ᱮᱦᱚᱵ",
+  "app.picker.label": "ᱯᱟᱹᱨᱥᱤ",
+  "app.picker.search": "ᱯᱟᱹᱨᱥᱤ ᱥᱮᱸᱫᱽᱨᱟ",
+  "app.picker.empty": "ᱡᱟᱦᱟᱸᱱ ᱯᱟᱹᱨᱥᱤ ᱵᱟᱝ ᱧᱟᱢ ᱞᱮᱱᱟ",
+  "app.picker.close": "ᱵᱚᱸᱫ ᱢᱮ"
 }

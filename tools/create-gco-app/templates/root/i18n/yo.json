@@ -7,6 +7,12 @@
   "web.nav.languages": "Àwọn Èdè",
   "web.languages.heading": "Ẹ yan èdè kan",
   "web.notice.machineTranslation": "Ẹ̀rọ ló túmọ̀ ojú-ewé yìí, ó sì lè ní àṣìṣe nínú.",
+  "web.picker.label": "Èdè",
+  "web.picker.search": "Wá àwọn èdè",
+  "web.picker.empty": "Kò sí èdè tó bá a mu",
+  "web.offer.line": "Ojú-ewé yìí tún wà ní èdè Yorùbá.",
+  "web.offer.link": "Ẹ kà á ní èdè Yorùbá",
+  "web.offer.close": "Pa á dé",
   "api.greeting": "Pẹ̀lẹ́ o, {name}!",
   "error.not_found": "A kò rí ohunkóhun ní àdírẹ́sì yìí.",
   "error.invalid_request": "A kò lè ka ìbéèrè náà. Ẹ ṣàyẹ̀wò ohun tí ẹ fi ránṣẹ́, kí ẹ tún gbìyànjú.",
@@ -22,5 +28,9 @@
   "app.language.title": "Èdè",
   "app.language.restartTitle": "Tún bẹ̀rẹ̀ láti yí ìgbékalẹ̀ padà",
   "app.language.restartBody": "Ohun-èlò yóò tún bẹ̀rẹ̀ láti ṣe ìgbékalẹ̀ àwọn ojú-ìwé rẹ̀ fún èdè yìí.",
-  "app.language.restart": "Tún bẹ̀rẹ̀"
+  "app.language.restart": "Tún bẹ̀rẹ̀",
+  "app.picker.label": "Èdè",
+  "app.picker.search": "Wá àwọn èdè",
+  "app.picker.empty": "Kò sí èdè tó bá a mu",
+  "app.picker.close": "Pa á dé"
 }

@@ -7,6 +7,12 @@
   "web.nav.languages": "Tindzimi",
   "web.languages.heading": "Hlawula ririmi",
   "web.notice.machineTranslation": "Tluka leri ri hundzuluxiwile hi muchini naswona ri nga ha va ni swihoxo.",
+  "web.picker.label": "Ririmi",
+  "web.picker.search": "Lavisisa tindzimi",
+  "web.picker.empty": "A ku kumekanga ririmi leri fambelanaka",
+  "web.offer.line": "Tluka leri ri kumeka ni hi Xitsonga.",
+  "web.offer.link": "Ri hlaye hi Xitsonga",
+  "web.offer.close": "Pfala",
   "api.greeting": "Xewani, {name}!",
   "error.not_found": "A ku kumekanga nchumu eka adirese leyi.",
   "error.invalid_request": "Xikombelo a xi hlayeki. Kambela leswi rhumeriweke kutani u ringeta nakambe.",
@@ -22,5 +28,9 @@
   "app.language.title": "Ririmi",
   "app.language.restartTitle": "Sungula nakambe ku cinca xivumbeko",
   "app.language.restartBody": "Aplikexini yi sungula nakambe leswaku yi andlala swikirini swa yona ku ya hi ririmi leri.",
-  "app.language.restart": "Sungula nakambe"
+  "app.language.restart": "Sungula nakambe",
+  "app.picker.label": "Ririmi",
+  "app.picker.search": "Lavisisa tindzimi",
+  "app.picker.empty": "A ku kumekanga ririmi leri fambelanaka",
+  "app.picker.close": "Pfala"
 }

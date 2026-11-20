@@ -7,6 +7,12 @@
   "web.nav.languages": "ቋንቋታት",
   "web.languages.heading": "ቋንቋ ምረጽ",
   "web.notice.machineTranslation": "እዚ ገጽ እዚ ብማሽን ተተርጒሙ እዩ፣ ጌጋታት ክህልዎ ይኽእል።",
+  "web.picker.label": "ቋንቋ",
+  "web.picker.search": "ቋንቋታት ድለ",
+  "web.picker.empty": "ዝሰማማዕ ቋንቋ የለን",
+  "web.offer.line": "እዚ ገጽ እዚ ብትግርኛ'ውን ይርከብ እዩ።",
+  "web.offer.link": "ብትግርኛ ኣንብቦ",
+  "web.offer.close": "ዕጸው",
   "api.greeting": "ሰላም፣ {name}!",
   "error.not_found": "በዚ ኣድራሻ ዝኾነ ነገር ኣይተረኽበን።",
   "error.invalid_request": "እቲ ሕቶ ክንበብ ኣይከኣለን። እቲ ዝተላእከ ፈትሽ እሞ መሊስካ ፈትን።",
@@ -22,5 +28,9 @@
   "app.language.title": "ቋንቋ",
   "app.language.restartTitle": "ኣሰራርዓ ንምቕያር ዳግም ጀምር",
   "app.language.restartBody": "እቲ መተግበሪ ገጻቱ ነዚ ቋንቋ እዚ ንምስራዕ ዳግም ይጅምር።",
-  "app.language.restart": "ዳግም ጀምር"
+  "app.language.restart": "ዳግም ጀምር",
+  "app.picker.label": "ቋንቋ",
+  "app.picker.search": "ቋንቋታት ድለ",
+  "app.picker.empty": "ዝሰማማዕ ቋንቋ የለን",
+  "app.picker.close": "ዕጸው"
 }

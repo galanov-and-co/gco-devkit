@@ -7,6 +7,12 @@
   "web.nav.languages": "Llengües",
   "web.languages.heading": "Trieu una llengua",
   "web.notice.machineTranslation": "Aquesta pàgina s'ha traduït automàticament i pot contenir errors.",
+  "web.picker.label": "Llengua",
+  "web.picker.search": "Cerca llengües",
+  "web.picker.empty": "No hi ha cap llengua que coincideixi",
+  "web.offer.line": "Aquesta pàgina també està disponible en català.",
+  "web.offer.link": "Llegiu-la en català",
+  "web.offer.close": "Tanca",
   "api.greeting": "Hola, {name}!",
   "error.not_found": "No s'ha trobat res en aquesta adreça.",
   "error.invalid_request": "No s'ha pogut llegir la sol·licitud. Comproveu les dades enviades i torneu-ho a provar.",
@@ -22,5 +28,9 @@
   "app.language.title": "Llengua",
   "app.language.restartTitle": "Reinicieu per canviar la disposició",
   "app.language.restartBody": "L'aplicació es reinicia per adaptar la disposició de les pantalles a aquesta llengua.",
-  "app.language.restart": "Reinicia"
+  "app.language.restart": "Reinicia",
+  "app.picker.label": "Llengua",
+  "app.picker.search": "Cerca llengües",
+  "app.picker.empty": "No hi ha cap llengua que coincideixi",
+  "app.picker.close": "Tanca"
 }

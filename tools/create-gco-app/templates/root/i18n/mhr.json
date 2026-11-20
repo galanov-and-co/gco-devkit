@@ -7,6 +7,12 @@
   "web.nav.languages": "Йылме-влак",
   "web.languages.heading": "Йылмым ойырыза",
   "web.notice.machineTranslation": "Тиде лаштыкым машина кусарен, да тушто йоҥылыш лийын кертеш.",
+  "web.picker.label": "Йылме",
+  "web.picker.search": "Йылмым кычалаш",
+  "web.picker.empty": "Келшыше йылме муалтын огыл",
+  "web.offer.line": "Тиде лаштык олык марий йылме денат уло.",
+  "web.offer.link": "Олык марий йылме дене лудаш",
+  "web.offer.close": "Петыраш",
   "api.greeting": "Салам, {name}!",
   "error.not_found": "Тиде адресыште нимат муалтын огыл.",
   "error.invalid_request": "Йодмашым лудаш лийын огыл. Колтымо данныйым тергыза да адак тӧчыза.",
@@ -22,5 +28,9 @@
   "app.language.title": "Йылме",
   "app.language.restartTitle": "Экраным вес семын шындаш адак чӱктыман",
   "app.language.restartBody": "Тиде йылмылан экран-влакым чын шындаш манын, приложений адак чӱкталтеш.",
-  "app.language.restart": "Адак чӱкташ"
+  "app.language.restart": "Адак чӱкташ",
+  "app.picker.label": "Йылме",
+  "app.picker.search": "Йылмым кычалаш",
+  "app.picker.empty": "Келшыше йылме муалтын огыл",
+  "app.picker.close": "Петыраш"
 }

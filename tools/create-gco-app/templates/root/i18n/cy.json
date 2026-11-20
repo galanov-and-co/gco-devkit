@@ -7,6 +7,12 @@
   "web.nav.languages": "Ieithoedd",
   "web.languages.heading": "Dewiswch iaith",
   "web.notice.machineTranslation": "Cyfieithwyd y dudalen hon gan beiriant, ac mae'n bosibl ei bod yn cynnwys camgymeriadau.",
+  "web.picker.label": "Iaith",
+  "web.picker.search": "Chwilio am ieithoedd",
+  "web.picker.empty": "Dim iaith yn cyfateb",
+  "web.offer.line": "Mae'r dudalen hon ar gael yn Gymraeg hefyd.",
+  "web.offer.link": "Darllenwch hi yn Gymraeg",
+  "web.offer.close": "Cau",
   "api.greeting": "Helo, {name}!",
   "error.not_found": "Ni chafwyd dim yn y cyfeiriad hwn.",
   "error.invalid_request": "Nid oedd modd darllen y cais. Gwiriwch beth gafodd ei anfon a cheisiwch eto.",
@@ -22,5 +28,9 @@
   "app.language.title": "Iaith",
   "app.language.restartTitle": "Ailgychwyn i newid y cynllun",
   "app.language.restartBody": "Mae'r ap yn ailgychwyn i drefnu ei sgriniau ar gyfer yr iaith hon.",
-  "app.language.restart": "Ailgychwyn"
+  "app.language.restart": "Ailgychwyn",
+  "app.picker.label": "Iaith",
+  "app.picker.search": "Chwilio am ieithoedd",
+  "app.picker.empty": "Dim iaith yn cyfateb",
+  "app.picker.close": "Cau"
 }

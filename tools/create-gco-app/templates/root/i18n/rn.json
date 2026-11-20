@@ -7,6 +7,12 @@
   "web.nav.languages": "Indimi",
   "web.languages.heading": "Hitamwo ururimi",
   "web.notice.machineTranslation": "Uru rupapuro rwahinduwe n'imashini, rushobora kuba rurimwo amakosa.",
+  "web.picker.label": "Ururimi",
+  "web.picker.search": "Rondera indimi",
+  "web.picker.empty": "Nta rurimi ruhuye n'ivyo warondeye",
+  "web.offer.line": "Uru rupapuro ruraboneka no mu Kirundi.",
+  "web.offer.link": "Rusome mu Kirundi",
+  "web.offer.close": "Kuraho",
   "api.greeting": "Amahoro, {name}!",
   "error.not_found": "Nta kintu cabonetse kuri iyi aderesi.",
   "error.invalid_request": "Icasabwe ntigishoboye gusomwa. Raba ivyarungitswe maze usubire kugerageza.",
@@ -22,5 +28,9 @@
   "app.language.title": "Ururimi",
   "app.language.restartTitle": "Subira gutangura kugira uburyo bwo gutondeka buhinduke",
   "app.language.restartBody": "Porogaramu irasubira gutangura kugira itondeke ivyo yerekana bijanye n'uru rurimi.",
-  "app.language.restart": "Subira gutangura"
+  "app.language.restart": "Subira gutangura",
+  "app.picker.label": "Ururimi",
+  "app.picker.search": "Rondera indimi",
+  "app.picker.empty": "Nta rurimi ruhuye n'ivyo warondeye",
+  "app.picker.close": "Ugara"
 }

@@ -7,6 +7,12 @@
   "web.nav.languages": "Gŏdki",
   "web.languages.heading": "Wybier gŏdkã",
   "web.notice.machineTranslation": "Ta strōna była przetłōmaczōnŏ maszinowo i może mieć błyndy.",
+  "web.picker.label": "Gŏdka",
+  "web.picker.search": "Szukej gŏdek",
+  "web.picker.empty": "Żŏdnŏ gŏdka niy pasuje",
+  "web.offer.line": "Ta strōna je tyż po ślōnsku.",
+  "web.offer.link": "Czytej jã po ślōnsku",
+  "web.offer.close": "Zawrzij",
   "api.greeting": "Witej, {name}!",
   "error.not_found": "Pod tym adresym nic niy znaleziōno.",
   "error.invalid_request": "Niy szło przeczytać żōndania. Sprawdź, co było posłane, i prōbuj jeszcze rŏz.",
@@ -22,5 +28,9 @@
   "app.language.title": "Gŏdka",
   "app.language.restartTitle": "Zresztartuj, coby zmiynić ukłŏd",
   "app.language.restartBody": "Aplikacyjŏ sie zresztartuje, coby ułożyć swoje ekrany pod tã gŏdkã.",
-  "app.language.restart": "Zresztartuj"
+  "app.language.restart": "Zresztartuj",
+  "app.picker.label": "Gŏdka",
+  "app.picker.search": "Szukej gŏdek",
+  "app.picker.empty": "Żŏdnŏ gŏdka niy pasuje",
+  "app.picker.close": "Zawrzij"
 }

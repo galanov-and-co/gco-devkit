@@ -7,6 +7,12 @@
   "web.nav.languages": "Amalimi",
   "web.languages.heading": "Khetha ilimi",
   "web.notice.machineTranslation": "Ikhasi leli litjhugululwe ngomtjhini begodu lingaba nemitjhapho.",
+  "web.picker.label": "Ilimi",
+  "web.picker.search": "Funa amalimi",
+  "web.picker.empty": "Akukho limi elikhambisana nokufunako",
+  "web.offer.line": "Ikhasi leli liyafumaneka nangesiNdebele.",
+  "web.offer.link": "Lifunde ngesiNdebele",
+  "web.offer.close": "Vala",
   "api.greeting": "Lotjhani, {name}!",
   "error.not_found": "Akukho litho elifunyenwe kule-adresi.",
   "error.invalid_request": "Isibawo bekungakghoneki ukusifunda. Hlola okuthunyelweko bese uzame godu.",
@@ -22,5 +28,9 @@
   "app.language.title": "Ilimi",
   "app.language.restartTitle": "Thoma kabutjha bona kutjhugululwe ukuhlelwa",
   "app.language.restartBody": "I-aphulikheyitjhini izathoma kabutjha bona ihlele amakhasi wayo ngelimi leli.",
-  "app.language.restart": "Thoma kabutjha"
+  "app.language.restart": "Thoma kabutjha",
+  "app.picker.label": "Ilimi",
+  "app.picker.search": "Funa amalimi",
+  "app.picker.empty": "Akukho limi elikhambisana nokufunako",
+  "app.picker.close": "Vala"
 }

@@ -7,6 +7,12 @@
   "web.nav.languages": "Lenghis",
   "web.languages.heading": "Sielç une lenghe",
   "web.notice.machineTranslation": "Cheste pagjine e je stade tradote di une machine e e podarès contignî erôrs.",
+  "web.picker.label": "Lenghe",
+  "web.picker.search": "Cîr lenghis",
+  "web.picker.empty": "No si à cjatât nissune lenghe",
+  "web.offer.line": "Cheste pagjine e je ancje par furlan.",
+  "web.offer.link": "Leile par furlan",
+  "web.offer.close": "Siere",
   "api.greeting": "Mandi, {name}!",
   "error.not_found": "No si à cjatât nuie a chest indiriz.",
   "error.invalid_request": "Nol è stât pussibil lei la richieste. Controle ce che tu âs mandât e torne a provâ.",
@@ -22,5 +28,9 @@
   "app.language.title": "Lenghe",
   "app.language.restartTitle": "Torne a inviâ par cambiâ la disposizion",
   "app.language.restartBody": "L’aplicazion e torne a inviâsi par disponi lis sôs videadis par cheste lenghe.",
-  "app.language.restart": "Torne a inviâ"
+  "app.language.restart": "Torne a inviâ",
+  "app.picker.label": "Lenghe",
+  "app.picker.search": "Cîr lenghis",
+  "app.picker.empty": "No si à cjatât nissune lenghe",
+  "app.picker.close": "Siere"
 }

@@ -7,6 +7,12 @@
   "web.nav.languages": "Cànanan",
   "web.languages.heading": "Tagh cànan",
   "web.notice.machineTranslation": "Chaidh an duilleag seo eadar-theangachadh le inneal agus dh'fhaodadh gu bheil mearachdan ann.",
+  "web.picker.label": "Cànan",
+  "web.picker.search": "Lorg cànanan",
+  "web.picker.empty": "Chan eil cànan sam bith a' freagairt",
+  "web.offer.line": "Tha an duilleag seo sa Ghàidhlig cuideachd.",
+  "web.offer.link": "Leugh i sa Ghàidhlig",
+  "web.offer.close": "Leig seachad",
   "api.greeting": "Halò, {name}!",
   "error.not_found": "Cha deach dad a lorg aig an t-seòladh seo.",
   "error.invalid_request": "Cha ghabh an t-iarrtas a leughadh. Thoir sùil air na chaidh a chur agus feuch ris a-rithist.",
@@ -22,5 +28,9 @@
   "app.language.title": "Cànan",
   "app.language.restartTitle": "Ath-thòisich airson a' cho-dhealbhachd atharrachadh",
   "app.language.restartBody": "Ath-thòisichidh an aplacaid gus na sgrìnichean aice a chur air dòigh airson a' chànain seo.",
-  "app.language.restart": "Ath-thòisich"
+  "app.language.restart": "Ath-thòisich",
+  "app.picker.label": "Cànan",
+  "app.picker.search": "Lorg cànanan",
+  "app.picker.empty": "Chan eil cànan sam bith a' freagairt",
+  "app.picker.close": "Dùin"
 }

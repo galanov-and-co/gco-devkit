@@ -7,6 +7,12 @@
   "web.nav.languages": "ଭାଷାସମୂହ",
   "web.languages.heading": "ଏକ ଭାଷା ବାଛନ୍ତୁ",
   "web.notice.machineTranslation": "ଏହି ପୃଷ୍ଠା ଯନ୍ତ୍ର ଦ୍ୱାରା ଅନୁବାଦ କରାଯାଇଛି ଏବଂ ଏଥିରେ ଭୁଲ ଥାଇପାରେ।",
+  "web.picker.label": "ଭାଷା",
+  "web.picker.search": "ଭାଷା ଖୋଜନ୍ତୁ",
+  "web.picker.empty": "କୌଣସି ଭାଷା ମେଳ ଖାଉନାହିଁ",
+  "web.offer.line": "ଏହି ପୃଷ୍ଠା ଓଡ଼ିଆରେ ମଧ୍ୟ ଉପଲବ୍ଧ।",
+  "web.offer.link": "ଏହାକୁ ଓଡ଼ିଆରେ ପଢ଼ନ୍ତୁ",
+  "web.offer.close": "ବନ୍ଦ କରନ୍ତୁ",
   "api.greeting": "ନମସ୍କାର, {name}!",
   "error.not_found": "ଏହି ଠିକଣାରେ କିଛି ମିଳିଲା ନାହିଁ।",
   "error.invalid_request": "ଅନୁରୋଧ ପଢ଼ିହେଲା ନାହିଁ। କ'ଣ ପଠାଯାଇଥିଲା ଯାଞ୍ଚ କରି ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।",
@@ -22,5 +28,9 @@
   "app.language.title": "ଭାଷା",
   "app.language.restartTitle": "ଲେଆଉଟ୍ ବଦଳାଇବା ପାଇଁ ପୁନଃଆରମ୍ଭ କରନ୍ତୁ",
   "app.language.restartBody": "ଏହି ଭାଷା ପାଇଁ ସ୍କ୍ରିନ୍‌ର ଲେଆଉଟ୍ ସଜାଡ଼ିବାକୁ ଆପ୍ ପୁନଃଆରମ୍ଭ ହେବ।",
-  "app.language.restart": "ପୁନଃଆରମ୍ଭ"
+  "app.language.restart": "ପୁନଃଆରମ୍ଭ",
+  "app.picker.label": "ଭାଷା",
+  "app.picker.search": "ଭାଷା ଖୋଜନ୍ତୁ",
+  "app.picker.empty": "କୌଣସି ଭାଷା ମେଳ ଖାଉନାହିଁ",
+  "app.picker.close": "ବନ୍ଦ କରନ୍ତୁ"
 }

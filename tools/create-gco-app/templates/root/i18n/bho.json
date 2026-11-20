@@ -7,6 +7,12 @@
   "web.nav.languages": "भाषा",
   "web.languages.heading": "भाषा चुनीं",
   "web.notice.machineTranslation": "ई पन्ना मशीन से अनुवाद कइल गइल बा आ एह में गलती हो सकेला।",
+  "web.picker.label": "भाषा",
+  "web.picker.search": "भाषा खोजीं",
+  "web.picker.empty": "मेल खाए वाली कवनो भाषा ना मिलल",
+  "web.offer.line": "ई पन्ना भोजपुरी में भी उपलब्ध बा।",
+  "web.offer.link": "भोजपुरी में पढ़ीं",
+  "web.offer.close": "हटाईं",
   "api.greeting": "नमस्कार, {name}!",
   "error.not_found": "एह पता पर कुछ ना मिलल।",
   "error.invalid_request": "अनुरोध पढ़ल ना जा सकल। जवन भेजल गइल रहे, ओकरा जाँच के फिर से कोसिस करीं।",
@@ -22,5 +28,9 @@
   "app.language.title": "भाषा",
   "app.language.restartTitle": "लेआउट बदले खातिर फिर से चालू करीं",
   "app.language.restartBody": "एह भाषा के मुताबिक स्क्रीन सजावे खातिर एप फिर से चालू होता।",
-  "app.language.restart": "फिर से चालू करीं"
+  "app.language.restart": "फिर से चालू करीं",
+  "app.picker.label": "भाषा",
+  "app.picker.search": "भाषा खोजीं",
+  "app.picker.empty": "मेल खाए वाली कवनो भाषा ना मिलल",
+  "app.picker.close": "बंद करीं"
 }

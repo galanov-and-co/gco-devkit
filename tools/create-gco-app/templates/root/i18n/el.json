@@ -7,6 +7,12 @@
   "web.nav.languages": "Γλώσσες",
   "web.languages.heading": "Επιλέξτε γλώσσα",
   "web.notice.machineTranslation": "Αυτή η σελίδα μεταφράστηκε αυτόματα και μπορεί να περιέχει λάθη.",
+  "web.picker.label": "Γλώσσα",
+  "web.picker.search": "Αναζήτηση γλωσσών",
+  "web.picker.empty": "Δεν βρέθηκε καμία γλώσσα",
+  "web.offer.line": "Αυτή η σελίδα είναι διαθέσιμη και στα ελληνικά.",
+  "web.offer.link": "Διαβάστε τη στα ελληνικά",
+  "web.offer.close": "Κλείσιμο",
   "api.greeting": "Γεια σας, {name}!",
   "error.not_found": "Δεν βρέθηκε τίποτα σε αυτήν τη διεύθυνση.",
   "error.invalid_request": "Δεν ήταν δυνατή η ανάγνωση του αιτήματος. Ελέγξτε τι στάλθηκε και δοκιμάστε ξανά.",
@@ -22,5 +28,9 @@
   "app.language.title": "Γλώσσα",
   "app.language.restartTitle": "Επανεκκίνηση για αλλαγή της διάταξης",
   "app.language.restartBody": "Η εφαρμογή επανεκκινείται για να προσαρμόσει τη διάταξη των οθονών της σε αυτήν τη γλώσσα.",
-  "app.language.restart": "Επανεκκίνηση"
+  "app.language.restart": "Επανεκκίνηση",
+  "app.picker.label": "Γλώσσα",
+  "app.picker.search": "Αναζήτηση γλωσσών",
+  "app.picker.empty": "Δεν βρέθηκε καμία γλώσσα",
+  "app.picker.close": "Κλείσιμο"
 }

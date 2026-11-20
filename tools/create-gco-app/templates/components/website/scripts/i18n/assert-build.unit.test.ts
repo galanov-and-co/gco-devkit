@@ -13,7 +13,27 @@ import {
 
 describe('compiled catalogs against en.json', () => {
   it('passes a catalog with exactly the source keys', () => {
-    expect(catalogProblems(['a', 'b'], new Map([['fr', ['b', 'a']]]))).toEqual([]);
+    expect(catalogProblems(['a', 'b'], new Map([['fr', ['b', 'a']]]), ['en', 'fr'])).toEqual([]);
+  });
+
+  it("accepts the shipped languages' names and the fallback list sync adds", () => {
+    expect(
+      catalogProblems(
+        ['a'],
+        new Map([['fr', ['a', 'language.en', 'language.fr', 'language.fallback']]]),
+        ['en', 'fr'],
+      ),
+    ).toEqual([]);
+  });
+
+  it('names a language name for a tag the component does not ship', () => {
+    expect(
+      catalogProblems(
+        ['a'],
+        new Map([['fr', ['a', 'language.fr', 'language.xx', 'language.fallback']]]),
+        ['en', 'fr'],
+      ),
+    ).toEqual(["public/_i18n/fr.json holds 4 of en.json's 1 messages; not in en.json language.xx"]);
   });
 
   it('names an empty compile, a short catalog and an orphan key', () => {
@@ -24,6 +44,7 @@ describe('compiled catalogs against en.json', () => {
         ['fr', ['a']],
         ['de', ['a', 'b', 'c']],
       ]),
+      ['en', 'fr', 'de'],
     );
     expect(problems).toEqual([
       "public/_i18n/en.json holds 0 of en.json's 2 messages; missing a, b",

@@ -7,6 +7,12 @@
   "web.nav.languages": "Valodas",
   "web.languages.heading": "Izvēlieties valodu",
   "web.notice.machineTranslation": "Šī lapa ir tulkota automātiski, un tajā var būt kļūdas.",
+  "web.picker.label": "Valoda",
+  "web.picker.search": "Meklēt valodas",
+  "web.picker.empty": "Nav atbilstošu valodu",
+  "web.offer.line": "Šī lapa ir pieejama arī latviešu valodā.",
+  "web.offer.link": "Lasīt latviešu valodā",
+  "web.offer.close": "Aizvērt",
   "api.greeting": "Sveiki, {name}!",
   "error.not_found": "Šajā adresē nekas netika atrasts.",
   "error.invalid_request": "Pieprasījumu nevarēja nolasīt. Pārbaudiet nosūtītos datus un mēģiniet vēlreiz.",
@@ -22,5 +28,9 @@
   "app.language.title": "Valoda",
   "app.language.restartTitle": "Restartējiet, lai mainītu izkārtojumu",
   "app.language.restartBody": "Lietotne restartējas, lai pielāgotu ekrānu izkārtojumu šai valodai.",
-  "app.language.restart": "Restartēt"
+  "app.language.restart": "Restartēt",
+  "app.picker.label": "Valoda",
+  "app.picker.search": "Meklēt valodas",
+  "app.picker.empty": "Nav atbilstošu valodu",
+  "app.picker.close": "Aizvērt"
 }

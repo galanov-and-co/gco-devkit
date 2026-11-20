@@ -7,6 +7,12 @@
   "web.nav.languages": "Yezhoù",
   "web.languages.heading": "Dibabit ur yezh",
   "web.notice.machineTranslation": "Troet eo bet ar bajenn-mañ ent-emgefre, ha fazioù a c'hall bezañ enni.",
+  "web.picker.label": "Yezh",
+  "web.picker.search": "Klask ur yezh",
+  "web.picker.empty": "Yezh ebet ne glot",
+  "web.offer.line": "Hegerz eo ar bajenn-mañ e brezhoneg ivez.",
+  "web.offer.link": "Lennit anezhi e brezhoneg",
+  "web.offer.close": "Serriñ",
   "api.greeting": "Demat, {name} !",
   "error.not_found": "Netra n'eo bet kavet er chomlec'h-mañ.",
   "error.invalid_request": "N'eo ket bet gallet lenn ar goulenn. Gwiriekait ar pezh a zo bet kaset ha klaskit en-dro.",
@@ -22,5 +28,9 @@
   "app.language.title": "Yezh",
   "app.language.restartTitle": "Adloc'hañ evit cheñch an aozadur",
   "app.language.restartBody": "Adloc'hañ a raio an arload evit aozañ ar skrammoù hervez ar yezh-mañ.",
-  "app.language.restart": "Adloc'hañ"
+  "app.language.restart": "Adloc'hañ",
+  "app.picker.label": "Yezh",
+  "app.picker.search": "Klask ur yezh",
+  "app.picker.empty": "Yezh ebet ne glot",
+  "app.picker.close": "Serriñ"
 }

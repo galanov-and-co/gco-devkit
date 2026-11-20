@@ -7,6 +7,12 @@
   "web.nav.languages": "دیللر",
   "web.languages.heading": "بیر دیل سئچین",
   "web.notice.machineTranslation": "بو صحیفه ماشین طرفیندن چئویریلیب و یانلیشلیقلار اولا بیلر.",
+  "web.picker.label": "دیل",
+  "web.picker.search": "دیللری آختارین",
+  "web.picker.empty": "هئچ بیر دیل تاپیلمادی",
+  "web.offer.line": "بو صحیفه تۆرکجه ده واردیر.",
+  "web.offer.link": "تۆرکجه اوخویون",
+  "web.offer.close": "باغلایین",
   "api.greeting": "سالام، {name}!",
   "error.not_found": "بو آدرسده هئچ نه تاپیلمادی.",
   "error.invalid_request": "سورغو اوخونا بیلمه‌دی. گؤندریلن بیلگیلری یوخلایین و یئنیدن جهد ائدین.",
@@ -22,5 +28,9 @@
   "app.language.title": "دیل",
   "app.language.restartTitle": "دوزولوشو دَییشمک اۆچون یئنیدن باشلادین",
   "app.language.restartBody": "اپلیکیشن، اکرانلارینی بو دیله اویغون دوزمک اۆچون یئنیدن باشلایاجاق.",
-  "app.language.restart": "یئنیدن باشلادین"
+  "app.language.restart": "یئنیدن باشلادین",
+  "app.picker.label": "دیل",
+  "app.picker.search": "دیللری آختارین",
+  "app.picker.empty": "هئچ بیر دیل تاپیلمادی",
+  "app.picker.close": "باغلایین"
 }

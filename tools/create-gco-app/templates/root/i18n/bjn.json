@@ -7,6 +7,12 @@
   "web.nav.languages": "Bahasa",
   "web.languages.heading": "Pilih bahasa",
   "web.notice.machineTranslation": "Halaman ngini ditarjamahakan ulih mesin, jadi mungkin ada kasalahannya.",
+  "web.picker.label": "Bahasa",
+  "web.picker.search": "Cari bahasa",
+  "web.picker.empty": "Kadada bahasa nang cucuk",
+  "web.offer.line": "Halaman ngini ada jua dalam bahasa Banjar.",
+  "web.offer.link": "Bacai dalam bahasa Banjar",
+  "web.offer.close": "Tutup",
   "api.greeting": "Halo, {name}!",
   "error.not_found": "Kadada nang tatamu di alamat ngini.",
   "error.invalid_request": "Pamintaan kada kawa dibaca. Pariksai nang dikirim, imbah tu cubai pulang.",
@@ -22,5 +28,9 @@
   "app.language.title": "Bahasa",
   "app.language.restartTitle": "Mulai pulang gasan maubah tata letak",
   "app.language.restartBody": "Aplikasi mulai pulang gasan manyusun layarnya manurut bahasa ngini.",
-  "app.language.restart": "Mulai pulang"
+  "app.language.restart": "Mulai pulang",
+  "app.picker.label": "Bahasa",
+  "app.picker.search": "Cari bahasa",
+  "app.picker.empty": "Kadada bahasa nang cucuk",
+  "app.picker.close": "Tutup"
 }

@@ -7,6 +7,12 @@
   "web.nav.languages": "Ӕвзӕгтӕ",
   "web.languages.heading": "Равзарут ӕвзаг",
   "web.notice.machineTranslation": "Ацы фарс машинӕ ратӕлмац кодта, ӕмӕ дзы рӕдыдтытӕ уӕвӕн ис.",
+  "web.picker.label": "Ӕвзаг",
+  "web.picker.search": "Ӕвзӕгтӕ агурын",
+  "web.picker.empty": "Ахӕм ӕвзаг нӕ ссардӕуыд",
+  "web.offer.line": "Ацы фарс ирон ӕвзагыл дӕр ис.",
+  "web.offer.link": "Бакӕсут ӕй ирон ӕвзагыл",
+  "web.offer.close": "Ахгӕнын",
   "api.greeting": "Салам, {name}!",
   "error.not_found": "Ацы адрисыл ницы ссардӕуыд.",
   "error.invalid_request": "Куырдиат бакӕсӕн нӕ уыд. Сбӕрӕг кӕнут, цы арвыстат, ӕмӕ ногӕй бафӕлварут.",
@@ -22,5 +28,9 @@
   "app.language.title": "Ӕвзаг",
   "app.language.restartTitle": "Экрӕны арӕзт аивынӕн ног райдайын хъӕуы",
   "app.language.restartBody": "Программӕ ног райдайдзӕн, цӕмӕй йӕ экрӕнтӕ ацы ӕвзагмӕ гӕсгӕ сараза.",
-  "app.language.restart": "Ног райдайын"
+  "app.language.restart": "Ног райдайын",
+  "app.picker.label": "Ӕвзаг",
+  "app.picker.search": "Ӕвзӕгтӕ агурын",
+  "app.picker.empty": "Ахӕм ӕвзаг нӕ ссардӕуыд",
+  "app.picker.close": "Ахгӕнын"
 }

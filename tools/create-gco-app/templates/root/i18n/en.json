@@ -44,6 +44,36 @@
     "message": "This page was translated by a machine and may contain mistakes.",
     "context": "A notice at the top of every page in a language whose translations no person reviews."
   },
+  "web.picker.label": {
+    "message": "Language",
+    "context": "The text of the header button that opens the language picker over the current page, and the picker's accessible name. Below it each language is named in itself.",
+    "maxLength": 24
+  },
+  "web.picker.search": {
+    "message": "Search languages",
+    "context": "The label of the language picker's search field, which filters the list of languages as the reader types.",
+    "maxLength": 40
+  },
+  "web.picker.empty": {
+    "message": "No language matches",
+    "context": "The status the language picker shows in place of the list when the reader's search matches no language.",
+    "maxLength": 60
+  },
+  "web.offer.line": {
+    "message": "This page is also in English.",
+    "context": "A line at the top of the page offering it in the reader's own language. This message is written in, and names, the language it is translated into: the line is shown on a page in another language, to a reader whose browser prefers this one. Replace \"English\" with the name of the language of this translation, written in that language, and put no other language's name in it.",
+    "maxLength": 80
+  },
+  "web.offer.link": {
+    "message": "Read it in English",
+    "context": "The link after that line, which opens the same page in the offered language. This message is written in, and names, the language it is translated into: the line is shown on a page in another language, to a reader whose browser prefers this one. Replace \"English\" with the name of the language of this translation, written in that language, and put no other language's name in it.",
+    "maxLength": 40
+  },
+  "web.offer.close": {
+    "message": "Dismiss",
+    "context": "The accessible name of the button that closes the line offering the page in the reader's own language. Like the line, it is shown in the language the line offers, which is the language of this translation.",
+    "maxLength": 24
+  },
   "api.greeting": {
     "message": "Hello, {name}!",
     "context": "The API's example response, greeting the caller by the name they sent.",
@@ -117,5 +147,25 @@
   "app.language.restart": {
     "message": "Restart",
     "context": "The button in the language dialog that restarts the app now."
+  },
+  "app.picker.label": {
+    "message": "Language",
+    "context": "The mobile app's button that opens the language sheet over the current screen, and the sheet's title. Below it each language is named in itself.",
+    "maxLength": 24
+  },
+  "app.picker.search": {
+    "message": "Search languages",
+    "context": "The label of the search field in the mobile app's language sheet, which filters the list of languages as the user types.",
+    "maxLength": 40
+  },
+  "app.picker.empty": {
+    "message": "No language matches",
+    "context": "The status the mobile app's language sheet shows in place of the list when the user's search matches no language.",
+    "maxLength": 60
+  },
+  "app.picker.close": {
+    "message": "Close",
+    "context": "The button that closes the mobile app's language sheet without changing the language.",
+    "maxLength": 24
   }
 }

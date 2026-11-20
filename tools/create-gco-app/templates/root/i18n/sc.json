@@ -7,6 +7,12 @@
   "web.nav.languages": "Limbas",
   "web.languages.heading": "Sèbera una limba",
   "web.notice.machineTranslation": "Custa pàgina est istada bortada dae una màchina e podet tènnere errores.",
+  "web.picker.label": "Limba",
+  "web.picker.search": "Chirca limbas",
+  "web.picker.empty": "No s'est agatada peruna limba",
+  "web.offer.line": "Custa pàgina est fintzas in sardu.",
+  "web.offer.link": "Lèghela in sardu",
+  "web.offer.close": "Serra",
   "api.greeting": "Salude, {name}!",
   "error.not_found": "No s'est agatadu nudda in custu indiritzu.",
   "error.invalid_request": "No s'est pòdida lèghere sa rechesta. Controlla su chi as imbiadu e torra a proare.",
@@ -22,5 +28,9 @@
   "app.language.title": "Limba",
   "app.language.restartTitle": "Torra a aviare pro cambiare sa dispositzione",
   "app.language.restartBody": "S'aplicatzione torrat a aviare pro adatare sos ischermos suos a custa limba.",
-  "app.language.restart": "Torra a aviare"
+  "app.language.restart": "Torra a aviare",
+  "app.picker.label": "Limba",
+  "app.picker.search": "Chirca limbas",
+  "app.picker.empty": "No s'est agatada peruna limba",
+  "app.picker.close": "Serra"
 }

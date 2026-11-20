@@ -7,6 +7,12 @@
   "web.nav.languages": "Âyângâ",
   "web.languages.heading": "Soro mbênî yângâ",
   "web.notice.machineTranslation": "Makîni akîri na tënë tî lêmbëtï sô na mbênî yângâ, tongasô âkpälë alîngbi tî dutï na yâ nî.",
+  "web.picker.label": "Yângâ",
+  "web.picker.search": "Gi âyângâ",
+  "web.picker.empty": "A wara yângâ ôko pëpe",
+  "web.offer.line": "Lêmbëtï sô ayeke nga na yângâ tî Sängö.",
+  "web.offer.link": "Dîko nî na yângâ tî Sängö",
+  "web.offer.close": "Kânga",
   "api.greeting": "Bara mo, {name}!",
   "error.not_found": "A wara ye ôko pëpe na adrësi sô.",
   "error.invalid_request": "Ë lîngbi tî dîko hûndängö nî pëpe. Bâa ye sô atokua awe, na tara nî kîri.",
@@ -22,5 +28,9 @@
   "app.language.title": "Yângâ",
   "app.language.restartTitle": "Tö ndâ nî kîri tîtene lekengö-ndo agbîan",
   "app.language.restartBody": "Aplikasiöon nî ayeke tö ndâ nî kîri tîtene a leke âlêmbëtï nî ndâli tî yângâ sô.",
-  "app.language.restart": "Tö ndâ nî kîri"
+  "app.language.restart": "Tö ndâ nî kîri",
+  "app.picker.label": "Yângâ",
+  "app.picker.search": "Gi âyângâ",
+  "app.picker.empty": "A wara yângâ ôko pëpe",
+  "app.picker.close": "Kânga"
 }

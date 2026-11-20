@@ -7,6 +7,12 @@
   "web.nav.languages": "ٻوليون",
   "web.languages.heading": "ٻولي چونڊيو",
   "web.notice.machineTranslation": "هي صفحو مشين ذريعي ترجمو ڪيو ويو آهي ۽ ان ۾ غلطيون ٿي سگهن ٿيون.",
+  "web.picker.label": "ٻولي",
+  "web.picker.search": "ٻوليون ڳوليو",
+  "web.picker.empty": "ڪا به ٻولي نه ملي",
+  "web.offer.line": "هي صفحو سنڌيءَ ۾ به موجود آهي.",
+  "web.offer.link": "سنڌيءَ ۾ پڙهو",
+  "web.offer.close": "بند ڪريو",
   "api.greeting": "سلام، {name}!",
   "error.not_found": "هن پتي تي ڪجهه به نه مليو.",
   "error.invalid_request": "درخواست پڙهي نه سگهي وئي. موڪليل معلومات جاچيو ۽ ٻيهر ڪوشش ڪريو.",
@@ -22,5 +28,9 @@
   "app.language.title": "ٻولي",
   "app.language.restartTitle": "ترتيب مٽائڻ لاءِ ٻيهر شروع ڪريو",
   "app.language.restartBody": "ايپ هن ٻوليءَ لاءِ پنهنجا اسڪرين ترتيب ڏيڻ خاطر ٻيهر شروع ٿئي ٿي.",
-  "app.language.restart": "ٻيهر شروع ڪريو"
+  "app.language.restart": "ٻيهر شروع ڪريو",
+  "app.picker.label": "ٻولي",
+  "app.picker.search": "ٻوليون ڳوليو",
+  "app.picker.empty": "ڪا به ٻولي نه ملي",
+  "app.picker.close": "بند ڪريو"
 }

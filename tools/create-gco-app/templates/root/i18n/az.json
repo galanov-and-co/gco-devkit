@@ -7,6 +7,12 @@
   "web.nav.languages": "Dillər",
   "web.languages.heading": "Dil seçin",
   "web.notice.machineTranslation": "Bu səhifə maşın tərəfindən tərcümə edilib və səhvlər ola bilər.",
+  "web.picker.label": "Dil",
+  "web.picker.search": "Dil axtarın",
+  "web.picker.empty": "Uyğun dil tapılmadı",
+  "web.offer.line": "Bu səhifə Azərbaycan dilində də mövcuddur.",
+  "web.offer.link": "Azərbaycan dilində oxuyun",
+  "web.offer.close": "Bağlayın",
   "api.greeting": "Salam, {name}!",
   "error.not_found": "Bu ünvanda heç nə tapılmadı.",
   "error.invalid_request": "Sorğunu oxumaq mümkün olmadı. Göndərilən məlumatları yoxlayıb yenidən cəhd edin.",
@@ -22,5 +28,9 @@
   "app.language.title": "Dil",
   "app.language.restartTitle": "Düzülüşü dəyişmək üçün yenidən başladın",
   "app.language.restartBody": "Tətbiq ekranlarını bu dilə uyğun düzmək üçün yenidən başlayır.",
-  "app.language.restart": "Yenidən başladın"
+  "app.language.restart": "Yenidən başladın",
+  "app.picker.label": "Dil",
+  "app.picker.search": "Dil axtarın",
+  "app.picker.empty": "Uyğun dil tapılmadı",
+  "app.picker.close": "Bağlayın"
 }
