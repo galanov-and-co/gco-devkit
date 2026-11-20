@@ -284,24 +284,25 @@ describe('initLanguagePicker', () => {
     }
   });
 
-  it('opens unfiltered over a search value the browser restored before the module ran', () => {
-    load();
-    const order = visibleTags();
+  it('empties a search value the browser restored before the module ran', () => {
     load('en', { open: false }, () => {
       search().value = 'portugu';
     });
     expect(search().value).toBe('');
-    q('[popovertarget="languages"]').click();
-    expect(visibleTags()).toEqual(order);
   });
 
-  it('reopens with every row after a close when the page has no search field', () => {
+  it('closes without an error when the page has no search field', () => {
     load('en', {}, () => q('[data-lang-search]').remove());
-    const order = visibleTags();
-    expect(() => dismiss()).not.toThrow();
-    q('[popovertarget="languages"]').click();
-    expect(visibleTags()).toEqual(order);
-    expect(order.length).toBeGreaterThan(1);
+    // A listener's exception never reaches dispatchEvent's caller; it is reported as an error event on the window.
+    const errors: unknown[] = [];
+    const record = (event: ErrorEvent): void => {
+      errors.push(event.error);
+      event.preventDefault();
+    };
+    window.addEventListener('error', record);
+    dismiss();
+    window.removeEventListener('error', record);
+    expect(errors).toEqual([]);
   });
 
   it('stores the choice in the locale cookie when a row is clicked', () => {

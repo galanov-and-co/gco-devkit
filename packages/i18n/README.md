@@ -616,7 +616,8 @@ on rows, the empty element or the offer must leave `[hidden]` hidden.
   opened it.
 - **Closing resets the search.** However the picker closes (Escape, a click outside or a trigger), the module
   empties the search and restores every row in its first order, browser languages first, so it reopens unfiltered.
-  It does the same at load, over a value the browser restored into the field. Neither reset fires an `input` event.
+  It does the same at load, over a value the browser restored into the field, and so also over text typed into a
+  picker opened before the module ran. Neither reset fires an `input` event.
 - **The stored choice.** A click on a row link or the offer link writes the `locale` cookie through `localeCookie`
   (`./routing`), which a root redirect reads.
 - **The offer.** At init, with neither a `locale` nor a `lang-offer` cookie, `leanMatch(navigator.languages,
