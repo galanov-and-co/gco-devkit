@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Minɔ́kɔ · {site}",
-  "seo.languages.description": "Tángá {site} na monɔ́kɔ na yo. Minɔ́kɔ nyɔ́nsɔ oyo site ezali na yango, mokomoko na nkómbó ya yango mɔ́kɔ́.",
   "seo.ogImageAlt": "{title}: elílingi ya botálí libosó",
   "web.home.tagline": "Aplikasyɔ na yo esílí kobongisama. Bandá kotónga awa.",
-  "web.nav.languages": "Minɔ́kɔ",
-  "web.languages.heading": "Poná monɔ́kɔ",
   "web.notice.machineTranslation": "Lokásá oyo ebongolámí na masíni, mpé ekokí kozala na mabungá.",
   "web.picker.label": "Monɔ́kɔ",
   "web.picker.search": "Luká minɔ́kɔ",

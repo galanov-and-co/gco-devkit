@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Volūdas · {site}",
-  "seo.languages.description": "Lasit {site} sovā volūdā. Vysas volūdas, kuruos vītne ir pīejama, kotra nūsaukta sovā volūdā.",
   "seo.ogImageAlt": "{title}: prīkšskatejuma attāls",
   "web.home.tagline": "Jiusu lītuotne ir gatava. Suocit veiduot ite.",
-  "web.nav.languages": "Volūdas",
-  "web.languages.heading": "Izavielit volūdu",
   "web.notice.machineTranslation": "Itei lopa ir tulkuota ar mašinu i var saturēt klaidas.",
   "web.picker.label": "Volūda",
   "web.picker.search": "Mekleit volūdas",

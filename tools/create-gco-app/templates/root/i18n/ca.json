@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Llengües · {site}",
-  "seo.languages.description": "Llegiu {site} en la vostra llengua. Totes les llengües en què el lloc està disponible, cadascuna amb el nom en la seva llengua.",
   "seo.ogImageAlt": "{title}: imatge de previsualització",
   "web.home.tagline": "La vostra aplicació està a punt. Comenceu a desenvolupar aquí.",
-  "web.nav.languages": "Llengües",
-  "web.languages.heading": "Trieu una llengua",
   "web.notice.machineTranslation": "Aquesta pàgina s'ha traduït automàticament i pot contenir errors.",
   "web.picker.label": "Llengua",
   "web.picker.search": "Cerca llengües",

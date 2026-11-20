@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Línguas · {site}",
-  "seo.languages.description": "Lé {site} na bu própi língua. Tudu língua ki sítiu ten, kada un ku se nómi na se própi língua.",
   "seo.ogImageAlt": "{title}: imajen di pré-vizualizason",
   "web.home.tagline": "Bu aplikason sta prontu. Komesa konstrui li.",
-  "web.nav.languages": "Línguas",
-  "web.languages.heading": "Skolhe un língua",
   "web.notice.machineTranslation": "Es pájina foi traduzidu pa máquina i pode ten eru.",
   "web.picker.label": "Língua",
   "web.picker.search": "Buska línguas",

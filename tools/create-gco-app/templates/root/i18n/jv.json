@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Basa · {site}",
-  "seo.languages.description": "Wacanen {site} nganggo basa sampeyan dhewe. Kabeh basa sing kasedhiya ing situs iki, saben-saben disebut nganggo basane dhewe.",
   "seo.ogImageAlt": "{title}: gambar pratayang",
   "web.home.tagline": "Aplikasi sampeyan wis siyap. Wiwitana mbangun ing kene.",
-  "web.nav.languages": "Basa",
-  "web.languages.heading": "Pilih basa",
   "web.notice.machineTranslation": "Kaca iki diterjemahake nganggo mesin lan bisa uga ana kaluputane.",
   "web.picker.label": "Basa",
   "web.picker.search": "Golek basa",

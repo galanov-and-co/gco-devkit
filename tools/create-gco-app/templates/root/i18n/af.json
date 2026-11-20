@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Tale · {site}",
-  "seo.languages.description": "Lees {site} in jou eie taal. Al die tale waarin die webwerf beskikbaar is, elkeen in sy eie taal benoem.",
   "seo.ogImageAlt": "{title}: voorskoubeeld",
   "web.home.tagline": "Jou toepassing is gereed. Begin hier bou.",
-  "web.nav.languages": "Tale",
-  "web.languages.heading": "Kies 'n taal",
   "web.notice.machineTranslation": "Hierdie bladsy is deur 'n masjien vertaal en kan foute bevat.",
   "web.picker.label": "Taal",
   "web.picker.search": "Soek tale",

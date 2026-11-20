@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Gŏdki · {site}",
-  "seo.languages.description": "Czytej {site} we swojij gŏdce. Wszyjske gŏdki, we kerych je ta strōna dostympnŏ, kŏżdŏ pomianowanŏ we swojij włŏsnyj gŏdce.",
   "seo.ogImageAlt": "{title}: ôbrŏzek podglōndu",
   "web.home.tagline": "Twojŏ aplikacyjŏ je gotowŏ. Zacznij budować tukej.",
-  "web.nav.languages": "Gŏdki",
-  "web.languages.heading": "Wybier gŏdkã",
   "web.notice.machineTranslation": "Ta strōna była przetłōmaczōnŏ maszinowo i może mieć błyndy.",
   "web.picker.label": "Gŏdka",
   "web.picker.search": "Szukej gŏdek",

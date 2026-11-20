@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "भाषात · {site}",
-  "seo.languages.description": "{site} थःगु भाषाय् ब्वनादिसँ। थ्व साइटय् दुगु दक्वं भाषा, छगू छगू थःगु भाषां नां तयातःगु।",
   "seo.ogImageAlt": "{title}: न्ह्यःब्वयेगु किपा",
   "web.home.tagline": "छिगु एप्लिकेशन तयार दु। थनंनिसें दयेकेगु न्ह्यायेकादिसँ।",
-  "web.nav.languages": "भाषात",
-  "web.languages.heading": "भाषा ल्ययादिसँ",
   "web.notice.machineTranslation": "थ्व पेज मेसिनं भाषान्तर यानातःगु खः, थुकिलि गल्ती दयेफु।",
   "web.picker.label": "भाषा",
   "web.picker.search": "भाषा मालेगु",

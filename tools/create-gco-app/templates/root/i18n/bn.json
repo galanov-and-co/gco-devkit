@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "ভাষা · {site}",
-  "seo.languages.description": "আপনার নিজের ভাষায় {site} পড়ুন। সাইটটি যে সব ভাষায় পাওয়া যায়, প্রতিটির নাম সেই ভাষাতেই লেখা।",
   "seo.ogImageAlt": "{title}: প্রিভিউ ছবি",
   "web.home.tagline": "আপনার অ্যাপ্লিকেশন প্রস্তুত। এখান থেকেই তৈরি করা শুরু করুন।",
-  "web.nav.languages": "ভাষা",
-  "web.languages.heading": "একটি ভাষা বেছে নিন",
   "web.notice.machineTranslation": "এই পৃষ্ঠাটি যন্ত্রে অনুবাদ করা হয়েছে, এতে ভুল থাকতে পারে।",
   "web.picker.label": "ভাষা",
   "web.picker.search": "ভাষা খুঁজুন",

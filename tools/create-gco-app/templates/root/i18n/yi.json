@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "שפּראַכן · {site}",
-  "seo.languages.description": "לייענט {site} אין אײַער אייגענער שפּראַך. אַלע שפּראַכן, אין וועלכע די וועבזײַט איז פֿאַראַן, יעדע אָנגערופֿן אין איר אייגענער שפּראַך.",
   "seo.ogImageAlt": "{title}: פֿאָרויסבליק־בילד",
   "web.home.tagline": "אײַער אַפּליקאַציע איז גרייט. הייבט דאָ אָן בויען.",
-  "web.nav.languages": "שפּראַכן",
-  "web.languages.heading": "קלײַבט אויס אַ שפּראַך",
   "web.notice.machineTranslation": "די דאָזיקע זײַט איז איבערגעזעצט געוואָרן דורך אַ מאַשין און קען האָבן פֿעלערן.",
   "web.picker.label": "שפּראַך",
   "web.picker.search": "זוכט שפּראַכן",

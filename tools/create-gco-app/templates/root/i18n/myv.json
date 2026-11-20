@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Кельть · {site}",
-  "seo.languages.description": "Ловнодо {site} эсь кельсэнк. Весе кельтне, конатнесэ сайтось ули, эрьвась лемдезь эсь кельсэнзэ.",
   "seo.ogImageAlt": "{title}: икелев невтема артовкс",
   "web.home.tagline": "Тынк приложениянк анок. Ушододо теемс тесэ.",
-  "web.nav.languages": "Кельть",
-  "web.languages.heading": "Кочкадо кель",
   "web.notice.machineTranslation": "Те лопась ютавтозь машинасо ды эйсэнзэ паряк улить ильведевкст.",
   "web.picker.label": "Кель",
   "web.picker.search": "Вешнемс кель",

@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "زبانیں · {site}",
-  "seo.languages.description": "{site} کو اپنی زبان میں پڑھیں۔ وہ تمام زبانیں جن میں یہ سائٹ دستیاب ہے، ہر ایک اپنی ہی زبان میں لکھی ہوئی۔",
   "seo.ogImageAlt": "{title}: پیش منظر کی تصویر",
   "web.home.tagline": "آپ کی ایپلیکیشن تیار ہے۔ یہاں سے بنانا شروع کریں۔",
-  "web.nav.languages": "زبانیں",
-  "web.languages.heading": "زبان منتخب کریں",
   "web.notice.machineTranslation": "اس صفحے کا ترجمہ مشین نے کیا ہے اور اس میں غلطیاں ہو سکتی ہیں۔",
   "web.picker.label": "زبان",
   "web.picker.search": "زبانیں تلاش کریں",

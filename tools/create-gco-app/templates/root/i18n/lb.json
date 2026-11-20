@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Sproochen · {site}",
-  "seo.languages.description": "Liest {site} an Ärer eegener Sprooch. All Sproochen, an deenen de Site verfügbar ass, jeeweils a sech selwer benannt.",
   "seo.ogImageAlt": "{title}: Virschaubild",
   "web.home.tagline": "Är Applikatioun ass prett. Fänkt hei un ze bauen.",
-  "web.nav.languages": "Sproochen",
-  "web.languages.heading": "Wielt eng Sprooch",
   "web.notice.machineTranslation": "Dës Säit gouf maschinell iwwersat a kann Feeler enthalen.",
   "web.picker.label": "Sprooch",
   "web.picker.search": "Sprooche sichen",

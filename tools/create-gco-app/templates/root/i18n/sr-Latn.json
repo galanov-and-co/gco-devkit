@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Jezici · {site}",
-  "seo.languages.description": "Čitajte {site} na svom jeziku. Svi jezici na kojima je sajt dostupan, svaki naveden na sopstvenom jeziku.",
   "seo.ogImageAlt": "{title}: slika za prikaz",
   "web.home.tagline": "Vaša aplikacija je spremna. Počnite da razvijate ovde.",
-  "web.nav.languages": "Jezici",
-  "web.languages.heading": "Izaberite jezik",
   "web.notice.machineTranslation": "Ovu stranicu je prevela mašina i može sadržati greške.",
   "web.picker.label": "Jezik",
   "web.picker.search": "Pretražite jezike",

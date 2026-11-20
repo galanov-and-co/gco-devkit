@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Ennimi · {site}",
-  "seo.languages.description": "Soma {site} mu lulimi lwo. Ennimi zonna omukutu guno mwe gusangibwa, buli emu nga eyitibwa mu lulimi lwayo.",
   "seo.ogImageAlt": "{title}: ekifaananyi eky'okulabirako",
   "web.home.tagline": "Apulikeesoni yo etegefu. Tandika okuzimba wano.",
-  "web.nav.languages": "Ennimi",
-  "web.languages.heading": "Londa olulimi",
   "web.notice.machineTranslation": "Olupapula luno lwavvuunulwa ekyuma, era luyinza okuba n'ensobi.",
   "web.picker.label": "Olulimi",
   "web.picker.search": "Noonya ennimi",

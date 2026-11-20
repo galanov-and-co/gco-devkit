@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Luqadaha · {site}",
-  "seo.languages.description": "{site} ku akhri afkaaga. Dhammaan afafka degelka lagu heli karo, mid kastaa afkiisa ku magacaaban.",
   "seo.ogImageAlt": "{title}: sawirka hordhaca",
   "web.home.tagline": "Barnaamijkaagu wuu diyaar yahay. Halkan ka bilow dhisidda.",
-  "web.nav.languages": "Luqadaha",
-  "web.languages.heading": "Dooro luqad",
   "web.notice.machineTranslation": "Boggan mashiin baa turjumay, waxaana laga yaabaa in khaladaad ku jiraan.",
   "web.picker.label": "Luqad",
   "web.picker.search": "Raadi luqadaha",

@@ -19,8 +19,18 @@
  *  - ALWAYS asserts the F7 fix structurally — the smoke test SELECTS ≥1
  *    `@smoke` test (`playwright test --grep @smoke --list` parses the spec
  *    inventory WITHOUT a live stack) — this is the durable F7 regression guard.
- *  - the LIVE smoke run + the negative "broken endpoint" negative are gated on
- *    Docker and deferred to the nightly job when the stack cannot be raised.
+ *  - the LIVE smoke run + the negative "broken endpoint" negative need Docker.
+ *    devkit CI declares it, so there they fail, not skip, when the stack
+ *    cannot be raised.
+ *
+ * THE LANGUAGE PICKER. `language-picker.e2e.test.ts` walks the website's
+ * header picker and suggestion line with axe, and
+ * `language-offer-dismissed.e2e.test.ts` proves every other test runs with
+ * the line dismissed (on each website's page in a language other than the
+ * browser's, no offer file is fetched). devkit CI runs only `@smoke`, so both
+ * are tagged: the `--list` row requires each of their tests by file and title
+ * in both projects, so a dropped tag fails without a stack, and the live row
+ * requires each passed in both projects, none skipped.
  *
  * §6.3 e2e `format:check`/`lint:*` are build/run — here run as full run three-phase.
  *
@@ -56,6 +66,7 @@ import {
   mutations,
   playwrightFailures,
   playwrightTestFailed,
+  playwrightTests,
   prepareLiveStack,
   requireCapabilities,
   requireTier,
@@ -66,6 +77,7 @@ import {
   withMutatedCopy,
   type CommandResult,
   type GeneratedScaffold,
+  type PlaywrightTestRecord,
   type PreparedLiveStack,
   type StartedLiveStack,
   websiteImage,
@@ -129,6 +141,50 @@ async function waitForBrokenWorkerToStart(
 
 /** The full-multi-stack websites whose localized pages the live stack serves, and the language fetched. */
 const LIVE_WEBSITES = ['main', 'admin'] as const;
+
+/**
+ * The root e2e's language-picker tests the `@smoke` run must select and pass, by file and title, in every project
+ * (`PROJECTS`). The dismissal assertion runs once per website (`LIVE_WEBSITES`).
+ */
+const PICKER_SMOKE_TESTS: Readonly<Record<string, readonly string[]>> = {
+  'language-picker.e2e.test.ts': [
+    'a search for germ leads with Deutsch, whose row moves to the German page and stores it',
+    'one Escape closes it, focus returns to the trigger, and it reopens unfiltered',
+    'mirrors, marks العربية current, and keeps each own name in its own direction',
+    'offers German once, and after its close no line shows and nothing is fetched',
+    'its link moves to the German page and stores the choice',
+    'opens and its Deutsch row links the German page',
+    'opens as a scrolling bottom sheet with tall rows and the search in view',
+  ],
+  'language-offer-dismissed.e2e.test.ts': LIVE_WEBSITES.map(
+    (website) => `${website}: the suggestion line stays dismissed on a page in another language @smoke`,
+  ),
+};
+/** The root e2e's Playwright projects: desktop and mobile Chromium. */
+const PROJECTS = ['chromium-desktop', 'chromium-mobile'] as const;
+
+/**
+ * Each required picker test missing from `tests` in a project, or present but not `passed` when `ran`, as
+ * `file > title [project]: why`. `[]` when every one is there.
+ */
+function pickerSmokeProblems(tests: readonly PlaywrightTestRecord[], ran: boolean): string[] {
+  const problems: string[] = [];
+  for (const [file, titles] of Object.entries(PICKER_SMOKE_TESTS)) {
+    for (const title of titles) {
+      for (const project of PROJECTS) {
+        const found = tests.filter(
+          (test) => test.file.endsWith(file) && test.title === title && test.project === project,
+        );
+        const where = `${file} > ${title} [${project}]`;
+        if (found.length !== 1) problems.push(`${where}: selected ${found.length} times`);
+        else if (ran && (found[0]!.outcome !== 'expected' || found[0]!.lastStatus !== 'passed'))
+          problems.push(`${where}: ${found[0]!.outcome}, last attempt ${found[0]!.lastStatus ?? 'none'}`);
+      }
+    }
+  }
+  return problems;
+}
+
 /** The website the container negative mutates. */
 const LIVE_WEBSITE = LIVE_WEBSITES[0];
 const LIVE_WEBSITE_SERVICE = `website-${LIVE_WEBSITE}`;
@@ -333,6 +389,8 @@ describe('run — e2e package checks (full-multi-stack) [run]', () => {
           `bug. A full-stack scaffold's smoke suite must tag ≥1 test ` +
           `\`@smoke\`. playwright --list output:\n` + result.output.slice(-2000),
       ).toBeGreaterThan(0);
+      // A dropped `@smoke` tag on a picker test deselects it here, without a stack.
+      expect(pickerSmokeProblems(playwrightTests(result), false), result.output.slice(-2000)).toEqual([]);
     },
     6 * 60_000,
   );
@@ -447,6 +505,11 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
         countPlaywrightTests(result),
         smokeFailureMessage('live smoke run executed 0 @smoke tests.', result),
       ).toBeGreaterThan(0);
+      // Every picker test ran and passed in both projects; a skipped or flaky one fails here.
+      expect(
+        pickerSmokeProblems(playwrightTests(result), true),
+        smokeFailureMessage('the language-picker smoke tests did not all pass in both projects:', result),
+      ).toEqual([]);
     },
     14 * 60_000,
   );

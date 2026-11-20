@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Langaz · {site}",
-  "seo.languages.description": "Lir {site} dan ou prop langaz. Tou bann langaz ki sa sit i disponib ladan, sakenn nonmen dan son menm langaz.",
   "seo.ogImageAlt": "{title}: zimaz apersi",
   "web.home.tagline": "Ou aplikasyon i pare. Konmans konstrir isi.",
-  "web.nav.languages": "Langaz",
-  "web.languages.heading": "Swazir en langaz",
   "web.notice.machineTranslation": "Sa paz in ganny tradwir par en masin e i kapab annan bann fot.",
   "web.picker.label": "Langaz",
   "web.picker.search": "Rod en langaz",

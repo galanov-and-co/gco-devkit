@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "ഭാഷകൾ · {site}",
-  "seo.languages.description": "{site} നിങ്ങളുടെ സ്വന്തം ഭാഷയിൽ വായിക്കുക. സൈറ്റ് ലഭ്യമായ എല്ലാ ഭാഷകളും, ഓരോന്നും അതിന്റെ സ്വന്തം പേരിൽ.",
   "seo.ogImageAlt": "{title}: പ്രിവ്യൂ ചിത്രം",
   "web.home.tagline": "നിങ്ങളുടെ ആപ്ലിക്കേഷൻ തയ്യാറാണ്. നിർമ്മാണം ഇവിടെ തുടങ്ങാം.",
-  "web.nav.languages": "ഭാഷകൾ",
-  "web.languages.heading": "ഒരു ഭാഷ തിരഞ്ഞെടുക്കുക",
   "web.notice.machineTranslation": "ഈ പേജ് യന്ത്രം വിവർത്തനം ചെയ്തതാണ്, അതിനാൽ തെറ്റുകൾ ഉണ്ടാകാം.",
   "web.picker.label": "ഭാഷ",
   "web.picker.search": "ഭാഷകൾ തിരയുക",

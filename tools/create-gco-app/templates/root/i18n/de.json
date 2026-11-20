@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Sprachen · {site}",
-  "seo.languages.description": "Lesen Sie {site} in Ihrer Sprache. Alle verfügbaren Sprachen sind mit ihrer Eigenbezeichnung aufgeführt.",
   "seo.ogImageAlt": "{title}: Vorschaubild",
   "web.home.tagline": "Ihre Anwendung ist bereit. Legen Sie hier mit der Entwicklung los.",
-  "web.nav.languages": "Sprachen",
-  "web.languages.heading": "Sprache wählen",
   "web.notice.machineTranslation": "Diese Seite wurde maschinell übersetzt und kann Fehler enthalten.",
   "web.picker.label": "Sprache",
   "web.picker.search": "Sprachen durchsuchen",

@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Harsuna · {site}",
-  "seo.languages.description": "Karanta {site} a harshenku. Duk harsunan da ake samun shafin a kansu, an rubuta sunan kowanne a harshensa.",
   "seo.ogImageAlt": "{title}: hoton dubawa",
   "web.home.tagline": "Manhajarku ta shirya. Ku fara ginawa daga nan.",
-  "web.nav.languages": "Harsuna",
-  "web.languages.heading": "Ku zaɓi harshe",
   "web.notice.machineTranslation": "An fassara wannan shafi da na'ura, kuma yana iya ƙunsar kurakurai.",
   "web.picker.label": "Harshe",
   "web.picker.search": "Nemi harsuna",

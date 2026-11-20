@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "སྐད་རིགས་ · {site}",
-  "seo.languages.description": "{site} རང་གི་སྐད་ཡིག་ཐོག་ནས་ཀློག་རོགས། དྲ་ཚིགས་འདི་ཐོན་ཡོད་པའི་སྐད་རིགས་ཡོངས་རྫོགས། རེ་རེའི་མིང་རང་གི་སྐད་ཐོག་བཀོད་ཡོད།",
   "seo.ogImageAlt": "{title}: སྔོན་ལྟའི་པར།",
   "web.home.tagline": "ཁྱེད་ཀྱི་མཉེན་ཆས་གྲ་སྒྲིག་ཟིན། བཟོ་སྐྲུན་འདིར་འགོ་འཛུགས་རོགས།",
-  "web.nav.languages": "སྐད་རིགས",
-  "web.languages.heading": "སྐད་རིགས་ཤིག་འདེམས་རོགས།",
   "web.notice.machineTranslation": "ཤོག་ངོས་འདི་འཕྲུལ་ཆས་ཀྱིས་བསྒྱུར་བ་ཡིན་པས། ནོར་འཁྲུལ་ཡོད་སྲིད།",
   "web.picker.label": "སྐད་རིགས",
   "web.picker.search": "སྐད་རིགས་འཚོལ་བ།",

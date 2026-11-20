@@ -26,6 +26,28 @@ describe('compiled catalogs against en.json', () => {
     ).toEqual([]);
   });
 
+  it("requires every shipped language's name and the fallback list where en.json holds the picker's label", () => {
+    const source = ['web.picker.label'];
+    expect(
+      catalogProblems(
+        source,
+        new Map([
+          ['fr', ['web.picker.label', 'language.en', 'language.fr', 'language.fallback']],
+          ['en', ['web.picker.label', 'language.en', 'language.fallback']],
+          ['de', ['web.picker.label']],
+        ]),
+        ['en', 'fr'],
+      ),
+    ).toEqual([
+      'public/_i18n/en.json: lacks 1 of the 4 keys it must hold: language.fr',
+      'public/_i18n/de.json: lacks 3 of the 4 keys it must hold: language.en, language.fr, language.fallback',
+    ]);
+  });
+
+  it("requires no name where en.json has no picker's label", () => {
+    expect(catalogProblems(['a'], new Map([['fr', ['a']]]), ['en', 'fr'])).toEqual([]);
+  });
+
   it('names a language name for a tag the component does not ship', () => {
     expect(
       catalogProblems(
@@ -33,7 +55,7 @@ describe('compiled catalogs against en.json', () => {
         new Map([['fr', ['a', 'language.fr', 'language.xx', 'language.fallback']]]),
         ['en', 'fr'],
       ),
-    ).toEqual(["public/_i18n/fr.json holds 4 of en.json's 1 messages; not in en.json language.xx"]);
+    ).toEqual(['public/_i18n/fr.json: holds 1 not in en.json: language.xx']);
   });
 
   it('names an empty compile, a short catalog and an orphan key', () => {
@@ -47,9 +69,9 @@ describe('compiled catalogs against en.json', () => {
       ['en', 'fr', 'de'],
     );
     expect(problems).toEqual([
-      "public/_i18n/en.json holds 0 of en.json's 2 messages; missing a, b",
-      "public/_i18n/fr.json holds 1 of en.json's 2 messages; missing b",
-      "public/_i18n/de.json holds 3 of en.json's 2 messages; not in en.json c",
+      'public/_i18n/en.json: lacks 2 of the 2 keys it must hold: a, b',
+      'public/_i18n/fr.json: lacks 1 of the 2 keys it must hold: b',
+      'public/_i18n/de.json: holds 1 not in en.json: c',
     ]);
   });
 });

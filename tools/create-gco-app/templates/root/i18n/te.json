@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "భాషలు · {site}",
-  "seo.languages.description": "మీ సొంత భాషలో {site} చదవండి. సైట్ అందుబాటులో ఉన్న ప్రతి భాష, ఒక్కొక్కటి ఆ భాషలోనే.",
   "seo.ogImageAlt": "{title}: ప్రివ్యూ చిత్రం",
   "web.home.tagline": "మీ అప్లికేషన్ సిద్ధంగా ఉంది. ఇక్కడ నుండి నిర్మించడం ప్రారంభించండి.",
-  "web.nav.languages": "భాషలు",
-  "web.languages.heading": "ఒక భాషను ఎంచుకోండి",
   "web.notice.machineTranslation": "ఈ పేజీని యంత్రం అనువదించింది, ఇందులో పొరపాట్లు ఉండవచ్చు.",
   "web.picker.label": "భాష",
   "web.picker.search": "భాషలను వెతకండి",

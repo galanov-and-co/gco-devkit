@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Keeled · {site}",
-  "seo.languages.description": "Loe saiti {site} oma keeles. Kõik keeled, milles sait on saadaval, iga keele nimi selle enda keeles.",
   "seo.ogImageAlt": "{title}: eelvaatepilt",
   "web.home.tagline": "Sinu rakendus on valmis. Alusta arendamist siit.",
-  "web.nav.languages": "Keeled",
-  "web.languages.heading": "Vali keel",
   "web.notice.machineTranslation": "See leht on masintõlgitud ja võib sisaldada vigu.",
   "web.picker.label": "Keel",
   "web.picker.search": "Otsi keeli",

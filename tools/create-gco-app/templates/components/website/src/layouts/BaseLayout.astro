@@ -4,6 +4,8 @@ import { getLanguage } from '@galanov-and-co/i18n/registry';
 import { SEO } from 'astro-seo';
 
 import pkg from '#pkg';
+import LanguageOffer from '@/components/LanguageOffer.astro';
+import LanguagePicker from '@/components/LanguagePicker.astro';
 import { localeScript, openGraphLocale, textDirection } from '@/i18n/document-locale.ts';
 import { fontStack } from '@/i18n/fonts.ts';
 import { SELF_HOSTED_FONT_CSS } from '@/i18n/self-hosted-fonts.ts';
@@ -142,13 +144,9 @@ const structuredDataJSON =
   </head>
   <body>
     <header class="mx-auto flex max-w-4xl justify-end p-4">
-      <a
-        class="link inline-flex min-h-11 min-w-11 items-center"
-        href={`${servingBasePath}${locale}/languages/`}
-      >
-        {t('web.nav.languages')}
-      </a>
+      <LanguagePicker locale={locale} t={t} servingBasePath={servingBasePath} route={route} />
     </header>
+    <LanguageOffer servingBasePath={servingBasePath} />
     {
       machineTranslated && (
         <p class="mx-auto max-w-4xl px-4 text-sm opacity-70" role="note">
@@ -157,5 +155,8 @@ const structuredDataJSON =
       )
     }
     <slot />
+    <script>
+      import '../scripts/language-picker.ts';
+    </script>
   </body>
 </html>

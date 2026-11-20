@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Bahasa · {site}",
-  "seo.languages.description": "Bacai {site} mamakai bahasa pian saurang. Samunyaan bahasa nang ada di situs ngini, masing-masing disambat lawan bahasanya saurang.",
   "seo.ogImageAlt": "{title}: gambar pratinjau",
   "web.home.tagline": "Aplikasi ikam sudah siap. Mulai mambangun di sini.",
-  "web.nav.languages": "Bahasa",
-  "web.languages.heading": "Pilih bahasa",
   "web.notice.machineTranslation": "Halaman ngini ditarjamahakan ulih mesin, jadi mungkin ada kasalahannya.",
   "web.picker.label": "Bahasa",
   "web.picker.search": "Cari bahasa",

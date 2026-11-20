@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Ol Tok Ples · {site}",
-  "seo.languages.description": "Ritim {site} long tok ples bilong yu yet. Olgeta tok ples we dispela sait i stap long en, na nem bilong wan wan i stap long tok ples bilong en yet.",
   "seo.ogImageAlt": "{title}: piksa bilong lukluk paslain",
   "web.home.tagline": "Aplikesen bilong yu i redi. Stat long wokim long hia.",
-  "web.nav.languages": "Ol Tok Ples",
-  "web.languages.heading": "Makim wanpela tok ples",
   "web.notice.machineTranslation": "Masin i tanim dispela pes, olsem na ating i gat sampela popaia long en.",
   "web.picker.label": "Tok Ples",
   "web.picker.search": "Painim tok ples",

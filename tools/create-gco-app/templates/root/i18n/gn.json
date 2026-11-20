@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Ñe'ẽnguéra · {site}",
-  "seo.languages.description": "Emoñe'ẽ {site} ne ñe'ẽ teépe. Opaite ñe'ẽ oĩhápe ko tenda, peteĩteĩva oñembohéra ijeheguiete.",
   "seo.ogImageAlt": "{title}: ta'anga techapyrã",
   "web.home.tagline": "Ne tembiporu'i oĩmbáma. Eñepyrũ emopu'ã ko'ápe.",
-  "web.nav.languages": "Ñe'ẽnguéra",
-  "web.languages.heading": "Eiporavo peteĩ ñe'ẽ",
   "web.notice.machineTranslation": "Ko kuatiarogue oñemoñe'ẽasa mba'e'oka rupive ha ikatu oguereko jejavy.",
   "web.picker.label": "Ñe'ẽ",
   "web.picker.search": "Eheka ñe'ẽnguéra",

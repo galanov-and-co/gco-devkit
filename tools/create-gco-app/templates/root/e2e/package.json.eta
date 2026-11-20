@@ -16,6 +16,7 @@
     "quality:local": "pnpm format:check && pnpm lint:all"
   },
   "devDependencies": {
+    "@axe-core/playwright": "catalog:",
     "@eslint/js": "catalog:",
     "@faker-js/faker": "catalog:",
     "@galanov-and-co/config-eslint": "catalog:",
@@ -32,6 +33,7 @@
     "eslint-plugin-import-x": "catalog:",
     "eslint-plugin-promise": "catalog:",
     "globals": "catalog:",
+    "playwright-core": "catalog:",
     "prettier": "catalog:",
     "typescript": "catalog:",
     "typescript-eslint": "catalog:"

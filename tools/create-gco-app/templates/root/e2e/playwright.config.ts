@@ -7,6 +7,8 @@ import {
 } from '@galanov-and-co/config-playwright';
 import { defineConfig, devices } from '@playwright/test';
 
+import { offerDismissedState } from './helpers/offer-dismissed.js';
+
 /**
  * Root-level Full-Stack E2E Configuration for Playwright
  *
@@ -63,6 +65,9 @@ export default defineConfig({
   // Global test configuration
   use: {
     ...createBaseConfig(baseURL),
+
+    // The website's suggestion line dismissed for every test not about it (`helpers/offer-dismissed.ts`).
+    storageState: offerDismissedState(baseURL),
 
     // Network and timing settings for full-stack reliability
     actionTimeout: 15_000, // 15 seconds for user actions

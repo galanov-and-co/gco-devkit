@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Lugha · {site}",
-  "seo.languages.description": "Soma {site} kwa lugha yako mwenyewe. Lugha zote zinazopatikana kwenye tovuti hii, kila moja ikitajwa kwa lugha yake.",
   "seo.ogImageAlt": "{title}: picha ya onyesho la awali",
   "web.home.tagline": "Programu yako iko tayari. Anza kuunda hapa.",
-  "web.nav.languages": "Lugha",
-  "web.languages.heading": "Chagua lugha",
   "web.notice.machineTranslation": "Ukurasa huu ulitafsiriwa kwa mashine na unaweza kuwa na makosa.",
   "web.picker.label": "Lugha",
   "web.picker.search": "Tafuta lugha",

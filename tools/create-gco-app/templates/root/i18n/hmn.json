@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Cov Hom Lus · {site}",
-  "seo.languages.description": "Nyeem {site} ua koj hom lus. Txhua hom lus uas lub vev xaib no muaj, txhua hom muaj lub npe sau ua nws tus kheej hom lus.",
   "seo.ogImageAlt": "{title}: duab saib ua ntej",
   "web.home.tagline": "Koj lub app npaj txhij lawm. Pib tsim ntawm no.",
-  "web.nav.languages": "Cov Hom Lus",
-  "web.languages.heading": "Xaiv ib hom lus",
   "web.notice.machineTranslation": "Nplooj ntawv no raug txhais los ntawm tshuab thiab tej zaum muaj qhov yuam kev.",
   "web.picker.label": "Hom Lus",
   "web.picker.search": "Nrhiav hom lus",

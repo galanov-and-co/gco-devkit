@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Vosa · {site}",
-  "seo.languages.description": "Wilika {site} ena nomu vosa. Na vosa kece e tu kina na mataveilawa oqo, e volai na yacana ena vosa ga oya.",
   "seo.ogImageAlt": "{title}: iyaloyalo ni rairai taumada",
   "web.home.tagline": "Sa vakarau tu na nomu porokaramu. Tekivu mo tara mai eke.",
-  "web.nav.languages": "Vosa",
-  "web.languages.heading": "Digia e dua na vosa",
   "web.notice.machineTranslation": "Na tabana oqo e vakadewataki ena misini, ka rawa ni tiko kina eso na cala.",
   "web.picker.label": "Vosa",
   "web.picker.search": "Vakasaqara na vosa",

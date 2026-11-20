@@ -9,6 +9,7 @@ import {
   headAndTail,
   playwrightFailures,
   playwrightTestFailed,
+  playwrightTests,
   rowGate,
   runRowKeys,
   VISUAL_ROW_KEYS,
@@ -170,6 +171,68 @@ describe('playwrightFailures', () => {
 
   it('returns nothing when no Playwright report parses', () => {
     expect(playwrightFailures(result('Error: global setup failed\n{"docker":"x"}'))).toEqual([]);
+  });
+});
+
+/**
+ * `playwrightTests` lists every test by file, title and project, for rows that require named tests: selected under
+ * `--list`, passed in each project after a run.
+ */
+describe('playwrightTests', () => {
+  const captured = readFileSync(
+    path.join(import.meta.dirname, 'fixtures', 'playwright-1.x-smoke-two-failures.txt'),
+    'utf-8',
+  );
+
+  it('reads each test of the captured report with its file, project, verdict and last status', () => {
+    const tests = playwrightTests({ ...result(captured), stdout: captured, stderr: '' });
+    expect(tests).toHaveLength(6);
+    expect(new Set(tests.map(({ file }) => file))).toEqual(new Set(['smoke.e2e.test.ts']));
+    expect(
+      tests.filter(({ title }) => title === 'website home page responds @smoke'),
+    ).toEqual([
+      {
+        file: 'smoke.e2e.test.ts',
+        title: 'website home page responds @smoke',
+        project: 'chromium-desktop',
+        outcome: 'unexpected',
+        lastStatus: 'failed',
+      },
+      {
+        file: 'smoke.e2e.test.ts',
+        title: 'website home page responds @smoke',
+        project: 'chromium-mobile',
+        outcome: 'unexpected',
+        lastStatus: 'failed',
+      },
+    ]);
+    expect(tests.filter(({ outcome }) => outcome === 'expected')).toHaveLength(4);
+    expect(tests.filter(({ outcome }) => outcome === 'expected').every(({ lastStatus }) => lastStatus === 'passed')).toBe(true);
+  });
+
+  it('reads a listed test, which has no attempt, without a last status', () => {
+    const output = JSON.stringify({
+      suites: [
+        {
+          title: 'picker.e2e.test.ts',
+          specs: [
+            {
+              title: 'opens @smoke',
+              file: 'picker.e2e.test.ts',
+              tests: [{ projectName: 'chromium-desktop', status: 'expected', results: [] }],
+            },
+          ],
+        },
+      ],
+      stats: { expected: 0 },
+    });
+    expect(playwrightTests(result(output))).toEqual([
+      { file: 'picker.e2e.test.ts', title: 'opens @smoke', project: 'chromium-desktop', outcome: 'expected' },
+    ]);
+  });
+
+  it('returns nothing when no Playwright report parses', () => {
+    expect(playwrightTests(result('{"suites":[]}'))).toEqual([]);
   });
 });
 

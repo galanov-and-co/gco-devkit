@@ -9,6 +9,8 @@ import {
 } from '@galanov-and-co/config-playwright';
 import { defineConfig, devices } from '@playwright/test';
 
+import { offerDismissedState } from './tests/vrt/offer-dismissed.ts';
+
 /**
  * Visual Regression Testing (VRT) Configuration for Playwright
  *
@@ -91,6 +93,9 @@ export default defineConfig({
 
     // Stable browser settings for consistent screenshots
     colorScheme: 'light',
+
+    // The suggestion line dismissed for every test (`tests/vrt/offer-dismissed.ts`).
+    storageState: offerDismissedState(PREVIEW_URL),
   },
 
   // Test projects - different viewport configurations

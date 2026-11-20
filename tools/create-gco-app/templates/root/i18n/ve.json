@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Nyambo · {site}",
-  "seo.languages.description": "Vhalani {site} nga luambo lwaṋu. Nyambo dzoṱhe dzine saiṱi ya wanala ngadzo, iṅwe na iṅwe yo bulwa nga lwayo.",
   "seo.ogImageAlt": "{title}: tshifanyiso tsha mbonelo",
   "web.home.tagline": "Apulikheishini yaṋu yo no lugela. Thomani u fhaṱa hafha.",
-  "web.nav.languages": "Nyambo",
-  "web.languages.heading": "Nangani luambo",
   "web.notice.machineTranslation": "Siaṱari ḽino ḽo ṱalutshedzelwa nga mutshini nahone ḽi nga vha na vhukhakhi.",
   "web.picker.label": "Luambo",
   "web.picker.search": "Ṱoḓani nyambo",

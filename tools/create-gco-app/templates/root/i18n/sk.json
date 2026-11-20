@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Jazyky · {site}",
-  "seo.languages.description": "Čítajte {site} vo svojom jazyku. Všetky jazyky, v ktorých je stránka dostupná, pomenované vo vlastnom jazyku.",
   "seo.ogImageAlt": "{title}: náhľadový obrázok",
   "web.home.tagline": "Vaša aplikácia je pripravená. Začnite tvoriť tu.",
-  "web.nav.languages": "Jazyky",
-  "web.languages.heading": "Vyberte si jazyk",
   "web.notice.machineTranslation": "Táto stránka bola preložená strojovo a môže obsahovať chyby.",
   "web.picker.label": "Jazyk",
   "web.picker.search": "Hľadať jazyk",

@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Asụsụ · {site}",
-  "seo.languages.description": "Gụọ {site} n'asụsụ nke gị. Asụsụ niile saịtị a dị na ha, a kpọrọ nke ọ bụla n'asụsụ nke ya.",
   "seo.ogImageAlt": "{title}: onyonyo nleba anya",
   "web.home.tagline": "Ngwa gị dị njikere. Malite iwulite ebe a.",
-  "web.nav.languages": "Asụsụ",
-  "web.languages.heading": "Họrọ asụsụ",
   "web.notice.machineTranslation": "Igwe tụgharịrị ibe a, o nwere ike inwe mperi.",
   "web.picker.label": "Asụsụ",
   "web.picker.search": "Chọọ asụsụ",

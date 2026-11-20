@@ -38,11 +38,11 @@
  *  | seo:check                 | REPORT from this run:        | break a <title>   |
  *  |                           | totalFiles = built pages + 1 |                   |
  *  |                           | (the sitemap)                |                   |
- *  | test:build                | both build test FILES        | head title kept   |
- *  |                           | collected (file-attributed)  | with its isolation|
- *  |                           |                              | marks; a          |
- *  |                           |                              | /languages/ entry |
- *  |                           |                              | with another lang |
+ *  | test:build                | both build test FILES        | head image alt    |
+ *  |                           | collected (file-attributed)  | kept with its     |
+ *  |                           |                              | isolation marks;  |
+ *  |                           |                              | a picker row's    |
+ *  |                           |                              | own name w/o lang |
  *  | performance:page-weight   | REPORT: island JS measured,  | bloat the HTML    |
  *  |                           | attributed, and walked       | document;         |
  *  |                           | (not a table parse)          | bloat the island  |
@@ -557,7 +557,10 @@ function websiteChecks(
           `website ${name} assert-build must FAIL on an emptied ${tag} catalog:\n` +
             result.output.slice(-2500),
         ).not.toBe(0);
-        expect(result.output).toContain(`public/_i18n/${tag}.json holds 0 of en.json's`);
+        // Emptied, it lacks every key it must hold.
+        expect(result.output).toMatch(
+          new RegExp(`public/_i18n/${tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.json: lacks (\\d+) of the \\1 keys it must hold`),
+        );
       },
       14 * 60_000,
     );
@@ -1586,11 +1589,12 @@ function websiteChecks(
     // ── test:build (the built pages' own tests) ─────────────────────────
     // `tests/build/*.build.test.ts` read `dist/` and gate what only the output
     // shows: every head tag free of isolation marks (`head.build.test.ts`) and
-    // the `/languages/` page's entries (`languages-page.build.test.ts`). The
-    // positive attributes tests to both files; each negative breaks the source
-    // one of them guards, rebuilds a copy and runs the template's `test:build`.
+    // the header's language picker markup (`language-picker.build.test.ts`).
+    // The positive attributes tests to both files; each negative breaks the
+    // source one of them guards, rebuilds a copy and runs the template's
+    // `test:build`.
     const HEAD_TEST_SUFFIX = 'tests/build/head.build.test.ts';
-    const LANGUAGES_TEST_SUFFIX = 'tests/build/languages-page.build.test.ts';
+    const PICKER_TEST_SUFFIX = 'tests/build/language-picker.build.test.ts';
 
     rows('test:build:positive').skipIf(gate.skip)(
       'test:build — passes against the built dist/; both build test files collected [positive]',
@@ -1605,7 +1609,7 @@ function websiteChecks(
           result.exitCode,
           `website ${name} test:build failed:\n` + result.output.slice(-2500),
         ).toBe(0);
-        for (const suffix of [HEAD_TEST_SUFFIX, LANGUAGES_TEST_SUFFIX]) {
+        for (const suffix of [HEAD_TEST_SUFFIX, PICKER_TEST_SUFFIX]) {
           expect(
             countTestsForFile(result, suffix),
             `website ${name} test:build did not collect ${suffix} — no-op (§6.4)`,
@@ -1631,7 +1635,7 @@ function websiteChecks(
         );
         expect(
           result.exitCode,
-          `website ${name} test:build must FAIL on a head title kept with its isolation marks:\n` +
+          `website ${name} test:build must FAIL on a head tag kept with its isolation marks:\n` +
             result.output.slice(-2500),
         ).not.toBe(0);
         expect(
@@ -1642,8 +1646,8 @@ function websiteChecks(
       16 * 60_000,
     );
 
-    rows('test:build:languages:negative').skipIf(gate.skip)(
-      "test:build — fails when a /languages/ entry carries another language's lang [negative]",
+    rows('test:build:picker:negative').skipIf(gate.skip)(
+      "test:build — fails when a picker row's own name has no lang [negative]",
       async () => {
         const scaffold = getScaffold();
         const tag = await mutations.projectDefaultLocale(scaffold.projectDir);
@@ -1651,22 +1655,21 @@ function websiteChecks(
           scaffold.projectDir,
           async (copy) => {
             const fe = path.join(copy, websiteDir(name));
-            await mutations.mutateWebsiteLanguageEntryLang(copy, name, tag);
-            await buildCopy(fe, 'languages-lang-neg');
+            await mutations.mutateWebsitePickerRowLang(copy, name, tag);
+            await buildCopy(fe, 'picker-lang-neg');
             return runCommand('pnpm', ['run', 'test:build'], { cwd: fe, timeout: 6 * 60_000 });
           },
-          { label: `fe-${name}-languages-lang-neg` },
+          { label: `fe-${name}-picker-lang-neg` },
         );
         expect(
           result.exitCode,
-          `website ${name} test:build must FAIL when the ${tag} entry's lang is changed:\n` +
+          `website ${name} test:build must FAIL when the ${tag} row's own name has no lang:\n` +
             result.output.slice(-2500),
         ).not.toBe(0);
-        // The diff names the one wrong entry: its own `data-locale` beside the
-        // `lang` the mutation gave it.
+        // The markup check names the one row: its own-name element is gone.
         const output = withoutCommandEcho(result.output);
-        expect(output).toMatch(/gives each entry its own language's lang and dir/);
-        expect(output).toContain('x-t3-probe');
+        expect(output).toMatch(/renders the complete picker markup/);
+        expect(output).toContain(`row ${tag}'s link has no own-name element`);
       },
       16 * 60_000,
     );

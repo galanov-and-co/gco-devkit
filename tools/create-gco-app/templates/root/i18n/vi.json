@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Ngôn ngữ · {site}",
-  "seo.languages.description": "Đọc {site} bằng ngôn ngữ của bạn. Mọi ngôn ngữ mà trang web hỗ trợ, mỗi ngôn ngữ được viết bằng chính ngôn ngữ đó.",
   "seo.ogImageAlt": "{title}: ảnh xem trước",
   "web.home.tagline": "Ứng dụng của bạn đã sẵn sàng. Hãy bắt đầu xây dựng tại đây.",
-  "web.nav.languages": "Ngôn ngữ",
-  "web.languages.heading": "Chọn một ngôn ngữ",
   "web.notice.machineTranslation": "Trang này được dịch bằng máy và có thể có sai sót.",
   "web.picker.label": "Ngôn ngữ",
   "web.picker.search": "Tìm ngôn ngữ",

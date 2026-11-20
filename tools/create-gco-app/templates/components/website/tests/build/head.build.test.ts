@@ -22,7 +22,7 @@ function headTexts(document: Document): string[] {
   return [document.title, ...metas.map((meta) => meta.content)];
 }
 
-/** The language and route of a built page path such as `fr/languages/index.html`. */
+/** The language and route of a built page path such as `fr/index.html` or `fr/about/index.html`. */
 function pageOf(page: string): { locale: string; route: string } {
   const [locale = '', ...rest] = page.split(path.sep);
   return {
@@ -50,9 +50,15 @@ describe('the head of every built page', () => {
     expect(marked).toEqual([]);
   });
 
-  it('reads the interpolated title of the languages page, so the isolate check has an argument to find', () => {
-    const document = builtPage(path.join('en', 'languages', 'index.html'));
-    expect(document.title).toContain(pkg.config.PROJECT_NAME);
+  it("reads the home page's interpolated preview-image alt, so the isolate check has an argument to find", () => {
+    const document = builtPage(path.join('en', 'index.html'));
+    const alt = document.head.querySelector<HTMLMetaElement>(
+      'meta[property="og:image:alt"]',
+    )?.content;
+    // `seo.ogImageAlt` around the page title, which is the site's name on the home page.
+    expect(alt).toContain(pkg.config.PROJECT_NAME);
+    expect(alt).not.toBe(pkg.config.PROJECT_NAME);
+    expect(headTexts(document)).toContain(alt);
     expect(headTexts(document).length).toBeGreaterThanOrEqual(5);
   });
 

@@ -1,0 +1,126 @@
+---
+/**
+ * The header's language picker: a trigger and a native popover over the page, one row per shipped language, each
+ * linking the page the reader is on in that language. `src/scripts/language-picker.ts` adds search, the browser's
+ * languages first, the keyboard and the stored choice through the package's attribute contract
+ * (`@galanov-and-co/i18n`'s README, "Language picker"); without it the popover still opens and every row is a link.
+ *
+ * Below `sm` the popover is a bottom sheet; from `sm` up, a card under the header's inline end. The trigger may shrink
+ * and grow and its label wrap, so a long word in the label stays inside the header.
+ */
+import type { T } from '@galanov-and-co/i18n';
+import { pickerRows } from '@galanov-and-co/i18n/registry';
+
+import { pickerHref } from '@/i18n/picker-href.ts';
+import { LOCALES } from '@/i18n/locales.ts';
+
+export interface Props {
+  /** The page's language. */
+  locale: string;
+  /** The page language's `t`, over a built catalog that holds every shipped language's name. */
+  t: T;
+  /** `/` or `/<component>/`: what every link starts with. */
+  servingBasePath: string;
+  /** The page's route after its language segment, with no leading slash. */
+  route: string;
+}
+
+const { locale, t, servingBasePath, route } = Astro.props;
+
+const rows = pickerRows({
+  page: locale,
+  shipped: LOCALES,
+  t,
+  hrefFor: (tag) => pickerHref(servingBasePath, tag, route),
+});
+const label = t('web.picker.label');
+const searchLabel = t('web.picker.search');
+---
+
+<button
+  type="button"
+  popovertarget="lang-picker"
+  class="btn btn-ghost h-auto min-h-11 min-w-0 shrink gap-2"
+>
+  <svg
+    aria-hidden="true"
+    class="size-5"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.5"
+  >
+    <circle cx="12" cy="12" r="9"></circle>
+    <ellipse cx="12" cy="12" rx="4" ry="9"></ellipse>
+    <path d="M3 12h18"></path>
+  </svg>
+  <span class="min-w-0">{label}</span>
+</button>
+<div
+  id="lang-picker"
+  popover
+  data-lang-picker
+  aria-label={label}
+  class:list={[
+    // The popover's own display is the browser's (hidden until open), so the layout applies only while open.
+    'm-0 max-w-none flex-col gap-3 border-0 bg-base-100 p-4 text-base-content shadow-xl open:flex',
+    // Narrow: a bottom sheet, the full width, its list scrolling inside the sheet.
+    'inset-x-0 top-auto bottom-0 max-h-[85dvh] w-full rounded-t-box max-sm:backdrop:bg-neutral/40',
+    // Wide: a card under the trigger, at the inline end of the header's column.
+    'sm:start-auto sm:end-[max(1rem,calc((100vw-56rem)/2+1rem))] sm:top-19 sm:bottom-auto',
+    'sm:max-h-[min(32rem,calc(100dvh-6rem))] sm:w-80 sm:rounded-box',
+  ]}
+>
+  {
+    /* The input fills the field inside its border: a 48px field keeps the input itself over 44px. */
+  }
+  <label class="input h-12 w-full shrink-0">
+    <svg
+      aria-hidden="true"
+      class="size-4 opacity-60"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+    >
+      <circle cx="11" cy="11" r="7"></circle>
+      <path d="m20 20-4-4"></path>
+    </svg>
+    <span class="sr-only">{searchLabel}</span>
+    <input type="search" data-lang-search placeholder={searchLabel} autocomplete="off" />
+  </label>
+  <ul
+    data-lang-list
+    class:list={[
+      'menu min-h-0 w-full flex-1 flex-nowrap overflow-y-auto p-0',
+      // The menu draws the current row as its active one: a light tint here, the text keeping its full contrast.
+      '[--menu-active-bg:var(--color-base-200)] [--menu-active-fg:var(--color-base-content)]',
+    ]}
+  >
+    {
+      rows.map((row) => (
+        <li>
+          <a
+            href={row.href}
+            hreflang={row.tag}
+            aria-current={row.current ? 'true' : undefined}
+            class="flex min-h-11 items-center justify-between gap-4 aria-[current=true]:font-semibold"
+          >
+            {/* The own name in its own language and direction: `lang` picks the glyphs, `dir` the order. */}
+            <span lang={row.tag} dir={row.dir}>
+              {row.own}
+            </span>{' '}
+            {row.name !== row.own && (
+              <span lang={row.nameLang} class="text-sm">
+                {row.name}
+              </span>
+            )}
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+  <p role="status" data-lang-empty hidden class="px-3 py-2 text-sm">
+    {t('web.picker.empty')}
+  </p>
+</div>

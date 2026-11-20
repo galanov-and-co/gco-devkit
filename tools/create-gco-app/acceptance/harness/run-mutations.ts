@@ -1028,9 +1028,9 @@ export async function mutateWebsiteEmptyCatalog(
 
 /**
  * FE `test:build` (`head.build.test.ts`) ← a head tag without `stripIsolates`.
- * The page title goes into `<title>`, `og:title` and `twitter:title` as
- * `meta.title(t)` itself, so the languages page, whose title interpolates the
- * site's name, carries U+2068/U+2069 in its head.
+ * The preview image's alt goes into `og:image:alt` and `twitter:image:alt` as
+ * `t('seo.ogImageAlt', { title })` itself, so every page, whose alt
+ * interpolates the page title, carries U+2068/U+2069 in its head.
  */
 export async function mutateWebsiteHeadIsolates(
   projectDir: string,
@@ -1038,25 +1038,25 @@ export async function mutateWebsiteHeadIsolates(
 ): Promise<void> {
   const layout = path.join(projectDir, websiteDir(name), 'src/layouts/BaseLayout.astro');
   await patchFile(layout, (content) =>
-    content.replace('stripIsolates(meta.title(t))', 'meta.title(t)'),
+    content.replace("stripIsolates(t('seo.ogImageAlt', { title }))", "t('seo.ogImageAlt', { title })"),
   );
 }
 
 /**
- * FE `test:build` (`languages-page.build.test.ts`) ← one entry's `lang`
- * changed. The `/languages/` entry for `tag` is given another language's `lang`
- * while its `data-locale`, `dir` and name stay its own.
+ * FE `test:build` (`language-picker.build.test.ts`) ← one row's own name
+ * without its `lang`. The header picker's row for `tag` keeps its link,
+ * `hreflang` and the own name's `dir`, so the markup check must name that row.
  */
-export async function mutateWebsiteLanguageEntryLang(
+export async function mutateWebsitePickerRowLang(
   projectDir: string,
   name: string,
   tag: string,
 ): Promise<void> {
-  const page = localePageFile(projectDir, name, 'languages.astro');
-  await patchFile(page, (content) =>
+  const picker = path.join(projectDir, websiteDir(name), 'src/components/LanguagePicker.astro');
+  await patchFile(picker, (content) =>
     content.replace(
-      'lang={entry.tag}',
-      `lang={entry.tag === '${tag}' ? 'x-t3-probe' : entry.tag}`,
+      '<span lang={row.tag} dir={row.dir}>',
+      `<span lang={row.tag === '${tag}' ? undefined : row.tag} dir={row.dir}>`,
     ),
   );
 }

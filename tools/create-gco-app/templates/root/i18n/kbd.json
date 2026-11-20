@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Бзэхэр · {site}",
-  "seo.languages.description": "{site} уи бзэкӀэ къеджэ. Сайтыр щыӀэ бзэхэр псори, дэтхэнэри езым и бзэкӀэ тхауэ.",
   "seo.ogImageAlt": "{title}: теплъэ сурэт",
   "web.home.tagline": "Уи программэр хьэзырщ. Ухуэныр мыбдежым щӀэдзэ.",
-  "web.nav.languages": "Бзэхэр",
-  "web.languages.heading": "Бзэ къыхэх",
   "web.notice.machineTranslation": "Мы напэкӀуэцӀыр машинэм зэридзэкӀащ, щыуагъэхэр хэтынкӀэ хъунущ.",
   "web.picker.label": "Бзэ",
   "web.picker.search": "Бзэхэр лъыхъуэн",

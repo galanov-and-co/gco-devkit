@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "භාෂා · {site}",
-  "seo.languages.description": "{site} ඔබේම භාෂාවෙන් කියවන්න. අඩවිය ලබා ගත හැකි සෑම භාෂාවක්ම, එක් එක් භාෂාව එම භාෂාවෙන්ම නම් කර දක්වා ඇත.",
   "seo.ogImageAlt": "{title}: පෙරදසුන් රූපය",
   "web.home.tagline": "ඔබේ යෙදුම සූදානම්. මෙතැනින් තැනීම ආරම්භ කරන්න.",
-  "web.nav.languages": "භාෂා",
-  "web.languages.heading": "භාෂාවක් තෝරන්න",
   "web.notice.machineTranslation": "මෙම පිටුව යන්ත්‍රයකින් පරිවර්තනය කළ බැවින් වැරදි තිබිය හැකිය.",
   "web.picker.label": "භාෂාව",
   "web.picker.search": "භාෂා සොයන්න",

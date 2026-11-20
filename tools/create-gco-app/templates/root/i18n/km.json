@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "ភាសា · {site}",
-  "seo.languages.description": "អាន {site} ជាភាសារបស់អ្នក។ ភាសាទាំងអស់ដែលគេហទំព័រនេះមាន ដោយនីមួយៗសរសេរជាភាសាខ្លួនឯង។",
   "seo.ogImageAlt": "{title}៖ រូបភាពមើលជាមុន",
   "web.home.tagline": "កម្មវិធីរបស់អ្នករួចរាល់ហើយ។ ចាប់ផ្តើមបង្កើតនៅទីនេះ។",
-  "web.nav.languages": "ភាសា",
-  "web.languages.heading": "ជ្រើសរើសភាសា",
   "web.notice.machineTranslation": "ទំព័រនេះត្រូវបានបកប្រែដោយម៉ាស៊ីន ហើយអាចមានកំហុស។",
   "web.picker.label": "ភាសា",
   "web.picker.search": "ស្វែងរកភាសា",

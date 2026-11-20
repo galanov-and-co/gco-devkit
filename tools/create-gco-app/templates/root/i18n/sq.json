@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Gjuhët · {site}",
-  "seo.languages.description": "Lexoni {site} në gjuhën tuaj. Të gjitha gjuhët në të cilat ofrohet faqja, secila e emërtuar në gjuhën e vet.",
   "seo.ogImageAlt": "{title}: imazh paraprak",
   "web.home.tagline": "Aplikacioni juaj është gati. Filloni ndërtimin këtu.",
-  "web.nav.languages": "Gjuhët",
-  "web.languages.heading": "Zgjidhni një gjuhë",
   "web.notice.machineTranslation": "Kjo faqe është përkthyer me makinë dhe mund të përmbajë gabime.",
   "web.picker.label": "Gjuha",
   "web.picker.search": "Kërkoni gjuhë",

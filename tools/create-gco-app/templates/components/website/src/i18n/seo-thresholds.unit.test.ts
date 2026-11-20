@@ -15,13 +15,24 @@ function englishCatalog(): Record<string, { maxLength?: number }> {
 
 describe('the SEO band and the catalog agree', () => {
   const catalog = Object.entries(englishCatalog());
+  const bands = {
+    title: DEFAULT_SEO_THRESHOLDS.title.maxLength,
+    description: DEFAULT_SEO_THRESHOLDS.description.maxLength,
+  };
 
-  it.each([
-    ['title', DEFAULT_SEO_THRESHOLDS.title.maxLength],
-    ['description', DEFAULT_SEO_THRESHOLDS.description.maxLength],
-  ] as const)('every seo.*.%s key carries the band maximum as maxLength', (field, maxLength) => {
-    const keys = catalog.filter(([key]) => key.startsWith('seo.') && key.endsWith(`.${field}`));
-    expect(keys.length, `no seo.*.${field} key in i18n/en.json`).toBeGreaterThan(0);
-    for (const [key, entry] of keys) expect(entry.maxLength, key).toBe(maxLength);
+  it('gives every seo.*.title and seo.*.description key its band maximum as maxLength', () => {
+    // A page with no `title` in its meta is titled with the site's name alone, so a catalog may hold no title key;
+    // the home page's description is always there, so the check is never empty.
+    const keys = catalog.flatMap(([key, entry]) => {
+      const field = Object.keys(bands).find(
+        (name) => key.startsWith('seo.') && key.endsWith(`.${name}`),
+      );
+      return field === undefined ? [] : [{ key, field: field as keyof typeof bands, entry }];
+    });
+    expect(
+      keys.map(({ key }) => key),
+      'the seo.* keys checked',
+    ).toContain('seo.home.description');
+    for (const { key, field, entry } of keys) expect(entry.maxLength, key).toBe(bands[field]);
   });
 });

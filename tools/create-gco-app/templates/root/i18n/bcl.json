@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Mga Lengguwahe · {site}",
-  "seo.languages.description": "Basahon an {site} sa sadiri mong tataramon. An gabos na tataramon na pwedeng gamiton sa site, kada saro inaapod sa sadiri niyang tataramon.",
   "seo.ogImageAlt": "{title}: imahen nin preview",
   "web.home.tagline": "Andam na an saimong aplikasyon. Magpoon na magtugdok digdi.",
-  "web.nav.languages": "Mga Lengguwahe",
-  "web.languages.heading": "Magpili nin lengguwahe",
   "web.notice.machineTranslation": "An pahinang ini tinradusir nin makina asin tibaad igwa nin mga sala.",
   "web.picker.label": "Lengguwahe",
   "web.picker.search": "Maghanap nin lengguwahe",

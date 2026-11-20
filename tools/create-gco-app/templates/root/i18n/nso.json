@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Maleme · {site}",
-  "seo.languages.description": "Bala {site} ka leleme la gago. Maleme ka moka ao saete e hwetšagalago ka wona, le lengwe le lengwe le bitšwa ka lona.",
   "seo.ogImageAlt": "{title}: seswantšho sa ponelopele",
   "web.home.tagline": "Tirišo ya gago e lokile. Thoma go aga mo.",
-  "web.nav.languages": "Maleme",
-  "web.languages.heading": "Kgetha leleme",
   "web.notice.machineTranslation": "Letlakala le le fetoletšwe ke motšhene gomme le ka ba le diphošo.",
   "web.picker.label": "Leleme",
   "web.picker.search": "Nyaka maleme",

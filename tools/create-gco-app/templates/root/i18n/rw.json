@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Indimi · {site}",
-  "seo.languages.description": "Soma {site} mu rurimi rwawe. Indimi zose uru rubuga ruboneka muri zo, buri rurimi rwanditswe mu rurimi rwarwo.",
   "seo.ogImageAlt": "{title}: ishusho y'incamake",
   "web.home.tagline": "Porogaramu yawe yiteguye. Tangira kuyubaka hano.",
-  "web.nav.languages": "Indimi",
-  "web.languages.heading": "Hitamo ururimi",
   "web.notice.machineTranslation": "Uru rupapuro rwahinduwe n'imashini, rushobora kuba rurimo amakosa.",
   "web.picker.label": "Ururimi",
   "web.picker.search": "Shakisha indimi",

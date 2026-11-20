@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "ენები · {site}",
-  "seo.languages.description": "წაიკითხეთ {site} თქვენს მშობლიურ ენაზე. ყველა ენა, რომელზეც საიტი ხელმისაწვდომია — თითოეული საკუთარ ენაზე დასახელებული.",
   "seo.ogImageAlt": "{title}: გადახედვის სურათი",
   "web.home.tagline": "თქვენი აპლიკაცია მზადაა. შექმნა აქ დაიწყეთ.",
-  "web.nav.languages": "ენები",
-  "web.languages.heading": "აირჩიეთ ენა",
   "web.notice.machineTranslation": "ეს გვერდი მანქანურად ითარგმნა და შეიძლება შეცდომები შეიცავდეს.",
   "web.picker.label": "ენა",
   "web.picker.search": "ენების ძიება",

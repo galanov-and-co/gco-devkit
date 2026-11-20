@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Kalbos · {site}",
-  "seo.languages.description": "Skaitykite svetainę {site} savo kalba. Visos kalbos, kuriomis ji pasiekiama, – kiekviena pavadinta savo kalba.",
   "seo.ogImageAlt": "{title}: peržiūros vaizdas",
   "web.home.tagline": "Jūsų programa paruošta. Pradėkite kurti čia.",
-  "web.nav.languages": "Kalbos",
-  "web.languages.heading": "Pasirinkite kalbą",
   "web.notice.machineTranslation": "Šis puslapis išverstas mašininiu būdu, todėl jame gali būti klaidų.",
   "web.picker.label": "Kalba",
   "web.picker.search": "Ieškoti kalbos",

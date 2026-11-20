@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Tindzimi · {site}",
-  "seo.languages.description": "Hlaya {site} hi ririmi ra wena. Tindzimi hinkwato leti sayiti yi kumekaka ha tona, yin'wana ni yin'wana yi vitaniwa hi ririmi ra yona.",
   "seo.ogImageAlt": "{title}: xifaniso xa nkombiso",
   "web.home.tagline": "Aplikexini ya wena yi lulamile. Sungula ku aka laha.",
-  "web.nav.languages": "Tindzimi",
-  "web.languages.heading": "Hlawula ririmi",
   "web.notice.machineTranslation": "Tluka leri ri hundzuluxiwile hi muchini naswona ri nga ha va ni swihoxo.",
   "web.picker.label": "Ririmi",
   "web.picker.search": "Lavisisa tindzimi",

@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Gagana · {site}",
-  "seo.languages.description": "Faitau {site} i lau lava gagana. O gagana uma e maua ai le upega tafaʻilagi, e taʻua taʻitasi i lona lava gagana.",
   "seo.ogImageAlt": "{title}: ata vaʻai muamua",
   "web.home.tagline": "Ua sauni lau polokalama. Amata le fausiaga iinei.",
-  "web.nav.languages": "Gagana",
-  "web.languages.heading": "Filifili se gagana",
   "web.notice.machineTranslation": "Na faʻaliliuina lenei itulau e se masini, ma e ono iai ni mea sesē.",
   "web.picker.label": "Gagana",
   "web.picker.search": "Suʻe gagana",

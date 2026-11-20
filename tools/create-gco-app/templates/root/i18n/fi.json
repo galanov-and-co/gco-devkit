@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Kielet · {site}",
-  "seo.languages.description": "Lue sivustoa {site} omalla kielelläsi. Kaikki kielet, joilla sivusto on saatavilla, kukin omakielisellä nimellään.",
   "seo.ogImageAlt": "{title}: esikatselukuva",
   "web.home.tagline": "Sovelluksesi on valmis. Aloita rakentaminen tästä.",
-  "web.nav.languages": "Kielet",
-  "web.languages.heading": "Valitse kieli",
   "web.notice.machineTranslation": "Tämä sivu on konekäännetty ja voi sisältää virheitä.",
   "web.picker.label": "Kieli",
   "web.picker.search": "Hae kieliä",

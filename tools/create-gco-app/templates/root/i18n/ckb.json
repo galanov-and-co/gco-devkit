@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "زمانەکان · {site}",
-  "seo.languages.description": "{site} بە زمانی خۆت بخوێنەوە. هەموو ئەو زمانانەی ماڵپەڕەکە پێیان بەردەستە، هەر یەکە بە زمانی خۆی ناونراوە.",
   "seo.ogImageAlt": "{title}: وێنەی پێشبینین",
   "web.home.tagline": "بەرنامەکەت ئامادەیە. لێرە دەست بە دروستکردن بکە.",
-  "web.nav.languages": "زمانەکان",
-  "web.languages.heading": "زمانێک هەڵبژێرە",
   "web.notice.machineTranslation": "ئەم پەڕەیە بە ئامێر وەرگێردراوە و لەوانەیە هەڵە تێدا بێت.",
   "web.picker.label": "زمان",
   "web.picker.search": "گەڕان لە زمانەکاندا",

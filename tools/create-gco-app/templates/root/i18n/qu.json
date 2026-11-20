@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Simikuna · {site}",
-  "seo.languages.description": "{site} nisqata kikin simiykipi ñawinchay. Kay sitio mayqin simikunapi kachkan chaykuna, sapankan kikin siminpi sutichasqa.",
   "seo.ogImageAlt": "{title}: qhawarina rikcha",
   "web.home.tagline": "Aplikasiyunniyki wakichisqaña. Kaypi ruwayta qallariy.",
-  "web.nav.languages": "Simikuna",
-  "web.languages.heading": "Simita akllay",
   "web.notice.machineTranslation": "Kay p'anqata makina t'ikrarqan, chayrayku pantaykuna kanman.",
   "web.picker.label": "Simi",
   "web.picker.search": "Simikunata maskay",

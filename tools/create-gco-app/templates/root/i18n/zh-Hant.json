@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "語言 · {site}",
-  "seo.languages.description": "以您自己的語言閱讀 {site}。本站支援的每一種語言，皆以該語言本身標示。",
   "seo.ogImageAlt": "{title}：預覽圖片",
   "web.home.tagline": "您的應用程式已就緒。從這裡開始建構。",
-  "web.nav.languages": "語言",
-  "web.languages.heading": "選擇語言",
   "web.notice.machineTranslation": "本頁由機器翻譯，可能含有錯誤。",
   "web.picker.label": "語言",
   "web.picker.search": "搜尋語言",

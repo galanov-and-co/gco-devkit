@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Språk · {site}",
-  "seo.languages.description": "Läs {site} på ditt eget språk. Alla språk som webbplatsen finns på, vart och ett angivet på sitt eget språk.",
   "seo.ogImageAlt": "{title}: förhandsbild",
   "web.home.tagline": "Din applikation är klar. Börja bygga här.",
-  "web.nav.languages": "Språk",
-  "web.languages.heading": "Välj ett språk",
   "web.notice.machineTranslation": "Den här sidan är maskinöversatt och kan innehålla fel.",
   "web.picker.label": "Språk",
   "web.picker.search": "Sök språk",

@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Bahsa · {site}",
-  "seo.languages.description": "Beuet {site} ngon bahsa droeneuh keudroe. Mandum bahsa nyang na bak situs nyoe, maseng-maseng ngon nan droe jih.",
   "seo.ogImageAlt": "{title}: gamba pratinjau",
   "web.home.tagline": "Aplikasi droeneuh ka siap. Mulai peugöt bak sinoe.",
-  "web.nav.languages": "Bahsa",
-  "web.languages.heading": "Pilèh bahsa",
   "web.notice.machineTranslation": "Laman nyoe geutarjamah lé mesén, mungkén na keusalahan.",
   "web.picker.label": "Bahsa",
   "web.picker.search": "Mita bahsa",

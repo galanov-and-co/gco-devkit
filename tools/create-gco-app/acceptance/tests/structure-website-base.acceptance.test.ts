@@ -134,9 +134,9 @@ async function assertWebsiteBase(
     'axe',
     'reporting',
   ]);
+  // The open language picker is axe-checked by the root e2e journey, not here.
   expect(axe.urls, `${label}: .axe.json scan path`).toEqual([
     { path: localeServing, name: 'Homepage' },
-    { path: `${localeServing}languages/`, name: 'Languages' },
   ]);
   expect(axe.reporting, `${label}: .axe.json reporting`).toEqual({
     outputDir: '.a11y',

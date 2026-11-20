@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Тыллар · {site}",
-  "seo.languages.description": "{site} сайты бэйэҕит тылгытынан ааҕыҥ. Сайт баар бары тыллара, хас биирдиитэ бэйэтин тылынан ааттаммыт.",
   "seo.ogImageAlt": "{title}: көрдөрүү ойуута",
   "web.home.tagline": "Программаҕыт бэлэм. Манна айан саҕалааҥ.",
-  "web.nav.languages": "Тыллар",
-  "web.languages.heading": "Тылы талыҥ",
   "web.notice.machineTranslation": "Бу сирэйи массыына тылбаастаабыт, онон сыыһалар баар буолуохтарын сөп.",
   "web.picker.label": "Тыл",
   "web.picker.search": "Тылы көрдөөҥ",

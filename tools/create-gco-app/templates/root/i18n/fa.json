@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "زبان‌ها · {site}",
-  "seo.languages.description": "{site} را به زبان خودتان بخوانید. فهرست همهٔ زبان‌هایی که سایت به آن‌ها در دسترس است؛ نام هر زبان به همان زبان نوشته شده است.",
   "seo.ogImageAlt": "{title}: تصویر پیش‌نمایش",
   "web.home.tagline": "برنامهٔ شما آماده است. از همین‌جا توسعهٔ آن را شروع کنید.",
-  "web.nav.languages": "زبان‌ها",
-  "web.languages.heading": "یک زبان انتخاب کنید",
   "web.notice.machineTranslation": "این صفحه به‌صورت ماشینی ترجمه شده است و ممکن است خطا داشته باشد.",
   "web.picker.label": "زبان",
   "web.picker.search": "جستجوی زبان‌ها",

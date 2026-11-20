@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Llingües · {site}",
-  "seo.languages.description": "Llei {site} na to llingua. Toles llingües nes que ta disponible el sitiu, cada una col so propiu nome.",
   "seo.ogImageAlt": "{title}: imaxe de vista previa",
   "web.home.tagline": "La to aplicación ta preparada. Empieza a crear equí.",
-  "web.nav.languages": "Llingües",
-  "web.languages.heading": "Escueyi una llingua",
   "web.notice.machineTranslation": "Esta páxina tradúxola una máquina y pue contener errores.",
   "web.picker.label": "Llingua",
   "web.picker.search": "Buscar llingües",

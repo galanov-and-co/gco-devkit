@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Baso · {site}",
-  "seo.languages.description": "Bacolah {site} jo baso awak surang. Sadonyo baso nan tasadio di situs ko, masiang-masiang disabuik dalam basonyo surang.",
   "seo.ogImageAlt": "{title}: gambar pratinjau",
   "web.home.tagline": "Aplikasi awak lah siap. Muloi mambangun dari siko.",
-  "web.nav.languages": "Baso",
-  "web.languages.heading": "Piliah baso",
   "web.notice.machineTranslation": "Laman ko ditarjamahkan dek mesin, mungkin ado nan salah.",
   "web.picker.label": "Baso",
   "web.picker.search": "Cari baso",

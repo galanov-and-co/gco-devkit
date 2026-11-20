@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Lenghis · {site}",
-  "seo.languages.description": "Lei {site} te tô lenghe. Dutis lis lenghis dulà che il sît al è disponibil, ognidune nomenade te sô lenghe.",
   "seo.ogImageAlt": "{title}: imagjin di anteprime",
   "web.home.tagline": "La tô aplicazion e je pronte. Scomence a costruî achì.",
-  "web.nav.languages": "Lenghis",
-  "web.languages.heading": "Sielç une lenghe",
   "web.notice.machineTranslation": "Cheste pagjine e je stade tradote di une machine e e podarès contignî erôrs.",
   "web.picker.label": "Lenghe",
   "web.picker.search": "Cîr lenghis",

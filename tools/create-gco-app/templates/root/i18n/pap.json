@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Idiomanan · {site}",
-  "seo.languages.description": "Lesa {site} den bo mes idioma. Tur idioma den kua e sitio ta disponibel, kada un nombrá den su mes idioma.",
   "seo.ogImageAlt": "{title}: imágen di preview",
   "web.home.tagline": "Bo aplikashon ta kla. Kuminsá traha aki.",
-  "web.nav.languages": "Idiomanan",
-  "web.languages.heading": "Skohe un idioma",
   "web.notice.machineTranslation": "E página aki a ser tradusí pa un mashin i por kontené eror.",
   "web.picker.label": "Idioma",
   "web.picker.search": "Buska idiomanan",

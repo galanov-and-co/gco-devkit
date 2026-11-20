@@ -2,7 +2,7 @@ import { getLanguage, getPseudoLocale, PROBED } from '@galanov-and-co/i18n/regis
 import type { Engine } from '@galanov-and-co/i18n/registry';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import {
@@ -14,6 +14,8 @@ import {
   withoutPseudoRuns,
 } from './helpers/i18n-sweep-coverage.js';
 import type { Locus } from './helpers/i18n-sweep-coverage.js';
+import { readJson, REPO_ROOT, WEBSITES } from './helpers/websites.js';
+import type { Website } from './helpers/websites.js';
 
 /**
  * The pseudo-locale sweeps and the browser's `Intl` capability probe, over every website the
@@ -27,8 +29,8 @@ import type { Locus } from './helpers/i18n-sweep-coverage.js';
  * and must not throw. `<html lang>` is `en-XA`. The words are looked for in every text the page
  * holds, shown or not, outside an element whose own `lang` differs from the page's (`readCopy`).
  * Inside such an element no text node may be, whole, the text of an English message the website's
- * pages show, every namespace but the app's (`APP_NAMESPACES`): copy leaked under a wrong `lang` is
- * one (`leakedMessages`; a message with a tag is not recognised). Content in its own language is
+ * pages show, every namespace but the app's (`APP_NAMESPACES`) and the language names (`LANGUAGE_NAMES`): copy
+ * leaked under a wrong `lang` is one (`leakedMessages`; a message with a tag is not recognised). Content in its own language is
  * reported only where a text node of it is a message's whole text: a word inline markup sets apart
  * that is a message, or a line that begins and ends with the fixed text of a message with a value.
  * Language tags are compared without regard to case.
@@ -50,8 +52,8 @@ import type { Locus } from './helpers/i18n-sweep-coverage.js';
  * right-to-left marks around it, which bound every literal run the transform overrode on its own
  * (`helpers/i18n-sweep-coverage.ts`).
  *
- * The site name is configuration, not a message, so it is not pseudo-localized; nor are the
- * language names on the languages page, each written in its own language.
+ * The site name is configuration, not a message, so it is not pseudo-localized; nor is each language's own name in
+ * the header's language picker, written in that language under its own `lang`.
  *
  * Counts are printed and asserted: a sweep that found no route, or no pseudo-localized text, has
  * tested nothing. A website `.gco.spec.json` lists with no page under `src/pages/[locale]/` fails the file before a
@@ -69,41 +71,9 @@ import type { Locus } from './helpers/i18n-sweep-coverage.js';
  * collator is not probed: ordering needs CLDR's exemplar strings, which the project does not carry.
  */
 
-const REPO_ROOT = path.resolve(import.meta.dirname, '..');
-
-interface Website {
-  readonly name: string;
-  /** The website's directory, relative to the repository root. */
-  readonly dir: string;
-  /** The path the website is served under: `/` when it is the only one, `/<name>/` otherwise. */
-  readonly base: string;
-  /** The site's name, `package.json`'s `config.PROJECT_NAME`: configuration, never a message. */
-  readonly siteName: string;
-}
-
-interface Spec {
-  readonly components?: readonly { type: string; name: string; path: string }[];
-}
-
-function readJson<T>(file: string): T {
-  return JSON.parse(readFileSync(path.join(REPO_ROOT, file), 'utf8')) as T;
-}
-
-const declared = (readJson<Spec>('.gco.spec.json').components ?? []).filter(
-  (component) => component.type === 'website',
-);
-const WEBSITES: readonly Website[] = declared.map((component) => ({
-  name: component.name,
-  dir: component.path,
-  base: declared.length === 1 ? '/' : `/${component.name}/`,
-  siteName: readJson<{ config: { PROJECT_NAME: string } }>(
-    path.join(component.path, 'package.json'),
-  ).config.PROJECT_NAME,
-}));
-
 const PAGE_EXTENSIONS = /\.(astro|md|mdx|html)$/;
 
-/** Every static localized route of a website, relative to `/<locale>/`: `''`, `languages/`. */
+/** Every static localized route of a website, relative to `/<locale>/`: `''` for `index.astro`, `about/` for `about.astro`. */
 function routes(website: Website): string[] {
   const root = path.join(REPO_ROOT, website.dir, 'src', 'pages', '[locale]');
   if (!existsSync(root)) return [];
@@ -168,13 +138,13 @@ async function englishWords(page: Page, website: Website): Promise<string[]> {
 // Control: a word of a website's message is read, and a word only the app's messages hold is not.
 test('the sweep reads the words of the site\u2019s messages and not the app\u2019s', () => {
   const catalog = {
-    'web.nav.languages': 'Languages',
+    'web.picker.label': 'Language',
     'app.home.title': 'Welcome',
     'native.ios.NSPhotoLibraryUsageDescription': 'The app reads the photos you choose.',
   };
-  expect(siteWords(catalog)).toEqual(['Languages']);
+  expect(siteWords(catalog)).toEqual(['Language']);
   expect(englishOutsidePseudo('Welcome', siteWords(catalog))).toEqual([]);
-  expect(englishOutsidePseudo('Languages', siteWords(catalog))).toEqual(['Languages']);
+  expect(englishOutsidePseudo('Language', siteWords(catalog))).toEqual(['Language']);
 });
 
 /** The user-facing attributes (portfolio/rules/i18n.md §2), as `local/no-hardcoded-user-string` reads them. */
@@ -322,8 +292,14 @@ function readCopy(): { copy: string; foreign: string[] } {
 }
 
 /**
- * The English messages the website's pages show, every namespace but the app's (`APP_NAMESPACES`), each as the
- * patterns a whole text node must match (`messagePatterns`).
+ * The key prefix of the language names the build writes for the picker. English's own name, under `lang="en"` on
+ * every page, is the English catalog's `language.en`: content in its own language, not a leaked message.
+ */
+const LANGUAGE_NAMES = 'language.';
+
+/**
+ * The English messages the website's pages show, every namespace but the app's (`APP_NAMESPACES`) and the language
+ * names (`LANGUAGE_NAMES`), each as the patterns a whole text node must match (`messagePatterns`).
  */
 async function sourceMessages(page: Page, website: Website): Promise<RegExp[]> {
   const response = await page.request.get(`${website.base}_i18n/en.json`);
@@ -332,7 +308,9 @@ async function sourceMessages(page: Page, website: Website): Promise<RegExp[]> {
   return messagePatterns(
     Object.fromEntries(
       Object.entries(catalog).filter(
-        ([key]) => !APP_NAMESPACES.some((prefix) => key.startsWith(prefix)),
+        ([key]) =>
+          !key.startsWith(LANGUAGE_NAMES) &&
+          !APP_NAMESPACES.some((prefix) => key.startsWith(prefix)),
       ),
     ),
   );

@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Viyowoyero · {site}",
-  "seo.languages.description": "Ŵazgani {site} mu chiyowoyero chinu. Viyowoyero vyose ivyo saiti yikusangikamo, chilichose chili na zina mu chiyowoyero chake.",
   "seo.ogImageAlt": "{title}: chithuzi chakuwonerapo",
   "web.home.tagline": "Apulikesheni yinu njakunozgeka. Ambani kuzenga pano.",
-  "web.nav.languages": "Viyowoyero",
-  "web.languages.heading": "Sankhani chiyowoyero",
   "web.notice.machineTranslation": "Peji iyi yikang'anamulika na makina, ntheura yingaŵa na mabudi.",
   "web.picker.label": "Chiyowoyero",
   "web.picker.search": "Penjani viyowoyero",

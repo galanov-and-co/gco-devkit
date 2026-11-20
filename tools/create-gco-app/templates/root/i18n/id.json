@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Bahasa · {site}",
-  "seo.languages.description": "Baca {site} dalam bahasa Anda sendiri. Semua bahasa yang tersedia di situs ini, masing-masing ditulis dalam bahasanya sendiri.",
   "seo.ogImageAlt": "{title}: gambar pratinjau",
   "web.home.tagline": "Aplikasi Anda sudah siap. Mulai bangun di sini.",
-  "web.nav.languages": "Bahasa",
-  "web.languages.heading": "Pilih bahasa",
   "web.notice.machineTranslation": "Halaman ini diterjemahkan oleh mesin dan mungkin mengandung kesalahan.",
   "web.picker.label": "Bahasa",
   "web.picker.search": "Cari bahasa",

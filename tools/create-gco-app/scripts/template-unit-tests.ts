@@ -126,8 +126,6 @@ export const NEEDS_THE_GENERATED_PROJECT: Readonly<Record<string, string>> = {
     'its subject imports `src/i18n/locales.ts`, which `gco-i18n sync` writes in the generated project',
   'templates/components/website/src/i18n/fonts.unit.test.ts':
     'imports `src/i18n/locales.ts`, which `gco-i18n sync` writes in the generated project',
-  'templates/components/website/src/i18n/language-list.unit.test.ts':
-    'imports `src/i18n/locales.ts`, which `gco-i18n sync` writes in the generated project',
   'templates/components/website/src/i18n/self-hosted-fonts.unit.test.ts':
     'its subject imports `@fontsource/*` CSS through Vite `?url`, and the packages are generated website ' +
     'dependencies',

@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Тілдер · {site}",
-  "seo.languages.description": "{site} сайтын өз тіліңізде оқыңыз. Сайттың барлық қолжетімді тілдері, әрқайсысы өз тілінде аталған.",
   "seo.ogImageAlt": "{title}: алдын ала қарау суреті",
   "web.home.tagline": "Қолданбаңыз дайын. Жасауды осы жерден бастаңыз.",
-  "web.nav.languages": "Тілдер",
-  "web.languages.heading": "Тілді таңдаңыз",
   "web.notice.machineTranslation": "Бұл бет машина арқылы аударылған және қателері болуы мүмкін.",
   "web.picker.label": "Тіл",
   "web.picker.search": "Тілдерді іздеу",

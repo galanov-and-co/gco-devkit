@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Ol Lanwis · {site}",
-  "seo.languages.description": "Ridim {site} long lanwis blong yu. Olgeta lanwis we saet ya i stap long hem, wanwan i gat nem long lanwis blong hem.",
   "seo.ogImageAlt": "{title}: pija blong luk fastaem",
   "web.home.tagline": "Aplikesen blong yu i rere. Yu save stat bildim hem long ples ya.",
-  "web.nav.languages": "Ol Lanwis",
-  "web.languages.heading": "Jusum wan lanwis",
   "web.notice.machineTranslation": "Wan masin i transletem pej ya, mo i save gat sam mistek long hem.",
   "web.picker.label": "Lanwis",
   "web.picker.search": "Lukaotem lanwis",

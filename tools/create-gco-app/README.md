@@ -330,6 +330,7 @@ The following variables are available in `.eta` template files:
 
 **Website** (`website/<name>/`)
 - Astro + React application with Tailwind/DaisyUI
+- A header language picker and a suggestion line in the browser's language, over `@galanov-and-co/i18n/picker`
 - Vitest (unit + integration), Playwright (VRT)
 - Docker setup, CI workflow (`website-main-ci.yml`)
 

@@ -11,7 +11,7 @@ describe('routeKeyFromGlobKey', () => {
     ['/src/pages/_index.meta.ts', 'index'],
     ['/src/pages/[locale]/index.astro', '[locale]'],
     ['/src/pages/[locale]/_index.meta.ts', '[locale]'],
-    ['/src/pages/[locale]/_languages.meta.ts', '[locale]/languages'],
+    ['/src/pages/[locale]/_about.meta.ts', '[locale]/about'],
     ['/src/pages/blog/_index.meta.ts', 'blog'],
     ['/src/pages/guide.md', 'guide'],
     ['/src/pages/my_page.astro', 'my_page'],
@@ -22,8 +22,8 @@ describe('routeKeyFromGlobKey', () => {
 
 describe('metaSiblingForAstroKey', () => {
   it('maps an .astro page to its underscore-prefixed .meta.ts sibling', () => {
-    expect(metaSiblingForAstroKey('/src/pages/[locale]/languages.astro')).toBe(
-      '/src/pages/[locale]/_languages.meta.ts',
+    expect(metaSiblingForAstroKey('/src/pages/[locale]/about.astro')).toBe(
+      '/src/pages/[locale]/_about.meta.ts',
     );
   });
 });

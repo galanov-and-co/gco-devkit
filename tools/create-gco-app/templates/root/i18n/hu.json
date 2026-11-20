@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Nyelvek · {site}",
-  "seo.languages.description": "Olvassa a(z) {site} oldalt a saját nyelvén. Itt minden nyelv szerepel, amelyen az oldal elérhető, mindegyik a saját nyelvén megnevezve.",
   "seo.ogImageAlt": "{title}: előnézeti kép",
   "web.home.tagline": "Az alkalmazás készen áll. Itt kezdheti a fejlesztést.",
-  "web.nav.languages": "Nyelvek",
-  "web.languages.heading": "Válasszon nyelvet",
   "web.notice.machineTranslation": "Ezt az oldalt gép fordította, ezért hibákat tartalmazhat.",
   "web.picker.label": "Nyelv",
   "web.picker.search": "Nyelvek keresése",

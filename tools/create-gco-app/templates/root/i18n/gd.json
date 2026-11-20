@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Cànanan · {site}",
-  "seo.languages.description": "Leugh {site} nad chànan fhèin. Gach cànan anns a bheil an làrach ri fhaighinn, gach fear ainmichte na chànan fhèin.",
   "seo.ogImageAlt": "{title}: ìomhaigh ro-sheallaidh",
   "web.home.tagline": "Tha an aplacaid agad deiseil. Tòisich air a togail an seo.",
-  "web.nav.languages": "Cànanan",
-  "web.languages.heading": "Tagh cànan",
   "web.notice.machineTranslation": "Chaidh an duilleag seo eadar-theangachadh le inneal agus dh'fhaodadh gu bheil mearachdan ann.",
   "web.picker.label": "Cànan",
   "web.picker.search": "Lorg cànanan",

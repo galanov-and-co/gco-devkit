@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Gbegbɔgblɔwo · {site}",
-  "seo.languages.description": "Xlẽ {site} le wò ŋutɔ wò gbe me. Gbegbɔgblɔ siwo katã me wòle, woyɔ wo dometɔ ɖe sia ɖe le eya ŋutɔ me.",
   "seo.ogImageAlt": "{title}: ŋgɔdokpɔ nɔnɔmetata",
   "web.home.tagline": "Wò dɔwɔnu la le klalo. Dze etutu gɔme le afi sia.",
-  "web.nav.languages": "Gbegbɔgblɔwo",
-  "web.languages.heading": "Tia gbegbɔgblɔ aɖe",
   "web.notice.machineTranslation": "Mɔ̃ aɖee ɖe axa sia gɔme, eye vodadawo ate ŋu anɔ eme.",
   "web.picker.label": "Gbegbɔgblɔ",
   "web.picker.search": "Di gbegbɔgblɔwo",

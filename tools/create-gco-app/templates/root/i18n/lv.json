@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Valodas · {site}",
-  "seo.languages.description": "Lasiet {site} savā valodā. Visas valodas, kurās vietne ir pieejama, katra nosaukta pati savā valodā.",
   "seo.ogImageAlt": "{title}: priekšskatījuma attēls",
   "web.home.tagline": "Jūsu lietotne ir gatava. Sāciet veidot to šeit.",
-  "web.nav.languages": "Valodas",
-  "web.languages.heading": "Izvēlieties valodu",
   "web.notice.machineTranslation": "Šī lapa ir tulkota automātiski, un tajā var būt kļūdas.",
   "web.picker.label": "Valoda",
   "web.picker.search": "Meklēt valodas",

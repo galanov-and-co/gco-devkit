@@ -120,6 +120,15 @@ Two pseudo-locales are generated from English, never translated: `en-XA` (accent
 finds text that is not in the catalog and layouts that break under longer text; `ar-XB` does the same right to
 left. They are served outside production only, never listed, indexed or offered, and the production deploy refuses
 an upload that carries one. `devkit/how-to/sync-and-check-locales.md` in the gco-wiki corpus is the procedure.
+<% if (it.components.some((c) => c.type === 'website')) { -%>
+
+Each website's header carries a language picker, `src/components/LanguagePicker.astro`: a row per language the
+website ships, pseudo-locales left out, each in its own name and linking the current page in that language, with a
+search. Choosing a row stores the choice in the `locale` cookie. Under the header, `src/components/LanguageOffer.astro`
+offers the browser's language when the page is in another, until the reader chooses a language or closes it. Both
+follow the attribute contract of `@galanov-and-co/i18n/picker` ("Language picker" in
+`node_modules/@galanov-and-co/i18n/README.md`): restyle them freely and keep the `data-lang-*` attributes.
+<% } -%>
 
 ## Dev Stack
 

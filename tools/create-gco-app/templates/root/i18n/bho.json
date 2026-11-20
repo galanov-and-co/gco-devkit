@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "भाषा · {site}",
-  "seo.languages.description": "{site} के आपन भाषा में पढ़ीं। ई साइट जवन-जवन भाषा में उपलब्ध बा, हर एक के नाँव ओही भाषा में दिहल बा।",
   "seo.ogImageAlt": "{title}: झलक के चित्र",
   "web.home.tagline": "रउरा एप्लिकेशन तैयार बा। बनावे के सुरुआत इहाँ से करीं।",
-  "web.nav.languages": "भाषा",
-  "web.languages.heading": "भाषा चुनीं",
   "web.notice.machineTranslation": "ई पन्ना मशीन से अनुवाद कइल गइल बा आ एह में गलती हो सकेला।",
   "web.picker.label": "भाषा",
   "web.picker.search": "भाषा खोजीं",

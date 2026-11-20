@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Kasa Ahorow · {site}",
-  "seo.languages.description": "Kenkan {site} wɔ wo ankasa kasa mu. Kasa biara a saa site yi wɔ mu nyinaa, a wɔakyerɛw emu biara din wɔ ne ankasa kasa mu.",
   "seo.ogImageAlt": "{title}: mfonini a wɔde kan hwɛ",
   "web.home.tagline": "Wo dwumadi no ayɛ krado. Fi ase kyekyere wɔ ha.",
-  "web.nav.languages": "Kasa Ahorow",
-  "web.languages.heading": "Paw kasa",
   "web.notice.machineTranslation": "Afidie na ɛkyerɛɛ krataafa yi ase, enti ebia mfomsoɔ bi wɔ mu.",
   "web.picker.label": "Kasa",
   "web.picker.search": "Hwehwɛ kasa ahorow",

@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "语言 · {site}",
-  "seo.languages.description": "用您自己的语言阅读 {site}。网站支持的所有语言都在此列出，每种语言均以该语言本身书写。",
   "seo.ogImageAlt": "{title}：预览图",
   "web.home.tagline": "您的应用已就绪。从这里开始构建。",
-  "web.nav.languages": "语言",
-  "web.languages.heading": "选择语言",
   "web.notice.machineTranslation": "本页由机器翻译，可能存在错误。",
   "web.picker.label": "语言",
   "web.picker.search": "搜索语言",
