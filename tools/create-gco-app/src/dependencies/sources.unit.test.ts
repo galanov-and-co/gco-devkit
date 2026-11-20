@@ -9,19 +9,13 @@ import {
   getDependencySources,
   overridesFor,
 } from './sources.js';
-import { isAtOrBelowWorkspace, isExactVersion } from './catalog-shape.js';
+import { firstPartyPinRefusal, isExactVersion } from './catalog-shape.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATES_DIR = path.resolve(__dirname, '../../templates');
 const REPO_ROOT = path.resolve(__dirname, '../../../..');
 
 /** Why an eslint-rules catalog pin fails against the package's version in this checkout, or `undefined`. */
-function eslintRulesRefusal(pin: string, version: string): string | undefined {
-  if (!isExactVersion(pin)) return `${JSON.stringify(pin)} is not an exact version`;
-  if (!isAtOrBelowWorkspace(pin, version)) return `${pin} is above the checkout's ${version}`;
-  return undefined;
-}
-
 describe('dependency sources', () => {
   it('loads pnpm catalog versions as the exact pins they are', async () => {
     const sources = await getDependencySources();
@@ -38,7 +32,7 @@ describe('dependency sources', () => {
       await readFile(path.join(REPO_ROOT, 'packages/eslint-rules/package.json'), 'utf-8'),
     ) as { version: string };
 
-    expect(eslintRulesRefusal(sources.catalogVersion('@galanov-and-co/eslint-rules'), version)).toBeUndefined();
+    expect(firstPartyPinRefusal(sources.catalogVersion('@galanov-and-co/eslint-rules'), version)).toBeUndefined();
   });
 
   // Renovate moves the pin only after a release publishes, so it may trail the workspace by any release, a major's
@@ -48,41 +42,37 @@ describe('dependency sources', () => {
     ['3.0.9', 'a patch below the checkout'],
     ['2.5.0', 'a major below the checkout'],
   ])('holds an eslint-rules pin of %j at a checkout of 3.1.0: %s', (pin) => {
-    expect(eslintRulesRefusal(pin, '3.1.0')).toBeUndefined();
+    expect(firstPartyPinRefusal(pin, '3.1.0')).toBeUndefined();
   });
 
   it.each([
-    ['3.1.1', "3.1.1 is above the checkout's 3.1.0"],
-    ['4.0.0', "4.0.0 is above the checkout's 3.1.0"],
+    ['3.1.1', "3.1.1 is above the workspace's 3.1.0"],
+    ['4.0.0', "4.0.0 is above the workspace's 3.1.0"],
     ['^3.1.0', '"^3.1.0" is not an exact version'],
     ['~3.1.0', '"~3.1.0" is not an exact version'],
     ['^4.0.0 || ^3.1.0', '"^4.0.0 || ^3.1.0" is not an exact version'],
   ])('refuses an eslint-rules pin of %j at a checkout of 3.1.0: %s', (pin, why) => {
-    expect(eslintRulesRefusal(pin, '3.1.0')).toBe(why);
+    expect(firstPartyPinRefusal(pin, '3.1.0')).toBe(why);
   });
 
   it('provides every React Native Intl polyfill peer from the catalog', async () => {
     const sources = await getDependencySources();
 
-    expect(
-      [
-        '@formatjs/intl-getcanonicallocales',
-        '@formatjs/intl-locale',
-        '@formatjs/intl-pluralrules',
-        '@formatjs/intl-numberformat',
-        '@formatjs/intl-datetimeformat',
-        '@formatjs/intl-relativetimeformat',
-        '@formatjs/intl-listformat',
-      ].map((name) => sources.catalogVersion(name)),
-    ).toEqual([
-      '3.3.1',
-      '5.4.3',
-      '6.4.0',
-      '9.5.0',
-      '7.9.0',
-      '12.4.0',
-      '8.4.0',
-    ]);
+    // Which version each pin holds is the next tests' concern (the versions packages/i18n tests); this one holds
+    // that every peer is there, as one exact release, so a FormatJS bump needs no edit here.
+    const notExact = [
+      '@formatjs/intl-getcanonicallocales',
+      '@formatjs/intl-locale',
+      '@formatjs/intl-pluralrules',
+      '@formatjs/intl-numberformat',
+      '@formatjs/intl-datetimeformat',
+      '@formatjs/intl-relativetimeformat',
+      '@formatjs/intl-listformat',
+    ]
+      .map((name) => [name, sources.catalog[name]] as const)
+      .filter(([, pin]) => !isExactVersion(pin))
+      .map(([name, pin]) => `${name}: ${JSON.stringify(pin ?? null)}`);
+    expect(notExact).toEqual([]);
   });
 
   // gco-devkit#892. Each FormatJS pin must satisfy every range the shipped i18n-cli and i18n declare: a pin outside

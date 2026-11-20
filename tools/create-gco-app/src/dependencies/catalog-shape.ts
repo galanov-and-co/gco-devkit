@@ -12,9 +12,12 @@ import semver from 'semver';
 
 const EXACT_VERSION = /^\d+\.\d+\.\d+$/;
 
-/** True when `spec` is one exact release, `x.y.z`: no range operator, no union, no prerelease, no protocol. */
+/**
+ * True when `spec` is one exact release, `x.y.z`: no range operator, no union, no prerelease, no protocol, and a
+ * version semver parses as written (so `01.2.3` is refused here rather than throwing in a later comparison).
+ */
 export function isExactVersion(spec: unknown): spec is string {
-  return typeof spec === 'string' && EXACT_VERSION.test(spec);
+  return typeof spec === 'string' && EXACT_VERSION.test(spec) && semver.valid(spec) === spec;
 }
 
 /**
@@ -23,4 +26,14 @@ export function isExactVersion(spec: unknown): spec is string {
  */
 export function isAtOrBelowWorkspace(pin: string, workspaceVersion: string): boolean {
   return semver.lte(pin, workspaceVersion);
+}
+
+/**
+ * Why a first-party `pin` fails the shared rule against the checkout's `workspaceVersion`, or `undefined` when it
+ * holds: it must be one exact release, at or below the workspace version.
+ */
+export function firstPartyPinRefusal(pin: unknown, workspaceVersion: string): string | undefined {
+  if (!isExactVersion(pin)) return `${JSON.stringify(pin ?? '')} is not an exact version`;
+  if (!isAtOrBelowWorkspace(pin, workspaceVersion)) return `${pin} is above the workspace's ${workspaceVersion}`;
+  return undefined;
 }

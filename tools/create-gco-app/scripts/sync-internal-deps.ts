@@ -87,7 +87,11 @@ export function applyUpdates(
   return { result, changes };
 }
 
-/** `npm view <name>@<version> version`, true only when it prints exactly that version. */
+/**
+ * `npm view <name>@<version> version`, true only when it prints exactly that version. A version the registry lacks
+ * prints nothing; a package it lacks fails with `E404`; both are false. Any other failure (network, auth, an
+ * unreachable registry) is thrown, so it is not reported as an unpublished release.
+ */
 export async function npmViewFinds(
   name: string,
   version: string,
@@ -96,8 +100,10 @@ export async function npmViewFinds(
   try {
     const { stdout } = await run('npm', ['view', `${name}@${version}`, 'version'], { cwd: REPO_ROOT });
     return stdout.trim() === version;
-  } catch {
-    return false;
+  } catch (error) {
+    const { message = '', stderr = '' } = error as { message?: string; stderr?: string };
+    if (/\bE404\b/.test(`${message}\n${stderr}`)) return false;
+    throw error;
   }
 }
 

@@ -115,12 +115,21 @@ describe('npmViewFinds', () => {
     });
   });
 
-  it('holds a version not found when npm prints nothing or fails', async () => {
+  it('holds a version not found when npm prints nothing or fails with E404', async () => {
     expect(await npmViewFinds('@galanov-and-co/eslint-rules', '3.1.0', () => Promise.resolve({ stdout: '' }))).toBe(false);
     expect(
       await npmViewFinds('@galanov-and-co/eslint-rules', '3.1.0', () =>
         Promise.reject(new Error('npm error code E404')),
       ),
     ).toBe(false);
+  });
+
+  it('throws any other npm failure instead of calling the release unpublished', async () => {
+    const outage = Object.assign(new Error('Command failed: npm view'), {
+      stderr: 'npm error code ECONNREFUSED\nnpm error errno ECONNREFUSED',
+    });
+    await expect(npmViewFinds('@galanov-and-co/eslint-rules', '3.1.0', () => Promise.reject(outage))).rejects.toBe(
+      outage,
+    );
   });
 });

@@ -16,7 +16,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { createProject } from './create.js';
-import { isAtOrBelowWorkspace, isExactVersion } from './dependencies/catalog-shape.js';
+import { firstPartyPinRefusal } from './dependencies/catalog-shape.js';
 
 const AGENT = '@galanov-and-co/agent';
 /** The agent and the two harness packages, each with its directory in this repository. */
@@ -103,17 +103,11 @@ afterAll(async () => {
  * below that version, any major: a release pull request moves the workspace past the pin and stays green, and
  * Renovate moves the pin once the release publishes.
  */
-function pinRefusal(pin: string | undefined, version: string): string | undefined {
-  if (!isExactVersion(pin)) return `${JSON.stringify(pin ?? '')} is not an exact version`;
-  if (!isAtOrBelowWorkspace(pin, version)) return `${pin} is above the workspace's ${version}`;
-  return undefined;
-}
-
 describe("the scaffold catalog and gco-i18n translate's model layer", () => {
   it.each(Object.keys(MODEL_LAYER))("pins %s exactly, at or below the workspace package's version", (name) => {
     const version = workspaceVersions.get(name);
     expect(version, `the workspace version of ${name}`).toBeTruthy();
-    expect(pinRefusal(source.catalog[name], version!), `the catalog's ${name}`).toBeUndefined();
+    expect(firstPartyPinRefusal(source.catalog[name], version!), `the catalog's ${name}`).toBeUndefined();
   });
 
   it.each([
@@ -121,7 +115,7 @@ describe("the scaffold catalog and gco-i18n translate's model layer", () => {
     ['1.0.1', 'a patch below the workspace'],
     ['0.9.0', 'a major below the workspace'],
   ])('holds %j at a workspace version of 1.0.2: %s', (pin) => {
-    expect(pinRefusal(pin, '1.0.2')).toBeUndefined();
+    expect(firstPartyPinRefusal(pin, '1.0.2')).toBeUndefined();
   });
 
   it.each<[string | undefined, string]>([
@@ -133,7 +127,7 @@ describe("the scaffold catalog and gco-i18n translate's model layer", () => {
     ['^2.0.0 || ^1.0.0', '"^2.0.0 || ^1.0.0" is not an exact version'],
     [undefined, '"" is not an exact version'],
   ])('refuses %j at a workspace version of 1.0.2: %s', (pin, why) => {
-    expect(pinRefusal(pin, '1.0.2')).toBe(why);
+    expect(firstPartyPinRefusal(pin, '1.0.2')).toBe(why);
   });
 });
 
