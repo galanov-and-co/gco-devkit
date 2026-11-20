@@ -140,11 +140,10 @@ beforeAll(async () => {
     await run('pnpm', ['pack', '--config.ignore-scripts=true', '--pack-destination', work, '--json'], PACKAGE_ROOT),
   ) as typeof packed;
 
-  await run(
-    process.execPath,
-    [TSC, '--project', 'tsconfig.build.json', '--outDir', path.join(work, 'fresh-build')],
-    PACKAGE_ROOT,
-  );
+  // Both builds `pnpm build` runs: the package, then `./picker` under the DOM library its own config adds.
+  for (const project of ['tsconfig.build.json', 'src/picker/tsconfig.build.json']) {
+    await run(process.execPath, [TSC, '--project', project, '--outDir', path.join(work, 'fresh-build')], PACKAGE_ROOT);
+  }
 
   consumer = path.join(work, 'consumer');
   const dependencies: Record<string, string> = { [manifest.name]: `file:${packed.filename}` };

@@ -6,9 +6,15 @@ settings:
 
 catalogs:
   default:
+    '@types/jsdom':
+      specifier: ^30.0.0
+      version: 30.0.0
     '@types/node':
       specifier: ^26.1.1
       version: 26.6.6
+    jsdom:
+      specifier: ^30.0.1
+      version: 30.1.3
     prettier:
       specifier: ^3.8.3
       version: 3.10.0
@@ -519,6 +525,9 @@ importers:
       '@galanov-and-co/vitest-no-skips':
         specifier: workspace:*
         version: link:../vitest-no-skips
+      '@types/jsdom':
+        specifier: 'catalog:'
+        version: 30.0.0
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.6
@@ -543,6 +552,9 @@ importers:
       globals:
         specifier: ^17.0.0
         version: 17.14.0
+      jsdom:
+        specifier: 'catalog:'
+        version: 30.1.3
       react:
         specifier: 19.3.1
         version: 19.3.1

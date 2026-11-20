@@ -49,6 +49,10 @@
     "./build": {
       "types": "./dist/build/index.d.ts",
       "default": "./dist/build/index.js"
+    },
+    "./picker": {
+      "types": "./dist/picker/index.d.ts",
+      "default": "./dist/picker/index.js"
     }
   },
   "files": [
@@ -62,12 +66,12 @@
     "access": "restricted"
   },
   "scripts": {
-    "build": "tsc --project tsconfig.build.json",
+    "build": "tsc --project tsconfig.build.json && tsc --project src/picker/tsconfig.build.json",
     "prebuild": "rm -rf dist",
     "prepare": "pnpm build",
     "test": "pnpm lint:tsc && vitest run --config vitest.config.ts ${GCO_VITEST_SHARD:+--shard=$GCO_VITEST_SHARD} && vitest run --config vitest.workers.config.ts ${GCO_VITEST_SHARD:+--shard=$GCO_VITEST_SHARD}",
     "test:engines": "vitest run --config vitest.engines.config.ts",
-    "lint:tsc": "tsc --noEmit && tsc --noEmit --project test/tsconfig.json && tsc --noEmit --project tsconfig.vitest.json",
+    "lint:tsc": "tsc --noEmit && tsc --noEmit --project src/picker/tsconfig.json && tsc --noEmit --project test/tsconfig.json && tsc --noEmit --project tsconfig.vitest.json",
     "lint:code": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix",
     "quality:local": "pnpm lint:tsc && pnpm build && pnpm test",
@@ -131,6 +135,7 @@
     "@galanov-and-co/config-typescript": "workspace:*",
     "@galanov-and-co/eslint-rules": "workspace:*",
     "@galanov-and-co/vitest-no-skips": "workspace:*",
+    "@types/jsdom": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
@@ -139,6 +144,7 @@
     "esbuild": "^0.28.2",
     "eslint": "^10.0.0",
     "globals": "^17.0.0",
+    "jsdom": "catalog:",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "semver": "^7.7.4",

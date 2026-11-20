@@ -16,7 +16,8 @@ One folder under `src/` and one entry point per place the code runs. Every entry
 | `./workers/lean` | The same `catalogFor` without the FormatJS classes, for a Worker, or a frontend's server on Workers, none of whose languages loads format data (`src/workers/lean.ts`; see [Messages](#messages), "In a Worker") | Cloudflare Worker |
 | `./routing` | A frontend's root negotiation, `createLocaleRouter`, `localeRedirect`, `isComponentRoot`, `acceptLanguageTags` and `cookieValue`; the cookie it reads the stored preference from, `LOCALE_COOKIE_NAME`; and that cookie's writer for a language switcher, `localeCookie` with `LOCALE_COOKIE_MAX_AGE_SECONDS` (see [Routing](#routing)) (`src/routing/`) | Cloudflare Worker, SSR middleware, browser (the cookie writer) |
 | `./react` | `withJsx`: `t.jsx` for React and React Native; React is a peer declared optional (see [Install](#install)) (`src/react/`) | React, React Native |
-| `./build` | The catalog compiler and the type generator `gco-i18n sync` runs, the pseudo-locale and transliteration transforms `gco-i18n translate` runs, a picker's [language names and match table](#build-language-names-and-the-match-table), and the [build gates](#build-gates) (`src/build/`) | Build step (Node) |
+| `./picker` | The browser module a language picker runs, `initLanguagePicker`; the search the mobile sheet shares, `searchLanguages`; and the lean matcher, `leanMatch` (see [Language picker](#language-picker)) (`src/picker/`) | Browser; `searchLanguages` everywhere |
+| `./build` | The catalog compiler and the type generator `gco-i18n sync` runs, the pseudo-locale and transliteration transforms `gco-i18n translate` runs, a picker's [language names and match table](#build-language-names-and-the-match-table) and [markup check](#the-markup-check), and the [build gates](#build-gates) (`src/build/`) | Build step (Node) |
 | `./registry` | The language registry, the matcher, a picker's rows (`pickerRows`), format resolution and the `.gco.spec.json` language sets (`src/registry/`) | Everywhere |
 | `./react-native` | The `Intl` polyfill wiring (`src/react-native/`) | React Native |
 | `./polyfill/react-native` | Alias of `./react-native`, the path a React Native root layout imports; it resolves to the same module, so importing both installs the polyfills once | React Native |
@@ -558,6 +559,91 @@ command line.
   comes out as a wide gap on iOS when the app's Latin face has none. create-gco-app's mobile template checks each
   bundled face against every character its languages print (`tests/font-coverage.unit.test.ts`).
 
+## Language picker
+
+`./picker` is the browser module behind a page's language picker. The product writes the markup and the module
+binds it through data attributes, the lean attribute contract below, and the offer also reads `<html lang>`. It
+reads nothing else, and it never reads or writes a class. The match table comes from the product's build (`writeMatchTable`, above); the module carries the
+matcher but not the table.
+
+```ts
+import { initLanguagePicker } from '@galanov-and-co/i18n/picker';
+import { table } from './i18n/picker-table.js';
+
+initLanguagePicker({ table });
+```
+
+Importing the entry touches no browser global; only `initLanguagePicker` does. React Native imports
+`searchLanguages` from it.
+
+### The contract
+
+| Hook | Where | Required | What the module does with it |
+|---|---|---|---|
+| `data-lang-picker` | the `[popover][id]` root | yes | Binds one picker per root |
+| `[popovertarget="<root id>"]` | every trigger | at least one | Sets `aria-expanded="false"` at init, syncs it on the root's `toggle` |
+| `data-lang-search` | an `input`, labelled | no | Filters and ranks rows on `input` |
+| `data-lang-list` | the rows' parent | yes | Its direct children are rows; each holds one `a[href][hreflang]` |
+| The first `[lang][dir]` inside the row's link | the own-name element | yes | Read for the offer's `lang` and `dir` |
+| `aria-current="true"` | the current row's link | yes, but no current on a pseudo-locale page | Left alone |
+| `data-lang-empty` | a `role="status"` element shipped `hidden` | yes | Shown when no row matches |
+| `data-lang-offer="<url prefix>"` | the suggestion line, shipped `hidden` | no | Decides and shows the offer |
+| `data-lang-offer-line`, `-link`, `-close` | inside the offer; close is a `<button>` | with the offer | Filled from the fetched strings |
+
+The module writes `hidden` on rows, the empty element and the offer; the order of rows, by moving them in the DOM;
+`data-lang-suggested` on the rows it moves up; `aria-expanded` on triggers; focus; the offer's slot text, its link's
+`href` and `hreflang`, its `lang` and `dir`, and the close button's `aria-label`; and the `locale` and `lang-offer`
+cookies. Everything else is the product's markup. Without JavaScript the rows are links and the popover is native,
+so the picker opens and every link works; search, ordering and the offer need the module. The module hides with
+the `hidden` attribute, so a product style that sets `display` on rows, the empty element or the offer must leave
+`[hidden]` hidden.
+
+### Behaviour
+
+- **Browser languages first.** Each of the first four `navigator.languages` is matched alone through `leanMatch`,
+  and the distinct hits move, in that order, to the top of the list, marked `data-lang-suggested`. Reading, focus and
+  visual order stay the same, after a search too. Clearing the search restores that order.
+- **Search.** A row's text is its link's text (own name and page-language name) and its `hreflang`. Both sides are
+  lower-cased, NFD-normalized and stripped of U+0300–U+036F only, so Latin accents fold while Indic and other marks
+  stay. Rows with a word starting with the query come first, then rows containing it, each group in list order; the
+  rest are hidden, and with none left the empty element shows. `searchLanguages(rows, query)` is the same ranking
+  over `{ tag, own, name }` rows. Keep whitespace between the two names inside the link: without it they read as one
+  word, and a query for the second ranks as a substring match.
+- **Keyboard.** ArrowDown and ArrowUp move through the visible links, in their on-screen order; ArrowDown from
+  search reaches the first link, and ArrowUp on the first link returns to search. Home and End act on links only. A
+  printable key on a link moves to search and lands in it. Escape closes the picker in one press (`preventDefault()`,
+  then `hidePopover()`, since a search field would otherwise only clear) and returns focus to the trigger that
+  opened it.
+- **The stored choice.** A click on a row link or the offer link writes the `locale` cookie through `localeCookie`
+  (`./routing`), which a root redirect reads.
+- **The offer.** At init, with neither a `locale` nor a `lang-offer` cookie, `leanMatch(navigator.languages,
+  table)` is computed. When it names a tag whose language subtag differs from `<html lang>`'s and a row links it,
+  the module fetches `<prefix>/<tag>.json` (`{ line, link, close }`, written by `gco-i18n sync`), fills the slots,
+  gives the link the row's `href` and `hreflang`, copies the row's own-name `lang` and `dir` onto the offer and sets
+  the close button's `aria-label`, then shows it. Variants of one language (`pt` and `pt-PT`) share one offer line,
+  so none is offered between them. Close writes `lang-offer=1` for a year and hides the line. A failed fetch shows
+  nothing, and most visits fetch nothing.
+- **Size.** `test/picker-size.integration.test.ts` bundles the entry with esbuild (minified ESM, ES2020, browser)
+  and holds it at 2,048 B gzip -9 or less, the matcher included and the table excluded.
+
+### The markup check
+
+`checkPickerMarkup(document, { shipped, current })` in `./build` returns one problem per missing hook or attribute,
+naming it, and an empty list when the markup is complete. A product's build test runs it over each built page:
+
+- one picker root with `popover` and `id`;
+- a trigger with an accessible name (`aria-label`, `aria-labelledby` or text; the check accepts no other naming)
+  and no static `aria-expanded`;
+- a labelled search, when present;
+- rows whose `hreflang` set equals the shipped set without the pseudo-locales;
+- each row's own-name element, the first `[lang][dir]` inside its link, with the row's `lang` and the registry's `dir`;
+- exactly one `aria-current="true"` row, on `current`, or none on a pseudo-locale page;
+- the empty element with `role="status"` and `hidden`;
+- when present, the offer's URL prefix, its slots, its close `<button>`, and `hidden`.
+
+Its `document` is typed by the members it reads (`MarkupDocument`), so any parser's document works and `./build`
+needs no DOM library.
+
 ## The capability probe
 
 React Native's Hermes engine implements `Intl` in part: `Collator` is complete, `DateTimeFormat` and
@@ -949,7 +1035,11 @@ The package-level tests live in `test/`, type-checked by `test/tsconfig.json` wi
   checks that `dist/` is what the current sources compile to, so run `pnpm build` before a bare
   `vitest run`; `quality:local` does.
 
-`lint:tsc` type-checks both projects.
+`src/picker/` is its own TypeScript project (`src/picker/tsconfig.json`, with the DOM library), excluded from the
+root one, so no other entry point, the Worker code included, can reach a DOM global. `build` compiles it after the
+root build, from `src/picker/tsconfig.build.json`. Its unit tests run under jsdom.
+
+`lint:tsc` type-checks every project.
 
 `test` runs `lint:tsc` itself — `pnpm lint:tsc && vitest run` — rather than relying on a `pretest`
 hook, and that is deliberate twice over.
