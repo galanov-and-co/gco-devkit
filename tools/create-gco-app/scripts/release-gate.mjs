@@ -22,7 +22,8 @@
  * the release pull requests by head-ref prefix: create-gco-app's, with its head SHA, and every library's. It fetches
  * `origin/main` and that head, then reports every condition that holds:
  *
- * - a first-party catalog pin on the head that differs from its package's version on `origin/main`;
+ * - a first-party catalog pin on the head, in the default catalog or a named one, that differs from its package's
+ *   version on `origin/main`;
  * - a first-party catalog entry with no workspace package, or a read that finds no first-party entry or no workspace
  *   package at all;
  * - an open library release pull request for a component the catalog names, the component mapped through
@@ -31,8 +32,8 @@
  *
  * It posts `failure` on the head SHA it read when any holds and `success` when none does, the description the first
  * reason cut to the 140 characters GitHub accepts, and the log every reason. A failed read before it has the head SHA
- * (no token, or the list failing) posts nothing and exits 1. Once it has the head SHA, git exiting non-zero posts
- * `error` and exits 1. With no create-gco-app release pull request open it posts nothing: `decide` exits 0, and
+ * (no token, or the list failing) posts nothing and exits 1. Once it has the head SHA, git exiting non-zero, or a
+ * catalog or manifest it cannot read, posts `error` and exits 1. With no create-gco-app release pull request open it posts nothing: `decide` exits 0, and
  * `--before-merge` exits 1, since there is nothing to merge. `--before-merge` exits 0 only when it posted `success`.
  */
 
@@ -62,7 +63,7 @@ const WORKSPACE_PACKAGE = /^(packages|tools|configs)\/[^/]+\/package\.json$/;
 export function firstPartyCatalog(text) {
   const entries = [];
   let inCatalogs = false;
-  for (const line of text.split('\n')) {
+  for (const line of text.split(/\r?\n/)) {
     if (line.trim() === '' || /^\s*#/.test(line)) continue;
     if (!/^\s/.test(line)) {
       const top = /^(['"]?)([^'":\s]+)\1\s*:/.exec(line)?.[2];

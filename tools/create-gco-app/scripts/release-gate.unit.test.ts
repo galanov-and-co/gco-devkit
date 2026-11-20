@@ -331,6 +331,15 @@ describe('release-gate.mjs decide', () => {
     expect(posts(calls).map((p) => p.state)).toEqual(['success']);
   });
 
+  it('reads a catalog checked out with CRLF line endings', () => {
+    const s = green();
+    s.head[CATALOG_PATH] = catalogFile([`'${I18N}': 3.5.0`, `'${TOOLKIT}': 2.2.0`]).replace(
+      /\n/g,
+      '\r\n',
+    );
+    expect(failure(s).description).toBe(`${TOOLKIT} is pinned at 2.2.0; main has 3.0.0`);
+  });
+
   it('reads no top-level block after the catalogs', () => {
     const s = green();
     s.head[CATALOG_PATH] =

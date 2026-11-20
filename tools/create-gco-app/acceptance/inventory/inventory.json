@@ -2546,6 +2546,7 @@
       "scaffolder|scripts/release-gate.unit.test.ts > release-gate.mjs decide > posts nothing and fails on an empty token, calling no gh",
       "scaffolder|scripts/release-gate.unit.test.ts > release-gate.mjs decide > posts nothing and fails when the list fails",
       "scaffolder|scripts/release-gate.unit.test.ts > release-gate.mjs decide > posts success on the release head when every pin equals main and no named library is pending",
+      "scaffolder|scripts/release-gate.unit.test.ts > release-gate.mjs decide > reads a catalog checked out with CRLF line endings",
       "scaffolder|scripts/release-gate.unit.test.ts > release-gate.mjs decide > reads a first-party pin in a named catalog, so it is never passed unread",
       "scaffolder|scripts/release-gate.unit.test.ts > release-gate.mjs decide > reads a third-party entry whose comment names a first-party package",
       "scaffolder|scripts/release-gate.unit.test.ts > release-gate.mjs decide > reads no top-level block after the catalogs",
