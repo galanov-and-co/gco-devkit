@@ -39,13 +39,16 @@ function load(
   edit?.();
   const picker = document.querySelector<HTMLElement>('[data-lang-picker]')!;
   // jsdom has no popover API and hides every [popover], since its :popover-open never matches, and it will not
-  // focus inside a hidden element. The stubs hold the open state as an inline display, which beats that rule, and
-  // fire toggle as a browser does.
+  // focus inside a `display: none` ancestor. The stubs hold the open state as an inline display, which beats that
+  // rule, and fire toggle at once, where a browser queues it.
+  let isOpen = false;
   const setOpen = (state: boolean): void => {
+    isOpen = state;
     picker.style.display = state ? 'block' : '';
     picker.dispatchEvent(Object.assign(new Event('toggle'), { newState: state ? 'open' : 'closed' }));
   };
   picker.showPopover = () => setOpen(true);
+  // The spy counts the module's closes only; a trigger click below closes without it.
   picker.hidePopover = () => {
     hidePopover();
     setOpen(false);
@@ -53,9 +56,7 @@ function load(
   initLanguagePicker({ table: TABLE });
   // Bound after the module, as popovertarget's own activation runs after the page's click listeners.
   for (const trigger of document.querySelectorAll<HTMLElement>('[popovertarget]')) {
-    trigger.addEventListener('click', () =>
-      picker.style.display === 'block' ? picker.hidePopover() : picker.showPopover(),
-    );
+    trigger.addEventListener('click', () => setOpen(!isOpen));
   }
   if (open) q('[popovertarget]').click();
   return picker;
@@ -233,6 +234,8 @@ describe('initLanguagePicker', () => {
     expect(escape.defaultPrevented).toBe(true);
     expect(hidePopover).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(trigger);
+    // Closed with no trigger click, so aria-expanded must follow the popover's toggle, not the clicks.
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
   });
 
   it('stores the choice in the locale cookie when a row is clicked', () => {
