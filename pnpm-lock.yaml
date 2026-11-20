@@ -951,6 +951,9 @@ importers:
       globals:
         specifier: ^17.0.0
         version: 17.14.0
+      minimatch:
+        specifier: ^11.0.4
+        version: 11.0.4
       prettier:
         specifier: ^3.9.6
         version: 3.10.0

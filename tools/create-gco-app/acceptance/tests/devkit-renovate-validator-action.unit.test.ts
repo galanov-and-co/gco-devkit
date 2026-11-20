@@ -355,6 +355,13 @@ describe('validate-renovate-config: the image and its pin', () => {
         value: '0 days',
         matchers: { matchDatasources: ['github-tags'], matchPackageNames: ['galanov-and-co/**'] },
       },
+      // The npm manager alone: the image pin and every renovate-version are custom.regex upgrades, out of its reach.
+      {
+        file: PRESET,
+        key: 'minimumReleaseAge',
+        value: '8 days',
+        matchers: { matchManagers: ['npm'], matchPackageNames: ['!@galanov-and-co/**'] },
+      },
       {
         file: 'renovate.json',
         key: 'minimumReleaseAge',
@@ -377,7 +384,7 @@ describe('validate-renovate-config: the image and its pin', () => {
       {
         file: 'renovate.json',
         key: 'minimumReleaseAge',
-        value: '7 days',
+        value: '8 days',
         matchers: {
           matchFileNames: [
             'packages/agent/package.json',
