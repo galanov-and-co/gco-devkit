@@ -1,0 +1,41 @@
+<% const hasPostgres = (it.componentDatabases || []).some((d) => d.type === 'postgres'); -%>
+//go:build integration
+
+<% if (!hasPostgres) { -%>
+// This service has no database bound, so none of its tests start Postgres;
+// binding Postgres renders this file's test.
+package testutil
+<% } else { -%>
+package testutil
+
+import (
+	"os"
+	"testing"
+	"time"
+
+	"github.com/moby/moby/client"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"github.com/testcontainers/testcontainers-go"
+)
+
+// The reaper this test's Postgres started under is the one every package of a `go test ./...` run shares, so it must
+// run with the reconnection timeout testutil sets (or the environment's own), not the library's 10 s.
+func TestNewTestDatabaseURL_ReaperWaitsOutTheGapsBetweenPackages(t *testing.T) {
+	setting, err := time.ParseDuration(os.Getenv(ryukReconnectionTimeoutEnv))
+	require.NoError(t, err, "testutil sets %s", ryukReconnectionTimeoutEnv)
+
+	NewTestDatabaseURL(t)
+
+	cli, err := testcontainers.NewDockerClientWithOpts(t.Context())
+	require.NoError(t, err)
+
+	t.Cleanup(func() { assert.NoError(t, cli.Close()) })
+
+	// Testcontainers names a session's reaper reaper_<session ID>.
+	reaper, err := cli.ContainerInspect(t.Context(), "reaper_"+testcontainers.SessionID(), client.ContainerInspectOptions{})
+	require.NoError(t, err)
+
+	assert.Contains(t, reaper.Container.Config.Env, ryukReconnectionTimeoutEnv+"="+setting.String())
+}
+<% } -%>
