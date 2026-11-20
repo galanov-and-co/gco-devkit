@@ -562,8 +562,8 @@ command line.
 ## Language picker
 
 `./picker` is the browser module behind a page's language picker. The product writes the markup and the module
-binds it through data attributes, the lean attribute contract below. It reads nothing else, and it never reads or
-writes a class. The match table comes from the product's build (`writeMatchTable`, above); the module carries the
+binds it through data attributes, the lean attribute contract below, and the offer also reads `<html lang>`. It
+reads nothing else, and it never reads or writes a class. The match table comes from the product's build (`writeMatchTable`, above); the module carries the
 matcher but not the table.
 
 ```ts
@@ -585,7 +585,7 @@ Importing the entry touches no browser global; only `initLanguagePicker` does. R
 | `data-lang-search` | an `input`, labelled | no | Filters and ranks rows on `input` |
 | `data-lang-list` | the rows' parent | yes | Its direct children are rows; each holds one `a[href][hreflang]` |
 | The first `[lang][dir]` inside the row's link | the own-name element | yes | Read for the offer's `lang` and `dir` |
-| `aria-current="true"` | the current row's link | yes, but no current on a pseudo-locale page | Read only |
+| `aria-current="true"` | the current row's link | yes, but no current on a pseudo-locale page | Left alone |
 | `data-lang-empty` | a `role="status"` element shipped `hidden` | yes | Shown when no row matches |
 | `data-lang-offer="<url prefix>"` | the suggestion line, shipped `hidden` | no | Decides and shows the offer |
 | `data-lang-offer-line`, `-link`, `-close` | inside the offer; close is a `<button>` | with the offer | Filled from the fetched strings |
@@ -632,7 +632,8 @@ the `hidden` attribute, so a product style that sets `display` on rows, the empt
 naming it, and an empty list when the markup is complete. A product's build test runs it over each built page:
 
 - one picker root with `popover` and `id`;
-- a trigger with an accessible name and no static `aria-expanded`;
+- a trigger with an accessible name (`aria-label`, `aria-labelledby` or text; the check accepts no other naming)
+  and no static `aria-expanded`;
 - a labelled search, when present;
 - rows whose `hreflang` set equals the shipped set without the pseudo-locales;
 - each row's own-name element, the first `[lang][dir]` inside its link, with the row's `lang` and the registry's `dir`;

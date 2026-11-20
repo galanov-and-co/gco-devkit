@@ -129,6 +129,16 @@ describe('checkPickerMarkup', () => {
       /row ar's link has no own-name element/,
     ],
     [
+      'a padded own-name lang',
+      (d) => one(d, 'a[hreflang="ar"] [lang]').setAttribute('lang', ' ar'),
+      /row ar's link's first \[lang\]\[dir\] has lang=" ar", not its own name's "ar"/,
+    ],
+    [
+      'a padded own-name dir',
+      (d) => one(d, 'a[hreflang="ar"] [lang]').setAttribute('dir', ' rtl'),
+      /row ar's own name has dir=" rtl", not "rtl"/,
+    ],
+    [
       'an own name with the wrong dir',
       (d) => one(d, 'a[hreflang="ar"] [lang]').setAttribute('dir', 'ltr'),
       /row ar's own name has dir="ltr", not "rtl"/,

@@ -103,13 +103,14 @@ export function checkPickerMarkup(
     const own = link.querySelector('[lang][dir]');
     if (own === null)
       problems.push(`row ${tag}'s link has no own-name element with lang="${tag}" and dir`);
-    else if (attribute(own, 'lang') !== tag)
+    // Untrimmed: the module copies both onto the offer as written.
+    else if (own.getAttribute('lang') !== tag)
       problems.push(
-        `row ${tag}'s link's first [lang][dir] has lang="${attribute(own, 'lang')}", not its own name's "${tag}"`,
+        `row ${tag}'s link's first [lang][dir] has lang="${own.getAttribute('lang') ?? ''}", not its own name's "${tag}"`,
       );
-    else if (DIRECTION.has(tag) && attribute(own, 'dir') !== DIRECTION.get(tag)) {
+    else if (DIRECTION.has(tag) && own.getAttribute('dir') !== DIRECTION.get(tag)) {
       problems.push(
-        `row ${tag}'s own name has dir="${attribute(own, 'dir')}", not "${DIRECTION.get(tag) ?? ''}"`,
+        `row ${tag}'s own name has dir="${own.getAttribute('dir') ?? ''}", not "${DIRECTION.get(tag) ?? ''}"`,
       );
     }
     const ariaCurrent = link.getAttribute('aria-current');
