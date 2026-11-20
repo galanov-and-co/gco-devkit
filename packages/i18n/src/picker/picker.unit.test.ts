@@ -252,6 +252,59 @@ describe('initLanguagePicker', () => {
     }
   });
 
+  it.each([
+    ['Escape', () => press(search(), 'Escape')],
+    ['a click outside', () => dismiss()],
+    ['its trigger', () => q('[popovertarget="languages"]').click()],
+  ])('reopens unfiltered, browser languages first, after a search it closed on by %s', (_, close) => {
+    setLanguages(['fr-CA', 'de']);
+    load();
+    const order = visibleTags();
+    expect(order.slice(0, 2)).toEqual(['fr', 'de']);
+    // `deutsch` moves a row from the middle of the list to its end; `zzz` hides every row.
+    for (const query of ['deutsch', 'zzz']) {
+      type(query);
+      expect(visibleTags()).not.toEqual(order);
+      search().focus();
+      close();
+      expect(q('[popovertarget="languages"]').getAttribute('aria-expanded')).toBe('false');
+      // Reset on the close itself, so the closed popover holds nothing stale.
+      expect(search().value).toBe('');
+      expect(visibleTags()).toEqual(order);
+      q('[popovertarget="languages"]').click();
+      expect(search().value).toBe('');
+      expect(visibleTags()).toEqual(order);
+      expect(q('[data-lang-empty]').hidden).toBe(true);
+      // The keyboard walks the restored rows, not the last search's.
+      search().focus();
+      press(search(), 'ArrowDown');
+      expect(document.activeElement).toBe(link('fr'));
+      press(link('fr'), 'End');
+      expect(document.activeElement).toBe(link(order[order.length - 1]!));
+    }
+  });
+
+  it('empties a search value the browser restored before the module ran', () => {
+    load('en', { open: false }, () => {
+      search().value = 'portugu';
+    });
+    expect(search().value).toBe('');
+  });
+
+  it('closes without an error when the page has no search field', () => {
+    load('en', {}, () => q('[data-lang-search]').remove());
+    // A listener's exception never reaches dispatchEvent's caller; it is reported as an error event on the window.
+    const errors: unknown[] = [];
+    const record = (event: ErrorEvent): void => {
+      errors.push(event.error);
+      event.preventDefault();
+    };
+    window.addEventListener('error', record);
+    dismiss();
+    window.removeEventListener('error', record);
+    expect(errors).toEqual([]);
+  });
+
   it('stores the choice in the locale cookie when a row is clicked', () => {
     load();
     link('es').addEventListener('click', (event) => event.preventDefault());

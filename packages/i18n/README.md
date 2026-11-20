@@ -582,7 +582,7 @@ Importing the entry touches no browser global; only `initLanguagePicker` does. R
 |---|---|---|---|
 | `data-lang-picker` | the `[popover][id]` root | yes | Binds one picker per root |
 | `[popovertarget="<root id>"]` | every trigger | at least one | Sets `aria-expanded="false"` at init, syncs it on the root's `toggle` |
-| `data-lang-search` | an `input`, labelled | no | Filters and ranks rows on `input` |
+| `data-lang-search` | an `input`, labelled | no | Filters and ranks rows on `input`; emptied at load and on close |
 | `data-lang-list` | the rows' parent | yes | Its direct children are rows; each holds one `a[href][hreflang]` |
 | The first `[lang][dir]` inside the row's link | the own-name element | yes | Read for the offer's `lang` and `dir` |
 | `aria-current="true"` | the current row's link | yes, but no current on a pseudo-locale page | Left alone |
@@ -591,12 +591,12 @@ Importing the entry touches no browser global; only `initLanguagePicker` does. R
 | `data-lang-offer-line`, `-link`, `-close` | inside the offer; close is a `<button>` | with the offer | Filled from the fetched strings |
 
 The module writes `hidden` on rows, the empty element and the offer; the order of rows, by moving them in the DOM;
-`data-lang-suggested` on the rows it moves up; `aria-expanded` on triggers; focus; the offer's slot text, its link's
-`href` and `hreflang`, its `lang` and `dir`, and the close button's `aria-label`; and the `locale` and `lang-offer`
-cookies. Everything else is the product's markup. Without JavaScript the rows are links and the popover is native,
-so the picker opens and every link works; search, ordering and the offer need the module. The module hides with
-the `hidden` attribute, so a product style that sets `display` on rows, the empty element or the offer must leave
-`[hidden]` hidden.
+`data-lang-suggested` on the rows it moves up; `aria-expanded` on triggers; focus; the search field's value, emptied
+at load and on close; the offer's slot text, its link's `href` and `hreflang`, its `lang` and `dir`, and the close
+button's `aria-label`; and the `locale` and `lang-offer` cookies. Everything else is the product's markup. Without
+JavaScript the rows are links and the popover is native, so the picker opens and every link works; search, ordering
+and the offer need the module. The module hides with the `hidden` attribute, so a product style that sets `display`
+on rows, the empty element or the offer must leave `[hidden]` hidden.
 
 ### Behaviour
 
@@ -614,6 +614,10 @@ the `hidden` attribute, so a product style that sets `display` on rows, the empt
   printable key on a link moves to search and lands in it. Escape closes the picker in one press (`preventDefault()`,
   then `hidePopover()`, since a search field would otherwise only clear) and returns focus to the trigger that
   opened it.
+- **Closing resets the search.** However the picker closes (Escape, a click outside or a trigger), the module
+  empties the search and restores every row in its first order, browser languages first, so it reopens unfiltered.
+  It does the same at load, over a value the browser restored into the field, and so also over text typed into a
+  picker opened before the module ran. Neither reset fires an `input` event.
 - **The stored choice.** A click on a row link or the offer link writes the `locale` cookie through `localeCookie`
   (`./routing`), which a root redirect reads.
 - **The offer.** At init, with neither a `locale` nor a `lang-offer` cookie, `leanMatch(navigator.languages,

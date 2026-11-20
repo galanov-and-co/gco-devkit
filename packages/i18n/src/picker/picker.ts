@@ -34,7 +34,6 @@ export function bindPicker(picker: HTMLElement, table: string): void {
   };
   expanded(false);
   for (const trigger of triggers) trigger.addEventListener('click', () => (opener = trigger));
-  picker.addEventListener('toggle', (event) => expanded(event.newState === 'open'));
 
   // Browser languages first: each of the first four matched alone, the distinct hits moved up in that order.
   const leading = navigator.languages
@@ -53,8 +52,19 @@ export function bindPicker(picker: HTMLElement, table: string): void {
     list.append(...shown.map(({ row }) => row));
     empty.hidden = shown.length > 0;
   };
-  show(rows);
+  // The search emptied and every row in its first order: at load, over any value the browser restored into the
+  // field, and on every close, however it closed, so the picker always opens unfiltered.
+  const reset = (): void => {
+    if (search !== null) search.value = '';
+    show(rows);
+  };
+  reset();
   search?.addEventListener('input', () => show(searchLanguages(rows, search.value)));
+  picker.addEventListener('toggle', (event) => {
+    const open = event.newState === 'open';
+    expanded(open);
+    if (!open) reset();
+  });
 
   list.addEventListener('click', (event) => {
     const link = (event.target as Element).closest('a');
