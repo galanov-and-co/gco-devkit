@@ -8,7 +8,9 @@
  * list, and neither is the lockfile being missing, so removing an allowance and
  * scrubbing the lockfile changed nothing pnpm 11.1.2 looks at: it printed
  * `Already up to date`, exited 0 and wrote no lockfile. The check failed
- * closed (exit 2) on every fresh scaffold. The FakeIo suites cannot see this:
+ * closed (exit 2) on every fresh scaffold. pnpm 11.28.11 instead writes the
+ * installed lockfile back without resolving or checking peers, which only the
+ * probe's fresh modules path gets past. The FakeIo suites cannot see this:
  * the shortcut lives in pnpm, behind the real `Io`.
  *
  * The fixture is offline: workspace packages only, injected so pnpm checks the
