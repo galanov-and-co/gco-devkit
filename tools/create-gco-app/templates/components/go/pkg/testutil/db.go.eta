@@ -35,9 +35,9 @@ const ryukReconnectionTimeoutEnv = "RYUK_RECONNECTION_TIMEOUT"
 const ryukReconnectionTimeout = 10 * time.Minute
 
 // init sets the reaper's reconnection timeout before Testcontainers first reads its configuration, which it does
-// once per process. A duration set in the environment, under either name, wins; one in ~/.testcontainers.properties
-// does not, as the environment overrides that file. A value that is not a duration, which Testcontainers would
-// ignore, is replaced.
+// once per process. A positive duration set in the environment, under either name, wins; one in
+// ~/.testcontainers.properties does not, as the environment overrides that file. Any other value, which
+// Testcontainers would not pass to the reaper, is replaced.
 func init() {
 	if _, preset := environmentRyukReconnectionTimeout(); preset {
 		return
@@ -50,7 +50,7 @@ func init() {
 
 // environmentRyukReconnectionTimeout reads the timeout from the environment as Testcontainers does: the plain name
 // first, then the TESTCONTAINERS_ one, an empty value counting as unset. It reports false when that value is not a
-// duration.
+// positive duration, as Testcontainers passes only a positive one to the reaper.
 func environmentRyukReconnectionTimeout() (time.Duration, bool) {
 	value := os.Getenv(ryukReconnectionTimeoutEnv)
 	if value == "" {
@@ -59,7 +59,7 @@ func environmentRyukReconnectionTimeout() (time.Duration, bool) {
 
 	timeout, err := time.ParseDuration(value)
 
-	return timeout, err == nil
+	return timeout, err == nil && timeout > 0
 }
 
 // NewTestDB starts a Postgres container via Testcontainers, runs the database package's migrations,
