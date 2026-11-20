@@ -20,8 +20,10 @@
  *    `@smoke` test (`playwright test --grep @smoke --list` parses the spec
  *    inventory WITHOUT a live stack) — this is the durable F7 regression guard.
  *  - the LIVE smoke run + the negative "broken endpoint" negative need Docker.
- *    devkit CI declares it, so there they fail, not skip, when the stack
- *    cannot be raised.
+ *    They skip, with the gate's reason, only where Docker is both undeclared
+ *    (`GCO_ACCEPTANCE_CAPS`) and absent. Wherever Docker is present they run,
+ *    and fail, not skip, when the stack cannot be raised; devkit CI declares
+ *    it. No nightly run stands in for them.
  *
  * THE LANGUAGE PICKER. `language-picker.e2e.test.ts` walks the website's
  * header picker and suggestion line with axe, and

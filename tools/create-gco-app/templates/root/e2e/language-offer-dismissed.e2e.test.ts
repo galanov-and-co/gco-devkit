@@ -26,13 +26,15 @@ for (const website of WEBSITES) {
     page.on('request', (request) => {
       if (request.url().includes('/_i18n/offer/')) offerFetches.push(request.url());
     });
-    const response = await page.goto(`${website.base}${tag}/`, { waitUntil: 'networkidle' });
+    const response = await page.goto(`${website.base}${tag}/`);
     expect(response?.status()).toBe(200);
-    // The module ran (it writes aria-expanded at init), and the line it would fill is on the page.
+    // The module ran: it writes aria-expanded and starts any offer fetch in one task, so once the attribute is there
+    // and one more page task has passed, a fetch it started has been seen.
     await expect(page.locator('button[popovertarget="lang-picker"]')).toHaveAttribute(
       'aria-expanded',
       'false',
     );
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
     await expect(page.locator('[data-lang-offer]')).toHaveCount(1);
     await expect(page.locator('[data-lang-offer]')).toBeHidden();
     expect(offerFetches).toEqual([]);

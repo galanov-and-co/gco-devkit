@@ -60,15 +60,17 @@ const searchLabel = t('web.picker.search');
   id="lang-picker"
   popover
   data-lang-picker
+  role="dialog"
   aria-label={label}
   class:list={[
     // The popover's own display is the browser's (hidden until open), so the layout applies only while open.
     'm-0 max-w-none flex-col gap-3 border-0 bg-base-100 p-4 text-base-content shadow-xl open:flex',
-    // Narrow: a bottom sheet, the full width, its list scrolling inside the sheet.
-    'inset-x-0 top-auto bottom-0 max-h-[85dvh] w-full rounded-t-box max-sm:backdrop:bg-neutral/40',
+    // Narrow: a bottom sheet of a fixed height, the full width, its list scrolling inside the sheet. The fixed height
+    // keeps the search at the sheet's top while the list filters, clear of an on-screen keyboard.
+    'inset-x-0 top-auto bottom-0 h-[85dvh] w-full rounded-t-box max-sm:backdrop:bg-neutral/40',
     // Wide: a card under the trigger, at the inline end of the header's column.
     'sm:start-auto sm:end-[max(1rem,calc((100vw-56rem)/2+1rem))] sm:top-19 sm:bottom-auto',
-    'sm:max-h-[min(32rem,calc(100dvh-6rem))] sm:w-80 sm:rounded-box',
+    'sm:h-auto sm:max-h-[min(32rem,calc(100dvh-6rem))] sm:w-80 sm:rounded-box',
   ]}
 >
   {

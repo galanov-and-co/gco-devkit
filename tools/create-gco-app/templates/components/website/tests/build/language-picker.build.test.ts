@@ -51,7 +51,7 @@ describe('the language picker in the header of the built pages', () => {
     expect(line?.nextSibling?.textContent).toBe(' ');
   });
 
-  it('builds no languages page: the picker replaced it', () => {
+  it('builds no languages page', () => {
     expect(builtPages().filter((page) => page.split(path.sep).includes('languages'))).toEqual([]);
   });
 });

@@ -11,11 +11,16 @@ import { readJson, shippedLanguages, WEBSITES } from './helpers/websites.js';
  * Playwright projects; a case written for one form factor sets its viewport.
  */
 const website = WEBSITES[0];
-if (website === undefined) throw new Error('.gco.spec.json declares no website');
-const { base } = website;
-const SHIPPED = shippedLanguages(website);
-for (const tag of ['en', 'de', 'ar'])
-  if (!SHIPPED.includes(tag)) throw new Error(`${website.name} does not ship ${tag}`);
+const base = website?.base ?? '/';
+/** The languages the journeys visit: English, German and a right-to-left one. */
+const unshipped =
+  website === undefined
+    ? []
+    : ['en', 'de', 'ar'].filter((tag) => !shippedLanguages(website).includes(tag));
+
+// A repository without a website, or whose first website ships fewer languages, still loads this file.
+test.skip(website === undefined, '.gco.spec.json declares no website');
+test.skip(unshipped.length > 0, `${website?.name} does not ship ${unshipped.join(', ')}`);
 
 const DESKTOP = { width: 1280, height: 800 };
 const NARROW = { width: 375, height: 812 };
@@ -27,6 +32,15 @@ const picker = (page: Page) => page.locator('[data-lang-picker]');
 const search = (page: Page) => page.locator('[data-lang-search]');
 const rows = (page: Page) => page.locator('[data-lang-list] a[hreflang]');
 const visibleRows = (page: Page) => page.locator('[data-lang-list] > :not([hidden]) a[hreflang]');
+
+/**
+ * Waits until the module has run: it writes `aria-expanded` and starts any offer fetch in one task, so once the
+ * attribute is there and one more page task has passed, a fetch it started has been seen.
+ */
+async function moduleRan(page: Page): Promise<void> {
+  await expect(trigger(page)).toHaveAttribute('aria-expanded', 'false');
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
+}
 
 async function cookie(page: Page, name: string): Promise<string | undefined> {
   return (await page.context().cookies()).find((stored) => stored.name === name)?.value;
@@ -40,7 +54,7 @@ async function expectAccessible(page: Page): Promise<void> {
       rules?: Record<string, { enabled: boolean }>;
       checks?: Record<string, unknown>;
     };
-  }>(`${website!.dir}/.axe.json`);
+  }>(`${website?.dir}/.axe.json`);
   // `options` before `withTags`: `options` replaces the whole option object `withTags` writes into.
   const results = await new AxeBuilder({ page })
     .options({
@@ -151,7 +165,9 @@ test.describe('the picker on a right-to-left page @smoke', () => {
     const response = await page.request.get(`${base}_i18n/ar.json`);
     expect(response.ok()).toBe(true);
     const catalog = (await response.json()) as Record<string, string>;
-    const fallback = (catalog['language.fallback'] ?? '').split(/\s+/).filter((tag) => tag !== '');
+    const fallbackTags = catalog['language.fallback'];
+    expect(typeof fallbackTags, 'the language.fallback message').toBe('string');
+    const fallback = (fallbackTags ?? '').split(/\s+/).filter((tag) => tag !== '');
     for (const tag of fallback) {
       const name = page.locator(`[data-lang-list] a[hreflang="${tag}"] > [lang]`).nth(1);
       await expect(name, `${tag}'s English name`).toHaveAttribute('lang', 'en');
@@ -169,7 +185,7 @@ test.describe('the suggestion line @smoke', () => {
     page.on('request', (request) => {
       if (request.url().includes('/_i18n/offer/')) offerFetches.push(request.url());
     });
-    await page.goto(`${base}en/`, { waitUntil: 'networkidle' });
+    await page.goto(`${base}en/`);
     const offer = page.locator('[data-lang-offer]');
     await expect(offer).toBeVisible();
     await expect(offer).toHaveAttribute('lang', 'de');
@@ -180,7 +196,8 @@ test.describe('the suggestion line @smoke', () => {
     await offer.locator('[data-lang-offer-close]').click();
     await expect(offer).toBeHidden();
     expect(await cookie(page, OFFER_DISMISSED_COOKIE.name)).toBe(OFFER_DISMISSED_COOKIE.value);
-    await page.reload({ waitUntil: 'networkidle' });
+    await page.reload();
+    await moduleRan(page);
     await expect(offer).toBeHidden();
     expect(offerFetches).toHaveLength(1);
   });
@@ -237,6 +254,14 @@ test.describe('the picker on a narrow screen @smoke', () => {
         });
     expect(await inView('[data-lang-search]')).toBe(true);
     expect(await inView('[data-lang-list] a[hreflang]')).toBe(true);
+    // Emulation has no on-screen keyboard, so the visual viewport is the layout one. A sheet of a fixed height keeps
+    // the field where it was as the list filters, at the top, clear of where a keyboard rises.
+    const fieldTop = async (): Promise<number> => (await search(page).boundingBox())!.y;
+    const before = await fieldTop();
+    await search(page).fill('germ');
+    await expect(visibleRows(page)).not.toHaveCount(await rows(page).count());
+    expect(await fieldTop()).toBeCloseTo(before, 0);
+    await search(page).fill('');
     const heights = await rows(page).evaluateAll((links) =>
       links.map((link) => link.getBoundingClientRect().height),
     );
