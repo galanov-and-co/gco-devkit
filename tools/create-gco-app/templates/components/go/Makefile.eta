@@ -119,9 +119,10 @@ test-unit: test ## Run unit tests only (alias for test)
 # Packages included in coverage measurement.
 # Excludes: generated code (pkg/api), test infra (pkg/testutil),
 # connection infra (pkg/database), composition root (cmd). The last three still
-# run their tests; only their lines stay out of the figure.
+# run their tests; only their lines stay out of the figure. pkg/testutil is
+# built only under the integration tag, so the test list is taken under it.
 COVER_PKGS := $(shell go list ./... | grep -vE '/pkg/api$$|/pkg/testutil$$|/pkg/database$$|/cmd$$' | paste -sd ',' -)
-TEST_PKGS := $(shell go list ./... | grep -vE '/pkg/api$$')
+TEST_PKGS := $(shell go list -tags=integration ./... | grep -vE '/pkg/api$$')
 
 test-cover: ## Run all tests with coverage (includes integration tests)
 	go test -race -tags=integration -coverprofile=coverage.out -coverpkg=$(COVER_PKGS) $(TEST_PKGS)
