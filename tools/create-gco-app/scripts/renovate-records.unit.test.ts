@@ -883,6 +883,16 @@ function managerPatterns(): ((file: string) => boolean)[] {
 const CGA = 'tools/create-gco-app';
 const TOOLCHAIN = `${CGA}/src/dependencies/toolchain.ts`;
 
+/**
+ * Files a Renovate manager reads under create-gco-app that feed no scaffold output, so the map has no row for them.
+ * A new file a manager reads fails the contract until it gets a row or a place here.
+ */
+const EXCLUDED: Record<string, string> = {
+  [`${CGA}/package.json`]: "the CLI's own manifest: only `--version` reads it, and no template renders it",
+  [`${CGA}/scripts/expo-doctor-canary.mjs`]: "the expo-doctor canary's own pin, which only the canary's run reads",
+  [`${CGA}/src/engine/dockerfile-ffmpeg-deny.test.ts`]: "a test the dockerfile manager's name pattern matches",
+};
+
 /** Which data source each `it.dependencies.<field>` a template reads comes from; null when no manager tracks it. */
 const FIELD_SOURCES: Record<string, string | null> = {
   catalog: `${CGA}/dependencies/pnpm/pnpm-workspace.yaml`,
@@ -907,7 +917,7 @@ function renderedName(file: string): string {
 }
 
 function trackedFiles(): string[] {
-  return execFileSync(REAL_GIT, ['ls-files', `${CGA}/templates`, `${CGA}/dependencies`, TOOLCHAIN], {
+  return execFileSync(REAL_GIT, ['ls-files', CGA], {
     cwd: DEVKIT_ROOT,
     encoding: 'utf8',
   })
@@ -916,13 +926,15 @@ function trackedFiles(): string[] {
 }
 
 describe("the map's contract", () => {
-  it('has a row for every Renovate-tracked create-gco-app source, and no other', () => {
+  it('has a row for every Renovate-tracked create-gco-app file, or names it as excluded, and no other', () => {
     const patterns = managerPatterns();
     const tracked = trackedFiles()
       .filter((file) => patterns.some((match) => match(file)))
       .sort();
     expect(tracked).toContain(TOOLCHAIN);
-    expect(RECORDS_MAP.map((row) => row.source).sort()).toEqual(tracked);
+    const sources = RECORDS_MAP.map((row) => row.source);
+    for (const file of Object.keys(EXCLUDED)) expect(sources, `${file} is excluded and mapped`).not.toContain(file);
+    expect([...sources, ...Object.keys(EXCLUDED)].sort()).toEqual(tracked);
     for (const row of RECORDS_MAP) {
       if (row.source.includes('/templates/')) expect(row.generated, row.source).toContain(renderedName(row.source));
     }
