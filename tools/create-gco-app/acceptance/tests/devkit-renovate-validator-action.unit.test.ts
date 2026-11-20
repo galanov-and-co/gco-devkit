@@ -611,7 +611,7 @@ describe('validate-renovate-config: what it runs and when it fails', () => {
     const ahead = run({ renovateWorkflow: 'wf/next.yml' });
     expect(ahead.status).toBe(1);
     expect(ahead.out).toContain(
-      `validates with Renovate ${pin.major}, and the caller runs Renovate ${next} in production. Re-run this job once gco-devkit has merged its Renovate ${next} pull request (branch renovate/major-renovate)`,
+      `validates with Renovate ${pin.major}, and the caller runs Renovate ${next} in production. Re-run this job once gco-devkit has merged its Renovate ${next} pull request (branch renovate/create-gco-app-major-renovate)`,
     );
     expect(ahead.out).not.toContain('Merge this repository');
     expect(ahead.calls.filter((c) => c.tool === 'docker')).toEqual([]);
@@ -787,7 +787,7 @@ describe('validate-renovate-config: a Renovate major reaches no repository befor
     const [hold] = readJson<RenovateConfig>(PRESET).packageRules.filter(isRenovateMajor);
     expect(hold?.prBodyNotes).toHaveLength(1);
     expect(hold?.prBodyNotes?.[0]).toContain(
-      "Merge this only after gco-devkit's Renovate {{{newMajor}}} pull request (branch `renovate/major-renovate`) has merged",
+      "Merge this only after gco-devkit's Renovate {{{newMajor}}} pull request (branch `renovate/create-gco-app-major-renovate`) has merged",
     );
     const [devkit] = readJson<RenovateConfig>('renovate.json').packageRules.filter(isRenovateMajor);
     expect(devkit?.prBodyNotes).toHaveLength(1);
@@ -798,8 +798,12 @@ describe('validate-renovate-config: a Renovate major reaches no repository befor
     const group = readJson<RenovateConfig>('renovate.json').packageRules.find(
       (r) => r.groupName === 'renovate',
     );
-    expect(`renovate/major-${(group as { groupSlug?: string } | undefined)?.groupSlug}`).toBe(
-      'renovate/major-renovate',
+    const { additionalBranchPrefix, groupSlug } = (group ?? {}) as {
+      additionalBranchPrefix?: string;
+      groupSlug?: string;
+    };
+    expect(`renovate/${additionalBranchPrefix ?? ''}major-${groupSlug}`).toBe(
+      'renovate/create-gco-app-major-renovate',
     );
   });
 

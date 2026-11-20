@@ -344,6 +344,24 @@ describe('Renovate commit prefixes: create-gco-app moves commit as deps(create-g
     });
   }
 
+  it('the "renovate" group keeps devkit\'s Renovate pins and the template\'s in one create-gco-app PR', () => {
+    // The template's `renovate-version` takes the create-gco-app prefixes from the deps rule; devkit's own two
+    // pins take them from the group, or they open a branch of their own and the versions part.
+    const files = [
+      '.github/workflows/devkit-renovate.yml',
+      '.github/actions/validate-renovate-config/validate.sh',
+      `${CGA}/templates/.github/workflows/common/renovate.yml`,
+    ];
+    const i = only(DEVKIT_RULES, (r) => r.groupName === 'renovate', 'the "renovate" group');
+    const r = DEVKIT_RULES[i]!;
+    expect(r.groupSlug).toBe('renovate');
+    expect(r.matchManagers).toEqual(['custom.regex']);
+    expect(r.matchFileNames, 'every file the regex managers read').toBeUndefined();
+    expect(r.commitMessagePrefix).toBe(CGA_PREFIX);
+    expect(r.additionalBranchPrefix).toBe(CGA_BRANCH);
+    expect(laterPrefixChanges(i, files, CGA_PREFIX, CGA_BRANCH)).toEqual([]);
+  });
+
   it('deps is in both commitlint type-enums', async () => {
     interface Commitlint {
       rules: { 'type-enum': [number, string, string[]] };

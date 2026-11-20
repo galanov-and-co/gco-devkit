@@ -88,11 +88,13 @@
       "enabled": false
     },
     {
-      "description": "One PR for every Renovate bump, major or not: the validator image pin (`IMAGE=` in `.github/actions/validate-renovate-config/validate.sh`, renovate.json's manager below) and every `renovate-version` (`devkit-renovate.yml` and create-gco-app's template `renovate.yml`, the shared preset's manager) move together. `devkit-renovate-validator-action.unit.test.ts` and `create.integration.test.ts` fail while their versions differ, so a split PR would be red. Both look up the same release (npm and Docker Hub carry the same versions), so the two gated picks agree unless a release crosses the 7-day mark between its npm publish and its image push; that PR is red and the next run fixes it. Both deps keep the preset's 7-day release-age gate. Scoped to the regex managers: `renovate` names no other dependency here, and the npm manager must not join this group.",
+      "description": "One PR for every Renovate bump, major or not: the validator image pin (`IMAGE=` in `.github/actions/validate-renovate-config/validate.sh`, renovate.json's manager below) and every `renovate-version` (`devkit-renovate.yml` and create-gco-app's template `renovate.yml`, the shared preset's manager) move together. `devkit-renovate-validator-action.unit.test.ts` and `create.integration.test.ts` fail while their versions differ, so a split PR would be red. Both look up the same release (npm and Docker Hub carry the same versions), so the two gated picks agree unless a release crosses the 7-day mark between its npm publish and its image push; that PR is red and the next run fixes it. Both deps keep the preset's 7-day release-age gate. Scoped to the regex managers: `renovate` names no other dependency here, and the npm manager must not join this group. The `deps(create-gco-app):` prefix and branch prefix on the whole group, because the template `renovate.yml` takes them from the create-gco-app rule below: without them here, devkit's two pins would open a `chore(deps):` branch of their own beside the template's, and both PRs would be red. The commit releases create-gco-app, whose template moved.",
       "matchManagers": ["custom.regex"],
       "matchDepNames": ["ghcr.io/renovatebot/renovate", "renovate"],
       "groupName": "renovate",
-      "groupSlug": "renovate"
+      "groupSlug": "renovate",
+      "commitMessagePrefix": "deps(create-gco-app):",
+      "additionalBranchPrefix": "create-gco-app-"
     },
     {
       "description": "Renovate majors open as pull requests here, without the shared preset's Dependency Dashboard approval: this repository's \"Validate Renovate preset\" job is the one that validates the preset on the new major, and the validate-renovate-config action it runs reads `renovate-version` from devkit-renovate.yml (`renovate-workflow`) and fails while the image and that line differ. The note is the other half: once this merges, the preset is validated only on the new major, so the repositories still on the previous one should follow at once.",
