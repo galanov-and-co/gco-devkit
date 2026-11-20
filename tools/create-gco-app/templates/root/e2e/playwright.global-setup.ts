@@ -1,6 +1,8 @@
 import * as dotenv from 'dotenv';
 import path from 'node:path';
 
+import { writeOfferDismissedState } from './helpers/offer-dismissed.js';
+
 /**
  * Playwright global setup for root-level full-stack E2E tests.
  *
@@ -16,6 +18,10 @@ import path from 'node:path';
  *
  * Env var set:
  *   BASE_URL — full URL including protocol and port, e.g. http://localhost:3000
+ *
+ * File written:
+ *   .e2e/offer-dismissed.state.json — the website's suggestion line dismissed for BASE_URL's host, the
+ *   storage state every test starts from (`helpers/offer-dismissed.ts`)
  */
 
 /** Absolute path to the repo root (one level up from e2e/). */
@@ -29,9 +35,12 @@ function globalSetup(): void {
 
   const hostPort = resolvePort('HOST_PORT', DEFAULT_HOST_PORT);
 
-  process.env['BASE_URL'] = `http://localhost:${hostPort}`;
+  const baseURL = `http://localhost:${hostPort}`;
+  process.env['BASE_URL'] = baseURL;
 
-  console.log(`[global-setup] base: ${process.env['BASE_URL']}`);
+  console.log(`[global-setup] base: ${baseURL}`);
+
+  writeOfferDismissedState(baseURL);
 }
 
 function resolvePort(envVar: string, defaultPort: number): number {
