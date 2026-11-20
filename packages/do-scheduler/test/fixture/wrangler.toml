@@ -1,0 +1,13 @@
+# The fixture worker the package's tests run under @cloudflare/vitest-plugin, and the practical check runs under
+# `wrangler dev`. Local only, never deployed.
+name = "do-scheduler-fixture"
+main = "./worker.ts"
+compatibility_date = "2026-11-04"
+
+[[durable_objects.bindings]]
+name = "SCHEDULED"
+class_name = "ScheduledObject"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ScheduledObject"]

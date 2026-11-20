@@ -1,0 +1,119 @@
+/**
+ * The scheduler is the only owner of the object's alarm. It reads the alarm once per wake and keeps the time in
+ * memory, and calls `setAlarm()`, a billed row, only when the time changes. During a run `getAlarm()` reads null
+ * unless something set the alarm since the handler began, so a flag marks the run and no `schedule()` or
+ * `cancel()` acts on the alarm then: the run's end sets it to the earliest `due_at`, or deletes it.
+ */
+export class AlarmKeeper {
+  #known = false;
+  #at: number | null = null;
+  #running = false;
+  /** A write failed: the alarm may not hold the earliest `due_at`, so the next call sets it from the table. */
+  #repair = false;
+
+  constructor(
+    private readonly storage: DurableObjectStorage,
+    private readonly earliest: () => number | null,
+  ) {}
+
+  /** After a `schedule()` of `dueAt`: re-arms for an earlier time, or when no alarm is set while rows are armed. */
+  async scheduled(dueAt: number): Promise<void> {
+    if (this.#running) {
+      return;
+    }
+    await this.#read();
+    if (this.#running) {
+      return;
+    }
+    // The time as it is now, not as the read found it: a concurrent call may have set it during the await.
+    const at = this.#at;
+    if (at === null || this.#repair) {
+      await this.#arm(this.earliest());
+    } else if (dueAt < at) {
+      await this.#set(dueAt);
+    }
+  }
+
+  /**
+   * After a `cancel()`: `removed` is the `due_at` the deleted row held, `undefined` when no row was deleted.
+   * Re-arms when the row held the alarm's time, or when no alarm is set while rows are armed.
+   */
+  async cancelled(removed: number | null | undefined): Promise<void> {
+    if (this.#running) {
+      return;
+    }
+    await this.#read();
+    if (this.#running) {
+      return;
+    }
+    const at = this.#at;
+    if (at === null || this.#repair || (removed !== undefined && removed === at)) {
+      await this.#arm(this.earliest());
+    }
+  }
+
+  /** A run begins: the platform has cleared the alarm that fired. */
+  beginRun(): void {
+    this.#running = true;
+    this.#known = true;
+    this.#at = null;
+  }
+
+  /**
+   * A run ends: the alarm holds the earliest `due_at`, or is deleted when no row is armed. The write starts, which
+   * puts its time in memory, and the run's flag clears before the write is awaited: a `schedule()` or `cancel()`
+   * that lands during the write was not in the earliest read, so it compares against that time and re-arms itself.
+   */
+  async endRun(earliest: number | null): Promise<void> {
+    const write = earliest === null ? this.#delete() : this.#set(earliest);
+    this.#running = false;
+    await write;
+  }
+
+  async #read(): Promise<void> {
+    if (!this.#known) {
+      const at = await this.storage.getAlarm();
+      // A run that began during the read now owns the alarm's time; the read is stale.
+      if (!this.#known) {
+        this.#at = at;
+        this.#known = true;
+      }
+    }
+  }
+
+  /** Sets the alarm to `time`, deletes it for `null`; does nothing when it already holds that. */
+  async #arm(time: number | null): Promise<void> {
+    if (time === this.#at && !this.#repair) {
+      return;
+    }
+    if (time === null) {
+      await this.#delete();
+      return;
+    }
+    await this.#set(time);
+  }
+
+  // The time in memory changes before the write is awaited, so a concurrent call compares against the alarm as it
+  // will be, not as it was. A failed write leaves the time unknown and marks the alarm for repair: the next call
+  // reads it again and sets it from the table.
+  async #set(time: number): Promise<void> {
+    this.#at = time;
+    await this.#write(() => this.storage.setAlarm(time));
+  }
+
+  async #delete(): Promise<void> {
+    this.#at = null;
+    await this.#write(() => this.storage.deleteAlarm());
+  }
+
+  async #write(write: () => Promise<void>): Promise<void> {
+    this.#repair = false;
+    try {
+      await write();
+    } catch (error) {
+      this.#known = false;
+      this.#repair = true;
+      throw error;
+    }
+  }
+}
