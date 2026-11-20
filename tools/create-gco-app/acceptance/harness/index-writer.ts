@@ -36,7 +36,11 @@ export const INDEX_WRITER_STOP_ENV = 'GCO_INDEX_WRITER_STOP';
  */
 const UNLOCK_BUDGET_MS = 10_000;
 
-/** How long a stop request may take: one pass of the writer, on a loaded runner. */
+/**
+ * How long a stop request may take: the rest of one writer pass. A pass took
+ * about 24 ms in Leg E on a laptop (about 1230 passes over 40 cycles of 0.75 s);
+ * the budget is a hang guard, not a working limit.
+ */
 const STOP_BUDGET_MS = 60_000;
 
 /** The trace2 event git writes as it starts the pre-commit hook. */
@@ -51,12 +55,17 @@ export interface IndexWriterOptions {
   readonly timeout?: number;
   /** Overrides {@link UNLOCK_BUDGET_MS}. Unit tests only. */
   readonly unlockBudgetMs?: number;
+  /** Overrides {@link STOP_BUDGET_MS}. Unit tests only. */
+  readonly stopBudgetMs?: number;
 }
 
 export interface IndexWriterCommit {
   /** The commit, which reached the pre-commit hook. */
   readonly result: CommandResult;
-  /** Passes the writer completed between the hook's start and the commit's exit. */
+  /**
+   * Passes the writer started between the hook's start and the stop request
+   * made as the commit exited. A pass is one `touch` and one `git status`.
+   */
   readonly writerPasses: number;
 }
 
@@ -64,9 +73,12 @@ export interface IndexWriterCommit {
  * `git commit -m message` with the writer live from the start of the
  * pre-commit hook until the commit exits.
  *
- * Throws when the hook never started (the commit failed before it, so the
- * attempt tested nothing), when the writer does not stop, and when
- * `index.lock` outlasts the writer by the unlock budget.
+ * Throws when the commit could not run, when the hook never started (the
+ * commit failed before it, so the attempt tested nothing), when the writer
+ * does not stop and has to be killed, and when `index.lock` outlasts the
+ * writer by the unlock budget. Each of these that holds is in the message.
+ * The unlock step runs on every path, the kill included, so no lock reaches
+ * the next git command.
  */
 export async function commitUnderIndexWriter(
   checkout: string,
@@ -78,29 +90,33 @@ export async function commitUnderIndexWriter(
     const trace = path.join(dir, 'trace2.json');
     const ticks = path.join(dir, 'passes');
     const writer = startIndexWriter(checkout, opts, { trace, ticks, stop: path.join(dir, 'stop') });
-    let result: CommandResult;
+    let result: CommandResult | undefined;
+    let commitError: string | undefined;
     try {
       result = await runCommand('git', ['commit', '-m', message], {
         cwd: checkout,
         timeout: opts.timeout ?? 8 * 60_000,
         env: { GIT_TRACE2_EVENT: trace },
       });
-    } finally {
-      await writer.stop();
+    } catch (error) {
+      commitError = error instanceof Error ? error.message : String(error);
     }
+    const stopError = await writer.stop(opts.stopBudgetMs ?? STOP_BUDGET_MS);
+    const unlockError = await awaitIndexUnlocked(checkout, opts.unlockBudgetMs ?? UNLOCK_BUDGET_MS);
     const hookStarted = PRE_COMMIT_STARTED.test(await readIfPresent(trace));
-    const unlock = await awaitIndexUnlocked(checkout, opts.unlockBudgetMs ?? UNLOCK_BUDGET_MS).then(
-      () => undefined,
-      (error: unknown) => (error instanceof Error ? error : new Error(String(error))),
-    );
-    if (!hookStarted) {
-      throw new Error(
-        `the pre-commit hook never started, so this attempt tested nothing (exit ${String(result.exitCode)}):\n` +
-          result.output.slice(-2000) +
-          (unlock === undefined ? '' : `\n${unlock.message}`),
-      );
+
+    const problems: string[] = [];
+    if (commitError !== undefined) problems.push(`the commit could not run: ${commitError}`);
+    else if (!hookStarted) problems.push('the pre-commit hook never started, so this attempt tested nothing');
+    if (stopError !== undefined) problems.push(stopError);
+    if (unlockError !== undefined) problems.push(unlockError);
+    if (result === undefined || problems.length > 0) {
+      const commit =
+        result === undefined
+          ? ''
+          : `\ncommit: exit ${String(result.exitCode)}${result.timedOut ? ' (timed out)' : ''}\n${result.output.slice(-2000)}`;
+      throw new Error(problems.join('\n') + commit);
     }
-    if (unlock !== undefined) throw unlock;
     return { result, writerPasses: (await readIfPresent(ticks)).length };
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -116,12 +132,15 @@ interface WriterFiles {
   readonly stop: string;
 }
 
-/** Start the writer, idle until the hook starts; `stop` returns once it has exited. */
+/**
+ * Start the writer, idle until the hook starts. `stop` returns once it has
+ * exited, with the reason when it had to be killed.
+ */
 function startIndexWriter(
   checkout: string,
   opts: IndexWriterOptions,
   files: WriterFiles,
-): { stop: () => Promise<void> } {
+): { stop: (budgetMs: number) => Promise<string | undefined> } {
   const pass = opts.iteration ?? `touch '${opts.touched}'; git status >/dev/null 2>&1`;
   const script = [
     `while [ ! -e "$${INDEX_WRITER_STOP_ENV}" ]; do`,
@@ -151,9 +170,14 @@ function startIndexWriter(
     writer.once('error', () => resolve());
   });
   return {
-    stop: async () => {
+    stop: async (budgetMs) => {
       await writeFile(files.stop, '');
-      const stopped = await Promise.race([exited.then(() => true), delay(STOP_BUDGET_MS).then(() => false)]);
+      const timer = new AbortController();
+      const stopped = await Promise.race([
+        exited.then(() => true),
+        delay(budgetMs, false, { signal: timer.signal }).catch(() => false),
+      ]);
+      timer.abort();
       if (pid !== undefined) {
         if (!stopped) {
           killProcessGroup(pid);
@@ -161,31 +185,30 @@ function startIndexWriter(
         }
         untrackProcessGroup(pid);
       }
-      if (!stopped) {
-        throw new Error(`the index writer did not stop within ${String(STOP_BUDGET_MS / 1000)} s of being asked; killed it`);
-      }
+      return stopped ? undefined : `the index writer did not stop within ${String(budgetMs)} ms of being asked; killed it`;
     },
   };
 }
 
 /**
  * Wait, backing off, for `.git/index.lock` to be gone. When it outlasts the
- * budget, remove it, so the next git command does not inherit it, and fail
- * naming it.
+ * budget, remove it, so the next git command does not inherit it, and return
+ * the reason, naming it.
  */
-async function awaitIndexUnlocked(checkout: string, budgetMs: number): Promise<void> {
+async function awaitIndexUnlocked(checkout: string, budgetMs: number): Promise<string | undefined> {
   const lock = path.join(checkout, '.git', 'index.lock');
   const deadline = Date.now() + budgetMs;
   for (let wait = 10; await present(lock); wait = Math.min(wait * 2, 250)) {
     if (Date.now() >= deadline) {
       await rm(lock, { force: true });
-      throw new Error(
+      return (
         `${lock} was still held ${String(budgetMs)} ms after the index writer stopped; ` +
-          'removed it so the next git command does not inherit it',
+        'removed it so the next git command does not inherit it'
       );
     }
     await delay(Math.min(wait, Math.max(deadline - Date.now(), 0)));
   }
+  return undefined;
 }
 
 async function present(file: string): Promise<boolean> {

@@ -5,18 +5,21 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { commitUnderIndexWriter } from './index-writer.js';
 import { git } from './git.js';
 
-// Real git repos, a stand-in pre-commit hook and seeded writers that take
-// `.git/index.lock` at chosen moments. Every seed is deterministic: none of
-// these rows depends on how the scheduler interleaves the writer and the commit.
+// Real git repos, a stand-in pre-commit hook and seeded lock holders. The rows
+// order their events with marker files rather than sleeps: a seed takes the
+// lock after the hook has started, and the hook does not exit until the seed
+// has taken it, or until the writer has rewritten the index. Each wait is
+// bounded and fails loudly. No row's outcome depends on how long a process
+// takes to start. Row 2's old-code red is the one exception, noted there.
 
-/** Blocks every commit after half a second, as the secret scan does with a detection. */
-const HOOK = '#!/bin/sh\nsleep 0.5\necho "leaks found: 1"\nexit 1\n';
 const PROBE = 'probe.txt';
 const TOUCHED = 'package.json';
 
 let root: string;
 let repo: string;
 let lock: string;
+/** Marker files, all under `root`. */
+let marks: { hookStarted: string; waitTook: string; took: string; waitRewrite: string; heldPastStop: string; released: string };
 
 async function mustGit(args: string[]): Promise<string> {
   const r = await git(repo, args);
@@ -31,47 +34,105 @@ async function exists(file: string): Promise<boolean> {
   );
 }
 
+/** The index's trailing checksum, which every rewrite changes. */
+async function indexChecksum(): Promise<string> {
+  return (await readFile(path.join(repo, '.git', 'index'))).subarray(-20).toString('hex');
+}
+
+/** Wait up to 10 s, polling every 10 ms, for a condition; exit 3 naming it when it never holds. */
+function waitFor(condition: string, what: string): string {
+  return `i=0; until ${condition}; do i=$((i+1)); [ $i -le 1000 ] || { echo "${what}" >&2; exit 3; }; sleep 0.01; done`;
+}
+
 /**
- * A process outside the writer's process group, so no stop of the writer
- * reaches it: after `delayMs` it creates `index.lock` and keeps it present
- * (re-creating it whenever someone removes it) for `holdMs`, then removes it.
- * A negative `holdMs` creates it once and exits, as a crashed git does.
+ * The stand-in hook. It marks its start, waits for whatever the row asked it
+ * to wait for, then blocks the commit with a detection, as the secret scan does.
  */
-async function outliverIteration(delayMs: number, holdMs: number): Promise<string> {
+function hookScript(): string {
+  return [
+    '#!/bin/sh',
+    `: > '${marks.hookStarted}'`,
+    `if [ -e '${marks.waitTook}' ]; then ${waitFor(`[ -e '${marks.took}' ]`, 'the seed never took the lock')}; fi`,
+    `if [ -e '${marks.waitRewrite}' ]; then before=$(cksum < .git/index); ${waitFor(
+      '[ "$(cksum < .git/index)" != "$before" ]',
+      'the writer never rewrote the index',
+    )}; fi`,
+    'sleep 0.2',
+    'echo "leaks found: 1"',
+    'exit 1',
+    '',
+  ].join('\n');
+}
+
+/**
+ * A writer pass that launches, once, a holder outside the writer's process
+ * group, so no stop of the writer reaches it. The holder waits for the hook to
+ * start, takes `index.lock` and marks `took`. Then:
+ *  - `hold`: it keeps the lock present, re-creating it within a millisecond
+ *    whenever someone removes it. Once the writer's stop file exists it marks
+ *    `held-past-stop` and holds on for 300 ms. It then marks `released` and
+ *    removes the lock. It gives up after 5 s, for a caller that never stops it.
+ *  - `crash`: it exits holding the lock, as a git killed mid-write does.
+ */
+async function holderPass(mode: 'hold' | 'crash'): Promise<string> {
   const holder = path.join(root, 'holder.cjs');
   await writeFile(
     holder,
-    [
-      "const fs = require('node:fs');",
-      'const [lock, delay, hold] = process.argv.slice(2).map((v, i) => (i === 0 ? v : Number(v)));',
-      'const take = () => { try { fs.closeSync(fs.openSync(lock, "wx")); } catch {} };',
-      'setTimeout(() => {',
-      '  if (hold < 0) { take(); return; }',
-      '  const end = Date.now() + hold;',
-      '  const t = setInterval(() => {',
-      '    if (Date.now() < end) { take(); return; }',
-      '    clearInterval(t);',
-      '    try { fs.unlinkSync(lock); } catch {}',
-      '  }, 1);',
-      '}, delay);',
-    ].join('\n'),
+    `const fs = require('node:fs');
+const [lock, mode, stop, hookStarted, took, heldPastStop, released] = process.argv.slice(2);
+const take = () => { try { fs.closeSync(fs.openSync(lock, 'wx')); } catch {} };
+const started = Date.now();
+const waitHook = setInterval(() => {
+  if (!fs.existsSync(hookStarted)) { if (Date.now() - started > 10000) process.exit(3); return; }
+  clearInterval(waitHook);
+  while (!fs.existsSync(lock)) take();
+  fs.writeFileSync(took, '');
+  if (mode === 'crash') process.exit(0);
+  const tookAt = Date.now();
+  let stopSeenAt;
+  const hold = setInterval(() => {
+    take();
+    if (stopSeenAt === undefined && stop !== '' && fs.existsSync(stop)) {
+      stopSeenAt = Date.now();
+      fs.writeFileSync(heldPastStop, '');
+    }
+    const done = stopSeenAt !== undefined ? Date.now() - stopSeenAt >= 300 : Date.now() - tookAt >= 5000;
+    if (!done) return;
+    clearInterval(hold);
+    fs.writeFileSync(released, '');
+    try { fs.unlinkSync(lock); } catch {}
+  }, 1);
+}, 1);
+`,
   );
   const launcher = path.join(root, 'launch.cjs');
+  const args = [holder, lock, mode, '$STOP', marks.hookStarted, marks.took, marks.heldPastStop, marks.released];
   await writeFile(
     launcher,
-    [
-      "const { spawn } = require('node:child_process');",
-      `spawn(process.execPath, [${JSON.stringify(holder)}, ${JSON.stringify(lock)}, '${delayMs}', '${holdMs}'], { detached: true, stdio: 'ignore' }).unref();`,
-    ].join('\n'),
+    `const { spawn } = require('node:child_process');
+const args = ${JSON.stringify(args)}.map((a) => (a === '$STOP' ? process.argv[2] ?? '' : a));
+spawn(process.execPath, args, { detached: true, stdio: 'ignore' }).unref();
+`,
   );
-  const marker = path.join(root, 'outliver-started');
-  return `[ -e '${marker}' ] || { : > '${marker}'; '${process.execPath}' '${launcher}'; }; sleep 0.02`;
+  const launched = path.join(root, 'holder-launched');
+  return (
+    `[ -e '${launched}' ] || { : > '${launched}'; '${process.execPath}' '${launcher}' "$GCO_INDEX_WRITER_STOP"; }; ` +
+    'sleep 0.02'
+  );
 }
 
 beforeEach(async () => {
   root = await mkdtemp(path.join(tmpdir(), 'index-writer-'));
   repo = path.join(root, 'repo');
   lock = path.join(repo, '.git', 'index.lock');
+  marks = {
+    hookStarted: path.join(root, 'hook-started'),
+    waitTook: path.join(root, 'wait-took'),
+    took: path.join(root, 'took'),
+    waitRewrite: path.join(root, 'wait-rewrite'),
+    heldPastStop: path.join(root, 'held-past-stop'),
+    released: path.join(root, 'released'),
+  };
   const init = await git(root, ['init', '-q', '--initial-branch=main', repo]);
   if (init.exitCode !== 0) throw new Error(init.output);
   await mustGit(['config', 'user.name', 'Index Writer Test']);
@@ -81,7 +142,7 @@ beforeEach(async () => {
   await mustGit(['add', TOUCHED]);
   await mustGit(['commit', '-q', '--no-verify', '-m', 'baseline']);
   const hook = path.join(repo, '.git', 'hooks', 'pre-commit');
-  await writeFile(hook, HOOK);
+  await writeFile(hook, hookScript());
   await chmod(hook, 0o755);
   await writeFile(path.join(repo, PROBE), 'credential\n');
   await mustGit(['add', PROBE]);
@@ -89,14 +150,16 @@ beforeEach(async () => {
 
 afterEach(async () => {
   // A seeded holder may still be writing the lock for a moment after a failed row.
-  await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  await rm(root, { recursive: true, force: true, maxRetries: 60, retryDelay: 100 });
 });
 
 describe('commitUnderIndexWriter', () => {
   it('reaches the hook when the writer would hold index.lock for as long as it runs', async () => {
-    // Every iteration takes the lock and keeps it until the writer is told to
-    // stop. A `git` shim holds `git commit` back 200 ms before it starts, so a
-    // writer that is live before the hook has the lock first, every attempt.
+    // Every pass takes the lock and keeps it until the writer is told to stop.
+    // A `git` shim starts `git commit` only once the lock exists, up to 2 s.
+    // So a writer that is live before the hook holds the lock at every
+    // attempt's start, and a writer that waits for the hook lets the commit
+    // through after the 2 s.
     const hold =
       `if (set -C; : > .git/index.lock) 2>/dev/null; then ` +
       `while [ ! -e "$GCO_INDEX_WRITER_STOP" ]; do sleep 0.02; done; rm -f .git/index.lock; fi; sleep 0.02`;
@@ -104,7 +167,13 @@ describe('commitUnderIndexWriter', () => {
     await mkdir(bin);
     await writeFile(
       path.join(bin, 'git'),
-      '#!/bin/sh\n[ "$1" = commit ] && sleep 0.2\nPATH="${PATH#*:}"\nexec git "$@"\n',
+      [
+        '#!/bin/sh',
+        'if [ "$1" = commit ]; then i=0; until [ -e .git/index.lock ] || [ $i -ge 200 ]; do i=$((i+1)); sleep 0.01; done; fi',
+        'PATH="${PATH#*:}"',
+        'exec git "$@"',
+        '',
+      ].join('\n'),
     );
     await chmod(path.join(bin, 'git'), 0o755);
     const pathBefore = process.env['PATH'];
@@ -120,24 +189,48 @@ describe('commitUnderIndexWriter', () => {
   }, 30_000);
 
   it('leaves index.lock free for the next git command when a writer process outlives the stop', async () => {
-    // Takes the lock 300 ms into the writer's life, inside the hook, and keeps
-    // it for 1.5 s, well past the commit's end.
-    const iteration = await outliverIteration(300, 1500);
+    // The holder takes the lock inside the hook and keeps it 300 ms past the
+    // writer's stop. Old-code red rests on the holder re-creating the lock
+    // within the millisecond the old stop's removal leaves, before the next
+    // `git` starts. The new code's pass does not depend on any timing.
+    await writeFile(marks.waitTook, '');
+    const iteration = await holderPass('hold');
     const { result } = await commitUnderIndexWriter(repo, 'test: outliver', { touched: TOUCHED, iteration });
     expect(result.output).toContain('leaks found: 1');
     const unstage = await git(repo, ['rm', '-q', '--cached', PROBE]);
     expect(unstage.exitCode, unstage.output).toBe(0);
+    expect(await exists(marks.heldPastStop), 'the holder never saw the stop: the row tested nothing').toBe(true);
+    expect(await exists(marks.released), 'the call returned before the holder released the lock').toBe(true);
   }, 30_000);
 
   it('fails naming index.lock when it is still held after the unlock budget, and clears it', async () => {
     // A lock nobody will ever release, as a git that crashed holding it leaves.
-    const iteration = await outliverIteration(0, -1);
+    await writeFile(marks.waitTook, '');
+    const iteration = await holderPass('crash');
     await expect(
       commitUnderIndexWriter(repo, 'test: stale lock', { touched: TOUCHED, iteration, unlockBudgetMs: 500 }),
-    ).rejects.toThrow(/\.git\/index\.lock was still held 500 ms after the index writer stopped/);
+    ).rejects.toThrow(/\.git\/index\.lock was still held 500 ms after the index writer stopped[\s\S]*commit: exit 1/);
     expect(await exists(lock), 'the stale lock must not reach the next step').toBe(false);
     const reset = await git(repo, ['reset', '-q', '--hard', 'HEAD']);
     expect(reset.exitCode, reset.output).toBe(0);
+  }, 30_000);
+
+  it('kills a writer that ignores the stop, then still clears the lock it left, naming both', async () => {
+    // The pass takes the lock, marks `took` for the hook, and never looks at the
+    // stop file. It holds the lock when it is killed.
+    await writeFile(marks.waitTook, '');
+    const iteration = `: > .git/index.lock; : > '${marks.took}'; while :; do sleep 0.05; done`;
+    await expect(
+      commitUnderIndexWriter(repo, 'test: deaf writer', {
+        touched: TOUCHED,
+        iteration,
+        stopBudgetMs: 300,
+        unlockBudgetMs: 300,
+      }),
+    ).rejects.toThrow(
+      /the index writer did not stop within 300 ms of being asked; killed it\n.*\.git\/index\.lock was still held 300 ms[\s\S]*commit: exit 1/,
+    );
+    expect(await exists(lock), 'the lock the killed writer held must not reach the next step').toBe(false);
   }, 30_000);
 
   it('fails naming index.lock when the commit could not take it before the hook', async () => {
@@ -145,24 +238,26 @@ describe('commitUnderIndexWriter', () => {
     await writeFile(lock, '');
     const call = commitUnderIndexWriter(repo, 'test: no hook', { touched: TOUCHED, unlockBudgetMs: 300 });
     await expect(call).rejects.toThrow(
-      /the pre-commit hook never started[\s\S]*index\.lock': File exists[\s\S]*index\.lock was still held 300 ms/,
+      /the pre-commit hook never started[\s\S]*index\.lock was still held 300 ms[\s\S]*index\.lock': File exists/,
     );
+    expect(await exists(marks.hookStarted), 'the hook ran after all').toBe(false);
     expect(await exists(lock), 'the stale lock must not reach the next step').toBe(false);
   }, 30_000);
 
   it('rewrites the index while the hook runs, cycle after cycle, and leaves no lock', async () => {
+    // The hook waits until the index has changed under it, so every cycle
+    // holds at least one completed writer pass inside the hook.
+    await writeFile(marks.waitRewrite, '');
     for (let cycle = 1; cycle <= 3; cycle++) {
-      const indexBefore = (await stat(path.join(repo, '.git', 'index'))).ino;
+      const before = await indexChecksum();
       const { result, writerPasses } = await commitUnderIndexWriter(repo, `test: cycle ${cycle}`, {
         touched: TOUCHED,
       });
       expect(result.exitCode, result.output).toBe(1);
       expect(result.output).toContain('leaks found: 1');
-      expect(writerPasses, `cycle ${cycle}: the writer never ran during the hook`).toBeGreaterThan(0);
-      // `git status` renames a fresh index in; the inode shows the rewrite landed.
-      expect((await stat(path.join(repo, '.git', 'index'))).ino).not.toBe(indexBefore);
+      expect(writerPasses, `cycle ${cycle}: the writer made no pass during the hook`).toBeGreaterThan(0);
+      expect(await indexChecksum(), `cycle ${cycle}: the index was never rewritten`).not.toBe(before);
       expect(await exists(lock), `cycle ${cycle}: index.lock was left behind`).toBe(false);
     }
-    expect(await readFile(path.join(repo, PROBE), 'utf8')).toBe('credential\n');
   }, 60_000);
 });

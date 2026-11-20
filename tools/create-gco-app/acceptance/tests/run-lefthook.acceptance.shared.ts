@@ -2748,7 +2748,8 @@ async function staleIndexCredentialCycles(checkout: string, name: string, planne
  * The writer lands inside the scan: between the container's identity check and
  * gitleaks' own read of the index is where the stale view let a credential
  * through (gco-devkit#570 review, M1). Every cycle must be BLOCKED by a
- * detection, with at least one writer pass inside the hook.
+ * detection, and the writer must have started at least one pass between the
+ * hook's start and the commit's exit.
  */
 async function concurrentWriterCredentialCycles(checkout: string, name: string, planned: number): Promise<number> {
   const probe = 'docs/t3-concurrent-writer-probe.txt';
@@ -2769,7 +2770,7 @@ async function concurrentWriterCredentialCycles(checkout: string, name: string, 
     });
     const commit = attempt.result;
     const emitted = withoutCommandEcho(commit.output);
-    expect(attempt.writerPasses, `cycle ${cycle}: the writer never rewrote the index during the hook`).toBeGreaterThan(0);
+    expect(attempt.writerPasses, `cycle ${cycle}: the writer started no pass between the hook's start and the commit's exit`).toBeGreaterThan(0);
     writerPasses += attempt.writerPasses;
 
     expect(commit.exitCode, `cycle ${cycle}: the credential commit must be blocked:\n${emitted.slice(-2000)}`).not.toBe(0);
