@@ -234,8 +234,8 @@ export interface PostgresMigrateCatalogChange {
  * them. The threshold is that need, not the scaffold's pin, so a working entry that already excludes every older
  * release is left as the project has it, though the pin has moved past it. What is written keeps the entry's shape:
  * an exact version below the need becomes the scaffold's pin, a range admitting a release below it becomes
- * `^<pin>`, and a missing entry is written as the exact pin, the way `create` renders the catalog: the scoped name
- * single-quoted, before the first entry whose name sorts after it. A value that is not a semver range
+ * `^<pin>`, and a missing entry is written as the scaffold's own value, the exact pin, the way `create` renders the
+ * catalog: the scoped name single-quoted, before the first entry whose name sorts after it. A value that is not a semver range
  * (`workspace:`, `link:`) is left. Returns what was written, or undefined when nothing was.
  */
 export async function ensurePostgresMigrateCatalog(
@@ -254,7 +254,11 @@ export async function ensurePostgresMigrateCatalog(
     return { range, previous: current };
   }
 
-  const pin = await scaffoldPostgresMigratePin();
+  // The scaffold's own value, as `create` renders it.
+  const scaffolded = (await getDependencySources()).catalog[POSTGRES_MIGRATE];
+  if (scaffolded === undefined || semver.validRange(scaffolded) === null) {
+    throw new Error(`The scaffold's catalog has no semver range for ${POSTGRES_MIGRATE}.`);
+  }
   const existing = doc.get('catalog', true);
   if (existing !== undefined && !yaml.isMap(existing)) {
     throw new Error(`${wsPath}: \`catalog\` is not a mapping.`);
@@ -263,10 +267,10 @@ export async function ensurePostgresMigrateCatalog(
   const key = new yaml.Scalar(POSTGRES_MIGRATE);
   key.type = yaml.Scalar.QUOTE_SINGLE;
   const at = map.items.findIndex((pair) => String(yaml.isScalar(pair.key) ? pair.key.value : pair.key) > POSTGRES_MIGRATE);
-  map.items.splice(at === -1 ? map.items.length : at, 0, new yaml.Pair(key, new yaml.Scalar(pin)));
+  map.items.splice(at === -1 ? map.items.length : at, 0, new yaml.Pair(key, new yaml.Scalar(scaffolded)));
   if (existing === undefined) doc.set('catalog', map);
   await writeFile(wsPath, doc.toString(), 'utf-8');
-  return { range: pin };
+  return { range: scaffolded };
 }
 
 /** The scaffold catalog's exact postgres-migrate pin, the value written into a project's catalog. */
