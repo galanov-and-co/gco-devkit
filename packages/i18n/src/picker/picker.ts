@@ -44,7 +44,10 @@ export function bindPicker(picker: HTMLElement, table: string): void {
   for (const { row } of leading) row.setAttribute('data-lang-suggested', '');
   rows = [...new Set([...leading, ...rows])];
 
+  // The rows on screen, in their on-screen order: the keyboard walks these.
+  let visible: readonly Row[] = rows;
   const show = (shown: readonly Row[]): void => {
+    visible = shown;
     for (const row of rows) row.row.hidden = !shown.includes(row);
     // The shown rows go last, in rank order; the hidden ones keep no order that matters.
     list.append(...shown.map(({ row }) => row));
@@ -59,7 +62,7 @@ export function bindPicker(picker: HTMLElement, table: string): void {
   });
 
   picker.addEventListener('keydown', (event) => {
-    const links = rows.filter(({ row }) => !row.hidden).map(({ link }) => link);
+    const links = visible.map(({ link }) => link);
     const at = links.indexOf(event.target as HTMLAnchorElement);
     const { key } = event;
     let next: HTMLElement | null | undefined;

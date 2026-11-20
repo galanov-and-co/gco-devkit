@@ -53,12 +53,12 @@ describe('checkPickerMarkup', () => {
     ],
     [
       'no trigger',
-      (d) => one(d, '[popovertarget]').remove(),
+      (d) => d.querySelectorAll('[popovertarget]').forEach((trigger) => trigger.remove()),
       /no trigger: no \[popovertarget="languages"\]/,
     ],
     [
       'an unnamed trigger',
-      (d) => (one(d, '[popovertarget]').textContent = ''),
+      (d) => (one(d, 'footer [popovertarget]').textContent = ''),
       /trigger has no accessible name/,
     ],
     [
@@ -103,12 +103,17 @@ describe('checkPickerMarkup', () => {
     [
       'an own name without lang',
       (d) => one(d, 'a[hreflang="de"] [lang]').removeAttribute('lang'),
-      /row de has no own-name element with lang="de" and dir/,
+      /row de's link has no own-name element with lang="de" and dir/,
+    ],
+    [
+      'an own name outside the link',
+      (d) => one(d, 'a[hreflang="de"]').before(one(d, 'a[hreflang="de"] [lang]')),
+      /row de's link has no own-name element with lang="de" and dir/,
     ],
     [
       'an own name without dir',
       (d) => one(d, 'a[hreflang="ar"] [lang]').removeAttribute('dir'),
-      /row ar has no own-name element/,
+      /row ar's link has no own-name element/,
     ],
     [
       'an own name with the wrong dir',

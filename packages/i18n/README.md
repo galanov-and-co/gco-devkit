@@ -584,7 +584,7 @@ Importing the entry touches no browser global; only `initLanguagePicker` does. R
 | `[popovertarget="<root id>"]` | every trigger | at least one | Sets `aria-expanded="false"` at init, syncs it on the root's `toggle` |
 | `data-lang-search` | an `input`, labelled | no | Filters and ranks rows on `input` |
 | `data-lang-list` | the rows' parent | yes | Its direct children are rows; each holds one `a[href][hreflang]` |
-| `[lang][dir]` inside a row | the own-name element | yes | Read for the offer's `lang` and `dir` |
+| `[lang][dir]` inside the row's link | the own-name element | yes | Read for the offer's `lang` and `dir` |
 | `aria-current="true"` | the current row's link | yes, but no current on a pseudo-locale page | Read only |
 | `data-lang-empty` | a `role="status"` element shipped `hidden` | yes | Shown when no row matches |
 | `data-lang-offer="<url prefix>"` | the suggestion line, shipped `hidden` | no | Decides and shows the offer |
@@ -600,13 +600,14 @@ so the picker opens and every link works; search, ordering and the offer need th
 
 - **Browser languages first.** Each of the first four `navigator.languages` is matched alone through `leanMatch`,
   and the distinct hits move, in that order, to the top of the list, marked `data-lang-suggested`. Reading, focus and
-  visual order stay the same. Clearing the search restores that order.
+  visual order stay the same, after a search too. Clearing the search restores that order.
 - **Search.** A row's text is its link's text (own name and page-language name) and its `hreflang`. Both sides are
   lower-cased, NFD-normalized and stripped of U+0300–U+036F only, so Latin accents fold while Indic and other marks
   stay. Rows with a word starting with the query come first, then rows containing it, each group in list order; the
   rest are hidden, and with none left the empty element shows. `searchLanguages(rows, query)` is the same ranking
-  over `{ tag, own, name }` rows.
-- **Keyboard.** ArrowDown and ArrowUp move through the visible links; ArrowDown from search reaches the first link,
+  over `{ tag, own, name }` rows. Keep whitespace between the two names inside the link: without it they read as one
+  word, and a query for the second ranks as a substring match.
+- **Keyboard.** ArrowDown and ArrowUp move through the visible links, in their on-screen order; ArrowDown from search reaches the first link,
   and ArrowUp on the first link returns to search. Home and End act on links only. A printable key on a link moves
   to search and lands in it. Escape closes the picker in one press (`preventDefault()`, then `hidePopover()`, since
   a search field would otherwise only clear) and returns focus to the trigger that opened it.
@@ -631,7 +632,7 @@ naming it, and an empty list when the markup is complete. A product's build test
 - a trigger with an accessible name and no static `aria-expanded`;
 - a labelled search, when present;
 - rows whose `hreflang` set equals the shipped set without the pseudo-locales;
-- each row's own-name element with the row's `lang` and the registry's `dir`;
+- each row's own-name element, inside its link, with the row's `lang` and the registry's `dir`;
 - exactly one `aria-current="true"` row, on `current`, or none on a pseudo-locale page;
 - the empty element with `role="status"` and `hidden`;
 - when present, the offer's URL prefix, its slots, its close `<button>`, and `hidden`.

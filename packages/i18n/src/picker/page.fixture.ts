@@ -1,6 +1,6 @@
 /**
  * The picker page the DOM tests and the markup check's tests start from: complete markup for the shipped set below,
- * each row the own name (`lang` and `dir`) and the page-language name.
+ * each row the own name (`lang` and `dir`) and the page-language name, and two triggers.
  */
 
 /** Tag, own name, `dir`, English name. */
@@ -36,5 +36,6 @@ export function pickerPage(current = 'en', { offer = true } = {}): string {
       ? '<p data-lang-offer="/i18n/offer" hidden><span data-lang-offer-line></span> <a data-lang-offer-link></a> ' +
         '<button type="button" data-lang-offer-close>×</button></p>'
       : '',
+    '<footer><button type="button" popovertarget="languages">Change language</button></footer>',
   ].join('');
 }

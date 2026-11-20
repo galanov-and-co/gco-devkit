@@ -97,9 +97,10 @@ export function checkPickerMarkup(
     if (seen.has(tag)) problems.push(`two rows for ${tag}`);
     seen.add(tag);
     if (!expected.has(tag)) problems.push(`row for ${tag}, which is not shipped`);
-    const own = row.querySelector(`[lang="${tag}"][dir]`);
+    // Inside the link: the module reads the offer's lang and dir there, and search reads only the link's text.
+    const own = link.querySelector(`[lang="${tag}"][dir]`);
     if (own === null)
-      problems.push(`row ${tag} has no own-name element with lang="${tag}" and dir`);
+      problems.push(`row ${tag}'s link has no own-name element with lang="${tag}" and dir`);
     else if (DIRECTION.has(tag) && attribute(own, 'dir') !== DIRECTION.get(tag)) {
       problems.push(
         `row ${tag}'s own name has dir="${attribute(own, 'dir')}", not "${DIRECTION.get(tag) ?? ''}"`,

@@ -87,12 +87,15 @@ afterEach(() => {
 describe('initLanguagePicker', () => {
   it('sets aria-expanded="false" on every trigger and follows the popover', () => {
     const picker = load();
-    const trigger = q('[popovertarget="languages"]');
-    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    const expanded = (): (string | null)[] =>
+      [...document.querySelectorAll('[popovertarget="languages"]')].map((trigger) =>
+        trigger.getAttribute('aria-expanded'),
+      );
+    expect(expanded()).toEqual(['false', 'false']);
     toggle(picker, 'open');
-    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(expanded()).toEqual(['true', 'true']);
     toggle(picker, 'closed');
-    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(expanded()).toEqual(['false', 'false']);
   });
 
   it('ranks word starts before substrings, folds Latin accents, and shows the empty status on no match', () => {
@@ -135,10 +138,16 @@ describe('initLanguagePicker', () => {
     expect(document.activeElement).toBe(link('pt-PT'));
     press(link('pt-PT'), 'Home');
     expect(document.activeElement).toBe(link('ar'));
+    press(link('ar'), 'ArrowDown');
+    press(link('de'), 'ArrowUp');
+    expect(document.activeElement).toBe(link('ar'));
     press(link('ar'), 'ArrowUp');
     expect(document.activeElement).toBe(search());
-    // Home and End stay with the field's caret.
+    // Home and End stay with the field's caret, and a key typed in the field is the field's alone.
     expect(press(search(), 'Home').defaultPrevented).toBe(false);
+    expect(press(search(), 'End').defaultPrevented).toBe(false);
+    expect(press(search(), 'x').defaultPrevented).toBe(false);
+    expect(search().value).toBe('');
     press(search(), 'ArrowDown');
     const typed = press(link('ar'), 'd');
     expect(typed.defaultPrevented).toBe(true);
@@ -155,6 +164,21 @@ describe('initLanguagePicker', () => {
     link('de').dispatchEvent(shortcut);
     expect(shortcut.defaultPrevented).toBe(false);
     expect(search().value).toBe('d');
+  });
+
+  it('walks the rows in their ranked, on-screen order after a search', () => {
+    load();
+    type('is');
+    expect(visibleTags()).toEqual(['is', 'en', 'es', 'fr']);
+    search().focus();
+    press(search(), 'ArrowDown');
+    expect(document.activeElement).toBe(link('is'));
+    press(link('is'), 'ArrowDown');
+    expect(document.activeElement).toBe(link('en'));
+    press(link('en'), 'End');
+    expect(document.activeElement).toBe(link('fr'));
+    press(link('fr'), 'Home');
+    expect(document.activeElement).toBe(link('is'));
   });
 
   it('closes on one Escape, keeping the browser from clearing the field, and returns focus to the trigger', () => {
