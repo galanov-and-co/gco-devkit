@@ -96,6 +96,9 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   // `# runner-class: architecture-bound` at the job).
   "devkit-ci.yml#acceptance-hermes",
   "devkit-acceptance-nightly.yml#acceptance-hermes",
+  // The release gate's decision on create-gco-app's release PR: not credential-bearing (`statuses: write` is not a
+  // DE-13 scope), hosted so a verdict never queues behind a busy fleet (`# runner-class: otherwise excluded`).
+  "devkit-release-gate.yml#release-gate-decide",
   "gco-cleanup-storage.yml#cleanup-artifacts",
   "gco-cleanup-storage.yml#cleanup-caches",
   "gco-frontend-deploy-production.yml#validate-inputs",
@@ -291,7 +294,8 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // 39 -> 40: `devkit-ci.yml#acceptance-ledger` joined, which checks the union of the run's ledgers.
     // 40 -> 43: `devkit-acceptance-nightly.yml`'s planner, shards and ledger job joined.
     // 43 -> 53: the ten fleet jobs of `gco-website-ci.yml` and `gco-website-psi.yml` joined (RFC §6 rename step 1).
-    expect(fleet).toHaveLength(53);
+    // 53 -> 54: `devkit-ci.yml#release-gate` joined, which posts the release gate status on every other PR.
+    expect(fleet).toHaveLength(54);
     expect([...new Set(fleet.map((routing) => routing.runsOn))]).toEqual([
       FLEET_EXPRESSION,
     ]);
@@ -303,12 +307,13 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
   // 41 -> 42 and 39 -> 40: `devkit-ci.yml#acceptance-ledger` joined, a local fleet job, the acceptance ledger check.
   // 42 -> 45 and 40 -> 43: `devkit-acceptance-nightly.yml`'s planner, shards and ledger job joined, local fleet jobs.
   // 45 -> 55 and 43 -> 53: the ten website fleet jobs joined, twins of the frontend ones (RFC §6 rename step 1).
-  it("pins the complete 55-job fleet map and re-derives all 53 local entries", async () => {
-    expect(FLEET_ROUTE_CONTRACT.size).toBe(55);
+  // 55 -> 56 and 53 -> 54: `devkit-ci.yml#release-gate` joined, a local fleet job, the release gate status.
+  it("pins the complete 56-job fleet map and re-derives all 54 local entries", async () => {
+    expect(FLEET_ROUTE_CONTRACT.size).toBe(56);
     const expectedLocal = new Map(
       [...FLEET_ROUTE_CONTRACT].filter(([identity]) => !identity.includes("/")),
     );
-    expect(expectedLocal.size).toBe(53);
+    expect(expectedLocal.size).toBe(54);
 
     const { routings, scanProblems } = await observedLocalRoutings();
     const actualFleet = new Map<string, RunnerRoute>();
@@ -351,7 +356,9 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // 62 -> 64: `devkit-ci.yml#acceptance-hermes` and the nightly's copy joined, hosted for the x86-64 `hermesc`.
     // 64 -> 73: the nine hosted jobs of the website reusables joined, twins of the frontend ones (RFC §6
     // rename step 1).
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(73);
+    // 73 -> 74: `devkit-release-gate.yml#release-gate-decide` joined, hosted so a verdict never queues behind a busy
+    // fleet (recorded beside its entry above).
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(74);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
