@@ -5,7 +5,8 @@
  * package declares `orval: catalog:`).
  *
  * A consumer installs this package from the registry — it gets exactly the
- * files listed in `files:`, and node_modules holds exactly the `dependencies`.
+ * files listed in `files:`, and node_modules holds exactly the `dependencies`,
+ * plus each `peerDependency` resolved to the consumer's own copy.
  * Anything the shipped code imports, spawns, or is executed by that only lives
  * in `devDependencies` resolves inside this monorepo (hoisted) and explodes on
  * a consumer machine. That is invisible to a workspace install, so it is
@@ -27,6 +28,7 @@ interface Manifest {
   bin: Record<string, string>;
   dependencies?: Record<string, string>;
   peerDependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
 }
 
 const manifest = JSON.parse(
@@ -35,6 +37,7 @@ const manifest = JSON.parse(
 
 const dependencies = Object.keys(manifest.dependencies ?? {});
 const peerDependencies = Object.keys(manifest.peerDependencies ?? {});
+const devDependencies = manifest.devDependencies ?? {};
 
 // Interpreters every machine already has; they are not npm packages.
 const AMBIENT_INTERPRETERS = new Set(['node', 'sh', 'bash']);
@@ -132,6 +135,49 @@ function packageOf(specifier: string): string | null {
 }
 
 // ---------------------------------------------------------------------------
+// Peer ranges
+// ---------------------------------------------------------------------------
+
+type Version = readonly [number, number, number];
+
+function exactVersion(spec: string): Version | null {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(spec);
+  return match === null ? null : [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+/**
+ * Whether an exact version satisfies a `||` union of `^MAJOR.MINOR.PATCH` members, the
+ * shapes a published peer range takes. Any other member shape satisfies nothing.
+ */
+function satisfiesCaretUnion(version: Version, range: string): boolean {
+  return range.split('||').some((member) => {
+    const floor = exactVersion(member.trim().replace(/^\^/, ''));
+    if (floor === null || !member.trim().startsWith('^')) return false;
+    // `^0.MINOR.PATCH` admits only its own minor; above 0 a caret admits its own major.
+    const sameLine =
+      floor[0] === 0 ? version[0] === 0 && version[1] === floor[1] : version[0] === floor[0];
+    if (!sameLine) return false;
+    for (let i = 0; i < 3; i++) {
+      if (version[i] !== floor[i]) return (version[i] ?? 0) > (floor[i] ?? 0);
+    }
+    return true;
+  });
+}
+
+/**
+ * Each peer the package does not test against: one with no exact `devDependencies` pin,
+ * or whose pin falls outside the published peer range.
+ */
+function untestedPeers(peers: Record<string, string>, devPins: Record<string, string>): string[] {
+  return Object.entries(peers).flatMap(([name, range]) => {
+    const pin = devPins[name];
+    const version = pin === undefined ? null : exactVersion(pin);
+    if (version === null) return [`${name}: no exact devDependencies pin (${pin ?? 'none'})`];
+    return satisfiesCaretUnion(version, range) ? [] : [`${name}: ${pin} is outside ${range}`];
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
 
@@ -174,11 +220,37 @@ describe('shipped runtime dependencies', () => {
     expect(fs.existsSync(resolveRedoclyBin())).toBe(true);
   });
 
-  test('declared dependencies resolve from the package itself', () => {
+  test('declared dependencies and peers resolve from the package itself', () => {
     const require = createRequire(import.meta.url);
 
-    for (const name of dependencies) {
+    for (const name of [...dependencies, ...peerDependencies]) {
       expect(() => require.resolve(`${name}/package.json`)).not.toThrow();
     }
+  });
+});
+
+describe('peer dependencies', () => {
+  test('every peer is tested at an exact devDependencies pin inside its published range', () => {
+    expect(untestedPeers(manifest.peerDependencies ?? {}, devDependencies)).toEqual([]);
+  });
+
+  test('a pin outside the range, a range pin, or no pin fails the check', () => {
+    expect(untestedPeers({ orval: '^8.46.0' }, { orval: '8.47.0' })).toEqual([]);
+    expect(untestedPeers({ orval: '^8.46.0 || ^9.0.0' }, { orval: '9.1.0' })).toEqual([]);
+    expect(untestedPeers({ orval: '^8.46.0' }, { orval: '8.45.9' })).toEqual([
+      'orval: 8.45.9 is outside ^8.46.0',
+    ]);
+    expect(untestedPeers({ orval: '^8.46.0' }, { orval: '9.0.0' })).toEqual([
+      'orval: 9.0.0 is outside ^8.46.0',
+    ]);
+    expect(untestedPeers({ orval: '^0.4.0' }, { orval: '0.5.0' })).toEqual([
+      'orval: 0.5.0 is outside ^0.4.0',
+    ]);
+    expect(untestedPeers({ orval: '^8.46.0' }, { orval: '^8.47.0' })).toEqual([
+      'orval: no exact devDependencies pin (^8.47.0)',
+    ]);
+    expect(untestedPeers({ orval: '^8.46.0' }, {})).toEqual([
+      'orval: no exact devDependencies pin (none)',
+    ]);
   });
 });

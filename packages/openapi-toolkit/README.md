@@ -11,6 +11,10 @@ CLI tools for the OpenAPI code generation pipeline. Runs manifest-driven codegen
 | `openapi-manifest-check` | Verifies every component with a codegen target in `packages/openapi/config.yaml` is covered |
 | `openapi-workers-strict-gen` | Generates the strict contract layer (`strict-contract.ts`) for a Cloudflare Workers service |
 
+## Install
+
+orval is a peer: declare `orval` beside `@galanov-and-co/openapi-toolkit` (create-gco-app scaffolds declare `orval: catalog:`).
+
 ## Usage
 
 These commands are invoked via root-level scripts defined in the monorepo's `package.json`:
@@ -30,6 +34,7 @@ For Workers strict contract generation, the command is run per-service via the `
 
 ## Upgrading
 
+- **To 3.0.0:** orval is a peer and no longer installs with the toolkit: declare it as [Install](#install) says.
 - **To 2.2.0:** after upgrading, run `pnpm openapi:codegen` once, so that later services' committed stubs are regenerated.
 
 ## Source

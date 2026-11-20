@@ -37,9 +37,6 @@ const manifest = JSON.parse(
 
 const dependencies = manifest.dependencies ?? {};
 const peerDependencies = manifest.peerDependencies ?? {};
-const both = Object.keys(dependencies).filter((name) => name in peerDependencies);
-if (both.length > 0)
-  throw new Error(`in both dependencies and peerDependencies: ${both.join(', ')}`);
 /** Every range this package publishes: its dependencies and its peers. */
 const published: Record<string, string> = { ...dependencies, ...peerDependencies };
 
@@ -146,6 +143,10 @@ function floorOffenders(
 const PEERS = new Set(Object.keys(peerDependencies));
 
 describe('published dependency floors', () => {
+  test('no package is both a dependency and a peer, so one range is published for each', () => {
+    expect(Object.keys(dependencies).filter((name) => name in peerDependencies)).toEqual([]);
+  });
+
   test('every published dependency and peer has a recorded advisory decision', () => {
     expect(Object.keys(ADVISORY_CLEAN_AS_OF_2026_09_26).sort()).toEqual(
       Object.keys(published).sort(),
