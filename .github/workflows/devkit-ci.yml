@@ -1058,14 +1058,17 @@ jobs:
     if: ${{ github.event_name == 'pull_request' }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # No run history: two API calls, each capped at 30 s by curl, plus the runner's job setup. The derived worst case
-    # is under 2 minutes, so 5 (reusable-workflows.md §13).
+    # No run history: two API calls, each at most three tries of 15 s with curl's 1 s and 2 s backoff (48 s), plus the
+    # runner's job setup. The derived worst case is under 2 minutes; doubled and rounded up, 5 (reusable-workflows.md
+    # §13).
     timeout-minutes: 5
     permissions:
       pull-requests: read
       statuses: write
     steps:
       - name: Post success unless this is create-gco-app's release PR
+        # `bash` runs the step with `-eo pipefail`: a failed lookup fails the step whatever jq makes of empty input.
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           API_URL: ${{ github.api_url }}
@@ -1080,7 +1083,7 @@ jobs:
             echo "::notice title=${context}::create-gco-app's release PR: devkit-release-gate.yml decides it; nothing posted"
             exit 0
           fi
-          release_head="$(curl -fsS --max-time 30 \
+          release_head="$(curl -fsS --retry 2 --max-time 15 \
             -H "Authorization: Bearer ${GH_TOKEN}" -H 'Accept: application/vnd.github+json' \
             "${API_URL}/repos/${REPOSITORY}/pulls?state=open&head=${REPOSITORY%%/*}:${release_branch}" \
             | jq -er 'if type == "array" then (.[0].head.sha // "") else error("the pulls lookup returned no list") end')"
@@ -1090,7 +1093,7 @@ jobs:
           fi
           jq -n --arg context "$context" --arg url "$RUN_URL" \
             '{state: "success", context: $context, description: "not create-gco-app'"'"'s release PR", target_url: $url}' \
-            | curl -fsS --max-time 30 -X POST \
+            | curl -fsS --retry 2 --max-time 15 -X POST \
               -H "Authorization: Bearer ${GH_TOKEN}" -H 'Accept: application/vnd.github+json' \
               --data @- "${API_URL}/repos/${REPOSITORY}/statuses/${HEAD_SHA}" >/dev/null
           echo "posted success on ${HEAD_SHA}"

@@ -31,8 +31,11 @@ jobs:
       && github.event.workflow_run.head_branch == 'release-please--branches--main--components--create-gco-app') }}
     # runner-class: otherwise excluded — a verdict must not queue behind a busy fleet; the hosted image carries gh.
     runs-on: ubuntu-latest
-    # No run history: a depth-1 checkout, one fetch of two commits, about thirty `git show` reads and two API
-    # calls. The derived worst case is under 3 minutes, so 5 (reusable-workflows.md §13).
+    # No run history. Measured on its sibling, the Release workflow's hosted `Classify released paths` job (a
+    # depth-1 checkout and a script): every execution 2026-11-13 to 19 (UTC), n=20, the longest 16 s, its checkout
+    # 8 s. This job adds one fetch of two commits, about thirty-five `git show` reads and two API calls, under a
+    # minute together. The derived worst case is under 2 minutes; doubled and rounded up, 5 (reusable-workflows.md
+    # §13).
     timeout-minutes: 5
     # On the job, never the workflow: a skipped run joins no group, and a newer trigger replaces a pending one.
     concurrency:

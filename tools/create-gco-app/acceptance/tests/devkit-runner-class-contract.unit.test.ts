@@ -96,8 +96,9 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   // `# runner-class: architecture-bound` at the job).
   "devkit-ci.yml#acceptance-hermes",
   "devkit-acceptance-nightly.yml#acceptance-hermes",
-  // The release gate's decision on create-gco-app's release PR: not credential-bearing (`statuses: write` is not a
-  // DE-13 scope), hosted so a verdict never queues behind a busy fleet (`# runner-class: otherwise excluded`).
+  // The release gate's decision on create-gco-app's release PR: not credential-bearing (`statuses: write` is no
+  // write scope of reusable-workflows.md §10 or cicd.md §7), hosted so a verdict never queues behind a busy fleet
+  // (`# runner-class: otherwise excluded`).
   "devkit-release-gate.yml#release-gate-decide",
   "gco-cleanup-storage.yml#cleanup-artifacts",
   "gco-cleanup-storage.yml#cleanup-caches",

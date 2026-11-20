@@ -72,7 +72,7 @@ stub(
   'git',
   `if (sc.gitFails === args[0]) die(128, 'fatal: unable to access the remote');
 const tree = (ref) => (ref === ${JSON.stringify(MAIN)} ? sc.main : ref === sc.headSha ? sc.head : undefined);
-if (args[0] === 'rev-parse' && args[1] === '--is-shallow-repository') out('false\\n');
+if (args[0] === 'rev-parse' && args[1] === '--is-shallow-repository') out(sc.shallow ? 'true\\n' : 'false\\n');
 if (args[0] === 'fetch') out('');
 if (args[0] === 'show') {
   const at = args[1].indexOf(':');
@@ -105,6 +105,7 @@ interface Scenario {
   listFails?: boolean;
   postFails?: boolean;
   gitFails?: string;
+  shallow?: boolean;
   headSha?: string;
   main?: Record<string, string>;
   head?: Record<string, string>;
@@ -247,6 +248,18 @@ describe('release-gate.mjs decide', () => {
     expect(shows).toContain(`${HEAD_SHA}:${CATALOG_PATH}`);
     expect(shows.filter((s) => !s.startsWith(`${MAIN}:`))).toEqual([`${HEAD_SHA}:${CATALOG_PATH}`]);
     expect(posts(calls).map((p) => p.sha)).toEqual([HEAD_SHA]);
+  });
+
+  it('fetches main and the head in one call, at depth 1 in a shallow checkout and unbounded otherwise', () => {
+    const fetches = (scenario: Scenario): string[][] =>
+      decide(scenario)
+        .calls.filter((c) => c.cmd === 'git' && c.args[0] === 'fetch')
+        .map((c) => c.args);
+    const refs = ['origin', `+refs/heads/main:${MAIN}`, HEAD_SHA];
+    expect(fetches({ ...green(), shallow: true })).toEqual([
+      ['fetch', '--no-tags', '--depth=1', ...refs],
+    ]);
+    expect(fetches(green())).toEqual([['fetch', '--no-tags', ...refs]]);
   });
 
   const failure = (
@@ -430,7 +443,13 @@ interface Job {
   permissions?: Record<string, string>;
   concurrency?: unknown;
   env?: Record<string, string>;
-  steps?: { name?: string; uses?: string; run?: string; env?: Record<string, string> }[];
+  steps?: {
+    name?: string;
+    uses?: string;
+    run?: string;
+    shell?: string;
+    env?: Record<string, string>;
+  }[];
 }
 interface Workflow {
   name?: string;
@@ -490,6 +509,10 @@ describe("devkit-ci.yml's release-gate job", () => {
     expect(step.run).toBeTypeOf('string');
   });
 
+  it('runs its step under bash with pipefail, so a failed curl fails the step whatever jq does', () => {
+    expect(step.shell).toBe('bash');
+  });
+
   it('holds pull-requests: read and statuses: write alone', () => {
     expect(job.permissions).toEqual({ 'pull-requests': 'read', statuses: 'write' });
   });
@@ -512,7 +535,10 @@ describe("devkit-ci.yml's release-gate job", () => {
     'github.run_id': '42',
   };
 
-  /** Runs the step as Actions does, `bash --noprofile --norc -eo pipefail`, with its env expressions filled in. */
+  /**
+   * Runs the step under the shell Actions picks: `shell: bash` is `bash --noprofile --norc -eo pipefail`, and no
+   * `shell:` is `bash -e`, with no pipefail. The env expressions are filled in.
+   */
   function runStep(
     headRef: string,
     headSha: string,
@@ -541,7 +567,10 @@ describe("devkit-ci.yml's release-gate job", () => {
     writeFileSync(path.join(dir, 'step.sh'), step.run ?? '');
     const result = spawnSync(
       'bash',
-      ['--noprofile', '--norc', '-eo', 'pipefail', path.join(dir, 'step.sh')],
+      [
+        ...(step.shell === 'bash' ? ['--noprofile', '--norc', '-eo', 'pipefail'] : ['-e']),
+        path.join(dir, 'step.sh'),
+      ],
       {
         encoding: 'utf8',
         env: {
