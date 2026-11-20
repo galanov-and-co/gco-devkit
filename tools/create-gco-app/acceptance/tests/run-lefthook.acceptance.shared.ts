@@ -137,7 +137,6 @@
  * file, Docker/Go-gated (the Go pre-push hook runs `make quality`).
  */
 
-import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -181,6 +180,7 @@ import {
   installGoTools,
   collectedTestFiles,
 } from '../harness/index.js';
+import { commitUnderIndexWriter } from '../harness/index-writer.js';
 import { pseudoFill } from '../harness/pseudo-fill.js';
 
 const gate = requireTier(Tier.Run);
@@ -2698,8 +2698,6 @@ const STALE_VIEW_CYCLES = 5;
  * cell (i) proves that gitleaks scans the copy.
  */
 const WRITER_CYCLES = 40;
-/** A cycle whose commit lost `index.lock` to the writer before any hook ran. */
-const WRITER_LOCK_RETRIES = 5;
 
 /** Every `scan:secrets:staged` refusal reason in the (echo-stripped) output. */
 function stagedScanRefusals(emitted: string): string[] {
@@ -2743,16 +2741,15 @@ async function staleIndexCredentialCycles(checkout: string, name: string, planne
 }
 
 /**
- * Leg E's cycle: a credential staged, then a background writer (`touch` a
- * tracked file, `git status`) that renames a fresh `.git/index` in over and over,
- * as an editor or a file watcher does, while a plain `git commit` runs. `git
- * commit` releases `index.lock` before the hook, so the writer lands inside the
- * scan: between the container's identity check and gitleaks' own read of the
- * index is where the stale view let a credential through (gco-devkit#570 review,
- * M1). Every cycle must be BLOCKED by a detection.
- *
- * A commit that could not take `index.lock` because the writer held it never
- * reached the hook; that attempt is retried, and only that one.
+ * Leg E's cycle: a credential staged, then a plain `git commit` with a
+ * background writer (`touch` a tracked file, `git status`) renaming a fresh
+ * `.git/index` in over and over, as an editor or a file watcher does, from the
+ * start of the pre-commit hook to the commit's exit (`commitUnderIndexWriter`).
+ * The writer lands inside the scan: between the container's identity check and
+ * gitleaks' own read of the index is where the stale view let a credential
+ * through (gco-devkit#570 review, M1). Every cycle must be BLOCKED by a
+ * detection, and the writer must have started at least one pass between the
+ * hook's start and its stop, which is requested as the commit exits.
  */
 async function concurrentWriterCredentialCycles(checkout: string, name: string, planned: number): Promise<number> {
   const probe = 'docs/t3-concurrent-writer-probe.txt';
@@ -2760,28 +2757,18 @@ async function concurrentWriterCredentialCycles(checkout: string, name: string, 
   const tracked = await git(checkout, ['ls-files', '--error-unmatch', touched]);
   expect(tracked.exitCode, `the writer must touch a tracked file:\n${tracked.output}`).toBe(0);
   let completed = 0;
-  let lockRetries = 0;
+  let writerPasses = 0;
   for (let cycle = 1; cycle <= planned; cycle++) {
     const secret = mutations.generateSecretFixture();
     await writeWorktreeFile(checkout, probe, mutations.secretProbeContent(secret));
     await gitStage(checkout, [probe]);
     const before = (await git(checkout, ['rev-parse', 'HEAD'])).stdout.trim();
 
-    let commit: Awaited<ReturnType<typeof gitCommit>> | undefined;
-    for (let attempt = 0; attempt <= WRITER_LOCK_RETRIES && commit === undefined; attempt++) {
-      const stopWriter = startIndexWriter(checkout, touched);
-      let result: Awaited<ReturnType<typeof gitCommit>>;
-      try {
-        result = await gitCommit(checkout, `test: concurrent-writer credential cycle ${cycle}`, 10 * 60_000);
-      } finally {
-        await stopWriter();
-      }
-      const lostLock = result.output.includes("index.lock': File exists") && !/leaks found/i.test(result.output);
-      if (lostLock) lockRetries += 1;
-      else commit = result;
-    }
-    expect(commit, `cycle ${cycle}: every attempt lost index.lock to the writer`).toBeDefined();
-    if (commit === undefined) break;
+    const attempt = await commitUnderIndexWriter(checkout, `test: concurrent-writer credential cycle ${cycle}`, {
+      touched,
+      timeout: 10 * 60_000,
+    });
+    const commit = attempt.result;
     const emitted = withoutCommandEcho(commit.output);
 
     expect(commit.exitCode, `cycle ${cycle}: the credential commit must be blocked:\n${emitted.slice(-2000)}`).not.toBe(0);
@@ -2789,35 +2776,15 @@ async function concurrentWriterCredentialCycles(checkout: string, name: string, 
     expect(stagedScanRefusals(emitted), `cycle ${cycle}: a refusal is not a detection:\n${emitted.slice(-2000)}`).toEqual([]);
     expect(emitted, `cycle ${cycle}: blocked without a detection:\n${emitted.slice(-2000)}`).toMatch(/leaks found: [1-9]/);
     expect(commit.output.includes(secret), `cycle ${cycle}: the credential was printed`).toBe(false);
+    expect(attempt.writerPasses, `cycle ${cycle}: the writer started no pass while the hook ran`).toBeGreaterThan(0);
+    writerPasses += attempt.writerPasses;
 
     const unstage = await git(checkout, ['rm', '-q', '--cached', probe]);
     expect(unstage.exitCode, unstage.output).toBe(0);
     completed += 1;
   }
-  console.info(`Leg E (${name}): ${completed} cycles, ${lockRetries} commit attempts retried on index.lock`);
+  console.info(`Leg E (${name}): ${completed} cycles, ${writerPasses} writer passes from the hooks' start to their stop`);
   return completed;
-}
-
-/** Start a process group that keeps rewriting the index; the returned function stops it. */
-function startIndexWriter(checkout: string, touched: string): () => Promise<void> {
-  const writer = spawn('/bin/sh', ['-c', `while :; do touch '${touched}'; git status >/dev/null 2>&1; done`], {
-    cwd: checkout,
-    detached: true,
-    stdio: 'ignore',
-  });
-  const exited = new Promise<void>((resolve) => writer.once('exit', () => resolve()));
-  return async () => {
-    if (writer.pid !== undefined) {
-      try {
-        process.kill(-writer.pid, 'SIGKILL');
-      } catch {
-        // already gone
-      }
-    }
-    await exited;
-    // A killed `git status` can leave its lock behind; the next step must not inherit it.
-    await rm(path.join(checkout, '.git', 'index.lock'), { force: true });
-  };
 }
 
 /**
