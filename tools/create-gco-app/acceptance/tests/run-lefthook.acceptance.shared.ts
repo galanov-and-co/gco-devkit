@@ -2741,16 +2741,14 @@ async function staleIndexCredentialCycles(checkout: string, name: string, planne
 }
 
 /**
- * Leg E's cycle: a credential staged, then a background writer (`touch` a
- * tracked file, `git status`) that renames a fresh `.git/index` in over and over,
- * as an editor or a file watcher does, while a plain `git commit` runs. `git
- * commit` releases `index.lock` before the hook, so the writer lands inside the
- * scan: between the container's identity check and gitleaks' own read of the
- * index is where the stale view let a credential through (gco-devkit#570 review,
- * M1). Every cycle must be BLOCKED by a detection.
- *
- * A commit that could not take `index.lock` because the writer held it never
- * reached the hook; that attempt is retried, and only that one.
+ * Leg E's cycle: a credential staged, then a plain `git commit` with a
+ * background writer (`touch` a tracked file, `git status`) renaming a fresh
+ * `.git/index` in over and over, as an editor or a file watcher does, from the
+ * start of the pre-commit hook to the commit's exit (`commitUnderIndexWriter`).
+ * The writer lands inside the scan: between the container's identity check and
+ * gitleaks' own read of the index is where the stale view let a credential
+ * through (gco-devkit#570 review, M1). Every cycle must be BLOCKED by a
+ * detection, with at least one writer pass inside the hook.
  */
 async function concurrentWriterCredentialCycles(checkout: string, name: string, planned: number): Promise<number> {
   const probe = 'docs/t3-concurrent-writer-probe.txt';
@@ -2758,7 +2756,7 @@ async function concurrentWriterCredentialCycles(checkout: string, name: string, 
   const tracked = await git(checkout, ['ls-files', '--error-unmatch', touched]);
   expect(tracked.exitCode, `the writer must touch a tracked file:\n${tracked.output}`).toBe(0);
   let completed = 0;
-  let lockRetries = 0;
+  let writerPasses = 0;
   for (let cycle = 1; cycle <= planned; cycle++) {
     const secret = mutations.generateSecretFixture();
     await writeWorktreeFile(checkout, probe, mutations.secretProbeContent(secret));
@@ -2769,9 +2767,10 @@ async function concurrentWriterCredentialCycles(checkout: string, name: string, 
       touched,
       timeout: 10 * 60_000,
     });
-    lockRetries += attempt.lockRetries;
     const commit = attempt.result;
     const emitted = withoutCommandEcho(commit.output);
+    expect(attempt.writerPasses, `cycle ${cycle}: the writer never rewrote the index during the hook`).toBeGreaterThan(0);
+    writerPasses += attempt.writerPasses;
 
     expect(commit.exitCode, `cycle ${cycle}: the credential commit must be blocked:\n${emitted.slice(-2000)}`).not.toBe(0);
     expect((await git(checkout, ['rev-parse', 'HEAD'])).stdout.trim(), `cycle ${cycle}: HEAD moved`).toBe(before);
@@ -2783,7 +2782,7 @@ async function concurrentWriterCredentialCycles(checkout: string, name: string, 
     expect(unstage.exitCode, unstage.output).toBe(0);
     completed += 1;
   }
-  console.info(`Leg E (${name}): ${completed} cycles, ${lockRetries} commit attempts retried on index.lock`);
+  console.info(`Leg E (${name}): ${completed} cycles, ${writerPasses} writer passes inside the hook`);
   return completed;
 }
 
