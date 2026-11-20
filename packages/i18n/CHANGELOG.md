@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.6.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.5.0...i18n-v3.6.0) (2026-11-20)
+
+
+### Features
+
+* **i18n:** language picker module ([#1390](https://github.com/galanov-and-co/gco-devkit/issues/1390)) ([1260046](https://github.com/galanov-and-co/gco-devkit/commit/12600461125c82a65c5c34b7b9b0247318ac79e5))
+
 ## [3.5.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.4.3...i18n-v3.5.0) (2026-11-19)
 
 
