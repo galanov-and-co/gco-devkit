@@ -35,6 +35,7 @@ export const ENTRY_POLICY: Readonly<Record<string, readonly ImportClass[]>> = {
   './react': ['react'],
   './react-native': [],
   './build': ['node'],
+  './picker': [],
 };
 
 /** Export keys kept for existing imports, each the alias of a policy entry. */

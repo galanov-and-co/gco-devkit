@@ -52,28 +52,23 @@ function tableOf(source: string): Table {
   return last.table;
 }
 
-/** A tag's language, script and region, canonically cased, or `undefined` for a malformed tag (the registry's rule). */
+/**
+ * A well-formed tag: language, then an optional script and region, variants, and an extension or private-use tail
+ * whose subtags are 1–8 alphanumerics (the registry's rule, `parseSubtags`, in one expression).
+ */
+const TAG =
+  /^([a-z]{2,3})(?:-([a-z]{4}))?(?:-([a-z]{2}|\d{3}))?(?:-(?:[0-9a-z]{5,8}|\d[0-9a-z]{3}))*(?:-[0-9a-z](?:-[0-9a-z]{1,8})*)?$/i;
+
+/** A tag's language, script and region, canonically cased, or `undefined` for a malformed tag. */
 function subtags(tag: string): [string, string | undefined, string | undefined] | undefined {
-  const parts = tag.trim().split('-');
-  if (!/^[a-z]{2,3}$/i.test(parts[0] ?? '')) return undefined;
-  let i = 1;
-  let script: string | undefined;
-  let region: string | undefined;
-  if (/^[a-z]{4}$/i.test(parts[i] ?? '')) {
-    const s = parts[i] ?? '';
-    script = s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
-    i += 1;
-  }
-  if (/^(?:[a-z]{2}|\d{3})$/i.test(parts[i] ?? '')) {
-    region = (parts[i] ?? '').toUpperCase();
-    i += 1;
-  }
-  for (; i < parts.length; i += 1) {
-    if (/^[0-9a-z]$/i.test(parts[i] ?? '')) break;
-    if (!/^(?:[0-9a-z]{5,8}|\d[0-9a-z]{3})$/i.test(parts[i] ?? '')) return undefined;
-  }
-  if (parts.slice(i).some((part) => !/^[0-9a-z]{1,8}$/i.test(part))) return undefined;
-  return [(parts[0] ?? '').toLowerCase(), script, region];
+  const [, language, script, region] = TAG.exec(tag.trim()) ?? [];
+  return language === undefined
+    ? undefined
+    : [
+        language.toLowerCase(),
+        script && script.charAt(0).toUpperCase() + script.slice(1).toLowerCase(),
+        region?.toUpperCase(),
+      ];
 }
 
 /** The region the data never names: a request's region without a key of its own reads its row's `ZZ`. */
@@ -84,13 +79,25 @@ const ANY_REGION = 'ZZ';
  * script its own, any other the `*` row (no hit without one). The region then picks `row-REGION`, else `row-ZZ`, else
  * the row's own value; the bare row's keys are the region alone.
  */
-function lookup(entry: Entry, script: string | undefined, region: string | undefined): number | null | undefined {
+function lookup(
+  entry: Entry,
+  script: string | undefined,
+  region: string | undefined,
+): number | null | undefined {
   const { values } = entry;
   const row =
-    script === undefined || script === entry.script ? '' : values.has(script) ? script : values.has('*') ? '*' : undefined;
+    script === undefined || script === entry.script
+      ? ''
+      : values.has(script)
+        ? script
+        : values.has('*')
+          ? '*'
+          : undefined;
   if (row === undefined) return null;
   if (region !== undefined) {
-    for (const key of row === '' ? [region, ANY_REGION] : [`${row}-${region}`, `${row}-${ANY_REGION}`]) {
+    for (const key of row === ''
+      ? [region, ANY_REGION]
+      : [`${row}-${region}`, `${row}-${ANY_REGION}`]) {
       if (values.has(key)) return values.get(key);
     }
   }
@@ -109,9 +116,9 @@ export function leanMatch(requested: readonly string[], table: string): string |
   let across: string | undefined;
   for (const tag of requested) {
     const parsed = subtags(tag);
-    const entry = parsed === undefined ? undefined : entries.get(parsed[0]);
-    if (parsed === undefined || entry === undefined) continue;
-    const value = lookup(entry, parsed[1], parsed[2]);
+    const entry = parsed && entries.get(parsed[0]);
+    if (entry === undefined) continue;
+    const value = lookup(entry, parsed![1], parsed![2]);
     if (value === null || value === undefined) continue;
     if (value >= 0) return declared[value];
     across ??= declared[-1 - value];

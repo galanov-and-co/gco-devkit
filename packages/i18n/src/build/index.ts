@@ -36,6 +36,8 @@ export { FontCmapError, readCmap, uncoveredCharacters } from './cmap.js';
 export { languageNames } from './language-names.js';
 export type { LanguageNames } from './language-names.js';
 export { writeMatchTable } from './picker-table.js';
+export { checkPickerMarkup } from './picker-markup.js';
+export type { MarkupDocument, MarkupElement, PickerMarkupOptions } from './picker-markup.js';
 export { PSEUDO_SENTINEL, pseudoLocalize } from './pseudo.js';
 export type { PseudoOptions, PseudoTag } from './pseudo.js';
 export { TRANSLITERATED, transliterate, transliterationId } from './transliterate/index.js';

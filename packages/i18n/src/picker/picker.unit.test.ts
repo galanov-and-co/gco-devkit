@@ -1,0 +1,265 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { writeMatchTable } from '../build/picker-table.js';
+import { initLanguagePicker } from './index.js';
+import { OFFER_DISMISSED_COOKIE } from './offer.js';
+import { SHIPPED, pickerPage } from './page.fixture.js';
+
+const TABLE = writeMatchTable(SHIPPED.filter((tag) => !tag.includes('-X')));
+const OFFER_STRINGS = {
+  line: 'Diese Seite gibt es auf Deutsch.',
+  link: 'Auf Deutsch lesen',
+  close: 'Schließen',
+};
+
+/** The requests the offer made, each answered from `answer`. */
+let fetched: string[];
+let answer: (url: string) => Promise<Response>;
+
+function setLanguages(languages: readonly string[]): void {
+  Object.defineProperty(window.navigator, 'languages', { value: languages, configurable: true });
+}
+
+function clearCookies(): void {
+  for (const name of ['locale', 'lang-offer']) document.cookie = `${name}=; Path=/; Max-Age=0`;
+}
+
+/** Renders the fixture page in `page`'s language and binds it, as a product's script does at load. */
+function load(page = 'en', options?: { offer?: boolean }, edit?: () => void): HTMLElement {
+  document.documentElement.lang = page;
+  document.body.innerHTML = pickerPage(page, options);
+  edit?.();
+  const picker = document.querySelector<HTMLElement>('[data-lang-picker]')!;
+  // jsdom has no popover API: the stub records the call.
+  picker.hidePopover = hidePopover;
+  initLanguagePicker({ table: TABLE });
+  return picker;
+}
+
+const hidePopover = vi.fn<() => void>();
+
+/** Settles the offer's fetch and JSON parse. */
+const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
+const q = <E extends HTMLElement = HTMLElement>(selector: string): E =>
+  document.querySelector<E>(selector)!;
+const search = (): HTMLInputElement => q('[data-lang-search]');
+const visibleTags = (): string[] =>
+  [...q('[data-lang-list]').children]
+    .filter((row) => !(row as HTMLElement).hidden)
+    .map((row) => row.querySelector('a')!.hreflang);
+const link = (tag: string): HTMLAnchorElement => q(`a[hreflang="${tag}"]`);
+
+function type(value: string): void {
+  search().value = value;
+  search().dispatchEvent(new Event('input'));
+}
+
+function press(target: Element, key: string): KeyboardEvent {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+  target.dispatchEvent(event);
+  return event;
+}
+
+function toggle(picker: HTMLElement, newState: 'open' | 'closed'): void {
+  picker.dispatchEvent(Object.assign(new Event('toggle'), { newState }));
+}
+
+beforeEach(() => {
+  clearCookies();
+  hidePopover.mockClear();
+  // No browser language matches, so the list keeps its own order unless a test sets one.
+  setLanguages(['xx']);
+  fetched = [];
+  answer = () => Promise.resolve(new Response(JSON.stringify(OFFER_STRINGS)));
+  vi.stubGlobal('fetch', (url: string) => {
+    fetched.push(url);
+    return answer(url);
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  clearCookies();
+});
+
+describe('initLanguagePicker', () => {
+  it('sets aria-expanded="false" on every trigger and follows the popover', () => {
+    const picker = load();
+    const trigger = q('[popovertarget="languages"]');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    toggle(picker, 'open');
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    toggle(picker, 'closed');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('ranks word starts before substrings, folds Latin accents, and shows the empty status on no match', () => {
+    load();
+    type('is');
+    expect(visibleTags()).toEqual(['is', 'en', 'es', 'fr']);
+    type('FRANCAIS');
+    expect(visibleTags()).toEqual(['fr']);
+    expect(q('[data-lang-empty]').hidden).toBe(true);
+    type('zzz');
+    expect(visibleTags()).toEqual([]);
+    expect(q('[data-lang-empty]').hidden).toBe(false);
+  });
+
+  it('moves the browser languages to the top in DOM order, marked, and restores that order after a cleared search', () => {
+    // The first four, each matched alone: fr-CA → fr, de, nothing for xx, pt-BR → pt; es is fifth.
+    setLanguages(['fr-CA', 'de', 'xx', 'pt-BR', 'es']);
+    load();
+    const order = ['fr', 'de', 'pt', 'ar', 'en', 'es', 'is', 'pt-PT'];
+    expect(visibleTags()).toEqual(order);
+    const suggested = [...document.querySelectorAll('[data-lang-suggested]')].map(
+      (row) => row.querySelector('a')!.hreflang,
+    );
+    expect(suggested).toEqual(['fr', 'de', 'pt']);
+    type('portugu');
+    expect(visibleTags()).toEqual(['pt', 'pt-PT']);
+    type('');
+    expect(visibleTags()).toEqual(order);
+    expect(q('[data-lang-empty]').hidden).toBe(true);
+  });
+
+  it('moves through links with the arrows, Home and End, and sends a printable key to search', () => {
+    load();
+    search().focus();
+    press(search(), 'ArrowDown');
+    expect(document.activeElement).toBe(link('ar'));
+    press(link('ar'), 'ArrowDown');
+    expect(document.activeElement).toBe(link('de'));
+    press(link('de'), 'End');
+    expect(document.activeElement).toBe(link('pt-PT'));
+    press(link('pt-PT'), 'Home');
+    expect(document.activeElement).toBe(link('ar'));
+    press(link('ar'), 'ArrowUp');
+    expect(document.activeElement).toBe(search());
+    // Home and End stay with the field's caret.
+    expect(press(search(), 'Home').defaultPrevented).toBe(false);
+    press(search(), 'ArrowDown');
+    const typed = press(link('ar'), 'd');
+    expect(typed.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(search());
+    expect(search().value).toBe('d');
+    expect(visibleTags()).toEqual(['de', 'is']);
+    // A shortcut on a link stays with the browser.
+    const shortcut = new KeyboardEvent('keydown', {
+      key: 'c',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    link('de').dispatchEvent(shortcut);
+    expect(shortcut.defaultPrevented).toBe(false);
+    expect(search().value).toBe('d');
+  });
+
+  it('closes on one Escape, keeping the browser from clearing the field, and returns focus to the trigger', () => {
+    load();
+    const trigger = q('[popovertarget="languages"]');
+    trigger.click();
+    type('deu');
+    search().focus();
+    const escape = press(search(), 'Escape');
+    expect(escape.defaultPrevented).toBe(true);
+    expect(hidePopover).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('stores the choice in the locale cookie when a row is clicked', () => {
+    load();
+    link('es').addEventListener('click', (event) => event.preventDefault());
+    link('es').click();
+    expect(document.cookie).toBe('locale=es');
+  });
+});
+
+describe('the offer', () => {
+  it('fetches the strings for a matched language other than the page’s, fills the line and shows it', async () => {
+    setLanguages(['de-AT', 'en']);
+    load();
+    await settle();
+    expect(fetched).toEqual(['/i18n/offer/de.json']);
+    const offer = q('[data-lang-offer]');
+    expect(offer.hidden).toBe(false);
+    expect(q('[data-lang-offer-line]').textContent).toBe(OFFER_STRINGS.line);
+    const offerLink = q<HTMLAnchorElement>('[data-lang-offer-link]');
+    expect(offerLink.textContent).toBe(OFFER_STRINGS.link);
+    expect(offerLink.getAttribute('href')).toBe(link('de').href);
+    expect(offerLink.getAttribute('hreflang')).toBe('de');
+    expect(q('[data-lang-offer-close]').getAttribute('aria-label')).toBe(OFFER_STRINGS.close);
+  });
+
+  it('carries the offered language’s lang and dir, taken from its row', async () => {
+    setLanguages(['ar-EG']);
+    load();
+    await settle();
+    const offer = q('[data-lang-offer]');
+    expect(fetched).toEqual(['/i18n/offer/ar.json']);
+    expect(offer.getAttribute('lang')).toBe('ar');
+    expect(offer.getAttribute('dir')).toBe('rtl');
+  });
+
+  it('writes the locale cookie from its link and the lang-offer cookie from close, which hides it', async () => {
+    setLanguages(['de']);
+    load();
+    await settle();
+    const offerLink = q<HTMLAnchorElement>('[data-lang-offer-link]');
+    offerLink.addEventListener('click', (event) => event.preventDefault());
+    offerLink.click();
+    expect(document.cookie).toBe('locale=de');
+    clearCookies();
+    q('[data-lang-offer-close]').click();
+    expect(document.cookie).toBe('lang-offer=1');
+    expect(q('[data-lang-offer]').hidden).toBe(true);
+    expect(OFFER_DISMISSED_COOKIE).toBe('lang-offer=1; Path=/; Max-Age=31536000; SameSite=Lax');
+  });
+
+  it.each([
+    ['a stored choice', ['de'], 'en', 'locale=fr'],
+    ['a dismissal', ['de'], 'en', 'lang-offer=1'],
+    ['the page’s own language', ['en-GB', 'de'], 'en', ''],
+    ['a variant of the page’s language: pt-PT on a pt page', ['pt-PT'], 'pt', ''],
+    ['a variant of the page’s language: pt on a pt-PT page', ['pt'], 'pt-PT', ''],
+    ['no match', ['xx', 'tlh'], 'en', ''],
+  ])('fetches nothing with %s', async (_, languages, page, cookie) => {
+    if (cookie !== '') document.cookie = `${cookie}; Path=/`;
+    setLanguages(languages);
+    load(page);
+    await settle();
+    expect(fetched).toEqual([]);
+    expect(q('[data-lang-offer]').hidden).toBe(true);
+  });
+
+  it('fetches nothing when no row links the match', async () => {
+    setLanguages(['de']);
+    load('en', {}, () => link('de').closest('li')!.remove());
+    await settle();
+    expect(fetched).toEqual([]);
+    expect(q('[data-lang-offer]').hidden).toBe(true);
+  });
+
+  it.each([
+    ['a 404', () => Promise.resolve(new Response('<html>Not found</html>', { status: 404 }))],
+    ['a network failure', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['a body that is not JSON', () => Promise.resolve(new Response('<html></html>'))],
+  ])('shows nothing after %s', async (_, failure) => {
+    answer = failure;
+    setLanguages(['de']);
+    load();
+    await settle();
+    expect(fetched).toHaveLength(1);
+    expect(q('[data-lang-offer]').hidden).toBe(true);
+  });
+
+  it('is optional: a page without the offer binds the picker and fetches nothing', async () => {
+    setLanguages(['de']);
+    load('en', { offer: false });
+    await settle();
+    expect(fetched).toEqual([]);
+    expect(visibleTags()[0]).toBe('de');
+  });
+});
