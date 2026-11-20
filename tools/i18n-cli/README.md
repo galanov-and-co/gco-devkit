@@ -50,6 +50,8 @@ Install it as a root devDependency: `pnpm add -D -w @galanov-and-co/i18n-cli`.
 | website and Worker `src/i18n/locales.ts`, `src/i18n/messages.d.ts`, `src/i18n/catalog.ts`, `public/.assetsignore`; website `src/i18n/astro-i18n.ts` | `sync` | yes |
 | mobile `src/utils/i18n/{locales.ts,messages.d.ts,catalogs.ts,intl-data.ts}`, `expo-locales.json` | `sync` | yes |
 | website and Worker `public/_i18n/`, website `src/i18n/intl/`, mobile `src/utils/i18n/catalogs/`, `native-strings/` | `sync`, built from the catalogs | no: the template's `.gitignore` lists them |
+| website `src/i18n/picker-table.ts`, when English holds `web.picker.label` | `sync`: [the language picker's outputs](#the-language-pickers-outputs) | yes |
+| website `public/_i18n/offer/<tag>.json`, when English holds `web.picker.label` | `sync`, built from the catalogs | no: under `public/_i18n/` |
 
 `src/i18n/catalog.ts` is one line, the `catalogFor` the component's server code imports:
 
@@ -89,6 +91,26 @@ A static build under a base copies it to `dist/<name>/.assetsignore` instead, wh
 scaffold's website moves it to `dist/.assetsignore` once the build is done. Releases up to 2.3.0
 anchored them at the root (`/en-XA/`), which a based website's files never match. The next `sync` rewrites the file:
 the old one still matches its recorded hash, so it is `sync`'s output, not a hand edit.
+
+### The language picker's outputs
+
+The picker's label keys in `i18n/en.json` switch these outputs on, as `native.*` keys switch on the OS strings; a
+product without them gets none of them.
+
+- `web.picker.label` or `app.picker.label`: every built catalog of a website or mobile component (`public/_i18n/<tag>.json`,
+  `src/utils/i18n/catalogs/<tag>.json`) gains `language.<L>` for each language L the component ships, pseudo-locales
+  included: L's name in the catalog's language, from the CLDR of the Node that runs `sync`, or L's English name where
+  that CLDR has none in it. `language.fallback` lists the tags named in English, space-separated, empty when none. A
+  pseudo-locale's catalog names each language in its pseudo form. The component's `messages.d.ts` types each
+  `language.<L>` of every such component's set and `language.fallback`, so `t('language.de')` typechecks where `de`
+  ships. A Worker's catalogs and types take no names. While either key is in English, a `language.*` key there is
+  refused, naming it.
+- `web.picker.label`: each website gets `src/i18n/picker-table.ts`, committed, exporting `MATCH_TABLE`, the match
+  table of its production languages that the picker's lean matcher reads; `check` reports it out of date when the set
+  changes. It also gets `public/_i18n/offer/<tag>.json`, built, `{"line", "link", "close"}` from `web.offer.line`,
+  `web.offer.link` and `web.offer.close`, for each shipped language whose catalog has all three, pseudo-locales aside.
+  A language missing one gets no file, and `check` reports the missing translation. The three are plain text: an
+  English one with an argument or a tag is refused, naming the key.
 
 ### One component: `--component`
 
@@ -202,9 +224,10 @@ writes there. Prettier also reads the `.gitignore`, which covers the built paths
 /src/i18n/messages.d.ts
 /src/i18n/astro-i18n.ts
 /src/i18n/catalog.ts
+/src/i18n/picker-table.ts
 ```
 
-The Worker's is the same without `astro-i18n.ts`. The mobile app's is `/src/utils/i18n/{locales.ts,messages.d.ts,catalogs.ts,intl-data.ts}`,
+The Worker's is the same without `astro-i18n.ts` and `picker-table.ts`. The mobile app's is `/src/utils/i18n/{locales.ts,messages.d.ts,catalogs.ts,intl-data.ts}`,
 one per line, and `/expo-locales.json`.
 
 ## The preflight

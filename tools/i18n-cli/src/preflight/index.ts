@@ -14,6 +14,7 @@ import type { Problem } from '../problem.js';
 import { BRIEF_FILE, EN_FILE, LOCK_FILE } from '../product.js';
 import type { Product } from '../product.js';
 import { generate, scoped } from '../sync/index.js';
+import { pickerProblems } from '../sync/picker.js';
 import { CONFLICT_MARKER, lockedPaths, RESOLVE_ENGLISH, TAKE_ONE_SIDE, tracked, unmergedPaths, withRecovery } from './merge.js';
 import { ownedFiles, ownedProblems, shapeless } from './owned.js';
 import { productLanguages, resolveSpec } from './spec.js';
@@ -108,6 +109,7 @@ function catalogProblems(product: Product): { problems: Problem[]; source?: Comp
     if (shaped) {
       source = compileSource(en);
       for (const { key, problem } of source.problems) problems.push({ file: EN_FILE, key, problem: `${problem}.`, fix });
+      problems.push(...pickerProblems(en, source));
     }
   }
   if (product.brief === undefined || product.brief.trim() === '') {

@@ -1,0 +1,53 @@
+{
+  "name": "picker",
+  "i18n": {
+    "defaultLocale": "en",
+    "maxTier": 2,
+    "omit": [
+      "ar",
+      "es",
+      "fa",
+      "fr",
+      "hi",
+      "id",
+      "it",
+      "ja",
+      "ko",
+      "pl",
+      "pt",
+      "ru",
+      "th",
+      "tr",
+      "vi",
+      "zh-Hans",
+      "zh-Hant"
+    ],
+    "keep": [
+      "Nightale"
+    ]
+  },
+  "components": [
+    {
+      "name": "web",
+      "type": "website",
+      "path": "website",
+      "i18n": {
+        "maxTier": 0,
+        "add": [
+          "ht"
+        ]
+      }
+    },
+    {
+      "name": "app",
+      "type": "mobile",
+      "path": "mobile/app",
+      "i18n": {
+        "maxTier": 0,
+        "add": [
+          "ht"
+        ]
+      }
+    }
+  ]
+}

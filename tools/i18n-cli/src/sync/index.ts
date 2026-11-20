@@ -21,6 +21,7 @@ import type { Product } from '../product.js';
 import { NATIVE, mobileOutputs } from './mobile.js';
 import { HEADER, catalogForModule, localesModule } from './output.js';
 import type { Output } from './output.js';
+import { hasPicker, hasWebPicker, namedCatalog, namedSource, offerFiles, pickerTableModule } from './picker.js';
 
 export type { Output } from './output.js';
 
@@ -107,26 +108,40 @@ export function generate(
   outputs.push({ file: SETS_FILE, content: json({ components: resolved, product: production.product }), kind: 'committed' });
 
   const types = generateTypes(en);
+  // The picker's keys switch its outputs on in the website and mobile components (picker.ts); a Worker never takes them.
+  const picker = hasPicker(en);
+  const takesNames = (component: Product['components'][number]): boolean =>
+    picker && (component.type === 'website' || component.type === 'mobile');
+  const named = product.components.filter(takesNames).flatMap((component) => sets.components[component.name]?.shipped ?? []);
+  const namedTypes = picker ? generateTypes(namedSource(en, named)) : types;
   const nativeKeys = Object.keys(en).filter((key) => NATIVE.test(key));
   const compiled = compiler(product, ready);
-  const catalogs = (dir: string, tags: readonly string[]): Output[] =>
-    options.built ? tags.map((tag) => ({ file: `${dir}/${tag}.json`, content: JSON.stringify(compiled(tag)), kind: 'built' as const })) : [];
+  /** Each language's built catalog; with every shipped language's name in it when `names`. */
+  const catalogs = (dir: string, tags: readonly string[], names: boolean): Output[] =>
+    options.built
+      ? tags.map((tag) => ({
+          file: `${dir}/${tag}.json`,
+          content: JSON.stringify(names ? namedCatalog(compiled(tag), tag, tags) : compiled(tag)),
+          kind: 'built' as const,
+        }))
+      : [];
 
   for (const component of product.components) {
     const componentSets = sets.components[component.name];
     if (componentSets === undefined) continue;
     const at = (file: string): string => path.posix.join(component.path, file);
     const { shipped } = componentSets;
+    const names = takesNames(component);
     // Each component's FormatJS data comes from its own install, the one its classes load (formatjs.ts).
     const from = formatJsFrom(product.root, component, shipped);
     if (from === undefined) options.fromTool?.push(component.name);
     if (component.type === 'website' || component.type === 'worker') {
       outputs.push(
         { file: at('src/i18n/locales.ts'), content: localesModule(componentSets), kind: 'committed' },
-        { file: at('src/i18n/messages.d.ts'), content: types, kind: 'committed' },
+        { file: at('src/i18n/messages.d.ts'), content: names ? namedTypes : types, kind: 'committed' },
         { file: at(SYNCED_CATALOG_FOR), content: catalogForModule(shipped), kind: 'committed' },
         { file: at('public/.assetsignore'), content: ASSETS_IGNORE, kind: 'committed' },
-        ...catalogs(at('public/_i18n'), shipped),
+        ...catalogs(at('public/_i18n'), shipped, names),
       );
       if (options.built) outputs.push(...formatData(shipped, 'workerd', { dir: at('public/_i18n/intl'), from }));
     }
@@ -148,11 +163,16 @@ export function generate(
         kind: 'committed',
       });
       if (options.built) outputs.push(...formatData(shipped, 'browser', { dir: at('src/i18n/intl'), from }));
+      if (hasWebPicker(en)) {
+        const table = pickerTableModule(production.components[component.name]?.shipped ?? []);
+        outputs.push({ file: at('src/i18n/picker-table.ts'), content: table, kind: 'committed' });
+        if (options.built) outputs.push(...offerFiles(at('public/_i18n/offer'), shipped, compiled));
+      }
     }
     if (component.type === 'mobile') {
       const resolve = from === undefined ? undefined : resolveFrom(from);
-      outputs.push(...mobileOutputs(component.path, componentSets, { types, native: nativeKeys.length > 0, resolve }));
-      outputs.push(...catalogs(at('src/utils/i18n/catalogs'), shipped));
+      outputs.push(...mobileOutputs(component.path, componentSets, { types: names ? namedTypes : types, native: nativeKeys.length > 0, resolve }));
+      outputs.push(...catalogs(at('src/utils/i18n/catalogs'), shipped, names));
       if (options.built && nativeKeys.length > 0) {
         for (const tag of shipped) {
           const strings: Record<string, Record<string, string>> = { android: {}, ios: {} };
