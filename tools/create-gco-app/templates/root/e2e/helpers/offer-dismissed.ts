@@ -12,9 +12,9 @@ import path from 'node:path';
 export const OFFER_DISMISSED_COOKIE = { name: 'lang-offer', value: '1' } as const;
 
 /**
- * The storage-state file the config points every test at. Global setup writes it, because only global
- * setup knows the stack's address: the config is read before it runs, when `BASE_URL` may be unset or
- * carry another tool's value (Vitest sets it to `/`).
+ * The storage-state file the config points every test at. Global setup writes it for the host it
+ * chooses: the config is read before global setup runs, when `BASE_URL` may be unset or carry another
+ * tool's value (a Vitest worker passes `/`), so the config parses no URL.
  */
 export const OFFER_DISMISSED_STATE_FILE = path.join(
   import.meta.dirname,
