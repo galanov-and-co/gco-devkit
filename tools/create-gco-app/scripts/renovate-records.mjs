@@ -69,10 +69,10 @@ export const COMMIT_MESSAGE = 'test(create-gco-app): rewrite the acceptance reco
 const CGA = 'tools/create-gco-app';
 
 /**
- * Every create-gco-app file a Renovate manager tracks, with the generated names it renders into, by rendered name: an
- * item of `scaffold-list.json` matches a name when its path is that name or ends with `/<name>`. A row lists every
- * name its source renders into. `renovate-records.unit.test.ts` holds it complete against the managers' patterns and
- * the templates that read each data source.
+ * Every create-gco-app file a Renovate manager tracks that a scaffold renders from, with the generated names it renders
+ * into, by rendered name: an item of `scaffold-list.json` matches a name when its path is that name or ends with
+ * `/<name>`. A row lists every name its source renders into. `renovate-records.unit.test.ts` holds it complete against
+ * the managers' patterns, naming the tracked files no scaffold renders from, and the templates that read each source.
  */
 export const RECORDS_MAP = Object.freeze([
   // The npm manager reads the pnpm catalogs; `templates/root/pnpm-workspace.yaml.eta` renders them.
@@ -150,7 +150,7 @@ function tokenEnv(variable) {
   const token = process.env[variable] ?? '';
   if (token === '') throw new Refusal(`${variable} is not set`);
   const encoded = Buffer.from(`x-access-token:${token}`).toString('base64');
-  if (process.env.GITHUB_ACTIONS === 'true' && !masked.has(encoded)) {
+  if (process.env['GITHUB_ACTIONS'] === 'true' && !masked.has(encoded)) {
     // Actions masks the token, not its base64 form. Anywhere else this line would print the credential.
     process.stdout.write(`::add-mask::${encoded}\n`);
     masked.add(encoded);

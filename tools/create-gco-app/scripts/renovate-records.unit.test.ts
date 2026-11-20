@@ -734,7 +734,7 @@ describe('the script itself', () => {
     }
   });
 
-  it("masks each token's header on Actions before the call that sends it", () => {
+  it("masks each token's header on Actions", () => {
     const [checked, pushed] = tokenRuns({ GITHUB_ACTIONS: 'true' });
     expect(checked!.stdout).toContain(`::add-mask::${header(READ_TOKEN)}\n`);
     expect(pushed!.stdout).toContain(`::add-mask::${header(PUSH_TOKEN)}\n`);
@@ -890,7 +890,8 @@ const TOOLCHAIN = `${CGA}/src/dependencies/toolchain.ts`;
 const EXCLUDED: Record<string, string> = {
   [`${CGA}/package.json`]: "the CLI's own manifest: only `--version` reads it, and no template renders it",
   [`${CGA}/scripts/expo-doctor-canary.mjs`]: "the expo-doctor canary's own pin, which only the canary's run reads",
-  [`${CGA}/src/engine/dockerfile-ffmpeg-deny.test.ts`]: "a test the dockerfile manager's name pattern matches",
+  [`${CGA}/src/engine/dockerfile-ffmpeg-deny.test.ts`]:
+    "a unit test no scaffold renders; the dockerfile manager's name pattern matches it, but it holds no FROM line",
 };
 
 /** Which data source each `it.dependencies.<field>` a template reads comes from; null when no manager tracks it. */
@@ -941,7 +942,7 @@ describe("the map's contract", () => {
   });
 
   it("names, in each data source's row, every template that reads it", () => {
-    const readers = trackedFiles().filter((file) => file.endsWith('.eta'));
+    const readers = trackedFiles().filter((file) => file.startsWith(`${CGA}/templates/`) && file.endsWith('.eta'));
     let seen = 0;
     for (const file of readers) {
       const text = readFileSync(path.join(DEVKIT_ROOT, file), 'utf8');
