@@ -15,7 +15,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATES_DIR = path.resolve(__dirname, '../../templates');
 const REPO_ROOT = path.resolve(__dirname, '../../../..');
 
-/** Why an eslint-rules catalog pin fails against the package's version in this checkout, or `undefined`. */
 describe('dependency sources', () => {
   it('loads pnpm catalog versions as the exact pins they are', async () => {
     const sources = await getDependencySources();
