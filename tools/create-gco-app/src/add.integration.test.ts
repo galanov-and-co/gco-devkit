@@ -1991,10 +1991,6 @@ describe('addDatabase postgres core', () => {
   // Each case is red against the earlier function, whose threshold was the scaffold's pin rather than 3.2.0 and which
   // wrote the pin verbatim whatever the entry's shape, except those marked as passing on it too.
   describe('raises a catalog that admits a postgres-migrate below 3.2.0, the release the templates need', () => {
-    let pin = '';
-    beforeAll(async () => {
-      pin = await postgresMigratePin();
-    });
     const writeCatalog = async (range: string): Promise<void> => {
       await writeFile(
         path.join(tmpDir, 'pnpm-workspace.yaml'),
@@ -2009,6 +2005,7 @@ describe('addDatabase postgres core', () => {
     it.each(['^2.0.1', "'^3.0.0 || ^2.0.1'", "'>=2.0.0'", '^3.0.0', '^3.1.0'])(
       'raises the range %s to a caret on the pin',
       async (range) => {
+        const pin = await postgresMigratePin();
         await writeCatalog(range);
 
         const result = await addDatabase('postgres', 'core', { projectRoot: tmpDir });
@@ -2027,6 +2024,7 @@ describe('addDatabase postgres core', () => {
 
     // Passes on the earlier function too, which wrote the pin whatever the shape.
     it('raises the exact 3.1.0 to the exact pin', async () => {
+      const pin = await postgresMigratePin();
       await writeCatalog('3.1.0');
 
       const result = await addDatabase('postgres', 'core', { projectRoot: tmpDir });
@@ -2054,6 +2052,7 @@ describe('addDatabase postgres core', () => {
 
     // Passes on the earlier function too.
     it("adds the scaffold's exact pin to a workspace that has no catalog", async () => {
+      const pin = await postgresMigratePin();
       const result = await addDatabase('postgres', 'core', { projectRoot: tmpDir });
 
       expect(result.catalogChange).toEqual({ range: pin });
@@ -2062,6 +2061,7 @@ describe('addDatabase postgres core', () => {
 
     // Passes on the earlier function too.
     it("adds a missing entry the way create renders the catalog: single-quoted, in name order, exact", async () => {
+      const pin = await postgresMigratePin();
       await writeFile(
         path.join(tmpDir, 'pnpm-workspace.yaml'),
         "packages:\n  - packages/*\ncatalog:\n  '@galanov-and-co/openapi-toolkit': ^2.1.2\n" +
@@ -2081,6 +2081,7 @@ describe('addDatabase postgres core', () => {
     });
 
     it('raises it on add schema too', async () => {
+      const pin = await postgresMigratePin();
       await addDatabase('postgres', 'core', { projectRoot: tmpDir });
       await writeCatalog('^2.0.1');
 
@@ -2326,10 +2327,6 @@ describe("a go component's goose-version raises the postgres-migrate catalog", (
     expect(workspace).toContain("'@galanov-and-co/postgres-migrate': ^3.0.0");
     await writeFile(workspacePath(), workspace, 'utf-8');
   };
-  let pin = '';
-  beforeAll(async () => {
-    pin = await postgresMigratePin();
-  });
   const readsPin = async (component: string, db: string): Promise<void> => {
     expect(await readText(path.join(tmpDir, 'server', component, 'Makefile'))).toContain(
       `GOOSE_VERSION_FILE := $(DB_DIR)/node_modules/@galanov-and-co/postgres-migrate/goose-version`,
@@ -2340,6 +2337,7 @@ describe("a go component's goose-version raises the postgres-migrate catalog", (
   };
 
   it('add go bound to the Postgres database raises ^3.0.0 to a caret on the pin', async () => {
+    const pin = await postgresMigratePin();
     await at70x('core');
 
     const result = await addComponent('go', 'svc', { projectRoot: tmpDir });
@@ -2351,6 +2349,7 @@ describe("a go component's goose-version raises the postgres-migrate catalog", (
   });
 
   it('add binding a go component to the Postgres database raises ^3.0.0 to a caret on the pin', async () => {
+    const pin = await postgresMigratePin();
     await addComponent('go', 'svc', { projectRoot: tmpDir });
     await at70x('core');
 
@@ -2363,6 +2362,7 @@ describe("a go component's goose-version raises the postgres-migrate catalog", (
 
   // Passes on the earlier function too: the created project's entry is the pin itself.
   it('leaves a catalog that already admits only 3.2.0 or later, and reports no change', async () => {
+    const pin = await postgresMigratePin();
     await addDatabase('postgres', 'core', { projectRoot: tmpDir });
     expect(await catalogRange()).toBe(pin);
 

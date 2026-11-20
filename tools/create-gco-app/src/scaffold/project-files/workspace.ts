@@ -241,27 +241,20 @@ export interface PostgresMigrateCatalogChange {
 export async function ensurePostgresMigrateCatalog(
   projectRoot: string,
 ): Promise<PostgresMigrateCatalogChange | undefined> {
-  const { catalog } = await getDependencySources();
-  const pin = catalog[POSTGRES_MIGRATE];
-  if (!isExactVersion(pin) || semver.lt(pin, POSTGRES_MIGRATE_NEEDED)) {
-    throw new Error(
-      `The scaffold's catalog pins ${POSTGRES_MIGRATE} to ${JSON.stringify(pin ?? null)}, not an exact version at or ` +
-        `above ${POSTGRES_MIGRATE_NEEDED}, the release its templates need.`,
-    );
-  }
-
   const wsPath = path.join(projectRoot, 'pnpm-workspace.yaml');
   const doc = await readOrCreateWorkspaceDoc(wsPath);
   const current: unknown = doc.getIn(['catalog', POSTGRES_MIGRATE]);
   if (current !== undefined) {
     if (typeof current !== 'string' || semver.validRange(current) === null) return undefined;
     if (semver.subset(current, `>=${POSTGRES_MIGRATE_NEEDED}`)) return undefined;
+    const pin = await scaffoldPostgresMigratePin();
     const range = semver.valid(current) === null ? `^${pin}` : pin;
     doc.setIn(['catalog', POSTGRES_MIGRATE], range);
     await writeFile(wsPath, doc.toString(), 'utf-8');
     return { range, previous: current };
   }
 
+  const pin = await scaffoldPostgresMigratePin();
   const existing = doc.get('catalog', true);
   if (existing !== undefined && !yaml.isMap(existing)) {
     throw new Error(`${wsPath}: \`catalog\` is not a mapping.`);
@@ -274,6 +267,18 @@ export async function ensurePostgresMigrateCatalog(
   if (existing === undefined) doc.set('catalog', map);
   await writeFile(wsPath, doc.toString(), 'utf-8');
   return { range: pin };
+}
+
+/** The scaffold catalog's exact postgres-migrate pin, the value written into a project's catalog. */
+async function scaffoldPostgresMigratePin(): Promise<string> {
+  const pin = (await getDependencySources()).catalog[POSTGRES_MIGRATE];
+  if (!isExactVersion(pin) || semver.lt(pin, POSTGRES_MIGRATE_NEEDED)) {
+    throw new Error(
+      `The scaffold's catalog pins ${POSTGRES_MIGRATE} to ${JSON.stringify(pin ?? null)}, not an exact version at or ` +
+        `above ${POSTGRES_MIGRATE_NEEDED}, the release its templates need.`,
+    );
+  }
+  return pin;
 }
 
 /**
