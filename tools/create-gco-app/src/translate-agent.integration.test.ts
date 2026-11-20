@@ -6,17 +6,17 @@
  * The scaffold does that for its owner in four places, each read here from real scaffolds (`createProject`, no
  * install) of every shape in `SHAPES`: the catalog entries, the root devDependencies, the build rulings and the
  * README paragraph on the logins. A fifth, the packages' licence rows, belongs to the first-party ledger, which
- * `license-gate.integration.test.ts` holds to the catalog. Each catalog range is read against the workspace
+ * `license-gate.integration.test.ts` holds to the catalog. Each catalog pin is read against the workspace
  * package's version, and the paragraph against the workspace tool it describes.
  */
 
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import semver from 'semver';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { createProject } from './create.js';
+import { isAtOrBelowWorkspace, isExactVersion } from './dependencies/catalog-shape.js';
 
 const AGENT = '@galanov-and-co/agent';
 /** The agent and the two harness packages, each with its directory in this repository. */
@@ -98,22 +98,50 @@ afterAll(async () => {
   if (root) await rm(root, { recursive: true, force: true });
 });
 
+/**
+ * Why a catalog pin fails against the workspace package's version, or `undefined`. A pin is one exact release at or
+ * below that version, any major: a release pull request moves the workspace past the pin and stays green, and
+ * Renovate moves the pin once the release publishes.
+ */
+function pinRefusal(pin: string | undefined, version: string): string | undefined {
+  if (!isExactVersion(pin)) return `${JSON.stringify(pin ?? '')} is not an exact version`;
+  if (!isAtOrBelowWorkspace(pin, version)) return `${pin} is above the workspace's ${version}`;
+  return undefined;
+}
+
 describe("the scaffold catalog and gco-i18n translate's model layer", () => {
-  it.each(Object.keys(MODEL_LAYER))("holds %s on a range the workspace package's version is inside", (name) => {
-    const range = source.catalog[name];
+  it.each(Object.keys(MODEL_LAYER))("pins %s exactly, at or below the workspace package's version", (name) => {
     const version = workspaceVersions.get(name);
     expect(version, `the workspace version of ${name}`).toBeTruthy();
-    expect(semver.validRange(range), `the catalog's range ${JSON.stringify(range)} as semver reads it`).not.toBeNull();
-    const inside = range !== undefined && semver.satisfies(version!, range);
-    expect(inside, `the workspace ${name} ${version} against the catalog's ${range}`).toBe(true);
+    expect(pinRefusal(source.catalog[name], version!), `the catalog's ${name}`).toBeUndefined();
+  });
+
+  it.each([
+    ['1.0.2', 'equal to the workspace'],
+    ['1.0.1', 'a patch below the workspace'],
+    ['0.9.0', 'a major below the workspace'],
+  ])('holds %j at a workspace version of 1.0.2: %s', (pin) => {
+    expect(pinRefusal(pin, '1.0.2')).toBeUndefined();
+  });
+
+  it.each<[string | undefined, string]>([
+    ['1.0.3', "1.0.3 is above the workspace's 1.0.2"],
+    ['2.0.0', "2.0.0 is above the workspace's 1.0.2"],
+    ['^1.0.0', '"^1.0.0" is not an exact version'],
+    ['~1.0.0', '"~1.0.0" is not an exact version'],
+    ['1.0.2 || 0.9.0', '"1.0.2 || 0.9.0" is not an exact version'],
+    ['^2.0.0 || ^1.0.0', '"^2.0.0 || ^1.0.0" is not an exact version'],
+    [undefined, '"" is not an exact version'],
+  ])('refuses %j at a workspace version of 1.0.2: %s', (pin, why) => {
+    expect(pinRefusal(pin, '1.0.2')).toBe(why);
   });
 });
 
 describe.each(Object.keys(SHAPES))("a scaffold of %s and gco-i18n translate's model layer", (shape) => {
-  it("carries the catalog's range for the agent and for each harness package", async () => {
+  it("carries the catalog's pin for the agent and for each harness package", async () => {
     const workspace = parseYaml(await rendered(shape, 'pnpm-workspace.yaml')) as Workspace;
     for (const name of Object.keys(MODEL_LAYER)) {
-      expect(source.catalog[name], `the catalog's range for ${name}`).toBeTruthy();
+      expect(source.catalog[name], `the catalog's pin for ${name}`).toBeTruthy();
       expect(workspace.catalog[name], name).toBe(source.catalog[name]);
     }
   });

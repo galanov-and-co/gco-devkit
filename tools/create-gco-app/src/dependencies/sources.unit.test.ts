@@ -9,28 +9,56 @@ import {
   getDependencySources,
   overridesFor,
 } from './sources.js';
+import { isAtOrBelowWorkspace, isExactVersion } from './catalog-shape.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATES_DIR = path.resolve(__dirname, '../../templates');
 const REPO_ROOT = path.resolve(__dirname, '../../../..');
 
+/** Why an eslint-rules catalog pin fails against the package's version in this checkout, or `undefined`. */
+function eslintRulesRefusal(pin: string, version: string): string | undefined {
+  if (!isExactVersion(pin)) return `${JSON.stringify(pin)} is not an exact version`;
+  if (!isAtOrBelowWorkspace(pin, version)) return `${pin} is above the checkout's ${version}`;
+  return undefined;
+}
+
 describe('dependency sources', () => {
-  it('loads pnpm catalog versions', async () => {
+  it('loads pnpm catalog versions as the exact pins they are', async () => {
     const sources = await getDependencySources();
 
-    expect(sources.catalogVersion('typescript')).toBe('^6.0.3');
-    expect(sources.catalogVersion('@eslint/js')).toBe('^10.0.1');
+    for (const name of ['typescript', '@eslint/js']) {
+      const pin = sources.catalogVersion(name);
+      expect(isExactVersion(pin), `the catalog's ${name} ${pin}`).toBe(true);
+    }
   });
 
-  it('keeps first-party shared packages on published floor ranges', async () => {
+  it('pins eslint-rules exactly, at or below its workspace version', async () => {
     const sources = await getDependencySources();
+    const { version } = JSON.parse(
+      await readFile(path.join(REPO_ROOT, 'packages/eslint-rules/package.json'), 'utf-8'),
+    ) as { version: string };
 
-    // A bare version defeats the maturity-gate fallback: if that exact publish
-    // is still younger than seven days, pnpm has no mature version to choose.
-    // A major's release PR widens the line to `^<new>.0.0 || <old>`, a ` || ` list of such floors.
-    const floors = /^\^\d+\.\d+\.0(?: \|\| \^\d+\.\d+\.0)*$/;
-    for (const loose of ['2.2.0', '^2.2.1', '^3.0.0 || 2.2.0']) expect(loose).not.toMatch(floors);
-    expect(sources.catalogVersion('@galanov-and-co/eslint-rules')).toMatch(floors);
+    expect(eslintRulesRefusal(sources.catalogVersion('@galanov-and-co/eslint-rules'), version)).toBeUndefined();
+  });
+
+  // Renovate moves the pin only after a release publishes, so it may trail the workspace by any release, a major's
+  // included.
+  it.each([
+    ['3.1.0', 'equal to the checkout'],
+    ['3.0.9', 'a patch below the checkout'],
+    ['2.5.0', 'a major below the checkout'],
+  ])('holds an eslint-rules pin of %j at a checkout of 3.1.0: %s', (pin) => {
+    expect(eslintRulesRefusal(pin, '3.1.0')).toBeUndefined();
+  });
+
+  it.each([
+    ['3.1.1', "3.1.1 is above the checkout's 3.1.0"],
+    ['4.0.0', "4.0.0 is above the checkout's 3.1.0"],
+    ['^3.1.0', '"^3.1.0" is not an exact version'],
+    ['~3.1.0', '"~3.1.0" is not an exact version'],
+    ['^4.0.0 || ^3.1.0', '"^4.0.0 || ^3.1.0" is not an exact version'],
+  ])('refuses an eslint-rules pin of %j at a checkout of 3.1.0: %s', (pin, why) => {
+    expect(eslintRulesRefusal(pin, '3.1.0')).toBe(why);
   });
 
   it('provides every React Native Intl polyfill peer from the catalog', async () => {
@@ -47,8 +75,8 @@ describe('dependency sources', () => {
         '@formatjs/intl-listformat',
       ].map((name) => sources.catalogVersion(name)),
     ).toEqual([
-      '^3.0.0',
-      '^5.0.0',
+      '3.3.1',
+      '5.4.3',
       '6.4.0',
       '9.5.0',
       '7.9.0',
@@ -90,10 +118,7 @@ describe('dependency sources', () => {
 
   // Three hand-kept copies name the FormatJS packages/i18n's suites ran on: its devDependencies, this catalog and the
   // i18n README's "FormatJS versions tested". The README must name exactly the devDependency versions, and every
-  // catalog entry must be that exact version, so a scaffolded app installs what was tested. The two exceptions are
-  // intl-getcanonicallocales and intl-locale, which only the React Native entry uses and which pass at their majors'
-  // first releases: the catalog keeps a caret range for each. A scaffolded app may resolve a newer release in that
-  // major, and the test requires only that the range admits the tested version.
+  // catalog entry must be that exact version, so a scaffolded app installs what was tested.
   it('keeps the catalog FormatJS and the i18n README on the versions packages/i18n tests', async () => {
     const sources = await getDependencySources();
     const tested = Object.fromEntries(
@@ -121,14 +146,10 @@ describe('dependency sources', () => {
     expect(Object.keys(tested).length).toBe(7);
     expect(Object.keys(catalog).sort()).toEqual(Object.keys(tested).sort());
     expect(named).toEqual(tested);
-    const ranged = new Set(['@formatjs/intl-getcanonicallocales', '@formatjs/intl-locale']);
     const drift: string[] = [];
     for (const [name, version] of Object.entries(tested)) {
       const pin = catalog[name] ?? '';
-      const agrees = ranged.has(name)
-        ? semver.validRange(pin) !== null && semver.satisfies(version, pin)
-        : semver.valid(pin) !== null && pin === version;
-      if (!agrees) drift.push(`${name}: catalog ${pin}, packages/i18n tests ${version}`);
+      if (!isExactVersion(pin) || pin !== version) drift.push(`${name}: catalog ${pin}, packages/i18n tests ${version}`);
     }
     expect(drift).toEqual([]);
   });
