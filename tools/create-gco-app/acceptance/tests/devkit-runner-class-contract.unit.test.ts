@@ -137,6 +137,10 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "devkit-release.yml#classify",
   "devkit-release.yml#publish-npm",
   "devkit-release.yml#publish-docker",
+  // After each npm publish, automatic or manual: dispatches devkit-renovate.yml with a
+  // built-in token holding `actions: write` alone, a write scope.
+  "devkit-release.yml#renovate-dispatch",
+  "devkit-publish-manual.yml#renovate-dispatch",
   "devkit-tag-actions.yml#tag",
   "gco-infra/.github/workflows/runner-image.yml#build",
   "gco-wiki/.github/workflows/release.yml#release-please",
@@ -169,7 +173,7 @@ const LOCAL_HOSTED_DIRECT = new Set(
   [...HOSTED_ROUTE_CONTRACT].filter(
     (entry) =>
       !entry.includes("/") &&
-      !entry.startsWith("devkit-publish-manual.yml#") &&
+      entry !== "devkit-publish-manual.yml#publish" &&
       !entry.startsWith("devkit-release.yml#publish-"),
   ),
 );
@@ -359,7 +363,9 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // rename step 1).
     // 73 -> 74: `devkit-release-gate.yml#release-gate-decide` joined, hosted so a verdict never queues behind a busy
     // fleet (recorded beside its entry above).
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(74);
+    // 74 -> 76: the `renovate-dispatch` jobs of `devkit-release.yml` and `devkit-publish-manual.yml`
+    // joined, hosted for their `actions: write` token (recorded beside their entries above).
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(76);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
