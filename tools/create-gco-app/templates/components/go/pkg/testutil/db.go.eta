@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -22,6 +21,46 @@ import (
 
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/database"
 )
+
+// ryukReconnectionTimeoutEnv is the setting Testcontainers documents for how long the session's reaper (Ryuk) waits,
+// once its last client has disconnected, before it removes the session's containers and exits. Testcontainers also
+// reads it with a TESTCONTAINERS_ prefix.
+const ryukReconnectionTimeoutEnv = "RYUK_RECONNECTION_TIMEOUT"
+
+// ryukReconnectionTimeout keeps the reaper up for a whole `go test ./...` run. Every package's test binary is a process
+// of its own, and the binaries of one run share one reaper. At the library's 10 s default the reaper exits whenever a
+// run goes 10 s with no client connected to it, and a package that starts Postgres while it shuts down finds it being
+// removed, or races other packages to create the next one, and fails. The reaper still removes what a killed run
+// leaves behind, this long after; after a run that ends normally it exits this long after the run.
+const ryukReconnectionTimeout = 10 * time.Minute
+
+// init sets the reaper's reconnection timeout before Testcontainers first reads its configuration, which it does
+// once per process. A positive duration set in the environment, under either name, wins; one in
+// ~/.testcontainers.properties does not, as the environment overrides that file. Any other value, which
+// Testcontainers would not pass to the reaper, is replaced.
+func init() {
+	if _, preset := environmentRyukReconnectionTimeout(); preset {
+		return
+	}
+
+	if err := os.Setenv(ryukReconnectionTimeoutEnv, ryukReconnectionTimeout.String()); err != nil {
+		panic(err)
+	}
+}
+
+// environmentRyukReconnectionTimeout reads the timeout from the environment as Testcontainers does: the plain name
+// first, then the TESTCONTAINERS_ one, an empty value counting as unset. It reports false when that value is not a
+// positive duration, as Testcontainers passes only a positive one to the reaper.
+func environmentRyukReconnectionTimeout() (time.Duration, bool) {
+	value := os.Getenv(ryukReconnectionTimeoutEnv)
+	if value == "" {
+		value = os.Getenv("TESTCONTAINERS_" + ryukReconnectionTimeoutEnv)
+	}
+
+	timeout, err := time.ParseDuration(value)
+
+	return timeout, err == nil && timeout > 0
+}
 
 // NewTestDB starts a Postgres container via Testcontainers, runs the database package's migrations,
 // and returns a connection pool. The container is terminated when the test completes.

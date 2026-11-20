@@ -542,10 +542,12 @@ const boundReason = (gate.skip ? gate.reason : dockerGate.reason) ?? '';
 
 /**
  * The template tests that hold the app contract's database half and its
- * long-response chain. Each must PASS by name: a build tag or a render
+ * long-response chain, and the one that holds the shared reaper's
+ * reconnection timeout. Each must PASS by name: a build tag or a render
  * condition that dropped one would otherwise leave `test-cover` green.
  */
 const BOUND_CONTRACT_TESTS: readonly string[] = [
+  'TestNewTestDatabaseURL_ReaperRunsWithTheReconnectionTimeout',
   'TestReplicaReads_PicksThePoolByMethod',
   'TestReadReplica_TestSessionRefusesWrites',
   'TestPrimary_AcquireTimeoutBoundsTheWait',
