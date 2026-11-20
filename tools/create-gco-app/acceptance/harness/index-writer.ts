@@ -43,6 +43,9 @@ const UNLOCK_BUDGET_MS = 10_000;
  */
 const STOP_BUDGET_MS = 60_000;
 
+/** How long the writer's group may outlive its leader: a killed process finishing its syscall. */
+const GROUP_EXIT_BUDGET_MS = 10_000;
+
 /** The trace2 event git writes as it starts the pre-commit hook. */
 const PRE_COMMIT_STARTED = /"event":"child_start".*"hook_name":"pre-commit"/;
 
@@ -77,8 +80,9 @@ export interface IndexWriterCommit {
  * commit failed before it, so the attempt tested nothing), when the writer
  * does not stop and has to be killed, and when `index.lock` outlasts the
  * writer by the unlock budget. Each of these that holds is in the message.
- * The unlock step runs on every path, the kill included, so no lock reaches
- * the next git command.
+ * The unlock step runs on every path, the kill included, and only once the
+ * writer's whole process group is gone, so no writer process can create the
+ * lock after it.
  */
 export async function commitUnderIndexWriter(
   checkout: string,
@@ -178,16 +182,38 @@ function startIndexWriter(
         delay(budgetMs, false, { signal: timer.signal }).catch(() => false),
       ]);
       timer.abort();
+      const problems: string[] = [];
+      if (!stopped) problems.push(`the index writer did not stop within ${String(budgetMs)} ms of being asked; killed it`);
       if (pid !== undefined) {
         if (!stopped) {
           killProcessGroup(pid);
           await exited;
         }
+        // The leader's exit is not the group's. A SIGKILLed `git status` dies
+        // only when the syscall it is in returns, and that syscall can be the
+        // create of `index.lock`; the unlock step must come after it.
+        if (!(await awaitGroupGone(pid, GROUP_EXIT_BUDGET_MS))) {
+          problems.push(`the index writer's process group ${String(pid)} outlived its leader by ${String(GROUP_EXIT_BUDGET_MS)} ms`);
+        }
         untrackProcessGroup(pid);
       }
-      return stopped ? undefined : `the index writer did not stop within ${String(budgetMs)} ms of being asked; killed it`;
+      return problems.length > 0 ? problems.join('\n') : undefined;
     },
   };
+}
+
+/** Wait, polling, until no process of the group is left; false when it outlives the budget. */
+async function awaitGroupGone(pgid: number, budgetMs: number): Promise<boolean> {
+  const deadline = Date.now() + budgetMs;
+  for (;;) {
+    try {
+      process.kill(-pgid, 0);
+    } catch {
+      return true; // ESRCH: the group is empty
+    }
+    if (Date.now() >= deadline) return false;
+    await delay(10);
+  }
 }
 
 /**

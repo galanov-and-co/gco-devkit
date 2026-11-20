@@ -2749,7 +2749,7 @@ async function staleIndexCredentialCycles(checkout: string, name: string, planne
  * gitleaks' own read of the index is where the stale view let a credential
  * through (gco-devkit#570 review, M1). Every cycle must be BLOCKED by a
  * detection, and the writer must have started at least one pass between the
- * hook's start and the commit's exit.
+ * hook's start and its stop, which is requested as the commit exits.
  */
 async function concurrentWriterCredentialCycles(checkout: string, name: string, planned: number): Promise<number> {
   const probe = 'docs/t3-concurrent-writer-probe.txt';
@@ -2770,20 +2770,20 @@ async function concurrentWriterCredentialCycles(checkout: string, name: string, 
     });
     const commit = attempt.result;
     const emitted = withoutCommandEcho(commit.output);
-    expect(attempt.writerPasses, `cycle ${cycle}: the writer started no pass between the hook's start and the commit's exit`).toBeGreaterThan(0);
-    writerPasses += attempt.writerPasses;
 
     expect(commit.exitCode, `cycle ${cycle}: the credential commit must be blocked:\n${emitted.slice(-2000)}`).not.toBe(0);
     expect((await git(checkout, ['rev-parse', 'HEAD'])).stdout.trim(), `cycle ${cycle}: HEAD moved`).toBe(before);
     expect(stagedScanRefusals(emitted), `cycle ${cycle}: a refusal is not a detection:\n${emitted.slice(-2000)}`).toEqual([]);
     expect(emitted, `cycle ${cycle}: blocked without a detection:\n${emitted.slice(-2000)}`).toMatch(/leaks found: [1-9]/);
     expect(commit.output.includes(secret), `cycle ${cycle}: the credential was printed`).toBe(false);
+    expect(attempt.writerPasses, `cycle ${cycle}: the writer started no pass while the hook ran`).toBeGreaterThan(0);
+    writerPasses += attempt.writerPasses;
 
     const unstage = await git(checkout, ['rm', '-q', '--cached', probe]);
     expect(unstage.exitCode, unstage.output).toBe(0);
     completed += 1;
   }
-  console.info(`Leg E (${name}): ${completed} cycles, ${writerPasses} writer passes inside the hook`);
+  console.info(`Leg E (${name}): ${completed} cycles, ${writerPasses} writer passes from the hooks' start to their stop`);
   return completed;
 }
 
