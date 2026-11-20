@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import semver from 'semver';
 import { POSTGRES_MIGRATE_NEEDED } from '../scaffold/project-files/workspace.js';
-import { isAtOrBelowWorkspace, isExactVersion } from './catalog-shape.js';
+import { firstPartyPinRefusal } from './catalog-shape.js';
 
 /**
  * The first-party floors the templates depend on. A scaffold resolves `catalog:` from the published registry, never
@@ -130,14 +130,11 @@ const catalog = (
 
 /**
  * Why a catalog line fails, or `undefined` when it holds. The line is one exact release (a caret, a tilde or a union
- * is refused), at or below this checkout's version of the package, any major, since Renovate moves the pin only after
+ * is refused), at or below the workspace's version of the package, any major, since Renovate moves the pin only after
  * a release publishes, and at or above the floor the templates need.
  */
 function refusal(spec: string | undefined, floor: string, version: string): string | undefined {
-  if (!isExactVersion(spec)) return `${JSON.stringify(spec ?? '')} is not an exact version`;
-  if (!isAtOrBelowWorkspace(spec, version)) return `${spec} is above the checkout's ${version}`;
-  if (semver.lt(spec, floor)) return `${spec} is below ${floor}`;
-  return undefined;
+  return firstPartyPinRefusal(spec, version) ?? (semver.lt(spec!, floor) ? `${spec!} is below ${floor}` : undefined);
 }
 
 describe('first-party catalog floors', () => {
@@ -162,8 +159,8 @@ describe('first-party catalog floors', () => {
   });
 
   it.each<[string | undefined, string, string]>([
-    ['4.4.0', '4.3.0', "4.4.0 is above the checkout's 4.3.0"],
-    ['5.0.0', '4.3.0', "5.0.0 is above the checkout's 4.3.0"],
+    ['4.4.0', '4.3.0', "4.4.0 is above the workspace's 4.3.0"],
+    ['5.0.0', '4.3.0', "5.0.0 is above the workspace's 4.3.0"],
     ['4.1.0', '5.0.0', '4.1.0 is below 4.2.0'],
     ['^4.3.0', '5.0.0', '"^4.3.0" is not an exact version'],
     ['~4.3.0', '5.0.0', '"~4.3.0" is not an exact version'],
