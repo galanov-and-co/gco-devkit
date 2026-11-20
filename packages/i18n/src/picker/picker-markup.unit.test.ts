@@ -88,6 +88,11 @@ describe('checkPickerMarkup', () => {
       /row for tlh, which is not shipped/,
     ],
     [
+      'a padded hreflang',
+      (d) => one(d, 'a[hreflang="de"]').setAttribute('hreflang', ' de'),
+      /row for  de, which is not shipped/,
+    ],
+    [
       'a pseudo-locale row',
       (d) => one(d, 'a[hreflang="de"]').setAttribute('hreflang', 'en-XA'),
       /row for en-XA, which is not shipped/,

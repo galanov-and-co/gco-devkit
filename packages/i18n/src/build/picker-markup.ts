@@ -93,7 +93,8 @@ export function checkPickerMarkup(
       problems.push('a [data-lang-list] row has no a[href][hreflang]');
       continue;
     }
-    const tag = attribute(link, 'hreflang');
+    // Untrimmed, as the module reads `link.hreflang`: a padded tag never matches.
+    const tag = link.getAttribute('hreflang') ?? '';
     if (seen.has(tag)) problems.push(`two rows for ${tag}`);
     seen.add(tag);
     if (!expected.has(tag)) problems.push(`row for ${tag}, which is not shipped`);

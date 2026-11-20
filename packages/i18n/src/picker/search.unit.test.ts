@@ -41,9 +41,10 @@ describe('searchLanguages', () => {
   });
 
   it('counts a match after a mark as inside a word', () => {
-    // "न्द" follows the vowel sign ि in हिन्दी: a substring match, not a word start.
+    // "न्द" follows the vowel sign ि in हिन्दी: a substring match, not a word start, so it ranks after x though it
+    // is given first.
     expect(
-      searchLanguages([{ tag: 'x', own: 'zz न्द', name: '' }, ROWS[4]!], 'न्द').map(
+      searchLanguages([ROWS[4]!, { tag: 'x', own: 'zz न्द', name: '' }], 'न्द').map(
         ({ tag }) => tag,
       ),
     ).toEqual(['x', 'hi']);

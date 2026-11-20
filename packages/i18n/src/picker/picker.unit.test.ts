@@ -192,6 +192,15 @@ describe('initLanguagePicker', () => {
     expect(document.activeElement).toBe(link('is'));
   });
 
+  it('leaves keys on other elements in the popover to the browser', () => {
+    load();
+    const label = q('label');
+    label.tabIndex = -1;
+    label.focus();
+    for (const key of ['ArrowDown', 'ArrowUp']) expect(press(label, key).defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(label);
+  });
+
   it('closes on one Escape, keeping the browser from clearing the field, and returns focus to the trigger', () => {
     load();
     // The second trigger opens it, so focus must return to that one, not the first.
@@ -281,6 +290,10 @@ describe('the offer', () => {
 
   it.each([
     ['a 404', () => Promise.resolve(new Response('<html>Not found</html>', { status: 404 }))],
+    [
+      'an error status with a JSON body',
+      () => Promise.resolve(new Response(JSON.stringify(OFFER_STRINGS), { status: 404 })),
+    ],
     ['a network failure', () => Promise.reject(new TypeError('Failed to fetch'))],
     ['a body that is not JSON', () => Promise.resolve(new Response('<html></html>'))],
   ])('shows nothing after %s', async (_, failure) => {

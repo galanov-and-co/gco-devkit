@@ -611,8 +611,9 @@ the `hidden` attribute, so a product style that sets `display` on rows, the empt
   word, and a query for the second ranks as a substring match.
 - **Keyboard.** ArrowDown and ArrowUp move through the visible links, in their on-screen order; ArrowDown from
   search reaches the first link, and ArrowUp on the first link returns to search. Home and End act on links only. A
-  printable key on a link moves to search and lands in it. Escape closes the picker in one press (`preventDefault()`, then `hidePopover()`, since
-  a search field would otherwise only clear) and returns focus to the trigger that opened it.
+  printable key on a link moves to search and lands in it. Escape closes the picker in one press (`preventDefault()`,
+  then `hidePopover()`, since a search field would otherwise only clear) and returns focus to the trigger that
+  opened it.
 - **The stored choice.** A click on a row link or the offer link writes the `locale` cookie through `localeCookie`
   (`./routing`), which a root redirect reads.
 - **The offer.** At init, with neither a `locale` nor a `lang-offer` cookie, `leanMatch(navigator.languages,
