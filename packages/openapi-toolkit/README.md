@@ -34,7 +34,7 @@ For Workers strict contract generation, the command is run per-service via the `
 
 ## Upgrading
 
-- **To 3.0.0:** orval is a peer and no longer installs with the toolkit: declare it as [Install](#install) says.
+- **To 3.0.0:** orval is a peer: declare it as [Install](#install) says. Left undeclared, pnpm and npm install the newest orval in the peer range rather than the version your project pins.
 - **To 2.2.0:** after upgrading, run `pnpm openapi:codegen` once, so that later services' committed stubs are regenerated.
 
 ## Source
