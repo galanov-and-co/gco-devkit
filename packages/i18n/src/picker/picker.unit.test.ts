@@ -34,6 +34,9 @@ function load(page = 'en', options?: { offer?: boolean }, edit?: () => void): HT
   // jsdom has no popover API: the stub records the call.
   picker.hidePopover = hidePopover;
   initLanguagePicker({ table: TABLE });
+  // jsdom cannot open a popover and treats a closed one's content as unfocusable; the module never reads the
+  // attribute after binding, so dropping it stands the picker open for the keyboard tests.
+  picker.removeAttribute('popover');
   return picker;
 }
 
