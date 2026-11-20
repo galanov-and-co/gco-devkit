@@ -39,16 +39,18 @@ function load(
   edit?.();
   const picker = document.querySelector<HTMLElement>('[data-lang-picker]')!;
   // jsdom has no popover API and hides every [popover], since its :popover-open never matches, and it will not
-  // focus inside a `display: none` ancestor. The stubs hold the open state as an inline display, which beats that
-  // rule, and fire toggle at once, where a browser queues it.
+  // focus inside a `display: none` ancestor. The stub holds the open state as an inline display, which beats that
+  // rule, and fires toggle at once, where a browser queues it, and only on a change, as a browser does.
   let isOpen = false;
   const setOpen = (state: boolean): void => {
+    if (state === isOpen) return;
     isOpen = state;
     picker.style.display = state ? 'block' : '';
     picker.dispatchEvent(Object.assign(new Event('toggle'), { newState: state ? 'open' : 'closed' }));
   };
-  picker.showPopover = () => setOpen(true);
-  // The spy counts the module's closes only; a trigger click below closes without it.
+  // A close by neither a trigger nor the module, as a click outside makes.
+  dismiss = () => setOpen(false);
+  // The spy counts the module's closes only; a trigger click or dismiss() closes without it.
   picker.hidePopover = () => {
     hidePopover();
     setOpen(false);
@@ -63,6 +65,8 @@ function load(
 }
 
 const hidePopover = vi.fn<() => void>();
+/** Light-dismisses the picker load() bound. */
+let dismiss: () => void;
 
 /** Settles the offer's fetch and JSON parse. */
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
@@ -114,6 +118,11 @@ describe('initLanguagePicker', () => {
       );
     expect(expanded()).toEqual(['false', 'false']);
     q('footer [popovertarget="languages"]').click();
+    expect(expanded()).toEqual(['true', 'true']);
+    // Closed with no trigger click, so aria-expanded must follow the popover's toggle, not the clicks.
+    dismiss();
+    expect(expanded()).toEqual(['false', 'false']);
+    q('[popovertarget="languages"]').click();
     expect(expanded()).toEqual(['true', 'true']);
     q('[popovertarget="languages"]').click();
     expect(expanded()).toEqual(['false', 'false']);
@@ -222,20 +231,22 @@ describe('initLanguagePicker', () => {
     expect(document.activeElement).toBe(label);
   });
 
-  it('closes on one Escape, keeping the browser from clearing the field, and returns focus to the trigger', () => {
+  it('closes on one Escape, keeping the browser from clearing the field, and returns focus to the trigger that opened it', () => {
     load('en', { open: false });
-    // The second trigger opens it, so focus must return to that one, not the first.
-    const trigger = q('footer [popovertarget="languages"]');
-    trigger.click();
-    type('deu');
-    search().focus();
-    expect(document.activeElement).toBe(search());
-    const escape = press(search(), 'Escape');
-    expect(escape.defaultPrevented).toBe(true);
-    expect(hidePopover).toHaveBeenCalledTimes(1);
-    expect(document.activeElement).toBe(trigger);
-    // Closed with no trigger click, so aria-expanded must follow the popover's toggle, not the clicks.
-    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    // Opened from each trigger in turn, focus must return to the one that opened it each time.
+    for (const trigger of [q('footer [popovertarget="languages"]'), q('[popovertarget="languages"]')]) {
+      hidePopover.mockClear();
+      trigger.click();
+      expect(trigger.getAttribute('aria-expanded')).toBe('true');
+      type('deu');
+      search().focus();
+      expect(document.activeElement).toBe(search());
+      const escape = press(search(), 'Escape');
+      expect(escape.defaultPrevented).toBe(true);
+      expect(hidePopover).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(trigger);
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    }
   });
 
   it('stores the choice in the locale cookie when a row is clicked', () => {
