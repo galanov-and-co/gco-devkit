@@ -1,6 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["local>galanov-and-co/gco-devkit//configs/renovate/default"],
+  "gitIgnoredAuthors": ["329586839+galanov-and-co-bot[bot]@users.noreply.github.com"],
   "schedule": ["on monday"],
   "packageRules": [
     {
