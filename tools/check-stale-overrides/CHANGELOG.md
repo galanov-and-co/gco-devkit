@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.4](https://github.com/galanov-and-co/gco-devkit/compare/check-stale-overrides-v3.0.3...check-stale-overrides-v3.0.4) (2026-11-20)
+
+
+### Bug Fixes
+
+* **create-gco-app:** wait out the release-age race before failing an install ([#1377](https://github.com/galanov-and-co/gco-devkit/issues/1377)) ([064309c](https://github.com/galanov-and-co/gco-devkit/commit/064309cbc82a2310337a141ed157cd88dce69067))
+
 ## [3.0.3](https://github.com/galanov-and-co/gco-devkit/compare/check-stale-overrides-v3.0.2...check-stale-overrides-v3.0.3) (2026-11-08)
 
 
