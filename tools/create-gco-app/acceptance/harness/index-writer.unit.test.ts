@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -277,7 +278,9 @@ describe('commitUnderIndexWriter', () => {
     );
     expect(error).toMatch(/process group \d+ outlived its leader by 300 ms; killed it[\s\S]*commit: exit 1/);
     const pgid = Number(/process group (\d+)/.exec(error ?? '')?.[1]);
-    expect(() => process.kill(-pgid, 0), 'the writer process is still live').toThrow();
+    // Signal 0 still reaches a zombie nothing has reaped yet; count live members as the call does.
+    const ps = execFileSync('ps', ['-A', '-o', 'pgid=,stat='], { encoding: 'utf8' });
+    expect(liveMembersOfGroup(ps, pgid), 'the writer process is still live').toBe(0);
   }, 30_000);
 
   it('fails naming index.lock when the commit could not take it before the hook', async () => {
