@@ -547,7 +547,7 @@ const boundReason = (gate.skip ? gate.reason : dockerGate.reason) ?? '';
  * condition that dropped one would otherwise leave `test-cover` green.
  */
 const BOUND_CONTRACT_TESTS: readonly string[] = [
-  'TestNewTestDatabaseURL_ReaperWaitsOutTheGapsBetweenPackages',
+  'TestNewTestDatabaseURL_ReaperRunsWithTheReconnectionTimeout',
   'TestReplicaReads_PicksThePoolByMethod',
   'TestReadReplica_TestSessionRefusesWrites',
   'TestPrimary_AcquireTimeoutBoundsTheWait',

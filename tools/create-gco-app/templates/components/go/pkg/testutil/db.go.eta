@@ -23,19 +23,22 @@ import (
 )
 
 // ryukReconnectionTimeoutEnv is the setting Testcontainers documents for how long the session's reaper (Ryuk) waits,
-// once its last client has left, before it removes the session's containers and exits.
+// once its last client has disconnected, before it removes the session's containers and exits. Testcontainers also
+// reads it with a TESTCONTAINERS_ prefix.
 const ryukReconnectionTimeoutEnv = "RYUK_RECONNECTION_TIMEOUT"
 
 // ryukReconnectionTimeout keeps the reaper up for a whole `go test ./...` run. Every package's test binary is a process
 // of its own, and the binaries of one run share one reaper. At the library's 10 s default the reaper exits whenever a
-// run goes 10 s with no container up, and a package that starts Postgres as it exits finds it stopped, or still holding
-// the name a new reaper needs, and fails. The reaper still removes what a killed run leaves behind, this long after.
+// run goes 10 s with no client connected to it, and a package that starts Postgres while it shuts down finds it being
+// removed, or races other packages to create the next one, and fails. The reaper still removes what a killed run
+// leaves behind, this long after; after a run that ends normally it exits this long after the run.
 const ryukReconnectionTimeout = 10 * time.Minute
 
 // init sets the reaper's reconnection timeout before Testcontainers first reads its configuration, which it does
-// once per process. A value already in the environment wins.
+// once per process. A value set in the environment, under either name, wins; one in ~/.testcontainers.properties
+// does not, as the environment overrides that file.
 func init() {
-	if _, set := os.LookupEnv(ryukReconnectionTimeoutEnv); set {
+	if os.Getenv(ryukReconnectionTimeoutEnv) != "" || os.Getenv("TESTCONTAINERS_"+ryukReconnectionTimeoutEnv) != "" {
 		return
 	}
 
