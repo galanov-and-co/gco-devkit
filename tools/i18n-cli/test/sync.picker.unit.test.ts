@@ -147,7 +147,7 @@ describe('picker outputs: components on different sets', () => {
     return sync(product, ready, { components: names }).written;
   }
 
-  it("types each component's names over its own set: a website-only tag does not typecheck in the app", () => {
+  it("types each component's names over its own set: the app's types do not name a website-only tag", () => {
     const root = narrowed();
     const sets = readJson<{ components: Record<string, { shipped: string[] }> }>(root, 'i18n/resolved-sets.json').components;
     const webOnly = sets['web']!.shipped.filter((tag) => !sets['app']!.shipped.includes(tag));
