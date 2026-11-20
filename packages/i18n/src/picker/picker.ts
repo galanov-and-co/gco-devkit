@@ -52,16 +52,18 @@ export function bindPicker(picker: HTMLElement, table: string): void {
     list.append(...shown.map(({ row }) => row));
     empty.hidden = shown.length > 0;
   };
-  show(rows);
+  // The search emptied and every row in its first order: at load, over any value the browser restored into the
+  // field, and on every close, however it closed, so the picker always opens unfiltered.
+  const reset = (): void => {
+    if (search !== null) search.value = '';
+    show(rows);
+  };
+  reset();
   search?.addEventListener('input', () => show(searchLanguages(rows, search.value)));
   picker.addEventListener('toggle', (event) => {
     const open = event.newState === 'open';
     expanded(open);
-    // However it closed, it reopens unfiltered: the search emptied and every row back in its first order.
-    if (!open) {
-      if (search !== null) search.value = '';
-      show(rows);
-    }
+    if (!open) reset();
   });
 
   list.addEventListener('click', (event) => {

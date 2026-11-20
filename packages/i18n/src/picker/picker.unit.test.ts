@@ -261,12 +261,16 @@ describe('initLanguagePicker', () => {
     load();
     const order = visibleTags();
     expect(order.slice(0, 2)).toEqual(['fr', 'de']);
-    for (const query of ['portugu', 'zzz']) {
+    // `deutsch` moves a row from the middle of the list to its end; `zzz` hides every row.
+    for (const query of ['deutsch', 'zzz']) {
       type(query);
       expect(visibleTags()).not.toEqual(order);
       search().focus();
       close();
       expect(q('[popovertarget="languages"]').getAttribute('aria-expanded')).toBe('false');
+      // Reset on the close itself, so the closed popover holds nothing stale.
+      expect(search().value).toBe('');
+      expect(visibleTags()).toEqual(order);
       q('[popovertarget="languages"]').click();
       expect(search().value).toBe('');
       expect(visibleTags()).toEqual(order);
@@ -278,6 +282,26 @@ describe('initLanguagePicker', () => {
       press(link('fr'), 'End');
       expect(document.activeElement).toBe(link(order[order.length - 1]!));
     }
+  });
+
+  it('opens unfiltered over a search value the browser restored before the module ran', () => {
+    load();
+    const order = visibleTags();
+    load('en', { open: false }, () => {
+      search().value = 'portugu';
+    });
+    expect(search().value).toBe('');
+    q('[popovertarget="languages"]').click();
+    expect(visibleTags()).toEqual(order);
+  });
+
+  it('reopens with every row after a close when the page has no search field', () => {
+    load('en', {}, () => q('[data-lang-search]').remove());
+    const order = visibleTags();
+    expect(() => dismiss()).not.toThrow();
+    q('[popovertarget="languages"]').click();
+    expect(visibleTags()).toEqual(order);
+    expect(order.length).toBeGreaterThan(1);
   });
 
   it('stores the choice in the locale cookie when a row is clicked', () => {
