@@ -65,7 +65,11 @@ die(1, 'unexpected ${name} call: ' + args.join(' '));
 mkdirSync(path.join(scratch, 'bin'));
 stub(
   'gh',
-  `if (args[0] === 'pr' && args[1] === 'list') { if (sc.listFails) die(1, 'HTTP 502'); out(JSON.stringify(sc.open)); }
+  `if (args[0] === 'pr' && args[1] === 'list') {
+  if (sc.listFails) die(1, 'HTTP 502');
+  const at = args.indexOf('--limit');
+  out(JSON.stringify(sc.open.slice(0, at === -1 ? 30 : Number(args[at + 1]))));
+}
 if (args[0] === 'api') { if (sc.postFails) die(1, 'HTTP 422'); out('{}'); }`,
 );
 stub(
@@ -316,6 +320,26 @@ describe('release-gate.mjs decide', () => {
       headRefName: `${RELEASE_PREFIX}openapi-toolkit`,
       headRefOid: LIBRARY_SHA,
     });
+    expect(failure(s).description).toBe(
+      `${TOOLKIT} has a release pull request open (${RELEASE_PREFIX}openapi-toolkit)`,
+    );
+  });
+
+  it("reads past gh's default 30 pull requests to a library release PR listed last", () => {
+    const s = green();
+    for (let n = 100; s.open.length < 31; n++) {
+      s.open.unshift({
+        number: n,
+        headRefName: `renovate/dep-${String(n)}`,
+        headRefOid: OTHER_SHA,
+      });
+    }
+    s.open.push({
+      number: 11,
+      headRefName: `${RELEASE_PREFIX}openapi-toolkit`,
+      headRefOid: LIBRARY_SHA,
+    });
+    expect(s.open).toHaveLength(32);
     expect(failure(s).description).toBe(
       `${TOOLKIT} has a release pull request open (${RELEASE_PREFIX}openapi-toolkit)`,
     );

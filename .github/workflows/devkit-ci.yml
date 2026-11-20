@@ -1058,9 +1058,9 @@ jobs:
     if: ${{ github.event_name == 'pull_request' }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # No run history: two API calls, each at most three tries of 15 s with curl's 1 s and 2 s backoff (48 s), plus the
-    # runner's job setup. The derived worst case is under 2 minutes; doubled and rounded up, 5 (reusable-workflows.md
-    # §13).
+    # Two API calls, each at most three tries of 15 s with curl's 1 s and 2 s backoff (48 s), plus the runner's job
+    # setup. Measured 2026-11-20 (UTC), n=2: 7 s each. The derived worst case is under 2 minutes; doubled and rounded
+    # up, 5 (reusable-workflows.md §13).
     timeout-minutes: 5
     permissions:
       pull-requests: read
