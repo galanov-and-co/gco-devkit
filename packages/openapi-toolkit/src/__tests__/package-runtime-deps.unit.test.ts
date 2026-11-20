@@ -1,6 +1,8 @@
 /**
  * Guards the packaging contract: everything the *shipped* code reaches for at
- * runtime must be a declared `dependency`.
+ * runtime must be a declared `dependency`, or a `peerDependency` the consumer
+ * declares itself (orval, gco-devkit#1232: every scaffold importer of this
+ * package declares `orval: catalog:`).
  *
  * A consumer installs this package from the registry — it gets exactly the
  * files listed in `files:`, and node_modules holds exactly the `dependencies`.
@@ -24,6 +26,7 @@ interface Manifest {
   name: string;
   bin: Record<string, string>;
   dependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
 }
 
 const manifest = JSON.parse(
@@ -31,6 +34,7 @@ const manifest = JSON.parse(
 ) as Manifest;
 
 const dependencies = Object.keys(manifest.dependencies ?? {});
+const peerDependencies = Object.keys(manifest.peerDependencies ?? {});
 
 // Interpreters every machine already has; they are not npm packages.
 const AMBIENT_INTERPRETERS = new Set(['node', 'sh', 'bash']);
@@ -132,14 +136,14 @@ function packageOf(specifier: string): string | null {
 // ---------------------------------------------------------------------------
 
 describe('shipped runtime dependencies', () => {
-  test('every package the shipped sources import is declared in dependencies', () => {
+  test('every package the shipped sources import is declared in dependencies or peerDependencies', () => {
     const undeclared: string[] = [];
 
     for (const file of shippedSourceFiles()) {
       const relative = path.relative(PACKAGE_ROOT, file);
       for (const specifier of runtimeSpecifiers(file)) {
         const name = packageOf(specifier);
-        if (name !== null && !dependencies.includes(name)) {
+        if (name !== null && !dependencies.includes(name) && !peerDependencies.includes(name)) {
           undeclared.push(`${relative} imports "${name}"`);
         }
       }
