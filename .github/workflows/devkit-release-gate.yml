@@ -33,9 +33,9 @@ jobs:
     runs-on: ubuntu-latest
     # No run history. Measured on its sibling, the Release workflow's hosted `Classify released paths` job (a
     # full-history checkout and a script, so an upper bound): every execution 2026-11-13 to 19 (UTC), n=20, the
-    # longest 16 s, its checkout 8 s. This job adds one fetch of two commits, about thirty-five `git show` reads and two API calls, under a
-    # minute together. The derived worst case is under 2 minutes; doubled and rounded up, 5 (reusable-workflows.md
-    # §13).
+    # longest 16 s, its checkout 8 s. This job adds one fetch of two commits, about thirty-five `git show` reads and
+    # two API calls, under a minute together. The derived worst case is under 2 minutes; doubled and rounded up, 5
+    # (reusable-workflows.md §13).
     timeout-minutes: 5
     # On the job, never the workflow: a skipped run joins no group, and a newer trigger replaces a pending one.
     concurrency:

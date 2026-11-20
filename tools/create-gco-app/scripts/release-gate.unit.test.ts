@@ -118,7 +118,8 @@ interface Scenario {
 }
 
 const pkg = (name: string, version: string): string => JSON.stringify({ name, version });
-const catalogFile = (lines: string[]): string =>
+/** A catalog file: `lines` in the default block, `mobile` in the named `mobile` catalog. */
+const catalogFile = (lines: string[], mobile: string[] = [`'${I18N}': 3.5.0`]): string =>
   [
     'catalog:',
     "  '@astrojs/check': ^0.9.9",
@@ -127,7 +128,9 @@ const catalogFile = (lines: string[]): string =>
     '',
     'catalogs:',
     '  expo:',
-    "    '@galanov-and-co/ignored': ^1.0.0",
+    "    react-native: '0.81.0'",
+    '  mobile:',
+    ...mobile.map((l) => `    ${l}`),
     '',
   ].join('\n');
 
@@ -283,6 +286,15 @@ describe('release-gate.mjs decide', () => {
     expect(description).toBe(`${TOOLKIT} is pinned at ^3.0.0; main has 3.0.0`);
   });
 
+  it('reads a first-party pin in a named catalog, so it is never passed unread', () => {
+    const s = green();
+    s.head[CATALOG_PATH] = catalogFile(
+      [`'${I18N}': 3.5.0`, `'${TOOLKIT}': 3.0.0`],
+      [`'${I18N}': ^3.4.1`],
+    );
+    expect(failure(s).description).toBe(`${I18N} is pinned at ^3.4.1; main has 3.5.0`);
+  });
+
   it("fails a pin that differs from main's version", () => {
     const s = green();
     s.head[CATALOG_PATH] = catalogFile([`'${I18N}': 3.5.0`, `'${TOOLKIT}': 2.2.0`]);
@@ -303,7 +315,7 @@ describe('release-gate.mjs decide', () => {
 
   it('fails a catalog read that finds no first-party entry', () => {
     const s = green();
-    s.head[CATALOG_PATH] = catalogFile([]);
+    s.head[CATALOG_PATH] = catalogFile([], []);
     expect(failure(s).description).toBe('the catalog read has no first-party entry');
   });
 
@@ -658,6 +670,21 @@ describe("devkit-ci.yml's release-gate job", () => {
     const { code, calls } = runStep('feat/same-commit', HEAD_SHA, { pulls: releasePulls });
     expect(code).toBe(0);
     expect(statusPosts(calls)).toEqual([]);
+  });
+
+  it('bounds every API call: at most 15 s a try and no retry started after 20 s, as the timeout comment derives', () => {
+    const { calls } = runStep('feat/x', OTHER_SHA, { pulls: releasePulls });
+    const curls = calls.filter((c) => c.cmd === 'curl');
+    expect(curls).toHaveLength(2);
+    for (const c of curls) {
+      const flag = (name: string): string | undefined => c.args[c.args.indexOf(name) + 1];
+      expect(c.args).toContain('--retry');
+      expect([flag('--retry'), flag('--retry-max-time'), flag('--max-time')]).toEqual([
+        '2',
+        '20',
+        '15',
+      ]);
+    }
   });
 
   it('posts nothing and fails when the lookup fails or returns no list', () => {

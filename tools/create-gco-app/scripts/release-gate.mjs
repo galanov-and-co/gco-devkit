@@ -51,19 +51,29 @@ const MAIN = 'refs/remotes/origin/main';
 const SCOPE = '@galanov-and-co/';
 const WORKSPACE_PACKAGE = /^(packages|tools|configs)\/[^/]+\/package\.json$/;
 
-/** The first-party entries of the default `catalog:` block, name to spec. Named `catalogs:` are not read. */
+/**
+ * The first-party entries of every catalog, the default `catalog:` block and each named one under `catalogs:`, as
+ * `[name, spec]` pairs. A named catalog is read too, so a first-party pin there is never passed unread. An entry
+ * repeated at the same spec is listed once.
+ */
 export function firstPartyCatalog(text) {
-  const entries = new Map();
-  let inCatalog = false;
+  const entries = [];
+  let inCatalogs = false;
   for (const line of text.split('\n')) {
-    if (/^catalog:\s*$/.test(line)) {
-      inCatalog = true;
+    if (/^catalogs?:\s*$/.test(line)) {
+      inCatalogs = true;
       continue;
     }
-    if (!inCatalog || line.trim() === '' || /^\s*#/.test(line)) continue;
-    if (!/^\s/.test(line)) break;
+    if (line.trim() === '' || /^\s*#/.test(line)) continue;
+    if (!/^\s/.test(line)) {
+      inCatalogs = false;
+      continue;
+    }
+    if (!inCatalogs) continue;
     const entry = /^\s+(['"]?)(@galanov-and-co\/[^'":\s]+)\1\s*:\s*(['"]?)([^'"\s#]+)\3/.exec(line);
-    if (entry !== null) entries.set(entry[2], entry[4]);
+    if (entry === null) continue;
+    const [, , name = '', , spec = ''] = entry;
+    if (!entries.some(([n, s]) => n === name && s === spec)) entries.push([name, spec]);
   }
   return entries;
 }
@@ -71,7 +81,7 @@ export function firstPartyCatalog(text) {
 /** Every condition that holds against create-gco-app's release, in a stable order. */
 export function reasons({ catalog, workspace, components, libraryReleases }) {
   const found = [];
-  if (catalog.size === 0) found.push('the catalog read has no first-party entry');
+  if (catalog.length === 0) found.push('the catalog read has no first-party entry');
   if (workspace.size === 0) found.push('the read of origin/main found no workspace package');
   for (const [name, spec] of catalog) {
     const pkg = workspace.get(name);

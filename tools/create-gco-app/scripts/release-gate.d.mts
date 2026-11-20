@@ -14,9 +14,9 @@ export interface WorkspacePackage {
   readonly dir: string;
 }
 
-export function firstPartyCatalog(text: string): Map<string, string>;
+export function firstPartyCatalog(text: string): [name: string, spec: string][];
 export function reasons(input: {
-  catalog: ReadonlyMap<string, string>;
+  catalog: readonly (readonly [name: string, spec: string])[];
   workspace: ReadonlyMap<string, WorkspacePackage>;
   components: ReadonlyMap<string, string>;
   libraryReleases: readonly string[];
