@@ -9,8 +9,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { readLock, writeLock } from '../src/lock/format.js';
 import { textHash } from '../src/lock/hash.js';
-import { listFiles } from '../src/sync/index.js';
+import { preflight } from '../src/preflight/index.js';
+import { readProduct } from '../src/product.js';
+import { listFiles, sync } from '../src/sync/index.js';
 import { OFFER_KEYS, PICKER_KEYS, namedCatalog, offerFiles, pickerTableModule } from '../src/sync/picker.js';
+import { fill } from './fill.js';
 import { copyFixture, lines, read, readJson, runCheck, runPreflight, runSync, translatedFixture, translateWrite, writeJson } from './helpers.js';
 
 type Catalog = Record<string, unknown>;
@@ -122,6 +125,43 @@ describe('picker outputs: the names', () => {
     // Control: against the types English alone gives, each shipped name key and language.fallback fail.
     writeFileSync(path.join(dir, 'messages.d.ts'), generateTypes(readJson<SourceCatalog>(root, 'i18n/en.json')));
     expect(diagnostics(dir)).toHaveLength(SHIPPED.length + 1);
+  });
+});
+
+describe('picker outputs: components on different sets', () => {
+  /** narrowed-mobile (website tiers 0–1, mobile tier 0) with the website picker's key, translated. */
+  function narrowed(): string {
+    const root = copyFixture('narrowed-mobile');
+    addKeys(root, { 'web.picker.label': 'Language' });
+    runSync(root);
+    fill(root);
+    runSync(root);
+    return root;
+  }
+
+  /** `sync --component <names>`, as a component's own dev and build scripts run it. */
+  function scopedSync(root: string, names: readonly string[]): readonly string[] {
+    const product = readProduct(root);
+    const { ready, problems } = preflight(product, 'sync', { components: names });
+    if (ready === undefined) throw new Error(JSON.stringify(problems));
+    return sync(product, ready, { components: names }).written;
+  }
+
+  it("types each component's names over its own set: a website-only tag does not typecheck in the app", () => {
+    const root = narrowed();
+    const sets = readJson<{ components: Record<string, { shipped: string[] }> }>(root, 'i18n/resolved-sets.json').components;
+    const webOnly = sets['web']!.shipped.filter((tag) => !sets['app']!.shipped.includes(tag));
+    expect(webOnly.length).toBeGreaterThan(0);
+    expect(read(root, 'website/src/i18n/messages.d.ts')).toContain(`'language.${webOnly[0]}'`);
+    expect(read(root, 'mobile/app/src/utils/i18n/messages.d.ts')).not.toContain(`'language.${webOnly[0]}'`);
+  });
+
+  it.each([['web'], ['app']])('a sync scoped to %s writes what a whole sync wrote, and check stays clean', (name) => {
+    const root = narrowed();
+    expect(runCheck(root)).toEqual([]);
+    expect(scopedSync(root, [name])).toEqual([]);
+    expect(runCheck(root)).toEqual([]);
+    expect(runSync(root).written).toEqual([]);
   });
 });
 

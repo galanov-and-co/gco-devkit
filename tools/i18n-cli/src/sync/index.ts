@@ -112,8 +112,6 @@ export function generate(
   const picker = hasPicker(en);
   const takesNames = (component: Product['components'][number]): boolean =>
     picker && (component.type === 'website' || component.type === 'mobile');
-  const named = product.components.filter(takesNames).flatMap((component) => sets.components[component.name]?.shipped ?? []);
-  const namedTypes = picker ? generateTypes(namedSource(en, named)) : types;
   const nativeKeys = Object.keys(en).filter((key) => NATIVE.test(key));
   const compiled = compiler(product, ready);
   /** Each language's built catalog; with every shipped language's name in it when `names`. */
@@ -132,13 +130,15 @@ export function generate(
     const at = (file: string): string => path.posix.join(component.path, file);
     const { shipped } = componentSets;
     const names = takesNames(component);
+    // Typed over this component's own set, so a scoped run writes the file as a whole run does.
+    const componentTypes = names ? generateTypes(namedSource(en, shipped)) : types;
     // Each component's FormatJS data comes from its own install, the one its classes load (formatjs.ts).
     const from = formatJsFrom(product.root, component, shipped);
     if (from === undefined) options.fromTool?.push(component.name);
     if (component.type === 'website' || component.type === 'worker') {
       outputs.push(
         { file: at('src/i18n/locales.ts'), content: localesModule(componentSets), kind: 'committed' },
-        { file: at('src/i18n/messages.d.ts'), content: names ? namedTypes : types, kind: 'committed' },
+        { file: at('src/i18n/messages.d.ts'), content: componentTypes, kind: 'committed' },
         { file: at(SYNCED_CATALOG_FOR), content: catalogForModule(shipped), kind: 'committed' },
         { file: at('public/.assetsignore'), content: ASSETS_IGNORE, kind: 'committed' },
         ...catalogs(at('public/_i18n'), shipped, names),
@@ -171,7 +171,7 @@ export function generate(
     }
     if (component.type === 'mobile') {
       const resolve = from === undefined ? undefined : resolveFrom(from);
-      outputs.push(...mobileOutputs(component.path, componentSets, { types: names ? namedTypes : types, native: nativeKeys.length > 0, resolve }));
+      outputs.push(...mobileOutputs(component.path, componentSets, { types: componentTypes, native: nativeKeys.length > 0, resolve }));
       outputs.push(...catalogs(at('src/utils/i18n/catalogs'), shipped, names));
       if (options.built && nativeKeys.length > 0) {
         for (const tag of shipped) {

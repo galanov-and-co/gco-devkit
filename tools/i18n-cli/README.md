@@ -101,9 +101,9 @@ product without them gets none of them.
   `src/utils/i18n/catalogs/<tag>.json`) gains `language.<L>` for each language L the component ships, pseudo-locales
   included: L's name in the catalog's language, from the CLDR of the Node that runs `sync`, or L's English name where
   that CLDR has none in it. `language.fallback` lists the tags named in English, space-separated, empty when none. A
-  pseudo-locale's catalog names each language in its pseudo form. The component's `messages.d.ts` types each
-  `language.<L>` of every such component's set and `language.fallback`, so `t('language.de')` typechecks where `de`
-  ships. A Worker's catalogs and types take no names. While either key is in English, a `language.*` key there is
+  pseudo-locale's catalog names each language in its pseudo form. The component's `messages.d.ts` types
+  `language.<L>` for each L it ships and `language.fallback`, so `t('language.de')` typechecks where `de` ships and
+  nowhere else. A Worker's catalogs and types take no names. While either key is in English, a `language.*` key there is
   refused, naming it.
 - `web.picker.label`: each website gets `src/i18n/picker-table.ts`, committed, exporting `MATCH_TABLE`, the match
   table of its production languages that the picker's lean matcher reads; `check` reports it out of date when the set

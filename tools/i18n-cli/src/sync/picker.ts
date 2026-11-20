@@ -79,9 +79,9 @@ export function namedCatalog(
  * English with a plain message for `language.<tag>` per tag and for `language.fallback`, for `generateTypes`: the
  * names are text, so each key types with no parameters and no tags. The messages are placeholders, never written.
  */
-export function namedSource(en: SourceCatalog, tags: Iterable<string>): SourceCatalog {
+export function namedSource(en: SourceCatalog, tags: readonly string[]): SourceCatalog {
   const names: Record<string, SourceCatalog[string]> = {};
-  for (const key of [...new Set(tags)].map((tag) => `${NAME_PREFIX}${tag}`).concat(FALLBACK_KEY)) {
+  for (const key of tags.map((tag) => `${NAME_PREFIX}${tag}`).concat(FALLBACK_KEY)) {
     names[key] = { message: 'name', context: 'A language name sync writes.' };
   }
   return { ...en, ...names };
