@@ -25,18 +25,39 @@ function clearCookies(): void {
   for (const name of ['locale', 'lang-offer']) document.cookie = `${name}=; Path=/; Max-Age=0`;
 }
 
-/** Renders the fixture page in `page`'s language and binds it, as a product's script does at load. */
-function load(page = 'en', options?: { offer?: boolean }, edit?: () => void): HTMLElement {
+/**
+ * Renders the fixture page in `page`'s language and binds it, as a product's script does at load, then opens it
+ * from its first trigger unless `open` is false.
+ */
+function load(
+  page = 'en',
+  { offer, open = true }: { offer?: boolean; open?: boolean } = {},
+  edit?: () => void,
+): HTMLElement {
   document.documentElement.lang = page;
-  document.body.innerHTML = pickerPage(page, options);
+  document.body.innerHTML = pickerPage(page, { offer });
   edit?.();
   const picker = document.querySelector<HTMLElement>('[data-lang-picker]')!;
-  // jsdom has no popover API: the stub records the call.
-  picker.hidePopover = hidePopover;
+  // jsdom has no popover API and hides every [popover], since its :popover-open never matches, and it will not
+  // focus inside a hidden element. The stubs hold the open state as an inline display, which beats that rule, and
+  // fire toggle as a browser does.
+  const setOpen = (state: boolean): void => {
+    picker.style.display = state ? 'block' : '';
+    picker.dispatchEvent(Object.assign(new Event('toggle'), { newState: state ? 'open' : 'closed' }));
+  };
+  picker.showPopover = () => setOpen(true);
+  picker.hidePopover = () => {
+    hidePopover();
+    setOpen(false);
+  };
   initLanguagePicker({ table: TABLE });
-  // jsdom cannot open a popover and treats a closed one's content as unfocusable; the module never reads the
-  // attribute after binding, so dropping it stands the picker open for the keyboard tests.
-  picker.removeAttribute('popover');
+  // Bound after the module, as popovertarget's own activation runs after the page's click listeners.
+  for (const trigger of document.querySelectorAll<HTMLElement>('[popovertarget]')) {
+    trigger.addEventListener('click', () =>
+      picker.style.display === 'block' ? picker.hidePopover() : picker.showPopover(),
+    );
+  }
+  if (open) q('[popovertarget]').click();
   return picker;
 }
 
@@ -65,10 +86,6 @@ function press(target: Element, key: string): KeyboardEvent {
   return event;
 }
 
-function toggle(picker: HTMLElement, newState: 'open' | 'closed'): void {
-  picker.dispatchEvent(Object.assign(new Event('toggle'), { newState }));
-}
-
 beforeEach(() => {
   clearCookies();
   hidePopover.mockClear();
@@ -89,15 +106,15 @@ afterEach(() => {
 
 describe('initLanguagePicker', () => {
   it('sets aria-expanded="false" on every trigger and follows the popover', () => {
-    const picker = load();
+    load('en', { open: false });
     const expanded = (): (string | null)[] =>
       [...document.querySelectorAll('[popovertarget="languages"]')].map((trigger) =>
         trigger.getAttribute('aria-expanded'),
       );
     expect(expanded()).toEqual(['false', 'false']);
-    toggle(picker, 'open');
+    q('footer [popovertarget="languages"]').click();
     expect(expanded()).toEqual(['true', 'true']);
-    toggle(picker, 'closed');
+    q('[popovertarget="languages"]').click();
     expect(expanded()).toEqual(['false', 'false']);
   });
 
@@ -205,12 +222,13 @@ describe('initLanguagePicker', () => {
   });
 
   it('closes on one Escape, keeping the browser from clearing the field, and returns focus to the trigger', () => {
-    load();
+    load('en', { open: false });
     // The second trigger opens it, so focus must return to that one, not the first.
     const trigger = q('footer [popovertarget="languages"]');
     trigger.click();
     type('deu');
     search().focus();
+    expect(document.activeElement).toBe(search());
     const escape = press(search(), 'Escape');
     expect(escape.defaultPrevented).toBe(true);
     expect(hidePopover).toHaveBeenCalledTimes(1);
