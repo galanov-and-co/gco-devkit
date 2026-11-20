@@ -50,6 +50,14 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     source: 'packages/i18n/package.json',
   },
   {
+    name: '@galanov-and-co/i18n',
+    floor: '3.6.1',
+    because:
+      'the website header imports `initLanguagePicker` from `@galanov-and-co/i18n/picker`, from 3.6.0, and the ' +
+      'picker clears its search when it closes from 3.6.1',
+    source: 'packages/i18n/package.json',
+  },
+  {
     name: '@galanov-and-co/i18n-cli',
     floor: '7.0.0',
     because:

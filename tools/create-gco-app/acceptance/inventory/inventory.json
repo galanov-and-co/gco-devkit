@@ -2965,6 +2965,7 @@
       "scaffolder|src/dependencies/first-party-floors.test.ts > first-party catalog floors > '@galanov-and-co/i18n' is at or above '3.2.0': '`catalogFor` reads `refuseUnkeptDates…'",
       "scaffolder|src/dependencies/first-party-floors.test.ts > first-party catalog floors > '@galanov-and-co/i18n' is at or above '3.4.0': 'the mobile font-coverage test imports…'",
       "scaffolder|src/dependencies/first-party-floors.test.ts > first-party catalog floors > '@galanov-and-co/i18n' is at or above '3.4.1': 'it was the first release tested on `@…'",
+      "scaffolder|src/dependencies/first-party-floors.test.ts > first-party catalog floors > '@galanov-and-co/i18n' is at or above '3.6.1': 'the website header imports `initLangu…'",
       "scaffolder|src/dependencies/first-party-floors.test.ts > first-party catalog floors > '@galanov-and-co/i18n-cli' is at or above '4.2.0': '`gco-i18n sync` writes `src/i18n/cata…'",
       "scaffolder|src/dependencies/first-party-floors.test.ts > first-party catalog floors > '@galanov-and-co/i18n-cli' is at or above '4.5.0': 'it carries `@galanov-and-co/i18n` ^3.…'",
       "scaffolder|src/dependencies/first-party-floors.test.ts > first-party catalog floors > '@galanov-and-co/i18n-cli' is at or above '7.0.0': 'from 7.0.0 its sync reads a `website`…'",
