@@ -25,7 +25,9 @@ func TestNewTestDatabaseURL_ReaperRunsWithTheReconnectionTimeout(t *testing.T) {
 		t.Skip("Ryuk is disabled, so no reaper runs")
 	}
 
-	require.NotZero(t, cfg.RyukReconnectionTimeout, "testutil sets %s", ryukReconnectionTimeoutEnv)
+	want, set := environmentRyukReconnectionTimeout()
+	require.True(t, set, "testutil sets %s", ryukReconnectionTimeoutEnv)
+	require.Equal(t, want, cfg.RyukReconnectionTimeout, "the environment's timeout overrides any other source")
 
 	NewTestDatabaseURL(t)
 
@@ -38,6 +40,6 @@ func TestNewTestDatabaseURL_ReaperRunsWithTheReconnectionTimeout(t *testing.T) {
 	reaper, err := cli.ContainerInspect(t.Context(), "reaper_"+testcontainers.SessionID(), client.ContainerInspectOptions{})
 	require.NoError(t, err)
 
-	assert.Contains(t, reaper.Container.Config.Env, ryukReconnectionTimeoutEnv+"="+cfg.RyukReconnectionTimeout.String())
+	assert.Contains(t, reaper.Container.Config.Env, ryukReconnectionTimeoutEnv+"="+want.String())
 }
 <% } -%>
