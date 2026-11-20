@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.6.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.6.0...i18n-v3.6.1) (2026-11-20)
+
+
+### Bug Fixes
+
+* **i18n:** the language picker clears its search when it closes ([#1405](https://github.com/galanov-and-co/gco-devkit/issues/1405)) ([69d1712](https://github.com/galanov-and-co/gco-devkit/commit/69d171241aeef1427a9a8b1c4e93ceb7a1d40530))
+
 ## [3.6.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.5.0...i18n-v3.6.0) (2026-11-20)
 
 
