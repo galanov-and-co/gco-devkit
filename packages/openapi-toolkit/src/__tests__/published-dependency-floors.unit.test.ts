@@ -2,8 +2,8 @@
  * Guards the floors this package PUBLISHES: no `dependencies` or `peerDependencies`
  * range may admit a version below the first release clear of the advisories
  * recorded here. A peer is a floor the consumer installs against, so it is
- * published exactly as a dependency is: orval became a peer (gco-devkit#1232) and
- * keeps its row. A peer may be a `||` union of carets, the shape Renovate widens a
+ * published exactly as a dependency is: orval is a peer (gco-devkit#1232) and keeps
+ * its row. A peer may be a `||` union of carets, the shape Renovate widens a
  * peer to, and every member is held to the floor.
  *
  * REGRESSION SNAPSHOT AS OF 2026-09-26, NOT AN ADVISORY MONITOR. The table below

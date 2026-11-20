@@ -1,7 +1,7 @@
 /**
  * Guards the packaging contract: everything the *shipped* code reaches for at
- * runtime must be a declared `dependency`, or a `peerDependency` the consumer
- * declares itself (orval, gco-devkit#1232: every scaffold importer of this
+ * runtime must be a declared `dependency`, or a required `peerDependency` the
+ * consumer declares itself (orval, gco-devkit#1232: every scaffold importer of this
  * package declares `orval: catalog:`).
  *
  * A consumer installs this package from the registry — it gets exactly the
@@ -28,6 +28,7 @@ interface Manifest {
   bin: Record<string, string>;
   dependencies?: Record<string, string>;
   peerDependencies?: Record<string, string>;
+  peerDependenciesMeta?: Record<string, { optional?: boolean }>;
   devDependencies?: Record<string, string>;
 }
 
@@ -37,6 +38,10 @@ const manifest = JSON.parse(
 
 const dependencies = Object.keys(manifest.dependencies ?? {});
 const peerDependencies = Object.keys(manifest.peerDependencies ?? {});
+/** Peers pnpm installs for every consumer. An optional peer may be absent, so it cannot carry a shipped import. */
+const requiredPeers = peerDependencies.filter(
+  (name) => manifest.peerDependenciesMeta?.[name]?.optional !== true,
+);
 const devDependencies = manifest.devDependencies ?? {};
 
 // Interpreters every machine already has; they are not npm packages.
@@ -153,9 +158,10 @@ function satisfiesCaretUnion(version: Version, range: string): boolean {
   return range.split('||').some((member) => {
     const floor = exactVersion(member.trim().replace(/^\^/, ''));
     if (floor === null || !member.trim().startsWith('^')) return false;
-    // `^0.MINOR.PATCH` admits only its own minor; above 0 a caret admits its own major.
-    const sameLine =
-      floor[0] === 0 ? version[0] === 0 && version[1] === floor[1] : version[0] === floor[0];
+    // A caret admits its first non-zero part's line: `^0.0.PATCH` only its own patch,
+    // `^0.MINOR.PATCH` only its own minor, `^MAJOR.MINOR.PATCH` its own major.
+    const fixed = floor[0] !== 0 ? 1 : floor[1] !== 0 ? 2 : 3;
+    const sameLine = floor.slice(0, fixed).every((part, i) => version[i] === part);
     if (!sameLine) return false;
     for (let i = 0; i < 3; i++) {
       if (version[i] !== floor[i]) return (version[i] ?? 0) > (floor[i] ?? 0);
@@ -182,14 +188,14 @@ function untestedPeers(peers: Record<string, string>, devPins: Record<string, st
 // ---------------------------------------------------------------------------
 
 describe('shipped runtime dependencies', () => {
-  test('every package the shipped sources import is declared in dependencies or peerDependencies', () => {
+  test('every package the shipped sources import is a dependency or a required peer', () => {
     const undeclared: string[] = [];
 
     for (const file of shippedSourceFiles()) {
       const relative = path.relative(PACKAGE_ROOT, file);
       for (const specifier of runtimeSpecifiers(file)) {
         const name = packageOf(specifier);
-        if (name !== null && !dependencies.includes(name) && !peerDependencies.includes(name)) {
+        if (name !== null && !dependencies.includes(name) && !requiredPeers.includes(name)) {
           undeclared.push(`${relative} imports "${name}"`);
         }
       }
@@ -246,6 +252,10 @@ describe('peer dependencies', () => {
     expect(untestedPeers({ orval: '^0.4.0' }, { orval: '0.5.0' })).toEqual([
       'orval: 0.5.0 is outside ^0.4.0',
     ]);
+    expect(untestedPeers({ orval: '^0.0.3' }, { orval: '0.0.4' })).toEqual([
+      'orval: 0.0.4 is outside ^0.0.3',
+    ]);
+    expect(untestedPeers({ orval: '^0.0.3' }, { orval: '0.0.3' })).toEqual([]);
     expect(untestedPeers({ orval: '^8.46.0' }, { orval: '^8.47.0' })).toEqual([
       'orval: no exact devDependencies pin (^8.47.0)',
     ]);
