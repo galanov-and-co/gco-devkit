@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Language picker fixture</title>
+    <style>
+      body { font: 16px/1.5 system-ui, sans-serif; margin: 2rem; }
+      [data-lang-picker] { padding: 1rem; max-block-size: 70vh; overflow: auto; }
+      [data-lang-list] { list-style: none; padding: 0; }
+      [data-lang-list] a { display: block; padding: 0.25rem 0.5rem; }
+      [data-lang-suggested] { font-weight: 600; }
+      [aria-current="true"] { outline: 2px solid currentColor; }
+      a:focus-visible, input:focus-visible, button:focus-visible { outline: 3px solid #1a73e8; }
+    </style>
+  </head>
+  <body>
+    <p data-lang-offer="/offer" hidden>
+      <span data-lang-offer-line></span> <a data-lang-offer-link></a>
+      <button type="button" data-lang-offer-close>×</button>
+    </p>
+    <button type="button" popovertarget="languages">Language</button>
+    <div id="languages" popover data-lang-picker>
+      <label>Search languages <input type="search" data-lang-search autofocus /></label>
+      <ul data-lang-list>
+        <!-- rows -->
+      </ul>
+      <p role="status" data-lang-empty hidden>No language matches</p>
+    </div>
+    <script type="module">
+      import { initLanguagePicker } from './picker.js';
+      import { table } from './table.js';
+      initLanguagePicker({ table });
+    </script>
+  </body>
+</html>
