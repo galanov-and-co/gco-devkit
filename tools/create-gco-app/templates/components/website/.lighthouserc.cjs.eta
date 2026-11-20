@@ -44,42 +44,33 @@ module.exports = {
         'cumulative-layout-shift': ['error', { maxNumericValue: 0.1 }],
 
         // Resource efficiency (lean website focus)
-        'uses-text-compression': 'warn',
-        'uses-long-cache-ttl': 'warn',
+        'document-latency-insight': 'warn',
+        'cache-insight': 'warn',
         'unused-css-rules': 'warn',
         'unused-javascript': ['error', { maxLength: 5000 }],
 
         // Image optimization - critical for performance
-        'modern-image-formats': ['warn', {}],
-        'uses-optimized-images': ['warn', {}],
-        'efficient-animated-content': ['warn', {}],
-        'uses-responsive-images': ['warn', {}],
+        'image-delivery-insight': ['warn', {}],
 
         // Bundle optimization for lean builds
-        'legacy-javascript': ['warn', {}], // Ensure modern JS for modern browsers
-        'duplicated-javascript': ['warn', {}], // Catch bundle duplication
+        'legacy-javascript-insight': ['warn', {}], // Ensure modern JS for modern browsers
+        'duplicated-javascript-insight': ['warn', {}], // Catch bundle duplication
         'unminified-css': ['error', {}],
         'unminified-javascript': ['error', {}],
 
         // Critical resource optimization
-        'font-display': ['error', {}], // Ensure font-display: swap
-        'uses-rel-preconnect': ['warn', {}],
+        'font-display-insight': ['error', {}], // Ensure font-display: swap
 
         // Third-party resource control
-        'third-party-summary': ['warn', {}],
-        'third-party-facades': ['warn', {}],
+        'third-parties-insight': ['warn', {}],
 
         // De-noise: retire or demote less-useful lab metrics
         interactive: 'off', // TTI carries no weight in the performance score
         'max-potential-fid': 'off', // mpFID deprecated; use TBT in lab
-        'render-blocking-resources': 'off', // render-blocking-insight below covers the same check
         'render-blocking-insight': ['warn', { maxLength: 1 }],
         'network-dependency-tree-insight': 'warn', // tradeoff of using Tailwind/DaisyUI
         'first-contentful-paint': ['warn', { maxNumericValue: 2000 }],
         'speed-index': ['warn', { maxNumericValue: 3000 }],
-
-        // PWA stays off unless you actually ship SW+manifest
-        'categories:pwa': 'off',
       },
     },
     upload: { target: 'temporary-public-storage' },

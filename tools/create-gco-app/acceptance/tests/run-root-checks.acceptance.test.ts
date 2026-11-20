@@ -755,10 +755,13 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       // (`useLocalDeps`), `@galanov-and-co/agent-claude` among them. A linked package's
       // own dependencies are not in the scaffold's lockfile, so the Claude Agent SDK and
       // its eight platform binaries, which a project installed from the registry
-      // resolves under that harness, fire nothing here. A template change that adds or
-      // drops a baseline entry, or a scenario change that installs one of these, moves
-      // this line.
+      // resolves under that harness, fire nothing here. parse-cache-control reaches a
+      // scaffold only through ffmpeg-static's @derhuerst/http-basic (lighthouse 13 does
+      // not depend on it), so it fires nothing here either. A template change
+      // that adds or drops a baseline entry, or a scenario change that installs one of
+      // these, moves this line.
       const unfired = [
+        'parse-cache-control',
         'ffmpeg-static',
         '@anthropic-ai/claude-agent-sdk',
         '@anthropic-ai/claude-agent-sdk-darwin-arm64',

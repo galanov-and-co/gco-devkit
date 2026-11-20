@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 
 import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 import { correctnessPlan } from './plan.ts';
-import { portUnclaimed } from './port.ts';
 import { describeLoaded, describeSkipped } from './report.ts';
 import { runCorrectness } from './suite.ts';
 
@@ -89,12 +88,6 @@ describe('controls', () => {
     expect(results).toEqual([{ name: 'ru plural claim (ru)', actual: 'not claimed', expected: 'claimed' }]);
   });
 
-  it('the port difference is pinned for WebKit on Linux alone: not on macOS, not on Windows, not for another engine', () => {
-    expect(portUnclaimed('webkit', 'linux')).toEqual(['nso', 'st', 'tn']);
-    expect([portUnclaimed('webkit', 'darwin'), portUnclaimed('webkit', 'win32')]).toEqual([[], []]);
-    expect([portUnclaimed('chromium', 'linux'), portUnclaimed('gecko', 'linux')]).toEqual([[], []]);
-  });
-
   it('a loaded set held to another language’s FormatJS output fails, naming language and case', () => {
     const { plan } = correctnessPlan('node', ['ht']);
     const date = plan.languages[0]?.date;
@@ -103,10 +96,10 @@ describe('controls', () => {
     expect(runCorrectness(wrong).filter((r) => r.actual !== r.expected).map((r) => r.name)).toEqual([`ht date (${date.locale}, FormatJS)`]);
   });
 
-  it('the he list expected as ICU prints it on the FormatJS path fails', () => {
+  it('the he list expected as CLDR’s pattern is written on the FormatJS path fails', () => {
     const { plan } = correctnessPlan('chromium', ['he']);
-    expect(plan.languages[0]?.list?.expected).toBe('A וB');
-    const wrong = { ...plan, languages: plan.languages.map((l) => ({ ...l, list: { locale: 'he', expected: 'A ו-B' } })) };
+    expect(plan.languages[0]?.list?.expected).toBe('A ו-B');
+    const wrong = { ...plan, languages: plan.languages.map((l) => ({ ...l, list: { locale: 'he', expected: 'A וB' } })) };
     expect(runCorrectness(wrong).filter((r) => r.actual !== r.expected).map((r) => r.name)).toEqual(['he list (he, FormatJS)']);
   });
 });

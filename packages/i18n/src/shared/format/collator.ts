@@ -33,6 +33,5 @@ export function createComparator(
   locale: LocaleTag,
   options?: Intl.CollatorOptions,
 ): (a: string, b: string) => number {
-  // eslint-disable-next-line @typescript-eslint/unbound-method -- an ECMA-402 accessor: the function it returns is bound to its instance
   return getCollator(locale, options).compare;
 }

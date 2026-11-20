@@ -68,14 +68,17 @@ Where the flag holds (another registry, or the package installed from its worksp
 ones a project's entry points use need installing, and a web page that formats only what its browser already has, with
 no generated module, needs none.
 
-**FormatJS versions tested:** intl-datetimeformat 7.8.1, intl-numberformat 9.4.3, intl-relativetimeformat 12.3.15,
-intl-listformat 8.3.15, intl-pluralrules 6.3.15, intl-locale 5.3.11 and intl-getcanonicallocales 3.2.12, the
-package's devDependencies. A peer range starts above its major's first release only where the suites fail there:
-intl-listformat `^8.3.13`, intl-numberformat `^9.3.14` and intl-relativetimeformat `^12.3.13`, because at 8.0.0, 9.0.0
-and 12.0.0 some languages' list, number or relative-time data do not load; and intl-datetimeformat `^7.5.2`,
-because 7.0.0–7.0.4 do not export the time-zone data (`add-golden-tz.js`) this package reads. intl-getcanonicallocales,
-intl-locale and intl-pluralrules, which only `./react-native` uses, pass at their first releases and keep `^3.0.0`,
-`^5.0.0` and `^6.0.0`.
+**FormatJS versions tested:** intl-datetimeformat 7.9.0, intl-numberformat 9.5.0, intl-relativetimeformat 12.4.0,
+intl-listformat 8.4.0, intl-pluralrules 6.4.0, intl-locale 5.4.3 and intl-getcanonicallocales 3.3.1, the
+package's devDependencies. A peer range starts above its major's first release only where data does not load or an
+export is missing there: intl-listformat `^8.3.13`, intl-numberformat `^9.3.14` and intl-relativetimeformat
+`^12.3.13`, because at 8.0.0, 9.0.0 and 12.0.0 some languages' list, number or relative-time data do not load; and
+intl-datetimeformat `^7.5.2`, because 7.0.0–7.0.4 do not export the time-zone data (`add-golden-tz.js`) this package
+reads. intl-getcanonicallocales, intl-locale and intl-pluralrules, which only `./react-native` uses, keep `^3.0.0`,
+`^5.0.0` and `^6.0.0`. The suites assert the tested versions' output, which older releases in range do not all
+print: before intl-listformat 8.4.0 Hebrew's list is CLDR's pattern as written (`A, B וC`) where ICU writes
+`A, B ו-C`, and at intl-pluralrules 6.3.15 a plural rule gets `1.0.5` for 1.5 until the language's number data is
+loaded, and 16 languages select differently from ICU for some fractions (`ar`'s 11.5 is `many`).
 
 **Use intl-datetimeformat 7.8.0 or later.** Measured at 7.5.2:
 
@@ -447,27 +450,33 @@ So a date set that formats through FormatJS never guesses a zone:
   (`GMT+7`, `GMT-3:30`, `GMT+0`). The wall time follows the engine's zone rules.
 - A zone neither FormatJS nor the engine knows throws `I18nError` naming the language, the `date` set and the zone,
   never FormatJS's bare `RangeError` and never UTC's wall time under another zone's name.
-- A browser page gets FormatJS's golden set (`add-golden-tz`: 808,219 B of JSON, 125,596 B gzip), 247 zones, only
+- A browser page gets FormatJS's golden set (`add-golden-tz`: 801,211 B of JSON, 124,251 B gzip), 247 zones, only
   through `timeZones: true`, which is off by default: pass it only when a product has an explicit requirement for
   translated zone names in add-on languages. Without it a named zone prints the engine's offset label (`GMT+7`) for
-  its name. Node gets its full set (`add-all-tz`: 1,350,440 B of JSON), 453 zones. FormatJS formats a zone in its set
+  its name. Node gets its full set (`add-all-tz`: 1,372,049 B of JSON), 457 zones. FormatJS formats a zone in its set
   itself, with its own names. A zone the set lacks, such as golden's `Europe/Kiev` (resolved as `Europe/Kyiv`),
   formats split.
-- FormatJS resolves `Africa/Accra`, `Atlantic/Reykjavik`, `Africa/Dakar` and ten more to `Africa/Abidjan`, which
-  neither set holds, so `readTimeZoneData` adds it with `Africa/Accra`'s rules. They match ICU's from 1890 to 2037,
-  labelled `GMT`, for all of them.
-- FormatJS 7.8.1's zone data follows IANA 2026e, which can be newer than an engine's own. Node 26.5.0 (tz 2026b)
+- FormatJS resolves `Africa/Accra`, `Atlantic/Reykjavik`, `Africa/Dakar` and ten more to `Africa/Abidjan`. Both sets
+  hold it from intl-datetimeformat 7.9.0; before that neither does, and `readTimeZoneData` adds it with
+  `Africa/Accra`'s rules. They match ICU's from 1890 to 2037, labelled `GMT`, for all of them.
+- FormatJS 7.9.0's zone data follows IANA 2026f, which can be newer than an engine's own. Node 26.5.0 (tz 2026b)
   formats `Africa/Casablanca` and `Africa/El_Aaiun` from 2026-09-20, and `America/Edmonton` and `America/Winnipeg`
   (with the full set, `America/Inuvik` too) from 2026-11-01, an hour apart from FormatJS. A zone name FormatJS links to
   one of these is off with it, in either set: `America/Yellowknife` (Edmonton) and `America/Rainy_River` (Winnipeg).
   There, where FormatJS formats the zone itself, a language on the FormatJS path and one on the engine's own print
-  different wall times for one instant; the engine is the stale side.
+  different wall times for one instant; the engine is the stale side. Under 2026f `America/Havana` stays on −04:00
+  from 2026-11-01 to 2027-11-07, so an engine on older data, which returns it to −05:00 from 2026-11-01 to
+  2027-03-14, is an hour apart from FormatJS in that span.
 - The same holds for two past days that 2026d corrected: FormatJS moves `America/Bogota` to −04:00 at
   1992-05-02T05:00Z and `Asia/Tehran` to +04:30 at 1979-05-25T20:30Z, a day before engines on older data do. An
   instant inside either day formats an hour apart on the two paths, with no error.
 - 2026e corrected a past fortnight the same way: FormatJS ends `Europe/Dublin`'s 1925 summer time at
   1925-09-20T02:00Z, where engines on older data end it at 1925-10-04T02:00Z. An instant between the two formats an
   hour apart on the two paths.
+- 2026f corrected Brazil's 1965 and 1966 summer time: FormatJS ends it in `America/Sao_Paulo` and the other Brazilian
+  zones a day later in 1965 and an hour later in 1966 than engines on older data do (1965-04-01T02:00Z against
+  1965-03-31T02:00Z, and 1966-03-01T03:00Z against 1966-03-01T02:00Z in `America/Sao_Paulo`). An instant inside
+  either span formats an hour apart on the two paths.
 
 Each runtime gets the data one way:
 
@@ -654,15 +663,20 @@ language ([#797](https://github.com/galanov-and-co/gco-devkit/issues/797)): `mil
 `mille%` and `2 mila%`. No call throws in any registry language loaded alone, over the option shapes
 `test/format-data/option-sweep.ts` lists (`option-sweep.engines.test.ts`, in `pnpm test:engines`).
 
-The same entry repairs a FormatJS 6.3.15 defect: a fraction reached a language's rule as `1.0.5` for 1.5, without
-its trailing zeros, and rounded in standard notation whatever the instance's, so `uz` selected `one` for 1.5, `hr`
-`one` for 1.10 at two fraction digits and `en` ordinal `one` for 1000.5 in compact notation (ICU reads 1K as 1000).
-Every locale's rule, imported before or after the entry, now gets the count as FormatJS's `NumberFormat` rounds it in
-that tag's language, under the instance's digit options and notation, with the compact or scientific exponent
-beside it. Until that language's number data is loaded, the rule gets FormatJS's string as before. One upstream
-defect remains: FormatJS tests a CLDR integer range as an interval, so 16 languages still differ from ICU on some
-fractions (`ar`'s 11.5 selects `many`). The list is in
-`test/format-data/react-native-plural-fractions.integration.test.ts`.
+The same entry repairs FormatJS's plural operand. At intl-pluralrules 6.3.15 a fraction reached a language's rule as
+`1.0.5` for 1.5, without its trailing zeros, and rounded in standard notation whatever the instance's, so `uz` selected
+`one` for 1.5, `hr` `one` for 1.10 at two fraction digits and `en` ordinal `one` for 1000.5 in compact notation (ICU
+reads 1K as 1000). 6.4.0 hands the rule the rounded string, but still rounds in standard notation, so without the repair
+`en` ordinal still selects `one` for 1000.5 in compact notation and `es` `other` for 0.0015 in scientific notation,
+where ICU selects `many` (1.5E-3). At 6.3.15 FormatJS also tests a CLDR integer range as an interval, so 16 languages
+differ from ICU on some fractions (`ar`'s 11.5 selects `many`), which the repair does not change; 6.4.0 selects as ICU
+does there. Every locale's rule, imported before or after the entry, gets the count as FormatJS's `NumberFormat` rounds
+it in that tag's language, under the instance's digit options and notation, with the compact or scientific exponent
+beside it. Until that language's number data is loaded, the rule gets FormatJS's string as before. One upstream defect
+remains: from 6.4.0 FormatJS's `fr` and `pt` rules test `one` (an integer part of 0 or 1) before `many` (an exponent
+outside 0 to 5), so a count under 1 in scientific or engineering notation selects `one` where ICU selects `many` (`fr`'s
+0.5 is 5E-1). The samples are listed in `test/format-data/react-native-plural-fractions.integration.test.ts`. Tracked as
+galanov-and-co/gco-devkit#1371.
 
 Locale data is **not** imported by that entry, and cannot be: which locales exist is a property of the
 consuming project, and a static list here would either ship every locale's data in every bundle or
@@ -848,9 +862,8 @@ when the later of its two device runs ended. The committed records are a QA app 
 a development build against Metro (`"Debugger Enabled": true`), not a release build of a product: the
 `"Build": "Release"` in `build` is how the Hermes VM itself was compiled.
 
-`he`'s list is `mismatch` in both Hermes records. Every engine is judged by what ICU prints, and ICU writes Hebrew's
-`ו` as `ו-` before an item that is not Hebrew (`A, B ו-C`), where FormatJS fills in CLDR's pattern as written
-(`A, B וC`).
+`he`'s list is `own` in both Hermes records. Every engine is judged by what ICU prints, and intl-listformat writes
+Hebrew's `ו` as `ו-` before an item that is not Hebrew (`A, B ו-C`), as ICU does, from intl-listformat 8.4.0.
 
 Off a device, `test/registry/probe.integration.test.ts` covers the driver's argument reading, the reading of a
 `.part` file, the assembly of a run from its answers and the judging of two runs. Only a device run exercises the
@@ -865,7 +878,7 @@ when `packages/i18n/` changes:
   verdicts.
 - WebKit is held to its build: the test fails when Playwright's WebKit is no longer the build
   `registry/probe/webkit.json` names, version and Playwright browser revision both
-  (`webkit 26.6 (playwright webkit v2359)`); Playwright ships new WebKit builds under an unchanged
+  (`webkit 27.2 (playwright webkit v2388)`); Playwright ships new WebKit builds under an unchanged
   version. WebKit's verdicts come from macOS, the WebKit Safari users run.
   Playwright's Linux WebKit is another port that prints differently, so re-probe WebKit on macOS only.
 - In WebKit and Firefox, every `plurals: cldr` language the engine does not claim selects, under Russian,

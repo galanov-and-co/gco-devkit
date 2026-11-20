@@ -1,9 +1,9 @@
 {
   "engine": "hermes-ios",
-  "build": "hermes {\"Bytecode Version\":98,\"Static Hermes\":true,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"250829098.0.17\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on ios 26.5 (co.galanov.b.app: ./react-native entry, generated loader, each language loaded alone; collator native)",
-  "measuredAt": "2026-10-06T09:05:55.864Z",
+  "build": "hermes {\"Bytecode Version\":99,\"Static Hermes\":true,\"JIT Enabled\":false,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"260318099.0.5\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on ios 26.5 (co.galanov.b.app: ./react-native entry, generated loader, each language loaded alone; collator native)",
+  "measuredAt": "2026-11-19T08:58:59.663Z",
   "judgedAgainst": "CLDR 48.0.0 (cldr-json); collator reference node v26.9.0 ICU 78.3",
-  "wallMs": 965141,
+  "wallMs": 613084,
   "defaultLocale": "en-TH",
   "secondDefaultLocale": "ar-EG",
   "sets": [
@@ -48,7 +48,7 @@
     "fil": ["own","cldrRoot","own","own","own","own"],
     "gu": ["own","own","own","own","own","mismatch"],
     "ha": ["own","cldrRoot","own","own","own","mismatch"],
-    "he": ["own","cldrRoot","own","own","mismatch","own"],
+    "he": ["own","cldrRoot","own","own","own","own"],
     "hr": ["own","own","own","own","own","own"],
     "hu": ["own","own","own","own","own","mismatch"],
     "hy": ["own","own","own","own","own","own"],

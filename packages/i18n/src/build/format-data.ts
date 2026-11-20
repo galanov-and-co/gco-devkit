@@ -123,9 +123,9 @@ export function readPayload(set: FormatDataSet, locale: string, from?: string): 
  * `DateTimeFormat.__addTZData` (decisions.md PD-88). No entry exports it. `golden` ships to browsers;
  * Node, which pays no bundle or isolate memory for it, adds `all`.
  *
- * FormatJS resolves `Africa/Abidjan`'s links (`Africa/Accra`, `Atlantic/Reykjavik` and the rest) to it, and neither
- * set has an entry for it, so every one of them would be refused. It gets `Africa/Accra`'s rules, which match ICU's
- * for Abidjan from 1890 to 2037.
+ * FormatJS resolves `Africa/Abidjan`'s links (`Africa/Accra`, `Atlantic/Reykjavik` and the rest) to it. Before
+ * intl-datetimeformat 7.9.0 neither set has an entry for it, so every one of them would be refused; there it gets
+ * `Africa/Accra`'s rules, which match ICU's for Abidjan from 1890 to 2037.
  */
 export function readTimeZoneData(set: 'golden' | 'all' = 'golden', from?: string): unknown {
   const file = resolverFor(from)(`@formatjs/intl-datetimeformat/add-${set}-tz.js`);

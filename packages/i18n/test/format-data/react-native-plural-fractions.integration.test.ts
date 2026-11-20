@@ -1,8 +1,8 @@
 /**
- * The `./react-native` entry's operand repair (FormatJS 6.3.15 composes 1.5 as `1.0.5`, drops trailing zeros and
- * rounds in standard notation), swept: in a fresh realm holding the plural and number files of every registry language
- * with plural rules, each selects, cardinal and ordinal, what Node's ICU selects for every sample under each option
- * cell, but where FormatJS's range defect holds.
+ * The `./react-native` entry's operand repair (FormatJS 6.4.0 rounds the count in standard notation whatever the
+ * instance's, and reads a compact exponent off that rounding), swept: in a fresh realm holding the plural and number
+ * files of every registry language with plural rules, each selects, cardinal and ordinal, what Node's ICU selects for
+ * every sample under each option cell, but where FormatJS's rule-order defect holds.
  */
 import { spawn } from 'node:child_process';
 import path from 'node:path';
@@ -55,33 +55,20 @@ const CELLS: Record<string, Intl.PluralRulesOptions> = {
 } as Record<string, Intl.PluralRulesOptions>;
 
 /**
- * FormatJS's second defect, not ours to fix: its generated rules test a CLDR integer range (`n % 100 = 11..99`,
- * `n = 0..1`) as an interval, where CLDR's matches integers only, so ar's 11.5 selects many and ak's 0.5 one; ICU
- * selects other. Correcting it here would mean evaluating CLDR's rules ourselves. Keyed `tag type`, each sample listed
- * differs from ICU in some cell and every other sample agrees in every cell: when FormatJS generates integer-only
- * ranges, this goes red, and the entry comes off it.
+ * FormatJS's defect, not ours to fix: from 6.4.0 its generated rules for fr and pt test `one` (an integer part of 0
+ * or 1) before `many` (… or an exponent outside 0..5). Both hold for a count under 1 in scientific or engineering
+ * notation (0.5 is 5E-1), and FormatJS selects one there, where ICU selects many. Correcting it here would mean
+ * evaluating CLDR's rules ourselves. Keyed `tag type`, each sample listed differs from ICU in some cell and every other
+ * sample agrees in every cell: when FormatJS selects as ICU does, this goes red, and the entry comes off it
+ * (galanov-and-co/gco-devkit#1371).
  */
 const SMALL_FRACTIONS = '-0.5 0.000015 0.001 0.0015 0.01 0.1 0.25 0.5 1e-7';
-const RANGE_DEFECT: Record<string, string> = {
-  'ak c': SMALL_FRACTIONS,
-  'ar c': '11.5 21.5 3.5 5.5',
-  'be c': '11.5 2.05 2.5 3.5 5.5',
-  'bho c': SMALL_FRACTIONS,
-  'br c': '3.5',
-  'ga c': '3.5 5.5',
-  'gd c': '3.5 5.5',
-  'ln c': SMALL_FRACTIONS,
-  'lt c': '2.05 2.5 3.5 5.5',
-  'lv c': '11.5',
-  'mg c': SMALL_FRACTIONS,
-  'mt c': '11.5 3.5 5.5',
-  'ne o': '-1.5 1.01 1.05 1.1 1.19 1.25 1.5 2.05 2.5 3.5',
-  'nso c': SMALL_FRACTIONS,
-  'pa c': SMALL_FRACTIONS,
-  'ti c': SMALL_FRACTIONS,
+const ORDER_DEFECT: Record<string, string> = {
+  'fr c': SMALL_FRACTIONS,
+  'pt c': SMALL_FRACTIONS,
 };
 const exempt = new Set(
-  Object.entries(RANGE_DEFECT).flatMap(([key, samples]) =>
+  Object.entries(ORDER_DEFECT).flatMap(([key, samples]) =>
     samples.split(' ').map((sample) => `${key} ${sample}`),
   ),
 );
@@ -175,7 +162,7 @@ beforeAll(async () => {
 afterAll(() => everyLanguage?.close());
 
 it.each(Object.keys(CELLS))(
-  'selects on the ./react-native entry what Node’s ICU does in the %s cell, but where the range defect holds',
+  'selects on the ./react-native entry what Node’s ICU does in the %s cell, but where the rule-order defect holds',
   async (name) => {
     const differing = differences(name, CELLS[name]!, await everyLanguage!.select(CELLS[name]!));
     swept.set(name, new Set(differing.map(([, key]) => key!)));
@@ -188,7 +175,7 @@ it.each(Object.keys(CELLS))(
 
 // Reads what the cell tests above recorded, so it must run with them: alone (`-t`) it fails on the first assertion
 // rather than pass on a sweep that never ran.
-it('lists in the range defect only samples that still differ from ICU in some cell', () => {
+it('lists in the rule-order defect only samples that still differ from ICU in some cell', () => {
   expect([...swept.keys()]).toEqual(Object.keys(CELLS));
   const keys = new Set([...swept.values()].flatMap((set) => [...set]));
   expect([...exempt].filter((key) => !keys.has(key))).toEqual([]);
@@ -197,8 +184,8 @@ it('lists in the range defect only samples that still differ from ICU in some ce
 /**
  * An app loads only its own languages' number data, and FormatJS formats any other locale in the first one loaded: a
  * count must never take that language's compact digits. With one language's number data alone, no selection is worse
- * than FormatJS's own, and that language's own selections are ICU's but where the range defect holds; uz-Cyrl's number
- * file serves its counts, whose rules are uz's.
+ * than FormatJS's own, and that language's own selections are ICU's but where the rule-order defect holds; uz-Cyrl's
+ * number file serves its counts, whose rules are uz's.
  */
 it.each(['bn', 'hi', 'ja', 'de', 'fr', 'uz-Cyrl'])(
   'selects no worse than FormatJS alone with %s’s number data only',

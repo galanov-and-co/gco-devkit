@@ -57,7 +57,7 @@
     "@galanov-and-co/agent": "workspace:^"
   },
   "devDependencies": {
-    "@cloudflare/vitest-pool-workers": "^0.22.0",
+    "@cloudflare/vitest-pool-workers": "^0.23.0",
     "@galanov-and-co/agent": "workspace:^",
     "@galanov-and-co/config-eslint": "workspace:*",
     "@galanov-and-co/config-prettier": "workspace:*",
@@ -73,6 +73,6 @@
     "prettier": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
-    "wrangler": "4.124.0"
+    "wrangler": "4.160.1"
   }
 }

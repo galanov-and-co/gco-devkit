@@ -1,9 +1,9 @@
 {
   "engine": "webkit",
-  "build": "webkit 26.6 (playwright webkit v2359)",
-  "measuredAt": "2026-10-05T22:43:18.518Z",
+  "build": "webkit 27.2 (playwright webkit v2388)",
+  "measuredAt": "2026-11-19T08:16:02.207Z",
   "judgedAgainst": "CLDR 48.0.0 (cldr-json); collator reference node v26.9.0 ICU 78.3",
-  "wallMs": 5019,
+  "wallMs": 8966,
   "defaultLocale": "en-GB",
   "secondDefaultLocale": "ar",
   "sets": [

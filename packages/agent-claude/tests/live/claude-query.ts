@@ -141,8 +141,7 @@ export function recordingQuery(base: typeof sdkQuery = sdkQuery): QueryRecorder 
       get(target, prop) {
         if (prop === Symbol.asyncIterator) return () => iterate;
         if (prop === 'next' || prop === 'return' || prop === 'throw') {
-          const method = iterate[prop] as (...args: unknown[]) => unknown;
-          return method.bind(iterate);
+          return (iterate[prop] as (...args: unknown[]) => unknown).bind(iterate);
         }
         if (prop === 'interrupt' || prop === 'close') {
           const method = target[prop].bind(target);

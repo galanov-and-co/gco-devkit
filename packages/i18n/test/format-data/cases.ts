@@ -36,10 +36,12 @@ export const RELATIVE_ONE_DAY: Readonly<Record<string, string>> = Object.fromEnt
 /** (i): `kmr` with its alias target `ku`'s data, every set. */
 export const KMR = { number: '1.234.567,891', date: '15ê rêbendana 2026an', relativeTime: 'piştî 3 rojan', list: 'A, B û C' };
 
-/** (iii): the he list, FormatJS's raw pattern beside ICU's hyphen; Hebrew items agree. */
+/**
+ * (iii): the he list as ICU prints it, `ו-` before a Latin item and `ו` before a Hebrew one. FormatJS prints the same
+ * from intl-listformat 8.4.0; before it, CLDR's pattern as written (`A וB`).
+ */
 export const HE_LIST = {
-  formatJs: { latin2: 'A וB', latin3: 'A, B וC' },
-  native: { latin2: 'A ו-B' },
+  latin: { two: 'A ו-B', three: 'A, B ו-C' },
   hebrew: { two: 'א וב', three: 'א, ב וג' },
 };
 
@@ -75,7 +77,10 @@ export const SPLIT_ZONES = [
 export const UNKNOWN_ZONE = 'Mars/Olympus';
 /** The IANA names of UTC, in any case, which FormatJS resolves to no zone or throws on: each formats as UTC. */
 export const UTC_NAMES = ['Etc/UTC', 'Etc/GMT', 'GMT', 'Etc/UCT', 'Etc/Zulu', 'Etc/Universal', 'UCT', 'Zulu', 'Universal', 'etc/utc', 'ZULU'] as const;
-/** Two of the zones FormatJS resolves to `Africa/Abidjan`, which formats only with the entry `readTimeZoneData` adds. */
+/**
+ * Two of the zones FormatJS resolves to `Africa/Abidjan`, which formats only with an entry for it: FormatJS's own from
+ * intl-datetimeformat 7.9.0, the one `readTimeZoneData` adds before that.
+ */
 export const ABIDJAN_LINKS = ['Atlantic/Reykjavik', 'Africa/Accra'] as const;
 /** The zone name `format` prints at `LATE`. */
 export const zoneLabel = (format: Intl.DateTimeFormat): string | undefined =>
@@ -86,8 +91,9 @@ export const zoneRefusal = (code: string, zone: string): string =>
 
 /**
  * Fraction operands on the `./react-native` path, one per state the entry's operand repair meets (FormatJS 6.3.15
- * composes 1.5 as `1.0.5` and drops a trailing zero), as `[label, tag, n, options, rangeEnd]`, `rangeEnd` for `selectRange`,
- * with the rule Node's ICU selects. ICU's rule is asserted too, so a change in either shows.
+ * composed 1.5 as `1.0.5` and dropped a trailing zero; 6.4.0 still rounds a compact or scientific count in standard
+ * notation), as `[label, tag, n, options, rangeEnd]`, `rangeEnd` for `selectRange`, with the rule Node's ICU selects.
+ * ICU's rule is asserted too, so a change in either shows.
  */
 export const FRACTION_CASES: readonly (readonly [string, string, number, Intl.PluralRulesOptions, number | undefined, string])[] = [
   ['uz 1.5', 'uz', 1.5, {}, undefined, 'other'],
@@ -99,9 +105,10 @@ export const FRACTION_CASES: readonly (readonly [string, string, number, Intl.Pl
   // Seven fraction digits, plain (`0.0.1000001`) and in the exponent form String gives below 1e-6 (`0.2.1e-7`).
   ['da 0.1000001, 10 fraction digits', 'da', 0.1000001, { maximumFractionDigits: 10 }, undefined, 'one'],
   ['hr 0.00000021, 10 fraction digits', 'hr', 2.1e-7, { maximumFractionDigits: 10 }, undefined, 'one'],
-  // Compact and scientific notation round the mantissa: 1K is 1000, never FormatJS's 1001; 1.5E-3 carries e = -3.
+  // Compact and scientific notation round the mantissa: 1K is 1000, never FormatJS's 1001; 1.5E-3 carries e = -3. es,
+  // not fr: fr's rules select one for it from FormatJS 6.4.0 (react-native-plural-fractions.integration.test.ts).
   ['en ordinal 1000.5 compact', 'en', 1000.5, { type: 'ordinal', notation: 'compact' } as Intl.PluralRulesOptions, undefined, 'other'],
-  ['fr 0.0015 scientific', 'fr', 0.0015, { notation: 'scientific' } as Intl.PluralRulesOptions, undefined, 'many'],
+  ['es 0.0015 scientific', 'es', 0.0015, { notation: 'scientific' } as Intl.PluralRulesOptions, undefined, 'many'],
   ['en ordinal 1.5', 'en', 1.5, { type: 'ordinal' }, undefined, 'other'],
   ['uz range 1 to 1.5', 'uz', 1, {}, 1.5, 'other'],
   // A trailing zero the digit options keep: ICU reads 1.10 (f = 10), where 1.1 (f = 1) would select one.

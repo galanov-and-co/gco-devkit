@@ -39,7 +39,7 @@ export interface LanguageCase {
   readonly date?: string | Loaded;
   /** The data the runtime's loader registers for the language, per set. */
   readonly formatData?: FormatData;
-  /** `he` only: (iii)'s list of two Latin items, pinned per path. */
+  /** `he` only: (iii)'s list of two Latin items, as ICU prints it. */
   readonly list?: Loaded;
   /**
    * `other`: the registry's always-other rule. Otherwise the language's own plural probe, compiled for it, the

@@ -1,9 +1,9 @@
 {
   "engine": "chromium",
-  "build": "chromium 153.0.8010.12",
-  "measuredAt": "2026-10-05T22:43:10.180Z",
+  "build": "chromium 158.0.8127.18",
+  "measuredAt": "2026-11-19T08:15:52.626Z",
   "judgedAgainst": "CLDR 48.0.0 (cldr-json); collator reference node v26.9.0 ICU 78.3",
-  "wallMs": 4489,
+  "wallMs": 2597,
   "defaultLocale": "en-US",
   "secondDefaultLocale": "ar-EG",
   "sets": [

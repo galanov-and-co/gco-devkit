@@ -87,11 +87,11 @@ const tool = required('TOOL');
  * The ONLY lockfile format this reader is being asked to understand.
  *
  * `readWantedLockfile` applies its v9+ conversion UNCONDITIONALLY unless it is
- * told which versions are wanted: `@pnpm/lockfile.fs/lib/read.js:110-124` runs
- * the compatibility branch only when `wantedVersions` is non-empty. Without it
- * `ignoreIncompatible: false` is dead config — the branch that reads it
- * (`:129`) is unreachable — and an older lockfile is converted by a converter
- * that was not written for it, silently.
+ * told which versions are wanted: in `@pnpm/lockfile.fs/lib/read.js`,
+ * `isCompatibleLockfileVersion` accepts any lockfile when `wantedVersions` is
+ * empty. Without it `ignoreIncompatible: false` is dead config — the branch
+ * that reads it, right after that check, is unreachable — and an older lockfile
+ * is converted by a converter that was not written for it, silently.
  *
  * That is not theoretical, and the failure is the bad kind — loud but FALSE.
  * Measured against hand-written fixtures with this reader at 1100.2.4:

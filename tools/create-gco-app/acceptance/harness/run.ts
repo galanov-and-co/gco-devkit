@@ -1991,7 +1991,7 @@ export function astroCheckSummary(output: string):
   return { root, files: Number(m[1]), errors: Number(m[2]), warnings: Number(m[3]) };
 }
 
-/** One Lighthouse result `lhci collect` saved as `.lighthouseci/lhr-<ms>.json`. */
+/** One Lighthouse result `lhci collect` saved as `.lighthouseci/lhr-<ms>-<n>.json`. */
 export interface LighthouseRun {
   readonly file: string;
   /** The `<ms>` in the file name: when lhci saved it. */
@@ -2016,7 +2016,7 @@ export async function readLighthouseRuns(websiteDir: string, sinceMs: number): P
   }
   const runs: LighthouseRun[] = [];
   for (const name of names.sort()) {
-    const m = /^lhr-(\d+)\.json$/.exec(name);
+    const m = /^lhr-(\d+)-\d+\.json$/.exec(name);
     if (!m || Number(m[1]) < sinceMs) continue;
     const lhr = JSON.parse(await readFile(path.join(dir, name), 'utf-8')) as {
       requestedUrl?: unknown;

@@ -9,7 +9,7 @@
  * WebKit is held to its build, not re-probed (decisions.md PD-70). Its verdicts are measured on macOS, the WebKit
  * Safari users run; Playwright's Linux WebKit is another port and prints differently under the same version
  * string. So this checks that Playwright's WebKit is still the build `webkit.json` names: its version and
- * Playwright's browser revision (`webkit 26.6 (playwright webkit v2359)`), because Playwright ships new WebKit
+ * Playwright's browser revision (`webkit 27.2 (playwright webkit v2388)`), because Playwright ships new WebKit
  * builds under an unchanged version string. A Playwright bump that moves WebKit fails until WebKit is re-probed
  * on macOS. `registry.integration.test.ts` holds the committed WebKit verdicts to `capabilities` both ways.
  *

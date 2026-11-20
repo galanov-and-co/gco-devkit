@@ -263,14 +263,14 @@ describe('ledger-firing — the action as declared', () => {
       dependencies?: Record<string, string>;
     };
     expect(manifest.type).toBe('module');
-    expect(manifest.dependencies).toEqual({ 'smol-toml': '1.9.0' });
+    expect(manifest.dependencies).toEqual({ 'smol-toml': '1.9.1' });
     const installed = JSON.parse(
       await readFile(
         path.join(runnerTemp, 'gco-ledger-firing', 'node_modules', 'smol-toml', 'package.json'),
         'utf8',
       ),
     ) as { version?: string };
-    expect(installed.version).toBe('1.9.0');
+    expect(installed.version).toBe('1.9.1');
 
     // create-gco-app declares `catalog:`, so the range is the workspace catalog's.
     const createManifest = JSON.parse(await readFile(path.join(PACKAGE_ROOT, 'package.json'), 'utf8')) as {
@@ -320,7 +320,7 @@ describe('ledger-firing — the action as declared', () => {
     const manifest = await readFile(path.join(ACTION_DIR, 'package.json'), 'utf8');
     await writeFile(
       path.join(actionCopy, 'package.json'),
-      manifest.replace('"smol-toml": "1.9.0"', '"smol-toml": "1.7.0"'),
+      manifest.replace('"smol-toml": "1.9.1"', '"smol-toml": "1.7.0"'),
       'utf8',
     );
     const temp = await mkdtemp(path.join(scratch, 'drift-temp-'));
@@ -333,7 +333,7 @@ describe('ledger-firing — the action as declared', () => {
     // second names this row's drift, so a refusal for any other reason does not pass.
     const lines = run.stderr.split('\n');
     expect(lines).toContain('npm error code EUSAGE');
-    expect(lines).toContain("npm error Invalid: lock file's smol-toml@1.9.0 does not satisfy smol-toml@1.7.0");
+    expect(lines).toContain("npm error Invalid: lock file's smol-toml@1.9.1 does not satisfy smol-toml@1.7.0");
     expect(existsSync(path.join(temp, 'gco-ledger-firing', 'node_modules'))).toBe(false);
   });
 });

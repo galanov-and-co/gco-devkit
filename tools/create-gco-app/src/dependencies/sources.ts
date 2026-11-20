@@ -281,6 +281,16 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
       'floor to test-exclude@8 rather than retiring it.',
     appliesTo: (components) => components.some((c) => c.type === 'mobile'),
   },
+  {
+    selector: 'satori>fflate',
+    floor: '^0.7.5',
+    reason:
+      'fflate 0.7.5 is the first 0.7.x clear of GHSA-px8p-9vwx-vf98 (fixed 0.7.5). Every satori ' +
+      'from 0.33.5, the first clear of GHSA-wx4j-mvgx-mqwp, pins fflate 0.7.3 exactly, so no ' +
+      'in-range update reaches the fix.',
+    expiry: 'retire when a satori release in the catalog range declares fflate >= 0.7.5.',
+    appliesTo: (components) => components.some((c) => c.type === 'website'),
+  },
 ];
 
 /**
@@ -301,6 +311,12 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
  * parents and test-exclude 7 in both, so they arrive with a mobile app only.
  * @expo/fingerprint 0.21 (SDK 58) has no glob dependency, so it carries no
  * glob floor.
+ *
+ * The fflate floor: measured on 2026-11-19 by `pnpm why -r fflate` on a
+ * published scaffold with every component type and a D1 database. fflate's
+ * only parents are satori, a website devDependency, and satori's
+ * @shuding/opentype.js, whose ^0.7.3 admits the fix and takes it from the same
+ * resolution, so the floor arrives with a website only.
  */
 export function overridesFor(
   components: readonly { type: string }[],

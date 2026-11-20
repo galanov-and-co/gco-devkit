@@ -4,15 +4,17 @@
  * must still resolve this package: 2.4.0's `^7.8.0` for intl-datetimeformat failed nightale's 7.5.2 with
  * ERR_PNPM_PEER_DEP_ISSUES.
  *
- * A floor rises above a major's first release only where a failure below it was measured, one peer at a time
- * against this package's suites:
+ * A floor rises above a major's first release only where a language's data does not load, or an export is missing,
+ * below it, measured one peer at a time:
  * - intl-datetimeformat 7.5.2: 7.0.0–7.0.4 do not export `./add-golden-tz.js`, which `readTimeZoneData`
  *   imports. 7.5.2 passes apart from `haw`'s and `ps`'s date data, which the README records.
  * - intl-listformat 8.3.13, intl-numberformat 9.3.14, intl-relativetimeformat 12.3.13: at 8.0.0, 9.0.0 and
  *   12.0.0 some languages' list, number or relative-time data do not load, and the Workers config fails at
- *   startup. Each floor is the version nightale pins, where the suites pass.
- * - intl-getcanonicallocales 3.0.0, intl-locale 5.0.0, intl-pluralrules 6.0.0: no failure was measured at .0.0.
- *   Only the React Native entry imports these three, so the suites exercise them less than the others.
+ *   startup. Each floor is the version nightale pins, where every language's data loads. The suites expect
+ *   intl-listformat 8.4.0's he list (`A ו-B`), which 8.3.x does not print.
+ * - intl-getcanonicallocales 3.0.0, intl-locale 5.0.0, intl-pluralrules 6.0.0: no load failure was measured at .0.0.
+ *   Only the React Native entry imports these three, so the suites exercise them less than the others. The suites
+ *   expect intl-pluralrules 6.4.0's plural selections, some of which 6.3.15 makes differently.
  *
  * A range starts exactly at its lowest supported version, so a floor lowered below a measured failure is caught
  * too, and it refuses the next major, which no version here was measured on.
