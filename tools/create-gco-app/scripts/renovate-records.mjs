@@ -150,8 +150,8 @@ function tokenEnv(variable) {
   const token = process.env[variable] ?? '';
   if (token === '') throw new Refusal(`${variable} is not set`);
   const encoded = Buffer.from(`x-access-token:${token}`).toString('base64');
-  if (!masked.has(encoded)) {
-    // Actions masks the token, not its base64 form.
+  if (process.env.GITHUB_ACTIONS === 'true' && !masked.has(encoded)) {
+    // Actions masks the token, not its base64 form. Anywhere else this line would print the credential.
     process.stdout.write(`::add-mask::${encoded}\n`);
     masked.add(encoded);
   }

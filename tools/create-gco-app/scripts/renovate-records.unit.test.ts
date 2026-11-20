@@ -707,6 +707,38 @@ describe('the script itself', () => {
     expect(text).not.toMatch(/require\(\s*['"](node:)?child_process['"]\s*\)/);
     expect(text).not.toMatch(/import\(\s*['"](node:)?child_process['"]\s*\)/);
   });
+
+  /** A fetch with the read token, then a push with the push token: every token call, with `extra` in the environment. */
+  function tokenRuns(extra: Record<string, string>): Run[] {
+    const f = fixture([PNPM_SOURCE]);
+    const diff = artifact(f, editItems((items) => setHash(items, 'pnpm-workspace.yaml')));
+    const ci = ciClone(f, 'main-only');
+    const checked = run(ci, ['check', '--diff', diff], { HEAD_SHA: f.head, ...extra });
+    const tree = expectApproved(checked, f, ci);
+    const pushed = run(ci, ['push'], { HEAD_SHA: f.head, HEAD_BRANCH: BRANCH, TREE: tree, ...extra });
+    expect(pushed.status, pushed.stderr).toBe(0);
+    expect(subcommands(checked)).toContain('fetch');
+    expect(subcommands(pushed)).toContain('push');
+    return [checked, pushed];
+  }
+
+  it('prints neither token nor its header outside Actions', () => {
+    for (const result of [...tokenRuns({}), ...tokenRuns({ GITHUB_ACTIONS: 'false' })]) {
+      for (const token of [READ_TOKEN, PUSH_TOKEN]) {
+        for (const form of [token, header(token)]) {
+          expect(result.stdout).not.toContain(form);
+          expect(result.stderr).not.toContain(form);
+        }
+      }
+      expect(result.stdout).not.toContain('::add-mask::');
+    }
+  });
+
+  it("masks each token's header on Actions before the call that sends it", () => {
+    const [checked, pushed] = tokenRuns({ GITHUB_ACTIONS: 'true' });
+    expect(checked!.stdout).toContain(`::add-mask::${header(READ_TOKEN)}\n`);
+    expect(pushed!.stdout).toContain(`::add-mask::${header(PUSH_TOKEN)}\n`);
+  });
 });
 
 /**
