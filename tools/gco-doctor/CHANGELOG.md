@@ -1,5 +1,16 @@
 # Changelog
 
+## [5.0.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v4.2.0...gco-doctor-v5.0.0) (2026-11-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* **create-gco-app:** the frontend component type and add frontend are removed. Write "type": "website" in .gco.spec.json for each frontend component; its "path" stays as it is. create --frontend is now create --website.
+
+### Features
+
+* **create-gco-app:** name the web component type website ([d23b7e7](https://github.com/galanov-and-co/gco-devkit/commit/d23b7e7d834bcec49a652c2f77f086358afc289a))
+
 ## [4.2.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v4.1.0...gco-doctor-v4.2.0) (2026-11-10)
 
 
