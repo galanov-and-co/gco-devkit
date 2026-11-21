@@ -169,16 +169,12 @@ describe('D15’s Codex table', () => {
   it.each(variants.flatMap((variant) => statuses.map(([status, kind]) => [variant, status, kind])))(
     '%s with httpStatusCode %s → %s',
     (variant, status, kind) => {
-      expect(errorInfoKind({ [variant as string]: { httpStatusCode: status } } as never)).toBe(
-        kind,
-      );
+      expect(errorInfoKind({ [variant as string]: { httpStatusCode: status } })).toBe(kind);
     },
   );
 
   it('an object variant that carries no status is unknown', () => {
-    expect(errorInfoKind({ activeTurnNotSteerable: { turnKind: 'review' } } as never)).toBe(
-      'unknown',
-    );
+    expect(errorInfoKind({ activeTurnNotSteerable: { turnKind: 'review' } })).toBe('unknown');
   });
 
   it('a failed turn with no error is unknown, with a message of its own', () => {
