@@ -102,7 +102,6 @@ function sectionsOf(doc: InventoryRecord): Record<string, unknown> {
   return doc as Record<string, unknown>;
 }
 
-
 interface ListedTest {
   readonly name: string;
   readonly file: string;

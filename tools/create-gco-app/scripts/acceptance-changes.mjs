@@ -83,13 +83,13 @@ export function git(cwd, args) {
 }
 
 /**
- * The committed scaffold list at `rev`, parsed. Throws when it is absent at `rev` (`git ls-tree` lists nothing), when
- * git fails (with git's error), or when it is not a scaffold list. `git show` reads it with no buffer cap: the list grows
- * with every scenario.
+ * The committed scaffold list at `rev`, parsed. Throws when it is absent at `rev` (`git ls-tree --full-tree` lists
+ * nothing), when git fails (with git's error), or when it is not a scaffold list. `git show` reads it with no buffer
+ * cap: the list grows with every scenario.
  */
 export function scaffoldListAt(root, rev) {
   return readCommittedScaffoldList(rev, () => {
-    if (git(root, ['ls-tree', '--name-only', rev, '--', SCAFFOLD_LIST_PATH]) === '') return undefined;
+    if (git(root, ['ls-tree', '--full-tree', '--name-only', rev, '--', SCAFFOLD_LIST_PATH]) === '') return undefined;
     return execFileSync('git', ['show', `${rev}:${SCAFFOLD_LIST_PATH}`], {
       cwd: root,
       encoding: 'utf8',

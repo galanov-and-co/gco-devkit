@@ -435,9 +435,9 @@ describe('the root templates select by what they emit', () => {
     expect(() => readCommittedScaffoldList('HEAD', () => undefined)).toThrow('the scaffold list is missing at HEAD');
     expect(() =>
       readCommittedScaffoldList('HEAD', () => {
-        throw new Error('spawnSync git ENOBUFS');
+        throw new Error('Command failed: git show\nfatal: Not a valid object name\n');
       }),
-    ).toThrow('the scaffold list at HEAD could not be read (spawnSync git ENOBUFS)');
+    ).toThrow('the scaffold list at HEAD could not be read (Command failed: git show fatal: Not a valid object name)');
     expect(() => readCommittedScaffoldList('HEAD', () => '[]')).toThrow(/the scaffold list at HEAD cannot be parsed/);
   });
 });

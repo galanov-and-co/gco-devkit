@@ -233,7 +233,9 @@ export function readCommittedScaffoldList(where: string, read: () => string | un
   try {
     text = read();
   } catch (err) {
-    throw new Error(`the scaffold list at ${where} could not be read (${(err as Error).message})`);
+    // One line: git's error spans several, and the planner's log prints one reason per line.
+    const cause = (err as Error).message.replace(/\s+/g, ' ').trim();
+    throw new Error(`the scaffold list at ${where} could not be read (${cause})`);
   }
   if (text === undefined) throw new Error(`the scaffold list is missing at ${where}`);
   try {
