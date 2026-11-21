@@ -1,5 +1,12 @@
 # Changelog
 
+## [9.0.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v9.0.0...create-gco-app-v9.0.1) (2026-11-21)
+
+
+### Bug Fixes
+
+* **create-gco-app:** override the sentry package's licence to FSL-1.1-ALv2 ([#1423](https://github.com/galanov-and-co/gco-devkit/issues/1423)) ([feb1c24](https://github.com/galanov-and-co/gco-devkit/commit/feb1c2475f5465c576d6e503829347202ee77b7f))
+
 ## [9.0.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v8.5.3...create-gco-app-v9.0.0) (2026-11-21)
 
 
