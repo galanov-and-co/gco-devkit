@@ -1,4 +1,4 @@
-# OSV-Scanner configuration.
+# OSV-Scanner configuration for this repository.
 #
 # Consumed by the `Common - Security Scan` workflow, which passes
 # `--config=./osv-scanner.toml` to osv-scanner. This file must exist —
