@@ -51,8 +51,11 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
   },
   {
     name: '@galanov-and-co/i18n-cli',
-    floor: '6.0.3',
-    because: 'it is the released tool the products use',
+    floor: '7.0.0',
+    because:
+      'from 7.0.0 its sync reads a `website` component, its preflight refusing a `frontend` one, and writes the ' +
+      "language picker's outputs for the picker keys the template's English catalog holds: the match-table " +
+      "module, one offer file per language, and each shipped language's name in the built catalogs",
     source: 'tools/i18n-cli/package.json',
   },
   {
@@ -84,6 +87,14 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     floor: '4.0.0',
     because:
       "its goose-version rule, from 4.0.0, fails a Go service whose go.mod goose differs from postgres-migrate's pin",
+    source: 'tools/gco-doctor/package.json',
+  },
+  {
+    name: '@galanov-and-co/gco-doctor',
+    floor: '5.0.0',
+    because:
+      'from 5.0.0 it reads a `website` component, the only web component the templates write, with the ' +
+      '`gco-website-*` reusables and `website-path`, and refuses a `frontend` one',
     source: 'tools/gco-doctor/package.json',
   },
   {
