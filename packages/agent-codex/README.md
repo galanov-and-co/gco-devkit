@@ -79,9 +79,9 @@ recordings hold it, and this package's version (`src/version.ts`, which release-
   user namespaces. Under Docker's default seccomp profile, every command at `read` or `all` exits 1 with "bwrap: No
   permissions to create a new namespace".
 - **Background work ends with the turn.** A command the model leaves running past its call's wait would outlive the
-  turn, and no thread or user setting turns that off on the pinned version. So when a turn ends, the adapter has the
-  app-server clean the thread's background terminals before it reports the end. A clean unanswered within 5 s
-  ends the turn anyway. If the app-server exits during the clean, a failed turn's own error wins. A completed turn
+  turn, and no thread or user setting turned that off on 0.157.1, where it was measured; the clean stays on 0.169.0.
+  So when a turn ends, the adapter has the app-server clean the thread's background terminals before it reports the
+  end. A clean unanswered within 5 s ends the turn anyway. If the app-server exits during the clean, a failed turn's own error wins. A completed turn
   ends with no next turn, then the exit is reported `transient`: the vendor going away while idle, so the session
   stays idle and its next message resumes it. A message accepted as a steer in that turn and not yet answered is
   dropped with it: no turn answers it, and the run may end `done`. The plugin sync is refused: each app-server starts

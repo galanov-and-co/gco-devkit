@@ -201,8 +201,9 @@ describe('D15’s Codex table', () => {
     expect(error.retryAfterMs).toBeUndefined();
   });
 
-  // The vendor's refusal of an output schema whose objects lack `additionalProperties: false`, as 0.157.1 sends it
-  // (D29 Phase 4 execution): `codexErrorInfo` `other`, the upstream body as the message.
+  // The vendor's refusal of an output schema whose objects lack `additionalProperties: false`, as 0.157.1 and the
+  // pinned 0.169.0 send it (D29 Phase 4 execution; live L22, 2026-11-21): `codexErrorInfo` `other`, the upstream
+  // body as the message.
   const VENDOR =
     "Invalid schema for response_format 'codex_output_schema': In context=(), 'additionalProperties' is required to be supplied and to be false.";
   const body = (code: string, status = 400): string =>
