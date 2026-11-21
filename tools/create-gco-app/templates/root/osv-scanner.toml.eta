@@ -130,6 +130,18 @@ name = "@sentry/cli-win32-x64"
 license.ignore = true
 reason = "Platform binary of @sentry/cli; same FSL-1.1-MIT licence and same build-time-only use."
 
+# Sentry's `sentry` package, a different case from the CLI above: its
+# package.json declares the non-SPDX string `FSL-1.1-Apache-2.0`, but the
+# LICENSE.md it ships is the Functional Source License 1.1 with the Apache 2.0
+# Future License, which SPDX lists as `FSL-1.1-ALv2`, an identifier on the
+# allowlist. So this is a metadata gap, and the entry overrides to that
+# identifier rather than ignoring the licence.
+
+[[PackageOverrides]]
+name = "sentry"
+license.override = ["FSL-1.1-ALv2"]
+reason = "FSL-1.1-ALv2 per its bundled LICENSE.md (the Functional Source License 1.1 with the Apache 2.0 Future License), declared as the non-SPDX string `FSL-1.1-Apache-2.0`. Development-only: a website's Lighthouse CI devDependency @lhci/cli reaches it through lighthouse, @sentry/node and @sentry/bundler-plugins."
+
 # Data packages. CC-BY licences on datasets rather than code: consuming the
 # data imposes attribution, not source obligations, and the packages are build
 # inputs that never reach a bundle as licensed content. Nothing about these can
