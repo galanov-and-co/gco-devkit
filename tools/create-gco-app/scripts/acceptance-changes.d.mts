@@ -10,6 +10,8 @@ export const CGA_RELEASE_BRANCH: string;
 export const NIGHTLY_WORKFLOW: string;
 export const RELEASE_FILES: string[];
 export const RELEASE_PACKAGE_JSON: string;
+/** The committed scaffold list, repository-relative. */
+export const SCAFFOLD_LIST_PATH: string;
 
 export interface Workspace {
   /** Every workspace package directory, relative to the root; `.` is the root importer. */

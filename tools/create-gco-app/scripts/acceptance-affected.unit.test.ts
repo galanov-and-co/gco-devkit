@@ -1,12 +1,18 @@
-/** UNIT — `test:acceptance:affected`: its arguments, the printed plan and the lane split. */
+/** UNIT — `test:acceptance:affected`: its arguments, the scaffold lists it reads, the printed plan and the lane split. */
 
-import { describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
 import { PRIVATE_LANE_FILES } from '../acceptance/harness/lanes.js';
-import { acceptanceFile, PACKAGE, selectFiles } from '../acceptance/selection.js';
-import { describeSelection, laneFiles, parseArgs } from './acceptance-affected.js';
+import { acceptanceFile, CROSS_CUTTING_FILES, PACKAGE, SCAFFOLD_LIST, selectFiles } from '../acceptance/selection.js';
+import { changedPaths, describeSelection, laneFiles, parseArgs, scaffoldLists } from './acceptance-affected.js';
 import { suiteFiles } from './acceptance-shards.mjs';
 
 const suite = suiteFiles();
+const scratch = mkdtempSync(path.join(tmpdir(), 'cga-acceptance-affected-unit-'));
+afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 describe('parseArgs', () => {
   it('defaults to origin/main and a run, and takes --base and --plan', () => {
@@ -55,5 +61,51 @@ describe('laneFiles', () => {
     ]);
     expect(laneFiles([shared])).toEqual([['shared', [shared]]]);
     expect(laneFiles([])).toEqual([]);
+  });
+});
+
+describe('the scaffold lists: the merge base against the working tree', () => {
+  const ROOT_TEMPLATE = `${PACKAGE}/templates/root/osv-scanner.toml.eta`;
+  const LIST = `${PACKAGE}/${SCAFFOLD_LIST}`;
+  const entry = (emitted: string, c: string) => `${emitted} 100644 ${c.repeat(64)}`;
+  const listText = (osv: string) => `${JSON.stringify({ 'root-only': [entry('compose.yaml', 'a'), entry('osv-scanner.toml', osv)] })}\n`;
+
+  function git(cwd: string, args: string[]): void {
+    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', ...args], { cwd, stdio: 'ignore' });
+  }
+  function write(repo: string, file: string, text: string): void {
+    mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+    writeFileSync(path.join(repo, file), text);
+  }
+
+  /** A repository whose `main` holds the list and a root template, checked out on a branch with `edits` in the tree. */
+  function workingTree(edits: Record<string, string>): string {
+    const repo = mkdtempSync(path.join(scratch, 'repo-'));
+    git(repo, ['init', '-q', '-b', 'main']);
+    write(repo, LIST, listText('a'));
+    write(repo, ROOT_TEMPLATE, 'old\n');
+    git(repo, ['add', '-A']);
+    git(repo, ['commit', '-q', '-m', 'base']);
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    for (const [file, text] of Object.entries(edits)) write(repo, file, text);
+    return repo;
+  }
+
+  const plan = (repo: string) =>
+    selectFiles(changedPaths(repo, 'main'), { suite, lists: () => scaffoldLists(repo, 'main') });
+
+  it('a leaf change with its list rewritten selects the cross-cutting set and prints the emitted path as a leaf', () => {
+    const selection = plan(workingTree({ [ROOT_TEMPLATE]: 'new\n', [LIST]: listText('b') }));
+    expect(selection.all).toBe(false);
+    expect(selection.files).toEqual(CROSS_CUTTING_FILES);
+    const out = describeSelection(selection);
+    expect(out).toContain(`${ROOT_TEMPLATE}\n  ${PACKAGE}/templates/root/: the root templates: by what they emit -> by the scaffold output\n`);
+    expect(out).toContain('  osv-scanner.toml: root leaf file -> the cross-cutting set\n');
+  });
+
+  it('a root edit whose working-tree list was not rewritten has an empty emitted change and selects everything', () => {
+    const selection = plan(workingTree({ [ROOT_TEMPLATE]: 'new\n' }));
+    expect(selection).toMatchObject({ all: true, files: suite });
+    expect(describeSelection(selection)).toContain('scaffold output: the emitted change is empty: everything\n');
   });
 });

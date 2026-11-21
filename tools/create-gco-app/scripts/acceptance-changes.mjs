@@ -15,7 +15,8 @@
  *   at runtime (agent-claude's `prompt.md`); a README, changelog or doc there changes no scaffold.
  * - `selected`: when the path rule lets the pull request through, the acceptance files the selection map
  *   (`acceptance/selection.ts`) picks from its files, space-separated and package-relative; empty otherwise. The
- *   nightly selects every file.
+ *   nightly selects every file. A root-template path selects by the scaffold's emitted change, read from the scaffold
+ *   list at `HEAD^1` and `HEAD` only then; a list missing or unparsable at either side selects everything.
  * - `run`: the acceptance suite's fleet shards. True when `selected` holds a file the fleet runs (`fleetFiles`).
  * - `visual`: `run-website-visual`, in `acceptance-visual`. True when `selected` holds it.
  * - `hermes`: `run-mobile-hermes-export`, in `acceptance-hermes`. True when `selected` holds it.
@@ -47,7 +48,7 @@ import { appendFileSync, readdirSync, readFileSync, realpathSync } from 'node:fs
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { selectFiles } from '../acceptance/selection.ts';
+import { readScaffoldList, SCAFFOLD_LIST, selectFiles } from '../acceptance/selection.ts';
 import { fleetFiles, HERMES_FILE, suiteFiles, VISUAL_FILE } from './acceptance-shards.mjs';
 
 export const CREATE_GCO_APP = 'tools/create-gco-app';
@@ -68,6 +69,8 @@ const INTERNAL_SCOPE = '@galanov-and-co/';
 /** The files that name the internal packages a scaffold installs: the scaffold's catalogs, and its manifests. */
 const TEMPLATE_CATALOG = `${CREATE_GCO_APP}/dependencies/pnpm/pnpm-workspace.yaml`;
 const TEMPLATES_DIR = `${CREATE_GCO_APP}/templates`;
+/** The committed scaffold list, repository-relative: the root templates select by its change. */
+export const SCAFFOLD_LIST_PATH = `${CREATE_GCO_APP}/${SCAFFOLD_LIST}`;
 /** A dependency key naming an internal package, as a manifest or a catalog line writes it. */
 const INTERNAL_KEY = /^\s*['"]?(@galanov-and-co\/[a-z0-9-]+)['"]?\s*:/gm;
 
@@ -356,8 +359,12 @@ export function decide(root, env, deps = {}) {
   // A file in the parity skip set that sets no run (Markdown outside the package, a package outside the closure the
   // templates do not link) never reaches the map: it matches no rule, so it would select everything. A skip-set file
   // that sets run, such as a linked package outside the closure, still does.
+  const listAt = (rev) => readScaffoldList(rev, () => git(root, ['show', `${rev}:${SCAFFOLD_LIST_PATH}`]));
   const selection = run
-    ? selectFiles(files.filter((f) => f.run || !f.skip).map((f) => f.file), { suite: suite() })
+    ? selectFiles(files.filter((f) => f.run || !f.skip).map((f) => f.file), {
+        suite: suite(),
+        lists: () => ({ base: listAt('HEAD^1'), head: listAt('HEAD') }),
+      })
     : undefined;
   return { event, ...flagsFor(selection?.files ?? []), parity, files, closure: workspace.closure, linked, selection, reason };
 }
@@ -373,6 +380,18 @@ export function flagsFor(selected) {
     hermes: selected.includes(HERMES_FILE),
     selected: [...selected],
   };
+}
+
+/** What one path's match selects, in words. */
+function selectsText(m) {
+  if (m.selects === 'all') return 'everything';
+  if (m.selects === 'output') return 'by the scaffold output';
+  return m.selects.length === 0 ? 'nothing' : String(m.selects.length);
+}
+
+/** An emitted path's class. */
+function emittedClass(e) {
+  return e.leaf ? 'root leaf file: the cross-cutting set' : 'everything';
 }
 
 /** The step summary: the closure, each file's class and the decision. */
@@ -396,8 +415,13 @@ export function summary(decision) {
   if (decision.selection !== undefined) {
     lines.push('', '| File | Selection rule | Selects |', '|---|---|---|');
     for (const m of decision.selection.matches) {
-      const selects = m.selects === 'all' ? 'everything' : m.selects.length === 0 ? 'nothing' : m.selects.length;
-      lines.push(`| \`${m.path}\` | ${m.match === undefined ? m.reason : `\`${m.match}\`: ${m.reason}`} | ${selects} |`);
+      lines.push(`| \`${m.path}\` | ${m.match === undefined ? m.reason : `\`${m.match}\`: ${m.reason}`} | ${selectsText(m)} |`);
+    }
+    const output = decision.selection.output;
+    if (output !== undefined) {
+      lines.push('', `Scaffold output: ${output.reason}`);
+      if (output.emitted.length > 0) lines.push('', '| Emitted path | Class |', '|---|---|');
+      for (const e of output.emitted) lines.push(`| \`${e.path}\` | ${emittedClass(e)} |`);
     }
   }
   return `${lines.join('\n')}\n`;
@@ -420,8 +444,12 @@ export function stepLog(decision) {
     lines.push(`${f.file}: ${run}, ${parity}`);
   }
   for (const m of decision.selection?.matches ?? []) {
-    const selects = m.selects === 'all' ? 'everything' : m.selects.length === 0 ? 'nothing' : String(m.selects.length);
-    lines.push(`${m.path}: selection ${m.match === undefined ? m.reason : `${m.match}: ${m.reason}`}, selects ${selects}`);
+    lines.push(`${m.path}: selection ${m.match === undefined ? m.reason : `${m.match}: ${m.reason}`}, selects ${selectsText(m)}`);
+  }
+  const output = decision.selection?.output;
+  if (output !== undefined) {
+    lines.push(`scaffold output: ${output.reason}`);
+    for (const e of output.emitted) lines.push(`emitted ${e.path}: ${emittedClass(e)}`);
   }
   return `${lines.join('\n')}\n`;
 }

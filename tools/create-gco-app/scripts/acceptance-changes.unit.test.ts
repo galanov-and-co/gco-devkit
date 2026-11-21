@@ -14,11 +14,13 @@ import path from 'node:path';
 import ts from 'typescript';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../acceptance/harness/devkit-root.js';
+import { CROSS_CUTTING_FILES } from '../acceptance/selection.js';
 import { fleetFiles, HERMES_FILE, suiteFiles, VISUAL_FILE } from './acceptance-shards.mjs';
 import {
   CGA_RELEASE_BRANCH,
   nonReleaseFiles,
   RELEASE_FILES,
+  SCAFFOLD_LIST_PATH,
   checkClosure,
   classify,
   decide,
@@ -75,6 +77,8 @@ interface PullRequest {
   readonly write?: Record<string, string>;
   /** Renames the branch makes, from → to. */
   readonly move?: Record<string, string>;
+  /** Files the branch deletes. */
+  readonly remove?: string[];
   /** Files `main` writes after the branch point. */
   readonly mainMoves?: Record<string, string>;
 }
@@ -95,6 +99,7 @@ function mergeRepo(pr: PullRequest): { repo: string; head: string } {
     mkdirSync(path.dirname(path.join(repo, to)), { recursive: true });
     sh(repo, ['mv', from, to]);
   }
+  for (const file of pr.remove ?? []) sh(repo, ['rm', '-q', file]);
   sh(repo, ['add', '-A']);
   sh(repo, ['commit', '-q', '--allow-empty', '-m', 'head']);
   const head = sh(repo, ['rev-parse', 'HEAD']);
@@ -117,6 +122,32 @@ function decideFiles(files: string[]) {
   const { repo, head } = mergeRepo({ write: Object.fromEntries(files.map((f) => [f, `${f}\n`])) });
   return decide(repo, prEnv(head), deps());
 }
+
+/** A scaffold list's text: `lines` in each of two scenarios. */
+function scaffoldList(lines: string[]): string {
+  return `${JSON.stringify({ 'root-only': lines, 'full-multi-stack': lines }, null, 2)}\n`;
+}
+const entry = (emitted: string, c = 'a') => `${emitted} 100644 ${c.repeat(64)}`;
+const LIST_BASE = [entry('compose.yaml'), entry('osv-scanner.toml'), entry('package.json')];
+
+/**
+ * The decision for a pull request writing `files` and rewriting the scaffold list from `base` to `head`; `null` leaves
+ * that side without a list (the base never had one, or the branch deletes it).
+ */
+function decideWithLists(files: string[], head: string[] | null, base: string[] | null = LIST_BASE) {
+  const { repo, head: sha } = mergeRepo({
+    base: base === null ? {} : { [SCAFFOLD_LIST_PATH]: scaffoldList(base) },
+    write: {
+      ...Object.fromEntries(files.map((f) => [f, `${f}\n`])),
+      ...(head === null ? {} : { [SCAFFOLD_LIST_PATH]: scaffoldList(head) }),
+    },
+    remove: head === null && base !== null ? [SCAFFOLD_LIST_PATH] : [],
+  });
+  return decide(repo, prEnv(sha), deps());
+}
+
+/** The scaffold-list head of a change that emits a new `package.json`: a path outside the leaf set. */
+const PACKAGE_JSON_CHANGE = [entry('compose.yaml'), entry('osv-scanner.toml'), entry('package.json', 'b')];
 
 const flags = (d: { run: boolean; visual: boolean; parity: boolean }) => ({
   run: d.run,
@@ -275,13 +306,13 @@ describe('the parity skip set and the run rule', () => {
 
   it('runs on a non-ASCII create-gco-app path, matched as written', () => {
     const file = 'tools/create-gco-app/templates/root/ünïcode-名前.txt';
-    const d = decideFiles([file]);
-    expect(d.files.map((f) => f.file)).toEqual([file]);
+    const d = decideWithLists([file], [...LIST_BASE, entry('ünïcode-名前.txt')]);
+    expect(d.files.map((f) => f.file)).toEqual([SCAFFOLD_LIST_PATH, file]);
     expect(flags(d)).toEqual({ run: true, visual: true, parity: true });
+    expect(d.selection?.output?.emitted).toEqual([{ path: 'ünïcode-名前.txt', leaf: false }]);
   });
 
   it.each([
-    ['a template', 'tools/create-gco-app/templates/root/package.json.eta', true],
     ['a create-gco-app test', 'tools/create-gco-app/acceptance/tests/run-root-checks.acceptance.test.ts', true],
     ['a closure package the templates link', 'packages/i18n/src/index.ts', true],
     ['start-stack', 'tools/start-stack/src/compose-bake-workaround.ts', true],
@@ -293,6 +324,12 @@ describe('the parity skip set and the run rule', () => {
     const d = decideFiles([file]);
     expect(d.parity).toBe(true);
     expect(d.run).toBe(run);
+  });
+
+  it('runs the parity guard and the suite on a root template that emits a path outside the leaf set', () => {
+    const d = decideWithLists(['tools/create-gco-app/templates/root/package.json.eta'], PACKAGE_JSON_CHANGE);
+    expect(flags(d)).toEqual({ run: true, visual: true, parity: true });
+    expect(d.selection?.all).toBe(true);
   });
 
   it('runs the suite on a root-lockfile-only change, as Renovate lockfile maintenance makes', () => {
@@ -462,6 +499,56 @@ describe('the selection behind the path rule', () => {
     const { repo, head } = mergeRepo({ write: { [`tools/create-gco-app/${gone}`]: 'x\n' } });
     const d = decide(repo, prEnv(head), deps({ suiteFiles: () => suiteFiles().filter((f) => f !== gone) }));
     expect(d.selected).toEqual([]);
+  });
+});
+
+describe('the root templates select by the scaffold list', () => {
+  const ROOT_TEMPLATE = 'tools/create-gco-app/templates/root/osv-scanner.toml.eta';
+  const LEAF_CHANGE = [entry('compose.yaml'), entry('osv-scanner.toml', 'b'), entry('package.json')];
+
+  it('a root leaf change selects the cross-cutting set: its fleet files, no visual, no Hermes', () => {
+    const d = decideWithLists([ROOT_TEMPLATE], LEAF_CHANGE);
+    expect({ run: d.run, visual: d.visual, hermes: d.hermes }).toEqual({ run: true, visual: false, hermes: false });
+    expect(d.selection?.all).toBe(false);
+    expect(d.selected).toEqual(CROSS_CUTTING_FILES);
+    expect(fleetFiles(d.selected)).toEqual(fleetFiles(CROSS_CUTTING_FILES));
+    const log = stepLog(d);
+    expect(log).toContain(`${ROOT_TEMPLATE}: selection ${ROOT_TEMPLATE.replace(/osv-scanner\.toml\.eta$/, '')}: `);
+    expect(log).toContain('selects by the scaffold output');
+    expect(log).toMatch(/^scaffold output: .*the cross-cutting set$/m);
+    expect(log).toContain('emitted osv-scanner.toml: root leaf file: the cross-cutting set');
+    expect(summary(d)).toContain('| `osv-scanner.toml` | root leaf file: the cross-cutting set |');
+  });
+
+  it('a path outside the leaf set is logged with its class', () => {
+    const d = decideWithLists([ROOT_TEMPLATE], PACKAGE_JSON_CHANGE);
+    expect(stepLog(d)).toContain('emitted package.json: everything');
+  });
+
+  it.each([
+    ['missing at HEAD^1', null, LEAF_CHANGE, /the scaffold list is missing at HEAD\^1: everything/],
+    ['missing at HEAD', LIST_BASE, null, /the scaffold list is missing at HEAD: everything/],
+  ])('a list %s selects everything, and the log says why', (_label, base, head, why) => {
+    const d = decideWithLists([ROOT_TEMPLATE], head, base);
+    expect(d.selection?.all).toBe(true);
+    expect({ run: d.run, visual: d.visual, hermes: d.hermes }).toEqual({ run: true, visual: true, hermes: true });
+    expect(stepLog(d)).toMatch(why);
+  });
+
+  it('an unparsable list selects everything, and the log says why', () => {
+    const { repo, head } = mergeRepo({
+      base: { [SCAFFOLD_LIST_PATH]: scaffoldList(LIST_BASE) },
+      write: { [ROOT_TEMPLATE]: 'x\n', [SCAFFOLD_LIST_PATH]: '{ not json' },
+    });
+    const d = decide(repo, prEnv(head), deps());
+    expect(d.selection?.all).toBe(true);
+    expect(stepLog(d)).toMatch(/^scaffold output: the scaffold list at HEAD cannot be parsed \(.*\): everything$/m);
+  });
+
+  it('a pull request with no root-template path never reads the lists', () => {
+    const d = decideFiles(['tools/create-gco-app/templates/components/worker/src/index.ts.eta']);
+    expect(d.selection?.output).toBeUndefined();
+    expect(stepLog(d)).not.toContain('scaffold output');
   });
 });
 
