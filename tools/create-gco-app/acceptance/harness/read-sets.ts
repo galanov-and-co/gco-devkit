@@ -5,7 +5,9 @@
  * Only checks that run no installed node tool take one. Every `node_modules` is
  * left out of a read-set copy, and a check that runs an installed tool needs root
  * `node_modules`, which is about 98% of a scaffold's entries: what a trimmed copy
- * of the rest would save is not worth a read set to keep in step.
+ * of the rest would save is not worth a read set to keep in step. One exception:
+ * a tool that reads no `node_modules` itself may run from the shared scaffold's
+ * `node_modules/.bin`, put on `PATH` (the `deps:overrides:check` negative).
  *
  * Each read set says why each path is in it. A path a check reads that the set
  * leaves out makes the check fail for that reason instead of the mutation's, so

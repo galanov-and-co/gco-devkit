@@ -544,10 +544,22 @@ describe('run — root checks (full-multi-stack) [run]', () => {
             result: await runCommand('pnpm', ['run', 'deps:overrides:check'], {
               cwd: copy,
               timeout: 10 * 60_000,
+              // The checker re-resolves with `pnpm install --lockfile-only`, which
+              // reads the manifests, not `node_modules`; the one thing it takes from
+              // the install is its own executable. The copy holds no `node_modules`,
+              // so `pnpm exec` finds the shared scaffold's, the same file a whole
+              // copy would carry. Copying `node_modules` cost this row more than a
+              // third of its time with the byte copy the CI fleet uses.
+              env: {
+                PATH: [
+                  path.join(scaffold.projectDir, 'node_modules', '.bin'),
+                  process.env['PATH'] ?? '',
+                ].join(path.delimiter),
+              },
             }),
           };
         },
-        { label: 'deps-overrides-neg' },
+        { label: 'deps-overrides-neg', reads: WITHOUT_NODE_MODULES },
       );
       const emitted = await emittedOverrides(scaffold);
       expect(overrideKeys).toEqual([...emitted.map((o) => o.selector), mutations.STALE_OVERRIDE_NAME]);

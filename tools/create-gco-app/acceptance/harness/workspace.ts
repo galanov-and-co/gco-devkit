@@ -304,9 +304,9 @@ export function projectDirFor(scenarioDir: string, projectName: string): string 
  * of characters within ONE path segment (`pkg/api/*.gen.go`), and `.` alone is
  * the whole tree. The copy holds the matched paths and the directories leading
  * to them, never a file on the way. Every `node_modules`, at any depth, is left
- * out of a read-set copy, so a check that runs an installed tool cannot take one:
- * a scaffold's root `node_modules` holds about 98% of its entries, and the rest
- * is what a read set saves.
+ * out of a read-set copy, so a check that runs an installed tool cannot take one
+ * (the one exception is in `read-sets.ts`): a scaffold's root `node_modules` holds
+ * about 98% of its entries, and the rest is what a read set saves.
  *
  * A copy without `node_modules` relies on the suite's launcher: `pnpm exec
  * vitest` exports `pnpm_config_verify_deps_before_run=false`, so a `pnpm run`
