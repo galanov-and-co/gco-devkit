@@ -259,7 +259,8 @@ describe('the language sheet', () => {
       textAlign: 'right',
     });
     expect(screen.getByRole('header').props['style']).toEqual({ writingDirection: 'rtl' });
-    // A `TextInput`'s `textAlign` is not mirrored: the field sets none, and takes the layout's start.
+    // A `TextInput`'s `textAlign` is not mirrored: the field sets none and keeps the layout's
+    // `writingDirection`, which places its text on iOS; Android aligns it by its first strong character.
     expect(screen.getByTestId('language-search').props['style']).toEqual({
       writingDirection: 'rtl',
     });

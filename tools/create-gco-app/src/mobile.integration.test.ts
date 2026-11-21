@@ -1018,7 +1018,6 @@ describe('createProject — mobile component', () => {
     const trigger = await readText(
       path.join(targetDir, 'mobile', 'app', 'src', 'utils', 'i18n', 'language-trigger.tsx'),
     );
-    expect(screen).toContain('<LanguageTrigger />');
 
     // i18n.md §2: every user-facing string resolves through the catalog. PARSE
     // the screen; do not grep it. A `not.toContain('>Welcome<')` needle passes
@@ -1030,7 +1029,14 @@ describe('createProject — mobile component', () => {
     // what the Definition of Done ("no user-facing string literal") is about.
     const literals: string[] = [];
     const catalogKeys: string[] = [];
+    // The elements each file renders, from the parsed tree: a commented-out
+    // `<LanguageTrigger />` is trivia and is never walked.
+    const rendered = new Map<string, string[]>();
+    let file = '';
     const visit = (node: ts.Node): void => {
+      if (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) {
+        rendered.get(file)?.push(node.tagName.getText());
+      }
       if (ts.isJsxText(node) && node.text.trim() !== '') {
         literals.push(node.text.trim());
       }
@@ -1060,6 +1066,8 @@ describe('createProject — mobile component', () => {
       ['index.tsx', screen],
       ['language-trigger.tsx', trigger],
     ] as const) {
+      file = name;
+      rendered.set(name, []);
       visit(
         ts.createSourceFile(
           name,
@@ -1070,6 +1078,9 @@ describe('createProject — mobile component', () => {
         ),
       );
     }
+    expect(rendered.get('index.tsx'), 'the welcome screen renders no language trigger').toContain(
+      'LanguageTrigger',
+    );
     expect(literals, 'welcome screen holds a user-facing string literal').toEqual([]);
 
     // …and every message it renders is actually looked up. Without these, a
