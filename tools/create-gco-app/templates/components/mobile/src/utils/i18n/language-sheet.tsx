@@ -43,17 +43,30 @@ export interface LanguageSheetProps {
   readonly onClose: () => void;
 }
 
+/**
+ * The device's languages, read when the sheet opens and kept while it closes,
+ * so its rows do not reorder as it slides away; the next open reads them again.
+ */
+export function useDeviceOnOpen(visible: boolean): readonly string[] {
+  const [device, setDevice] = useState<readonly string[]>(() => (visible ? deviceTags() : []));
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible) setDevice(deviceTags());
+  }
+  return device;
+}
+
 export function LanguageSheet({ visible, onClose }: LanguageSheetProps) {
   const { locale, direction, t, setLanguage } = useI18n();
   const [query, setQuery] = useState('');
-  // The device's languages are read on each open, so a change to them shows.
-  const device = useMemo(() => (visible ? deviceTags() : []), [visible]);
+  const device = useDeviceOnOpen(visible);
   const rows = useMemo(() => sheetRows(locale, t, device), [locale, t, device]);
   const shown = useMemo(() => searchLanguages(rows, query), [rows, query]);
   const empty = shown.length === 0;
 
-  // iOS has no live region: the status is announced when it appears. Android's
-  // live region speaks it there.
+  // iOS has no live region: the status is announced when it fills. Android's
+  // live region speaks the change of the status's text.
   useEffect(() => {
     if (Platform.OS === 'ios' && visible && empty)
       AccessibilityInfo.announceForAccessibility(t('app.picker.empty'));
@@ -116,6 +129,17 @@ export function LanguageSheet({ visible, onClose }: LanguageSheetProps) {
               className="min-h-11 rounded-md border border-input px-md text-body text-foreground placeholder:text-muted-foreground"
             />
           </View>
+          {/* Mounted while the sheet is open, its text set only when nothing matches: Android's
+              live region speaks a change to an attached view, not a view that arrives with its text. */}
+          <Text
+            testID="language-status"
+            role="status"
+            accessibilityLiveRegion="polite"
+            style={{ writingDirection: direction }}
+            className="px-lg text-body text-muted-foreground"
+          >
+            {empty ? t('app.picker.empty') : ''}
+          </Text>
           <FlatList
             testID="language-list"
             accessibilityRole="radiogroup"
@@ -124,17 +148,6 @@ export function LanguageSheet({ visible, onClose }: LanguageSheetProps) {
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             contentContainerClassName="px-lg pb-safe-offset-md"
-            ListEmptyComponent={
-              <Text
-                testID="language-empty"
-                role="status"
-                accessibilityLiveRegion="polite"
-                style={{ writingDirection: direction }}
-                className="py-md text-body text-muted-foreground"
-              >
-                {t('app.picker.empty')}
-              </Text>
-            }
             renderItem={({ item: row }) => (
               <Pressable
                 testID={`language-${row.tag}`}

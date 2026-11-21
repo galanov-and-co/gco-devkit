@@ -125,7 +125,7 @@ describe('routes in en-XA', () => {
     // The empty status too: a search that matches nothing.
     await fireEvent.changeText(screen.getByTestId('language-search'), 'zzz');
     expect(english()).toEqual([]);
-    expect(screen.getByTestId('language-empty')).toHaveTextContent(/⁣⁣\[/);
+    expect(screen.getByTestId('language-status')).toHaveTextContent(/⁣⁣\[/);
     expect(screen.getByTestId('language-search').props['placeholder']).toMatch(/⁣⁣\[/);
     expect(screen.getByTestId('language-search').props['accessibilityLabel']).toMatch(/⁣⁣\[/);
   });

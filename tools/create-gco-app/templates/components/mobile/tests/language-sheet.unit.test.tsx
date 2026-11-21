@@ -8,14 +8,14 @@
  * search that brings it into them.
  */
 import type { T } from '@galanov-and-co/i18n';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, renderHook, screen } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
 import path from 'node:path';
 import { AccessibilityInfo, Alert, I18nManager, Platform, Text } from 'react-native';
 
 import { I18nProvider, LanguageTrigger, useI18n } from '@/utils/i18n';
 import type * as Catalogs from '@/utils/i18n/catalogs';
-import { LanguageSheet } from '@/utils/i18n/language-sheet';
+import { LanguageSheet, useDeviceOnOpen } from '@/utils/i18n/language-sheet';
 import { LOCALES, USER_FACING_LOCALES } from '@/utils/i18n/locales';
 import { sheetRows } from '@/utils/i18n/sheet-rows';
 import type { StoredLanguage } from '@/utils/i18n/storage';
@@ -131,6 +131,19 @@ describe('the language sheet', () => {
     expect(listed()[0]).toBe('fr');
   });
 
+  it("keeps the device's languages while the sheet closes", async () => {
+    mockDevice = ['fr-FR'];
+    const { result, rerender } = await renderHook(
+      ({ visible }: { visible: boolean }) => useDeviceOnOpen(visible),
+      {
+        initialProps: { visible: true },
+      },
+    );
+    expect(result.current).toEqual(['fr-FR']);
+    await rerender({ visible: false });
+    expect(result.current).toEqual(['fr-FR']);
+  });
+
   it("moves no more than four of the device's languages", () => {
     const rows = sheetRows('en', keys, ['de', 'fr', 'it', 'es', 'pl']).map((row) => row.tag);
     const unmoved = sheetRows('en', keys, ['de', 'fr', 'it', 'es']).map((row) => row.tag);
@@ -149,10 +162,14 @@ describe('the language sheet', () => {
 
   it('shows the empty status, announced, when nothing matches', async () => {
     await renderSheet();
-    expect(screen.queryByTestId('language-empty')).toBeNull();
+    // The same element, mounted throughout, takes the message: Android's live region speaks a change.
+    const before = screen.getByTestId('language-status');
+    expect(before).toHaveTextContent('', { exact: true });
     await fireEvent.changeText(screen.getByTestId('language-search'), 'zzz');
     expect(listed()).toEqual([]);
-    const status = screen.getByTestId('language-empty');
+    const status = screen.getByTestId('language-status');
+    expect(status).toBe(before);
+    expect(status).toHaveTextContent('No language matches');
     expect(status.props['role']).toBe('status');
     expect(status.props['accessibilityLiveRegion']).toBe('polite');
     expect(announce).toHaveBeenCalledTimes(1);
@@ -163,7 +180,7 @@ describe('the language sheet', () => {
     try {
       await renderSheet();
       await fireEvent.changeText(screen.getByTestId('language-search'), 'zzz');
-      expect(screen.getByTestId('language-empty')).toBeTruthy();
+      expect(screen.getByTestId('language-status')).toHaveTextContent(/\S/);
       expect(announce).not.toHaveBeenCalled();
     } finally {
       os.restore();
