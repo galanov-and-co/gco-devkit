@@ -9,7 +9,9 @@
  * the go-ahead's caps (budget.ts), and the exclusion issue for each language the run leaves over the qualification
  * threshold (issue.ts; `--issues-dry-run` prints the request instead of sending it).
  * `--providers` limits the run to the providers named, as if only they were logged in (PD-129); with one, each row
- * is reviewed on that provider's cell of the partner row (route.ts), so it is a usage error on a row with none.
+ * is reviewed on that provider's cell of the partner row when its model differs from the translator's, and otherwise
+ * on the translator's own cell in a new session (route.ts, PD-18). With one, a row with no partner row is a usage
+ * error.
  * `--retry-disputed` plans the disputed keys of the languages the run covers as new work (plan.ts), and `--keys` the
  * keys it names, in every language of the run a model writes; without them or `--redo` no run spends on a key already
  * reviewed.
@@ -294,7 +296,7 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
   }
   const row = parsed.category ?? DEFAULT_ROW;
   if (parsed.providers?.length === 1 && partnerRow(row) === undefined) {
-    // One provider on a row with no partner row would review its own translation on the same cell.
+    // One provider runs only on a row that has a partner row.
     deps.err(`gco-i18n: --providers with one provider runs on ${DEFAULT_ROW} or ${RETRY_ROW} only, not --category ${row}\n${TRANSLATE_USAGE}`);
     return 2;
   }

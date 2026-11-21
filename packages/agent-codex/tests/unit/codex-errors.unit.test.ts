@@ -140,6 +140,11 @@ describe('D15’s Codex table', () => {
     ['cyberPolicy', 'refusal'],
     ['misalignmentPolicyViolation', 'refusal'],
     ['badRequest', 'invalid'],
+    ['modelNotFound', 'invalid'],
+    ['flexUnavailable', 'transient'],
+    ['policyCapacityUnavailable', 'transient'],
+    ['inferenceHookDenied', 'unknown'],
+    ['tooManyDenials', 'unknown'],
     ['other', 'unknown'],
     ['contextWindowExceeded', 'unknown'],
     ['sandboxError', 'unknown'],
@@ -169,16 +174,12 @@ describe('D15’s Codex table', () => {
   it.each(variants.flatMap((variant) => statuses.map(([status, kind]) => [variant, status, kind])))(
     '%s with httpStatusCode %s → %s',
     (variant, status, kind) => {
-      expect(errorInfoKind({ [variant as string]: { httpStatusCode: status } } as never)).toBe(
-        kind,
-      );
+      expect(errorInfoKind({ [variant as string]: { httpStatusCode: status } })).toBe(kind);
     },
   );
 
   it('an object variant that carries no status is unknown', () => {
-    expect(errorInfoKind({ activeTurnNotSteerable: { turnKind: 'review' } } as never)).toBe(
-      'unknown',
-    );
+    expect(errorInfoKind({ activeTurnNotSteerable: { turnKind: 'review' } })).toBe('unknown');
   });
 
   it('a failed turn with no error is unknown, with a message of its own', () => {
@@ -200,8 +201,9 @@ describe('D15’s Codex table', () => {
     expect(error.retryAfterMs).toBeUndefined();
   });
 
-  // The vendor's refusal of an output schema whose objects lack `additionalProperties: false`, as 0.157.1 sends it
-  // (D29 Phase 4 execution): `codexErrorInfo` `other`, the upstream body as the message.
+  // The vendor's refusal of an output schema whose objects lack `additionalProperties: false`, as 0.157.1 and the
+  // pinned 0.169.0 send it (D29 Phase 4 execution; live L22, 2026-11-21): `codexErrorInfo` `other`, the upstream
+  // body as the message.
   const VENDOR =
     "Invalid schema for response_format 'codex_output_schema': In context=(), 'additionalProperties' is required to be supplied and to be false.";
   const body = (code: string, status = 400): string =>

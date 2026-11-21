@@ -47,7 +47,7 @@ a Cloudflare Worker gets the edge build, `dist/edge.js` ([At the edge](#at-the-e
 
   ```typescript
   import { models } from '@galanov-and-co/agent';
-  const [translator] = models(['implementation']).implementation.cells; // codex gpt-6-luna, at priority 0
+  const [translator] = models(['implementation']).implementation.cells; // claude claude-opus-5-5, at priority 0
   if (translator) agent.run({ input: 'Translate the keys', model: translator });
   ```
 
@@ -497,6 +497,12 @@ pnpm add @galanov-and-co/agent @galanov-and-co/agent-codex   # Codex, on Node
 The core holds no vendor package: each harness package holds its own, pinned at one exact version, and names the
 core as a peer. A host that installs the core and `@galanov-and-co/agent-pi` installs nothing of Claude's or
 Codex's. Media needs no harness package of its own: fal's adapter is the core's, on the key the agent was given.
+
+From 1.1.0 the core's routing table names Codex models (`gpt-6.2-sol`, `gpt-6.2-astra`) that only
+`@galanov-and-co/agent-codex` 1.1.0 or later, on Codex 0.169.0, lists. With an older `agent-codex` every Codex cell
+fails its model check as `invalid`, which never falls back, so upgrade the two together. No peer range enforces it:
+a peer on `agent-codex` here would install Codex with every core, since GitHub Packages drops a peer's `optional` flag
+(gco-devkit#651), and break the line above.
 
 `@galanov-and-co/agent-pi` brings three packages with build scripts, which pnpm asks the consumer to rule on, and
 names the `overrides` that hold its tested set: [its Install](../agent-pi/README.md#install).

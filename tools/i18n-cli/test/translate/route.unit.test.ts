@@ -18,51 +18,56 @@ describe("route (decisions.md PD-27, option C; the reviewer on the other provide
     expect([DEFAULT_ROW, RETRY_ROW]).toEqual(['high', 'max']);
   });
 
-  it('both logged in: the default row translates on claude opus and reviews on codex gpt-6-sol', async () => {
+  it('both logged in: the default row translates on claude claude-opus-5-5 and reviews on codex gpt-6.2-sol', async () => {
     expect(route(DEFAULT_ROW, await rowCells(DEFAULT_ROW), { loggedIn: ['claude', 'codex'] })).toEqual({
-      translator: cell(DEFAULT_ROW, 'claude', 'opus'),
-      reviewer: cell(DEFAULT_ROW, 'codex', 'gpt-6-sol'),
+      translator: cell(DEFAULT_ROW, 'claude', 'claude-opus-5-5'),
+      reviewer: cell(DEFAULT_ROW, 'codex', 'gpt-6.2-sol'),
     });
   });
 
-  it("on the retry row, astra reviews fable's translation, and fable reviews astra's when the row lists codex first", async () => {
+  it("on the retry row, astra reviews opus's translation, and opus reviews astra's when the row lists codex first", async () => {
+    const xhigh = (provider: string, model: string) => ({ ...cell(RETRY_ROW, provider, model), effort: 'xhigh' });
     expect(route(RETRY_ROW, await rowCells(RETRY_ROW), { loggedIn: ['claude', 'codex'] })).toEqual({
-      translator: cell(RETRY_ROW, 'claude', 'fable'),
-      reviewer: cell(RETRY_ROW, 'codex', 'gpt-6-astra'),
+      translator: xhigh('claude', 'claude-opus-5-5'),
+      reviewer: xhigh('codex', 'gpt-6.2-astra'),
     });
     const reversed = [...(await rowCells(RETRY_ROW))].reverse();
-    expect(route(RETRY_ROW, reversed, { loggedIn: ['codex', 'claude'] })).toEqual({ translator: cell(RETRY_ROW, 'codex', 'gpt-6-astra'), reviewer: cell(RETRY_ROW, 'claude', 'fable') });
+    expect(route(RETRY_ROW, reversed, { loggedIn: ['codex', 'claude'] })).toEqual({ translator: xhigh('codex', 'gpt-6.2-astra'), reviewer: xhigh('claude', 'claude-opus-5-5') });
   });
 
   it("translates on the first logged-in cell in the row's order", async () => {
-    expect(route(DEFAULT_ROW, await rowCells(DEFAULT_ROW), { loggedIn: ['codex'] })?.translator).toEqual(cell(DEFAULT_ROW, 'codex', 'gpt-6-sol'));
+    expect(route(DEFAULT_ROW, await rowCells(DEFAULT_ROW), { loggedIn: ['codex'] })?.translator).toEqual(cell(DEFAULT_ROW, 'codex', 'gpt-6.2-sol'));
   });
 
   it('one provider logged in: review on the same cell, marked single-provider (PD-18)', async () => {
     expect(route(DEFAULT_ROW, await rowCells(DEFAULT_ROW), { loggedIn: ['claude'] })).toEqual({
-      translator: cell(DEFAULT_ROW, 'claude', 'opus'),
-      reviewer: cell(DEFAULT_ROW, 'claude', 'opus'),
+      translator: cell(DEFAULT_ROW, 'claude', 'claude-opus-5-5'),
+      reviewer: cell(DEFAULT_ROW, 'claude', 'claude-opus-5-5'),
       singleProvider: true,
     });
   });
 
-  it("one provider and the partner row given: the reviewer is that provider's partner cell with another model (PD-129)", async () => {
-    expect(route(DEFAULT_ROW, await rowCells(DEFAULT_ROW), { loggedIn: ['claude'], partner: await partner(RETRY_ROW) })).toEqual({
-      translator: cell(DEFAULT_ROW, 'claude', 'opus'),
-      reviewer: cell(RETRY_ROW, 'claude', 'fable'),
+  it("one provider and the partner row given: the partner's cell of that provider reviews only when its model differs (PD-129)", async () => {
+    // Claude's high and max cells name the same model, so Claude alone reviews on the translator's cell (PD-18).
+    const own = { translator: cell(DEFAULT_ROW, 'claude', 'claude-opus-5-5'), reviewer: cell(DEFAULT_ROW, 'claude', 'claude-opus-5-5'), singleProvider: true };
+    expect(route(DEFAULT_ROW, await rowCells(DEFAULT_ROW), { loggedIn: ['claude'], partner: await partner(RETRY_ROW) })).toEqual(own);
+    expect(route(RETRY_ROW, await rowCells(RETRY_ROW), { loggedIn: ['claude'], partner: await partner(DEFAULT_ROW) })?.reviewer).toEqual({ ...cell(RETRY_ROW, 'claude', 'claude-opus-5-5'), effort: 'xhigh' });
+    // Codex's high and max cells name different models, so each reviews the other's translation.
+    expect(route(DEFAULT_ROW, await rowCells(DEFAULT_ROW), { loggedIn: ['codex'], partner: await partner(RETRY_ROW) })).toEqual({
+      translator: cell(DEFAULT_ROW, 'codex', 'gpt-6.2-sol'),
+      reviewer: { ...cell(RETRY_ROW, 'codex', 'gpt-6.2-astra'), effort: 'xhigh' },
       singleProvider: true,
     });
-    expect(route(RETRY_ROW, await rowCells(RETRY_ROW), { loggedIn: ['claude'], partner: await partner(DEFAULT_ROW) })?.reviewer).toEqual(cell(DEFAULT_ROW, 'claude', 'opus'));
-    expect(route(DEFAULT_ROW, await rowCells(DEFAULT_ROW), { loggedIn: ['claude'], partner: await partner(DEFAULT_ROW) })?.reviewer).toEqual(cell(DEFAULT_ROW, 'claude', 'opus'));
-    expect(route(DEFAULT_ROW, await rowCells(DEFAULT_ROW), { loggedIn: ['claude', 'codex'], partner: await partner(RETRY_ROW) })?.reviewer).toEqual(cell(DEFAULT_ROW, 'codex', 'gpt-6-sol'));
+    expect(route(DEFAULT_ROW, await rowCells(DEFAULT_ROW), { loggedIn: ['claude', 'codex'], partner: await partner(RETRY_ROW) })?.reviewer).toEqual(cell(DEFAULT_ROW, 'codex', 'gpt-6.2-sol'));
   });
 
-  it('under PD-129 the reviewer is a cell the routing table has: its row lists that provider and model', async () => {
-    for (const row of [DEFAULT_ROW, RETRY_ROW]) {
-      const reviewer = route(row, await rowCells(row), { loggedIn: ['claude'], partner: await partner(partnerRow(row)!) })?.reviewer;
-      expect(reviewer?.row).toBe(partnerRow(row));
-      expect((await rowCells(reviewer!.row)).some((c) => c.provider === reviewer?.provider && c.model === reviewer.model)).toBe(true);
-    }
+  it('every reviewer is a cell the routing table has: its row lists that provider and model', async () => {
+    for (const provider of ['claude', 'codex'] as const)
+      for (const row of [DEFAULT_ROW, RETRY_ROW]) {
+        const reviewer = route(row, await rowCells(row), { loggedIn: [provider], partner: await partner(partnerRow(row)!) })?.reviewer;
+        expect(reviewer?.row).toBe(provider === 'codex' ? partnerRow(row) : row);
+        expect((await rowCells(reviewer!.row)).some((c) => c.provider === reviewer?.provider && c.model === reviewer.model && c.effort === reviewer.effort)).toBe(true);
+      }
   });
 
   it('partners only the default and retry rows', () => {
@@ -77,8 +82,8 @@ describe("route (decisions.md PD-27, option C; the reviewer on the other provide
 describe('rowCells: a row of the agent as route takes it', () => {
   it('keeps the claude and codex cells in the order the agent gives, each with its model and effort', async () => {
     expect(await rowCells('implementation')).toEqual([
+      { provider: 'claude', model: 'claude-opus-5-5', effort: 'medium' },
       { provider: 'codex', model: 'gpt-6-luna', effort: 'max' },
-      { provider: 'claude', model: 'opus', effort: 'medium' },
     ]);
   });
 

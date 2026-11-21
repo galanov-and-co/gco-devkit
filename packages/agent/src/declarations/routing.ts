@@ -3,79 +3,81 @@
 // A media cell's harness is the declared harness whose key the job is sent with, and its model is the provider's
 // endpoint.
 //
-// Each Codex cell names the newest generation of its model line in the model list of the Codex binary the Codex
-// harness pins, since the harness refuses an id that list lacks: on 2026-10-13 that binary, 0.157.1, listed
-// gpt-6-sol, gpt-6-luna and gpt-6-astra as the newest of the Sol, Luna and Astra lines, each taking its cells'
-// efforts. A later Codex lists gpt-6.1-sol too.
+// Every text row tries Claude first: its claude cell is at priority 0 and its codex cell at 1 (owner, 2026-11-21).
+// The max row runs both cells at xhigh (owner, 2026-11-21).
 //
-// A Claude cell names an alias, which the CLI inside the Claude SDK the Claude harness pins resolves: on
-// 2026-10-13 that SDK, 0.3.283, gave `fable` as claude-fable-5-1, `opus` as claude-opus-5-5 and `haiku` as
-// claude-haiku-4-5-20251001. So the retrieval cell names claude-haiku-5-5 itself: it is the one Claude cell that
-// does not follow its alias, and it is edited by hand at the next Haiku generation.
+// Every cell names an exact model id, no alias. The Claude cells name claude-opus-5-5, the newest Opus, except the
+// basic row's, claude-sonnet-5-5 at high (owner, 2026-11-21), and the retrieval row's, claude-haiku-5-5; each is
+// edited by hand at the next generation.
+//
+// Each Codex cell names the newest generation of its model line in the model list of the Codex binary the Codex
+// harness pins, since the harness refuses an id that list lacks: on 2026-11-21 that binary, 0.169.0, listed
+// gpt-6.2-sol, gpt-6-luna and gpt-6.2-astra as the newest of the Sol, Luna and Astra lines, each taking its cells'
+// efforts; no Luna after gpt-6-luna.
 import type { RoutingTable } from '../contracts.js';
 
 export const routingTable = {
   orchestration: {
     kind: 'text',
     cells: [
-      { harness: 'claude', model: 'fable', effort: 'high', priority: 0 },
-      { harness: 'codex', model: 'gpt-6-astra', effort: 'high', priority: 0 },
+      { harness: 'claude', model: 'claude-opus-5-5', effort: 'high', priority: 0 },
+      { harness: 'codex', model: 'gpt-6.2-astra', effort: 'high', priority: 1 },
     ],
   },
   planning: {
     kind: 'text',
     cells: [
-      { harness: 'claude', model: 'fable', effort: 'high', priority: 0 },
-      { harness: 'codex', model: 'gpt-6-astra', effort: 'high', priority: 0 },
+      { harness: 'claude', model: 'claude-opus-5-5', effort: 'high', priority: 0 },
+      { harness: 'codex', model: 'gpt-6.2-astra', effort: 'high', priority: 1 },
     ],
   },
   implementation: {
     kind: 'text',
     cells: [
-      { harness: 'claude', model: 'opus', effort: 'medium', priority: 1 },
-      { harness: 'codex', model: 'gpt-6-luna', effort: 'max', priority: 0 },
+      { harness: 'claude', model: 'claude-opus-5-5', effort: 'medium', priority: 0 },
+      { harness: 'codex', model: 'gpt-6-luna', effort: 'max', priority: 1 },
     ],
   },
   review: {
     kind: 'text',
     cells: [
-      { harness: 'claude', model: 'opus', effort: 'high', priority: 0 },
-      { harness: 'codex', model: 'gpt-6-sol', effort: 'high', priority: 0 },
+      { harness: 'claude', model: 'claude-opus-5-5', effort: 'high', priority: 0 },
+      { harness: 'codex', model: 'gpt-6.2-sol', effort: 'high', priority: 1 },
     ],
   },
   max: {
     kind: 'text',
     cells: [
-      { harness: 'claude', model: 'fable', effort: 'high', priority: 0 },
-      { harness: 'codex', model: 'gpt-6-astra', effort: 'high', priority: 0 },
+      { harness: 'claude', model: 'claude-opus-5-5', effort: 'xhigh', priority: 0 },
+      { harness: 'codex', model: 'gpt-6.2-astra', effort: 'xhigh', priority: 1 },
     ],
   },
   high: {
     kind: 'text',
     cells: [
-      { harness: 'claude', model: 'opus', effort: 'high', priority: 0 },
-      { harness: 'codex', model: 'gpt-6-sol', effort: 'high', priority: 0 },
+      { harness: 'claude', model: 'claude-opus-5-5', effort: 'high', priority: 0 },
+      { harness: 'codex', model: 'gpt-6.2-sol', effort: 'high', priority: 1 },
     ],
   },
   medium: {
     kind: 'text',
     cells: [
-      { harness: 'claude', model: 'opus', effort: 'medium', priority: 0 },
-      { harness: 'codex', model: 'gpt-6-sol', effort: 'medium', priority: 0 },
+      { harness: 'claude', model: 'claude-opus-5-5', effort: 'medium', priority: 0 },
+      { harness: 'codex', model: 'gpt-6.2-sol', effort: 'medium', priority: 1 },
     ],
   },
   basic: {
     kind: 'text',
     cells: [
-      { harness: 'claude', model: 'opus', effort: 'low', priority: 1 },
-      { harness: 'codex', model: 'gpt-6-luna', effort: 'max', priority: 0 },
+      { harness: 'claude', model: 'claude-sonnet-5-5', effort: 'high', priority: 0 },
+      { harness: 'codex', model: 'gpt-6-luna', effort: 'max', priority: 1 },
     ],
   },
   retrieval: {
     kind: 'text',
     cells: [
-      { harness: 'claude', model: 'claude-haiku-5-5', effort: 'high', priority: 1 },
-      { harness: 'codex', model: 'gpt-6-luna', effort: 'medium', priority: 0 },
+      { harness: 'claude', model: 'claude-haiku-5-5', effort: 'high', priority: 0 },
+      { harness: 'codex', model: 'gpt-6-luna', effort: 'medium', priority: 1 },
     ],
   },
   'image-high': {

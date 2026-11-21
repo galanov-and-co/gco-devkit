@@ -66,6 +66,11 @@ recordings hold it, and this package's version (`src/version.ts`, which release-
   | `builtin` | `read` and `all` both: `exec_command`, `write_stdin`, `apply_patch`, `view_image`; `read` runs them in a read-only sandbox, `all` in one that can write the cwd | ours only, as at `none`                                                                                                                                                                                                                                                                                                  |
   | `full`    | as `builtin`                                                                                                                                                    | plus the agent's `mcp` servers; with `workspace: true`, also the user's and project's servers, hooks and `AGENTS.md`. With no `builtin` entry the thread has no environment, so `AGENTS.md` is not sent; the declaration lists this as a known gap. An elicitation from a server not enabled for the session is declined |
 
+  **Known gap ([gco-devkit#1427](https://github.com/galanov-and-co/gco-devkit/issues/1427)):** on the pinned Codex
+  0.169.0 the table holds only at `full` with a `builtin` entry. `none` also offers `apply_patch`, `view_image` and
+  the three MCP resource tools, `read` and `all` the MCP resource tools, and `full` with no `builtin` entry
+  `apply_patch` and `view_image`.
+
   Codex wraps every tool, ours included, in its own `exec` and `wait` tools; that pair is always there. Codex's
   subagents, web search, plugins, apps and image generation are off at every level, and a request to run a command
   or edit a file outside the sandbox is declined.
@@ -74,9 +79,9 @@ recordings hold it, and this package's version (`src/version.ts`, which release-
   user namespaces. Under Docker's default seccomp profile, every command at `read` or `all` exits 1 with "bwrap: No
   permissions to create a new namespace".
 - **Background work ends with the turn.** A command the model leaves running past its call's wait would outlive the
-  turn, and no thread or user setting turns that off on the pinned version. So when a turn ends, the adapter has the
-  app-server clean the thread's background terminals before it reports the end. A clean unanswered within 5 s
-  ends the turn anyway. If the app-server exits during the clean, a failed turn's own error wins. A completed turn
+  turn, and no thread or user setting turned that off on 0.157.1, where it was measured; the clean stays on 0.169.0.
+  So when a turn ends, the adapter has the app-server clean the thread's background terminals before it reports the
+  end. A clean unanswered within 5 s ends the turn anyway. If the app-server exits during the clean, a failed turn's own error wins. A completed turn
   ends with no next turn, then the exit is reported `transient`: the vendor going away while idle, so the session
   stays idle and its next message resumes it. A message accepted as a steer in that turn and not yet answered is
   dropped with it: no turn answers it, and the run may end `done`. The plugin sync is refused: each app-server starts

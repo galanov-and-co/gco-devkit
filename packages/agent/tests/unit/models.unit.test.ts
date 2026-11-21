@@ -21,8 +21,8 @@ type Writable = Record<string, unknown>;
 const NAMES = Object.keys(routingTable);
 const CATEGORIES = NAMES.join(', ');
 const REVIEW = [
-  { harness: 'claude', id: 'opus', effort: 'high', priority: 0 },
-  { harness: 'codex', id: 'gpt-6-sol', effort: 'high', priority: 0 },
+  { harness: 'claude', id: 'claude-opus-5-5', effort: 'high', priority: 0 },
+  { harness: 'codex', id: 'gpt-6.2-sol', effort: 'high', priority: 1 },
 ];
 const IMAGE = [
   { harness: 'pi', id: 'openai/gpt-image-2.5/sunburst/edit', effort: 'high', priority: 0 },
@@ -67,15 +67,11 @@ describe('models() at the server entry', () => {
     ).toEqual(['image-high']);
   });
 
-  it('gives a row’s cells at one priority in the table’s order, each as an exact model with its priority', () => {
+  it('gives a row’s cells in priority order from 0, each as an exact model with its priority', () => {
     expect(models().review).toEqual({ kind: 'text', cells: REVIEW });
-  });
-
-  it('gives a row of unequal priorities in priority order from 0, whatever the table’s order', () => {
-    expect(routingTable.implementation.cells.map((cell) => cell.priority)).toEqual([1, 0]);
     expect(models(['implementation']).implementation.cells).toEqual([
-      { harness: 'codex', id: 'gpt-6-luna', effort: 'max', priority: 0 },
-      { harness: 'claude', id: 'opus', effort: 'medium', priority: 1 },
+      { harness: 'claude', id: 'claude-opus-5-5', effort: 'medium', priority: 0 },
+      { harness: 'codex', id: 'gpt-6-luna', effort: 'max', priority: 1 },
     ]);
   });
 

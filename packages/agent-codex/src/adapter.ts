@@ -542,7 +542,8 @@ class CodexSession implements HarnessSession {
 
   /**
    * Stops the thread's background terminals before the core sees the turn end: a yielded `exec_command` outlives
-   * `turn/completed` and no config refuses it on 0.157.1 (D29 Phase 4 execution).
+   * `turn/completed` and no config refused it on 0.157.1, where it was measured (D29 Phase 4 execution); the clean
+   * stays on the pinned 0.169.0.
    */
   private async cleanBackground(): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | undefined;

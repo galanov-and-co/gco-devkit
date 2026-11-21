@@ -1,7 +1,7 @@
 // Codex's error kinds (D6, D15's Codex table, D19). A turn ends in error at `turn/completed` with `status: 'failed'`,
 // its kind from `turn.error.codexErrorInfo`; on `usageLimitExceeded` the reset time comes from
 // `account/rateLimits/read`. The generated protocol's errors carry no retry delay (`TurnError`, `ErrorNotification`,
-// `CodexErrorInfo` on 0.157.1), so no Codex error sets `retryAfterMs`.
+// `CodexErrorInfo` on the pinned 0.169.0), so no Codex error sets `retryAfterMs`.
 import { AgentError, type ErrorKind } from '@galanov-and-co/agent/harness';
 
 import type { CodexErrorInfo } from './protocol/v2/CodexErrorInfo.js';
@@ -15,9 +15,15 @@ const NAMED: Readonly<Record<string, ErrorKind>> = {
   rateLimitExceeded: 'limit',
   serverOverloaded: 'transient',
   internalServerError: 'transient',
+  // New on 0.169.0: a capacity the provider lacks for now. `inferenceHookDenied` (a workspace hook blocked the
+  // request) and `tooManyDenials` stay `unknown` until their class is measured (gco-devkit#1430).
+  flexUnavailable: 'transient',
+  policyCapacityUnavailable: 'transient',
   cyberPolicy: 'refusal',
   misalignmentPolicyViolation: 'refusal',
   badRequest: 'invalid',
+  // New on 0.169.0: the model id is not served, which a retry never changes.
+  modelNotFound: 'invalid',
 };
 
 /** The variants that carry the upstream HTTP status, each classed by it. */
@@ -76,8 +82,8 @@ export function latestReset(
 }
 
 /**
- * The vendor's message when a turn under `other` carries the upstream 400 `invalid_json_schema` body, as 0.157.1 sends
- * an output schema the provider refuses (D29 Phase 4 execution).
+ * The vendor's message when a turn under `other` carries the upstream 400 `invalid_json_schema` body, as 0.157.1 and
+ * the pinned 0.169.0 send an output schema the provider refuses (D29 Phase 4 execution; live L22, 2026-11-21).
  */
 function schemaRefusal(error: TurnError | null | undefined): string | undefined {
   if (error?.codexErrorInfo !== 'other') return undefined;

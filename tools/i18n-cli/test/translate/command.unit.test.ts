@@ -321,7 +321,7 @@ describe('gco-i18n translate', () => {
     expect(named.out[1]).toBe(
       'i18n translate: 4 calls, 332 output tokens, 2 files written\n' +
         `fr: 5 written, 5 retried on ${RETRY_ROW}, verdict cannot\n` +
-        `  over the qualification threshold: a "cannot" verdict from ${RETRY_ROW} (claude fable): no written standard\n`,
+        `  over the qualification threshold: a "cannot" verdict from ${RETRY_ROW} (claude claude-opus-5-5): no written standard\n`,
     );
     expect(named.posts).toHaveLength(1);
     expect(readLock(path.join(root, LOCK_FILE)).languages['fr']?.verdict).toMatchObject({ value: 'cannot', reason: 'no written standard' });
@@ -374,7 +374,7 @@ describe('gco-i18n translate', () => {
       'i18n translate: 2 calls, N output tokens, 2 files written\n' +
         'fr: 1 written, verdict native\n' +
         '  verdict native on part of the language: not recorded, the language keeps cannot (gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> --redo fr judges every key)\n' +
-        `  over the qualification threshold: a "cannot" verdict from ${RETRY_ROW} (claude fable): no written standard\n`,
+        `  over the qualification threshold: a "cannot" verdict from ${RETRY_ROW} (claude claude-opus-5-5): no written standard\n`,
     );
     expect(readLock(path.join(root, LOCK_FILE)).languages['fr']?.verdict).toMatchObject({ value: 'cannot', reason: 'no written standard' });
     const all = deps();
@@ -408,7 +408,7 @@ describe('gco-i18n translate', () => {
     const root = synced();
     const { injected, client, out } = deps();
     expect(await translateCommand([...FLAGS, '--root', root], injected)).toBe(0);
-    expect(out[0]).toBe(`${DEFAULT_ROW}: claude opus translates, codex gpt-6-sol reviews; retry ${RETRY_ROW}: claude fable translates, codex gpt-6-astra reviews\n`);
+    expect(out[0]).toBe(`${DEFAULT_ROW}: claude claude-opus-5-5 translates, codex gpt-6.2-sol reviews; retry ${RETRY_ROW}: claude claude-opus-5-5 translates, codex gpt-6.2-astra reviews\n`);
     expect(out[1]).toMatch(/^i18n translate: 4 calls, \d+ output tokens, \d+ files written\nfr: 5 written, verdict native\nru: 5 written, verdict native\nen-XA: 5 written\nar-XB: 5 written\n$/);
     expect(client.requests.map((r) => r.cell.row)).toEqual(Array(4).fill(DEFAULT_ROW));
     expect(readLock(path.join(root, LOCK_FILE)).ledger['owner-2026-09-30.a']).toMatchObject({ calls: 4 });
@@ -421,7 +421,7 @@ describe('gco-i18n translate', () => {
     const root = synced();
     const { injected, client, out } = deps({ review: disputing });
     await translateCommand([...FLAGS, '--category', RETRY_ROW, '--only', 'fr', '--root', root], injected);
-    expect(out[0]).toBe(`${RETRY_ROW}: claude fable translates, codex gpt-6-astra reviews\n`);
+    expect(out[0]).toBe(`${RETRY_ROW}: claude claude-opus-5-5 translates, codex gpt-6.2-astra reviews\n`);
     expect(new Set(client.requests.map((r) => r.cell.row))).toEqual(new Set([RETRY_ROW]));
   });
 
@@ -429,16 +429,17 @@ describe('gco-i18n translate', () => {
     const root = synced();
     const { injected, out } = deps({ loggedIn: ['codex'] });
     await translateCommand([...FLAGS, '--only', 'fr', '--root', root], injected);
-    expect(out[0]).toBe(`${DEFAULT_ROW}: codex gpt-6-sol translates, codex gpt-6-sol reviews; retry ${RETRY_ROW}: codex gpt-6-astra translates, codex gpt-6-astra reviews\n`);
+    expect(out[0]).toBe(`${DEFAULT_ROW}: codex gpt-6.2-sol translates, codex gpt-6.2-sol reviews; retry ${RETRY_ROW}: codex gpt-6.2-astra translates, codex gpt-6.2-astra reviews\n`);
     expect(out[1]).toContain("\n  single-provider: reviewed on the translator's provider, the only one logged in or named by --providers\n");
   });
 
-  it('--providers claude runs Claude only, each row reviewed by the other Claude model (PD-129); an unknown provider is a usage error', async () => {
+  it('--providers claude runs Claude only; the partner row names the same Claude model, so each row reviews on the translator\'s cell (PD-18); an unknown provider is a usage error', async () => {
     const root = synced();
     const { injected, client, out } = deps({ review: disputing });
     await translateCommand([...FLAGS, '--providers', 'claude', '--only', 'fr', '--root', root], injected);
-    expect(out[0]).toBe(`${DEFAULT_ROW}: claude opus translates, claude fable reviews; retry ${RETRY_ROW}: claude fable translates, claude opus reviews\n`);
+    expect(out[0]).toBe(`${DEFAULT_ROW}: claude claude-opus-5-5 translates, claude claude-opus-5-5 reviews; retry ${RETRY_ROW}: claude claude-opus-5-5 translates, claude claude-opus-5-5 reviews\n`);
     expect(new Set(client.requests.map((r) => r.cell.provider))).toEqual(new Set(['claude']));
+    expect(out[1]).toContain("\n  single-provider: reviewed on the translator's provider, the only one logged in or named by --providers\n");
     // Each call, review included, runs on a cell the routing table lists under the row it is labelled with.
     const table: Record<string, Awaited<ReturnType<typeof rowCells>>> = { [DEFAULT_ROW]: await rowCells(DEFAULT_ROW), [RETRY_ROW]: await rowCells(RETRY_ROW) };
     const onTable = (c: { row: string; provider: string; model: string }) => table[c.row]?.some((m) => m.provider === c.provider && m.model === c.model) === true;
@@ -446,7 +447,7 @@ describe('gco-i18n translate', () => {
     expect(client.requests.some((r) => r.kind === 'review')).toBe(true);
     const fixed = deps();
     await translateCommand([...FLAGS, '--providers', 'claude', '--category', RETRY_ROW, '--only', 'fr', '--root', synced()], fixed.injected);
-    expect(fixed.out[0]).toBe(`${RETRY_ROW}: claude fable translates, claude opus reviews\n`);
+    expect(fixed.out[0]).toBe(`${RETRY_ROW}: claude claude-opus-5-5 translates, claude claude-opus-5-5 reviews\n`);
     for (const value of ['', 'nope', 'claude,nope']) {
       const refused = deps();
       expect(await translateCommand([...FLAGS, '--providers', value, '--root', synced()], refused.injected)).toBe(2);
@@ -516,7 +517,7 @@ describe('gco-i18n translate', () => {
     expect(await translateCommand([...FLAGS, '--only', 'fr', '--issues-dry-run', '--root', root], injected)).toBe(1);
     const text = out.join('');
     expect(text).toContain('\n  disputed home.title: a calque\n');
-    expect(text).toContain(`\n  over the qualification threshold: 5 failing keys: 5 of 5 keys disputed on ${RETRY_ROW} (codex gpt-6-astra)\n`);
+    expect(text).toContain(`\n  over the qualification threshold: 5 failing keys: 5 of 5 keys disputed on ${RETRY_ROW} (codex gpt-6.2-astra)\n`);
     expect(text).toContain('exclusion issue (dry run): create repos/galanov-and-co/gco-devkit/issues\n');
     expect(text).toContain('"title": "`fr` fails language qualification"');
     expect(posts).toEqual([]);
