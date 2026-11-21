@@ -28,11 +28,11 @@ import {
   renameProblems,
   type Renames,
   ROWS_SECTION,
-  SCAFFOLD_LIST_PATH,
   VITEST_CONFIGS,
   withCommittedRenames,
 } from '../../scripts/acceptance-inventory.js';
 import { runGoModTidy } from '../../src/scaffold/go-mod-tidy.js';
+import { SCAFFOLD_LIST_PATH } from '../selection.js';
 import { generateViaCreate } from '../harness/generate.js';
 import { ledgerProblems, type Ledger, type LedgerEntry } from '../harness/ledger.js';
 import { generatedFileHashes, scaffoldEntryLine } from '../harness/structural.js';
@@ -44,6 +44,7 @@ import { getScenario } from '../scenarios.js';
 vi.mock('../../src/scaffold/go-mod-tidy.js', () => ({ runGoModTidy: vi.fn() }));
 
 const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..', '..');
+const SCAFFOLD_LIST_FILE = path.join(PACKAGE_ROOT, '..', '..', SCAFFOLD_LIST_PATH);
 
 // `generatedFileHashes` removes each scenario, but not the suite root they share (gco-devkit#536).
 afterAll(cleanupAll);
@@ -410,14 +411,14 @@ describe('the scaffold list', () => {
   });
 
   it('lists the symlink and executables full-multi-stack generates', () => {
-    const list = JSON.parse(readFileSync(SCAFFOLD_LIST_PATH, 'utf8')) as Record<string, string[]>;
+    const list = JSON.parse(readFileSync(SCAFFOLD_LIST_FILE, 'utf8')) as Record<string, string[]>;
     const lines = list['full-multi-stack'] ?? [];
     expect(lines).toContain('CLAUDE.md 120000 -> AGENTS.md');
     expect(lines.filter((line) => line.includes(' 100755 ')).length).toBeGreaterThan(0);
   });
 
   it('holds no absolute path', () => {
-    const text = readFileSync(SCAFFOLD_LIST_PATH, 'utf8');
+    const text = readFileSync(SCAFFOLD_LIST_FILE, 'utf8');
     expect(text).not.toMatch(/\/(Users|home|private|var|tmp)\//);
     expect(text).not.toContain('link:');
   });

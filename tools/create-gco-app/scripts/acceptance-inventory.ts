@@ -60,12 +60,13 @@ import { generatedFileHashes } from '../acceptance/harness/structural.js';
 import { runRowKeys } from '../acceptance/harness/run.js';
 import { cleanupAll } from '../acceptance/harness/workspace.js';
 import { SCENARIOS } from '../acceptance/scenarios.js';
+import { SCAFFOLD_LIST_PATH, type ScaffoldList } from '../acceptance/selection.js';
 import { fullRunFiles, suiteFiles } from './acceptance-shards.mjs';
 
 const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..');
 const INVENTORY_DIR = path.join(PACKAGE_ROOT, 'acceptance', 'inventory');
 export const INVENTORY_PATH = path.join(INVENTORY_DIR, 'inventory.json');
-export const SCAFFOLD_LIST_PATH = path.join(INVENTORY_DIR, 'scaffold-list.json');
+const SCAFFOLD_LIST_FILE = path.join(PACKAGE_ROOT, '..', '..', SCAFFOLD_LIST_PATH);
 
 /** The inventory section that holds the row keys, each as `<family>/<key> laterInstances=<flag>`. */
 export const ROWS_SECTION = 'runRows';
@@ -100,9 +101,6 @@ export type InventoryRecord = object;
 function sectionsOf(doc: InventoryRecord): Record<string, unknown> {
   return doc as Record<string, unknown>;
 }
-
-/** Per scenario slug, `<path> <sha256>` for every generated file. */
-export type ScaffoldList = Record<string, readonly string[]>;
 
 interface ListedTest {
   readonly name: string;
@@ -412,7 +410,7 @@ async function check(base?: string, acceptanceListing?: string): Promise<number>
   // The map is committed data the suite does not produce, so the fresh read carries the committed one.
   const records: [string, unknown, unknown][] = [
     [INVENTORY_PATH, committed, withCommittedRenames(fresh, committed)],
-    [SCAFFOLD_LIST_PATH, await readCommitted(SCAFFOLD_LIST_PATH), await readScaffoldList()],
+    [SCAFFOLD_LIST_FILE, await readCommitted(SCAFFOLD_LIST_FILE), await readScaffoldList()],
   ];
   for (const [file, before, now] of records) {
     const diff = diffLines(recordLines(before), recordLines(now));
@@ -479,8 +477,8 @@ async function mappedCheck(ref: string, renames: Renames, fresh: Inventory): Pro
 async function write(): Promise<number> {
   const committed = (await readCommitted(INVENTORY_PATH)) as Partial<Inventory>;
   await writeFile(INVENTORY_PATH, serialize(withCommittedRenames(await readInventory(), committed)));
-  await writeFile(SCAFFOLD_LIST_PATH, serialize(await readScaffoldList()));
-  console.log(`wrote ${path.relative(PACKAGE_ROOT, INVENTORY_PATH)} and ${path.relative(PACKAGE_ROOT, SCAFFOLD_LIST_PATH)}`);
+  await writeFile(SCAFFOLD_LIST_FILE, serialize(await readScaffoldList()));
+  console.log(`wrote ${path.relative(PACKAGE_ROOT, INVENTORY_PATH)} and ${path.relative(PACKAGE_ROOT, SCAFFOLD_LIST_FILE)}`);
   return 0;
 }
 

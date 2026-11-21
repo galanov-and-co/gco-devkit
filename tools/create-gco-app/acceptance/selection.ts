@@ -14,6 +14,8 @@
  *   suite or the contract suite runs it;
  * - a path no rule matches selects everything.
  *
+ * A rule may select `'output'`: the root templates select by what they emit (`selectFiles`'s `lists`).
+ *
  * The selection never holds a file that is not on disk, so a file the change deletes is never selected.
  *
  * `scripts/acceptance-affected.ts` (`test:acceptance:affected`) runs the selection locally; devkit CI's planner
@@ -30,8 +32,8 @@ const TESTS_DIR = 'acceptance/tests';
 export interface SelectionRule {
   /** A path prefix relative to the repository root; a directory ends with `/`. */
   readonly match: string;
-  /** Acceptance file stems (`run-worker-checks`), or `'all'`. */
-  readonly select: 'all' | readonly string[];
+  /** Acceptance file stems (`run-worker-checks`), `'all'`, or `'output'`: by the scaffold's emitted change. */
+  readonly select: 'all' | 'output' | readonly string[];
   readonly reason: string;
 }
 
@@ -41,8 +43,25 @@ export interface PathMatch {
   /** The rule's `match`, or `undefined` for a built-in kind. */
   readonly match: string | undefined;
   readonly reason: string;
-  /** `'all'`, or the files it selects, package-relative (`acceptance/tests/<stem>.acceptance.test.ts`). */
-  readonly selects: 'all' | readonly string[];
+  /**
+   * `'all'`, `'output'` (the selection's `output` decides), or the files it selects, package-relative
+   * (`acceptance/tests/<stem>.acceptance.test.ts`).
+   */
+  readonly selects: 'all' | 'output' | readonly string[];
+}
+
+/** An emitted path of the scaffold's change, and whether it is in `ROOT_LEAF_OUTPUTS`. */
+export interface EmittedPath {
+  readonly path: string;
+  readonly leaf: boolean;
+}
+
+/** What the `'output'` paths selected, and why. */
+export interface OutputSelection {
+  readonly all: boolean;
+  readonly reason: string;
+  /** The emitted change; empty when the lists could not be read. */
+  readonly emitted: readonly EmittedPath[];
 }
 
 /** The selection of one change. */
@@ -52,6 +71,8 @@ export interface Selection {
   /** The selected files on disk, package-relative and sorted. */
   readonly files: readonly string[];
   readonly matches: readonly PathMatch[];
+  /** Set when a changed path matched an `'output'` rule. */
+  readonly output?: OutputSelection;
 }
 
 /** The package-relative path of an acceptance file stem. */
@@ -144,6 +165,115 @@ const POSTGRES = ['run-dev-image-start', 'run-postgres-database', ...GO] as cons
 
 const family = (files: readonly string[]): readonly string[] => [...new Set([...files, ...CROSS_CUTTING])].sort();
 
+/** The cross-cutting set, package-relative: what every family selects, and what a leaf-only emitted change selects. */
+export const CROSS_CUTTING_FILES: readonly string[] = family([]).map(acceptanceFile).sort();
+
+/**
+ * The emitted root files only root tooling and agents read, every acceptance reader of each in the cross-cutting set.
+ * Exact paths, never a directory: an emitted path not named here selects everything. An acceptance file outside the
+ * cross-cutting set that starts reading one of these removes it here in the same change.
+ */
+export const ROOT_LEAF_OUTPUTS: readonly string[] = [
+  '.ai/mcp/mcp.json',
+  '.claude/settings.json',
+  '.codex/config.toml',
+  '.codex/hooks.json',
+  '.gitleaks.toml',
+  '.mcp.json',
+  '.semgrepignore',
+  'AGENTS.md',
+  'CLAUDE.md',
+  'README.md',
+  'commitlint.config.js',
+  'osv-scanner.toml',
+  'renovate.json',
+  'scripts/check-maturity-gate.mjs',
+];
+
+/** The committed scaffold list, repository-relative: each scenario's emitted files, one line per path. */
+export const SCAFFOLD_LIST_PATH = pkg('acceptance/inventory/scaffold-list.json');
+
+/** A parsed scaffold list: per scenario, `<path> <mode> <sha256>` or `<path> 120000 -> <target>` lines. */
+export type ScaffoldList = Readonly<Record<string, readonly string[]>>;
+
+/** The scaffold lists at the change's base and head. */
+export interface ScaffoldLists {
+  readonly base: ScaffoldList;
+  readonly head: ScaffoldList;
+}
+
+/** The emitted path of a scaffold-list line: the text before its mode. Throws on a line of neither shape. */
+function linePath(line: string): string {
+  const found = /^(.+) 10(?:0644|0755) [0-9a-f]{64}$/.exec(line) ?? /^(.+?) 120000 -> .+$/.exec(line);
+  if (found === null) throw new Error(`not a scaffold-list line: ${JSON.stringify(line)}`);
+  return found[1]!;
+}
+
+/** The scaffold list in `text`; throws unless it is an object of scenarios, each a list of scaffold-list lines. */
+export function parseScaffoldList(text: string): ScaffoldList {
+  const list: unknown = JSON.parse(text);
+  if (list === null || typeof list !== 'object' || Array.isArray(list)) throw new Error('not an object of scenarios');
+  for (const [scenario, lines] of Object.entries(list)) {
+    if (!Array.isArray(lines)) throw new Error(`scenario ${scenario} is not a list`);
+    for (const line of lines) {
+      if (typeof line !== 'string') throw new Error(`scenario ${scenario} holds a non-string line`);
+      linePath(line);
+    }
+  }
+  return list as ScaffoldList;
+}
+
+/**
+ * The committed scaffold list `read` returns, parsed; `read` returns `undefined` when the list is absent at `where`
+ * (`HEAD^1`, `the working tree`). Throws, naming `where`, when the list is absent, `read` fails (with its error), or the
+ * text is not a scaffold list.
+ */
+export function readCommittedScaffoldList(where: string, read: () => string | undefined): ScaffoldList {
+  let text: string | undefined;
+  try {
+    text = read();
+  } catch (err) {
+    // One line: git's error spans several, and the planner's log prints one reason per line.
+    const cause = (err as Error).message.replace(/\s+/g, ' ').trim();
+    throw new Error(`the scaffold list at ${where} could not be read (${cause})`);
+  }
+  if (text === undefined) throw new Error(`the scaffold list is missing at ${where}`);
+  try {
+    return parseScaffoldList(text);
+  } catch (err) {
+    throw new Error(`the scaffold list at ${where} cannot be parsed (${(err as Error).message})`);
+  }
+}
+
+/** The sorted emitted paths whose line differs between `base` and `head` in any scenario, either list's alone included. */
+export function emittedChanges(base: ScaffoldList, head: ScaffoldList): string[] {
+  const paths = new Set<string>();
+  for (const scenario of new Set([...Object.keys(base), ...Object.keys(head)])) {
+    const before = new Set(base[scenario] ?? []);
+    const after = new Set(head[scenario] ?? []);
+    for (const line of before) if (!after.has(line)) paths.add(linePath(line));
+    for (const line of after) if (!before.has(line)) paths.add(linePath(line));
+  }
+  return [...paths].sort();
+}
+
+/** What the `'output'` paths select: the cross-cutting set when every emitted path is a leaf, everything otherwise. */
+function selectByOutput(lists: (() => ScaffoldLists) | undefined): OutputSelection {
+  if (lists === undefined) return { all: true, reason: 'no scaffold lists were read: everything', emitted: [] };
+  let read: ScaffoldLists;
+  try {
+    read = lists();
+  } catch (err) {
+    return { all: true, reason: `${(err as Error).message}: everything`, emitted: [] };
+  }
+  const emitted = emittedChanges(read.base, read.head).map((path) => ({ path, leaf: ROOT_LEAF_OUTPUTS.includes(path) }));
+  if (emitted.length === 0) return { all: true, reason: 'the emitted change is empty: everything', emitted };
+  if (emitted.every((e) => e.leaf)) {
+    return { all: false, reason: 'every emitted path is a root file only root tooling and agents read: the cross-cutting set', emitted };
+  }
+  return { all: true, reason: 'an emitted path is not in ROOT_LEAF_OUTPUTS: everything', emitted };
+}
+
 /**
  * A component's or database's `package.json.eta`. pnpm resolves an unpinned peer across the whole workspace, so any
  * importer's dependencies can hand the mobile tree a second copy of a package: `run-mobile-checks` is the one file that
@@ -171,7 +301,12 @@ export const SELECTION_RULES: readonly SelectionRule[] = [
   // Global paths: every scaffold reads them.
   { match: pkg('src/'), select: 'all', reason: 'the create/add engine and the manifest: every scaffold' },
   { match: pkg('dependencies/'), select: 'all', reason: 'the template catalog: every scaffold installs it' },
-  { match: pkg('templates/root/'), select: 'all', reason: 'the root templates: every scaffold' },
+  { match: pkg('templates/root/'), select: 'output', reason: 'the root templates: by what they emit' },
+  {
+    match: pkg('templates/root/i18n/'),
+    select: 'all',
+    reason: 'the i18n catalogs: what a project receives varies with its i18n tier, and the scaffold list renders one',
+  },
   {
     match: pkg('templates/.github/workflows/common/'),
     select: 'all',
@@ -196,6 +331,11 @@ export const SELECTION_RULES: readonly SelectionRule[] = [
   },
   { match: pkg('acceptance/durations.json'), select: [], reason: "the packer's weights: no scaffold reads them" },
   { match: pkg('README.md'), select: [], reason: "the package's own README: no scaffold reads it" },
+  {
+    match: 'osv-scanner.toml',
+    select: [],
+    reason: "devkit's own OSV ledger: devkit's OSV scan reads it, no scaffold does",
+  },
   {
     match: '.release-please-manifest.json',
     select: [],
@@ -323,24 +463,42 @@ export function matchPath(file: string, rules: readonly SelectionRule[] = SELECT
     path: file,
     match: best.match,
     reason: best.reason,
-    selects: best.select === 'all' ? 'all' : best.select.map(acceptanceFile),
+    selects: typeof best.select === 'string' ? best.select : best.select.map(acceptanceFile),
   };
 }
 
 /**
  * The acceptance files a change selects. `changed` holds repository-relative paths; `suite` the acceptance files on
- * disk, package-relative, so a deleted file is never selected and `'all'` means every file on disk.
+ * disk, package-relative, so a deleted file is never selected and `'all'` means every file on disk. `lists` reads the
+ * scaffold lists at the change's base and head; it is called only when a path matches an `'output'` rule, and when it
+ * is absent or throws, that path selects everything.
  */
 export function selectFiles(
   changed: readonly string[],
-  { suite, rules = SELECTION_RULES }: { readonly suite: readonly string[]; readonly rules?: readonly SelectionRule[] },
+  {
+    suite,
+    rules = SELECTION_RULES,
+    lists,
+  }: {
+    readonly suite: readonly string[];
+    readonly rules?: readonly SelectionRule[];
+    readonly lists?: () => ScaffoldLists;
+  },
 ): Selection {
   assertUniqueMatches(rules);
   const onDisk = new Set(suite);
   const matched = [...new Set(changed)].sort().map((file) => matchPath(file, rules));
-  const all = matched.some((m) => m.selects === 'all');
-  const picked = all ? suite : matched.flatMap((m) => (m.selects === 'all' ? [] : m.selects));
-  return { all, files: [...new Set(picked)].filter((f) => onDisk.has(f)).sort(), matches: matched };
+  const output = matched.some((m) => m.selects === 'output') ? selectByOutput(lists) : undefined;
+  const all = matched.some((m) => m.selects === 'all') || output?.all === true;
+  const picked = all
+    ? suite
+    : [...matched.flatMap((m) => (typeof m.selects === 'string' ? [] : m.selects)), ...(output ? CROSS_CUTTING_FILES : [])];
+  return {
+    all,
+    files: [...new Set(picked)].filter((f) => onDisk.has(f)).sort(),
+    matches: matched,
+    ...(output && { output }),
+  };
 }
 
 /**
@@ -363,7 +521,7 @@ export function ruleProblems({
   readonly families: readonly string[];
 }): string[] {
   const problems = duplicateMatches(rules).map((m) => `two rules match ${m}`);
-  const targets = new Set(rules.flatMap((r) => (r.select === 'all' ? [] : r.select.map(acceptanceFile))));
+  const targets = new Set(rules.flatMap((r) => (typeof r.select === 'string' ? [] : r.select.map(acceptanceFile))));
   for (const target of [...targets].sort()) {
     if (!suite.includes(target)) problems.push(`a rule selects ${target}, which does not exist`);
   }

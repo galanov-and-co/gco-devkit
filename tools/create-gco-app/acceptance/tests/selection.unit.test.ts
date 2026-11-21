@@ -13,14 +13,22 @@ import { describe, expect, it } from 'vitest';
 import { runRowKeys } from '../harness/run.js';
 import {
   acceptanceFile,
+  CROSS_CUTTING_FILES,
+  emittedChanges,
   matchPath,
   PACKAGE,
+  parseScaffoldList,
+  readCommittedScaffoldList,
+  ROOT_LEAF_OUTPUTS,
   ruleProblems,
+  SCAFFOLD_LIST_PATH,
+  type ScaffoldList,
+  type ScaffoldLists,
   selectFiles,
   SELECTION_RULES,
   type SelectionRule,
 } from '../selection.js';
-import { groups, HOSTED_FILES, suiteFiles } from '../../scripts/acceptance-shards.mjs';
+import { groups, HERMES_FILE, HOSTED_FILES, suiteFiles, VISUAL_FILE } from '../../scripts/acceptance-shards.mjs';
 
 const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..', '..');
 const suite = suiteFiles(PACKAGE_ROOT);
@@ -272,11 +280,10 @@ describe('golden diffs per family', () => {
     expect(selection.files).toEqual(suite);
   });
 
-  it('a global path selects everything: the engine, the catalog, the root templates, the harness', () => {
+  it('a global path selects everything: the engine, the catalog, the harness', () => {
     for (const global of [
       p('src/create.ts'),
       p('dependencies/pnpm/pnpm-workspace.yaml'),
-      p('templates/root/package.json.eta'),
       p('acceptance/harness/run.ts'),
       p('acceptance/scenarios.ts'),
       p('acceptance/global-setup.ts'),
@@ -308,6 +315,130 @@ describe('golden diffs per family', () => {
     expect(selectFiles([p(deleted)], { suite: without }).files).toEqual([]);
     expect(selectFiles([GOLDENS['go']!.path], { suite: without }).files).not.toContain(deleted);
     expect(selectFiles([p('src/create.ts')], { suite: without }).files).toEqual(without);
+  });
+});
+
+describe('the root templates select by what they emit', () => {
+  const ROOT_TEMPLATE = p('templates/root/osv-scanner.toml.eta');
+  const LIST = SCAFFOLD_LIST_PATH;
+  const sha = (c: string) => c.repeat(64);
+  const file = (emitted: string, c = 'a', mode = '100644') => `${emitted} ${mode} ${sha(c)}`;
+  /** One scaffold list holding `lines` in each of `scenarios` scenarios. */
+  const list = (lines: string[], scenarios = 13): ScaffoldList =>
+    Object.fromEntries(Array.from({ length: scenarios }, (_, i) => [`scenario-${String(i + 1)}`, lines]));
+  const BASE = [file('compose.yaml'), file('osv-scanner.toml'), file('apps/api/src/index.ts'), 'CLAUDE.md 120000 -> AGENTS.md'];
+  /** The lists of a change that rewrites the `from` line to `to` in every scenario. */
+  const rewrite = (from: string, to: string): ScaffoldLists => ({
+    base: list(BASE),
+    head: list(BASE.map((line) => (line === from ? to : line))),
+  });
+  const leafChange = rewrite(file('osv-scanner.toml'), file('osv-scanner.toml', 'b'));
+  const withLists = (changed: string[], lists?: ScaffoldLists) =>
+    selectFiles(changed, { suite, lists: lists && (() => lists) });
+
+  it("gco-devkit#1423's emitted change, osv-scanner.toml in all 13 scenarios, selects exactly the cross-cutting set", () => {
+    const selection = withLists([ROOT_TEMPLATE, LIST], leafChange);
+    expect(selection.all).toBe(false);
+    expect(selection.files).toEqual(CROSS_CUTTING_FILES);
+    expect(selection.files).not.toContain(VISUAL_FILE);
+    expect(selection.files).not.toContain(HERMES_FILE);
+  });
+
+  it("devkit's own osv-scanner.toml beside the template's ledger and the list, gco-devkit#1320's shape, selects exactly the cross-cutting set", () => {
+    expect(select(['osv-scanner.toml'])).toMatchObject({ all: false, files: [] });
+    const selection = withLists(['osv-scanner.toml', ROOT_TEMPLATE, LIST], leafChange);
+    expect(selection.all).toBe(false);
+    expect(selection.files).toEqual(CROSS_CUTTING_FILES);
+  });
+
+  it('an emitted compose.yaml selects everything', () => {
+    const selection = withLists([ROOT_TEMPLATE, LIST], rewrite(file('compose.yaml'), file('compose.yaml', 'b')));
+    expect(selection.all).toBe(true);
+    expect(selection.files).toEqual(suite);
+  });
+
+  it('an emitted root file the leaf list does not name selects everything', () => {
+    const unnamed = '.unnamed-root-file';
+    expect(ROOT_LEAF_OUTPUTS).not.toContain(unnamed);
+    const lists = { base: list(BASE), head: list([...BASE, file(unnamed)]) };
+    expect(withLists([ROOT_TEMPLATE, LIST], lists)).toMatchObject({ all: true, files: suite });
+  });
+
+  it('a leaf path beside a component path selects everything', () => {
+    const lists = {
+      base: list(BASE),
+      head: list([file('compose.yaml'), file('osv-scanner.toml', 'b'), file('apps/api/src/index.ts', 'b'), BASE[3]!]),
+    };
+    expect(withLists([ROOT_TEMPLATE, LIST], lists)).toMatchObject({ all: true, files: suite });
+  });
+
+  it('an empty emitted change selects everything', () => {
+    expect(withLists([ROOT_TEMPLATE], { base: list(BASE), head: list(BASE) })).toMatchObject({ all: true, files: suite });
+  });
+
+  it('a templates/root/i18n/ path selects everything, even beside a leaf-only emitted change', () => {
+    const selection = withLists([p('templates/root/i18n/en.json'), LIST], leafChange);
+    expect(selection).toMatchObject({ all: true, files: suite });
+  });
+
+  it('a family-only change selects its family whatever the lists hold', () => {
+    const lists = rewrite(file('compose.yaml'), file('compose.yaml', 'b'));
+    expect(withLists([GOLDENS['worker']!.path, LIST], lists).files).toEqual(select([GOLDENS['worker']!.path]).files);
+  });
+
+  it('a root template change with no lists selects everything', () => {
+    expect(withLists([ROOT_TEMPLATE])).toMatchObject({ all: true, files: suite });
+    expect(withLists([p('templates/root/package.json.eta')])).toMatchObject({ all: true, files: suite });
+  });
+
+  it('lists that cannot be read select everything, and the reason says why', () => {
+    const selection = selectFiles([ROOT_TEMPLATE], {
+      suite,
+      lists: () => {
+        throw new Error('the scaffold list at HEAD^1 is missing');
+      },
+    });
+    expect(selection).toMatchObject({ all: true, files: suite });
+    expect(selection.output?.reason).toContain('the scaffold list at HEAD^1 is missing');
+  });
+
+  it('emittedChanges reports a hash, a mode, an added and a removed path, and a scenario only one list has', () => {
+    const base = {
+      one: [file('hash'), file('mode'), file('removed'), 'link 120000 -> a b', file('same')],
+      gone: [file('only-in-gone')],
+    };
+    const head = {
+      one: [file('hash', 'b'), file('mode', 'a', '100755'), file('added'), 'link 120000 -> a c', file('same')],
+      fresh: [file('only-in-fresh')],
+    };
+    expect(emittedChanges(base, head)).toEqual(
+      ['added', 'hash', 'link', 'mode', 'only-in-fresh', 'only-in-gone', 'removed'].sort(),
+    );
+    expect(emittedChanges(head, head)).toEqual([]);
+  });
+
+  it('a path with spaces and a symlink target with spaces parse whole', () => {
+    expect(emittedChanges({ s: [] }, { s: [file('a dir/b c.txt'), 'x y 120000 -> p q 100644 z'] })).toEqual([
+      'a dir/b c.txt',
+      'x y',
+    ]);
+  });
+
+  it('parseScaffoldList refuses what is not a scaffold list', () => {
+    expect(parseScaffoldList(JSON.stringify({ s: [file('a')] }))).toEqual({ s: [file('a')] });
+    for (const text of ['', '[]', 'null', '{"s": "a"}', '{"s": ["a 100644 short"]}', '{"s": [1]}']) {
+      expect(() => parseScaffoldList(text), text).toThrow();
+    }
+  });
+
+  it('readCommittedScaffoldList tells an absent list from a failed read, and keeps the read error', () => {
+    expect(() => readCommittedScaffoldList('HEAD', () => undefined)).toThrow('the scaffold list is missing at HEAD');
+    expect(() =>
+      readCommittedScaffoldList('HEAD', () => {
+        throw new Error('Command failed: git show\nfatal: Not a valid object name\n');
+      }),
+    ).toThrow('the scaffold list at HEAD could not be read (Command failed: git show fatal: Not a valid object name)');
+    expect(() => readCommittedScaffoldList('HEAD', () => '[]')).toThrow(/the scaffold list at HEAD cannot be parsed/);
   });
 });
 

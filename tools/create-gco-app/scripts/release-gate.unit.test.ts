@@ -1,0 +1,828 @@
+/**
+ * The release gate: `release-gate.mjs decide`, and the two workflows that post its status.
+ *
+ * `decide` runs as CI runs it, `node release-gate.mjs decide`, with `gh` and `git` replaced on `PATH` by stubs that
+ * log every call and serve a scenario: the open pull requests, and the files of `origin/main` and of the release PR's
+ * head. The CI job's `run` step runs under bash as Actions runs it, with `curl` and `gh` stubbed the same way.
+ */
+
+import { spawnSync } from 'node:child_process';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { parse as parseYaml } from 'yaml';
+import { DEVKIT_ROOT } from '../acceptance/harness/devkit-root.js';
+import {
+  CATALOG_PATH,
+  CONTEXT,
+  DESCRIPTION_LIMIT,
+  RELEASE_BRANCH,
+  RELEASE_CONFIG_PATH,
+  RELEASE_PREFIX,
+} from './release-gate.mjs';
+
+const SCRIPT = path.join(DEVKIT_ROOT, 'tools/create-gco-app/scripts/release-gate.mjs');
+const WORKFLOWS = path.join(DEVKIT_ROOT, '.github/workflows');
+const MAIN = 'refs/remotes/origin/main';
+const HEAD_SHA = '1111111111111111111111111111111111111111';
+const OTHER_SHA = '2222222222222222222222222222222222222222';
+const LIBRARY_SHA = '3333333333333333333333333333333333333333';
+const TOOLKIT = '@galanov-and-co/openapi-toolkit';
+const I18N = '@galanov-and-co/i18n';
+
+const scratch = mkdtempSync(path.join(tmpdir(), 'cga-release-gate-unit-'));
+afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+
+/** A logging stub: every call appends `{cmd, args, stdin}` to `$FAKE_LOG`, then the body answers from `$FAKE_SCENARIO`. */
+function stub(name: string, body: string): void {
+  const file = path.join(scratch, 'bin', name);
+  writeFileSync(
+    file,
+    `#!${process.execPath}
+const { appendFileSync, readFileSync } = require('node:fs');
+const args = process.argv.slice(2);
+const stdin = args.includes('@-') ? readFileSync(0, 'utf8') : '';
+appendFileSync(process.env.FAKE_LOG, JSON.stringify({ cmd: ${JSON.stringify(name)}, args, stdin }) + '\\n');
+const sc = JSON.parse(readFileSync(process.env.FAKE_SCENARIO, 'utf8'));
+const out = (text) => { process.stdout.write(text); process.exit(0); };
+const die = (code, text) => { process.stderr.write(text + '\\n'); process.exit(code); };
+${body}
+die(1, 'unexpected ${name} call: ' + args.join(' '));
+`,
+  );
+  chmodSync(file, 0o755);
+}
+
+mkdirSync(path.join(scratch, 'bin'));
+stub(
+  'gh',
+  `if (args[0] === 'pr' && args[1] === 'list') {
+  if (sc.listFails) die(1, 'HTTP 502');
+  const at = args.indexOf('--limit');
+  out(JSON.stringify(sc.open.slice(0, at === -1 ? 30 : Number(args[at + 1]))));
+}
+if (args[0] === 'api') { if (sc.postFails) die(1, 'HTTP 422'); out('{}'); }`,
+);
+stub(
+  'git',
+  `if (sc.gitFails === args[0]) die(128, 'fatal: unable to access the remote');
+const tree = (ref) => (ref === ${JSON.stringify(MAIN)} ? sc.main : ref === sc.headSha ? sc.head : undefined);
+if (args[0] === 'rev-parse' && args[1] === '--is-shallow-repository') out(sc.shallow ? 'true\\n' : 'false\\n');
+if (args[0] === 'fetch') out('');
+if (args[0] === 'show') {
+  const at = args[1].indexOf(':');
+  const files = tree(args[1].slice(0, at));
+  const file = files?.[args[1].slice(at + 1)];
+  if (file === undefined) die(128, "fatal: path '" + args[1] + "' does not exist");
+  out(file);
+}
+if (args[0] === 'ls-tree') {
+  const files = tree(args[3]);
+  if (files === undefined) die(128, 'fatal: not a tree object');
+  const roots = args.slice(args.indexOf('--') + 1);
+  out(Object.keys(files).filter((f) => roots.some((r) => f.startsWith(r + '/'))).join('\\n') + '\\n');
+}`,
+);
+stub(
+  'curl',
+  `const url = args[args.length - 1];
+if (url.includes('/pulls?')) { if (sc.pullsFails) die(22, 'curl: (22) The requested URL returned error: 502'); out(JSON.stringify(sc.pulls)); }
+if (url.includes('/statuses/')) out('{}');`,
+);
+
+interface Call {
+  readonly cmd: string;
+  readonly args: string[];
+  readonly stdin: string;
+}
+interface Scenario {
+  open?: { number: number; headRefName: string; headRefOid: string }[];
+  listFails?: boolean;
+  postFails?: boolean;
+  gitFails?: string;
+  shallow?: boolean;
+  headSha?: string;
+  main?: Record<string, string>;
+  head?: Record<string, string>;
+  pulls?: unknown;
+  pullsFails?: boolean;
+}
+
+const pkg = (name: string, version: string): string => JSON.stringify({ name, version });
+/** A catalog file: `lines` in the default block, `mobile` in the named `mobile` catalog. */
+const catalogFile = (lines: string[], mobile: string[] = [`'${I18N}': 3.5.0`]): string =>
+  [
+    'catalog:',
+    "  '@astrojs/check': ^0.9.9",
+    ...lines.map((l) => `  ${l}`),
+    '  zod: ^4.0.0',
+    '',
+    'catalogs:',
+    '  expo:',
+    "    react-native: '0.81.0'",
+    '  mobile:',
+    ...mobile.map((l) => `    ${l}`),
+    '',
+  ].join('\n');
+
+/** Every pin exact and equal to main, one library release PR open for a package the catalog does not name. */
+function green(): Required<Pick<Scenario, 'open' | 'headSha' | 'main' | 'head'>> {
+  return {
+    open: [
+      { number: 5, headRefName: 'renovate/zod', headRefOid: OTHER_SHA },
+      { number: 7, headRefName: RELEASE_BRANCH, headRefOid: HEAD_SHA },
+      { number: 9, headRefName: `${RELEASE_PREFIX}vrt-runner`, headRefOid: LIBRARY_SHA },
+    ],
+    headSha: HEAD_SHA,
+    main: {
+      'packages/openapi-toolkit/package.json': pkg(TOOLKIT, '3.0.0'),
+      'packages/i18n/package.json': pkg(I18N, '3.5.0'),
+      'packages/vrt-runner/package.json': pkg('@galanov-and-co/vrt-runner', '2.1.1'),
+      'packages/unscoped/package.json': pkg('unscoped', '1.0.0'),
+      'tools/create-gco-app/package.json': pkg('@galanov-and-co/create-gco-app', '9.0.0'),
+      'tools/create-gco-app/templates/package.json': pkg(
+        '@galanov-and-co/not-a-workspace-package',
+        '1.0.0',
+      ),
+      [RELEASE_CONFIG_PATH]: JSON.stringify({
+        'separate-pull-requests': true,
+        packages: {
+          'packages/openapi-toolkit': { component: 'openapi-toolkit' },
+          'packages/i18n': { component: 'i18n' },
+          'packages/vrt-runner': { component: 'vrt-runner' },
+          'tools/create-gco-app': { component: 'create-gco-app' },
+        },
+      }),
+    },
+    head: { [CATALOG_PATH]: catalogFile([`'${I18N}': 3.5.0`, `'${TOOLKIT}': 3.0.0`]) },
+  };
+}
+
+let runs = 0;
+function decide(
+  scenario: Scenario,
+  flags: string[] = [],
+  env: Record<string, string> = { GH_TOKEN: 'token' },
+): { code: number | null; out: string; calls: Call[] } {
+  const dir = path.join(scratch, `run-${String(++runs)}`);
+  mkdirSync(dir);
+  const log = path.join(dir, 'calls.jsonl');
+  writeFileSync(log, '');
+  writeFileSync(path.join(dir, 'scenario.json'), JSON.stringify(scenario));
+  const result = spawnSync(process.execPath, [SCRIPT, 'decide', ...flags], {
+    encoding: 'utf8',
+    env: {
+      PATH: `${path.join(scratch, 'bin')}:${process.env['PATH'] ?? ''}`,
+      FAKE_LOG: log,
+      FAKE_SCENARIO: path.join(dir, 'scenario.json'),
+      GITHUB_SERVER_URL: 'https://github.com',
+      GITHUB_REPOSITORY: 'galanov-and-co/gco-devkit',
+      GITHUB_RUN_ID: '42',
+      ...env,
+    },
+  });
+  const calls = readFileSync(log, 'utf8')
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => JSON.parse(line) as Call);
+  return { code: result.status, out: `${result.stdout}${result.stderr}`, calls };
+}
+
+const ghCalls = (calls: Call[]): Call[] => calls.filter((c) => c.cmd === 'gh');
+interface Posted {
+  sha: string;
+  state?: string;
+  context?: string;
+  description?: string;
+  target_url?: string;
+}
+/** The statuses posted, one per `gh api` call. */
+function posts(calls: Call[]): Posted[] {
+  return ghCalls(calls)
+    .filter((c) => c.args[0] === 'api')
+    .map((c) => {
+      const fields: Posted & Record<string, string | undefined> = {
+        sha: c.args.find((a) => a.includes('/statuses/'))?.split('/statuses/')[1] ?? '',
+      };
+      c.args.forEach((arg, i) => {
+        if (c.args[i - 1] === '-f')
+          fields[arg.slice(0, arg.indexOf('='))] = arg.slice(arg.indexOf('=') + 1);
+      });
+      return fields;
+    });
+}
+
+describe('release-gate.mjs decide', () => {
+  it('posts success on the release head when every pin equals main and no named library is pending', () => {
+    const { code, calls } = decide(green());
+    expect(code).toBe(0);
+    expect(posts(calls)).toEqual([
+      {
+        sha: HEAD_SHA,
+        state: 'success',
+        context: CONTEXT,
+        description:
+          "every first-party pin equals main's version and no library release is pending",
+        target_url: 'https://github.com/galanov-and-co/gco-devkit/actions/runs/42',
+      },
+    ]);
+  });
+
+  it('makes two gh calls at most, lists every open PR live with no --label, and never watches a run', () => {
+    const { calls } = decide(green());
+    const gh = ghCalls(calls);
+    expect(gh).toHaveLength(2);
+    expect(gh[0]?.args.slice(0, 2)).toEqual(['pr', 'list']);
+    expect(gh[0]?.args).not.toContain('--label');
+    expect(gh[0]?.args).not.toContain('--search');
+    expect(gh.some((c) => c.args.includes('watch'))).toBe(false);
+  });
+
+  it('reads the catalog at the head it posts on and the workspace at origin/main', () => {
+    const { calls } = decide(green());
+    const shows = calls
+      .filter((c) => c.cmd === 'git' && c.args[0] === 'show')
+      .map((c) => c.args[1] ?? '');
+    expect(shows).toContain(`${HEAD_SHA}:${CATALOG_PATH}`);
+    expect(shows.filter((s) => !s.startsWith(`${MAIN}:`))).toEqual([`${HEAD_SHA}:${CATALOG_PATH}`]);
+    expect(posts(calls).map((p) => p.sha)).toEqual([HEAD_SHA]);
+  });
+
+  it('fetches main and the head in one call, at depth 1 in a shallow checkout and unbounded otherwise', () => {
+    const fetches = (scenario: Scenario): string[][] =>
+      decide(scenario)
+        .calls.filter((c) => c.cmd === 'git' && c.args[0] === 'fetch')
+        .map((c) => c.args);
+    const refs = ['origin', `+refs/heads/main:${MAIN}`, HEAD_SHA];
+    expect(fetches({ ...green(), shallow: true })).toEqual([
+      ['fetch', '--no-tags', '--depth=1', ...refs],
+    ]);
+    expect(fetches(green())).toEqual([['fetch', '--no-tags', ...refs]]);
+  });
+
+  const failure = (
+    scenario: Scenario,
+  ): { description: string; out: string; code: number | null } => {
+    const { code, out, calls } = decide(scenario);
+    const posted = posts(calls);
+    expect(posted.map((p) => [p.sha, p.state])).toEqual([[HEAD_SHA, 'failure']]);
+    return { description: posted[0]?.description ?? '', out, code };
+  };
+
+  it('fails a caret pin: a range never equals a version', () => {
+    const s = green();
+    s.head[CATALOG_PATH] = catalogFile([`'${I18N}': 3.5.0`, `'${TOOLKIT}': ^3.0.0`]);
+    const { description, code } = failure(s);
+    expect(code).toBe(0);
+    expect(description).toBe(`${TOOLKIT} is pinned at ^3.0.0; main has 3.0.0`);
+  });
+
+  it('compares a quoted pin of any shape, a union included, rather than skipping it', () => {
+    const s = green();
+    s.head[CATALOG_PATH] = catalogFile([
+      `'${I18N}': 3.5.0`,
+      `'${TOOLKIT}': '^3.0.0 || ^4.0.0' # moving`,
+    ]);
+    expect(failure(s).description).toBe(`${TOOLKIT} is pinned at ^3.0.0 || ^4.0.0; main has 3.0.0`);
+  });
+
+  it('reads the default block under a header with a comment or an anchor', () => {
+    for (const header of ['catalog: # pins', 'catalog: &base', "'catalog':"]) {
+      const s = green();
+      s.head[CATALOG_PATH] = catalogFile([`'${I18N}': 3.5.0`, `'${TOOLKIT}': 2.2.0`]).replace(
+        /^catalog:$/m,
+        header,
+      );
+      expect(failure(s).description).toBe(`${TOOLKIT} is pinned at 2.2.0; main has 3.0.0`);
+    }
+  });
+
+  it('posts error on a catalog it cannot read: a flow-mapped block, or a first-party name outside an entry', () => {
+    for (const text of [
+      `catalog: { '${TOOLKIT}': 3.0.0 }\n`,
+      catalogFile([`'${I18N}': 3.5.0`], [`m: { '${TOOLKIT}': 3.0.0 }`]),
+    ]) {
+      const s = green();
+      s.head[CATALOG_PATH] = text;
+      const { code, calls } = decide(s);
+      expect(code).toBe(1);
+      expect(posts(calls).map((p) => p.state)).toEqual(['error']);
+    }
+  });
+
+  it('reads a third-party entry whose comment names a first-party package', () => {
+    const s = green();
+    s.head[CATALOG_PATH] = catalogFile([
+      `'${I18N}': 3.5.0`,
+      `'${TOOLKIT}': 3.0.0`,
+      `typescript: 6.0.3 # held at 6: 7 waits for ${TOOLKIT}'s peer`,
+    ]);
+    const { code, calls } = decide(s);
+    expect(code).toBe(0);
+    expect(posts(calls).map((p) => p.state)).toEqual(['success']);
+  });
+
+  it('reads a catalog checked out with CRLF line endings', () => {
+    const s = green();
+    s.head[CATALOG_PATH] = catalogFile([`'${I18N}': 3.5.0`, `'${TOOLKIT}': 2.2.0`]).replace(
+      /\n/g,
+      '\r\n',
+    );
+    expect(failure(s).description).toBe(`${TOOLKIT} is pinned at 2.2.0; main has 3.0.0`);
+  });
+
+  it('reads no top-level block after the catalogs', () => {
+    const s = green();
+    s.head[CATALOG_PATH] =
+      `${catalogFile([`'${I18N}': 3.5.0`, `'${TOOLKIT}': 3.0.0`])}overrides:\n  '${TOOLKIT}': 1.0.0\n`;
+    const { code, calls } = decide(s);
+    expect(code).toBe(0);
+    expect(posts(calls).map((p) => p.state)).toEqual(['success']);
+  });
+
+  it('reads a first-party pin in a named catalog, so it is never passed unread', () => {
+    const s = green();
+    s.head[CATALOG_PATH] = catalogFile(
+      [`'${I18N}': 3.5.0`, `'${TOOLKIT}': 3.0.0`],
+      [`'${I18N}': ^3.4.1`],
+    );
+    expect(failure(s).description).toBe(`${I18N} is pinned at ^3.4.1; main has 3.5.0`);
+  });
+
+  it("fails a pin that differs from main's version", () => {
+    const s = green();
+    s.head[CATALOG_PATH] = catalogFile([`'${I18N}': 3.5.0`, `'${TOOLKIT}': 2.2.0`]);
+    expect(failure(s).description).toBe(`${TOOLKIT} is pinned at 2.2.0; main has 3.0.0`);
+  });
+
+  it('fails a first-party entry with no workspace package', () => {
+    const s = green();
+    s.head[CATALOG_PATH] = catalogFile([
+      `'${I18N}': 3.5.0`,
+      `'${TOOLKIT}': 3.0.0`,
+      "'@galanov-and-co/gone': 1.0.0",
+    ]);
+    expect(failure(s).description).toBe(
+      '@galanov-and-co/gone is in the catalog but is no workspace package',
+    );
+  });
+
+  it('fails a catalog read that finds no first-party entry', () => {
+    const s = green();
+    s.head[CATALOG_PATH] = catalogFile([], []);
+    expect(failure(s).description).toBe('the catalog read has no first-party entry');
+  });
+
+  it('fails a workspace read that finds no package', () => {
+    const s = green();
+    s.main = { [RELEASE_CONFIG_PATH]: s.main[RELEASE_CONFIG_PATH] ?? '' };
+    expect(failure(s).description).toBe('the read of origin/main found no workspace package');
+  });
+
+  it('fails an open library release PR for a component the catalog names', () => {
+    const s = green();
+    s.open.push({
+      number: 11,
+      headRefName: `${RELEASE_PREFIX}openapi-toolkit`,
+      headRefOid: LIBRARY_SHA,
+    });
+    expect(failure(s).description).toBe(
+      `${TOOLKIT} has a release pull request open (${RELEASE_PREFIX}openapi-toolkit)`,
+    );
+  });
+
+  it("reads past gh's default 30 pull requests to a library release PR listed last", () => {
+    const s = green();
+    for (let n = 100; s.open.length < 31; n++) {
+      s.open.unshift({
+        number: n,
+        headRefName: `renovate/dep-${String(n)}`,
+        headRefOid: OTHER_SHA,
+      });
+    }
+    s.open.push({
+      number: 11,
+      headRefName: `${RELEASE_PREFIX}openapi-toolkit`,
+      headRefOid: LIBRARY_SHA,
+    });
+    expect(s.open).toHaveLength(32);
+    expect(failure(s).description).toBe(
+      `${TOOLKIT} has a release pull request open (${RELEASE_PREFIX}openapi-toolkit)`,
+    );
+  });
+
+  it('fails a first-party catalog package with no component in release-please-config.json', () => {
+    const s = green();
+    const config = JSON.parse(s.main[RELEASE_CONFIG_PATH] ?? '') as {
+      packages: Record<string, unknown>;
+    };
+    delete config.packages['packages/i18n'];
+    s.main[RELEASE_CONFIG_PATH] = JSON.stringify(config);
+    expect(failure(s).description).toBe(
+      `${I18N} (packages/i18n) has no component in ${RELEASE_CONFIG_PATH}`,
+    );
+  });
+
+  it('reports both conditions when two hold, the first as the description', () => {
+    const s = green();
+    s.head[CATALOG_PATH] = catalogFile([`'${I18N}': ^3.5.0`, `'${TOOLKIT}': 3.0.0`]);
+    s.open.push({
+      number: 11,
+      headRefName: `${RELEASE_PREFIX}openapi-toolkit`,
+      headRefOid: LIBRARY_SHA,
+    });
+    const { description, out } = failure(s);
+    expect(description).toBe(`${I18N} is pinned at ^3.5.0; main has 3.5.0`);
+    expect(out).toContain(`${I18N} is pinned at ^3.5.0; main has 3.5.0`);
+    expect(out).toContain(
+      `${TOOLKIT} has a release pull request open (${RELEASE_PREFIX}openapi-toolkit)`,
+    );
+  });
+
+  it('cuts a description longer than 140 characters to 140', () => {
+    const s = green();
+    const long = `@galanov-and-co/${'x'.repeat(150)}`;
+    s.head[CATALOG_PATH] = catalogFile([
+      `'${I18N}': 3.5.0`,
+      `'${TOOLKIT}': 3.0.0`,
+      `'${long}': 1.0.0`,
+    ]);
+    const { description, out } = failure(s);
+    expect(description).toHaveLength(DESCRIPTION_LIMIT);
+    expect(description.endsWith('…')).toBe(true);
+    expect(out).toContain(`${long} is in the catalog but is no workspace package`);
+  });
+
+  it('posts nothing and fails on an empty token, calling no gh', () => {
+    const { code, calls } = decide(green(), [], { GH_TOKEN: '', GITHUB_TOKEN: '' });
+    expect(code).toBe(1);
+    expect(ghCalls(calls)).toEqual([]);
+  });
+
+  it('posts nothing and fails when the list fails', () => {
+    const { code, calls } = decide({ ...green(), listFails: true });
+    expect(code).toBe(1);
+    expect(ghCalls(calls)).toHaveLength(1);
+    expect(posts(calls)).toEqual([]);
+  });
+
+  it('posts error on the head and fails when git exits non-zero after the head SHA', () => {
+    for (const command of ['fetch', 'show', 'ls-tree']) {
+      const { code, calls } = decide({ ...green(), gitFails: command });
+      expect(code, command).toBe(1);
+      const posted = posts(calls);
+      expect(
+        posted.map((p) => [p.sha, p.state]),
+        command,
+      ).toEqual([[HEAD_SHA, 'error']]);
+      expect(posted[0]?.description, command).toContain('fatal: unable to access the remote');
+    }
+  });
+
+  it('exits 0 with a notice and posts nothing when no release PR is open', () => {
+    const s = green();
+    s.open = s.open.filter((pr) => pr.headRefName !== RELEASE_BRANCH);
+    const { code, out, calls } = decide(s);
+    expect(code).toBe(0);
+    expect(out).toContain('::notice');
+    expect(posts(calls)).toEqual([]);
+  });
+
+  it('fails when the post itself fails', () => {
+    expect(decide({ ...green(), postFails: true }).code).toBe(1);
+  });
+
+  describe('--before-merge', () => {
+    it('exits 0 on success', () => {
+      const { code, calls } = decide(green(), ['--before-merge']);
+      expect(code).toBe(0);
+      expect(posts(calls).map((p) => p.state)).toEqual(['success']);
+    });
+
+    it('exits 1 on failure, posting it', () => {
+      const s = green();
+      s.head[CATALOG_PATH] = catalogFile([`'${I18N}': 3.5.0`, `'${TOOLKIT}': ^3.0.0`]);
+      const { code, calls } = decide(s, ['--before-merge']);
+      expect(code).toBe(1);
+      expect(posts(calls).map((p) => p.state)).toEqual(['failure']);
+    });
+
+    it('exits 1 on error', () => {
+      expect(decide({ ...green(), gitFails: 'fetch' }, ['--before-merge']).code).toBe(1);
+    });
+
+    it('exits 1 on a failure before the head SHA', () => {
+      expect(decide({ ...green(), listFails: true }, ['--before-merge']).code).toBe(1);
+    });
+
+    it('exits 1 when no release PR is open', () => {
+      const s = green();
+      s.open = [];
+      expect(decide(s, ['--before-merge']).code).toBe(1);
+    });
+  });
+});
+
+// ── The two writers ─────────────────────────────────────────────────────────────────────────────────────────────
+
+interface Job {
+  name?: string;
+  if?: string;
+  'runs-on'?: string;
+  needs?: string[];
+  permissions?: Record<string, string>;
+  concurrency?: unknown;
+  env?: Record<string, string>;
+  steps?: {
+    name?: string;
+    uses?: string;
+    run?: string;
+    shell?: string;
+    env?: Record<string, string>;
+  }[];
+}
+interface Workflow {
+  name?: string;
+  on?: Record<string, unknown>;
+  concurrency?: unknown;
+  jobs: Record<string, Job>;
+}
+
+const workflow = (file: string): Workflow =>
+  parseYaml(readFileSync(path.join(WORKFLOWS, file), 'utf8')) as Workflow;
+const FLEET = "${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}";
+
+/** The release branch release-please opens for create-gco-app, from its config; it must open one per component. */
+function releaseBranchFrom(configText: string): string {
+  const config = JSON.parse(configText) as {
+    'separate-pull-requests'?: boolean;
+    packages: Record<string, { component?: string }>;
+  };
+  if (config['separate-pull-requests'] !== true)
+    throw new Error('release-please opens one combined release PR');
+  const component = config.packages['tools/create-gco-app']?.component;
+  if (component === undefined) throw new Error('tools/create-gco-app has no component');
+  return `release-please--branches--main--components--${component}`;
+}
+
+const realConfig = readFileSync(path.join(DEVKIT_ROOT, RELEASE_CONFIG_PATH), 'utf8');
+
+describe('the release branch', () => {
+  it("is release-please's for create-gco-app's component, one PR per component", () => {
+    expect(releaseBranchFrom(realConfig)).toBe(RELEASE_BRANCH);
+  });
+
+  it('is refused from a copy with combined release PRs, and moves with a renamed component', () => {
+    const copy = JSON.parse(realConfig) as Record<string, unknown> & {
+      packages: Record<string, { component?: string }>;
+    };
+    expect(() =>
+      releaseBranchFrom(JSON.stringify({ ...copy, 'separate-pull-requests': false })),
+    ).toThrow(/combined/);
+    const renamed = structuredClone(copy);
+    const entry = renamed.packages['tools/create-gco-app'];
+    if (entry !== undefined) entry.component = 'scaffolder';
+    expect(releaseBranchFrom(JSON.stringify(renamed))).not.toBe(RELEASE_BRANCH);
+  });
+});
+
+describe("devkit-ci.yml's release-gate job", () => {
+  const ci = workflow('devkit-ci.yml');
+  const job = ci.jobs['release-gate'] ?? {};
+  const step = job.steps?.[0] ?? {};
+
+  it('runs on pull_request only, on the fleet, with one run step and no checkout or uses:', () => {
+    expect(job.if).toBe("${{ github.event_name == 'pull_request' }}");
+    expect(job['runs-on']).toBe(FLEET);
+    expect(job.steps).toHaveLength(1);
+    expect(job.steps?.some((s) => s.uses !== undefined)).toBe(false);
+    expect(step.run).toBeTypeOf('string');
+  });
+
+  it('runs its step under bash with pipefail, so a failed curl fails the step whatever jq does', () => {
+    expect(step.shell).toBe('bash');
+  });
+
+  it('holds pull-requests: read and statuses: write alone', () => {
+    expect(job.permissions).toEqual({ 'pull-requests': 'read', statuses: 'write' });
+  });
+
+  it('is not needed by Build & Test', () => {
+    expect(ci.jobs['ci']?.name).toBe('Build & Test');
+    expect(ci.jobs['ci']?.needs).not.toContain('release-gate');
+  });
+
+  it("names the context and the release branch the script and release-please's config name", () => {
+    expect(step.run).toContain(`context='${CONTEXT}'`);
+    expect(step.run).toContain(`release_branch='${releaseBranchFrom(realConfig)}'`);
+  });
+
+  const EXPRESSIONS: Record<string, string> = {
+    'github.token': 'token',
+    'github.api_url': 'https://api.github.com',
+    'github.repository': 'galanov-and-co/gco-devkit',
+    'github.server_url': 'https://github.com',
+    'github.run_id': '42',
+  };
+
+  /**
+   * Runs the step under the shell Actions picks: `shell: bash` is `bash --noprofile --norc -eo pipefail`, and no
+   * `shell:` is `bash -e`, with no pipefail. The env expressions are filled in.
+   */
+  function runStep(
+    headRef: string,
+    headSha: string,
+    scenario: Scenario,
+  ): { code: number | null; out: string; calls: Call[] } {
+    const values: Record<string, string> = {
+      ...EXPRESSIONS,
+      'github.event.pull_request.head.ref': headRef,
+      'github.event.pull_request.head.sha': headSha,
+    };
+    const env = Object.fromEntries(
+      Object.entries(step.env ?? {}).map(([key, value]) => [
+        key,
+        value.replace(/\$\{\{\s*([^}]+?)\s*\}\}/g, (_, expr: string) => {
+          const filled = values[expr];
+          if (filled === undefined) throw new Error(`unknown expression ${expr}`);
+          return filled;
+        }),
+      ]),
+    );
+    const dir = path.join(scratch, `step-${String(++runs)}`);
+    mkdirSync(dir);
+    const log = path.join(dir, 'calls.jsonl');
+    writeFileSync(log, '');
+    writeFileSync(path.join(dir, 'scenario.json'), JSON.stringify(scenario));
+    writeFileSync(path.join(dir, 'step.sh'), step.run ?? '');
+    const result = spawnSync(
+      'bash',
+      [
+        ...(step.shell === 'bash' ? ['--noprofile', '--norc', '-eo', 'pipefail'] : ['-e']),
+        path.join(dir, 'step.sh'),
+      ],
+      {
+        encoding: 'utf8',
+        env: {
+          PATH: `${path.join(scratch, 'bin')}:${process.env['PATH'] ?? ''}`,
+          FAKE_LOG: log,
+          FAKE_SCENARIO: path.join(dir, 'scenario.json'),
+          ...env,
+        },
+      },
+    );
+    const calls = readFileSync(log, 'utf8')
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => JSON.parse(line) as Call);
+    return { code: result.status, out: `${result.stdout}${result.stderr}`, calls };
+  }
+
+  const releasePulls = [{ head: { sha: HEAD_SHA, ref: RELEASE_BRANCH } }];
+  const statusPosts = (calls: Call[]): { url: string; body: Record<string, string> }[] =>
+    calls
+      .filter((c) => c.cmd === 'curl' && (c.args.at(-1) ?? '').includes('/statuses/'))
+      .map((c) => ({
+        url: c.args.at(-1) ?? '',
+        body: JSON.parse(c.stdin) as Record<string, string>,
+      }));
+
+  it('posts success on any other head, and never calls gh', () => {
+    for (const pulls of [releasePulls, []]) {
+      const { code, calls } = runStep('feat/x', OTHER_SHA, { pulls });
+      expect(code).toBe(0);
+      expect(statusPosts(calls)).toEqual([
+        {
+          url: `https://api.github.com/repos/galanov-and-co/gco-devkit/statuses/${OTHER_SHA}`,
+          body: {
+            state: 'success',
+            context: CONTEXT,
+            description: "not create-gco-app's release PR",
+            target_url: 'https://github.com/galanov-and-co/gco-devkit/actions/runs/42',
+          },
+        },
+      ]);
+      expect(calls.filter((c) => c.cmd === 'gh')).toEqual([]);
+    }
+  });
+
+  it('looks the release PR up by its head branch', () => {
+    const { calls } = runStep('feat/x', OTHER_SHA, { pulls: releasePulls });
+    expect(calls[0]?.args.at(-1)).toBe(
+      `https://api.github.com/repos/galanov-and-co/gco-devkit/pulls?state=open&head=galanov-and-co:${RELEASE_BRANCH}`,
+    );
+  });
+
+  it('posts nothing on the release branch, without a lookup', () => {
+    const { code, out, calls } = runStep(RELEASE_BRANCH, HEAD_SHA, { pulls: releasePulls });
+    expect(code).toBe(0);
+    expect(out).toContain('::notice');
+    expect(calls).toEqual([]);
+  });
+
+  it("posts nothing on another branch at the release PR's head SHA", () => {
+    const { code, calls } = runStep('feat/same-commit', HEAD_SHA, { pulls: releasePulls });
+    expect(code).toBe(0);
+    expect(statusPosts(calls)).toEqual([]);
+  });
+
+  it('bounds every API call: at most 15 s a try and no retry decided after 20 s, as the timeout comment derives', () => {
+    const { calls } = runStep('feat/x', OTHER_SHA, { pulls: releasePulls });
+    const curls = calls.filter((c) => c.cmd === 'curl');
+    expect(curls).toHaveLength(2);
+    for (const c of curls) {
+      const flag = (name: string): string | undefined => c.args[c.args.indexOf(name) + 1];
+      expect(c.args).toContain('--retry');
+      expect([flag('--retry'), flag('--retry-max-time'), flag('--max-time')]).toEqual([
+        '2',
+        '20',
+        '15',
+      ]);
+    }
+  });
+
+  it('posts nothing and fails when the lookup fails or returns no list', () => {
+    for (const scenario of [{ pullsFails: true }, { pulls: { message: 'Bad credentials' } }]) {
+      const { code, calls } = runStep('feat/x', OTHER_SHA, scenario);
+      expect(code).not.toBe(0);
+      expect(statusPosts(calls)).toEqual([]);
+    }
+  });
+});
+
+describe('devkit-release-gate.yml', () => {
+  const gate = workflow('devkit-release-gate.yml');
+  const job = gate.jobs['release-gate-decide'] ?? {};
+  const releaseName = workflow('devkit-release.yml').name ?? '';
+  const ciName = workflow('devkit-ci.yml').name ?? '';
+  const branch = (): string => releaseBranchFrom(realConfig);
+
+  it('runs when a Release or CI run on main or the release branch completes, and daily', () => {
+    expect(gate.on).toEqual({
+      workflow_run: {
+        workflows: [releaseName, ciName],
+        types: ['completed'],
+        branches: ['main', branch()],
+      },
+      schedule: [{ cron: '0 9 * * *' }],
+    });
+  });
+
+  it('admits the cron, a Release run on main and a CI run on the release branch', () => {
+    expect((job.if ?? '').replace(/\s+/g, ' ').trim()).toBe(
+      `\${{ github.event_name == 'schedule' || (github.event.workflow_run.name == '${releaseName}' && github.event.workflow_run.head_branch == 'main') || (github.event.workflow_run.name == '${ciName}' && github.event.workflow_run.head_branch == '${branch()}') }}`,
+    );
+  });
+
+  it('holds contents: read, pull-requests: read and statuses: write and nothing else', () => {
+    expect(job.permissions).toEqual({
+      contents: 'read',
+      'pull-requests': 'read',
+      statuses: 'write',
+    });
+    expect((gate as { permissions?: unknown }).permissions).toEqual({});
+  });
+
+  it('runs hosted with its runner-class comment, and gives gh its repository', () => {
+    expect(job['runs-on']).toBe('ubuntu-latest');
+    const text = readFileSync(path.join(WORKFLOWS, 'devkit-release-gate.yml'), 'utf8');
+    expect(text).toMatch(
+      /# runner-class: otherwise excluded — a verdict must not queue behind a busy fleet[^\n]*\n\s*runs-on: ubuntu-latest/,
+    );
+    expect(job.env?.['GH_REPO']).toBe('${{ github.repository }}');
+  });
+
+  it('cancels a pending decision through a group of its own on the job, none on the workflow', () => {
+    expect(job.concurrency).toEqual({ group: 'release-gate-decide', 'cancel-in-progress': true });
+    expect(gate.concurrency).toBeUndefined();
+  });
+
+  it("checks out main and runs the script's decide, which posts the script's context", () => {
+    expect(job.steps?.map((s) => s.uses ?? s.run)).toEqual([
+      'actions/checkout@v7',
+      'node tools/create-gco-app/scripts/release-gate.mjs decide',
+    ]);
+    expect(job.steps?.[0]).toMatchObject({ with: { ref: 'main' } });
+  });
+});
+
+describe('the context', () => {
+  it('names no job in any workflow, so no check run reports it', () => {
+    const named: string[] = [];
+    for (const file of readdirSync(WORKFLOWS).filter((f) => /\.ya?ml$/.test(f))) {
+      for (const [id, job] of Object.entries(workflow(file).jobs ?? {})) {
+        if (id === CONTEXT || job.name === CONTEXT) named.push(`${file}#${id}`);
+      }
+    }
+    expect(named).toEqual([]);
+  });
+});

@@ -21,6 +21,13 @@ const OPENAPI_SCRIPTS: Record<string, string> = {
 const OPENAPI_TOOLKIT_PIN = 'catalog:';
 
 /**
+ * Pin for `orval`, written beside the toolkit as the template writes it. The toolkit takes orval as a peer, and pnpm
+ * auto-installs an unmet peer at the newest mature version in its range, which can name an `@orval/*` sibling still
+ * inside the 7-day gate; the catalog's exact orval closes that (gco-devkit#1232).
+ */
+const ORVAL_PIN = 'catalog:';
+
+/**
  * The `issues:*` block and its pin, as rendered into `templates/root/package.json.eta`.
  *
  * GENERATED — `scripts/sync-issues-scripts.ts` writes both constants from
@@ -119,6 +126,11 @@ export async function updateRootPackageJson(
 
     if (devDeps['@galanov-and-co/openapi-toolkit'] === undefined) {
       devDeps['@galanov-and-co/openapi-toolkit'] = OPENAPI_TOOLKIT_PIN;
+      mutated = true;
+    }
+
+    if (devDeps['orval'] === undefined) {
+      devDeps['orval'] = ORVAL_PIN;
       mutated = true;
     }
   }

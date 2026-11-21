@@ -1,6 +1,6 @@
 /** Types for `acceptance-changes.mjs`, which CI runs under plain `node`. */
 
-import type { Selection } from '../acceptance/selection.ts';
+import type { ScaffoldList, Selection } from '../acceptance/selection.ts';
 
 export const CREATE_GCO_APP: string;
 export const REQUIRED_IN_CLOSURE: string[];
@@ -55,6 +55,7 @@ export interface Deps {
 
 export function fullRunArtifactName(tree: string): string;
 export function git(cwd: string, args: readonly string[]): string;
+export function scaffoldListAt(root: string, rev: string): ScaffoldList;
 export function changedFiles(cwd: string, headSha: string): string[];
 export function nonReleaseFiles(root: string, files: readonly string[]): string[];
 export function pnpmPackageDirs(root: string, filterArgs: readonly string[]): string[];

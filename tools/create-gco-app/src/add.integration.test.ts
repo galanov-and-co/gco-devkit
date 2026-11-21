@@ -761,7 +761,38 @@ describe('add worker notifications', () => {
     expect(pkg.devDependencies?.['@galanov-and-co/openapi-toolkit']).toBe(
       'catalog:',
     );
+    expect(pkg.devDependencies?.['orval']).toBe('catalog:');
   });
+
+  it('gives a project created with no worker both the toolkit and orval on add worker', async () => {
+    // The toolkit takes orval as a peer (gco-devkit#1232): a root that declares the toolkit and no orval leaves the
+    // peer to pnpm's auto-install, which can pick an orval whose exact `@orval/*` siblings are still inside the gate.
+    await createProject({
+      projectName: 'test-project',
+      org: 'test-org',
+      domain: 'test.example.com',
+      targetDir: path.join(tmpDir, 'app'),
+      components: { website: ['web'] },
+      databases: {},
+      install: false,
+      git: false,
+      seedWiki: false,
+    });
+    const projectRoot = path.join(tmpDir, 'app');
+    const before = (await readJson(path.join(projectRoot, 'package.json'))) as {
+      devDependencies?: Record<string, string>;
+    };
+    expect(before.devDependencies?.['@galanov-and-co/openapi-toolkit']).toBeUndefined();
+    expect(before.devDependencies?.['orval']).toBeUndefined();
+
+    await addComponent('worker', 'api', { projectRoot });
+
+    const after = (await readJson(path.join(projectRoot, 'package.json'))) as {
+      devDependencies?: Record<string, string>;
+    };
+    expect(after.devDependencies?.['@galanov-and-co/openapi-toolkit']).toBe('catalog:');
+    expect(after.devDependencies?.['orval']).toBe('catalog:');
+  }, 120_000);
 });
 
 // ──────────────────────────────────────────────────────────────
@@ -1630,6 +1661,7 @@ describe('add go payments', () => {
     expect(pkg.devDependencies?.['@galanov-and-co/openapi-toolkit']).toBe(
       'catalog:',
     );
+    expect(pkg.devDependencies?.['orval']).toBe('catalog:');
   });
 
   it('updateRootPackageJson is idempotent across multiple worker/go adds', async () => {
@@ -1658,6 +1690,7 @@ describe('add go payments', () => {
     expect(pkg.devDependencies['@galanov-and-co/openapi-toolkit']).toBe(
       'catalog:',
     );
+    expect(pkg.devDependencies['orval']).toBe('catalog:');
 
     // After the first patch, the scripts must already be in place — the
     // file content can only grow (no key deletion) on subsequent adds.

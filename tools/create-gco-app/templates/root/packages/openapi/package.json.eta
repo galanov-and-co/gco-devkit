@@ -12,6 +12,7 @@
   "devDependencies": {
     "@galanov-and-co/openapi-toolkit": "catalog:",
     "@redocly/cli": "catalog:",
+    "orval": "catalog:",
     "prettier": "catalog:"
   }
 }
