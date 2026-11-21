@@ -1,9 +1,8 @@
-import { useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { Button, ButtonText } from '@/components/ui/button';
 import { apiOrigin } from '@/utils/env';
-import { LanguageSheet, splitAroundToken, useI18n } from '@/utils/i18n';
+import { LanguageTrigger, splitAroundToken, useI18n } from '@/utils/i18n';
 
 /**
  * The file path the body message points at. Developer-facing, so it is NOT
@@ -37,7 +36,7 @@ const SOURCE_PATH = 'src/app/index.tsx';
  * width. Here every text is stretched and centred, and the button's label is
  * held to one line (`ButtonText`).
  *
- * The language trigger opens the language sheet (`@/utils/i18n`) over this
+ * `LanguageTrigger` (`@/utils/i18n`) opens the language sheet over this
  * screen; a person changes language where they are, never on a screen of its
  * own.
  *
@@ -47,7 +46,6 @@ const SOURCE_PATH = 'src/app/index.tsx';
  */
 export default function HomeScreen() {
   const { t } = useI18n();
-  const [choosingLanguage, setChoosingLanguage] = useState(false);
 
   return (
     <View className="flex-1 items-center justify-center gap-md bg-background p-safe-offset-lg">
@@ -75,10 +73,7 @@ export default function HomeScreen() {
       <Text className="self-stretch text-center text-caption text-muted-foreground">
         {t('app.home.apiCaption', { apiBaseUrl: apiOrigin })}
       </Text>
-      <Button testID="language-trigger" variant="outline" onPress={() => setChoosingLanguage(true)}>
-        <ButtonText>{t('app.picker.label')}</ButtonText>
-      </Button>
-      <LanguageSheet visible={choosingLanguage} onClose={() => setChoosingLanguage(false)} />
+      <LanguageTrigger />
     </View>
   );
 }

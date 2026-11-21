@@ -11,12 +11,13 @@ import type { T } from '@galanov-and-co/i18n';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
 import path from 'node:path';
-import { AccessibilityInfo, Alert, I18nManager, Text } from 'react-native';
+import { AccessibilityInfo, Alert, I18nManager, Platform, Text } from 'react-native';
 
-import { I18nProvider, useI18n } from '@/utils/i18n';
+import { I18nProvider, LanguageTrigger, useI18n } from '@/utils/i18n';
 import type * as Catalogs from '@/utils/i18n/catalogs';
-import { LanguageSheet, sheetRows } from '@/utils/i18n/language-sheet';
+import { LanguageSheet } from '@/utils/i18n/language-sheet';
 import { LOCALES, USER_FACING_LOCALES } from '@/utils/i18n/locales';
+import { sheetRows } from '@/utils/i18n/sheet-rows';
 import type { StoredLanguage } from '@/utils/i18n/storage';
 
 let mockStored: StoredLanguage = {};
@@ -116,6 +117,20 @@ describe('the language sheet', () => {
     expect(rest[0]).not.toBe('en');
   });
 
+  it("reads the device's languages again on each open", async () => {
+    await render(
+      <I18nProvider restart={() => Promise.resolve()}>
+        <LanguageTrigger />
+      </I18nProvider>,
+    );
+    await fireEvent.press(screen.getByTestId('language-trigger'));
+    expect(listed()[0]).toBe('en');
+    await fireEvent.press(screen.getByTestId('language-close'));
+    mockDevice = ['fr-FR'];
+    await fireEvent.press(screen.getByTestId('language-trigger'));
+    expect(listed()[0]).toBe('fr');
+  });
+
   it("moves no more than four of the device's languages", () => {
     const rows = sheetRows('en', keys, ['de', 'fr', 'it', 'es', 'pl']).map((row) => row.tag);
     const unmoved = sheetRows('en', keys, ['de', 'fr', 'it', 'es']).map((row) => row.tag);
@@ -143,6 +158,18 @@ describe('the language sheet', () => {
     expect(announce).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves the empty status to Android's live region, with no announcement", async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'android');
+    try {
+      await renderSheet();
+      await fireEvent.changeText(screen.getByTestId('language-search'), 'zzz');
+      expect(screen.getByTestId('language-empty')).toBeTruthy();
+      expect(announce).not.toHaveBeenCalled();
+    } finally {
+      os.restore();
+    }
+  });
+
   it('switches the language and closes on a press', async () => {
     const onClose = await renderSheet();
     await fireEvent.changeText(screen.getByTestId('language-search'), 'fran');
@@ -166,7 +193,11 @@ describe('the language sheet', () => {
 
   it.each([
     ['its close button', () => fireEvent.press(screen.getByTestId('language-close'))],
-    ["Android's back", () => fireEvent(screen.getByTestId('language-sheet'), 'requestClose')],
+    ["Android's back", () => fireEvent(screen.getByTestId('language-modal'), 'requestClose')],
+    [
+      "VoiceOver's escape",
+      () => fireEvent(screen.getByTestId('language-sheet'), 'accessibilityEscape'),
+    ],
     [
       'a press outside',
       () =>
@@ -206,6 +237,10 @@ describe('the language sheet', () => {
       textAlign: 'right',
     });
     expect(screen.getByRole('header').props['style']).toEqual({ writingDirection: 'rtl' });
+    // A `TextInput`'s `textAlign` is not mirrored: the field sets none, and takes the layout's start.
+    expect(screen.getByTestId('language-search').props['style']).toEqual({
+      writingDirection: 'rtl',
+    });
   });
 });
 

@@ -131,11 +131,12 @@ follow the attribute contract of `@galanov-and-co/i18n/picker` ("Language picker
 <% } -%>
 <% if (it.components.some((c) => c.type === 'mobile')) { -%>
 
-Each app's home screen opens a language sheet over itself, `src/utils/i18n/language-sheet.tsx`: a radio row per
-language the app ships, pseudo-locales left out, each in its own name, the device's languages first, with a search.
-Choosing a row switches the app's language and keeps the choice; a language written the other way asks for a restart.
-The app has no languages screen; the deep link `language/<tag>` switches the language too. Restyle the sheet freely and
-keep its rows' languages, radio state and search.
+Each app's home screen carries `LanguageTrigger`, which opens a language sheet over the screen,
+`src/utils/i18n/language-sheet.tsx`: a radio row per language the app ships, pseudo-locales left out, each in its own
+name, the device's languages first (`sheet-rows.ts`), with a search. Choosing a row switches the app's language and
+keeps the choice; a language written the other way asks for a restart. The app has no languages screen; the deep link
+`language/<tag>` switches the language too. Restyle the sheet freely and keep its rows' languages, radio state and
+search.
 <% } -%>
 
 ## Dev Stack
