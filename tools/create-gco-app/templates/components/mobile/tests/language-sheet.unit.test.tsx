@@ -167,6 +167,8 @@ describe('the language sheet', () => {
     expect(before).toHaveTextContent('', { exact: true });
     // Empty, it is no element for a screen reader to land on over the rows it overlays.
     expect(before.props['accessible']).toBe(false);
+    // It overlays the rows, so presses must pass through it to them.
+    expect(screen.getByTestId('language-status-overlay')).toHaveStyle({ pointerEvents: 'none' });
     await fireEvent.changeText(screen.getByTestId('language-search'), 'zzz');
     expect(listed()).toEqual([]);
     const status = screen.getByTestId('language-status');

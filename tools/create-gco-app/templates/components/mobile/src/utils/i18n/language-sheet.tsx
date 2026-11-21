@@ -180,17 +180,24 @@ export function LanguageSheet({ visible, onClose }: LanguageSheetProps) {
             />
             {/* Mounted while the sheet is open, its text set only when nothing matches: Android's
                 live region speaks a change to an attached view, not a view that arrives with its
-                text. It overlays the list's top, so its empty line takes no room above the rows. */}
-            <Text
-              testID="language-status"
-              role="status"
-              accessibilityLiveRegion="polite"
-              accessible={empty}
-              style={{ writingDirection: direction, pointerEvents: 'none' }}
-              className="absolute inset-x-0 top-0 px-lg py-md text-body text-muted-foreground"
+                text. It overlays the list's top, so its empty line takes no room above the rows;
+                the wrapping `View` lets presses through to them, which a `Text` does not on Android. */}
+            <View
+              testID="language-status-overlay"
+              style={{ pointerEvents: 'none' }}
+              className="absolute inset-x-0 top-0"
             >
-              {empty ? t('app.picker.empty') : ''}
-            </Text>
+              <Text
+                testID="language-status"
+                role="status"
+                accessibilityLiveRegion="polite"
+                accessible={empty}
+                style={{ writingDirection: direction }}
+                className="px-lg py-md text-body text-muted-foreground"
+              >
+                {empty ? t('app.picker.empty') : ''}
+              </Text>
+            </View>
           </View>
         </View>
       </KeyboardAvoidingView>
