@@ -1,5 +1,29 @@
 # Changelog
 
+## [9.0.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v8.5.3...create-gco-app-v9.0.0) (2026-11-21)
+
+
+### ⚠ BREAKING CHANGES
+
+* **create-gco-app:** the frontend component type and add frontend are removed. Write "type": "website" in .gco.spec.json for each frontend component; its "path" stays as it is. create --frontend is now create --website.
+
+### Features
+
+* **create-gco-app:** header language picker replaces the languages page ([#1412](https://github.com/galanov-and-co/gco-devkit/issues/1412)) ([4b45546](https://github.com/galanov-and-co/gco-devkit/commit/4b45546d42506c6054dfd3d7f79351a601fd5c5e))
+* **create-gco-app:** language picker catalog keys ([#1378](https://github.com/galanov-and-co/gco-devkit/issues/1378)) ([58eca6b](https://github.com/galanov-and-co/gco-devkit/commit/58eca6bbfbd577494cce98f663b8c5ba27e9104a))
+* **create-gco-app:** mark the workflow files create-gco-app writes ([#1376](https://github.com/galanov-and-co/gco-devkit/issues/1376)) ([9b76383](https://github.com/galanov-and-co/gco-devkit/commit/9b763833d79875621136c1753107839cf51232e8))
+* **create-gco-app:** move the mobile template to Expo SDK 58 ([#1349](https://github.com/galanov-and-co/gco-devkit/issues/1349)) ([d544ff1](https://github.com/galanov-and-co/gco-devkit/commit/d544ff1bc150548e6dc84cb5da65a3e2d22ad862))
+* **create-gco-app:** name the web component type website ([d23b7e7](https://github.com/galanov-and-co/gco-devkit/commit/d23b7e7d834bcec49a652c2f77f086358afc289a))
+* **create-gco-app:** run worker tests under @cloudflare/vitest-plugin and vitest 5 ([#1381](https://github.com/galanov-and-co/gco-devkit/issues/1381)) ([638aeb0](https://github.com/galanov-and-co/gco-devkit/commit/638aeb04232f235e2c5da56413dbcad85047af27))
+
+
+### Bug Fixes
+
+* **create-gco-app:** keep the shared Testcontainers reaper up for a whole Go test run ([#1391](https://github.com/galanov-and-co/gco-devkit/issues/1391)) ([ed9beca](https://github.com/galanov-and-co/gco-devkit/commit/ed9becab44eb71c48f1a33800bbc11a0127514f5))
+* **create-gco-app:** link exactly the packages a scaffold installs in the acceptance run rule ([#1337](https://github.com/galanov-and-co/gco-devkit/issues/1337)) ([a2824b1](https://github.com/galanov-and-co/gco-devkit/commit/a2824b17a1999725062944335252186bede43a6e))
+* **create-gco-app:** scaffold gco-doctor 5 and i18n-cli 7 ([#1420](https://github.com/galanov-and-co/gco-devkit/issues/1420)) ([aafc0d7](https://github.com/galanov-and-co/gco-devkit/commit/aafc0d741fbca62691df3173fca643be6449d721))
+* **create-gco-app:** wait out the release-age race before failing an install ([#1377](https://github.com/galanov-and-co/gco-devkit/issues/1377)) ([064309c](https://github.com/galanov-and-co/gco-devkit/commit/064309cbc82a2310337a141ed157cd88dce69067))
+
 ## [8.5.3](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v8.5.2...create-gco-app-v8.5.3) (2026-11-18)
 
 
