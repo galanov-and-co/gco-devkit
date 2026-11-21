@@ -412,10 +412,13 @@ in the same row reviews, on both rows. With one provider logged in, review runs 
 session: the lock marks each such review `"single-provider": true`, and the summary says so.
 
 `--providers <claude,codex>` runs on the providers named, as if only they were logged in. With one named, each
-row is reviewed by that provider's cell on the other row, so no model reviews its own first-pass translation (round 2
-re-reviews the reviewer's own correction on the same cell): `--providers claude` has Opus translate and Fable review
-on `high`, the reverse on `max`. Those reviews are marked `"single-provider": true` too. Only those two rows partner
-each other, so one provider with any other `--category` is a usage error.
+row is reviewed by that provider's cell on the other row when that cell's model differs, so no model reviews its own
+first-pass translation (round 2 re-reviews the reviewer's own correction on the same cell); when it names the same
+model, review runs on the translator's cell as with one provider logged in. `--providers codex` has gpt-6.2-sol
+translate and gpt-6.2-astra review on `high`, the reverse on `max`. Claude's two cells both name claude-opus-5-5, at
+`high` and `xhigh`, so `--providers claude` reviews each row on its translator's cell (owner, 2026-11-21). Those
+reviews are marked `"single-provider": true` too. Only those two rows partner each other, so one provider with any
+other `--category` is a usage error.
 
 ### The model layer
 
