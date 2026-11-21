@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "ٻولیاں · {site}",
-  "seo.languages.description": "{site} کوں آپݨی ٻولی وچ پڑھو۔ ہر او ٻولی جیندے وچ ایہ سائٹ دستیاب ہے، ہر اک آپݨے ہی ناں نال۔",
   "seo.ogImageAlt": "{title}: جھلک دی تصویر",
   "web.home.tagline": "تہاݙی ایپلیکیشن تیار ہے۔ بݨاوݨ ایتھوں شروع کرو۔",
-  "web.nav.languages": "ٻولیاں",
-  "web.languages.heading": "ٻولی چݨو",
   "web.notice.machineTranslation": "ایہ صفحہ مشین نال ترجمہ تھیا ہے تے ایندے وچ غلطیاں تھی سڳدیاں ہن۔",
   "web.picker.label": "ٻولی",
   "web.picker.search": "ٻولیاں ڳولو",

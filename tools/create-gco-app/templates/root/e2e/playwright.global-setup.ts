@@ -1,6 +1,9 @@
 import * as dotenv from 'dotenv';
 import path from 'node:path';
 
+import { writeOfferDismissedState } from './helpers/offer-dismissed.js';
+import { WEBSITES } from './helpers/websites.js';
+
 /**
  * Playwright global setup for root-level full-stack E2E tests.
  *
@@ -9,13 +12,18 @@ import path from 'node:path';
  * externally — this setup does not spawn or kill any processes.
  *
  * All HTTP services (website, API, auth) are accessed through a single
- * Traefik reverse proxy on HOST_PORT (default 3000).
+ * Traefik reverse proxy on HOST_PORT (default 3000). With several websites
+ * each is on its own host there, `<name>.localhost` (`helpers/websites.ts`).
  *
  * Port variable (read from .env or process environment):
  *   HOST_PORT — port the Traefik reverse proxy binds on the host (default 3000)
  *
  * Env var set:
  *   BASE_URL — full URL including protocol and port, e.g. http://localhost:3000
+ *
+ * File written:
+ *   .e2e/offer-dismissed.state.json — the website's suggestion line dismissed for BASE_URL's host and each
+ *   website's own (`helpers/websites.ts`), the storage state every test starts from (`helpers/offer-dismissed.ts`)
  */
 
 /** Absolute path to the repo root (one level up from e2e/). */
@@ -29,9 +37,15 @@ function globalSetup(): void {
 
   const hostPort = resolvePort('HOST_PORT', DEFAULT_HOST_PORT);
 
-  process.env['BASE_URL'] = `http://localhost:${hostPort}`;
+  const baseURL = `http://localhost:${hostPort}`;
+  process.env['BASE_URL'] = baseURL;
 
-  console.log(`[global-setup] base: ${process.env['BASE_URL']}`);
+  console.log(`[global-setup] base: ${baseURL}`);
+
+  writeOfferDismissedState([
+    new URL(baseURL).hostname,
+    ...WEBSITES.flatMap((website) => (website.host === undefined ? [] : [website.host])),
+  ]);
 }
 
 function resolvePort(envVar: string, defaultPort: number): number {

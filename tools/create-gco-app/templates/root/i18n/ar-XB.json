@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "⁣⁣‏‮Languages · ‬{site}‏",
-  "seo.languages.description": "⁣⁣‏‮Read ‬{site}‮ in your own language. Every language the site is available in, each named in itself.‬‏",
   "seo.ogImageAlt": "⁣⁣‏{title}‮: preview image‬‏",
   "web.home.tagline": "⁣⁣‏‮Your application is ready. Start building here.‬‏",
-  "web.nav.languages": "⁣⁣‏‮Languages‬‏",
-  "web.languages.heading": "⁣⁣‏‮Choose a language‬‏",
   "web.notice.machineTranslation": "⁣⁣‏‮This page was translated by a machine and may contain mistakes.‬‏",
   "web.picker.label": "⁣⁣‏‮Language‬‏",
   "web.picker.search": "⁣⁣‏‮Search languages‬‏",

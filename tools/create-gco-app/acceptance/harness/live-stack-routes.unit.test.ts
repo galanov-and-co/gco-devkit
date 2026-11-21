@@ -13,7 +13,7 @@ services:
   website-main:
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.website-main.rule=Host(\`localhost\`) && PathPrefix(\`/main\`)"
+      - "traefik.http.routers.website-main.rule=Host(\`main.localhost\`)"
   go-api:
     labels:
       - traefik.enable=true

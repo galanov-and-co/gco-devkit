@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Dagiti Pagsasao · {site}",
-  "seo.languages.description": "Basaen ti {site} iti bukodmo a pagsasao. Amin a pagsasao a pakaadaan ti site, tunggal maysa nanaganan iti bukodna a pagsasao.",
   "seo.ogImageAlt": "{title}: ladawan a preview",
   "web.home.tagline": "Nakasaganan ti aplikasionmo. Mangrugi a mangbangon ditoy.",
-  "web.nav.languages": "Dagiti Pagsasao",
-  "web.languages.heading": "Agpili iti pagsasao",
   "web.notice.machineTranslation": "Naipatarus daytoy a panid babaen ti makina ket mabalin nga adda biddutna.",
   "web.picker.label": "Pagsasao",
   "web.picker.search": "Agsapul iti pagsasao",

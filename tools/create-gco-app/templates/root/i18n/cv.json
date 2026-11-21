@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Чӗлхесем · {site}",
-  "seo.languages.description": "{site} сайтне хӑвӑр чӗлхӗрпе вулӑр. Сайта мӗнле чӗлхесемпе вулама пулать — кашнине хӑй чӗлхипе ҫырнӑ.",
   "seo.ogImageAlt": "{title}: малтан пӑхмалли сӑнӳкерчӗк",
   "web.home.tagline": "Сирӗн приложени хатӗр. Аталантарма кунтан пуҫлӑр.",
-  "web.nav.languages": "Чӗлхесем",
-  "web.languages.heading": "Чӗлхе суйлӑр",
   "web.notice.machineTranslation": "Ҫак страницӑна машина куҫарнӑ, ҫавӑнпа унта йӑнӑшсем пулма пултараҫҫӗ.",
   "web.picker.label": "Чӗлхе",
   "web.picker.search": "Чӗлхе шырӑр",

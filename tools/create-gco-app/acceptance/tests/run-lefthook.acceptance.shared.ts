@@ -705,9 +705,9 @@ function buildPerfBudgetBreachingPage(): string {
  * The co-located OG-metadata sibling for the `t3-perf-probe.astro` page.
  *
  * Mirrors the scaffold template `templates/components/website/src/pages/
- * [locale]/_languages.meta.ts` (an `import type { PageMeta }` then `export const
- * meta = { title, description } satisfies PageMeta`), with fixed strings where
- * the template resolves messages. `assertEveryAstroPageHasMeta` only checks the
+ * [locale]/_index.meta.ts` (an `import type { PageMeta }` then `export const
+ * meta = { ... } satisfies PageMeta`), with a title as well and fixed strings
+ * where the template resolves messages. `assertEveryAstroPageHasMeta` only checks the
  * sibling EXISTS (not its content), but the module is type-checked/built
  * alongside the page, so it satisfies the `PageMeta` shape (each field a
  * `(t) => string`). Written

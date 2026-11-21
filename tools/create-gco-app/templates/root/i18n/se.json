@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Gielat · {site}",
-  "seo.languages.description": "Loga {site} iežat gillii. Buot gielat main siidu lea oažžumis, juohkehaš namuhuvvon iežas gillii.",
   "seo.ogImageAlt": "{title}: ovdagovva",
   "web.home.tagline": "Du applikašuvdna lea gárvvis. Álgge hukset dás.",
-  "web.nav.languages": "Gielat",
-  "web.languages.heading": "Vállje giela",
   "web.notice.machineTranslation": "Dát siidu lea mašiinnalaččat jorgaluvvon, ja dat sáhttá sisttisdoallat meattáhusaid.",
   "web.picker.label": "Giella",
   "web.picker.search": "Oza gielaid",

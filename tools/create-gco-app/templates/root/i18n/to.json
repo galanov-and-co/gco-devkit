@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Ngaahi lea · {site}",
-  "seo.languages.description": "Lau ʻa {site} ʻi hoʻo lea pē ʻaʻau. Ko e ngaahi lea kotoa ʻoku maʻu ai ʻa e saiti, pea fakahingoa taki taha ʻi heʻene lea tonu.",
   "seo.ogImageAlt": "{title}: ʻata vakai tomuʻa",
   "web.home.tagline": "Kuo mateuteu hoʻo polokalama. Kamata langa heni.",
-  "web.nav.languages": "Ngaahi lea",
-  "web.languages.heading": "Fili ha lea",
   "web.notice.machineTranslation": "Naʻe liliu ʻa e peesi ni ʻe ha mīsini, pea ʻe ʻi ai nai ha ngaahi fehalaaki.",
   "web.picker.label": "Lea",
   "web.picker.search": "Kumi ha lea",

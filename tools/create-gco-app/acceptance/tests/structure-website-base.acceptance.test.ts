@@ -134,9 +134,9 @@ async function assertWebsiteBase(
     'axe',
     'reporting',
   ]);
+  // The open language picker is axe-checked by the root e2e journey, not here.
   expect(axe.urls, `${label}: .axe.json scan path`).toEqual([
     { path: localeServing, name: 'Homepage' },
-    { path: `${localeServing}languages/`, name: 'Languages' },
   ]);
   expect(axe.reporting, `${label}: .axe.json reporting`).toEqual({
     outputDir: '.a11y',
@@ -261,13 +261,16 @@ describe('structure — website base follows the website count, in lockstep with
       const scaffold = created.get(scenario.slug)!;
       const smoke = await read(scaffold, 'e2e', 'smoke.e2e.test.ts');
       const first = websites[0]!;
-      const root = websites.length === 1 ? '/' : `/${first.name}/`;
-      const home = `${root}en/`;
-      expect(smoke, `${scenario.slug}: e2e smoke enters the localized home`).toContain(
-        `page.goto('${home}')`,
-      );
+      // One of several websites is on its own host, `<name>.localhost`, so the smoke reaches it through
+      // `helpers/websites.ts` rather than by a path on the stack's `localhost`.
+      const [home, forbidden] =
+        websites.length === 1
+          ? [`'/en/'`, `'/')`]
+          : // No path on the stack's `localhost` reaches one of several websites.
+            [`websiteURL(websiteNamed('${first.name}'), 'en/')`, `'/`];
+      expect(smoke, `${scenario.slug}: e2e smoke enters the localized home`).toContain(`page.goto(${home})`);
       expect(smoke, `${scenario.slug}: local Astro smoke must not expect edge routing`).not.toContain(
-        `page.goto('${root}')`,
+        `page.goto(${forbidden}`,
       );
     }
   });

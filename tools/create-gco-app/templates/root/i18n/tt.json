@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Телләр · {site}",
-  "seo.languages.description": "{site} сайтын үз телегездә укыгыз. Сайт тәрҗемә ителгән барлык телләр — һәрберсе үз телендә күрсәтелгән.",
   "seo.ogImageAlt": "{title}: алдан карау сурәте",
   "web.home.tagline": "Кушымтагыз әзер. Эшне шушында башлагыз.",
-  "web.nav.languages": "Телләр",
-  "web.languages.heading": "Тел сайлагыз",
   "web.notice.machineTranslation": "Бу бит машина ярдәмендә тәрҗемә ителгән һәм анда хаталар булырга мөмкин.",
   "web.picker.label": "Тел",
   "web.picker.search": "Телләрне эзләү",

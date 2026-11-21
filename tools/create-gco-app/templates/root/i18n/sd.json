@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "ٻوليون · {site}",
-  "seo.languages.description": "{site} پنهنجي ٻوليءَ ۾ پڙهو. اُهي سڀ ٻوليون جن ۾ سائيٽ موجود آهي، هر هڪ جو نالو ان جي پنهنجي ٻوليءَ ۾.",
   "seo.ogImageAlt": "{title}: جھلڪ واري تصوير",
   "web.home.tagline": "توهان جي ايپليڪيشن تيار آهي. اڏاوت هتان شروع ڪريو.",
-  "web.nav.languages": "ٻوليون",
-  "web.languages.heading": "ٻولي چونڊيو",
   "web.notice.machineTranslation": "هي صفحو مشين ذريعي ترجمو ڪيو ويو آهي ۽ ان ۾ غلطيون ٿي سگهن ٿيون.",
   "web.picker.label": "ٻولي",
   "web.picker.search": "ٻوليون ڳوليو",

@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Լեզուներ · {site}",
-  "seo.languages.description": "Կարդացեք {site}-ը ձեր լեզվով։ Բոլոր լեզուները, որոնցով հասանելի է կայքը՝ յուրաքանչյուրը նշված իր լեզվով։",
   "seo.ogImageAlt": "{title}՝ նախադիտման պատկեր",
   "web.home.tagline": "Ձեր հավելվածը պատրաստ է։ Սկսեք կառուցել այստեղ։",
-  "web.nav.languages": "Լեզուներ",
-  "web.languages.heading": "Ընտրեք լեզու",
   "web.notice.machineTranslation": "Այս էջը թարգմանվել է մեքենայական եղանակով և կարող է սխալներ պարունակել։",
   "web.picker.label": "Լեզու",
   "web.picker.search": "Որոնել լեզուներ",

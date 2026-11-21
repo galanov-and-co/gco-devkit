@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Jaku · {site}",
-  "seo.languages.description": "Bacha {site} dalam jaku nuan empu. Semua jaku ti bisi ba laman tu, genap siti bepenama dalam jaku iya empu.",
   "seo.ogImageAlt": "{title}: gambar peda dulu",
   "web.home.tagline": "Aplikasi nuan udah sedia. Berengkah ngaga ditu.",
-  "web.nav.languages": "Jaku",
-  "web.languages.heading": "Pilih jaku",
   "web.notice.machineTranslation": "Lambar tu udah disalin ngena mesin, lalu engka bisi penyalah.",
   "web.picker.label": "Jaku",
   "web.picker.search": "Giga jaku",

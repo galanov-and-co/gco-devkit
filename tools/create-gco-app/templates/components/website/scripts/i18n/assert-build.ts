@@ -4,10 +4,10 @@
  * `fallback` is refused earlier, by the `noI18nFallback` integration, and a script with no font stack by
  * `assertFontStacks` in `astro.config.ts`; this script checks what only the output shows:
  *
- * - every compiled catalog in `public/_i18n/` carries exactly the keys of `i18n/en.json`, plus the names `gco-i18n
- *   sync` adds where the catalog holds the language picker's keys (`language.<tag>` for each shipped language and
- *   `language.fallback`): a compiler that reports success while producing nothing, or a language whose translation
- *   is short, fails here, never on a page;
+ * - every compiled catalog in `public/_i18n/` carries exactly the keys of `i18n/en.json`, plus, where `en.json`
+ *   holds the language picker's label, every name `gco-i18n sync` adds (`language.<tag>` for each shipped language
+ *   and `language.fallback`), which the header picker reads: a compiler that reports success while producing
+ *   nothing, a language whose translation is short, or a catalog without the names, fails here, never on a page;
  * - this Node formats every language natively in each set the registry says Node has: the registry was measured on
  *   one Node build, and `loadFormatData` loads FormatJS data only for the sets it says Node lacks, so a Node whose
  *   ICU lost a language would print another language's dates with no error;
@@ -47,34 +47,40 @@ const CONSTRUCTORS: Readonly<
 
 const FORMAT_SETS = DATA_SETS.filter((set): set is FormatSet => set !== 'plural');
 
+/** The key whose presence in `en.json` makes sync add the language names: the website picker's label. */
+export const PICKER_LABEL = 'web.picker.label';
+
 /**
- * Each catalog whose key set is not `en.json`'s, with the keys it lacks and the keys it has beyond them. Beyond
- * them, a catalog may hold the names sync adds: `language.<tag>` for each tag of `shipped`, and `language.fallback`.
+ * Each catalog whose key set is not `en.json`'s, with the keys it lacks and the keys it has beyond them. Where
+ * `en.json` holds the picker's label, a catalog must also hold the names sync adds: `language.<tag>` for each tag
+ * of `shipped`, and `language.fallback`. Without it, a catalog may hold them.
  */
 export function catalogProblems(
   sourceKeys: readonly string[],
   catalogs: ReadonlyMap<string, readonly string[]>,
   shipped: readonly string[],
 ): string[] {
-  const source = new Set([
-    ...sourceKeys,
-    ...shipped.map((tag) => `language.${tag}`),
-    'language.fallback',
-  ]);
+  const names = [...shipped.map((tag) => `language.${tag}`), 'language.fallback'];
+  const source = new Set([...sourceKeys, ...names]);
+  const required = sourceKeys.includes(PICKER_LABEL) ? [...sourceKeys, ...names] : sourceKeys;
   const problems: string[] = [];
   for (const [tag, keys] of catalogs) {
     const own = new Set(keys);
-    const missing = sourceKeys.filter((key) => !own.has(key));
+    const missing = required.filter((key) => !own.has(key));
     const extra = keys.filter((key) => !source.has(key));
     if (missing.length > 0 || extra.length > 0) {
+      const list = (found: readonly string[]): string =>
+        `${found.slice(0, 5).join(', ')}${found.length > 5 ? ', …' : ''}`;
       problems.push(
-        `public/_i18n/${tag}.json holds ${keys.length} of en.json's ${sourceKeys.length} messages` +
-          (missing.length > 0
-            ? `; missing ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ', …' : ''}`
-            : '') +
-          (extra.length > 0
-            ? `; not in en.json ${extra.slice(0, 5).join(', ')}${extra.length > 5 ? ', …' : ''}`
-            : ''),
+        `public/_i18n/${tag}.json: ` +
+          [
+            ...(missing.length > 0
+              ? [
+                  `lacks ${missing.length} of the ${required.length} keys it must hold: ${list(missing)}`,
+                ]
+              : []),
+            ...(extra.length > 0 ? [`holds ${extra.length} not in en.json: ${list(extra)}`] : []),
+          ].join('; '),
       );
     }
   }

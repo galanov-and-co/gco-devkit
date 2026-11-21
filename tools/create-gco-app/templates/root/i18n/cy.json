@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Ieithoedd · {site}",
-  "seo.languages.description": "Darllenwch {site} yn eich iaith eich hun. Pob iaith y mae'r wefan ar gael ynddi, pob un wedi'i henwi yn ei hiaith ei hun.",
   "seo.ogImageAlt": "{title}: delwedd rhagolwg",
   "web.home.tagline": "Mae eich ap yn barod. Dechreuwch adeiladu yma.",
-  "web.nav.languages": "Ieithoedd",
-  "web.languages.heading": "Dewiswch iaith",
   "web.notice.machineTranslation": "Cyfieithwyd y dudalen hon gan beiriant, ac mae'n bosibl ei bod yn cynnwys camgymeriadau.",
   "web.picker.label": "Iaith",
   "web.picker.search": "Chwilio am ieithoedd",

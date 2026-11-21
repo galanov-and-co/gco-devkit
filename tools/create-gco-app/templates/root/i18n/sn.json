@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Mitauro · {site}",
-  "seo.languages.description": "Verenga {site} mumutauro wako. Mitauro yose inowanikwa pasaiti ino, mumwe nomumwe wakanyorwa mumutauro wawo.",
   "seo.ogImageAlt": "{title}: mufananidzo wekuonera kare",
   "web.home.tagline": "Puroguramu yako yagadzirira. Tanga kuvaka pano.",
-  "web.nav.languages": "Mitauro",
-  "web.languages.heading": "Sarudza mutauro",
   "web.notice.machineTranslation": "Peji iri rakashandurwa nemuchina uye rinogona kuva nezvikanganiso.",
   "web.picker.label": "Mutauro",
   "web.picker.search": "Tsvaga mitauro",

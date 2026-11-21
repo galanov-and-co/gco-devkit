@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Nā ʻŌlelo · {site}",
-  "seo.languages.description": "E heluhelu iā {site} ma kāu ʻōlelo ponoʻī. ʻO nā ʻōlelo a pau e loaʻa ai kēia pūnaewele, ua kapa ʻia kēlā me kēia ma kona ʻōlelo iho.",
   "seo.ogImageAlt": "{title}: kiʻi hōʻike",
   "web.home.tagline": "Ua mākaukau kāu polokalamu. E hoʻomaka i ke kūkulu ʻana ma ʻaneʻi.",
-  "web.nav.languages": "Nā ʻŌlelo",
-  "web.languages.heading": "E koho i kekahi ʻōlelo",
   "web.notice.machineTranslation": "Ua unuhi mīkini ʻia kēia ʻaoʻao a he mau hewa paha ko loko.",
   "web.picker.label": "ʻŌlelo",
   "web.picker.search": "Huli i nā ʻōlelo",

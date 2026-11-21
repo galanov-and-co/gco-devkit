@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "دیللر · {site}",
-  "seo.languages.description": "{site} سایتینی اؤز دیلینیزده اوخویون. سایتین اَل‌چاتان اولدوغو بوتون دیللر، هر بیری اؤز دیلینده یازیلمیشدیر.",
   "seo.ogImageAlt": "{title}: اؤن‌باخیش شکلی",
   "web.home.tagline": "اپلیکیشنینیز حاضیردیر. قورماغا بورادان باشلایین.",
-  "web.nav.languages": "دیللر",
-  "web.languages.heading": "بیر دیل سئچین",
   "web.notice.machineTranslation": "بو صحیفه ماشین طرفیندن چئویریلیب و یانلیشلیقلار اولا بیلر.",
   "web.picker.label": "دیل",
   "web.picker.search": "دیللری آختارین",

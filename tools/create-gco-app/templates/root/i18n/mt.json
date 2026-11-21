@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Lingwi · {site}",
-  "seo.languages.description": "Aqra {site} bil-lingwa tiegħek. Il-lingwi kollha li s-sit huwa disponibbli fihom, kull waħda msemmija bl-isem tagħha stess.",
   "seo.ogImageAlt": "{title}: immaġni tal-anteprima",
   "web.home.tagline": "L-applikazzjoni tiegħek hija lesta. Ibda tibni minn hawn.",
-  "web.nav.languages": "Lingwi",
-  "web.languages.heading": "Agħżel lingwa",
   "web.notice.machineTranslation": "Din il-paġna ġiet tradotta b'magna u jista' jkun fiha żbalji.",
   "web.picker.label": "Lingwa",
   "web.picker.search": "Fittex il-lingwi",

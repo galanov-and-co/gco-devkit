@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Zinenero · {site}",
-  "seo.languages.description": "Werengani {site} m'chinenero chanu. Zinenero zonse zomwe tsambali limapezekamo, chilichonse cholembedwa m'chinenero chomwecho.",
   "seo.ogImageAlt": "{title}: chithunzi chowonetsera",
   "web.home.tagline": "Pulogalamu yanu yakonzeka. Yambani kumanga pano.",
-  "web.nav.languages": "Zinenero",
-  "web.languages.heading": "Sankhani chinenero",
   "web.notice.machineTranslation": "Tsamba ili linamasuliridwa ndi makina ndipo lingakhale ndi zolakwika.",
   "web.picker.label": "Chinenero",
   "web.picker.search": "Sakani zinenero",

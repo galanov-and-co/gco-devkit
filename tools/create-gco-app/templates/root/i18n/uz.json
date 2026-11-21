@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Tillar · {site}",
-  "seo.languages.description": "{site} saytini oʻz tilingizda oʻqing. Sayt mavjud boʻlgan barcha tillar, har biri oʻz tilida nomlangan.",
   "seo.ogImageAlt": "{title}: oldindan koʻrish rasmi",
   "web.home.tagline": "Ilovangiz tayyor. Yaratishni shu yerdan boshlang.",
-  "web.nav.languages": "Tillar",
-  "web.languages.heading": "Tilni tanlang",
   "web.notice.machineTranslation": "Bu sahifa mashina tomonidan tarjima qilingan va xatolar boʻlishi mumkin.",
   "web.picker.label": "Til",
   "web.picker.search": "Tillarni qidirish",

@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Bhâsa-bhâsa · {site}",
-  "seo.languages.description": "Maos {site} ngangguy bhâsana dhibi'. Sakabbhinna bhâsa sè esadhiyaagi e situs rèya, saneyap enyamaè ngangguy bhâsana dhibi'.",
   "seo.ogImageAlt": "{title}: gambhâr pratinjau",
   "web.home.tagline": "Aplikasina sampèyan ampon sèyap. Molaè abangun e dhinna'.",
-  "web.nav.languages": "Bhâsa-bhâsa",
-  "web.languages.heading": "Pèlè bhâsa",
   "web.notice.machineTranslation": "Kaca rèya etèrjemahagi bi' mesin, daddi bisa badâ sè sala.",
   "web.picker.label": "Bhâsa",
   "web.picker.search": "Sarè bhâsa",

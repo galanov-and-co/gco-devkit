@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Linguas · {site}",
-  "seo.languages.description": "Legi {site} en Vossa atgna lingua. Tut las linguas en las qualas la pagina è disponibla, mintgina numnada en sia atgna lingua.",
   "seo.ogImageAlt": "{title}: maletg da prevista",
   "web.home.tagline": "Vossa applicaziun è pronta. Entschaivai a sviluppar qua.",
-  "web.nav.languages": "Linguas",
-  "web.languages.heading": "Tscherni ina lingua",
   "web.notice.machineTranslation": "Questa pagina è vegnida translatada automaticamain e po cuntegnair sbagls.",
   "web.picker.label": "Lingua",
   "web.picker.search": "Tschertgar linguas",

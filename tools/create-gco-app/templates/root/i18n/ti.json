@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "ቋንቋታት · {site}",
-  "seo.languages.description": "{site} ብቋንቋኻ ኣንብብ። እቲ መርበብ ዝርከበሎም ኩሎም ቋንቋታት፣ ነፍሲ ወከፍ ብቋንቋኡ ተጸሒፉ።",
   "seo.ogImageAlt": "{title}፦ ምስሊ ቅድመ-ምርኣይ",
   "web.home.tagline": "መተግበሪኻ ተዳልዩ ኣሎ። ምህናጽ ካብዚ ጀምር።",
-  "web.nav.languages": "ቋንቋታት",
-  "web.languages.heading": "ቋንቋ ምረጽ",
   "web.notice.machineTranslation": "እዚ ገጽ እዚ ብማሽን ተተርጒሙ እዩ፣ ጌጋታት ክህልዎ ይኽእል።",
   "web.picker.label": "ቋንቋ",
   "web.picker.search": "ቋንቋታት ድለ",

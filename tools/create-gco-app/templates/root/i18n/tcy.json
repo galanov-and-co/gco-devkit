@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "ಭಾಷೆಲು · {site}",
-  "seo.languages.description": "{site}ನ್ ಈರೆನ ಸ್ವಂತ ಭಾಷೆಡ್ ಓದುಲೆ. ಈ ತಾಣೊ ತಿಕ್ಕುನ ಮಾತಾ ಭಾಷೆಲು, ಪ್ರತಿ ಒಂಜಿನ ಪುದರ್ ಅವೆನ ಸ್ವಂತ ಭಾಷೆಡೇ.",
   "seo.ogImageAlt": "{title}: ಮುನ್ನೋಟ ಚಿತ್ರೊ",
   "web.home.tagline": "ಈರೆನ ಅಪ್ಲಿಕೇಶನ್ ತಯಾರ್ ಆತ್ಂಡ್. ಮುಲ್ಪ ಕಟ್ಟೆರೆ ಸುರು ಮಲ್ಪುಲೆ.",
-  "web.nav.languages": "ಭಾಷೆಲು",
-  "web.languages.heading": "ಒಂಜಿ ಭಾಷೆ ಆಯ್ಕೆ ಮಲ್ಪುಲೆ",
   "web.notice.machineTranslation": "ಈ ಪುಟೊನು ಯಂತ್ರೊ ಅನುವಾದ ಮಲ್ತ್ಂಡ್, ಅವೆಟ್ ತಪ್ಪುಲು ಇಪ್ಪೆರೆ ಸಾಧ್ಯ ಉಂಡು.",
   "web.picker.label": "ಭಾಷೆ",
   "web.picker.search": "ಭಾಷೆಲೆನ್ ನಾಡ್ಲೆ",

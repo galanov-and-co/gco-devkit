@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "ଭାଷାସମୂହ · {site}",
-  "seo.languages.description": "ଆପଣଙ୍କ ନିଜ ଭାଷାରେ {site} ପଢ଼ନ୍ତୁ। ସାଇଟ୍ ଯେଉଁ ସବୁ ଭାଷାରେ ଉପଲବ୍ଧ, ସେ ପ୍ରତ୍ୟେକ ନିଜ ଭାଷାରେ ନାମିତ।",
   "seo.ogImageAlt": "{title}: ପୂର୍ବାବଲୋକନ ଛବି",
   "web.home.tagline": "ଆପଣଙ୍କ ଆପ୍ଲିକେସନ୍ ପ୍ରସ୍ତୁତ। ଏଠାରୁ ତିଆରି ଆରମ୍ଭ କରନ୍ତୁ।",
-  "web.nav.languages": "ଭାଷାସମୂହ",
-  "web.languages.heading": "ଏକ ଭାଷା ବାଛନ୍ତୁ",
   "web.notice.machineTranslation": "ଏହି ପୃଷ୍ଠା ଯନ୍ତ୍ର ଦ୍ୱାରା ଅନୁବାଦ କରାଯାଇଛି ଏବଂ ଏଥିରେ ଭୁଲ ଥାଇପାରେ।",
   "web.picker.label": "ଭାଷା",
   "web.picker.search": "ଭାଷା ଖୋଜନ୍ତୁ",

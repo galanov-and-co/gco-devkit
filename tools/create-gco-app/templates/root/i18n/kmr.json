@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Ziman · {site}",
-  "seo.languages.description": "{site} bi zimanê xwe bixwînin. Hemû zimanên ku malper bi wan heye, her yek bi zimanê xwe hatiye nivîsîn.",
   "seo.ogImageAlt": "{title}: wêneyê pêşdîtinê",
   "web.home.tagline": "Sepana we amade ye. Ji vir dest bi avakirinê bikin.",
-  "web.nav.languages": "Ziman",
-  "web.languages.heading": "Zimanekî hilbijêrin",
   "web.notice.machineTranslation": "Ev rûpel ji hêla makîneyê ve hatiye wergerandin û dibe ku xeletî tê de hebin.",
   "web.picker.label": "Ziman",
   "web.picker.search": "Li zimanan bigerin",

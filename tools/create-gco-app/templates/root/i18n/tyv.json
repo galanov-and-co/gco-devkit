@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Дылдар · {site}",
-  "seo.languages.description": "{site} бодуңарның дылыңарга номчуңар. Сайттың бар бүгү дылдары, дыл бүрүзү бодунуң дылында адаттынган.",
   "seo.ogImageAlt": "{title}: баш бурунгаар көргүзүг чуруу",
   "web.home.tagline": "Силерниң программаңар белен. Ону тургузарын бо черден эгелеңер.",
-  "web.nav.languages": "Дылдар",
-  "web.languages.heading": "Дыл шилиңер",
   "web.notice.machineTranslation": "Бо арынны машина очулдурган, ынчангаш частырыглар турар болгу дег.",
   "web.picker.label": "Дыл",
   "web.picker.search": "Дыл дилээр",

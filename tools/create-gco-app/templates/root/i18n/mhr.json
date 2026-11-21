@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Йылме-влак · {site}",
-  "seo.languages.description": "{site}-ым шке йылмыда дене лудса. Сайт кучылтмо чыла йылме — кажныже шке йылмыж дене лӱмдымӧ.",
   "seo.ogImageAlt": "{title}: ончылгоч ончыктымо сӱрет",
   "web.home.tagline": "Приложенийда ямде. Тыште ышташ тӱҥалза.",
-  "web.nav.languages": "Йылме-влак",
-  "web.languages.heading": "Йылмым ойырыза",
   "web.notice.machineTranslation": "Тиде лаштыкым машина кусарен, да тушто йоҥылыш лийын кертеш.",
   "web.picker.label": "Йылме",
   "web.picker.search": "Йылмым кычалаш",

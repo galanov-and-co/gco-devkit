@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Làkk yi · {site}",
-  "seo.languages.description": "Jàng {site} ci sa làkk. Fii nga gis làkk yépp yi sit bi nekk ci, bu nekk tudd ci boppam.",
   "seo.ogImageAlt": "{title}: nataalu xool-njëkk",
   "web.home.tagline": "Sa aplikaasyoŋ bi jekk na. Tàmbalil tabax fii.",
-  "web.nav.languages": "Làkk yi",
-  "web.languages.heading": "Tànnal benn làkk",
   "web.notice.machineTranslation": "Masin la tekki xët wii, mën na am njuumte.",
   "web.picker.label": "Làkk",
   "web.picker.search": "Wut ab làkk",

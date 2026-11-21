@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Izilimi · {site}",
-  "seo.languages.description": "Funda i-{site} ngolimi lwakho. Zonke izilimi leli sayithi elitholakala ngazo, ulimi ngalunye lubhalwe ngolimi lwalo.",
   "seo.ogImageAlt": "{title}: isithombe sokubuka kuqala",
   "web.home.tagline": "Uhlelo lwakho lokusebenza lulungile. Qala ukwakha lapha.",
-  "web.nav.languages": "Izilimi",
-  "web.languages.heading": "Khetha ulimi",
   "web.notice.machineTranslation": "Leli khasi lihunyushwe ngomshini futhi lingase libe namaphutha.",
   "web.picker.label": "Ulimi",
   "web.picker.search": "Sesha izilimi",

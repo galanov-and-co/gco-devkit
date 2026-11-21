@@ -270,8 +270,9 @@ describe('Error Handling', () => {
 describe('the length band counts what a reader sees', () => {
   it("counts an interpolated en title without the argument's isolation marks", async () => {
     const t = await serverT('en');
-    const title = t('seo.languages.title', {
-      site: 'A site name long enough to push the title past the band',
+    // The home page's interpolated head string: its preview image's alt, which names the page.
+    const title = t('seo.ogImageAlt', {
+      title: 'A site name long enough to push the title past the band',
     });
     expect(title).toContain('\u2068');
     const stripped = stripIsolates(title);

@@ -15,10 +15,6 @@
     {
       "path": "<%= localePath %>",
       "name": "Homepage"
-    },
-    {
-      "path": "<%= localePath %>languages/",
-      "name": "Languages"
     }
   ],
   "axe": {

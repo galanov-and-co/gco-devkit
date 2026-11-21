@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Меттанаш · {site}",
-  "seo.languages.description": "{site} хьайн маттахь деша. Сайт муьлхачу меттанашкахь ю — дерриге а, хӏора мотт шен маттахь аьлла.",
   "seo.ogImageAlt": "{title}: хьалххе гайтаран сурт",
   "web.home.tagline": "Хьан приложени кийча ю. Кхузахь кхоллар дӏаболо.",
-  "web.nav.languages": "Меттанаш",
-  "web.languages.heading": "Мотт харжа",
   "web.notice.machineTranslation": "Хӏара агӏо машинас гочйина, цу тӏехь гӏалаташ хила тарло.",
   "web.picker.label": "Мотт",
   "web.picker.search": "Меттанаш лаха",

@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Limbas · {site}",
-  "seo.languages.description": "Leghe {site} in sa limba tua. Totu sas limbas de su situ, cada una numenada in sa limba sua.",
   "seo.ogImageAlt": "{title}: immàgine de anteprima",
   "web.home.tagline": "S'aplicatzione tua est pronta. Cumintza a fraigare inoghe.",
-  "web.nav.languages": "Limbas",
-  "web.languages.heading": "Sèbera una limba",
   "web.notice.machineTranslation": "Custa pàgina est istada bortada dae una màchina e podet tènnere errores.",
   "web.picker.label": "Limba",
   "web.picker.search": "Chirca limbas",

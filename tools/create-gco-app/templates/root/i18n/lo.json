@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "ພາສາ · {site}",
-  "seo.languages.description": "ອ່ານ {site} ໃນພາສາຂອງທ່ານເອງ. ທຸກພາສາທີ່ເວັບໄຊນີ້ມີໃຫ້ອ່ານ, ແຕ່ລະພາສາຂຽນເປັນພາສານັ້ນເອງ.",
   "seo.ogImageAlt": "{title}: ຮູບຕົວຢ່າງ",
   "web.home.tagline": "ແອັບພລິເຄຊັນຂອງທ່ານພ້ອມແລ້ວ. ເລີ່ມສ້າງຢູ່ນີ້ເລີຍ.",
-  "web.nav.languages": "ພາສາ",
-  "web.languages.heading": "ເລືອກພາສາ",
   "web.notice.machineTranslation": "ໜ້ານີ້ແປດ້ວຍເຄື່ອງ ແລະ ອາດມີຂໍ້ຜິດພາດ.",
   "web.picker.label": "ພາສາ",
   "web.picker.search": "ຊອກຫາພາສາ",

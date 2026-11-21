@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Âyângâ · {site}",
-  "seo.languages.description": "Dîko {site} na yângâ tî mo mvenî. Âyângâ kûê sô lêmbëtï sô ayeke dä, îri tî âla ayeke sû na yângâ tî âla mvenî.",
   "seo.ogImageAlt": "{title}: fotöo tî kôzo bängö",
   "web.home.tagline": "Aplikasiöon tî mo ayeke ndurü awe. Tö ndâ tî lekengö nî na ndo sô.",
-  "web.nav.languages": "Âyângâ",
-  "web.languages.heading": "Soro mbênî yângâ",
   "web.notice.machineTranslation": "Makîni akîri na tënë tî lêmbëtï sô na mbênî yângâ, tongasô âkpälë alîngbi tî dutï na yâ nî.",
   "web.picker.label": "Yângâ",
   "web.picker.search": "Gi âyângâ",

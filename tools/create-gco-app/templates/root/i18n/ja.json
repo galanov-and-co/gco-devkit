@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "言語 · {site}",
-  "seo.languages.description": "{site} をあなたの言語で読む。このサイトが対応しているすべての言語を、それぞれの言語で表記しています。",
   "seo.ogImageAlt": "{title}：プレビュー画像",
   "web.home.tagline": "アプリケーションの準備が整いました。ここから開発を始めましょう。",
-  "web.nav.languages": "言語",
-  "web.languages.heading": "言語を選択",
   "web.notice.machineTranslation": "このページは機械翻訳されているため、誤りが含まれている場合があります。",
   "web.picker.label": "言語",
   "web.picker.search": "言語を検索",

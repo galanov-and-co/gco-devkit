@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Tungumál · {site}",
-  "seo.languages.description": "Lestu {site} á þínu eigin tungumáli. Öll tungumál sem vefurinn er í boði á, hvert nefnt á sínu eigin máli.",
   "seo.ogImageAlt": "{title}: forskoðunarmynd",
   "web.home.tagline": "Forritið þitt er tilbúið. Byrjaðu að byggja hér.",
-  "web.nav.languages": "Tungumál",
-  "web.languages.heading": "Veldu tungumál",
   "web.notice.machineTranslation": "Þessi síða var þýdd af vél og getur innihaldið villur.",
   "web.picker.label": "Tungumál",
   "web.picker.search": "Leita að tungumáli",

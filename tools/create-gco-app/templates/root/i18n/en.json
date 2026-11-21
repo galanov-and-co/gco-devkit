@@ -5,22 +5,6 @@
     "context": "The home page's meta description: search results and link previews show it under the page title. Replace the placeholder with one or two sentences on what the site offers; in the same edit remove \"translate\": false from this key and cut everything after the first sentence out of this context, which gco-i18n translate sends to the translator. While the flag stays, the English is copied into every language and gco-i18n check accepts it.",
     "maxLength": 160
   },
-  "seo.languages.title": {
-    "message": "Languages · {site}",
-    "context": "The title of the page listing every language the site is available in: the browser tab and search results show it.",
-    "maxLength": 60,
-    "placeholders": {
-      "site": "the site's name, a proper noun"
-    }
-  },
-  "seo.languages.description": {
-    "message": "Read {site} in your own language. Every language the site is available in, each named in itself.",
-    "context": "The meta description of the page listing every language the site is available in.",
-    "maxLength": 160,
-    "placeholders": {
-      "site": "the site's name, a proper noun"
-    }
-  },
   "seo.ogImageAlt": {
     "message": "{title}: preview image",
     "context": "Alt text of the image a link preview shows for a page.",
@@ -31,14 +15,6 @@
   "web.home.tagline": {
     "message": "Your application is ready. Start building here.",
     "context": "The home page's line under the site's name, telling the developer the new site works."
-  },
-  "web.nav.languages": {
-    "message": "Languages",
-    "context": "A link in the page header to the page listing every language the site is available in."
-  },
-  "web.languages.heading": {
-    "message": "Choose a language",
-    "context": "The heading of the page listing every language the site is available in; below it each language is named in itself."
   },
   "web.notice.machineTranslation": {
     "message": "This page was translated by a machine and may contain mistakes.",

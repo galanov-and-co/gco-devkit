@@ -34,14 +34,15 @@ const WEBSITE_SRC = path.resolve(
 );
 
 /**
- * Every `.astro` file the website template ships with visible text: the two pages and the layout every page
- * renders inside. `[locale]` is a dynamic route: `getStaticPaths` serves one page per declared locale from one
- * source.
+ * Every `.astro` file the website template ships with visible text: the page, the layout every page renders
+ * inside, and the header's language picker and suggestion line. `[locale]` is a dynamic route: `getStaticPaths`
+ * serves one page per declared locale from one source.
  */
 const SHIPPED_ASTRO = [
   'pages/[locale]/index.astro',
-  'pages/[locale]/languages.astro',
   'layouts/BaseLayout.astro',
+  'components/LanguagePicker.astro',
+  'components/LanguageOffer.astro',
 ] as const;
 
 /**
@@ -107,22 +108,34 @@ describe('no-hardcoded-user-string against the shipped website template', () => 
     expect(lintAstro(page).map(reportedTextOf)).toEqual([]);
   });
 
-  it('reports nothing on the Languages page: the heading and every language name are expressions', async () => {
-    const page = await readShipped('pages/[locale]/languages.astro');
+  it('reports nothing on the language picker: its label, search, empty status and every name are expressions', async () => {
+    const picker = await readShipped('components/LanguagePicker.astro');
 
-    expect(page).toContain("{t('web.languages.heading')}");
-    expect(page).toContain('{entry.name}');
-    expect(page).not.toContain('eslint-disable');
+    expect(picker).toContain("t('web.picker.label')");
+    expect(picker).toContain("t('web.picker.search')");
+    expect(picker).toContain("{t('web.picker.empty')}");
+    expect(picker).toContain('{row.own}');
+    expect(picker).toContain('{row.name}');
+    expect(picker).not.toContain('eslint-disable');
 
-    expect(lintAstro(page, 'languages.astro').map(reportedTextOf)).toEqual([]);
+    expect(lintAstro(picker, 'LanguagePicker.astro').map(reportedTextOf)).toEqual([]);
   });
 
-  it('reports nothing on the layout: the Languages link and the machine-translation notice are expressions', async () => {
+  it('reports nothing on the suggestion line: it ships empty, and the script fills it from the offer file', async () => {
+    const offer = await readShipped('components/LanguageOffer.astro');
+
+    expect(offer).toContain('data-lang-offer-line');
+    expect(offer).not.toContain('eslint-disable');
+
+    expect(lintAstro(offer, 'LanguageOffer.astro').map(reportedTextOf)).toEqual([]);
+  });
+
+  it('reports nothing on the layout: the machine-translation notice is an expression, and no languages page is linked', async () => {
     const layout = await readShipped('layouts/BaseLayout.astro');
 
-    // The layout's own visible strings, both rendered on every page.
-    expect(layout).toContain("{t('web.nav.languages')}");
     expect(layout).toContain("{t('web.notice.machineTranslation')}");
+    expect(layout).toContain('<LanguagePicker ');
+    expect(layout).not.toContain('/languages/');
     expect(layout).not.toContain('eslint-disable');
 
     expect(lintAstro(layout, 'BaseLayout.astro').map(reportedTextOf)).toEqual([]);

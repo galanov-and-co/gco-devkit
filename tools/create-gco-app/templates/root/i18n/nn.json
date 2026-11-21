@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Språk · {site}",
-  "seo.languages.description": "Les {site} på ditt eige språk. Alle språka nettstaden finst på, kvart av dei nemnt på sitt eige språk.",
   "seo.ogImageAlt": "{title}: førehandsvisingsbilete",
   "web.home.tagline": "Appen din er klar. Byrj å byggje her.",
-  "web.nav.languages": "Språk",
-  "web.languages.heading": "Vel eit språk",
   "web.notice.machineTranslation": "Denne sida er maskinomsett og kan innehalde feil.",
   "web.picker.label": "Språk",
   "web.picker.search": "Søk etter språk",

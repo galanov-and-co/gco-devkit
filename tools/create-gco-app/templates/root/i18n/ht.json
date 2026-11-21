@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Lang · {site}",
-  "seo.languages.description": "Li {site} nan lang pa w. Tout lang sit la disponib ladan yo, chak ekri nan pwòp lang li.",
   "seo.ogImageAlt": "{title}: imaj apèsi",
   "web.home.tagline": "Aplikasyon ou an pare. Kòmanse bati isit la.",
-  "web.nav.languages": "Lang",
-  "web.languages.heading": "Chwazi yon lang",
   "web.notice.machineTranslation": "Se yon machin ki tradui paj sa a, kidonk li ka gen erè.",
   "web.picker.label": "Lang",
   "web.picker.search": "Chèche yon lang",

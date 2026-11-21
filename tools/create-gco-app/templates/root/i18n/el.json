@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Γλώσσες · {site}",
-  "seo.languages.description": "Διαβάστε το {site} στη γλώσσα σας. Όλες οι γλώσσες στις οποίες διατίθεται ο ιστότοπος, καθεμία με το όνομά της στη δική της γλώσσα.",
   "seo.ogImageAlt": "{title}: εικόνα προεπισκόπησης",
   "web.home.tagline": "Η εφαρμογή σας είναι έτοιμη. Ξεκινήστε την ανάπτυξη εδώ.",
-  "web.nav.languages": "Γλώσσες",
-  "web.languages.heading": "Επιλέξτε γλώσσα",
   "web.notice.machineTranslation": "Αυτή η σελίδα μεταφράστηκε αυτόματα και μπορεί να περιέχει λάθη.",
   "web.picker.label": "Γλώσσα",
   "web.picker.search": "Αναζήτηση γλωσσών",

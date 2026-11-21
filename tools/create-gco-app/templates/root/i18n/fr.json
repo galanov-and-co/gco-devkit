@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Langues · {site}",
-  "seo.languages.description": "Lisez {site} dans votre langue. Toutes les langues dans lesquelles le site est disponible, chacune nommée dans sa propre langue.",
   "seo.ogImageAlt": "{title} : image d’aperçu",
   "web.home.tagline": "Votre application est prête. Commencez à développer ici.",
-  "web.nav.languages": "Langues",
-  "web.languages.heading": "Choisissez une langue",
   "web.notice.machineTranslation": "Cette page a été traduite automatiquement et peut contenir des erreurs.",
   "web.picker.label": "Langue",
   "web.picker.search": "Rechercher une langue",

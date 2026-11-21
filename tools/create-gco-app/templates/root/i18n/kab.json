@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Tutlayin · {site}",
-  "seo.languages.description": "Ɣer {site} s tutlayt-ik. Tutlayin akk ideg yella usmel, yal yiwet s yisem-is deg tutlayt-is.",
   "seo.ogImageAlt": "{title}: tugna n teskant",
   "web.home.tagline": "Asnas-ik yewjed. Bdu axeddim-ik dagi.",
-  "web.nav.languages": "Tutlayin",
-  "web.languages.heading": "Fren tutlayt",
   "web.notice.machineTranslation": "Asebter-a yettwasuqel s wudem awurman, yezmer ad yesɛu tuccḍiwin.",
   "web.picker.label": "Tutlayt",
   "web.picker.search": "Nadi tutlayin",

@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Езици · {site}",
-  "seo.languages.description": "Четете {site} на своя език. Всички езици, на които сайтът е достъпен, всеки изписан на собствения си език.",
   "seo.ogImageAlt": "{title}: изображение за предварителен преглед",
   "web.home.tagline": "Приложението ви е готово. Започнете да създавате тук.",
-  "web.nav.languages": "Езици",
-  "web.languages.heading": "Изберете език",
   "web.notice.machineTranslation": "Тази страница е преведена машинно и може да съдържа грешки.",
   "web.picker.label": "Език",
   "web.picker.search": "Търсене на езици",

@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Diller · {site}",
-  "seo.languages.description": "{site} sahypasyny öz diliňizde okaň. Sahypanyň elýeterli bolan ähli dilleri, her biri öz dilinde atlandyrylan.",
   "seo.ogImageAlt": "{title}: deslapky görnüş suraty",
   "web.home.tagline": "Programmaňyz taýýar. Gurmaga şu ýerden başlaň.",
-  "web.nav.languages": "Diller",
-  "web.languages.heading": "Dil saýlaň",
   "web.notice.machineTranslation": "Bu sahypa maşyn tarapyndan terjime edildi we ýalňyşlyklar bolup biler.",
   "web.picker.label": "Dil",
   "web.picker.search": "Dilleri gözläň",

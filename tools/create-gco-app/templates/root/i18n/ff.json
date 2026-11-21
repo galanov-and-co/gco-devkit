@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Ɗemɗe · {site}",
-  "seo.languages.description": "Janngu {site} e ɗemngal maa. Ɗemɗe fof ɗe lowre ndee woodi e majje, kala innditaa e ɗemngal mum.",
   "seo.ogImageAlt": "{title}: natal ƴeewtorgal",
   "web.home.tagline": "Jaaɓnirgal maa hebliima. Fuɗɗo mahgol ɗoo.",
-  "web.nav.languages": "Ɗemɗe",
-  "web.languages.heading": "Suɓo ɗemngal",
   "web.notice.machineTranslation": "Hello ngol firtaama e masiŋ, ina waawi jogaade juumreeji.",
   "web.picker.label": "Ɗemngal",
   "web.picker.search": "Yiylo ɗemɗe",

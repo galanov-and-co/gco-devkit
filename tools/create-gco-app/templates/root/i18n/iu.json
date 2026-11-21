@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "ᐅᖃᐅᓰᑦ · {site}",
-  "seo.languages.description": "{site} ᐅᖃᓕᒪᓗᒍ ᓇᒻᒥᓂᖅ ᐅᖃᐅᓯᕐᒥ. ᐅᖃᐅᓰᑦ ᑕᒪᕐᒥᒃ ᐊᑐᐃᓐᓇᐅᔪᑦ, ᐊᑐᓂ ᐊᑎᖃᖅᑐᑦ ᓇᒻᒥᓂᖅ ᐅᖃᐅᓯᖓᒍᑦ.",
   "seo.ogImageAlt": "{title}: ᑕᑯᓐᓇᕋᒃᓴᖅ ᐊᔾᔨᙳᐊᖅ",
   "web.home.tagline": "ᐊᐅᓚᑦᑎᔾᔪᑎᑦ ᐊᑐᐃᓐᓇᐅᔪᖅ. ᑕᒫᙵᑦ ᓴᓇᕙᓪᓕᐊᓕᕆᑦ.",
-  "web.nav.languages": "ᐅᖃᐅᓰᑦ",
-  "web.languages.heading": "ᐅᖃᐅᓯᖅ ᓂᕈᐊᕐᓗᒍ",
   "web.notice.machineTranslation": "ᑖᓐᓇ ᒪᒃᐱᖅᑐᒐᖅ ᖃᕋᓴᐅᔭᒧᑦ ᑐᑭᓕᐅᖅᑕᐅᓯᒪᔪᖅ, ᑕᒻᒪᖅᓯᒪᔪᖃᕈᓐᓇᖅᑐᖅ.",
   "web.picker.label": "ᐅᖃᐅᓯᖅ",
   "web.picker.search": "ᐅᖃᐅᓰᑦ ᕿᓂᕐᓗᒋᑦ",

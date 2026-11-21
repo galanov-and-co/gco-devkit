@@ -31,7 +31,7 @@
   logs: false;
 
   /* Only add components you'll need in this project */
-  include: badge, button, card, avatar, link;
+  include: badge, button, card, avatar, link, menu, input, alert;
 
   /* Only exclude components you'll NEVER use across the ENTIRE site */
   /* Avoids LightningCSS @property warning; radialprogress fallback noted in daisyui#3882 until lightningcss#1090 lands */

@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Tilwimi · {site}",
-  "seo.languages.description": "Fundza {site} ngelulwimi lwakho. Tonkhe tilwimi lelisayithi lelitfolakala ngato, lulwimi ngalunye lubhalwe ngalo lucobo lwalo.",
   "seo.ogImageAlt": "{title}: sitfombe sekubuka",
   "web.home.tagline": "Luhlelo lwakho lwekusebenta selulungile. Cala kwakha lapha.",
-  "web.nav.languages": "Tilwimi",
-  "web.languages.heading": "Khetsa lulwimi",
   "web.notice.machineTranslation": "Leli khasi lihunyushwe ngumshini, futsi lingase libe nemaphutsa.",
   "web.picker.label": "Lulwimi",
   "web.picker.search": "Funa tilwimi",

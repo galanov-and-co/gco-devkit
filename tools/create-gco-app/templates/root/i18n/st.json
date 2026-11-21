@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Dipuo · {site}",
-  "seo.languages.description": "Bala {site} ka puo ya hao. Dipuo tsohle tseo sebaka sena se fumanehang ka tsona, e nngwe le e nngwe e bitswa ka puo ya yona.",
   "seo.ogImageAlt": "{title}: setshwantsho sa ponelopele",
   "web.home.tagline": "Sesebediswa sa hao se lokile. Qala ho haha mona.",
-  "web.nav.languages": "Dipuo",
-  "web.languages.heading": "Kgetha puo",
   "web.notice.machineTranslation": "Leqephe lena le fetoletswe ke motjhine mme le ka ba le diphoso.",
   "web.picker.label": "Puo",
   "web.picker.search": "Batla dipuo",

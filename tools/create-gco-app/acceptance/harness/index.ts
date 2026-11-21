@@ -263,6 +263,7 @@ export {
   golangciLintRan,
   countPlaywrightTests,
   playwrightFailures,
+  playwrightTests,
   playwrightTestFailed,
   parseLicenseViolations,
   licenseResolutionRan,
@@ -314,6 +315,7 @@ export {
   type RunTierCheck,
   type LicenseViolation,
   type PlaywrightFailure,
+  type PlaywrightTestRecord,
   type CoverageThresholdBreach,
   type ManifestCoverageSummary,
   type EslintMessage,
@@ -380,6 +382,8 @@ export {
   type RouteWait,
   type WaitForRoutesOptions,
 } from './live-stack-routes.js';
+
+export { getOnHost, pageClientAssets, websiteHost } from './live-stack-website.js';
 
 export {
   ACCEPTANCE_LIVE_STACK_HOOK_GRACE_MS,

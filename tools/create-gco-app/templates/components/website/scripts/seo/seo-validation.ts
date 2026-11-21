@@ -214,8 +214,8 @@ async function readSitemaps(distDir: string): Promise<SitemapEntry[]> {
 }
 
 /**
- * The URL path a built page is served at, read from its path under `dist/`: `en/languages/index.html` is
- * `en/languages/`.
+ * The URL path a built page is served at, read from its path under `dist/`: `en/index.html` is `en/`, and
+ * `en/about/index.html` is `en/about/`.
  */
 function servedPath(file: string, distDir: string): string {
   const dir = dirname(relative(distDir, file)).split(sep).join('/');

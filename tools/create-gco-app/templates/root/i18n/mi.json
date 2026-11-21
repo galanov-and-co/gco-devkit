@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Ngā reo · {site}",
-  "seo.languages.description": "Pānuihia {site} i tō ake reo. Ko ngā reo katoa e wātea ai te pae, me te ingoa o ia reo i tōna ake reo.",
   "seo.ogImageAlt": "{title}: whakaahua arokite",
   "web.home.tagline": "Kua rite tō taupānga. Tīmataria te hanga ki konei.",
-  "web.nav.languages": "Ngā reo",
-  "web.languages.heading": "Kōwhiria he reo",
   "web.notice.machineTranslation": "Nā te mīhini tēnei whārangi i whakamāori, tērā pea he hapa kei roto.",
   "web.picker.label": "Te reo",
   "web.picker.search": "Rapua ngā reo",

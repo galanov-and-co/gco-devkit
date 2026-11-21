@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "ဘာသာစကားများ · {site}",
-  "seo.languages.description": "{site} ကို သင်၏ဘာသာစကားဖြင့် ဖတ်ပါ။ ဆိုက်ကို ရနိုင်သည့် ဘာသာစကားအားလုံးကို သက်ဆိုင်ရာ ဘာသာစကားအလိုက် ဖော်ပြထားပါသည်။",
   "seo.ogImageAlt": "{title}၊ အစမ်းကြည့်ပုံ",
   "web.home.tagline": "သင်၏ အက်ပလီကေးရှင်း အသင့်ဖြစ်ပါပြီ။ ဤနေရာမှ စတင်တည်ဆောက်ပါ။",
-  "web.nav.languages": "ဘာသာစကားများ",
-  "web.languages.heading": "ဘာသာစကား ရွေးချယ်ပါ",
   "web.notice.machineTranslation": "ဤစာမျက်နှာကို စက်ဖြင့် ဘာသာပြန်ထားသဖြင့် အမှားများ ပါဝင်နိုင်ပါသည်။",
   "web.picker.label": "ဘာသာစကား",
   "web.picker.search": "ဘာသာစကားများ ရှာရန်",

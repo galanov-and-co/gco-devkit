@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Кылъёс · {site}",
-  "seo.languages.description": "{site} сайтэз аслад кылыныд лыдӟы. Татын — сайтлэн вань кылъёсыз, котькудӥз аслаз кылыныз нимамын.",
   "seo.ogImageAlt": "{title}: азьвыл учкон суред",
   "web.home.tagline": "Тынад приложениед дась. Татысен лэсьтыны кутскы.",
-  "web.nav.languages": "Кылъёс",
-  "web.languages.heading": "Кылэз быръы",
   "web.notice.machineTranslation": "Та бам машинаен берыктэмын, соин ик янгышъёс луыны быгатозы.",
   "web.picker.label": "Кыл",
   "web.picker.search": "Кылъёсты утчаны",

@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Lengas · {site}",
-  "seo.languages.description": "Legissètz {site} dins vòstra lenga. Totas las lengas ont lo site es disponible, caduna nomenada dins ela meteissa.",
   "seo.ogImageAlt": "{title} : imatge de previsualizacion",
   "web.home.tagline": "Vòstra aplicacion es prèsta. Començatz a bastir aicí.",
-  "web.nav.languages": "Lengas",
-  "web.languages.heading": "Causissètz una lenga",
   "web.notice.machineTranslation": "Aquesta pagina es estada traducha per una maquina e pòt conténer d’errors.",
   "web.picker.label": "Lenga",
   "web.picker.search": "Cercar una lenga",

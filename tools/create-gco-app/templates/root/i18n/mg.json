@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Fiteny · {site}",
-  "seo.languages.description": "Vakio ny {site} amin'ny fiteninao. Ireo fiteny rehetra misy ity tranonkala ity, samy voasoratra amin'ny fiteniny.",
   "seo.ogImageAlt": "{title}: sary topi-maso",
   "web.home.tagline": "Vonona ny rindranasanao. Atombohy eto ny fananganana.",
-  "web.nav.languages": "Fiteny",
-  "web.languages.heading": "Misafidiana fiteny",
   "web.notice.machineTranslation": "Nadikan'ny milina ity pejy ity, ka mety hisy diso.",
   "web.picker.label": "Fiteny",
   "web.picker.search": "Hikaroka fiteny",

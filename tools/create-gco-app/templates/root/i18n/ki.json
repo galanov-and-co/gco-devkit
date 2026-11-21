@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Thiomi · {site}",
-  "seo.languages.description": "Thoma {site} na rũthiomi rwaku. Haha nĩ thiomi ciothe irĩ ho, o rũmwe rũgwetetwo na rũo rwene.",
   "seo.ogImageAlt": "{title}: mbica ya kĩonereria",
   "web.home.tagline": "Porogiramu yaku nĩĩhaarĩrie. Ambĩrĩria gwaka haha.",
-  "web.nav.languages": "Thiomi",
-  "web.languages.heading": "Thuura rũthiomi",
   "web.notice.machineTranslation": "Karatathĩ gaka nĩgataũrĩtwo nĩ mũthini, na no gakorwo na mahĩtia.",
   "web.picker.label": "Rũthiomi",
   "web.picker.search": "Caria thiomi",

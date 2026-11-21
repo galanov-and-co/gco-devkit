@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Teangacha · {site}",
-  "seo.languages.description": "Léigh {site} i do theanga féin. Gach teanga a bhfuil an suíomh ar fáil inti, gach ceann ainmnithe inti féin.",
   "seo.ogImageAlt": "{title}: íomhá réamhamhairc",
   "web.home.tagline": "Tá d'fheidhmchlár réidh. Tosaigh ag tógáil anseo.",
-  "web.nav.languages": "Teangacha",
-  "web.languages.heading": "Roghnaigh teanga",
   "web.notice.machineTranslation": "Aistríodh an leathanach seo le meaisín agus seans go bhfuil botúin ann.",
   "web.picker.label": "Teanga",
   "web.picker.search": "Cuardaigh teangacha",

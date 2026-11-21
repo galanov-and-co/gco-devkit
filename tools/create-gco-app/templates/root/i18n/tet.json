@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Lian sira · {site}",
-  "seo.languages.description": "Lee {site} iha Ita-nia lian rasik. Lian hotu ne'ebé sítiu web ne'e disponível ba, ida-idak naran ho nia lian rasik.",
   "seo.ogImageAlt": "{title}: imajen previzualizasaun",
   "web.home.tagline": "Ita-nia aplikasaun pronta ona. Hahú harii iha ne'e.",
-  "web.nav.languages": "Lian sira",
-  "web.languages.heading": "Hili lian ida",
   "web.notice.machineTranslation": "Makina mak tradús pájina ne'e, no bele iha sala balu.",
   "web.picker.label": "Lian",
   "web.picker.search": "Buka lian sira",

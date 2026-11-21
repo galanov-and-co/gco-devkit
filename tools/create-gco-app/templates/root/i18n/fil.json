@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Mga Wika · {site}",
-  "seo.languages.description": "Basahin ang {site} sa sarili mong wika. Narito ang lahat ng wikang mapagpipilian sa site, bawat isa ay nakapangalan sa sarili nitong wika.",
   "seo.ogImageAlt": "{title}: larawan ng preview",
   "web.home.tagline": "Handa na ang iyong application. Magsimulang bumuo rito.",
-  "web.nav.languages": "Mga Wika",
-  "web.languages.heading": "Pumili ng wika",
   "web.notice.machineTranslation": "Isinalin ng makina ang pahinang ito at maaaring may mga mali.",
   "web.picker.label": "Wika",
   "web.picker.search": "Maghanap ng wika",

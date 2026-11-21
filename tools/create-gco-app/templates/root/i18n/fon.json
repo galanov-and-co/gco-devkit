@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Gbè lɛ́ · {site}",
-  "seo.languages.description": "Xà {site} ɖò gbè towe mɛ. Gbè lɛ́ bǐ e mɛ é ɖè é, bɔ ɖokpó ɖokpó ɖó nyǐkɔ tɔn ɖò gbè éɖesunɔ tɔn mɛ.",
   "seo.ogImageAlt": "{title}: ɖiɖe nukúnkpɔ́n tɔn",
   "web.home.tagline": "Àzɔ̌wanú towe ɔ́ ɖò gbesisɔ mɛ. Jɛ gbigbá jí ɖò fí.",
-  "web.nav.languages": "Gbè lɛ́",
-  "web.languages.heading": "Cyán gbè ɖé",
   "web.notice.machineTranslation": "Àzɔ̌wanú wɛ lɛ̀ wexwɛ élɔ́ dó gbè élɔ́ mɛ, bɔ nǔ agɔ lɛ́ sixú ɖ'é mɛ.",
   "web.picker.label": "Gbè",
   "web.picker.search": "Ba gbè lɛ́",

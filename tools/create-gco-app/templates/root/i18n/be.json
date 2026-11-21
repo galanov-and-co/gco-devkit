@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Мовы · {site}",
-  "seo.languages.description": "Чытайце {site} на роднай мове. Усе мовы, на якіх даступны сайт, кожная названая на ёй самой.",
   "seo.ogImageAlt": "{title}: выява для папярэдняга прагляду",
   "web.home.tagline": "Ваш дадатак гатовы. Пачынайце ствараць тут.",
-  "web.nav.languages": "Мовы",
-  "web.languages.heading": "Выберыце мову",
   "web.notice.machineTranslation": "Гэтая старонка перакладзена машынай і можа змяшчаць памылкі.",
   "web.picker.label": "Мова",
   "web.picker.search": "Пошук моў",

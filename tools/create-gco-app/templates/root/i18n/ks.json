@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "زَبانہ · {site}",
-  "seo.languages.description": "{site} پَرِو پنٕنِس زَبانِ مَنٛز۔ پرٛتھ زَبان یَتھ مَنٛز یہ سَیٹ دَستِیاب چھُ، پنٕنِس زَبانِ مَنٛز ناو کرنہٕ آمُت۔",
   "seo.ogImageAlt": "{title}: جھَلَکہِ تَصویٖر",
   "web.home.tagline": "تُہنٛد اَیپلِکیشَن تیار چھُ۔ بَناوُن اَتھہِ پٮ۪ٹھٕ شُروٗ کَرِو۔",
-  "web.nav.languages": "زَبانہ",
-  "web.languages.heading": "اَکھ زَبان ژارِو",
   "web.notice.machineTranslation": "یہِ صَفہٕ چھُ مٔشینَن ترجمہٕ کۆرمُت تہٕ اَمہِ مَنٛز ہیٚکَن غَلطی ٲسِتھ۔",
   "web.picker.label": "زَبان",
   "web.picker.search": "زَبانہ ژھانٛڑِو",

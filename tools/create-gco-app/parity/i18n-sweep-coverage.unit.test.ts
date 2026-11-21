@@ -169,10 +169,10 @@ describe('sweptPages', () => {
   const docs = { name: 'docs', dir: 'website/docs' };
 
   it('lists every route of every website the manifest lists', () => {
-    const routes: Record<string, string[]> = { web: ['', 'languages/'], docs: [''] };
+    const routes: Record<string, string[]> = { web: ['', 'about/'], docs: [''] };
     expect(sweptPages([web, docs], (website) => routes[website.name] ?? [])).toEqual([
       { website: web, route: '' },
-      { website: web, route: 'languages/' },
+      { website: web, route: 'about/' },
       { website: docs, route: '' },
     ]);
   });

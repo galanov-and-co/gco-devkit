@@ -180,12 +180,14 @@ const I18N_REBUILD_WATCH = [
 ] as const;
 
 /**
- * A website's Traefik rule matches its Astro `base`: a product's sole website serves at the root, and from two
- * on each serves under `/<name>` (`templates/components/website/astro.config.ts.eta`). `priority=1` keeps the
- * root rule below every `/server` and `/edge` router.
+ * A website's Traefik rule. A product's sole website owns the root of `localhost`, as its Astro `base` is `/`.
+ * From two on, each owns the host `<name>.localhost`, every path on it, and keeps its `base` `/<name>`
+ * (`templates/components/website/astro.config.ts.eta`): `astro dev` loads `/@vite/client`, `/src/...` and
+ * `/@fs/...` from the origin root whatever its base, so a rule on the base's path would leave them unrouted.
+ * `priority=1` keeps a website's rule below every `/server` and `/edge` router, on its host as on `localhost`.
  */
 function websiteRouterRule(name: string, sole: boolean): string {
-  return `Host(\`localhost\`) && PathPrefix(\`/${sole ? '' : name}\`)`;
+  return sole ? 'Host(`localhost`) && PathPrefix(`/`)' : `Host(\`${name}.localhost\`)`;
 }
 
 function websiteRouterLabel(routerKey: string, rule: string): string {
@@ -193,9 +195,10 @@ function websiteRouterLabel(routerKey: string, rule: string): string {
 }
 
 /**
- * Called on the 1 → 2 transition only: move the website that was rendered as the sole one off the root, as
- * `rebaseSiblingWebsites` in `add.ts` moves its `base`. Only a label still holding the generated root rule is
- * rewritten; an edited one is left alone, and its service key is returned so `add` can say so.
+ * Called on the 1 → 2 transition only: move the website that was rendered as the sole one off the root of
+ * `localhost` to its own host, as `rebaseSiblingWebsites` in `add.ts` moves its `base`. Only a label still holding
+ * the generated root rule is rewritten; an edited one is left alone, and its service key is returned so `add` can
+ * say so.
  */
 function rebaseSoleWebsiteRouters(services: yaml.YAMLMap): string[] {
   const kept: string[] = [];
@@ -203,11 +206,11 @@ function rebaseSoleWebsiteRouters(services: yaml.YAMLMap): string[] {
     const labels = services.getIn([key, 'labels']);
     const name = key.slice('website-'.length);
     const rootLabel = websiteRouterLabel(key, websiteRouterRule(name, true));
-    const prefixLabel = websiteRouterLabel(key, websiteRouterRule(name, false));
+    const hostLabel = websiteRouterLabel(key, websiteRouterRule(name, false));
     const items = yaml.isSeq(labels) ? labels.items : [];
     const at = items.findIndex((item) => yaml.isScalar(item) && item.value === rootLabel);
-    if (at >= 0 && yaml.isSeq(labels)) labels.set(at, prefixLabel);
-    else if (!items.some((item) => yaml.isScalar(item) && item.value === prefixLabel)) kept.push(key);
+    if (at >= 0 && yaml.isSeq(labels)) labels.set(at, hostLabel);
+    else if (!items.some((item) => yaml.isScalar(item) && item.value === hostLabel)) kept.push(key);
   }
   return kept;
 }

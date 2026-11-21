@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Dillər · {site}",
-  "seo.languages.description": "{site} saytını öz dilinizdə oxuyun. Saytın mövcud olduğu bütün dillər, hər biri öz dilində yazılıb.",
   "seo.ogImageAlt": "{title}: önizləmə şəkli",
   "web.home.tagline": "Tətbiqiniz hazırdır. Qurmağa buradan başlayın.",
-  "web.nav.languages": "Dillər",
-  "web.languages.heading": "Dil seçin",
   "web.notice.machineTranslation": "Bu səhifə maşın tərəfindən tərcümə edilib və səhvlər ola bilər.",
   "web.picker.label": "Dil",
   "web.picker.search": "Dil axtarın",

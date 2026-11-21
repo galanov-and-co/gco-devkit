@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Kanw · {site}",
-  "seo.languages.description": "{site} kalan i yɛrɛ ka kan na. Kan bɛɛ minnu na siti in bɛ sɔrɔ, o kelen-kelen bɛɛ tɔgɔ sɛbɛnnen don a yɛrɛ ka kan na.",
   "seo.ogImageAlt": "{title}: jirali ja",
   "web.home.tagline": "I ka porogaramu labɛnnen don. Daminɛ k'a jɔ yan.",
-  "web.nav.languages": "Kanw",
-  "web.languages.heading": "Kan dɔ sugandi",
   "web.notice.machineTranslation": "Ɲɛ in bayɛlɛmana masin fɛ, filiw bɛ se ka kɛ a kɔnɔ.",
   "web.picker.label": "Kan",
   "web.picker.search": "Kanw ɲini",

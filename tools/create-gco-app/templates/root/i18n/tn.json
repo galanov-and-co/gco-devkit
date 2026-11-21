@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Dipuo · {site}",
-  "seo.languages.description": "Bala {site} ka puo ya gago. Dipuo tsotlhe tse saete e leng teng ka tsona, nngwe le nngwe e kwadilwe ka puo ya yona.",
   "seo.ogImageAlt": "{title}: setshwantsho sa ponelopele",
   "web.home.tagline": "Porogoramo ya gago e siametse. Simolola go aga fano.",
-  "web.nav.languages": "Dipuo",
-  "web.languages.heading": "Tlhopha puo",
   "web.notice.machineTranslation": "Tsebe e e ranoletswe ke motšhini mme e ka nna le diphoso.",
   "web.picker.label": "Puo",
   "web.picker.search": "Batla dipuo",

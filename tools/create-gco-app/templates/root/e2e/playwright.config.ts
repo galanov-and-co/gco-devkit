@@ -7,6 +7,8 @@ import {
 } from '@galanov-and-co/config-playwright';
 import { defineConfig, devices } from '@playwright/test';
 
+import { OFFER_DISMISSED_STATE_FILE } from './helpers/offer-dismissed.js';
+
 /**
  * Root-level Full-Stack E2E Configuration for Playwright
  *
@@ -17,7 +19,7 @@ import { defineConfig, devices } from '@playwright/test';
  * 1. Docker Compose is started externally: `pnpm stack:up` or `docker compose up`
  * 2. globalSetup (playwright.global-setup.ts) loads .env from the repo root via dotenv
  * 3. globalSetup reads HOST_PORT (default 3000) — single Traefik entrypoint
- * 4. globalSetup sets BASE_URL environment variable
+ * 4. globalSetup sets BASE_URL environment variable and writes .e2e/offer-dismissed.state.json
  * 5. baseURL is read from BASE_URL in each test worker
  *
  * For local development: run `pnpm stack:up` in a separate terminal, then run tests.
@@ -25,8 +27,8 @@ import { defineConfig, devices } from '@playwright/test';
  */
 
 // baseURL is resolved from BASE_URL set by globalSetup.
-// At config evaluation time the env var may not be set; Playwright uses the
-// value that is current when the worker initialises (after globalSetup runs).
+// At config evaluation in the main process BASE_URL may be unset or another tool's
+// (a Vitest worker passes `/`); only the workers' evaluation, after globalSetup, is used.
 // HOST_PORT default matches Docker Compose and .env.example default.
 const baseURL = process.env['BASE_URL'] ?? `http://localhost:${process.env['HOST_PORT'] ?? '3000'}`;
 
@@ -64,6 +66,10 @@ export default defineConfig({
   use: {
     ...createBaseConfig(baseURL),
 
+    // The website's suggestion line dismissed for every test not about it: global setup writes the file for the
+    // stack's hosts (`helpers/offer-dismissed.ts`).
+    storageState: OFFER_DISMISSED_STATE_FILE,
+
     // Network and timing settings for full-stack reliability
     actionTimeout: 15_000, // 15 seconds for user actions
     navigationTimeout: TIMEOUTS.navigation, // 30 seconds for page navigation
@@ -75,7 +81,7 @@ export default defineConfig({
   // Desktop and mobile Chromium — full-stack tests cover both form factors
   projects: [desktopChromium(devices), mobileChromium(devices)],
 
-  // Global setup: reads .env from repo root via dotenv and sets BASE_URL.
+  // Global setup: reads .env from repo root via dotenv, sets BASE_URL and writes .e2e/offer-dismissed.state.json.
   // Docker Compose must be running externally before tests start.
   globalSetup: './playwright.global-setup.ts',
 

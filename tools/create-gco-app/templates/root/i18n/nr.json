@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Amalimi · {site}",
-  "seo.languages.description": "Funda {site} ngelimi lakho. Woke amalimi isayithi esifumaneka ngawo, ilimi ngalinye libizwe ngelimi lalo.",
   "seo.ogImageAlt": "{title}: isithombe sokubonisa",
   "web.home.tagline": "I-aphulikheyitjhini yakho ilungile. Thoma ukwakha lapha.",
-  "web.nav.languages": "Amalimi",
-  "web.languages.heading": "Khetha ilimi",
   "web.notice.machineTranslation": "Ikhasi leli litjhugululwe ngomtjhini begodu lingaba nemitjhapho.",
   "web.picker.label": "Ilimi",
   "web.picker.search": "Funa amalimi",

@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Afaanota · {site}",
-  "seo.languages.description": "{site} afaan keetiin dubbisi. Afaanonni marsariitiin kun ittiin argamu hundi, maqaan isaanii afaan isaaniitiin barreeffameera.",
   "seo.ogImageAlt": "{title}: suuraa ilaalcha duraa",
   "web.home.tagline": "Aplikeeshiniin kee qophiidha. Ijaaruu asitti jalqabi.",
-  "web.nav.languages": "Afaanota",
-  "web.languages.heading": "Afaan filadhu",
   "web.notice.machineTranslation": "Fuulli kun maashiniidhaan hiikameera, dogoggorawwanis qabaachuu dandaʼa.",
   "web.picker.label": "Afaan",
   "web.picker.search": "Afaanota barbaadi",

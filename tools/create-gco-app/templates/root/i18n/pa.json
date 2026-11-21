@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "ਭਾਸ਼ਾਵਾਂ · {site}",
-  "seo.languages.description": "{site} ਨੂੰ ਆਪਣੀ ਭਾਸ਼ਾ ਵਿੱਚ ਪੜ੍ਹੋ। ਉਹ ਸਾਰੀਆਂ ਭਾਸ਼ਾਵਾਂ ਜਿਨ੍ਹਾਂ ਵਿੱਚ ਇਹ ਸਾਈਟ ਉਪਲਬਧ ਹੈ, ਹਰੇਕ ਦਾ ਨਾਂ ਆਪਣੀ ਹੀ ਭਾਸ਼ਾ ਵਿੱਚ।",
   "seo.ogImageAlt": "{title}: ਝਲਕ ਤਸਵੀਰ",
   "web.home.tagline": "ਤੁਹਾਡੀ ਐਪਲੀਕੇਸ਼ਨ ਤਿਆਰ ਹੈ। ਇੱਥੋਂ ਬਣਾਉਣਾ ਸ਼ੁਰੂ ਕਰੋ।",
-  "web.nav.languages": "ਭਾਸ਼ਾਵਾਂ",
-  "web.languages.heading": "ਭਾਸ਼ਾ ਚੁਣੋ",
   "web.notice.machineTranslation": "ਇਸ ਪੰਨੇ ਦਾ ਅਨੁਵਾਦ ਮਸ਼ੀਨ ਨੇ ਕੀਤਾ ਹੈ ਅਤੇ ਇਸ ਵਿੱਚ ਗ਼ਲਤੀਆਂ ਹੋ ਸਕਦੀਆਂ ਹਨ।",
   "web.picker.label": "ਭਾਸ਼ਾ",
   "web.picker.search": "ਭਾਸ਼ਾਵਾਂ ਖੋਜੋ",

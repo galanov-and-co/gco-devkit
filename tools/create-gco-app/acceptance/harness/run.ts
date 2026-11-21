@@ -440,6 +440,66 @@ export interface PlaywrightFailure {
   readonly error: string;
 }
 
+/** One test of a Playwright JSON report: a spec in one project. */
+export interface PlaywrightTestRecord {
+  /** The spec's file, relative to the config's test directory. */
+  readonly file: string;
+  /** The spec's own title, without its describe titles. */
+  readonly title: string;
+  readonly project: string;
+  /** Playwright's verdict: `expected`, `unexpected`, `flaky` or `skipped`. */
+  readonly outcome: string;
+  /** The last attempt's status, `passed` among them; absent under `--list`, which runs nothing. */
+  readonly lastStatus?: string;
+}
+
+/**
+ * Every test in a Playwright JSON report, by file, title and project, with its verdict and last attempt's status.
+ * A row requiring named tests reads them here: `--list` proves them selected, a run proves them passed in each
+ * project. Returns `[]` when no Playwright report parses.
+ */
+export function playwrightTests(result: CommandResult): PlaywrightTestRecord[] {
+  const parsed = extractPlaywrightReport(result.output);
+  if (!parsed) return [];
+  const records: PlaywrightTestRecord[] = [];
+  const text = (value: unknown, fallback: string): string => (typeof value === 'string' ? value : fallback);
+  const walkSuites = (suites: unknown): void => {
+    if (!Array.isArray(suites)) return;
+    for (const suite of suites) {
+      if (!suite || typeof suite !== 'object') continue;
+      const specs = (suite as { specs?: unknown }).specs;
+      if (Array.isArray(specs)) {
+        for (const spec of specs) {
+          if (!spec || typeof spec !== 'object') continue;
+          const { file, title, tests } = spec as { file?: unknown; title?: unknown; tests?: unknown };
+          if (!Array.isArray(tests)) continue;
+          for (const test of tests) {
+            if (!test || typeof test !== 'object') continue;
+            const { projectName, status, results } = test as {
+              projectName?: unknown;
+              status?: unknown;
+              results?: unknown;
+            };
+            const last: unknown = Array.isArray(results) ? results.at(-1) : undefined;
+            const lastStatus =
+              last && typeof last === 'object' ? (last as { status?: unknown }).status : undefined;
+            records.push({
+              file: text(file, '(no file)').replace(/\\/g, '/'),
+              title: text(title, '(untitled)'),
+              project: text(projectName, '(no project)'),
+              outcome: text(status, '(no status)'),
+              ...(typeof lastStatus === 'string' ? { lastStatus } : {}),
+            });
+          }
+        }
+      }
+      walkSuites((suite as { suites?: unknown }).suites);
+    }
+  };
+  walkSuites(parsed['suites']);
+  return records;
+}
+
 /**
  * Name every unexpected test in a Playwright JSON report: title, project and
  * the first line of its last attempt's error. The live smoke row puts these in
@@ -1222,11 +1282,11 @@ const RUN_ROWS: Record<PerInstanceFamily, readonly RunRow[]> = {
     // page-weight row a later website keeps.
     { key: 'performance:page-weight:react-island', check: 'performance:page-weight', laterInstances: true },
     // The built pages' own tests (`tests/build/*.build.test.ts`). They and the
-    // two sources the negatives break (`BaseLayout.astro`, `languages.astro`)
-    // ship verbatim to every website.
+    // two sources the negatives break (`BaseLayout.astro`,
+    // `LanguagePicker.astro`) ship verbatim to every website.
     { key: 'test:build:positive', check: 'test:build', laterInstances: false },
     { key: 'test:build:head:negative', check: 'test:build', laterInstances: false },
-    { key: 'test:build:languages:negative', check: 'test:build', laterInstances: false },
+    { key: 'test:build:picker:negative', check: 'test:build', laterInstances: false },
     { key: 'vrt:check:positive', check: 'vrt:check', laterInstances: false },
     { key: 'vrt:check:negative', check: 'vrt:check', laterInstances: false },
     { key: 'performance:lighthouse:positive', check: 'performance:lighthouse', laterInstances: false },

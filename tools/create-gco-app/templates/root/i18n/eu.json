@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Hizkuntzak · {site}",
-  "seo.languages.description": "Irakurri {site} zure hizkuntzan. Gunea eskuragarri dagoen hizkuntza guztiak, bakoitza bere hizkuntzan izendatuta.",
   "seo.ogImageAlt": "{title}: aurrebista-irudia",
   "web.home.tagline": "Zure aplikazioa prest dago. Hasi hemen eraikitzen.",
-  "web.nav.languages": "Hizkuntzak",
-  "web.languages.heading": "Aukeratu hizkuntza bat",
   "web.notice.machineTranslation": "Orri hau automatikoki itzuli da eta akatsak izan ditzake.",
   "web.picker.label": "Hizkuntza",
   "web.picker.search": "Bilatu hizkuntzak",

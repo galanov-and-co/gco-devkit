@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Àwọn Èdè · {site}",
-  "seo.languages.description": "Ẹ ka {site} ní èdè yín. Gbogbo èdè tí ojú-òpó yìí wà nínú rẹ̀, tí a kọ orúkọ ọ̀kọ̀ọ̀kan ní èdè ara rẹ̀.",
   "seo.ogImageAlt": "{title}: àwòrán ìṣàwòtẹ́lẹ̀",
   "web.home.tagline": "Ohun-èlò yín ti ṣetán. Ẹ bẹ̀rẹ̀ sí í kọ́ ọ níbí.",
-  "web.nav.languages": "Àwọn Èdè",
-  "web.languages.heading": "Ẹ yan èdè kan",
   "web.notice.machineTranslation": "Ẹ̀rọ ló túmọ̀ ojú-ewé yìí, ó sì lè ní àṣìṣe nínú.",
   "web.picker.label": "Èdè",
   "web.picker.search": "Wá àwọn èdè",

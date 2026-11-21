@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "שפות · {site}",
-  "seo.languages.description": "קראו את {site} בשפה שלכם. כל השפות שהאתר זמין בהן, כל אחת בשמה שלה.",
   "seo.ogImageAlt": "{title}: תמונת תצוגה מקדימה",
   "web.home.tagline": "האפליקציה שלכם מוכנה. התחילו לבנות כאן.",
-  "web.nav.languages": "שפות",
-  "web.languages.heading": "בחרו שפה",
   "web.notice.machineTranslation": "הדף הזה תורגם על ידי מכונה ועלול להכיל שגיאות.",
   "web.picker.label": "שפה",
   "web.picker.search": "חיפוש שפות",

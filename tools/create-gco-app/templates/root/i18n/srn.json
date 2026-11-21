@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Tongo · {site}",
-  "seo.languages.description": "Leisi {site} na ini yu eigi tongo. Ala tongo di a site de na ini, ibriwan skrifi na ini en eigi tongo.",
   "seo.ogImageAlt": "{title}: prenki fu luku na fesi",
   "web.home.tagline": "Yu app de klari. Bigin bow dyaso.",
-  "web.nav.languages": "Tongo",
-  "web.languages.heading": "Teki wan tongo",
   "web.notice.machineTranslation": "Wan masyin vertaal a pagina disi, dus a kan abi fowtu.",
   "web.picker.label": "Tongo",
   "web.picker.search": "Suku tongo",

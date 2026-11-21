@@ -19,8 +19,20 @@
  *  - ALWAYS asserts the F7 fix structurally — the smoke test SELECTS ≥1
  *    `@smoke` test (`playwright test --grep @smoke --list` parses the spec
  *    inventory WITHOUT a live stack) — this is the durable F7 regression guard.
- *  - the LIVE smoke run + the negative "broken endpoint" negative are gated on
- *    Docker and deferred to the nightly job when the stack cannot be raised.
+ *  - the LIVE smoke run + the negative "broken endpoint" negative need Docker.
+ *    They skip, with the gate's reason, only where Docker is both undeclared
+ *    (`GCO_ACCEPTANCE_CAPS`) and absent. Wherever Docker is present they run,
+ *    and fail, not skip, when the stack cannot be raised; devkit CI declares
+ *    it. No nightly run stands in for them.
+ *
+ * THE LANGUAGE PICKER. `language-picker.e2e.test.ts` walks the website's
+ * header picker and suggestion line with axe, and
+ * `language-offer-dismissed.e2e.test.ts` proves every other test runs with
+ * the line dismissed (on each website's page in a language other than the
+ * browser's, no offer file is fetched). devkit CI runs only `@smoke`, so both
+ * are tagged: the `--list` row requires each of their tests by file and title
+ * in both projects, so a dropped tag fails without a stack, and the live row
+ * requires each passed in both projects, none skipped.
  *
  * §6.3 e2e `format:check`/`lint:*` are build/run — here run as full run three-phase.
  *
@@ -51,11 +63,14 @@ import {
   copyScaffold,
   countEslintFiles,
   countPlaywrightTests,
+  getOnHost,
   loadSharedScaffolds,
   liveStackProjectName,
   mutations,
+  pageClientAssets,
   playwrightFailures,
   playwrightTestFailed,
+  playwrightTests,
   prepareLiveStack,
   requireCapabilities,
   requireTier,
@@ -66,8 +81,10 @@ import {
   withMutatedCopy,
   type CommandResult,
   type GeneratedScaffold,
+  type PlaywrightTestRecord,
   type PreparedLiveStack,
   type StartedLiveStack,
+  websiteHost,
   websiteImage,
 } from '../harness/index.js';
 
@@ -129,6 +146,50 @@ async function waitForBrokenWorkerToStart(
 
 /** The full-multi-stack websites whose localized pages the live stack serves, and the language fetched. */
 const LIVE_WEBSITES = ['main', 'admin'] as const;
+
+/**
+ * The root e2e's language-picker tests the `@smoke` run must select and pass, by file and title, in every project
+ * (`PROJECTS`). The dismissal assertion runs once per website (`LIVE_WEBSITES`).
+ */
+const PICKER_SMOKE_TESTS: Readonly<Record<string, readonly string[]>> = {
+  'language-picker.e2e.test.ts': [
+    'a search for germ leads with Deutsch, whose row moves to the German page and stores it',
+    'one Escape closes it, focus returns to the trigger, and it reopens unfiltered',
+    'mirrors, marks العربية current, and keeps each own name in its own direction',
+    'offers German once, and after its close no line shows and nothing is fetched',
+    'its link moves to the German page and stores the choice',
+    'opens and its Deutsch row links the German page',
+    'opens as a scrolling bottom sheet with tall rows and the search in view',
+  ],
+  'language-offer-dismissed.e2e.test.ts': LIVE_WEBSITES.map(
+    (website) => `${website}: the suggestion line stays dismissed on a page in another language @smoke`,
+  ),
+};
+/** The root e2e's Playwright projects: desktop and mobile Chromium. */
+const PROJECTS = ['chromium-desktop', 'chromium-mobile'] as const;
+
+/**
+ * Each required picker test missing from `tests` in a project, or present but not `passed` when `ran`, as
+ * `file > title [project]: why`. `[]` when every one is there.
+ */
+function pickerSmokeProblems(tests: readonly PlaywrightTestRecord[], ran: boolean): string[] {
+  const problems: string[] = [];
+  for (const [file, titles] of Object.entries(PICKER_SMOKE_TESTS)) {
+    for (const title of titles) {
+      for (const project of PROJECTS) {
+        const found = tests.filter(
+          (test) => test.file.endsWith(file) && test.title === title && test.project === project,
+        );
+        const where = `${file} > ${title} [${project}]`;
+        if (found.length !== 1) problems.push(`${where}: selected ${found.length} times`);
+        else if (ran && (found[0]!.outcome !== 'expected' || found[0]!.lastStatus !== 'passed'))
+          problems.push(`${where}: ${found[0]!.outcome}, last attempt ${found[0]!.lastStatus ?? 'none'}`);
+      }
+    }
+  }
+  return problems;
+}
+
 /** The website the container negative mutates. */
 const LIVE_WEBSITE = LIVE_WEBSITES[0];
 const LIVE_WEBSITE_SERVICE = `website-${LIVE_WEBSITE}`;
@@ -184,16 +245,20 @@ function htmlText(text: string): string {
 }
 
 /**
- * GET a page through Traefik until it answers 200. The website has no healthcheck and `astro dev` compiles a
- * route on its first request, so the first requests can see Traefik's 404 or a 502 while the dev server starts.
+ * GET a page of `website` through Traefik, on the website's host, until it answers 200. The website has no
+ * healthcheck and `astro dev` compiles a route on its first request, so the first requests can see Traefik's 404 or
+ * a 502 while the dev server starts.
  */
-async function fetchServedPage(url: string): Promise<{ status: number; body: string }> {
+async function fetchServedPage(
+  origin: string,
+  website: string,
+  pathname: string,
+): Promise<{ status: number; body: string }> {
   let last = { status: 0, body: '' };
   for (let attempt = 0; attempt < 60; attempt++) {
     try {
-      const response = await fetch(url);
-      last = { status: response.status, body: await response.text() };
-      if (response.status === 200) return last;
+      last = await getOnHost(origin, websiteHost(website), pathname);
+      if (last.status === 200) return last;
     } catch (err) {
       last = { status: 0, body: err instanceof Error ? err.message : String(err) };
     }
@@ -333,6 +398,8 @@ describe('run — e2e package checks (full-multi-stack) [run]', () => {
           `bug. A full-stack scaffold's smoke suite must tag ≥1 test ` +
           `\`@smoke\`. playwright --list output:\n` + result.output.slice(-2000),
       ).toBeGreaterThan(0);
+      // A dropped `@smoke` tag on a picker test deselects it here, without a stack.
+      expect(pickerSmokeProblems(playwrightTests(result), false), result.output.slice(-2000)).toEqual([]);
     },
     6 * 60_000,
   );
@@ -447,6 +514,11 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
         countPlaywrightTests(result),
         smokeFailureMessage('live smoke run executed 0 @smoke tests.', result),
       ).toBeGreaterThan(0);
+      // Every picker test ran and passed in both projects; a skipped or flaky one fails here.
+      expect(
+        pickerSmokeProblems(playwrightTests(result), true),
+        smokeFailureMessage('the language-picker smoke tests did not all pass in both projects:', result),
+      ).toEqual([]);
     },
     14 * 60_000,
   );
@@ -459,12 +531,27 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
       const english = await catalogMessage(scaffold.projectDir, 'en', TAGLINE_KEY);
       expect(localized).not.toBe(english);
       for (const website of LIVE_WEBSITES) {
-        const url = `${started!.origin}/${website}/${LIVE_LOCALE}/`;
-        const page = await fetchServedPage(url);
+        const pathname = `/${website}/${LIVE_LOCALE}/`;
+        const url = `http://${websiteHost(website)}${pathname}`;
+        const page = await fetchServedPage(started!.origin, website, pathname);
         expect(page.status, `GET ${url}:\n${page.body.slice(-2000)}`).toBe(200);
         expect(page.body, url).toContain(`<html lang="${LIVE_LOCALE}"`);
         expect(page.body, url).toContain(htmlText(localized));
         expect(page.body, url).not.toContain(htmlText(english));
+
+        // The page's client assets load through Traefik from its host: `astro dev` serves them at the origin root
+        // whatever the base, so a rule on the base's path leaves them unrouted and the page unstyled. Its own
+        // stylesheet and the Vite client are among them, so the list cannot pass empty.
+        const assets = pageClientAssets(page.body);
+        expect(assets, `${url}'s client assets`).toEqual(
+          expect.arrayContaining(['/@vite/client', '/src/styles/global.css']),
+        );
+        const unserved: string[] = [];
+        for (const asset of assets) {
+          const served = await getOnHost(started!.origin, websiteHost(website), asset);
+          if (served.status !== 200) unserved.push(`${served.status} ${asset}`);
+        }
+        expect(unserved, `client assets of ${url} not served through Traefik`).toEqual([]);
 
         // The image's `gco-i18n sync` ran: the compiled catalog in the container holds messages, where the host
         // copy the image was built from was emptied before the build (`beforeAll`) and is empty still. The server

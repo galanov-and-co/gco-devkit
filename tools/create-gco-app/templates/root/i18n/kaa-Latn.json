@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Tiller · {site}",
-  "seo.languages.description": "{site} saytın óz tilińizde oqıń. Sayt qol jetimli bolǵan barlıq tiller, hár biri óz tilinde atalǵan.",
   "seo.ogImageAlt": "{title}: aldın ala kóriw súwreti",
   "web.home.tagline": "Qosımshańız tayın. Islep shıǵıwdı usı jerden baslań.",
-  "web.nav.languages": "Tiller",
-  "web.languages.heading": "Til saylań",
   "web.notice.machineTranslation": "Bul bet mashina tárepinen awdarılǵan hám qáteler bolıwı múmkin.",
   "web.picker.label": "Til",
   "web.picker.search": "Tillerdi izlew",

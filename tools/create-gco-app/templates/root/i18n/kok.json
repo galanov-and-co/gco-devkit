@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "भासो · {site}",
-  "seo.languages.description": "{site} तुमच्याच भाशेंत वाचात. साइट उपलब्ध आशिल्ल्यो सगळ्यो भासो, दरेकीचें नांव तिचेच भाशेंत.",
   "seo.ogImageAlt": "{title}: पूर्वदर्शन चित्र",
   "web.home.tagline": "तुमचें ॲप्लिकेशन तयार आसा. हांगा बांदपाक सुरवात करात.",
-  "web.nav.languages": "भासो",
-  "web.languages.heading": "भास वेंचात",
   "web.notice.machineTranslation": "हें पान यंत्रान अणकारलां, तातूंत चुको आसूंक शकतात.",
   "web.picker.label": "भास",
   "web.picker.search": "भासो सोदात",

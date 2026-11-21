@@ -1,0 +1,51 @@
+---
+/**
+ * The suggestion line: the page offered in the reader's browser language, in that language. It ships hidden and
+ * empty; `src/scripts/language-picker.ts` decides it, fetches its three strings from `_i18n/offer/<tag>.json` (which
+ * `gco-i18n sync` writes) and fills the line, the link and the close button's accessible name. Closing it sets the
+ * `lang-offer` cookie, which keeps it closed on every page.
+ */
+export interface Props {
+  /** `/` or `/<component>/`: where the offer files are served from. */
+  servingBasePath: string;
+}
+
+const { servingBasePath } = Astro.props;
+---
+
+<div class="mx-auto max-w-4xl px-4">
+  <div
+    data-lang-offer={`${servingBasePath}_i18n/offer`}
+    hidden
+    class="alert flex items-center gap-3"
+  >
+    <svg
+      aria-hidden="true"
+      class="size-5 shrink-0"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.5"
+    >
+      <circle cx="12" cy="12" r="9"></circle>
+      <ellipse cx="12" cy="12" rx="4" ry="9"></ellipse>
+      <path d="M3 12h18"></path>
+    </svg>
+    <p class="flex-1">
+      <span data-lang-offer-line></span>{' '}
+      <a data-lang-offer-link class="link font-medium"></a>
+    </p>
+    <button type="button" data-lang-offer-close class="btn btn-square btn-ghost min-h-11 min-w-11">
+      <svg
+        aria-hidden="true"
+        class="size-4"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+      >
+        <path d="M6 6l12 12M18 6 6 18"></path>
+      </svg>
+    </button>
+  </div>
+</div>

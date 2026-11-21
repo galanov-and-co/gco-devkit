@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Mál · {site}",
-  "seo.languages.description": "Les {site} á tínum egna máli. Øll málini, sum síðan er tøk á, hvørt nevnt á sínum egna máli.",
   "seo.ogImageAlt": "{title}: forsýningarmynd",
   "web.home.tagline": "Forritið títt er klárt. Byrja at byggja her.",
-  "web.nav.languages": "Mál",
-  "web.languages.heading": "Vel eitt mál",
   "web.notice.machineTranslation": "Hendan síðan er maskinumsett og kann innihalda feilir.",
   "web.picker.label": "Mál",
   "web.picker.search": "Leita eftir máli",

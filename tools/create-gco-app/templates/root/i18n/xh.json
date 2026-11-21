@@ -1,11 +1,7 @@
 {
   "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
-  "seo.languages.title": "Iilwimi · {site}",
-  "seo.languages.description": "Funda {site} ngolwimi lwakho. Zonke iilwimi esi siza sifumaneka ngazo, nganye ibizwa ngolwimi lwayo.",
   "seo.ogImageAlt": "{title}: umfanekiso womboniso",
   "web.home.tagline": "Usetyenziso lwakho selulungile. Qala ukwakha apha.",
-  "web.nav.languages": "Iilwimi",
-  "web.languages.heading": "Khetha ulwimi",
   "web.notice.machineTranslation": "Eli phepha liguqulelwe ngumatshini yaye lisenokuba neempazamo.",
   "web.picker.label": "Ulwimi",
   "web.picker.search": "Khangela iilwimi",
