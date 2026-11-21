@@ -66,6 +66,11 @@ recordings hold it, and this package's version (`src/version.ts`, which release-
   | `builtin` | `read` and `all` both: `exec_command`, `write_stdin`, `apply_patch`, `view_image`; `read` runs them in a read-only sandbox, `all` in one that can write the cwd | ours only, as at `none`                                                                                                                                                                                                                                                                                                  |
   | `full`    | as `builtin`                                                                                                                                                    | plus the agent's `mcp` servers; with `workspace: true`, also the user's and project's servers, hooks and `AGENTS.md`. With no `builtin` entry the thread has no environment, so `AGENTS.md` is not sent; the declaration lists this as a known gap. An elicitation from a server not enabled for the session is declined |
 
+  **Known gap ([gco-devkit#1427](https://github.com/galanov-and-co/gco-devkit/issues/1427)):** on the pinned Codex
+  0.169.0 the table holds only at `full` with a `builtin` entry. `none` also offers `apply_patch`, `view_image` and
+  the three MCP resource tools, `read` and `all` the MCP resource tools, and `full` with no `builtin` entry
+  `apply_patch` and `view_image`.
+
   Codex wraps every tool, ours included, in its own `exec` and `wait` tools; that pair is always there. Codex's
   subagents, web search, plugins, apps and image generation are off at every level, and a request to run a command
   or edit a file outside the sandbox is declined.
