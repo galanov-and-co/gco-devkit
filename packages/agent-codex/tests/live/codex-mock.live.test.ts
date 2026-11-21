@@ -41,7 +41,7 @@ function callOutput(bodies: readonly Record<string, unknown>[], callId: string):
   return parts.map((part) => part.text ?? '').join('\n');
 }
 
-// No thread or user config refuses it on 0.157.1, so the adapter cleans the thread's background terminals when a turn
+// No thread or user config refused it on 0.157.1, where it was measured, so the adapter cleans the thread's background terminals when a turn
 // completes (D29 Phase 4 execution); this pins that the vendor's clean ends the command, as the adapter calls it.
 it.skipIf(!live)(
   'codex L23 a command left running outlives turn/completed until the clean ends it',
