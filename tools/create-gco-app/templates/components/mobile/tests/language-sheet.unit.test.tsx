@@ -165,6 +165,8 @@ describe('the language sheet', () => {
     // The same element, mounted throughout, takes the message: Android's live region speaks a change.
     const before = screen.getByTestId('language-status');
     expect(before).toHaveTextContent('', { exact: true });
+    // Empty, it is no element for a screen reader to land on over the rows it overlays.
+    expect(before.props['accessible']).toBe(false);
     await fireEvent.changeText(screen.getByTestId('language-search'), 'zzz');
     expect(listed()).toEqual([]);
     const status = screen.getByTestId('language-status');
@@ -172,6 +174,7 @@ describe('the language sheet', () => {
     expect(status).toHaveTextContent('No language matches');
     expect(status.props['role']).toBe('status');
     expect(status.props['accessibilityLiveRegion']).toBe('polite');
+    expect(status.props['accessible']).toBe(true);
     expect(announce).toHaveBeenCalledTimes(1);
   });
 

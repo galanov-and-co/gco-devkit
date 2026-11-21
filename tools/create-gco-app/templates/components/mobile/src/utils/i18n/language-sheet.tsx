@@ -129,65 +129,69 @@ export function LanguageSheet({ visible, onClose }: LanguageSheetProps) {
               className="min-h-11 rounded-md border border-input px-md text-body text-foreground placeholder:text-muted-foreground"
             />
           </View>
-          {/* Mounted while the sheet is open, its text set only when nothing matches: Android's
-              live region speaks a change to an attached view, not a view that arrives with its text. */}
-          <Text
-            testID="language-status"
-            role="status"
-            accessibilityLiveRegion="polite"
-            style={{ writingDirection: direction }}
-            className="px-lg text-body text-muted-foreground"
-          >
-            {empty ? t('app.picker.empty') : ''}
-          </Text>
-          <FlatList
-            testID="language-list"
-            accessibilityRole="radiogroup"
-            data={shown}
-            keyExtractor={(row) => row.tag}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            contentContainerClassName="px-lg pb-safe-offset-md"
-            renderItem={({ item: row }) => (
-              <Pressable
-                testID={`language-${row.tag}`}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: row.current }}
-                onPress={() => {
-                  setLanguage(row.tag);
-                  close();
-                }}
-                className="min-h-11 flex-row items-center gap-md border-b border-border py-sm"
-              >
-                <View className="flex-1">
-                  <Text
-                    accessibilityLanguage={row.tag}
-                    // React Native's `textAlign` has no `start` or `end`, and on a `Text` mirrors
-                    // `left` and `right` in a right-to-left layout: `left` is the layout's start.
-                    style={{
-                      writingDirection: row.dir,
-                      textAlign: row.dir === direction ? 'left' : 'right',
-                    }}
-                    className="text-body text-popover-foreground"
-                  >
-                    {row.own}
-                  </Text>
-                  {row.name === row.own ? null : (
+          <View className="flex-1">
+            <FlatList
+              testID="language-list"
+              accessibilityRole="radiogroup"
+              data={shown}
+              keyExtractor={(row) => row.tag}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              contentContainerClassName="px-lg pb-safe-offset-md"
+              renderItem={({ item: row }) => (
+                <Pressable
+                  testID={`language-${row.tag}`}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: row.current }}
+                  onPress={() => {
+                    setLanguage(row.tag);
+                    close();
+                  }}
+                  className="min-h-11 flex-row items-center gap-md border-b border-border py-sm"
+                >
+                  <View className="flex-1">
                     <Text
-                      accessibilityLanguage={row.nameLang ?? locale}
-                      style={{ writingDirection: direction, textAlign: 'left' }}
-                      className="text-caption text-muted-foreground"
+                      accessibilityLanguage={row.tag}
+                      // React Native's `textAlign` has no `start` or `end`, and on a `Text` mirrors
+                      // `left` and `right` in a right-to-left layout: `left` is the layout's start.
+                      style={{
+                        writingDirection: row.dir,
+                        textAlign: row.dir === direction ? 'left' : 'right',
+                      }}
+                      className="text-body text-popover-foreground"
                     >
-                      {row.name}
+                      {row.own}
                     </Text>
-                  )}
-                </View>
-                <View className="size-5 items-center justify-center rounded-full border-2 border-primary">
-                  {row.current ? <View className="size-2.5 rounded-full bg-primary" /> : null}
-                </View>
-              </Pressable>
-            )}
-          />
+                    {row.name === row.own ? null : (
+                      <Text
+                        accessibilityLanguage={row.nameLang ?? locale}
+                        style={{ writingDirection: direction, textAlign: 'left' }}
+                        className="text-caption text-muted-foreground"
+                      >
+                        {row.name}
+                      </Text>
+                    )}
+                  </View>
+                  <View className="size-5 items-center justify-center rounded-full border-2 border-primary">
+                    {row.current ? <View className="size-2.5 rounded-full bg-primary" /> : null}
+                  </View>
+                </Pressable>
+              )}
+            />
+            {/* Mounted while the sheet is open, its text set only when nothing matches: Android's
+                live region speaks a change to an attached view, not a view that arrives with its
+                text. It overlays the list's top, so its empty line takes no room above the rows. */}
+            <Text
+              testID="language-status"
+              role="status"
+              accessibilityLiveRegion="polite"
+              accessible={empty}
+              style={{ writingDirection: direction, pointerEvents: 'none' }}
+              className="absolute inset-x-0 top-0 px-lg py-md text-body text-muted-foreground"
+            >
+              {empty ? t('app.picker.empty') : ''}
+            </Text>
+          </View>
         </View>
       </KeyboardAvoidingView>
     </Modal>
