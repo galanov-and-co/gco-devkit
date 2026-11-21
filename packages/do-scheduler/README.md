@@ -6,7 +6,8 @@ failures with backoff, and calls `setAlarm()` only when the alarm's time changes
 
 At runtime it depends only on [`cron-parser`](https://www.npmjs.com/package/cron-parser) and its `luxon`
 dependency, both MIT. It imports the parser's own module, not the package root, whose crontab-file parser requires
-`fs`, so a host's bundle loads no Node built-in. Its types are the Workers types (`DurableObjectState`,
+`fs`, so a host's bundle loads no Node built-in; a boundary test bundles the package as Wrangler does and fails on
+any. Its types are the Workers types (`DurableObjectState`,
 `SqlStorage`), which the host gets from `@cloudflare/workers-types` or `wrangler types`. It runs in workerd only,
 never on Node or Hermes.
 
@@ -29,7 +30,7 @@ export class Room extends DurableObject<Env> {
   });
 
   async start(): Promise<void> {
-    // Daily, at one minute between 03:00 and 03:29 UTC of this object's own.
+    // Once, when the object is set up: daily, at one minute between 03:00 and 03:29 UTC of this object's own.
     await this.scheduler.schedule('sendDigest', { cron: 'H(0-29) 3 * * *' });
   }
 
@@ -81,6 +82,10 @@ on every wake, and another object's the same task most likely a different one:
 
 Use `H` unless the task must run at an exact time; it matters most for a task that calls an outside service. There is
 no jitter option of its own: the spread shows in the expression.
+
+A repeating task is scheduled once. Scheduling it again replaces it, like any task: it moves to the first match after
+now, so a match that is due but has not yet run is skipped, and clears its attempts and `failed_at`, which hides a task
+that keeps failing. Each call writes 2 rows.
 
 ## A run
 
@@ -210,7 +215,8 @@ The wake breaker that `maxWakesPerHour` sets, the pause switch, typed spend-limi
 
 The tests run inside workerd under `@cloudflare/vitest-plugin`, beside the fixture worker in `test/fixture/`, whose one
 Durable Object class creates a scheduler. `pnpm test` type-checks (the type test in `test/types/` among it) and runs
-them with coverage at 90%.
+them with coverage at 90%. Then a Node suite in `test/boundary/` bundles the package with esbuild, as Wrangler does,
+and fails on any Node built-in the bundle reaches.
 
 ```bash
 pnpm quality:local
