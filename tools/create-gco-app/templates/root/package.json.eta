@@ -62,6 +62,9 @@
     "@playwright/cli": "catalog:",
     "@types/node": "catalog:",
     "lefthook": "catalog:",
+<% if (it.hasComponentType.worker || it.hasComponentType.go) { -%>
+    "orval": "catalog:",
+<% } -%>
     "tsx": "catalog:",
     "vitest": "catalog:"
   },

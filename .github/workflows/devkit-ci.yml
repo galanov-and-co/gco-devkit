@@ -1046,6 +1046,59 @@ jobs:
             exit 1
           fi
 
+  # One of the two writers of the commit status `create-gco-app release gate` (release-gate.mjs holds the name). It
+  # posts `success` on every pull request but create-gco-app's release PR, which `devkit-release-gate.yml` decides. On
+  # the release branch it posts nothing, so a run that read before a Release run ended never overwrites a fresher
+  # verdict; on a head that shares the release PR's SHA it posts nothing either. A failed lookup posts nothing and
+  # fails the job. The fleet image carries curl and jq and no gh, and the job checks nothing out. `Build & Test` does
+  # not need it: the status is its own required context. Neither scope is credential-bearing (reusable-workflows.md
+  # §10), so it takes the fleet route.
+  release-gate:
+    name: Release gate status
+    if: ${{ github.event_name == 'pull_request' }}
+    # runner-class: fleet — the job owns its route.
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    # Two API calls. Each decides no retry after 20 s, even when a 429's Retry-After asks for a longer wait; with the
+    # last 2 s backoff and a 15 s try, one call ends within 37 s. Add the runner's job setup. Measured 2026-11-20
+    # (UTC), n=2: 7 s each. The derived worst case is under 2 minutes; doubled and rounded up, 5 (reusable-workflows.md
+    # §13).
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+      statuses: write
+    steps:
+      - name: Post success unless this is create-gco-app's release PR
+        # `bash` runs the step with `-eo pipefail`: a failed lookup fails the step whatever jq makes of empty input.
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          API_URL: ${{ github.api_url }}
+          REPOSITORY: ${{ github.repository }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          context='create-gco-app release gate'
+          release_branch='release-please--branches--main--components--create-gco-app'
+          if [ "$HEAD_REF" = "$release_branch" ]; then
+            echo "::notice title=${context}::create-gco-app's release PR: devkit-release-gate.yml decides it; nothing posted"
+            exit 0
+          fi
+          release_head="$(curl -fsS --retry 2 --retry-max-time 20 --max-time 15 \
+            -H "Authorization: Bearer ${GH_TOKEN}" -H 'Accept: application/vnd.github+json' \
+            "${API_URL}/repos/${REPOSITORY}/pulls?state=open&head=${REPOSITORY%%/*}:${release_branch}" \
+            | jq -er 'if type == "array" then (.[0].head.sha // "") else error("the pulls lookup returned no list") end')"
+          if [ "$HEAD_SHA" = "$release_head" ]; then
+            echo "::notice title=${context}::${HEAD_SHA} is create-gco-app's release PR head; nothing posted"
+            exit 0
+          fi
+          jq -n --arg context "$context" --arg url "$RUN_URL" \
+            '{state: "success", context: $context, description: "not create-gco-app'"'"'s release PR", target_url: $url}' \
+            | curl -fsS --retry 2 --retry-max-time 20 --max-time 15 -X POST \
+              -H "Authorization: Bearer ${GH_TOKEN}" -H 'Accept: application/vnd.github+json' \
+              --data @- "${API_URL}/repos/${REPOSITORY}/statuses/${HEAD_SHA}" >/dev/null
+          echo "posted success on ${HEAD_SHA}"
+
   # Validate the shared Renovate preset that every portfolio repo extends via
   # `local>galanov-and-co/gco-devkit//configs/renovate/default` with NO ref, so a
   # malformed edit fails at PR time instead of landing portfolio-wide on merge.

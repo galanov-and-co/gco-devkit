@@ -1,0 +1,60 @@
+name: Release gate
+
+# Decides the commit status `create-gco-app release gate` on create-gco-app's release PR: `success` only while every
+# first-party catalog pin equals its package's version on `main` and no first-party library has a release PR open.
+# `tools/create-gco-app/scripts/release-gate.mjs` holds the rules and the reasons. Every other pull request gets the
+# status from `devkit-ci.yml`'s `release-gate` job.
+#
+# A library release PR opens, and a release PR merges, only in a Release run, so the decision runs when one ends; a
+# head pushed to the release branch outside a Release run gets its verdict when its CI run ends; the daily cron decides
+# again whatever happened in between. The branch filter and the `if:` read the triggering run's branch, since a
+# `workflow_run` job's own ref is always `main`, and the `if:` keeps a CI run on `main` from starting a runner.
+
+on:
+  workflow_run:
+    workflows: [Release, CI]
+    types: [completed]
+    branches: [main, release-please--branches--main--components--create-gco-app]
+  # 16:00 Bangkok.
+  schedule:
+    - cron: '0 9 * * *'
+
+permissions: {}
+
+jobs:
+  release-gate-decide:
+    name: Decide create-gco-app's release gate
+    if: >-
+      ${{ github.event_name == 'schedule'
+      || (github.event.workflow_run.name == 'Release' && github.event.workflow_run.head_branch == 'main')
+      || (github.event.workflow_run.name == 'CI'
+      && github.event.workflow_run.head_branch == 'release-please--branches--main--components--create-gco-app') }}
+    # runner-class: otherwise excluded — a verdict must not queue behind a busy fleet; the hosted image carries gh.
+    runs-on: ubuntu-latest
+    # No run history. Measured on its sibling, the Release workflow's hosted `Classify released paths` job (a
+    # full-history checkout and a script, so an upper bound): every execution 2026-11-13 to 19 (UTC), n=20, the
+    # longest 16 s, its checkout 8 s. This job adds one fetch of two commits, about thirty-five `git show` reads and
+    # two API calls, under a minute together. The derived worst case is under 2 minutes; doubled and rounded up, 5
+    # (reusable-workflows.md §13).
+    timeout-minutes: 5
+    # On the job, never the workflow: a skipped run joins no group, and a newer trigger replaces a pending one.
+    concurrency:
+      group: release-gate-decide
+      cancel-in-progress: true
+    permissions:
+      # gco-devkit is private: the checkout and the script's fetches read it.
+      contents: read
+      pull-requests: read
+      statuses: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # `main`'s code decides every verdict.
+      - name: Checkout main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Decide and post
+        run: node tools/create-gco-app/scripts/release-gate.mjs decide
