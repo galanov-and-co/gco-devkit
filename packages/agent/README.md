@@ -47,7 +47,7 @@ a Cloudflare Worker gets the edge build, `dist/edge.js` ([At the edge](#at-the-e
 
   ```typescript
   import { models } from '@galanov-and-co/agent';
-  const [translator] = models(['implementation']).implementation.cells; // codex gpt-6-luna, at priority 0
+  const [translator] = models(['implementation']).implementation.cells; // claude claude-opus-5-5, at priority 0
   if (translator) agent.run({ input: 'Translate the keys', model: translator });
   ```
 

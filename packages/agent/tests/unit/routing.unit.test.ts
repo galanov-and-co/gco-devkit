@@ -279,10 +279,51 @@ describe('the routing table (D18)', () => {
     expect(routingTable).not.toHaveProperty('default');
     for (const [, row] of text)
       expect(row.cells.map((c) => c.harness)).toEqual(['claude', 'codex']);
-    expect(routingTable.retrieval.cells).toEqual([
-      { harness: 'claude', model: 'claude-haiku-5-5', effort: 'high', priority: 1 },
-      { harness: 'codex', model: 'gpt-6-luna', effort: 'medium', priority: 0 },
-    ]);
+  });
+
+  it('tries Claude first in every text row: the claude cell at priority 0, the codex cell at 1', () => {
+    for (const [name, row] of Object.entries(routingTable).filter(([, r]) => r.kind === 'text'))
+      expect(
+        row.cells.map((c) => [c.harness, c.priority]),
+        name,
+      ).toEqual([
+        ['claude', 0],
+        ['codex', 1],
+      ]);
+  });
+
+  it('names an exact model id in every cell, each the newest of its line, with each row’s efforts', () => {
+    const cells = (claude: string, claudeEffort: string, codex: string, codexEffort: string) => [
+      { harness: 'claude', model: claude, effort: claudeEffort, priority: 0 },
+      { harness: 'codex', model: codex, effort: codexEffort, priority: 1 },
+    ];
+    const opus = 'claude-opus-5-5';
+    expect(
+      Object.fromEntries(
+        Object.entries(routingTable)
+          .filter(([, row]) => row.kind === 'text')
+          .map(([name, row]) => [name, row.cells]),
+      ),
+    ).toEqual({
+      orchestration: cells(opus, 'high', 'gpt-6.2-astra', 'high'),
+      planning: cells(opus, 'high', 'gpt-6.2-astra', 'high'),
+      implementation: cells(opus, 'medium', 'gpt-6-luna', 'max'),
+      review: cells(opus, 'high', 'gpt-6.2-sol', 'high'),
+      max: cells(opus, 'xhigh', 'gpt-6.2-astra', 'xhigh'),
+      high: cells(opus, 'high', 'gpt-6.2-sol', 'high'),
+      medium: cells(opus, 'medium', 'gpt-6.2-sol', 'medium'),
+      basic: cells('claude-sonnet-5-5', 'high', 'gpt-6-luna', 'max'),
+      retrieval: cells('claude-haiku-5-5', 'high', 'gpt-6-luna', 'medium'),
+    });
+  });
+
+  it('keeps the media row as it was', () => {
+    expect(routingTable['image-high']).toEqual({
+      kind: 'media',
+      cells: [
+        { harness: 'pi', model: 'openai/gpt-image-2.5/sunburst/edit', effort: 'high', priority: 0 },
+      ],
+    });
   });
 
   it('a registry sees only the cells of harnesses its build carries', () => {
