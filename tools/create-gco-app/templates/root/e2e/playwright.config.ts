@@ -67,7 +67,7 @@ export default defineConfig({
     ...createBaseConfig(baseURL),
 
     // The website's suggestion line dismissed for every test not about it: global setup writes the file for the
-    // stack's address (`helpers/offer-dismissed.ts`).
+    // stack's hosts (`helpers/offer-dismissed.ts`).
     storageState: OFFER_DISMISSED_STATE_FILE,
 
     // Network and timing settings for full-stack reliability

@@ -1,7 +1,6 @@
 <% const components = it.components; -%>
 <% const website = components.find((c) => c.type === 'website'); -%>
-<% const websiteBase = components.filter((c) => c.type === 'website').length === 1 ? '/' : `/${website?.name ?? ''}/`; -%>
-<% const websiteHome = `${websiteBase}en/`; -%>
+<% const severalWebsites = components.filter((c) => c.type === 'website').length > 1; -%>
 <% const backend = components.find((c) => c.type === 'go'); -%>
 <% const worker = components.find((c) => c.type === 'worker'); -%>
 <% const hasHttpComponent = Boolean(website || backend || worker); -%>
@@ -10,10 +9,19 @@ import { expect, test } from '@playwright/test';
 <% } else { -%>
 import { test } from '@playwright/test';
 <% } -%>
+<% if (website && severalWebsites) { -%>
+
+import { websiteNamed, websiteURL } from './helpers/websites.js';
+<% } -%>
 
 <% if (website) { -%>
 test('website home page responds @smoke', async ({ page }) => {
-  await page.goto('<%= websiteHome %>');
+<% if (severalWebsites) { -%>
+  // Each of several websites is on its own host: `helpers/websites.ts`.
+  await page.goto(websiteURL(websiteNamed('<%= website.name %>'), 'en/'));
+<% } else { -%>
+  await page.goto('/en/');
+<% } -%>
   await expect(page.getByRole('heading', { name: '<%= website.name %>' })).toBeVisible();
 });
 <% } -%>

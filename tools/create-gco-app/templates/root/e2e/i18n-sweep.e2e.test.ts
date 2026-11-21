@@ -14,7 +14,7 @@ import {
   withoutPseudoRuns,
 } from './helpers/i18n-sweep-coverage.js';
 import type { Locus } from './helpers/i18n-sweep-coverage.js';
-import { readJson, REPO_ROOT, WEBSITES } from './helpers/websites.js';
+import { pageJson, readJson, REPO_ROOT, websiteURL, WEBSITES } from './helpers/websites.js';
 import type { Website } from './helpers/websites.js';
 
 /**
@@ -128,11 +128,9 @@ function siteWords(catalog: Readonly<Record<string, unknown>>): string[] {
   ];
 }
 
-/** The words of four letters or more in the English messages the website's pages can show. */
+/** The words of four letters or more in the English messages the website's pages can show; the page is on it. */
 async function englishWords(page: Page, website: Website): Promise<string[]> {
-  const response = await page.request.get(`${website.base}_i18n/en.json`);
-  expect(response.ok(), `${website.base}_i18n/en.json`).toBe(true);
-  return siteWords((await response.json()) as Record<string, unknown>);
+  return siteWords(await pageJson<Record<string, unknown>>(page, `${website.base}_i18n/en.json`));
 }
 
 // Control: a word of a website's message is read, and a word only the app's messages hold is not.
@@ -299,12 +297,11 @@ const LANGUAGE_NAMES = 'language.';
 
 /**
  * The English messages the website's pages show, every namespace but the app's (`APP_NAMESPACES`) and the language
- * names (`LANGUAGE_NAMES`), each as the patterns a whole text node must match (`messagePatterns`).
+ * names (`LANGUAGE_NAMES`), each as the patterns a whole text node must match (`messagePatterns`). The page is on
+ * the website.
  */
 async function sourceMessages(page: Page, website: Website): Promise<RegExp[]> {
-  const response = await page.request.get(`${website.base}_i18n/en.json`);
-  expect(response.ok(), `${website.base}_i18n/en.json`).toBe(true);
-  const catalog = (await response.json()) as Record<string, unknown>;
+  const catalog = await pageJson<Record<string, unknown>>(page, `${website.base}_i18n/en.json`);
   return messagePatterns(
     Object.fromEntries(
       Object.entries(catalog).filter(
@@ -417,12 +414,12 @@ for (const website of WEBSITES) {
       }) => {
         const errors: string[] = [];
         page.on('pageerror', (error) => errors.push(error.message));
-        const words = await englishWords(page, website);
-        expect(words.length, 'no English words read from the catalog').toBeGreaterThan(0);
-
-        const response = await page.goto(`${website.base}en-XA/${route}`);
+        const response = await page.goto(websiteURL(website, `en-XA/${route}`));
         expect(response?.status()).toBe(200);
         await expect(page.locator('html')).toHaveAttribute('lang', 'en-XA');
+        const words = await englishWords(page, website);
+        expect(words.length, 'no English words read from the catalog').toBeGreaterThan(0);
+        const messages = await sourceMessages(page, website);
         const visit = await exercise(page);
         console.log(
           `i18n-sweep en-XA ${website.base}en-XA/${route}: islands ${visit.islands} (hydrated ${visit.hydrated}), ` +
@@ -433,7 +430,7 @@ for (const website of WEBSITES) {
         expect(visit.pseudoRuns, 'no pseudo-localized text on the page').toBeGreaterThan(0);
         expect(visit.texts.flatMap((text) => englishOutsidePseudo(text, words))).toEqual([]);
         expect(
-          leakedMessages(visit.foreign, await sourceMessages(page, website)),
+          leakedMessages(visit.foreign, messages),
           'catalog copy under another language\u2019s lang',
         ).toEqual([]);
         expectCovered(visit, website, `en-XA ${website.base}en-XA/${route}`);
@@ -443,12 +440,12 @@ for (const website of WEBSITES) {
       test(`ar-XB ${website.base}ar-XB/${route} is right to left throughout`, async ({ page }) => {
         const errors: string[] = [];
         page.on('pageerror', (error) => errors.push(error.message));
-        const words = await englishWords(page, website);
-
-        const response = await page.goto(`${website.base}ar-XB/${route}`);
+        const response = await page.goto(websiteURL(website, `ar-XB/${route}`));
         expect(response?.status()).toBe(200);
         await expect(page.locator('html')).toHaveAttribute('lang', 'ar-XB');
         await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+        const words = await englishWords(page, website);
+        const messages = await sourceMessages(page, website);
         const visit = await exercise(page);
 
         const layout = await page.evaluate(() => {
@@ -478,7 +475,7 @@ for (const website of WEBSITES) {
         expect(visit.hydrated).toBe(visit.islands);
         expect(visit.texts.flatMap((text) => englishOutsidePseudo(text, words))).toEqual([]);
         expect(
-          leakedMessages(visit.foreign, await sourceMessages(page, website)),
+          leakedMessages(visit.foreign, messages),
           'catalog copy under another language\u2019s lang',
         ).toEqual([]);
         expectCovered(visit, website, `ar-XB ${website.base}ar-XB/${route}`);

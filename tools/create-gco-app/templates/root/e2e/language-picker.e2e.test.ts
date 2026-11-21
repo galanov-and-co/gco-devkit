@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
 import { OFFER_DISMISSED_COOKIE } from './helpers/offer-dismissed.js';
-import { readJson, shippedLanguages, WEBSITES } from './helpers/websites.js';
+import { pageJson, readJson, shippedLanguages, websiteURL, WEBSITES } from './helpers/websites.js';
 
 /**
  * The header's language picker and the suggestion line, walked on the first website `.gco.spec.json` declares. The
@@ -12,6 +12,9 @@ import { readJson, shippedLanguages, WEBSITES } from './helpers/websites.js';
  */
 const website = WEBSITES[0];
 const base = website?.base ?? '/';
+/** A page of the website, on its own host when the stack serves several. */
+const at = (pathUnderBase: string): string =>
+  website === undefined ? `${base}${pathUnderBase}` : websiteURL(website, pathUnderBase);
 /** The languages the journeys visit: English, German and a right-to-left one. */
 const unshipped =
   website === undefined
@@ -74,7 +77,7 @@ test.describe('switching the page language from the header @smoke', () => {
   test('a search for germ leads with Deutsch, whose row moves to the German page and stores it', async ({
     page,
   }) => {
-    await page.goto(`${base}en/`);
+    await page.goto(at('en/'));
     await expect(trigger(page)).toHaveAttribute('aria-expanded', 'false');
     await trigger(page).click();
     await expect(picker(page)).toBeVisible();
@@ -85,7 +88,7 @@ test.describe('switching the page language from the header @smoke', () => {
     await expect(first).toHaveAttribute('hreflang', 'de');
     await expect(first.locator('[lang="de"]')).toHaveCount(1);
     await first.click();
-    await expect(page).toHaveURL(`${base}de/`);
+    await expect(page).toHaveURL(at('de/'));
     await expect(page.locator('html')).toHaveAttribute('lang', 'de');
     expect(await cookie(page, 'locale')).toBe('de');
   });
@@ -97,7 +100,7 @@ test.describe('the picker by keyboard alone @smoke', () => {
   test('one Escape closes it, focus returns to the trigger, and it reopens unfiltered', async ({
     page,
   }) => {
-    await page.goto(`${base}en/`);
+    await page.goto(at('en/'));
     const total = await rows(page).count();
     for (let tabs = 0; tabs < 20; tabs += 1) {
       await page.keyboard.press('Tab');
@@ -129,7 +132,7 @@ test.describe('the picker on a right-to-left page @smoke', () => {
   test('mirrors, marks العربية current, and keeps each own name in its own direction', async ({
     page,
   }) => {
-    await page.goto(`${base}ar/`);
+    await page.goto(at('ar/'));
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
     const viewport = page.viewportSize()!;
     const button = (await trigger(page).boundingBox())!;
@@ -162,9 +165,7 @@ test.describe('the picker on a right-to-left page @smoke', () => {
     await expect(english).toHaveAttribute('dir', 'ltr');
     expect(await english.evaluate((name) => getComputedStyle(name).direction)).toBe('ltr');
     // The tags the Arabic catalog names in English: each such name carries lang="en".
-    const response = await page.request.get(`${base}_i18n/ar.json`);
-    expect(response.ok()).toBe(true);
-    const catalog = (await response.json()) as Record<string, string>;
+    const catalog = await pageJson<Record<string, string>>(page, `${base}_i18n/ar.json`);
     const fallbackTags = catalog['language.fallback'];
     expect(typeof fallbackTags, 'the language.fallback message').toBe('string');
     const fallback = (fallbackTags ?? '').split(/\s+/).filter((tag) => tag !== '');
@@ -185,7 +186,7 @@ test.describe('the suggestion line @smoke', () => {
     page.on('request', (request) => {
       if (request.url().includes('/_i18n/offer/')) offerFetches.push(request.url());
     });
-    await page.goto(`${base}en/`);
+    await page.goto(at('en/'));
     const offer = page.locator('[data-lang-offer]');
     await expect(offer).toBeVisible();
     await expect(offer).toHaveAttribute('lang', 'de');
@@ -203,11 +204,11 @@ test.describe('the suggestion line @smoke', () => {
   });
 
   test('its link moves to the German page and stores the choice', async ({ page }) => {
-    await page.goto(`${base}en/`);
+    await page.goto(at('en/'));
     const link = page.locator('[data-lang-offer] [data-lang-offer-link]');
     await expect(link).toBeVisible();
     await link.click();
-    await expect(page).toHaveURL(`${base}de/`);
+    await expect(page).toHaveURL(at('de/'));
     expect(await cookie(page, 'locale')).toBe('de');
   });
 });
@@ -216,11 +217,11 @@ test.describe('the picker without JavaScript @smoke', () => {
   test.use({ javaScriptEnabled: false, viewport: DESKTOP });
 
   test('opens and its Deutsch row links the German page', async ({ page }) => {
-    await page.goto(`${base}en/`);
+    await page.goto(at('en/'));
     await trigger(page).click();
     await expect(picker(page)).toBeVisible();
     await page.locator('[data-lang-list] a[hreflang="de"]').click();
-    await expect(page).toHaveURL(`${base}de/`);
+    await expect(page).toHaveURL(at('de/'));
   });
 });
 
@@ -230,7 +231,7 @@ test.describe('the picker on a narrow screen @smoke', () => {
   test('opens as a scrolling bottom sheet with tall rows and the search in view', async ({
     page,
   }) => {
-    await page.goto(`${base}en/`);
+    await page.goto(at('en/'));
     await trigger(page).click();
     await expect(picker(page)).toBeVisible();
     await search(page).focus();

@@ -383,6 +383,8 @@ export {
   type WaitForRoutesOptions,
 } from './live-stack-routes.js';
 
+export { getOnHost, pageClientAssets, websiteHost } from './live-stack-website.js';
+
 export {
   ACCEPTANCE_LIVE_STACK_HOOK_GRACE_MS,
   ACCEPTANCE_LIVE_STACK_TIMEOUT_ENV,

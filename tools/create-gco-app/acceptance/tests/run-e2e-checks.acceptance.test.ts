@@ -63,9 +63,11 @@ import {
   copyScaffold,
   countEslintFiles,
   countPlaywrightTests,
+  getOnHost,
   loadSharedScaffolds,
   liveStackProjectName,
   mutations,
+  pageClientAssets,
   playwrightFailures,
   playwrightTestFailed,
   playwrightTests,
@@ -82,6 +84,7 @@ import {
   type PlaywrightTestRecord,
   type PreparedLiveStack,
   type StartedLiveStack,
+  websiteHost,
   websiteImage,
 } from '../harness/index.js';
 
@@ -242,16 +245,20 @@ function htmlText(text: string): string {
 }
 
 /**
- * GET a page through Traefik until it answers 200. The website has no healthcheck and `astro dev` compiles a
- * route on its first request, so the first requests can see Traefik's 404 or a 502 while the dev server starts.
+ * GET a page of `website` through Traefik, on the website's host, until it answers 200. The website has no
+ * healthcheck and `astro dev` compiles a route on its first request, so the first requests can see Traefik's 404 or
+ * a 502 while the dev server starts.
  */
-async function fetchServedPage(url: string): Promise<{ status: number; body: string }> {
+async function fetchServedPage(
+  origin: string,
+  website: string,
+  pathname: string,
+): Promise<{ status: number; body: string }> {
   let last = { status: 0, body: '' };
   for (let attempt = 0; attempt < 60; attempt++) {
     try {
-      const response = await fetch(url);
-      last = { status: response.status, body: await response.text() };
-      if (response.status === 200) return last;
+      last = await getOnHost(origin, websiteHost(website), pathname);
+      if (last.status === 200) return last;
     } catch (err) {
       last = { status: 0, body: err instanceof Error ? err.message : String(err) };
     }
@@ -524,12 +531,27 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
       const english = await catalogMessage(scaffold.projectDir, 'en', TAGLINE_KEY);
       expect(localized).not.toBe(english);
       for (const website of LIVE_WEBSITES) {
-        const url = `${started!.origin}/${website}/${LIVE_LOCALE}/`;
-        const page = await fetchServedPage(url);
+        const pathname = `/${website}/${LIVE_LOCALE}/`;
+        const url = `http://${websiteHost(website)}${pathname}`;
+        const page = await fetchServedPage(started!.origin, website, pathname);
         expect(page.status, `GET ${url}:\n${page.body.slice(-2000)}`).toBe(200);
         expect(page.body, url).toContain(`<html lang="${LIVE_LOCALE}"`);
         expect(page.body, url).toContain(htmlText(localized));
         expect(page.body, url).not.toContain(htmlText(english));
+
+        // The page's client assets load through Traefik from its host: `astro dev` serves them at the origin root
+        // whatever the base, so a rule on the base's path leaves them unrouted and the page unstyled. Its own
+        // stylesheet and the Vite client are among them, so the list cannot pass empty.
+        const assets = pageClientAssets(page.body);
+        expect(assets, `${url}'s client assets`).toEqual(
+          expect.arrayContaining(['/@vite/client', '/src/styles/global.css']),
+        );
+        const unserved: string[] = [];
+        for (const asset of assets) {
+          const served = await getOnHost(started!.origin, websiteHost(website), asset);
+          if (served.status !== 200) unserved.push(`${served.status} ${asset}`);
+        }
+        expect(unserved, `client assets of ${url} not served through Traefik`).toEqual([]);
 
         // The image's `gco-i18n sync` ran: the compiled catalog in the container holds messages, where the host
         // copy the image was built from was emptied before the build (`beforeAll`) and is empty still. The server

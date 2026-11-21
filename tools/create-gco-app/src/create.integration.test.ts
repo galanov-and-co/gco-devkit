@@ -2000,7 +2000,7 @@ describe('createProject — single compose.yaml', () => {
     );
   });
 
-  it('multi-website: each website has a path-prefixed Traefik router', async () => {
+  it('multi-website: each website has a Traefik host of its own and keeps its /<name> base', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -2015,13 +2015,28 @@ describe('createProject — single compose.yaml', () => {
       git: false,
     });
 
-    const content = await readText(path.join(targetDir, 'compose.yaml'));
-    expect(content).toContain('routers.website-main.rule');
-    expect(content).toContain('routers.website-admin.rule');
-    expect(content).toContain('PathPrefix(`/main`)');
-    expect(content).toContain('PathPrefix(`/admin`)');
-    // The first website was added as the sole one, at the root; the second moved it under its name.
-    expect(content).not.toContain('PathPrefix(`/`)');
+    const parsed = parseYaml(await readText(path.join(targetDir, 'compose.yaml'))) as {
+      services: Record<string, { labels: string[] }>;
+    };
+    // `astro dev` loads `/@vite/client` and `/src/...` from the origin root whatever its base, so a path rule would
+    // leave them unrouted: each website owns a host, every path on it. The first website was added as the sole
+    // one, at the root of `localhost`; the second moved it to its host.
+    for (const name of ['main', 'admin']) {
+      expect(parsed.services[`website-${name}`]?.labels).toEqual(
+        expect.arrayContaining([
+          `traefik.http.routers.website-${name}.rule=Host(\`${name}.localhost\`)`,
+          `traefik.http.routers.website-${name}.priority=1`,
+        ]),
+      );
+      expect(await readText(path.join(targetDir, `website/${name}/astro.config.ts`))).toContain(
+        `base: '/${name}'`,
+      );
+    }
+    expect(await readText(path.join(targetDir, 'compose.yaml'))).not.toContain('PathPrefix');
+    // The starter smoke test reaches the first website on its host, through the helper that knows the port.
+    expect(await readText(path.join(targetDir, 'e2e', 'smoke.e2e.test.ts'))).toContain(
+      "await page.goto(websiteURL(websiteNamed('main'), 'en/'));",
+    );
   });
 
   it('adding a second website leaves an edited router rule of the first alone', async () => {
@@ -2052,7 +2067,7 @@ describe('createProject — single compose.yaml', () => {
 
     const content = await readText(composePath);
     expect(content).toContain(edited);
-    expect(content).toContain('PathPrefix(`/admin`)');
+    expect(content).toContain('traefik.http.routers.website-admin.rule=Host(`admin.localhost`)');
     // The kept rule is named, as the rebase names the files it leaves to the owner.
     expect(result.staleAfterRebase).toContain('compose.yaml');
   }, 180_000);
@@ -2071,21 +2086,17 @@ describe('createProject — single compose.yaml', () => {
       git: false,
     });
     const composePath = path.join(targetDir, 'compose.yaml');
-    const edited = 'traefik.http.routers.website-admin.rule=Host(`admin.localhost`)';
-    await writeFile(
-      composePath,
-      (await readText(composePath)).replace(
-        'traefik.http.routers.website-admin.rule=Host(`localhost`) && PathPrefix(`/admin`)',
-        edited,
-      ),
-      'utf-8',
-    );
+    const generated = 'traefik.http.routers.website-admin.rule=Host(`admin.localhost`)';
+    const edited = 'traefik.http.routers.website-admin.rule=Host(`admin.example.test`)';
+    const before = await readText(composePath);
+    expect(before).toContain(generated);
+    await writeFile(composePath, before.replace(generated, edited), 'utf-8');
 
     const result = await addComponent('website', 'ops', { projectRoot: targetDir, skipInstall: true });
 
     const content = await readText(composePath);
     expect(content).toContain(edited);
-    expect(content).toContain('PathPrefix(`/ops`)');
+    expect(content).toContain('traefik.http.routers.website-ops.rule=Host(`ops.localhost`)');
     expect(result.rebasedFiles).toEqual([]);
     expect(result.staleAfterRebase).toEqual([]);
   }, 180_000);

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { OFFER_DISMISSED_COOKIE } from './helpers/offer-dismissed.js';
-import { shippedLanguages, WEBSITES } from './helpers/websites.js';
+import { shippedLanguages, websiteURL, WEBSITES } from './helpers/websites.js';
 
 /**
  * The proof that this suite runs with the website's suggestion line dismissed (`helpers/offer-dismissed.ts`): on a
@@ -26,7 +26,7 @@ for (const website of WEBSITES) {
     page.on('request', (request) => {
       if (request.url().includes('/_i18n/offer/')) offerFetches.push(request.url());
     });
-    const response = await page.goto(`${website.base}${tag}/`);
+    const response = await page.goto(websiteURL(website, `${tag}/`));
     expect(response?.status()).toBe(200);
     // The module ran: it writes aria-expanded and starts any offer fetch in one task, so once the attribute is there
     // and one more page task has passed, a fetch it started has been seen.
