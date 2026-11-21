@@ -258,6 +258,34 @@ describe('the tools Codex sends the model per effective level (D10)', () => {
     60_000,
   );
 
+  // TODAY'S MEASURED SETS on Codex 0.169.0: the intended set plus the leaked tools gco-devkit#1427 lists. They pin
+  // the gap exactly, so a different failure cannot pass for it the way it can pass an `it.fails` case. Delete these
+  // four cases when gco-devkit#1427 lands.
+  it.each([
+    ['none', spec({}), ['apply_patch', 'view_image', ...mcpResources, ours.name]],
+    [
+      'full with no builtin entry',
+      spec({ tooling: 'full', mcp: { echo } }),
+      ['apply_patch', 'view_image', ...mcpResources, ours.name],
+    ],
+    [
+      'read',
+      spec({ tooling: 'builtin', builtin: 'read' }),
+      [...builtins, ...mcpResources, ours.name],
+    ],
+    [
+      'all',
+      spec({ tooling: 'builtin', builtin: 'all' }),
+      [...builtins, ...mcpResources, ours.name],
+    ],
+  ] as const)(
+    '%s: today exec nests the level’s tools plus the gco-devkit#1427 leak (delete when #1427 lands)',
+    async (_level, session, nested) => {
+      await level(session, nested);
+    },
+    60_000,
+  );
+
   it('the read and all declarations list exactly the vendor tools those levels nest', () => {
     expect([...codex.tools.read.server].sort()).toEqual(builtins);
     expect(builtins).toEqual(['apply_patch', 'exec_command', 'view_image', 'write_stdin']);
