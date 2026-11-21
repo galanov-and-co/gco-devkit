@@ -7,7 +7,7 @@
  * red line here, so the change that moves it says so.
  */
 
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { runRowKeys } from '../harness/run.js';
@@ -18,9 +18,10 @@ import {
   matchPath,
   PACKAGE,
   parseScaffoldList,
+  readCommittedScaffoldList,
   ROOT_LEAF_OUTPUTS,
   ruleProblems,
-  SCAFFOLD_LIST,
+  SCAFFOLD_LIST_PATH,
   type ScaffoldList,
   type ScaffoldLists,
   selectFiles,
@@ -319,7 +320,7 @@ describe('golden diffs per family', () => {
 
 describe('the root templates select by what they emit', () => {
   const ROOT_TEMPLATE = p('templates/root/osv-scanner.toml.eta');
-  const LIST = p('acceptance/inventory/scaffold-list.json');
+  const LIST = SCAFFOLD_LIST_PATH;
   const sha = (c: string) => c.repeat(64);
   const file = (emitted: string, c = 'a', mode = '100644') => `${emitted} ${mode} ${sha(c)}`;
   /** One scaffold list holding `lines` in each of `scenarios` scenarios. */
@@ -430,9 +431,14 @@ describe('the root templates select by what they emit', () => {
     }
   });
 
-  it('the committed scaffold list parses', () => {
-    const committed = parseScaffoldList(readFileSync(path.join(PACKAGE_ROOT, SCAFFOLD_LIST), 'utf8'));
-    expect(Object.keys(committed).length).toBeGreaterThan(0);
+  it('readCommittedScaffoldList tells an absent list from a failed read, and keeps the read error', () => {
+    expect(() => readCommittedScaffoldList('HEAD', () => undefined)).toThrow('the scaffold list is missing at HEAD');
+    expect(() =>
+      readCommittedScaffoldList('HEAD', () => {
+        throw new Error('spawnSync git ENOBUFS');
+      }),
+    ).toThrow('the scaffold list at HEAD could not be read (spawnSync git ENOBUFS)');
+    expect(() => readCommittedScaffoldList('HEAD', () => '[]')).toThrow(/the scaffold list at HEAD cannot be parsed/);
   });
 });
 

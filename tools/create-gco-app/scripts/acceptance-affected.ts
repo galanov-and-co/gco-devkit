@@ -15,18 +15,18 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type AcceptanceLane, PRIVATE_LANE_FILES } from '../acceptance/harness/lanes.js';
 import {
-  PACKAGE,
-  readScaffoldList,
-  SCAFFOLD_LIST,
+  readCommittedScaffoldList,
+  SCAFFOLD_LIST_PATH,
   type ScaffoldLists,
   type Selection,
   selectFiles,
 } from '../acceptance/selection.js';
+import { scaffoldListAt } from './acceptance-changes.mjs';
 import { runLane } from './acceptance-lane-run.js';
 import { suiteFiles } from './acceptance-shards.mjs';
 
@@ -76,12 +76,10 @@ export function changedPaths(cwd: string, base: string): string[] {
 /** The scaffold lists at the merge base with `base` and in the working tree. */
 export function scaffoldLists(cwd: string, base: string): ScaffoldLists {
   const { root, mergeBase } = mergeBaseOf(cwd, base);
-  const file = `${PACKAGE}/${SCAFFOLD_LIST}`;
+  const file = path.join(root, SCAFFOLD_LIST_PATH);
   return {
-    base: readScaffoldList(`the merge base ${mergeBase}`, () =>
-      execFileSync('git', ['show', `${mergeBase}:${file}`], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }),
-    ),
-    head: readScaffoldList('the working tree', () => readFileSync(path.join(root, file), 'utf8')),
+    base: scaffoldListAt(root, mergeBase),
+    head: readCommittedScaffoldList('the working tree', () => (existsSync(file) ? readFileSync(file, 'utf8') : undefined)),
   };
 }
 

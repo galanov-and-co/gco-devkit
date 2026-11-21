@@ -190,8 +190,8 @@ export const ROOT_LEAF_OUTPUTS: readonly string[] = [
   'scripts/check-maturity-gate.mjs',
 ];
 
-/** The committed scaffold list, package-relative: each scenario's emitted files, one line per path. */
-export const SCAFFOLD_LIST = 'acceptance/inventory/scaffold-list.json';
+/** The committed scaffold list, repository-relative: each scenario's emitted files, one line per path. */
+export const SCAFFOLD_LIST_PATH = pkg('acceptance/inventory/scaffold-list.json');
 
 /** A parsed scaffold list: per scenario, `<path> <mode> <sha256>` or `<path> 120000 -> <target>` lines. */
 export type ScaffoldList = Readonly<Record<string, readonly string[]>>;
@@ -224,16 +224,18 @@ export function parseScaffoldList(text: string): ScaffoldList {
 }
 
 /**
- * The scaffold list `read` returns, parsed. Throws, naming `where` (`HEAD^1`, `the working tree`), when `read` throws
- * or the text is not a scaffold list.
+ * The committed scaffold list `read` returns, parsed; `read` returns `undefined` when the list is absent at `where`
+ * (`HEAD^1`, `the working tree`). Throws, naming `where`, when the list is absent, `read` fails (with its error), or the
+ * text is not a scaffold list.
  */
-export function readScaffoldList(where: string, read: () => string): ScaffoldList {
-  let text: string;
+export function readCommittedScaffoldList(where: string, read: () => string | undefined): ScaffoldList {
+  let text: string | undefined;
   try {
     text = read();
-  } catch {
-    throw new Error(`the scaffold list is missing at ${where}`);
+  } catch (err) {
+    throw new Error(`the scaffold list at ${where} could not be read (${(err as Error).message})`);
   }
+  if (text === undefined) throw new Error(`the scaffold list is missing at ${where}`);
   try {
     return parseScaffoldList(text);
   } catch (err) {

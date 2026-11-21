@@ -48,7 +48,7 @@ import { appendFileSync, readdirSync, readFileSync, realpathSync } from 'node:fs
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { readScaffoldList, SCAFFOLD_LIST, selectFiles } from '../acceptance/selection.ts';
+import { readCommittedScaffoldList, SCAFFOLD_LIST_PATH, selectFiles } from '../acceptance/selection.ts';
 import { fleetFiles, HERMES_FILE, suiteFiles, VISUAL_FILE } from './acceptance-shards.mjs';
 
 export const CREATE_GCO_APP = 'tools/create-gco-app';
@@ -69,8 +69,6 @@ const INTERNAL_SCOPE = '@galanov-and-co/';
 /** The files that name the internal packages a scaffold installs: the scaffold's catalogs, and its manifests. */
 const TEMPLATE_CATALOG = `${CREATE_GCO_APP}/dependencies/pnpm/pnpm-workspace.yaml`;
 const TEMPLATES_DIR = `${CREATE_GCO_APP}/templates`;
-/** The committed scaffold list, repository-relative: the root templates select by its change. */
-export const SCAFFOLD_LIST_PATH = `${CREATE_GCO_APP}/${SCAFFOLD_LIST}`;
 /** A dependency key naming an internal package, as a manifest or a catalog line writes it. */
 const INTERNAL_KEY = /^\s*['"]?(@galanov-and-co\/[a-z0-9-]+)['"]?\s*:/gm;
 
@@ -82,6 +80,23 @@ export function fullRunArtifactName(tree) {
 /** `git` in `cwd`, stdout trimmed; throws on a non-zero exit. */
 export function git(cwd, args) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+/**
+ * The committed scaffold list at `rev`, parsed. Throws when it is absent at `rev` (`git ls-tree` lists nothing), when
+ * git fails (with git's error), or when it is not a scaffold list. `git show` reads it with no buffer cap: the list grows
+ * with every scenario.
+ */
+export function scaffoldListAt(root, rev) {
+  return readCommittedScaffoldList(rev, () => {
+    if (git(root, ['ls-tree', '--name-only', rev, '--', SCAFFOLD_LIST_PATH]) === '') return undefined;
+    return execFileSync('git', ['show', `${rev}:${SCAFFOLD_LIST_PATH}`], {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: Infinity,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  });
 }
 
 /**
@@ -359,11 +374,10 @@ export function decide(root, env, deps = {}) {
   // A file in the parity skip set that sets no run (Markdown outside the package, a package outside the closure the
   // templates do not link) never reaches the map: it matches no rule, so it would select everything. A skip-set file
   // that sets run, such as a linked package outside the closure, still does.
-  const listAt = (rev) => readScaffoldList(rev, () => git(root, ['show', `${rev}:${SCAFFOLD_LIST_PATH}`]));
   const selection = run
     ? selectFiles(files.filter((f) => f.run || !f.skip).map((f) => f.file), {
         suite: suite(),
-        lists: () => ({ base: listAt('HEAD^1'), head: listAt('HEAD') }),
+        lists: () => ({ base: scaffoldListAt(root, 'HEAD^1'), head: scaffoldListAt(root, 'HEAD') }),
       })
     : undefined;
   return { event, ...flagsFor(selection?.files ?? []), parity, files, closure: workspace.closure, linked, selection, reason };

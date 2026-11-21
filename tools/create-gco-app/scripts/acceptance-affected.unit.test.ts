@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { PRIVATE_LANE_FILES } from '../acceptance/harness/lanes.js';
-import { acceptanceFile, CROSS_CUTTING_FILES, PACKAGE, SCAFFOLD_LIST, selectFiles } from '../acceptance/selection.js';
+import { acceptanceFile, CROSS_CUTTING_FILES, PACKAGE, SCAFFOLD_LIST_PATH, selectFiles } from '../acceptance/selection.js';
 import { changedPaths, describeSelection, laneFiles, parseArgs, scaffoldLists } from './acceptance-affected.js';
 import { suiteFiles } from './acceptance-shards.mjs';
 
@@ -66,7 +66,7 @@ describe('laneFiles', () => {
 
 describe('the scaffold lists: the merge base against the working tree', () => {
   const ROOT_TEMPLATE = `${PACKAGE}/templates/root/osv-scanner.toml.eta`;
-  const LIST = `${PACKAGE}/${SCAFFOLD_LIST}`;
+  const LIST = SCAFFOLD_LIST_PATH;
   const entry = (emitted: string, c: string) => `${emitted} 100644 ${c.repeat(64)}`;
   const listText = (osv: string) => `${JSON.stringify({ 'root-only': [entry('compose.yaml', 'a'), entry('osv-scanner.toml', osv)] })}\n`;
 

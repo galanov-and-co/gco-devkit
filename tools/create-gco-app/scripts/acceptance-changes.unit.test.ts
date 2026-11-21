@@ -14,13 +14,13 @@ import path from 'node:path';
 import ts from 'typescript';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../acceptance/harness/devkit-root.js';
-import { CROSS_CUTTING_FILES } from '../acceptance/selection.js';
+import { CROSS_CUTTING_FILES, SCAFFOLD_LIST_PATH } from '../acceptance/selection.js';
 import { fleetFiles, HERMES_FILE, suiteFiles, VISUAL_FILE } from './acceptance-shards.mjs';
 import {
   CGA_RELEASE_BRANCH,
   nonReleaseFiles,
   RELEASE_FILES,
-  SCAFFOLD_LIST_PATH,
+  scaffoldListAt,
   checkClosure,
   classify,
   decide,
@@ -330,6 +330,7 @@ describe('the parity skip set and the run rule', () => {
     const d = decideWithLists(['tools/create-gco-app/templates/root/package.json.eta'], PACKAGE_JSON_CHANGE);
     expect(flags(d)).toEqual({ run: true, visual: true, parity: true });
     expect(d.selection?.all).toBe(true);
+    expect(stepLog(d)).toContain('emitted package.json: everything');
   });
 
   it('runs the suite on a root-lockfile-only change, as Renovate lockfile maintenance makes', () => {
@@ -520,11 +521,6 @@ describe('the root templates select by the scaffold list', () => {
     expect(summary(d)).toContain('| `osv-scanner.toml` | root leaf file: the cross-cutting set |');
   });
 
-  it('a path outside the leaf set is logged with its class', () => {
-    const d = decideWithLists([ROOT_TEMPLATE], PACKAGE_JSON_CHANGE);
-    expect(stepLog(d)).toContain('emitted package.json: everything');
-  });
-
   it.each([
     ['missing at HEAD^1', null, LEAF_CHANGE, /the scaffold list is missing at HEAD\^1: everything/],
     ['missing at HEAD', LIST_BASE, null, /the scaffold list is missing at HEAD: everything/],
@@ -543,6 +539,10 @@ describe('the root templates select by the scaffold list', () => {
     const d = decide(repo, prEnv(head), deps());
     expect(d.selection?.all).toBe(true);
     expect(stepLog(d)).toMatch(/^scaffold output: the scaffold list at HEAD cannot be parsed \(.*\): everything$/m);
+  });
+
+  it("the planner's reader parses the committed list at HEAD, whatever its size", () => {
+    expect(Object.keys(scaffoldListAt(DEVKIT_ROOT, 'HEAD')).length).toBeGreaterThan(0);
   });
 
   it('a pull request with no root-template path never reads the lists', () => {
