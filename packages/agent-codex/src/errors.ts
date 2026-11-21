@@ -82,8 +82,8 @@ export function latestReset(
 }
 
 /**
- * The vendor's message when a turn under `other` carries the upstream 400 `invalid_json_schema` body, as 0.157.1 sends
- * an output schema the provider refuses (D29 Phase 4 execution).
+ * The vendor's message when a turn under `other` carries the upstream 400 `invalid_json_schema` body, as 0.157.1 and
+ * the pinned 0.169.0 send an output schema the provider refuses (D29 Phase 4 execution; live L22, 2026-11-21).
  */
 function schemaRefusal(error: TurnError | null | undefined): string | undefined {
   if (error?.codexErrorInfo !== 'other') return undefined;
