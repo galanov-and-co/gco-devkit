@@ -73,26 +73,40 @@ describe('the test runner environment is not the servers’ environment', () => 
   });
 });
 
+// Asks, then reports how long its stdin took to end, timed from the prompt.
+const PROMPTING_SERVER = [
+  "process.stdout.write('Continue? ');",
+  'const asked = performance.now();',
+  "process.stdin.on('data', () => {});",
+  "process.stdin.on('end', () => {",
+  '  const waited = Math.round(performance.now() - asked);',
+  '  process.stderr.write(`server prompt got no input; waited ${waited} ms at the prompt\\n`);',
+  '  process.exit(3);',
+  '});',
+].join('\n');
+
 describe('serveAndFetch gives its server no stdin (gco-devkit#1272)', () => {
   // A server that stops at a prompt must exit with its own message, not hold
-  // the row to its ready timeout. The timeout is far above the asserted bound,
-  // so a regression shows as the elapsed time, not as a vitest timeout.
+  // the row to its ready timeout. The wait is timed from the prompt, so
+  // `pnpm exec` and Node start-up on a loaded runner do not count
+  // (gco-devkit#1414). A stdin that stays open never ends, so the message is
+  // missing; one ended late shows as the wait. The ready timeout is far above
+  // the bound, so neither shows as a vitest timeout.
   it('a server that prompts exits at once with its own message', async () => {
     const dir = await mkdtemp(path.join(tmpdir(), 'gco-serve-stdin-'));
     try {
       await writeFile(path.join(dir, 'package.json'), '{"name":"serve-stdin","private":true}\n');
-      const started = Date.now();
       const result = await serveAndFetch({
         cwd: dir,
-        args: () => ['sh', '-c', 'printf "Continue? "; read -r answer || { echo "server prompt got no input" >&2; exit 3; }'],
+        args: () => ['node', '-e', PROMPTING_SERVER],
         paths: ['/'],
         readyTimeoutMs: 15_000,
       });
-      const elapsed = Date.now() - started;
 
       expect(result.started).toBe(false);
-      expect(result.output).toContain('server prompt got no input');
-      expect(elapsed, `waited ${elapsed} ms at the prompt`).toBeLessThan(5_000);
+      const waited = /server prompt got no input; waited (\d+) ms at the prompt/.exec(result.output)?.[1];
+      expect(waited, result.output).toBeDefined();
+      expect(Number(waited), `waited ${waited} ms at the prompt`).toBeLessThan(5_000);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
