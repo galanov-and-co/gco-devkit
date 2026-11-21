@@ -118,7 +118,7 @@
  * scaffold has breached the product's 150 ms budget there with every run above
  * it. The product budget stays the gate where it was calibrated: each
  * product's own CI runs it on a hosted runner (`gco-website-ci.yml`). The row
- * instead holds the best run to `FLEET_TBT_CEILING_MS` (600 ms, in
+ * instead holds each URL's best run to `FLEET_TBT_CEILING_MS` (600 ms, in
  * `harness/lighthouse-tbt.ts`) and prints every run's TBT and `benchmarkIndex`.
  * The gap is deliberate: a template regression between 150 and 600 ms
  * surfaces only in product CI.
@@ -2216,8 +2216,8 @@ function websiteChecks(
               `expected ${numberOfRuns as number} runs × ${listed} = ${(numberOfRuns as number) * listed}`,
           ).toBe((numberOfRuns as number) * listed);
         }
-        // TBT: lhci does not assert it here (see the header). The best run must
-        // stay within the fleet ceiling, and every run's value is printed.
+        // TBT: lhci does not assert it here (see the header). Each URL's best
+        // run must stay within the fleet ceiling; every run's value is printed.
         const tbt = fleetTbtVerdict(runs);
         console.log(`website ${name} ${tbt.report}`);
         expect(tbt.ok, `website ${name} ${tbt.report}`).toBe(true);

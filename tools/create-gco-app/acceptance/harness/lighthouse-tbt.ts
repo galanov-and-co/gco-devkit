@@ -17,19 +17,30 @@ export const FLEET_TBT_CEILING_MS = 600;
 /** What {@link fleetTbtVerdict} decided, with the line the row prints either way. */
 export interface FleetTbtVerdict {
   readonly ok: boolean;
-  /** The lowest TBT across the runs, or undefined when no run carried one. */
-  readonly bestMs: number | undefined;
+  /** Each URL path's lowest TBT across its runs; a path none of whose runs carried one is absent. */
+  readonly bestByPath: ReadonlyMap<string, number>;
   readonly report: string;
 }
 
 const show = (v: number | null): string => (v === null ? 'missing' : String(Math.round(v)));
 const ms = (v: number | null): string => (v === null ? 'missing' : `${Math.round(v)} ms`);
 
+/** The path the row groups a run under, as it does with `new URL(requestedUrl).pathname`. */
+function pathOf(run: LighthouseRun): string {
+  try {
+    return new URL(run.requestedUrl).pathname;
+  } catch {
+    return run.requestedUrl;
+  }
+}
+
 /**
- * Judges the runs the way `lhci assert` judges a `maxNumericValue`: it uses the
- * best (lowest) value across the runs, its default `optimistic` aggregation.
- * Unlike lhci, a run that carries no TBT fails the verdict: lhci skips a
- * missing value, but here it means the run measured nothing. No runs fail too.
+ * Judges the runs the way `lhci assert` judges a `maxNumericValue`: per URL,
+ * on the best (lowest) value across that URL's runs, its default `optimistic`
+ * aggregation. Every URL's best run must be within the ceiling, so one page's
+ * fast run never covers another page. Unlike lhci, a run that carries no TBT
+ * fails the verdict: lhci skips a missing value, but here it means the run
+ * measured nothing. No runs fail too.
  */
 export function fleetTbtVerdict(
   runs: readonly LighthouseRun[],
@@ -38,19 +49,23 @@ export function fleetTbtVerdict(
   const perRun = runs
     .map((r) => `${r.file}: TBT ${ms(r.tbtMs)}, benchmarkIndex ${show(r.benchmarkIndex)}`)
     .join('; ');
-  const values = runs.map((r) => r.tbtMs);
-  const measured = values.filter((v): v is number => v !== null);
-  const bestMs = measured.length > 0 ? Math.min(...measured) : undefined;
+  const bestByPath = new Map<string, number>();
+  for (const run of runs) {
+    if (run.tbtMs === null) continue;
+    const page = pathOf(run);
+    const best = bestByPath.get(page);
+    if (best === undefined || run.tbtMs < best) bestByPath.set(page, run.tbtMs);
+  }
+  const bests = [...bestByPath].map(([page, best]) => `${page} best ${ms(best)}`).join(', ');
+  const over = [...bestByPath].filter(([, best]) => best > ceilingMs).map(([page]) => page);
   let problem: string | undefined;
   if (runs.length === 0) problem = 'no Lighthouse runs to judge';
-  else if (measured.length !== values.length)
-    problem = 'a run carries no total-blocking-time value';
-  else if (bestMs !== undefined && bestMs > ceilingMs)
-    problem = `best TBT ${ms(bestMs)} exceeds ${ceilingMs} ms`;
-  const head = problem ?? `best TBT ${ms(bestMs ?? null)} within ${ceilingMs} ms`;
+  else if (runs.some((r) => r.tbtMs === null)) problem = 'a run carries no total-blocking-time value';
+  else if (over.length > 0) problem = `${over.join(', ')} over ${ceilingMs} ms on every run`;
+  const head = problem ?? `every URL's best run within ${ceilingMs} ms`;
   return {
     ok: problem === undefined,
-    bestMs,
-    report: `lighthouse TBT: ${head} (${perRun || 'no runs'})`,
+    bestByPath,
+    report: `lighthouse TBT: ${head} [${bests || 'no values'}] (${perRun || 'no runs'})`,
   };
 }

@@ -10,9 +10,9 @@ import { readLighthouseRuns } from './run.js';
  * them: `audits['total-blocking-time'].numericValue` and
  * `environment.benchmarkIndex`. `undefined` TBT leaves the audit out.
  */
-const lhr = (tbtMs: number | undefined, benchmarkIndex: number): string =>
+const lhr = (tbtMs: number | undefined, benchmarkIndex: number, page: string): string =>
   JSON.stringify({
-    requestedUrl: 'http://localhost:4321/en/',
+    requestedUrl: `http://localhost:4321${page}`,
     categories: { performance: { score: 0.94 } },
     audits:
       tbtMs === undefined
@@ -28,12 +28,12 @@ describe('fleetTbtVerdict over saved Lighthouse results', () => {
     dir = undefined;
   });
 
-  /** Saves one LHR per entry, as `lhci collect` names them, and reads them back. */
-  const saved = async (runs: [number | undefined, number][]) => {
+  /** Saves one LHR per entry (TBT, benchmarkIndex, URL path, default `/en/`), as `lhci collect` names them, and reads them back. */
+  const saved = async (runs: [number | undefined, number, string?][]) => {
     dir = await mkdtemp(path.join(tmpdir(), 'gco-lh-tbt-'));
     await mkdir(path.join(dir, '.lighthouseci'));
-    for (const [i, [tbt, bi]] of runs.entries()) {
-      await writeFile(path.join(dir, '.lighthouseci', `lhr-${1000 + i}-${i}.json`), lhr(tbt, bi));
+    for (const [i, [tbt, bi, page = '/en/']] of runs.entries()) {
+      await writeFile(path.join(dir, '.lighthouseci', `lhr-${1000 + i}-${i}.json`), lhr(tbt, bi, page));
     }
     return readLighthouseRuns(dir, 0);
   };
@@ -58,7 +58,7 @@ describe('fleetTbtVerdict over saved Lighthouse results', () => {
       ]),
     );
     expect(v.ok, v.report).toBe(true);
-    expect(v.bestMs).toBe(281);
+    expect(v.bestByPath.get('/en/')).toBe(281);
   });
 
   it("prints every run's TBT and benchmarkIndex when it passes", async () => {
@@ -71,7 +71,7 @@ describe('fleetTbtVerdict over saved Lighthouse results', () => {
     );
     expect(v.ok).toBe(true);
     expect(v.report).toBe(
-      'lighthouse TBT: best TBT 264 ms within 600 ms (' +
+      "lighthouse TBT: every URL's best run within 600 ms [/en/ best 264 ms] (" +
         'lhr-1000-0.json: TBT 563 ms, benchmarkIndex 1210; ' +
         'lhr-1001-1.json: TBT 264 ms, benchmarkIndex 1388; ' +
         'lhr-1002-2.json: TBT 393 ms, benchmarkIndex 1301)',
@@ -91,8 +91,36 @@ describe('fleetTbtVerdict over saved Lighthouse results', () => {
       ]),
     );
     expect(v.ok).toBe(false);
-    expect(v.bestMs).toBe(601);
-    expect(v.report).toContain('best TBT 601 ms exceeds 600 ms');
+    expect(v.bestByPath.get('/en/')).toBe(601);
+    expect(v.report).toContain('/en/ over 600 ms on every run [/en/ best 601 ms]');
+  });
+
+  it("fails when one URL is over 600 ms on every run, whatever another URL's runs are", async () => {
+    const v = fleetTbtVerdict(
+      await saved([
+        [700, 1500, '/main/en/'],
+        [120, 1500, '/admin/en/'],
+        [650, 1500, '/main/en/'],
+        [140, 1500, '/admin/en/'],
+      ]),
+    );
+    expect(v.ok, v.report).toBe(false);
+    expect([...v.bestByPath]).toEqual([
+      ['/main/en/', 650],
+      ['/admin/en/', 120],
+    ]);
+    expect(v.report).toContain('/main/en/ over 600 ms on every run [/main/en/ best 650 ms, /admin/en/ best 120 ms]');
+  });
+
+  it('passes when every URL has a run within 600 ms', async () => {
+    const v = fleetTbtVerdict(
+      await saved([
+        [700, 1500, '/main/en/'],
+        [590, 1500, '/main/en/'],
+        [120, 1500, '/admin/en/'],
+      ]),
+    );
+    expect(v.ok, v.report).toBe(true);
   });
 
   it('fails when a run carries no TBT, even if another run passes', async () => {
@@ -110,8 +138,8 @@ describe('fleetTbtVerdict over saved Lighthouse results', () => {
   it('fails when there are no runs', () => {
     const v = fleetTbtVerdict([]);
     expect(v.ok).toBe(false);
-    expect(v.bestMs).toBeUndefined();
-    expect(v.report).toBe('lighthouse TBT: no Lighthouse runs to judge (no runs)');
+    expect(v.bestByPath.size).toBe(0);
+    expect(v.report).toBe('lighthouse TBT: no Lighthouse runs to judge [no values] (no runs)');
   });
 
   it('holds the ceiling at 600 ms', () => {
