@@ -221,7 +221,27 @@ const builtins = [...codex.tools.all.server].sort();
 const mcpResources = ['list_mcp_resource_templates', 'list_mcp_resources', 'read_mcp_resource'];
 
 describe('the tools Codex sends the model per effective level (D10)', () => {
-  it.each([
+  /** The tools nested in `exec` at each level: our tool, the level's built-ins, and at full the MCP resource tools. */
+  const level = async (session: SessionSpec, nested: readonly string[]): Promise<void> => {
+    const body = await bodyFor(session);
+    expect(topNames(body)).toEqual(['exec', 'wait']);
+    expect(nestedNames(body)).toEqual([...nested].sort());
+  };
+
+  it('full: exec and wait, exec nesting the level’s tools', async () => {
+    await level(spec({ tooling: 'full', builtin: 'all', mcp: { echo } }), [
+      ...builtins,
+      ...mcpResources,
+      ours.name,
+    ]);
+  }, 60_000);
+
+  // KNOWN GAP, gco-devkit#1427: on Codex 0.169.0 the lockdown no longer holds below `full`. `none` nests
+  // apply_patch, view_image and the three MCP resource tools; `full` with no builtin entry nests apply_patch and
+  // view_image; `read` and `all` nest the three MCP resource tools. The owner ruled on 2026-11-21 to ship the 0.169.0
+  // bump with the gap open until #1427 lands. Each case still runs and asserts the intended tool set, so it passes
+  // only by failing, and turns red the moment the lockdown holds again: then drop `.fails`.
+  it.fails.each([
     ['none', spec({}), [ours.name]],
     [
       'full with no builtin entry',
@@ -230,17 +250,10 @@ describe('the tools Codex sends the model per effective level (D10)', () => {
     ],
     ['read', spec({ tooling: 'builtin', builtin: 'read' }), [...builtins, ours.name]],
     ['all', spec({ tooling: 'builtin', builtin: 'all' }), [...builtins, ours.name]],
-    [
-      'full',
-      spec({ tooling: 'full', builtin: 'all', mcp: { echo } }),
-      [...builtins, ...mcpResources, ours.name],
-    ],
   ] as const)(
-    '%s: exec and wait, exec nesting the level’s tools',
+    '%s: exec and wait, exec nesting the level’s tools (fails until gco-devkit#1427)',
     async (_level, session, nested) => {
-      const body = await bodyFor(session);
-      expect(topNames(body)).toEqual(['exec', 'wait']);
-      expect(nestedNames(body)).toEqual([...nested].sort());
+      await level(session, nested);
     },
     60_000,
   );
