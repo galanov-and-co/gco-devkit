@@ -293,7 +293,8 @@ describe('the routing table (D18)', () => {
   });
 
   it('names an exact model id in every cell, each the newest of its line, with each row’s efforts', () => {
-    const cells = (claude: string, claudeEffort: string, codex: string, codexEffort: string) => [
+    type Cell = readonly [model: string, effort: string];
+    const cells = ([claude, claudeEffort]: Cell, [codex, codexEffort]: Cell) => [
       { harness: 'claude', model: claude, effort: claudeEffort, priority: 0 },
       { harness: 'codex', model: codex, effort: codexEffort, priority: 1 },
     ];
@@ -305,15 +306,15 @@ describe('the routing table (D18)', () => {
           .map(([name, row]) => [name, row.cells]),
       ),
     ).toEqual({
-      orchestration: cells(opus, 'high', 'gpt-6.2-astra', 'high'),
-      planning: cells(opus, 'high', 'gpt-6.2-astra', 'high'),
-      implementation: cells(opus, 'medium', 'gpt-6-luna', 'max'),
-      review: cells(opus, 'high', 'gpt-6.2-sol', 'high'),
-      max: cells(opus, 'xhigh', 'gpt-6.2-astra', 'xhigh'),
-      high: cells(opus, 'high', 'gpt-6.2-sol', 'high'),
-      medium: cells(opus, 'medium', 'gpt-6.2-sol', 'medium'),
-      basic: cells('claude-sonnet-5-5', 'high', 'gpt-6-luna', 'max'),
-      retrieval: cells('claude-haiku-5-5', 'high', 'gpt-6-luna', 'medium'),
+      orchestration: cells([opus, 'high'], ['gpt-6.2-astra', 'high']),
+      planning: cells([opus, 'high'], ['gpt-6.2-astra', 'high']),
+      implementation: cells([opus, 'medium'], ['gpt-6-luna', 'max']),
+      review: cells([opus, 'high'], ['gpt-6.2-sol', 'high']),
+      max: cells([opus, 'xhigh'], ['gpt-6.2-astra', 'xhigh']),
+      high: cells([opus, 'high'], ['gpt-6.2-sol', 'high']),
+      medium: cells([opus, 'medium'], ['gpt-6.2-sol', 'medium']),
+      basic: cells(['claude-sonnet-5-5', 'high'], ['gpt-6-luna', 'max']),
+      retrieval: cells(['claude-haiku-5-5', 'high'], ['gpt-6-luna', 'medium']),
     });
   });
 
