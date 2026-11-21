@@ -1,11 +1,14 @@
 # @galanov-and-co/do-scheduler
 
 The one owner of a Durable Object's alarm. An object has one alarm; the scheduler keeps tasks by name and ref in a
-table it creates itself, runs the due ones when the alarm fires, retries failures with backoff, and calls
-`setAlarm()` only when the alarm's time changes.
+table it creates itself, runs each once or on a cron expression, runs the due ones when the alarm fires, retries
+failures with backoff, and calls `setAlarm()` only when the alarm's time changes.
 
-It depends on nothing at runtime. Its types are the Workers types (`DurableObjectState`, `SqlStorage`), which the
-host gets from `@cloudflare/workers-types` or `wrangler types`. It runs in workerd only, never on Node or Hermes.
+At runtime it depends only on [`cron-parser`](https://www.npmjs.com/package/cron-parser) and its `luxon`
+dependency, both MIT. It imports the parser's own module, not the package root, whose crontab-file parser requires
+`fs`, so a host's bundle loads no Node built-in. Its types are the Workers types (`DurableObjectState`,
+`SqlStorage`), which the host gets from `@cloudflare/workers-types` or `wrangler types`. It runs in workerd only,
+never on Node or Hermes.
 
 ## API
 
@@ -24,6 +27,11 @@ export class Room extends DurableObject<Env> {
       giveUp: ({ error }) => this.recordDigestFailure(error),
     },
   });
+
+  async start(): Promise<void> {
+    // Daily, at one minute between 03:00 and 03:29 UTC of this object's own.
+    await this.scheduler.schedule('sendDigest', { cron: 'H(0-29) 3 * * *' });
+  }
 
   async invite(id: string): Promise<void> {
     // ...
@@ -44,6 +52,7 @@ export class Room extends DurableObject<Env> {
 |---|---|
 | `createScheduler(ctx, tasks, { maxWakesPerHour }?)` | Registers each task's handler by name. Touches no storage; refuses an object without SQLite storage (`ctx.storage.sql` and `ctx.storage.kv`). |
 | `schedule(name, { ref?, at })` | Runs the task once at `at`, a whole number of Unix ms. One task per name and ref: scheduling again replaces it and resets its attempts. |
+| `schedule(name, { ref?, cron })` | Runs the task on `cron`, a five-field UTC expression ([Repeating tasks](#repeating-tasks)), from its first match after now. Never with `at` as well. |
 | `cancel(name, { ref? }?)` | Removes the task, if there is one. |
 | `alarm()` | Runs the due tasks. Never throws: the platform retries a throwing alarm, each retry a wake of its own. |
 
@@ -54,6 +63,25 @@ export class Room extends DurableObject<Env> {
   `attempts` defaults to 3. `giveUp` runs once after the last failed attempt.
 - `maxWakesPerHour` is accepted and validated; this version does not enforce it (see [Not in this version](#not-in-this-version)).
 
+## Repeating tasks
+
+`cron` is a five-field expression, minute hour day-of-month month day-of-week, read in UTC: a repeating task runs at
+most once a minute. `cron-parser` parses it; the scheduler refuses an expression with a seconds field, a predefined
+one such as `@daily`, and one the parser rejects, each with a `TypeError` before anything is written.
+
+A field written `H` takes a value of its own per object, so many objects do not run a task in the same minute. The
+scheduler always seeds `H` with the object's id, the task's name and its ref, so one object's task gets the same time
+on every wake, and another object's the same task most likely a different one:
+
+| Expression | Runs |
+|---|---|
+| `H/5 * * * *` | Every 5 minutes, at this object's offset |
+| `H(0-29) 3 * * *` | Daily, at one minute between 03:00 and 03:29 |
+| `0 0 1 * *` | At 00:00 on the 1st of each month, the same time everywhere |
+
+Use `H` unless the task must run at an exact time; it matters most for a task that calls an outside service. There is
+no jitter option of its own: the spread shows in the expression.
+
 ## A run
 
 When the alarm fires, the scheduler reads the due tasks in due order, 50 more than have already run at a time, until
@@ -63,16 +91,21 @@ none is due. For each:
    A handler that resets the object therefore cannot loop: the retried alarm finds the task not yet due. The write
    applies only while the row still holds what the due read saw: a row an earlier handler or a concurrent call
    cancelled or scheduled again since the read does not run.
-2. A success deletes the task only if the row still holds what step 1 wrote. Scheduling resets a row's attempts, so a
-   task scheduled again during its run is kept, even for the very time step 1 wrote.
+2. A success deletes a task that runs once, or moves a repeating one to its first match after now and clears its
+   attempts and `failed_at`, only if the row still holds what step 1 wrote. Scheduling resets a row's attempts, so a
+   task scheduled again during its run is kept, even for the very time step 1 wrote. A repeating task's next time is
+   the first match after the run, so the matches it missed while the object slept, or while its alarm waited, run as
+   one.
 3. A failure waits for its next try: 1 minute after the first attempt, then 2, doubling, so the default three tries
    run at the due time and 1 and 3 minutes later. The last attempt's write marks the row failed ahead of the run
-   (`failed_at`, no `due_at`); a success still deletes it. After the last failure `giveUp` runs and the failure is
+   (`failed_at`); a task that runs once loses its `due_at`, and a success still deletes it. A repeating task keeps
+   its first match after the start of that attempt, where it starts again at attempt 1; its `failed_at` stays until
+   a success clears it. After the last failure `giveUp` runs and the failure is
    logged. A failed attempt of a task scheduled again or cancelled during it neither retries nor gives up: the new
    schedule, or the cancel, stands. A handler that kills the object on its last attempt leaves the row failed with no `giveUp` and no log
    line; the daily step reports it.
 4. A row whose task name the code no longer registers is marked failed and logged, rather than waking the object
-   forever.
+   forever. So is a repeating row whose expression no longer parses: it gets `failed_at` and no `due_at`.
 
 A handler that schedules its own task again for a time already past runs once in this run; the run's end arms the
 alarm for it, so it runs again in the next wake. The handler's own writes are not in a transaction with the row's
@@ -108,9 +141,9 @@ it, and the host prepares nothing.
 |---|---|
 | `task`, `ref` | The primary key; `ref` is `''` for an object-wide task |
 | `due_at` | Unix ms of the next run; null once a task that runs once has failed |
-| `cron` | Reserved for repeating tasks; null for a task that runs once |
+| `cron` | A repeating task's expression; null for a task that runs once |
 | `attempts` | Attempts made since the task was last scheduled |
-| `failed_at` | When the task gave up |
+| `failed_at` | When the task gave up; a repeating task's success clears it |
 | `created_at`, `updated_at` | Unix ms |
 
 It is `STRICT` and `WITHOUT ROWID`. Besides its key it has one index, `__scheduled_task_by_due_at`, on `due_at`
@@ -136,6 +169,8 @@ Rows written, as each statement's `rowsWritten` reports them under workerd:
 |---|---|
 | Schedule a task that runs once, or schedule it again | 2 (the row and its index row) |
 | Fire it and delete it | 3 (the write-ahead update: the row and its index row; the delete: 1) |
+| Schedule a repeating task | 2, as a task that runs once |
+| Fire a repeating task | 4 (the write-ahead update and the move to the next match: the row and its index row each) |
 | Each `setAlarm()` | 1, billed as a row written; made only when the alarm's time changes |
 | Creating the table | Once per object, at its first `schedule()`, with one KV write (the daily step's first time) |
 | The daily step | At most once a day: one KV write, plus the deleted rows |
@@ -154,10 +189,11 @@ Lines have the edge shape `{ event, level, ...fields }`:
 | `scheduler_task_gave_up` | error | The last attempt failed |
 | `scheduler_give_up_failed` | error | A `giveUp` step threw |
 | `scheduler_task_unknown` | error | A due row names a task the code does not register |
+| `scheduler_cron_invalid` | error | A repeating row's expression no longer parses: `cron` and the parser's `error`; the row stops |
 | `scheduler_failed_tasks` | warn | The daily step found failed tasks: `count`, `oldestFailedAt`, and `tasks`, the oldest 100 as JSON text of `[task, ref]` pairs |
 | `scheduler_run_failed` | error | A run hit a storage error, such as a table erased under it |
 
-Lines go through `console`, not `@galanov-and-co/workers-logging`: the package depends on nothing at runtime.
+Lines go through `console`, not `@galanov-and-co/workers-logging`: the package depends on no other machinery.
 
 ## What the host does
 
@@ -168,8 +204,7 @@ Lines go through `console`, not `@galanov-and-co/workers-logging`: the package d
 
 ## Not in this version
 
-Repeating tasks (`schedule(name, { ref, cron })`), the wake breaker that `maxWakesPerHour` sets, the pause switch,
-typed spend-limit errors, the object's start step and `status()`.
+The wake breaker that `maxWakesPerHour` sets, the pause switch, typed spend-limit errors, the object's start step and `status()`.
 
 ## Development
 
@@ -182,4 +217,6 @@ pnpm quality:local
 ```
 
 The fixture also runs under `wrangler dev --config test/fixture/wrangler.toml`: `GET /schedule?in=10000` schedules a
-task 10 seconds out, which logs `fixture_task_ran` when it fires, and returns the alarm's time; `GET /alarm` reads the alarm and the tasks that ran.
+task 10 seconds out, which logs `fixture_task_ran` when it fires, and returns the alarm's time;
+`GET /schedule-cron?ref=<ref>&cron=<expression>` schedules the same task repeating; `GET /alarm` reads the alarm and
+the tasks that ran. `?object=<name>` picks the object, `practical` by default.
