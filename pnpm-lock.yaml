@@ -426,9 +426,15 @@ importers:
       '@galanov-and-co/vitest-no-skips':
         specifier: workspace:*
         version: link:../vitest-no-skips
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.6
       '@vitest/coverage-istanbul':
         specifier: 5.1.0
         version: 5.1.0(vitest@5.1.0)
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
       eslint:
         specifier: ^10.0.0
         version: 10.14.0(jiti@2.7.0)(supports-color@10.2.2)
