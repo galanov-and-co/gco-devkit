@@ -1014,6 +1014,11 @@ describe('createProject — mobile component', () => {
   it('leaves no user-facing string literal in the welcome screen', async () => {
     const targetDir = await scaffoldMobileOnly();
     const screen = await readText(path.join(targetDir, 'mobile', 'app', 'src', 'app', 'index.tsx'));
+    // The screen's language button lives in `LanguageTrigger`, which it renders.
+    const trigger = await readText(
+      path.join(targetDir, 'mobile', 'app', 'src', 'utils', 'i18n', 'language-trigger.tsx'),
+    );
+    expect(screen).toContain('<LanguageTrigger />');
 
     // i18n.md §2: every user-facing string resolves through the catalog. PARSE
     // the screen; do not grep it. A `not.toContain('>Welcome<')` needle passes
@@ -1023,13 +1028,6 @@ describe('createProject — mobile component', () => {
     // `>to get started<` needle can ever match. Asserting on the JSX text nodes
     // themselves also covers copy this template does not carry yet, which is
     // what the Definition of Done ("no user-facing string literal") is about.
-    const sourceFile = ts.createSourceFile(
-      'index.tsx',
-      screen,
-      ts.ScriptTarget.Latest,
-      /* setParentNodes */ true,
-      ts.ScriptKind.TSX,
-    );
     const literals: string[] = [];
     const catalogKeys: string[] = [];
     const visit = (node: ts.Node): void => {
@@ -1039,7 +1037,7 @@ describe('createProject — mobile component', () => {
       // The catalog lookups the screen actually performs, taken from the CALL
       // NODES. Comments are trivia and are never walked, so a body that stopped
       // rendering cannot contribute a key here.
-      if (ts.isCallExpression(node) && node.expression.getText(sourceFile) === 't') {
+      if (ts.isCallExpression(node) && node.expression.getText() === 't') {
         const [firstArg] = node.arguments;
         if (firstArg !== undefined && ts.isStringLiteralLike(firstArg)) {
           catalogKeys.push(firstArg.text);
@@ -1050,15 +1048,28 @@ describe('createProject — mobile component', () => {
       // literal, which is what the E2E assertion hangs off.
       if (
         ts.isJsxAttribute(node) &&
-        USER_FACING_JSX_ATTRIBUTES.has(node.name.getText(sourceFile)) &&
+        USER_FACING_JSX_ATTRIBUTES.has(node.name.getText()) &&
         node.initializer !== undefined &&
         ts.isStringLiteral(node.initializer)
       ) {
-        literals.push(`${node.name.getText(sourceFile)}="${node.initializer.text}"`);
+        literals.push(`${node.name.getText()}="${node.initializer.text}"`);
       }
       ts.forEachChild(node, visit);
     };
-    visit(sourceFile);
+    for (const [name, text] of [
+      ['index.tsx', screen],
+      ['language-trigger.tsx', trigger],
+    ] as const) {
+      visit(
+        ts.createSourceFile(
+          name,
+          text,
+          ts.ScriptTarget.Latest,
+          /* setParentNodes */ true,
+          ts.ScriptKind.TSX,
+        ),
+      );
+    }
     expect(literals, 'welcome screen holds a user-facing string literal').toEqual([]);
 
     // …and every message it renders is actually looked up. Without these, a
