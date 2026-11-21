@@ -298,6 +298,36 @@ describe('cron: a run', () => {
     });
   });
 
+  // A run seeds `H` as schedule() does, so the task keeps its offset after it fires. Eight objects: a seed that
+  // ignored the object would put all eight at one offset, where each object's own seed matches it 1 time in 5.
+  it.each([
+    ['a task with a ref', 'r'],
+    ['an object-wide task', undefined],
+  ])(
+    'moves %s on `H/5` to its own next offset, 5 minutes after the one it ran at',
+    async (_label, ref) => {
+      for (let object = 0; object < 8; object++) {
+        vi.setSystemTime(T0);
+        const stub = freshObject();
+        await stub.schedule(
+          'ok',
+          ref === undefined ? { cron: 'H/5 * * * *' } : { ref, cron: 'H/5 * * * *' },
+        );
+        const first = await alarmOf(stub);
+        expect(first).toBe(nextMatch('H/5 * * * *', seedIn(stub, 'ok', ref ?? ''), T0));
+        vi.setSystemTime(first ?? 0);
+        expect(await runDurableObjectAlarm(stub)).toBe(true);
+        const next = nextMatch('H/5 * * * *', seedIn(stub, 'ok', ref ?? ''), first ?? 0);
+        expect(next).toBe((first ?? 0) + 5 * MINUTE);
+        await inObject(stub, (_instance, state) => {
+          expect(rows(state)).toMatchObject([
+            { task: 'ok', ref: ref ?? '', due_at: next, attempts: 0 },
+          ]);
+        });
+      }
+    },
+  );
+
   it('keeps a repeating task its handler scheduled again during the run', async () => {
     const stub = freshObject();
     await stub.schedule('again', { ref: 'r', cron: '*/5 * * * *' });
