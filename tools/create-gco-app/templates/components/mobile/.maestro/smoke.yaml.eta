@@ -16,6 +16,11 @@
 # The search text is input, not an assertion: `germ` starts the English name of
 # German, the language a device that reads English is given here. The flow
 # asserts the chosen row by its `testID` and checked state, never by its name.
+#
+# Maestro reads a radio's checked state on Android only. On iOS it reports every
+# row unchecked, and the state is in the row's accessibility value, which iOS
+# writes as `<role>, checked` or `<role>, unchecked`; `.*, checked` matches the
+# first only.
 appId: <%= appId %>
 ---
 # A clean start: a language a previous run chose would otherwise be the one the app starts in.
@@ -27,9 +32,20 @@ appId: <%= appId %>
     id: 'language-trigger'
 - assertVisible:
     id: 'language-sheet'
-- assertVisible:
-    id: 'language-en'
-    checked: true
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          id: 'language-en'
+          checked: true
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: 'language-en'
+          text: '.*, checked'
 - tapOn:
     id: 'language-search'
 - inputText: 'germ'
@@ -41,9 +57,20 @@ appId: <%= appId %>
     id: 'welcome-heading'
 - tapOn:
     id: 'language-trigger'
-- assertVisible:
-    id: 'language-de'
-    checked: true
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          id: 'language-de'
+          checked: true
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: 'language-de'
+          text: '.*, checked'
 - tapOn:
     id: 'language-close'
 - assertNotVisible:
