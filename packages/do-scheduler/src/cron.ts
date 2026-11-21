@@ -3,7 +3,8 @@
  * expression has exactly five fields, in UTC, so a task runs at most once a minute, and `H` is always seeded with the
  * object's id, the task and its ref, so each object gets its own time, the same on every parse.
  */
-import { CronExpressionParser } from 'cron-parser';
+// The parser's module alone, without the root's crontab-file parser and its `fs` loads (cron-parser.d.ts).
+import { CronExpressionParser } from 'cron-parser/dist/CronExpressionParser.js';
 
 /** The seed `H` takes for one task row: the same object, task and ref give the same text on every wake. */
 export function hashSeed(objectId: string, task: string, ref: string): string {
