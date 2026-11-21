@@ -51,5 +51,8 @@
     "typescript": "catalog:",
     "vitest": "5.1.0",
     "wrangler": "4.160.1"
+  },
+  "dependencies": {
+    "cron-parser": "^5.10.5"
   }
 }
