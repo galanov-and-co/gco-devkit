@@ -20,8 +20,6 @@
   "app.home.body": "Waylu {path} ngam fuɗɗaade.",
   "app.home.cta": "Fuɗɗo",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Waylu ɗemngal",
-  "app.language.title": "Ɗemngal",
   "app.language.restartTitle": "Fuɗɗit ngam waylude ngonka ɓanngingol",
   "app.language.restartBody": "Jaaɓnirgal ngal fuɗɗitto ngam toppitaade ngonka hellaaji mum e ngal ɗemngal.",
   "app.language.restart": "Fuɗɗit",

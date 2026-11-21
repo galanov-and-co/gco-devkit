@@ -20,8 +20,6 @@
   "app.home.body": "شُروٗعات خٲطرٕ {path} مَنٛز تَبدیٖلی کَرِو۔",
   "app.home.cta": "شُروٗ کَرِو",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "زَبان بَدلٲیو",
-  "app.language.title": "زَبان",
   "app.language.restartTitle": "ترتیٖب بَدلٲوَنہٕ خٲطرٕ دوبارٕ شُروٗ کَرِو",
   "app.language.restartBody": "ایٚپ چھُ دوبارٕ شُروٗ گَژھان تاکہِ پنٕنہِ سکریٖنہ یَتھ زَبانِ خٲطرٕ ترتیٖب دِنہٕ یِن۔",
   "app.language.restart": "دوبارٕ شُروٗ کَرِو",

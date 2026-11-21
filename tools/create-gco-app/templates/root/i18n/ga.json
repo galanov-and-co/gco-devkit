@@ -20,8 +20,6 @@
   "app.home.body": "Cuir {path} in eagar chun tosú.",
   "app.home.cta": "Tosaigh",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Athraigh an teanga",
-  "app.language.title": "Teanga",
   "app.language.restartTitle": "Atosaigh chun an leagan amach a athrú",
   "app.language.restartBody": "Atosaíonn an aip chun na scáileáin a leagan amach don teanga seo.",
   "app.language.restart": "Atosaigh",

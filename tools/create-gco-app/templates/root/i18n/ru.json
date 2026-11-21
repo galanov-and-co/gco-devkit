@@ -20,8 +20,6 @@
   "app.home.body": "Чтобы начать, отредактируйте {path}.",
   "app.home.cta": "Начать",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Сменить язык",
-  "app.language.title": "Язык",
   "app.language.restartTitle": "Перезапустите, чтобы изменить расположение элементов",
   "app.language.restartBody": "Приложение перезапустится, чтобы настроить расположение экранов под этот язык.",
   "app.language.restart": "Перезапустить",

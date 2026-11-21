@@ -20,8 +20,6 @@
   "app.home.body": "بۆ دەستپێکردن {path} دەستکاری بکە.",
   "app.home.cta": "دەست پێ بکە",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "گۆڕینی زمان",
-  "app.language.title": "زمان",
   "app.language.restartTitle": "دووبارە دەستپێکردنەوە بۆ گۆڕینی ڕێکخستنی ڕووپەر",
   "app.language.restartBody": "بەرنامەکە دووبارە دەستپێدەکاتەوە تاکو ڕووپەرەکانی بۆ ئەم زمانە ڕێک بخاتەوە.",
   "app.language.restart": "دەستپێکردنەوە",

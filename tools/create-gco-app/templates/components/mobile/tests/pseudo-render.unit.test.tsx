@@ -5,8 +5,9 @@
  * Routes: each file under `src/app` is rendered with the kept language set to
  * `en-XA` (the seam: outside production a pseudo-locale is a language like any
  * other). A route fails on an exception, on any word of an English `app.*`
- * message on screen, or on no pseudo-localized text. The language names in the
- * picker are each language's own and are not translated.
+ * message on screen, or on no pseudo-localized text. The home screen is also
+ * rendered with its language sheet open. The own names in the sheet are each
+ * language's own and are not translated.
  *
  * Probe: Hermes runs the FormatJS polyfill (`polyfill-force`), as this test
  * does, so the formatting a language gets on a phone is the formatting it gets
@@ -34,7 +35,7 @@ import '@galanov-and-co/i18n/polyfill/react-native';
 
 import type * as I18n from '@galanov-and-co/i18n';
 import { DATA_SETS, getLanguage, PROBED, resolveFormatLocale } from '@galanov-and-co/i18n/registry';
-import { renderRouter, screen } from 'expo-router/testing-library';
+import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import { readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
@@ -101,7 +102,7 @@ describe('routes in en-XA', () => {
   });
 
   it('finds the routes', () => {
-    expect(routes()).toEqual(expect.arrayContaining(['/', '/languages']));
+    expect(routes()).toEqual(['/']);
   });
 
   it.each(routes())('%s shows only pseudo-localized copy', async (url) => {
@@ -110,6 +111,23 @@ describe('routes in en-XA', () => {
     const english = englishWords.filter((word) => new RegExp(`\\b${word}\\b`, 'u').test(text));
     expect(english).toEqual([]);
     expect(text).toMatch(/⁣⁣\[/);
+  });
+
+  it('shows only pseudo-localized copy on the home screen with the language sheet open', async () => {
+    await renderRouter(APP, { initialUrl: '/' });
+    await fireEvent.press(screen.getByTestId('language-trigger'));
+    expect(screen.getByTestId('language-sheet')).toBeTruthy();
+    const english = (): string[] => {
+      const text = shown(screen.toJSON()).join('\n');
+      return englishWords.filter((word) => new RegExp(`\\b${word}\\b`, 'u').test(text));
+    };
+    expect(english()).toEqual([]);
+    // The empty status too: a search that matches nothing.
+    await fireEvent.changeText(screen.getByTestId('language-search'), 'zzz');
+    expect(english()).toEqual([]);
+    expect(screen.getByTestId('language-empty')).toHaveTextContent(/⁣⁣\[/);
+    expect(screen.getByTestId('language-search').props['placeholder']).toMatch(/⁣⁣\[/);
+    expect(screen.getByTestId('language-search').props['accessibilityLabel']).toMatch(/⁣⁣\[/);
   });
 
   it('switches to en-XA from a cold language/en-XA link and keeps it', async () => {

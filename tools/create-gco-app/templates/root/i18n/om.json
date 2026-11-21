@@ -20,8 +20,6 @@
   "app.home.body": "Jalqabuuf {path} gulaali.",
   "app.home.cta": "Jalqabi",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Afaan jijjiiri",
-  "app.language.title": "Afaan",
   "app.language.restartTitle": "Qindaaʼina jijjiiruuf irra deebiʼii jalqabi",
   "app.language.restartBody": "Aplikeeshiniin kun iskiriinota isaa afaan kanaaf qindeessuuf irra deebiʼee jalqaba.",
   "app.language.restart": "Irra deebiʼii jalqabi",

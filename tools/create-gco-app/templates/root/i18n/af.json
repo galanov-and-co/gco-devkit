@@ -20,8 +20,6 @@
   "app.home.body": "Wysig {path} om te begin.",
   "app.home.cta": "Kom aan die gang",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Verander taal",
-  "app.language.title": "Taal",
   "app.language.restartTitle": "Herbegin om die uitleg te verander",
   "app.language.restartBody": "Die app herbegin om sy skerms vir hierdie taal uit te lê.",
   "app.language.restart": "Herbegin",

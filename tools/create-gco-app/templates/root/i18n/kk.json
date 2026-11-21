@@ -20,8 +20,6 @@
   "app.home.body": "Бастау үшін {path} файлын өңдеңіз.",
   "app.home.cta": "Бастау",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Тілді өзгерту",
-  "app.language.title": "Тіл",
   "app.language.restartTitle": "Экран орналасуын өзгерту үшін қайта іске қосыңыз",
   "app.language.restartBody": "Қолданба экрандарын осы тілге сәйкес орналастыру үшін қайта іске қосылады.",
   "app.language.restart": "Қайта іске қосу",

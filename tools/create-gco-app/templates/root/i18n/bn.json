@@ -20,8 +20,6 @@
   "app.home.body": "শুরু করতে {path} সম্পাদনা করুন।",
   "app.home.cta": "শুরু করুন",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "ভাষা বদলান",
-  "app.language.title": "ভাষা",
   "app.language.restartTitle": "লেআউট বদলাতে আবার চালু করুন",
   "app.language.restartBody": "এই ভাষার জন্য স্ক্রিনগুলি সাজাতে অ্যাপটি আবার চালু হবে।",
   "app.language.restart": "আবার চালু করুন",

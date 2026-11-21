@@ -20,8 +20,6 @@
   "app.home.body": "ແກ້ໄຂ {path} ເພື່ອເລີ່ມຕົ້ນ.",
   "app.home.cta": "ເລີ່ມຕົ້ນ",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "ປ່ຽນພາສາ",
-  "app.language.title": "ພາສາ",
   "app.language.restartTitle": "ເປີດຄືນໃໝ່ເພື່ອປ່ຽນການຈັດວາງ",
   "app.language.restartBody": "ແອັບຈະເປີດຄືນໃໝ່ເພື່ອຈັດວາງໜ້າຈໍໃຫ້ເໝາະກັບພາສານີ້.",
   "app.language.restart": "ເປີດຄືນໃໝ່",

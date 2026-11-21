@@ -20,8 +20,6 @@
   "app.home.body": "Райдайынӕн {path} аивут.",
   "app.home.cta": "Райдайын",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Ӕвзаг аивын",
-  "app.language.title": "Ӕвзаг",
   "app.language.restartTitle": "Экрӕны арӕзт аивынӕн ног райдайын хъӕуы",
   "app.language.restartBody": "Программӕ ног райдайдзӕн, цӕмӕй йӕ экрӕнтӕ ацы ӕвзагмӕ гӕсгӕ сараза.",
   "app.language.restart": "Ног райдайын",

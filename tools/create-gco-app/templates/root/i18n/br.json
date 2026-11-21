@@ -20,8 +20,6 @@
   "app.home.body": "Kemmit {path} evit kregiñ.",
   "app.home.cta": "Kregiñ",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Cheñch yezh",
-  "app.language.title": "Yezh",
   "app.language.restartTitle": "Adloc'hañ evit cheñch an aozadur",
   "app.language.restartBody": "Adloc'hañ a raio an arload evit aozañ ar skrammoù hervez ar yezh-mañ.",
   "app.language.restart": "Adloc'hañ",

@@ -20,8 +20,6 @@
   "app.home.body": "Emoambue {path} eñepyrũ hag̃ua.",
   "app.home.cta": "Eñepyrũ",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Emoambue ñe'ẽ",
-  "app.language.title": "Ñe'ẽ",
   "app.language.restartTitle": "Emoñepyrũ jey emoambue hag̃ua ñemohenda",
   "app.language.restartBody": "Tembiporu'i oñemoñepyrũ jey omohenda hag̃ua imba'erechaha ko ñe'ẽme.",
   "app.language.restart": "Emoñepyrũ jey",

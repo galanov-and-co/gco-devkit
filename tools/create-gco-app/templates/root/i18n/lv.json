@@ -20,8 +20,6 @@
   "app.home.body": "Lai sāktu, rediģējiet {path}.",
   "app.home.cta": "Sākt darbu",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Mainīt valodu",
-  "app.language.title": "Valoda",
   "app.language.restartTitle": "Restartējiet, lai mainītu izkārtojumu",
   "app.language.restartBody": "Lietotne restartējas, lai pielāgotu ekrānu izkārtojumu šai valodai.",
   "app.language.restart": "Restartēt",

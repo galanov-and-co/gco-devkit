@@ -20,8 +20,6 @@
   "app.home.body": "Барои оғоз {path}-ро таҳрир кунед.",
   "app.home.cta": "Оғоз кунед",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Тағйири забон",
-  "app.language.title": "Забон",
   "app.language.restartTitle": "Барои тағйири тарҳбандӣ аз нав оғоз кунед",
   "app.language.restartBody": "Барнома аз нав оғоз мешавад, то саҳифаҳои худро барои ин забон тарҳбандӣ кунад.",
   "app.language.restart": "Аз нав оғоз кардан",

@@ -20,8 +20,6 @@
   "app.home.body": "Whakatikaina {path} ki te tīmata.",
   "app.home.cta": "Tīmata",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Whakarerekētia te reo",
-  "app.language.title": "Te reo",
   "app.language.restartTitle": "Tīmata anō kia huri te whakatakotoranga",
   "app.language.restartBody": "Ka tīmata anō te taupānga ki te whakatakoto i ōna mata mō tēnei reo.",
   "app.language.restart": "Tīmata anō",

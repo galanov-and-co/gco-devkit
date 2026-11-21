@@ -20,8 +20,6 @@
   "app.home.body": "Edita {path} pa komesa.",
   "app.home.cta": "Komesa",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Muda língua",
-  "app.language.title": "Língua",
   "app.language.restartTitle": "Reinisia pa muda disposison di ekran",
   "app.language.restartBody": "Aplikason ta reinisia pa organiza ses ekran pa es língua.",
   "app.language.restart": "Reinisia",

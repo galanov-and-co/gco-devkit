@@ -20,8 +20,6 @@
   "app.home.body": "Hindura {path} kugira utangure.",
   "app.home.cta": "Tangura",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Hindura ururimi",
-  "app.language.title": "Ururimi",
   "app.language.restartTitle": "Subira gutangura kugira uburyo bwo gutondeka buhinduke",
   "app.language.restartBody": "Porogaramu irasubira gutangura kugira itondeke ivyo yerekana bijanye n'uru rurimi.",
   "app.language.restart": "Subira gutangura",

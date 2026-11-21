@@ -20,8 +20,6 @@
   "app.home.body": "Immodifika {path} biex tibda.",
   "app.home.cta": "Ibda",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Ibdel il-lingwa",
-  "app.language.title": "Lingwa",
   "app.language.restartTitle": "Ibda mill-ġdid biex jinbidel it-tqassim",
   "app.language.restartBody": "L-app tibda mill-ġdid biex tqassam l-iskrins tagħha għal din il-lingwa.",
   "app.language.restart": "Ibda mill-ġdid",

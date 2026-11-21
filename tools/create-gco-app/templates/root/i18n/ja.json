@@ -20,8 +20,6 @@
   "app.home.body": "{path} を編集して始めましょう。",
   "app.home.cta": "始める",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "言語を変更",
-  "app.language.title": "言語",
   "app.language.restartTitle": "再起動してレイアウトを変更します",
   "app.language.restartBody": "この言語に合わせて画面を配置するため、アプリを再起動します。",
   "app.language.restart": "再起動",

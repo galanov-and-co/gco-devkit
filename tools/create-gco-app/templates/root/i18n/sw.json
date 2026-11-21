@@ -20,8 +20,6 @@
   "app.home.body": "Hariri {path} ili kuanza.",
   "app.home.cta": "Anza",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Badilisha lugha",
-  "app.language.title": "Lugha",
   "app.language.restartTitle": "Anzisha upya ili kubadilisha mpangilio",
   "app.language.restartBody": "Programu itaanza upya ili kupanga skrini zake kwa lugha hii.",
   "app.language.restart": "Anzisha upya",

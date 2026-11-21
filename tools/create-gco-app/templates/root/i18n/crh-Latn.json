@@ -20,8 +20,6 @@
   "app.home.body": "Başlamaq içün {path} faylını deñiştiriñiz.",
   "app.home.cta": "Başlamaq",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Tilni deñiştiriñiz",
-  "app.language.title": "Til",
   "app.language.restartTitle": "Yerleşimni deñiştirmek içün yañıdan başlatuv",
   "app.language.restartBody": "Uyğulama bu tilge köre ekranlarını tizmek içün yañıdan başlatıla.",
   "app.language.restart": "Yañıdan başlat",

@@ -20,8 +20,6 @@
   "app.home.body": "തുടങ്ങാൻ {path} എഡിറ്റ് ചെയ്യുക.",
   "app.home.cta": "തുടങ്ങുക",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "ഭാഷ മാറ്റുക",
-  "app.language.title": "ഭാഷ",
   "app.language.restartTitle": "ലേഔട്ട് മാറ്റാൻ പുനരാരംഭിക്കുക",
   "app.language.restartBody": "ഈ ഭാഷയ്ക്ക് അനുസരിച്ച് സ്ക്രീനുകൾ ക്രമീകരിക്കാൻ ആപ്പ് പുനരാരംഭിക്കുന്നു.",
   "app.language.restart": "പുനരാരംഭിക്കുക",

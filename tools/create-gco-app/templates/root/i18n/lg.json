@@ -20,8 +20,6 @@
   "app.home.body": "Kyusa {path} okutandika.",
   "app.home.cta": "Tandika",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Kyusa olulimi",
-  "app.language.title": "Olulimi",
   "app.language.restartTitle": "Ddamu okutandika okukyusa entereeza",
   "app.language.restartBody": "Apulikeesoni eddamu okutandika okutereeza entimbe zaayo olw'olulimi luno.",
   "app.language.restart": "Ddamu okutandika",

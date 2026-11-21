@@ -20,8 +20,6 @@
   "app.home.body": "Jenisim {path} blong stat.",
   "app.home.cta": "Stat nao",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Jenisim lanwis",
-  "app.language.title": "Lanwis",
   "app.language.restartTitle": "Stat bakegen blong jenisim leaut",
   "app.language.restartBody": "App i stat bakegen blong aranjem ol skrin blong hem folem lanwis ya.",
   "app.language.restart": "Stat bakegen",

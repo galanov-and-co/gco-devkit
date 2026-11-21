@@ -104,14 +104,6 @@
       "apiBaseUrl": "a URL"
     }
   },
-  "app.home.language": {
-    "message": "Change language",
-    "context": "A link on the mobile app's home screen that opens the language picker."
-  },
-  "app.language.title": {
-    "message": "Language",
-    "context": "The heading of the mobile app's language picker; below it each language is named in itself."
-  },
   "app.language.restartTitle": {
     "message": "Restart to change the layout",
     "context": "The title of a dialog shown after the user picks a language written in the other direction (left to right or right to left)."

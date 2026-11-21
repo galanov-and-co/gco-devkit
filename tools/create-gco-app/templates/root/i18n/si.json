@@ -20,8 +20,6 @@
   "app.home.body": "ආරම්භ කිරීමට {path} සංස්කරණය කරන්න.",
   "app.home.cta": "ආරම්භ කරන්න",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "භාෂාව වෙනස් කරන්න",
-  "app.language.title": "භාෂාව",
   "app.language.restartTitle": "සැකැස්ම වෙනස් කිරීමට නැවත අරඹන්න",
   "app.language.restartBody": "මෙම භාෂාවට තිර සකසා දැක්වීම සඳහා යෙදුම නැවත ආරම්භ වේ.",
   "app.language.restart": "නැවත අරඹන්න",

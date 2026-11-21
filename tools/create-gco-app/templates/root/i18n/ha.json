@@ -20,8 +20,6 @@
   "app.home.body": "Ku gyara {path} don farawa.",
   "app.home.cta": "Fara",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Canza harshe",
-  "app.language.title": "Harshe",
   "app.language.restartTitle": "Sake kunnawa don canza shimfiɗa",
   "app.language.restartBody": "Manhajar za ta sake kunnawa don shimfiɗa shafukanta bisa ga wannan harshe.",
   "app.language.restart": "Sake kunnawa",

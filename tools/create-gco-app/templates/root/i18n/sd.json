@@ -20,8 +20,6 @@
   "app.home.body": "شروع ڪرڻ لاءِ {path} ۾ ترميم ڪريو.",
   "app.home.cta": "شروع ڪريو",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "ٻولي مٽايو",
-  "app.language.title": "ٻولي",
   "app.language.restartTitle": "ترتيب مٽائڻ لاءِ ٻيهر شروع ڪريو",
   "app.language.restartBody": "ايپ هن ٻوليءَ لاءِ پنهنجا اسڪرين ترتيب ڏيڻ خاطر ٻيهر شروع ٿئي ٿي.",
   "app.language.restart": "ٻيهر شروع ڪريو",

@@ -20,8 +20,6 @@
   "app.home.body": "Modifiez {path} pour commencer.",
   "app.home.cta": "Commencer",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Changer de langue",
-  "app.language.title": "Langue",
   "app.language.restartTitle": "Redémarrer pour changer la disposition",
   "app.language.restartBody": "L’application redémarre pour adapter la disposition de ses écrans à cette langue.",
   "app.language.restart": "Redémarrer",

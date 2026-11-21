@@ -20,8 +20,6 @@
   "app.home.body": "Oba' {path} kaangguy molaè.",
   "app.home.cta": "Molaè",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Ghânti bhâsa",
-  "app.language.title": "Bhâsa",
   "app.language.restartTitle": "Buka polè kaangguy ngoba' tata lètak",
   "app.language.restartBody": "Aplikasina ebuka polè sopaja layarra etata norot bhâsa rèya.",
   "app.language.restart": "Buka polè",

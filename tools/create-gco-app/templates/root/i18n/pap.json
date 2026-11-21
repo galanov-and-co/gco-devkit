@@ -20,8 +20,6 @@
   "app.home.body": "Editá {path} pa kuminsá.",
   "app.home.cta": "Kuminsá",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Kambia idioma",
-  "app.language.title": "Idioma",
   "app.language.restartTitle": "Reinisiá pa kambia e lay-out",
   "app.language.restartBody": "E app ta reinisiá pa organisá su pantayanan pa e idioma aki.",
   "app.language.restart": "Reinisiá",

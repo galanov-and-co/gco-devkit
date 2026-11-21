@@ -20,8 +20,6 @@
   "app.home.body": "ಸುರು ಮಲ್ಪೆರೆ {path}ನ್ ಬದಲ್ ಮಲ್ಪುಲೆ.",
   "app.home.cta": "ಸುರು ಮಲ್ಪುಲೆ",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "ಭಾಷೆ ಬದಲ್ ಮಲ್ಪುಲೆ",
-  "app.language.title": "ಭಾಷೆ",
   "app.language.restartTitle": "ವಿನ್ಯಾಸ ಬದಲ್ ಆಯೆರೆ ಪಿರ ಸುರು ಮಲ್ಪುಲೆ",
   "app.language.restartBody": "ಈ ಭಾಷೆಗ್ ಸರಿಯಾದ್ ಪರದೆಕುಲೆನ್ ಜೋಡಿಸಾಯೆರೆ ಆ್ಯಪ್ ಪಿರ ಸುರು ಆಪುಂಡು.",
   "app.language.restart": "ಪಿರ ಸುರು ಮಲ್ಪುಲೆ",

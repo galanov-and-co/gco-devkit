@@ -20,8 +20,6 @@
   "app.home.body": "Zmiyń {path}, coby zaczōnć.",
   "app.home.cta": "Zacznij",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Zmiyń gŏdkã",
-  "app.language.title": "Gŏdka",
   "app.language.restartTitle": "Zresztartuj, coby zmiynić ukłŏd",
   "app.language.restartBody": "Aplikacyjŏ sie zresztartuje, coby ułożyć swoje ekrany pod tã gŏdkã.",
   "app.language.restart": "Zresztartuj",

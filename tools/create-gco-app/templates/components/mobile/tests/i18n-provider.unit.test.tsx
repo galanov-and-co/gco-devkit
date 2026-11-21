@@ -1,21 +1,16 @@
 /**
- * The language provider, the picker and the link hook, with the device, the
+ * The language provider, the language sheet's choice and the link hook, with the device, the
  * kept choice and `I18nManager` mocked. Catalogs are the English one with the
  * language's tag in front of each message, so the test does not depend on
  * which languages are translated yet.
  */
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Alert, AppState, I18nManager, Text } from 'react-native';
 import type { AppStateStatus } from 'react-native';
 
-import {
-  I18nProvider,
-  LanguagePicker,
-  languageEntries,
-  useI18n,
-  useLanguageLink,
-} from '@/utils/i18n';
+import { I18nProvider, LanguageSheet, useI18n, useLanguageLink } from '@/utils/i18n';
 import type * as Catalogs from '@/utils/i18n/catalogs';
 import type * as IntlData from '@/utils/i18n/intl-data';
 import { restartInOwnTask } from '@/utils/i18n/provider';
@@ -69,7 +64,7 @@ function layoutReports(isRTL: boolean): void {
 
 function Title() {
   const { locale, direction, t } = useI18n();
-  return <Text testID="title">{`${locale} ${direction} ${t('app.language.title')}`}</Text>;
+  return <Text testID="title">{`${locale} ${direction} ${t('app.picker.label')}`}</Text>;
 }
 
 function Link({ tag }: { tag: string | undefined }) {
@@ -238,59 +233,40 @@ describe('startup', () => {
   });
 });
 
-describe('the picker', () => {
-  it('names each language in itself, with its own language and direction', async () => {
-    await renderApp(<LanguagePicker />);
-    for (const entry of languageEntries()) {
-      const text = screen.getByText(entry.nativeName);
-      expect(text.props['accessibilityLanguage']).toBe(entry.tag);
-      // The app is left-to-right here: a right-to-left name goes to the layout's end.
-      expect(text.props['style']).toEqual({
-        writingDirection: entry.direction,
-        textAlign: entry.direction === 'ltr' ? 'left' : 'right',
-      });
-    }
-    expect(languageEntries(['ar', 'fr', 'xx'])).toEqual([
-      { tag: 'ar', nativeName: 'العربية', direction: 'rtl' },
-      { tag: 'fr', nativeName: 'Français', direction: 'ltr' },
-      { tag: 'xx', nativeName: 'xx', direction: 'ltr' },
-    ]);
-  });
+/** The sheet, open until it asks to close, as the home screen holds it; `onClose` is called then. */
+function Sheet({ onClose = () => undefined }: { onClose?: () => void }) {
+  const [visible, setVisible] = useState(true);
+  return (
+    <LanguageSheet
+      visible={visible}
+      onClose={() => {
+        setVisible(false);
+        onClose();
+      }}
+    />
+  );
+}
 
-  it('puts each name at its own start edge in a right-to-left app too', async () => {
-    mockStored = { language: 'ar' };
-    layoutReports(true);
-    await renderApp(<LanguagePicker />);
-    // Both platforms mirror `left` and `right` in a right-to-left layout.
-    expect(screen.getByText('العربية').props['style']).toMatchObject({ textAlign: 'left' });
-    expect(screen.getByText('Français').props['style']).toMatchObject({ textAlign: 'right' });
-  });
+/** Choose `tag` in the sheet: search for it, so its row is drawn, then press it. */
+async function choose(tag: string): Promise<void> {
+  await fireEvent.changeText(screen.getByTestId('language-search'), tag);
+  await fireEvent.press(screen.getByTestId(`language-${tag}`));
+}
 
-  it('scrolls, so every language stays reachable', async () => {
-    await renderApp(<LanguagePicker />);
-    expect(screen.getByTestId('language-picker').type).toBe('RCTScrollView');
-  });
-
-  it('writes its heading in the app’s direction', async () => {
-    await renderApp(<LanguagePicker />);
-    expect(screen.getByRole('header').props['style']).toEqual({ writingDirection: 'ltr' });
-    await fireEvent.press(screen.getByTestId('language-ar'));
-    expect(screen.getByRole('header').props['style']).toEqual({ writingDirection: 'rtl' });
-  });
-
+describe('a choice in the language sheet', () => {
   it('applies a same-direction language at once and keeps it', async () => {
-    const onChosen = jest.fn();
-    await renderApp(<LanguagePicker onChosen={onChosen} />);
-    await fireEvent.press(screen.getByTestId('language-fr'));
+    const onClose = jest.fn();
+    await renderApp(<Sheet onClose={onClose} />);
+    await choose('fr');
     expect(screen.getByTestId('title')).toHaveTextContent('fr ltr fr:Language');
     expect(writeStored).toHaveBeenCalledWith({ language: 'fr' });
-    expect(onChosen).toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
     expect(alert).not.toHaveBeenCalled();
   });
 
   it('asks to restart for a language written the other way, in that language', async () => {
-    const restart = await renderApp(<LanguagePicker />);
-    await fireEvent.press(screen.getByTestId('language-ar'));
+    const restart = await renderApp(<Sheet />);
+    await choose('ar');
     expect(screen.getByTestId('title')).toHaveTextContent('ar rtl ar:Language');
     expect(alert).toHaveBeenCalledTimes(1);
     const [title, body, buttons] = alert.mock.calls[0] ?? [];
@@ -308,8 +284,8 @@ describe('the picker', () => {
     ['rejects', rejecting],
     ['throws', throwing],
   ])('reports a restart the person asked for that %s, and keeps the app', async (_, failing) => {
-    await renderApp(<LanguagePicker />, failing());
-    await fireEvent.press(screen.getByTestId('language-ar'));
+    await renderApp(<Sheet />, failing());
+    await choose('ar');
     alert.mock.calls[0]?.[2]?.[0]?.onPress?.();
     await laterTasks();
     await settled();
@@ -318,8 +294,8 @@ describe('the picker', () => {
   });
 
   it('calls a restart the person asked for off when it unmounts first', async () => {
-    const restart = await renderApp(<LanguagePicker />);
-    await fireEvent.press(screen.getByTestId('language-ar'));
+    const restart = await renderApp(<Sheet />);
+    await choose('ar');
     alert.mock.calls[0]?.[2]?.[0]?.onPress?.();
     await screen.unmount();
     expect(jest.getTimerCount()).toBe(0);
@@ -328,8 +304,8 @@ describe('the picker', () => {
   });
 
   it('restarts once for a restart the person asked for twice', async () => {
-    const restart = await renderApp(<LanguagePicker />);
-    await fireEvent.press(screen.getByTestId('language-ar'));
+    const restart = await renderApp(<Sheet />);
+    await choose('ar');
     alert.mock.calls[0]?.[2]?.[0]?.onPress?.();
     alert.mock.calls[0]?.[2]?.[0]?.onPress?.();
     await laterTasks();
@@ -337,8 +313,8 @@ describe('the picker', () => {
   });
 
   it('leaves no timer behind a restart the person asked for', async () => {
-    const restart = await renderApp(<LanguagePicker />);
-    await fireEvent.press(screen.getByTestId('language-ar'));
+    const restart = await renderApp(<Sheet />);
+    await choose('ar');
     alert.mock.calls[0]?.[2]?.[0]?.onPress?.();
     await laterTasks();
     expect(restart).toHaveBeenCalledTimes(1);
@@ -351,17 +327,15 @@ describe('the picker', () => {
   it('keeps nothing when the chosen language fails to load', async () => {
     mockStored = { language: 'en' };
     mockUnloadable = 'fr';
-    await renderApp(<LanguagePicker />);
-    await expect(fireEvent.press(screen.getByTestId('language-fr'))).rejects.toThrow(
-      'no Intl data for fr',
-    );
+    await renderApp(<Sheet />);
+    await expect(choose('fr')).rejects.toThrow('no Intl data for fr');
     expect(mockStored).toEqual({ language: 'en' });
     expect(screen.getByTestId('title')).toHaveTextContent('en ltr Language');
   });
 
   it('keeps a choice of the current language without re-rendering it', async () => {
-    await renderApp(<LanguagePicker />);
-    await fireEvent.press(screen.getByTestId('language-en'));
+    await renderApp(<Sheet />);
+    await choose('en');
     expect(writeStored).toHaveBeenCalledWith({ language: 'en' });
     expect(screen.getByTestId('title')).toHaveTextContent('en ltr Language');
   });

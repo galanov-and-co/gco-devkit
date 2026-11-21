@@ -20,8 +20,6 @@
   "app.home.body": "सुरु गर्न {path} सम्पादन गर्नुहोस्।",
   "app.home.cta": "सुरु गर्नुहोस्",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "भाषा परिवर्तन गर्नुहोस्",
-  "app.language.title": "भाषा",
   "app.language.restartTitle": "लेआउट परिवर्तन गर्न पुनः सुरु गर्नुहोस्",
   "app.language.restartBody": "यो भाषाअनुसार पर्दाहरू मिलाउन एप पुनः सुरु हुन्छ।",
   "app.language.restart": "पुनः सुरु गर्नुहोस्",

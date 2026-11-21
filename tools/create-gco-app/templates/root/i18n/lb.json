@@ -20,8 +20,6 @@
   "app.home.body": "Ännert {path}, fir unzefänken.",
   "app.home.cta": "Lass geet et",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Sprooch änneren",
-  "app.language.title": "Sprooch",
   "app.language.restartTitle": "Nei starten, fir de Layout z'änneren",
   "app.language.restartBody": "D'App start nei, fir hir Säite fir dës Sprooch auszeriichten.",
   "app.language.restart": "Nei starten",

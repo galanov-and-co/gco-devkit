@@ -20,8 +20,6 @@
   "app.home.body": "Pas {path} aan om te beginnen.",
   "app.home.cta": "Aan de slag",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Taal wijzigen",
-  "app.language.title": "Taal",
   "app.language.restartTitle": "Opnieuw starten om de indeling te wijzigen",
   "app.language.restartBody": "De app start opnieuw om de schermen voor deze taal in te delen.",
   "app.language.restart": "Opnieuw starten",

@@ -20,8 +20,6 @@
   "app.home.body": "Liliu ʻa {path} ke kamata.",
   "app.home.cta": "Kamata",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Liliu ʻa e lea",
-  "app.language.title": "Lea",
   "app.language.restartTitle": "Toe kamata ke liliu ʻa e fōtunga",
   "app.language.restartBody": "ʻE toe kamata ʻa e polokalama ke fokotuʻutuʻu ʻa e ngaahi mata ki he lea ni.",
   "app.language.restart": "Toe kamata",

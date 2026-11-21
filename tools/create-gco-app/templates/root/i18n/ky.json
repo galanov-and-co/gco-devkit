@@ -20,8 +20,6 @@
   "app.home.body": "Баштоо үчүн {path} файлын өзгөртүңүз.",
   "app.home.cta": "Баштоо",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Тилди өзгөртүү",
-  "app.language.title": "Тил",
   "app.language.restartTitle": "Жайгашууну өзгөртүү үчүн кайра иштетиңиз",
   "app.language.restartBody": "Экрандарды бул тилге ылайык жайгаштыруу үчүн тиркеме кайра иштетилет.",
   "app.language.restart": "Кайра иштетүү",

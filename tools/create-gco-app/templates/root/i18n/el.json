@@ -20,8 +20,6 @@
   "app.home.body": "Επεξεργαστείτε το {path} για να ξεκινήσετε.",
   "app.home.cta": "Ξεκινήστε",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Αλλαγή γλώσσας",
-  "app.language.title": "Γλώσσα",
   "app.language.restartTitle": "Επανεκκίνηση για αλλαγή της διάταξης",
   "app.language.restartBody": "Η εφαρμογή επανεκκινείται για να προσαρμόσει τη διάταξη των οθονών της σε αυτήν τη γλώσσα.",
   "app.language.restart": "Επανεκκίνηση",

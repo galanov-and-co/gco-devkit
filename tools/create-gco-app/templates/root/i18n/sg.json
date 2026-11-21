@@ -20,8 +20,6 @@
   "app.home.body": "Gbîan {path} tîtene mo tö ndâ nî.",
   "app.home.cta": "Tö ndâ nî",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Gbîan yângâ",
-  "app.language.title": "Yângâ",
   "app.language.restartTitle": "Tö ndâ nî kîri tîtene lekengö-ndo agbîan",
   "app.language.restartBody": "Aplikasiöon nî ayeke tö ndâ nî kîri tîtene a leke âlêmbëtï nî ndâli tî yângâ sô.",
   "app.language.restart": "Tö ndâ nî kîri",

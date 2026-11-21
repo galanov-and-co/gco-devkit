@@ -20,8 +20,6 @@
   "app.home.body": "Trɔ asi le {path} ŋu be nàdze egɔme.",
   "app.home.cta": "Dze egɔme",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Trɔ gbegbɔgblɔ",
-  "app.language.title": "Gbegbɔgblɔ",
   "app.language.restartTitle": "Gbugbɔ dze egɔme be ɖoɖoa natrɔ",
   "app.language.restartBody": "Dɔwɔnu la gbugbɔa dzea egɔme be eƒe axawo naɖo ɖe gbegbɔgblɔ sia nu.",
   "app.language.restart": "Gbugbɔ dze egɔme",

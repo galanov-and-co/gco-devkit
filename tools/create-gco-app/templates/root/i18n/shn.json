@@ -20,8 +20,6 @@
   "app.home.body": "မႄးထတ်း {path} သေ တႄႇသၢင်ႈၵႂႃႇ။",
   "app.home.cta": "တႄႇၵႂႃႇ",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "လႅၵ်ႈၽႃႇသႃႇၵႂၢမ်း",
-  "app.language.title": "ၽႃႇသႃႇၵႂၢမ်း",
   "app.language.restartTitle": "တႄႇၶိုၼ်းသေ လႅၵ်ႈပိူင်ဝၢင်းႁၢင်ႈ",
   "app.language.restartBody": "ဢႅပ်ႉတေတႄႇၶိုၼ်း ႁႂ်ႈဝၢင်းၼႃႈၶႅပ်းမၼ်း ၸွမ်းၽႃႇသႃႇၵႂၢမ်းၼႆႉ။",
   "app.language.restart": "တႄႇၶိုၼ်း",

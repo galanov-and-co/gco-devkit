@@ -1,0 +1,222 @@
+/**
+ * The language sheet and its trigger, over the real built catalogs, with the
+ * device, the kept choice and `I18nManager` mocked. One built catalog is
+ * changed: German names Persian in English (`language.fallback`), so the
+ * English fallback a smaller catalog carries is exercised.
+ *
+ * `FlatList` draws only its first rows under jest, so a row is reached by a
+ * search that brings it into them.
+ */
+import type { T } from '@galanov-and-co/i18n';
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import { renderRouter } from 'expo-router/testing-library';
+import path from 'node:path';
+import { AccessibilityInfo, Alert, I18nManager, Text } from 'react-native';
+
+import { I18nProvider, useI18n } from '@/utils/i18n';
+import type * as Catalogs from '@/utils/i18n/catalogs';
+import { LanguageSheet, sheetRows } from '@/utils/i18n/language-sheet';
+import { LOCALES, USER_FACING_LOCALES } from '@/utils/i18n/locales';
+import type { StoredLanguage } from '@/utils/i18n/storage';
+
+let mockStored: StoredLanguage = {};
+let mockDevice = ['en-US'];
+
+jest.mock('@/utils/i18n/storage', () => ({
+  readStored: () => mockStored,
+  writeStored: (change: StoredLanguage) => {
+    mockStored = { ...mockStored, ...change };
+  },
+}));
+jest.mock('expo-localization', () => ({
+  getLocales: () => mockDevice.map((languageTag) => ({ languageTag })),
+}));
+jest.mock('@/utils/i18n/catalogs', () => {
+  const actual = jest.requireActual<typeof Catalogs>('@/utils/i18n/catalogs');
+  return {
+    loadCatalog: (locale: string) => {
+      const catalog = actual.loadCatalog(locale);
+      return locale === 'de'
+        ? { ...catalog, 'language.fa': 'Persian', 'language.fallback': 'fa' }
+        : catalog;
+    },
+  };
+});
+
+jest.spyOn(I18nManager, 'allowRTL').mockImplementation(() => undefined);
+jest.spyOn(I18nManager, 'forceRTL').mockImplementation(() => undefined);
+const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+const announce = jest
+  .spyOn(AccessibilityInfo, 'announceForAccessibility')
+  .mockImplementation(() => undefined);
+
+function layoutReports(isRTL: boolean): void {
+  Object.defineProperty(I18nManager, 'isRTL', { value: isRTL, configurable: true, writable: true });
+}
+
+function Locale() {
+  const { locale } = useI18n();
+  return <Text testID="locale">{locale}</Text>;
+}
+
+async function renderSheet(onClose = jest.fn()) {
+  await render(
+    <I18nProvider restart={() => Promise.resolve()}>
+      <Locale />
+      <LanguageSheet visible onClose={onClose} />
+    </I18nProvider>,
+  );
+  return onClose;
+}
+
+/** The tags of the rows drawn, in order. */
+function listed(): string[] {
+  return screen
+    .queryAllByRole('radio')
+    .map((row) => String(row.props['testID']).slice('language-'.length));
+}
+
+/** The test's `t`: each key's own name, and no English fallbacks. */
+const keys = ((key: string) => (key === 'language.fallback' ? '' : key)) as unknown as T;
+
+beforeEach(() => {
+  mockStored = { language: 'en' };
+  mockDevice = ['en-US'];
+  layoutReports(false);
+});
+
+describe('the language sheet', () => {
+  it('lists every shipped language less the pseudo-locales, the current one checked', async () => {
+    await renderSheet();
+    expect(USER_FACING_LOCALES.length).toBeGreaterThan(10);
+    for (const tag of LOCALES) {
+      await fireEvent.changeText(screen.getByTestId('language-search'), tag);
+      const drawn = screen.queryByTestId(`language-${tag}`) !== null;
+      expect([tag, drawn]).toEqual([tag, (USER_FACING_LOCALES as readonly string[]).includes(tag)]);
+    }
+    await fireEvent.changeText(screen.getByTestId('language-search'), 'English');
+    expect(screen.getByTestId('language-en').props['accessibilityState']).toEqual({
+      checked: true,
+    });
+    await fireEvent.changeText(screen.getByTestId('language-search'), 'germ');
+    expect(screen.getByTestId('language-de').props['accessibilityState']).toEqual({
+      checked: false,
+    });
+  });
+
+  it("puts the device's shipped languages first, in its order, and moves nothing for the others", async () => {
+    mockDevice = ['de-AT', 'xx-YY', 'fr-CA'];
+    await renderSheet();
+    // An unshipped language is answered with English by the matcher; English does not move up.
+    const rest = sheetRows('en', keys, [])
+      .map((row) => row.tag)
+      .filter((tag) => tag !== 'de' && tag !== 'fr');
+    expect(listed()).toEqual(['de', 'fr', ...rest].slice(0, listed().length));
+    expect(listed().length).toBeGreaterThan(2);
+    expect(rest[0]).not.toBe('en');
+  });
+
+  it("moves no more than four of the device's languages", () => {
+    const rows = sheetRows('en', keys, ['de', 'fr', 'it', 'es', 'pl']).map((row) => row.tag);
+    const unmoved = sheetRows('en', keys, ['de', 'fr', 'it', 'es']).map((row) => row.tag);
+    expect(rows.slice(0, 4)).toEqual(['de', 'fr', 'it', 'es']);
+    expect(rows).toEqual(unmoved);
+  });
+
+  it('ranks a search as the web does: a word starting with it first', async () => {
+    await renderSheet();
+    await fireEvent.changeText(screen.getByTestId('language-search'), 'germ');
+    expect(listed()[0]).toBe('de');
+    // `sk` starts Slovak's tag, and is inside Danish's own name, Dansk: Slovak first, though Dansk sorts before it.
+    await fireEvent.changeText(screen.getByTestId('language-search'), 'sk');
+    expect(listed().slice(0, 2)).toEqual(['sk', 'da']);
+  });
+
+  it('shows the empty status, announced, when nothing matches', async () => {
+    await renderSheet();
+    expect(screen.queryByTestId('language-empty')).toBeNull();
+    await fireEvent.changeText(screen.getByTestId('language-search'), 'zzz');
+    expect(listed()).toEqual([]);
+    const status = screen.getByTestId('language-empty');
+    expect(status.props['role']).toBe('status');
+    expect(status.props['accessibilityLiveRegion']).toBe('polite');
+    expect(announce).toHaveBeenCalledTimes(1);
+  });
+
+  it('switches the language and closes on a press', async () => {
+    const onClose = await renderSheet();
+    await fireEvent.changeText(screen.getByTestId('language-search'), 'fran');
+    await fireEvent.press(screen.getByTestId('language-fr'));
+    expect(mockStored.language).toBe('fr');
+    expect(screen.getByTestId('locale')).toHaveTextContent('fr');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(alert).not.toHaveBeenCalled();
+    // It opens unfiltered next time.
+    expect(screen.getByTestId('language-search').props['value']).toBe('');
+  });
+
+  it('raises the restart alert for a language written the other way', async () => {
+    const onClose = await renderSheet();
+    await fireEvent.changeText(screen.getByTestId('language-search'), 'arab');
+    await fireEvent.press(screen.getByTestId('language-ar'));
+    expect(mockStored.language).toBe('ar');
+    expect(alert).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['its close button', () => fireEvent.press(screen.getByTestId('language-close'))],
+    ["Android's back", () => fireEvent(screen.getByTestId('language-sheet'), 'requestClose')],
+    [
+      'a press outside',
+      () =>
+        fireEvent.press(
+          screen.getByTestId('language-sheet-outside', { includeHiddenElements: true }),
+        ),
+    ],
+  ])('closes on %s and changes nothing', async (_, closeIt) => {
+    const onClose = await renderSheet();
+    await fireEvent.changeText(screen.getByTestId('language-search'), 'zzz');
+    await closeIt();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(mockStored).toEqual({ language: 'en' });
+    expect(screen.getByTestId('language-search').props['value']).toBe('');
+  });
+
+  it('announces each own name in its own language, and an English fallback in English', async () => {
+    mockStored = { language: 'de' };
+    await renderSheet();
+    await fireEvent.changeText(screen.getByTestId('language-search'), 'fa');
+    const own = screen.getByText('فارسی');
+    expect(own.props['accessibilityLanguage']).toBe('fa');
+    expect(own.props['style']).toEqual({ writingDirection: 'rtl', textAlign: 'right' });
+    expect(screen.getByText('Persian').props['accessibilityLanguage']).toBe('en');
+    await fireEvent.changeText(screen.getByTestId('language-search'), 'fran');
+    expect(screen.getByText('Français').props['accessibilityLanguage']).toBe('fr');
+    expect(screen.getByText('Französisch').props['accessibilityLanguage']).toBe('de');
+  });
+
+  it('puts each own name at its own start edge in a right-to-left app', async () => {
+    mockStored = { language: 'ar' };
+    layoutReports(true);
+    await renderSheet();
+    await fireEvent.changeText(screen.getByTestId('language-search'), 'fr');
+    expect(screen.getByText('Français').props['style']).toEqual({
+      writingDirection: 'ltr',
+      textAlign: 'right',
+    });
+    expect(screen.getByRole('header').props['style']).toEqual({ writingDirection: 'rtl' });
+  });
+});
+
+describe('the home screen', () => {
+  it('opens the sheet over itself from its trigger', async () => {
+    await renderRouter(path.resolve(__dirname, '../src/app'), { initialUrl: '/' });
+    expect(screen.queryByTestId('language-sheet')).toBeNull();
+    await fireEvent.press(screen.getByTestId('language-trigger'));
+    expect(screen.getByTestId('language-sheet')).toBeTruthy();
+    expect(screen.getByTestId('welcome-heading')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('language-close'));
+    expect(screen.queryByTestId('language-sheet')).toBeNull();
+  });
+});

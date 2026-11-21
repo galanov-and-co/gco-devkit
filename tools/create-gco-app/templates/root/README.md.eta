@@ -129,6 +129,14 @@ offers the browser's language when the page is in another, until the reader choo
 follow the attribute contract of `@galanov-and-co/i18n/picker` ("Language picker" in
 `node_modules/@galanov-and-co/i18n/README.md`): restyle them freely and keep the `data-lang-*` attributes.
 <% } -%>
+<% if (it.components.some((c) => c.type === 'mobile')) { -%>
+
+Each app's home screen opens a language sheet over itself, `src/utils/i18n/language-sheet.tsx`: a radio row per
+language the app ships, pseudo-locales left out, each in its own name, the device's languages first, with a search.
+Choosing a row switches the app's language and keeps the choice; a language written the other way asks for a restart.
+The app has no languages screen; the deep link `language/<tag>` switches the language too. Restyle the sheet freely and
+keep its rows' languages, radio state and search.
+<% } -%>
 
 ## Dev Stack
 

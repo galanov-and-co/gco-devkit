@@ -20,8 +20,6 @@
   "app.home.body": "Editatu {path} hasteko.",
   "app.home.cta": "Hasi",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Aldatu hizkuntza",
-  "app.language.title": "Hizkuntza",
   "app.language.restartTitle": "Berrabiarazi diseinua aldatzeko",
   "app.language.restartBody": "Aplikazioa berrabiaraziko da pantailak hizkuntza honen arabera antolatzeko.",
   "app.language.restart": "Berrabiarazi",

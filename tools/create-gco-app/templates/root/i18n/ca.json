@@ -20,8 +20,6 @@
   "app.home.body": "Editeu {path} per començar.",
   "app.home.cta": "Comença",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Canvia la llengua",
-  "app.language.title": "Llengua",
   "app.language.restartTitle": "Reinicieu per canviar la disposició",
   "app.language.restartBody": "L'aplicació es reinicia per adaptar la disposició de les pantalles a aquesta llengua.",
   "app.language.restart": "Reinicia",

@@ -20,8 +20,6 @@
   "app.home.body": "E hoʻololi iā {path} no ka hoʻomaka ʻana.",
   "app.home.cta": "E hoʻomaka",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Hoʻololi i ka ʻōlelo",
-  "app.language.title": "ʻŌlelo",
   "app.language.restartTitle": "E hoʻomaka hou no ka hoʻololi ʻana i ka hoʻonohonoho",
   "app.language.restartBody": "E hoʻomaka hou ana ka polokalamu i mea e hoʻonohonoho ai i kāna mau pale no kēia ʻōlelo.",
   "app.language.restart": "Hoʻomaka hou",

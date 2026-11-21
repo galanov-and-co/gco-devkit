@@ -20,8 +20,6 @@
   "app.home.body": "Тӱҥалашлан {path} файлым вашталтыза.",
   "app.home.cta": "Тӱҥалаш",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Йылмым вашталташ",
-  "app.language.title": "Йылме",
   "app.language.restartTitle": "Экраным вес семын шындаш адак чӱктыман",
   "app.language.restartBody": "Тиде йылмылан экран-влакым чын шындаш манын, приложений адак чӱкталтеш.",
   "app.language.restart": "Адак чӱкташ",

@@ -20,8 +20,6 @@
   "app.home.body": "सुरू करे खातिर {path} में बदलाव करीं।",
   "app.home.cta": "सुरू करीं",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "भाषा बदलीं",
-  "app.language.title": "भाषा",
   "app.language.restartTitle": "लेआउट बदले खातिर फिर से चालू करीं",
   "app.language.restartBody": "एह भाषा के मुताबिक स्क्रीन सजावे खातिर एप फिर से चालू होता।",
   "app.language.restart": "फिर से चालू करीं",

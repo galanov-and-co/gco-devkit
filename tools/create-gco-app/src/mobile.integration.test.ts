@@ -1071,7 +1071,7 @@ describe('createProject — mobile component', () => {
       'app.home.body',
       'app.home.cta',
       'app.home.apiCaption',
-      'app.home.language',
+      'app.picker.label',
     ]) {
       expect(catalogKeys, `screen does not resolve ${key} through the catalog`).toContain(key);
     }

@@ -20,8 +20,6 @@
   "app.home.body": "برای شروع، {path} را ویرایش کنید.",
   "app.home.cta": "شروع کنید",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "تغییر زبان",
-  "app.language.title": "زبان",
   "app.language.restartTitle": "برای تغییر چیدمان، برنامه را دوباره راه‌اندازی کنید",
   "app.language.restartBody": "برنامه دوباره راه‌اندازی می‌شود تا چیدمان صفحه‌هایش با این زبان هماهنگ شود.",
   "app.language.restart": "راه‌اندازی دوباره",

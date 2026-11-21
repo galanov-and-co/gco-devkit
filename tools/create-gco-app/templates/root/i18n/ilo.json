@@ -20,8 +20,6 @@
   "app.home.body": "Baliwan ti {path} tapno makarugika.",
   "app.home.cta": "Mangrugi",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Baliwan ti pagsasao",
-  "app.language.title": "Pagsasao",
   "app.language.restartTitle": "Irugi manen tapno mabaliwan ti urnos",
   "app.language.restartBody": "Agrugi manen ti app tapno maiurnos dagiti pantalyana maitunos iti daytoy a pagsasao.",
   "app.language.restart": "Irugi manen",

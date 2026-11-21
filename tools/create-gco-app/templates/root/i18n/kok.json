@@ -20,8 +20,6 @@
   "app.home.body": "सुरवात करपाक {path} संपादन करात.",
   "app.home.cta": "सुरवात करात",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "भास बदलात",
-  "app.language.title": "भास",
   "app.language.restartTitle": "मांडावळ बदलपाक परत सुरू करात",
   "app.language.restartBody": "ह्या भाशेखातीर पडदे मांडपाक ॲप परत सुरू जाता.",
   "app.language.restart": "परत सुरू करात",

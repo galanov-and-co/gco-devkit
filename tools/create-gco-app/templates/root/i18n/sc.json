@@ -20,8 +20,6 @@
   "app.home.body": "Modìfica {path} pro cumintzare.",
   "app.home.cta": "Cumintza",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Càmbia limba",
-  "app.language.title": "Limba",
   "app.language.restartTitle": "Torra a aviare pro cambiare sa dispositzione",
   "app.language.restartBody": "S'aplicatzione torrat a aviare pro adatare sos ischermos suos a custa limba.",
   "app.language.restart": "Torra a aviare",
