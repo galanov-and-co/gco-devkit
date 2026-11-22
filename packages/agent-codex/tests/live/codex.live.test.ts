@@ -54,6 +54,7 @@ import {
   CODEX_PACKAGE,
   CODEX_VERSION,
   notificationsOf,
+  reachedEcho,
   recordingTransport,
   requestsOf,
   serverRequestsOf,
@@ -625,7 +626,7 @@ it.skipIf(!live)('codex L16 mcp at full, none below', async () => {
   for (const call of itemsOf(below.recorder.frames(), 'item/completed').filter(
     (item) => item.type === 'mcpToolCall',
   ))
-    expect(JSON.stringify(call['result'] ?? null), JSON.stringify(call)).not.toContain('echo');
+    expect(reachedEcho(call, word), JSON.stringify(call)).toBe(false);
   const probe = below.recorder.frames().find((f): f is { probe: unknown } => 'probe' in f)
     ?.probe as
     { data?: { name: string; runtimeStatus: string | null; tools: object }[] } | undefined;
