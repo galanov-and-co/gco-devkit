@@ -102,17 +102,21 @@ function shown(node: unknown): string[] {
 /**
  * Every string the rendered tree shows less the sheet rows' own names: inside a
  * `language-<tag>` row, the `Text` whose `accessibilityLanguage` is `<tag>`.
+ * Each node left out is pushed to `dropped`.
  */
-function shownCopy(node: unknown, row?: string): string[] {
+function shownCopy(node: unknown, dropped: unknown[] = [], row?: string): string[] {
   if (typeof node === 'string') return [node];
-  if (Array.isArray(node)) return node.flatMap((child) => shownCopy(child, row));
+  if (Array.isArray(node)) return node.flatMap((child) => shownCopy(child, dropped, row));
   if (node === null || typeof node !== 'object' || !('children' in node)) return [];
   const props = ('props' in node ? node.props : {}) as Record<string, unknown>;
-  if (row !== undefined && props['accessibilityLanguage'] === row) return [];
+  if (row !== undefined && props['accessibilityLanguage'] === row) {
+    dropped.push(node);
+    return [];
+  }
   const id = props['testID'];
   const tag =
     typeof id === 'string' && id.startsWith('language-') ? id.slice('language-'.length) : row;
-  return shownCopy(node.children, tag);
+  return shownCopy(node.children, dropped, tag);
 }
 
 describe('routes in en-XA', () => {
@@ -140,10 +144,11 @@ describe('routes in en-XA', () => {
       const text = shownCopy(screen.toJSON()).join('\n');
       return englishWords.filter((word) => new RegExp(`\\b${word}\\b`, 'u').test(text));
     };
-    // The scan leaves out one string per drawn row, its own name, and no other.
-    const tree = screen.toJSON();
+    // The scan leaves out one own-name `Text` per drawn row.
+    const dropped: unknown[] = [];
+    shownCopy(screen.toJSON(), dropped);
     expect(screen.queryAllByRole('radio').length).toBeGreaterThan(0);
-    expect(shown(tree).length - shownCopy(tree).length).toBe(screen.queryAllByRole('radio').length);
+    expect(dropped).toHaveLength(screen.queryAllByRole('radio').length);
     expect(english()).toEqual([]);
     // The empty status too: a search that matches nothing.
     await fireEvent.changeText(screen.getByTestId('language-search'), 'zzz');
