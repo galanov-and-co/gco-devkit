@@ -118,7 +118,7 @@ describe('scaffolded issues:* block — create-mode render', () => {
   });
 });
 
-/** Why the catalog's `@galanov-and-co/issues` pin fails against the package's workspace version, or `undefined`. */
+/** The version of `packages/issues` in this checkout. */
 async function issuesWorkspaceVersion(): Promise<string> {
   const manifest = path.resolve(packageRoot, '../../packages/issues/package.json');
   return (JSON.parse(await readFile(manifest, 'utf-8')) as { version: string }).version;

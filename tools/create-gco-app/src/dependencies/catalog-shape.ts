@@ -6,8 +6,7 @@ import semver from 'semver';
  *
  * The catalog pins each entry to one exact release, chosen once it has cleared the age gate, and Renovate moves the
  * pin after each new release. So a first-party pin trails its package's workspace version between a release and the
- * Renovate pull request that follows it, a major's included, and every guard accepts that. Only create-gco-app's
- * release gate requires a pin to equal its workspace version.
+ * Renovate pull request that follows it, a major's included, and every guard accepts that.
  */
 
 const EXACT_VERSION = /^\d+\.\d+\.\d+$/;

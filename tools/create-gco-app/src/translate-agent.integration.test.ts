@@ -98,11 +98,8 @@ afterAll(async () => {
   if (root) await rm(root, { recursive: true, force: true });
 });
 
-/**
- * Why a catalog pin fails against the workspace package's version, or `undefined`. A pin is one exact release at or
- * below that version, any major: a release pull request moves the workspace past the pin and stays green, and
- * Renovate moves the pin once the release publishes.
- */
+// A pin is one exact release at or below the workspace package's version, any major: a release pull request moves the
+// workspace past the pin and stays green, and Renovate moves the pin once the release publishes.
 describe("the scaffold catalog and gco-i18n translate's model layer", () => {
   it.each(Object.keys(MODEL_LAYER))("pins %s exactly, at or below the workspace package's version", (name) => {
     const version = workspaceVersions.get(name);
