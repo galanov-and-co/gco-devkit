@@ -5,12 +5,18 @@
  * English fallback a smaller catalog carries is exercised.
  *
  * `FlatList` draws only its first rows under jest, so a row is reached by a
- * search that brings it into them.
+ * search for its tag, which brings it into them.
+ *
+ * No test asserts user-facing copy (`portfolio/rules/i18n.md` §9): the status is
+ * compared with the built catalog's message, and each name is reached through
+ * its row's test ID and compared with that row from `sheetRows`.
  */
 import type { T } from '@galanov-and-co/i18n';
-import { fireEvent, render, renderHook, screen } from '@testing-library/react-native';
+import type { PickerRow } from '@galanov-and-co/i18n/registry';
+import { fireEvent, render, renderHook, screen, within } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
 import path from 'node:path';
+import type { ReactNode } from 'react';
 import { AccessibilityInfo, Alert, I18nManager, Platform, Text } from 'react-native';
 
 import { I18nProvider, LanguageTrigger, useI18n } from '@/utils/i18n';
@@ -60,6 +66,32 @@ function Locale() {
   return <Text testID="locale">{locale}</Text>;
 }
 
+/**
+ * The rows `sheetRows` gives for the app's language under the stored choice, by
+ * tag: what each row's names must be. Read before the sheet is rendered.
+ */
+async function rowsNow(): Promise<(tag: string) => PickerRow> {
+  const { result, unmount } = await renderHook(() => useI18n(), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <I18nProvider restart={() => Promise.resolve()}>{children}</I18nProvider>
+    ),
+  });
+  const rows = new Map(
+    sheetRows(result.current.locale, result.current.t, []).map((row) => [row.tag, row]),
+  );
+  await unmount();
+  return (tag) => {
+    const row = rows.get(tag);
+    if (row === undefined) throw new Error(`no row for ${tag}`);
+    return row;
+  };
+}
+
+/** The status's message for no match, from the built English catalog. */
+const EMPTY = jest.requireActual<typeof Catalogs>('@/utils/i18n/catalogs').loadCatalog('en')?.[
+  'app.picker.empty'
+];
+
 async function renderSheet(onClose = jest.fn()) {
   await render(
     <I18nProvider restart={() => Promise.resolve()}>
@@ -95,11 +127,11 @@ describe('the language sheet', () => {
       const drawn = screen.queryByTestId(`language-${tag}`) !== null;
       expect([tag, drawn]).toEqual([tag, (USER_FACING_LOCALES as readonly string[]).includes(tag)]);
     }
-    await fireEvent.changeText(screen.getByTestId('language-search'), 'English');
+    await fireEvent.changeText(screen.getByTestId('language-search'), 'en');
     expect(screen.getByTestId('language-en').props['accessibilityState']).toEqual({
       checked: true,
     });
-    await fireEvent.changeText(screen.getByTestId('language-search'), 'germ');
+    await fireEvent.changeText(screen.getByTestId('language-search'), 'de');
     expect(screen.getByTestId('language-de').props['accessibilityState']).toEqual({
       checked: false,
     });
@@ -155,7 +187,7 @@ describe('the language sheet', () => {
     );
     await fireEvent.press(screen.getByTestId('language-trigger'));
     expect(listed()[0]).toBe('en');
-    await fireEvent.changeText(screen.getByTestId('language-search'), 'fran');
+    await fireEvent.changeText(screen.getByTestId('language-search'), 'fr');
     await fireEvent.press(screen.getByTestId('language-fr'));
     expect(mockStored.language).toBe('fr');
     await fireEvent.press(screen.getByTestId('language-trigger'));
@@ -177,6 +209,21 @@ describe('the language sheet', () => {
     expect(result.current).toBe('ja');
     await rerender({ visible: true });
     expect(result.current).toBe('fr');
+  });
+
+  it('keeps the rows it opened with on the render after a choice, until it opens again', async () => {
+    mockStored = {};
+    // Held open, so the render after the press shows the rows the closing sheet would.
+    await render(
+      <I18nProvider restart={() => Promise.resolve()}>
+        <LanguageSheet visible onClose={() => undefined} />
+      </I18nProvider>,
+    );
+    expect(listed()[0]).toBe('en');
+    await fireEvent.changeText(screen.getByTestId('language-search'), 'fr');
+    await fireEvent.press(screen.getByTestId('language-fr'));
+    expect(mockStored.language).toBe('fr');
+    expect(listed()[0]).toBe('en');
   });
 
   it("puts the chosen language first, then the device's, then the rest", async () => {
@@ -253,10 +300,13 @@ describe('the language sheet', () => {
   });
 
   it('ranks a search as the web does: a word starting with it first', async () => {
+    const rowOf = await rowsNow();
     await renderSheet();
-    await fireEvent.changeText(screen.getByTestId('language-search'), 'germ');
+    // The start of German's name in the app's language.
+    await fireEvent.changeText(screen.getByTestId('language-search'), rowOf('de').name.slice(0, 4));
     expect(listed()[0]).toBe('de');
-    // `sk` starts Slovak's tag, and is inside Danish's own name, Dansk: Slovak first, though Dansk sorts before it.
+    // `sk` starts Slovak's tag, and is inside Danish's own name: Slovak first, though Danish sorts before it.
+    expect(rowOf('da').own.toLowerCase()).toContain('sk');
     await fireEvent.changeText(screen.getByTestId('language-search'), 'sk');
     expect(listed().slice(0, 2)).toEqual(['sk', 'da']);
   });
@@ -274,7 +324,8 @@ describe('the language sheet', () => {
     expect(listed()).toEqual([]);
     const status = screen.getByTestId('language-status');
     expect(status).toBe(before);
-    expect(status).toHaveTextContent('No language matches');
+    expect(typeof EMPTY).toBe('string');
+    expect(status).toHaveTextContent(String(EMPTY), { exact: true });
     expect(status.props['role']).toBe('status');
     expect(status.props['accessibilityLiveRegion']).toBe('polite');
     expect(status.props['accessible']).toBe(true);
@@ -295,7 +346,7 @@ describe('the language sheet', () => {
 
   it('switches the language and closes on a press', async () => {
     const onClose = await renderSheet();
-    await fireEvent.changeText(screen.getByTestId('language-search'), 'fran');
+    await fireEvent.changeText(screen.getByTestId('language-search'), 'fr');
     await fireEvent.press(screen.getByTestId('language-fr'));
     expect(mockStored.language).toBe('fr');
     expect(screen.getByTestId('locale')).toHaveTextContent('fr');
@@ -307,7 +358,7 @@ describe('the language sheet', () => {
 
   it('raises the restart alert for a language written the other way', async () => {
     const onClose = await renderSheet();
-    await fireEvent.changeText(screen.getByTestId('language-search'), 'arab');
+    await fireEvent.changeText(screen.getByTestId('language-search'), 'ar');
     await fireEvent.press(screen.getByTestId('language-ar'));
     expect(mockStored.language).toBe('ar');
     expect(alert).toHaveBeenCalledTimes(1);
@@ -339,23 +390,30 @@ describe('the language sheet', () => {
 
   it('announces each own name in its own language, and an English fallback in English', async () => {
     mockStored = { language: 'de' };
+    const rowOf = await rowsNow();
     await renderSheet();
     await fireEvent.changeText(screen.getByTestId('language-search'), 'fa');
-    const own = screen.getByText('فارسی');
+    const persian = within(screen.getByTestId('language-fa'));
+    // German's catalog names Persian through the English fallback, the test's own mock.
+    expect(rowOf('fa').nameLang).toBe('en');
+    const own = persian.getByText(rowOf('fa').own);
     expect(own.props['accessibilityLanguage']).toBe('fa');
     expect(own.props['style']).toEqual({ writingDirection: 'rtl', textAlign: 'right' });
-    expect(screen.getByText('Persian').props['accessibilityLanguage']).toBe('en');
-    await fireEvent.changeText(screen.getByTestId('language-search'), 'fran');
-    expect(screen.getByText('Français').props['accessibilityLanguage']).toBe('fr');
-    expect(screen.getByText('Französisch').props['accessibilityLanguage']).toBe('de');
+    expect(persian.getByText(rowOf('fa').name).props['accessibilityLanguage']).toBe('en');
+    await fireEvent.changeText(screen.getByTestId('language-search'), 'fr');
+    const french = within(screen.getByTestId('language-fr'));
+    expect(french.getByText(rowOf('fr').own).props['accessibilityLanguage']).toBe('fr');
+    expect(french.getByText(rowOf('fr').name).props['accessibilityLanguage']).toBe('de');
   });
 
   it('puts each own name at its own start edge in a right-to-left app', async () => {
     mockStored = { language: 'ar' };
     layoutReports(true);
+    const rowOf = await rowsNow();
     await renderSheet();
     await fireEvent.changeText(screen.getByTestId('language-search'), 'fr');
-    expect(screen.getByText('Français').props['style']).toEqual({
+    const french = within(screen.getByTestId('language-fr'));
+    expect(french.getByText(rowOf('fr').own).props['style']).toEqual({
       writingDirection: 'ltr',
       textAlign: 'right',
     });

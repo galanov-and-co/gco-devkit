@@ -62,6 +62,18 @@ function layoutReports(isRTL: boolean): void {
   Object.defineProperty(I18nManager, 'isRTL', { value: isRTL, configurable: true, writable: true });
 }
 
+/** The trigger's label in English, from the built catalog: the title's message. */
+const LABEL = String(
+  jest.requireActual<typeof Catalogs>('@/utils/i18n/catalogs').loadCatalog('en')?.[
+    'app.picker.label'
+  ],
+);
+
+/** The title for `locale` in `direction`: each catalog is English with its tag in front. */
+function titleFor(locale: string, direction: 'ltr' | 'rtl'): string {
+  return `${locale} ${direction} ${locale === 'en' ? '' : `${locale}:`}${LABEL}`;
+}
+
 function Title() {
   const { locale, direction, t } = useI18n();
   return <Text testID="title">{`${locale} ${direction} ${t('app.picker.label')}`}</Text>;
@@ -140,7 +152,7 @@ describe('startup', () => {
   it('resolves the device language and pins its direction without a restart', async () => {
     mockDevice = ['de-CH', 'en-US'];
     const restart = await renderApp(null);
-    expect(screen.getByTestId('title')).toHaveTextContent('de ltr de:Language');
+    expect(screen.getByTestId('title')).toHaveTextContent(titleFor('de', 'ltr'), { exact: true });
     expect(forceRTL).toHaveBeenCalledWith(false);
     expect(restart).not.toHaveBeenCalled();
   });
@@ -175,7 +187,7 @@ describe('startup', () => {
     await later(1999);
     expect(screen.queryByTestId('title')).toBeNull();
     await later(1);
-    expect(screen.getByTestId('title')).toHaveTextContent('ar rtl ar:Language');
+    expect(screen.getByTestId('title')).toHaveTextContent(titleFor('ar', 'rtl'), { exact: true });
     expect(logger.error).not.toHaveBeenCalled();
   });
 
@@ -188,7 +200,7 @@ describe('startup', () => {
     await laterTasks();
     await settled();
     expect(logger.error.mock.calls).toEqual([reported]);
-    expect(screen.getByTestId('title')).toHaveTextContent('ar rtl ar:Language');
+    expect(screen.getByTestId('title')).toHaveTextContent(titleFor('ar', 'rtl'), { exact: true });
   });
 
   it('stops counting the two seconds when it unmounts', async () => {
@@ -212,7 +224,7 @@ describe('startup', () => {
     const restart = await renderApp(null);
     await laterTasks();
     expect(restart).not.toHaveBeenCalled();
-    expect(screen.getByTestId('title')).toHaveTextContent('ar rtl ar:Language');
+    expect(screen.getByTestId('title')).toHaveTextContent(titleFor('ar', 'rtl'), { exact: true });
   });
 
   it('forgets the restart once the direction holds', async () => {
@@ -258,7 +270,7 @@ describe('a choice in the language sheet', () => {
     const onClose = jest.fn();
     await renderApp(<Sheet onClose={onClose} />);
     await choose('fr');
-    expect(screen.getByTestId('title')).toHaveTextContent('fr ltr fr:Language');
+    expect(screen.getByTestId('title')).toHaveTextContent(titleFor('fr', 'ltr'), { exact: true });
     expect(writeStored).toHaveBeenCalledWith({ language: 'fr' });
     expect(onClose).toHaveBeenCalled();
     expect(alert).not.toHaveBeenCalled();
@@ -267,7 +279,7 @@ describe('a choice in the language sheet', () => {
   it('asks to restart for a language written the other way, in that language', async () => {
     const restart = await renderApp(<Sheet />);
     await choose('ar');
-    expect(screen.getByTestId('title')).toHaveTextContent('ar rtl ar:Language');
+    expect(screen.getByTestId('title')).toHaveTextContent(titleFor('ar', 'rtl'), { exact: true });
     expect(alert).toHaveBeenCalledTimes(1);
     const [title, body, buttons] = alert.mock.calls[0] ?? [];
     expect(title).toBe('ar:Restart to change the layout');
@@ -290,7 +302,7 @@ describe('a choice in the language sheet', () => {
     await laterTasks();
     await settled();
     expect(logger.error.mock.calls).toEqual([reported]);
-    expect(screen.getByTestId('title')).toHaveTextContent('ar rtl ar:Language');
+    expect(screen.getByTestId('title')).toHaveTextContent(titleFor('ar', 'rtl'), { exact: true });
   });
 
   it('calls a restart the person asked for off when it unmounts first', async () => {
@@ -330,14 +342,14 @@ describe('a choice in the language sheet', () => {
     await renderApp(<Sheet />);
     await expect(choose('fr')).rejects.toThrow('no Intl data for fr');
     expect(mockStored).toEqual({ language: 'en' });
-    expect(screen.getByTestId('title')).toHaveTextContent('en ltr Language');
+    expect(screen.getByTestId('title')).toHaveTextContent(titleFor('en', 'ltr'), { exact: true });
   });
 
   it('keeps a choice of the current language without re-rendering it', async () => {
     await renderApp(<Sheet />);
     await choose('en');
     expect(writeStored).toHaveBeenCalledWith({ language: 'en' });
-    expect(screen.getByTestId('title')).toHaveTextContent('en ltr Language');
+    expect(screen.getByTestId('title')).toHaveTextContent(titleFor('en', 'ltr'), { exact: true });
   });
 });
 
@@ -380,7 +392,9 @@ describe('a restart from a task of its own', () => {
 describe('the language link', () => {
   it('switches to a pseudo-locale outside production and keeps it', async () => {
     await renderApp(<Link tag="en-XA" />);
-    expect(screen.getByTestId('title')).toHaveTextContent(/^en-XA ltr en-XA:Language$/);
+    expect(screen.getByTestId('title')).toHaveTextContent(titleFor('en-XA', 'ltr'), {
+      exact: true,
+    });
     expect(writeStored).toHaveBeenCalledWith({ language: 'en-XA' });
   });
 
@@ -407,18 +421,18 @@ describe('the device language while the app runs', () => {
     await renderApp(null);
     mockDevice = ['fr-FR'];
     await foreground();
-    expect(screen.getByTestId('title')).toHaveTextContent('fr ltr fr:Language');
+    expect(screen.getByTestId('title')).toHaveTextContent(titleFor('fr', 'ltr'), { exact: true });
   });
 
   it('keeps following the device after a link to a language the app does not ship', async () => {
     mockDevice = ['de-DE'];
     // `xx` is no registry language, so no product ships it, whatever its tier.
     await renderApp(<Link tag="xx" />);
-    expect(screen.getByTestId('title')).toHaveTextContent('de ltr de:Language');
+    expect(screen.getByTestId('title')).toHaveTextContent(titleFor('de', 'ltr'), { exact: true });
     expect(writeStored).not.toHaveBeenCalled();
     mockDevice = ['fr-FR'];
     await foreground();
-    expect(screen.getByTestId('title')).toHaveTextContent('fr ltr fr:Language');
+    expect(screen.getByTestId('title')).toHaveTextContent(titleFor('fr', 'ltr'), { exact: true });
   });
 
   it('keeps a chosen language over the device', async () => {
@@ -426,7 +440,7 @@ describe('the device language while the app runs', () => {
     await renderApp(null);
     mockDevice = ['fr-FR'];
     await foreground();
-    expect(screen.getByTestId('title')).toHaveTextContent('de ltr de:Language');
+    expect(screen.getByTestId('title')).toHaveTextContent(titleFor('de', 'ltr'), { exact: true });
   });
 });
 
