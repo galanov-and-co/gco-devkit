@@ -106,6 +106,7 @@ describe('the language sheet', () => {
   });
 
   it("puts the device's shipped languages first, in its order, and moves nothing for the others", async () => {
+    mockStored = {};
     mockDevice = ['de-AT', 'xx-YY', 'fr-CA'];
     await renderSheet();
     // An unshipped language is answered with English by the matcher; English does not move up.
@@ -118,6 +119,7 @@ describe('the language sheet', () => {
   });
 
   it("reads the device's languages again on each open", async () => {
+    mockStored = {};
     await render(
       <I18nProvider restart={() => Promise.resolve()}>
         <LanguageTrigger />
@@ -142,6 +144,47 @@ describe('the language sheet', () => {
     expect(result.current).toEqual(['fr-FR']);
     await rerender({ visible: false });
     expect(result.current).toEqual(['fr-FR']);
+  });
+
+  it("puts the chosen language first, then the device's, then the rest", async () => {
+    mockStored = { language: 'ja' };
+    mockDevice = ['de-AT', 'fr-CA'];
+    const base = sheetRows('en', keys, []).map((row) => row.tag);
+    const rows = sheetRows('en', keys, ['de-AT', 'fr-CA'], 'ja').map((row) => row.tag);
+    expect(rows).toEqual([
+      'ja',
+      'de',
+      'fr',
+      ...base.filter((tag) => !['ja', 'de', 'fr'].includes(tag)),
+    ]);
+    // The sheet passes the stored choice.
+    await renderSheet();
+    expect(listed().slice(0, 3)).toEqual(['ja', 'de', 'fr']);
+  });
+
+  it("puts a chosen device language first, the device's others after it", () => {
+    const base = sheetRows('en', keys, []).map((row) => row.tag);
+    const rows = sheetRows('en', keys, ['de', 'fr', 'it'], 'fr').map((row) => row.tag);
+    expect(rows).toEqual([
+      'fr',
+      'de',
+      'it',
+      ...base.filter((tag) => !['fr', 'de', 'it'].includes(tag)),
+    ]);
+  });
+
+  it("keeps the device's order when nothing was chosen; the resolved language does not move up", () => {
+    const base = sheetRows('en', keys, []).map((row) => row.tag);
+    const rows = sheetRows('en', keys, ['de', 'fr']).map((row) => row.tag);
+    expect(rows).toEqual(['de', 'fr', ...base.filter((tag) => tag !== 'de' && tag !== 'fr')]);
+    // `page` is the resolved language: in German, German stays where the device put it.
+    const inGerman = sheetRows('de', keys, ['fr', 'de']).map((row) => row.tag);
+    expect(inGerman.slice(0, 2)).toEqual(['fr', 'de']);
+  });
+
+  it('moves nothing for a chosen tag the app does not ship', () => {
+    const rows = sheetRows('en', keys, ['de', 'fr'], 'xx').map((row) => row.tag);
+    expect(rows).toEqual(sheetRows('en', keys, ['de', 'fr']).map((row) => row.tag));
   });
 
   it("moves no more than four of the device's languages", () => {

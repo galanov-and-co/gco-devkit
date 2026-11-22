@@ -35,6 +35,7 @@ import { Button, ButtonText } from '@/components/ui/button';
 
 import { deviceTags, useI18n } from './provider';
 import { sheetRows } from './sheet-rows';
+import { readStored } from './storage';
 
 export interface LanguageSheetProps {
   /** Whether the sheet is open. */
@@ -44,24 +45,37 @@ export interface LanguageSheetProps {
 }
 
 /**
- * The device's languages, read when the sheet opens and kept while it closes,
- * so its rows do not reorder as it slides away; the next open reads them again.
+ * A value read when the sheet opens and kept while it closes, so its rows do
+ * not reorder as it slides away after a choice; the next open reads it again.
  */
-export function useDeviceOnOpen(visible: boolean): readonly string[] {
-  const [device, setDevice] = useState<readonly string[]>(() => (visible ? deviceTags() : []));
+function useReadOnOpen<V>(visible: boolean, read: () => V, closed: V): V {
+  const [value, setValue] = useState<V>(() => (visible ? read() : closed));
   const [wasVisible, setWasVisible] = useState(visible);
   if (visible !== wasVisible) {
     setWasVisible(visible);
-    if (visible) setDevice(deviceTags());
+    if (visible) setValue(read());
   }
-  return device;
+  return value;
+}
+
+const NONE: readonly string[] = [];
+
+/** The device's languages, read on each open (`useReadOnOpen`). */
+export function useDeviceOnOpen(visible: boolean): readonly string[] {
+  return useReadOnOpen(visible, deviceTags, NONE);
+}
+
+/** The language the person chose, if any, read on each open (`useReadOnOpen`). */
+function useChosenOnOpen(visible: boolean): string | undefined {
+  return useReadOnOpen(visible, () => readStored().language, undefined);
 }
 
 export function LanguageSheet({ visible, onClose }: LanguageSheetProps) {
   const { locale, direction, t, setLanguage } = useI18n();
   const [query, setQuery] = useState('');
   const device = useDeviceOnOpen(visible);
-  const rows = useMemo(() => sheetRows(locale, t, device), [locale, t, device]);
+  const chosen = useChosenOnOpen(visible);
+  const rows = useMemo(() => sheetRows(locale, t, device, chosen), [locale, t, device, chosen]);
   const shown = useMemo(() => searchLanguages(rows, query), [rows, query]);
   const empty = shown.length === 0;
 
