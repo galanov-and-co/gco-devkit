@@ -74,7 +74,10 @@ catalog:
   browserslist: 4.29.5
   browserslist-config-baseline: 0.5.0
   daisyui: 5.8.1
-  dotenv: 18.0.10
+  # HELD at 17: dotenv 18 ships its own `dotenv` bin, which takes only `dotenv run [--] <command>`, and pnpm links
+  # it over dotenv-cli's `dotenv` in the website, which declares both, so every `dotenv -- <command>` script exits 1.
+  # dotenv 18 needs those scripts moved to one CLI first.
+  dotenv: 17.4.2
   dotenv-cli: 11.1.0
   drizzle-kit: 0.31.11
   drizzle-orm: 0.45.4
