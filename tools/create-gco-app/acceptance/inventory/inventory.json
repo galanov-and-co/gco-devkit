@@ -484,6 +484,7 @@
       "scaffolder|acceptance/harness/proof-of-work.unit.test.ts > coverage-drop attribution > attributes the drop to a file from a Go cover profile",
       "scaffolder|acceptance/harness/proof-of-work.unit.test.ts > coverage-drop attribution > attributes the drop to a file from an istanbul report",
       "scaffolder|acceptance/harness/proof-of-work.unit.test.ts > coverage-drop attribution > finds no breach in a broken-test run, though it carries the echoed --coverage flag",
+      "scaffolder|acceptance/harness/proof-of-work.unit.test.ts > coverage-drop attribution > names each failed Go test with its log lines, and none in a passing run",
       "scaffolder|acceptance/harness/proof-of-work.unit.test.ts > coverage-drop attribution > reads every refused metric from the website and worker threshold lines",
       "scaffolder|acceptance/harness/proof-of-work.unit.test.ts > coverage-drop attribution > reads the Go gate's verdict line, and none from a broken-test run",
       "scaffolder|acceptance/harness/proof-of-work.unit.test.ts > eslint JSON attribution > carries no a11y finding when another rule failed the copy, though `a11y` is in its paths",

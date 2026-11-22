@@ -1878,6 +1878,30 @@ export function goCoverageGateBreach(
 }
 
 /**
+ * Every failed Go test `go test` reported: each `--- FAIL: <name>` line with
+ * the indented log lines that follow it without `-v`, as `make test-cover`
+ * runs it, which name the assertion that failed. A
+ * failure message that shows only the output's tail loses them when the
+ * packages after the failing one fill that tail.
+ */
+export function goTestFailures(output: string): string[] {
+  const failures: string[] = [];
+  let current: string[] | undefined;
+  for (const line of withoutAnsi(output).split('\n')) {
+    if (/^\s*--- FAIL: /.test(line)) {
+      current = [line];
+      failures.push('');
+    } else if (current && /^\s{4,}\S/.test(line) && !/^\s*--- (PASS|SKIP): /.test(line)) {
+      current.push(line);
+    } else {
+      current = undefined;
+    }
+    if (current) failures[failures.length - 1] = current.join('\n');
+  }
+  return failures;
+}
+
+/**
  * Statement hits istanbul recorded for the one file whose path ends in
  * `/<suffix>`, from a `coverage-final.json` report; undefined when the report
  * does not hold that file.

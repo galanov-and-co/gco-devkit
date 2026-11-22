@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -17,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/require"
+	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/database"
@@ -117,14 +120,7 @@ func NewTestDatabaseURL(t *testing.T) string {
 
 	ctx := context.Background()
 
-	container, err := postgres.Run(ctx, "postgres:17",
-		postgres.WithDatabase("test"),
-		// The image's entrypoint runs a temporary server to initialise the database, then restarts it, and the
-		// published port accepts a connection before the final server listens. Waiting only for the port let a
-		// test connect into that restart and read "connection reset by peer"; the module's strategy also waits
-		// for the second "ready to accept connections" line.
-		postgres.BasicWaitStrategies(),
-	)
+	container, err := startPostgres(ctx)
 	require.NoError(t, err)
 
 	t.Cleanup(func() {
@@ -144,6 +140,88 @@ func NewTestDatabaseURL(t *testing.T) string {
 	runMigrations(t, pool)
 
 	return connStr
+}
+
+// startPostgres starts a Postgres container under the reaper lock. hooks run after the lock's own.
+func startPostgres(ctx context.Context, hooks ...testcontainers.ContainerLifecycleHooks) (*postgres.PostgresContainer, error) {
+	lock := &reaperLock{}
+	defer lock.release()
+
+	container, err := postgres.Run(ctx, "postgres:17",
+		postgres.WithDatabase("test"),
+		// The image's entrypoint runs a temporary server to initialise the database, then restarts it, and the
+		// published port accepts a connection before the final server listens. Waiting only for the port let a
+		// test connect into that restart and read "connection reset by peer"; the module's strategy also waits
+		// for the second "ready to accept connections" line.
+		postgres.BasicWaitStrategies(),
+		testcontainers.WithAdditionalLifecycleHooks(append([]testcontainers.ContainerLifecycleHooks{lock.hooks()}, hooks...)...),
+	)
+	if err != nil {
+		return container, fmt.Errorf("start the test database: %w", err)
+	}
+
+	return container, nil
+}
+
+// reaperLockName is the file, in the temporary directory, that a test binary locks while it creates a container.
+const reaperLockName = "gco-testcontainers-reaper.lock"
+
+// reaperLock holds reaperLockName from just before a container is created until it is created and connected to the
+// session's reaper (Ryuk), the step in which Testcontainers finds the reaper or starts it.
+//
+// Every package's test binary of a `go test ./...` run shares one Testcontainers session, and so one reaper
+// container, reaper_<session>, which the first binary to create a container starts. A binary that finds the reaper
+// created but not yet running fails at once (`unexpected container status "created"`); one that races to create it
+// too hits a name conflict and retries for at most 20 s. On a loaded host the reaper's start is slow enough for
+// both. Under the lock one binary at a time finds or starts the reaper, and holds the lock until its container is
+// created and connected to it, so each later binary finds the reaper running. The lock is an flock, so the kernel
+// releases it if its holder dies.
+type reaperLock struct {
+	once sync.Once
+	file *os.File
+}
+
+func (l *reaperLock) hooks() testcontainers.ContainerLifecycleHooks {
+	return testcontainers.ContainerLifecycleHooks{
+		PreCreates: []testcontainers.ContainerRequestHook{
+			func(context.Context, testcontainers.ContainerRequest) error { return l.acquire() },
+		},
+		PostCreates: []testcontainers.ContainerHook{
+			func(context.Context, testcontainers.Container) error {
+				l.release()
+				return nil
+			},
+		},
+	}
+}
+
+func (l *reaperLock) acquire() error {
+	file, err := os.OpenFile(reaperLockPath(), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return fmt.Errorf("open the reaper lock: %w", err)
+	}
+
+	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX); err != nil {
+		_ = file.Close()
+		return fmt.Errorf("take the reaper lock: %w", err)
+	}
+
+	l.file = file
+
+	return nil
+}
+
+// release drops the lock, once: after the container is created, or when the start failed before that.
+func (l *reaperLock) release() {
+	l.once.Do(func() {
+		if l.file != nil {
+			_ = l.file.Close()
+		}
+	})
+}
+
+func reaperLockPath() string {
+	return filepath.Join(os.TempDir(), reaperLockName)
 }
 
 <% const boundPostgres = (it.componentDatabases || []).find((d) => d.type === 'postgres'); -%>

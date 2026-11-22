@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/openapi-toolkit",
-  "version": "2.2.1",
+  "version": "3.0.0",
   "type": "module",
   "repository": {
     "type": "git",
@@ -45,8 +45,10 @@
   "dependencies": {
     "@redocly/cli": "^2.39.0",
     "js-yaml": "^5.4.2",
-    "orval": "^8.46.0",
     "tsx": "^4.21.0"
+  },
+  "peerDependencies": {
+    "orval": "^8.46.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -62,6 +64,7 @@
     "eslint-plugin-import-x": "^4.17.1",
     "eslint-plugin-promise": "^7.3.0",
     "globals": "^17.0.0",
+    "orval": "8.48.0",
     "prettier": "^3.0.0",
     "typescript": "^6.0.0",
     "typescript-eslint": "^8.59.1",

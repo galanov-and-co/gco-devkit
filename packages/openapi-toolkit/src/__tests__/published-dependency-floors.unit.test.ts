@@ -1,6 +1,10 @@
 /**
- * Guards the floors this package PUBLISHES: no `dependencies` range may admit a
- * version below the first release clear of the advisories recorded here.
+ * Guards the floors this package PUBLISHES: no `dependencies` or `peerDependencies`
+ * range may admit a version below the first release clear of the advisories
+ * recorded here. A peer is a floor the consumer installs against, so it is
+ * published exactly as a dependency is: orval is a peer (gco-devkit#1232) and keeps
+ * its row. A peer may be a `||` union of carets, the shape Renovate widens a
+ * peer to, and every member is held to the floor.
  *
  * REGRESSION SNAPSHOT AS OF 2026-09-26, NOT AN ADVISORY MONITOR. The table below
  * records the advisories known on that day (OSV `api.osv.dev/v1/query`) and the
@@ -24,6 +28,7 @@ const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..', '..');
 
 interface Manifest {
   dependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
 }
 
 const manifest = JSON.parse(
@@ -31,6 +36,9 @@ const manifest = JSON.parse(
 ) as Manifest;
 
 const dependencies = manifest.dependencies ?? {};
+const peerDependencies = manifest.peerDependencies ?? {};
+/** Every range this package publishes: its dependencies and its peers. */
+const published: Record<string, string> = { ...dependencies, ...peerDependencies };
 
 interface AdvisoryRecord {
   /** First release clear of every advisory in `advisories`, or `null` when none was known. */
@@ -39,7 +47,7 @@ interface AdvisoryRecord {
 }
 
 /**
- * One row per published dependency — a dependency with no row fails the key-set
+ * One row per published dependency or peer — one with no row fails the key-set
  * test, so a new one cannot land without a recorded decision.
  */
 const ADVISORY_CLEAN_AS_OF_2026_09_26: Record<string, AdvisoryRecord> = {
@@ -85,6 +93,16 @@ function caretFloor(range: string): Version | null {
   return [Number(match[1]), Number(match[2]), Number(match[3])];
 }
 
+/**
+ * The floors of a published range: one for a dependency's `^MAJOR.MINOR.PATCH`, one per
+ * member for a peer's `||` union of carets, or `null` for any other shape.
+ */
+function rangeFloors(range: string, isPeer: boolean): Version[] | null {
+  const members = isPeer ? range.split('||').map((member) => member.trim()) : [range];
+  const floors = members.map(caretFloor);
+  return floors.every((floor): floor is Version => floor !== null) ? floors : null;
+}
+
 function parseVersion(version: string): Version {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
   if (match === null) throw new Error(`not a MAJOR.MINOR.PATCH version: ${version}`);
@@ -98,10 +116,40 @@ function isBelow(a: Version, b: Version): boolean {
   return false;
 }
 
+/** Each published range that admits a version below its first advisory-clean release. */
+function floorOffenders(
+  ranges: Record<string, string>,
+  peers: ReadonlySet<string>,
+  table: Record<string, AdvisoryRecord>,
+): string[] {
+  const offenders: string[] = [];
+  // Package names are ASCII identifiers: order them by code unit, never by the
+  // runtime's locale (`portfolio/rules/i18n.md` §4).
+  for (const [name, range] of Object.entries(ranges).sort(([a], [b]) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  )) {
+    const floors = rangeFloors(range, peers.has(name));
+    const firstClean = table[name]?.firstClean ?? null;
+    if (floors === null || firstClean === null) continue;
+    for (const floor of floors) {
+      if (isBelow(floor, parseVersion(firstClean))) {
+        offenders.push(`${name} ${range} admits ${floor.join('.')} < ${firstClean}`);
+      }
+    }
+  }
+  return offenders;
+}
+
+const PEERS = new Set(Object.keys(peerDependencies));
+
 describe('published dependency floors', () => {
-  test('every published dependency has a recorded advisory decision', () => {
+  test('no package is both a dependency and a peer, so one range is published for each', () => {
+    expect(Object.keys(dependencies).filter((name) => name in peerDependencies)).toEqual([]);
+  });
+
+  test('every published dependency and peer has a recorded advisory decision', () => {
     expect(Object.keys(ADVISORY_CLEAN_AS_OF_2026_09_26).sort()).toEqual(
-      Object.keys(dependencies).sort(),
+      Object.keys(published).sort(),
     );
   });
 
@@ -113,30 +161,31 @@ describe('published dependency floors', () => {
     expect(inconsistent).toEqual([]);
   });
 
-  test('every published range is a ^MAJOR.MINOR.PATCH floor', () => {
-    const malformed = Object.entries(dependencies)
-      .filter(([, range]) => caretFloor(range) === null)
+  test('every published range is a ^MAJOR.MINOR.PATCH floor, or a peer union of them', () => {
+    const malformed = Object.entries(published)
+      .filter(([name, range]) => rangeFloors(range, PEERS.has(name)) === null)
       .map(([name, range]) => `${name} ${range}`);
 
     expect(malformed).toEqual([]);
   });
 
   test('no published floor admits a version below its first advisory-clean release', () => {
-    const offenders: string[] = [];
+    expect(floorOffenders(published, PEERS, ADVISORY_CLEAN_AS_OF_2026_09_26)).toEqual([]);
+  });
 
-    // Package names are ASCII identifiers: order them by code unit, never by the
-    // runtime's locale (`portfolio/rules/i18n.md` §4).
-    for (const [name, range] of Object.entries(dependencies).sort(([a], [b]) =>
-      a < b ? -1 : a > b ? 1 : 0,
-    )) {
-      const floor = caretFloor(range);
-      const firstClean = ADVISORY_CLEAN_AS_OF_2026_09_26[name]?.firstClean ?? null;
-      if (floor === null || firstClean === null) continue;
-      if (isBelow(floor, parseVersion(firstClean))) {
-        offenders.push(`${name} ${range} admits ${floor.join('.')} < ${firstClean}`);
-      }
-    }
-
-    expect(offenders).toEqual([]);
+  test('holds every member of a peer union to the floor', () => {
+    const peer = new Set(['orval']);
+    expect(rangeFloors('^8.46.0 || ^9.0.0', true)).toEqual([
+      [8, 46, 0],
+      [9, 0, 0],
+    ]);
+    expect(rangeFloors('^8.46.0 || ^9.0.0', false)).toBeNull();
+    expect(rangeFloors('^8.46.0 || >=9', true)).toBeNull();
+    expect(
+      floorOffenders({ orval: '^8.46.0 || ^9.0.0' }, peer, ADVISORY_CLEAN_AS_OF_2026_09_26),
+    ).toEqual([]);
+    expect(
+      floorOffenders({ orval: '^8.30.0 || ^9.0.0' }, peer, ADVISORY_CLEAN_AS_OF_2026_09_26),
+    ).toEqual(['orval ^8.30.0 || ^9.0.0 admits 8.30.0 < 8.31.0']);
   });
 });
