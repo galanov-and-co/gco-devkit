@@ -14,6 +14,7 @@ import {
   machineWords,
   sessionPatterns,
   minimiseConfigRead,
+  packageRoots,
   scrub,
   scrubCapture,
   ServerNames,
@@ -565,5 +566,39 @@ describe('ServerNames', () => {
     names.reset();
     names.learn(['zeta']);
     expect(names.apply(['zeta', 1, null, true])).toEqual(['server-1', 1, null, true]);
+  });
+});
+
+// Codex's user agent echoes the client's name and version, which moves at every release.
+describe('the package’s version in Codex’s user agent', () => {
+  it('is replaced by the placeholder, and found as residue until it is', () => {
+    const agent = 'codex/0.169.0 (Mac OS <version>; arm64) unknown (@galanov-and-co/agent; 1.0.1)';
+    expect(scrub(agent)).toBe(
+      'codex/0.169.0 (Mac OS <version>; arm64) unknown (@galanov-and-co/agent; <version>)',
+    );
+    expect(findResidue({ userAgent: agent })).toEqual([{ path: '$.userAgent', class: 'version' }]);
+    expect(findResidue({ userAgent: scrub(agent) })).toEqual([]);
+  });
+});
+
+// A harness package records from its own root, which it names through its recordings folder (D3).
+describe('packageRoots', () => {
+  it('holds the agent package’s root, and the recording package’s when it names its recordings folder', () => {
+    expect(packageRoots({})).toEqual([PACKAGE_ROOT]);
+    expect(scrub(`${PACKAGE_ROOT}/x and ${resolve(PACKAGE_ROOT, '../..')}/gco-wiki`)).toBe(
+      '<package>/x and <checkout>/gco-wiki',
+    );
+  });
+
+  it('refuses a recordings folder that is not a package’s tests/contract/recordings', () => {
+    expect(() =>
+      packageRoots({ AGENT_RECORDINGS_DIR: '/x/packages/agent-codex/recordings' }),
+    ).toThrow(/not a package's tests\/contract\/recordings/);
+    expect(() =>
+      packageRoots({ AGENT_RECORDINGS_DIR: '/x/tests/contract/recordings-old' }),
+    ).toThrow();
+    expect(
+      packageRoots({ AGENT_RECORDINGS_DIR: '/x/packages/agent-codex/tests/contract/recordings' }),
+    ).toEqual([PACKAGE_ROOT, '/x/packages/agent-codex']);
   });
 });

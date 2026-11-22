@@ -5,7 +5,7 @@ import { createCodexHarness } from '../../src/adapter.js';
 import type { CodexTransport, Frame } from '../../src/transport.js';
 import { fakeCodex, flush, HAPPY, TURN } from '../fake/codex-server.js';
 import { codexSpec, onThread } from '../fake/codex-session.js';
-import { PROBE_METHOD, recordingTransport } from '../live/codex-transport.js';
+import { PROBE_METHOD, reachedEcho, recordingTransport } from '../live/codex-transport.js';
 
 const MACHINE = ['zeta-private', 'alpha-private'];
 
@@ -114,5 +114,31 @@ describe('recordingTransport (D3)', () => {
       { id: 4, result: { config: { mcp_servers: { 'server-1': {} } } } },
       { id: 4, result: { decision: 'accept', note: 'server-1' } },
     ]);
+  });
+});
+
+// L16's check below `full`: a residue call's completed item must not carry what the echo server would answer.
+describe('reachedEcho (L16)', () => {
+  const call = (fields: Record<string, unknown>) => ({
+    type: 'mcpToolCall',
+    server: 'codex',
+    tool: 'read_mcp_resource',
+    arguments: { server: 'echo', uri: 'echo://ping' },
+    ...fields,
+  });
+
+  it('finds the echo answer in a result or an error, by `pong` or by the text sent', () => {
+    expect(
+      reachedEcho(call({ result: { content: [{ type: 'text', text: 'pong W1' }] } }), 'W1'),
+    ).toBe(true);
+    expect(reachedEcho(call({ result: { contents: [{ text: 'W1' }] } }), 'W1')).toBe(true);
+    expect(reachedEcho(call({ error: { message: 'pong W1' } }), 'W1')).toBe(true);
+  });
+
+  it('finds nothing in a residue call that reached no server, though its arguments name echo', () => {
+    expect(
+      reachedEcho(call({ result: null, error: { message: "unknown MCP server 'echo'" } }), 'W1'),
+    ).toBe(false);
+    expect(reachedEcho(call({ result: { resources: [] }, error: null }), 'W1')).toBe(false);
   });
 });

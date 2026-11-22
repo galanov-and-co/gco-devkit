@@ -5,7 +5,7 @@
 
 import { realpathSync } from 'node:fs';
 import { hostname, tmpdir, userInfo } from 'node:os';
-import { resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 
 export type SecretClass =
   | 'key'
@@ -53,6 +53,30 @@ const realpaths = (path: string): string[] => {
 
 /** The agent package's root: the echo server's script and the cwd sit under it (D3). */
 const PACKAGE_ROOT = resolve(import.meta.dirname, '../..');
+
+/**
+ * The checkout the packages sit in: Codex names folders in it, such as a writable root a project config grants (D3).
+ */
+const CHECKOUT_ROOT = resolve(PACKAGE_ROOT, '../..');
+
+/**
+ * The package roots a capture's paths sit under: the agent package's, and that of the harness package recording, which
+ * names its recordings folder, `<root>/tests/contract/recordings`, in `AGENT_RECORDINGS_DIR` (its vitest.core.ts): a
+ * session there runs in its own root (D3).
+ */
+export function packageRoots(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string[] {
+  const recordings = env['AGENT_RECORDINGS_DIR'];
+  if (recordings === undefined) return [PACKAGE_ROOT];
+  const folder = resolve(recordings);
+  if (!folder.endsWith(`${sep}${join('tests', 'contract', 'recordings')}`)) {
+    throw new Error(
+      `AGENT_RECORDINGS_DIR names ${folder}, not a package's tests/contract/recordings: its root is unknown`,
+    );
+  }
+  return [PACKAGE_ROOT, resolve(folder, '../../..')];
+}
 
 /**
  * Names too common to scrub as words: CI's and a container's accounts and hosts, and each placeholder's own word, which
@@ -215,17 +239,29 @@ const VALUE_PATTERNS: readonly ValuePattern[] = [
     pattern: /\((Mac OS|macOS|Linux|Windows NT|Windows) \d[^;)]*;/g,
     replace: '($1 <version>;',
   },
-  // The node that runs the tests and the agent package's root, before the temporary and home folders either may sit
-  // under: the echo MCP server's command and script, so a replay compares them on any machine (D3).
+  // Codex's `initialize` user agent ends with the client it was given, this package's name and own version, which
+  // moves at every release as `clientInfo.version` does.
+  {
+    class: 'version',
+    pattern: /\(@galanov-and-co\/agent; (?!<version>\))[^;)]+\)/g,
+    replace: '(@galanov-and-co/agent; <version>)',
+  },
+  // The node that runs the tests, the package roots and the checkout they sit in, before the temporary and home
+  // folders any may sit under: the echo MCP server's command and script, so a replay compares them on any machine (D3).
   ...pathPatterns(realpaths(process.execPath)).map((pattern) => ({
     class: 'machine' as const,
     pattern,
     replace: '<node>',
   })),
-  ...pathPatterns(realpaths(PACKAGE_ROOT)).map((pattern) => ({
+  ...pathPatterns(packageRoots().flatMap(realpaths)).map((pattern) => ({
     class: 'machine' as const,
     pattern,
     replace: '<package>',
+  })),
+  ...pathPatterns(realpaths(CHECKOUT_ROOT)).map((pattern) => ({
+    class: 'machine' as const,
+    pattern,
+    replace: '<checkout>',
   })),
   // This machine's temporary directory, as `os.tmpdir()` and as its real path name it.
   // macOS's per-user TMPDIR, under `/var/folders` or, as its real path, `/private/var/folders`.

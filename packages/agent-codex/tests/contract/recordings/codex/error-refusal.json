@@ -3,7 +3,7 @@
   "version": "0.157.1",
   "recordedAt": "2026-10-05T02:44:46.410Z",
   "source": "docs",
-  "ref": "packages/agent-codex/src/protocol/v2/{ErrorNotification.ts l.6, TurnError.ts l.7, CodexErrorInfo.ts l.12 (cyberPolicy)} at @openai/codex 0.157.1; around the live tooling-none capture, with the case's tools (none)",
+  "ref": "packages/agent-codex/src/protocol/v2/{ErrorNotification.ts l.6, TurnError.ts l.7, CodexErrorInfo.ts l.12 (cyberPolicy)} at @openai/codex 0.157.1; around the live tooling-none capture, with the case's tools (none); its bare thread's config as src/config.ts sends it, with `view_image` off",
   "case": "error-refusal",
   "frames": [
     {
@@ -31,7 +31,7 @@
           "received": {
             "id": 1,
             "result": {
-              "userAgent": "@galanov-and-co/agent/0.157.1 (Mac OS <version>; arm64) unknown (@galanov-and-co/agent; 0.1.0)",
+              "userAgent": "@galanov-and-co/agent/0.157.1 (Mac OS <version>; arm64) unknown (@galanov-and-co/agent; <version>)",
               "codexHome": "<home>/.codex",
               "platformFamily": "unix",
               "platformOs": "macos"
@@ -638,6 +638,7 @@
                   "apps": false,
                   "shell_snapshot": false,
                   "shell_tool": false,
+                  "view_image": false,
                   "hooks": false
                 },
                 "web_search": "disabled",
