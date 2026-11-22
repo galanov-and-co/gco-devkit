@@ -106,7 +106,7 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "gco-frontend-deploy-production.yml#check-release-exists",
   "gco-frontend-deploy-production.yml#deploy-frontend-production",
   // The opt-in pseudo-locale scans before a production deploy: pinned with every other job of
-  // their workflows by `CLOUDFLARE_API_TOKEN`, and jobs of their own so the deploy job installs nothing.
+  // their workflows by `CLOUDFLARE__CI__WORKERS_RW_TOKEN`, and jobs of their own so the deploy job installs nothing.
   "gco-frontend-deploy-production.yml#pseudo-scan",
   "gco-frontend-deploy-staging.yml#validate-inputs",
   "gco-frontend-deploy-staging.yml#deploy-frontend-staging",

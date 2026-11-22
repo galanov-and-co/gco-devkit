@@ -39,9 +39,6 @@ on:
         type: boolean
         default: false
     secrets:
-      # Kept until every repository can read CLOUDFLARE__CI__WORKERS_RW_TOKEN: one outside its selected list cannot.
-      CLOUDFLARE_API_TOKEN:
-        required: false
       CLOUDFLARE__CI__WORKERS_RW_TOKEN:
         required: false
       GH__CI__PACKAGES_R_TOKEN:
@@ -463,8 +460,7 @@ jobs:
           service-path: ${{ inputs.frontend-path }}
           environment: production
           route-change: ${{ inputs.route-change }}
-          # Kept until every repository can read CLOUDFLARE__CI__WORKERS_RW_TOKEN: one outside its selected list cannot.
-          cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN }}
 
       - name: Verify the live site
         uses: galanov-and-co/gco-devkit/.github/actions/verify-deployment@v1
@@ -477,8 +473,7 @@ jobs:
           # The probe requests `/` under the site URL's path: the root a sole frontend serves, or
           # https://example.com/admin/ for a frontend that serves a path (several on one host).
           version-probe-path: /
-          # Kept until every repository can read CLOUDFLARE__CI__WORKERS_RW_TOKEN: one outside its selected list cannot.
-          cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN }}
 
       - name: Production deployment summary
         env:

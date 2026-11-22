@@ -58,8 +58,8 @@ on:
           The name of the secret holding the Cloudflare token, read in the jobs that set `environment:`. A caller
           whose token is its own environment's secret names it here (gco-platform) and calls with `secrets: inherit`:
           a job bound to an environment reads that environment's secret by this name though this workflow does not
-          declare it (measured by a one-off `secrets: inherit` run in gco-devkit, 2026-11-13). Falls back to
-          `CLOUDFLARE_API_TOKEN` while the full-name copy is shared only with selected repositories.
+          declare it (measured by a one-off `secrets: inherit` run in gco-devkit, 2026-11-13). No fallback name
+          is read.
         required: false
         type: string
         default: CLOUDFLARE__CI__WORKERS_RW_TOKEN
@@ -70,9 +70,6 @@ on:
         type: string
         default: CLOUDFLARE__CI_PROD__ACCOUNT_ID
     secrets:
-      # Kept until every repository can read CLOUDFLARE__CI__WORKERS_RW_TOKEN: one outside its selected list cannot.
-      CLOUDFLARE_API_TOKEN:
-        required: false
       CLOUDFLARE__CI__WORKERS_RW_TOKEN:
         required: false
       # `migrate-d1` and `pseudo-scan` install workspace dependencies (apply-d1-migrations needs the
@@ -263,8 +260,7 @@ jobs:
           service-path: ${{ inputs.service-path }}
           environment: ${{ inputs.environment }}
           route-change: ${{ inputs.route-change }}
-          # Kept until every repository can read CLOUDFLARE__CI__WORKERS_RW_TOKEN: one outside its selected list cannot.
-          cloudflare-api-token: ${{ secrets[inputs.cloudflare-api-token-secret] || secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-api-token: ${{ secrets[inputs.cloudflare-api-token-secret] }}
 
       - name: Apply D1 migrations
         uses: galanov-and-co/gco-devkit/.github/actions/apply-d1-migrations@v1
@@ -272,8 +268,7 @@ jobs:
           database-name: ${{ inputs.database-name }}
           environment: ${{ inputs.environment }}
           migrations-path: ${{ inputs.migrations-path }}
-          # Kept until every repository can read CLOUDFLARE__CI__WORKERS_RW_TOKEN: one outside its selected list cannot.
-          cloudflare-api-token: ${{ secrets[inputs.cloudflare-api-token-secret] || secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-api-token: ${{ secrets[inputs.cloudflare-api-token-secret] }}
           cloudflare-account-id: ${{ secrets[inputs.cloudflare-account-id-secret] }}
 
   pseudo-scan:
@@ -423,8 +418,7 @@ jobs:
           service-path: ${{ inputs.service-path }}
           environment: ${{ inputs.environment }}
           route-change: ${{ inputs.route-change }}
-          # Kept until every repository can read CLOUDFLARE__CI__WORKERS_RW_TOKEN: one outside its selected list cannot.
-          cloudflare-api-token: ${{ secrets[inputs.cloudflare-api-token-secret] || secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-api-token: ${{ secrets[inputs.cloudflare-api-token-secret] }}
           cloudflare-account-id: ${{ secrets[inputs.cloudflare-account-id-secret] }}
 
       - name: Post-deploy smoke check
