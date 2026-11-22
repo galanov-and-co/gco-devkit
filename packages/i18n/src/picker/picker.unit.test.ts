@@ -103,6 +103,7 @@ function press(target: Element, key: string): KeyboardEvent {
 beforeEach(() => {
   clearCookies();
   hidePopover.mockClear();
+  shownOrder = [];
   // No browser language matches, so the list keeps its own order unless a test sets one.
   setLanguages(['xx']);
   fetched = [];
@@ -364,6 +365,46 @@ describe('the chosen language', () => {
     search().focus();
     press(search(), 'ArrowDown');
     expect(document.activeElement).toBe(link('es'));
+  });
+
+  it('finds the locale cookie behind another cookie', () => {
+    // A cookie on a longer path is sent first, so the other cookie leads the string.
+    const before = location.href;
+    history.pushState(null, '', '/en/');
+    try {
+      document.cookie = localeCookie('es');
+      document.cookie = 'lang-offer=1; Path=/en';
+      expect(document.cookie).toBe('lang-offer=1; locale=es');
+      setLanguages(['fr-CA', 'de']);
+      load();
+      expect(visibleTags()).toEqual(['es', 'fr', 'de', 'ar', 'en', 'is', 'pt', 'pt-PT']);
+    } finally {
+      document.cookie = 'lang-offer=; Path=/en; Max-Age=0';
+      history.pushState(null, '', before);
+    }
+  });
+
+  it('takes the first of two locale cookies, as the browser sends the one on the longer path first', () => {
+    const before = location.href;
+    history.pushState(null, '', '/en/');
+    try {
+      document.cookie = localeCookie('es');
+      document.cookie = 'locale=is; Path=/en';
+      expect(document.cookie).toBe('locale=is; locale=es');
+      setLanguages(['fr-CA', 'de']);
+      load();
+      expect(visibleTags()).toEqual(['is', 'fr', 'de', 'ar', 'en', 'es', 'pt', 'pt-PT']);
+    } finally {
+      document.cookie = 'locale=; Path=/en; Max-Age=0';
+      history.pushState(null, '', before);
+    }
+  });
+
+  it('ranks the chosen row first within a search rank group', () => {
+    document.cookie = localeCookie('pt-PT');
+    load();
+    type('portugu');
+    expect(visibleTags()).toEqual(['pt-PT', 'pt']);
   });
 
   it.each([
