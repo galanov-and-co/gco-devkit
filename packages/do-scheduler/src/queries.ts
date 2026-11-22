@@ -9,7 +9,7 @@ import { TABLE } from './table.js';
 export const OBJECT_WIDE_REF = '';
 
 /** The due read: armed rows due by a time, in due order, a batch at a time. */
-export const DUE_SQL = `SELECT task, ref, due_at, attempts FROM ${TABLE}
+export const DUE_SQL = `SELECT task, ref, due_at, cron, attempts FROM ${TABLE}
   WHERE due_at IS NOT NULL AND due_at <= ? ORDER BY due_at LIMIT ?`;
 
 /** The earliest-due read the run's end and every re-arm make. */
@@ -18,12 +18,14 @@ export const EARLIEST_SQL = `SELECT due_at FROM ${TABLE} WHERE due_at IS NOT NUL
 // A type, not an interface: `exec`'s row type must satisfy `Record<string, SqlStorageValue>`, which an interface
 // does not.
 // eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- see above
-type DueRow = { task: string; ref: string; due_at: number; attempts: number };
+type DueRow = { task: string; ref: string; due_at: number; cron: string | null; attempts: number };
 
 export interface DueTask {
   task: string;
   ref: string;
   dueAt: number;
+  /** The task's cron expression; `null` for a task that runs once. */
+  cron: string | null;
   attempts: number;
 }
 
@@ -33,20 +35,25 @@ export interface FailedTask {
   failedAt: number;
 }
 
-/** Schedules a task that runs once, replacing the row under the same name and ref. */
-export function upsertOnce(
+/**
+ * Schedules a task, replacing the row under the same name and ref: once when `cron` is `null`, else repeating on
+ * `cron` from `dueAt`, its first match.
+ */
+export function upsertTask(
   sql: SqlStorage,
-  row: { task: string; ref: string; dueAt: number; now: number },
+  row: { task: string; ref: string; dueAt: number; cron: string | null; now: number },
 ): void {
   sql
     .exec(
       `INSERT INTO ${TABLE} (task, ref, due_at, cron, attempts, failed_at, created_at, updated_at)
-       VALUES (?, ?, ?, NULL, 0, NULL, ?, ?)
+       VALUES (?, ?, ?, ?, 0, NULL, ?, ?)
        ON CONFLICT (task, ref) DO UPDATE SET
-         due_at = excluded.due_at, cron = NULL, attempts = 0, failed_at = NULL, updated_at = excluded.updated_at`,
+         due_at = excluded.due_at, cron = excluded.cron, attempts = 0, failed_at = NULL,
+         updated_at = excluded.updated_at`,
       row.task,
       row.ref,
       row.dueAt,
+      row.cron,
       row.now,
       row.now,
     )
@@ -74,7 +81,13 @@ export function dueTasks(sql: SqlStorage, now: number, limit: number): DueTask[]
   return sql
     .exec<DueRow>(DUE_SQL, now, limit)
     .toArray()
-    .map((row) => ({ task: row.task, ref: row.ref, dueAt: row.due_at, attempts: row.attempts }));
+    .map((row) => ({
+      task: row.task,
+      ref: row.ref,
+      dueAt: row.due_at,
+      cron: row.cron,
+      attempts: row.attempts,
+    }));
 }
 
 export function earliestDueAt(sql: SqlStorage): number | null {
@@ -83,9 +96,10 @@ export function earliestDueAt(sql: SqlStorage): number | null {
 }
 
 /**
- * The write before a handler runs: its attempt number, its next try, and `failed_at` ahead of a last attempt. It
- * applies only while the row still holds what the due read saw (`seen`), and says whether it did: a row cancelled or
- * scheduled again since the read is left as it is, and its handler does not run.
+ * The write before a handler runs: its attempt number, its next try, and `failed_at` ahead of a last attempt. A
+ * `failedAt` of `null` keeps the row's own, so a repeating task that gave up at an earlier match stays failed until a
+ * success clears it. It applies only while the row still holds what the due read saw (`seen`), and says whether it
+ * did: a row cancelled or scheduled again since the read is left as it is, and its handler does not run.
  */
 export function writeAhead(
   sql: SqlStorage,
@@ -95,7 +109,7 @@ export function writeAhead(
   return (
     sql
       .exec(
-        `UPDATE ${TABLE} SET attempts = ?, due_at = ?, failed_at = ?, updated_at = ?
+        `UPDATE ${TABLE} SET attempts = ?, due_at = ?, failed_at = COALESCE(?, failed_at), updated_at = ?
          WHERE task = ? AND ref = ? AND due_at = ? AND attempts = ? RETURNING 1`,
         next.attempts,
         next.dueAt,
@@ -121,6 +135,31 @@ export function deleteIfUnchanged(
   sql
     .exec(
       `DELETE FROM ${TABLE} WHERE task = ? AND ref = ? AND due_at IS ? AND attempts = ?`,
+      row.task,
+      row.ref,
+      row.dueAt,
+      row.attempts,
+    )
+    .toArray();
+}
+
+/**
+ * Moves a repeating task that succeeded to its next match, `null` when it has none, and clears its attempts and
+ * `failed_at`, only if the row still holds what the run wrote, as `deleteIfUnchanged()` does for a task that runs once.
+ * With no next match the row is marked failed instead, so it neither stays armed nor loses its record.
+ */
+export function advanceIfUnchanged(
+  sql: SqlStorage,
+  row: { task: string; ref: string; dueAt: number | null; attempts: number },
+  next: { dueAt: number | null; now: number },
+): void {
+  sql
+    .exec(
+      `UPDATE ${TABLE} SET due_at = ?, attempts = 0, failed_at = ?, updated_at = ?
+       WHERE task = ? AND ref = ? AND due_at IS ? AND attempts = ?`,
+      next.dueAt,
+      next.dueAt === null ? next.now : null,
+      next.now,
       row.task,
       row.ref,
       row.dueAt,

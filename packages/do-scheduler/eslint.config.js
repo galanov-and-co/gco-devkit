@@ -39,7 +39,23 @@ export default defineConfig([
   {
     ...createTestConfig(local, globals.worker, import.meta.dirname),
     files: ['test/**/*.ts', 'vitest.config.ts'],
+    ignores: ['test/boundary/**'],
     languageOptions: { globals: { ...globals.worker, ...globals.node }, ...testProject },
+  },
+
+  // ============================================================================
+  // The bundle boundary: runs in Node
+  // ============================================================================
+  {
+    ...createTestConfig(local, globals.node, import.meta.dirname),
+    files: ['test/boundary/**/*.ts', 'vitest.boundary.config.ts'],
+    languageOptions: {
+      globals: globals.node,
+      parserOptions: {
+        project: ['./test/boundary/tsconfig.json'],
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
   },
 
   // Prettier last to disable conflicting rules

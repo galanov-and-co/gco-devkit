@@ -28,8 +28,8 @@
     "build": "tsc --project tsconfig.build.json",
     "prebuild": "rm -rf dist",
     "prepare": "pnpm build",
-    "test": "pnpm lint:tsc && vitest run --config vitest.config.ts",
-    "lint:tsc": "tsc --noEmit && tsc --noEmit --project test/tsconfig.json",
+    "test": "pnpm lint:tsc && vitest run --config vitest.config.ts && vitest run --config vitest.boundary.config.ts",
+    "lint:tsc": "tsc --noEmit && tsc --noEmit --project test/tsconfig.json && tsc --noEmit --project test/boundary/tsconfig.json",
     "lint:code": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix",
     "format:check": "prettier --check .",
@@ -44,12 +44,17 @@
     "@galanov-and-co/config-typescript": "workspace:*",
     "@galanov-and-co/eslint-rules": "workspace:*",
     "@galanov-and-co/vitest-no-skips": "workspace:*",
+    "@types/node": "catalog:",
     "@vitest/coverage-istanbul": "5.1.0",
+    "esbuild": "^0.28.2",
     "eslint": "^10.0.0",
     "globals": "^17.0.0",
     "prettier": "catalog:",
     "typescript": "catalog:",
     "vitest": "5.1.0",
     "wrangler": "4.160.1"
+  },
+  "dependencies": {
+    "cron-parser": "^5.10.5"
   }
 }

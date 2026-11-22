@@ -7,7 +7,7 @@
 import { DurableObject } from 'cloudflare:workers';
 
 import { createScheduler } from '../../src/index.js';
-import type { ScheduleOnce, Scheduler, TaskRun, TaskTarget } from '../../src/index.js';
+import type { ScheduleWhen, Scheduler, TaskRun, TaskTarget } from '../../src/index.js';
 
 export interface JournalEntry {
   task: string;
@@ -31,6 +31,9 @@ export const gate = { open: false };
  */
 export const strayTicks: { n: number; onLand?: () => void } = { n: 0 };
 
+/** While `on`, the `switch` task fails; a test turns it off to see a success after failures. */
+export const failSwitch = { on: true };
+
 type TaskName =
   | 'ok'
   | 'fail'
@@ -45,7 +48,8 @@ type TaskName =
   | 'rewind'
   | 'later'
   | 'practical'
-  | 'stray';
+  | 'stray'
+  | 'switch';
 
 export class ScheduledObject extends DurableObject {
   scheduler: Scheduler<TaskName>;
@@ -94,6 +98,14 @@ export class ScheduledObject extends DurableObject {
         },
         giveUp: (run) => {
           journal.push({ task: 'fail:giveUp', ref: run.ref, attempt: run.attempt, at: Date.now() });
+        },
+      },
+      switch: {
+        run: (run) => {
+          record('switch')(run);
+          if (failSwitch.on) {
+            throw new Error('switch is on');
+          }
         },
       },
       flaky: {
@@ -174,7 +186,7 @@ export class ScheduledObject extends DurableObject {
     });
   }
 
-  async schedule(name: TaskName, when: ScheduleOnce): Promise<void> {
+  async schedule(name: TaskName, when: ScheduleWhen): Promise<void> {
     await this.scheduler.schedule(name, when);
   }
 
@@ -206,6 +218,11 @@ export default {
   async fetch(request: Request, env: Cloudflare.Env): Promise<Response> {
     const url = new URL(request.url);
     const stub = env.SCHEDULED.getByName(url.searchParams.get('object') ?? 'practical');
+    if (url.pathname === '/schedule-cron') {
+      const cron = url.searchParams.get('cron') ?? '* * * * *';
+      await stub.schedule('practical', { ref: url.searchParams.get('ref') ?? 'cron', cron });
+      return Response.json({ cron, alarm: await stub.alarmTime() });
+    }
     if (url.pathname === '/schedule') {
       const at = Date.now() + Number(url.searchParams.get('in') ?? '10000');
       await stub.schedule('practical', { ref: url.searchParams.get('ref') ?? 'check', at });

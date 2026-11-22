@@ -32,7 +32,23 @@ export interface ScheduleOnce {
   ref?: string;
   /** Unix time in milliseconds. */
   at: number;
+  cron?: never;
 }
+
+/** Where a task repeats, and on which expression. */
+export interface ScheduleRepeating {
+  /** The row the task is for; left out for an object-wide task. */
+  ref?: string;
+  /**
+   * A five-field UTC cron expression (minute hour day-of-month month day-of-week). A field written `H` takes a value
+   * of its own per object, task and ref.
+   */
+  cron: string;
+  at?: never;
+}
+
+/** When a task runs: once at `at`, or on `cron`, never both. */
+export type ScheduleWhen = ScheduleOnce | ScheduleRepeating;
 
 /** Which task row a call means. */
 export interface TaskTarget {
@@ -41,8 +57,11 @@ export interface TaskTarget {
 
 /** The scheduler an object creates once, in its constructor. `Name` is the union of its task names. */
 export interface Scheduler<Name extends string> {
-  /** Schedules `name` for `ref` at `at`, replacing any task already scheduled under the same name and ref. */
-  schedule(name: Name, when: ScheduleOnce): Promise<void>;
+  /**
+   * Schedules `name` for `ref`, once at `at` or repeating on `cron`, replacing any task already scheduled under the
+   * same name and ref.
+   */
+  schedule(name: Name, when: ScheduleWhen): Promise<void>;
   /** Removes the task scheduled under `name` and `ref`, if there is one. */
   cancel(name: Name, target?: TaskTarget): Promise<void>;
   /** The object's `alarm()` handler delegates here. Never throws. */
