@@ -9,16 +9,16 @@ export const codex = {
   auth: ['subscription'],
   textProtocols: [],
   toolLevels: ['read', 'all'],
-  // The tools nested in `exec` beside ours at each level; `exec` and `wait` themselves are accepted residue (D10, D11).
+  // The tools nested in `exec` beside ours at each level (D10, D11). Accepted residue, inert by design: `exec` and
+  // `wait` themselves; on Codex 0.169.0, which has no switch for them, `apply_patch` on a thread with no environment
+  // (`none`, and `full` with no `builtin` entry), refused when called, and the MCP resource tools at every level,
+  // which below `full` reach no server, since none is enabled there.
   tools: {
     read: { server: ['exec_command', 'write_stdin', 'apply_patch', 'view_image'] },
     all: { server: ['exec_command', 'write_stdin', 'apply_patch', 'view_image'] },
   },
-  // The lockdown that held these sets on Codex 0.157.1 holds on the pinned 0.169.0 only at `full` with a `builtin`
-  // entry; the gap ships open by the owner's ruling of 2026-11-21 until gco-devkit#1427 lands.
   knownGaps: [
-    'at `full` with no `builtin` entry the thread has no environment, so `AGENTS.md` is not sent',
-    'on Codex 0.169.0 (gco-devkit#1427): at `none` the model is also offered `apply_patch`, `view_image` and the MCP resource tools (`list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource`); at `read` and `all` the MCP resource tools; at `full` with no `builtin` entry `apply_patch` and `view_image`',
+    'at `full` with no `builtin` entry the thread has no environment, so a leaked `apply_patch` is refused, and `AGENTS.md` is not sent',
   ],
   midTurnInput: true,
   steerRefusal: true,

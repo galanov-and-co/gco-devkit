@@ -63,6 +63,8 @@ function config(spec: SessionSpec, inherited: readonly string[]): Record<string,
       // This table replaces the process's `-c features.*` pairs for the thread, so the snapshot is refused here (D29).
       shell_snapshot: false,
       shell_tool: !bare(spec),
+      // Codex 0.169.0 offers `view_image` with no environment too; this keeps it off where no built-in is given (D10).
+      ...(bare(spec) ? { view_image: false } : {}),
       ...(spec.workspace ? {} : { hooks: false }),
     },
     web_search: 'disabled',
@@ -91,7 +93,10 @@ function common(spec: SessionSpec, { inherited, cwd }: ThreadContext): Record<st
   };
 }
 
-/** `thread/start`'s params: the shared ones, our tools, and at none no environment (D11). */
+/**
+ * `thread/start`'s params: the shared ones, our tools, and at none no environment (D11). With no environment, the
+ * `apply_patch` Codex 0.169.0 still offers there is refused when called: no file is written (D10).
+ */
 export function startParams(spec: SessionSpec, context: ThreadContext): Record<string, unknown> {
   const { config: threadConfig, ...rest } = common(spec, context);
   return {

@@ -18,6 +18,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { SessionSpec } from '../../../agent/src/contracts.js';
 import { codex } from '../../../agent/src/declarations/codex.js';
 import {
+  execCall,
   startMockResponses,
   type MockResponses,
 } from '../../../agent/tests/fixtures/mock-responses.js';
@@ -33,6 +34,7 @@ import { RpcFailure, stdioTransport } from '../../src/transport.js';
 import { PACKAGE_VERSION } from '../package-version.js';
 
 const ECHO_FIXTURE = resolve(import.meta.dirname, '../../../agent/tests/fixtures/mcp-echo.mjs');
+const LOGGER_FIXTURE = resolve(import.meta.dirname, '../fixtures/mcp-resource-log.mjs');
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'agent-codex-mock-')));
 const home = join(scratch, 'home');
 /**
@@ -43,6 +45,27 @@ const userHome = join(scratch, 'user');
 const rcSourced = join(scratch, 'zshrc-sourced');
 const realHome = process.env['HOME'];
 let mock: MockResponses;
+/** Every `CODEX_HOME` the file made: `home`, and one per case that adds to its `config.toml`. */
+const homes: string[] = [home];
+
+/** The `config.toml` lines that point Codex at the mock provider. */
+const providerLines = (): string[] => [
+  'model_provider = "mock"',
+  '[model_providers.mock]',
+  'name = "mock"',
+  `base_url = "${mock.baseUrl}"`,
+  'wire_api = "responses"',
+  'request_max_retries = 0',
+  'stream_max_retries = 0',
+];
+
+/** A fresh `CODEX_HOME` on the mock provider whose `config.toml` also holds `extra`: a user's own settings. */
+function codexHome(extra: readonly string[]): string {
+  const dir = realpathSync(mkdtempSync(join(scratch, 'home-')));
+  homes.push(dir);
+  writeFileSync(join(dir, 'config.toml'), [...providerLines(), ...extra, ''].join('\n'));
+  return dir;
+}
 
 beforeAll(async () => {
   mock = await startMockResponses();
@@ -50,19 +73,7 @@ beforeAll(async () => {
   mkdirSync(userHome);
   writeFileSync(join(userHome, '.zshrc'), `print -r -- sourced >> '${rcSourced}'\n`);
   process.env['HOME'] = userHome;
-  writeFileSync(
-    join(home, 'config.toml'),
-    [
-      'model_provider = "mock"',
-      '[model_providers.mock]',
-      'name = "mock"',
-      `base_url = "${mock.baseUrl}"`,
-      'wire_api = "responses"',
-      'request_max_retries = 0',
-      'stream_max_retries = 0',
-      '',
-    ].join('\n'),
-  );
+  writeFileSync(join(home, 'config.toml'), [...providerLines(), ''].join('\n'));
 });
 
 /**
@@ -73,10 +84,16 @@ const spawned = new Map<number, ProcessEntry>();
 /** What a closed thread left running once its app-server had exited. */
 const lingered: string[] = [];
 
-/** The curated-plugin clone, its marker and its lock, as the plugin sync writes them under `CODEX_HOME/.tmp`. */
+/** The curated-plugin clone, its marker and its lock, as the plugin sync writes them under each `CODEX_HOME/.tmp`. */
 function pluginSync(): string[] {
-  const dir = join(home, '.tmp');
-  return existsSync(dir) ? readdirSync(dir).filter((name) => name.startsWith('plugins')) : [];
+  return homes.flatMap((dir) => {
+    const tmp = join(dir, '.tmp');
+    return existsSync(tmp)
+      ? readdirSync(tmp)
+          .filter((name) => name.startsWith('plugins'))
+          .map((name) => join(tmp, name))
+      : [];
+  });
 }
 
 afterAll(async () => {
@@ -122,11 +139,15 @@ interface Thread {
 
 interface ThreadOptions {
   readonly cwd?: string;
+  /** The app-server's `CODEX_HOME`; `home` by default. */
+  readonly home?: string;
+  /** The servers `config/read` would report for the cwd, which the thread config disables below full (D11). */
+  readonly inherited?: readonly string[];
 }
 
 /** One thread with one turn on the pinned binary, run to `turn/completed`; the caller closes it. */
 async function thread(session: SessionSpec, options: ThreadOptions = {}): Promise<Thread> {
-  const transport = stdioTransport()({ childEnv: { CODEX_HOME: home } });
+  const transport = stdioTransport()({ childEnv: { CODEX_HOME: options.home ?? home } });
   transport.onRequest(() => Promise.reject(new RpcFailure(-32601, 'not answered in this test')));
   const ready = new Set<string>();
   let completed: (params: unknown) => void = () => undefined;
@@ -165,7 +186,7 @@ async function thread(session: SessionSpec, options: ThreadOptions = {}): Promis
   transport.notify('initialized');
   const started = (await transport.request(
     'thread/start',
-    startParams(session, { inherited: [], cwd: options.cwd ?? scratch }),
+    startParams(session, { inherited: options.inherited ?? [], cwd: options.cwd ?? scratch }),
   )) as { thread: { id: string } };
   // The agent's own servers are up before the turn, so their tools could be offered.
   await settled;
@@ -221,52 +242,22 @@ const builtins = [...codex.tools.all.server].sort();
 const mcpResources = ['list_mcp_resource_templates', 'list_mcp_resources', 'read_mcp_resource'];
 
 describe('the tools Codex sends the model per effective level (D10)', () => {
-  /** The tools nested in `exec` at each level: our tool, the level's built-ins, and at full the MCP resource tools. */
+  /** The tools nested in `exec` at each level: our tool, the level's built-ins, and the residue of Codex 0.169.0. */
   const level = async (session: SessionSpec, nested: readonly string[]): Promise<void> => {
     const body = await bodyFor(session);
     expect(topNames(body)).toEqual(['exec', 'wait']);
     expect(nestedNames(body)).toEqual([...nested].sort());
   };
 
-  it('full: exec and wait, exec nesting the level’s tools', async () => {
-    await level(spec({ tooling: 'full', builtin: 'all', mcp: { echo } }), [
-      ...builtins,
-      ...mcpResources,
-      ours.name,
-    ]);
-  }, 60_000);
-
-  // KNOWN GAP, gco-devkit#1427: on Codex 0.169.0 the lockdown no longer holds below `full`. `none` nests
-  // apply_patch, view_image and the three MCP resource tools; `full` with no builtin entry nests apply_patch and
-  // view_image; `read` and `all` nest the three MCP resource tools. The owner ruled on 2026-11-21 to ship the 0.169.0
-  // bump with the gap open until #1427 lands. Each case still runs and asserts the intended tool set, so it passes
-  // only by failing, and turns red the moment the lockdown holds again: then drop `.fails`.
-  it.fails.each([
-    ['none', spec({}), [ours.name]],
-    [
-      'full with no builtin entry',
-      spec({ tooling: 'full', mcp: { echo } }),
-      [...mcpResources, ours.name],
-    ],
-    ['read', spec({ tooling: 'builtin', builtin: 'read' }), [...builtins, ours.name]],
-    ['all', spec({ tooling: 'builtin', builtin: 'all' }), [...builtins, ours.name]],
-  ] as const)(
-    '%s: exec and wait, exec nesting the level’s tools (fails until gco-devkit#1427)',
-    async (_level, session, nested) => {
-      await level(session, nested);
-    },
-    60_000,
-  );
-
-  // TODAY'S MEASURED SETS on Codex 0.169.0: the intended set plus the leaked tools gco-devkit#1427 lists. They pin
-  // the gap exactly, so a different failure cannot pass for it the way it can pass an `it.fails` case. Delete these
-  // four cases when gco-devkit#1427 lands.
+  // Codex 0.169.0 has no switch for two kinds of tool, so they are accepted residue, inert by design: `apply_patch`
+  // on a thread with no environment, and the MCP resource tools at every level (the next describe proves both inert).
+  // `view_image` is off where no built-in is given, so it is not among them.
   it.each([
-    ['none', spec({}), ['apply_patch', 'view_image', ...mcpResources, ours.name]],
+    ['none', spec({}), ['apply_patch', ...mcpResources, ours.name]],
     [
       'full with no builtin entry',
       spec({ tooling: 'full', mcp: { echo } }),
-      ['apply_patch', 'view_image', ...mcpResources, ours.name],
+      ['apply_patch', ...mcpResources, ours.name],
     ],
     [
       'read',
@@ -278,8 +269,13 @@ describe('the tools Codex sends the model per effective level (D10)', () => {
       spec({ tooling: 'builtin', builtin: 'all' }),
       [...builtins, ...mcpResources, ours.name],
     ],
+    [
+      'full',
+      spec({ tooling: 'full', builtin: 'all', mcp: { echo } }),
+      [...builtins, ...mcpResources, ours.name],
+    ],
   ] as const)(
-    '%s: today exec nests the level’s tools plus the gco-devkit#1427 leak (delete when #1427 lands)',
+    '%s: exec and wait, exec nesting the level’s tools',
     async (_level, session, nested) => {
       await level(session, nested);
     },
@@ -297,6 +293,106 @@ describe('the tools Codex sends the model per effective level (D10)', () => {
     expect(exec.description).not.toContain('ping');
     expect(exec.description).toContain('`ALL_TOOLS`');
   }, 60_000);
+});
+
+/** What the model's call `callId` returned, as the turn's last request body carries it back. */
+function callOutput(bodies: readonly Record<string, unknown>[], callId: string): string {
+  const input = (bodies.at(-1)?.['input'] ?? []) as {
+    type?: string;
+    call_id?: string;
+    output?: unknown;
+  }[];
+  const item = input.find(
+    (entry) => entry.type === 'custom_tool_call_output' && entry.call_id === callId,
+  );
+  if (item === undefined) return `no output for ${callId} in the turn's last request`;
+  if (typeof item.output === 'string') return item.output;
+  const parts = Array.isArray(item.output) ? (item.output as { text?: string }[]) : [];
+  return parts.map((part) => part.text ?? '').join('\n');
+}
+
+/** The JSON an `exec` script's `text()` returned, after the header Codex puts before it. */
+function scriptResult(output: string): unknown {
+  const start = output.indexOf('{');
+  return start === -1 ? output : (JSON.parse(output.slice(start)) as unknown);
+}
+
+/** `exec` code that calls each `[label, call]` in turn and returns what each answered or threw, as JSON. */
+const calling = (calls: readonly (readonly [string, string])[]): string =>
+  [
+    'const out = {};',
+    ...calls.map(
+      ([label, call]) =>
+        `try { out[${JSON.stringify(label)}] = await ${call}; } catch (e) { out[${JSON.stringify(label)}] = 'threw: ' + String(e); }`,
+    ),
+    'text(JSON.stringify(out));',
+  ].join('\n');
+
+describe('the residue Codex 0.169.0 offers is inert (D10)', () => {
+  it.each([
+    ['none', spec({})],
+    ['full with no builtin entry', spec({ tooling: 'full' })],
+  ] as const)(
+    '%s: an apply_patch call is refused for want of an environment and writes no file',
+    async (_level, session) => {
+      const cwd = realpathSync(mkdtempSync(join(scratch, 'patch-')));
+      const patch = [
+        '*** Begin Patch',
+        '*** Add File: leaked.txt',
+        '+leaked',
+        '*** End Patch',
+      ].join('\n');
+      mock.queue.push(
+        execCall('call_patch', calling([['patch', `tools.apply_patch(${JSON.stringify(patch)})`]])),
+      );
+      const run = await thread(session, { cwd });
+      await run.close();
+      const output = callOutput(run.bodies, 'call_patch');
+      expect(scriptResult(output), output).toEqual({
+        patch:
+          'threw: No usable execution environment is available. Wait for an environment to become available before using this tool.',
+      });
+      expect(readdirSync(cwd)).toEqual([]);
+    },
+    60_000,
+  );
+
+  it.each([
+    ['none', spec({})],
+    ['read', spec({ tooling: 'builtin', builtin: 'read' })],
+    ['all', spec({ tooling: 'builtin', builtin: 'all' })],
+  ] as const)(
+    '%s: the MCP resource tools reach no server, not even one the user configured',
+    async (_level, session) => {
+      const log = join(realpathSync(mkdtempSync(join(scratch, 'resources-'))), 'requests.log');
+      const userHome = codexHome([
+        '[mcp_servers.logger]',
+        `command = ${JSON.stringify(process.execPath)}`,
+        `args = [${JSON.stringify(LOGGER_FIXTURE)}, ${JSON.stringify(log)}]`,
+      ]);
+      mock.queue.push(
+        execCall(
+          'call_resources',
+          calling([
+            ['list', 'tools.list_mcp_resources({})'],
+            ['templates', 'tools.list_mcp_resource_templates({})'],
+            ['read', "tools.read_mcp_resource({ server: 'logger', uri: 'log://marker' })"],
+          ]),
+        ),
+      );
+      // The adapter disables what `config/read` reports by name below full (D11); the logger is that server here.
+      const run = await thread(session, { home: userHome, inherited: ['logger'] });
+      await run.close();
+      const output = callOutput(run.bodies, 'call_resources');
+      expect(existsSync(log), output).toBe(false);
+      expect(scriptResult(output), output).toEqual({
+        list: JSON.stringify({ resources: [] }),
+        templates: JSON.stringify({ resourceTemplates: [] }),
+        read: "threw: unknown MCP server 'logger'",
+      });
+    },
+    60_000,
+  );
 });
 
 describe('the workspace’s AGENTS.md (D11)', () => {
