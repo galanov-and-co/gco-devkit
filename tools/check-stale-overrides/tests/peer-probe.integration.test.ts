@@ -27,8 +27,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { runCheck } from '../src/check.js';
 import { nodeIo } from '../src/node-io.js';
 
-// The pnpm the scaffold pins mirrors the devkit root's pin
-// (create-gco-app templates/root/package.json.eta), so the fixture runs it too.
+// The fixture runs the devkit root's pnpm, its `packageManager`. A scaffold pins
+// its own (create-gco-app templates/root/package.json.eta), which can differ.
 const devkitRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const packageManager = (
   JSON.parse(readFileSync(join(devkitRoot, 'package.json'), 'utf-8')) as { packageManager: string }
