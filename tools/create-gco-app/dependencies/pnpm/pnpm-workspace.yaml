@@ -150,7 +150,8 @@ catalog:
 #   catalog:expo    the pinned Expo SDK decides this version. Every entry is
 #                   DERIVABLE OFFLINE from the installed `expo` by five rules
 #                   (see the mobile package's `expo-catalog.mjs`), so nothing
-#                   here is chosen. FROZEN in Renovate.
+#                   here is chosen. FROZEN in a scaffolded app's Renovate;
+#                   devkit moves it only as the one `expo-sdk` group.
 #   catalog:mobile  the mobile app needs a version the rest of the monorepo does
 #                   not, and Expo does not decide it. Renovate-managed.
 #
@@ -174,10 +175,12 @@ catalogs:
   # Every entry that is free to move, in the default catalog and in
   # `catalog:mobile`, is an exact pin chosen once it has cleared the maturity
   # gate, and Renovate moves it. `catalog:expo` alone keeps Expo's own published
-  # shape, exact or tilde, because nothing here is free to move: Renovate is
-  # frozen against this catalog, `bundled-natives.test.ts` holds it to the
-  # pinned SDK, and a value of our own would let a native drift off that SDK and
-  # turn `expo-doctor` red.
+  # shape, exact or tilde, because no entry here moves on its own. In a
+  # scaffolded app the shared Renovate preset freezes this catalog; in devkit,
+  # one rule moves it as the single `expo-sdk` group, 8 days after release, and
+  # the acceptance suite gates that PR. `bundled-natives.test.ts` holds it to
+  # the pinned SDK, and a value of our own would let a native drift off that SDK
+  # and turn `expo-doctor` red.
   expo:
     # EXACT, never a range. `expo` is not just another dependency: expo-doctor
     # compares the installed natives against the INSTALLED expo's own
