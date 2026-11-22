@@ -62,12 +62,11 @@ function layoutReports(isRTL: boolean): void {
   Object.defineProperty(I18nManager, 'isRTL', { value: isRTL, configurable: true, writable: true });
 }
 
-/** The trigger's label in English, from the built catalog: the title's message. */
-const LABEL = String(
-  jest.requireActual<typeof Catalogs>('@/utils/i18n/catalogs').loadCatalog('en')?.[
-    'app.picker.label'
-  ],
-);
+/** The built English catalog: each expected message is read from it, never written here. */
+const EN = jest.requireActual<typeof Catalogs>('@/utils/i18n/catalogs').loadCatalog('en') ?? {};
+
+/** The label's message in English: the title's message. */
+const LABEL = String(EN['app.picker.label']);
 
 /** The title for `locale` in `direction`: each catalog is English with its tag in front. */
 function titleFor(locale: string, direction: 'ltr' | 'rtl'): string {
@@ -282,8 +281,11 @@ describe('a choice in the language sheet', () => {
     expect(screen.getByTestId('title')).toHaveTextContent(titleFor('ar', 'rtl'), { exact: true });
     expect(alert).toHaveBeenCalledTimes(1);
     const [title, body, buttons] = alert.mock.calls[0] ?? [];
-    expect(title).toBe('ar:Restart to change the layout');
-    expect(body).toBe('ar:The app restarts to lay out its screens for this language.');
+    // An operating-system alert takes no test ID (i18n.md §9): its text is rebuilt from the catalog.
+    expect(typeof EN['app.language.restartTitle']).toBe('string');
+    expect(typeof EN['app.language.restartBody']).toBe('string');
+    expect(title).toBe(`ar:${String(EN['app.language.restartTitle'])}`);
+    expect(body).toBe(`ar:${String(EN['app.language.restartBody'])}`);
     expect(restart).not.toHaveBeenCalled();
     buttons?.[0]?.onPress?.();
     expect(writeStored).toHaveBeenCalledWith({ restartedFor: 'rtl' });
