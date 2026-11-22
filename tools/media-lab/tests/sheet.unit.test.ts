@@ -939,6 +939,10 @@ describe('sheet --blind', () => {
    * arms drawn before subjects. An emitter that sorted the ids first, drew
    * tokens from `armId`, skipped a draw, reused one draw for both properties or
    * ignored the RNG it was handed emits something else within a draw or two.
+   *
+   * Every item's tokens are resolved back through the key against the fixture's
+   * own identities, keyed by `requestKey`: a valid but wrong token bijection on
+   * `items` passes every check above and unblinds each grade to the wrong arm.
    */
   it('emits exactly the draws blindAxis makes from the RNG it is handed, arms before subjects', () => {
     const study = makeBlindStudy();
@@ -947,6 +951,12 @@ describe('sheet --blind', () => {
     const config = makeConfig(armIds, subjectIds);
     const random = seededRandom(20260816);
     const mirror = seededRandom(20260816);
+    // `makeBlindStudy` keys each cell `c<arm index><replicate>`.
+    const truth = new Map<string, (typeof BLIND_ARMS)[number]>(
+      BLIND_ARMS.flatMap((arm, index) =>
+        [0, 1].map((replicate) => [`c${String(index)}${String(replicate)}`, arm] as const),
+      ),
+    );
 
     for (let draw = 0; draw < 20; draw += 1) {
       emitSheet({ studyDir: study, runId: RUN_ID, blind: true, config, random, warn: silently });
@@ -959,6 +969,12 @@ describe('sheet --blind', () => {
       expect(key.arms).toEqual(arms.identityOf);
       expect(manifest.subjects).toEqual(subjects.order);
       expect(key.subjects).toEqual(subjects.identityOf);
+      expect(manifest.items).toHaveLength(truth.size);
+      for (const item of manifest.items) {
+        const cell = truth.get(item.requestKey);
+        expect(key.arms[item.armToken]).toBe(cell?.armId);
+        expect(key.subjects[item.subjectToken]).toBe(cell?.subjectId);
+      }
     }
   });
 
