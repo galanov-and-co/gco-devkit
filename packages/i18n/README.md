@@ -562,10 +562,10 @@ command line.
 ## Language picker
 
 `./picker` is the browser module behind a page's language picker. The product writes the markup and the module
-binds it through data attributes, the lean attribute contract below; the offer also reads `<html lang>`, and the
-module reads the `locale` cookie to order the list. It reads nothing else, and it never reads or writes a class. The
-match table comes from the product's build (`writeMatchTable`, above); the module carries the matcher but not the
-table.
+binds it through data attributes, the lean attribute contract below. Beyond those hooks it reads
+`navigator.languages`, the `locale` cookie, which orders the list and, with the `lang-offer` cookie, decides the
+offer, and `<html lang>`, which the offer compares with. It never reads or writes a class. The match table comes from
+the product's build (`writeMatchTable`, above); the module carries the matcher but not the table.
 
 ```ts
 import { initLanguagePicker } from '@galanov-and-co/i18n/picker';
