@@ -5,7 +5,7 @@
 
 import { realpathSync } from 'node:fs';
 import { hostname, tmpdir, userInfo } from 'node:os';
-import { resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 
 export type SecretClass =
   | 'key'
@@ -68,7 +68,14 @@ export function packageRoots(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): string[] {
   const recordings = env['AGENT_RECORDINGS_DIR'];
-  return [PACKAGE_ROOT, ...(recordings === undefined ? [] : [resolve(recordings, '../../..')])];
+  if (recordings === undefined) return [PACKAGE_ROOT];
+  const folder = resolve(recordings);
+  if (!folder.endsWith(`${sep}${join('tests', 'contract', 'recordings')}`)) {
+    throw new Error(
+      `AGENT_RECORDINGS_DIR names ${folder}, not a package's tests/contract/recordings: its root is unknown`,
+    );
+  }
+  return [PACKAGE_ROOT, resolve(folder, '../../..')];
 }
 
 /**

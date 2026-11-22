@@ -588,6 +588,15 @@ describe('packageRoots', () => {
     expect(scrub(`${PACKAGE_ROOT}/x and ${resolve(PACKAGE_ROOT, '../..')}/gco-wiki`)).toBe(
       '<package>/x and <checkout>/gco-wiki',
     );
+  });
+
+  it('refuses a recordings folder that is not a package’s tests/contract/recordings', () => {
+    expect(() =>
+      packageRoots({ AGENT_RECORDINGS_DIR: '/x/packages/agent-codex/recordings' }),
+    ).toThrow(/not a package's tests\/contract\/recordings/);
+    expect(() =>
+      packageRoots({ AGENT_RECORDINGS_DIR: '/x/tests/contract/recordings-old' }),
+    ).toThrow();
     expect(
       packageRoots({ AGENT_RECORDINGS_DIR: '/x/packages/agent-codex/tests/contract/recordings' }),
     ).toEqual([PACKAGE_ROOT, '/x/packages/agent-codex']);
