@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.0](https://github.com/galanov-and-co/gco-devkit/compare/check-stale-overrides-v3.0.4...check-stale-overrides-v3.1.0) (2026-11-22)
+
+
+### Features
+
+* **create-gco-app:** exact-pin guards and Renovate records ([#1413](https://github.com/galanov-and-co/gco-devkit/issues/1413)) ([7f2554e](https://github.com/galanov-and-co/gco-devkit/commit/7f2554eb190d93f0fd6d9a860b625df65ab61655))
+
 ## [3.0.4](https://github.com/galanov-and-co/gco-devkit/compare/check-stale-overrides-v3.0.3...check-stale-overrides-v3.0.4) (2026-11-20)
 
 
