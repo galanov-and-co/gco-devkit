@@ -7,9 +7,10 @@
  * `FlatList` draws only its first rows under jest, so a row is reached by a
  * search for its tag, which brings it into them.
  *
- * No test asserts user-facing copy (`portfolio/rules/i18n.md` §9): the status is
- * compared with the built catalog's message, and each name is reached through
- * its row's test ID and compared with that row from `sheetRows`.
+ * No test here compares with a catalog message written as literal text
+ * (`portfolio/rules/i18n.md` §9): the status is compared with the built
+ * catalog's message, and each name is reached through its row's test ID and
+ * compared with that row from `sheetRows`.
  */
 import type { T } from '@galanov-and-co/i18n';
 import type { PickerRow } from '@galanov-and-co/i18n/registry';

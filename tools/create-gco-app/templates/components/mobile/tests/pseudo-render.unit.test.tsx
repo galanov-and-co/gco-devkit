@@ -7,7 +7,10 @@
  * other). A route fails on an exception, on any word of an English `app.*`
  * message on screen, or on no pseudo-localized text. The home screen is also
  * rendered with its language sheet open. The own names in the sheet are each
- * language's own and are not translated.
+ * language's own and are not translated, so that case leaves them out of the
+ * text it scans: each is reached through its row's `language-<tag>` test ID as
+ * the row's `Text` in that tag's language. Everything else the sheet shows is
+ * scanned, each row's name in the app's language among it.
  *
  * Probe: Hermes runs the FormatJS polyfill (`polyfill-force`), as this test
  * does, so the formatting a language gets on a phone is the formatting it gets
@@ -96,6 +99,22 @@ function shown(node: unknown): string[] {
   return [];
 }
 
+/**
+ * Every string the rendered tree shows less the sheet rows' own names: inside a
+ * `language-<tag>` row, the `Text` whose `accessibilityLanguage` is `<tag>`.
+ */
+function shownCopy(node: unknown, row?: string): string[] {
+  if (typeof node === 'string') return [node];
+  if (Array.isArray(node)) return node.flatMap((child) => shownCopy(child, row));
+  if (node === null || typeof node !== 'object' || !('children' in node)) return [];
+  const props = ('props' in node ? node.props : {}) as Record<string, unknown>;
+  if (row !== undefined && props['accessibilityLanguage'] === row) return [];
+  const id = props['testID'];
+  const tag =
+    typeof id === 'string' && id.startsWith('language-') ? id.slice('language-'.length) : row;
+  return shownCopy(node.children, tag);
+}
+
 describe('routes in en-XA', () => {
   beforeEach(() => {
     mockStored = { language: 'en-XA' };
@@ -118,9 +137,13 @@ describe('routes in en-XA', () => {
     await fireEvent.press(screen.getByTestId('language-trigger'));
     expect(screen.getByTestId('language-sheet')).toBeTruthy();
     const english = (): string[] => {
-      const text = shown(screen.toJSON()).join('\n');
+      const text = shownCopy(screen.toJSON()).join('\n');
       return englishWords.filter((word) => new RegExp(`\\b${word}\\b`, 'u').test(text));
     };
+    // The scan leaves out one string per drawn row, its own name, and no other.
+    const tree = screen.toJSON();
+    expect(screen.queryAllByRole('radio').length).toBeGreaterThan(0);
+    expect(shown(tree).length - shownCopy(tree).length).toBe(screen.queryAllByRole('radio').length);
     expect(english()).toEqual([]);
     // The empty status too: a search that matches nothing.
     await fireEvent.changeText(screen.getByTestId('language-search'), 'zzz');
