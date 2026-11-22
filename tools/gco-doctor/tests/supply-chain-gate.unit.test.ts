@@ -428,8 +428,11 @@ describe('assertion 4 — the exclude contents, EXPO PROJECTS ONLY', () => {
     const results = await supplyChainGateRule.run(root, MOBILE);
 
     expect(messages(results)).toContain(
-      'If you arrived here from ERR_PNPM_NO_MATURE_MATCHING_VERSION, the fix is to lower the ' +
-        '`expo` target, not to widen this list.',
+      'If you arrived here from ERR_PNPM_NO_MATURE_MATCHING_VERSION, it has two causes, and ' +
+        'widening this list fixes neither: an exact catalog pin whose target is younger than the ' +
+        'gate, fixed by lowering that pin (the `expo` target among them); or an exact-pinned ' +
+        'transitive child still inside its release window, fixed by re-running the install once ' +
+        'that window has passed, never by changing the catalog.',
     );
   });
 
