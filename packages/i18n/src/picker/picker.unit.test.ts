@@ -430,7 +430,7 @@ describe('the chosen language', () => {
     ],
     ['a browser-language row', 'fr', ['fr', 'de', 'ar', 'en', 'es', 'is', 'pt', 'pt-PT'], ['fr', 'de']],
   ])(
-    'orders by the cookie as it is when the picker opens, the old choice previously %s',
+    'orders by the cookie as it is when the picker opens, and a cleared search restores that order, the old choice previously %s',
     (_, before, oldOrder, oldMarks) => {
       setLanguages(['fr-CA', 'de']);
       document.cookie = localeCookie(before);
@@ -446,6 +446,11 @@ describe('the chosen language', () => {
       // No frame shows the old order: the rows moved before the picker showed.
       expect(shownOrder).toEqual(order);
       expect(suggestedTags()).toEqual(['is', 'fr', 'de']);
+      // Search ranks the order set at this open, so clearing it brings that order back.
+      type('deu');
+      expect(visibleTags()).toEqual(['de']);
+      type('');
+      expect(visibleTags()).toEqual(order);
     },
   );
 
