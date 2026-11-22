@@ -1,5 +1,16 @@
 # Changelog
 
+## [3.0.0](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v2.2.1...openapi-toolkit-v3.0.0) (2026-11-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **openapi-toolkit:** orval is now a peer dependency. Every importer of @galanov-and-co/openapi-toolkit declares orval itself; create-gco-app's templates declare orval: catalog: beside the toolkit.
+
+### Features
+
+* **openapi-toolkit:** take orval as a peer ([#1402](https://github.com/galanov-and-co/gco-devkit/issues/1402)) ([241bf04](https://github.com/galanov-and-co/gco-devkit/commit/241bf04a6ed8c8252bd517bd9993d0ad6a8283fa))
+
 ## [2.2.1](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v2.2.0...openapi-toolkit-v2.2.1) (2026-11-13)
 
 
