@@ -427,6 +427,16 @@ describe('run — root checks (full-multi-stack) [run]', () => {
   );
 
   // ── deps:overrides:check ───────────────────────────────────────────────
+  //
+  // The checker re-resolves the lockfile about ten times, so both rows bound it the
+  // same way. Its limit is the slowest run the CI fleet measured without hitting the
+  // old 10-minute limit, 594.6 s, doubled and rounded up. Each row's bound is that
+  // limit plus the measured worst case of the row's other work, rounded up to the
+  // minute: for the positive, parsing the output and reading the manifest; and at
+  // most 53.3 s for the negative's copy without `node_modules`, the slowest CI run of
+  // the secret-scan positive below, which makes the same copy and scans it too.
+  const OVERRIDES_CHECK_TIMEOUT_MS = 20 * 60_000;
+  const OVERRIDES_ROW_TIMEOUT_MS = 21 * 60_000;
   it.skipIf(gate.skip)(
     `deps:overrides:check — runs + inspects overrides (${gate.reason})`,
     async () => {
@@ -436,7 +446,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       // overrides stripped for every later row.
       const result = await runCommand('pnpm', ['run', 'deps:overrides:check'], {
         cwd: scaffold.projectDir,
-        timeout: 10 * 60_000,
+        timeout: OVERRIDES_CHECK_TIMEOUT_MS,
       });
       // §6.4 NON-VACUITY — and the old form of it is why gco-devkit#501 shipped.
       // It was `/override/i.test(result.output)`, which the no-op message of
@@ -522,7 +532,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           `suppresses nothing:\n${result.output.slice(-2000)}`,
       ).toEqual([]);
     },
-    12 * 60_000,
+    OVERRIDES_ROW_TIMEOUT_MS,
   );
 
   it.skipIf(gate.skip)(
@@ -543,11 +553,23 @@ describe('run — root checks (full-multi-stack) [run]', () => {
             ),
             result: await runCommand('pnpm', ['run', 'deps:overrides:check'], {
               cwd: copy,
-              timeout: 10 * 60_000,
+              timeout: OVERRIDES_CHECK_TIMEOUT_MS,
+              // The checker re-resolves with `pnpm install --lockfile-only`, which
+              // reads the manifests, not `node_modules`; the one thing it takes from
+              // the install is its own executable. The copy holds no `node_modules`,
+              // so `pnpm exec` finds the shared scaffold's, the same file a whole
+              // copy would carry. Copying `node_modules` cost this row more than a
+              // third of its time with the byte copy the CI fleet uses.
+              env: {
+                PATH: [
+                  path.join(scaffold.projectDir, 'node_modules', '.bin'),
+                  process.env['PATH'] ?? '',
+                ].join(path.delimiter),
+              },
             }),
           };
         },
-        { label: 'deps-overrides-neg' },
+        { label: 'deps-overrides-neg', reads: WITHOUT_NODE_MODULES },
       );
       const emitted = await emittedOverrides(scaffold);
       expect(overrideKeys).toEqual([...emitted.map((o) => o.selector), mutations.STALE_OVERRIDE_NAME]);
@@ -590,7 +612,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
         `NOT USED — no dependency resolves ${mutations.STALE_OVERRIDE_NAME} — the override reaches nothing`,
       ]);
     },
-    16 * 60_000,
+    OVERRIDES_ROW_TIMEOUT_MS,
   );
 
   // ── scan:semgrep ───────────────────────────────────────────────────────
