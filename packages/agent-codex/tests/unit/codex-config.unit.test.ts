@@ -31,7 +31,7 @@ describe('the codex declaration (RFC §6, D10, D29)', () => {
         all: { server: ['exec_command', 'write_stdin', 'apply_patch', 'view_image'] },
       },
       knownGaps: [
-        'at `full` with no `builtin` entry the thread has no environment, so a leaked `apply_patch` is refused, and `AGENTS.md` is not sent',
+        'at `full` with no `builtin` entry the thread has no environment, so `AGENTS.md` is not sent',
       ],
       midTurnInput: true,
       steerRefusal: true,

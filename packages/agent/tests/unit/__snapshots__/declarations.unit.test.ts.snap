@@ -79,7 +79,7 @@ exports[`the declarations index (D28) > matches its snapshot 1`] = `
       ],
       "id": "codex",
       "knownGaps": [
-        "at \`full\` with no \`builtin\` entry the thread has no environment, so a leaked \`apply_patch\` is refused, and \`AGENTS.md\` is not sent",
+        "at \`full\` with no \`builtin\` entry the thread has no environment, so \`AGENTS.md\` is not sent",
       ],
       "mcp": true,
       "midTurnInput": true,

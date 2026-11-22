@@ -249,7 +249,7 @@ describe('the tools Codex sends the model per effective level (D10)', () => {
     expect(nestedNames(body)).toEqual([...nested].sort());
   };
 
-  // Codex 0.169.0 has no switch for two kinds of tool, so they are accepted residue, inert by design: `apply_patch`
+  // Codex 0.169.0 has no tool or feature switch for two kinds of tool, so they are accepted residue, inert by design: `apply_patch`
   // on a thread with no environment, and the MCP resource tools at every level (the next describe proves both inert).
   // `view_image` is off where no built-in is given, so it is not among them.
   it.each([
