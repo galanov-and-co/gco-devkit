@@ -338,8 +338,8 @@ describe('the residue Codex 0.169.0 offers is inert (D10)', () => {
       const cwd = realpathSync(mkdtempSync(join(scratch, 'patch-')));
       const patch = [
         '*** Begin Patch',
-        '*** Add File: leaked.txt',
-        '+leaked',
+        '*** Add File: patched.txt',
+        '+patched',
         '*** End Patch',
       ].join('\n');
       mock.queue.push(
