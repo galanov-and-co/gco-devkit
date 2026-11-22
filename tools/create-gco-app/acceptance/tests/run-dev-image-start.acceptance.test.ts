@@ -28,6 +28,7 @@
  */
 
 import { readFile, utimes, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -98,9 +99,38 @@ describe('run — dev images start after a warm rebuild with a newer package.jso
       env: { COMPOSE_BAKE: 'false', HOST_POSTGRES_MAIN_PORT: postgresPort, ...(await composeBuildEnv()) },
     });
 
+  /**
+   * Builds `service` from the same compose files with bake, and loads it under `<project>-<service>`, the name
+   * `compose up` and `run` use, so neither rebuilds it.
+   *
+   * Not `compose build`: Compose loads every image with bake's `type=docker` output and gzip layers, and has no
+   * setting to change that. Compressing the website image's 4 GB of layers took 295 to 332 s on busy CI runners, and
+   * the first build ran past its 600 s with the tarball still unsent (gco-devkit#1359). zstd loads the same image in a
+   * fraction of that: on a laptop, the website's export and send took 186 s with gzip, 122 s uncompressed, and 65 s
+   * with zstd. Uncompressed was also 2 GB larger on disk.
+   */
   const build = async (service: string): Promise<void> => {
-    const result = await compose(['build', service]);
+    const env: Record<string, string> = { HOST_POSTGRES_MAIN_PORT: postgresPort, ...(await composeBuildEnv()) };
+    // The npmrc secret is a file outside the build context, which bake reads only when granted.
+    const npmrc = env['NPMRC_PATH'] ?? process.env['NPMRC_PATH'] ?? path.join(homedir(), '.npmrc');
+    const result = await runCommand(
+      'docker',
+      [
+        'buildx', 'bake', '-f', 'compose.yaml', '-f', 'compose.acceptance.yaml', '--progress', 'plain',
+        `--allow=fs.read=${npmrc}`,
+        '--set', `${service}.tags=${project!}-${service}`,
+        '--set', `${service}.output=type=docker,compression=zstd`,
+        service,
+      ],
+      { cwd: projectDir, timeout: 10 * 60_000, env },
+    );
     expect(result.exitCode, `${service} build:\n${result.output.slice(-3000)}`).toBe(0);
+    // Under any other name, `compose run` would build the image again with gzip, and the row would start that one.
+    const loaded = await runCommand('docker', ['image', 'inspect', '--format', '{{.Id}}', `${project!}-${service}`], {
+      cwd: projectDir,
+      timeout: 60_000,
+    });
+    expect(loaded.exitCode, `${service} is not loaded as ${project!}-${service}:\n${loaded.output.slice(-1000)}`).toBe(0);
   };
 
   /** The image's `package.json` mtime for `dir` and its install's validation stamp, both in ms. */
@@ -117,7 +147,7 @@ describe('run — dev images start after a warm rebuild with a newer package.jso
 
   /** Up to two minutes for any HTTP answer; fails at once, with the logs, when the container exits. */
   const answers = async (service: string, url: string): Promise<void> => {
-    const up = await compose(['up', '-d', '--no-deps', service]);
+    const up = await compose(['up', '-d', '--no-deps', '--no-build', service]);
     expect(up.exitCode, `${service} up:\n${up.output.slice(-2000)}`).toBe(0);
     for (let attempt = 0; attempt < 60; attempt++) {
       const state = await compose(['ps', '-a', '--format', '{{.State}}', service], 30_000);
