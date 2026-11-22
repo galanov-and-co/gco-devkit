@@ -16,6 +16,8 @@ catalog:
   '@fontsource/noto-sans-nko': 5.3.0
   '@fontsource/noto-sans-ol-chiki': 5.3.0
   '@fontsource/noto-sans-tifinagh': 5.3.0
+  # HELD at 7: the datetimeformat, listformat, numberformat, pluralrules and relativetimeformat majors move
+  # together with the versions `packages/i18n` tests, in their own phase.
   '@formatjs/intl-datetimeformat': 7.9.0
   '@formatjs/intl-getcanonicallocales': 3.3.1
   '@formatjs/intl-listformat': 8.4.0
@@ -50,12 +52,15 @@ catalog:
   '@legendapp/motion': 2.5.3
   '@lhci/cli': 0.16.1
   '@playwright/cli': 0.1.24
+  # HELD at 1.61.1, with playwright-core: the gco-runner image bakes `ARG PLAYWRIGHT_VERSION=1.61.1`, and a newer
+  # release needs the image re-baked first.
   '@playwright/test': 1.61.1
   '@redocly/cli': 2.78.0
   '@resvg/resvg-js': 2.6.2
   '@sveltejs/vite-plugin-svelte': 7.3.1
   '@tailwindcss/vite': 4.3.5
   '@tanstack/react-query': 5.107.1
+  # HELD at 7: 8.0.0, published 2026-11-19, is inside the 7-day gate until 2026-11-26.
   '@testing-library/jest-dom': 7.0.1
   '@testing-library/react': 16.3.3
   '@testing-library/svelte': 5.4.2
@@ -93,6 +98,7 @@ catalog:
   msw: 2.15.0
   openapi-typescript: 7.13.0
   orval: 8.48.0
+  # HELD at 1.61.1 with `@playwright/test`, above: the same baked `ARG PLAYWRIGHT_VERSION`.
   playwright-core: 1.61.1
   prettier: 3.10.1
   prettier-plugin-astro: 1.1.2
@@ -104,8 +110,13 @@ catalog:
   rollup-plugin-visualizer: 7.1.3
   satori: 0.63.2
   satori-html: 0.3.2
+  # HELD at 17: `@galanov-and-co/config-stylelint` 1.0.0 peers `stylelint` ^17.10.0, and Stylelint 18 needs a
+  # config-stylelint release that admits it.
   stylelint: 17.16.0
+  # HELD at 1: `@galanov-and-co/config-stylelint` 1.0.0 peers `stylelint-config-html` ^1.1.0, and 2 needs a
+  # config-stylelint release whose peer admits it.
   stylelint-config-html: 1.1.0
+  # HELD at 40: 41 peers `stylelint` ^18.0.0, held above.
   stylelint-config-standard: 40.0.0
   stylelint-declaration-strict-value: 1.13.0
   stylelint-high-performance-animation: 2.1.0
@@ -117,6 +128,9 @@ catalog:
   svelte-eslint-parser: 1.10.1
   tailwindcss: 4.3.5
   tsx: 4.23.15
+  # HELD at 6: TypeScript 7 is held by `typescript-eslint`, which peers `typescript` <6.1.0, and by
+  # `@galanov-and-co/config-typescript` 2.0.1, which peers ^5.0.0 || ^6.0.0; clearing the second takes a
+  # config-typescript release that widens its peer.
   typescript: 6.0.3
   typescript-eslint: 8.72.2
   uniwind: 1.13.2
