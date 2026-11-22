@@ -29,16 +29,12 @@
 import path from 'node:path';
 
 import {
-  assertNoPreconditions,
-  BOUNDARY_EXCLUSIONS,
   deriveExpoOwned,
   GateDidNotRun,
   readSubtree,
-  readWorkspaceImporters,
   SINGLETON_EXCLUSIONS,
   singletonFindings,
   staleExclusions,
-  unexercisedExclusions,
   type DerivedTree,
   type Exclusion,
   type Subtree,
@@ -47,17 +43,16 @@ import {
 const MOBILE_DIR = path.resolve(__dirname, '..');
 
 /**
- * The derivation, the subtree walk and the workspace importer list, run once. A
+ * The derivation and the subtree walk, run once. A
  * `GateDidNotRun` is a could-not-run — exit 2 for the CLI — and must never read
  * here as a pass, so it is re-raised with its message rather than swallowed.
  */
-function measure(): { tree: DerivedTree; subtree: Subtree; importers: string[] } {
+function measure(): { tree: DerivedTree; subtree: Subtree } {
   try {
     const tree = deriveExpoOwned({ mobileDir: MOBILE_DIR });
     return {
       tree,
       subtree: readSubtree({ mobileDir: MOBILE_DIR, packageName: tree.packageName }),
-      importers: readWorkspaceImporters(),
     };
   } catch (error) {
     if (error instanceof GateDidNotRun) {
@@ -67,7 +62,7 @@ function measure(): { tree: DerivedTree; subtree: Subtree; importers: string[] }
   }
 }
 
-const { tree, subtree, importers } = measure();
+const { tree, subtree } = measure();
 const asserted = [...tree.members.keys()].filter((name) => subtree.has(name));
 
 describe('the subtree walk reaches the whole resolution graph, not the direct dependencies', () => {
@@ -109,7 +104,7 @@ describe('every derived member installed under the mobile app resolves to one ve
   it('reports nothing', () => {
     // Reported as the whole list: a bad dedupe moves several at once. Each message
     // quotes the derivation reason and the parent each copy arrived through.
-    expect(singletonFindings({ tree, subtree, importers })).toEqual([]);
+    expect(singletonFindings({ tree, subtree })).toEqual([]);
   });
 
   it('the packages the hazard actually lives in are singletons, not exclusions', () => {
@@ -150,14 +145,6 @@ describe('the singleton exclusion list is bounded, justified and self-retiring',
       expect(entry.reason.length).toBeGreaterThan(80);
       expect(entry.expiry.length).toBeGreaterThan(40);
     }
-    // And none of them is conditional on the workspace shape. Pinned because a
-    // precondition narrows the staleness check for the entry that carries it:
-    // acquiring one is a decision, never a way to quiet a red row.
-    expect(
-      SINGLETON_EXCLUSIONS.filter(
-        (entry) => entry.requiresWorkspaceImporterUnder !== undefined,
-      ).map((entry) => [entry.name, entry.requiresWorkspaceImporterUnder]),
-    ).toEqual([]);
   });
 
   it('polices itself — an entry that suppresses nothing fails, naming its expiry', () => {
@@ -168,123 +155,22 @@ describe('the singleton exclusion list is bounded, justified and self-retiring',
     expect(
       staleExclusions({
         exclusions: SINGLETON_EXCLUSIONS,
-        importers,
-        run: (exclusions: Exclusion[]) =>
-          singletonFindings({ tree, subtree, exclusions, importers }),
+        run: (exclusions: Exclusion[]) => singletonFindings({ tree, subtree, exclusions }),
       }),
     ).toEqual([]);
   });
 
-  it('still fails a dead entry whose workspace precondition DOES hold', () => {
-    // The narrowing must not become an escape hatch. An entry carrying a
-    // precondition the workspace satisfies is judged exactly like an
-    // unconditional one — so `requiresWorkspaceImporterUnder` cannot be used to
-    // park a suppression that upstream has already made unnecessary.
+  it('fails a dead entry, naming it', () => {
     const dead: Exclusion = {
       name: 'a-package-this-tree-does-not-duplicate',
       reason: 'a suppression that suppresses nothing, written to prove the checker still fires.',
       expiry: 'retire immediately — this entry exists only inside this test.',
-      // Every workspace declares at least one importer, and this gate runs from
-      // inside one, so the precondition is satisfied in every project shape.
-      requiresWorkspaceImporterUnder: importers[0],
     };
     expect(
       staleExclusions({
         exclusions: [...SINGLETON_EXCLUSIONS, dead],
-        importers,
-        run: (exclusions: Exclusion[]) =>
-          singletonFindings({ tree, subtree, exclusions, importers }),
+        run: (exclusions: Exclusion[]) => singletonFindings({ tree, subtree, exclusions }),
       }),
     ).toEqual([expect.stringContaining(dead.name)]);
-  });
-
-  it('an entry whose precondition does not hold is reported, not judged — and suppresses nothing', () => {
-    // The OTHER half, and the one that keeps the narrowing honest. An inert
-    // entry must not quietly withdraw its package from the assertion: if the
-    // collision the entry describes cannot exist in this shape, a duplicate that
-    // shows up anyway is a different fact and has to be reported by name.
-    const inertFor = 'react-native'; // a member this tree really does install
-    const inert: Exclusion = {
-      name: inertFor,
-      reason: 'an entry preconditioned on an importer directory no workspace declares.',
-      expiry: 'retire immediately — this entry exists only inside this test.',
-      requiresWorkspaceImporterUnder: 'no-such-component-directory/',
-    };
-    const exclusions = [...SINGLETON_EXCLUSIONS, inert];
-    expect(unexercisedExclusions({ exclusions, importers })).toContainEqual(
-      expect.stringContaining(inertFor),
-    );
-    expect(
-      staleExclusions({
-        exclusions,
-        importers,
-        run: (list: Exclusion[]) =>
-          singletonFindings({ tree, subtree, exclusions: list, importers }),
-      }),
-    ).toEqual([]);
-    // Inert means inert: with the entry withdrawn from the exclusion set, the
-    // package is back inside the asserted set. Proven by the count rather than by
-    // a finding, because `react-native` is a singleton here — the point is that
-    // the entry did not remove it from the domain.
-    expect(asserted).toContain(inertFor);
-  });
-
-  it('refuses to evaluate a preconditioned list without the workspace shape', () => {
-    // `security-scanning.md` §1: a gate that cannot resolve one of its inputs
-    // fails the run rather than falling back to a smaller scope. Omitting
-    // `importers` would disarm every preconditioned entry silently.
-    expect(() => singletonFindings({ tree, subtree })).toThrow(GateDidNotRun);
-  });
-});
-
-describe('preconditions are a singleton-list feature, and that is enforced', () => {
-  it('BOUNDARY_EXCLUSIONS carries no precondition', () => {
-    // The guard runs at module load, so this cannot be red without the import
-    // above having already thrown. It is here so the REASON is discoverable from
-    // the test file: `boundaryFindings` suppresses by name without consulting
-    // `exclusionApplies`, so a conditional entry there would suppress in every
-    // workspace shape, including the ones that never create its collision.
-    expect(
-      BOUNDARY_EXCLUSIONS.filter((entry) => entry.requiresWorkspaceImporterUnder !== undefined),
-    ).toEqual([]);
-    expect(() => {
-      assertNoPreconditions(BOUNDARY_EXCLUSIONS, 'BOUNDARY_EXCLUSIONS');
-    }).not.toThrow();
-  });
-
-  it('refuses a conditional entry on a list with no machinery to honour one', () => {
-    // The failure that matters is the one nobody would notice: without this the
-    // entry is accepted, suppresses unconditionally, is graded as though its
-    // precondition were met, and is never reported as inert. Three silent wrongs,
-    // so the throw names all three rather than saying "not supported".
-    const conditional: Exclusion[] = [
-      {
-        name: 'react-refresh',
-        reason: 'irrelevant to this test',
-        expiry: 'irrelevant to this test',
-        requiresWorkspaceImporterUnder: 'website/',
-      },
-    ];
-    expect(() => {
-      assertNoPreconditions(conditional, 'BOUNDARY_EXCLUSIONS');
-    }).toThrow(/react-refresh/);
-    expect(() => {
-      assertNoPreconditions(conditional, 'BOUNDARY_EXCLUSIONS');
-    }).toThrow(/SINGLETON_EXCLUSIONS feature/);
-    // The CLASS is load-bearing, not decoration: this file's exit contract
-    // reserves 1 for findings, and a gate that cannot evaluate its own
-    // suppression list has not found anything — it failed to run, which is 2.
-    expect(() => {
-      assertNoPreconditions(conditional, 'BOUNDARY_EXCLUSIONS');
-    }).toThrow(GateDidNotRun);
-  });
-
-  it('accepts an unconditional entry, so the guard is not just "throw"', () => {
-    const unconditional: Exclusion[] = [
-      { name: 'scheduler', reason: 'irrelevant', expiry: 'irrelevant' },
-    ];
-    expect(() => {
-      assertNoPreconditions(unconditional, 'BOUNDARY_EXCLUSIONS');
-    }).not.toThrow();
   });
 });
