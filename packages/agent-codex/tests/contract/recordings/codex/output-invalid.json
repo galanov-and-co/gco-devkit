@@ -3,7 +3,7 @@
   "version": "0.157.1",
   "recordedAt": "2026-10-05T02:44:46.411Z",
   "source": "docs",
-  "ref": "packages/agent-codex/src/protocol/v2/TurnStartParams.ts (outputSchema) at @openai/codex 0.157.1; the frames are the live output-valid capture with the case's schema on its turn/start, whose {\"sum\":5} the vendor does not return under multipleOf 7: it constrains the answer to the schema (live, 2026-10-05: {\"sum\":5247755555})",
+  "ref": "packages/agent-codex/src/protocol/v2/TurnStartParams.ts (outputSchema) at @openai/codex 0.157.1; the frames are the live output-valid capture with the case's schema on its turn/start, whose {\"sum\":5} the vendor does not return under multipleOf 7: it constrains the answer to the schema (live, 2026-10-05: {\"sum\":5247755555}); its bare thread's config as src/config.ts sends it, with `view_image` off",
   "case": "output-invalid",
   "frames": [
     {
@@ -638,6 +638,7 @@
                   "apps": false,
                   "shell_snapshot": false,
                   "shell_tool": false,
+                  "view_image": false,
                   "hooks": false
                 },
                 "web_search": "disabled",

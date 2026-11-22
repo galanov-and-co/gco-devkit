@@ -3,7 +3,7 @@
   "version": "0.157.1",
   "recordedAt": "2026-10-05T02:44:46.283Z",
   "source": "docs",
-  "ref": "packages/agent-codex/src/protocol/v2/{ErrorNotification.ts l.6, TurnError.ts l.7, CodexErrorInfo.ts l.12 (usageLimitExceeded), GetAccountRateLimitsResponse.ts l.6-30, RateLimitSnapshot.ts, RateLimitWindow.ts l.5} at @openai/codex 0.157.1; around the live tooling-none capture, with the case's tools (none); no window at 100%, so no reset time",
+  "ref": "packages/agent-codex/src/protocol/v2/{ErrorNotification.ts l.6, TurnError.ts l.7, CodexErrorInfo.ts l.12 (usageLimitExceeded), GetAccountRateLimitsResponse.ts l.6-30, RateLimitSnapshot.ts, RateLimitWindow.ts l.5} at @openai/codex 0.157.1; around the live tooling-none capture, with the case's tools (none); no window at 100%, so no reset time; its bare thread's config as src/config.ts sends it, with `view_image` off",
   "case": "error-limit",
   "frames": [
     {
@@ -638,6 +638,7 @@
                   "apps": false,
                   "shell_snapshot": false,
                   "shell_tool": false,
+                  "view_image": false,
                   "hooks": false
                 },
                 "web_search": "disabled",

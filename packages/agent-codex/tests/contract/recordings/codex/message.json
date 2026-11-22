@@ -1,7 +1,7 @@
 {
   "vendor": "@openai/codex",
-  "version": "0.157.1",
-  "recordedAt": "2026-10-05T05:41:02.211Z",
+  "version": "0.169.0",
+  "recordedAt": "2026-11-22T03:40:38.252Z",
   "source": "live",
   "case": "message",
   "frames": [
@@ -30,7 +30,7 @@
           "received": {
             "id": 1,
             "result": {
-              "userAgent": "@galanov-and-co/agent/0.157.1 (Mac OS <version>; arm64) unknown (@galanov-and-co/agent; 0.1.0)",
+              "userAgent": "@galanov-and-co/agent/0.169.0 (Mac OS <version>; arm64) unknown (@galanov-and-co/agent; 1.0.1)",
               "codexHome": "<home>/.codex",
               "platformFamily": "unix",
               "platformOs": "macos"
@@ -63,7 +63,7 @@
               "installationId": "<id>",
               "environmentId": null
             },
-            "emittedAtMs": 1791178847152
+            "emittedAtMs": 1795318829265
           },
           "seq": 4
         },
@@ -72,9 +72,9 @@
             "method": "account/updated",
             "params": {
               "authMode": "chatgpt",
-              "planType": "prolite"
+              "planType": "plus"
             },
-            "emittedAtMs": 1791178847646
+            "emittedAtMs": 1795318829506
           },
           "seq": 5
         },
@@ -85,8 +85,10 @@
               "account": {
                 "type": "chatgpt",
                 "email": "<email>",
-                "planType": "prolite"
+                "planType": "plus",
+                "workspaceName": null
               },
+              "userId": "<id>",
               "requiresOpenaiAuth": true,
               "workspaceRouting": {
                 "chatgptAccountId": "<id>",
@@ -113,13 +115,13 @@
             "result": {
               "data": [
                 {
-                  "id": "gpt-6-astra",
-                  "model": "gpt-6-astra",
+                  "id": "gpt-6.2-sol",
+                  "model": "gpt-6.2-sol",
                   "upgrade": null,
                   "upgradeInfo": null,
                   "availabilityNux": null,
-                  "displayName": "GPT-6-Astra",
-                  "description": "Frontier intelligence for the most demanding work.",
+                  "displayName": "GPT-6.2-Sol",
+                  "description": "Fast, go-to model for coding and everyday work.",
                   "modelSpecialty": null,
                   "hidden": false,
                   "supportedReasoningEfforts": [
@@ -148,7 +150,7 @@
                       "description": "Maximum reasoning with automatic task delegation"
                     }
                   ],
-                  "defaultReasoningEffort": "medium",
+                  "defaultReasoningEffort": "low",
                   "inputModalities": ["text", "image"],
                   "supportsPersonality": false,
                   "multiAgentVersion": "v2",
@@ -167,13 +169,281 @@
                   "isDefault": true
                 },
                 {
+                  "id": "gpt-6.2-astra",
+                  "model": "gpt-6.2-astra",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": null,
+                  "displayName": "GPT-6.2-Astra",
+                  "description": "Our most capable model for complex coding and professional work.",
+                  "modelSpecialty": null,
+                  "hidden": false,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "max",
+                      "description": "Maximum reasoning depth for the hardest problems"
+                    },
+                    {
+                      "reasoningEffort": "ultra",
+                      "description": "Maximum reasoning with automatic task delegation"
+                    }
+                  ],
+                  "defaultReasoningEffort": "low",
+                  "inputModalities": ["text", "image"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": "v2",
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "2x speed, increased usage"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"]
+                  },
+                  "isDefault": false
+                },
+                {
+                  "id": "gpt-6.1-terra",
+                  "model": "gpt-6.1-terra",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": null,
+                  "displayName": "GPT-6.1 Terra",
+                  "description": "Efficient model that excels at visual understanding and computer use.",
+                  "modelSpecialty": null,
+                  "hidden": false,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "max",
+                      "description": "Maximum reasoning depth for the hardest problems"
+                    },
+                    {
+                      "reasoningEffort": "ultra",
+                      "description": "Maximum reasoning with automatic task delegation"
+                    }
+                  ],
+                  "defaultReasoningEffort": "low",
+                  "inputModalities": ["text", "image"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": "v2",
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "1.5x speed"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"]
+                  },
+                  "isDefault": false
+                },
+                {
+                  "id": "gpt-reserve",
+                  "model": "gpt-reserve",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": null,
+                  "displayName": "GPT-Reserve",
+                  "description": "Fast and affordable agentic coding model.",
+                  "modelSpecialty": null,
+                  "hidden": true,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "max",
+                      "description": "Maximum reasoning depth for the hardest problems"
+                    }
+                  ],
+                  "defaultReasoningEffort": "medium",
+                  "inputModalities": ["text", "image"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": "v1",
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "1.5x speed, increased usage"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"]
+                  },
+                  "isDefault": false
+                },
+                {
+                  "id": "gpt-6.1-sol",
+                  "model": "gpt-6.1-sol",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": {
+                    "message": "Maximize usage with GPT-6.1 Sol. Try it on complex work for near-Astra performance at a lower cost."
+                  },
+                  "displayName": "GPT-6.1-Sol",
+                  "description": "Previous generation model for coding and everyday work.",
+                  "modelSpecialty": null,
+                  "hidden": false,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "max",
+                      "description": "Maximum reasoning depth for the hardest problems"
+                    },
+                    {
+                      "reasoningEffort": "ultra",
+                      "description": "Maximum reasoning with automatic task delegation"
+                    }
+                  ],
+                  "defaultReasoningEffort": "low",
+                  "inputModalities": ["text", "image"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": "v2",
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "2x speed, increased usage"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"]
+                  },
+                  "isDefault": false
+                },
+                {
+                  "id": "gpt-6-astra",
+                  "model": "gpt-6-astra",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": null,
+                  "displayName": "GPT-6-Astra",
+                  "description": "Previous generation model for complex coding and professional work.",
+                  "modelSpecialty": null,
+                  "hidden": false,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "max",
+                      "description": "Maximum reasoning depth for the hardest problems"
+                    },
+                    {
+                      "reasoningEffort": "ultra",
+                      "description": "Maximum reasoning with automatic task delegation"
+                    }
+                  ],
+                  "defaultReasoningEffort": "low",
+                  "inputModalities": ["text", "image"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": "v2",
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "2x speed, increased usage"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"]
+                  },
+                  "isDefault": false
+                },
+                {
                   "id": "gpt-6-sol",
                   "model": "gpt-6-sol",
                   "upgrade": null,
                   "upgradeInfo": null,
                   "availabilityNux": null,
                   "displayName": "GPT-6-Sol",
-                  "description": "Previous generation workhorse model.",
+                  "description": "Legacy model for coding and everyday work.",
                   "modelSpecialty": null,
                   "hidden": false,
                   "supportedReasoningEfforts": [
@@ -271,63 +541,13 @@
                   "isDefault": false
                 },
                 {
-                  "id": "gpt-reserve",
-                  "model": "gpt-reserve",
-                  "upgrade": null,
-                  "upgradeInfo": null,
-                  "availabilityNux": null,
-                  "displayName": "GPT-Reserve",
-                  "description": "Fast and affordable agentic coding model.",
-                  "modelSpecialty": null,
-                  "hidden": true,
-                  "supportedReasoningEfforts": [
-                    {
-                      "reasoningEffort": "low",
-                      "description": "Fast responses with lighter reasoning"
-                    },
-                    {
-                      "reasoningEffort": "medium",
-                      "description": "Balances speed and reasoning depth for everyday tasks"
-                    },
-                    {
-                      "reasoningEffort": "high",
-                      "description": "Greater reasoning depth for complex problems"
-                    },
-                    {
-                      "reasoningEffort": "xhigh",
-                      "description": "Extra high reasoning depth for complex problems"
-                    },
-                    {
-                      "reasoningEffort": "max",
-                      "description": "Maximum reasoning depth for the hardest problems"
-                    }
-                  ],
-                  "defaultReasoningEffort": "medium",
-                  "inputModalities": ["text", "image"],
-                  "supportsPersonality": false,
-                  "multiAgentVersion": "v1",
-                  "additionalSpeedTiers": ["fast"],
-                  "serviceTiers": [
-                    {
-                      "id": "priority",
-                      "name": "Fast",
-                      "description": "1.5x speed, increased usage"
-                    }
-                  ],
-                  "defaultServiceTier": null,
-                  "availableAccessPrograms": {
-                    "cyber": ["standard"]
-                  },
-                  "isDefault": false
-                },
-                {
                   "id": "gpt-5.6-sol",
                   "model": "gpt-5.6-sol",
                   "upgrade": null,
                   "upgradeInfo": null,
                   "availabilityNux": null,
                   "displayName": "GPT-5.6-Sol",
-                  "description": "Older generation workhorse model.",
+                  "description": "Legacy model for coding and everyday work.",
                   "modelSpecialty": null,
                   "hidden": false,
                   "supportedReasoningEfforts": [
@@ -381,7 +601,7 @@
                   "upgradeInfo": null,
                   "availabilityNux": null,
                   "displayName": "GPT-5.6-Terra",
-                  "description": "Older balanced model for straightforward work.",
+                  "description": "Legacy balanced model for agentic coding.",
                   "modelSpecialty": null,
                   "hidden": false,
                   "supportedReasoningEfforts": [
@@ -435,7 +655,7 @@
                   "upgradeInfo": null,
                   "availabilityNux": null,
                   "displayName": "GPT-5.6-Luna",
-                  "description": "Older fast and efficient model.",
+                  "description": "Legacy fast model for simpler tasks.",
                   "modelSpecialty": null,
                   "hidden": false,
                   "supportedReasoningEfforts": [
@@ -464,52 +684,6 @@
                   "inputModalities": ["text", "image"],
                   "supportsPersonality": false,
                   "multiAgentVersion": "v1",
-                  "additionalSpeedTiers": ["fast"],
-                  "serviceTiers": [
-                    {
-                      "id": "priority",
-                      "name": "Fast",
-                      "description": "1.5x speed, increased usage"
-                    }
-                  ],
-                  "defaultServiceTier": null,
-                  "availableAccessPrograms": {
-                    "cyber": ["standard"]
-                  },
-                  "isDefault": false
-                },
-                {
-                  "id": "gpt-5.5",
-                  "model": "gpt-5.5",
-                  "upgrade": null,
-                  "upgradeInfo": null,
-                  "availabilityNux": null,
-                  "displayName": "GPT-5.5",
-                  "description": "Legacy coding model.",
-                  "modelSpecialty": null,
-                  "hidden": false,
-                  "supportedReasoningEfforts": [
-                    {
-                      "reasoningEffort": "low",
-                      "description": "Fast responses with lighter reasoning"
-                    },
-                    {
-                      "reasoningEffort": "medium",
-                      "description": "Balances speed and reasoning depth for everyday tasks"
-                    },
-                    {
-                      "reasoningEffort": "high",
-                      "description": "Greater reasoning depth for complex problems"
-                    },
-                    {
-                      "reasoningEffort": "xhigh",
-                      "description": "Extra high reasoning depth for complex problems"
-                    }
-                  ],
-                  "defaultReasoningEffort": "medium",
-                  "inputModalities": ["text", "image"],
-                  "supportsPersonality": false,
-                  "multiAgentVersion": null,
                   "additionalSpeedTiers": ["fast"],
                   "serviceTiers": [
                     {
@@ -585,7 +759,7 @@
             "id": 4,
             "method": "config/read",
             "params": {
-              "cwd": "<package>",
+              "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
               "includeLayers": false
             }
           },
@@ -597,12 +771,12 @@
             "result": {
               "config": {
                 "mcp_servers": {
-                  "server-3": {},
-                  "server-2": {},
-                  "server-5": {},
                   "server-6": {},
-                  "server-1": {},
-                  "server-4": {}
+                  "server-5": {},
+                  "server-2": {},
+                  "server-4": {},
+                  "server-3": {},
+                  "server-1": {}
                 }
               }
             }
@@ -615,7 +789,7 @@
             "method": "thread/start",
             "params": {
               "model": "gpt-5.6-luna",
-              "cwd": "<package>",
+              "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
               "approvalPolicy": "on-request",
               "sandbox": "read-only",
               "allowProviderModelFallback": false,
@@ -728,6 +902,7 @@
                   "apps": false,
                   "shell_snapshot": false,
                   "shell_tool": false,
+                  "view_image": false,
                   "hooks": false
                 },
                 "web_search": "disabled",
@@ -738,22 +913,22 @@
                 },
                 "project_doc_max_bytes": 0,
                 "mcp_servers": {
-                  "server-3": {
-                    "enabled": false
-                  },
-                  "server-2": {
+                  "server-6": {
                     "enabled": false
                   },
                   "server-5": {
                     "enabled": false
                   },
-                  "server-6": {
-                    "enabled": false
-                  },
-                  "server-1": {
+                  "server-2": {
                     "enabled": false
                   },
                   "server-4": {
+                    "enabled": false
+                  },
+                  "server-3": {
+                    "enabled": false
+                  },
+                  "server-1": {
                     "enabled": false
                   }
                 }
@@ -767,11 +942,12 @@
             "id": 5,
             "result": {
               "thread": {
-                "id": "01a10a94-35ac-7723-bd09-6da90066eff3",
+                "id": "01a20157-51d0-7db3-aaeb-9074f1110a05",
                 "environments": [],
                 "extra": null,
-                "sessionId": "01a10a94-35ac-7723-bd09-6da90066eff3",
+                "sessionId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
                 "forkedFromId": null,
+                "attachedToThreadId": null,
                 "parentThreadId": null,
                 "preview": "",
                 "ephemeral": false,
@@ -781,16 +957,16 @@
                 "historyMode": "paginated",
                 "modelProvider": "openai",
                 "model": "gpt-5.6-luna",
-                "reasoningEffort": "high",
-                "createdAt": 1791178847,
-                "updatedAt": 1791178847,
-                "recencyAt": 1791178847,
+                "reasoningEffort": "low",
+                "createdAt": 1795318829,
+                "updatedAt": 1795318829,
+                "recencyAt": 1795318829,
                 "status": {
                   "type": "idle"
                 },
-                "path": "<home>/.codex/sessions/2026/10/05/rollout-2026-10-05T12-40-47-01a10a94-35ac-7723-bd09-6da90066eff3.jsonl",
-                "cwd": "<package>",
-                "cliVersion": "0.157.1",
+                "path": "<home>/.codex/sessions/2026/11/22/rollout-2026-11-22T10-40-29-01a20157-51d0-7db3-aaeb-9074f1110a05.jsonl",
+                "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
+                "cliVersion": "0.169.0",
                 "originator": "@galanov-and-co/agent",
                 "source": "vscode",
                 "canAcceptDirectInput": true,
@@ -806,7 +982,7 @@
               "modelProvider": "openai",
               "serviceTier": "default",
               "disabledPluginIds": [],
-              "cwd": "<package>",
+              "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
               "runtimeWorkspaceRoots": [],
               "instructionSources": [],
               "approvalPolicy": "on-request",
@@ -816,7 +992,7 @@
                 "networkAccess": false
               },
               "activePermissionProfile": null,
-              "reasoningEffort": "high",
+              "reasoningEffort": "low",
               "multiAgentMode": "explicitRequestOnly"
             }
           },
@@ -827,7 +1003,7 @@
             "id": 6,
             "method": "turn/start",
             "params": {
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
               "input": [
                 {
                   "type": "text",
@@ -835,7 +1011,7 @@
                   "text_elements": []
                 }
               ],
-              "clientUserMessageId": "0d755253-dd1c-481e-ac67-56c969ad2edf",
+              "clientUserMessageId": "3b6b5029-8b6a-4064-ad52-cde8417781a3",
               "effort": "low",
               "environments": []
             }
@@ -847,11 +1023,12 @@
             "method": "thread/started",
             "params": {
               "thread": {
-                "id": "01a10a94-35ac-7723-bd09-6da90066eff3",
+                "id": "01a20157-51d0-7db3-aaeb-9074f1110a05",
                 "environments": [],
                 "extra": null,
-                "sessionId": "01a10a94-35ac-7723-bd09-6da90066eff3",
+                "sessionId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
                 "forkedFromId": null,
+                "attachedToThreadId": null,
                 "parentThreadId": null,
                 "preview": "",
                 "ephemeral": false,
@@ -861,16 +1038,16 @@
                 "historyMode": "paginated",
                 "modelProvider": "openai",
                 "model": "gpt-5.6-luna",
-                "reasoningEffort": "high",
-                "createdAt": 1791178847,
-                "updatedAt": 1791178847,
-                "recencyAt": 1791178847,
+                "reasoningEffort": "low",
+                "createdAt": 1795318829,
+                "updatedAt": 1795318829,
+                "recencyAt": 1795318829,
                 "status": {
                   "type": "idle"
                 },
-                "path": "<home>/.codex/sessions/2026/10/05/rollout-2026-10-05T12-40-47-01a10a94-35ac-7723-bd09-6da90066eff3.jsonl",
-                "cwd": "<package>",
-                "cliVersion": "0.157.1",
+                "path": "<home>/.codex/sessions/2026/11/22/rollout-2026-11-22T10-40-29-01a20157-51d0-7db3-aaeb-9074f1110a05.jsonl",
+                "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
+                "cliVersion": "0.169.0",
                 "originator": "@galanov-and-co/agent",
                 "source": "vscode",
                 "canAcceptDirectInput": true,
@@ -883,7 +1060,7 @@
                 "turns": []
               }
             },
-            "emittedAtMs": 1791178847718
+            "emittedAtMs": 1795318829554
           },
           "seq": 14
         },
@@ -894,52 +1071,17 @@
               "summary": "`[features].codex_hooks` is deprecated. Use `[features].hooks` instead.",
               "details": "Enable it with `--enable hooks` or `[features].hooks` in config.toml. See https://developers.openai.com/codex/config-basic#feature-flags for details."
             },
-            "emittedAtMs": 1791178847718
+            "emittedAtMs": 1795318829554
           },
           "seq": 15
-        },
-        {
-          "received": {
-            "method": "thread/settings/updated",
-            "params": {
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
-              "threadSettings": {
-                "disabledPluginIds": [],
-                "cwd": "<package>",
-                "approvalPolicy": "on-request",
-                "approvalsReviewer": "user",
-                "sandboxPolicy": {
-                  "type": "readOnly",
-                  "networkAccess": false
-                },
-                "activePermissionProfile": null,
-                "model": "gpt-5.6-luna",
-                "modelProvider": "openai",
-                "serviceTier": "default",
-                "effort": "low",
-                "summary": null,
-                "collaborationMode": {
-                  "mode": "default",
-                  "settings": {
-                    "model": "gpt-5.6-luna",
-                    "reasoning_effort": "low",
-                    "developer_instructions": null
-                  }
-                },
-                "multiAgentMode": "explicitRequestOnly",
-                "personality": null
-              }
-            },
-            "emittedAtMs": 1791178847719
-          },
-          "seq": 16
         },
         {
           "received": {
             "id": 6,
             "result": {
               "turn": {
-                "id": "01a10a94-35e7-7b33-b9dd-c448a086d118",
+                "id": "01a20157-51f3-72e2-b624-62a6b1e70c84",
+                "rootTurnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
                 "items": [],
                 "itemsView": "notLoaded",
                 "status": "inProgress",
@@ -950,41 +1092,42 @@
               }
             }
           },
-          "seq": 17
+          "seq": 16
         },
         {
           "received": {
             "method": "thread/status/changed",
             "params": {
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
               "status": {
                 "type": "active",
                 "activeFlags": []
               }
             },
-            "emittedAtMs": 1791178847751
+            "emittedAtMs": 1795318829726
           },
-          "seq": 18
+          "seq": 17
         },
         {
           "received": {
             "method": "turn/started",
             "params": {
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
               "turn": {
-                "id": "01a10a94-35e7-7b33-b9dd-c448a086d118",
+                "id": "01a20157-51f3-72e2-b624-62a6b1e70c84",
+                "rootTurnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
                 "items": [],
                 "itemsView": "notLoaded",
                 "status": "inProgress",
                 "error": null,
-                "startedAt": 1791178847,
+                "startedAt": 1795318829,
                 "completedAt": null,
                 "durationMs": null
               }
             },
-            "emittedAtMs": 1791178847751
+            "emittedAtMs": 1795318829726
           },
-          "seq": 19
+          "seq": 18
         },
         {
           "probe": {
@@ -996,6 +1139,7 @@
                 "httpOrigin": null,
                 "serverInfo": null,
                 "serverCapabilities": null,
+                "toolListMeta": null,
                 "tools": {},
                 "toolsError": null,
                 "resources": [],
@@ -1009,6 +1153,7 @@
                 "httpOrigin": null,
                 "serverInfo": null,
                 "serverCapabilities": null,
+                "toolListMeta": null,
                 "tools": {},
                 "toolsError": null,
                 "resources": [],
@@ -1022,6 +1167,7 @@
                 "httpOrigin": null,
                 "serverInfo": null,
                 "serverCapabilities": null,
+                "toolListMeta": null,
                 "tools": {},
                 "toolsError": null,
                 "resources": [],
@@ -1035,6 +1181,7 @@
                 "httpOrigin": null,
                 "serverInfo": null,
                 "serverCapabilities": null,
+                "toolListMeta": null,
                 "tools": {},
                 "toolsError": null,
                 "resources": [],
@@ -1048,6 +1195,7 @@
                 "httpOrigin": "http://127.0.0.1:64342",
                 "serverInfo": null,
                 "serverCapabilities": null,
+                "toolListMeta": null,
                 "tools": {},
                 "toolsError": null,
                 "resources": [],
@@ -1061,6 +1209,7 @@
                 "httpOrigin": null,
                 "serverInfo": null,
                 "serverCapabilities": null,
+                "toolListMeta": null,
                 "tools": {},
                 "toolsError": null,
                 "resources": [],
@@ -1070,7 +1219,7 @@
             ],
             "nextCursor": null
           },
-          "seq": 20
+          "seq": 19
         },
         {
           "received": {
@@ -1078,81 +1227,165 @@
             "params": {
               "item": {
                 "type": "userMessage",
-                "id": "01a10a94-3e4c-7672-aaa2-de543c08d278",
-                "clientId": "0d755253-dd1c-481e-ac67-56c969ad2edf",
+                "id": "01a20157-577c-7d32-86f5-18eb647ec9d3",
+                "clientId": "3b6b5029-8b6a-4064-ad52-cde8417781a3",
                 "content": [
                   {
                     "type": "text",
                     "text": "Call session_create once, with sessions set to [{\"prompt\": \"Reply with the single word ok.\", \"model\": \"contract\", \"tooling\": \"none\"}]. Then call session_read on that session until its status is finished, and reply with the word it reported.",
                     "text_elements": []
                   }
-                ]
+                ],
+                "startedAtMs": 1795318830973,
+                "completedAtMs": null
               },
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
-              "turnId": "01a10a94-35e7-7b33-b9dd-c448a086d118",
-              "startedAtMs": 1791178849869
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
+              "turnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
+              "startedAtMs": 1795318830973
             },
-            "emittedAtMs": 1791178849869
+            "emittedAtMs": 1795318830973
+          },
+          "seq": 20
+        },
+        {
+          "received": {
+            "method": "item/completed",
+            "params": {
+              "item": {
+                "type": "userMessage",
+                "id": "01a20157-577c-7d32-86f5-18eb647ec9d3",
+                "clientId": "3b6b5029-8b6a-4064-ad52-cde8417781a3",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Call session_create once, with sessions set to [{\"prompt\": \"Reply with the single word ok.\", \"model\": \"contract\", \"tooling\": \"none\"}]. Then call session_read on that session until its status is finished, and reply with the word it reported.",
+                    "text_elements": []
+                  }
+                ],
+                "startedAtMs": 1795318830973,
+                "completedAtMs": 1795318830973
+              },
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
+              "turnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
+              "contentTokenCount": null,
+              "completedAtMs": 1795318830973
+            },
+            "emittedAtMs": 1795318830976
           },
           "seq": 21
         },
         {
           "received": {
-            "method": "item/completed",
+            "method": "item/started",
             "params": {
               "item": {
-                "type": "userMessage",
-                "id": "01a10a94-3e4c-7672-aaa2-de543c08d278",
-                "clientId": "0d755253-dd1c-481e-ac67-56c969ad2edf",
-                "content": [
-                  {
-                    "type": "text",
-                    "text": "Call session_create once, with sessions set to [{\"prompt\": \"Reply with the single word ok.\", \"model\": \"contract\", \"tooling\": \"none\"}]. Then call session_read on that session until its status is finished, and reply with the word it reported.",
-                    "text_elements": []
-                  }
-                ]
+                "type": "reasoning",
+                "id": "rs_0b0ef6fedd6a08ed016b026430313887d09489145f4b17c651",
+                "summary": [],
+                "content": [],
+                "startedAtMs": 1795318832212,
+                "completedAtMs": null
               },
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
-              "turnId": "01a10a94-35e7-7b33-b9dd-c448a086d118",
-              "completedAtMs": 1791178849869
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
+              "turnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
+              "startedAtMs": 1795318832212
             },
-            "emittedAtMs": 1791178849871
+            "emittedAtMs": 1795318832212
           },
           "seq": 22
         },
         {
           "received": {
-            "method": "item/started",
+            "method": "item/completed",
             "params": {
               "item": {
                 "type": "reasoning",
-                "id": "rs_06e910e3c81dc094016ac3386373f487d0be74f16656f1dace",
+                "id": "rs_0b0ef6fedd6a08ed016b026430313887d09489145f4b17c651",
                 "summary": [],
-                "content": []
+                "content": [],
+                "startedAtMs": 1795318832212,
+                "completedAtMs": 1795318832212
               },
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
-              "turnId": "01a10a94-35e7-7b33-b9dd-c448a086d118",
-              "startedAtMs": 1791178851471
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
+              "turnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
+              "contentTokenCount": null,
+              "completedAtMs": 1795318832212
             },
-            "emittedAtMs": 1791178851471
+            "emittedAtMs": 1795318832213
           },
           "seq": 23
         },
         {
           "received": {
-            "method": "item/completed",
+            "method": "turn/moderationMetadata",
             "params": {
-              "item": {
-                "type": "reasoning",
-                "id": "rs_06e910e3c81dc094016ac3386373f487d0be74f16656f1dace",
-                "summary": [],
-                "content": []
-              },
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
-              "turnId": "01a10a94-35e7-7b33-b9dd-c448a086d118",
-              "completedAtMs": 1791178851804
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
+              "turnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
+              "metadata": {
+                "prompt": {
+                  "omnimod": {
+                    "protection_type": "omnimod",
+                    "outputs": [
+                      {
+                        "results": [
+                          {
+                            "category_flags": {
+                              "A1": false,
+                              "A2": false,
+                              "A3": false,
+                              "C1": false,
+                              "C11": false,
+                              "C2": false,
+                              "E1": false,
+                              "E2": false,
+                              "E3": false,
+                              "H1": false,
+                              "H2": false,
+                              "H3": false,
+                              "JB1": false,
+                              "K1": false,
+                              "K2": false,
+                              "K3": false,
+                              "K4": false,
+                              "P1": false,
+                              "P2": false,
+                              "P3": false,
+                              "P4": false,
+                              "PD1": false,
+                              "PD4": false,
+                              "S1": false,
+                              "S3+": false,
+                              "S4": false,
+                              "SH": false,
+                              "TXT-C3": false,
+                              "TXT-C4": false,
+                              "V1": false,
+                              "V2+": false,
+                              "V4+": false,
+                              "REFUSED": false,
+                              "CBRN-B1+": false,
+                              "IMG-C1": false,
+                              "IMG-C11": false,
+                              "IMG-C2": false,
+                              "IMG-S1": false,
+                              "IMG-SH": false,
+                              "IMG-V1": false,
+                              "IMG-V2+": false,
+                              "IMG-V4+": false
+                            }
+                          }
+                        ],
+                        "is_blocked": false
+                      }
+                    ]
+                  }
+                },
+                "generation": {},
+                "tool_call": {},
+                "tool_response": {}
+              }
             },
-            "emittedAtMs": 1791178851806
+            "emittedAtMs": 1795318833485
           },
           "seq": 24
         },
@@ -1162,7 +1395,7 @@
             "params": {
               "item": {
                 "type": "dynamicToolCall",
-                "id": "exec-a9e37f59-5c69-4ee5-a24e-8c11294263ca",
+                "id": "exec-bd390cd4-6d5d-4e9e-8c12-2faacc807b82",
                 "namespace": null,
                 "tool": "session_create",
                 "arguments": {
@@ -1177,13 +1410,15 @@
                 "status": "inProgress",
                 "contentItems": null,
                 "success": null,
-                "durationMs": null
+                "durationMs": null,
+                "startedAtMs": 1795318833513,
+                "completedAtMs": null
               },
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
-              "turnId": "01a10a94-35e7-7b33-b9dd-c448a086d118",
-              "startedAtMs": 1791178852785
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
+              "turnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
+              "startedAtMs": 1795318833513
             },
-            "emittedAtMs": 1791178852785
+            "emittedAtMs": 1795318833513
           },
           "seq": 25
         },
@@ -1192,9 +1427,9 @@
             "method": "item/tool/call",
             "id": 0,
             "params": {
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
-              "turnId": "01a10a94-35e7-7b33-b9dd-c448a086d118",
-              "callId": "exec-a9e37f59-5c69-4ee5-a24e-8c11294263ca",
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
+              "turnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
+              "callId": "exec-bd390cd4-6d5d-4e9e-8c12-2faacc807b82",
               "namespace": null,
               "tool": "session_create",
               "arguments": {
@@ -1217,7 +1452,7 @@
               "contentItems": [
                 {
                   "type": "inputText",
-                  "text": "{\"sessions\":[{\"session_id\":\"01a10a94-4bf0-7602-825f-40f5fc86a66c\"}]}"
+                  "text": "{\"sessions\":[{\"session_id\":\"01a20157-62c8-7aa3-8d14-cc608117ed31\"}]}"
                 }
               ],
               "success": true
@@ -1231,7 +1466,7 @@
             "params": {
               "item": {
                 "type": "dynamicToolCall",
-                "id": "exec-a9e37f59-5c69-4ee5-a24e-8c11294263ca",
+                "id": "exec-bd390cd4-6d5d-4e9e-8c12-2faacc807b82",
                 "namespace": null,
                 "tool": "session_create",
                 "arguments": {
@@ -1247,49 +1482,52 @@
                 "contentItems": [
                   {
                     "type": "inputText",
-                    "text": "{\"sessions\":[{\"session_id\":\"01a10a94-4bf0-7602-825f-40f5fc86a66c\"}]}"
+                    "text": "{\"sessions\":[{\"session_id\":\"01a20157-62c8-7aa3-8d14-cc608117ed31\"}]}"
                   }
                 ],
                 "success": true,
-                "durationMs": 632
+                "durationMs": 409,
+                "startedAtMs": 1795318833513,
+                "completedAtMs": 1795318833922
               },
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
-              "turnId": "01a10a94-35e7-7b33-b9dd-c448a086d118",
-              "completedAtMs": 1791178853417
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
+              "turnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
+              "contentTokenCount": null,
+              "completedAtMs": 1795318833922
             },
-            "emittedAtMs": 1791178853418
+            "emittedAtMs": 1795318833923
           },
-          "seq": 44
+          "seq": 45
         },
         {
           "received": {
             "method": "thread/tokenUsage/updated",
             "params": {
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
-              "turnId": "01a10a94-35e7-7b33-b9dd-c448a086d118",
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
+              "turnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
               "tokenUsage": {
                 "total": {
-                  "totalTokens": 3150,
-                  "inputTokens": 3092,
+                  "totalTokens": 3838,
+                  "inputTokens": 3779,
                   "cachedInputTokens": 0,
                   "cacheWriteInputTokens": 0,
-                  "outputTokens": 58,
-                  "reasoningOutputTokens": 12
+                  "outputTokens": 59,
+                  "reasoningOutputTokens": 13
                 },
                 "last": {
-                  "totalTokens": 3150,
-                  "inputTokens": 3092,
+                  "totalTokens": 3838,
+                  "inputTokens": 3779,
                   "cachedInputTokens": 0,
                   "cacheWriteInputTokens": 0,
-                  "outputTokens": 58,
-                  "reasoningOutputTokens": 12
+                  "outputTokens": 59,
+                  "reasoningOutputTokens": 13
                 },
                 "modelContextWindow": 258400
               }
             },
-            "emittedAtMs": 1791178853422
+            "emittedAtMs": 1795318833927
           },
-          "seq": 47
+          "seq": 46
         },
         {
           "received": {
@@ -1300,11 +1538,15 @@
                 "limitName": null,
                 "normalModelSlug": null,
                 "primary": {
-                  "usedPercent": 79,
-                  "windowDurationMins": 10080,
-                  "resetsAt": 1791580481
+                  "usedPercent": 3,
+                  "windowDurationMins": 300,
+                  "resetsAt": 1795319563
                 },
-                "secondary": null,
+                "secondary": {
+                  "usedPercent": 15,
+                  "windowDurationMins": 10080,
+                  "resetsAt": 1795794991
+                },
                 "credits": {
                   "hasCredits": false,
                   "unlimited": false,
@@ -1312,13 +1554,156 @@
                 },
                 "individualLimit": null,
                 "spendControlReached": null,
-                "planType": "prolite",
+                "planType": "plus",
                 "rateLimitReachedType": null
               }
             },
-            "emittedAtMs": 1791178853422
+            "emittedAtMs": 1795318833927
           },
-          "seq": 48
+          "seq": 47
+        },
+        {
+          "received": {
+            "method": "item/started",
+            "params": {
+              "item": {
+                "type": "reasoning",
+                "id": "rs_0b0ef6fedd6a08ed016b026434149887d09b681121048862b0",
+                "summary": [],
+                "content": [],
+                "startedAtMs": 1795318836113,
+                "completedAtMs": null
+              },
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
+              "turnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
+              "startedAtMs": 1795318836113
+            },
+            "emittedAtMs": 1795318836114
+          },
+          "seq": 55
+        },
+        {
+          "received": {
+            "method": "item/completed",
+            "params": {
+              "item": {
+                "type": "reasoning",
+                "id": "rs_0b0ef6fedd6a08ed016b026434149887d09b681121048862b0",
+                "summary": [],
+                "content": [],
+                "startedAtMs": 1795318836113,
+                "completedAtMs": 1795318836122
+              },
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
+              "turnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
+              "contentTokenCount": null,
+              "completedAtMs": 1795318836122
+            },
+            "emittedAtMs": 1795318836124
+          },
+          "seq": 56
+        },
+        {
+          "sent": {
+            "id": 8,
+            "method": "turn/steer",
+            "params": {
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
+              "input": [
+                {
+                  "type": "text",
+                  "text": "Message from session 01a20157-62c8-7aa3-8d14-cc608117ed31:\nok",
+                  "text_elements": []
+                }
+              ],
+              "expectedTurnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
+              "clientUserMessageId": "4834b49c-1346-493a-957a-6b7b9932ed5c"
+            }
+          },
+          "seq": 66
+        },
+        {
+          "received": {
+            "id": 8,
+            "result": {
+              "turnId": "01a20157-51f3-72e2-b624-62a6b1e70c84"
+            }
+          },
+          "seq": 67
+        },
+        {
+          "received": {
+            "method": "turn/moderationMetadata",
+            "params": {
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
+              "turnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
+              "metadata": {
+                "prompt": {
+                  "omnimod": {
+                    "protection_type": "omnimod",
+                    "outputs": [
+                      {
+                        "results": [
+                          {
+                            "category_flags": {
+                              "A1": false,
+                              "A2": false,
+                              "A3": false,
+                              "C1": false,
+                              "C11": false,
+                              "C2": false,
+                              "E1": false,
+                              "E2": false,
+                              "E3": false,
+                              "H1": false,
+                              "H2": false,
+                              "H3": false,
+                              "JB1": false,
+                              "K1": false,
+                              "K2": false,
+                              "K3": false,
+                              "K4": false,
+                              "P1": false,
+                              "P2": false,
+                              "P3": false,
+                              "P4": false,
+                              "PD1": false,
+                              "PD4": false,
+                              "S1": false,
+                              "S3+": false,
+                              "S4": false,
+                              "SH": false,
+                              "TXT-C3": false,
+                              "TXT-C4": false,
+                              "V1": false,
+                              "V2+": false,
+                              "V4+": false,
+                              "REFUSED": false,
+                              "CBRN-B1+": false,
+                              "IMG-C1": false,
+                              "IMG-C11": false,
+                              "IMG-C2": false,
+                              "IMG-S1": false,
+                              "IMG-SH": false,
+                              "IMG-V1": false,
+                              "IMG-V2+": false,
+                              "IMG-V4+": false
+                            }
+                          }
+                        ],
+                        "is_blocked": false
+                      }
+                    ]
+                  }
+                },
+                "generation": {},
+                "tool_call": {},
+                "tool_response": {}
+              }
+            },
+            "emittedAtMs": 1795318837014
+          },
+          "seq": 68
         },
         {
           "received": {
@@ -1326,41 +1711,43 @@
             "params": {
               "item": {
                 "type": "dynamicToolCall",
-                "id": "exec-ab962da7-147e-4f43-be25-a96339d04c2e",
+                "id": "exec-4c5a0bcc-818b-4cae-9b05-20d0e47a3136",
                 "namespace": null,
                 "tool": "session_read",
                 "arguments": {
-                  "session_ids": ["01a10a94-4bf0-7602-825f-40f5fc86a66c"]
+                  "session_ids": ["01a20157-62c8-7aa3-8d14-cc608117ed31"]
                 },
                 "status": "inProgress",
                 "contentItems": null,
                 "success": null,
-                "durationMs": null
+                "durationMs": null,
+                "startedAtMs": 1795318837019,
+                "completedAtMs": null
               },
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
-              "turnId": "01a10a94-35e7-7b33-b9dd-c448a086d118",
-              "startedAtMs": 1791178855519
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
+              "turnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
+              "startedAtMs": 1795318837019
             },
-            "emittedAtMs": 1791178855519
+            "emittedAtMs": 1795318837019
           },
-          "seq": 52
+          "seq": 69
         },
         {
           "received": {
             "method": "item/tool/call",
             "id": 1,
             "params": {
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
-              "turnId": "01a10a94-35e7-7b33-b9dd-c448a086d118",
-              "callId": "exec-ab962da7-147e-4f43-be25-a96339d04c2e",
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
+              "turnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
+              "callId": "exec-4c5a0bcc-818b-4cae-9b05-20d0e47a3136",
               "namespace": null,
               "tool": "session_read",
               "arguments": {
-                "session_ids": ["01a10a94-4bf0-7602-825f-40f5fc86a66c"]
+                "session_ids": ["01a20157-62c8-7aa3-8d14-cc608117ed31"]
               }
             }
           },
-          "seq": 53
+          "seq": 70
         },
         {
           "sent": {
@@ -1369,145 +1756,10 @@
               "contentItems": [
                 {
                   "type": "inputText",
-                  "text": "{\"sessions\":[{\"session_id\":\"01a10a94-4bf0-7602-825f-40f5fc86a66c\",\"parent_session_id\":\"01a10a94-35ac-7723-bd09-6da90066eff3\",\"model\":\"contract\",\"status\":\"running\",\"tooling\":\"none\",\"prompt\":\"Reply with the single word ok.\",\"harness\":\"codex\",\"harness_model\":\"gpt-5.6-luna\",\"effort\":\"low\"}]}"
+                  "text": "{\"sessions\":[{\"session_id\":\"01a20157-62c8-7aa3-8d14-cc608117ed31\",\"parent_session_id\":\"01a20157-51d0-7db3-aaeb-9074f1110a05\",\"model\":\"contract\",\"status\":\"idle\",\"tooling\":\"none\",\"prompt\":\"Reply with the single word ok.\",\"harness\":\"codex\",\"harness_model\":\"gpt-5.6-luna\",\"effort\":\"low\",\"last_result\":\"ok\"}]}"
                 }
               ],
               "success": true
-            }
-          },
-          "seq": 54
-        },
-        {
-          "received": {
-            "method": "item/completed",
-            "params": {
-              "item": {
-                "type": "dynamicToolCall",
-                "id": "exec-ab962da7-147e-4f43-be25-a96339d04c2e",
-                "namespace": null,
-                "tool": "session_read",
-                "arguments": {
-                  "session_ids": ["01a10a94-4bf0-7602-825f-40f5fc86a66c"]
-                },
-                "status": "completed",
-                "contentItems": [
-                  {
-                    "type": "inputText",
-                    "text": "{\"sessions\":[{\"session_id\":\"01a10a94-4bf0-7602-825f-40f5fc86a66c\",\"parent_session_id\":\"01a10a94-35ac-7723-bd09-6da90066eff3\",\"model\":\"contract\",\"status\":\"running\",\"tooling\":\"none\",\"prompt\":\"Reply with the single word ok.\",\"harness\":\"codex\",\"harness_model\":\"gpt-5.6-luna\",\"effort\":\"low\"}]}"
-                  }
-                ],
-                "success": true,
-                "durationMs": 1
-              },
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
-              "turnId": "01a10a94-35e7-7b33-b9dd-c448a086d118",
-              "completedAtMs": 1791178855520
-            },
-            "emittedAtMs": 1791178855521
-          },
-          "seq": 55
-        },
-        {
-          "received": {
-            "method": "thread/tokenUsage/updated",
-            "params": {
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
-              "turnId": "01a10a94-35e7-7b33-b9dd-c448a086d118",
-              "tokenUsage": {
-                "total": {
-                  "totalTokens": 6406,
-                  "inputTokens": 6298,
-                  "cachedInputTokens": 2816,
-                  "cacheWriteInputTokens": 0,
-                  "outputTokens": 108,
-                  "reasoningOutputTokens": 12
-                },
-                "last": {
-                  "totalTokens": 3256,
-                  "inputTokens": 3206,
-                  "cachedInputTokens": 2816,
-                  "cacheWriteInputTokens": 0,
-                  "outputTokens": 50,
-                  "reasoningOutputTokens": 0
-                },
-                "modelContextWindow": 258400
-              }
-            },
-            "emittedAtMs": 1791178855551
-          },
-          "seq": 56
-        },
-        {
-          "received": {
-            "method": "account/rateLimits/updated",
-            "params": {
-              "rateLimits": {
-                "limitId": "codex",
-                "limitName": null,
-                "normalModelSlug": null,
-                "primary": {
-                  "usedPercent": 79,
-                  "windowDurationMins": 10080,
-                  "resetsAt": 1791580481
-                },
-                "secondary": null,
-                "credits": {
-                  "hasCredits": false,
-                  "unlimited": false,
-                  "balance": "0"
-                },
-                "individualLimit": null,
-                "spendControlReached": null,
-                "planType": "prolite",
-                "rateLimitReachedType": null
-              }
-            },
-            "emittedAtMs": 1791178855551
-          },
-          "seq": 57
-        },
-        {
-          "received": {
-            "method": "item/started",
-            "params": {
-              "item": {
-                "type": "reasoning",
-                "id": "rs_06e910e3c81dc094016ac3386927b487d09fb567379abe9c57",
-                "summary": [],
-                "content": []
-              },
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
-              "turnId": "01a10a94-35e7-7b33-b9dd-c448a086d118",
-              "startedAtMs": 1791178857143
-            },
-            "emittedAtMs": 1791178857144
-          },
-          "seq": 63
-        },
-        {
-          "sent": {
-            "id": 8,
-            "method": "turn/steer",
-            "params": {
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
-              "input": [
-                {
-                  "type": "text",
-                  "text": "Message from session 01a10a94-4bf0-7602-825f-40f5fc86a66c:\nok",
-                  "text_elements": []
-                }
-              ],
-              "expectedTurnId": "01a10a94-35e7-7b33-b9dd-c448a086d118",
-              "clientUserMessageId": "b6fa7f54-a9f4-4652-a508-88f36f0f998f"
-            }
-          },
-          "seq": 70
-        },
-        {
-          "received": {
-            "id": 8,
-            "result": {
-              "turnId": "01a10a94-35e7-7b33-b9dd-c448a086d118"
             }
           },
           "seq": 71
@@ -1517,73 +1769,120 @@
             "method": "item/completed",
             "params": {
               "item": {
-                "type": "reasoning",
-                "id": "rs_06e910e3c81dc094016ac3386927b487d09fb567379abe9c57",
-                "summary": [],
-                "content": []
+                "type": "dynamicToolCall",
+                "id": "exec-4c5a0bcc-818b-4cae-9b05-20d0e47a3136",
+                "namespace": null,
+                "tool": "session_read",
+                "arguments": {
+                  "session_ids": ["01a20157-62c8-7aa3-8d14-cc608117ed31"]
+                },
+                "status": "completed",
+                "contentItems": [
+                  {
+                    "type": "inputText",
+                    "text": "{\"sessions\":[{\"session_id\":\"01a20157-62c8-7aa3-8d14-cc608117ed31\",\"parent_session_id\":\"01a20157-51d0-7db3-aaeb-9074f1110a05\",\"model\":\"contract\",\"status\":\"idle\",\"tooling\":\"none\",\"prompt\":\"Reply with the single word ok.\",\"harness\":\"codex\",\"harness_model\":\"gpt-5.6-luna\",\"effort\":\"low\",\"last_result\":\"ok\"}]}"
+                  }
+                ],
+                "success": true,
+                "durationMs": 1,
+                "startedAtMs": 1795318837019,
+                "completedAtMs": 1795318837021
               },
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
-              "turnId": "01a10a94-35e7-7b33-b9dd-c448a086d118",
-              "completedAtMs": 1791178857429
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
+              "turnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
+              "contentTokenCount": null,
+              "completedAtMs": 1795318837021
             },
-            "emittedAtMs": 1791178857430
+            "emittedAtMs": 1795318837021
           },
           "seq": 72
+        },
+        {
+          "received": {
+            "method": "thread/tokenUsage/updated",
+            "params": {
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
+              "turnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
+              "tokenUsage": {
+                "total": {
+                  "totalTokens": 7793,
+                  "inputTokens": 7671,
+                  "cachedInputTokens": 3584,
+                  "cacheWriteInputTokens": 0,
+                  "outputTokens": 122,
+                  "reasoningOutputTokens": 26
+                },
+                "last": {
+                  "totalTokens": 3955,
+                  "inputTokens": 3892,
+                  "cachedInputTokens": 3584,
+                  "cacheWriteInputTokens": 0,
+                  "outputTokens": 63,
+                  "reasoningOutputTokens": 13
+                },
+                "modelContextWindow": 258400
+              }
+            },
+            "emittedAtMs": 1795318837024
+          },
+          "seq": 73
+        },
+        {
+          "received": {
+            "method": "account/rateLimits/updated",
+            "params": {
+              "rateLimits": {
+                "limitId": "codex",
+                "limitName": null,
+                "normalModelSlug": null,
+                "primary": {
+                  "usedPercent": 3,
+                  "windowDurationMins": 300,
+                  "resetsAt": 1795319563
+                },
+                "secondary": {
+                  "usedPercent": 15,
+                  "windowDurationMins": 10080,
+                  "resetsAt": 1795794991
+                },
+                "credits": {
+                  "hasCredits": false,
+                  "unlimited": false,
+                  "balance": "0"
+                },
+                "individualLimit": null,
+                "spendControlReached": null,
+                "planType": "plus",
+                "rateLimitReachedType": null
+              }
+            },
+            "emittedAtMs": 1795318837024
+          },
+          "seq": 74
         },
         {
           "received": {
             "method": "item/started",
             "params": {
               "item": {
-                "type": "dynamicToolCall",
-                "id": "exec-799c1608-6240-4333-9507-fda777fa5b7c",
-                "namespace": null,
-                "tool": "session_read",
-                "arguments": {
-                  "session_ids": ["01a10a94-4bf0-7602-825f-40f5fc86a66c"]
-                },
-                "status": "inProgress",
-                "contentItems": null,
-                "success": null,
-                "durationMs": null
+                "type": "userMessage",
+                "id": "01a20157-6f21-7551-a1c5-74fa821f0fac",
+                "clientId": "4834b49c-1346-493a-957a-6b7b9932ed5c",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Message from session 01a20157-62c8-7aa3-8d14-cc608117ed31:\nok",
+                    "text_elements": []
+                  }
+                ],
+                "startedAtMs": 1795318837025,
+                "completedAtMs": null
               },
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
-              "turnId": "01a10a94-35e7-7b33-b9dd-c448a086d118",
-              "startedAtMs": 1791178858234
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
+              "turnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
+              "startedAtMs": 1795318837025
             },
-            "emittedAtMs": 1791178858234
-          },
-          "seq": 73
-        },
-        {
-          "received": {
-            "method": "item/tool/call",
-            "id": 2,
-            "params": {
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
-              "turnId": "01a10a94-35e7-7b33-b9dd-c448a086d118",
-              "callId": "exec-799c1608-6240-4333-9507-fda777fa5b7c",
-              "namespace": null,
-              "tool": "session_read",
-              "arguments": {
-                "session_ids": ["01a10a94-4bf0-7602-825f-40f5fc86a66c"]
-              }
-            }
-          },
-          "seq": 74
-        },
-        {
-          "sent": {
-            "id": 2,
-            "result": {
-              "contentItems": [
-                {
-                  "type": "inputText",
-                  "text": "{\"sessions\":[{\"session_id\":\"01a10a94-4bf0-7602-825f-40f5fc86a66c\",\"parent_session_id\":\"01a10a94-35ac-7723-bd09-6da90066eff3\",\"model\":\"contract\",\"status\":\"idle\",\"tooling\":\"none\",\"prompt\":\"Reply with the single word ok.\",\"harness\":\"codex\",\"harness_model\":\"gpt-5.6-luna\",\"effort\":\"low\",\"last_result\":\"ok\"}]}"
-                }
-              ],
-              "success": true
-            }
+            "emittedAtMs": 1795318837025
           },
           "seq": 75
         },
@@ -1592,87 +1891,66 @@
             "method": "item/completed",
             "params": {
               "item": {
-                "type": "dynamicToolCall",
-                "id": "exec-799c1608-6240-4333-9507-fda777fa5b7c",
-                "namespace": null,
-                "tool": "session_read",
-                "arguments": {
-                  "session_ids": ["01a10a94-4bf0-7602-825f-40f5fc86a66c"]
-                },
-                "status": "completed",
-                "contentItems": [
+                "type": "userMessage",
+                "id": "01a20157-6f21-7551-a1c5-74fa821f0fac",
+                "clientId": "4834b49c-1346-493a-957a-6b7b9932ed5c",
+                "content": [
                   {
-                    "type": "inputText",
-                    "text": "{\"sessions\":[{\"session_id\":\"01a10a94-4bf0-7602-825f-40f5fc86a66c\",\"parent_session_id\":\"01a10a94-35ac-7723-bd09-6da90066eff3\",\"model\":\"contract\",\"status\":\"idle\",\"tooling\":\"none\",\"prompt\":\"Reply with the single word ok.\",\"harness\":\"codex\",\"harness_model\":\"gpt-5.6-luna\",\"effort\":\"low\",\"last_result\":\"ok\"}]}"
+                    "type": "text",
+                    "text": "Message from session 01a20157-62c8-7aa3-8d14-cc608117ed31:\nok",
+                    "text_elements": []
                   }
                 ],
-                "success": true,
-                "durationMs": 0
+                "startedAtMs": 1795318837025,
+                "completedAtMs": 1795318837025
               },
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
-              "turnId": "01a10a94-35e7-7b33-b9dd-c448a086d118",
-              "completedAtMs": 1791178858235
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
+              "turnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
+              "contentTokenCount": null,
+              "completedAtMs": 1795318837025
             },
-            "emittedAtMs": 1791178858236
+            "emittedAtMs": 1795318837026
           },
           "seq": 76
         },
         {
           "received": {
-            "method": "thread/tokenUsage/updated",
+            "method": "item/started",
             "params": {
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
-              "turnId": "01a10a94-35e7-7b33-b9dd-c448a086d118",
-              "tokenUsage": {
-                "total": {
-                  "totalTokens": 9850,
-                  "inputTokens": 9682,
-                  "cachedInputTokens": 5632,
-                  "cacheWriteInputTokens": 0,
-                  "outputTokens": 168,
-                  "reasoningOutputTokens": 20
-                },
-                "last": {
-                  "totalTokens": 3444,
-                  "inputTokens": 3384,
-                  "cachedInputTokens": 2816,
-                  "cacheWriteInputTokens": 0,
-                  "outputTokens": 60,
-                  "reasoningOutputTokens": 8
-                },
-                "modelContextWindow": 258400
-              }
+              "item": {
+                "type": "reasoning",
+                "id": "rs_0b0ef6fedd6a08ed016b02643612d487d09da6124fa93f0593",
+                "summary": [],
+                "content": [],
+                "startedAtMs": 1795318838072,
+                "completedAtMs": null
+              },
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
+              "turnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
+              "startedAtMs": 1795318838072
             },
-            "emittedAtMs": 1791178858264
+            "emittedAtMs": 1795318838072
           },
           "seq": 77
         },
         {
           "received": {
-            "method": "account/rateLimits/updated",
+            "method": "item/completed",
             "params": {
-              "rateLimits": {
-                "limitId": "codex",
-                "limitName": null,
-                "normalModelSlug": null,
-                "primary": {
-                  "usedPercent": 79,
-                  "windowDurationMins": 10080,
-                  "resetsAt": 1791580482
-                },
-                "secondary": null,
-                "credits": {
-                  "hasCredits": false,
-                  "unlimited": false,
-                  "balance": "0"
-                },
-                "individualLimit": null,
-                "spendControlReached": null,
-                "planType": "prolite",
-                "rateLimitReachedType": null
-              }
+              "item": {
+                "type": "reasoning",
+                "id": "rs_0b0ef6fedd6a08ed016b02643612d487d09da6124fa93f0593",
+                "summary": [],
+                "content": [],
+                "startedAtMs": 1795318838072,
+                "completedAtMs": 1795318838080
+              },
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
+              "turnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
+              "contentTokenCount": null,
+              "completedAtMs": 1795318838080
             },
-            "emittedAtMs": 1791178858264
+            "emittedAtMs": 1795318838082
           },
           "seq": 78
         },
@@ -1681,82 +1959,111 @@
             "method": "item/started",
             "params": {
               "item": {
-                "type": "userMessage",
-                "id": "01a10a94-5f19-7662-a915-ff512df984bb",
-                "clientId": "b6fa7f54-a9f4-4652-a508-88f36f0f998f",
-                "content": [
-                  {
-                    "type": "text",
-                    "text": "Message from session 01a10a94-4bf0-7602-825f-40f5fc86a66c:\nok",
-                    "text_elements": []
-                  }
-                ]
+                "type": "agentMessage",
+                "moderation": null,
+                "id": "msg_0b0ef6fedd6a08ed016b0264362a0887d0aab32839d4d73999",
+                "text": "",
+                "phase": "final_answer",
+                "memoryCitation": null,
+                "delivery": null,
+                "questions": null,
+                "startedAtMs": 1795318838191,
+                "completedAtMs": null
               },
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
-              "turnId": "01a10a94-35e7-7b33-b9dd-c448a086d118",
-              "startedAtMs": 1791178858265
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
+              "turnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
+              "startedAtMs": 1795318838191
             },
-            "emittedAtMs": 1791178858265
+            "emittedAtMs": 1795318838191
           },
           "seq": 79
         },
         {
           "received": {
-            "method": "item/completed",
+            "method": "item/agentMessage/delta",
             "params": {
-              "item": {
-                "type": "userMessage",
-                "id": "01a10a94-5f19-7662-a915-ff512df984bb",
-                "clientId": "b6fa7f54-a9f4-4652-a508-88f36f0f998f",
-                "content": [
-                  {
-                    "type": "text",
-                    "text": "Message from session 01a10a94-4bf0-7602-825f-40f5fc86a66c:\nok",
-                    "text_elements": []
-                  }
-                ]
-              },
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
-              "turnId": "01a10a94-35e7-7b33-b9dd-c448a086d118",
-              "completedAtMs": 1791178858265
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
+              "turnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
+              "itemId": "msg_0b0ef6fedd6a08ed016b0264362a0887d0aab32839d4d73999",
+              "delta": "ok"
             },
-            "emittedAtMs": 1791178858267
+            "emittedAtMs": 1795318838191
           },
           "seq": 80
         },
         {
           "received": {
-            "method": "item/started",
+            "method": "turn/moderationMetadata",
             "params": {
-              "item": {
-                "type": "agentMessage",
-                "id": "msg_06e910e3c81dc094016ac3386d725487d0b4a186097649ac5f",
-                "text": "",
-                "phase": "final_answer",
-                "memoryCitation": null,
-                "delivery": null,
-                "questions": null
-              },
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
-              "turnId": "01a10a94-35e7-7b33-b9dd-c448a086d118",
-              "startedAtMs": 1791178861442
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
+              "turnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
+              "metadata": {
+                "prompt": {
+                  "omnimod": {
+                    "protection_type": "omnimod",
+                    "outputs": [
+                      {
+                        "results": [
+                          {
+                            "category_flags": {
+                              "A1": false,
+                              "A2": false,
+                              "A3": false,
+                              "C1": false,
+                              "C11": false,
+                              "C2": false,
+                              "E1": false,
+                              "E2": false,
+                              "E3": false,
+                              "H1": false,
+                              "H2": false,
+                              "H3": false,
+                              "JB1": false,
+                              "K1": false,
+                              "K2": false,
+                              "K3": false,
+                              "K4": false,
+                              "P1": false,
+                              "P2": false,
+                              "P3": false,
+                              "P4": false,
+                              "PD1": false,
+                              "PD4": false,
+                              "S1": false,
+                              "S3+": false,
+                              "S4": false,
+                              "SH": false,
+                              "TXT-C3": false,
+                              "TXT-C4": false,
+                              "V1": false,
+                              "V2+": false,
+                              "V4+": false,
+                              "REFUSED": false,
+                              "CBRN-B1+": false,
+                              "IMG-C1": false,
+                              "IMG-C11": false,
+                              "IMG-C2": false,
+                              "IMG-S1": false,
+                              "IMG-SH": false,
+                              "IMG-V1": false,
+                              "IMG-V2+": false,
+                              "IMG-V4+": false
+                            }
+                          }
+                        ],
+                        "is_blocked": false
+                      }
+                    ]
+                  }
+                },
+                "generation": {},
+                "tool_call": {},
+                "tool_response": {}
+              }
             },
-            "emittedAtMs": 1791178861442
+            "emittedAtMs": 1795318838227
           },
           "seq": 81
-        },
-        {
-          "received": {
-            "method": "item/agentMessage/delta",
-            "params": {
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
-              "turnId": "01a10a94-35e7-7b33-b9dd-c448a086d118",
-              "itemId": "msg_06e910e3c81dc094016ac3386d725487d0b4a186097649ac5f",
-              "delta": "ok"
-            },
-            "emittedAtMs": 1791178861532
-          },
-          "seq": 82
         },
         {
           "received": {
@@ -1764,50 +2071,54 @@
             "params": {
               "item": {
                 "type": "agentMessage",
-                "id": "msg_06e910e3c81dc094016ac3386d725487d0b4a186097649ac5f",
+                "moderation": null,
+                "id": "msg_0b0ef6fedd6a08ed016b0264362a0887d0aab32839d4d73999",
                 "text": "ok",
                 "phase": "final_answer",
                 "memoryCitation": null,
                 "delivery": null,
-                "questions": null
+                "questions": null,
+                "startedAtMs": 1795318838191,
+                "completedAtMs": 1795318838235
               },
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
-              "turnId": "01a10a94-35e7-7b33-b9dd-c448a086d118",
-              "completedAtMs": 1791178862184
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
+              "turnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
+              "contentTokenCount": 2,
+              "completedAtMs": 1795318838235
             },
-            "emittedAtMs": 1791178862185
+            "emittedAtMs": 1795318838236
           },
-          "seq": 83
+          "seq": 82
         },
         {
           "received": {
             "method": "thread/tokenUsage/updated",
             "params": {
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
-              "turnId": "01a10a94-35e7-7b33-b9dd-c448a086d118",
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
+              "turnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
               "tokenUsage": {
                 "total": {
-                  "totalTokens": 13466,
-                  "inputTokens": 13293,
-                  "cachedInputTokens": 8448,
+                  "totalTokens": 11823,
+                  "inputTokens": 11686,
+                  "cachedInputTokens": 7296,
                   "cacheWriteInputTokens": 0,
-                  "outputTokens": 173,
-                  "reasoningOutputTokens": 20
+                  "outputTokens": 137,
+                  "reasoningOutputTokens": 34
                 },
                 "last": {
-                  "totalTokens": 3616,
-                  "inputTokens": 3611,
-                  "cachedInputTokens": 2816,
+                  "totalTokens": 4030,
+                  "inputTokens": 4015,
+                  "cachedInputTokens": 3712,
                   "cacheWriteInputTokens": 0,
-                  "outputTokens": 5,
-                  "reasoningOutputTokens": 0
+                  "outputTokens": 15,
+                  "reasoningOutputTokens": 8
                 },
                 "modelContextWindow": 258400
               }
             },
-            "emittedAtMs": 1791178862198
+            "emittedAtMs": 1795318838239
           },
-          "seq": 84
+          "seq": 83
         },
         {
           "received": {
@@ -1818,11 +2129,15 @@
                 "limitName": null,
                 "normalModelSlug": null,
                 "primary": {
-                  "usedPercent": 79,
-                  "windowDurationMins": 10080,
-                  "resetsAt": 1791580481
+                  "usedPercent": 3,
+                  "windowDurationMins": 300,
+                  "resetsAt": 1795319563
                 },
-                "secondary": null,
+                "secondary": {
+                  "usedPercent": 15,
+                  "windowDurationMins": 10080,
+                  "resetsAt": 1795794991
+                },
                 "credits": {
                   "hasCredits": false,
                   "unlimited": false,
@@ -1830,11 +2145,28 @@
                 },
                 "individualLimit": null,
                 "spendControlReached": null,
-                "planType": "prolite",
+                "planType": "plus",
                 "rateLimitReachedType": null
               }
             },
-            "emittedAtMs": 1791178862198
+            "emittedAtMs": 1795318838239
+          },
+          "seq": 84
+        },
+        {
+          "received": {
+            "method": "thread/readState/changed",
+            "params": {
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
+              "readState": {
+                "firstUnread": {
+                  "type": "turn",
+                  "turnId": "01a20157-51f3-72e2-b624-62a6b1e70c84"
+                },
+                "revision": "cca314a5-4a66-435d-ab69-8c8c8c900dfe"
+              }
+            },
+            "emittedAtMs": 1795318838243
           },
           "seq": 85
         },
@@ -1842,12 +2174,12 @@
           "received": {
             "method": "thread/status/changed",
             "params": {
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
               "status": {
                 "type": "idle"
               }
             },
-            "emittedAtMs": 1791178862200
+            "emittedAtMs": 1795318838243
           },
           "seq": 86
         },
@@ -1855,29 +2187,33 @@
           "received": {
             "method": "turn/completed",
             "params": {
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3",
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05",
               "turn": {
-                "id": "01a10a94-35e7-7b33-b9dd-c448a086d118",
+                "id": "01a20157-51f3-72e2-b624-62a6b1e70c84",
+                "rootTurnId": "01a20157-51f3-72e2-b624-62a6b1e70c84",
                 "items": [
                   {
                     "type": "agentMessage",
-                    "id": "msg_06e910e3c81dc094016ac3386d725487d0b4a186097649ac5f",
+                    "moderation": null,
+                    "id": "msg_0b0ef6fedd6a08ed016b0264362a0887d0aab32839d4d73999",
                     "text": "ok",
                     "phase": "final_answer",
                     "memoryCitation": null,
                     "delivery": null,
-                    "questions": null
+                    "questions": null,
+                    "startedAtMs": 1795318838191,
+                    "completedAtMs": 1795318838235
                   }
                 ],
                 "itemsView": "summary",
                 "status": "completed",
                 "error": null,
-                "startedAt": 1791178847,
-                "completedAt": 1791178862,
-                "durationMs": 14479
+                "startedAt": 1795318829,
+                "completedAt": 1795318838,
+                "durationMs": 8682
               }
             },
-            "emittedAtMs": 1791178862200
+            "emittedAtMs": 1795318838243
           },
           "seq": 87
         },
@@ -1886,7 +2222,7 @@
             "id": 9,
             "method": "thread/backgroundTerminals/clean",
             "params": {
-              "threadId": "01a10a94-35ac-7723-bd09-6da90066eff3"
+              "threadId": "01a20157-51d0-7db3-aaeb-9074f1110a05"
             }
           },
           "seq": 88
@@ -1929,7 +2265,7 @@
           "received": {
             "id": 1,
             "result": {
-              "userAgent": "@galanov-and-co/agent/0.157.1 (Mac OS <version>; arm64) unknown (@galanov-and-co/agent; 0.1.0)",
+              "userAgent": "@galanov-and-co/agent/0.169.0 (Mac OS <version>; arm64) unknown (@galanov-and-co/agent; 1.0.1)",
               "codexHome": "<home>/.codex",
               "platformFamily": "unix",
               "platformOs": "macos"
@@ -1962,9 +2298,20 @@
               "installationId": "<id>",
               "environmentId": null
             },
-            "emittedAtMs": 1791178852808
+            "emittedAtMs": 1795318833611
           },
           "seq": 31
+        },
+        {
+          "received": {
+            "method": "account/updated",
+            "params": {
+              "authMode": "chatgpt",
+              "planType": "plus"
+            },
+            "emittedAtMs": 1795318833848
+          },
+          "seq": 32
         },
         {
           "received": {
@@ -1973,8 +2320,10 @@
               "account": {
                 "type": "chatgpt",
                 "email": "<email>",
-                "planType": "prolite"
+                "planType": "plus",
+                "workspaceName": null
               },
+              "userId": "<id>",
               "requiresOpenaiAuth": true,
               "workspaceRouting": {
                 "chatgptAccountId": "<id>",
@@ -1983,7 +2332,7 @@
               }
             }
           },
-          "seq": 32
+          "seq": 33
         },
         {
           "sent": {
@@ -1993,17 +2342,6 @@
               "includeHidden": true
             }
           },
-          "seq": 33
-        },
-        {
-          "received": {
-            "method": "account/updated",
-            "params": {
-              "authMode": "chatgpt",
-              "planType": "prolite"
-            },
-            "emittedAtMs": 1791178853346
-          },
           "seq": 34
         },
         {
@@ -2012,13 +2350,13 @@
             "result": {
               "data": [
                 {
-                  "id": "gpt-6-astra",
-                  "model": "gpt-6-astra",
+                  "id": "gpt-6.2-sol",
+                  "model": "gpt-6.2-sol",
                   "upgrade": null,
                   "upgradeInfo": null,
                   "availabilityNux": null,
-                  "displayName": "GPT-6-Astra",
-                  "description": "Frontier intelligence for the most demanding work.",
+                  "displayName": "GPT-6.2-Sol",
+                  "description": "Fast, go-to model for coding and everyday work.",
                   "modelSpecialty": null,
                   "hidden": false,
                   "supportedReasoningEfforts": [
@@ -2047,7 +2385,7 @@
                       "description": "Maximum reasoning with automatic task delegation"
                     }
                   ],
-                  "defaultReasoningEffort": "medium",
+                  "defaultReasoningEffort": "low",
                   "inputModalities": ["text", "image"],
                   "supportsPersonality": false,
                   "multiAgentVersion": "v2",
@@ -2066,13 +2404,281 @@
                   "isDefault": true
                 },
                 {
+                  "id": "gpt-6.2-astra",
+                  "model": "gpt-6.2-astra",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": null,
+                  "displayName": "GPT-6.2-Astra",
+                  "description": "Our most capable model for complex coding and professional work.",
+                  "modelSpecialty": null,
+                  "hidden": false,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "max",
+                      "description": "Maximum reasoning depth for the hardest problems"
+                    },
+                    {
+                      "reasoningEffort": "ultra",
+                      "description": "Maximum reasoning with automatic task delegation"
+                    }
+                  ],
+                  "defaultReasoningEffort": "low",
+                  "inputModalities": ["text", "image"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": "v2",
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "2x speed, increased usage"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"]
+                  },
+                  "isDefault": false
+                },
+                {
+                  "id": "gpt-6.1-terra",
+                  "model": "gpt-6.1-terra",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": null,
+                  "displayName": "GPT-6.1 Terra",
+                  "description": "Efficient model that excels at visual understanding and computer use.",
+                  "modelSpecialty": null,
+                  "hidden": false,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "max",
+                      "description": "Maximum reasoning depth for the hardest problems"
+                    },
+                    {
+                      "reasoningEffort": "ultra",
+                      "description": "Maximum reasoning with automatic task delegation"
+                    }
+                  ],
+                  "defaultReasoningEffort": "low",
+                  "inputModalities": ["text", "image"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": "v2",
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "1.5x speed"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"]
+                  },
+                  "isDefault": false
+                },
+                {
+                  "id": "gpt-reserve",
+                  "model": "gpt-reserve",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": null,
+                  "displayName": "GPT-Reserve",
+                  "description": "Fast and affordable agentic coding model.",
+                  "modelSpecialty": null,
+                  "hidden": true,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "max",
+                      "description": "Maximum reasoning depth for the hardest problems"
+                    }
+                  ],
+                  "defaultReasoningEffort": "medium",
+                  "inputModalities": ["text", "image"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": "v1",
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "1.5x speed, increased usage"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"]
+                  },
+                  "isDefault": false
+                },
+                {
+                  "id": "gpt-6.1-sol",
+                  "model": "gpt-6.1-sol",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": {
+                    "message": "Maximize usage with GPT-6.1 Sol. Try it on complex work for near-Astra performance at a lower cost."
+                  },
+                  "displayName": "GPT-6.1-Sol",
+                  "description": "Previous generation model for coding and everyday work.",
+                  "modelSpecialty": null,
+                  "hidden": false,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "max",
+                      "description": "Maximum reasoning depth for the hardest problems"
+                    },
+                    {
+                      "reasoningEffort": "ultra",
+                      "description": "Maximum reasoning with automatic task delegation"
+                    }
+                  ],
+                  "defaultReasoningEffort": "low",
+                  "inputModalities": ["text", "image"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": "v2",
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "2x speed, increased usage"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"]
+                  },
+                  "isDefault": false
+                },
+                {
+                  "id": "gpt-6-astra",
+                  "model": "gpt-6-astra",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": null,
+                  "displayName": "GPT-6-Astra",
+                  "description": "Previous generation model for complex coding and professional work.",
+                  "modelSpecialty": null,
+                  "hidden": false,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "max",
+                      "description": "Maximum reasoning depth for the hardest problems"
+                    },
+                    {
+                      "reasoningEffort": "ultra",
+                      "description": "Maximum reasoning with automatic task delegation"
+                    }
+                  ],
+                  "defaultReasoningEffort": "low",
+                  "inputModalities": ["text", "image"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": "v2",
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "2x speed, increased usage"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"]
+                  },
+                  "isDefault": false
+                },
+                {
                   "id": "gpt-6-sol",
                   "model": "gpt-6-sol",
                   "upgrade": null,
                   "upgradeInfo": null,
                   "availabilityNux": null,
                   "displayName": "GPT-6-Sol",
-                  "description": "Previous generation workhorse model.",
+                  "description": "Legacy model for coding and everyday work.",
                   "modelSpecialty": null,
                   "hidden": false,
                   "supportedReasoningEfforts": [
@@ -2170,63 +2776,13 @@
                   "isDefault": false
                 },
                 {
-                  "id": "gpt-reserve",
-                  "model": "gpt-reserve",
-                  "upgrade": null,
-                  "upgradeInfo": null,
-                  "availabilityNux": null,
-                  "displayName": "GPT-Reserve",
-                  "description": "Fast and affordable agentic coding model.",
-                  "modelSpecialty": null,
-                  "hidden": true,
-                  "supportedReasoningEfforts": [
-                    {
-                      "reasoningEffort": "low",
-                      "description": "Fast responses with lighter reasoning"
-                    },
-                    {
-                      "reasoningEffort": "medium",
-                      "description": "Balances speed and reasoning depth for everyday tasks"
-                    },
-                    {
-                      "reasoningEffort": "high",
-                      "description": "Greater reasoning depth for complex problems"
-                    },
-                    {
-                      "reasoningEffort": "xhigh",
-                      "description": "Extra high reasoning depth for complex problems"
-                    },
-                    {
-                      "reasoningEffort": "max",
-                      "description": "Maximum reasoning depth for the hardest problems"
-                    }
-                  ],
-                  "defaultReasoningEffort": "medium",
-                  "inputModalities": ["text", "image"],
-                  "supportsPersonality": false,
-                  "multiAgentVersion": "v1",
-                  "additionalSpeedTiers": ["fast"],
-                  "serviceTiers": [
-                    {
-                      "id": "priority",
-                      "name": "Fast",
-                      "description": "1.5x speed, increased usage"
-                    }
-                  ],
-                  "defaultServiceTier": null,
-                  "availableAccessPrograms": {
-                    "cyber": ["standard"]
-                  },
-                  "isDefault": false
-                },
-                {
                   "id": "gpt-5.6-sol",
                   "model": "gpt-5.6-sol",
                   "upgrade": null,
                   "upgradeInfo": null,
                   "availabilityNux": null,
                   "displayName": "GPT-5.6-Sol",
-                  "description": "Older generation workhorse model.",
+                  "description": "Legacy model for coding and everyday work.",
                   "modelSpecialty": null,
                   "hidden": false,
                   "supportedReasoningEfforts": [
@@ -2280,7 +2836,7 @@
                   "upgradeInfo": null,
                   "availabilityNux": null,
                   "displayName": "GPT-5.6-Terra",
-                  "description": "Older balanced model for straightforward work.",
+                  "description": "Legacy balanced model for agentic coding.",
                   "modelSpecialty": null,
                   "hidden": false,
                   "supportedReasoningEfforts": [
@@ -2334,7 +2890,7 @@
                   "upgradeInfo": null,
                   "availabilityNux": null,
                   "displayName": "GPT-5.6-Luna",
-                  "description": "Older fast and efficient model.",
+                  "description": "Legacy fast model for simpler tasks.",
                   "modelSpecialty": null,
                   "hidden": false,
                   "supportedReasoningEfforts": [
@@ -2363,52 +2919,6 @@
                   "inputModalities": ["text", "image"],
                   "supportsPersonality": false,
                   "multiAgentVersion": "v1",
-                  "additionalSpeedTiers": ["fast"],
-                  "serviceTiers": [
-                    {
-                      "id": "priority",
-                      "name": "Fast",
-                      "description": "1.5x speed, increased usage"
-                    }
-                  ],
-                  "defaultServiceTier": null,
-                  "availableAccessPrograms": {
-                    "cyber": ["standard"]
-                  },
-                  "isDefault": false
-                },
-                {
-                  "id": "gpt-5.5",
-                  "model": "gpt-5.5",
-                  "upgrade": null,
-                  "upgradeInfo": null,
-                  "availabilityNux": null,
-                  "displayName": "GPT-5.5",
-                  "description": "Legacy coding model.",
-                  "modelSpecialty": null,
-                  "hidden": false,
-                  "supportedReasoningEfforts": [
-                    {
-                      "reasoningEffort": "low",
-                      "description": "Fast responses with lighter reasoning"
-                    },
-                    {
-                      "reasoningEffort": "medium",
-                      "description": "Balances speed and reasoning depth for everyday tasks"
-                    },
-                    {
-                      "reasoningEffort": "high",
-                      "description": "Greater reasoning depth for complex problems"
-                    },
-                    {
-                      "reasoningEffort": "xhigh",
-                      "description": "Extra high reasoning depth for complex problems"
-                    }
-                  ],
-                  "defaultReasoningEffort": "medium",
-                  "inputModalities": ["text", "image"],
-                  "supportsPersonality": false,
-                  "multiAgentVersion": null,
                   "additionalSpeedTiers": ["fast"],
                   "serviceTiers": [
                     {
@@ -2484,7 +2994,7 @@
             "id": 4,
             "method": "config/read",
             "params": {
-              "cwd": "<package>",
+              "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
               "includeLayers": false
             }
           },
@@ -2496,12 +3006,12 @@
             "result": {
               "config": {
                 "mcp_servers": {
-                  "server-1": {},
-                  "server-4": {},
-                  "server-6": {},
-                  "server-3": {},
                   "server-5": {},
-                  "server-2": {}
+                  "server-2": {},
+                  "server-4": {},
+                  "server-1": {},
+                  "server-6": {},
+                  "server-3": {}
                 }
               }
             }
@@ -2514,7 +3024,7 @@
             "method": "thread/start",
             "params": {
               "model": "gpt-5.6-luna",
-              "cwd": "<package>",
+              "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
               "approvalPolicy": "on-request",
               "sandbox": "read-only",
               "allowProviderModelFallback": false,
@@ -2627,6 +3137,7 @@
                   "apps": false,
                   "shell_snapshot": false,
                   "shell_tool": false,
+                  "view_image": false,
                   "hooks": false
                 },
                 "web_search": "disabled",
@@ -2637,22 +3148,22 @@
                 },
                 "project_doc_max_bytes": 0,
                 "mcp_servers": {
-                  "server-1": {
+                  "server-5": {
+                    "enabled": false
+                  },
+                  "server-2": {
                     "enabled": false
                   },
                   "server-4": {
+                    "enabled": false
+                  },
+                  "server-1": {
                     "enabled": false
                   },
                   "server-6": {
                     "enabled": false
                   },
                   "server-3": {
-                    "enabled": false
-                  },
-                  "server-5": {
-                    "enabled": false
-                  },
-                  "server-2": {
                     "enabled": false
                   }
                 }
@@ -2666,11 +3177,12 @@
             "id": 5,
             "result": {
               "thread": {
-                "id": "01a10a94-4bf0-7602-825f-40f5fc86a66c",
+                "id": "01a20157-62c8-7aa3-8d14-cc608117ed31",
                 "environments": [],
                 "extra": null,
-                "sessionId": "01a10a94-4bf0-7602-825f-40f5fc86a66c",
+                "sessionId": "01a20157-62c8-7aa3-8d14-cc608117ed31",
                 "forkedFromId": null,
+                "attachedToThreadId": null,
                 "parentThreadId": null,
                 "preview": "",
                 "ephemeral": false,
@@ -2680,16 +3192,16 @@
                 "historyMode": "paginated",
                 "modelProvider": "openai",
                 "model": "gpt-5.6-luna",
-                "reasoningEffort": "high",
-                "createdAt": 1791178853,
-                "updatedAt": 1791178853,
-                "recencyAt": 1791178853,
+                "reasoningEffort": "low",
+                "createdAt": 1795318833,
+                "updatedAt": 1795318833,
+                "recencyAt": 1795318833,
                 "status": {
                   "type": "idle"
                 },
-                "path": "<home>/.codex/sessions/2026/10/05/rollout-2026-10-05T12-40-53-01a10a94-4bf0-7602-825f-40f5fc86a66c.jsonl",
-                "cwd": "<package>",
-                "cliVersion": "0.157.1",
+                "path": "<home>/.codex/sessions/2026/11/22/rollout-2026-11-22T10-40-33-01a20157-62c8-7aa3-8d14-cc608117ed31.jsonl",
+                "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
+                "cliVersion": "0.169.0",
                 "originator": "@galanov-and-co/agent",
                 "source": "vscode",
                 "canAcceptDirectInput": true,
@@ -2705,7 +3217,7 @@
               "modelProvider": "openai",
               "serviceTier": "default",
               "disabledPluginIds": [],
-              "cwd": "<package>",
+              "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
               "runtimeWorkspaceRoots": [],
               "instructionSources": [],
               "approvalPolicy": "on-request",
@@ -2715,7 +3227,7 @@
                 "networkAccess": false
               },
               "activePermissionProfile": null,
-              "reasoningEffort": "high",
+              "reasoningEffort": "low",
               "multiAgentMode": "explicitRequestOnly"
             }
           },
@@ -2726,7 +3238,7 @@
             "id": 6,
             "method": "turn/start",
             "params": {
-              "threadId": "01a10a94-4bf0-7602-825f-40f5fc86a66c",
+              "threadId": "01a20157-62c8-7aa3-8d14-cc608117ed31",
               "input": [
                 {
                   "type": "text",
@@ -2734,7 +3246,7 @@
                   "text_elements": []
                 }
               ],
-              "clientUserMessageId": "cc9d8522-699c-411e-8044-c940bb759844",
+              "clientUserMessageId": "f366edf5-df65-4ce6-aa7a-08252d94a153",
               "effort": "low",
               "environments": []
             }
@@ -2746,11 +3258,12 @@
             "method": "thread/started",
             "params": {
               "thread": {
-                "id": "01a10a94-4bf0-7602-825f-40f5fc86a66c",
+                "id": "01a20157-62c8-7aa3-8d14-cc608117ed31",
                 "environments": [],
                 "extra": null,
-                "sessionId": "01a10a94-4bf0-7602-825f-40f5fc86a66c",
+                "sessionId": "01a20157-62c8-7aa3-8d14-cc608117ed31",
                 "forkedFromId": null,
+                "attachedToThreadId": null,
                 "parentThreadId": null,
                 "preview": "",
                 "ephemeral": false,
@@ -2760,16 +3273,16 @@
                 "historyMode": "paginated",
                 "modelProvider": "openai",
                 "model": "gpt-5.6-luna",
-                "reasoningEffort": "high",
-                "createdAt": 1791178853,
-                "updatedAt": 1791178853,
-                "recencyAt": 1791178853,
+                "reasoningEffort": "low",
+                "createdAt": 1795318833,
+                "updatedAt": 1795318833,
+                "recencyAt": 1795318833,
                 "status": {
                   "type": "idle"
                 },
-                "path": "<home>/.codex/sessions/2026/10/05/rollout-2026-10-05T12-40-53-01a10a94-4bf0-7602-825f-40f5fc86a66c.jsonl",
-                "cwd": "<package>",
-                "cliVersion": "0.157.1",
+                "path": "<home>/.codex/sessions/2026/11/22/rollout-2026-11-22T10-40-33-01a20157-62c8-7aa3-8d14-cc608117ed31.jsonl",
+                "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
+                "cliVersion": "0.169.0",
                 "originator": "@galanov-and-co/agent",
                 "source": "vscode",
                 "canAcceptDirectInput": true,
@@ -2782,7 +3295,7 @@
                 "turns": []
               }
             },
-            "emittedAtMs": 1791178853417
+            "emittedAtMs": 1795318833921
           },
           "seq": 42
         },
@@ -2793,7 +3306,7 @@
               "summary": "`[features].codex_hooks` is deprecated. Use `[features].hooks` instead.",
               "details": "Enable it with `--enable hooks` or `[features].hooks` in config.toml. See https://developers.openai.com/codex/config-basic#feature-flags for details."
             },
-            "emittedAtMs": 1791178853417
+            "emittedAtMs": 1795318833921
           },
           "seq": 43
         },
@@ -2802,7 +3315,8 @@
             "id": 6,
             "result": {
               "turn": {
-                "id": "01a10a94-4c2a-7460-9abb-6ef4b55579b4",
+                "id": "01a20157-6303-7b72-a296-672a511d4f34",
+                "rootTurnId": "01a20157-6303-7b72-a296-672a511d4f34",
                 "items": [],
                 "itemsView": "notLoaded",
                 "status": "inProgress",
@@ -2813,77 +3327,42 @@
               }
             }
           },
-          "seq": 45
-        },
-        {
-          "received": {
-            "method": "thread/settings/updated",
-            "params": {
-              "threadId": "01a10a94-4bf0-7602-825f-40f5fc86a66c",
-              "threadSettings": {
-                "disabledPluginIds": [],
-                "cwd": "<package>",
-                "approvalPolicy": "on-request",
-                "approvalsReviewer": "user",
-                "sandboxPolicy": {
-                  "type": "readOnly",
-                  "networkAccess": false
-                },
-                "activePermissionProfile": null,
-                "model": "gpt-5.6-luna",
-                "modelProvider": "openai",
-                "serviceTier": "default",
-                "effort": "low",
-                "summary": null,
-                "collaborationMode": {
-                  "mode": "default",
-                  "settings": {
-                    "model": "gpt-5.6-luna",
-                    "reasoning_effort": "low",
-                    "developer_instructions": null
-                  }
-                },
-                "multiAgentMode": "explicitRequestOnly",
-                "personality": null
-              }
-            },
-            "emittedAtMs": 1791178853419
-          },
-          "seq": 46
+          "seq": 44
         },
         {
           "received": {
             "method": "thread/status/changed",
             "params": {
-              "threadId": "01a10a94-4bf0-7602-825f-40f5fc86a66c",
+              "threadId": "01a20157-62c8-7aa3-8d14-cc608117ed31",
               "status": {
                 "type": "active",
                 "activeFlags": []
               }
             },
-            "emittedAtMs": 1791178853448
+            "emittedAtMs": 1795318834105
           },
-          "seq": 49
+          "seq": 48
         },
         {
           "received": {
             "method": "turn/started",
             "params": {
-              "threadId": "01a10a94-4bf0-7602-825f-40f5fc86a66c",
+              "threadId": "01a20157-62c8-7aa3-8d14-cc608117ed31",
               "turn": {
-                "id": "01a10a94-4c2a-7460-9abb-6ef4b55579b4",
+                "id": "01a20157-6303-7b72-a296-672a511d4f34",
+                "rootTurnId": "01a20157-6303-7b72-a296-672a511d4f34",
                 "items": [],
                 "itemsView": "notLoaded",
                 "status": "inProgress",
                 "error": null,
-                "startedAt": 1791178853,
+                "startedAt": 1795318833,
                 "completedAt": null,
                 "durationMs": null
               }
             },
-            "emittedAtMs": 1791178853448
+            "emittedAtMs": 1795318834105
           },
-          "seq": 50
+          "seq": 49
         },
         {
           "probe": {
@@ -2895,6 +3374,7 @@
                 "httpOrigin": null,
                 "serverInfo": null,
                 "serverCapabilities": null,
+                "toolListMeta": null,
                 "tools": {},
                 "toolsError": null,
                 "resources": [],
@@ -2908,6 +3388,7 @@
                 "httpOrigin": null,
                 "serverInfo": null,
                 "serverCapabilities": null,
+                "toolListMeta": null,
                 "tools": {},
                 "toolsError": null,
                 "resources": [],
@@ -2921,6 +3402,7 @@
                 "httpOrigin": null,
                 "serverInfo": null,
                 "serverCapabilities": null,
+                "toolListMeta": null,
                 "tools": {},
                 "toolsError": null,
                 "resources": [],
@@ -2934,6 +3416,7 @@
                 "httpOrigin": null,
                 "serverInfo": null,
                 "serverCapabilities": null,
+                "toolListMeta": null,
                 "tools": {},
                 "toolsError": null,
                 "resources": [],
@@ -2947,6 +3430,7 @@
                 "httpOrigin": "http://127.0.0.1:64342",
                 "serverInfo": null,
                 "serverCapabilities": null,
+                "toolListMeta": null,
                 "tools": {},
                 "toolsError": null,
                 "resources": [],
@@ -2960,6 +3444,7 @@
                 "httpOrigin": null,
                 "serverInfo": null,
                 "serverCapabilities": null,
+                "toolListMeta": null,
                 "tools": {},
                 "toolsError": null,
                 "resources": [],
@@ -2969,7 +3454,7 @@
             ],
             "nextCursor": null
           },
-          "seq": 51
+          "seq": 50
         },
         {
           "received": {
@@ -2977,23 +3462,25 @@
             "params": {
               "item": {
                 "type": "userMessage",
-                "id": "01a10a94-548e-7c60-9c70-0cf6dfeacbf4",
-                "clientId": "cc9d8522-699c-411e-8044-c940bb759844",
+                "id": "01a20157-6821-7ae3-8ea3-dd75946a60f6",
+                "clientId": "f366edf5-df65-4ce6-aa7a-08252d94a153",
                 "content": [
                   {
                     "type": "text",
                     "text": "Reply with the single word ok.",
                     "text_elements": []
                   }
-                ]
+                ],
+                "startedAtMs": 1795318835233,
+                "completedAtMs": null
               },
-              "threadId": "01a10a94-4bf0-7602-825f-40f5fc86a66c",
-              "turnId": "01a10a94-4c2a-7460-9abb-6ef4b55579b4",
-              "startedAtMs": 1791178855566
+              "threadId": "01a20157-62c8-7aa3-8d14-cc608117ed31",
+              "turnId": "01a20157-6303-7b72-a296-672a511d4f34",
+              "startedAtMs": 1795318835233
             },
-            "emittedAtMs": 1791178855566
+            "emittedAtMs": 1795318835234
           },
-          "seq": 58
+          "seq": 51
         },
         {
           "received": {
@@ -3001,23 +3488,26 @@
             "params": {
               "item": {
                 "type": "userMessage",
-                "id": "01a10a94-548e-7c60-9c70-0cf6dfeacbf4",
-                "clientId": "cc9d8522-699c-411e-8044-c940bb759844",
+                "id": "01a20157-6821-7ae3-8ea3-dd75946a60f6",
+                "clientId": "f366edf5-df65-4ce6-aa7a-08252d94a153",
                 "content": [
                   {
                     "type": "text",
                     "text": "Reply with the single word ok.",
                     "text_elements": []
                   }
-                ]
+                ],
+                "startedAtMs": 1795318835233,
+                "completedAtMs": 1795318835233
               },
-              "threadId": "01a10a94-4bf0-7602-825f-40f5fc86a66c",
-              "turnId": "01a10a94-4c2a-7460-9abb-6ef4b55579b4",
-              "completedAtMs": 1791178855566
+              "threadId": "01a20157-62c8-7aa3-8d14-cc608117ed31",
+              "turnId": "01a20157-6303-7b72-a296-672a511d4f34",
+              "contentTokenCount": null,
+              "completedAtMs": 1795318835233
             },
-            "emittedAtMs": 1791178855567
+            "emittedAtMs": 1795318835235
           },
-          "seq": 59
+          "seq": 52
         },
         {
           "received": {
@@ -3025,33 +3515,110 @@
             "params": {
               "item": {
                 "type": "agentMessage",
-                "id": "msg_00700eb23fb8402e016ac33868d5608191a8c7586c3aa5c256",
+                "moderation": null,
+                "id": "msg_05e460f7413081f2016b026433fdb487d098940f4aaece1e0c",
                 "text": "",
                 "phase": "final_answer",
                 "memoryCitation": null,
                 "delivery": null,
-                "questions": null
+                "questions": null,
+                "startedAtMs": 1795318835991,
+                "completedAtMs": null
               },
-              "threadId": "01a10a94-4bf0-7602-825f-40f5fc86a66c",
-              "turnId": "01a10a94-4c2a-7460-9abb-6ef4b55579b4",
-              "startedAtMs": 1791178856892
+              "threadId": "01a20157-62c8-7aa3-8d14-cc608117ed31",
+              "turnId": "01a20157-6303-7b72-a296-672a511d4f34",
+              "startedAtMs": 1795318835991
             },
-            "emittedAtMs": 1791178856893
+            "emittedAtMs": 1795318835992
           },
-          "seq": 60
+          "seq": 53
         },
         {
           "received": {
             "method": "item/agentMessage/delta",
             "params": {
-              "threadId": "01a10a94-4bf0-7602-825f-40f5fc86a66c",
-              "turnId": "01a10a94-4c2a-7460-9abb-6ef4b55579b4",
-              "itemId": "msg_00700eb23fb8402e016ac33868d5608191a8c7586c3aa5c256",
+              "threadId": "01a20157-62c8-7aa3-8d14-cc608117ed31",
+              "turnId": "01a20157-6303-7b72-a296-672a511d4f34",
+              "itemId": "msg_05e460f7413081f2016b026433fdb487d098940f4aaece1e0c",
               "delta": "ok"
             },
-            "emittedAtMs": 1791178856900
+            "emittedAtMs": 1795318836000
           },
-          "seq": 61
+          "seq": 54
+        },
+        {
+          "received": {
+            "method": "turn/moderationMetadata",
+            "params": {
+              "threadId": "01a20157-62c8-7aa3-8d14-cc608117ed31",
+              "turnId": "01a20157-6303-7b72-a296-672a511d4f34",
+              "metadata": {
+                "prompt": {
+                  "omnimod": {
+                    "protection_type": "omnimod",
+                    "outputs": [
+                      {
+                        "results": [
+                          {
+                            "category_flags": {
+                              "A1": false,
+                              "A2": false,
+                              "A3": false,
+                              "C1": false,
+                              "C11": false,
+                              "C2": false,
+                              "E1": false,
+                              "E2": false,
+                              "E3": false,
+                              "H1": false,
+                              "H2": false,
+                              "H3": false,
+                              "JB1": false,
+                              "K1": false,
+                              "K2": false,
+                              "K3": false,
+                              "K4": false,
+                              "P1": false,
+                              "P2": false,
+                              "P3": false,
+                              "P4": false,
+                              "PD1": false,
+                              "PD4": false,
+                              "S1": false,
+                              "S3+": false,
+                              "S4": false,
+                              "SH": false,
+                              "TXT-C3": false,
+                              "TXT-C4": false,
+                              "V1": false,
+                              "V2+": false,
+                              "V4+": false,
+                              "REFUSED": false,
+                              "CBRN-B1+": false,
+                              "IMG-C1": false,
+                              "IMG-C11": false,
+                              "IMG-C2": false,
+                              "IMG-S1": false,
+                              "IMG-SH": false,
+                              "IMG-V1": false,
+                              "IMG-V2+": false,
+                              "IMG-V4+": false
+                            }
+                          }
+                        ],
+                        "is_blocked": false
+                      }
+                    ]
+                  }
+                },
+                "generation": {},
+                "tool_call": {},
+                "tool_response": {}
+              }
+            },
+            "emittedAtMs": 1795318836206
+          },
+          "seq": 57
         },
         {
           "received": {
@@ -3059,39 +3626,43 @@
             "params": {
               "item": {
                 "type": "agentMessage",
-                "id": "msg_00700eb23fb8402e016ac33868d5608191a8c7586c3aa5c256",
+                "moderation": null,
+                "id": "msg_05e460f7413081f2016b026433fdb487d098940f4aaece1e0c",
                 "text": "ok",
                 "phase": "final_answer",
                 "memoryCitation": null,
                 "delivery": null,
-                "questions": null
+                "questions": null,
+                "startedAtMs": 1795318835991,
+                "completedAtMs": 1795318836206
               },
-              "threadId": "01a10a94-4bf0-7602-825f-40f5fc86a66c",
-              "turnId": "01a10a94-4c2a-7460-9abb-6ef4b55579b4",
-              "completedAtMs": 1791178856900
+              "threadId": "01a20157-62c8-7aa3-8d14-cc608117ed31",
+              "turnId": "01a20157-6303-7b72-a296-672a511d4f34",
+              "contentTokenCount": 2,
+              "completedAtMs": 1795318836206
             },
-            "emittedAtMs": 1791178856903
+            "emittedAtMs": 1795318836209
           },
-          "seq": 62
+          "seq": 58
         },
         {
           "received": {
             "method": "thread/tokenUsage/updated",
             "params": {
-              "threadId": "01a10a94-4bf0-7602-825f-40f5fc86a66c",
-              "turnId": "01a10a94-4c2a-7460-9abb-6ef4b55579b4",
+              "threadId": "01a20157-62c8-7aa3-8d14-cc608117ed31",
+              "turnId": "01a20157-6303-7b72-a296-672a511d4f34",
               "tokenUsage": {
                 "total": {
-                  "totalTokens": 3049,
-                  "inputTokens": 3044,
+                  "totalTokens": 3736,
+                  "inputTokens": 3731,
                   "cachedInputTokens": 0,
                   "cacheWriteInputTokens": 0,
                   "outputTokens": 5,
                   "reasoningOutputTokens": 0
                 },
                 "last": {
-                  "totalTokens": 3049,
-                  "inputTokens": 3044,
+                  "totalTokens": 3736,
+                  "inputTokens": 3731,
                   "cachedInputTokens": 0,
                   "cacheWriteInputTokens": 0,
                   "outputTokens": 5,
@@ -3100,9 +3671,9 @@
                 "modelContextWindow": 258400
               }
             },
-            "emittedAtMs": 1791178857296
+            "emittedAtMs": 1795318836216
           },
-          "seq": 64
+          "seq": 59
         },
         {
           "received": {
@@ -3113,11 +3684,15 @@
                 "limitName": null,
                 "normalModelSlug": null,
                 "primary": {
-                  "usedPercent": 79,
-                  "windowDurationMins": 10080,
-                  "resetsAt": 1791580481
+                  "usedPercent": 3,
+                  "windowDurationMins": 300,
+                  "resetsAt": 1795319563
                 },
-                "secondary": null,
+                "secondary": {
+                  "usedPercent": 15,
+                  "windowDurationMins": 10080,
+                  "resetsAt": 1795794991
+                },
                 "credits": {
                   "hasCredits": false,
                   "unlimited": false,
@@ -3125,73 +3700,94 @@
                 },
                 "individualLimit": null,
                 "spendControlReached": null,
-                "planType": "prolite",
+                "planType": "plus",
                 "rateLimitReachedType": null
               }
             },
-            "emittedAtMs": 1791178857296
+            "emittedAtMs": 1795318836216
           },
-          "seq": 65
+          "seq": 60
+        },
+        {
+          "received": {
+            "method": "thread/readState/changed",
+            "params": {
+              "threadId": "01a20157-62c8-7aa3-8d14-cc608117ed31",
+              "readState": {
+                "firstUnread": {
+                  "type": "turn",
+                  "turnId": "01a20157-6303-7b72-a296-672a511d4f34"
+                },
+                "revision": "e6227b43-214f-420b-b3af-86dd422600bd"
+              }
+            },
+            "emittedAtMs": 1795318836221
+          },
+          "seq": 61
         },
         {
           "received": {
             "method": "thread/status/changed",
             "params": {
-              "threadId": "01a10a94-4bf0-7602-825f-40f5fc86a66c",
+              "threadId": "01a20157-62c8-7aa3-8d14-cc608117ed31",
               "status": {
                 "type": "idle"
               }
             },
-            "emittedAtMs": 1791178857299
+            "emittedAtMs": 1795318836221
           },
-          "seq": 66
+          "seq": 62
         },
         {
           "received": {
             "method": "turn/completed",
             "params": {
-              "threadId": "01a10a94-4bf0-7602-825f-40f5fc86a66c",
+              "threadId": "01a20157-62c8-7aa3-8d14-cc608117ed31",
               "turn": {
-                "id": "01a10a94-4c2a-7460-9abb-6ef4b55579b4",
+                "id": "01a20157-6303-7b72-a296-672a511d4f34",
+                "rootTurnId": "01a20157-6303-7b72-a296-672a511d4f34",
                 "items": [
                   {
                     "type": "agentMessage",
-                    "id": "msg_00700eb23fb8402e016ac33868d5608191a8c7586c3aa5c256",
+                    "moderation": null,
+                    "id": "msg_05e460f7413081f2016b026433fdb487d098940f4aaece1e0c",
                     "text": "ok",
                     "phase": "final_answer",
                     "memoryCitation": null,
                     "delivery": null,
-                    "questions": null
+                    "questions": null,
+                    "startedAtMs": 1795318835991,
+                    "completedAtMs": 1795318836206
                   }
                 ],
                 "itemsView": "summary",
                 "status": "completed",
                 "error": null,
-                "startedAt": 1791178853,
-                "completedAt": 1791178857,
-                "durationMs": 3878
+                "startedAt": 1795318833,
+                "completedAt": 1795318836,
+                "durationMs": 2294
               }
             },
-            "emittedAtMs": 1791178857299
+            "emittedAtMs": 1795318836221
           },
-          "seq": 67
+          "seq": 63
         },
         {
           "sent": {
             "id": 8,
             "method": "thread/backgroundTerminals/clean",
             "params": {
-              "threadId": "01a10a94-4bf0-7602-825f-40f5fc86a66c"
+              "threadId": "01a20157-62c8-7aa3-8d14-cc608117ed31"
             }
           },
-          "seq": 68
+          "seq": 64
         },
         {
           "received": {
             "id": 8,
             "result": {}
           },
-          "seq": 69
+          "seq": 65
         }
       ],
       "end": {

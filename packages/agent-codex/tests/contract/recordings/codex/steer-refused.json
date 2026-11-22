@@ -3,7 +3,7 @@
   "version": "0.157.1",
   "recordedAt": "2026-10-05T02:44:46.412Z",
   "source": "docs",
-  "ref": "packages/agent-codex/src/protocol/v2/{TurnSteerParams.ts (expectedTurnId), CodexErrorInfo.ts l.12 (activeTurnNotSteerable), TurnStartParams.ts} at @openai/codex 0.157.1; the live message capture, its turn/steer answered {code: -32600, message: \"no active turn to steer\"}, as the pinned binary answers a steer after its turn ended (measured on the mock provider, 2026-10-05), the steered userMessage item removed, and the core's wake turn appended",
+  "ref": "packages/agent-codex/src/protocol/v2/{TurnSteerParams.ts (expectedTurnId), CodexErrorInfo.ts l.12 (activeTurnNotSteerable), TurnStartParams.ts} at @openai/codex 0.157.1; the live message capture, its turn/steer answered {code: -32600, message: \"no active turn to steer\"}, as the pinned binary answers a steer after its turn ended (measured on the mock provider, 2026-10-05), the steered userMessage item removed, and the core's wake turn appended; its bare thread's config as src/config.ts sends it, with `view_image` off",
   "case": "steer-refused",
   "frames": [
     {
@@ -729,6 +729,7 @@
                   "apps": false,
                   "shell_snapshot": false,
                   "shell_tool": false,
+                  "view_image": false,
                   "hooks": false
                 },
                 "web_search": "disabled",
@@ -2747,6 +2748,7 @@
                   "apps": false,
                   "shell_snapshot": false,
                   "shell_tool": false,
+                  "view_image": false,
                   "hooks": false
                 },
                 "web_search": "disabled",
