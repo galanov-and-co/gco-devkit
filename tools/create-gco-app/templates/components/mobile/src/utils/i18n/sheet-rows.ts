@@ -6,9 +6,10 @@
  * pseudo-locales left out, each named in itself (the registry's `nativeName`)
  * and in the app's language, the second read from the active built catalog's
  * `language.<tag>` names. The language the person chose comes first; then
- * the device's languages that the app ships, as the browser's do on the web;
- * then the rest. A person who never chose sees the device's languages first:
- * a language resolved from the device does not move up on its own.
+ * the app's rows for the device's first four languages, as the browser's do
+ * on the web; then the rest. A person who never chose sees the device's
+ * languages first: a language resolved from the device does not move up on
+ * its own.
  */
 import type { T } from '@galanov-and-co/i18n';
 import { pickerRows } from '@galanov-and-co/i18n/registry';
@@ -25,9 +26,12 @@ const SUGGESTED = 4;
  * The sheet's rows for the app in `page`: `pickerRows` over the shipped
  * languages, with the rows of the first four of the device's languages moved
  * to the top, in the device's order, and the row of `chosen`, the stored
- * choice, above them. A device language that matches no shipped one, so that
- * the matcher would answer English for it, moves nothing; nor does a `chosen`
- * tag with no row. No row is listed twice.
+ * choice, above them. The four are the device's first four tags, matched or
+ * not, taken before the chosen row is left out of them: a device language
+ * that matches no shipped one, so that the matcher would answer English for
+ * it, uses a place and moves nothing, and when the chosen row is one of the
+ * four, three or fewer follow it. A `chosen` tag with no row moves nothing.
+ * No row is listed twice.
  */
 export function sheetRows(
   page: string,

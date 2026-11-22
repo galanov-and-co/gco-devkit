@@ -66,7 +66,7 @@ export function useDeviceOnOpen(visible: boolean): readonly string[] {
 }
 
 /** The language the person chose, if any, read on each open (`useReadOnOpen`). */
-function useChosenOnOpen(visible: boolean): string | undefined {
+export function useChosenOnOpen(visible: boolean): string | undefined {
   return useReadOnOpen(visible, () => readStored().language, undefined);
 }
 

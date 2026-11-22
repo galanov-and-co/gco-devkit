@@ -15,7 +15,7 @@ import { AccessibilityInfo, Alert, I18nManager, Platform, Text } from 'react-nat
 
 import { I18nProvider, LanguageTrigger, useI18n } from '@/utils/i18n';
 import type * as Catalogs from '@/utils/i18n/catalogs';
-import { LanguageSheet, useDeviceOnOpen } from '@/utils/i18n/language-sheet';
+import { LanguageSheet, useChosenOnOpen, useDeviceOnOpen } from '@/utils/i18n/language-sheet';
 import { LOCALES, USER_FACING_LOCALES } from '@/utils/i18n/locales';
 import { sheetRows } from '@/utils/i18n/sheet-rows';
 import type { StoredLanguage } from '@/utils/i18n/storage';
@@ -146,6 +146,39 @@ describe('the language sheet', () => {
     expect(result.current).toEqual(['fr-FR']);
   });
 
+  it('reads the stored choice again on each open: a choice made in the sheet leads at the next', async () => {
+    mockStored = {};
+    await render(
+      <I18nProvider restart={() => Promise.resolve()}>
+        <LanguageTrigger />
+      </I18nProvider>,
+    );
+    await fireEvent.press(screen.getByTestId('language-trigger'));
+    expect(listed()[0]).toBe('en');
+    await fireEvent.changeText(screen.getByTestId('language-search'), 'fran');
+    await fireEvent.press(screen.getByTestId('language-fr'));
+    expect(mockStored.language).toBe('fr');
+    await fireEvent.press(screen.getByTestId('language-trigger'));
+    expect(listed()[0]).toBe('fr');
+  });
+
+  it('keeps the stored choice while the sheet closes, and reads the new one at the next open', async () => {
+    mockStored = { language: 'ja' };
+    const { result, rerender } = await renderHook(
+      ({ visible }: { visible: boolean }) => useChosenOnOpen(visible),
+      {
+        initialProps: { visible: true },
+      },
+    );
+    expect(result.current).toBe('ja');
+    // A press stores a new choice and closes the sheet: the closing render keeps the order it opened with.
+    mockStored = { language: 'fr' };
+    await rerender({ visible: false });
+    expect(result.current).toBe('ja');
+    await rerender({ visible: true });
+    expect(result.current).toBe('fr');
+  });
+
   it("puts the chosen language first, then the device's, then the rest", async () => {
     mockStored = { language: 'ja' };
     mockDevice = ['de-AT', 'fr-CA'];
@@ -192,6 +225,31 @@ describe('the language sheet', () => {
     const unmoved = sheetRows('en', keys, ['de', 'fr', 'it', 'es']).map((row) => row.tag);
     expect(rows.slice(0, 4)).toEqual(['de', 'fr', 'it', 'es']);
     expect(rows).toEqual(unmoved);
+  });
+
+  it("takes the device's first four before the chosen row is left out: three or fewer follow it", () => {
+    const base = sheetRows('en', keys, []).map((row) => row.tag);
+    const rows = sheetRows('en', keys, ['de', 'fr', 'it', 'es', 'pl'], 'fr').map((row) => row.tag);
+    // `pl` is the fifth: it stays at its list place.
+    expect(rows).toEqual([
+      'fr',
+      'de',
+      'it',
+      'es',
+      ...base.filter((tag) => !['fr', 'de', 'it', 'es'].includes(tag)),
+    ]);
+  });
+
+  it('counts a device language the app does not ship among the four, so no fifth moves up', () => {
+    const base = sheetRows('en', keys, []).map((row) => row.tag);
+    const rows = sheetRows('en', keys, ['xx-YY', 'de', 'fr', 'it', 'es']).map((row) => row.tag);
+    // `es` is the fifth tag: it stays at its list place.
+    expect(rows).toEqual([
+      'de',
+      'fr',
+      'it',
+      ...base.filter((tag) => !['de', 'fr', 'it'].includes(tag)),
+    ]);
   });
 
   it('ranks a search as the web does: a word starting with it first', async () => {
