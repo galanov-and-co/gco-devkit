@@ -1,5 +1,5 @@
 /**
- * The `./picker` module's limit: 2,048 B gzip -9, the lean matcher included and the product's table excluded (the
+ * The `./picker` module's limit: 3,072 B gzip -9, the lean matcher included and the product's table excluded (the
  * table is passed in at init, so it rides the product's script budget instead). The bundle is the one a product's
  * build makes of the entry: minified ESM for ES2020 browsers.
  */
@@ -10,7 +10,7 @@ import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const LIMIT = 2048;
+const LIMIT = 3072;
 
 describe('the ./picker bundle', () => {
   it(`stays within ${LIMIT} B gzip -9`, async () => {

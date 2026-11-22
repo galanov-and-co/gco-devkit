@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { writeMatchTable } from '../build/picker-table.js';
+import { localeCookie } from '../routing/cookie.js';
 import { initLanguagePicker } from './index.js';
 import { OFFER_DISMISSED_COOKIE } from './offer.js';
 import { SHIPPED, pickerPage } from './page.fixture.js';
@@ -22,7 +23,7 @@ function setLanguages(languages: readonly string[]): void {
 }
 
 function clearCookies(): void {
-  for (const name of ['locale', 'lang-offer']) document.cookie = `${name}=; Path=/; Max-Age=0`;
+  for (const name of ['locale', 'lang-offer', 'xlocale']) document.cookie = `${name}=; Path=/; Max-Age=0`;
 }
 
 /**
@@ -40,13 +41,17 @@ function load(
   const picker = document.querySelector<HTMLElement>('[data-lang-picker]')!;
   // jsdom has no popover API and hides every [popover], since its :popover-open never matches, and it will not
   // focus inside a `display: none` ancestor. The stub holds the open state as an inline display, which beats that
-  // rule, and fires toggle once per change and at once, where a browser queues it and may merge a task's changes.
+  // rule. As a browser does, it fires beforetoggle before the change, then toggle; it fires toggle once per change
+  // and at once, where a browser queues it and may merge a task's changes.
   let isOpen = false;
   const setOpen = (state: boolean): void => {
     if (state === isOpen) return;
     isOpen = state;
+    const newState = state ? 'open' : 'closed';
+    picker.dispatchEvent(Object.assign(new Event('beforetoggle'), { newState }));
     picker.style.display = state ? 'block' : '';
-    picker.dispatchEvent(Object.assign(new Event('toggle'), { newState: state ? 'open' : 'closed' }));
+    if (state) shownOrder = visibleTags();
+    picker.dispatchEvent(Object.assign(new Event('toggle'), { newState }));
   };
   // A close by neither a trigger nor the module, as a click outside makes.
   dismiss = () => setOpen(false);
@@ -65,6 +70,8 @@ function load(
 }
 
 const hidePopover = vi.fn<() => void>();
+/** The rows on screen in the first frame the picker was last open, before any toggle listener ran. */
+let shownOrder: string[];
 /** Light-dismisses the picker load() bound. */
 let dismiss: () => void;
 
@@ -79,6 +86,8 @@ const visibleTags = (): string[] =>
     .filter((row) => !(row as HTMLElement).hidden)
     .map((row) => row.querySelector('a')!.hreflang);
 const link = (tag: string): HTMLAnchorElement => q(`a[hreflang="${tag}"]`);
+const suggestedTags = (): string[] =>
+  [...document.querySelectorAll('[data-lang-suggested]')].map((row) => row.querySelector('a')!.hreflang);
 
 function type(value: string): void {
   search().value = value;
@@ -149,10 +158,7 @@ describe('initLanguagePicker', () => {
     load();
     const order = ['fr', 'de', 'pt', 'ar', 'en', 'es', 'is', 'pt-PT'];
     expect(visibleTags()).toEqual(order);
-    const suggested = [...document.querySelectorAll('[data-lang-suggested]')].map(
-      (row) => row.querySelector('a')!.hreflang,
-    );
-    expect(suggested).toEqual(['fr', 'de', 'pt']);
+    expect(suggestedTags()).toEqual(['fr', 'de', 'pt']);
     type('portugu');
     expect(visibleTags()).toEqual(['pt', 'pt-PT']);
     type('');
@@ -311,6 +317,106 @@ describe('initLanguagePicker', () => {
     // A real click lands on the text inside the link.
     link('es').querySelector<HTMLElement>('[lang]')!.click();
     expect(document.cookie).toBe('locale=es');
+  });
+});
+
+describe('the chosen language', () => {
+  // The fixture's rows in markup order: ar, de, en, es, fr, is, pt, pt-PT.
+  it('leads with the row the locale cookie names, marked, then the browser languages, then the rest', () => {
+    document.cookie = localeCookie('es');
+    setLanguages(['fr-CA', 'de']);
+    load();
+    expect(visibleTags()).toEqual(['es', 'fr', 'de', 'ar', 'en', 'is', 'pt', 'pt-PT']);
+    expect(suggestedTags()).toEqual(['es', 'fr', 'de']);
+  });
+
+  it('counts a chosen browser language once, and moves up no language past the fourth requested', () => {
+    document.cookie = localeCookie('de');
+    // The first four, each matched alone: fr-CA → fr, de, nothing for xx, pt-BR → pt; es is fifth.
+    setLanguages(['fr-CA', 'de', 'xx', 'pt-BR', 'es']);
+    load();
+    expect(visibleTags()).toEqual(['de', 'fr', 'pt', 'ar', 'en', 'es', 'is', 'pt-PT']);
+    expect(suggestedTags()).toEqual(['de', 'fr', 'pt']);
+    // es, the fifth, keeps its markup place, unmarked.
+    expect(link('es').closest('li')!.hasAttribute('data-lang-suggested')).toBe(false);
+  });
+
+  it('restores the chosen-first order after a cleared search and a reopen, and the keyboard reaches the chosen row first', () => {
+    document.cookie = localeCookie('es');
+    setLanguages(['fr-CA', 'de']);
+    load();
+    const order = ['es', 'fr', 'de', 'ar', 'en', 'is', 'pt', 'pt-PT'];
+    type('deu');
+    expect(visibleTags()).toEqual(['de']);
+    type('');
+    expect(visibleTags()).toEqual(order);
+    search().focus();
+    press(search(), 'ArrowDown');
+    expect(document.activeElement).toBe(link('es'));
+    press(link('es'), 'ArrowDown');
+    expect(document.activeElement).toBe(link('fr'));
+    type('zzz');
+    search().focus();
+    press(search(), 'Escape');
+    q('[popovertarget="languages"]').click();
+    expect(visibleTags()).toEqual(order);
+    expect(shownOrder).toEqual(order);
+    search().focus();
+    press(search(), 'ArrowDown');
+    expect(document.activeElement).toBe(link('es'));
+  });
+
+  it.each([
+    ['a near tag no row is: pt-BR with pt shipped', 'locale=pt-BR'],
+    ['a pseudo-locale', 'locale=en-XA'],
+    ['a malformed percent-encoding', 'locale=%E0'],
+    ['an empty value', 'locale='],
+    ['a cookie whose name only ends in locale', 'xlocale=es'],
+  ])('keeps the browser-languages-first order under %s', (_, cookie) => {
+    document.cookie = `${cookie}; Path=/`;
+    setLanguages(['fr-CA', 'pt-BR']);
+    load();
+    expect(visibleTags()).toEqual(['fr', 'pt', 'ar', 'de', 'en', 'es', 'is', 'pt-PT']);
+    expect(suggestedTags()).toEqual(['fr', 'pt']);
+  });
+
+  it.each([
+    [
+      'a row that is no browser language',
+      'es',
+      ['es', 'fr', 'de', 'ar', 'en', 'is', 'pt', 'pt-PT'],
+      ['es', 'fr', 'de'],
+    ],
+    ['a browser-language row', 'fr', ['fr', 'de', 'ar', 'en', 'es', 'is', 'pt', 'pt-PT'], ['fr', 'de']],
+  ])(
+    'orders by the cookie as it is when the picker opens, the old choice previously %s',
+    (_, before, oldOrder, oldMarks) => {
+      setLanguages(['fr-CA', 'de']);
+      document.cookie = localeCookie(before);
+      load();
+      expect(visibleTags()).toEqual(oldOrder);
+      expect(suggestedTags()).toEqual(oldMarks);
+      dismiss();
+      // Chosen in another tab, or before a Back that restored this page: the next open leads with it.
+      document.cookie = localeCookie('is');
+      q('[popovertarget="languages"]').click();
+      const order = ['is', 'fr', 'de', 'ar', 'en', 'es', 'pt', 'pt-PT'];
+      expect(visibleTags()).toEqual(order);
+      // No frame shows the old order: the rows moved before the picker showed.
+      expect(shownOrder).toEqual(order);
+      expect(suggestedTags()).toEqual(['is', 'fr', 'de']);
+    },
+  );
+
+  it('leads with a cookie written after load at the first open', () => {
+    setLanguages(['fr-CA', 'de']);
+    load('en', { open: false });
+    document.cookie = localeCookie('pt-PT');
+    q('[popovertarget="languages"]').click();
+    const order = ['pt-PT', 'fr', 'de', 'ar', 'en', 'es', 'is', 'pt'];
+    expect(shownOrder).toEqual(order);
+    expect(visibleTags()).toEqual(order);
+    expect(suggestedTags()).toEqual(['pt-PT', 'fr', 'de']);
   });
 });
 
