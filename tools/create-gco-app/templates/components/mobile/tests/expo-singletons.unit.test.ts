@@ -17,28 +17,14 @@
  * two bundles never share an instance.
  *
  * WHY THE EXCLUSION LIST IS NOT EMPTY. Deriving the set makes this tree red on
- * arrival, in six directions. FIVE OF
- * THE SIX ARE IMPOSSIBLE AND ONE IS A TRADED JUDGEMENT, and the difference
- * matters: `@react-native/normalize-colors`, `@sentry/cli`,
- * `expo-modules-autolinking`, `flow-parser` and `pretty-format` are asked for at
- * ranges that DO NOT INTERSECT, so there is no version to dedupe to at all, while
- * `react-refresh` COULD be deduped and deliberately is not — each entry in
- * `tools/expo-catalog.mjs` says which kind it is and why. A summary that read all
- * six as impossibilities is how the next reader stops checking them. Each was
- * decided explicitly before this gate was wired in, with its reason and its
- * expiry recorded beside it, and the staleness check below retires each of them
- * automatically. A gate that ships red with no decision recorded is a gate
- * someone mutes.
- *
- * WHY ONE ENTRY CARRIES A WORKSPACE PRECONDITION. This file ships into every
- * project shape, and `react-refresh` duplicates only where a website importer
- * put a newer copy in the workspace for pnpm's peer auto-resolution to hand
- * `babel-preset-expo`. In a mobile-only workspace there is one copy and the entry
- * suppresses nothing — which is not the same fact as "upstream converged", though
- * it is the same observation. So the entry records the shape it needs, the shape
- * is read from `pnpm-workspace.yaml` on every run, and where it does not hold the
- * entry is inert in BOTH directions: not judged stale, and not suppressing
- * either.
+ * arrival, in five directions, and none of the five can be deduped:
+ * `@react-native/normalize-colors`, `@sentry/cli`, `expo-modules-autolinking`,
+ * `flow-parser` and `pretty-format` are asked for at ranges that DO NOT
+ * INTERSECT, so there is no version to dedupe to at all. Each was decided
+ * explicitly before this gate was wired in, with its reason and its expiry
+ * recorded beside it in `tools/expo-catalog.mjs`, and the staleness check below
+ * retires each of them automatically. A gate that ships red with no decision
+ * recorded is a gate someone mutes.
  */
 import path from 'node:path';
 
@@ -127,9 +113,9 @@ describe('every derived member installed under the mobile app resolves to one ve
   });
 
   it('the packages the hazard actually lives in are singletons, not exclusions', () => {
-    // The six exclusions are a web-only colour shim, a build-time upload CLI, a
-    // build-time native-module linker, a build-time Flow parser, a test
-    // formatter and the dev-only Fast Refresh module. This pins that
+    // The five exclusions are a web-only colour shim, a build-time upload CLI, a
+    // build-time native-module linker, a build-time Flow parser and a test
+    // formatter. This pins that
     // none of them is `react`, a React renderer, or the scheduler behind one —
     // i.e. that the list has not drifted into covering the thing the gate exists
     // for. Asserted against the SUBTREE directly, so it holds even if an
@@ -148,7 +134,7 @@ describe('every derived member installed under the mobile app resolves to one ve
 });
 
 describe('the singleton exclusion list is bounded, justified and self-retiring', () => {
-  it('names exactly the six measured on a fresh scaffold, each with a reason and an expiry', () => {
+  it('names exactly the five measured on a fresh scaffold, each with a reason and an expiry', () => {
     // Pinned by NAME, so any entry beyond these is a deliberate act with a review attached
     // rather than a line someone adds to make a red gate green.
     expect(SINGLETON_EXCLUSIONS.map((entry) => entry.name)).toEqual([
@@ -157,7 +143,6 @@ describe('the singleton exclusion list is bounded, justified and self-retiring',
       'expo-modules-autolinking',
       'flow-parser',
       'pretty-format',
-      'react-refresh',
     ]);
     for (const entry of SINGLETON_EXCLUSIONS) {
       // A reason and an expiry are what make an exclusion bounded rather than a
@@ -165,20 +150,20 @@ describe('the singleton exclusion list is bounded, justified and self-retiring',
       expect(entry.reason.length).toBeGreaterThan(80);
       expect(entry.expiry.length).toBeGreaterThan(40);
     }
-    // And exactly ONE of them is conditional on the workspace shape. Pinned
-    // because a precondition narrows the staleness check for the entry that
-    // carries it: acquiring one is a decision, never a way to quiet a red row.
+    // And none of them is conditional on the workspace shape. Pinned because a
+    // precondition narrows the staleness check for the entry that carries it:
+    // acquiring one is a decision, never a way to quiet a red row.
     expect(
       SINGLETON_EXCLUSIONS.filter(
         (entry) => entry.requiresWorkspaceImporterUnder !== undefined,
       ).map((entry) => [entry.name, entry.requiresWorkspaceImporterUnder]),
-    ).toEqual([['react-refresh', 'website/']]);
+    ).toEqual([]);
   });
 
   it('polices itself — an entry that suppresses nothing fails, naming its expiry', () => {
     // The retirement checker (`security-scanning.md` §6). For each entry the
     // assertion is re-run WITHOUT it; an unchanged result means upstream has
-    // converged and the entry is dead. This is what stops the six surviving the
+    // converged and the entry is dead. This is what stops the five surviving the
     // duplicates they were written for.
     expect(
       staleExclusions({
@@ -226,9 +211,6 @@ describe('the singleton exclusion list is bounded, justified and self-retiring',
       requiresWorkspaceImporterUnder: 'no-such-component-directory/',
     };
     const exclusions = [...SINGLETON_EXCLUSIONS, inert];
-    // `toContainEqual`, not an exact list: in a workspace with no website the
-    // real `react-refresh` entry is inert too, and this assertion is about the
-    // mechanism rather than about which shape the project happens to be.
     expect(unexercisedExclusions({ exclusions, importers })).toContainEqual(
       expect.stringContaining(inertFor),
     );

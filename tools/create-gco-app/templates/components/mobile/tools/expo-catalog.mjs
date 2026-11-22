@@ -534,35 +534,15 @@ try {
  * `react-native-worklets`) was rejected because it passes green while the tree
  * carries duplicates it does not name.
  *
- * SIX ENTRIES: FIVE CANNOT BE DEDUPED, AND ONE DELIBERATELY IS NOT. Measured on
- * freshly scaffolded mobile-only and website+mobile apps on SDK 58.0.23, both
- * under the 7-day gate and ungated, `@react-native/normalize-colors`,
- * `pretty-format`, `@sentry/cli`, `flow-parser` and `expo-modules-autolinking`
- * are packages asked for at RANGES THAT DO NOT INTERSECT — there is no version
- * to dedupe to, so an override could only force some package outside its own
- * declared range, silently, since overrides are not peer-checked.
- * `react-refresh` is the other kind: a version satisfying everyone EXISTS, and
- * its entry says so and says why it is not taken. Do not read this list as "six
- * impossibilities" — five are impossible and one is a traded judgement, and a
- * suppression register whose summary overstates its entries is how the next
- * reader stops checking them.
+ * FIVE ENTRIES, NONE OF WHICH CAN BE DEDUPED. Measured on freshly scaffolded
+ * mobile-only and website+mobile apps on SDK 58.0.23, both under the 7-day gate
+ * and ungated, `@react-native/normalize-colors`, `pretty-format`, `@sentry/cli`,
+ * `flow-parser` and `expo-modules-autolinking` are packages asked for at RANGES
+ * THAT DO NOT INTERSECT — there is no version to dedupe to, so an override could
+ * only force some package outside its own declared range, silently, since
+ * overrides are not peer-checked.
  *
- * ONE ENTRY IS CONDITIONAL ON THE WORKSPACE SHAPE, and that field exists because
- * this file ships into every project the scaffolder emits while the list was
- * measured in ONE of them. `react-refresh` duplicates only where a second
- * workspace importer drags a newer copy in for pnpm's peer auto-resolution to
- * pick; in a mobile-only workspace there is one copy, the entry suppresses
- * nothing, and the self-policing check below would correctly call it stale — so
- * the gate would ship RED in every mobile-only scaffold. The fix is not to soften
- * the staleness check but to say what the entry rests on:
- * `requiresWorkspaceImporterUnder` names the importer whose presence creates the
- * second copy, read LIVE from `pnpm-workspace.yaml` rather than baked in at
- * scaffold time, so `create-gco-app add website` arms the entry with no edit
- * here. Where the precondition does not hold the entry is inert in BOTH
- * directions — it is not judged stale, and it suppresses nothing either, so a
- * duplicate arriving for some other reason is still reported by name.
- *
- * What makes all six cheap is the same fact: the hazard the assertion exists to
+ * What makes all five cheap is the same fact: the hazard the assertion exists to
  * catch — an invalid hook call, or two native module registries — is a
  * WITHIN-ONE-RUNTIME hazard, and the packages that carry it (`react`, `react-dom`,
  * `react-native`, `react-native-reanimated`, `react-native-worklets`,
@@ -640,36 +620,6 @@ export const SINGLETON_EXCLUSIONS = [
     expiry:
       'retire when `expo` and `react-native` reach the Jest 30 line ' +
       '`@testing-library/react-native` and Jest are already on.',
-  },
-  {
-    name: 'react-refresh',
-    reason:
-      'the Fast Refresh plugin and runtime, at 0.14.2 and 0.18.0, and the mechanism is ' +
-      'PEER AUTO-RESOLUTION rather than a version conflict — worth stating, because the ' +
-      'other five entries are not this. `babel-preset-expo@58.0.25` declares `react-refresh` ' +
-      'as a PEER at `>=0.14.0 <1.0.0` and nothing in this package declares it, so pnpm ' +
-      "resolves that peer from whatever the WORKSPACE offers: a website importer's " +
-      '`@vitejs/plugin-react@5.2.0` depends on 0.18.0, pnpm hands the preset that copy, and ' +
-      '`react-native@0.88.1` keeps the 0.14.2 its own `^0.14.0` resolves to. THIS COULD BE ' +
-      'DEDUPED — 0.14.2 satisfies every range in the tree — and it is not, for two reasons. ' +
-      'An override would pin a transitive that `react-native` re-pins every minor. And the ' +
-      'alternative fix, DECLARING `react-refresh` here so the peer resolves to the pinned ' +
-      'copy, would add a 27th member to catalog:expo that the live app does not declare, ' +
-      "breaking the invariant that the template's Expo-owned set is a strict SUBSET of the " +
-      "app's. The cost is bounded: `react-refresh` is dev-only (Metro injects the runtime, " +
-      'the preset applies the Babel plugin) and is in no production bundle, so the worst ' +
-      'case is a Fast Refresh skew in the dev loop.',
-    expiry:
-      'retire when `react-native` and `babel-preset-expo` land on one `react-refresh` line ' +
-      '— either because the preset narrows its peer range onto the version React Native ' +
-      'depends on, or because React Native moves up to the 0.18 line.',
-    // The second copy has no source inside this package's own dependencies: it
-    // arrives because a WEBSITE importer put 0.18.0 in the workspace for pnpm to
-    // resolve the preset's peer against. With no website the peer resolves onto
-    // `react-native`'s own 0.14.2, there is one copy, and this entry must be
-    // inert rather than stale — a mobile-only, worker+mobile or root+mobile
-    // workspace is a first-class shape, not a tree where upstream converged.
-    requiresWorkspaceImporterUnder: 'website/',
   },
 ];
 
