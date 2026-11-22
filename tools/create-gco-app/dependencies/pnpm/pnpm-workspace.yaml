@@ -25,7 +25,7 @@ catalog:
   '@formatjs/intl-numberformat': 9.5.0
   '@formatjs/intl-pluralrules': 6.4.0
   '@formatjs/intl-relativetimeformat': 12.4.0
-  '@galanov-and-co/agent': 1.0.2
+  '@galanov-and-co/agent': 1.1.0
   '@galanov-and-co/agent-claude': 1.1.0
   '@galanov-and-co/agent-codex': 1.1.1
   '@galanov-and-co/capture-animation': 2.0.1
