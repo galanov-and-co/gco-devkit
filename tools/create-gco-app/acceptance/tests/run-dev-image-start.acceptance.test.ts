@@ -91,6 +91,8 @@ describe('run — dev images start after a warm rebuild with a newer package.jso
   let project: string | undefined;
   /** postgres-main's host port: a free loopback port, so the row never needs the host's 5432. */
   let postgresPort: string;
+  /** The images {@link build} loaded. Compose's `down --rmi local` removes only images Compose built itself. */
+  const loadedImages = new Set<string>();
 
   const compose = async (args: string[], timeout = 10 * 60_000): Promise<CommandResult> =>
     runCommand('docker', ['compose', '-p', project!, '-f', 'compose.yaml', '-f', 'compose.acceptance.yaml', ...args], {
@@ -124,6 +126,7 @@ describe('run — dev images start after a warm rebuild with a newer package.jso
       ],
       { cwd: projectDir, timeout: 10 * 60_000, env },
     );
+    loadedImages.add(`${project!}-${service}`);
     expect(result.exitCode, `${service} build:\n${result.output.slice(-3000)}`).toBe(0);
     // Under any other name, `compose run` would build the image again with gzip, and the row would start that one.
     const loaded = await runCommand('docker', ['image', 'inspect', '--format', '{{.Id}}', `${project!}-${service}`], {
@@ -183,6 +186,13 @@ describe('run — dev images start after a warm rebuild with a newer package.jso
 
   afterAll(async () => {
     if (project) await stopLiveStack(projectDir, project);
+    if (loadedImages.size > 0) {
+      const removed = await runCommand('docker', ['image', 'rm', '--force', ...loadedImages], {
+        cwd: projectDir,
+        timeout: 3 * 60_000,
+      });
+      if (removed.exitCode !== 0) console.warn(`[dev-image-start] image removal failed:\n${removed.output.slice(-2000)}`);
+    }
     if (projectDir) await cleanupDir(path.dirname(projectDir));
   });
 
