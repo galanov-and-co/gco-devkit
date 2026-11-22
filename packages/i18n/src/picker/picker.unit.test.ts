@@ -411,6 +411,7 @@ describe('the chosen language', () => {
     ['a near tag no row is: pt-BR with pt shipped', 'locale=pt-BR'],
     ['a pseudo-locale', 'locale=en-XA'],
     ['a malformed percent-encoding', 'locale=%E0'],
+    ['a percent-encoded tag: pt%2DPT', 'locale=pt%2DPT'],
     ['an empty value', 'locale='],
     ['a cookie whose name only ends in locale', 'xlocale=es'],
   ])('keeps the browser-languages-first order under %s', (_, cookie) => {
