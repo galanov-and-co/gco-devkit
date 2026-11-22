@@ -86,7 +86,7 @@ catalog:
   execa: ^9.6.1
   globals: ^17.6.0
   hono: 4.13.18
-  jsdom: ^29.0.0
+  jsdom: 31.0.1
   lefthook: ^2.1.6
   lighthouse: ^13.2.0
   lightningcss: ^1.32.0
