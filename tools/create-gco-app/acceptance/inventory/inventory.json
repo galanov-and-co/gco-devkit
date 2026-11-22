@@ -409,6 +409,7 @@
       "scaffolder|acceptance/harness/live-stack-timeout.unit.test.ts > acceptanceLiveStackTimeoutMs > rejects lane count \"1.5\"",
       "scaffolder|acceptance/harness/live-stack-timeout.unit.test.ts > acceptanceLiveStackTimeoutMs > rejects lane count \"100\"",
       "scaffolder|acceptance/harness/live-stack-timeout.unit.test.ts > acceptanceLiveStackTimeoutMs > rejects lane count \"two\"",
+      "scaffolder|acceptance/harness/live-stack-vendor.unit.test.ts > prepareLiveStack re-locks a component that lacks a peer the root depends on > resolves the peer from the vendored copy, and the lockfile installs frozen from another directory",
       "scaffolder|acceptance/harness/live-stack-website.unit.test.ts > getOnHost > connects to the origin and names the host, with the origin port, in the Host header",
       "scaffolder|acceptance/harness/live-stack-website.unit.test.ts > getOnHost > rejects a request the server never answers once its timeout passes",
       "scaffolder|acceptance/harness/live-stack-website.unit.test.ts > getOnHost > returns a non-2xx status with its body rather than throwing",
