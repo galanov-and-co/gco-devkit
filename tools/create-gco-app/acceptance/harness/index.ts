@@ -279,6 +279,7 @@ export {
   collectedTestFiles,
   vitestThresholdBreaches,
   goCoverageGateBreach,
+  goTestFailures,
   istanbulFileStatements,
   readUnitCoverageFile,
   goProfileFileBlocks,
