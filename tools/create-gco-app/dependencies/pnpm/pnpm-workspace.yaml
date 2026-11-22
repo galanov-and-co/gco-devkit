@@ -170,14 +170,13 @@ catalogs:
   # into an exact pin or the reverse: the shape is Expo's, and
   # `bundled-natives.test.ts` holds these to it.
   #
-  # This is the one catalog where exact pins and tildes are correct under a
-  # maturity gate, and it is a deliberate carve-out from the portfolio's
-  # floors-only rule rather than an oversight. That rule exists for entries
-  # something is FREE TO MOVE — under a gate an exact pin on a version younger
-  # than the cooldown hard-fails `pnpm install`, so a floor is the only safe
-  # shape for anything Renovate or pnpm may advance. Nothing here is free to
-  # move: Renovate is frozen against this catalog, and a floor would let a
-  # native drift off the pinned SDK and turn `expo-doctor` red.
+  # Every entry that is free to move, in the default catalog and in
+  # `catalog:mobile`, is an exact pin chosen once it has cleared the maturity
+  # gate, and Renovate moves it. `catalog:expo` alone keeps Expo's own published
+  # shape, exact or tilde, because nothing here is free to move: Renovate is
+  # frozen against this catalog, `bundled-natives.test.ts` holds it to the
+  # pinned SDK, and a value of our own would let a native drift off that SDK and
+  # turn `expo-doctor` red.
   expo:
     # EXACT, never a range. `expo` is not just another dependency: expo-doctor
     # compares the installed natives against the INSTALLED expo's own
