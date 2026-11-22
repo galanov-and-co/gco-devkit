@@ -8,11 +8,11 @@
  * message on screen, or on no pseudo-localized text. The home screen is also
  * rendered with its language sheet open. The own names in the sheet are each
  * language's own and are not translated, so that case leaves them out of the
- * text it scans: each is reached through its row's `language-<tag>` test ID as
- * the row's `Text` in that tag's language. The case checks that each node left
- * out is a drawn row's `Text` showing that language's own name, in row order.
- * Everything else the sheet shows is scanned, each row's name in the app's
- * language among it.
+ * text it scans. A row is a drawn radio whose test ID is `language-<tag>`; its
+ * own name is the row's `Text` in that tag's language. The case checks that
+ * each node left out is a drawn row's `Text` showing that language's own name,
+ * in row order. Everything else the sheet shows is scanned, each row's name in
+ * the app's language among it.
  *
  * Probe: Hermes runs the FormatJS polyfill (`polyfill-force`), as this test
  * does, so the formatting a language gets on a phone is the formatting it gets
@@ -102,13 +102,19 @@ function shown(node: unknown): string[] {
 }
 
 /**
- * Every string the rendered tree shows less the sheet rows' own names: inside a
- * `language-<tag>` row, the `Text` whose `accessibilityLanguage` is `<tag>`.
+ * Every string the rendered tree shows less the sheet rows' own names. A row is
+ * a node whose test ID is in `rows`, the drawn radios' `language-<tag>` IDs; its
+ * own name is the `Text` inside it whose `accessibilityLanguage` is `<tag>`.
  * Each node left out is pushed to `dropped`.
  */
-function shownCopy(node: unknown, dropped: unknown[] = [], row?: string): string[] {
+function shownCopy(
+  node: unknown,
+  rows: ReadonlySet<string>,
+  dropped: unknown[] = [],
+  row?: string,
+): string[] {
   if (typeof node === 'string') return [node];
-  if (Array.isArray(node)) return node.flatMap((child) => shownCopy(child, dropped, row));
+  if (Array.isArray(node)) return node.flatMap((child) => shownCopy(child, rows, dropped, row));
   if (node === null || typeof node !== 'object' || !('children' in node)) return [];
   const props = ('props' in node ? node.props : {}) as Record<string, unknown>;
   if (row !== undefined && props['accessibilityLanguage'] === row) {
@@ -116,9 +122,8 @@ function shownCopy(node: unknown, dropped: unknown[] = [], row?: string): string
     return [];
   }
   const id = props['testID'];
-  const tag =
-    typeof id === 'string' && id.startsWith('language-') ? id.slice('language-'.length) : row;
-  return shownCopy(node.children, dropped, tag);
+  const tag = typeof id === 'string' && rows.has(id) ? id.slice('language-'.length) : row;
+  return shownCopy(node.children, rows, dropped, tag);
 }
 
 describe('routes in en-XA', () => {
@@ -142,13 +147,20 @@ describe('routes in en-XA', () => {
     await renderRouter(APP, { initialUrl: '/' });
     await fireEvent.press(screen.getByTestId('language-trigger'));
     expect(screen.getByTestId('language-sheet')).toBeTruthy();
+    const rows = (): Set<string> =>
+      new Set(
+        screen
+          .queryAllByRole('radio')
+          .map((radio) => String(radio.props['testID']))
+          .filter((id) => id.startsWith('language-')),
+      );
     const english = (): string[] => {
-      const text = shownCopy(screen.toJSON()).join('\n');
+      const text = shownCopy(screen.toJSON(), rows()).join('\n');
       return englishWords.filter((word) => new RegExp(`\\b${word}\\b`, 'u').test(text));
     };
     // Each node left out is a drawn row's own-name `Text`, in row order.
     const dropped: unknown[] = [];
-    shownCopy(screen.toJSON(), dropped);
+    shownCopy(screen.toJSON(), rows(), dropped);
     const radios = screen.queryAllByRole('radio');
     expect(radios.length).toBeGreaterThan(0);
     expect(dropped).toHaveLength(radios.length);
