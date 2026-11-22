@@ -9,8 +9,10 @@
  * rendered with its language sheet open. The own names in the sheet are each
  * language's own and are not translated, so that case leaves them out of the
  * text it scans: each is reached through its row's `language-<tag>` test ID as
- * the row's `Text` in that tag's language. Everything else the sheet shows is
- * scanned, each row's name in the app's language among it.
+ * the row's `Text` in that tag's language. The case checks that each node left
+ * out is a drawn row's `Text` showing that language's own name, in row order.
+ * Everything else the sheet shows is scanned, each row's name in the app's
+ * language among it.
  *
  * Probe: Hermes runs the FormatJS polyfill (`polyfill-force`), as this test
  * does, so the formatting a language gets on a phone is the formatting it gets
@@ -144,11 +146,20 @@ describe('routes in en-XA', () => {
       const text = shownCopy(screen.toJSON()).join('\n');
       return englishWords.filter((word) => new RegExp(`\\b${word}\\b`, 'u').test(text));
     };
-    // The scan leaves out one own-name `Text` per drawn row.
+    // Each node left out is a drawn row's own-name `Text`, in row order.
     const dropped: unknown[] = [];
     shownCopy(screen.toJSON(), dropped);
-    expect(screen.queryAllByRole('radio').length).toBeGreaterThan(0);
-    expect(dropped).toHaveLength(screen.queryAllByRole('radio').length);
+    const radios = screen.queryAllByRole('radio');
+    expect(radios.length).toBeGreaterThan(0);
+    expect(dropped).toHaveLength(radios.length);
+    expect(
+      dropped.map((node) => [(node as { type?: unknown }).type, shown(node).join('').trim()]),
+    ).toEqual(
+      radios.map((radio) => [
+        'Text',
+        getLanguage(String(radio.props['testID']).slice('language-'.length))?.nativeName,
+      ]),
+    );
     expect(english()).toEqual([]);
     // The empty status too: a search that matches nothing.
     await fireEvent.changeText(screen.getByTestId('language-search'), 'zzz');
