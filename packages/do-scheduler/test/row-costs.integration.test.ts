@@ -1,9 +1,10 @@
 /**
  * Scope "row costs": a task that runs once costs 2 rows written to schedule, the row and its index row, and 3 more to
- * fire and delete. Counted from each statement cursor's `rowsWritten` as workerd reports it.
+ * fire and delete; a repeating task costs 2 to schedule and 4 to fire. Counted from each statement cursor's
+ * `rowsWritten` as workerd reports it.
  */
 import { runDurableObjectAlarm } from 'cloudflare:test';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MINUTE, T0, freshObject, inObject, spyOnSql, startClock, stopClock } from './helpers.ts';
 
@@ -38,5 +39,26 @@ describe('row costs', () => {
       expect(sql.written()).toBe(2);
       sql.exec.mockRestore();
     });
+  });
+
+  it('scheduling a repeating task writes 2 rows; each firing, 4', async () => {
+    const stub = freshObject();
+    await stub.schedule('ok', { ref: 'later', at: T0 + 60 * MINUTE });
+    const sql = await inObject(stub, async (instance, state) => {
+      const sql = spyOnSql(state);
+      await instance.scheduler.schedule('ok', { ref: 'every', cron: '*/5 * * * *' });
+      expect(sql.written()).toBe(2);
+      sql.exec.mockClear();
+      return sql;
+    });
+    for (const at of [T0 + 5 * MINUTE, T0 + 10 * MINUTE]) {
+      vi.setSystemTime(at);
+      expect(await runDurableObjectAlarm(stub)).toBe(true);
+      // The write-ahead update and the move to the next match each change `due_at`: the row and its index row, 2
+      // each.
+      expect(sql.written()).toBe(4);
+      sql.exec.mockClear();
+    }
+    sql.exec.mockRestore();
   });
 });

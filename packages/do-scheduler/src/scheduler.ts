@@ -3,13 +3,14 @@
  * the table at its first call in a wake; `cancel()` and a run never create it.
  */
 import { AlarmKeeper } from './alarm.js';
+import { hashSeed, nextMatch } from './cron.js';
 import { FailedStep } from './failed.js';
 import { errorFields, log } from './log.js';
-import { OBJECT_WIDE_REF, deleteTask, earliestDueAt, upsertOnce } from './queries.js';
+import { OBJECT_WIDE_REF, deleteTask, earliestDueAt, upsertTask } from './queries.js';
 import { FIRST_RETRY_MS, runDue } from './run.js';
 import { TABLE_STEPS, TaskTable } from './table.js';
 import type { TableStep } from './table.js';
-import type { Scheduler, ScheduleOnce, SchedulerOptions, TaskMap, TaskTarget } from './types.js';
+import type { ScheduleWhen, Scheduler, SchedulerOptions, TaskMap, TaskTarget } from './types.js';
 
 export function createScheduler<Tasks extends TaskMap>(
   ctx: DurableObjectState,
@@ -29,23 +30,20 @@ export function schedulerWithSteps<Tasks extends TaskMap>(
   validateTasks(tasks);
   validateOptions(config.options);
   const storage = ctx.storage;
+  const objectId = ctx.id.toString();
   const table = new TaskTable(storage, config.steps);
   const earliest = (): number | null => (table.known ? earliestDueAt(storage.sql) : null);
   const alarm = new AlarmKeeper(storage, earliest);
   const failedStep = new FailedStep(storage, table);
 
   return {
-    async schedule(name, when: ScheduleOnce) {
+    async schedule(name, when: ScheduleWhen) {
       const ref = refOf(tasks, name, when);
-      if (!Number.isSafeInteger(when.at)) {
-        throw new TypeError(
-          `do-scheduler: \`at\` must be a whole number of Unix milliseconds, got ${String(when.at)}`,
-        );
-      }
       const now = Date.now();
+      const { dueAt, cron } = timeOf(when, hashSeed(objectId, name, ref), now);
       table.writable(now);
-      upsertOnce(storage.sql, { task: name, ref, dueAt: when.at, now });
-      await alarm.scheduled(when.at);
+      upsertTask(storage.sql, { task: name, ref, dueAt, cron, now });
+      await alarm.scheduled(dueAt);
       failedStep.maybeRun(now);
     },
 
@@ -63,7 +61,7 @@ export function schedulerWithSteps<Tasks extends TaskMap>(
       alarm.beginRun();
       try {
         if (table.readable()) {
-          await runDue(storage, tasks);
+          await runDue({ storage, objectId }, tasks);
         }
       } catch (error) {
         // Never throw from `alarm()`: the platform retries a throwing alarm, each retry a wake of its own.
@@ -93,6 +91,33 @@ export function schedulerWithSteps<Tasks extends TaskMap>(
       log('error', 'scheduler_run_failed', errorFields(error));
     }
   }
+}
+
+/**
+ * A schedule's first `due_at` and its stored `cron`: `at` itself for a task that runs once, the first match after now
+ * for a repeating one. Refuses both, neither, a fractional `at` and an expression without five fields.
+ */
+function timeOf(
+  when: ScheduleWhen,
+  seed: string,
+  now: number,
+): { dueAt: number; cron: string | null } {
+  const { at, cron } = when as { at?: unknown; cron?: unknown };
+  if (at !== undefined && cron !== undefined) {
+    throw new TypeError('do-scheduler: a task runs once at `at` or repeats on `cron`, never both');
+  }
+  if (cron !== undefined) {
+    if (typeof cron !== 'string') {
+      throw new TypeError('do-scheduler: `cron` must be a five-field cron expression');
+    }
+    return { dueAt: nextMatch(cron, seed, now), cron };
+  }
+  if (!Number.isSafeInteger(at)) {
+    throw new TypeError(
+      `do-scheduler: \`at\` must be a whole number of Unix milliseconds, got ${String(at)}`,
+    );
+  }
+  return { dueAt: at as number, cron: null };
 }
 
 function refOf(tasks: TaskMap, name: string, target: TaskTarget): string {

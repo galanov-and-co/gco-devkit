@@ -1,7 +1,7 @@
 {
   "vendor": "@openai/codex",
-  "version": "0.157.1",
-  "recordedAt": "2026-10-05T05:40:39.687Z",
+  "version": "0.169.0",
+  "recordedAt": "2026-11-22T03:40:25.753Z",
   "source": "live",
   "case": "error-auth",
   "frames": [
@@ -30,8 +30,8 @@
           "received": {
             "id": 1,
             "result": {
-              "userAgent": "@galanov-and-co/agent/0.157.1 (Mac OS <version>; arm64) unknown (@galanov-and-co/agent; 0.1.0)",
-              "codexHome": "<tmp>/agent-live-codex-home-nQEH6w",
+              "userAgent": "@galanov-and-co/agent/0.169.0 (Mac OS <version>; arm64) unknown (@galanov-and-co/agent; <version>)",
+              "codexHome": "<tmp>/agent-live-codex-home-U4SAE8",
               "platformFamily": "unix",
               "platformOs": "macos"
             }
@@ -58,10 +58,10 @@
           "received": {
             "method": "configWarning",
             "params": {
-              "summary": "Project-local config, hooks, and exec policies are disabled in the following folders until the project is trusted, but skills still load.\n    1. <home>/Code/gco-portfolio/gco-devkit-worktree-feat-universal-llm-layer/.codex\n       To load project-local config, hooks, and exec policies, add <home>/Code/gco-portfolio/gco-devkit as a trusted project in <tmp>/agent-live-codex-home-nQEH6w/config.toml.\n",
+              "summary": "Project-local config, hooks, and exec policies are disabled in the following folders until the project is trusted, but skills still load.\n    1. <checkout>/.codex\n       To load project-local config, hooks, and exec policies, add <home>/Code/gco-portfolio/gco-devkit as a trusted project in <tmp>/agent-live-codex-home-U4SAE8/config.toml.\n",
               "details": null
             },
-            "emittedAtMs": 1791178839679
+            "emittedAtMs": 1795318825750
           },
           "seq": 4
         },
@@ -74,7 +74,7 @@
               "installationId": "<id>",
               "environmentId": null
             },
-            "emittedAtMs": 1791178839679
+            "emittedAtMs": 1795318825750
           },
           "seq": 5
         },
@@ -83,6 +83,7 @@
             "id": 2,
             "result": {
               "account": null,
+              "userId": null,
               "requiresOpenaiAuth": true,
               "workspaceRouting": null
             }

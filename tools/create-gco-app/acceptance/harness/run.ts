@@ -2059,6 +2059,10 @@ export interface LighthouseRun {
   readonly requestedUrl: string;
   /** Category id → score (0–1), or null where Lighthouse could not score it. */
   readonly scores: Readonly<Record<string, number | null>>;
+  /** The `total-blocking-time` audit's numeric value in ms, or null when it has none. */
+  readonly tbtMs: number | null;
+  /** `environment.benchmarkIndex`, Lighthouse's measure of the host's speed, or null. */
+  readonly benchmarkIndex: number | null;
 }
 
 /**
@@ -2081,7 +2085,11 @@ export async function readLighthouseRuns(websiteDir: string, sinceMs: number): P
     const lhr = JSON.parse(await readFile(path.join(dir, name), 'utf-8')) as {
       requestedUrl?: unknown;
       categories?: Record<string, { score?: unknown }>;
+      audits?: Record<string, { numericValue?: unknown }>;
+      environment?: { benchmarkIndex?: unknown };
     };
+    const tbt = lhr.audits?.['total-blocking-time']?.numericValue;
+    const benchmarkIndex = lhr.environment?.benchmarkIndex;
     runs.push({
       file: name,
       savedAt: Number(m[1]),
@@ -2092,6 +2100,8 @@ export async function readLighthouseRuns(websiteDir: string, sinceMs: number): P
           typeof c.score === 'number' ? c.score : null,
         ]),
       ),
+      tbtMs: typeof tbt === 'number' ? tbt : null,
+      benchmarkIndex: typeof benchmarkIndex === 'number' ? benchmarkIndex : null,
     });
   }
   return runs;
