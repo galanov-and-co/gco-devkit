@@ -151,7 +151,8 @@ catalog:
 #                   DERIVABLE OFFLINE from the installed `expo` by five rules
 #                   (see the mobile package's `expo-catalog.mjs`), so nothing
 #                   here is chosen. FROZEN in a scaffolded app's Renovate;
-#                   devkit moves it only as the one `expo-sdk` group.
+#                   devkit's Renovate moves it only as the one `expo-sdk`
+#                   group, and an SDK upgrade moves it by hand.
 #   catalog:mobile  the mobile app needs a version the rest of the monorepo does
 #                   not, and Expo does not decide it. Renovate-managed.
 #
