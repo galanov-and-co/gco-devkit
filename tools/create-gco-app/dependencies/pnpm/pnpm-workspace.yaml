@@ -73,7 +73,7 @@ catalog:
   dotenv-cli: ^11.0.0
   drizzle-kit: ^0.31.11
   drizzle-orm: ^0.45.4
-  es-module-lexer: ^2.1.0
+  es-module-lexer: 3.0.4
   eslint: ^10.0.0
   eslint-config-prettier: ^10.1.8
   eslint-plugin-astro: ^3.0.0

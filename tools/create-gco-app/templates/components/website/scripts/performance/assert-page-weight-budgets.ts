@@ -130,7 +130,7 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-import { ImportType, initSync, parse, type ImportSpecifier } from 'es-module-lexer';
+import { parse, type ImportSpecifier, type ImportType } from 'es-module-lexer/minimal';
 import { existsSync, readdirSync, readFileSync, statSync, mkdirSync, writeFileSync } from 'fs';
 import { JSDOM } from 'jsdom';
 import { dirname, extname, join, relative, resolve } from 'path';
@@ -143,11 +143,10 @@ import {
   type PageBudgetConfig,
 } from './performance-budgets-parser.ts';
 
-// `parse()` throws until the lexer's WASM is initialized. Doing it once at module
-// scope keeps the whole import walk SYNCHRONOUS — an async walk would force
-// `await` through sizing, categorisation and reporting, and would make the pure
-// graph functions far harder to unit-test.
-initSync();
+// The minimal build keeps v2's flat import records. With no `init()` awaited, `parse()` compiles the lexer's WASM
+// synchronously on its first call in Node, which keeps the whole import walk SYNCHRONOUS — an async walk would force
+// `await` through sizing, categorisation and reporting, and would make the pure graph functions far harder to
+// unit-test. Never await `init()` here as well: a `parse()` before it resolves compiles a second time.
 
 // =============================================================================
 // CONSTANTS
@@ -280,16 +279,21 @@ const SOURCE_MAP_EXTENSION = '.map';
  * Import types that make the browser fetch the target as part of loading the
  * importer — everything else is reached only after a dynamic `import()` runs.
  *
- * Confirmed against es-module-lexer's own `ImportType`: `Static = 1`,
- * `Dynamic = 2`, `ImportMeta = 3`, then the phase variants `StaticSourcePhase = 4`,
- * `DynamicSourcePhase = 5`, `StaticDeferPhase = 6`, `DynamicDeferPhase = 7`. The
- * two static phase variants DEFER EVALUATION, not the fetch, so they are eager
- * here. Reading this set inverted flips the eager/deferred split the report makes.
+ * es-module-lexer's `ImportType` is a type-only union of numeric literals: static
+ * `1`, dynamic `2`, `import.meta` `3`, then the phase variants static source `4`,
+ * dynamic source `5`, static defer `6`, dynamic defer `7`. Each literal below is
+ * checked against that union. The two static phase variants DEFER EVALUATION,
+ * not the fetch, so they are eager here. Reading this set inverted flips the
+ * eager/deferred split the report makes.
  */
+const STATIC_IMPORT: ImportType = 1;
+const IMPORT_META: ImportType = 3;
+const STATIC_SOURCE_PHASE_IMPORT: ImportType = 4;
+const STATIC_DEFER_PHASE_IMPORT: ImportType = 6;
 const EAGER_IMPORT_TYPES: ReadonlySet<ImportType> = new Set([
-  ImportType.Static,
-  ImportType.StaticSourcePhase,
-  ImportType.StaticDeferPhase,
+  STATIC_IMPORT,
+  STATIC_SOURCE_PHASE_IMPORT,
+  STATIC_DEFER_PHASE_IMPORT,
 ]);
 
 const ASSET_CATEGORIES = {
@@ -1487,7 +1491,7 @@ function resolveImportEdge(
   distRoot: string,
 ): ImportEdge | { unresolved: Omit<UnresolvedImport, 'from'> } | null {
   // `import.meta.url` is a property access, not a module request.
-  if (specifier.t === ImportType.ImportMeta) return null;
+  if (specifier.t === IMPORT_META) return null;
 
   // A specifier built at runtime — `import('./' + name)` — has no static value.
   // This is the documented blind spot, not an error.
