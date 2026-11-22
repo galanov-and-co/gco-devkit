@@ -30,7 +30,7 @@
           "received": {
             "id": 1,
             "result": {
-              "userAgent": "@galanov-and-co/agent/0.169.0 (Mac OS <version>; arm64) unknown (@galanov-and-co/agent; 1.0.1)",
+              "userAgent": "@galanov-and-co/agent/0.169.0 (Mac OS <version>; arm64) unknown (@galanov-and-co/agent; <version>)",
               "codexHome": "<tmp>/agent-live-codex-home-U4SAE8",
               "platformFamily": "unix",
               "platformOs": "macos"
@@ -58,7 +58,7 @@
           "received": {
             "method": "configWarning",
             "params": {
-              "summary": "Project-local config, hooks, and exec policies are disabled in the following folders until the project is trusted, but skills still load.\n    1. <home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/.codex\n       To load project-local config, hooks, and exec policies, add <home>/Code/gco-portfolio/gco-devkit as a trusted project in <tmp>/agent-live-codex-home-U4SAE8/config.toml.\n",
+              "summary": "Project-local config, hooks, and exec policies are disabled in the following folders until the project is trusted, but skills still load.\n    1. <checkout>/.codex\n       To load project-local config, hooks, and exec policies, add <home>/Code/gco-portfolio/gco-devkit as a trusted project in <tmp>/agent-live-codex-home-U4SAE8/config.toml.\n",
               "details": null
             },
             "emittedAtMs": 1795318825750

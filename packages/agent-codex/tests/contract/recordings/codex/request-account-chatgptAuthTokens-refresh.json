@@ -31,7 +31,7 @@
           "received": {
             "id": 1,
             "result": {
-              "userAgent": "@galanov-and-co/agent/0.157.1 (Mac OS <version>; arm64) unknown (@galanov-and-co/agent; 0.1.0)",
+              "userAgent": "@galanov-and-co/agent/0.157.1 (Mac OS <version>; arm64) unknown (@galanov-and-co/agent; <version>)",
               "codexHome": "<home>/.codex",
               "platformFamily": "unix",
               "platformOs": "macos"

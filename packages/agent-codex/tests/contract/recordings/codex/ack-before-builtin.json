@@ -30,7 +30,7 @@
           "received": {
             "id": 1,
             "result": {
-              "userAgent": "@galanov-and-co/agent/0.169.0 (Mac OS <version>; arm64) unknown (@galanov-and-co/agent; 1.0.1)",
+              "userAgent": "@galanov-and-co/agent/0.169.0 (Mac OS <version>; arm64) unknown (@galanov-and-co/agent; <version>)",
               "codexHome": "<home>/.codex",
               "platformFamily": "unix",
               "platformOs": "macos"
@@ -759,7 +759,7 @@
             "id": 4,
             "method": "config/read",
             "params": {
-              "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
+              "cwd": "<package>",
               "includeLayers": false
             }
           },
@@ -789,7 +789,7 @@
             "method": "thread/start",
             "params": {
               "model": "gpt-5.6-luna",
-              "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
+              "cwd": "<package>",
               "approvalPolicy": "on-request",
               "sandbox": "read-only",
               "allowProviderModelFallback": false,
@@ -852,11 +852,8 @@
                 "environments": [
                   {
                     "environmentId": "local",
-                    "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
-                    "runtimeWorkspaceRoots": [
-                      "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
-                      "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/gco-wiki"
-                    ]
+                    "cwd": "<package>",
+                    "runtimeWorkspaceRoots": ["<package>", "<checkout>/gco-wiki"]
                   }
                 ],
                 "extra": null,
@@ -880,7 +877,7 @@
                   "type": "idle"
                 },
                 "path": "<home>/.codex/sessions/2026/11/22/rollout-2026-11-22T10-39-57-01a20156-d443-7081-b04e-dc1b1d128b22.jsonl",
-                "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
+                "cwd": "<package>",
                 "cliVersion": "0.169.0",
                 "originator": "@galanov-and-co/agent",
                 "source": "vscode",
@@ -897,11 +894,8 @@
               "modelProvider": "openai",
               "serviceTier": "default",
               "disabledPluginIds": [],
-              "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
-              "runtimeWorkspaceRoots": [
-                "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
-                "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/gco-wiki"
-              ],
+              "cwd": "<package>",
+              "runtimeWorkspaceRoots": ["<package>", "<checkout>/gco-wiki"],
               "instructionSources": [],
               "approvalPolicy": "on-request",
               "approvalsReviewer": "user",
@@ -944,11 +938,8 @@
                 "environments": [
                   {
                     "environmentId": "local",
-                    "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
-                    "runtimeWorkspaceRoots": [
-                      "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
-                      "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/gco-wiki"
-                    ]
+                    "cwd": "<package>",
+                    "runtimeWorkspaceRoots": ["<package>", "<checkout>/gco-wiki"]
                   }
                 ],
                 "extra": null,
@@ -972,7 +963,7 @@
                   "type": "idle"
                 },
                 "path": "<home>/.codex/sessions/2026/11/22/rollout-2026-11-22T10-39-57-01a20156-d443-7081-b04e-dc1b1d128b22.jsonl",
-                "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
+                "cwd": "<package>",
                 "cliVersion": "0.169.0",
                 "originator": "@galanov-and-co/agent",
                 "source": "vscode",
@@ -1325,7 +1316,7 @@
                 "pluginId": null,
                 "scriptPath": null,
                 "command": "/bin/zsh -lc \"sed -n '1,120p' package.json\"",
-                "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
+                "cwd": "<package>",
                 "processId": "33233",
                 "source": "unifiedExecStartup",
                 "status": "inProgress",
@@ -1334,7 +1325,7 @@
                     "type": "read",
                     "command": "sed -n '1,120p' package.json",
                     "name": "package.json",
-                    "path": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex/package.json"
+                    "path": "<package>/package.json"
                   }
                 ],
                 "aggregatedOutput": null,
@@ -1374,7 +1365,7 @@
                 "pluginId": null,
                 "scriptPath": null,
                 "command": "/bin/zsh -lc \"sed -n '1,120p' package.json\"",
-                "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
+                "cwd": "<package>",
                 "processId": "33233",
                 "source": "unifiedExecStartup",
                 "status": "completed",
@@ -1383,7 +1374,7 @@
                     "type": "read",
                     "command": "sed -n '1,120p' package.json",
                     "name": "package.json",
-                    "path": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex/package.json"
+                    "path": "<package>/package.json"
                   }
                 ],
                 "aggregatedOutput": "{\n  \"name\": \"@galanov-and-co/agent-codex\",\n  \"version\": \"1.0.1\",\n  \"type\": \"module\",\n  \"description\": \"The Codex harness of @galanov-and-co/agent, on Node: codex({ auth }), passed to createAgent\",\n  \"repository\": {\n    \"type\": \"git\",\n    \"url\": \"git+https://github.com/galanov-and-co/gco-devkit.git\",\n    \"directory\": \"packages/agent-codex\"\n  },\n  \"types\": \"dist/index.d.ts\",\n  \"exports\": {\n    \".\": {\n      \"types\": \"./dist/index.d.ts\",\n      \"default\": \"./dist/index.js\"\n    }\n  },\n  \"engines\": {\n    \"node\": \">=22.19.0\"\n  },\n  \"files\": [\n    \"dist\",\n    \"README.md\"\n  ],\n  \"publishConfig\": {\n    \"registry\": \"https://npm.pkg.github.com\",\n    \"access\": \"restricted\"\n  },\n  \"scripts\": {\n    \"build\": \"tsc --project tsconfig.json && cp src/protocol/package.json dist/protocol/package.json\",\n    \"prebuild\": \"rm -rf dist\",\n    \"prepare\": \"pnpm build\",\n    \"lint:code\": \"eslint . --max-warnings 0\",\n    \"lint:fix\": \"eslint . --fix\",\n    \"lint:tsc\": \"tsc --noEmit --project tsconfig.json && tsc --noEmit --project tsconfig.test.json\",\n    \"format:check\": \"prettier --check .\",\n    \"format:write\": \"prettier --write .\",\n    \"gen:codex-protocol\": \"node scripts/gen-codex-protocol.mjs\",\n    \"test\": \"vitest run --config vitest.config.ts\",\n    \"test:live\": \"AGENT_LIVE=1 vitest run --config vitest.live.config.ts\",\n    \"test:record\": \"AGENT_LIVE=1 AGENT_RECORD=1 vitest run --config vitest.live.config.ts\",\n    \"quality:local\": \"pnpm lint:tsc && pnpm lint:code && pnpm format:check && pnpm build && pnpm test\"\n  },\n  \"dependencies\": {\n    \"@openai/codex\": \"0.169.0\"\n  },\n  \"peerDependencies\": {\n    \"@galanov-and-co/agent\": \"workspace:^\"\n  },\n  \"devDependencies\": {\n    \"@galanov-and-co/agent\": \"workspace:^\",\n    \"@galanov-and-co/config-eslint\": \"workspace:*\",\n    \"@galanov-and-co/config-prettier\": \"workspace:*\",\n    \"@galanov-and-co/config-typescript\": \"workspace:*\",\n    \"@galanov-and-co/eslint-rules\": \"workspace:*\",\n    \"@galanov-and-co/vitest-no-skips\": \"workspace:*\",\n    \"@types/node\": \"catalog:\",\n    \"@vitest/coverage-istanbul\": \"^4.0.0\",\n    \"eslint\": \"^10.0.0\",\n    \"globals\": \"^17.0.0\",\n    \"prettier\": \"catalog:\",\n    \"typescript\": \"catalog:\",\n    \"vitest\": \"catalog:\"\n  }\n}\n",

@@ -30,7 +30,7 @@
           "received": {
             "id": 1,
             "result": {
-              "userAgent": "@galanov-and-co/agent/0.169.0 (Mac OS <version>; arm64) unknown (@galanov-and-co/agent; 1.0.1)",
+              "userAgent": "@galanov-and-co/agent/0.169.0 (Mac OS <version>; arm64) unknown (@galanov-and-co/agent; <version>)",
               "codexHome": "<home>/.codex",
               "platformFamily": "unix",
               "platformOs": "macos"
@@ -759,7 +759,7 @@
             "id": 4,
             "method": "config/read",
             "params": {
-              "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
+              "cwd": "<package>",
               "includeLayers": false
             }
           },
@@ -789,7 +789,7 @@
             "method": "thread/start",
             "params": {
               "model": "gpt-5.6-luna",
-              "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
+              "cwd": "<package>",
               "approvalPolicy": "on-request",
               "sandbox": "read-only",
               "allowProviderModelFallback": false,
@@ -965,7 +965,7 @@
                   "type": "idle"
                 },
                 "path": "<home>/.codex/sessions/2026/11/22/rollout-2026-11-22T10-41-00-01a20157-cbc0-79b1-8a74-e1ec5205ccfc.jsonl",
-                "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
+                "cwd": "<package>",
                 "cliVersion": "0.169.0",
                 "originator": "@galanov-and-co/agent",
                 "source": "vscode",
@@ -982,7 +982,7 @@
               "modelProvider": "openai",
               "serviceTier": "default",
               "disabledPluginIds": [],
-              "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
+              "cwd": "<package>",
               "runtimeWorkspaceRoots": [],
               "instructionSources": [],
               "approvalPolicy": "on-request",
@@ -1046,7 +1046,7 @@
                   "type": "idle"
                 },
                 "path": "<home>/.codex/sessions/2026/11/22/rollout-2026-11-22T10-41-00-01a20157-cbc0-79b1-8a74-e1ec5205ccfc.jsonl",
-                "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
+                "cwd": "<package>",
                 "cliVersion": "0.169.0",
                 "originator": "@galanov-and-co/agent",
                 "source": "vscode",
@@ -1832,7 +1832,7 @@
           "received": {
             "id": 1,
             "result": {
-              "userAgent": "@galanov-and-co/agent/0.169.0 (Mac OS <version>; arm64) unknown (@galanov-and-co/agent; 1.0.1)",
+              "userAgent": "@galanov-and-co/agent/0.169.0 (Mac OS <version>; arm64) unknown (@galanov-and-co/agent; <version>)",
               "codexHome": "<home>/.codex",
               "platformFamily": "unix",
               "platformOs": "macos"
@@ -2561,7 +2561,7 @@
             "id": 4,
             "method": "config/read",
             "params": {
-              "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
+              "cwd": "<package>",
               "includeLayers": false
             }
           },
@@ -2591,7 +2591,7 @@
             "method": "thread/start",
             "params": {
               "model": "gpt-5.6-luna",
-              "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
+              "cwd": "<package>",
               "approvalPolicy": "on-request",
               "sandbox": "read-only",
               "allowProviderModelFallback": false,
@@ -2767,7 +2767,7 @@
                   "type": "idle"
                 },
                 "path": "<home>/.codex/sessions/2026/11/22/rollout-2026-11-22T10-41-03-01a20157-d834-79b1-a94d-ad78ab52142f.jsonl",
-                "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
+                "cwd": "<package>",
                 "cliVersion": "0.169.0",
                 "originator": "@galanov-and-co/agent",
                 "source": "vscode",
@@ -2784,7 +2784,7 @@
               "modelProvider": "openai",
               "serviceTier": "default",
               "disabledPluginIds": [],
-              "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
+              "cwd": "<package>",
               "runtimeWorkspaceRoots": [],
               "instructionSources": [],
               "approvalPolicy": "on-request",
@@ -2848,7 +2848,7 @@
                   "type": "idle"
                 },
                 "path": "<home>/.codex/sessions/2026/11/22/rollout-2026-11-22T10-41-03-01a20157-d834-79b1-a94d-ad78ab52142f.jsonl",
-                "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
+                "cwd": "<package>",
                 "cliVersion": "0.169.0",
                 "originator": "@galanov-and-co/agent",
                 "source": "vscode",
@@ -3408,7 +3408,7 @@
           "received": {
             "id": 1,
             "result": {
-              "userAgent": "@galanov-and-co/agent/0.169.0 (Mac OS <version>; arm64) unknown (@galanov-and-co/agent; 1.0.1)",
+              "userAgent": "@galanov-and-co/agent/0.169.0 (Mac OS <version>; arm64) unknown (@galanov-and-co/agent; <version>)",
               "codexHome": "<home>/.codex",
               "platformFamily": "unix",
               "platformOs": "macos"
@@ -4137,7 +4137,7 @@
             "id": 4,
             "method": "config/read",
             "params": {
-              "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
+              "cwd": "<package>",
               "includeLayers": false
             }
           },
@@ -4168,7 +4168,7 @@
             "params": {
               "threadId": "01a20157-cbc0-79b1-8a74-e1ec5205ccfc",
               "model": "gpt-5.6-luna",
-              "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
+              "cwd": "<package>",
               "approvalPolicy": "on-request",
               "sandbox": "read-only",
               "allowProviderModelFallback": false,
@@ -4267,11 +4267,8 @@
                 "environments": [
                   {
                     "environmentId": "local",
-                    "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
-                    "runtimeWorkspaceRoots": [
-                      "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
-                      "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/gco-wiki"
-                    ]
+                    "cwd": "<package>",
+                    "runtimeWorkspaceRoots": ["<package>", "<checkout>/gco-wiki"]
                   }
                 ],
                 "extra": null,
@@ -4295,7 +4292,7 @@
                   "type": "idle"
                 },
                 "path": "<home>/.codex/sessions/2026/11/22/rollout-2026-11-22T10-41-00-01a20157-cbc0-79b1-8a74-e1ec5205ccfc.jsonl",
-                "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
+                "cwd": "<package>",
                 "cliVersion": "0.169.0",
                 "originator": "@galanov-and-co/agent",
                 "source": "vscode",
@@ -4381,11 +4378,8 @@
               "modelProvider": "openai",
               "serviceTier": "default",
               "disabledPluginIds": [],
-              "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
-              "runtimeWorkspaceRoots": [
-                "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
-                "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/gco-wiki"
-              ],
+              "cwd": "<package>",
+              "runtimeWorkspaceRoots": ["<package>", "<checkout>/gco-wiki"],
               "instructionSources": [],
               "approvalPolicy": "on-request",
               "approvalsReviewer": "user",
@@ -4502,7 +4496,7 @@
               "threadId": "01a20157-cbc0-79b1-8a74-e1ec5205ccfc",
               "threadSettings": {
                 "disabledPluginIds": [],
-                "cwd": "<home>/Code/gco-portfolio/gco-devkit-worktree-fix-agent-codex-tool-lockdown/packages/agent-codex",
+                "cwd": "<package>",
                 "environments": [],
                 "approvalPolicy": "on-request",
                 "approvalsReviewer": "user",
