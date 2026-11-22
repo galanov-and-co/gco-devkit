@@ -95,7 +95,7 @@ catalog:
   orval: ^8.46.0
   playwright-core: 1.61.1
   prettier: ^3.8.3
-  prettier-plugin-astro: ^0.14.1
+  prettier-plugin-astro: 1.1.2
   prettier-plugin-svelte: ^4.1.1
   react: ^19.2.5
   react-aria: ^3.50.0
