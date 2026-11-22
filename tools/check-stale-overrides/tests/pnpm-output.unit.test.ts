@@ -25,5 +25,9 @@ describe('pnpm resolution evidence', () => {
       ),
     ).toBe(false);
     expect(resolutionPerformed('Done in 150ms using pnpm v11.28.5\n')).toBe(false);
+    // pnpm 11.28.11's whole output for a lockfile-only install after a full one.
+    expect(
+      resolutionPerformed('Scope: all 4 workspace projects\nDone in 424ms using pnpm v11.28.11\n'),
+    ).toBe(false);
   });
 });

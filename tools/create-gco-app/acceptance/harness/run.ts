@@ -1335,11 +1335,6 @@ const RUN_ROWS: Record<PerInstanceFamily, readonly RunRow[]> = {
     // it is declared first here.
     { key: 'deps:expo-catalog:check:positive', check: 'deps:expo-catalog:check', laterInstances: false },
     { key: 'deps:expo-catalog:check:negative', check: 'deps:expo-catalog:check', laterInstances: false },
-    {
-      key: 'deps:expo-catalog:check:exclusion-shape:negative',
-      check: 'deps:expo-catalog:check',
-      laterInstances: false,
-    },
     { key: 'format:check:positive', check: 'format:check', laterInstances: true },
     { key: 'format:check:negative', check: 'format:check', laterInstances: false },
     { key: 'lint:code:positive', check: 'lint:code', laterInstances: false },

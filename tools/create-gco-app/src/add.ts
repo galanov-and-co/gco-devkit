@@ -40,6 +40,7 @@ import {
   updateWorkspace,
   updateWorkspaceForDatabase,
   ensurePostgresMigrateCatalog,
+  POSTGRES_MIGRATE_NEEDED,
   type PostgresMigrateCatalogChange,
   ensureNamedCatalogs,
   ensureDependencyOverrides,
@@ -1035,8 +1036,8 @@ async function assertMigrationImageIsCurrent(
   const hasEntrypoint = (entrypoint: string): boolean => content.split('\n').some((line) => line.trim() === entrypoint);
   if (hasEntrypoint(GO_MIGRATION_IMAGE_ENTRYPOINT) && content.includes(GO_MIGRATION_IMAGE_SOURCE)) return;
   const bring =
-    'Bring the Dockerfile to the current template and @galanov-and-co/postgres-migrate to 3.2.0 or later, ' +
-    `then ${then}.`;
+    `Bring the Dockerfile to the current template and @galanov-and-co/postgres-migrate to ${POSTGRES_MIGRATE_NEEDED} ` +
+    `or later, then ${then}.`;
   if (!hasEntrypoint(MIGRATION_IMAGE_ENTRYPOINT)) {
     throw new Error(
       `Database "${dbName}"'s migration image (${dockerfile}) has no \`${MIGRATION_IMAGE_ENTRYPOINT}\`, so it ` +
@@ -1046,7 +1047,7 @@ async function assertMigrationImageIsCurrent(
   if (!content.includes(MIGRATION_IMAGE_GOOSE_PIN)) {
     throw new Error(
       `Database "${dbName}"'s migration image (${dockerfile}) never reads ${MIGRATION_IMAGE_GOOSE_PIN}, so it ` +
-        'builds a goose that postgres-migrate 3.2.0, the release the catalog is raised to, refuses. ' +
+        `builds a goose that postgres-migrate ${POSTGRES_MIGRATE_NEEDED}, the release the templates need, refuses. ` +
         bring,
     );
   }

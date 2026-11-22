@@ -108,7 +108,8 @@ function exportTargets(value: unknown): string[] {
  *   (`dedupeDirectDeps: true` with the package also declared at the root);
  * - `root-hoisted`: a real folder in the root's `node_modules` only
  *   (`nodeLinker: hoisted`, registry install).
- * The layouts are the ones measured with pnpm 11.1.2 in gco-devkit#1276's review.
+ * The layouts are the ones measured with pnpm 11.1.2 in gco-devkit#1276's review,
+ * and measured the same again with pnpm 11.28.11 (gco-devkit#1400).
  * Returns the fake package's real root.
  */
 async function linkFakeDevkitPackage(

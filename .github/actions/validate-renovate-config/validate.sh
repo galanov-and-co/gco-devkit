@@ -71,7 +71,7 @@ fi
 #   instead would validate the caller's config with a grammar its production does not run.
 if [ -n "$caller_major" ] && [ "$caller_major" != "$image_major" ]; then
   if [ "$caller_major" -gt "$image_major" ]; then
-    fail "this action validates with Renovate ${image_major}, and the caller runs Renovate ${caller_major} in production. Re-run this job once gco-devkit has merged its Renovate ${caller_major} pull request (branch renovate/major-renovate), which validates the shared preset on ${caller_major} and moves this action to it"
+    fail "this action validates with Renovate ${image_major}, and the caller runs Renovate ${caller_major} in production. Re-run this job once gco-devkit has merged its Renovate ${caller_major} pull request (branch renovate/create-gco-app-major-renovate), which validates the shared preset on ${caller_major} and moves this action to it"
   fi
   fail "this action validates with Renovate ${image_major}, and the caller runs Renovate ${caller_major} in production. Merge this repository's Renovate ${image_major} pull request (approve it on the Dependency Dashboard if it waits there); gco-devkit already validates the shared preset on ${image_major}"
 fi

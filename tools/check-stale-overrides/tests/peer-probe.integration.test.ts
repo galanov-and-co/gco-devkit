@@ -8,7 +8,9 @@
  * list, and neither is the lockfile being missing, so removing an allowance and
  * scrubbing the lockfile changed nothing pnpm 11.1.2 looks at: it printed
  * `Already up to date`, exited 0 and wrote no lockfile. The check failed
- * closed (exit 2) on every fresh scaffold. The FakeIo suites cannot see this:
+ * closed (exit 2) on every fresh scaffold. pnpm 11.28.11 instead writes the
+ * installed lockfile back without resolving or checking peers, which only the
+ * probe's fresh modules path gets past. The FakeIo suites cannot see this:
  * the shortcut lives in pnpm, behind the real `Io`.
  *
  * The fixture is offline: workspace packages only, injected so pnpm checks the
@@ -25,8 +27,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { runCheck } from '../src/check.js';
 import { nodeIo } from '../src/node-io.js';
 
-// The pnpm the scaffold pins mirrors the devkit root's pin
-// (create-gco-app templates/root/package.json.eta), so the fixture runs it too.
+// The fixture runs the devkit root's pnpm, its `packageManager`. A scaffold pins
+// its own (create-gco-app templates/root/package.json.eta), which can differ.
 const devkitRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const packageManager = (
   JSON.parse(readFileSync(join(devkitRoot, 'package.json'), 'utf-8')) as { packageManager: string }

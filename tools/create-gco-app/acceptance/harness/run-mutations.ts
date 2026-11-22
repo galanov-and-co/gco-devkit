@@ -186,47 +186,6 @@ export async function mutateMaturityGateExemption(projectDir: string): Promise<v
 }
 
 /**
- * `deps:expo-catalog:check` ← withdraw the workspace shape a singleton exclusion
- * records as its precondition.
- *
- * WHAT IT PROVES, AND WHY IT NEEDS NO REINSTALL. `SINGLETON_EXCLUSIONS`'s
- * `react-refresh` entry carries `requiresWorkspaceImporterUnder: 'website/'`:
- * the second copy exists only because a website importer put a newer
- * `react-refresh` in the workspace for pnpm to resolve `babel-preset-expo`'s peer
- * against, so in a mobile-only workspace there is one copy and the entry is inert
- * rather than stale. The precondition is read from `pnpm-workspace.yaml` on every
- * run, and the installed tree is not re-resolved — so deleting the `website/*`
- * importers from a COPY leaves the two `react-refresh` copies in `node_modules`
- * while withdrawing the entry that excuses them. The gate must then report the
- * duplicate by name.
- *
- * That is the half of the mechanism a green run cannot show. "Not exercised"
- * exempting an entry from the staleness check is a NARROWING of a §6 retirement
- * mechanism, and a narrowing is only safe if it also narrows the suppression: an
- * inert entry that still silently withdrew its package from the assertion would
- * be a mute button with a precondition on it. This row is what holds the two
- * halves together.
- */
-export async function mutateSingletonExclusionShape(projectDir: string): Promise<void> {
-  const wsPath = path.join(projectDir, 'pnpm-workspace.yaml');
-  await patchFile(wsPath, (content) => {
-    // Quote-agnostic: `useLocalDeps` re-serialises this file through the `yaml`
-    // package, which writes the double-quoted form.
-    const items = [...content.matchAll(/^[ \t]*-[ \t]+(['"]?)website\/[^\s'"]+\1[ \t]*$/gm)];
-    if (items.length === 0) {
-      throw new Error(
-        `mutateSingletonExclusionShape: ${wsPath} declares no \`website/*\` importer, so the ` +
-          'exclusion whose precondition this mutation withdraws was never armed — the fixture ' +
-          'shape changed and this mutation injects nothing.',
-      );
-    }
-    let mutated = content;
-    for (const item of items) mutated = mutated.replace(`${item[0]}\n`, '');
-    return mutated;
-  });
-}
-
-/**
  * `deps:expo-catalog:check` ← move a `catalog:expo` member into `catalog:mobile`.
  *
  * Boundary assertion [1]: `expo-router` is blessed by the pinned SDK's

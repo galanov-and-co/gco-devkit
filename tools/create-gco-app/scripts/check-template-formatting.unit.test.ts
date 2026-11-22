@@ -7,7 +7,7 @@
  * asking the same prettier the generated project will ask?
  */
 
-import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -16,8 +16,10 @@ import {
   TEMPLATE_FORMAT_CHECK_SCRIPT,
   findTemplateFormatWorkspaces,
   resolvePrettier,
-  scaffoldCatalogPrettierRange,
+  scaffoldCatalogPrettierPin,
 } from './check-template-formatting.js';
+import { isExactVersion } from '../src/dependencies/catalog-shape.js';
+import { getDependencySources } from '../src/dependencies/sources.js';
 
 describe('findTemplateFormatWorkspaces', () => {
   it('finds every template workspace the generated project prettier-checks', async () => {
@@ -75,67 +77,38 @@ describe('findTemplateFormatWorkspaces', () => {
 });
 
 describe('prettier version agreement', () => {
-  /** `3.9.6` → `[3, 9, 6]`. Missing or unparseable parts read as 0. */
-  function parseVersion(version: string): [number, number, number] {
-    const [major = 0, minor = 0, patch = 0] = version
-      .split('.')
-      .map((part) => Number.parseInt(part, 10) || 0);
-    return [major, minor, patch];
+  const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..');
+
+  /** The version of `name` this package runs, read from its own install. */
+  async function installedVersion(name: string): Promise<string> {
+    if (name === 'prettier') return resolvePrettier().version;
+    const manifest = path.join(PACKAGE_ROOT, 'node_modules', name, 'package.json');
+    return (JSON.parse(await readFile(manifest, 'utf-8')) as { version: string }).version;
   }
 
-  /** True when `version` satisfies a `^x.y.z` range. No semver dependency needed. */
-  function satisfiesCaret(version: string, range: string): boolean {
-    if (!range.startsWith('^')) return version === range;
-    const [major, minor, patch] = parseVersion(version);
-    const [rMajor, rMinor, rPatch] = parseVersion(range.slice(1));
-    if (major !== rMajor) return false;
-    if (minor !== rMinor) return minor > rMinor;
-    return patch >= rPatch;
-  }
+  // The catalog pins prettier and its two plugins exactly, and this package's devDependencies name the same three
+  // pins, so devkit formats the templates with the formatter every scaffold installs. Each equality is needed: two
+  // prettier releases inside one caret (3.8.3 and 3.9.6) disagree about the same template file in opposite
+  // directions, and a plugin release can move its output as much as prettier's own.
+  it.each(['prettier', 'prettier-plugin-astro', 'prettier-plugin-svelte'])(
+    'runs the %s the scaffold catalog pins',
+    async (name) => {
+      const pin = (await getDependencySources()).catalog[name];
+      const { devDependencies } = JSON.parse(await readFile(path.join(PACKAGE_ROOT, 'package.json'), 'utf-8')) as {
+        devDependencies: Record<string, string>;
+      };
 
-  it('runs a prettier the scaffold catalog would also install', async () => {
-    // WHAT THIS GUARANTEES, EXACTLY: devkit's prettier is INSTALLABLE under the
-    // catalog range — a below-floor pin or a major skew, and nothing finer. Two
-    // versions that both satisfy the caret still disagree about the SAME
-    // template file in opposite directions, and this assertion is green for
-    // every such pair.
-    //
-    // That is the pair that bit: devkit's lockfile held prettier 3.8.3 (deduped
-    // from another workspace package) while a scaffold created the same day
-    // resolved 3.9.6. The gate reported a template defect that did not exist,
-    // and "fixing" it would have broken the generated project's own
-    // `format:check`. What prevents the recurrence is the `prettier`
-    // devDependency in this package's package.json — a direct dependency at a
-    // floor at least as high as the newest patch a fresh scaffold resolves, so
-    // the lockfile can no longer dedupe devkit down onto an older prettier.
-    // That floor is not self-maintaining: once prettier publishes a patch above
-    // it, a fresh scaffold resolves the newer one under the catalog caret while
-    // devkit's lockfile stays put, both satisfy the range, and the skew is back.
-    // Re-resolving devkit's own lockfile — or raising the floor — is what closes
-    // it; the gate prints the version it ran, so a disagreement is diagnosable
-    // from the output rather than from this assertion.
-    //
-    // Asserting the tighter thing — devkit's prettier == the maximum version
-    // the range admits — is deliberately not done here: a caret range has no
-    // upper bound this test can compute, only the registry knows what it
-    // resolves to today, and a network lookup would make the gate go red on
-    // registry state rather than on a devkit defect.
-    const catalogRange = await scaffoldCatalogPrettierRange();
-    const { version } = resolvePrettier();
-    expect(
-      satisfiesCaret(version, catalogRange),
-      `devkit runs prettier ${version}, outside the scaffold catalog's ` +
-        `${catalogRange} — every verdict this gate reaches describes a formatter ` +
-        `no generated project uses`,
-    ).toBe(true);
-  });
+      expect(isExactVersion(pin), `the scaffold catalog's ${name} ${pin}`).toBe(true);
+      expect(devDependencies[name], `create-gco-app's ${name} devDependency`).toBe(pin);
+      expect(
+        await installedVersion(name),
+        `devkit runs ${name} outside the scaffold catalog's ${pin}: every verdict this gate reaches describes a ` +
+          'formatter no generated project uses',
+      ).toBe(pin);
+    },
+  );
 
-  it('would catch a skew rather than shrugging at it', () => {
-    // The comparison itself must invert, or the assertion above is decoration.
-    expect(satisfiesCaret('3.9.6', '^3.8.3')).toBe(true);
-    expect(satisfiesCaret('3.8.3', '^3.8.3')).toBe(true);
-    expect(satisfiesCaret('3.8.2', '^3.8.3')).toBe(false);
-    expect(satisfiesCaret('4.0.0', '^3.8.3')).toBe(false);
-    expect(satisfiesCaret('2.9.9', '^3.8.3')).toBe(false);
+  it('reads the pin the gate prints from the scaffold catalog', async () => {
+    expect(await scaffoldCatalogPrettierPin()).toBe((await getDependencySources()).catalog['prettier']);
   });
 });

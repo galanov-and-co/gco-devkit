@@ -1,13 +1,32 @@
 name: Renovate
 
+# WHEN RENOVATE RUNS. A first-party publish dispatches an unforced run (`renovate-dispatch` in
+# devkit-release.yml and devkit-publish-manual.yml), so a published pin moves without waiting.
+# The daily cron is the backstop for a missed dispatch, and each run also rebases a conflicted
+# PR (Renovate updates existing branches outside the schedule). Third-party branches still open
+# weekly: renovate.json's `schedule: ["on monday"]`, not the preset's `before 9am on Monday`,
+# because GitHub starts this cron hours late. No push trigger: a pin PR another merge conflicts
+# is rebased by the next run.
 on:
   schedule:
-    - cron: "0 8 * * 1" # Monday 08:00 UTC
+    - cron: "0 8 * * *" # daily 08:00 UTC
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Ignore every schedule (RENOVATE_FORCE), so third-party branches open outside Monday too"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
   pull-requests: write
+
+# One run at a time, never cancelled in progress: two publishes from separate release runs
+# must not start two runs pushing to the same branches. A newer pending run replaces an older
+# pending one and loses nothing, since each run reads the whole repository.
+concurrency:
+  group: renovate
+  cancel-in-progress: false
 
 jobs:
   renovate:
@@ -27,11 +46,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Allow manual Renovate run outside schedule
+      - name: Debug log on a dispatched run
         if: github.event_name == 'workflow_dispatch'
+        run: echo 'LOG_LEVEL=debug' >> "$GITHUB_ENV"
+
+      - name: Run outside every schedule (force)
+        if: inputs.force
         run: |
           echo 'RENOVATE_FORCE={"schedule": null}' >> "$GITHUB_ENV"
-          echo 'LOG_LEVEL=debug' >> "$GITHUB_ENV"
 
       - name: Run Renovate
         uses: renovatebot/github-action@v46.3.3
