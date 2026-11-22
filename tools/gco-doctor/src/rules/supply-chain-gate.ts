@@ -517,8 +517,11 @@ function grade(source: string, manifest: ProjectManifest, hasMobile: boolean): R
           '>= 8 days old, at which point its whole blessed closure is mature and needs no ' +
           'exemption. Widening this list is a security waiver governed by ' +
           'portfolio/rules/mobile/security.md §5. If you arrived here from ' +
-          'ERR_PNPM_NO_MATURE_MATCHING_VERSION, the fix is to lower the `expo` target, not to ' +
-          'widen this list.',
+          'ERR_PNPM_NO_MATURE_MATCHING_VERSION, it has two causes, and widening this list fixes ' +
+          'neither: an exact catalog pin whose target is younger than the gate, fixed by lowering ' +
+          'that pin (the `expo` target among them); or an exact-pinned transitive child still ' +
+          'inside its release window, fixed by re-running the install once that window has ' +
+          'passed, never by changing the catalog.',
         lineAt(source, offsetOf(excludeMatches[0] as RegExpMatchArray)),
       ),
     ];

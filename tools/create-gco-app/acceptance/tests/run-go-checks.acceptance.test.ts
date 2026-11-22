@@ -63,6 +63,7 @@ import {
   golangciLintRan,
   goCoverageGateBreach,
   goProfileFileBlocks,
+  goTestFailures,
   loadSharedScaffolds,
   mutations,
   requireTier,
@@ -82,6 +83,16 @@ import {
 } from '../harness/index.js';
 
 const gate = requireTier(Tier.Run);
+
+/**
+ * A `make test-cover` failure message: every failed Go test by name, with its
+ * log lines, then the output's tail. The tail alone loses a failed test once
+ * the packages reported after it fill it.
+ */
+const goTestReport = (output: string, tail: number): string =>
+  goTestFailures(output)
+    .map((failure) => `${failure}\n`)
+    .join('') + output.slice(-tail);
 
 /**
  * The SHARED scaffold's root `openapi:codegen` — the `test-cover` positive
@@ -393,7 +404,7 @@ function goChecks(
         const result = await make(scaffold, 'test-cover', 10 * 60_000);
         expect(
           result.exitCode,
-          `go ${name} make test-cover failed:\n` + result.output.slice(-2500),
+          `go ${name} make test-cover failed:\n` + goTestReport(result.output, 2500),
         ).toBe(0);
         // §6.4 no-op proof — Go test output must show ≥1 "ok" package line.
         expect(
@@ -483,7 +494,7 @@ function goChecks(
           result.exitCode,
           `go ${name} test-cover must FAIL when an uncovered exported fn ` +
             `drops total coverage below the 90% gate:\n` +
-            result.output.slice(-2000),
+            goTestReport(result.output, 2000),
         ).not.toBe(0);
         // Attribute the failure to the gate's own verdict line, which the
         // recipe prints only after \`go test\` passed — never to \`/coverage/\`,
@@ -492,7 +503,7 @@ function goChecks(
         expect(
           goCoverageGateBreach(result.output),
           `the failure must be the 90% total-coverage gate's verdict line:\n` +
-            result.output.slice(-2000),
+            goTestReport(result.output, 2000),
         ).toMatchObject({ threshold: 90 });
         // …and to the injected file: measured, and never run.
         expect(
@@ -542,12 +553,14 @@ const boundReason = (gate.skip ? gate.reason : dockerGate.reason) ?? '';
 
 /**
  * The template tests that hold the app contract's database half and its
- * long-response chain, and the one that holds the shared reaper's
- * reconnection timeout. Each must PASS by name: a build tag or a render
- * condition that dropped one would otherwise leave `test-cover` green.
+ * long-response chain, and the two that hold the shared reaper: its
+ * reconnection timeout and the lock its creation runs under. Each must PASS
+ * by name: a build tag or a render condition that dropped one would otherwise
+ * leave `test-cover` green.
  */
 const BOUND_CONTRACT_TESTS: readonly string[] = [
   'TestNewTestDatabaseURL_ReaperRunsWithTheReconnectionTimeout',
+  'TestStartPostgres_CreatesNoContainerWhileAnotherBinaryHoldsTheReaperLock',
   'TestReplicaReads_PicksThePoolByMethod',
   'TestReadReplica_TestSessionRefusesWrites',
   'TestPrimary_AcquireTimeoutBoundsTheWait',
@@ -596,7 +609,7 @@ describe('run — Go service with Postgres bound (single-postgres) [run]', () =>
     `make test-cover passes, the contract tests among the passes [positive] (${boundReason})`,
     async () => {
       const result = await make('test-cover', 25 * 60_000);
-      expect(result.exitCode, `make test-cover:\n${result.output.slice(-4000)}`).toBe(0);
+      expect(result.exitCode, `make test-cover:\n${goTestReport(result.output, 4000)}`).toBe(0);
 
       // No-op proof: each contract test ran and passed by name, its
       // integration-tagged half against a Testcontainers Postgres.

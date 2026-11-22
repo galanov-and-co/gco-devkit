@@ -1878,6 +1878,30 @@ export function goCoverageGateBreach(
 }
 
 /**
+ * Every failed Go test `go test` reported: each `--- FAIL: <name>` line with
+ * the indented log lines that follow it without `-v`, as `make test-cover`
+ * runs it, which name the assertion that failed. A
+ * failure message that shows only the output's tail loses them when the
+ * packages after the failing one fill that tail.
+ */
+export function goTestFailures(output: string): string[] {
+  const failures: string[] = [];
+  let current: string[] | undefined;
+  for (const line of withoutAnsi(output).split('\n')) {
+    if (/^\s*--- FAIL: /.test(line)) {
+      current = [line];
+      failures.push('');
+    } else if (current && /^\s{4,}\S/.test(line) && !/^\s*--- (PASS|SKIP): /.test(line)) {
+      current.push(line);
+    } else {
+      current = undefined;
+    }
+    if (current) failures[failures.length - 1] = current.join('\n');
+  }
+  return failures;
+}
+
+/**
  * Statement hits istanbul recorded for the one file whose path ends in
  * `/<suffix>`, from a `coverage-final.json` report; undefined when the report
  * does not hold that file.
@@ -2059,6 +2083,10 @@ export interface LighthouseRun {
   readonly requestedUrl: string;
   /** Category id → score (0–1), or null where Lighthouse could not score it. */
   readonly scores: Readonly<Record<string, number | null>>;
+  /** The `total-blocking-time` audit's numeric value in ms, or null when it has none. */
+  readonly tbtMs: number | null;
+  /** `environment.benchmarkIndex`, Lighthouse's measure of the host's speed, or null. */
+  readonly benchmarkIndex: number | null;
 }
 
 /**
@@ -2081,7 +2109,11 @@ export async function readLighthouseRuns(websiteDir: string, sinceMs: number): P
     const lhr = JSON.parse(await readFile(path.join(dir, name), 'utf-8')) as {
       requestedUrl?: unknown;
       categories?: Record<string, { score?: unknown }>;
+      audits?: Record<string, { numericValue?: unknown }>;
+      environment?: { benchmarkIndex?: unknown };
     };
+    const tbt = lhr.audits?.['total-blocking-time']?.numericValue;
+    const benchmarkIndex = lhr.environment?.benchmarkIndex;
     runs.push({
       file: name,
       savedAt: Number(m[1]),
@@ -2092,6 +2124,8 @@ export async function readLighthouseRuns(websiteDir: string, sinceMs: number): P
           typeof c.score === 'number' ? c.score : null,
         ]),
       ),
+      tbtMs: typeof tbt === 'number' ? tbt : null,
+      benchmarkIndex: typeof benchmarkIndex === 'number' ? benchmarkIndex : null,
     });
   }
   return runs;

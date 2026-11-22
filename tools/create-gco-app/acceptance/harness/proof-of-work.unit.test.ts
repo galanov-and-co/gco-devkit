@@ -23,6 +23,7 @@ import {
   eslintMessages,
   goCoverageGateBreach,
   goProfileFileBlocks,
+  goTestFailures,
   builtHtmlPages,
   istanbulFileStatements,
   lintCssDigest,
@@ -65,6 +66,23 @@ describe('coverage-drop attribution', () => {
     const broken = fixture('go-broken-test.txt');
     expect(/coverage|below 90/i.test(broken)).toBe(true);
     expect(goCoverageGateBreach(broken)).toBeUndefined();
+  });
+
+  it('names each failed Go test with its log lines, and none in a passing run', () => {
+    expect(goTestFailures(fixture('go-broken-test.txt'))).toEqual([
+      '--- FAIL: TestT3NegativeFailure (0.00s)\n' +
+        '    t3_negative_test.go:6: T3 Phase-3 negative — deliberately failing Go test',
+    ]);
+    expect(
+      goTestFailures(
+        '--- FAIL: TestA (1.00s)\n' +
+          '    --- FAIL: TestA/GET (0.50s)\n' +
+          '        a_test.go:9: want 1, got 2\n' +
+          '    --- PASS: TestA/HEAD (0.00s)\n' +
+          'FAIL\n',
+      ),
+    ).toEqual(['--- FAIL: TestA (1.00s)', '    --- FAIL: TestA/GET (0.50s)\n        a_test.go:9: want 1, got 2']);
+    expect(goTestFailures(fixture('go-test-cover-drop.txt'))).toEqual([]);
   });
 
   it('attributes the drop to a file from an istanbul report', () => {
@@ -388,12 +406,16 @@ describe('report-file readers', () => {
         savedAt: 2000,
         requestedUrl: 'http://localhost:4321/en/',
         scores: { performance: 0.98, seo: null },
+        tbtMs: null,
+        benchmarkIndex: null,
       },
       {
         file: 'lhr-3000-417.json',
         savedAt: 3000,
         requestedUrl: 'http://localhost:4321/en/about/',
         scores: { performance: 0.98, seo: null },
+        tbtMs: null,
+        benchmarkIndex: null,
       },
     ]);
   });

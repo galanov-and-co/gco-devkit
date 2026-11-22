@@ -39,4 +39,5 @@ pnpm --filter @galanov-and-co/media-lab quality:local   # lint:tsc && build && t
 
 The package exports the study-config types from `dist/index.js`. Start code-level investigation at
 `src/cli.ts` for command dispatch, `src/run.ts` for cross-product execution, `src/endpoints.ts` for the
-vendor descriptor table, and `src/sheet.ts` plus `src/viewer/` for the review surface.
+vendor descriptor table, and `src/sheet.ts` plus `src/viewer/` for the review surface (`src/blind.ts` holds
+blind mode's two draws).

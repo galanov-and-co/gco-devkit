@@ -562,9 +562,10 @@ command line.
 ## Language picker
 
 `./picker` is the browser module behind a page's language picker. The product writes the markup and the module
-binds it through data attributes, the lean attribute contract below, and the offer also reads `<html lang>`. It
-reads nothing else, and it never reads or writes a class. The match table comes from the product's build (`writeMatchTable`, above); the module carries the
-matcher but not the table.
+binds it through data attributes, the lean attribute contract below. Beyond those hooks it reads
+`navigator.languages`, the `locale` cookie, which orders the list and, with the `lang-offer` cookie, decides the
+offer, and `<html lang>`, which the offer compares with. It never reads or writes a class. The match table comes from
+the product's build (`writeMatchTable`, above); the module carries the matcher but not the table.
 
 ```ts
 import { initLanguagePicker } from '@galanov-and-co/i18n/picker';
@@ -582,7 +583,7 @@ Importing the entry touches no browser global; only `initLanguagePicker` does. R
 |---|---|---|---|
 | `data-lang-picker` | the `[popover][id]` root | yes | Binds one picker per root |
 | `[popovertarget="<root id>"]` | every trigger | at least one | Sets `aria-expanded="false"` at init, syncs it on the root's `toggle` |
-| `data-lang-search` | an `input`, labelled | no | Filters and ranks rows on `input`; emptied at load and on close |
+| `data-lang-search` | an `input`, labelled | no | Filters and ranks rows on `input`; emptied at load, on close and as the picker opens |
 | `data-lang-list` | the rows' parent | yes | Its direct children are rows; each holds one `a[href][hreflang]` |
 | The first `[lang][dir]` inside the row's link | the own-name element | yes | Read for the offer's `lang` and `dir` |
 | `aria-current="true"` | the current row's link | yes, but no current on a pseudo-locale page | Left alone |
@@ -591,18 +592,24 @@ Importing the entry touches no browser global; only `initLanguagePicker` does. R
 | `data-lang-offer-line`, `-link`, `-close` | inside the offer; close is a `<button>` | with the offer | Filled from the fetched strings |
 
 The module writes `hidden` on rows, the empty element and the offer; the order of rows, by moving them in the DOM;
-`data-lang-suggested` on the rows it moves up; `aria-expanded` on triggers; focus; the search field's value, emptied
-at load and on close; the offer's slot text, its link's `href` and `hreflang`, its `lang` and `dir`, and the close
-button's `aria-label`; and the `locale` and `lang-offer` cookies. Everything else is the product's markup. Without
-JavaScript the rows are links and the popover is native, so the picker opens and every link works; search, ordering
-and the offer need the module. The module hides with the `hidden` attribute, so a product style that sets `display`
-on rows, the empty element or the offer must leave `[hidden]` hidden.
+`data-lang-suggested` on the rows it moves up, the chosen row among them; `aria-expanded` on triggers; focus; the
+search field's value, emptied at load, on close and as the picker opens; the offer's slot text, its link's `href` and
+`hreflang`, its `lang` and `dir`, and the close button's `aria-label`; and the `locale` and `lang-offer` cookies.
+Everything else is the product's markup. Without JavaScript the rows are links and the popover is native, so the
+picker opens and every link works; search, ordering and the offer need the module. The module hides with the `hidden`
+attribute, so a product style that sets `display` on rows, the empty element or the offer must leave `[hidden]`
+hidden.
 
 ### Behaviour
 
-- **Browser languages first.** Each of the first four `navigator.languages` is matched alone through `leanMatch`,
-  and the distinct hits move, in that order, to the top of the list, marked `data-lang-suggested`. Reading, focus and
-  visual order stay the same, after a search too. Clearing the search restores that order.
+- **The chosen language, then the browser languages, first.** The row whose `hreflang` equals the `locale` cookie's
+  value leads. Then each of the first four `navigator.languages` is matched alone through `leanMatch`, and the
+  distinct hits follow, in that order, less the chosen row; then the rest, in markup order. Every row moved up is
+  marked `data-lang-suggested`, the chosen row whether or not it is a browser language. The cookie is read when the
+  picker opens, so a choice stored since load, in another tab or before a Back that restored the page, leads at the
+  next open. A cookie that names no row exactly (`pt-BR` with only `pt` shipped, a pseudo-locale, a percent-encoded
+  value) leaves the browser languages first. Reading, focus and visual order stay the same, after a search too, and
+  search ranks rows in this order. Clearing the search restores it.
 - **Search.** A row's text is its link's text (own name and page-language name) and its `hreflang`. Both sides are
   lower-cased, NFD-normalized and stripped of U+0300–U+036F only, so Latin accents fold while Indic and other marks
   stay. Rows with a word starting with the query come first, then rows containing it, each group in list order; the
@@ -615,11 +622,13 @@ on rows, the empty element or the offer must leave `[hidden]` hidden.
   then `hidePopover()`, since a search field would otherwise only clear) and returns focus to the trigger that
   opened it.
 - **Closing resets the search.** However the picker closes (Escape, a click outside or a trigger), the module
-  empties the search and restores every row in its first order, browser languages first, so it reopens unfiltered.
+  empties the search and restores every row in its first order, the chosen and browser languages first, so it
+  reopens unfiltered.
   It does the same at load, over a value the browser restored into the field, and so also over text typed into a
-  picker opened before the module ran. Neither reset fires an `input` event.
+  picker opened before the module ran, and again as the picker opens, before it shows, to read the `locale` cookie.
+  No reset fires an `input` event.
 - **The stored choice.** A click on a row link or the offer link writes the `locale` cookie through `localeCookie`
-  (`./routing`), which a root redirect reads.
+  (`./routing`), which a root redirect reads and which orders the list at the next open.
 - **The offer.** At init, with neither a `locale` nor a `lang-offer` cookie, `leanMatch(navigator.languages,
   table)` is computed. When it names a tag whose language subtag differs from `<html lang>`'s and a row links it,
   the module fetches `<prefix>/<tag>.json` (`{ line, link, close }`, written by `gco-i18n sync`), fills the slots,
@@ -628,7 +637,7 @@ on rows, the empty element or the offer must leave `[hidden]` hidden.
   so none is offered between them. Close writes `lang-offer=1` for a year and hides the line. A failed fetch shows
   nothing, and most visits fetch nothing.
 - **Size.** `test/picker-size.integration.test.ts` bundles the entry with esbuild (minified ESM, ES2020, browser)
-  and holds it at 2,048 B gzip -9 or less, the matcher included and the table excluded.
+  and holds it at 3,072 B gzip -9 or less, the matcher included and the table excluded.
 
 ### The markup check
 

@@ -279,6 +279,7 @@ export {
   collectedTestFiles,
   vitestThresholdBreaches,
   goCoverageGateBreach,
+  goTestFailures,
   istanbulFileStatements,
   readUnitCoverageFile,
   goProfileFileBlocks,
@@ -323,6 +324,8 @@ export {
   type SeoReportSummary,
   type LighthouseRun,
 } from './run.js';
+
+export { FLEET_TBT_CEILING_MS, fleetTbtVerdict, type FleetTbtVerdict } from './lighthouse-tbt.js';
 
 // §6.3 — negative-fixture mutations for the run tier.
 export * as mutations from './run-mutations.js';

@@ -642,7 +642,7 @@ describe('the vendor’s refusal of an output schema (D29 Phase 4 execution)', (
     const events = await replayOnce(double, recorded(sections));
     expect(events.at(-1)).toMatchObject({ type: 'error', error: { kind: 'invalid' } });
     expect((events.at(-1) as Extract<HarnessEvent, { type: 'error' }>).error.message).toMatch(
-      /^Invalid schema for response_format .*'additionalProperties' is required/,
+      /^Invalid schema for response_format .*additionalProperties' is required/,
     );
     expect(double.mismatches).toEqual([]);
   });

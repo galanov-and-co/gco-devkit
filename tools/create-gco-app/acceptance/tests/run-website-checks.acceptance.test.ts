@@ -108,10 +108,20 @@
  * §6.3 flags `performance:lighthouse` as positive+no-op only (threshold /
  * environment sensitive) — no negative mutation. Its positive still gates on
  * exit 0, so lhci's `error`-level assertions (category scores >= 0.95 on
- * mobile, LCP, TBT, unused and unminified JS/CSS, font-display) fail the row.
- * That is safe on a fresh scaffold: its static `dist/` scored 1.0 in every
- * category on recorded run-tier runs, against 0.95 thresholds, and a template
- * change that breaches one is what the row should report.
+ * mobile, LCP, unused and unminified JS/CSS, font-display) fail the row, and a
+ * template change that breaches one is what the row should report.
+ *
+ * Two of them are switched off for this row: `total-blocking-time` and
+ * `categories:performance`, whose score weighs TBT. Lighthouse simulates TBT
+ * from the main-thread work it observes, times its 4x CPU slowdown, so CPU
+ * contention from other jobs on a shared fleet box inflates it: an unchanged
+ * scaffold has breached the product's 150 ms budget there with every run above
+ * it. The product budget stays the gate where it was calibrated: each
+ * product's own CI runs it on a hosted runner (`gco-website-ci.yml`). The row
+ * instead holds each URL's best run to `FLEET_TBT_CEILING_MS` (600 ms, in
+ * `harness/lighthouse-tbt.ts`) and prints every run's TBT and `benchmarkIndex`.
+ * The gap is deliberate: a template regression between 150 and 600 ms
+ * surfaces only in product CI.
  *
  * `vrt:check` is a website row too, but `run-website-visual` registers its two
  * keys (`VISUAL_ROW_KEYS`), so the Docker-run rows run and are timed on their
@@ -182,6 +192,7 @@ import {
   mutations,
   pageWeightPage,
   readLighthouseRuns,
+  fleetTbtVerdict,
   readNewestA11yReport,
   readNewestPageWeightReport,
   readSeoReport,
@@ -327,8 +338,14 @@ let lighthouseEnv: Record<string, string> = {};
  * --no-sandbox is not supported`), and the fleet runs its jobs as root (packed run
  * 44182296011). `autorun` hands every `--collect.*` flag to its `collect` step.
  */
-const lighthouseArgs: string[] =
-  process.getuid?.() === 0 ? ['--collect.settings.chromeFlags=--no-sandbox'] : [];
+const lighthouseArgs: string[] = [
+  ...(process.getuid?.() === 0 ? ['--collect.settings.chromeFlags=--no-sandbox'] : []),
+  // `autorun` hands every `--assert.*` flag to its `assert` step, which merges
+  // it into the config's assertions: these two go off and the rest stay. The
+  // header says why, and what the row asserts on TBT instead.
+  '--assert.assertions.total-blocking-time=off',
+  '--assert.assertions.categories:performance=off',
+];
 
 async function playwrightChromium(
   scaffold: GeneratedScaffold,
@@ -2199,6 +2216,11 @@ function websiteChecks(
               `expected ${numberOfRuns as number} runs × ${listed} = ${(numberOfRuns as number) * listed}`,
           ).toBe((numberOfRuns as number) * listed);
         }
+        // TBT: lhci does not assert it here (see the header). Each URL's best
+        // run must stay within the fleet ceiling; every run's value is printed.
+        const tbt = fleetTbtVerdict(runs);
+        console.log(`website ${name} ${tbt.report}`);
+        expect(tbt.ok, `website ${name} ${tbt.report}`).toBe(true);
         for (const run of runs) {
           expect(pages, run.file).toContain(new URL(run.requestedUrl).pathname);
           expect(Object.keys(run.scores), run.file).toEqual(

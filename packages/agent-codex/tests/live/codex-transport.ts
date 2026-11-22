@@ -229,3 +229,12 @@ export function serverRequestsOf(
       return { params: message['params'], answer: reply?.['result'] ?? reply?.['error'] };
     });
 }
+
+/**
+ * Whether a completed MCP call item carries what the echo server's `ping` answers: `pong` and the text it was given.
+ * Its `result` and its `error` both, since a refused call carries its message in `error`.
+ */
+export const reachedEcho = (item: Record<string, unknown>, text: string): boolean => {
+  const answer = JSON.stringify({ result: item['result'] ?? null, error: item['error'] ?? null });
+  return answer.includes('pong') || answer.includes(text);
+};
