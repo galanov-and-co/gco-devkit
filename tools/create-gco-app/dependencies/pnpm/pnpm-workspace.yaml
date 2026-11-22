@@ -27,7 +27,7 @@ catalog:
   '@formatjs/intl-relativetimeformat': 12.4.0
   '@galanov-and-co/agent': 1.0.2
   '@galanov-and-co/agent-claude': 1.1.0
-  '@galanov-and-co/agent-codex': 1.1.0
+  '@galanov-and-co/agent-codex': 1.1.1
   '@galanov-and-co/capture-animation': 2.0.1
   '@galanov-and-co/check-stale-overrides': 3.0.4
   '@galanov-and-co/config-eslint': 4.0.1
