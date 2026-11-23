@@ -569,6 +569,53 @@ describe('an unreadable trip', () => {
       expect(await rearmWith(next, clearFaults)).toBeNull();
     });
 
+    it('a run that loses the table during the read keeps the alarm it set', async () => {
+      capture('error');
+      capture('warn');
+      const stub = freshObject();
+      await stub.schedule('ok', { ref: 'due', at: T0 });
+      await stub.schedule('ok', { ref: 'later', at: T0 + 10 * MINUTE });
+      const next = await noAlarmUnreadable(stub);
+      const alarm = await inObject(next, async (instance, state) => {
+        expect(instance.scheduler.rearmPending).toBe(true);
+        const real = state.storage.getAlarm.bind(state.storage);
+        let run: Promise<void> | undefined;
+        const read = vi.spyOn(state.storage, 'getAlarm').mockImplementationOnce(async () => {
+          clearFaults();
+          faults.sql = new Error('sql down');
+          run = instance.scheduler.alarm();
+          return real();
+        });
+        await instance.scheduler.rearmIfPending();
+        await run;
+        read.mockRestore();
+        clearFaults();
+        return state.storage.getAlarm();
+      });
+      expect(alarm).toBe(T0 + MINUTE);
+    });
+
+    it('a read that recovers with no armed row left deletes the alarm', async () => {
+      capture('error');
+      const stub = freshObject();
+      await stub.schedule('ok', { ref: 'a', at: T0 + 10 * MINUTE });
+      const next = await noAlarmUnreadable(stub);
+      const alarm = await inObject(next, async (instance, state) => {
+        expect(instance.scheduler.rearmPending).toBe(true);
+        const real = state.storage.getAlarm.bind(state.storage);
+        const read = vi.spyOn(state.storage, 'getAlarm').mockImplementationOnce(async () => {
+          clearFaults();
+          state.storage.sql.exec('DELETE FROM __scheduled_task');
+          await state.storage.setAlarm(T0 + 5 * MINUTE);
+          return real();
+        });
+        await instance.scheduler.rearmIfPending();
+        read.mockRestore();
+        return state.storage.getAlarm();
+      });
+      expect(alarm).toBeNull();
+    });
+
     it('a read that keeps failing holds the alarm one minute out', async () => {
       capture('error');
       const stub = freshObject();

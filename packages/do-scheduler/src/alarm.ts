@@ -12,7 +12,8 @@ export type AlarmGuard = 'arm' | 'stop' | 'retry';
  * run `getAlarm()` reads null unless something set the alarm since the handler began, so a flag marks the run and no
  * `schedule()` or `cancel()` acts on the alarm then: the run's end sets it to the earliest `due_at`, or deletes it.
  * While the breaker or the pause stops the scheduler, no `schedule()`, `cancel()` or re-arm sets it. While the trip
- * cannot be read, they keep an alarm no later than one minute out instead of the earliest `due_at`.
+ * cannot be read and nothing pauses the object, a run's end, a `schedule()`, a `cancel()` or the start's re-arm holds
+ * the alarm at most one minute out; an alarm already set stays until one of them acts.
  */
 export class AlarmKeeper {
   #known = false;
@@ -25,6 +26,7 @@ export class AlarmKeeper {
     private readonly storage: DurableObjectStorage,
     private readonly earliest: () => number | null,
     private readonly guard: () => AlarmGuard,
+    private readonly tableKnown: () => boolean,
   ) {}
 
   /** After a `schedule()` of `dueAt`: re-arms for an earlier time, or when no alarm is set while rows are armed. */
@@ -83,8 +85,11 @@ export class AlarmKeeper {
       if (mode === 'retry') {
         await this.#keepRetry();
       } else if (mode === 'arm') {
-        // The trip read recovered during the alarm read. The table, not `time`, is current after that await.
-        await this.#arm(this.earliest());
+        // The trip read recovered during the alarm read. The table, not `time`, is current after that await. A run
+        // that lost the table meanwhile set its own alarm: an unknown table is no proof that no row is armed.
+        if (this.tableKnown()) {
+          await this.#arm(this.earliest());
+        }
       }
       return;
     }
