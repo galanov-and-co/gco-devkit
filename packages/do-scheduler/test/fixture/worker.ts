@@ -244,6 +244,14 @@ export class ScheduledObject extends DurableObject {
               throw new Error(await response.text());
             }
           },
+          giveUp: (run) => {
+            journal.push({
+              task: 'callsWorker:giveUp',
+              ref: run.ref,
+              attempt: run.attempt,
+              at: Date.now(),
+            });
+          },
         },
         // Starts a schedule() it does not await, as a handler that fires off a helper does.
         stray: {

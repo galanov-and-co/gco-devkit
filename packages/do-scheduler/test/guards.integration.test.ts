@@ -213,6 +213,8 @@ describe('recovery', () => {
     }
     clearFaults();
     expect(journal.filter((entry) => entry.task === 'callsWorker')).toHaveLength(3);
+    // Storage stays healthy in a Workers block, so the last failure still gives up, once.
+    expect(journal.filter((entry) => entry.task === 'callsWorker:giveUp')).toHaveLength(1);
     const status = await stub.status();
     expect(status.failedTaskCount).toBe(1);
     expect(status.failedTasks).toEqual([
@@ -525,6 +527,55 @@ describe('an unreadable trip', () => {
     expect(journal.length).toBe(ran);
     expect(await alarmOf(next)).toBeNull();
     expect(await tripKey(next)).toBeDefined();
+  });
+
+  describe('when the read changes during the re-arm of a start', () => {
+    /** Runs the start's re-arm with the trip read failing up to `getAlarm()`, then `after()` during it. */
+    async function rearmWith(next: Stub, after: () => void): Promise<number | null> {
+      return inObject(next, async (instance, state) => {
+        expect(instance.scheduler.rearmPending).toBe(true);
+        const real = state.storage.getAlarm.bind(state.storage);
+        const read = vi.spyOn(state.storage, 'getAlarm').mockImplementationOnce(async () => {
+          after();
+          return real();
+        });
+        await instance.scheduler.rearmIfPending();
+        read.mockRestore();
+        return state.storage.getAlarm();
+      });
+    }
+
+    async function noAlarmUnreadable(stub: Stub): Promise<Stub> {
+      await inObject(stub, (_instance, state) => state.storage.deleteAlarm());
+      faults.kvGet = readFails();
+      return evicted(stub);
+    }
+
+    it('a read that recovers with no trip arms the earliest due_at', async () => {
+      capture('error');
+      const stub = freshObject();
+      await stub.schedule('ok', { ref: 'a', at: T0 + 10 * MINUTE });
+      const next = await noAlarmUnreadable(stub);
+      expect(await rearmWith(next, clearFaults)).toBe(T0 + 10 * MINUTE);
+    });
+
+    it('a read that recovers to a real trip sets no alarm', async () => {
+      guardOptions.maxWakesPerHour = 1;
+      capture('error');
+      const stub = freshObject();
+      await tripped(stub, 1);
+      await stub.schedule('ok', { ref: 'a', at: T0 + 10 * MINUTE });
+      const next = await noAlarmUnreadable(stub);
+      expect(await rearmWith(next, clearFaults)).toBeNull();
+    });
+
+    it('a read that keeps failing holds the alarm one minute out', async () => {
+      capture('error');
+      const stub = freshObject();
+      await stub.schedule('ok', { ref: 'a', at: T0 + 10 * MINUTE });
+      const next = await noAlarmUnreadable(stub);
+      expect(await rearmWith(next, () => undefined)).toBe(T0 + MINUTE);
+    });
   });
 
   it('a wake with no armed row ends with no alarm', async () => {

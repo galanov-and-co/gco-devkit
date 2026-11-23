@@ -11,7 +11,8 @@ export type AlarmGuard = 'arm' | 'stop' | 'retry';
  * failed write, keeps the time in memory, and calls `setAlarm()`, a billed row, only when the time changes. During a
  * run `getAlarm()` reads null unless something set the alarm since the handler began, so a flag marks the run and no
  * `schedule()` or `cancel()` acts on the alarm then: the run's end sets it to the earliest `due_at`, or deletes it.
- * While the breaker or the pause stops the scheduler, no `schedule()`, `cancel()` or re-arm sets it.
+ * While the breaker or the pause stops the scheduler, no `schedule()`, `cancel()` or re-arm sets it. While the trip
+ * cannot be read, they keep an alarm no later than one minute out instead of the earliest `due_at`.
  */
 export class AlarmKeeper {
   #known = false;
@@ -65,8 +66,9 @@ export class AlarmKeeper {
   }
 
   /**
-   * The re-arm a start marked, or a cleared trip's: sets the alarm to `time`, the earliest `due_at`. Outside a run only,
-   * and only while nothing stops the scheduler; a run's end sets the alarm itself.
+   * The re-arm a start marked, or a cleared trip's: sets the alarm to `time`, the earliest `due_at`, or, while the trip
+   * cannot be read, keeps the retry alarm. Outside a run only, and only while nothing stops the scheduler; a run's end
+   * sets the alarm itself.
    */
   async rearm(time: number | null): Promise<void> {
     if (this.#running || time === null) {
@@ -77,8 +79,12 @@ export class AlarmKeeper {
       return;
     }
     if (guard === 'retry') {
-      if ((await this.#readUnlessHeld()) === 'retry') {
+      const mode = await this.#readUnlessHeld();
+      if (mode === 'retry') {
         await this.#keepRetry();
+      } else if (mode === 'arm') {
+        // The trip read recovered during the alarm read. The table, not `time`, is current after that await.
+        await this.#arm(this.earliest());
       }
       return;
     }
