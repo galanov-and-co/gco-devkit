@@ -2,7 +2,7 @@ import { mkdir, rm, writeFile, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { describe, it, expect, afterEach } from 'vitest';
-import { readManifest, DEFAULT_I18N } from './read.js';
+import { readCheckedManifest, readManifest, DEFAULT_I18N } from './read.js';
 import type { DatabaseResource } from './read.js';
 import { appendComponent, appendDatabase, appendSchemaToDatabase, updateComponentBindings } from './write.js';
 import { checkProject } from './check.js';
@@ -489,6 +489,56 @@ describe('readManifest — a worker binds through typed bindings', () => {
     );
   });
 
+  it('refuses a worker whose databases is not a list', async () => {
+    const dir = await projectWith([{ name: 'api', type: 'worker', path: 'edge/workers/api', databases: 'main' }], [d1('main')]);
+
+    await expect(readManifest(dir)).rejects.toThrow('Replace its "databases" with "bindings": [{"kind":"d1","to":"main"}].');
+  });
+
+  it('prints a replacement the next run accepts', async () => {
+    const worker = { name: 'api', type: 'worker', path: 'edge/workers/api' };
+    const dir = await projectWith(
+      [{ ...worker, databases: ['main', 'main', 'ghost'], bindings: [{ kind: 'd1', to: 'audit' }] }],
+      [d1('main'), d1('audit')],
+    );
+
+    const refusal = await readManifest(dir).then(
+      () => '',
+      (err: Error) => err.message,
+    );
+    expect(refusal).toContain(
+      'Replace its "databases" with "bindings": [{"kind":"d1","to":"audit"},{"kind":"d1","to":"main"}]. ' +
+        'Leave out "ghost": the manifest has no d1 database of that name.',
+    );
+
+    const fixed = await projectWith(
+      [{ ...worker, bindings: [{ kind: 'd1', to: 'audit' }, { kind: 'd1', to: 'main' }] }],
+      [d1('main'), d1('audit')],
+    );
+    await expect(readManifest(fixed)).resolves.toBeDefined();
+  });
+
+  it.each([
+    ['readManifest', readManifest],
+    ['readCheckedManifest', readCheckedManifest],
+  ])('%s names a mismatch in a spec with no name and no package.json', async (_label, read) => {
+    const dir = makeTmpDir();
+    tempDirs.push(dir);
+    await mkdir(dir, { recursive: true });
+    await writeSpec(dir, { org: 'o', domain: 'd.dev', components: [{ name: 'api', type: 'worker', path: 'w', databases: [] }] });
+
+    await expect(read(dir)).rejects.toThrow('binds through "databases"');
+  });
+
+  it('refuses a worker that binds one database twice', async () => {
+    const bindings = [{ kind: 'd1', to: 'main' }, { kind: 'd1', to: 'main' }];
+    const dir = await projectWith([{ name: 'api', type: 'worker', path: 'edge/workers/api', bindings }], [d1('main')]);
+
+    await expect(readManifest(dir)).rejects.toThrow(
+      'Worker "api" in .gco.spec.json binds "main" more than once. Keep one entry for each in its "bindings".',
+    );
+  });
+
   it('refuses a worker with an empty databases list too', async () => {
     const dir = await projectWith([{ name: 'api', type: 'worker', path: 'edge/workers/api', databases: [] }]);
 
@@ -498,6 +548,7 @@ describe('readManifest — a worker binds through typed bindings', () => {
   it.each([
     ['a kind this version does not know', [{ kind: 'kv', to: 'main' }]],
     ['an entry with no target', [{ kind: 'd1' }]],
+    ['a list with one entry it cannot read', [{ kind: 'd1', to: 'main' }, { kind: 'kv', to: 'main' }]],
     ['an entry that is not an object', ['main']],
     ['bindings that are not a list', { kind: 'd1', to: 'main' }],
   ])('refuses %s', async (_label, bindings) => {

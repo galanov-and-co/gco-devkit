@@ -55,9 +55,7 @@ import {
 } from './add.js';
 import type { AmbiguouslyUnboundComponent, ComponentType } from './add.js';
 import { assertOnePostgresDatabase, withBoundDatabases } from './manifest/bindings.js';
-import { refuseUnexpectedProject } from './manifest/check.js';
-import { readManifest } from './manifest/read.js';
-import { DEFAULT_I18N } from './manifest/read.js';
+import { DEFAULT_I18N, readCheckedManifest } from './manifest/read.js';
 import type { DatabaseResource, DatabaseType, I18nBlock } from './manifest/read.js';
 import { dropUnshippedLanguages, requireMaxTierShape, syncProduct } from './i18n/product.js';
 import { SPEC_FILENAME } from './manifest/find.js';
@@ -714,6 +712,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     await addDatabase(type, name, {
       projectRoot: targetDir,
       skipWorkflowRender: true,
+      skipProjectCheck: true,
     });
   }
 
@@ -723,6 +722,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
       projectRoot: targetDir,
       skipInstall: true,
       skipWorkflowRender: true,
+      skipProjectCheck: true,
       skipI18nSync: true,
       skipGoModTidy: !(options.goModTidy ?? true),
     });
@@ -738,7 +738,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   syncProduct(targetDir);
 
   // The check every later command runs, on this command's own output.
-  await refuseUnexpectedProject(targetDir, await readManifest(targetDir));
+  await readCheckedManifest(targetDir);
 
   // `go mod tidy` runs per-component inside addComponent() (step 8) so each
   // go scaffold has its `go.sum` before this point — no separate pass needed.

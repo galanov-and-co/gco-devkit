@@ -146,6 +146,21 @@ describe('readManifest — a worker binds through typed bindings', () => {
     );
   });
 
+  it('refuses a worker whose databases is not a list', async () => {
+    writeSpec(spec([{ name: 'api', type: 'worker', path: 'edge/workers/api', databases: 'main' }]));
+    await expect(readManifest(tmpRoot)).rejects.toThrow(
+      'Replace its "databases" with "bindings": [{"kind":"d1","to":"main"}].',
+    );
+  });
+
+  it('keeps a binding the worker already has in the printed fix', async () => {
+    const bindings = [{ kind: 'd1', to: 'audit' }];
+    writeSpec(spec([{ name: 'api', type: 'worker', path: 'edge/workers/api', bindings, databases: ['main'] }]));
+    await expect(readManifest(tmpRoot)).rejects.toThrow(
+      'Replace its "databases" with "bindings": [{"kind":"d1","to":"audit"},{"kind":"d1","to":"main"}].',
+    );
+  });
+
   it('names every such worker', async () => {
     writeSpec(
       spec([

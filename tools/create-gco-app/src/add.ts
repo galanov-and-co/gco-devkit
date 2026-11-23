@@ -10,8 +10,7 @@ import {
 } from './engine/go-route-prefix.js';
 import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { findProjectRoot } from './manifest/find.js';
-import { refuseUnexpectedProject } from './manifest/check.js';
-import { readManifest } from './manifest/read.js';
+import { readCheckedManifest, readManifest } from './manifest/read.js';
 import { assertOnePostgresDatabase, bindableDbType, boundDatabaseNames, findBoundDatabase, resolveBoundDatabases, withBoundDatabases } from './manifest/bindings.js';
 import {
   appendComponent,
@@ -289,6 +288,8 @@ export interface AddComponentOptions {
   skipInstall?: boolean;
   /** Skip workflow rendering (used by createProject(), which renders once at the end) */
   skipWorkflowRender?: boolean;
+  /** Skip the project check (used by createProject(), which checks its finished tree once at the end) */
+  skipProjectCheck?: boolean;
   /** Skip `gco-i18n sync` (used by createProject(), which syncs once at the end) */
   skipI18nSync?: boolean;
   /** Skip `go mod tidy` for a go component (createProject() passes its `goModTidy: false`) */
@@ -420,8 +421,7 @@ export async function addComponent(
     options.projectRoot ?? (await findProjectRoot(process.cwd()));
 
   // 2. Read manifest
-  const manifest = await readManifest(projectRoot);
-  await refuseUnexpectedProject(projectRoot, manifest);
+  const manifest = await (options.skipProjectCheck ? readManifest : readCheckedManifest)(projectRoot);
 
   // A localized component reads its languages from what `gco-i18n sync` writes, so refuse a spec `sync` cannot
   // read before any file is written.
@@ -854,6 +854,8 @@ export interface AddDatabaseOptions {
   projectRoot?: string;
   /** Skip the workflow render; `create` renders every workflow once, after its components. */
   skipWorkflowRender?: boolean;
+  /** Skip the project check; `create` checks its finished tree once, at the end. */
+  skipProjectCheck?: boolean;
 }
 
 export interface AddDatabaseResult {
@@ -882,8 +884,7 @@ export async function addDatabase(
   const projectRoot =
     options.projectRoot ?? (await findProjectRoot(process.cwd()));
 
-  const manifest = await readManifest(projectRoot);
-  await refuseUnexpectedProject(projectRoot, manifest);
+  const manifest = await (options.skipProjectCheck ? readManifest : readCheckedManifest)(projectRoot);
 
   const duplicate = manifest.spec.databases.find(
     (db) => db.type === type && db.name === name,
@@ -1070,8 +1071,7 @@ export async function addSchema(
   const projectRoot =
     options.projectRoot ?? (await findProjectRoot(process.cwd()));
 
-  const manifest = await readManifest(projectRoot);
-  await refuseUnexpectedProject(projectRoot, manifest);
+  const manifest = await readCheckedManifest(projectRoot);
 
   const named = manifest.spec.databases.filter((d) => d.name === dbName);
   if (named.length === 0) {
@@ -1185,8 +1185,7 @@ export async function addBinding(
   const projectRoot =
     options.projectRoot ?? (await findProjectRoot(process.cwd()));
 
-  const manifest = await readManifest(projectRoot);
-  await refuseUnexpectedProject(projectRoot, manifest);
+  const manifest = await readCheckedManifest(projectRoot);
 
   const component = manifest.spec.components.find((c) => c.name === componentName);
   if (!component) {

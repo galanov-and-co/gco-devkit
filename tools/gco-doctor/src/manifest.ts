@@ -72,7 +72,12 @@ function refuseWorkerDatabases(components: readonly Component[]): void {
   const lines = components
     .filter((c) => c.type === 'worker' && c.databases !== undefined)
     .map((c) => {
-      const names = Array.isArray(c.databases) ? c.databases.filter((n) => typeof n === 'string') : [];
+      const declared: unknown = c.bindings;
+      const bound = Array.isArray(declared)
+        ? (declared as Binding[]).filter((b) => b?.kind === 'd1').map((b) => b.to)
+        : [];
+      const listed: unknown[] = Array.isArray(c.databases) ? c.databases : [c.databases];
+      const names = [...new Set([...bound, ...listed].filter((n) => typeof n === 'string'))];
       const bindings = JSON.stringify(names.map((to) => ({ kind: 'd1', to })));
       return (
         `Worker "${c.name}" in .gco.spec.json binds through "databases", which gco-doctor no longer reads. ` +

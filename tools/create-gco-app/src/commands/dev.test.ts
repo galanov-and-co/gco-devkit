@@ -115,4 +115,41 @@ describe('dev use-local-deps — CLI', () => {
     expect(await exists(path.join(ancestor, 'pnpm-workspace.yaml'))).toBe(false);
     expect(await exists(path.join(nested, 'pnpm-workspace.yaml'))).toBe(false);
   });
+
+  const worker = { name: 'api', type: 'worker', path: 'edge/workers/api', databases: ['main'] };
+  const identity = { name: 'r', org: 'o', domain: 'r.dev' };
+
+  it.each([
+    ['a manifest that only names the repository', '{"name":"r"}'],
+    ['empty component and database lists', '{"name":"r","components":[],"databases":[]}'],
+  ])('runs at a root with %s', async (_label, spec) => {
+    const root = await createTempDir();
+    await writeFile(path.join(root, '.gco.spec.json'), spec, 'utf-8');
+    await writeFile(path.join(root, 'package.json'), '{"name":"r"}', 'utf-8');
+    await writeFile(path.join(root, 'pnpm-workspace.yaml'), 'packages: []\n', 'utf-8');
+
+    const result = await runCli(['dev', 'use-local-deps', '--devkit-path', DEVKIT_ROOT, '--dry-run'], root);
+
+    expect(result.stderr).toBe('');
+    expect(result.exitCode).toBe(0);
+  });
+
+  it.each([
+    ['components only', JSON.stringify({ ...identity, components: [worker] }), 'binds through "databases"'],
+    ['databases only', JSON.stringify({ ...identity, databases: [{ type: 'd1', name: 'main', path: 'gone', schemas: [] }] }), 'records path "gone"'],
+    ['components and no org', JSON.stringify({ name: 'r', components: [worker] }), '"org" is required'],
+    ['invalid JSON', '{"name":', 'is not valid JSON'],
+    ['a list', '[]', 'must hold a JSON object'],
+    ['null', 'null', 'must hold a JSON object'],
+  ])('refuses a root whose manifest holds %s', async (_label, spec, named) => {
+    const root = await createTempDir();
+    await writeFile(path.join(root, '.gco.spec.json'), spec, 'utf-8');
+    await writeFile(path.join(root, 'package.json'), '{"name":"r"}', 'utf-8');
+    await writeFile(path.join(root, 'pnpm-workspace.yaml'), 'packages: []\n', 'utf-8');
+
+    const result = await runCli(['dev', 'use-local-deps', '--devkit-path', DEVKIT_ROOT, '--dry-run'], root);
+
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain(named);
+  });
 });

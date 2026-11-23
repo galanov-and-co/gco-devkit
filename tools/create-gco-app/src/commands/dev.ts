@@ -7,9 +7,8 @@ import {
   useLocalDeps,
   usePublishedDeps,
 } from '../dev/deps.js';
-import { refuseUnexpectedProject } from '../manifest/check.js';
 import { SPEC_FILENAME } from '../manifest/find.js';
-import { readManifest } from '../manifest/read.js';
+import { readCheckedManifest, readSpecObject } from '../manifest/read.js';
 
 interface UseLocalDepsCliOptions {
   devkitPath?: string;
@@ -21,10 +20,18 @@ interface UsePublishedDepsCliOptions {
   dryRun?: boolean;
 }
 
-/** A root with a manifest is a gco project, and is checked before it is written to; one without has nothing to check. */
+const recordsNothing = (list: unknown): boolean => list === undefined || (Array.isArray(list) && list.length === 0);
+
+/**
+ * A root whose manifest records components or databases is checked before it is written to. One with no manifest, or
+ * with a manifest that only names the repository (gco-infra, gco-devkit, the portfolio root), has nothing to check.
+ */
 async function refuseUnexpectedConsumer(root: string): Promise<void> {
-  if (!existsSync(path.join(root, SPEC_FILENAME))) return;
-  await refuseUnexpectedProject(root, await readManifest(root));
+  const specPath = path.join(root, SPEC_FILENAME);
+  if (!existsSync(specPath)) return;
+  const { components, databases } = await readSpecObject(specPath);
+  if (recordsNothing(components) && recordsNothing(databases)) return;
+  await readCheckedManifest(root);
 }
 
 export function registerDev(program: Command): void {

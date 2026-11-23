@@ -1006,6 +1006,7 @@ describe('component-to-database binding model', () => {
       const spec = JSON.parse(await readText(specPath())) as { databases: unknown[] };
       for (const name of names) {
         spec.databases.push({ type: 'postgres', name, path: `server/postgres/${name}`, schemas: [name] });
+        await mkdir(path.join(tmpDir, 'server/postgres', name), { recursive: true });
       }
       await writeFile(specPath(), JSON.stringify(spec, null, 2) + '\n');
       return treeOf(tmpDir);
@@ -1280,6 +1281,7 @@ describe('component-to-database binding model', () => {
     });
 
     expect(result.component.bindings).toEqual([{ kind: 'd1', to: 'audit' }]);
+    expect(result.ambiguouslyUnbound).toBeNull();
   });
 
   it('rejects explicit databases for a website', async () => {

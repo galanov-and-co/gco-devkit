@@ -36,15 +36,20 @@ const onePostgresDatabase: ManifestExpectation = (_components, databases) => {
 };
 
 /** A worker binds through `bindings`; its old `databases` key is refused, never read as `d1` bindings. */
-const noWorkerDatabases: ManifestExpectation = (components) =>
+const noWorkerDatabases: ManifestExpectation = (components, databases) =>
   components
     .filter((c) => c.type === 'worker' && c.databases !== undefined)
     .map((c) => {
-      const names = Array.isArray(c.databases) ? c.databases.filter((n) => typeof n === 'string') : [];
-      const bindings = JSON.stringify(names.map((to) => ({ kind: 'd1', to })));
+      const listed: unknown[] = Array.isArray(c.databases) ? c.databases : [c.databases];
+      const named = listed.filter((n): n is string => typeof n === 'string');
+      const names = [...new Set([...boundDatabaseNames(c), ...named])];
+      const kept = names.filter((n) => findBoundDatabase('worker', databases, n));
+      const missing = names.filter((n) => !kept.includes(n));
+      const bindings = JSON.stringify(kept.map((to) => ({ kind: 'd1', to })));
+      const leftOut = missing.length > 0 ? ` Leave out ${quotedList(missing)}: the manifest has no d1 database of that name.` : '';
       return {
         mismatch: `Worker "${c.name}" in ${SPEC_FILENAME} binds through "databases", which create-gco-app no longer reads.`,
-        fix: `Replace its "databases" with "bindings": ${bindings}.`,
+        fix: `Replace its "databases" with "bindings": ${bindings}.${leftOut}`,
       };
     });
 
@@ -101,6 +106,22 @@ const uniqueDatabaseNames: ManifestExpectation = (_components, databases) =>
     ];
   });
 
+/** A second entry for one database renders its binding name twice in `wrangler.toml`, which wrangler rejects. */
+const uniqueWorkerBindings: ManifestExpectation = (components) =>
+  components
+    .filter((c) => c.type === 'worker')
+    .flatMap((c) => {
+      const names = boundDatabaseNames(c);
+      const repeated = [...new Set(names.filter((n, i) => names.indexOf(n) !== i))];
+      if (repeated.length === 0) return [];
+      return [
+        {
+          mismatch: `Worker "${c.name}" in ${SPEC_FILENAME} binds ${quotedList(repeated)} more than once.`,
+          fix: 'Keep one entry for each in its "bindings".',
+        },
+      ];
+    });
+
 /** Every bound name resolves to a database of the type the component binds; `add` never writes one that does not. */
 const bindingsResolve: ManifestExpectation = (components, databases) =>
   components.flatMap((component) => {
@@ -129,6 +150,7 @@ const MANIFEST_EXPECTATIONS: ManifestExpectation[] = [
   onlyWorkersHoldBindings,
   uniqueComponentNames,
   uniqueDatabaseNames,
+  uniqueWorkerBindings,
   bindingsResolve,
 ];
 
@@ -160,7 +182,7 @@ async function isDirectory(root: string, recordedPath: unknown): Promise<boolean
 }
 
 /** Each component and database the manifest records has its directory. */
-async function recordedPathsExist(root: string, manifest: ProjectManifest): Promise<Mismatch[]> {
+async function recordedPathsExist(root: string, manifest: Pick<ProjectManifest, 'spec'>): Promise<Mismatch[]> {
   const recorded = [
     ...manifest.spec.components.map((c) => ({ what: `Component "${c.type}/${c.name}"`, at: c.path })),
     ...manifest.spec.databases.map((d) => ({ what: `Database "${d.type}/${d.name}"`, at: d.path })),
@@ -175,13 +197,13 @@ async function recordedPathsExist(root: string, manifest: ProjectManifest): Prom
 }
 
 /** Every way the manifest and the project structure differ from what this version expects. */
-export async function checkProject(root: string, manifest: ProjectManifest): Promise<Mismatch[]> {
+export async function checkProject(root: string, manifest: Pick<ProjectManifest, 'spec'>): Promise<Mismatch[]> {
   const { components, databases } = manifest.spec;
   return [...manifestMismatches(components, databases), ...(await recordedPathsExist(root, manifest))];
 }
 
 /** Run `checkProject` and refuse, naming each mismatch. Every command that acts on a project calls this first. */
-export async function refuseUnexpectedProject(root: string, manifest: ProjectManifest): Promise<void> {
+export async function refuseUnexpectedProject(root: string, manifest: Pick<ProjectManifest, 'spec'>): Promise<void> {
   const found = await checkProject(root, manifest);
   if (found.length > 0) throw refusal(found);
 }
