@@ -150,7 +150,7 @@ jobs:
         env:
           npm_config_ignore_scripts: 'true'
         with:
-          eas-version: 24.12.1
+          eas-version: 24.14.0
           token: ${{ secrets.EXPO__CI__RW_TOKEN }}
           packager: npm
 
@@ -279,7 +279,7 @@ jobs:
         env:
           npm_config_ignore_scripts: 'true'
         with:
-          eas-version: 24.12.1
+          eas-version: 24.14.0
           token: ${{ secrets.EXPO__CI__RW_TOKEN }}
           packager: npm
 
