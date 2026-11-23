@@ -23,7 +23,7 @@ import {
   tripped,
   until,
 } from './guard-helpers.ts';
-import { freshObject, inObject, userTables } from './helpers.ts';
+import { freshObject, inObject, rows, userTables } from './helpers.ts';
 import type { Stub } from './helpers.ts';
 
 const FAR = 600_000;
@@ -125,13 +125,19 @@ describe('start', () => {
     expect(records.setAlarm).toEqual([]);
   });
 
-  it('with the alarm already set writes nothing and marks nothing', async () => {
+  it('with the alarm already set and no trip to clear writes nothing and marks nothing', async () => {
     const stub = freshObject();
     const at = Date.now() + FAR;
     await stub.schedule('ok', { at });
+    const stored = (state: DurableObjectState) => ({
+      rows: rows(state),
+      kv: [...state.storage.kv.list()],
+    });
+    const before = await inObject(stub, (_instance, state) => stored(state));
     const next = await evicted(stub);
     clearRecords();
     await next.touch();
+    expect(await inObject(next, (_instance, state) => stored(state))).toEqual(before);
     expect(records.setAlarm).toEqual([]);
     expect(records.starts).toEqual([{ marked: false, pending: false }]);
     expect(await alarmOf(next)).toBe(at);

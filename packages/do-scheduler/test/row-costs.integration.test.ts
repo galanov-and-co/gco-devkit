@@ -65,6 +65,28 @@ describe('row costs', () => {
     });
   });
 
+  it('a repeating task writes 3 on a last attempt that fails and 5 on one that succeeds', async () => {
+    const fails = freshObject();
+    await fails.schedule('ok', { ref: 'later', at: T0 + 60 * MINUTE });
+    await fails.schedule('doomed', { ref: 'r', cron: '*/5 * * * *' });
+    vi.setSystemTime(T0 + 5 * MINUTE);
+    const failing = await inObject(fails, (_instance, state) => spyOnSql(state));
+    expect(await runDurableObjectAlarm(fails)).toBe(true);
+    expect(failing.written()).toBe(3);
+    failing.exec.mockRestore();
+    vi.setSystemTime(T0);
+    const succeeds = freshObject();
+    await succeeds.schedule('ok', { ref: 'later', at: T0 + 60 * MINUTE });
+    await succeeds.schedule('flaky', { ref: 'r', cron: '*/5 * * * *' });
+    vi.setSystemTime(T0 + 5 * MINUTE);
+    expect(await runDurableObjectAlarm(succeeds)).toBe(true);
+    vi.setSystemTime(T0 + 6 * MINUTE);
+    const succeeding = await inObject(succeeds, (_instance, state) => spyOnSql(state));
+    expect(await runDurableObjectAlarm(succeeds)).toBe(true);
+    expect(succeeding.written()).toBe(5);
+    succeeding.exec.mockRestore();
+  });
+
   it('scheduling a task again in place writes 2 rows too', async () => {
     const stub = freshObject();
     await stub.schedule('ok', { ref: 'r', at: T0 + 10 * MINUTE });

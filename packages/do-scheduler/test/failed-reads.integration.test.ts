@@ -6,12 +6,7 @@ import { evictDurableObject } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DAY_MS, FAILED_RETENTION_MS } from '../src/failed.js';
-import {
-  FAILED_COUNT_LIMIT,
-  FAILED_DELETE_LIMIT,
-  deleteFailedBefore,
-  failedTasks,
-} from '../src/queries.js';
+import { FAILED_DELETE_LIMIT, deleteFailedBefore, failedTasks } from '../src/queries.js';
 import { FAILED_CHECKED_KEY, TABLE } from '../src/table.js';
 import { MINUTE, T0, freshObject, inObject, startClock, stopClock } from './helpers.ts';
 import type { Stub } from './helpers.ts';
@@ -126,9 +121,9 @@ describe('failed reads', () => {
   });
 
   it('counts up to the limit and lists the oldest 100', async () => {
-    const stub = await withFailed(FAILED_COUNT_LIMIT + 1);
+    const stub = await withFailed(1001);
     const status = await stub.status();
-    expect(status.failedTaskCount).toBe(FAILED_COUNT_LIMIT);
+    expect(status.failedTaskCount).toBe(1000);
     expect(status.failedTasks).toHaveLength(100);
     expect(status.failedTasks[0]?.ref).toBe('f-1');
   });
