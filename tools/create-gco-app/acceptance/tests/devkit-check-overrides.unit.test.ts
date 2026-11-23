@@ -217,6 +217,77 @@ describe('require-override-checker — a checker with the false-STALE peer probe
   });
 });
 
+// The shape of a real removal: `--apply` deletes entries with their comments, and `pnpm install --lockfile-only` drops
+// the same entries from the lockfile's `overrides` (measured with pnpm 11.28.11) and moves nothing else.
+const WORKSPACE_BEFORE = `packages:
+  - .
+allowBuilds:
+  esbuild: false
+minimumReleaseAge: 1440
+overrides:
+  # why this one
+  stale: 1.0.0
+  kept: 2.0.0
+peerDependencyRules:
+  ignoreMissing:
+    - x
+  allowedVersions:
+    # why this allowance
+    a>b: '1'
+    c>d: '2'
+`;
+const WORKSPACE_AFTER = WORKSPACE_BEFORE.replace('  # why this one\n  stale: 1.0.0\n', '').replace(
+  "    # why this allowance\n    a>b: '1'\n",
+  '',
+);
+const LOCK_BEFORE = `lockfileVersion: '9.0'
+
+overrides:
+  stale: 1.0.0
+  kept: 2.0.0
+
+importers:
+
+  .:
+    dependencies:
+      kept:
+        specifier: 2.0.0
+        version: 2.0.0
+
+packages:
+
+  kept@2.0.0:
+    resolution: {integrity: sha512-good}
+`;
+const LOCK_AFTER = LOCK_BEFORE.replace('  stale: 1.0.0\n', '');
+
+describe('shared Renovate preset — the override checker reaches its floor without waiting for the npm group', () => {
+  it('gives the checker its own group, on no schedule, after the npm group rule it must override', async () => {
+    const preset = JSON.parse(
+      await readFile(path.join(DEVKIT_ROOT, 'configs/renovate/default.json'), 'utf8'),
+    ) as { packageRules: readonly Record<string, unknown>[] };
+    const npmGroup = preset.packageRules.findIndex(
+      (rule) => rule.groupName === 'npm non-major dependencies',
+    );
+    const own = preset.packageRules.findIndex(
+      (rule) =>
+        (rule.matchPackageNames as string[] | undefined)?.includes(
+          '@galanov-and-co/check-stale-overrides',
+        ) === true,
+    );
+    expect(own).toBeGreaterThan(npmGroup);
+    const { description, ...shape } = preset.packageRules[own] ?? {};
+    expect(typeof description).toBe('string');
+    expect(shape).toStrictEqual({
+      matchManagers: ['npm'],
+      matchPackageNames: ['@galanov-and-co/check-stale-overrides'],
+      groupName: 'check-stale-overrides',
+      groupSlug: 'check-stale-overrides',
+      schedule: ['at any time'],
+    });
+  });
+});
+
 describe('apply-override-change — the artifact is untrusted data', () => {
   let root: string;
   let artifact: string;
@@ -252,14 +323,18 @@ describe('apply-override-change — the artifact is untrusted data', () => {
 
   it('copies an allowed change into the workspace', async () => {
     const { applyOverrideChange } = await loadGuard();
-    await put(artifact, 'pnpm-workspace.yaml', 'new\n');
-    await put(artifact, 'pnpm-lock.yaml', 'new lock\n');
+    await put(workspace, 'pnpm-workspace.yaml', WORKSPACE_BEFORE);
+    await put(workspace, 'pnpm-lock.yaml', LOCK_BEFORE);
+    await put(artifact, 'pnpm-workspace.yaml', WORKSPACE_AFTER);
+    await put(artifact, 'pnpm-lock.yaml', LOCK_AFTER);
     expect([...(await applyOverrideChange(artifact, workspace))].sort()).toEqual([
       'pnpm-lock.yaml',
       'pnpm-workspace.yaml',
     ]);
-    expect(await readFile(path.join(workspace, 'pnpm-workspace.yaml'), 'utf8')).toBe('new\n');
-    expect(await readFile(path.join(workspace, 'pnpm-lock.yaml'), 'utf8')).toBe('new lock\n');
+    expect(await readFile(path.join(workspace, 'pnpm-workspace.yaml'), 'utf8')).toBe(
+      WORKSPACE_AFTER,
+    );
+    expect(await readFile(path.join(workspace, 'pnpm-lock.yaml'), 'utf8')).toBe(LOCK_AFTER);
     expect(await readFile(path.join(workspace, 'frontend/pnpm-lock.yaml'), 'utf8')).toBe('old\n');
   });
 
@@ -318,6 +393,73 @@ describe('apply-override-change — the artifact is untrusted data', () => {
       'frontend/pnpm-lock.yaml',
     );
     expect(await readFile(path.join(elsewhere, 'pnpm-lock.yaml'), 'utf8')).toBe('untouched\n');
+  });
+
+  it('accepts the whole overrides and peer blocks going, when nothing else sat in them', async () => {
+    const { applyOverrideChange } = await loadGuard();
+    const before =
+      "packages:\n  - .\noverrides:\n  # why\n  a: 1.0.0\npeerDependencyRules:\n  allowedVersions:\n    b>c: '2'\n";
+    await put(workspace, 'pnpm-workspace.yaml', before);
+    await put(artifact, 'pnpm-workspace.yaml', 'packages:\n  - .\n');
+    await expect(applyOverrideChange(artifact, workspace)).resolves.toEqual([
+      'pnpm-workspace.yaml',
+    ]);
+  });
+
+  it.each([
+    [
+      'repoints a kept override',
+      WORKSPACE_BEFORE.replace('kept: 2.0.0', 'kept: npm:attacker-pkg@1.0.0'),
+    ],
+    ['adds an override', WORKSPACE_AFTER.replace('kept: 2.0.0', 'kept: 2.0.0\n  added: 1.0.0')],
+    ['adds a setting', `${WORKSPACE_AFTER}dangerouslyAllowAllBuilds: true\n`],
+    ['edits a protected block', WORKSPACE_AFTER.replace('esbuild: false', 'esbuild: true')],
+    [
+      'drops a setting outside the two blocks',
+      WORKSPACE_AFTER.replace('minimumReleaseAge: 1440\n', ''),
+    ],
+    ['drops a sibling peer rule', WORKSPACE_AFTER.replace('  ignoreMissing:\n    - x\n', '')],
+    ['adds a comment', `# planted\n${WORKSPACE_AFTER}`],
+  ])('refuses a workspace file that %s, and writes nothing', async (_name, tampered) => {
+    const { applyOverrideChange } = await loadGuard();
+    await put(workspace, 'pnpm-workspace.yaml', WORKSPACE_BEFORE);
+    await put(workspace, 'pnpm-lock.yaml', LOCK_BEFORE);
+    await put(artifact, 'pnpm-workspace.yaml', tampered);
+    await put(artifact, 'pnpm-lock.yaml', LOCK_AFTER);
+    await expect(applyOverrideChange(artifact, workspace)).rejects.toThrow('pnpm-workspace.yaml');
+    expect(await readFile(path.join(workspace, 'pnpm-workspace.yaml'), 'utf8')).toBe(
+      WORKSPACE_BEFORE,
+    );
+    expect(await readFile(path.join(workspace, 'pnpm-lock.yaml'), 'utf8')).toBe(LOCK_BEFORE);
+  });
+
+  it.each([
+    ['moves a resolution', LOCK_AFTER.replace('sha512-good', 'sha512-evil')],
+    ['repoints an importer', LOCK_AFTER.replace('version: 2.0.0', 'version: 2.0.1')],
+    [
+      'adds a tarball',
+      LOCK_AFTER.replace('{integrity: sha512-good}', '{tarball: https://evil.example/x.tgz}'),
+    ],
+    ['adds an override', LOCK_AFTER.replace('kept: 2.0.0', 'kept: 2.0.0\n  added: 1.0.0')],
+    [
+      'drops a package',
+      LOCK_AFTER.replace('  kept@2.0.0:\n    resolution: {integrity: sha512-good}\n', ''),
+    ],
+  ])('refuses a lockfile that %s, and writes nothing', async (_name, tampered) => {
+    const { applyOverrideChange } = await loadGuard();
+    await put(workspace, 'pnpm-workspace.yaml', WORKSPACE_BEFORE);
+    await put(workspace, 'frontend/pnpm-lock.yaml', LOCK_BEFORE);
+    await put(artifact, 'pnpm-workspace.yaml', WORKSPACE_AFTER);
+    await put(artifact, 'frontend/pnpm-lock.yaml', tampered);
+    await expect(applyOverrideChange(artifact, workspace)).rejects.toThrow(
+      'frontend/pnpm-lock.yaml',
+    );
+    expect(await readFile(path.join(workspace, 'pnpm-workspace.yaml'), 'utf8')).toBe(
+      WORKSPACE_BEFORE,
+    );
+    expect(await readFile(path.join(workspace, 'frontend/pnpm-lock.yaml'), 'utf8')).toBe(
+      LOCK_BEFORE,
+    );
   });
 
   it('refuses an artifact without the workspace file, because --apply always edits it', async () => {

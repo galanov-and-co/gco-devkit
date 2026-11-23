@@ -1,7 +1,8 @@
 name: 'Apply Override Change'
 description: >-
   Copy the files `check-stale-overrides --apply` edited from an untrusted artifact into the checkout, refusing any
-  path outside the three it may edit, any symlink, and any target the checkout does not hold as a regular file.
+  path outside the three it may edit, any symlink, any target the checkout does not hold as a regular file, and any
+  content change other than override entries being removed.
 
 inputs:
   artifact-dir:

@@ -3,6 +3,10 @@
 // The artifact was written by a job that ran the consumer's dependency code, so it is untrusted data. The job running
 // this holds the org bot App's key. Everything is checked before anything is written: one refused entry leaves the
 // checkout untouched. `node:` builtins only, so the job holding the key installs nothing.
+//
+// Content is held to what `--apply` produces: entries leave `overrides` and `peerDependencyRules.allowedVersions`, and
+// entries leave the lockfile's `overrides`. No line is added or edited, so a tampered file cannot repoint a package.
+// A re-resolution that moved a package is refused too: the run goes red and a person makes that change.
 
 import { appendFile, lstat, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -44,6 +48,84 @@ const assertRegularTarget = async (workspace, relative) => {
   }
 };
 
+const indentOf = (line) => line.length - line.trimStart().length;
+const isComment = (line) => line.trimStart().startsWith('#');
+
+/** The lines that carry meaning. Blank lines and whole-line comments do not. */
+const significantLines = (text) =>
+  text.split('\n').filter((line) => line.trim() !== '' && !isComment(line));
+
+/** Splits lines into the blocks that start at `indent`: each a head line and the deeper lines under it. */
+const splitBlocks = (lines, indent) => {
+  const blocks = [];
+  for (const line of lines) {
+    if (blocks.length === 0 || indentOf(line) <= indent) blocks.push({ head: line, body: [] });
+    else blocks.at(-1).body.push(line);
+  }
+  return blocks;
+};
+
+const sameLines = (a, b) => a.length === b.length && a.every((line, index) => line === b[index]);
+
+/** `after` is `before` with some one-line entries gone, in order, and at least one left. */
+const dropsEntries = (before, after) => {
+  if (after.length === 0 || !before.every((line) => indentOf(line) === indentOf(before[0]))) {
+    return false;
+  }
+  let cursor = 0;
+  return after.every((line) => {
+    while (cursor < before.length && before[cursor] !== line) cursor += 1;
+    cursor += 1;
+    return cursor <= before.length;
+  });
+};
+
+/**
+ * Whether `after` is `before` with only what `rules` permits gone. `rules` maps a block's head line, unindented, to `shrink`
+ * (may this body become that one) and `drop` (may this block go whole). Any other block must stay byte-identical.
+ */
+const onlyShrinks = (before, after, indent, rules) => {
+  const kept = splitBlocks(after, indent);
+  let cursor = 0;
+  for (const block of splitBlocks(before, indent)) {
+    const candidate = kept[cursor];
+    const rule = rules[block.head.trimStart()];
+    if (candidate?.head === block.head) {
+      if (!sameLines(block.body, candidate.body) && !rule?.shrink(block.body, candidate.body)) {
+        return false;
+      }
+      cursor += 1;
+    } else if (!rule?.drop(block.body)) {
+      return false;
+    }
+  }
+  return cursor === kept.length;
+};
+
+const ENTRIES = { shrink: dropsEntries, drop: () => true };
+const PEER_RULES = { 'allowedVersions:': ENTRIES };
+const LOCKFILE_RULES = { 'overrides:': ENTRIES };
+const WORKSPACE_RULES = {
+  'overrides:': ENTRIES,
+  'peerDependencyRules:': {
+    shrink: (before, after) => onlyShrinks(before, after, indentOf(before[0]), PEER_RULES),
+    drop: (body) =>
+      splitBlocks(body, indentOf(body[0])).every(
+        (child) => child.head.trimStart() === 'allowedVersions:',
+      ),
+  },
+};
+
+/** Refuses a file whose change is anything but entries leaving the blocks `--apply` edits. */
+const assertOnlyRemovals = (file, before, after) => {
+  const known = new Set(before.split('\n'));
+  const planted = after.split('\n').some((line) => isComment(line) && !known.has(line));
+  const rules = file === WORKSPACE_FILE ? WORKSPACE_RULES : LOCKFILE_RULES;
+  if (planted || !onlyShrinks(significantLines(before), significantLines(after), 0, rules)) {
+    throw new Error(`artifact changes ${file} beyond removing override entries`);
+  }
+};
+
 /**
  * Copies the artifact's files into the workspace.
  *
@@ -60,9 +142,14 @@ export const applyOverrideChange = async (artifactDir, workspace) => {
   if (!files.includes(WORKSPACE_FILE)) throw new Error(`artifact lacks ${WORKSPACE_FILE}`);
 
   for (const file of files) await assertRegularTarget(workspace, file);
+  const changes = [];
   for (const file of files) {
-    await writeFile(path.join(workspace, file), await readFile(path.join(artifactDir, file)));
+    const content = await readFile(path.join(artifactDir, file));
+    const current = await readFile(path.join(workspace, file));
+    assertOnlyRemovals(file, current.toString('utf8'), content.toString('utf8'));
+    changes.push({ file, content });
   }
+  for (const { file, content } of changes) await writeFile(path.join(workspace, file), content);
   return files;
 };
 
