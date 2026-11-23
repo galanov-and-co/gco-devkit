@@ -85,6 +85,11 @@ jobs:
             exit $EXIT_CODE
           fi
 
+      # Before --apply: a removal below the floor can be wrong and still pass every required check.
+      - name: Require a sound checker
+        if: steps.check.outputs.stale == 'true'
+        uses: galanov-and-co/gco-devkit/.github/actions/require-override-checker@v1
+
       - name: Apply override cleanup
         if: steps.check.outputs.stale == 'true'
         run: npx check-stale-overrides --apply

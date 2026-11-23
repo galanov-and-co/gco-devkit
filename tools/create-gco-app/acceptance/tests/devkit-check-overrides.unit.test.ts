@@ -52,6 +52,10 @@ const GUARD = path.join(
   DEVKIT_ROOT,
   '.github/actions/apply-override-change/apply-override-change.mjs',
 );
+const FLOOR_GUARD = path.join(
+  DEVKIT_ROOT,
+  '.github/actions/require-override-checker/require-override-checker.mjs',
+);
 const KEY_SECRET = 'GH__CI__ORG_BOT_PRIVATE_KEY';
 
 const loadWorkflow = async (): Promise<{ text: string; workflow: Workflow }> => {
@@ -148,6 +152,59 @@ describe('gco-check-overrides.yml — the App key stays away from dependency cod
       [...ALLOWED_PATHS].sort(),
     );
     expect(upload?.with?.['retention-days']).toBe(1);
+  });
+});
+
+describe('require-override-checker — a checker with the false-STALE peer probe removes nothing', () => {
+  let workspace: string;
+
+  const lockChecker = async (version: string): Promise<void> => {
+    const directory = path.join(workspace, 'node_modules/@galanov-and-co/check-stale-overrides');
+    await mkdir(directory, { recursive: true });
+    await writeFile(path.join(directory, 'package.json'), JSON.stringify({ version }));
+  };
+  const loadFloorGuard = async (): Promise<{
+    readonly requireOverrideChecker: (workspace: string) => Promise<string>;
+  }> =>
+    (await import(pathToFileURL(FLOOR_GUARD).href)) as {
+      readonly requireOverrideChecker: (workspace: string) => Promise<string>;
+    };
+
+  beforeEach(async () => {
+    workspace = await mkdtemp(path.join(tmpdir(), 'require-override-checker-'));
+  });
+
+  afterEach(async () => {
+    await rm(workspace, { recursive: true, force: true });
+  });
+
+  it('runs after the check and before --apply, only when something is stale, and cannot be skipped', async () => {
+    const { workflow } = await loadWorkflow();
+    const steps = workflow.jobs['check-overrides']?.steps ?? [];
+    const guard = steps.findIndex((step) => step.uses?.includes('require-override-checker'));
+    const check = steps.findIndex((step) => step.id === 'check');
+    const apply = steps.findIndex((step) => step.run?.includes('--apply'));
+    expect(guard).toBeGreaterThan(check);
+    expect(guard).toBeLessThan(apply);
+    expect(steps[guard]?.if).toBe("steps.check.outputs.stale == 'true'");
+    expect(steps[guard]?.['continue-on-error']).toBeUndefined();
+  });
+
+  it.each(['3.0.2', '3.0.10', '3.1.0', '4.0.0'])('accepts %s', async (version) => {
+    const { requireOverrideChecker } = await loadFloorGuard();
+    await lockChecker(version);
+    await expect(requireOverrideChecker(workspace)).resolves.toBe(version);
+  });
+
+  it.each(['3.0.1', '3.0.0', '2.9.9', '3.0.2-rc.1', 'latest'])('refuses %s', async (version) => {
+    const { requireOverrideChecker } = await loadFloorGuard();
+    await lockChecker(version);
+    await expect(requireOverrideChecker(workspace)).rejects.toThrow(/3\.0\.2/);
+  });
+
+  it('refuses when the installed version cannot be read', async () => {
+    const { requireOverrideChecker } = await loadFloorGuard();
+    await expect(requireOverrideChecker(workspace)).rejects.toThrow(/3\.0\.2/);
   });
 });
 
