@@ -7,7 +7,7 @@
  * Usage in generated client.ts:
  * ```ts
  * import { createClient } from "@packages/openapi-toolkit/client";
- * const client = createClient("/api");
+ * const client = createClient("/api", { httpErrors: "return" });
  * export const { customInstance, configure } = client;
  * ```
  *
@@ -42,6 +42,33 @@ export interface ClientOptions {
   origin?: string;
   /** Interceptors applied in order before every fetch. */
   interceptors?: Interceptor[];
+}
+
+/**
+ * What a non-2xx response does. Required, so a client.ts generated before this option existed fails to compile rather
+ * than silently changing behaviour.
+ * - `return`: resolve with `{ data, status, headers }`, the union fetch-mode clients are typed with.
+ * - `reject`: reject with {@link ApiError}. TanStack Query enters its error state, retries and runs `onError` only on a
+ *   rejection, so react-query-mode clients use this.
+ */
+export type HttpErrorMode = 'return' | 'reject';
+
+/** A non-2xx response in `reject` mode. `data` is the parsed JSON body, or `undefined` when it is empty or not JSON. */
+export class ApiError<TData = unknown> extends Error {
+  readonly status: number;
+  readonly data: TData | undefined;
+  readonly headers: Headers;
+
+  constructor(response: Response, data: TData | undefined) {
+    super(
+      `HTTP ${response.status}: ${response.statusText}` +
+        (data !== undefined ? ` — ${JSON.stringify(data)}` : ''),
+    );
+    this.name = 'ApiError';
+    this.status = response.status;
+    this.data = data;
+    this.headers = response.headers;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -87,10 +114,14 @@ function parseJsonOrUndefined(text: string): unknown {
  *
  * @param defaultBaseUrl - The default base URL (e.g. `"/api"`).
  *   Typically the `api.prefix` of the called component.
+ * @param mode - `httpErrors` picks what a non-2xx response does; see {@link HttpErrorMode}.
  * @returns `{ customInstance, configure }` — the mutator function and a
  *   runtime configuration setter.
  */
-export function createClient(defaultBaseUrl: string): {
+export function createClient(
+  defaultBaseUrl: string,
+  mode: { httpErrors: HttpErrorMode },
+): {
   customInstance: <T>(url: string, options?: RequestInit) => Promise<T>;
   configure: (options: ClientOptions) => void;
 } {
@@ -124,9 +155,10 @@ export function createClient(defaultBaseUrl: string): {
    *
    * @param url     - The path (e.g. "/health"). Prepended with the instance's baseUrl.
    * @param options - Optional RequestInit (method, headers, body, signal, etc.).
-   * @returns Discriminated-union response wrapper: { data: T, status, headers }, for every HTTP response. On a
-   *   non-2xx whose body is empty or not JSON, `data` is `undefined` whatever the generated type says, so read an
-   *   error body with optional chaining (`r.data?.code`). Rejects only when no complete response arrived.
+   * @returns Discriminated-union response wrapper: { data: T, status, headers }. In `return` mode that covers every
+   *   HTTP response: on a non-2xx whose body is empty or not JSON, `data` is `undefined` whatever the generated type
+   *   says, so read an error body with optional chaining (`r.data?.code`), and only a transport failure rejects. In
+   *   `reject` mode a non-2xx rejects with {@link ApiError}.
    */
   async function customInstance<T>(url: string, options?: RequestInit): Promise<T> {
     const fullUrl = baseUrl.replace(/\/$/, '') + '/' + url.replace(/^\//, '');
@@ -146,6 +178,12 @@ export function createClient(defaultBaseUrl: string): {
       // No interceptors: call fetch() with the string URL directly.
       // This works with relative URLs in both browser and Workers environments.
       response = await fetch(fullUrl, options);
+    }
+
+    if (!response.ok && mode.httpErrors === 'reject') {
+      // The status arrived, so a body that fails while reading is still this HTTP error rather than a transport one.
+      const text = await response.text().catch(() => '');
+      throw new ApiError(response, parseJsonOrUndefined(text) ?? undefined);
     }
 
     if (!response.ok) {

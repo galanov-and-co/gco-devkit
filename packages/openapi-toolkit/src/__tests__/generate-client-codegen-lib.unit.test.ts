@@ -122,7 +122,7 @@ describe('buildClientTs', () => {
 
   it('calls createClient with the api.prefix', () => {
     const content = buildClientTs({ apiPrefix: '/api' });
-    expect(content).toContain(`createClient("/api")`);
+    expect(content).toContain(`createClient("/api", { httpErrors: "return" })`);
   });
 
   it('exports customInstance with Orval fetch signature (url, options?)', () => {
@@ -147,9 +147,20 @@ describe('buildClientTs', () => {
     expect(content).not.toContain('RequestConfig');
   });
 
+  it('rejects and exports ErrorType in react-query mode only', () => {
+    const hooks = buildClientTs({ apiPrefix: '/api', clientMode: 'react-query' });
+    expect(hooks).toContain(`createClient("/api", { httpErrors: "reject" })`);
+    expect(hooks).toContain('export type ErrorType<TData> = ApiError<TData>;');
+    for (const clientMode of ['fetch', undefined] as const) {
+      const plain = buildClientTs({ apiPrefix: '/api', clientMode });
+      expect(plain).toContain(`{ httpErrors: "return" }`);
+      expect(plain).not.toContain('ErrorType');
+    }
+  });
+
   it('uses the correct prefix for /edge', () => {
     const content = buildClientTs({ apiPrefix: '/edge' });
-    expect(content).toContain(`createClient("/edge")`);
+    expect(content).toContain(`createClient("/edge", { httpErrors: "return" })`);
   });
 });
 
