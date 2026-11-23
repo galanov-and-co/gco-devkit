@@ -1,7 +1,6 @@
 /**
- * Scope "row costs": a task that runs once costs 2 rows written to schedule, the row and its index row, and 3 more to
- * fire and delete, 4 on its last attempt; a repeating task costs 2 to schedule and 4 to fire; a last attempt that
- * fails writes 3. Counted from each statement cursor's `rowsWritten` as workerd reports it.
+ * Scope "row costs": the rows each operation writes, counted from each statement cursor's `rowsWritten` as workerd
+ * reports it.
  */
 import { runDurableObjectAlarm } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
