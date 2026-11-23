@@ -84,7 +84,8 @@ export class Room extends DurableObject<Env> {
 - `ref` is text naming the row the task is for; leave it out for an object-wide task. A row carries no payload: the
   handler reads its data from the row `ref` names.
 - A task is `{ run, attempts?, giveUp? }`. `run` gets `{ ref, attempt }`; a throw or a rejection is a failed attempt.
-  `attempts` defaults to 3. `giveUp` runs once after the last failed attempt.
+  `attempts` defaults to 3. `giveUp` runs once after the last failed attempt, unless the object dies or a Workers block
+  stops storage during it.
 
 ## Repeating tasks
 
@@ -129,8 +130,9 @@ none is due. For each:
    its first match after the start of that attempt, where it starts again at attempt 1; its `failed_at` stays until
    a success clears it. After the last failure `giveUp` runs and the failure is
    logged. A failed attempt of a task scheduled again or cancelled during it neither retries nor gives up: the new
-   schedule, or the cancel, stands. A handler that kills the object on its last attempt leaves the row failed with no `giveUp` and no log
-   line; the daily step reports it.
+   schedule, or the cancel, stands. A handler that kills the object on its last attempt, or a Workers block that stops
+   storage during it, leaves the row failed with no `giveUp` and no `scheduler_task_gave_up` line; `status()` lists it
+   and the daily step reports it.
 4. A row whose task name the code no longer registers is marked failed and logged, rather than waking the object
    forever. So is a repeating row whose expression no longer parses: it gets `failed_at` and no `due_at`.
 
@@ -246,9 +248,9 @@ it, and the host prepares nothing.
 | `failed_at` | When the task gave up; a repeating task's success clears it |
 | `created_at`, `updated_at` | Unix ms |
 
-It is `STRICT` and `WITHOUT ROWID`. Besides its key it has one index, `__scheduled_task_by_due_at`, on `due_at`
-`WHERE due_at IS NOT NULL`: it holds only armed rows. The due read and the earliest-due read both filter on `due_at`,
-so SQLite uses it; only `status()` and the daily step read the whole table.
+It is `STRICT` and `WITHOUT ROWID`. Besides its key it has two partial indexes: `__scheduled_task_by_due_at` holds only
+armed rows and serves the due read and the earliest-due read; `__scheduled_task_by_failed_at` holds only failed rows
+and serves `status()` and the daily step. No call reads the whole table.
 
 - **Created by `schedule()` only**, at its first call in a wake, after which an in-memory flag skips the check. A
   `cancel()` or an alarm on an object without the table creates nothing and writes nothing, so an object that never
@@ -271,14 +273,15 @@ Rows written, as each statement's `rowsWritten` reports them under workerd:
 | Fire it and delete it | 3 (the write-ahead update: the row and its index row; the delete: 1) |
 | Schedule a repeating task | 2, as a task that runs once |
 | Fire a repeating task | 4 (the write-ahead update and the move to the next match: the row and its index row each) |
+| A write that leaves `failed_at` set | 1 more, for the failed index; clearing it adds none |
 | Each `setAlarm()` | 1, billed as a row written; made only when the alarm's time changes |
 | Creating the table | Once per object, at its first `schedule()`, with one KV write (the daily step's first time) |
 | The daily step | At most once a day: one KV write, plus the deleted rows |
 
 Reads: the scheduler reads the alarm at most once per wake, and again after a failed alarm write; `start()` and
 `status()` each read it too. A `schedule()` after the first in a wake runs one statement. Each `status()` and the daily
-step read the whole table once, for the failed rows' count and the oldest 100; the daily step scans it again to delete
-only when the oldest failed row is past 30 days.
+step read every failed row once, through their index, for the count and the oldest 100; armed rows add no read. The
+daily step reads the failed rows again to delete only when the oldest is past 30 days.
 
 ## Logs
 
