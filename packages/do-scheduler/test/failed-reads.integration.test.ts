@@ -167,7 +167,7 @@ describe('failed reads', () => {
   });
 
   it('deletes one batch a step, oldest first, and stores its time only once drained', async () => {
-    const stub = await withFailed(2 * FAILED_DELETE_LIMIT + 5, T0 - FAILED_RETENTION_MS - DAY_MS);
+    const stub = await withFailed(2005, T0 - FAILED_RETENTION_MS - DAY_MS);
     const before = T0 - 2 * DAY_MS;
     await inObject(stub, (_instance, state) => state.storage.kv.put(FAILED_CHECKED_KEY, before));
     await evictDurableObject(stub);
@@ -187,9 +187,9 @@ describe('failed reads', () => {
       }));
     };
     expect(await step()).toEqual({
-      left: FAILED_DELETE_LIMIT + 5,
+      left: 1005,
       checked: before,
-      oldest: `f-${String(FAILED_DELETE_LIMIT + 1)}`,
+      oldest: 'f-1001',
     });
     // A new instance resumes: nothing about the backlog is held in memory.
     await evictDurableObject(stub);
