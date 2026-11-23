@@ -19,7 +19,7 @@ export class AlarmKeeper {
   #known = false;
   #at: number | null = null;
   #running = false;
-  /** A write failed: the alarm may not hold the earliest `due_at`, so the next call sets it from the table. */
+  /** A read or write failed: the alarm may not hold the earliest `due_at`, so the next call sets it from the table. */
   #repair = false;
 
   constructor(
@@ -28,6 +28,11 @@ export class AlarmKeeper {
     private readonly guard: () => AlarmGuard,
     private readonly tableKnown: () => boolean,
   ) {}
+
+  /** A failed alarm call has not been repaired: the alarm may not hold the earliest `due_at`. */
+  get needsRepair(): boolean {
+    return this.#repair;
+  }
 
   /** After a `schedule()` of `dueAt`: re-arms for an earlier time, or when no alarm is set while rows are armed. */
   async scheduled(dueAt: number): Promise<void> {
@@ -145,7 +150,13 @@ export class AlarmKeeper {
 
   async #read(): Promise<void> {
     if (!this.#known) {
-      const at = await this.storage.getAlarm();
+      let at: number | null;
+      try {
+        at = await this.storage.getAlarm();
+      } catch (error) {
+        this.#repair = true;
+        throw error;
+      }
       // A run that began during the read now owns the alarm's time; the read is stale.
       if (!this.#known) {
         this.#at = at;

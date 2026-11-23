@@ -210,6 +210,115 @@ describe('breaker', () => {
     expect(await alarmOf(stub)).toBe(T0);
   });
 
+  it('a reset on a tripped object with no armed row clears the trip and sets no alarm', async () => {
+    guardOptions.maxWakesPerHour = 1;
+    capture('error');
+    const stub = freshObject();
+    await tripped(stub, 1);
+    await stub.cancel('loop', { ref: 'l' });
+    const next = await evicted(stub);
+    clearRecords();
+    await next.resetBreaker();
+    expect(await tripKey(next)).toBeUndefined();
+    expect(records.setAlarm).toEqual([]);
+    expect(await alarmOf(next)).toBeNull();
+  });
+
+  it('a reset during the tripping run leaves the alarm to the run end', async () => {
+    guardOptions.maxWakesPerHour = 1;
+    capture('error');
+    const stub = freshObject();
+    await stub.schedule('ok', { ref: 'first', at: T0 });
+    await runDurableObjectAlarm(stub);
+    await stub.schedule('slow', { ref: 'r', at: T0 });
+    await stub.schedule('ok', { ref: 'next', at: T0 + MINUTE });
+    const run = runDurableObjectAlarm(stub);
+    await until(() => journal.at(-1)?.task === 'slow');
+    expect(await tripKey(stub)).toBeDefined();
+    clearRecords();
+    await stub.resetBreaker();
+    expect(records.setAlarm).toEqual([]);
+    gate.open = true;
+    await run;
+    expect(records.setAlarm).toHaveLength(1);
+    expect(await alarmOf(stub)).toBe(T0 + MINUTE);
+  });
+
+  it('two resets retrying a failed re-arm keep the retry, and a pair that succeeds writes once', async () => {
+    guardOptions.maxWakesPerHour = 1;
+    capture('error');
+    const stub = freshObject();
+    await tripped(stub, 1);
+    faults.setAlarm = capError();
+    const both = (): Promise<unknown> =>
+      inObject(stub, (instance) =>
+        Promise.allSettled([instance.scheduler.resetBreaker(), instance.scheduler.resetBreaker()]),
+      );
+    await both();
+    await both();
+    expect(await alarmOf(stub)).toBeNull();
+    clearFaults();
+    clearRecords();
+    await both();
+    expect(records.setAlarm).toHaveLength(1);
+    expect(await alarmOf(stub)).toBe(T0);
+  });
+
+  it('a reset during the tripping run whose end write fails leaves the re-arm to the next reset', async () => {
+    guardOptions.maxWakesPerHour = 1;
+    capture('error');
+    const stub = freshObject();
+    await stub.schedule('ok', { ref: 'first', at: T0 });
+    await runDurableObjectAlarm(stub);
+    await stub.schedule('slow', { ref: 'r', at: T0 });
+    await stub.schedule('ok', { ref: 'next', at: T0 + MINUTE });
+    const run = runDurableObjectAlarm(stub);
+    await until(() => journal.at(-1)?.task === 'slow');
+    await stub.resetBreaker();
+    faults.setAlarm = capError();
+    gate.open = true;
+    await run;
+    clearFaults();
+    expect(await alarmOf(stub)).toBeNull();
+    clearRecords();
+    await stub.resetBreaker();
+    expect(records.setAlarm).toHaveLength(1);
+    expect(await alarmOf(stub)).toBe(T0 + MINUTE);
+    clearRecords();
+    await stub.resetBreaker();
+    expect(records.setAlarm).toEqual([]);
+  });
+
+  it('a reset on an object not tripped repairs a failed alarm write, and rejects while the block holds', async () => {
+    capture('error');
+    const stub = freshObject();
+    await stub.schedule('ok', { ref: 'far', at: T0 + 60 * MINUTE });
+    faults.setAlarm = capError();
+    await inObject(stub, async (instance) => {
+      await expect(
+        instance.scheduler.schedule('ok', { ref: 'near', at: T0 + 10 * MINUTE }),
+      ).rejects.toThrow(SpendLimitError);
+      await expect(instance.scheduler.resetBreaker()).rejects.toThrow(SpendLimitError);
+      clearFaults();
+      await instance.scheduler.resetBreaker();
+    });
+    expect(await alarmOf(stub)).toBe(T0 + 10 * MINUTE);
+  });
+
+  it('a reset whose read of the armed rows fails is retried by the next reset', async () => {
+    guardOptions.maxWakesPerHour = 1;
+    capture('error');
+    const stub = freshObject();
+    await tripped(stub, 1);
+    await inObject(stub, async (instance) => {
+      faults.sql = capError();
+      await expect(instance.scheduler.resetBreaker()).rejects.toThrow(SpendLimitError);
+      clearFaults();
+      await instance.scheduler.resetBreaker();
+    });
+    expect(await alarmOf(stub)).toBe(T0);
+  });
+
   it('while tripped, a schedule() from a caller, a handler and an RPC during a run writes its row and arms nothing', async () => {
     guardOptions.maxWakesPerHour = 1;
     const stub = freshObject();

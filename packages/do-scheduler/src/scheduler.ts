@@ -137,7 +137,7 @@ export function schedulerWithSteps<Tasks extends TaskMap>(
       return typedFailures('reset_breaker', async () => {
         // Clearing needs no successful read: an unreadable key is deleted like a tripped one.
         const state = breaker.state;
-        if (state === 'clear' && !resetRearmFailed) {
+        if (state === 'clear' && !resetRearmFailed && !alarm.needsRepair) {
           return;
         }
         if (state !== 'clear') {

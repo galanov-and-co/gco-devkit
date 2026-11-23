@@ -272,6 +272,22 @@ describe('alarm upkeep', () => {
     expect(result.alarm).toBe(T0 + MINUTE);
   });
 
+  it('a failed alarm read leaves the alarm for repair, so the next call sets it from the table', async () => {
+    const stub = freshObject();
+    await stub.schedule('ok', { ref: 'far', at: T0 + 60 * MINUTE });
+    await evictDurableObject(stub);
+    const result = await inObject(stub, async (instance, state) => {
+      vi.spyOn(state.storage, 'getAlarm').mockRejectedValueOnce(new Error('getAlarm failed'));
+      await expect(
+        instance.scheduler.schedule('ok', { ref: 'near', at: T0 + 10 * MINUTE }),
+      ).rejects.toThrow('getAlarm failed');
+      // Later than the alarm: only the repair, not this row's own time, can bring the alarm to `near`.
+      await instance.scheduler.schedule('ok', { ref: 'other', at: T0 + 90 * MINUTE });
+      return state.storage.getAlarm();
+    });
+    expect(result).toBe(T0 + 10 * MINUTE);
+  });
+
   it('after a failed alarm write, a cancel() of a row that never held the alarm sets it from the table', async () => {
     const stub = freshObject();
     await stub.schedule('ok', { ref: 'far', at: T0 + 60 * MINUTE });
