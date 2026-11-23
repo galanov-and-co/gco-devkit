@@ -129,8 +129,9 @@ none is due. For each:
    its first match after the start of that attempt, where it starts again at attempt 1; its `failed_at` stays until
    a success clears it. After the last failure `giveUp` runs and the failure is
    logged. A failed attempt of a task scheduled again or cancelled during it neither retries nor gives up: the new
-   schedule, or the cancel, stands. A handler that kills the object on its last attempt, or a Durable Objects spend-limit
-   block that rejects storage during it, leaves the row failed with no `giveUp` and no `scheduler_task_gave_up` line;
+   schedule, or the cancel, stands. A handler that kills the object on its last attempt, or a storage failure on the read
+   after that attempt, a Durable Objects spend-limit block included, leaves the row failed with no `giveUp` and no
+   `scheduler_task_gave_up` line;
    `status()` lists it and the daily step reports it. A Workers block fails the handler's call to a Worker while storage
    stays healthy, so `giveUp` runs once.
 4. A row whose task name the code no longer registers is marked failed and logged, rather than waking the object
@@ -145,9 +146,8 @@ update, so a task may run twice: write handlers to be safe to repeat.
 - The scheduler reads the alarm at most once per wake, and again after a failed alarm write, and keeps its time in
   memory; `start()` and `status()` each read it too.
 - The alarm holds the earliest `due_at` while a row is armed and neither the breaker nor the pause stops the scheduler,
-  and is unset otherwise. While the trip cannot be read and nothing pauses the object, a run's end, a
-  `schedule()`, a `cancel()` or the start's re-arm holds the alarm at most one minute out, and an alarm already set stays
-  until one of them acts ([below](#the-breaker)). A paused run and a tripping run each end with no alarm, deleting one a handler set.
+  and is unset otherwise. [A trip that cannot be read](#the-breaker) is the exception. A paused run and a tripping run
+  each end with no alarm, deleting one a handler set.
 - Unless the trip cannot be read, `schedule()` sets the alarm only for an earlier time, and `cancel()` only when its
   row held the alarm's time. So moving
   the task that holds the alarm's time to a later time leaves the alarm where it was: that wake finds nothing due and
@@ -199,7 +199,8 @@ so a loop still broken trips again.
   others onto it; lowering it moves objects back. Each move clears a trip once more.
 - **A trip that cannot be read:** no task runs, since the object cannot tell it is not tripped. Unless paused, a run's end, a
   `schedule()`, a `cancel()` or the start's re-arm holds the alarm at most one minute out while a row is armed, and an
-  alarm already set stays until one of them acts. So the object recovers by itself when the read does, at a cost of at
+  alarm already set stays until one of them acts. A `cancel()` of the last row leaves an alarm already set until its
+  wake deletes it. So the object recovers by itself when the read does, at a cost of at
   most one wake a minute. `resetBreaker()` needs no read: it deletes the key and re-arms. `status()` rejects, because it cannot
   report no trip for a key it could not read.
 
