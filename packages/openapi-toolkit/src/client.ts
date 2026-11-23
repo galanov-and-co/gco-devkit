@@ -74,6 +74,14 @@ export function parseOrigin(input: string): string {
   return url.origin;
 }
 
+function parseJsonOrUndefined(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Create an isolated fetch-based HTTP client instance.
  *
@@ -116,7 +124,9 @@ export function createClient(defaultBaseUrl: string): {
    *
    * @param url     - The path (e.g. "/health"). Prepended with the instance's baseUrl.
    * @param options - Optional RequestInit (method, headers, body, signal, etc.).
-   * @returns Discriminated-union response wrapper: { data: T, status, headers }.
+   * @returns Discriminated-union response wrapper: { data: T, status, headers }, for every HTTP response. On a
+   *   non-2xx whose body is empty or not JSON, `data` is `undefined` whatever the generated type says, so read an
+   *   error body with optional chaining (`r.data?.code`). Rejects only when no complete response arrived.
    */
   async function customInstance<T>(url: string, options?: RequestInit): Promise<T> {
     const fullUrl = baseUrl.replace(/\/$/, '') + '/' + url.replace(/^\//, '');
@@ -139,16 +149,14 @@ export function createClient(defaultBaseUrl: string): {
     }
 
     if (!response.ok) {
-      let body: unknown;
-      try {
-        body = await response.json();
-      } catch {
-        body = null;
-      }
-      throw new Error(
-        `HTTP ${response.status}: ${response.statusText}` +
-          (body !== null ? ` — ${JSON.stringify(body)}` : ''),
-      );
+      // An error response is a value of the generated union, not a rejection. Only a transport failure rejects, and
+      // that includes a body that fails partway through, so the read stays outside the parse guard.
+      const text = await response.text();
+      return {
+        data: parseJsonOrUndefined(text),
+        status: response.status,
+        headers: response.headers,
+      } as T;
     }
 
     if (response.status === 204 || response.headers.get('content-length') === '0') {

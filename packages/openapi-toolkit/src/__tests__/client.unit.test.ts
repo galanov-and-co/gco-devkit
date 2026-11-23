@@ -412,10 +412,75 @@ describe('createClient — interceptors', () => {
 // ---------------------------------------------------------------------------
 
 describe('createClient — error handling', () => {
-  it('throws when response is not ok', async () => {
-    fetchMock.mockResolvedValue(new Response(null, { status: 404, statusText: 'Not Found' }));
+  interface Wrapper {
+    data: unknown;
+    status: number;
+    headers: Headers;
+  }
+
+  it('returns a declared 401 with its parsed JSON body and headers', async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ code: 'UNAUTHORIZED', error: 'no session' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json', 'X-Request-Id': 'r1' },
+      }),
+    );
     const { customInstance } = createClient('/api');
-    await expect(customInstance('/missing', { method: 'GET' })).rejects.toThrow('HTTP 404');
+    const result = await customInstance<Wrapper>('/me');
+    expect(result.status).toBe(401);
+    expect(result.data).toStrictEqual({ code: 'UNAUTHORIZED', error: 'no session' });
+    expect(result.headers.get('X-Request-Id')).toBe('r1');
+  });
+
+  it('returns a 422 with its fields', async () => {
+    const body = { code: 'VALIDATION_FAILED', error: 'Validation error', fields: { name: 'bad' } };
+    fetchMock.mockResolvedValue(makeJsonResponse(body, 422));
+    const { customInstance } = createClient('/api');
+    const result = await customInstance<Wrapper>('/widgets', { method: 'POST' });
+    expect(result.status).toBe(422);
+    expect(result.data).toStrictEqual(body);
+  });
+
+  it('returns the wrapper on the interceptor path too', async () => {
+    fetchMock.mockResolvedValue(makeJsonResponse({ code: 'FORBIDDEN' }, 403));
+    const { customInstance, configure } = createClient('http://localhost/api');
+    configure({ interceptors: [(request) => request] });
+    const result = await customInstance<Wrapper>('/me');
+    expect(result.status).toBe(403);
+    expect(result.data).toStrictEqual({ code: 'FORBIDDEN' });
+  });
+
+  it.each([
+    ['a non-JSON body', '<html>bad gateway</html>', 502],
+    ['an empty body', '', 500],
+    ['no body', null, 404],
+    ['a null-body status', null, 304],
+  ])('returns undefined data for %s', async (_name, body, status) => {
+    fetchMock.mockResolvedValue(new Response(body, { status }));
+    const { customInstance } = createClient('/api');
+    const result = await customInstance<Wrapper>('/resource');
+    expect(result.status).toBe(status);
+    expect(result.data).toBeUndefined();
+    expect(result.headers).toBeInstanceOf(Headers);
+  });
+
+  it('keeps rejecting on a network failure', async () => {
+    const failure = new TypeError('Failed to fetch');
+    fetchMock.mockRejectedValue(failure);
+    const { customInstance } = createClient('/api');
+    await expect(customInstance('/resource')).rejects.toBe(failure);
+  });
+
+  it('rejects when an error body fails partway through reading', async () => {
+    const failure = new TypeError('connection lost');
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.error(failure);
+      },
+    });
+    fetchMock.mockResolvedValue(new Response(stream, { status: 500 }));
+    const { customInstance } = createClient('/api');
+    await expect(customInstance('/resource')).rejects.toBe(failure);
   });
 
   it('returns response wrapper with data, status and headers on success', async () => {
