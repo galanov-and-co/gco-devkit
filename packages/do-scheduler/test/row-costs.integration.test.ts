@@ -1,7 +1,7 @@
 /**
  * Scope "row costs": a task that runs once costs 2 rows written to schedule, the row and its index row, and 3 more to
- * fire and delete; a repeating task costs 2 to schedule and 4 to fire; a last attempt adds the failed row's index
- * row. Counted from each statement cursor's `rowsWritten` as workerd reports it.
+ * fire and delete; a repeating task costs 2 to schedule and 4 to fire; the last attempt of a task that runs once
+ * writes 3. Counted from each statement cursor's `rowsWritten` as workerd reports it.
  */
 import { runDurableObjectAlarm } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,14 +30,14 @@ describe('row costs', () => {
     sql.exec.mockRestore();
   });
 
-  it('a last attempt writes one row more, for the failed row in its index', async () => {
+  it('the last attempt of a task that runs once writes 3 rows', async () => {
     const stub = freshObject();
     await stub.schedule('ok', { ref: 'later', at: T0 + 10 * MINUTE });
     await stub.schedule('doomed', { ref: 'now', at: T0 });
     const sql = await inObject(stub, (_instance, state) => spyOnSql(state));
     expect(await runDurableObjectAlarm(stub)).toBe(true);
-    // The row, and its new entry in the failed index. Leaving the `due_at` index counts no row, as a delete does not.
-    expect(sql.written()).toBe(2);
+    // The row, and its entries in the two failed-row indexes. Leaving the `due_at` index counts no row.
+    expect(sql.written()).toBe(3);
     sql.exec.mockRestore();
   });
 

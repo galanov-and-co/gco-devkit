@@ -1,14 +1,21 @@
 /**
  * Scope "table": only `schedule()` creates the scheduler's table, and later calls in the wake run no check; a
- * read or a `cancel()` without the table writes nothing. Besides its key's, the table holds two partial indexes:
- * `__scheduled_task_by_due_at`, which both reads of armed rows use, and `__scheduled_task_by_failed_at`, which the
- * failed-task read and the deletion of old failed rows use.
+ * read or a `cancel()` without the table writes nothing. Besides its key's, the table holds three partial indexes:
+ * `__scheduled_task_by_due_at`, which both reads of armed rows use, `__scheduled_task_by_failed_at`, which the
+ * failed-task count and list use, and `__scheduled_task_ended_by_failed_at`, which the deletion of old failed rows
+ * uses.
  */
 import { evictDurableObject, runDurableObjectAlarm } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { DUE_SQL, EARLIEST_SQL } from '../src/queries.js';
-import { DUE_AT_INDEX, FAILED_AT_INDEX, TABLE } from '../src/table.js';
+import {
+  DELETE_FAILED_SQL,
+  DUE_SQL,
+  EARLIEST_SQL,
+  FAILED_COUNT_SQL,
+  FAILED_LIST_SQL,
+} from '../src/queries.js';
+import { DUE_AT_INDEX, ENDED_INDEX, FAILED_AT_INDEX, TABLE } from '../src/table.js';
 import {
   MINUTE,
   T0,
@@ -103,7 +110,7 @@ describe('table', () => {
     });
   });
 
-  it('holds two indexes besides its key, partial on due_at and failed_at, and both reads of armed rows use the first', async () => {
+  it('holds three partial indexes besides its key, and each read uses its own', async () => {
     const stub = freshObject();
     await stub.schedule('ok', { ref: 'a', at: T0 + MINUTE });
     await inObject(stub, (_instance, state) => {
@@ -116,6 +123,7 @@ describe('table', () => {
       expect(own).toEqual([
         { name: DUE_AT_INDEX, origin: 'c', partial: 1, unique: 0 },
         { name: FAILED_AT_INDEX, origin: 'c', partial: 1, unique: 0 },
+        { name: ENDED_INDEX, origin: 'c', partial: 1, unique: 0 },
       ]);
       expect(indexes.filter((index) => index.origin === 'pk')).toHaveLength(1);
       const columns = state.storage.sql
@@ -139,15 +147,26 @@ describe('table', () => {
         )
         .one().sql;
       expect(failedDefinition).toMatch(/\(failed_at\) WHERE failed_at IS NOT NULL$/);
-      for (const query of [
-        `SELECT task, ref, failed_at, COUNT(*) OVER () AS count FROM ${TABLE} WHERE failed_at IS NOT NULL ORDER BY failed_at LIMIT 100`,
-        `DELETE FROM ${TABLE} WHERE due_at IS NULL AND failed_at < 1`,
-      ]) {
+      const endedDefinition = state.storage.sql
+        .exec<{ sql: string }>(
+          `SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?`,
+          ENDED_INDEX,
+        )
+        .one().sql;
+      expect(endedDefinition).toMatch(
+        /\(failed_at\) WHERE failed_at IS NOT NULL AND due_at IS NULL$/,
+      );
+      for (const [query, bindings, index] of [
+        [FAILED_COUNT_SQL, [1000], FAILED_AT_INDEX],
+        [FAILED_LIST_SQL, [100], FAILED_AT_INDEX],
+        [DELETE_FAILED_SQL, [1, 1000], ENDED_INDEX],
+      ] as const) {
         const steps = state.storage.sql
-          .exec<{ detail: string }>(`EXPLAIN QUERY PLAN ${query}`)
+          .exec<{ detail: string }>(`EXPLAIN QUERY PLAN ${query}`, ...bindings)
           .toArray()
           .map((step) => step.detail);
-        expect(steps.some((detail) => detail.includes(`INDEX ${FAILED_AT_INDEX}`))).toBe(true);
+        expect(steps.some((detail) => detail.includes(`INDEX ${index}`))).toBe(true);
+        expect(steps.filter((detail) => detail.includes('TEMP B-TREE FOR ORDER'))).toEqual([]);
       }
 
       for (const [query, bindings] of [
