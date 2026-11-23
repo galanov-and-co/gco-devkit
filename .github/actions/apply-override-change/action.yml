@@ -1,0 +1,31 @@
+name: 'Apply Override Change'
+description: >-
+  Copy the files `check-stale-overrides --apply` edited from an untrusted artifact into the checkout, refusing any
+  path outside the three it may edit, any symlink, any target the checkout does not hold as a regular file, and any
+  content change other than override entries being removed.
+
+inputs:
+  artifact-dir:
+    description: 'Directory the artifact was downloaded to.'
+    required: true
+
+outputs:
+  paths:
+    description: 'Comma-separated paths written, for the add-paths input of create-pull-request.'
+    value: ${{ steps.apply.outputs.paths }}
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node.js
+      uses: actions/setup-node@v6
+      with:
+        node-version: 26.9.0
+        package-manager-cache: false
+
+    - name: Apply the artifact
+      id: apply
+      shell: bash
+      env:
+        ARTIFACT_DIR: ${{ inputs.artifact-dir }}
+      run: node "${GITHUB_ACTION_PATH}/apply-override-change.mjs"

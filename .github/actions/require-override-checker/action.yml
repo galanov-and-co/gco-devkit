@@ -1,0 +1,11 @@
+name: 'Require Override Checker'
+description: >-
+  Fail unless the installed check-stale-overrides is at least 3.0.2. Earlier versions can grade a load-bearing peer
+  allowance STALE, so their --apply must not run.
+
+runs:
+  using: composite
+  steps:
+    - name: Check the installed version
+      shell: bash
+      run: node "${GITHUB_ACTION_PATH}/require-override-checker.mjs"
