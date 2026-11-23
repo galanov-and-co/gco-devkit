@@ -2,7 +2,8 @@
 
 The one owner of a Durable Object's alarm. An object has one alarm; the scheduler keeps tasks by name and ref in a
 table it creates itself, runs each once or on a cron expression, runs the due ones when the alarm fires, retries
-failures with backoff, and calls `setAlarm()` only when the alarm's time changes.
+failures with backoff, and calls `setAlarm()` only when the alarm's time changes. It stops an alarm loop on its own, has
+a pause switch, and reports a spend-limit block as a typed error.
 
 At runtime it depends only on [`cron-parser`](https://www.npmjs.com/package/cron-parser) and its `luxon`
 dependency, both MIT. It imports the parser's own module, not the package root, whose crontab-file parser requires
@@ -13,33 +14,50 @@ never on Node or Hermes.
 
 ## API
 
-Create the scheduler once, in the object's constructor, and delegate `alarm()` to it:
+Create the scheduler once, in the object's constructor, await its `start()` there after the object's migrations, call
+`rearmIfPending()` first in every other entry point, and delegate `alarm()` to it:
 
 ```ts
 import { DurableObject } from 'cloudflare:workers';
 import { createScheduler } from '@galanov-and-co/do-scheduler';
 
 export class Room extends DurableObject<Env> {
-  private readonly scheduler = createScheduler(this.ctx, {
-    expireInvite: { run: ({ ref }) => this.expireInvite(ref) },
-    sendDigest: {
-      attempts: 5,
-      run: () => this.sendDigest(),
-      giveUp: ({ error }) => this.recordDigestFailure(error),
-    },
-  });
+  private readonly scheduler;
 
-  async start(): Promise<void> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    this.scheduler = createScheduler(
+      ctx,
+      {
+        expireInvite: { run: ({ ref }) => this.expireInvite(ref) },
+        sendDigest: {
+          attempts: 5,
+          run: () => this.sendDigest(),
+          giveUp: ({ error }) => this.recordDigestFailure(error),
+        },
+      },
+      { className: 'Room', version: env.CF_VERSION_METADATA, paused: env.SCHEDULER_PAUSED },
+    );
+    void ctx.blockConcurrencyWhile(async () => {
+      // The object's own migrations run first.
+      await this.scheduler.start();
+    });
+  }
+
+  async setUp(): Promise<void> {
+    await this.scheduler.rearmIfPending();
     // Once, when the object is set up: daily, at one minute between 03:00 and 03:29 UTC of this object's own.
     await this.scheduler.schedule('sendDigest', { cron: 'H(0-29) 3 * * *' });
   }
 
   async invite(id: string): Promise<void> {
+    await this.scheduler.rearmIfPending();
     // ...
     await this.scheduler.schedule('expireInvite', { ref: id, at: Date.now() + 86_400_000 });
   }
 
   async revoke(id: string): Promise<void> {
+    await this.scheduler.rearmIfPending();
     await this.scheduler.cancel('expireInvite', { ref: id });
   }
 
@@ -51,18 +69,22 @@ export class Room extends DurableObject<Env> {
 
 | Call | Does |
 |---|---|
-| `createScheduler(ctx, tasks, { maxWakesPerHour }?)` | Registers each task's handler by name. Touches no storage; refuses an object without SQLite storage (`ctx.storage.sql` and `ctx.storage.kv`). |
+| `createScheduler(ctx, tasks, options?)` | Registers each task's handler by name. Touches no storage; refuses an object without SQLite storage (`ctx.storage.sql` and `ctx.storage.kv`). Options: `maxWakesPerHour`, `className`, `version`, `paused` ([Guards](#guards)). |
 | `schedule(name, { ref?, at })` | Runs the task once at `at`, a whole number of Unix ms. One task per name and ref: scheduling again replaces it and resets its attempts. |
 | `schedule(name, { ref?, cron })` | Runs the task on `cron`, a five-field UTC expression ([Repeating tasks](#repeating-tasks)), from its first match after now. Never with `at` as well. |
 | `cancel(name, { ref? }?)` | Removes the task, if there is one. |
 | `alarm()` | Runs the due tasks. Never throws: the platform retries a throwing alarm, each retry a wake of its own. |
+| `start()` | Awaited in the constructor's `blockConcurrencyWhile`, after the migrations. Clears a trip from another version and resolves to whether it marked a re-arm. Sets no alarm, creates no table, never throws. |
+| `rearmIfPending()` | Called first by `fetch`, every RPC method and the WebSocket handlers, never by `alarm()`. Performs a marked re-arm and resolves to whether it found the mark. Never throws. |
+| `rearmPending` | Read-only and synchronous: whether a re-arm is marked. |
+| `status()` | Reads the next alarm, the failed tasks, the pause and the trip. Writes nothing. |
+| `resetBreaker()` | Clears a trip whose cause was data, and re-arms unless paused. On an object not tripped it writes nothing. |
 
 - A name not in `tasks` does not compile, and is refused at run time.
 - `ref` is text naming the row the task is for; leave it out for an object-wide task. A row carries no payload: the
   handler reads its data from the row `ref` names.
 - A task is `{ run, attempts?, giveUp? }`. `run` gets `{ ref, attempt }`; a throw or a rejection is a failed attempt.
   `attempts` defaults to 3. `giveUp` runs once after the last failed attempt.
-- `maxWakesPerHour` is accepted and validated; this version does not enforce it (see [Not in this version](#not-in-this-version)).
 
 ## Repeating tasks
 
@@ -118,7 +140,9 @@ update, so a task may run twice: write handlers to be safe to repeat.
 
 ## The alarm
 
-- The scheduler reads the alarm once per wake and keeps its time in memory.
+- The scheduler reads the alarm once per wake and keeps its time in memory; `start()` and `status()` each read it too.
+- The alarm holds the earliest `due_at` while a row is armed and neither the breaker nor the pause stops the scheduler,
+  and is unset otherwise. A paused run and a tripping run each end with no alarm, deleting one a handler set.
 - `schedule()` sets the alarm only for an earlier time; `cancel()` only when its row held the alarm's time. So moving
   the task that holds the alarm's time to a later time leaves the alarm where it was: that wake finds nothing due and
   ends by setting the alarm to the earliest `due_at`.
@@ -136,6 +160,70 @@ update, so a task may run twice: write handlers to be safe to repeat.
   or `cancel()`.
 
 So the object's code never calls `setAlarm()`, `deleteAlarm()` or defines its own timers: the scheduler owns them.
+
+## Guards
+
+### The breaker
+
+The scheduler counts its object's alarm wakes over the last hour, in memory, at no write. The wake past
+`maxWakesPerHour` (1,000 by default) trips it: that run finishes, ends with no alarm, logs one
+`scheduler_breaker_tripped` event, and writes one KV key, `__scheduled_task.breaker`, holding the time and the `id`,
+`tag` and `timestamp` of the `version` option. It never throws. The key outlasts hibernation and eviction; the count
+does not, so only a loop that keeps the object awake trips it.
+
+While tripped, a wake runs no task, and a `schedule()` from any code writes its row and arms nothing, so no loop
+restarts itself, through a queue, another Worker or an RPC back into the object included. Every task waits until the
+trip clears.
+
+A class whose correct work outgrew its limit passes a higher `maxWakesPerHour` in a deploy, which also clears its trips.
+
+**What clears a trip.** Clearing deletes the key, resets the count and re-arms to the earliest `due_at` unless paused,
+so a loop still broken trips again.
+
+- **A start under another version:** its `version.id` is not empty and differs from the `id` the trip recorded. Ids are
+  compared, never timestamps, so a rollback clears a trip too. Any new version counts, a vars-only deploy from the
+  dashboard included. A start under the same `id`, as after eviction, keeps the trip.
+- **`resetBreaker()`:** for a trip whose cause was data, not code.
+- **Never on start:** a trip recorded with no `id`, or a start with no `version` or an empty `id`. Only a missing
+  version metadata binding gives those.
+- **Local dev:** `wrangler dev` gives a fresh random `id` on every start and reload, so a restart clears every trip.
+- **A gradual deployment:** each object runs one version until the next deployment, so it clears a trip once, when it
+  first starts under the new version, and objects still on the old version keep theirs. A raised percentage keeps
+  objects on their version only when each deployment lists its versions in the same order as the previous one; a
+  lowered one moves objects back, and each move clears a trip once more.
+
+### The pause
+
+`paused` takes the host's env var as it stands. Any non-empty text pauses, `"0"` and `"false"` included; clear the pause
+by removing the var. While paused nothing sets the alarm: a wake runs its due tasks and ends with no alarm.
+
+### The start and the re-arm
+
+An alarm that a pause, a spend-limit block or a trip left unset comes back on the next call into the object, from its
+product's traffic or its sweep. `start()` never sets the alarm itself, because an alarm-woken constructor can read
+`getAlarm()` as null with its alarm about to run: it marks the re-arm in memory when it finds the alarm unset, a row
+armed, and the scheduler neither tripped nor paused.
+
+`alarm()` drops the mark as it begins, since its run's end sets the alarm. Every other entry point calls
+`rearmIfPending()` first; it clears the mark before its first `await` and sets the alarm to the earliest `due_at`. A call
+that lands after an alarm wake's start and before `alarm()` begins may perform the re-arm, and the run's end then sets
+the alarm again, so that wake makes two `setAlarm` calls.
+
+### Spend limits
+
+The message "Exceeded the account's spending cap for Durable Objects", from `setAlarm()` or SQL, becomes a typed
+`SpendLimitError`, logged once as `scheduler_spend_limit`. `schedule()`, `cancel()`, `status()` and `resetBreaker()` throw
+it. `start()`, `rearmIfPending()` and `alarm()` log it and do not throw. After a failed re-arm, that instance re-arms only
+through a `schedule()` or `cancel()`, and its next start marks the re-arm again.
+
+### Status and the sweep line
+
+`status()` returns `nextAlarm`, `paused`, `trip` (its time and version, or `null`), `failedTaskCount` and `failedTasks`
+(the oldest 100). It only reads, and never runs the daily step.
+
+`logSweepSummary(className, statuses)` is a pure function, importable with no Durable Object context. A product's
+periodic sweep calls it once per class with that class's `status()` results, and it logs one `do_sweep_summary` line with
+`class`, `objects`, `tripped` and `failedTasks`, however many objects there are.
 
 ## The table
 
@@ -196,20 +284,21 @@ Lines have the edge shape `{ event, level, ...fields }`:
 | `scheduler_task_unknown` | error | A due row names a task the code does not register |
 | `scheduler_cron_invalid` | error | A repeating row's expression no longer parses: `cron` and the parser's `error`; the row stops |
 | `scheduler_failed_tasks` | warn | The daily step found failed tasks: `count`, `oldestFailedAt`, and `tasks`, the oldest 100 as JSON text of `[task, ref]` pairs |
-| `scheduler_run_failed` | error | A run hit a storage error, such as a table erased under it |
+| `scheduler_run_failed` | error | A run, a start or a re-arm hit a storage error, such as a table erased under it: `operation` names the step |
+| `scheduler_breaker_tripped` | error | The breaker tripped, once per trip: `class`, `objectId`, `wakesInHour` |
+| `scheduler_spend_limit` | error | A spend-limit block stopped a step: `operation` |
+| `do_sweep_summary` | info | `logSweepSummary()`, once per class: `class`, `objects`, `tripped`, `failedTasks` |
 
 Lines go through `console`, not `@galanov-and-co/workers-logging`: the package depends on no other machinery.
 
 ## What the host does
 
-- Creates the scheduler in its constructor and delegates `alarm()` to it.
+- Creates the scheduler in its constructor, awaits `start()` in `blockConcurrencyWhile`, and delegates `alarm()` to it.
+- Calls `rearmIfPending()` first in `fetch`, each RPC method and the WebSocket handlers.
+- Passes `className`, `version` from its version metadata binding, and `paused` from its env var.
 - Never calls `setAlarm()` or `deleteAlarm()` itself.
 - When it erases the object (`deleteAll()`), replaces the scheduler with a fresh one, so the new scheduler finds no
   table. A stray alarm that reaches the erased object finds none and ends with no alarm.
-
-## Not in this version
-
-The wake breaker that `maxWakesPerHour` sets, the pause switch, typed spend-limit errors, the object's start step and `status()`.
 
 ## Development
 
@@ -225,4 +314,5 @@ pnpm quality:local
 The fixture also runs under `wrangler dev --config test/fixture/wrangler.toml`: `GET /schedule?in=10000` schedules a
 task 10 seconds out, which logs `fixture_task_ran` when it fires, and returns the alarm's time;
 `GET /schedule-cron?ref=<ref>&cron=<expression>` schedules the same task repeating; `GET /alarm` reads the alarm and
-the tasks that ran. `?object=<name>` picks the object, `practical` by default.
+the tasks that ran; `GET /status` reads `status()`; `GET /reset` calls `resetBreaker()`; `GET /every-second` starts a task that schedules itself every second. `--var SCHEDULER_MAX_WAKES:5` sets a low limit and `--var SCHEDULER_PAUSED:1` pauses. `?object=<name>` picks the
+object, `practical` by default.
