@@ -2,7 +2,7 @@
 
 The one owner of a Durable Object's alarm. An object has one alarm; the scheduler keeps tasks by name and ref in a
 table it creates itself, runs each once or on a cron expression, runs the due ones when the alarm fires, retries
-failures with backoff, and calls `setAlarm()` only when the alarm's time changes. It stops an alarm loop on its own, has
+failures with backoff, and calls `setAlarm()` only when the alarm's time may change. It stops an alarm loop on its own, has
 a pause switch, and reports a spend-limit block as a typed error.
 
 At runtime it depends only on [`cron-parser`](https://www.npmjs.com/package/cron-parser) and its `luxon`
@@ -140,8 +140,8 @@ update, so a task may run twice: write handlers to be safe to repeat.
 
 ## The alarm
 
-- The scheduler reads the alarm at most once per wake, and again after a failed alarm write, and keeps its time in
-  memory; `start()` and `status()` each read it too.
+- The scheduler keeps the alarm's time in memory and reads it only when it does not hold it, as at a wake's first call
+  or after a failed alarm write; `start()` and `status()` each read it too.
 - In normal operation the alarm holds the earliest `due_at` while a row is armed, and is unset when none is. Among what
   can leave it earlier, later or unset: a moved or cancelled task, a pause, a trip, a restart, a run in progress and a
   storage failure (the bullets below, [the pause](#the-pause) and [the breaker](#the-breaker)). A paused run and a
@@ -188,8 +188,8 @@ so a loop still broken trips again.
   compared, never timestamps, so a rollback clears a trip too. Any new version counts, a vars-only deploy from the
   dashboard included. A start under the same `id`, as after eviction, keeps the trip.
 - **`resetBreaker()`:** for a trip whose cause was data, not code.
-- **Never on start:** a trip recorded with no `id`, or a start with no `version` or an empty `id`. Only a missing
-  version metadata binding, or a host that does not pass `version`, gives those.
+- **Never on start:** a trip recorded with no `id`, or a start with no `version` or an empty `id`. A missing version
+  metadata binding, or a host that does not pass `version`, gives no `id`.
 - **Local dev:** `wrangler dev` gives a fresh random `id` on every start and reload, so a restart clears every trip.
 - **A gradual deployment:** each object runs one version until the next deployment, so it clears a trip once, when it
   first starts under the new version, and objects still on the old version keep theirs. Raising a version's percentage keeps
@@ -199,7 +199,8 @@ so a loop still broken trips again.
   `schedule()`, a `cancel()` or the start's re-arm holds the alarm at most one minute out while a row is armed, and an
   alarm already set stays until one of them acts. A `cancel()` of the last row leaves an alarm already set until its
   wake deletes it. So the object recovers by itself when the read does, at a cost of at
-  most one wake a minute. `resetBreaker()` needs no read: it deletes the key and re-arms. `status()` rejects, because it cannot
+  most one wake a minute. A start that cannot read the key cannot compare versions, so a trip from another version
+  stands until the next start. `resetBreaker()` needs no read: it deletes the key and re-arms. `status()` rejects, because it cannot
   report no trip for a key it could not read.
 
 ### The pause
@@ -230,12 +231,13 @@ is retried by the next `resetBreaker()`.
 
 ### Status and the sweep line
 
-`status()` returns `nextAlarm`, `paused`, `trip` (its time and version, or `null`), `failedTaskCount` and `failedTasks`
-(the oldest 100). It only reads, and never runs the daily step.
+`status()` returns `nextAlarm`, `paused`, `trip` (its time and version, or `null`), `failedTaskCount` (counted up to 1,000,
+so 1,000 means 1,000 or more) and `failedTasks` (the oldest 100). It only reads, and never runs the daily step.
 
 `logSweepSummary(className, statuses)` is a pure function, importable with no Durable Object context. A product's
 periodic sweep calls it once per class with that class's `status()` results, and it logs one `do_sweep_summary` line with
-`class`, `objects`, `tripped` and `failedTasks`, however many objects there are.
+`class`, `objects`, `tripped` and `failedTasks`, however many objects there are. `failedTasks` sums the objects' counts, so
+it is a lower bound when any object is at 1,000.
 
 ## The table
 
@@ -251,20 +253,23 @@ it, and the host prepares nothing.
 | `failed_at` | When the task gave up; a repeating task's success clears it |
 | `created_at`, `updated_at` | Unix ms |
 
-It is `STRICT` and `WITHOUT ROWID`. Besides its key it has two partial indexes: `__scheduled_task_by_due_at` holds only
+It is `STRICT` and `WITHOUT ROWID`. Besides its key it has three partial indexes: `__scheduled_task_by_due_at` holds only
 armed rows and serves the due read and the earliest-due read; `__scheduled_task_by_failed_at` holds only failed rows
-and serves `status()` and the daily step. No call reads the whole table.
+and serves the failed count and list; `__scheduled_task_ended_by_failed_at` holds only failed rows with no next run and
+serves their deletion. No call reads the whole table.
 
 - **Created by `schedule()` only**, at its first call in a wake, after which an in-memory flag skips the check. A
   `cancel()` or an alarm on an object without the table creates nothing and writes nothing, so an object that never
   schedules stays empty.
 - **Upgraded by the package.** The table's version is a key in the object's synchronous KV store
   (`ctx.storage.kv`), `__scheduled_task.version`; no key means the first version. The package's list of table steps
-  runs at the first access in a wake that finds the table, a read included, each step once per object.
+  runs at the first access in a wake that finds the table, `status()` excepted, each step once per object.
 - **The daily failed-task step** rides on wakes that happen anyway: the end of an alarm run, a `schedule()` or a
   `cancel()`, at most once a day per object (its last run is the KV key `__scheduled_task.failed_checked_at`). It
-  counts the failed rows, logs the oldest 100 as one `scheduler_failed_tasks` line, and deletes failed rows that hold
-  no next run and failed more than 30 days ago. It never sets the alarm and never creates the table.
+  counts the failed rows up to 1,000, logs the oldest 100 as one `scheduler_failed_tasks` line, and deletes up to 1,000
+  of the oldest failed rows that hold no next run and failed more than 30 days ago. A step that deleted a full 1,000
+  stores no time, so the next of those calls runs it again, log line included, until the backlog is gone. It never
+  sets the alarm and never creates the table.
 
 ## Costs
 
@@ -276,16 +281,16 @@ Rows written, as each statement's `rowsWritten` reports them under workerd:
 | Fire it and delete it | 3 (the write-ahead update: the row and its index row; the delete: 1) |
 | Schedule a repeating task | 2, as a task that runs once |
 | Fire a repeating task | 4 (the write-ahead update and the move to the next match: the row and its index row each) |
-| A write-ahead that keeps a row armed and sets or keeps `failed_at` | 3 rather than 2, so a repeating task with `attempts: 1` costs 5 for a firing that succeeds and 3 for one that fails; a last write-ahead of a task that runs once stays 2; clearing `failed_at` adds none |
-| Each `setAlarm()` | 1, billed as a row written; made only when the alarm's time changes |
+| A write-ahead that keeps a row armed and sets or keeps `failed_at` | 3 rather than 2, so a repeating task with `attempts: 1` costs 5 for a firing that succeeds and 3 for one that fails |
+| The last write-ahead of a task that runs once | 3 |
+| Each `setAlarm()` | 1, billed as a row written; made only when the alarm's time may change |
 | Creating the table | Once per object, at its first `schedule()`, with one KV write (the daily step's first time) |
-| The daily step | At most once a day: one KV write, plus the deleted rows |
+| The daily step | One KV write, none after a full batch, plus one row per row deleted, at most 1,000 a step |
 
-Reads: the scheduler reads the alarm at most once per wake, and again after a failed alarm write; `start()` and
-`status()` each read it too. A `schedule()` after the first in a wake runs one statement. Each `status()` and the daily
-step read about four rows per failed row, through their index, for the count and the oldest
-100; rows that are only armed add no read. Only when the oldest is past 30 days, the daily step also deletes, reading about one row
-per failed row past that cutoff.
+Reads: the scheduler reads the alarm only when it does not hold its time in memory; `start()` and `status()` each read
+it too. The failed count and list read 1,100 rows at 1,000 failed rows and the same at 5,000; rows that are only armed
+add no read. When the oldest failed row is past 30 days, the daily step also deletes: a full batch read 5,000 rows, and
+a delete that found only rows with a next run read 4.
 
 ## Logs
 
@@ -298,8 +303,8 @@ Lines have the edge shape `{ event, level, ...fields }`:
 | `scheduler_give_up_failed` | error | A `giveUp` step threw |
 | `scheduler_task_unknown` | error | A due row names a task the code does not register |
 | `scheduler_cron_invalid` | error | A repeating row's expression no longer parses: `cron` and the parser's `error`; the row stops |
-| `scheduler_failed_tasks` | warn | The daily step found failed tasks: `count`, `oldestFailedAt`, and `tasks`, the oldest 100 as JSON text of `[task, ref]` pairs |
-| `scheduler_run_failed` | error | A run, a start or a re-arm hit a storage error, such as a table erased under it: `operation` names the step |
+| `scheduler_failed_tasks` | warn | The daily step found failed tasks: `count` (up to 1,000), `oldestFailedAt`, and `tasks`, the oldest 100 as JSON text of `[task, ref]` pairs |
+| `scheduler_run_failed` | error | A scheduler step hit a storage error, such as a table erased under it: `operation` names the step |
 | `scheduler_breaker_tripped` | error | The breaker tripped, once per trip: `class`, `objectId`, `wakesInHour` |
 | `scheduler_spend_limit` | error | A spend-limit block stopped a step: `operation` |
 | `do_sweep_summary` | info | `logSweepSummary()`, once per class: `class`, `objects`, `tripped`, `failedTasks` |

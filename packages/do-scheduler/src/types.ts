@@ -11,7 +11,7 @@ export interface TaskDefinition {
   run(task: TaskRun): Promise<void> | void;
   /** How many attempts the task gets before it gives up; 3 when left out. */
   attempts?: number;
-  /** Runs once after the last attempt fails. The row was already marked failed, ahead of that attempt. */
+  /** Runs after the last attempt fails, best effort. The row was already marked failed, ahead of that attempt. */
   giveUp?(task: TaskRun & { error: unknown }): Promise<void> | void;
 }
 
@@ -58,7 +58,7 @@ export interface SchedulerStatus {
   nextAlarm: number | null;
   paused: boolean;
   trip: BreakerTrip | null;
-  /** Every failed task, counted. */
+  /** The failed tasks, counted up to 1,000: a value of 1,000 means 1,000 or more. */
   failedTaskCount: number;
   /** The oldest 100 failed tasks. */
   failedTasks: FailedTaskStatus[];
@@ -118,6 +118,6 @@ export interface Scheduler<Name extends string> {
   rearmIfPending(): Promise<boolean>;
   /** Reads the alarm, the failed tasks, the pause and the trip. Writes nothing. */
   status(): Promise<SchedulerStatus>;
-  /** Clears a trip whose cause was data, and re-arms unless paused. On an object not tripped it writes nothing. */
+  /** Clears a trip whose cause was data, and re-arms unless paused. */
   resetBreaker(): Promise<void>;
 }

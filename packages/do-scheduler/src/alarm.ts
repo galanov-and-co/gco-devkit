@@ -7,8 +7,8 @@ import { FIRST_RETRY_MS } from './run.js';
 export type AlarmGuard = 'arm' | 'stop' | 'retry';
 
 /**
- * The scheduler is the only owner of the object's alarm. It reads the alarm at most once per wake, and again after a
- * failed write, keeps the time in memory, and calls `setAlarm()`, a billed row, only when the time changes. During a
+ * The scheduler is the only owner of the object's alarm. It reads the alarm only when it does not hold the time in
+ * memory, and calls `setAlarm()`, a billed row, only when the time may change. During a
  * run `getAlarm()` reads null unless something set the alarm since the handler began, so a flag marks the run and no
  * `schedule()` or `cancel()` acts on the alarm then: the run's end sets it to the earliest `due_at`, or deletes it.
  * While the breaker or the pause stops the scheduler, no `schedule()`, `cancel()` or re-arm sets it. While the trip
