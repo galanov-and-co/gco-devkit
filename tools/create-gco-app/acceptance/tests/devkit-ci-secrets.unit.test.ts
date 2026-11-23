@@ -70,7 +70,7 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
     }
 
     // No-op guard: the two frontend reusables and their website twins really do log in to ghcr.io, and so do
-    // devkit's own CI and its acceptance nightly, whose `acceptance-visual` jobs run the scaffolds' `vrt:check`.
+    // devkit's own CI and its acceptance nightly, whose `acceptance-hosted` jobs run the scaffolds' `vrt:check`.
     expect(
       logins.map((l) => l.file).sort(),
       'no devkit reusable logs in to ghcr.io — (b2) would be vacuous',
