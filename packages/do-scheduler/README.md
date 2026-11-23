@@ -294,7 +294,7 @@ Lines have the edge shape `{ event, level, ...fields }`:
 | Event | Level | When |
 |---|---|---|
 | `scheduler_task_failed` | warn | An attempt failed and another follows (`nextTry`); no `nextTry` when the task was scheduled again or cancelled during the attempt |
-| `scheduler_task_gave_up` | error | The last attempt failed |
+| `scheduler_task_gave_up` | error | The last attempt failed; best effort, see [a run](#a-run) |
 | `scheduler_give_up_failed` | error | A `giveUp` step threw |
 | `scheduler_task_unknown` | error | A due row names a task the code does not register |
 | `scheduler_cron_invalid` | error | A repeating row's expression no longer parses: `cron` and the parser's `error`; the row stops |
