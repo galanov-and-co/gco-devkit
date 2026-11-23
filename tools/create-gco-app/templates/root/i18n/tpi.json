@@ -20,8 +20,6 @@
   "app.home.body": "Senisim {path} bilong statim wok.",
   "app.home.cta": "Statim wok",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Senisim tok ples",
-  "app.language.title": "Tok Ples",
   "app.language.restartTitle": "Startim gen bilong senisim we ol samting i stap long skrin",
   "app.language.restartBody": "Ap i startim gen bilong stretim ol skrin bilong dispela tok ples.",
   "app.language.restart": "Startim gen",

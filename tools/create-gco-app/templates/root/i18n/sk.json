@@ -20,8 +20,6 @@
   "app.home.body": "Na začiatok upravte {path}.",
   "app.home.cta": "Začať",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Zmeniť jazyk",
-  "app.language.title": "Jazyk",
   "app.language.restartTitle": "Reštartujte, aby sa zmenilo rozloženie",
   "app.language.restartBody": "Aplikácia sa reštartuje, aby prispôsobila rozloženie obrazoviek tomuto jazyku.",
   "app.language.restart": "Reštartovať",

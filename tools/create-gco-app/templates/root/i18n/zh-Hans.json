@@ -20,8 +20,6 @@
   "app.home.body": "编辑 {path} 即可开始。",
   "app.home.cta": "开始使用",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "更改语言",
-  "app.language.title": "语言",
   "app.language.restartTitle": "重启以更改布局",
   "app.language.restartBody": "应用将重启，以便按此语言排布界面。",
   "app.language.restart": "重启",

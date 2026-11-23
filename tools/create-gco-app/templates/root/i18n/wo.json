@@ -20,8 +20,6 @@
   "app.home.body": "Soppil {path} ngir tàmbali.",
   "app.home.cta": "Tàmbalil",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Soppi làkk",
-  "app.language.title": "Làkk",
   "app.language.restartTitle": "Tàmbaliwaat ngir soppi tëralin wi",
   "app.language.restartBody": "Aplikaasyoŋ bi dina tàmbaliwaat ngir tëral ekraan yi ci làkk wii.",
   "app.language.restart": "Tàmbaliwaat",

@@ -20,8 +20,6 @@
   "app.home.body": "Rievdat {path} vai beasat álgit.",
   "app.home.cta": "Álgge",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Rievdat giela",
-  "app.language.title": "Giella",
   "app.language.restartTitle": "Álgge ođđasit vai siidohápmi rievdá",
   "app.language.restartBody": "Applikašuvdna álggahuvvo ođđasit vai siiddut ortnejuvvojit dán gillii.",
   "app.language.restart": "Álgge ođđasit",

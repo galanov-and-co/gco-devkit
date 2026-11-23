@@ -20,8 +20,6 @@
   "app.home.body": "Дӏадолархьама {path} хийца.",
   "app.home.cta": "Дӏадолало",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Мотт хийца",
-  "app.language.title": "Мотт",
   "app.language.restartTitle": "Экранан куц хийцархьама юха дӏадолае",
   "app.language.restartBody": "Хӏокху маттана экранаш нисдархьама приложени юха дӏадолало.",
   "app.language.restart": "Юха дӏадолае",

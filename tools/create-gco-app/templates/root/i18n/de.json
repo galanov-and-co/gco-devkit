@@ -20,8 +20,6 @@
   "app.home.body": "Bearbeiten Sie {path}, um loszulegen.",
   "app.home.cta": "Loslegen",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Sprache ändern",
-  "app.language.title": "Sprache",
   "app.language.restartTitle": "Neu starten, um das Layout zu ändern",
   "app.language.restartBody": "Die App startet neu, um das Layout ihrer Ansichten an diese Sprache anzupassen.",
   "app.language.restart": "Neu starten",

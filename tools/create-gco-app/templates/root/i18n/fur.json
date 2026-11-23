@@ -20,8 +20,6 @@
   "app.home.body": "Modifiche {path} par scomençâ.",
   "app.home.cta": "Scomence",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Cambie lenghe",
-  "app.language.title": "Lenghe",
   "app.language.restartTitle": "Torne a inviâ par cambiâ la disposizion",
   "app.language.restartBody": "L’aplicazion e torne a inviâsi par disponi lis sôs videadis par cheste lenghe.",
   "app.language.restart": "Torne a inviâ",

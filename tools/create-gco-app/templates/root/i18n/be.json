@@ -20,8 +20,6 @@
   "app.home.body": "Каб пачаць, адрэдагуйце {path}.",
   "app.home.cta": "Пачаць",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Змяніць мову",
-  "app.language.title": "Мова",
   "app.language.restartTitle": "Перазапусціце, каб змяніць кампаноўку",
   "app.language.restartBody": "Дадатак перазапусціцца, каб размясціць экраны для гэтай мовы.",
   "app.language.restart": "Перазапусціць",

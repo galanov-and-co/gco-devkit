@@ -20,8 +20,6 @@
   "app.home.body": "시작하려면 {path} 파일을 편집하세요.",
   "app.home.cta": "시작하기",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "언어 변경",
-  "app.language.title": "언어",
   "app.language.restartTitle": "레이아웃 변경을 위한 재시작",
   "app.language.restartBody": "이 언어에 맞게 화면을 배치하기 위해 앱을 재시작합니다.",
   "app.language.restart": "재시작",

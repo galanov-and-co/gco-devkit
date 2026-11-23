@@ -20,8 +20,6 @@
   "app.home.body": "Modifitgai {path} per cumenzar.",
   "app.home.cta": "Cumenzar",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Midar la lingua",
-  "app.language.title": "Lingua",
   "app.language.restartTitle": "Reaviar per adattar la disposiziun",
   "app.language.restartBody": "L'app vegn reaviada per adattar la disposiziun da las paginas a questa lingua.",
   "app.language.restart": "Reaviar",

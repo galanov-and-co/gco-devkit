@@ -20,8 +20,6 @@
   "app.home.body": "แก้ไข {path} เพื่อเริ่มต้นใช้งาน",
   "app.home.cta": "เริ่มต้นใช้งาน",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "เปลี่ยนภาษา",
-  "app.language.title": "ภาษา",
   "app.language.restartTitle": "รีสตาร์ทเพื่อเปลี่ยนการจัดวางหน้าจอ",
   "app.language.restartBody": "แอปจะรีสตาร์ทเพื่อจัดวางหน้าจอให้เหมาะกับภาษานี้",
   "app.language.restart": "รีสตาร์ท",

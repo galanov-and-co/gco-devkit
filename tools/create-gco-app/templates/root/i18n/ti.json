@@ -20,8 +20,6 @@
   "app.home.body": "ንምጅማር {path} ኣርትዕ።",
   "app.home.cta": "ጀምር",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "ቋንቋ ቀይር",
-  "app.language.title": "ቋንቋ",
   "app.language.restartTitle": "ኣሰራርዓ ንምቕያር ዳግም ጀምር",
   "app.language.restartBody": "እቲ መተግበሪ ገጻቱ ነዚ ቋንቋ እዚ ንምስራዕ ዳግም ይጅምር።",
   "app.language.restart": "ዳግም ጀምር",

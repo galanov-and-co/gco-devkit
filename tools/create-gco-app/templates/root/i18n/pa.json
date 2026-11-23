@@ -20,8 +20,6 @@
   "app.home.body": "ਸ਼ੁਰੂ ਕਰਨ ਲਈ {path} ਨੂੰ ਸੋਧੋ।",
   "app.home.cta": "ਸ਼ੁਰੂ ਕਰੋ",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "ਭਾਸ਼ਾ ਬਦਲੋ",
-  "app.language.title": "ਭਾਸ਼ਾ",
   "app.language.restartTitle": "ਖਾਕਾ ਬਦਲਣ ਲਈ ਮੁੜ ਸ਼ੁਰੂ ਕਰੋ",
   "app.language.restartBody": "ਇਸ ਭਾਸ਼ਾ ਮੁਤਾਬਕ ਸਕ੍ਰੀਨਾਂ ਦਾ ਖਾਕਾ ਸੈੱਟ ਕਰਨ ਲਈ ਐਪ ਮੁੜ ਸ਼ੁਰੂ ਹੁੰਦੀ ਹੈ।",
   "app.language.restart": "ਮੁੜ ਸ਼ੁਰੂ ਕਰੋ",

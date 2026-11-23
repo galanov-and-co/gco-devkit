@@ -20,8 +20,6 @@
   "app.home.body": "ערכו את {path} כדי להתחיל.",
   "app.home.cta": "להתחיל",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "החלפת שפה",
-  "app.language.title": "שפה",
   "app.language.restartTitle": "הפעלה מחדש כדי לשנות את הפריסה",
   "app.language.restartBody": "האפליקציה תופעל מחדש כדי לסדר את המסכים בהתאם לשפה הזאת.",
   "app.language.restart": "הפעלה מחדש",

@@ -20,8 +20,6 @@
   "app.home.body": "רעדאַקטירט {path} כּדי אָנצוהייבן.",
   "app.home.cta": "הייבט אָן",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "טוישט די שפּראַך",
-  "app.language.title": "שפּראַך",
   "app.language.restartTitle": "שטאַרט איבער צו טוישן דעם אויסשטעל",
   "app.language.restartBody": "די אַפּליקאַציע שטאַרט איבער כּדי אויסצושטעלן אירע עקראַנען פֿאַר דער דאָזיקער שפּראַך.",
   "app.language.restart": "שטאַרט איבער",

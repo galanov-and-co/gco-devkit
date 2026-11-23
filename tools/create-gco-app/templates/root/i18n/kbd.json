@@ -20,8 +20,6 @@
   "app.home.body": "ЩӀэдзэн папщӀэ {path} зэхъуэкӀ.",
   "app.home.cta": "ЩӀэдзэ",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Бзэр зэхъуэкӀын",
-  "app.language.title": "Бзэ",
   "app.language.restartTitle": "ЗэхэтыкӀэр зэхъуэкӀын папщӀэ щӀэдзэжын",
   "app.language.restartBody": "Мы бзэм хуэкӀуэу экранхэр зэтегъэпсыхьын папщӀэ, программэр щӀедзэж.",
   "app.language.restart": "ЩӀэдзэжын",

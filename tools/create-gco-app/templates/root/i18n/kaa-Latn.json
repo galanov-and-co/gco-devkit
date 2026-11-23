@@ -20,8 +20,6 @@
   "app.home.body": "Baslaw ushın {path} faylın ózgertiń.",
   "app.home.cta": "Baslaw",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Tildi ózgertiw",
-  "app.language.title": "Til",
   "app.language.restartTitle": "Jaylasıwdı ózgertiw ushın qayta iske túsiriw",
   "app.language.restartBody": "Qosımsha ekranlardı bul tilge muwapıq jaylastırıw ushın qayta iske túsedi.",
   "app.language.restart": "Qayta iske túsiriw",

@@ -20,8 +20,6 @@
   "app.home.body": "Modifye {path} pou konmanse.",
   "app.home.cta": "Konmanse",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Sanz langaz",
-  "app.language.title": "Langaz",
   "app.language.restartTitle": "Redemare pou sanz laranzman",
   "app.language.restartBody": "Sa aplikasyon pou redemare pou aranz son bann lekran pou sa langaz.",
   "app.language.restart": "Redemare",

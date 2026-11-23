@@ -20,8 +20,6 @@
   "app.home.body": "Hlela {path} ukuze uqalise.",
   "app.home.cta": "Qalisa",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Tshintsha ulwimi",
-  "app.language.title": "Ulwimi",
   "app.language.restartTitle": "Yiqale kwakhona ukuze utshintshe ubume",
   "app.language.restartBody": "I-app iza kuqala kwakhona ukuze ihlele izikrini zayo ngolu lwimi.",
   "app.language.restart": "Qalisa kwakhona",

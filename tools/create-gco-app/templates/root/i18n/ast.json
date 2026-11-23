@@ -20,8 +20,6 @@
   "app.home.body": "Edita {path} pa empezar.",
   "app.home.cta": "Empezar",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Camudar de llingua",
-  "app.language.title": "Llingua",
   "app.language.restartTitle": "Reiniciar pa camudar la disposición",
   "app.language.restartBody": "L'aplicación reiníciase p'adaptar les pantalles a esta llingua.",
   "app.language.restart": "Reiniciar",

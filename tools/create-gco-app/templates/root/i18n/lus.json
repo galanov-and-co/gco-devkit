@@ -20,8 +20,6 @@
   "app.home.body": "Ṭan nân {path} hi siam danglam rawh.",
   "app.home.cta": "Ṭan rawh",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Ṭawng thlâk",
-  "app.language.title": "Ṭawng",
   "app.language.restartTitle": "Layout thlâk nân ṭan nawn rawh",
   "app.language.restartBody": "He ṭawng atâna screen dah dân siam nân app hi a ṭan nawn ang.",
   "app.language.restart": "Ṭan nawn",

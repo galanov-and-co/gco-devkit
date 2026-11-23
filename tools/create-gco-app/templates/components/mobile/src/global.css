@@ -161,8 +161,8 @@
 }
 
 /* Its pair, replaced for the same reason: `text-align: end` is dropped too. A
- * `TextInput` is NOT mirrored: its `left` stays at the left under a
- * right-to-left layout, so a field wears `text-end` to start at the right. */
+ * `TextInput`'s `textAlign` is NOT mirrored, so a field sets none and takes the
+ * layout's `writingDirection` (i18n.md §5). */
 @utility text-end {
   text-align: right;
 }

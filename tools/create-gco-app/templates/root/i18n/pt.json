@@ -20,8 +20,6 @@
   "app.home.body": "Edite {path} para começar.",
   "app.home.cta": "Começar",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Alterar idioma",
-  "app.language.title": "Idioma",
   "app.language.restartTitle": "Reinicie para alterar o layout",
   "app.language.restartBody": "O app reinicia para ajustar as telas a este idioma.",
   "app.language.restart": "Reiniciar",

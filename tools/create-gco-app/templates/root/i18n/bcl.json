@@ -20,8 +20,6 @@
   "app.home.body": "I-edit an {path} tanganing magpoon.",
   "app.home.cta": "Magpoon",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Ribayan an lengguwahe",
-  "app.language.title": "Lengguwahe",
   "app.language.restartTitle": "I-restart tanganing mabago an layout",
   "app.language.restartBody": "Mare-restart an app tanganing iayos an mga screen kaini para sa lengguwaheng ini.",
   "app.language.restart": "I-restart",

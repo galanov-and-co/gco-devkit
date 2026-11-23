@@ -20,8 +20,6 @@
   "app.home.body": "Пуҫлама {path} файла улӑштарӑр.",
   "app.home.cta": "Пуҫлӑр",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Чӗлхе улӑштарӑр",
-  "app.language.title": "Чӗлхе",
   "app.language.restartTitle": "Вырнаҫӑва улӑштарма ҫӗнӗрен тапратмалла",
   "app.language.restartBody": "Приложени, экранӗсене ҫак чӗлхе валли вырнаҫтарас тесе, ҫӗнӗрен тапранать.",
   "app.language.restart": "Ҫӗнӗрен тапратӑр",

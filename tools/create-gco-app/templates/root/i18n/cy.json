@@ -20,8 +20,6 @@
   "app.home.body": "Golygwch {path} i ddechrau.",
   "app.home.cta": "Dechrau arni",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Newid iaith",
-  "app.language.title": "Iaith",
   "app.language.restartTitle": "Ailgychwyn i newid y cynllun",
   "app.language.restartBody": "Mae'r ap yn ailgychwyn i drefnu ei sgriniau ar gyfer yr iaith hon.",
   "app.language.restart": "Ailgychwyn",

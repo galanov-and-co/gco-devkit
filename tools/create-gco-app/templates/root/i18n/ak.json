@@ -20,8 +20,6 @@
   "app.home.body": "Sesa {path} na fi ase.",
   "app.home.cta": "Fi ase",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Sesa kasa",
-  "app.language.title": "Kasa",
   "app.language.restartTitle": "San fi ase na nhyehyɛeɛ no asesa",
   "app.language.restartBody": "Dwumadi no san fi ase sɛdeɛ ɛbɛhyehyɛ ne skrin ahorow ama kasa yi.",
   "app.language.restart": "San fi ase",

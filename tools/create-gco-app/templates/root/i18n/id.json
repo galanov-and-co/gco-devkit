@@ -20,8 +20,6 @@
   "app.home.body": "Ubah {path} untuk memulai.",
   "app.home.cta": "Mulai",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Ganti bahasa",
-  "app.language.title": "Bahasa",
   "app.language.restartTitle": "Mulai ulang untuk mengubah tata letak",
   "app.language.restartBody": "Aplikasi akan dimulai ulang untuk menata layarnya sesuai bahasa ini.",
   "app.language.restart": "Mulai ulang",

@@ -20,8 +20,6 @@
   "app.home.body": "Hlela {path} ukuze uthome.",
   "app.home.cta": "Thoma",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Tjhugulula ilimi",
-  "app.language.title": "Ilimi",
   "app.language.restartTitle": "Thoma kabutjha bona kutjhugululwe ukuhlelwa",
   "app.language.restartBody": "I-aphulikheyitjhini izathoma kabutjha bona ihlele amakhasi wayo ngelimi leli.",
   "app.language.restart": "Thoma kabutjha",

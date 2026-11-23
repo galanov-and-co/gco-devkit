@@ -20,8 +20,6 @@
   "app.home.body": "Ovao ny {path} hanombohana.",
   "app.home.cta": "Hanomboka",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Hanova fiteny",
-  "app.language.title": "Fiteny",
   "app.language.restartTitle": "Avereno alefa hanovana ny firafitra",
   "app.language.restartBody": "Miverina mandeha ny rindranasa mba handamina ny efijery ho an'ity fiteny ity.",
   "app.language.restart": "Avereno alefa",

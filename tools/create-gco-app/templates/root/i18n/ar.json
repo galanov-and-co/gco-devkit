@@ -20,8 +20,6 @@
   "app.home.body": "عدّل {path} للبدء.",
   "app.home.cta": "ابدأ",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "تغيير اللغة",
-  "app.language.title": "اللغة",
   "app.language.restartTitle": "أعد التشغيل لتغيير التخطيط",
   "app.language.restartBody": "يُعاد تشغيل التطبيق لتنسيق شاشاته وفق هذه اللغة.",
   "app.language.restart": "إعادة التشغيل",

@@ -20,8 +20,6 @@
   "app.home.body": "Besuten {path} kanggo miwiti.",
   "app.home.cta": "Ayo miwiti",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Ganti basa",
-  "app.language.title": "Basa",
   "app.language.restartTitle": "Wiwiti maneh kanggo ngganti tata letak",
   "app.language.restartBody": "Aplikasine diwiwiti maneh supaya layare ditata cocog karo basa iki.",
   "app.language.restart": "Wiwiti maneh",

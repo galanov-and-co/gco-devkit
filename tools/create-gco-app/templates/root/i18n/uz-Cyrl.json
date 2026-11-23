@@ -20,8 +20,6 @@
   "app.home.body": "Бошлаш учун {path} файлини таҳрирланг.",
   "app.home.cta": "Бошлаш",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Тилни ўзгартириш",
-  "app.language.title": "Тил",
   "app.language.restartTitle": "Жойлашувни ўзгартириш учун қайта ишга туширинг",
   "app.language.restartBody": "Илова экранларини бу тилга мослаб жойлаштириш учун қайта ишга тушади.",
   "app.language.restart": "Қайта ишга тушириш",

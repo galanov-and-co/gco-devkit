@@ -20,8 +20,6 @@
   "app.home.body": "{path} ᐋᖅᑭᒋᐊᕐᓗᒍ ᐱᒋᐊᕐᓂᐊᕈᕕᑦ.",
   "app.home.cta": "ᐱᒋᐊᕐᓗᑎᑦ",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "ᐅᖃᐅᓯᖅ ᐊᓯᙳᖅᑎᕐᓗᒍ",
-  "app.language.title": "ᐅᖃᐅᓯᖅ",
   "app.language.restartTitle": "ᐊᐅᓚᖅᑎᑦᑎᒋᐊᖅᑲᓐᓂᕐᓗᒍ ᑕᑯᔭᐅᔾᔪᓯᖓ ᐊᓯᙳᖅᑎᕐᓗᒍ",
   "app.language.restartBody": "ᐊᐅᓚᑦᑎᔾᔪᑎ ᐊᐅᓚᖅᑎᑕᐅᒋᐊᖅᑲᓐᓂᕐᓂᐊᖅᑐᖅ ᓴᖅᑭᑦᑎᕕᖏᑦ ᑖᔅᓱᒧᖓ ᐅᖃᐅᓯᕐᒧᑦ ᐋᖅᑭᒃᓱᖅᑕᐅᓂᐊᕐᒪᑕ.",
   "app.language.restart": "ᐊᐅᓚᖅᑎᒋᐊᖅᑲᓐᓂᖅ",

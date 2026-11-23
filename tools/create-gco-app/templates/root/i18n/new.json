@@ -20,8 +20,6 @@
   "app.home.body": "न्ह्यायेकेत {path} हिलादिसँ।",
   "app.home.cta": "न्ह्यायेकादिसँ",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "भाषा हिलादिसँ",
-  "app.language.title": "भाषा",
   "app.language.restartTitle": "लेआउट हिलेत हानं न्ह्यायेकादिसँ",
   "app.language.restartBody": "थ्व भाषाया कथं स्क्रिनया लेआउट तयेत एप हानं न्ह्यायेकी।",
   "app.language.restart": "हानं न्ह्यायेकेगु",

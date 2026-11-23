@@ -20,8 +20,6 @@
   "app.home.body": "Hlela {path} kute ucale.",
   "app.home.cta": "Cala",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Tjintja lulwimi",
-  "app.language.title": "Lulwimi",
   "app.language.restartTitle": "Cala kabusha kutjintja kuhleleka kwesikrini",
   "app.language.restartBody": "Luhlelo lucala kabusha kute luhlele tikrini talo ngalolulwimi.",
   "app.language.restart": "Cala kabusha",

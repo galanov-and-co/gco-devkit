@@ -20,8 +20,6 @@
   "app.home.body": "ప్రారంభించడానికి {path} ఫైల్‌ను సవరించండి.",
   "app.home.cta": "ప్రారంభించండి",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "భాష మార్చండి",
-  "app.language.title": "భాష",
   "app.language.restartTitle": "లేఅవుట్ మార్చడానికి పునఃప్రారంభించండి",
   "app.language.restartBody": "ఈ భాష కోసం స్క్రీన్‌లను అమర్చడానికి యాప్ పునఃప్రారంభమవుతుంది.",
   "app.language.restart": "పునఃప్రారంభించండి",

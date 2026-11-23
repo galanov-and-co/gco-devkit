@@ -20,8 +20,6 @@
   "app.home.body": "Fetola {path} go simolola.",
   "app.home.cta": "Simolola",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Fetola puo",
-  "app.language.title": "Puo",
   "app.language.restartTitle": "Simolola gape go fetola thulaganyo",
   "app.language.restartBody": "Porogoramo e simolola gape gore e rulaganye dikirini tsa yona go tsamaelana le puo e.",
   "app.language.restart": "Simolola gape",

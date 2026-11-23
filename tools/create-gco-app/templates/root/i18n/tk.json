@@ -20,8 +20,6 @@
   "app.home.body": "Başlamak üçin {path} faýlyny üýtgediň.",
   "app.home.cta": "Başlaň",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Dili üýtgetmek",
-  "app.language.title": "Dil",
   "app.language.restartTitle": "Ýerleşişi üýtgetmek üçin täzeden başladyň",
   "app.language.restartBody": "Programma ekranlaryny bu dile görä ýerleşdirmek üçin täzeden başlaýar.",
   "app.language.restart": "Täzeden başlat",

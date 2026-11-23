@@ -20,8 +20,6 @@
   "app.home.body": "தொடங்க {path}-ஐத் திருத்துங்கள்.",
   "app.home.cta": "தொடங்குங்கள்",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "மொழியை மாற்றுங்கள்",
-  "app.language.title": "மொழி",
   "app.language.restartTitle": "தளவமைப்பை மாற்ற மறுதொடக்கம் செய்யுங்கள்",
   "app.language.restartBody": "இந்த மொழிக்கேற்ப திரைகளை அமைப்பதற்காக பயன்பாடு மறுதொடக்கம் ஆகிறது.",
   "app.language.restart": "மறுதொடக்கம்",

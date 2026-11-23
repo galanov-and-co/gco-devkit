@@ -20,8 +20,6 @@
   "app.home.body": "Кутскон понна {path} файлэз воштэ.",
   "app.home.cta": "Кутскыны",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Кылэз воштыны",
-  "app.language.title": "Кыл",
   "app.language.restartTitle": "Радъянэз воштон понна выльысь кутскытоно",
   "app.language.restartBody": "Приложение выльысь кутскоз, экранъёсыз та кыллы тупатыны.",
   "app.language.restart": "Выльысь кутскытыны",

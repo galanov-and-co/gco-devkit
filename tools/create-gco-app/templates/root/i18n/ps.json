@@ -20,8 +20,6 @@
   "app.home.body": "د پیل کولو لپاره {path} سم کړئ.",
   "app.home.cta": "پیل وکړئ",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "ژبه بدله کړئ",
-  "app.language.title": "ژبه",
   "app.language.restartTitle": "د ترتیب بدلولو لپاره بیا پیل",
   "app.language.restartBody": "اپلیکیشن بیا پیلېږي ترڅو خپلې پردې د دې ژبې لپاره ترتیب کړي.",
   "app.language.restart": "بیا پیل",
