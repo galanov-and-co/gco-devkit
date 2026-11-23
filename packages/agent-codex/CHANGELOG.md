@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.1](https://github.com/galanov-and-co/gco-devkit/compare/agent-codex-v1.1.0...agent-codex-v1.1.1) (2026-11-22)
+
+
+### Bug Fixes
+
+* **agent-codex:** turn view_image off where no built-in is given, and prove the rest inert ([#1452](https://github.com/galanov-and-co/gco-devkit/issues/1452)) ([52208a3](https://github.com/galanov-and-co/gco-devkit/commit/52208a3f4fc927adb7ec18cc4041473ce3b1cbdb))
+
 ## [1.1.0](https://github.com/galanov-and-co/gco-devkit/compare/agent-codex-v1.0.1...agent-codex-v1.1.0) (2026-11-22)
 
 

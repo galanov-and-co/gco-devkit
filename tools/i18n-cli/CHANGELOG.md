@@ -1,5 +1,20 @@
 # Changelog
 
+## [7.1.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v7.0.0...i18n-cli-v7.1.0) (2026-11-22)
+
+
+### Features
+
+* **agent-codex:** pin @openai/codex 0.169.0, which lists gpt-6.2-sol and gpt-6.2-astra; known gap: below `full` the tool levels offer extra tools (gco-devkit[#1427](https://github.com/galanov-and-co/gco-devkit/issues/1427)) ([f203668](https://github.com/galanov-and-co/gco-devkit/commit/f203668984a42493607783c805cb255587623ec1))
+* **agent:** try Claude first in every text row and name exact model ids: claude-opus-5-5 (basic claude-sonnet-5-5 at high, retrieval claude-haiku-5-5), the max row at xhigh, Codex gpt-6.2-sol, gpt-6.2-astra and gpt-6-luna; needs agent-codex 1.1.0 or later ([f203668](https://github.com/galanov-and-co/gco-devkit/commit/f203668984a42493607783c805cb255587623ec1))
+
+
+### Bug Fixes
+
+* **agent-claude:** pin @anthropic-ai/claude-agent-sdk 0.3.325, whose CLI knows claude-sonnet-5-5 and claude-haiku-5-5 ([f203668](https://github.com/galanov-and-co/gco-devkit/commit/f203668984a42493607783c805cb255587623ec1))
+* **agent-codex:** class modelNotFound as invalid and flexUnavailable and policyCapacityUnavailable as transient ([f203668](https://github.com/galanov-and-co/gco-devkit/commit/f203668984a42493607783c805cb255587623ec1))
+* **i18n-cli:** route on the agent's Claude-first table; a Claude-only run reviews on the translator's own cell ([f203668](https://github.com/galanov-and-co/gco-devkit/commit/f203668984a42493607783c805cb255587623ec1))
+
 ## [7.0.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v6.0.3...i18n-cli-v7.0.0) (2026-11-20)
 
 

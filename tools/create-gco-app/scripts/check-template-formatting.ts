@@ -29,17 +29,18 @@
  * it lived, and where the majority of template source lives.
  *
  * ── The version trap, measured ───────────────────────────────────────────────
- * Prettier's OUTPUT is version-dependent, and the catalog pins it with a caret,
- * so "which prettier" is a real question with a changing answer. Measured while
- * building this gate: 3.8.3 and 3.9.6 disagree about
+ * Prettier's OUTPUT is version-dependent. Measured while building this gate:
+ * 3.8.3 and 3.9.6 disagree about
  * `website/scripts/performance/performance-budgets-parser.ts` in OPPOSITE
  * directions — each reports the other's formatting as a violation. Devkit's
  * lockfile held 3.8.3 (deduped from another package) while a scaffold created
- * that day resolved 3.9.6, so the first run of this gate reported a template
- * defect that did not exist, and "fixing" it would have broken the generated
- * project's own `format:check`. Hence: the version is PRINTED on every run, the
- * failure message names it first, and `check-template-formatting.unit.test.ts`
- * fails when devkit's resolved prettier stops satisfying the catalog range.
+ * that day resolved 3.9.6 under the caret the catalog then held, so the first
+ * run of this gate reported a template defect that did not exist, and "fixing"
+ * it would have broken the generated project's own `format:check`. The catalog
+ * now pins prettier and its two plugins exactly, equal to this package's
+ * devDependencies, so devkit runs the formatter every scaffold installs.
+ * `check-template-formatting.unit.test.ts` fails when the three stop agreeing,
+ * and the version is still PRINTED on every run and named first on failure.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -129,21 +130,21 @@ export function resolvePrettier(): { bin: string; version: string } {
 }
 
 /**
- * The prettier range the scaffold catalog hands every generated project.
+ * The prettier pin the scaffold catalog hands every generated project.
  *
- * Throws when it is gone: the range is what makes devkit's own prettier version
+ * Throws when it is gone: the pin is what makes devkit's own prettier version
  * meaningful, and printing "the catalog pins nothing" next to a verdict about
  * formatting would be worse than stopping.
  */
-export async function scaffoldCatalogPrettierRange(): Promise<string> {
-  const range = (await getDependencySources()).catalog['prettier'];
-  if (range === undefined) {
+export async function scaffoldCatalogPrettierPin(): Promise<string> {
+  const pin = (await getDependencySources()).catalog['prettier'];
+  if (pin === undefined) {
     throw new Error(
       'check-template-formatting: the scaffold catalog no longer pins prettier, ' +
         'so there is nothing to compare devkit\'s own version against.',
     );
   }
-  return range;
+  return pin;
 }
 
 async function main(): Promise<void> {
@@ -160,10 +161,10 @@ async function main(): Promise<void> {
   }
 
   const { bin, version } = resolvePrettier();
-  const catalogRange = await scaffoldCatalogPrettierRange();
+  const catalogPin = await scaffoldCatalogPrettierPin();
   console.log(
     `check-template-formatting: prettier ${version} ` +
-      `(scaffold catalog pins ${catalogRange})`,
+      `(scaffold catalog pins ${catalogPin})`,
   );
 
   const failed: string[] = [];
@@ -182,8 +183,8 @@ async function main(): Promise<void> {
         `${failed.length} of ${workspaces.length} template workspace(s) not ` +
         `clean: ${failed.join(', ')}.\n` +
         `Check the VERSION before the file: prettier's output changes between ` +
-        `minors, the catalog pins ${catalogRange} with a caret, and ` +
-        `a devkit/scaffold skew reads exactly like a template defect.\n` +
+        `minors, the catalog pins ${catalogPin}, and a devkit/scaffold ` +
+        `skew reads exactly like a template defect.\n` +
         `If the versions agree, fix the files where they live — running ` +
         `\`prettier --write .\` inside the directory uses the same config, ` +
         `ignore file and plugins the generated project will.`,

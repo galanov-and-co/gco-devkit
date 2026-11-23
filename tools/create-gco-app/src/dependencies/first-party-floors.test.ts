@@ -3,6 +3,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import semver from 'semver';
+import { POSTGRES_MIGRATE_NEEDED } from '../scaffold/project-files/workspace.js';
+import { firstPartyPinRefusal } from './catalog-shape.js';
 
 /**
  * The first-party floors the templates depend on. A scaffold resolves `catalog:` from the published registry, never
@@ -125,32 +128,13 @@ const catalog = (
   }
 ).catalog;
 
-function parts(version: string): number[] {
-  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
-  if (!match) throw new Error(`not a plain version: ${version}`);
-  return match.slice(1).map(Number);
-}
-
-function compare(a: string, b: string): number {
-  const [x, y] = [parts(a), parts(b)];
-  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i]! - y[i]!;
-  return 0;
-}
-
 /**
- * Why a catalog line fails, or `undefined` when it holds. A line is one caret range or a union of them, which the
- * release branch of a major needs: this checkout is at the new major there, while the registry a scaffold installs
- * from still holds only the old one. Each member is held as a lone range is.
+ * Why a catalog line fails, or `undefined` when it holds. The line is one exact release (a caret, a tilde or a union
+ * is refused), at or below the workspace's version of the package, any major, since Renovate moves the pin only after
+ * a release publishes, and at or above the floor the templates need.
  */
 function refusal(spec: string | undefined, floor: string, version: string): string | undefined {
-  for (const member of (spec ?? '').split('||').map((part) => part.trim())) {
-    const start = /^\^(\d+\.\d+\.\d+)$/.exec(member)?.[1];
-    if (start === undefined) return `${JSON.stringify(member)} is not a caret range`;
-    if (compare(start, floor) < 0) return `${member} admits releases below ${floor}`;
-    // A range that starts above this checkout's version names a release that does not exist yet.
-    if (compare(start, version) > 0) return `${member} starts above the checkout's ${version}`;
-  }
-  return undefined;
+  return firstPartyPinRefusal(spec, version) ?? (semver.lt(spec!, floor) ? `${spec!} is below ${floor}` : undefined);
 }
 
 describe('first-party catalog floors', () => {
@@ -159,26 +143,33 @@ describe('first-party catalog floors', () => {
     expect(refusal(catalog[name], floor, version), `${name} ${catalog[name]} against ${source}`).toBeUndefined();
   });
 
+  // `add` raises a project's postgres-migrate only below this release, so it must be the highest floor above.
+  it('holds the release add raises postgres-migrate to at the highest postgres-migrate floor', () => {
+    const floors = REQUIRED.filter(({ name }) => name === '@galanov-and-co/postgres-migrate').map(({ floor }) => floor);
+    expect(semver.rsort(floors)[0]).toBe(POSTGRES_MIGRATE_NEEDED);
+  });
+
   it.each([
-    ['^4.3.0', '4.3.0'],
-    ['^5.0.0', '5.0.0'],
-    ['^5.0.0 || ^4.3.0', '5.0.0'],
-    ['^4.2.0 || ^4.10.0 || ^5.0.0', '5.0.0'],
-  ])('holds %j over a floor of 4.2.0 at a checkout of %s', (spec, version) => {
+    ['4.3.0', '4.3.0', 'equal to the checkout'],
+    ['4.3.0', '4.3.1', 'a patch below the checkout'],
+    ['4.3.0', '5.0.0', 'a major below the checkout'],
+    ['4.2.0', '4.2.0', 'at the floor'],
+  ])('holds %j over a floor of 4.2.0 at a checkout of %s: %s', (spec, version) => {
     expect(refusal(spec, '4.2.0', version)).toBeUndefined();
   });
 
   it.each<[string | undefined, string, string]>([
-    ['^5.0.0 || ^4.3.0', '4.3.0', "^5.0.0 starts above the checkout's 4.3.0"],
-    ['^5.0.0 || ^4.1.0', '5.0.0', '^4.1.0 admits releases below 4.2.0'],
-    ['^5.0.0 || ~4.3.0', '5.0.0', '"~4.3.0" is not a caret range'],
-    ['^5.0.0 || 4.3.0', '5.0.0', '"4.3.0" is not a caret range'],
-    ['^5.0.0 || *', '5.0.0', '"*" is not a caret range'],
-    ['^5.0.0-rc.1 || ^4.3.0', '5.0.0', '"^5.0.0-rc.1" is not a caret range'],
-    ['^5.0.0 ||', '5.0.0', '"" is not a caret range'],
-    ['|| ^4.3.0', '5.0.0', '"" is not a caret range'],
-    ['', '5.0.0', '"" is not a caret range'],
-    [undefined, '5.0.0', '"" is not a caret range'],
+    ['4.4.0', '4.3.0', "4.4.0 is above the workspace's 4.3.0"],
+    ['5.0.0', '4.3.0', "5.0.0 is above the workspace's 4.3.0"],
+    ['4.1.0', '5.0.0', '4.1.0 is below 4.2.0'],
+    ['^4.3.0', '5.0.0', '"^4.3.0" is not an exact version'],
+    ['~4.3.0', '5.0.0', '"~4.3.0" is not an exact version'],
+    ['5.0.0 || 4.3.0', '5.0.0', '"5.0.0 || 4.3.0" is not an exact version'],
+    ['^5.0.0 || ^4.3.0', '5.0.0', '"^5.0.0 || ^4.3.0" is not an exact version'],
+    ['5.0.0-rc.1', '5.0.0', '"5.0.0-rc.1" is not an exact version'],
+    ['*', '5.0.0', '"*" is not an exact version'],
+    ['', '5.0.0', '"" is not an exact version'],
+    [undefined, '5.0.0', '"" is not an exact version'],
   ])('refuses %j over a floor of 4.2.0 at a checkout of %s: %s', (spec, version, why) => {
     expect(refusal(spec, '4.2.0', version)).toBe(why);
   });

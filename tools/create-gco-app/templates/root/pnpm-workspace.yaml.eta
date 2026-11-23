@@ -134,7 +134,13 @@ minimumReleaseAgeExclude:
   #
   # Widening this list is a security waiver governed by
   # portfolio/rules/mobile/security.md §5, and `pnpm deps:maturity-gate:check`
-  # is what makes an ungoverned one fail. If you arrived here from
-  # ERR_PNPM_NO_MATURE_MATCHING_VERSION, the fix is to lower the `expo` target,
-  # not to add a line below.
+  # is what makes an ungoverned one fail.
+  #
+  # ERR_PNPM_NO_MATURE_MATCHING_VERSION has two causes, and neither is fixed
+  # here. An exact catalog pin whose target is younger than the gate: lower that
+  # pin, the `expo` target among them, and never add a line below. An
+  # exact-pinned transitive child still inside its release window, under a
+  # package the catalog pins: read the publish times of the package the error
+  # names and its parent, and re-run the install once the window has passed,
+  # never changing the catalog.
   - '@galanov-and-co/*'

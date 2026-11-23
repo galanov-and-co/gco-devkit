@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.0.1](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v5.0.0...gco-doctor-v5.0.1) (2026-11-22)
+
+
+### Bug Fixes
+
+* **gco-doctor:** name both causes of ERR_PNPM_NO_MATURE_MATCHING_VERSION ([#1470](https://github.com/galanov-and-co/gco-devkit/issues/1470)) ([231e344](https://github.com/galanov-and-co/gco-devkit/commit/231e3442421a88f6db11460b1418d91e5acd15ed))
+
 ## [5.0.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v4.2.0...gco-doctor-v5.0.0) (2026-11-20)
 
 

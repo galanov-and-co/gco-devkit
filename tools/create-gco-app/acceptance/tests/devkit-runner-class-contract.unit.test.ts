@@ -137,7 +137,14 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "devkit-release.yml#classify",
   "devkit-release.yml#publish-npm",
   "devkit-release.yml#publish-docker",
+  // After each npm publish, automatic or manual: dispatches devkit-renovate.yml with a
+  // built-in token holding `actions: write` alone, a write scope.
+  "devkit-release.yml#renovate-dispatch",
+  "devkit-publish-manual.yml#renovate-dispatch",
   "devkit-tag-actions.yml#tag",
+  // Credential-bearing, pinned by a WRITE-CAPABLE ORGANISATION SECRET: `GH__CI__ORG_BOT_PRIVATE_KEY`, from which it
+  // mints the token that pushes a Renovate branch's acceptance records. Its built-in token is read-only.
+  "devkit-renovate-records-push.yml#push",
   "gco-infra/.github/workflows/runner-image.yml#build",
   "gco-wiki/.github/workflows/release.yml#release-please",
   "gco-wiki/.github/workflows/release.yml#publish-npm",
@@ -169,7 +176,7 @@ const LOCAL_HOSTED_DIRECT = new Set(
   [...HOSTED_ROUTE_CONTRACT].filter(
     (entry) =>
       !entry.includes("/") &&
-      !entry.startsWith("devkit-publish-manual.yml#") &&
+      entry !== "devkit-publish-manual.yml#publish" &&
       !entry.startsWith("devkit-release.yml#publish-"),
   ),
 );
@@ -296,7 +303,8 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // 40 -> 43: `devkit-acceptance-nightly.yml`'s planner, shards and ledger job joined.
     // 43 -> 53: the ten fleet jobs of `gco-website-ci.yml` and `gco-website-psi.yml` joined (RFC §6 rename step 1).
     // 53 -> 54: `devkit-ci.yml#release-gate` joined, which posts the release gate status on every other PR.
-    expect(fleet).toHaveLength(54);
+    // 54 -> 55: `devkit-renovate-records.yml#write` joined, which writes a Renovate branch's acceptance records.
+    expect(fleet).toHaveLength(55);
     expect([...new Set(fleet.map((routing) => routing.runsOn))]).toEqual([
       FLEET_EXPRESSION,
     ]);
@@ -309,12 +317,13 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
   // 42 -> 45 and 40 -> 43: `devkit-acceptance-nightly.yml`'s planner, shards and ledger job joined, local fleet jobs.
   // 45 -> 55 and 43 -> 53: the ten website fleet jobs joined, twins of the frontend ones (RFC §6 rename step 1).
   // 55 -> 56 and 53 -> 54: `devkit-ci.yml#release-gate` joined, a local fleet job, the release gate status.
-  it("pins the complete 56-job fleet map and re-derives all 54 local entries", async () => {
-    expect(FLEET_ROUTE_CONTRACT.size).toBe(56);
+  // 56 -> 57 and 54 -> 55: `devkit-renovate-records.yml#write` joined, a local fleet job holding no secret.
+  it("pins the complete 57-job fleet map and re-derives all 55 local entries", async () => {
+    expect(FLEET_ROUTE_CONTRACT.size).toBe(57);
     const expectedLocal = new Map(
       [...FLEET_ROUTE_CONTRACT].filter(([identity]) => !identity.includes("/")),
     );
-    expect(expectedLocal.size).toBe(54);
+    expect(expectedLocal.size).toBe(55);
 
     const { routings, scanProblems } = await observedLocalRoutings();
     const actualFleet = new Map<string, RunnerRoute>();
@@ -359,7 +368,10 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // rename step 1).
     // 73 -> 74: `devkit-release-gate.yml#release-gate-decide` joined, hosted so a verdict never queues behind a busy
     // fleet (recorded beside its entry above).
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(74);
+    // 74 -> 76: the `renovate-dispatch` jobs of `devkit-release.yml` and `devkit-publish-manual.yml`
+    // joined, hosted for their `actions: write` token (recorded beside their entries above).
+    // 76 -> 77: `devkit-renovate-records-push.yml#push` joined, pinned by the App key (recorded beside its entry above).
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(77);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
