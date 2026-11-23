@@ -270,6 +270,21 @@ describe('run', () => {
     });
   });
 
+  it('a repeating row an earlier handler schedules once at its own due time runs once and is gone', async () => {
+    const stub = freshObject();
+    await stub.schedule('ok', { ref: 'b', cron: '*/5 * * * *' });
+    await stub.schedule('demote', { ref: 'a', at: T0 + 5 * MINUTE - 1 });
+    vi.setSystemTime(T0 + 5 * MINUTE);
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    vi.setSystemTime(T0 + 10 * MINUTE);
+    await runDurableObjectAlarm(stub);
+    expect(journal.filter((entry) => entry.task === 'ok' && entry.ref === 'b')).toHaveLength(1);
+    await inObject(stub, async (_instance, state) => {
+      expect(rows(state)).toEqual([]);
+      expect(await state.storage.getAlarm()).toBeNull();
+    });
+  });
+
   it('keeps a task its handler scheduled again for the very time the write-ahead wrote', async () => {
     const stub = freshObject();
     await stub.schedule('later', { ref: 'r', at: T0 });

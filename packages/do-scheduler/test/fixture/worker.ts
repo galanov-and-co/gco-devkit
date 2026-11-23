@@ -108,6 +108,7 @@ type TaskName =
   | 'arm'
   | 'slow'
   | 'meddle'
+  | 'demote'
   | 'rewind'
   | 'later'
   | 'practical'
@@ -352,6 +353,13 @@ export class ScheduledObject extends DurableObject {
             record('meddle')(run);
             await this.scheduler.cancel('ok', { ref: 'b' });
             await this.scheduler.schedule('ok', { ref: 'c', at: Date.now() + 86_400_000 });
+          },
+        },
+        // Schedules `ok` for `b` to run once at this very time, which is the due time of a repeating `b`.
+        demote: {
+          run: async (run) => {
+            record('demote')(run);
+            await this.scheduler.schedule('ok', { ref: 'b', at: Date.now() });
           },
         },
         // Schedules itself one minute out: the very time a failed first attempt's next try would be.

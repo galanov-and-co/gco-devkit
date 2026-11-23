@@ -1,7 +1,7 @@
 /**
- * Every statement the scheduler runs on its table, with typed rows. No read scans the table: the two reads of armed
- * rows filter on `due_at` and use the partial index `__scheduled_task_by_due_at`; the failed-task count and list use
- * `__scheduled_task_by_failed_at`, and the daily step's delete uses `__scheduled_task_ended_by_failed_at`.
+ * Every read and write of the scheduler's rows. The two reads of armed rows filter on `due_at` and use the partial
+ * index `__scheduled_task_by_due_at`; the failed-task count and list use `__scheduled_task_by_failed_at`, and the
+ * daily step's delete uses `__scheduled_task_ended_by_failed_at`.
  */
 import { ENDED_INDEX, TABLE } from './table.js';
 
@@ -99,7 +99,7 @@ export function earliestDueAt(sql: SqlStorage): number | null {
  * The write before a handler runs: its attempt number, its next try, and `failed_at` ahead of a last attempt. A
  * `failedAt` of `null` keeps the row's own, so a repeating task that gave up at an earlier match stays failed until a
  * success clears it. It applies only while the row still holds what the due read saw (`seen`), and says whether it
- * did: a row cancelled or scheduled again since the read is left as it is, and its handler does not run.
+ * did: a row that no longer matches is left as it is, and that read does not run it.
  */
 export function writeAhead(
   sql: SqlStorage,
@@ -110,7 +110,7 @@ export function writeAhead(
     sql
       .exec(
         `UPDATE ${TABLE} SET attempts = ?, due_at = ?, failed_at = COALESCE(?, failed_at), updated_at = ?
-         WHERE task = ? AND ref = ? AND due_at = ? AND attempts = ? RETURNING 1`,
+         WHERE task = ? AND ref = ? AND due_at = ? AND cron IS ? AND attempts = ? RETURNING 1`,
         next.attempts,
         next.dueAt,
         next.failedAt,
@@ -118,6 +118,7 @@ export function writeAhead(
         seen.task,
         seen.ref,
         seen.dueAt,
+        seen.cron,
         seen.attempts,
       )
       .toArray().length === 1

@@ -80,8 +80,8 @@ async function runOne(context: RunContext, tasks: TaskMap, row: DueTask): Promis
   // Ahead of a last attempt the row is written as failed, so a handler that kills the object leaves it failed
   // rather than unmarked; a success deletes it, or clears `failed_at` of a repeating one.
   const failedAt = last ? now : null;
-  // An earlier handler in this run, or a concurrent call, may have cancelled the row or scheduled it again since the
-  // due read: then it is not this run's to run.
+  // An earlier handler in this run, or a concurrent call, may have cancelled the row or changed its `due_at`, `cron`
+  // or `attempts` since the due read: this read does not run it, and a later one does if it is still due.
   if (!writeAhead(storage.sql, row, { attempts: attempt, dueAt, failedAt, now })) {
     return false;
   }
