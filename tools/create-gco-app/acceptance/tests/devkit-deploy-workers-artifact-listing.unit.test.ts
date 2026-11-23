@@ -2,9 +2,11 @@
  * UNIT — the `deploy-workers` artifact check, EXECUTED under the shell GitHub gives a
  * composite `shell: bash` step: `bash --noprofile --norc -e -o pipefail`.
  *
- * The step prints the first lines of `dist/`. It piped `ls` into `head`, which exits after
- * its last line, so a long listing killed `ls` with SIGPIPE and pipefail failed a healthy
- * deploy (gco-devkit#1463).
+ * The step prints the first lines of `dist/`. It piped `ls` into `head`, which closes the
+ * pipe after its last line, so `ls` failed on a long listing and pipefail failed a healthy
+ * deploy (gco-devkit#1463). How `ls` fails depends on the SIGPIPE disposition it inherits:
+ * at the default it is killed (141). Ignored, as on the CI job that reported this, the
+ * write fails with EPIPE and GNU `ls` exits 2. The long listing runs under both.
  *
  * Every state the step can occupy: `dist/` missing, empty, short or longer than the
  * listing, and `ls` failing while it lists.
@@ -54,17 +56,21 @@ function fillDist(entries: number): void {
     writeFileSync(path.join(dist, `asset-with-a-long-file-name-${i}.js`), '');
 }
 
-function runStep(env: NodeJS.ProcessEnv = process.env) {
-  const result = spawnSync(
-    'bash',
-    ['--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', artifactStep().run],
-    {
-      cwd: work,
-      encoding: 'utf-8',
-      env,
-      maxBuffer: 16 * 1024 * 1024,
-    },
-  );
+const GITHUB_SHELL = ['--noprofile', '--norc', '-e', '-o', 'pipefail', '-c'];
+
+function runStep(env: NodeJS.ProcessEnv = process.env, sigpipe: 'default' | 'ignored' = 'default') {
+  const run = artifactStep().run;
+  // An ignored signal stays ignored across exec, so the step's shell and its `ls` inherit it.
+  const args =
+    sigpipe === 'ignored'
+      ? ['-c', `trap '' PIPE; exec bash ${GITHUB_SHELL.join(' ')} "$1"`, 'step', run]
+      : [...GITHUB_SHELL, run];
+  const result = spawnSync('bash', args, {
+    cwd: work,
+    encoding: 'utf-8',
+    env,
+    maxBuffer: 16 * 1024 * 1024,
+  });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
@@ -76,13 +82,16 @@ describe('deploy-workers: the artifact check', () => {
     expect(artifactStep().shell).toBe('bash');
   });
 
-  it('passes on a dist/ longer than the listing and prints only the first lines', () => {
-    fillDist(LONG_DIST_ENTRIES);
-    const { status, stdout, stderr } = runStep();
-    expect({ status, stderr }).toEqual({ status: 0, stderr: '' });
-    // `ls -la` prints a total line and the two dot entries first.
-    expect(listingLines(stdout)).toHaveLength(LISTED_LINES - 3);
-  });
+  it.each(['default', 'ignored'] as const)(
+    'passes on a dist/ longer than the listing and prints only the first lines (SIGPIPE %s)',
+    (sigpipe) => {
+      fillDist(LONG_DIST_ENTRIES);
+      const { status, stdout, stderr } = runStep(process.env, sigpipe);
+      expect({ status, stderr }).toEqual({ status: 0, stderr: '' });
+      // `ls -la` prints a total line and the two dot entries first.
+      expect(listingLines(stdout)).toHaveLength(LISTED_LINES - 3);
+    },
+  );
 
   it('passes on a short dist/ and lists all of it', () => {
     fillDist(3);
@@ -116,7 +125,7 @@ describe('deploy-workers: the artifact check', () => {
     chmodSync(stub, 0o755);
     const { status, stderr } = runStep({
       ...process.env,
-      PATH: `${bin}:${process.env.PATH ?? ''}`,
+      PATH: `${bin}:${process.env['PATH'] ?? ''}`,
     });
     expect(status).toBe(2);
     expect(stderr).toContain('ls: read error');
