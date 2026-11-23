@@ -146,7 +146,7 @@ update, so a task may run twice: write handlers to be safe to repeat.
 - The scheduler reads the alarm at most once per wake, and again after a failed alarm write, and keeps its time in
   memory; `start()` and `status()` each read it too.
 - The alarm holds the earliest `due_at` while a row is armed and neither the breaker nor the pause stops the scheduler,
-  and is unset otherwise. [A trip that cannot be read](#the-breaker) is the exception. A paused run and a tripping run
+  and is unset otherwise, except as the next bullet and [a trip that cannot be read](#the-breaker) state. A paused run and a tripping run
   each end with no alarm, deleting one a handler set.
 - Unless the trip cannot be read, `schedule()` sets the alarm only for an earlier time, and `cancel()` only when its
   row held the alarm's time. So moving
