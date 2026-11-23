@@ -62,12 +62,11 @@ jobs:
           echo 'RENOVATE_FORCE={"schedule": null}' >> "$GITHUB_ENV"
 
       # THE RETRY. Renovate clones once per run and pushes each branch with --force-with-lease, so
-      # a branch that moved after the clone (a records push) rejects the push "(stale info)", and a
-      # PR closed or merged since the run started does the same. Renovate then abandons the whole
-      # repository (result repository-changed, logged at info) and exits 0. The log file below
-      # leaves the container through the action's /tmp mount (its env-regex passes RENOVATE_*;
-      # Renovate lowercases the path, so it is lowercase), and renovate-run-result.mjs reads its
-      # last "Repository finished" record. On an abort it warns and Renovate runs once more, with
+      # a branch that moved after the clone (a records push) rejects the push "(stale info)".
+      # Renovate then abandons the whole repository (result repository-changed, logged at info)
+      # and exits 0. The log file below leaves the container through the action's /tmp mount (its
+      # env-regex passes RENOVATE_*; Renovate lowercases the path, so it is lowercase), and
+      # renovate-run-result.mjs reads its last "Repository finished" record. On an abort it warns and Renovate runs once more, with
       # the same inputs (the YAML aliases), in this job: the same concurrency group, force and
       # token. The retry clones afresh. A retry that aborts too warns; nothing more runs.
       - name: Run Renovate

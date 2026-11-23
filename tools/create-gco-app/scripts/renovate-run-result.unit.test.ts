@@ -19,12 +19,12 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../acceptance/harness/devkit-root.js';
-import { ABORT_RESULT, FINISHED } from './renovate-run-result.mjs';
+import { ABORT_RESULT, FINISHED, FIXED_LINES } from './renovate-run-result.mjs';
 
 const SCRIPT = path.join(DEVKIT_ROOT, 'tools/create-gco-app/scripts/renovate-run-result.mjs');
 
@@ -78,6 +78,12 @@ function run(log: string | undefined, env: Record<string, string> = {}): Run {
   n += 1;
   const file = path.join(scratch, `renovate-${n}.log`);
   if (log !== undefined) writeFileSync(file, log);
+  return runOn(file, env);
+}
+
+/** Runs the script on the path `file`. */
+function runOn(file: string, env: Record<string, string> = {}): Run {
+  n += 1;
   const out = path.join(scratch, `output-${n}`);
   writeFileSync(out, '');
   const r = spawnSync(process.execPath, [SCRIPT, file], {
@@ -109,6 +115,7 @@ describe('renovate-run-result.mjs: the first read', () => {
     expect(r.output).toBe('aborted=true\n');
     const warnings = r.stdout.split('\n').filter((l) => l.startsWith('::warning::'));
     expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('abandoned the repository (repository-changed)');
     expect(warnings[0]).toMatch(/retries once/);
   });
 
@@ -126,11 +133,14 @@ describe('renovate-run-result.mjs: the first read', () => {
     expect(abortLast.output).toBe('aborted=true\n');
   });
 
-  it('fails with an ::error:: and writes no output when the file is missing', () => {
-    const r = run(undefined);
-    expect(r.status).toBe(1);
-    expect(r.stdout).toMatch(/^::error::/m);
-    expect(r.output).toBe('');
+  it('fails with an ::error:: and writes no output when the file cannot be read, missing or a directory', () => {
+    const directory = path.join(scratch, 'a-directory');
+    mkdirSync(directory);
+    for (const r of [run(undefined), runOn(directory)]) {
+      expect(r.status).toBe(1);
+      expect(r.stdout).toMatch(/^::error::.*could not be read/m);
+      expect(r.output).toBe('');
+    }
   });
 
   it(`fails with an ::error:: and writes no output when no line is a ${FINISHED} record`, () => {
@@ -189,23 +199,39 @@ describe('renovate-run-result.mjs: the retry read (RETRY=true)', () => {
 });
 
 describe('renovate-run-result.mjs: no text from the log reaches a workflow command', () => {
-  const HOSTILE = '::error::planted%0A::set-output name=aborted::true';
-  const log = [
-    `::warning::${HOSTILE}`,
-    OTHER(HOSTILE),
-    RECORD(ABORT_RESULT, { repository: HOSTILE, status: HOSTILE, msg: FINISHED, extra: HOSTILE }),
-    '',
-  ].join('\n');
+  const HOSTILE = 'x\n::error::planted\r::warning::planted%0A::set-output name=aborted::true';
+  const NOISE = [`::warning::planted`, `::error::planted\r::error::planted`, OTHER(HOSTILE)];
+  const FIELDS = { repository: HOSTILE, status: HOSTILE, extra: HOSTILE };
+  const abort = RECORD(ABORT_RESULT, FIELDS);
+  const done = RECORD(HOSTILE, FIELDS);
+  const lines = (...records: string[]): string =>
+    [...NOISE, ...records, '::error::planted', ''].join('\n');
 
-  for (const [label, env] of [
-    ['the first read', {}],
-    ['the retry read', RETRY],
-  ] as const) {
-    it(`${label} prints none of a log line's :: text to stdout, stderr or $GITHUB_OUTPUT`, () => {
-      const r = run(env === RETRY ? `${RECORD('done')}\n${log}` : log, env);
-      expect(r.status).toBe(0);
-      for (const stream of [r.stdout, r.stderr, r.output]) expect(stream).not.toContain('planted');
-      expect(r.output).toBe('aborted=true\n');
+  const EXITS: readonly (readonly [
+    string,
+    string | undefined,
+    Record<string, string>,
+    number,
+    string,
+  ])[] = [
+    ['an unreadable file', undefined, {}, 1, ''],
+    ['no record', lines(), {}, 1, ''],
+    ['a retry read with one record', lines(abort), RETRY, 1, ''],
+    ['the first read of an abort', lines(abort), {}, 0, 'aborted=true\n'],
+    ['the retry read of an abort', lines(abort, abort), RETRY, 0, 'aborted=true\n'],
+    ['the first read of another result', lines(done), {}, 0, 'aborted=false\n'],
+    ['the retry read of another result', lines(abort, done), RETRY, 0, 'aborted=false\n'],
+  ];
+
+  for (const [label, log, env, status, output] of EXITS) {
+    it(`${label} prints only the script's fixed lines, and nothing of the log`, () => {
+      const r = run(log, env);
+      expect(r.status).toBe(status);
+      expect(r.output).toBe(output);
+      const printed = r.stdout.split(/\r\n|\n|\r/).filter((l) => l !== '');
+      expect(printed).toHaveLength(1);
+      expect(FIXED_LINES).toContain(printed[0]);
+      expect(r.stderr).not.toContain('planted');
     });
   }
 

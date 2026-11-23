@@ -2,6 +2,7 @@
 
 export const FINISHED: string;
 export const ABORT_RESULT: string;
+export const FIXED_LINES: readonly string[];
 
 export function finishedRecords(text: string): Record<string, unknown>[];
 export function readRun(
