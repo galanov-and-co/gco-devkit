@@ -1,6 +1,6 @@
 /**
- * Scope "alarm upkeep": the scheduler reads the alarm once per wake and calls `setAlarm()` only when
- * its time may change. A run ends by setting the alarm to the earliest `due_at`, or deleting it; nothing in a run sets
+ * Scope "alarm upkeep": the scheduler reads the alarm only when it does not hold its time in memory and calls
+ * `setAlarm()` only when its time may change. A run ends by setting the alarm to the earliest `due_at`, or deleting it; nothing in a run sets
  * it before then. `runDurableObjectAlarm` runs `alarm()` inside a fetch, so these rows test a run, not an alarm wake.
  */
 import { evictDurableObject, runDurableObjectAlarm } from 'cloudflare:test';
