@@ -84,8 +84,7 @@ export class Room extends DurableObject<Env> {
 - `ref` is text naming the row the task is for; leave it out for an object-wide task. A row carries no payload: the
   handler reads its data from the row `ref` names.
 - A task is `{ run, attempts?, giveUp? }`. `run` gets `{ ref, attempt }`; a throw or a rejection is a failed attempt.
-  `attempts` defaults to 3. `giveUp` runs once after the last failed attempt, unless the object dies or a Durable Objects
-  spend-limit block rejects storage during it.
+  `attempts` defaults to 3. `giveUp` runs once after the last failed attempt, except in the endings [a run](#a-run) names.
 
 ## Repeating tasks
 
@@ -146,8 +145,9 @@ update, so a task may run twice: write handlers to be safe to repeat.
 - The scheduler reads the alarm at most once per wake, and again after a failed alarm write, and keeps its time in
   memory; `start()` and `status()` each read it too.
 - The alarm holds the earliest `due_at` while a row is armed and neither the breaker nor the pause stops the scheduler,
-  and is unset otherwise. The exception is a trip that cannot be read: with a row armed, the alarm is then at most one
-  minute out ([below](#the-breaker)). A paused run and a tripping run each end with no alarm, deleting one a handler set.
+  and is unset otherwise. While the trip cannot be read and nothing pauses the object, a run's end, a
+  `schedule()`, a `cancel()` or the start's re-arm holds the alarm at most one minute out, and an alarm already set stays
+  until one of them acts ([below](#the-breaker)). A paused run and a tripping run each end with no alarm, deleting one a handler set.
 - Unless the trip cannot be read, `schedule()` sets the alarm only for an earlier time, and `cancel()` only when its
   row held the alarm's time. So moving
   the task that holds the alarm's time to a later time leaves the alarm where it was: that wake finds nothing due and
@@ -197,9 +197,10 @@ so a loop still broken trips again.
   first starts under the new version, and objects still on the old version keep theirs. Raising a version's percentage keeps
   the objects already on it when each deployment lists its versions in the same order as the previous one, and moves
   others onto it; lowering it moves objects back. Each move clears a trip once more.
-- **A trip that cannot be read:** no task runs, since the object cannot tell it is not tripped. Unless paused, an object
-  with a row armed keeps an alarm one minute out, so it recovers by itself when the read does, at a cost of at most one
-  wake a minute. `resetBreaker()` needs no read: it deletes the key and re-arms. `status()` rejects, because it cannot
+- **A trip that cannot be read:** no task runs, since the object cannot tell it is not tripped. Unless paused, a run's end, a
+  `schedule()`, a `cancel()` or the start's re-arm holds the alarm at most one minute out while a row is armed, and an
+  alarm already set stays until one of them acts. So the object recovers by itself when the read does, at a cost of at
+  most one wake a minute. `resetBreaker()` needs no read: it deletes the key and re-arms. `status()` rejects, because it cannot
   report no trip for a key it could not read.
 
 ### The pause
@@ -276,15 +277,15 @@ Rows written, as each statement's `rowsWritten` reports them under workerd:
 | Fire it and delete it | 3 (the write-ahead update: the row and its index row; the delete: 1) |
 | Schedule a repeating task | 2, as a task that runs once |
 | Fire a repeating task | 4 (the write-ahead update and the move to the next match: the row and its index row each) |
-| A write that leaves `failed_at` set | 1 more, for the failed index, so each firing of a repeating task with `attempts: 1` costs 5; clearing it adds none |
+| A write-ahead that keeps a row armed and sets or keeps `failed_at` | 3 rather than 2, so a repeating task with `attempts: 1` costs 5 for a firing that succeeds and 3 for one that fails; a last write-ahead of a task that runs once stays 2; clearing `failed_at` adds none |
 | Each `setAlarm()` | 1, billed as a row written; made only when the alarm's time changes |
 | Creating the table | Once per object, at its first `schedule()`, with one KV write (the daily step's first time) |
 | The daily step | At most once a day: one KV write, plus the deleted rows |
 
 Reads: the scheduler reads the alarm at most once per wake, and again after a failed alarm write; `start()` and
 `status()` each read it too. A `schedule()` after the first in a wake runs one statement. Each `status()` and the daily
-step read about four rows per failed row (4N+1 for N of at least 1), through their index, for the count and the oldest
-100; armed rows add no read. Only when the oldest is past 30 days, the daily step also deletes, reading about one row
+step read about four rows per failed row, through their index, for the count and the oldest
+100; rows that are only armed add no read. Only when the oldest is past 30 days, the daily step also deletes, reading about one row
 per failed row past that cutoff.
 
 ## Logs
