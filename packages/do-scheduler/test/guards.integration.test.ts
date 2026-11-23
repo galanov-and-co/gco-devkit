@@ -95,11 +95,12 @@ describe('pause', () => {
     }
   });
 
-  it('a numeric var pauses, 0 included, and null does not', async () => {
+  it('a numeric var pauses, 0 included; null and false do not', async () => {
     for (const [value, paused] of [
       [1, true],
       [0, true],
       [null, false],
+      [false, false],
     ] as const) {
       env.SCHEDULER_PAUSED = value as unknown as string;
       expect((await freshObject().status()).paused).toBe(paused);
@@ -714,6 +715,15 @@ describe('an unreadable trip', () => {
     clearRecords();
     await later.schedule('ok', { ref: 'y', at: T0 + 20 * MINUTE });
     expect(records.setAlarm).toEqual([]);
+    expect(await alarmOf(later)).toBe(T0 + MINUTE);
+  });
+
+  it('a cancel() pulls a later alarm in to the retry', async () => {
+    capture('error');
+    const next = await unreadable(freshObject());
+    await inObject(next, (_instance, state) => state.storage.setAlarm(T0 + 10 * MINUTE));
+    const later = await evicted(next);
+    await later.cancel('ok', { ref: 'missing' });
     expect(await alarmOf(later)).toBe(T0 + MINUTE);
   });
 

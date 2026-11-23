@@ -44,22 +44,25 @@ const ran = (ref: string): number => journal.filter((entry) => entry.ref === ref
 
 /**
  * An object with a task due shortly and a later armed row, evicted so the runtime's alarm starts a new instance. A
- * set-up that outran the due time could have lost that wake's records, so it starts again on a new object.
+ * set-up that outran the due time could have lost that wake's records, so it starts again on a new object with twice
+ * the margin.
  */
 async function armedAndEvicted(dueInMs = 500): Promise<{ next: Stub; later: number }> {
-  for (;;) {
+  for (let margin = dueInMs; margin <= 8 * dueInMs; margin *= 2) {
     const stub = freshObject();
-    const due = Date.now() + dueInMs;
+    const due = Date.now() + margin;
     const later = due + FAR;
     await stub.schedule('ok', { ref: 'due', at: due });
     await stub.schedule('ok', { ref: 'later', at: later });
     const next = await evicted(stub);
     clearRecords();
+    journal.length = 0;
     if (Date.now() < due) {
       return { next, later };
     }
     await inObject(next, (_instance, state) => state.storage.deleteAlarm());
   }
+  throw new Error('armedAndEvicted: the set-up outran every margin');
 }
 
 /** An object whose alarm was deleted with rows armed, evicted: its next start marks the re-arm. */
@@ -108,6 +111,8 @@ describe('start', () => {
     expect(errors.lines('scheduler_run_failed').map((line) => line.operation)).toContain(
       'breaker_read',
     );
+    // This file runs on the real clock: the retry alarm would fire into a later test's records.
+    await inObject(next, (_instance, state) => state.storage.deleteAlarm());
   });
 
   it('on an object with no table creates none and sets no alarm', async () => {
