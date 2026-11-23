@@ -143,9 +143,13 @@ export function schedulerWithSteps<Tasks extends TaskMap>(
         if (state !== 'clear') {
           breaker.clear();
         }
-        resetRearmFailed = true;
-        await alarm.rearm(armedEarliest());
-        resetRearmFailed = false;
+        try {
+          await alarm.rearm(armedEarliest());
+          resetRearmFailed = false;
+        } catch (error) {
+          resetRearmFailed = true;
+          throw error;
+        }
       });
     },
   };

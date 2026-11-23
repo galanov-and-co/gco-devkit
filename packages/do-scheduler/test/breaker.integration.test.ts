@@ -178,6 +178,10 @@ describe('breaker', () => {
     expect(failure).toBeInstanceOf(SpendLimitError);
     expect(await tripKey(stub)).toBeUndefined();
     expect(await alarmOf(stub)).toBeNull();
+    const again = await inObject(stub, (instance) =>
+      instance.scheduler.resetBreaker().catch((error: unknown) => error),
+    );
+    expect(again).toBeInstanceOf(SpendLimitError);
     clearFaults();
     await stub.resetBreaker();
     expect(await alarmOf(stub)).toBe(T0);
@@ -186,6 +190,24 @@ describe('breaker', () => {
     clearRecords();
     await stub.resetBreaker();
     expect(records.setAlarm).toEqual([]);
+  });
+
+  it('two resets in one turn whose re-arm fails leave the retry to the next reset', async () => {
+    guardOptions.maxWakesPerHour = 1;
+    capture('error');
+    const stub = freshObject();
+    await tripped(stub, 1);
+    faults.setAlarm = capError();
+    await inObject(stub, async (instance) => {
+      await Promise.allSettled([
+        instance.scheduler.resetBreaker(),
+        instance.scheduler.resetBreaker(),
+      ]);
+    });
+    expect(await alarmOf(stub)).toBeNull();
+    clearFaults();
+    await stub.resetBreaker();
+    expect(await alarmOf(stub)).toBe(T0);
   });
 
   it('while tripped, a schedule() from a caller, a handler and an RPC during a run writes its row and arms nothing', async () => {
