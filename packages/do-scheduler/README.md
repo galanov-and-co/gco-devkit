@@ -84,7 +84,7 @@ export class Room extends DurableObject<Env> {
 - `ref` is text naming the row the task is for; leave it out for an object-wide task. A row carries no payload: the
   handler reads its data from the row `ref` names.
 - A task is `{ run, attempts?, giveUp? }`. `run` gets `{ ref, attempt }`; a throw or a rejection is a failed attempt.
-  `attempts` defaults to 3. `giveUp` runs once after the last failed attempt, except in the endings [a run](#a-run) names.
+  `attempts` defaults to 3. `giveUp` runs once after the last failed attempt; [a run](#a-run) says when it may not.
 
 ## Repeating tasks
 
@@ -129,11 +129,8 @@ none is due. For each:
    its first match after the start of that attempt, where it starts again at attempt 1; its `failed_at` stays until
    a success clears it. After the last failure `giveUp` runs and the failure is
    logged. A failed attempt of a task scheduled again or cancelled during it neither retries nor gives up: the new
-   schedule, or the cancel, stands. A handler that kills the object on its last attempt, or a storage failure on the read
-   after that attempt, a Durable Objects spend-limit block included, leaves the row failed with no `giveUp` and no
-   `scheduler_task_gave_up` line;
-   `status()` lists it and the daily step reports it. A Workers block fails the handler's call to a Worker while storage
-   stays healthy, so `giveUp` runs once.
+   schedule, or the cancel, stands. `giveUp` is best effort: it may not run if the object dies during the last attempt
+   or storage fails right after it, so read failed rows from `status()` or the daily step rather than relying on it.
 4. A row whose task name the code no longer registers is marked failed and logged, rather than waking the object
    forever. So is a repeating row whose expression no longer parses: it gets `failed_at` and no `due_at`.
 
@@ -145,9 +142,10 @@ update, so a task may run twice: write handlers to be safe to repeat.
 
 - The scheduler reads the alarm at most once per wake, and again after a failed alarm write, and keeps its time in
   memory; `start()` and `status()` each read it too.
-- The alarm holds the earliest `due_at` while a row is armed and neither the breaker nor the pause stops the scheduler,
-  and is unset otherwise, except as the next bullet and [a trip that cannot be read](#the-breaker) state. A paused run and a tripping run
-  each end with no alarm, deleting one a handler set.
+- In normal operation the alarm holds the earliest `due_at` while a row is armed, and is unset when none is. Among what
+  can leave it earlier, later or unset: a moved or cancelled task, a pause, a trip, a restart, a run in progress and a
+  storage failure (the bullets below, [the pause](#the-pause) and [the breaker](#the-breaker)). A paused run and a
+  tripping run each end with no alarm, deleting one a handler set.
 - Unless the trip cannot be read, `schedule()` sets the alarm only for an earlier time, and `cancel()` only when its
   row held the alarm's time. So moving
   the task that holds the alarm's time to a later time leaves the alarm where it was: that wake finds nothing due and
