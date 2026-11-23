@@ -509,6 +509,24 @@ describe('an unreadable trip', () => {
     expect(await alarmOf(next)).toBe(T0 + 10 * MINUTE);
   });
 
+  it('a read that recovers to a real trip runs nothing and ends with no alarm', async () => {
+    guardOptions.maxWakesPerHour = 1;
+    capture('error');
+    const stub = freshObject();
+    await tripped(stub, 1);
+    faults.kvGet = readFails();
+    const next = await evicted(stub);
+    await inObject(next, (instance) => instance.scheduler.alarm());
+    expect(await alarmOf(next)).toBe(T0 + MINUTE);
+    clearFaults();
+    const ran = journal.length;
+    vi.setSystemTime(T0 + MINUTE);
+    await inObject(next, (instance) => instance.scheduler.alarm());
+    expect(journal.length).toBe(ran);
+    expect(await alarmOf(next)).toBeNull();
+    expect(await tripKey(next)).toBeDefined();
+  });
+
   it('a wake with no armed row ends with no alarm', async () => {
     capture('error');
     const stub = freshObject();
