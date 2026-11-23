@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Whether a Renovate run aborted because the repository changed under it.
+ * Whether a Renovate run ended with the result `repository-changed`.
  *
  *   node tools/create-gco-app/scripts/renovate-run-result.mjs <log file>
  *   RETRY=true node tools/create-gco-app/scripts/renovate-run-result.mjs <log file>
