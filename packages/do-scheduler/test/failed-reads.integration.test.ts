@@ -45,8 +45,7 @@ async function readsWith(armed: number): Promise<Record<string, number>> {
       exec.mockClear();
       await call();
       return exec.mock.results.reduce(
-        (sum, result) =>
-          sum + (result.type === 'return' ? (result.value as SqlStorageCursor).rowsRead : 0),
+        (sum, result) => sum + (result.type === 'return' ? result.value.rowsRead : 0),
         0,
       );
     };
