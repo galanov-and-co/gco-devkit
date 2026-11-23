@@ -87,15 +87,12 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   // "Update the runner image and agent"). Measured on the fleet: job 108782534338 failed with
   // "getaddrinfo ENOTFOUND" at the browser download. Hosted by that exclusion.
   "devkit-i18n-engines.yml#registry-engines",
-  // The acceptance suite's one visual file: its scaffolds' `vrt:check` runs the amd64 `vrt-runner`
-  // image, which an arm64 fleet box runs under QEMU (`# runner-class: slot-expensive` at the job).
-  "devkit-ci.yml#acceptance-visual",
-  // The nightly's visual job: the same file, hosted for the same reason.
-  "devkit-acceptance-nightly.yml#acceptance-visual",
-  // The Hermes bytecode file asserts an x86-64 host; the fleet is arm64 (gco-devkit#1311,
-  // `# runner-class: architecture-bound` at the job).
-  "devkit-ci.yml#acceptance-hermes",
-  "devkit-acceptance-nightly.yml#acceptance-hermes",
+  // The visual and Hermes acceptance files, in one job: the visual file's `vrt:check` runs the amd64 `vrt-runner`
+  // image, which an arm64 fleet box runs under QEMU, and the Hermes file asserts an x86-64 host (gco-devkit#1311).
+  // `# runner-class: architecture-bound` at the job.
+  "devkit-ci.yml#acceptance-hosted",
+  // The nightly's copy of that job, hosted for the same reasons.
+  "devkit-acceptance-nightly.yml#acceptance-hosted",
   // The release gate's decision on create-gco-app's release PR: not credential-bearing (`statuses: write` is no
   // write scope of reusable-workflows.md §10 or cicd.md §7), hosted so a verdict never queues behind a busy fleet
   // (`# runner-class: otherwise excluded`).
@@ -371,7 +368,8 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // 74 -> 76: the `renovate-dispatch` jobs of `devkit-release.yml` and `devkit-publish-manual.yml`
     // joined, hosted for their `actions: write` token (recorded beside their entries above).
     // 76 -> 77: `devkit-renovate-records-push.yml#push` joined, pinned by the App key (recorded beside its entry above).
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(77);
+    // 77 -> 75: each workflow's visual and Hermes jobs merged into its `acceptance-hosted`.
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(75);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
