@@ -40,11 +40,11 @@
     "quality:local": "pnpm lint:tsc && pnpm build && pnpm test"
   },
   "dependencies": {
-    "@formatjs/intl-datetimeformat": "^7.8.0",
-    "@formatjs/intl-listformat": "^8.3.15",
-    "@formatjs/intl-numberformat": "^9.4.3",
-    "@formatjs/intl-pluralrules": "^6.3.15",
-    "@formatjs/intl-relativetimeformat": "^12.3.15",
+    "@formatjs/intl-datetimeformat": "^8.0.0",
+    "@formatjs/intl-listformat": "^9.0.0",
+    "@formatjs/intl-numberformat": "^10.0.0",
+    "@formatjs/intl-pluralrules": "^7.0.0",
+    "@formatjs/intl-relativetimeformat": "^13.0.0",
     "@galanov-and-co/i18n": "workspace:^",
     "@galanov-and-co/issues": "workspace:^"
   },

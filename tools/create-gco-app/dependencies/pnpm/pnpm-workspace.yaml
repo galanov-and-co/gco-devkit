@@ -18,13 +18,13 @@ catalog:
   '@fontsource/noto-sans-tifinagh': 5.3.0
   # HELD at their current majors: the datetimeformat, listformat, numberformat, pluralrules and relativetimeformat
   # majors move together with the versions `packages/i18n` tests, in their own phase.
-  '@formatjs/intl-datetimeformat': 7.9.0
+  '@formatjs/intl-datetimeformat': 8.0.3
   '@formatjs/intl-getcanonicallocales': 3.3.1
-  '@formatjs/intl-listformat': 8.4.0
+  '@formatjs/intl-listformat': 9.0.3
   '@formatjs/intl-locale': 5.4.3
-  '@formatjs/intl-numberformat': 9.5.0
-  '@formatjs/intl-pluralrules': 6.4.0
-  '@formatjs/intl-relativetimeformat': 12.4.0
+  '@formatjs/intl-numberformat': 10.0.4
+  '@formatjs/intl-pluralrules': 7.0.4
+  '@formatjs/intl-relativetimeformat': 13.0.3
   '@galanov-and-co/agent': 1.1.0
   '@galanov-and-co/agent-claude': 1.1.0
   '@galanov-and-co/agent-codex': 1.1.1
