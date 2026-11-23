@@ -457,6 +457,7 @@ describe('createClient — error handling', () => {
     ['an empty body', '', 500],
     ['no body', null, 404],
     ['a null-body status', null, 304],
+    ['a JSON null body', 'null', 502],
   ])('returns undefined data for %s', async (_name, body, status) => {
     fetchMock.mockResolvedValue(new Response(body, { status }));
     const { customInstance } = createClient('/api', RETURN);

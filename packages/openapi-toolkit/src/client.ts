@@ -191,7 +191,7 @@ export function createClient(
       // that includes a body that fails partway through, so the read stays outside the parse guard.
       const text = await response.text();
       return {
-        data: parseJsonOrUndefined(text),
+        data: parseJsonOrUndefined(text) ?? undefined,
         status: response.status,
         headers: response.headers,
       } as T;
