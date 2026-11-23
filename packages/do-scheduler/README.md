@@ -256,7 +256,7 @@ it, and the host prepares nothing.
 It is `STRICT` and `WITHOUT ROWID`. Besides its key it has three partial indexes: `__scheduled_task_by_due_at` holds only
 armed rows and serves the due read and the earliest-due read; `__scheduled_task_by_failed_at` holds only failed rows
 and serves the failed count and list; `__scheduled_task_ended_by_failed_at` holds only failed rows with no next run and
-serves their deletion. No call reads the whole table.
+serves their deletion.
 
 - **Created by `schedule()` only**, at its first call in a wake, after which an in-memory flag skips the check. A
   `cancel()` or an alarm on an object without the table creates nothing and writes nothing, so an object that never
@@ -278,7 +278,7 @@ Rows written, as each statement's `rowsWritten` reports them under workerd:
 | Operation | Rows written |
 |---|---|
 | Schedule a task that runs once, or schedule it again | 2 (the row and its index row) |
-| Fire it and delete it | 3 (the write-ahead update: the row and its index row; the delete: 1) |
+| Fire it and delete it | 3 (the write-ahead update: the row and its index row; the delete: 1); 4 on its last attempt |
 | Schedule a repeating task | 2, as a task that runs once |
 | Fire a repeating task | 4 (the write-ahead update and the move to the next match: the row and its index row each) |
 | A write-ahead that keeps a row armed and sets or keeps `failed_at` | 3 rather than 2, so a repeating task with `attempts: 1` costs 5 for a firing that succeeds and 3 for one that fails |
