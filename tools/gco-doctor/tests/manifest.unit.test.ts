@@ -128,3 +128,42 @@ describe('readManifest — the retired frontend type', () => {
     expect((await readManifest(tmpRoot)).spec.components).toEqual([{ name: 'web', type: 'website', path: 'frontend/web' }]);
   });
 });
+
+describe('readManifest — a worker binds through typed bindings', () => {
+  const spec = (components: unknown[]) => ({ name: 'demo', org: 'o', domain: 'demo.dev', components, databases: [] });
+
+  it('reads a worker\'s bindings', async () => {
+    const worker = { name: 'api', type: 'worker', path: 'edge/workers/api', bindings: [{ kind: 'd1', to: 'main' }] };
+    writeSpec(spec([worker]));
+    expect((await readManifest(tmpRoot)).spec.components).toEqual([worker]);
+  });
+
+  it('refuses a worker with databases, printing the bindings that replace them', async () => {
+    writeSpec(spec([{ name: 'api', type: 'worker', path: 'edge/workers/api', databases: ['main', 'audit'] }]));
+    await expect(readManifest(tmpRoot)).rejects.toThrow(
+      'Worker "api" in .gco.spec.json binds through "databases", which gco-doctor no longer reads. ' +
+        'Replace its "databases" with "bindings": [{"kind":"d1","to":"main"},{"kind":"d1","to":"audit"}].',
+    );
+  });
+
+  it('names every such worker', async () => {
+    writeSpec(
+      spec([
+        { name: 'api', type: 'worker', path: 'edge/workers/api', databases: ['main'] },
+        { name: 'jobs', type: 'worker', path: 'edge/workers/jobs', databases: [] },
+      ]),
+    );
+    const refusal = await readManifest(tmpRoot).then(
+      () => '',
+      (err: Error) => err.message,
+    );
+    expect(refusal).toContain('Worker "api"');
+    expect(refusal).toContain('Worker "jobs"');
+  });
+
+  it('keeps a go service on databases', async () => {
+    const server = { name: 'server', type: 'go', path: 'server/server', databases: ['main'] };
+    writeSpec(spec([server]));
+    expect((await readManifest(tmpRoot)).spec.components).toEqual([server]);
+  });
+});

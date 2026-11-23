@@ -3,10 +3,20 @@ import path from 'node:path';
 
 export type DatabaseType = 'd1' | 'postgres';
 
+/** A worker's typed binding: `kind` names what `to` points at. */
+export interface Binding {
+  kind: string;
+  to: string;
+}
+
 export interface Component {
   name: string;
   type: 'website' | 'worker' | 'go' | 'mobile';
   path: string;
+  /** A go service's Postgres database names. A worker with this key is refused. */
+  databases?: string[];
+  /** A worker's typed bindings. */
+  bindings?: Binding[];
   /**
    * A Worker whose `wrangler.toml` is a template: the path pattern, relative to the project root
    * with `*` matching within one directory name, of the directories its rendered deployments are
@@ -57,6 +67,21 @@ function refuseFrontendComponents(components: readonly { name: string; type: str
   );
 }
 
+/** Refuse a worker that binds through `databases`, printing the `bindings` that replace it. */
+function refuseWorkerDatabases(components: readonly Component[]): void {
+  const lines = components
+    .filter((c) => c.type === 'worker' && c.databases !== undefined)
+    .map((c) => {
+      const names = Array.isArray(c.databases) ? c.databases.filter((n) => typeof n === 'string') : [];
+      const bindings = JSON.stringify(names.map((to) => ({ kind: 'd1', to })));
+      return (
+        `Worker "${c.name}" in .gco.spec.json binds through "databases", which gco-doctor no longer reads. ` +
+        `Replace its "databases" with "bindings": ${bindings}.`
+      );
+    });
+  if (lines.length > 0) throw new Error(lines.join('\n'));
+}
+
 /**
  * Read a GCO project manifest from `<projectRoot>/.gco.spec.json` — the single
  * source of truth for project identity and scaffold state.
@@ -86,6 +111,7 @@ export async function readManifest(projectRoot: string): Promise<ProjectManifest
 
   const components = (spec['components'] as Component[] | undefined) ?? [];
   refuseFrontendComponents(components);
+  refuseWorkerDatabases(components);
 
   return {
     name,
