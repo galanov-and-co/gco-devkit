@@ -78,7 +78,7 @@ export class Room extends DurableObject<Env> {
 | `rearmIfPending()` | Called first by `fetch`, every RPC method and the WebSocket handlers, never by `alarm()`. Performs a marked re-arm and resolves to whether it found the mark. Never throws. |
 | `rearmPending` | Read-only and synchronous: whether a re-arm is marked. |
 | `status()` | Reads the next alarm, the failed tasks, the pause and the trip. Writes nothing. Rejects while the trip cannot be read. |
-| `resetBreaker()` | Clears a trip whose cause was data, and re-arms unless paused. On an object not tripped it writes nothing, unless its last reset's re-arm failed: then it retries that re-arm. |
+| `resetBreaker()` | Clears a trip whose cause was data, and re-arms unless paused. On an object not tripped it writes nothing, unless its last reset's re-arm failed or the alarm awaits repair ([The alarm](#the-alarm)): then it re-arms. |
 
 - A name not in `tasks` does not compile, and is refused at run time.
 - `ref` is text naming the row the task is for; leave it out for an object-wide task. A row carries no payload: the
@@ -115,9 +115,9 @@ When the alarm fires, the scheduler reads the due tasks in due order, 50 more th
 none is due. For each:
 
 1. It writes the task's attempt number and its next try, and waits for the write to commit, before the handler runs.
-   A handler that resets the object therefore cannot loop: the retried alarm finds the task not yet due. The write
-   applies only while the row still holds what the due read saw: a row an earlier handler or a concurrent call
-   cancelled or scheduled again since the read does not run.
+   A handler that resets the object therefore cannot loop: the retried alarm finds the task not yet due. A row that
+   an earlier handler or a concurrent call cancelled since the read does not run, and one scheduled again runs in
+   this run only if it is due.
 2. A success deletes a task that runs once, or moves a repeating one to its first match after now and clears its
    attempts and `failed_at`, only if the row still holds what step 1 wrote. Scheduling resets a row's attempts, so a
    task scheduled again during its run is kept, even for the very time step 1 wrote. A repeating task's next time is
@@ -156,12 +156,13 @@ update, so a task may run twice: write handlers to be safe to repeat.
 - A `schedule()` or `cancel()` outside a run that finds no alarm while rows are armed sets it to the earliest
   `due_at`, or one minute out while the trip cannot be read, as after something else deleted the alarm.
 - Concurrent calls compare against the time the alarm is being set to, so the alarm ends at the earliest of them.
-  When a `setAlarm()` or `deleteAlarm()` fails, the call throws, and the next call reads the alarm again and sets it
-  to the earliest `due_at`.
+  When a `setAlarm()` or `deleteAlarm()` fails, or a `schedule()`, `cancel()` or re-arm cannot read the alarm, the alarm
+  awaits repair: a `schedule()` or `cancel()` that failed throws, the next one reads the alarm again and sets it to the
+  earliest `due_at`, and the next `resetBreaker()` sets it to that time too.
 - The run's end takes its time from the table, then lets calls compare against that time while its write is under
   way, so a `schedule()` that lands then, such as one a handler started without awaiting it, still arms its row. When
   the run's write fails, the failure is logged and the run ends normally: that instance re-arms on its next
-  `schedule()` or `cancel()`, and the next start's first call re-arms it.
+  `schedule()`, `cancel()` or `resetBreaker()`, and the next start's first call re-arms it.
 
 So the object's code never calls `setAlarm()`, `deleteAlarm()` or defines its own timers: the scheduler owns them.
 
@@ -206,13 +207,15 @@ so a loop still broken trips again.
 ### The pause
 
 `paused` takes the host's env var as it stands. Left out, `null`, `false` and empty text do not pause; any other value
-does, `"0"`, `"false"` and the numbers 1 and 0 included. Clear the pause by removing the var. While paused nothing sets the alarm: a wake runs its due tasks and ends with no alarm.
+does, `"0"`, `"false"` and the numbers 1 and 0 included. Clear the pause by removing the var. While paused nothing sets the alarm: a wake ends with no alarm, and runs its due tasks unless the object is tripped or
+its trip cannot be read.
 
 ### The start and the re-arm
 
 An alarm that a pause, a spend-limit block or a trip left unset comes back on the next call that starts the object, from
-its product's traffic or its sweep. On an instance already running, a spend-limit block's unset alarm comes back only
-through a `schedule()` or `cancel()`, and a cleared trip's through `resetBreaker()`. `start()` never sets the alarm itself, because an alarm-woken constructor can read
+its product's traffic or its sweep. On an instance already running, a spend-limit block's unset alarm comes back
+through a `schedule()` or `cancel()`, or a `resetBreaker()` when it awaits repair ([The alarm](#the-alarm)), and a
+cleared trip's through `resetBreaker()`. `start()` never sets the alarm itself, because an alarm-woken constructor can read
 `getAlarm()` as null with its alarm about to run: it marks the re-arm in memory when it finds the alarm unset, a row
 armed, and the scheduler neither tripped nor paused.
 
@@ -225,8 +228,9 @@ the alarm again if a row stays armed, so that wake makes two `setAlarm` calls; o
 
 The message "Exceeded the account's spending cap for Durable Objects", from `setAlarm()` or SQL, becomes a typed
 `SpendLimitError`, logged once as `scheduler_spend_limit`. `schedule()`, `cancel()`, `status()` and `resetBreaker()` throw
-it. `start()`, `rearmIfPending()` and `alarm()` log it and do not throw. After a failed re-arm, that instance re-arms only
-through a `schedule()` or `cancel()`, and its next start marks the re-arm again. A `resetBreaker()` whose re-arm failed
+it. `start()`, `rearmIfPending()` and `alarm()` log it and do not throw. After a failed re-arm, that instance re-arms
+through a `schedule()` or `cancel()`, or a `resetBreaker()` when the alarm awaits repair, and its next start marks
+the re-arm again. A `resetBreaker()` whose re-arm failed
 is retried by the next `resetBreaker()`.
 
 ### Status and the sweep line
@@ -249,7 +253,7 @@ it, and the host prepares nothing.
 | `task`, `ref` | The primary key; `ref` is `''` for an object-wide task |
 | `due_at` | Unix ms of the next run; null once a task that runs once has failed |
 | `cron` | A repeating task's expression; null for a task that runs once |
-| `attempts` | Attempts made since the task was last scheduled |
+| `attempts` | The attempt number last written; `schedule()` and a repeating task's success reset it to 0 |
 | `failed_at` | When the task gave up; a repeating task's success clears it |
 | `created_at`, `updated_at` | Unix ms |
 
@@ -309,7 +313,7 @@ Lines have the edge shape `{ event, level, ...fields }`:
 | `scheduler_spend_limit` | error | A spend-limit block stopped a step: `operation` |
 | `do_sweep_summary` | info | `logSweepSummary()`, once per class: `class`, `objects`, `tripped`, `failedTasks` |
 
-Lines go through `console`, not `@galanov-and-co/workers-logging`: the package depends on no other machinery.
+Lines go through `console`, not `@galanov-and-co/workers-logging`.
 
 ## What the host does
 
