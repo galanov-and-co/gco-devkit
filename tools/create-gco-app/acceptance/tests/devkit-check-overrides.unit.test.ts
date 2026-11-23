@@ -12,6 +12,7 @@ import { pathToFileURL } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { mapsPackagesEnv } from '../harness/ci-secrets.js';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
 interface Step {
@@ -66,11 +67,19 @@ const loadGuard = async (): Promise<GuardModule> =>
   (await import(pathToFileURL(GUARD).href)) as GuardModule;
 
 describe('gco-check-overrides.yml — the App key stays away from dependency code', () => {
-  it('gives both jobs a read-only built-in token and keeps every secret out of workflow-level env', async () => {
+  it('gives both jobs a read-only built-in token', async () => {
     const { workflow } = await loadWorkflow();
     expect(workflow.permissions).toEqual({ contents: 'read' });
     for (const job of Object.values(workflow.jobs)) expect(job.permissions).toBeUndefined();
-    expect(workflow.env).toBeUndefined();
+  });
+
+  // Portfolio Secrets §4 maps the packages token once, at workflow level. Only the job that installs needs it.
+  it('maps only the packages token at workflow level and blanks it in the job holding the App token', async () => {
+    const { text, workflow } = await loadWorkflow();
+    expect(mapsPackagesEnv(text)).toBe(true);
+    expect(Object.keys(workflow.env ?? {})).toEqual(['GH_PACKAGES_TOKEN']);
+    expect(workflow.jobs['check-overrides']?.env).toBeUndefined();
+    expect(workflow.jobs['open-pr']?.env).toEqual({ GH_PACKAGES_TOKEN: '' });
   });
 
   it('runs the check read-only, without the App key', async () => {

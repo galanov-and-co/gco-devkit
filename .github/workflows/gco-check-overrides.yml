@@ -16,6 +16,11 @@ on:
 permissions:
   contents: read
 
+# setup-node-pnpm reads GH_PACKAGES_TOKEN from the inherited job env: a composite cannot read `secrets`. Portfolio
+# Secrets §4 maps it once, here. `open-pr` installs nothing and blanks it.
+env:
+  GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
+
 concurrency:
   group: override-check-${{ github.ref }}
   cancel-in-progress: true
@@ -28,9 +33,6 @@ jobs:
     #   it runs the consumer's dependency code with the packages token and a read-only built-in token.
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # setup-node-pnpm reads GH_PACKAGES_TOKEN from the inherited job env: a composite cannot read `secrets`.
-    env:
-      GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
     outputs:
       stale: ${{ steps.check.outputs.stale }}
     steps:
@@ -122,6 +124,8 @@ jobs:
     # Analytic bound for the rest: setup-node 45 s, download 15 s, guard 5 s, mint 10 s, create-pull-request 45 s.
     # Worst case 150 s; twice that is 5 minutes.
     timeout-minutes: 5
+    env:
+      GH_PACKAGES_TOKEN: ''
     steps:
       - name: Record runner identity
         working-directory: ${{ github.workspace }}
