@@ -11,8 +11,8 @@
  *
  * WHY. Renovate clones once per run and pushes each branch with `--force-with-lease`, so a branch that moved after
  * the clone (a records push, a person) rejects the push `(stale info)`. Renovate then abandons the whole repository
- * with the result `repository-changed`, logged at info, and exits 0, so the job is green and what was left waits for
- * the next run. The first read warns and the workflow runs Renovate once more; the retry clones afresh. The retry read
+ * with the result `repository-changed`, logged at info, and exits 0, so the job is green. The first read warns and
+ * the workflow runs Renovate once more; the retry clones afresh. The retry read
  * (`RETRY=true`) warns when the retry aborted too; nothing more runs.
  *
  * Renovate opens the file for append, so after a retry it holds two records, the retry's last. The retry read
@@ -27,8 +27,7 @@
  * Node built-ins only and plain JavaScript, so the hosted runner's own Node runs it with no install.
  */
 
-import { appendFileSync, readFileSync } from 'node:fs';
-import path from 'node:path';
+import { appendFileSync, readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /** The `msg` of the record Renovate logs once per repository run, at info, with its `result`. */
@@ -39,7 +38,7 @@ export const ABORT_RESULT = 'repository-changed';
 const WARN_FIRST =
   '::warning::Renovate abandoned the repository (repository-changed). The run retries once.';
 const WARN_RETRY =
-  '::warning::The retry aborted too: Renovate abandoned the repository again (repository-changed), and nothing more runs. The next dispatch or the daily run moves what is left.';
+  '::warning::The retry aborted too: Renovate abandoned the repository again (repository-changed), and nothing more runs.';
 const ERROR_UNREADABLE =
   "::error::Renovate's log file could not be read, so its result is unknown.";
 const ERROR_NO_RECORD = `::error::Renovate's log file holds no ${FINISHED} record, so its result was not read.`;
@@ -117,6 +116,9 @@ function main() {
   return code;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (
+  process.argv[1] !== undefined &&
+  realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
   process.exitCode = main();
 }

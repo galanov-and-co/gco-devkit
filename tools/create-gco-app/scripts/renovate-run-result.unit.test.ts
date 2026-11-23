@@ -19,7 +19,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -82,14 +82,24 @@ function run(log: string | undefined, env: Record<string, string> = {}): Run {
 }
 
 /** Runs the script on the path `file`. */
-function runOn(file: string, env: Record<string, string> = {}): Run {
+function runOn(file: string, env: Record<string, string> = {}, script = SCRIPT): Run {
   n += 1;
   const out = path.join(scratch, `output-${n}`);
-  writeFileSync(out, '');
-  const r = spawnSync(process.execPath, [SCRIPT, file], {
+  const summary = path.join(scratch, `summary-${n}`);
+  const envFile = path.join(scratch, `env-${n}`);
+  for (const f of [out, summary, envFile]) writeFileSync(f, '');
+  const r = spawnSync(process.execPath, [script, file], {
     encoding: 'utf8',
-    env: { PATH: process.env['PATH'] ?? '', GITHUB_OUTPUT: out, ...env },
+    env: {
+      PATH: process.env['PATH'] ?? '',
+      GITHUB_OUTPUT: out,
+      GITHUB_STEP_SUMMARY: summary,
+      GITHUB_ENV: envFile,
+      ...env,
+    },
   });
+  expect(readFileSync(summary, 'utf8')).toBe('');
+  expect(readFileSync(envFile, 'utf8')).toBe('');
   return {
     status: r.status,
     stdout: r.stdout,
@@ -117,6 +127,16 @@ describe('renovate-run-result.mjs: the first read', () => {
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain('abandoned the repository (repository-changed)');
     expect(warnings[0]).toMatch(/retries once/);
+  });
+
+  it('reads the log when the script is run through a symlink', () => {
+    const link = path.join(scratch, 'linked-renovate-run-result.mjs');
+    symlinkSync(SCRIPT, link);
+    const file = path.join(scratch, 'linked.log');
+    writeFileSync(file, [RECORD(ABORT_RESULT), ''].join('\n'));
+    const r = runOn(file, {}, link);
+    expect(r.status).toBe(0);
+    expect(r.output).toBe('aborted=true\n');
   });
 
   it('on done writes aborted=false and no warning', () => {

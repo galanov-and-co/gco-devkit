@@ -2701,6 +2701,7 @@
       "scaffolder|scripts/renovate-run-result.unit.test.ts > renovate-run-result.mjs: the first read > fails with an ::error:: and writes no output when the file cannot be read, missing or a directory",
       "scaffolder|scripts/renovate-run-result.unit.test.ts > renovate-run-result.mjs: the first read > on done writes aborted=false and no warning",
       "scaffolder|scripts/renovate-run-result.unit.test.ts > renovate-run-result.mjs: the first read > on repository-changed writes aborted=true and warns that the run retries once",
+      "scaffolder|scripts/renovate-run-result.unit.test.ts > renovate-run-result.mjs: the first read > reads the log when the script is run through a symlink",
       "scaffolder|scripts/renovate-run-result.unit.test.ts > renovate-run-result.mjs: the first read > reads the real record of a local Renovate 43.288.0 run, which carries no result, as no abort",
       "scaffolder|scripts/renovate-run-result.unit.test.ts > renovate-run-result.mjs: the first read > skips lines that are not JSON, or not an object, around the record",
       "scaffolder|scripts/renovate-run-result.unit.test.ts > renovate-run-result.mjs: the first read > takes the last of two records: done after repository-changed is no abort, and the reverse is one",
