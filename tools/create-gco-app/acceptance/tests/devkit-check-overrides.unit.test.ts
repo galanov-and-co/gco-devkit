@@ -9,7 +9,7 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { parse as parseYaml } from 'yaml';
+import { parse as parseYaml, parseDocument } from 'yaml';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { mapsPackagesEnv } from '../harness/ci-secrets.js';
@@ -520,11 +520,108 @@ describe('apply-override-change — the artifact is untrusted data', () => {
         '^2.1.3',
         lock('^2.1.3', '2.1.3', catalogBlock('^2.1.3', '2.1.3')),
       ],
+      [
+        'an empty catalogs block between top-level keys',
+        '^2.1.3',
+        lock('^2.1.3', '2.1.3', 'catalogs:\n  default:\n\n'),
+      ],
+      [
+        'an empty catalogs block inside a package, which reparents the lines after it',
+        '^2.1.3',
+        lock('^2.1.3', '2.1.3').replace(
+          '    resolution',
+          'catalogs:\n  default:\n\n    resolution',
+        ),
+      ],
+      [
+        'a valid catalogs entry inside a package, which reparents the lines after it',
+        'catalog:',
+        lock("'catalog:'", '2.1.3').replace(
+          '    resolution',
+          `${catalogBlock('^2.1.3', '2.1.3')}    resolution`,
+        ),
+      ],
     ])('refuses %s, and writes nothing', async (_name, declared, after) => {
       const { applyOverrideChange } = await loadGuard();
       await arrange(declared, after);
       await expect(applyOverrideChange(artifact, workspace)).rejects.toThrow('pnpm-lock.yaml');
       expect(await readFile(path.join(workspace, 'pnpm-workspace.yaml'), 'utf8')).toBe(WORKSPACE);
+    });
+  });
+
+  describe('a removed first entry with a blank line after it', () => {
+    // The yaml serializer leaves a line of the entry's indent where the entry and the blank line were.
+    const BEFORE = `packages:
+  - .
+allowBuilds:
+  esbuild: false
+
+  sharp: false
+overrides:
+  # an earlier note
+
+  # first
+  stale: 1.0.0
+
+  # second
+  kept: 2.0.0
+peerDependencyRules:
+  allowedVersions:
+    # first
+    a>b: '1'
+
+    # second
+    c>d: '2'
+`;
+    const serializedWithout = (...keys: readonly (readonly string[])[]): string => {
+      const doc = parseDocument(BEFORE);
+      for (const key of keys) doc.deleteIn(key);
+      return doc.toString();
+    };
+    const OVERRIDE = ['overrides', 'stale'];
+    const ALLOWANCE = ['peerDependencyRules', 'allowedVersions', 'a>b'];
+
+    it.each([
+      ['the first override', [OVERRIDE]],
+      ['the first peer allowance', [ALLOWANCE]],
+      ['both', [OVERRIDE, ALLOWANCE]],
+    ])('accepts the serializer output for %s', async (_name, keys) => {
+      const { applyOverrideChange } = await loadGuard();
+      await put(workspace, 'pnpm-workspace.yaml', BEFORE);
+      await put(artifact, 'pnpm-workspace.yaml', serializedWithout(...keys));
+      await expect(applyOverrideChange(artifact, workspace)).resolves.toHaveLength(1);
+    });
+
+    const GENUINE = BEFORE.replace('  # first\n  stale: 1.0.0\n\n', '  # first\n  \n');
+    it.each([
+      ['a wider whitespace line', BEFORE, GENUINE.replace('# first\n  \n', '# first\n   \n')],
+      ['a no-break space', BEFORE, GENUINE.replace('# first\n  \n', '# first\n   \n')],
+      [
+        'a whitespace line beside a kept first entry',
+        BEFORE,
+        BEFORE.replace('  stale: 1.0.0\n\n', '  stale: 1.0.0\n  \n'),
+      ],
+      [
+        'a whitespace line in a protected block',
+        BEFORE,
+        BEFORE.replace('  esbuild: false\n\n', '  \n'),
+      ],
+      [
+        'a whitespace line where no blank line followed the entry',
+        BEFORE.replace('  stale: 1.0.0\n\n', '  stale: 1.0.0\n'),
+        GENUINE,
+      ],
+      [
+        'a whitespace line with no entry left in the block',
+        BEFORE,
+        GENUINE.replace('  # second\n  kept: 2.0.0\n', ''),
+      ],
+    ])('refuses %s, and writes nothing', async (_name, before, tampered) => {
+      const { applyOverrideChange } = await loadGuard();
+      await put(workspace, 'pnpm-workspace.yaml', before);
+      await put(artifact, 'pnpm-workspace.yaml', tampered);
+      await expect(applyOverrideChange(artifact, workspace)).rejects.toThrow('pnpm-workspace.yaml');
+      expect(await readFile(path.join(workspace, 'pnpm-workspace.yaml'), 'utf8')).toBe(before);
     });
   });
 

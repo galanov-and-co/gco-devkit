@@ -9,7 +9,8 @@
 // One exception, in a lockfile: a removed override on a direct dependency makes pnpm rewrite that importer's `specifier`
 // and, for a catalog dependency, add a `catalogs` entry. Both are accepted only when they match the checkout's manifest
 // and catalog and the resolved version is unchanged. A re-resolution that moved a package is refused: the run goes red
-// and a person makes that change.
+// and a person makes that change. One exception, in the workspace file: the whitespace line the yaml serializer leaves
+// where a map's first entry and the blank line after it were.
 
 import { appendFile, lstat, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -180,8 +181,12 @@ const withoutAddedCatalogEntries = (before, lines, moved, catalog) => {
     index += 3;
   }
   kept.push(...lines.slice(index));
-  // A block that only held added entries goes with its trailing blank line, leaving the shape `before` had.
-  if (!before.includes('catalogs:') && kept[start + 2] === '') kept.splice(start, 3);
+  // A block that only held added entries goes with its trailing blank line, leaving the shape `before` had. It must end
+  // at a top-level key: anywhere else, the indented lines after it would become part of `catalogs`.
+  const heldOnlyAdded = index > start + 2 && kept[start + 2] === '';
+  if (!before.includes('catalogs:') && heldOnlyAdded && /^\S/.test(kept[start + 3] ?? '')) {
+    kept.splice(start, 3);
+  }
   return kept;
 };
 
@@ -204,12 +209,52 @@ const rewindDirectDependencyEdits = async (workspace, file, before, after) => {
   return withoutAddedCatalogEntries(before, rewound, moved, catalog);
 };
 
+/** The lines heading the two blocks `--apply` removes workspace entries from, as `[text, index]`. */
+const entryBlockHeads = (lines) => {
+  const heads = new Map();
+  let topLevel;
+  lines.forEach((line, index) => {
+    if (/^\S/.test(line) && !isComment(line)) topLevel = line;
+    const isHead =
+      line === 'overrides:' ||
+      (topLevel === 'peerDependencyRules:' && line === '  allowedVersions:');
+    if (isHead) heads.set(line, index);
+  });
+  return heads;
+};
+
+/**
+ * Removing a map's first entry when a blank line follows it makes the yaml serializer leave a line of the entry's indent
+ * in their place. Reads that one line as the blank it replaced, at that exact slot and width and nowhere else.
+ */
+const withSerializerBlanksRestored = (before, after) => {
+  const restored = [...after];
+  const afterHeads = entryBlockHeads(after);
+  for (const [text, head] of entryBlockHeads(before)) {
+    const kept = afterHeads.get(text);
+    if (kept === undefined) continue;
+    let entry = head + 1;
+    while (entry < before.length && significantLines([before[entry]]).length === 0) entry += 1;
+    const slot = kept + entry - head;
+    const indent = indentOf(before[entry] ?? '');
+    if (
+      indent > indentOf(text) &&
+      before[entry + 1] === '' &&
+      after[slot] === ' '.repeat(indent) &&
+      sameLines(before.slice(head + 1, entry), after.slice(kept + 1, slot))
+    ) {
+      restored[slot] = '';
+    }
+  }
+  return restored;
+};
+
 /** Refuses a file whose change is anything but entries leaving the blocks `--apply` edits. */
 const assertOnlyRemovals = async (workspace, file, beforeText, afterText) => {
   const before = beforeText.split('\n');
   const isWorkspaceFile = file === WORKSPACE_FILE;
   const after = isWorkspaceFile
-    ? afterText.split('\n')
+    ? withSerializerBlanksRestored(before, afterText.split('\n'))
     : await rewindDirectDependencyEdits(workspace, file, before, afterText.split('\n'));
   const rules = isWorkspaceFile ? WORKSPACE_RULES : LOCKFILE_RULES;
   // Whole lines first: a blank or comment line is invisible to the block check, yet can change a YAML value.
