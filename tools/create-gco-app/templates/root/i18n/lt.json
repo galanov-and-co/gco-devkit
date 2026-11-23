@@ -20,8 +20,6 @@
   "app.home.body": "Norėdami pradėti, redaguokite {path}.",
   "app.home.cta": "Pradėti",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Pakeisti kalbą",
-  "app.language.title": "Kalba",
   "app.language.restartTitle": "Paleiskite iš naujo, kad pakeistumėte išdėstymą",
   "app.language.restartBody": "Programa paleidžiama iš naujo, kad ekranai būtų išdėstyti pagal šią kalbą.",
   "app.language.restart": "Paleisti iš naujo",

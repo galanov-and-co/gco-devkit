@@ -20,8 +20,6 @@
   "app.home.body": "Za početak uredite {path}.",
   "app.home.cta": "Započnite",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Promijenite jezik",
-  "app.language.title": "Jezik",
   "app.language.restartTitle": "Ponovno pokretanje radi promjene rasporeda",
   "app.language.restartBody": "Aplikacija se ponovno pokreće kako bi rasporedila zaslone za ovaj jezik.",
   "app.language.restart": "Ponovno pokrenite",

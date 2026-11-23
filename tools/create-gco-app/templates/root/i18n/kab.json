@@ -20,8 +20,6 @@
   "app.home.body": "Ẓreg {path} akken ad tebduḍ.",
   "app.home.cta": "Bdu",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Beddel tutlayt",
-  "app.language.title": "Tutlayt",
   "app.language.restartTitle": "Ales asenker akken ad ibeddel uɣawas",
   "app.language.restartBody": "Asnas ad yales asenker akken ad yeg aɣawas n yigdilen-is i tutlayt-a.",
   "app.language.restart": "Ales asenker",

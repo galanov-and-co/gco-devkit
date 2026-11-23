@@ -20,8 +20,6 @@
   "app.home.body": "Shandukisani {path} uri ni thome.",
   "app.home.cta": "Thomani",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Shandukisani luambo",
-  "app.language.title": "Luambo",
   "app.language.restartTitle": "Thomani hafhu uri ni shandule nzudzanyo",
   "app.language.restartBody": "Apulikheishini i thoma hafhu uri i nzudzanye zwikirini zwayo u ya nga luambo ulu.",
   "app.language.restart": "Thomani hafhu",

@@ -20,8 +20,6 @@
   "app.home.body": "Эгелээр дизиңерзе, {path} файлны эдиңер.",
   "app.home.cta": "Эгелээр",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Дылды өскертир",
-  "app.language.title": "Дыл",
   "app.language.restartTitle": "Тургузугну өскертир дээш катап ажыдар",
   "app.language.restartBody": "Программа бо дылга экраннарын тургузар дээш катап ажыттынар.",
   "app.language.restart": "Катап ажыдар",

@@ -20,8 +20,6 @@
   "app.home.body": "Rediger {path} for å kome i gang.",
   "app.home.cta": "Kom i gang",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Byt språk",
-  "app.language.title": "Språk",
   "app.language.restartTitle": "Start på nytt for å endre oppsettet",
   "app.language.restartBody": "Appen startar på nytt for å tilpasse skjermane til dette språket.",
   "app.language.restart": "Start på nytt",

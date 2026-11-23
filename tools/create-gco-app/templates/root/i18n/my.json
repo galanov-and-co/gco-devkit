@@ -20,8 +20,6 @@
   "app.home.body": "စတင်ရန် {path} ကို ပြင်ဆင်ပါ။",
   "app.home.cta": "စတင်မည်",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "ဘာသာစကား ပြောင်းရန်",
-  "app.language.title": "ဘာသာစကား",
   "app.language.restartTitle": "အပြင်အဆင် ပြောင်းရန် ပြန်လည်စတင်ပါ",
   "app.language.restartBody": "ဤဘာသာစကားအတွက် ဖန်သားပြင်များကို အပြင်အဆင်ချရန် အက်ပ်ကို ပြန်လည်စတင်ပါမည်။",
   "app.language.restart": "ပြန်လည်စတင်မည်",

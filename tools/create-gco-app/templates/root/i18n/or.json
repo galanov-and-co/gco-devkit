@@ -20,8 +20,6 @@
   "app.home.body": "ଆରମ୍ଭ କରିବା ପାଇଁ {path} ସମ୍ପାଦନ କରନ୍ତୁ।",
   "app.home.cta": "ଆରମ୍ଭ କରନ୍ତୁ",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "ଭାଷା ବଦଳାନ୍ତୁ",
-  "app.language.title": "ଭାଷା",
   "app.language.restartTitle": "ଲେଆଉଟ୍ ବଦଳାଇବା ପାଇଁ ପୁନଃଆରମ୍ଭ କରନ୍ତୁ",
   "app.language.restartBody": "ଏହି ଭାଷା ପାଇଁ ସ୍କ୍ରିନ୍‌ର ଲେଆଉଟ୍ ସଜାଡ଼ିବାକୁ ଆପ୍ ପୁନଃଆରମ୍ଭ ହେବ।",
   "app.language.restart": "ପୁନଃଆରମ୍ଭ",

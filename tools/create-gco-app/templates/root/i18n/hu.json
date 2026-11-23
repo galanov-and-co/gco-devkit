@@ -20,8 +20,6 @@
   "app.home.body": "A kezdéshez szerkessze a(z) {path} fájlt.",
   "app.home.cta": "Kezdés",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Nyelv módosítása",
-  "app.language.title": "Nyelv",
   "app.language.restartTitle": "Újraindítás az elrendezés módosításához",
   "app.language.restartBody": "Az alkalmazás újraindul, hogy a képernyőket ehhez a nyelvhez igazítsa.",
   "app.language.restart": "Újraindítás",

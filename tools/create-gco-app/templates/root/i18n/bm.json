@@ -20,8 +20,6 @@
   "app.home.body": "{path} yɛlɛma walasa ka daminɛ.",
   "app.home.cta": "Daminɛ",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Kan yɛlɛma",
-  "app.language.title": "Kan",
   "app.language.restartTitle": "A daminɛ kokura walasa ɲɛjirali ka yɛlɛma",
   "app.language.restartBody": "Porogaramu bɛna daminɛ kokura walasa k'a ɲɛw labɛn kan in kama.",
   "app.language.restart": "Daminɛ kokura",

@@ -20,8 +20,6 @@
   "app.home.body": "Fetola {path} go thoma.",
   "app.home.cta": "Thoma",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Fetola leleme",
-  "app.language.title": "Leleme",
   "app.language.restartTitle": "Thoma gape go fetola peakanyo",
   "app.language.restartBody": "Tirišo e thoma gape gore e beakanye diskirini tša yona go leleme le.",
   "app.language.restart": "Thoma gape",

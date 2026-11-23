@@ -20,8 +20,6 @@
   "app.home.body": "Modificatz {path} per començar.",
   "app.home.cta": "Començar",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Cambiar de lenga",
-  "app.language.title": "Lenga",
   "app.language.restartTitle": "Tornar aviar per cambiar la disposicion",
   "app.language.restartBody": "L’aplicacion se torna aviar per dispausar sos ecrans per aquesta lenga.",
   "app.language.restart": "Tornar aviar",

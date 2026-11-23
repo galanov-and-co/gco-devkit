@@ -20,8 +20,6 @@
   "app.home.body": "Editați {path} pentru a începe.",
   "app.home.cta": "Începeți",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Schimbați limba",
-  "app.language.title": "Limbă",
   "app.language.restartTitle": "Reporniți pentru a schimba aspectul",
   "app.language.restartBody": "Aplicația repornește pentru a-și aranja ecranele potrivit acestei limbi.",
   "app.language.restart": "Reporniți",

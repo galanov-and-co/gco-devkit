@@ -20,8 +20,6 @@
   "app.home.body": "Эхлэхийн тулд {path} файлыг засаарай.",
   "app.home.cta": "Эхлэх",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Хэл солих",
-  "app.language.title": "Хэл",
   "app.language.restartTitle": "Байрлалыг солихын тулд дахин эхлүүлнэ үү",
   "app.language.restartBody": "Энэ хэлд тохируулан дэлгэцүүдийг байрлуулахын тулд апп дахин эхэлнэ.",
   "app.language.restart": "Дахин эхлүүлэх",

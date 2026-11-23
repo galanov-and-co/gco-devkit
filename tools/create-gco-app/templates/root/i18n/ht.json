@@ -20,8 +20,6 @@
   "app.home.body": "Modifye {path} pou w kòmanse.",
   "app.home.cta": "Kòmanse",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Chanje lang",
-  "app.language.title": "Lang",
   "app.language.restartTitle": "Rekòmanse pou chanje dispozisyon an",
   "app.language.restartBody": "Aplikasyon an ap rekòmanse pou l ranje ekran li yo pou lang sa a.",
   "app.language.restart": "Rekòmanse",

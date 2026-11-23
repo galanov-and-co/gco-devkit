@@ -20,8 +20,6 @@
   "app.home.body": "शुरू करने के लिए {path} में बदलाव करें।",
   "app.home.cta": "शुरू करें",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "भाषा बदलें",
-  "app.language.title": "भाषा",
   "app.language.restartTitle": "लेआउट बदलने के लिए रीस्टार्ट करें",
   "app.language.restartBody": "इस भाषा के हिसाब से स्क्रीन का लेआउट बदलने के लिए ऐप फिर से शुरू होगा।",
   "app.language.restart": "रीस्टार्ट करें",

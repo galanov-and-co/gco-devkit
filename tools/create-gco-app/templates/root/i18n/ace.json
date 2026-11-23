@@ -20,8 +20,6 @@
   "app.home.body": "Ubah {path} keu mulai.",
   "app.home.cta": "Mulai",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Gantoe bahsa",
-  "app.language.title": "Bahsa",
   "app.language.restartTitle": "Peuphôn lom keu gantoe susunan",
   "app.language.restartBody": "Aplikasi nyoe peuphôn lom mangat susunan layar cocok ngon bahsa nyoe.",
   "app.language.restart": "Peuphôn lom",

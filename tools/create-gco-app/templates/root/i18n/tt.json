@@ -20,8 +20,6 @@
   "app.home.body": "Башлау өчен {path} файлын үзгәртегез.",
   "app.home.cta": "Башлау",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Телне үзгәртү",
-  "app.language.title": "Тел",
   "app.language.restartTitle": "Урнашуны үзгәртү өчен яңадан эшләтеп җибәрү",
   "app.language.restartBody": "Кушымта экраннарын бу телгә туры китереп урнаштыру өчен яңадан эшли башлаячак.",
   "app.language.restart": "Яңадан эшләтү",

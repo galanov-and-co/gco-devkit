@@ -20,8 +20,6 @@
   "app.home.body": "Bewurkje {path} om te begjinnen.",
   "app.home.cta": "Oan de slach",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Taal feroarje",
-  "app.language.title": "Taal",
   "app.language.restartTitle": "Opnij starte om de yndieling te feroarjen",
   "app.language.restartBody": "De app start opnij om de skermen foar dizze taal yn te dielen.",
   "app.language.restart": "Opnij starte",

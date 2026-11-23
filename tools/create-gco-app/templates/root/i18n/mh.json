@@ -20,8 +20,6 @@
   "app.home.body": "Ukōt {path} ñan am̧ jino.",
   "app.home.cta": "Jino",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Ukōt kajin",
-  "app.language.title": "Kajin",
   "app.language.restartTitle": "Bar jino ñan ukōt wāween waļo̧k",
   "app.language.restartBody": "App eo enaaj bar jino bwe en ekkar wāween waļo̧k an peij ko ñan kajin in.",
   "app.language.restart": "Bar jino",

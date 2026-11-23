@@ -20,8 +20,6 @@
   "app.home.body": "Robih {path} pikeun ngamimitian.",
   "app.home.cta": "Mimitian",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Ganti basa",
-  "app.language.title": "Basa",
   "app.language.restartTitle": "Balikan deui pikeun ngarobih tata perenah",
   "app.language.restartBody": "Aplikasi dibalikan deui pikeun nyusun layarna luyu sareng basa ieu.",
   "app.language.restart": "Balikan deui",

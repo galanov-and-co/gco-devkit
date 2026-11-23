@@ -20,8 +20,6 @@
   "app.home.body": "شروع کرݨ کیتے {path} وچ تبدیلی کرو۔",
   "app.home.cta": "شروع کرو",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "ٻولی بدلو",
-  "app.language.title": "ٻولی",
   "app.language.restartTitle": "ترتیب بدلݨ کیتے ایپ ولدا چالو کرو",
   "app.language.restartBody": "ایپ ایں ٻولی کیتے آپݨیاں سکرینیں دی ترتیب بݨاوݨ کیتے ولدا چالو تھیندی ہے۔",
   "app.language.restart": "ولدا چالو کرو",

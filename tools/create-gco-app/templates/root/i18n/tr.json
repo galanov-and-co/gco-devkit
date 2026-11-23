@@ -20,8 +20,6 @@
   "app.home.body": "Başlamak için {path} dosyasını düzenleyin.",
   "app.home.cta": "Başlayın",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Dili değiştir",
-  "app.language.title": "Dil",
   "app.language.restartTitle": "Düzeni değiştirmek için yeniden başlatın",
   "app.language.restartBody": "Uygulama, ekranlarını bu dile göre düzenlemek için yeniden başlatılır.",
   "app.language.restart": "Yeniden başlat",

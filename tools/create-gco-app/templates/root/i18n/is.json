@@ -20,8 +20,6 @@
   "app.home.body": "Breyttu {path} til að byrja.",
   "app.home.cta": "Byrja",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Breyta tungumáli",
-  "app.language.title": "Tungumál",
   "app.language.restartTitle": "Endurræsa til að breyta útliti",
   "app.language.restartBody": "Forritið endurræsist til að stilla skjáina að þessu tungumáli.",
   "app.language.restart": "Endurræsa",

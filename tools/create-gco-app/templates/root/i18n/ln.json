@@ -20,8 +20,6 @@
   "app.home.body": "Bongisá {path} mpɔ̂ na kobanda.",
   "app.home.cta": "Bandá",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Bóngolá monɔ́kɔ",
-  "app.language.title": "Monɔ́kɔ",
   "app.language.restartTitle": "Bandá lisusu mpɔ̂ na kobóngola bobongisi ya ekránɛ",
   "app.language.restartBody": "Aplikasyɔ ekobanda lisusu mpɔ̂ na kobongisa ekránɛ na yango mpɔ̂ na monɔ́kɔ oyo.",
   "app.language.restart": "Bandá lisusu",

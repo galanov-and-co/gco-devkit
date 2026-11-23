@@ -20,8 +20,6 @@
   "app.home.body": "شروع کرنے کے لیے {path} میں تبدیلی کریں۔",
   "app.home.cta": "شروع کریں",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "زبان تبدیل کریں",
-  "app.language.title": "زبان",
   "app.language.restartTitle": "ترتیب بدلنے کے لیے دوبارہ شروع کریں",
   "app.language.restartBody": "اس زبان کے مطابق اسکرینیں ترتیب دینے کے لیے ایپ دوبارہ شروع ہو گی۔",
   "app.language.restart": "دوبارہ شروع کریں",

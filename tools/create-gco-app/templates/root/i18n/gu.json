@@ -20,8 +20,6 @@
   "app.home.body": "શરૂ કરવા માટે {path} સંપાદિત કરો.",
   "app.home.cta": "શરૂ કરો",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "ભાષા બદલો",
-  "app.language.title": "ભાષા",
   "app.language.restartTitle": "લેઆઉટ બદલવા માટે ફરી શરૂ કરો",
   "app.language.restartBody": "આ ભાષા પ્રમાણે સ્ક્રીન ગોઠવવા માટે એપ ફરી શરૂ થાય છે.",
   "app.language.restart": "ફરી શરૂ કરો",

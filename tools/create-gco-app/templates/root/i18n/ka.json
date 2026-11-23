@@ -20,8 +20,6 @@
   "app.home.body": "დასაწყებად დაარედაქტირეთ {path}.",
   "app.home.cta": "დაწყება",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "ენის შეცვლა",
-  "app.language.title": "ენა",
   "app.language.restartTitle": "განლაგების შესაცვლელად გადატვირთეთ",
   "app.language.restartBody": "აპი გადაიტვირთება, რომ ეკრანები ამ ენისთვის განალაგოს.",
   "app.language.restart": "გადატვირთვა",

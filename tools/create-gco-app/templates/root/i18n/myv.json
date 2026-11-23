@@ -20,8 +20,6 @@
   "app.home.body": "Ушодомань кис витнек {path} файланть.",
   "app.home.cta": "Ушодомс",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Полавтомс кель",
-  "app.language.title": "Кель",
   "app.language.restartTitle": "Аравтоманть полавтомань кис ушодык одов",
   "app.language.restartBody": "Приложениясь ушодови одов, штобу экрантнэнь аравтомс те келенть коряс.",
   "app.language.restart": "Ушодомс одов",

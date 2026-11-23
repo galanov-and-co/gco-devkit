@@ -20,8 +20,6 @@
   "app.home.body": "Fetola {path} hore o qale.",
   "app.home.cta": "Qala",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Fetola puo",
-  "app.language.title": "Puo",
   "app.language.restartTitle": "Qala hape ho fetola sebopeho",
   "app.language.restartBody": "Sesebediswa se qala hape hore se hlophise dikrine tsa sona bakeng sa puo ena.",
   "app.language.restart": "Qala hape",

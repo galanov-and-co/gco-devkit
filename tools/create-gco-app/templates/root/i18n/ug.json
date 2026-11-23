@@ -20,8 +20,6 @@
   "app.home.body": "باشلاش ئۈچۈن {path} نى تەھرىرلەڭ.",
   "app.home.cta": "باشلاش",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "تىلنى ئۆزگەرتىش",
-  "app.language.title": "تىل",
   "app.language.restartTitle": "ئورۇنلاشتۇرۇشنى ئۆزگەرتىش ئۈچۈن قايتا قوزغىتىڭ",
   "app.language.restartBody": "ئەپ بۇ تىلغا ماس ھالدا ئېكرانلىرىنى ئورۇنلاشتۇرۇش ئۈچۈن قايتا قوزغىلىدۇ.",
   "app.language.restart": "قايتا قوزغىتىش",

@@ -20,8 +20,6 @@
   "app.home.body": "Redaktoni {path} për të filluar.",
   "app.home.cta": "Filloni",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Ndryshoni gjuhën",
-  "app.language.title": "Gjuha",
   "app.language.restartTitle": "Rinisni për të ndryshuar paraqitjen",
   "app.language.restartBody": "Aplikacioni riniset për t'i paraqitur ekranet e tij sipas kësaj gjuhe.",
   "app.language.restart": "Rinis",

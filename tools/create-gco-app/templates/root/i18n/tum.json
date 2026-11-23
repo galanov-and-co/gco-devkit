@@ -20,8 +20,6 @@
   "app.home.body": "Sinthani {path} kuti mwambe.",
   "app.home.cta": "Ambani",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Sinthani chiyowoyero",
-  "app.language.title": "Chiyowoyero",
   "app.language.restartTitle": "Yambaso kuti kanozgero kasinthe",
   "app.language.restartBody": "Apulikesheni yiyambaso kuti yinozge masikirini ghake kwakukolerana na chiyowoyero ichi.",
   "app.language.restart": "Yambaso",

@@ -20,8 +20,6 @@
   "app.home.body": "Kenki {path} fu bigin.",
   "app.home.cta": "Bigin",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Kenki tongo",
-  "app.language.title": "Tongo",
   "app.language.restartTitle": "Bigin baka fu kenki a fasi fa sani de poti",
   "app.language.restartBody": "A app e bigin baka fu poti den skrin na a fasi fu a tongo disi.",
   "app.language.restart": "Bigin baka",

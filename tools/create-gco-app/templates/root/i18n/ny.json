@@ -20,8 +20,6 @@
   "app.home.body": "Sinthani {path} kuti muyambe.",
   "app.home.cta": "Yambani",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Sinthani chinenero",
-  "app.language.title": "Chinenero",
   "app.language.restartTitle": "Yambitsaninso kuti masanjidwe asinthe",
   "app.language.restartBody": "Pulogalamuyi idzayambiranso kuti ikonze mawonekedwe a zenera lake molingana ndi chinenerochi.",
   "app.language.restart": "Yambitsaninso",

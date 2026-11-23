@@ -20,8 +20,6 @@
   "app.home.body": "Саҕалаары {path} уларытыҥ.",
   "app.home.cta": "Саҕалааҥ",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Тылы уларытыҥ",
-  "app.language.title": "Тыл",
   "app.language.restartTitle": "Тутулу уларытарга хаттаан ыытыҥ",
   "app.language.restartBody": "Программа бу тылга сирэйдэрин сөпкө тэрийэр туһугар хаттаан ыытыллар.",
   "app.language.restart": "Хаттаан ыытыҥ",

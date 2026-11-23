@@ -1,6 +1,7 @@
 <% const sanitizeSeg = (s) => { const c = String(s).replace(/[^a-zA-Z0-9]/g, '').toLowerCase(); return /^[0-9]/.test(c) ? `a${c}` : c; }; -%>
 <% const appId = `co.galanov.${sanitizeSeg(it.projectName)}.${sanitizeSeg(it.componentName)}`; -%>
-# Launch happy-path smoke flow. Runs via `pnpm test:e2e`
+# Launch happy-path smoke flow: the home screen, then a language chosen from the
+# language sheet over it (open, search, pick, reopen to see it checked). Runs via `pnpm test:e2e`
 # (Maestro CLI on PATH — see the mobile dev-setup how-to). Keep the flow set to
 # 1–2 smoke checks; an E2E test must earn its place
 # (portfolio/rules/mobile/testing.md §4).
@@ -11,8 +12,66 @@
 # cannot be parameterized out of the problem: Maestro forwards `${VAR}` into the
 # flow LITERALLY unless it is passed through `maestro test --env`, and `--env` is
 # a subcommand flag that is silently ignored in the global position.
+#
+# The search text is input, not an assertion: `germ` starts the English name of
+# German, the language a device that reads English is given here. The flow
+# asserts the chosen row by its `testID` and checked state, never by its name.
+#
+# Maestro reads a radio's checked state on Android only. On iOS it reports every
+# row unchecked, and the state is in the row's accessibility value, which iOS
+# writes as `<role>, checked` or `<role>, unchecked`; `.*, checked` matches the
+# first only.
 appId: <%= appId %>
 ---
-- launchApp
+# A clean start: a language a previous run chose would otherwise be the one the app starts in.
+- launchApp:
+    clearState: true
 - assertVisible:
     id: 'welcome-heading'
+- tapOn:
+    id: 'language-trigger'
+- assertVisible:
+    id: 'language-sheet'
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          id: 'language-en'
+          checked: true
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: 'language-en'
+          text: '.*, checked'
+- tapOn:
+    id: 'language-search'
+- inputText: 'germ'
+- tapOn:
+    id: 'language-de'
+- assertNotVisible:
+    id: 'language-sheet'
+- assertVisible:
+    id: 'welcome-heading'
+- tapOn:
+    id: 'language-trigger'
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          id: 'language-de'
+          checked: true
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: 'language-de'
+          text: '.*, checked'
+- tapOn:
+    id: 'language-close'
+- assertNotVisible:
+    id: 'language-sheet'

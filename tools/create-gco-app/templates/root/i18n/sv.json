@@ -20,8 +20,6 @@
   "app.home.body": "Redigera {path} för att komma igång.",
   "app.home.cta": "Kom igång",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Byt språk",
-  "app.language.title": "Språk",
   "app.language.restartTitle": "Starta om för att ändra layouten",
   "app.language.restartBody": "Appen startas om för att anpassa skärmarnas layout till det här språket.",
   "app.language.restart": "Starta om",

@@ -20,8 +20,6 @@
   "app.home.body": "I-edit ang {path} para makapagsimula.",
   "app.home.cta": "Magsimula",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Baguhin ang wika",
-  "app.language.title": "Wika",
   "app.language.restartTitle": "I-restart upang baguhin ang layout",
   "app.language.restartBody": "Magre-restart ang app upang iayos ang mga screen nito para sa wikang ito.",
   "app.language.restart": "I-restart",

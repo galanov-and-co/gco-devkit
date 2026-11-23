@@ -20,8 +20,6 @@
   "app.home.body": "Ubah {path} kena berengkah.",
   "app.home.cta": "Berengkah",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Tukar jaku",
-  "app.language.title": "Jaku",
   "app.language.restartTitle": "Hidupka baru kena nukar susunan skrin",
   "app.language.restartBody": "Aplikasi tu deka hidup baru kena nyusun skrin iya nitihka jaku tu.",
   "app.language.restart": "Hidupka baru",

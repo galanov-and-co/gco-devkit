@@ -20,8 +20,6 @@
   "app.home.body": "Ẹ ṣàtúnṣe {path} láti bẹ̀rẹ̀.",
   "app.home.cta": "Bẹ̀rẹ̀",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Yí èdè padà",
-  "app.language.title": "Èdè",
   "app.language.restartTitle": "Tún bẹ̀rẹ̀ láti yí ìgbékalẹ̀ padà",
   "app.language.restartBody": "Ohun-èlò yóò tún bẹ̀rẹ̀ láti ṣe ìgbékalẹ̀ àwọn ojú-ìwé rẹ̀ fún èdè yìí.",
   "app.language.restart": "Tún bẹ̀rẹ̀",

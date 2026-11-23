@@ -20,8 +20,6 @@
   "app.home.body": "Rediger {path} for at komme i gang.",
   "app.home.cta": "Kom i gang",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Skift sprog",
-  "app.language.title": "Sprog",
   "app.language.restartTitle": "Genstart for at ændre layoutet",
   "app.language.restartBody": "Appen genstarter for at tilpasse skærmenes layout til dette sprog.",
   "app.language.restart": "Genstart",

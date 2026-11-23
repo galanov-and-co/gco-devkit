@@ -20,8 +20,6 @@
   "app.home.body": "Qallarinaykipaq {path} nisqata allichay.",
   "app.home.cta": "Qallariy",
   "app.home.apiCaption": "API: {apiBaseUrl}",
-  "app.home.language": "Simita hukchay",
-  "app.language.title": "Simi",
   "app.language.restartTitle": "Musuqmanta qallariy pantallap churakuyninta tikranapaq",
   "app.language.restartBody": "Kay simipaq pantallankunata allichanapaq aplikasiyun musuqmanta qallarin.",
   "app.language.restart": "Musuqmanta qallariy",
