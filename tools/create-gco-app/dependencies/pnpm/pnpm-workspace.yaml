@@ -137,7 +137,7 @@ catalog:
   # HELD at 6: TypeScript 7 is held by `typescript-eslint`, which peers `typescript` <6.1.0, and by
   # `@galanov-and-co/config-typescript` 2.0.1, which peers ^5.0.0 || ^6.0.0; clearing the second takes a
   # config-typescript release that widens its peer.
-  typescript: 6.0.3
+  typescript: 7.0.2
   typescript-eslint: 8.72.2
   uniwind: 1.13.2
   vite: 8.3.8
