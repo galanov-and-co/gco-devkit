@@ -1,0 +1,210 @@
+/**
+ * Scope "start": the object's start under real alarm dispatches. The pool's `runDurableObjectAlarm` runs inside a fetch,
+ * so an alarm wake here is an alarm set, the object evicted and the runtime firing it, on the real clock.
+ */
+import { env } from 'cloudflare:test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  alarmHold,
+  clearFaults,
+  clearRecords,
+  faults,
+  guardOptions,
+  journal,
+  records,
+} from './fixture/worker.ts';
+import {
+  alarmOf,
+  capture,
+  evicted,
+  holdBindings,
+  resetGuards,
+  tripped,
+  until,
+} from './guard-helpers.ts';
+import { freshObject, inObject, userTables } from './helpers.ts';
+import type { Stub } from './helpers.ts';
+
+const FAR = 600_000;
+let restoreBindings: () => void;
+
+beforeEach(() => {
+  journal.length = 0;
+  resetGuards();
+  restoreBindings = holdBindings();
+});
+afterEach(() => {
+  restoreBindings();
+  resetGuards();
+  vi.restoreAllMocks();
+});
+
+const ran = (ref: string): number => journal.filter((entry) => entry.ref === ref).length;
+
+/** An object with a task due shortly and a later armed row, evicted so the runtime's alarm starts a new instance. */
+async function armedAndEvicted(dueInMs = 500): Promise<{ next: Stub; later: number }> {
+  const stub = freshObject();
+  const due = Date.now() + dueInMs;
+  const later = due + FAR;
+  await stub.schedule('ok', { ref: 'due', at: due });
+  await stub.schedule('ok', { ref: 'later', at: later });
+  const next = await evicted(stub);
+  clearRecords();
+  return { next, later };
+}
+
+/** An object whose alarm was deleted with rows armed, evicted: its next start marks the re-arm. */
+async function unsetAndEvicted(): Promise<{ next: Stub; earliest: number }> {
+  const stub = freshObject();
+  const earliest = Date.now() + FAR;
+  await stub.schedule('ok', { ref: 'a', at: earliest });
+  await stub.schedule('ok', { ref: 'b', at: earliest + FAR });
+  await inObject(stub, (_instance, state) => state.storage.deleteAlarm());
+  const next = await evicted(stub);
+  clearRecords();
+  return { next, earliest };
+}
+
+describe('start', () => {
+  it('while paused, an unset alarm with armed rows marks no re-arm', async () => {
+    const stub = freshObject();
+    await stub.schedule('ok', { ref: 'armed', at: Date.now() + FAR });
+    await inObject(stub, (_instance, state) => state.storage.deleteAlarm());
+    env.SCHEDULER_PAUSED = 'true';
+    const next = await evicted(stub);
+    expect(await inObject(next, (instance) => instance.scheduler.rearmPending)).toBe(false);
+  });
+
+  it('while tripped, an unset alarm with armed rows marks no re-arm', async () => {
+    guardOptions.maxWakesPerHour = 1;
+    const stub = freshObject();
+    await tripped(stub, 1);
+    await stub.schedule('ok', { ref: 'armed', at: Date.now() + FAR });
+    expect(await alarmOf(stub)).toBeNull();
+    const next = await evicted(stub);
+    expect(await inObject(next, (instance) => instance.scheduler.rearmPending)).toBe(false);
+  });
+
+  it('a trip that cannot be read counts as tripped: logged, and schedule() arms nothing', async () => {
+    const errors = capture('error');
+    const stub = freshObject();
+    await stub.touch();
+    const next = await evicted(stub);
+    faults.kvGet = new Error('disk');
+    await inObject(next, (instance) =>
+      instance.scheduler.schedule('ok', { ref: 'held', at: Date.now() + FAR }),
+    );
+    clearFaults();
+    expect(await alarmOf(next)).toBeNull();
+    expect(errors.lines('scheduler_run_failed').map((line) => line.operation)).toContain(
+      'breaker_read',
+    );
+  });
+
+  it('on an object with no table creates none and sets no alarm', async () => {
+    const stub = freshObject();
+    await stub.touch();
+    await inObject(stub, async (_instance, state) => {
+      expect(userTables(state)).toEqual([]);
+      expect(await state.storage.getAlarm()).toBeNull();
+    });
+    expect(records.setAlarm).toEqual([]);
+  });
+
+  it('with the alarm already set writes nothing and marks nothing', async () => {
+    const stub = freshObject();
+    const at = Date.now() + FAR;
+    await stub.schedule('ok', { at });
+    const next = await evicted(stub);
+    clearRecords();
+    await next.touch();
+    expect(records.setAlarm).toEqual([]);
+    expect(records.starts).toEqual([{ marked: false, pending: false }]);
+    expect(await alarmOf(next)).toBe(at);
+  });
+
+  it('on a real dispatch the constructor reads null under the pool, so the rows below exercise the mark', async () => {
+    await armedAndEvicted();
+    await until(() => records.order.includes('run-end'));
+    expect(records.order[0]).toBe('start:null:mark');
+  });
+
+  it('with no concurrent call, an alarm wake makes one setAlarm, at the run end, and the next call makes none', async () => {
+    const { next, later } = await armedAndEvicted();
+    await until(() => records.order.includes('run-end'));
+    expect(records.setAlarm).toEqual(['run']);
+    await next.touch();
+    expect(records.setAlarm).toEqual(['run']);
+    expect(await alarmOf(next)).toBe(later);
+    expect(ran('due')).toBe(1);
+  });
+
+  it('the mark reads false in the due task and once alarm() has begun', async () => {
+    await armedAndEvicted();
+    await until(() => records.order.includes('run-end'));
+    expect(records.starts[0]).toEqual({ marked: true, pending: true });
+    expect(records.order).toContain('alarm:mark');
+    expect(records.pendingInTask).toEqual([false]);
+  });
+
+  for (const entry of ['rpc', 'fetch', 'webSocket'] as const) {
+    it(`a start finding the alarm unset sets none itself; the first ${entry} call re-arms and a second sets none`, async () => {
+      const { next, earliest } = await unsetAndEvicted();
+      const call = async (): Promise<void> => {
+        if (entry === 'rpc') {
+          await next.touch();
+        } else if (entry === 'fetch') {
+          await next.fetch('https://fixture/');
+        } else {
+          await inObject(next, (instance) => instance.webSocketMessage());
+        }
+      };
+      await call();
+      expect(records.starts).toEqual([{ marked: true, pending: true }]);
+      expect(records.setAlarm).toEqual(['rearm']);
+      expect(await alarmOf(next)).toBe(earliest);
+      await call();
+      expect(records.setAlarm).toEqual(['rearm']);
+    });
+  }
+
+  it('the mark reads false inside the re-arm, and an assignment to rearmPending throws and changes nothing', async () => {
+    const { next } = await unsetAndEvicted();
+    await next.touch();
+    expect(records.pendingAtSetAlarm).toEqual([false]);
+    await inObject(next, (instance) => {
+      const scheduler = instance.scheduler as { rearmPending: boolean };
+      expect(() => {
+        scheduler.rearmPending = true;
+      }).toThrow(TypeError);
+      expect(scheduler.rearmPending).toBe(false);
+    });
+  });
+
+  it('the race, driven: start, two calls, alarm(); each due task runs once and the run ends at the later row', async () => {
+    const { next, later } = await armedAndEvicted();
+    alarmHold.on = true;
+    try {
+      await until(() => records.order.includes('alarm-held'), 20_000);
+      await next.touch();
+      await next.touch();
+      alarmHold.on = false;
+      await until(() => records.order.includes('run-end'));
+      expect(records.order).toEqual([
+        'start:null:mark',
+        'alarm-held',
+        'call:mark',
+        'call:nomark',
+        'alarm:nomark',
+        'run-end',
+      ]);
+      expect(records.setAlarm).toEqual(['rearm', 'run']);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(ran('due')).toBe(1);
+      expect(await alarmOf(next)).toBe(later);
+    } finally {
+      alarmHold.on = false;
+    }
+  });
+});

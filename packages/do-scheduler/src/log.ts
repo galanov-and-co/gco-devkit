@@ -1,4 +1,4 @@
-type Level = 'warn' | 'error';
+type Level = 'info' | 'warn' | 'error';
 
 /**
  * One structured line in the edge log shape `{ event, level, ...fields }`. Through `console`, not
@@ -8,8 +8,10 @@ export function log(level: Level, event: string, fields: Record<string, unknown>
   const line = { ...fields, event, level };
   if (level === 'error') {
     console.error(line);
-  } else {
+  } else if (level === 'warn') {
     console.warn(line);
+  } else {
+    console.info(line);
   }
 }
 

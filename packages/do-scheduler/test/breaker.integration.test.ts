@@ -1,0 +1,326 @@
+/**
+ * Scopes "breaker", "breaker shapes", "breaker version" and "breaker loops". A wake is `runDurableObjectAlarm`, which
+ * runs `alarm()` inside a fetch; eviction is forced, and the next call starts a fresh instance.
+ */
+import { env, runDurableObjectAlarm } from 'cloudflare:test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { gate, guardOptions, journal } from './fixture/worker.ts';
+import {
+  alarmOf,
+  capture,
+  evicted,
+  holdBindings,
+  resetGuards,
+  tripKey,
+  tripped,
+  until,
+  versionOf,
+} from './guard-helpers.ts';
+import { MINUTE, T0, freshObject, inObject, rows, startClock, stopClock } from './helpers.ts';
+
+const HOUR = 60 * MINUTE;
+let restoreBindings: () => void;
+
+beforeEach(() => {
+  startClock();
+  resetGuards();
+  restoreBindings = holdBindings();
+});
+afterEach(() => {
+  restoreBindings();
+  resetGuards();
+  stopClock();
+  vi.restoreAllMocks();
+});
+
+describe('breaker', () => {
+  it('a loop past N trips, logs one event, writes one key, throws nothing and leaves no alarm', async () => {
+    guardOptions.maxWakesPerHour = 3;
+    env.CF_VERSION_METADATA = versionOf('v1');
+    const errors = capture('error');
+    const stub = freshObject();
+    await stub.schedule('loop', { ref: 'l', at: T0 });
+    for (let wake = 0; wake < 4; wake++) {
+      expect(await runDurableObjectAlarm(stub)).toBe(true);
+    }
+    expect(await runDurableObjectAlarm(stub)).toBe(false);
+    expect(await alarmOf(stub)).toBeNull();
+    expect(await tripKey(stub)).toEqual({ at: T0, version: versionOf('v1') });
+    const events = errors.lines('scheduler_breaker_tripped');
+    expect(events).toEqual([
+      {
+        event: 'scheduler_breaker_tripped',
+        level: 'error',
+        class: 'ScheduledObject',
+        objectId: stub.id.toString(),
+        wakesInHour: 4,
+      },
+    ]);
+  });
+
+  it('the trip survives eviction, and a tripped wake runs no task', async () => {
+    guardOptions.maxWakesPerHour = 1;
+    const stub = freshObject();
+    await tripped(stub, 1);
+    const next = await evicted(stub);
+    expect((await next.status()).trip).not.toBeNull();
+    const ran = journal.length;
+    await inObject(next, (instance) => instance.scheduler.alarm());
+    expect(journal.length).toBe(ran);
+    expect(await alarmOf(next)).toBeNull();
+  });
+
+  it('wakes older than an hour leave the count', async () => {
+    guardOptions.maxWakesPerHour = 2;
+    const stub = freshObject();
+    await inObject(stub, async (instance) => {
+      await instance.scheduler.alarm();
+      await instance.scheduler.alarm();
+      vi.setSystemTime(T0 + HOUR);
+      await instance.scheduler.alarm();
+      await instance.scheduler.alarm();
+    });
+    expect(await tripKey(stub)).toBeUndefined();
+  });
+
+  it('the manual reset clears, re-arms, and a loop still broken trips again with one more event', async () => {
+    guardOptions.maxWakesPerHour = 2;
+    const errors = capture('error');
+    const stub = freshObject();
+    await tripped(stub, 2);
+    expect(errors.lines('scheduler_breaker_tripped')).toHaveLength(1);
+    await stub.resetBreaker();
+    expect(await tripKey(stub)).toBeUndefined();
+    expect(await alarmOf(stub)).toBe(T0);
+    for (let wake = 0; wake < 3; wake++) {
+      await runDurableObjectAlarm(stub);
+    }
+    expect(await tripKey(stub)).toBeDefined();
+    expect(await alarmOf(stub)).toBeNull();
+    expect(errors.lines('scheduler_breaker_tripped')).toHaveLength(2);
+  });
+
+  it('the manual reset on an object not tripped writes nothing', async () => {
+    const stub = freshObject();
+    await stub.schedule('ok', { at: T0 + MINUTE });
+    await inObject(stub, async (instance, state) => {
+      const put = vi.spyOn(state.storage.kv, 'put');
+      const remove = vi.spyOn(state.storage.kv, 'delete');
+      const set = vi.spyOn(state.storage, 'setAlarm');
+      await instance.scheduler.resetBreaker();
+      expect(put).not.toHaveBeenCalled();
+      expect(remove).not.toHaveBeenCalled();
+      expect(set).not.toHaveBeenCalled();
+    });
+  });
+
+  it('while tripped, a schedule() from a caller, a handler and an RPC during a run writes its row and arms nothing', async () => {
+    guardOptions.maxWakesPerHour = 1;
+    const stub = freshObject();
+    await tripped(stub, 1);
+    await stub.schedule('ok', { ref: 'caller', at: T0 + MINUTE });
+    expect(await alarmOf(stub)).toBeNull();
+
+    // A handler and an RPC during the tripping run itself.
+    guardOptions.maxWakesPerHour = 1;
+    const other = freshObject();
+    await other.schedule('ok', { ref: 'first', at: T0 });
+    await runDurableObjectAlarm(other);
+    await other.schedule('slow', { ref: 'r', at: T0 });
+    const run = runDurableObjectAlarm(other);
+    await vi.waitFor(() => expect(journal.at(-1)?.task).toBe('slow'));
+    await other.schedule('ok', { ref: 'during', at: T0 + MINUTE });
+    gate.open = true;
+    await run;
+    await inObject(other, (_instance, state) => {
+      expect(rows(state).some((row) => row.ref === 'during')).toBe(true);
+    });
+    expect(await alarmOf(other)).toBeNull();
+    expect(await tripKey(other)).toBeDefined();
+  });
+
+  it('while tripped, a start, its first call, schedule, cancel and status set no alarm', async () => {
+    guardOptions.maxWakesPerHour = 1;
+    const stub = freshObject();
+    await tripped(stub, 1);
+    const next = await evicted(stub);
+    await next.touch();
+    await next.schedule('ok', { ref: 'a', at: T0 + MINUTE });
+    await next.cancel('ok', { ref: 'a' });
+    await next.status();
+    expect(await alarmOf(next)).toBeNull();
+  });
+});
+
+describe('breaker shapes', () => {
+  async function wakes(count: number, limit?: number): Promise<unknown> {
+    if (limit !== undefined) {
+      guardOptions.maxWakesPerHour = limit;
+    }
+    const stub = freshObject();
+    await inObject(stub, async (instance) => {
+      for (let wake = 0; wake < count; wake++) {
+        await instance.scheduler.alarm();
+      }
+    });
+    return tripKey(stub);
+  }
+
+  it('by default 1,000 wakes in an hour pass and the 1,001st trips', async () => {
+    capture('error');
+    expect(await wakes(1_000)).toBeUndefined();
+    expect(await wakes(1_001)).toBeDefined();
+  });
+
+  it('with maxWakesPerHour 5, the 6th trips', async () => {
+    capture('error');
+    expect(await wakes(5, 5)).toBeUndefined();
+    expect(await wakes(6, 5)).toBeDefined();
+  });
+
+  it('many one-shot times and failing retries trip at 1,000 and pass with their own N', async () => {
+    capture('error');
+    capture('warn');
+    for (const [limit, trips] of [
+      [undefined, true],
+      [2_000, false],
+    ] as const) {
+      if (limit === undefined) {
+        delete guardOptions.maxWakesPerHour;
+      } else {
+        guardOptions.maxWakesPerHour = limit;
+      }
+      const stub = freshObject();
+      await inObject(stub, async (instance) => {
+        for (let wake = 0; wake < 1_200; wake++) {
+          const at = T0 + wake * 1_000;
+          vi.setSystemTime(at);
+          await instance.scheduler.schedule(wake % 2 === 0 ? 'ok' : 'fail', {
+            ref: `r${wake}`,
+            at,
+          });
+          await instance.scheduler.alarm();
+        }
+      });
+      expect((await tripKey(stub)) !== undefined).toBe(trips);
+      vi.setSystemTime(T0);
+    }
+  });
+});
+
+describe('breaker version', () => {
+  async function trippedUnder(id: string, timestamp?: string) {
+    guardOptions.maxWakesPerHour = 1;
+    env.CF_VERSION_METADATA = versionOf(id, timestamp);
+    const stub = freshObject();
+    await tripped(stub, 1);
+    expect(await tripKey(stub)).toBeDefined();
+    return stub;
+  }
+
+  it('the key records the id, tag and timestamp, and status() shows them', async () => {
+    const stub = await trippedUnder('v1');
+    expect((await stub.status()).trip).toEqual({ at: T0, version: versionOf('v1') });
+  });
+
+  it('a start under another id clears, the first call re-arms, and a broken loop trips again under the new id', async () => {
+    const stub = await trippedUnder('v1');
+    env.CF_VERSION_METADATA = versionOf('v2');
+    const next = await evicted(stub);
+    await next.touch();
+    expect(await tripKey(next)).toBeUndefined();
+    expect(await alarmOf(next)).toBe(T0);
+    await runDurableObjectAlarm(next);
+    await runDurableObjectAlarm(next);
+    expect(await tripKey(next)).toEqual({ at: T0, version: versionOf('v2') });
+  });
+
+  it('a start under the same id keeps the trip and sets no alarm', async () => {
+    const stub = await trippedUnder('v1');
+    const next = await evicted(stub);
+    await next.touch();
+    expect(await tripKey(next)).toBeDefined();
+    expect(await alarmOf(next)).toBeNull();
+  });
+
+  it('a rollback to the earlier version clears a trip recorded under the later one', async () => {
+    const stub = await trippedUnder('b', '2030-06-01T00:00:00.000Z');
+    env.CF_VERSION_METADATA = versionOf('a', '2030-01-01T00:00:00.000Z');
+    const next = await evicted(stub);
+    await next.touch();
+    expect(await tripKey(next)).toBeUndefined();
+  });
+
+  it('a deleted binding or an empty id at start keeps the trip', async () => {
+    const stub = await trippedUnder('v1');
+    delete env.CF_VERSION_METADATA;
+    const noBinding = await evicted(stub);
+    await noBinding.touch();
+    expect(await tripKey(noBinding)).toBeDefined();
+    env.CF_VERSION_METADATA = versionOf('');
+    const emptyId = await evicted(noBinding);
+    await emptyId.touch();
+    expect(await tripKey(emptyId)).toBeDefined();
+  });
+
+  it('a trip recorded with no id never clears on start', async () => {
+    guardOptions.maxWakesPerHour = 1;
+    delete env.CF_VERSION_METADATA;
+    const stub = freshObject();
+    await tripped(stub, 1);
+    expect(await tripKey(stub)).toEqual({ at: T0, version: null });
+    env.CF_VERSION_METADATA = versionOf('v2');
+    const next = await evicted(stub);
+    await next.touch();
+    expect(await tripKey(next)).toBeDefined();
+  });
+
+  it('a start under another id while paused clears the trip and sets no alarm', async () => {
+    const stub = await trippedUnder('v1');
+    env.CF_VERSION_METADATA = versionOf('v2');
+    env.SCHEDULER_PAUSED = '1';
+    const next = await evicted(stub);
+    await next.touch();
+    expect(await tripKey(next)).toBeUndefined();
+    expect(await alarmOf(next)).toBeNull();
+  });
+
+  it('each version test left the binding as it found it', async () => {
+    const own = env.CF_VERSION_METADATA?.id;
+    expect(own).toMatch(/^[0-9a-f-]{36}$/);
+    const stub = freshObject();
+    const seen = await inObject(
+      stub,
+      (instance) => (instance as unknown as { env: Cloudflare.Env }).env.CF_VERSION_METADATA?.id,
+    );
+    expect(seen).toBe(own);
+  });
+});
+
+describe('breaker loops', () => {
+  for (const task of ['viaQueue', 'viaService'] as const) {
+    it(`a loop through ${task} trips and holds until the manual reset`, async () => {
+      guardOptions.maxWakesPerHour = 2;
+      capture('error');
+      const stub = freshObject();
+      await stub.schedule(task, { ref: 'loop', at: T0 });
+      const armed = () => alarmOf(stub).then((at) => at !== null);
+      for (let wake = 0; wake < 3; wake++) {
+        await until(armed);
+        await runDurableObjectAlarm(stub);
+      }
+      expect(await tripKey(stub)).toBeDefined();
+      // The far side of the loop lands after the trip: its row is written, and no alarm follows.
+      await until(() =>
+        inObject(stub, (_instance, state) =>
+          rows(state).some((row) => row.task === task && row.attempts === 0),
+        ),
+      );
+      expect(await alarmOf(stub)).toBeNull();
+      await stub.resetBreaker();
+      expect(await tripKey(stub)).toBeUndefined();
+      expect(await alarmOf(stub)).not.toBeNull();
+    });
+  }
+});

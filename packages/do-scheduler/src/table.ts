@@ -73,6 +73,11 @@ export class TaskTable {
     return this.#exists === true;
   }
 
+  /** Whether the table exists, with no version check, so it never writes: for `status()`. */
+  exists(): boolean {
+    return this.#exists ?? this.#found();
+  }
+
   /**
    * For reads and `cancel()`: whether the table exists. The first call in a wake checks; the first that finds it
    * runs the version check. Creates nothing.

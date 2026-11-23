@@ -2,7 +2,8 @@
  * The scheduler is the only owner of the object's alarm. It reads the alarm once per wake and keeps the time in
  * memory, and calls `setAlarm()`, a billed row, only when the time changes. During a run `getAlarm()` reads null
  * unless something set the alarm since the handler began, so a flag marks the run and no `schedule()` or
- * `cancel()` acts on the alarm then: the run's end sets it to the earliest `due_at`, or deletes it.
+ * `cancel()` acts on the alarm then: the run's end sets it to the earliest `due_at`, or deletes it. While the breaker
+ * or the pause stops the scheduler, no `schedule()`, `cancel()` or re-arm sets it.
  */
 export class AlarmKeeper {
   #known = false;
@@ -14,15 +15,16 @@ export class AlarmKeeper {
   constructor(
     private readonly storage: DurableObjectStorage,
     private readonly earliest: () => number | null,
+    private readonly stopped: () => boolean,
   ) {}
 
   /** After a `schedule()` of `dueAt`: re-arms for an earlier time, or when no alarm is set while rows are armed. */
   async scheduled(dueAt: number): Promise<void> {
-    if (this.#running) {
+    if (this.#running || this.stopped()) {
       return;
     }
     await this.#read();
-    if (this.#running) {
+    if (this.#running || this.stopped()) {
       return;
     }
     // The time as it is now, not as the read found it: a concurrent call may have set it during the await.
@@ -39,17 +41,32 @@ export class AlarmKeeper {
    * Re-arms when the row held the alarm's time, or when no alarm is set while rows are armed.
    */
   async cancelled(removed: number | null | undefined): Promise<void> {
-    if (this.#running) {
+    if (this.#running || this.stopped()) {
       return;
     }
     await this.#read();
-    if (this.#running) {
+    if (this.#running || this.stopped()) {
       return;
     }
     const at = this.#at;
     if (at === null || this.#repair || (removed !== undefined && removed === at)) {
       await this.#arm(this.earliest());
     }
+  }
+
+  /**
+   * The re-arm a start marked, or a cleared trip's: sets the alarm to `time`, the earliest `due_at`. Outside a run only,
+   * and only while nothing stops the scheduler; a run's end sets the alarm itself.
+   */
+  async rearm(time: number | null): Promise<void> {
+    if (this.#running || this.stopped() || time === null) {
+      return;
+    }
+    if (this.#known && this.#at === time && !this.#repair) {
+      return;
+    }
+    this.#known = true;
+    await this.#set(time);
   }
 
   /** A run begins: the platform has cleared the alarm that fired. */
