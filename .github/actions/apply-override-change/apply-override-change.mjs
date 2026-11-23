@@ -6,7 +6,10 @@
 //
 // Content is held to what `--apply` produces: entries leave `overrides` and `peerDependencyRules.allowedVersions`, and
 // entries leave the lockfile's `overrides`. No line is added or edited, so a tampered file cannot repoint a package.
-// A re-resolution that moved a package is refused too: the run goes red and a person makes that change.
+// One exception, in a lockfile: a removed override on a direct dependency makes pnpm rewrite that importer's `specifier`
+// and, for a catalog dependency, add a `catalogs` entry. Both are accepted only when they match the checkout's manifest
+// and catalog and the resolved version is unchanged. A re-resolution that moved a package is refused: the run goes red
+// and a person makes that change.
 
 import { appendFile, lstat, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -52,8 +55,7 @@ const indentOf = (line) => line.length - line.trimStart().length;
 const isComment = (line) => line.trimStart().startsWith('#');
 
 /** The lines that carry meaning. Blank lines and whole-line comments do not. */
-const significantLines = (text) =>
-  text.split('\n').filter((line) => line.trim() !== '' && !isComment(line));
+const significantLines = (lines) => lines.filter((line) => line.trim() !== '' && !isComment(line));
 
 /** Splits lines into the blocks that start at `indent`: each a head line and the deeper lines under it. */
 const splitBlocks = (lines, indent) => {
@@ -67,11 +69,8 @@ const splitBlocks = (lines, indent) => {
 
 const sameLines = (a, b) => a.length === b.length && a.every((line, index) => line === b[index]);
 
-/** `after` is `before` with some one-line entries gone, in order, and at least one left. */
-const dropsEntries = (before, after) => {
-  if (after.length === 0 || !before.every((line) => indentOf(line) === indentOf(before[0]))) {
-    return false;
-  }
+/** Every line of `after` appears in `before`, byte for byte and in order. */
+const isSubsequence = (before, after) => {
   let cursor = 0;
   return after.every((line) => {
     while (cursor < before.length && before[cursor] !== line) cursor += 1;
@@ -79,6 +78,12 @@ const dropsEntries = (before, after) => {
     return cursor <= before.length;
   });
 };
+
+/** `after` is `before` with some one-line entries gone, in order, and at least one left. */
+const dropsEntries = (before, after) =>
+  after.length > 0 &&
+  before.every((line) => indentOf(line) === indentOf(before[0])) &&
+  isSubsequence(before, after);
 
 /**
  * Whether `after` is `before` with only what `rules` permits gone. `rules` maps a block's head line, unindented, to `shrink`
@@ -116,12 +121,102 @@ const WORKSPACE_RULES = {
   },
 };
 
+const unquote = (value) => value?.replace(/^(['"])(.*)\1$/, '$2');
+
+/** A lockfile's direct dependencies, keyed by importer, group and name, with the line of each `specifier`. */
+const importerEntries = (lines) => {
+  const entries = new Map();
+  let inImporters = false;
+  let importer;
+  let group;
+  let entry;
+  lines.forEach((line, index) => {
+    if (/^\S/.test(line)) inImporters = line === 'importers:';
+    const field = inImporters ? /^( +)([^ ].*?):(?: (.*))?$/.exec(line) : null;
+    if (!field) return;
+    const key = unquote(field[2]);
+    const depth = field[1].length;
+    if (depth === 2) importer = key;
+    else if (depth === 4) group = key;
+    else if (depth === 6) {
+      entry = { importer, group, name: key };
+      entries.set(JSON.stringify([importer, group, key]), entry);
+    } else if (depth === 8 && key === 'specifier') {
+      entry.specifier = unquote(field[3]);
+      entry.line = index;
+    } else if (depth === 8 && key === 'version') entry.version = field[3];
+  });
+  return entries;
+};
+
+/** The `name: range` entries of the workspace file's default `catalog`. */
+const workspaceCatalog = (text) => {
+  const catalog = new Map();
+  let inCatalog = false;
+  for (const line of text.split('\n')) {
+    if (/^\S/.test(line)) inCatalog = line === 'catalog:';
+    const entry = inCatalog ? /^ {2}([^ #].*?): (.+)$/.exec(line) : null;
+    if (entry) catalog.set(unquote(entry[1]), unquote(entry[2].replace(/\s+#.*$/, '')));
+  }
+  return catalog;
+};
+
+/** Takes out the `catalogs.default` entries `before` lacks that record `moved` at the workspace catalog's range. */
+const withoutAddedCatalogEntries = (before, lines, moved, catalog) => {
+  const start = lines.indexOf('catalogs:');
+  if (start === -1 || lines[start + 1] !== '  default:') return lines;
+  const kept = lines.slice(0, start + 2);
+  let index = start + 2;
+  while (/^ {4}\S/.test(lines[index] ?? '')) {
+    const name = unquote(/^ {4}(.+):$/.exec(lines[index])?.[1]);
+    const specifier = unquote(/^ {6}specifier: (.+)$/.exec(lines[index + 1] ?? '')?.[1]);
+    const version = /^ {6}version: (.+)$/.exec(lines[index + 2] ?? '')?.[1];
+    const added =
+      !before.includes(lines[index]) &&
+      moved.has(name) &&
+      moved.get(name) === version &&
+      catalog.get(name) === specifier;
+    if (!added) kept.push(...lines.slice(index, index + 3));
+    index += 3;
+  }
+  kept.push(...lines.slice(index));
+  // A block that only held added entries goes with its trailing blank line, leaving the shape `before` had.
+  if (!before.includes('catalogs:') && kept[start + 2] === '') kept.splice(start, 3);
+  return kept;
+};
+
+/** Undoes the two edits pnpm makes for a removed override on a direct dependency, where the checkout vouches for them. */
+const rewindDirectDependencyEdits = async (workspace, file, before, after) => {
+  const original = importerEntries(before);
+  const rewound = [...after];
+  const moved = new Map();
+  for (const [key, entry] of importerEntries(after)) {
+    const old = original.get(key);
+    if (!old || old.specifier === entry.specifier || old.version !== entry.version) continue;
+    // `old` comes from the checkout, so the artifact cannot steer this read.
+    const manifestPath = path.join(workspace, path.dirname(file), old.importer, 'package.json');
+    const manifest = await readFile(manifestPath, 'utf8').then(JSON.parse, () => undefined);
+    if (manifest?.[old.group]?.[old.name] !== entry.specifier) continue;
+    rewound[entry.line] = before[old.line];
+    if (entry.specifier === 'catalog:') moved.set(old.name, entry.version.split('(')[0]);
+  }
+  const catalog = workspaceCatalog(await readFile(path.join(workspace, WORKSPACE_FILE), 'utf8'));
+  return withoutAddedCatalogEntries(before, rewound, moved, catalog);
+};
+
 /** Refuses a file whose change is anything but entries leaving the blocks `--apply` edits. */
-const assertOnlyRemovals = (file, before, after) => {
-  const known = new Set(before.split('\n'));
-  const planted = after.split('\n').some((line) => isComment(line) && !known.has(line));
-  const rules = file === WORKSPACE_FILE ? WORKSPACE_RULES : LOCKFILE_RULES;
-  if (planted || !onlyShrinks(significantLines(before), significantLines(after), 0, rules)) {
+const assertOnlyRemovals = async (workspace, file, beforeText, afterText) => {
+  const before = beforeText.split('\n');
+  const isWorkspaceFile = file === WORKSPACE_FILE;
+  const after = isWorkspaceFile
+    ? afterText.split('\n')
+    : await rewindDirectDependencyEdits(workspace, file, before, afterText.split('\n'));
+  const rules = isWorkspaceFile ? WORKSPACE_RULES : LOCKFILE_RULES;
+  // Whole lines first: a blank or comment line is invisible to the block check, yet can change a YAML value.
+  if (
+    !isSubsequence(before, after) ||
+    !onlyShrinks(significantLines(before), significantLines(after), 0, rules)
+  ) {
     throw new Error(`artifact changes ${file} beyond removing override entries`);
   }
 };
@@ -146,7 +241,7 @@ export const applyOverrideChange = async (artifactDir, workspace) => {
   for (const file of files) {
     const content = await readFile(path.join(artifactDir, file));
     const current = await readFile(path.join(workspace, file));
-    assertOnlyRemovals(file, current.toString('utf8'), content.toString('utf8'));
+    await assertOnlyRemovals(workspace, file, current.toString('utf8'), content.toString('utf8'));
     changes.push({ file, content });
   }
   for (const { file, content } of changes) await writeFile(path.join(workspace, file), content);

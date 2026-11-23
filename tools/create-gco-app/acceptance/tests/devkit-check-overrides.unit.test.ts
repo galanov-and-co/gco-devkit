@@ -420,6 +420,11 @@ describe('apply-override-change — the artifact is untrusted data', () => {
     ],
     ['drops a sibling peer rule', WORKSPACE_AFTER.replace('  ignoreMissing:\n    - x\n', '')],
     ['adds a comment', `# planted\n${WORKSPACE_AFTER}`],
+    [
+      'adds a no-break-space line, which YAML folds into the value above it',
+      WORKSPACE_AFTER.replace('esbuild: false\n', 'esbuild: false\n   \u00a0\n'),
+    ],
+    ['adds a blank line', WORKSPACE_AFTER.replace('esbuild: false\n', 'esbuild: false\n\n')],
   ])('refuses a workspace file that %s, and writes nothing', async (_name, tampered) => {
     const { applyOverrideChange } = await loadGuard();
     await put(workspace, 'pnpm-workspace.yaml', WORKSPACE_BEFORE);
@@ -460,6 +465,67 @@ describe('apply-override-change — the artifact is untrusted data', () => {
     expect(await readFile(path.join(workspace, 'frontend/pnpm-lock.yaml'), 'utf8')).toBe(
       LOCK_BEFORE,
     );
+  });
+
+  describe('a removed override on a direct dependency', () => {
+    const lock = (specifier: string, version: string, catalogs = ''): string =>
+      `lockfileVersion: '9.0'\n\n${catalogs}importers:\n\n  .:\n    dependencies:\n      ms:\n        specifier: ${specifier}\n        version: ${version}\n\npackages:\n\n  ms@2.1.3:\n    resolution: {integrity: sha512-good}\n`;
+    const withOverride = (body: string): string =>
+      body.replace('importers:', 'overrides:\n  ms: ^2.1.3\n\nimporters:');
+    const catalogBlock = (specifier: string, version: string, name = 'ms'): string =>
+      `catalogs:\n  default:\n    ${name}:\n      specifier: ${specifier}\n      version: ${version}\n\n`;
+    const WORKSPACE = 'packages:\n  - .\ncatalog:\n  ms: ^2.1.3\noverrides:\n  ms: ^2.1.3\n';
+    const WORKSPACE_KEPT = 'packages:\n  - .\ncatalog:\n  ms: ^2.1.3\n';
+
+    const arrange = async (declared: string, after: string): Promise<void> => {
+      await put(workspace, 'package.json', JSON.stringify({ dependencies: { ms: declared } }));
+      await put(workspace, 'pnpm-workspace.yaml', WORKSPACE);
+      await put(workspace, 'pnpm-lock.yaml', withOverride(lock('^2.1.3', '2.1.3')));
+      await put(artifact, 'pnpm-workspace.yaml', WORKSPACE_KEPT);
+      await put(artifact, 'pnpm-lock.yaml', after);
+    };
+
+    it('accepts the specifier returning to the manifest range', async () => {
+      const { applyOverrideChange } = await loadGuard();
+      await arrange('^2.1.0', lock('^2.1.0', '2.1.3'));
+      await expect(applyOverrideChange(artifact, workspace)).resolves.toHaveLength(2);
+    });
+
+    it('accepts a catalog dependency gaining its catalogs entry at the same version', async () => {
+      const { applyOverrideChange } = await loadGuard();
+      await arrange('catalog:', lock("'catalog:'", '2.1.3', catalogBlock('^2.1.3', '2.1.3')));
+      await expect(applyOverrideChange(artifact, workspace)).resolves.toHaveLength(2);
+    });
+
+    it.each([
+      ['a specifier the manifest does not declare', '^2.1.0', lock('^9.9.9', '2.1.3')],
+      ['a moved version', '^2.1.0', lock('^2.1.0', '2.1.4')],
+      [
+        'a catalogs version other than the resolved one',
+        'catalog:',
+        lock("'catalog:'", '2.1.3', catalogBlock('^2.1.3', '6.6.6')),
+      ],
+      [
+        'a catalogs range other than the workspace catalog',
+        'catalog:',
+        lock("'catalog:'", '2.1.3', catalogBlock('^6.0.0', '2.1.3')),
+      ],
+      [
+        'a catalogs entry for another package',
+        'catalog:',
+        lock("'catalog:'", '2.1.3', catalogBlock('^2.1.3', '2.1.3', 'other')),
+      ],
+      [
+        'a catalogs entry with no direct dependency moved to it',
+        '^2.1.3',
+        lock('^2.1.3', '2.1.3', catalogBlock('^2.1.3', '2.1.3')),
+      ],
+    ])('refuses %s, and writes nothing', async (_name, declared, after) => {
+      const { applyOverrideChange } = await loadGuard();
+      await arrange(declared, after);
+      await expect(applyOverrideChange(artifact, workspace)).rejects.toThrow('pnpm-lock.yaml');
+      expect(await readFile(path.join(workspace, 'pnpm-workspace.yaml'), 'utf8')).toBe(WORKSPACE);
+    });
   });
 
   it('refuses an artifact without the workspace file, because --apply always edits it', async () => {
