@@ -1,6 +1,6 @@
 /**
- * Every statement the scheduler runs on its table, with typed rows. No statement reads the whole table except the
- * daily failed-task read. The two reads of armed rows filter on `due_at`, so SQLite serves them from the partial
+ * Every statement the scheduler runs on its table, with typed rows. Only the failed-task read, shared by `status()` and
+ * the daily step, and the daily step's delete read the whole table. The two reads of armed rows filter on `due_at`, so SQLite serves them from the partial
  * index `__scheduled_task_by_due_at`.
  */
 import { TABLE } from './table.js';
@@ -169,7 +169,7 @@ export function advanceIfUnchanged(
 }
 
 /**
- * The daily step's read of the failed rows, in one scan of the table: their count, and the oldest `limit` of them.
+ * The read of the failed rows, for `status()` and the daily step, in one scan of the table: their count, and the oldest `limit` of them.
  * The count is a window over every failed row, taken before the limit.
  */
 export function failedTasks(
