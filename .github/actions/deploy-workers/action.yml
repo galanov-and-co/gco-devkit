@@ -55,7 +55,8 @@ runs:
           exit 1
         fi
         echo "Build artifacts found in dist/:"
-        ls -la dist/ | head -20
+        # sed reads all of ls's output. head closes the pipe early, ls then fails and pipefail fails the step.
+        ls -la dist/ | sed -n 1,20p
 
     # THE ABSENCE OF AN INSTALL IS LOAD-BEARING, AND SO IS THE FACT THAT THE
     # VERSION IS NOT WRITTEN DOWN HERE.
