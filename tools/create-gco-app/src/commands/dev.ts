@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import type { Command } from 'commander';
 import {
   findConsumerRoot,
@@ -5,6 +7,9 @@ import {
   useLocalDeps,
   usePublishedDeps,
 } from '../dev/deps.js';
+import { refuseUnexpectedProject } from '../manifest/check.js';
+import { SPEC_FILENAME } from '../manifest/find.js';
+import { readManifest } from '../manifest/read.js';
 
 interface UseLocalDepsCliOptions {
   devkitPath?: string;
@@ -14,6 +19,12 @@ interface UseLocalDepsCliOptions {
 
 interface UsePublishedDepsCliOptions {
   dryRun?: boolean;
+}
+
+/** A root with a manifest is a gco project, and is checked before it is written to; one without has nothing to check. */
+async function refuseUnexpectedConsumer(root: string): Promise<void> {
+  if (!existsSync(path.join(root, SPEC_FILENAME))) return;
+  await refuseUnexpectedProject(root, await readManifest(root));
 }
 
 export function registerDev(program: Command): void {
@@ -30,6 +41,7 @@ export function registerDev(program: Command): void {
     .action(async (opts: UseLocalDepsCliOptions) => {
       try {
         const consumer = await resolveConsumerRoot(process.cwd());
+        await refuseUnexpectedConsumer(consumer.root);
         const devkitPath = opts.devkitPath ?? process.env['GCO_DEVKIT_PATH'];
 
         if (!devkitPath) {
@@ -64,6 +76,7 @@ export function registerDev(program: Command): void {
     .action(async (opts: UsePublishedDepsCliOptions) => {
       try {
         const consumerRoot = await findConsumerRoot(process.cwd());
+        await refuseUnexpectedConsumer(consumerRoot);
         const result = await usePublishedDeps({
           consumerRoot,
           dryRun: opts.dryRun ?? false,

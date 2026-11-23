@@ -3,6 +3,7 @@ import path from 'node:path';
 import { existsSync } from 'node:fs';
 import * as yaml from 'yaml';
 import type { Component } from '../../engine/template.js';
+import { boundDatabaseNames } from '../../manifest/bindings.js';
 import type { DatabaseResource } from '../../manifest/read.js';
 import { goRouterRule, pathSegmentRule } from '../../engine/go-route-prefix.js';
 import {
@@ -314,7 +315,7 @@ function ensureWorkerD1Migrations(
   component: Component,
   allDatabases: DatabaseResource[],
 ): string | undefined {
-  const databases = (component.databases ?? [])
+  const databases = boundDatabaseNames(component)
     .map((name) => allDatabases.find((db) => db.type === 'd1' && db.name === name))
     .filter((db): db is DatabaseResource => db !== undefined);
   const stateVolume = `wrangler-state-${component.name}`;

@@ -836,12 +836,12 @@ describe('component-to-database binding model', () => {
     await addDatabase('d1', 'main', { projectRoot: tmpDir });
     const result = await addComponent('worker', 'api', { projectRoot: tmpDir });
 
-    expect(result.component.databases).toEqual(['main']);
+    expect(result.component.bindings).toEqual([{ kind: 'd1', to: 'main' }]);
 
     const spec = (await readJson(path.join(tmpDir, '.gco.spec.json'))) as {
-      components: { name: string; databases?: string[] }[];
+      components: { name: string; bindings?: unknown[] }[];
     };
-    expect(spec.components[0]!.databases).toEqual(['main']);
+    expect(spec.components[0]!.bindings).toEqual([{ kind: 'd1', to: 'main' }]);
   });
 
   it('implicit-binds a go service to the only postgres in the project', async () => {
@@ -1049,9 +1049,13 @@ describe('component-to-database binding model', () => {
       spec.components.find((c) => c.name === 'svc')!.databases = ['main', 'cache'];
       await writeFile(specPath(), JSON.stringify(spec, null, 2) + '\n');
 
-      await expect(addSchema('main', 'ledger', { projectRoot: tmpDir })).rejects.toThrow(
-        /^\.gco\.spec\.json declares Postgres databases "main" and "audit":/,
+      const both = await addSchema('main', 'ledger', { projectRoot: tmpDir }).then(
+        () => '',
+        (err: Error) => err.message,
       );
+      expect(both).toContain('.gco.spec.json declares Postgres databases "main" and "audit":');
+      expect(both).toContain('Component "go/svc" binds "cache"');
+      expect(both.indexOf('declares Postgres')).toBeLessThan(both.indexOf('binds "cache"'));
 
       spec.databases = spec.databases.filter((d) => d.name !== 'audit');
       await writeFile(specPath(), JSON.stringify(spec, null, 2) + '\n');
@@ -1064,8 +1068,12 @@ describe('component-to-database binding model', () => {
 
   describe('a hand-edited manifest binding a name with no database of the component\'s type', () => {
     async function bindByHand(name: string, component: string): Promise<Record<string, string>> {
-      const spec = JSON.parse(await readText(specPath())) as { components: { name: string; databases?: string[] }[] };
-      spec.components.find((c) => c.name === component)!.databases = [name];
+      const spec = JSON.parse(await readText(specPath())) as {
+        components: { name: string; type: string; databases?: string[]; bindings?: unknown[] }[];
+      };
+      const target = spec.components.find((c) => c.name === component)!;
+      if (target.type === 'worker') target.bindings = [{ kind: 'd1', to: name }];
+      else target.databases = [name];
       await writeFile(specPath(), JSON.stringify(spec, null, 2) + '\n');
       return treeOf(tmpDir);
     }
@@ -1195,7 +1203,7 @@ describe('component-to-database binding model', () => {
       await addDatabase('postgres', 'main', { projectRoot: tmpDir });
       await addDatabase('d1', 'main', { projectRoot: tmpDir });
       const result = await addComponent('worker', 'api', { projectRoot: tmpDir });
-      expect(result.component.databases).toEqual(['main']);
+      expect(result.component.bindings).toEqual([{ kind: 'd1', to: 'main' }]);
 
       const pkg = await readText(path.join(tmpDir, 'edge', 'workers', 'api', 'package.json'));
       // A bound D1 shares the dev persist directory; an unbound worker gets its own.
@@ -1237,7 +1245,7 @@ describe('component-to-database binding model', () => {
     await addDatabase('d1', 'audit', { projectRoot: tmpDir });
     const result = await addComponent('worker', 'api', { projectRoot: tmpDir });
 
-    expect(result.component.databases).toBeUndefined();
+    expect(result.component.bindings).toBeUndefined();
 
     // F15: an ambiguous spec must report the unbound component.
     expect(result.ambiguouslyUnbound).not.toBeNull();
@@ -1251,7 +1259,7 @@ describe('component-to-database binding model', () => {
 
   it('does NOT implicit-bind when there are zero DBs of the matching type', async () => {
     const result = await addComponent('worker', 'api', { projectRoot: tmpDir });
-    expect(result.component.databases).toBeUndefined();
+    expect(result.component.bindings).toBeUndefined();
 
     // F15: a stateless worker (no d1 at all) is NOT ambiguously unbound.
     expect(result.ambiguouslyUnbound).toBeNull();
@@ -1271,7 +1279,7 @@ describe('component-to-database binding model', () => {
       databases: ['audit'],
     });
 
-    expect(result.component.databases).toEqual(['audit']);
+    expect(result.component.bindings).toEqual([{ kind: 'd1', to: 'audit' }]);
   });
 
   it('rejects explicit databases for a website', async () => {
@@ -1311,18 +1319,18 @@ describe('addBinding — post-scaffold worker↔D1 binding', () => {
     await addComponent('worker', 'api', { projectRoot: tmpDir });
 
     let spec = (await readJson(path.join(tmpDir, '.gco.spec.json'))) as {
-      components: { name: string; databases?: string[] }[];
+      components: { name: string; bindings?: unknown[] }[];
     };
-    expect(spec.components[0]!.databases).toBeUndefined();
+    expect(spec.components[0]!.bindings).toBeUndefined();
 
     const result = await addBinding('api', 'audit', { projectRoot: tmpDir });
-    expect(result.component.databases).toEqual(['audit']);
+    expect(result.component.bindings).toEqual([{ kind: 'd1', to: 'audit' }]);
     expect(result.db.name).toBe('audit');
 
     spec = (await readJson(path.join(tmpDir, '.gco.spec.json'))) as {
-      components: { name: string; databases?: string[] }[];
+      components: { name: string; bindings?: unknown[] }[];
     };
-    expect(spec.components[0]!.databases).toEqual(['audit']);
+    expect(spec.components[0]!.bindings).toEqual([{ kind: 'd1', to: 'audit' }]);
 
     const compose = parseYaml(await readFile(path.join(tmpDir, 'compose.yaml'), 'utf8')) as Record<string, unknown>;
     const services = compose['services'] as Record<string, Record<string, unknown>>;
@@ -1344,9 +1352,9 @@ describe('addBinding — post-scaffold worker↔D1 binding', () => {
     await addBinding('api', 'audit', { projectRoot: tmpDir });
 
     const spec = (await readJson(path.join(tmpDir, '.gco.spec.json'))) as {
-      components: { name: string; databases?: string[] }[];
+      components: { name: string; bindings?: unknown[] }[];
     };
-    expect(spec.components[0]!.databases).toEqual(['main', 'audit']);
+    expect(spec.components[0]!.bindings).toEqual([{ kind: 'd1', to: 'main' }, { kind: 'd1', to: 'audit' }]);
 
     const compose = parseYaml(await readFile(path.join(tmpDir, 'compose.yaml'), 'utf8')) as Record<string, unknown>;
     const services = compose['services'] as Record<string, Record<string, unknown>>;
@@ -2382,7 +2390,7 @@ describe("a go component's goose-version raises the postgres-migrate catalog", (
 
     expect(stateless.component.databases).toEqual([]);
     expect(await readText(path.join(tmpDir, 'server', 'svc', 'Makefile'))).not.toContain('GOOSE_VERSION_FILE');
-    expect(worker.component.databases).toEqual(['edge']);
+    expect(worker.component.bindings).toEqual([{ kind: 'd1', to: 'edge' }]);
     expect(stateless.catalogChange).toBeUndefined();
     expect(worker.catalogChange).toBeUndefined();
     expect(await catalogRange()).toBe('^3.0.0');

@@ -866,6 +866,106 @@ describe('6.7 add — duplicate component fails', () => {
   });
 });
 
+// ─── project check ───────────────────────────────────────────────────────────
+
+describe('project check', () => {
+  const WORKER_FIX = 'Replace its "databases" with "bindings": [{"kind":"d1","to":"main"}].';
+
+  async function scaffold(): Promise<string> {
+    const created = await runCLI(
+      ['create', 'checked', '--org', 'test-org', '--domain', 'test.dev', '--worker', 'api', '--d1', 'main', '--no-install', '--no-git'],
+      { cwd: tmpDir },
+    );
+    expect(created.exitCode, created.stderr).toBe(0);
+    return path.join(tmpDir, 'checked');
+  }
+
+  async function editSpec(dir: string, edit: (spec: { components: Record<string, unknown>[] }) => void): Promise<string> {
+    const specPath = path.join(dir, '.gco.spec.json');
+    const spec = JSON.parse(await readFile(specPath, 'utf-8')) as { components: Record<string, unknown>[] };
+    edit(spec);
+    const edited = JSON.stringify(spec, null, 2) + '\n';
+    await writeFile(specPath, edited, 'utf-8');
+    return edited;
+  }
+
+  const COMMANDS: [string, string[]][] = [
+    ['add worker', ['add', 'worker', 'second']],
+    ['add database', ['add', 'database', 'd1', 'audit']],
+    ['add schema', ['add', 'schema', 'main', 'extra']],
+    ['add binding', ['add', 'binding', 'api', 'main']],
+    ['dev use-local-deps', ['dev', 'use-local-deps', '--devkit-path', path.join(import.meta.dirname, '../../..'), '--dry-run']],
+    ['dev use-published-deps', ['dev', 'use-published-deps', '--dry-run']],
+  ];
+
+  it('create writes a worker\'s D1 binding as a typed entry', async () => {
+    const dir = await scaffold();
+    const spec = JSON.parse(await readFile(path.join(dir, '.gco.spec.json'), 'utf-8')) as {
+      components: Record<string, unknown>[];
+    };
+    const worker = spec.components.find((c) => c['name'] === 'api')!;
+    expect(worker['bindings']).toEqual([{ kind: 'd1', to: 'main' }]);
+    expect(worker).not.toHaveProperty('databases');
+  }, 120_000);
+
+  it('every command refuses a worker with databases and leaves the manifest as it was', async () => {
+    const dir = await scaffold();
+    const edited = await editSpec(dir, (spec) => {
+      const worker = spec.components.find((c) => c['name'] === 'api')!;
+      delete worker['bindings'];
+      worker['databases'] = ['main'];
+    });
+
+    for (const [label, args] of COMMANDS) {
+      const result = await runCLI(args, { cwd: dir });
+      expect(result.exitCode, `${label}: ${result.stdout}`).not.toBe(0);
+      expect(result.stderr, label).toContain(WORKER_FIX);
+      expect(await readFile(path.join(dir, '.gco.spec.json'), 'utf-8'), label).toBe(edited);
+    }
+  }, 300_000);
+
+  it('every command refuses a project whose recorded directory is gone, naming it', async () => {
+    const dir = await scaffold();
+    await editSpec(dir, (spec) => {
+      spec.components.find((c) => c['name'] === 'api')!['path'] = 'edge/workers/moved';
+    });
+
+    for (const [label, args] of COMMANDS) {
+      const result = await runCLI(args, { cwd: dir });
+      expect(result.exitCode, `${label}: ${result.stdout}`).not.toBe(0);
+      expect(result.stderr, label).toContain('records path "edge/workers/moved", which is not a directory');
+    }
+  }, 300_000);
+
+  it('names each mismatch in one refusal', async () => {
+    const dir = await scaffold();
+    await editSpec(dir, (spec) => {
+      const worker = spec.components.find((c) => c['name'] === 'api')!;
+      delete worker['bindings'];
+      worker['databases'] = ['main'];
+      spec.components.push({ name: 'web', type: 'frontend', path: 'frontend/web' });
+      spec.components.push({ name: 'api', type: 'go', path: 'server/api' });
+    });
+
+    const result = await runCLI(['add', 'worker', 'second'], { cwd: dir });
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.stderr).toContain(WORKER_FIX);
+    expect(result.stderr).toContain('"type": "frontend"');
+    expect(result.stderr).toContain('Component name "api" appears 2 times');
+  }, 120_000);
+
+  it('help and completion still run in a project the check refuses', async () => {
+    const dir = await scaffold();
+    await editSpec(dir, (spec) => {
+      spec.components.push({ name: 'web', type: 'frontend', path: 'frontend/web' });
+    });
+
+    expect((await runCLI(['help'], { cwd: dir })).exitCode).toBe(0);
+    expect((await runCLI(['completion', 'zsh'], { cwd: dir })).exitCode).toBe(0);
+  }, 120_000);
+});
+
 // ─── 6.8 add multi-component test ────────────────────────────────────────────
 
 describe('6.8 add — multiple components accumulate in config', () => {

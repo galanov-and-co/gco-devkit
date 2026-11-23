@@ -3,6 +3,7 @@ import path from 'node:path';
 import { Eta } from 'eta';
 import { getDependencySources } from '../dependencies/sources.js';
 import type { TemplateDependencies } from '../dependencies/sources.js';
+import type { Binding } from '../manifest/bindings.js';
 import type { DatabaseResource } from '../manifest/read.js';
 import { goRoutePrefix } from './go-route-prefix.js';
 import { postgresDev } from './postgres-dev.js';
@@ -16,11 +17,10 @@ export interface Component {
   type: 'website' | 'worker' | 'go' | 'mobile';
   /** Workspace-relative path, e.g. "edge/workers/api" */
   path: string;
-  /**
-   * Database names this component binds to. Workers bind D1 names;
-   * go services bind postgres names. Empty/missing means unbound.
-   */
+  /** A go service's Postgres database names. A worker with this key is refused; empty/missing means unbound. */
   databases?: string[];
+  /** A worker's typed bindings. Empty/missing means unbound. */
+  bindings?: Binding[];
 }
 
 /** Context passed to every template render. */

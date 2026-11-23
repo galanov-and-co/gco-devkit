@@ -54,7 +54,9 @@ import {
   resolveDatabasePath,
 } from './add.js';
 import type { AmbiguouslyUnboundComponent, ComponentType } from './add.js';
-import { assertOnePostgresDatabase } from './manifest/bindings.js';
+import { assertOnePostgresDatabase, withBoundDatabases } from './manifest/bindings.js';
+import { refuseUnexpectedProject } from './manifest/check.js';
+import { readManifest } from './manifest/read.js';
 import { DEFAULT_I18N } from './manifest/read.js';
 import type { DatabaseResource, DatabaseType, I18nBlock } from './manifest/read.js';
 import { dropUnshippedLanguages, requireMaxTierShape, syncProduct } from './i18n/product.js';
@@ -657,12 +659,8 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   // lets the README render (step 5) and the F15 notice see the final bindings.
   const requestedComponents: Component[] = componentEntries.map(([type, name]) => {
     const bindings = inferImplicitBinding(type, requestedDatabases);
-    return {
-      type,
-      name,
-      path: resolveComponentPath(type, name),
-      ...(bindings.length > 0 ? { databases: bindings } : {}),
-    };
+    const unbound: Component = { type, name, path: resolveComponentPath(type, name) };
+    return bindings.length > 0 ? withBoundDatabases(unbound, bindings) : unbound;
   });
 
   // F15: worker/go components left unbound by an ambiguous DB spec (≥2 DBs of
@@ -738,6 +736,9 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   // template's catalogs for languages this product does not ship go: `gco-i18n check` refuses them as orphans.
   dropUnshippedLanguages(targetDir);
   syncProduct(targetDir);
+
+  // The check every later command runs, on this command's own output.
+  await refuseUnexpectedProject(targetDir, await readManifest(targetDir));
 
   // `go mod tidy` runs per-component inside addComponent() (step 8) so each
   // go scaffold has its `go.sum` before this point — no separate pass needed.

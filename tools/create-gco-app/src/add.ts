@@ -10,8 +10,9 @@ import {
 } from './engine/go-route-prefix.js';
 import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { findProjectRoot } from './manifest/find.js';
+import { refuseUnexpectedProject } from './manifest/check.js';
 import { readManifest } from './manifest/read.js';
-import { assertOnePostgresDatabase, bindableDbType, findBoundDatabase, resolveBoundDatabases } from './manifest/bindings.js';
+import { assertOnePostgresDatabase, bindableDbType, boundDatabaseNames, findBoundDatabase, resolveBoundDatabases, withBoundDatabases } from './manifest/bindings.js';
 import {
   appendComponent,
   appendDatabase,
@@ -205,7 +206,7 @@ export function findAmbiguouslyUnbound(
   for (const component of components) {
     const dbType = bindableDbType(component.type);
     if (!dbType) continue;
-    if ((component.databases ?? []).length > 0) continue;
+    if (boundDatabaseNames(component).length > 0) continue;
     const candidates = allDatabases.filter((d) => d.type === dbType);
     if (candidates.length >= 2) {
       unbound.push({
@@ -420,6 +421,7 @@ export async function addComponent(
 
   // 2. Read manifest
   const manifest = await readManifest(projectRoot);
+  await refuseUnexpectedProject(projectRoot, manifest);
 
   // A localized component reads its languages from what `gco-i18n sync` writes, so refuse a spec `sync` cannot
   // read before any file is written.
@@ -499,12 +501,8 @@ export async function addComponent(
     bindings = implicit.length > 0 ? implicit : undefined;
   }
 
-  const component: Component = {
-    type,
-    name,
-    path: componentPath,
-    ...(bindings ? { databases: bindings } : {}),
-  };
+  const unbound: Component = { type, name, path: componentPath };
+  const component = bindings ? withBoundDatabases(unbound, bindings) : unbound;
 
   // Build template context
   const allComponentsAfterAdd = [...manifest.spec.components, component];
@@ -885,6 +883,7 @@ export async function addDatabase(
     options.projectRoot ?? (await findProjectRoot(process.cwd()));
 
   const manifest = await readManifest(projectRoot);
+  await refuseUnexpectedProject(projectRoot, manifest);
 
   const duplicate = manifest.spec.databases.find(
     (db) => db.type === type && db.name === name,
@@ -1072,6 +1071,7 @@ export async function addSchema(
     options.projectRoot ?? (await findProjectRoot(process.cwd()));
 
   const manifest = await readManifest(projectRoot);
+  await refuseUnexpectedProject(projectRoot, manifest);
 
   const named = manifest.spec.databases.filter((d) => d.name === dbName);
   if (named.length === 0) {
@@ -1172,7 +1172,7 @@ export interface AddBindingResult {
 /**
  * Bind a worker to a D1 (or a go service to a postgres DB).
  *
- * Mutates `.gco.spec.json.components[i].databases`, then re-runs the
+ * Mutates the component's binding in `.gco.spec.json`, then re-runs the
  * compose-level update so the change is reflected on disk. Worker-side
  * wrangler.toml / package.json / env.ts iteration happens at re-render
  * time (templates iterate `componentDatabases`).
@@ -1186,6 +1186,7 @@ export async function addBinding(
     options.projectRoot ?? (await findProjectRoot(process.cwd()));
 
   const manifest = await readManifest(projectRoot);
+  await refuseUnexpectedProject(projectRoot, manifest);
 
   const component = manifest.spec.components.find((c) => c.name === componentName);
   if (!component) {
@@ -1212,7 +1213,7 @@ export async function addBinding(
     );
   }
 
-  const existing = component.databases ?? [];
+  const existing = boundDatabaseNames(component);
   if (existing.includes(dbName)) {
     throw new Error(
       `Component "${component.type}/${component.name}" is already bound to "${dbName}".`,
@@ -1231,10 +1232,7 @@ export async function addBinding(
     updatedBindings,
   );
 
-  const updatedComponent: Component = {
-    ...component,
-    databases: updatedBindings,
-  };
+  const updatedComponent = withBoundDatabases(component, updatedBindings);
 
   // Re-run compose for the component so go-side DB env reflects the binding.
   // This is NOT a no-op on the worker side: a worker's D1 migration chain
