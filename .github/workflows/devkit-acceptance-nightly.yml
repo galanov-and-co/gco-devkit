@@ -239,7 +239,7 @@ jobs:
           node-version: 26.9.0
           cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
 
-      # Same credential, file and export as the `test` job's step of this name; the reasons are in the comment there.
+      # Same credential, file and export as this step in `devkit-ci.yml`'s `test` job; the reasons are there.
       - name: Authenticate to GitHub Packages (npm)
         env:
           GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
