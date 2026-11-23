@@ -1,11 +1,11 @@
 name: Acceptance nightly
 
-# The acceptance suite's full run on `main`: the fleet shards, the visual and Hermes files on hosted runners and the
+# The acceptance suite's full run on `main`: the fleet shards, the visual and Hermes files on one hosted runner and the
 # ledger check over their union. `devkit-ci.yml` runs the suite on pull requests out of draft and never on `push`; this covers
 # `main`. It runs only when `main` moved since its last green nightly (the planner's lookup), and a green run uploads
 # `acceptance-full-<tree>`, which a create-gco-app release's lookup reads.
 #
-# The `acceptance`, `acceptance-visual`, `acceptance-hermes` and `acceptance-ledger` jobs are `devkit-ci.yml`'s, step
+# The `acceptance`, `acceptance-hosted` and `acceptance-ledger` jobs are `devkit-ci.yml`'s, step
 # for step, with the pull-request part of each `if` dropped; `devkit-test-shards-contract.unit.test.ts` holds them equal.
 
 on:
@@ -208,121 +208,24 @@ jobs:
           include-hidden-files: true
           retention-days: 30
 
-  acceptance-visual:
-    name: Acceptance (visual)
+  # The two acceptance files the arm64 fleet cannot run, in one job and one vitest invocation, so one runner set-up and
+  # one globalSetup serve both. `run-website-visual`: its scaffolds' `vrt:check` runs the amd64 `vrt-runner` image, as
+  # the website CI's visual job does. `run-mobile-hermes-export` (gco-devkit#1311): `expo export` compiles with the
+  # `hermesc` react-native's `hermes-compiler` ships, whose only Linux build is x86-64, and products make bytecode on
+  # x86-64 too. The job runs the files the planner's `visual` and `hermes` select.
+  acceptance-hosted:
+    name: Acceptance (hosted x86)
     needs: planner
-    if: ${{ needs.planner.outputs.visual == 'true' }}
-    # runner-class: slot-expensive
-    #   Runs the `vrt-runner` image pinned to amd64 — Playwright names a snapshot by OS, not architecture, so one
-    #   baseline set fits one architecture — and an arm64 host means QEMU at 5-20x, holding a fleet slot for the
-    #   length of the run. The frontend reusable's visual regression job is hosted for the same reason.
-    runs-on: ubuntu-latest
-    # Stops a hung run: twice the measured job, rounded up to 5 (§13). Every execution in both workflows
-    # started 2026-11-17 to 18 (UTC), with the image build and free-disk step: n=31, 22 green, 5 failed and 4
-    # cancelled mid-run. The longest is 879 s, 29.3 min doubled, so 30.
-    timeout-minutes: 30
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: 26.9.0
-          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
-
-      # Same credential, file and export as the step of this name in `devkit-ci.yml`'s `test` job, whose comment gives
-      # the reasons.
-      - name: Authenticate to GitHub Packages (npm)
-        env:
-          GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
-          FALLBACK_TOKEN: ${{ github.token }}
-        run: |
-          NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}"
-          TOKEN="${GH_PACKAGES_TOKEN:-}"
-          if [ -z "$TOKEN" ]; then
-            echo "::warning title=GitHub Packages auth::GH__CI__PACKAGES_R_TOKEN is empty (missing or misnamed). Falling back to github.token, which cannot read unlinked @galanov-and-co/* packages — expect a 403."
-            TOKEN="$FALLBACK_TOKEN"
-          fi
-          touch "$NPMRC_PATH"
-          chmod 0600 "$NPMRC_PATH"
-          printf '\n//npm.pkg.github.com/:_authToken=%s\n' "$TOKEN" >> "$NPMRC_PATH"
-          echo "NPM_CONFIG_USERCONFIG=${NPMRC_PATH}" >> "$GITHUB_ENV"
-
-      - name: Setup Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: tools/create-gco-app/dependencies/go/go.mod
-          cache-dependency-path: tools/create-gco-app/dependencies/go/go.mod
-          cache: ${{ runner.environment == 'github-hosted' }}
-
-      - name: Install dependencies
-        run: node ci-install.mjs --frozen-lockfile
-
-      # `browsers` is declared below, and its probe reads the Chromium of the scaffolds' own Playwright version, which a
-      # hosted image does not carry.
-      - name: Install the scaffolds' Playwright Chromium
-        run: |
-          version="$(cd tools/create-gco-app && node -e 'const y=require("yaml");const f=require("node:fs");process.stdout.write(y.parse(f.readFileSync(process.argv[1],"utf8")).catalog["@playwright/test"])' dependencies/pnpm/pnpm-workspace.yaml)"
-          npx --yes "playwright@${version}" install --with-deps chromium
-
-      # The scaffolds' `vrt:check` runs the private ghcr.io/galanov-and-co/vrt-runner
-      # image — an UNLINKED (repository: null) container package, so the built-in
-      # GITHUB_TOKEN cannot read it. A classic read:packages PAT authenticates
-      # ghcr.io too, so the pull uses the same organization secret.
-      - name: Log in to ghcr.io
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
-
-      # A stock hosted runner has 6-9 GB free, and the visual file refuses its image build under 10 GB free
-      # (`reserveImageFile({ needGb: VRT_IMAGE_FILE_NEED_GB })`). Deleting the preinstalled .NET, Android and GHC SDKs,
-      # which no step here uses, took / from 9.0 GB to 30 GB free in 46 s (a visual proof run of 2026-11-17).
-      - name: Free the hosted disk
-        run: |
-          df -h /
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
-          df -h /
-
-      - name: Run the visual file
-        env:
-          GCO_ACCEPTANCE_CAPS: node,pnpm,go,docker,docker-dind,browsers
-          GCO_ACCEPTANCE_JSON_REPORT: ${{ github.workspace }}/tools/create-gco-app/acceptance/.out/times-visual.json
-        run: pnpm -C tools/create-gco-app test:acceptance:shared acceptance/tests/run-website-visual.acceptance.test.ts
-
-      - name: Upload the times and the ledger
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: acceptance-visual
-          path: |
-            tools/create-gco-app/acceptance/.out/times-*.json
-            tools/create-gco-app/acceptance/.out/ledger-*.json
-          # A run that wrote no times or ledger is a defect, not a quiet upload. The files sit under
-          # `acceptance/.out/`, a hidden directory the action skips by default.
-          if-no-files-found: error
-          include-hidden-files: true
-          retention-days: 30
-
-  # `run-mobile-hermes-export`, the Hermes bytecode rows (gco-devkit#1311): `expo export` compiles with the `hermesc`
-  # react-native's `hermes-compiler` ships, whose only Linux build is x86-64, so the file fails on the arm64 fleet by
-  # design. Products make bytecode on x86-64 too (`eas update` on `ubuntu-latest`). The fleet shards leave it out.
-  acceptance-hermes:
-    name: Acceptance (Hermes bytecode)
-    needs: planner
-    if: ${{ needs.planner.outputs.hermes == 'true' }}
+    if: ${{ needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true' }}
     # runner-class: architecture-bound
-    #   The file asserts an x86-64 host, and the fleet is arm64. A hosted amd64 runner is the x86-64 host CI has.
+    #   The visual file runs the `vrt-runner` image pinned to amd64: Playwright names a snapshot by OS, not architecture,
+    #   so one baseline set fits one architecture, and an arm64 host means QEMU at 5-20x. The Hermes file asserts an
+    #   x86-64 host. A hosted amd64 runner is the x86-64 host CI has.
     runs-on: ubuntu-latest
-    # Stops a hung run: twice the measured job, rounded up to 5 (§13). Every execution in both workflows
-    # started 2026-11-17 to 18 (UTC), with the free-disk step: n=26, 23 green, 1 failed and 2 cancelled mid-run. The
-    # longest is 654 s, 21.8 min doubled, so 25.
-    timeout-minutes: 25
+    # Stops a hung run (§13). No run history as one job, so the bound is the sum of the two separate jobs' longest
+    # executions, each with its own set-up, in both workflows, started 2026-11-17 to 18 (UTC): visual n=31, 879 s;
+    # Hermes n=26, 654 s. The derived worst case is 1,533 s, 25.6 min, doubled and rounded up to 5, so 55.
+    timeout-minutes: 55
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -363,16 +266,38 @@ jobs:
       - name: Install dependencies
         run: node ci-install.mjs --frozen-lockfile
 
-      # The file used 5.7 GiB of / at its peak on a hosted runner (a measurement run of 2026-11-17: 9.7 GiB free
-      # before it, 4.0 GiB at the lowest). That is above 3 GB, half the 6 GB a stock runner was seen to have free. The
-      # same step as the visual job's frees the preinstalled .NET, Android and GHC SDKs, which no step here uses.
+      # `browsers` is declared below, and its probe reads the Chromium of the scaffolds' own Playwright version, which a
+      # hosted image does not carry. Only the visual file needs it.
+      - name: Install the scaffolds' Playwright Chromium
+        if: ${{ needs.planner.outputs.visual == 'true' }}
+        run: |
+          version="$(cd tools/create-gco-app && node -e 'const y=require("yaml");const f=require("node:fs");process.stdout.write(y.parse(f.readFileSync(process.argv[1],"utf8")).catalog["@playwright/test"])' dependencies/pnpm/pnpm-workspace.yaml)"
+          npx --yes "playwright@${version}" install --with-deps chromium
+
+      # The scaffolds' `vrt:check` runs the private ghcr.io/galanov-and-co/vrt-runner
+      # image — an UNLINKED (repository: null) container package, so the built-in
+      # GITHUB_TOKEN cannot read it. A classic read:packages PAT authenticates
+      # ghcr.io too, so the pull uses the same organization secret.
+      - name: Log in to ghcr.io
+        if: ${{ needs.planner.outputs.visual == 'true' }}
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
+
+      # A stock hosted runner has 6-9 GB free. The visual file refuses its image build under 10 GB free
+      # (`reserveImageFile({ needGb: VRT_IMAGE_FILE_NEED_GB })`), and the Hermes file used 5.7 GiB of / at its peak (a
+      # measurement run of 2026-11-17). Deleting the preinstalled .NET, Android and GHC SDKs, which no step here uses,
+      # took / from 9.0 GB to 30 GB free in 46 s (a visual proof run of 2026-11-17). The two files' peak in one run is
+      # read from the `Peak disk, hosted` table below.
       - name: Free the hosted disk
         run: |
           df -h /
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
           df -h /
 
-      # The same sampler as the fleet entries'. The job summary's `Peak disk, hermes` table reads it, and its peak use
+      # The same sampler as the fleet entries'. The job summary's `Peak disk, hosted` table reads it, and its peak use
       # is the figure behind the free-disk step above.
       - name: Start the disk sampler
         run: |
@@ -383,20 +308,38 @@ jobs:
           nohup bash -c 'while :; do df -Pk "$1" "$2" | tail -n +2 >> "$3"; sleep 10; done' sampler "$tmp" "$GITHUB_WORKSPACE" "$log" > /dev/null 2>&1 &
           echo "DF_SAMPLES=${log}" >> "$GITHUB_ENV"
 
-      # `hermes` names its ledger and its times, so neither lands on the visual job's `ledger-shared-all.json` when the
-      # ledger job merges the run's artifacts into one directory.
-      - name: Run the Hermes file
+      # `hosted` names the job's one ledger and its times. The ledger holds an entry per file, which the ledger job's
+      # check and record read. With no file selected the step fails: no path argument would run the whole lane.
+      - name: Run the selected hosted files
         env:
           GCO_ACCEPTANCE_CAPS: node,pnpm,go,docker,docker-dind,browsers
-          GCO_VITEST_SHARD: hermes
-          GCO_ACCEPTANCE_JSON_REPORT: ${{ github.workspace }}/tools/create-gco-app/acceptance/.out/times-hermes.json
-        run: pnpm -C tools/create-gco-app test:acceptance:shared acceptance/tests/run-mobile-hermes-export.acceptance.test.ts
+          GCO_VITEST_SHARD: hosted
+          GCO_ACCEPTANCE_JSON_REPORT: ${{ github.workspace }}/tools/create-gco-app/acceptance/.out/times-hosted.json
+          VISUAL: ${{ needs.planner.outputs.visual }}
+          HERMES: ${{ needs.planner.outputs.hermes }}
+        run: |
+          files=()
+          if [ "$VISUAL" = true ]; then files+=(acceptance/tests/run-website-visual.acceptance.test.ts); fi
+          if [ "$HERMES" = true ]; then files+=(acceptance/tests/run-mobile-hermes-export.acceptance.test.ts); fi
+          if [ "${#files[@]}" -eq 0 ]; then echo "::error title=Hosted acceptance::no file selected"; exit 1; fi
+          pnpm -C tools/create-gco-app test:acceptance:shared "${files[@]}"
+
+      # A path argument is a filter: a selected file that matches nothing drops out while the other keeps vitest green.
+      # This fails the job unless the run's report shows each selected file passed, and names the file that did not.
+      - name: Require a pass from each selected file
+        if: ${{ !cancelled() }}
+        env:
+          REPORT: ${{ github.workspace }}/tools/create-gco-app/acceptance/.out/times-hosted.json
+          VISUAL: ${{ needs.planner.outputs.visual }}
+          HERMES: ${{ needs.planner.outputs.hermes }}
+        run: |
+          node tools/create-gco-app/scripts/acceptance-hosted-check.mjs "$REPORT" "$VISUAL" "$HERMES"
 
       - name: Report the peak disk use
         if: ${{ always() && env.DF_SAMPLES != '' }}
         run: |
           {
-            echo "### Peak disk, hermes"
+            echo "### Peak disk, hosted"
             echo
             echo "| Filesystem | Mounted on | Size KiB | First free KiB | Lowest free KiB | Peak use KiB |"
             echo "|---|---|---:|---:|---:|---:|"
@@ -412,7 +355,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
         with:
-          name: acceptance-hermes
+          name: acceptance-hosted
           path: |
             tools/create-gco-app/acceptance/.out/times-*.json
             tools/create-gco-app/acceptance/.out/ledger-*.json
@@ -425,7 +368,7 @@ jobs:
 
   acceptance-ledger:
     name: Acceptance ledger
-    needs: [planner, acceptance, acceptance-visual, acceptance-hermes]
+    needs: [planner, acceptance, acceptance-hosted]
     if: ${{ !cancelled() && (needs.planner.outputs.run == 'true' || needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
