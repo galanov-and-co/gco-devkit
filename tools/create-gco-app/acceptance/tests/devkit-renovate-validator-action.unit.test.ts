@@ -114,9 +114,9 @@ const findKeys = (keys: readonly string[]): KeyHit[] => {
   return found;
 };
 
-/** The `renovatebot/github-action` step of devkit-renovate.yml: production Renovate for this repository. */
-const productionStep = ():
-  { uses?: string; with?: Record<string, unknown>; env?: Record<string, unknown> } | undefined => {
+/** Every `renovatebot/github-action` step of devkit-renovate.yml, the Renovate step and its retry: production Renovate
+ * for this repository. */
+const productionSteps = (): { uses?: string; with?: Record<string, unknown>; env?: Record<string, unknown> }[] => {
   const workflow = parseYaml(
     readFileSync(path.join(DEVKIT_ROOT, '.github/workflows/devkit-renovate.yml'), 'utf-8'),
   ) as {
@@ -127,7 +127,7 @@ const productionStep = ():
   };
   return Object.values(workflow.jobs)
     .flatMap((j) => j.steps ?? [])
-    .find((s) => s.uses?.startsWith('renovatebot/github-action@'));
+    .filter((s) => s.uses?.startsWith('renovatebot/github-action@'));
 };
 
 const limit = (name: string): number => {
@@ -304,7 +304,9 @@ const validations = (r: Run): string[][] =>
 describe('validate-renovate-config: the image and its pin', () => {
   it('pins the Renovate image by tag and digest, on the exact version production Renovate runs', () => {
     // Exact, never major-only: `"43"` runs the newest 43.x the day it ships, past the 7-day gate.
-    expect(String(productionStep()?.with?.['renovate-version'])).toBe(pin.version);
+    const steps = productionSteps();
+    expect(steps.length).toBeGreaterThan(0);
+    for (const step of steps) expect(String(step.with?.['renovate-version'])).toBe(pin.version);
   });
 
   it("renovate.json's custom manager captures the pin, looks it up on Docker Hub, and no rule lifts the age gate", () => {
@@ -326,8 +328,9 @@ describe('validate-renovate-config: the image and its pin', () => {
       { depName: pin.name, currentValue: pin.version, currentDigest: pin.digest },
     ]);
     // Docker Hub answers 403 on page 11 of this image's tags; Renovate keeps the 10 pages it fetched before then.
-    const renovateEnv = productionStep()?.env ?? {};
-    expect(renovateEnv['RENOVATE_DOCKER_MAX_PAGES']).toBe('10');
+    const steps = productionSteps();
+    expect(steps.length).toBeGreaterThan(0);
+    for (const step of steps) expect(step.env?.['RENOVATE_DOCKER_MAX_PAGES']).toBe('10');
   });
 
   it('sets the release-age gate only where the allowlist says, so nothing lifts it for the image or renovate-version', () => {
