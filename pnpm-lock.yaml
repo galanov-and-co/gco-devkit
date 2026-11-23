@@ -139,7 +139,7 @@ importers:
         specifier: ^1.0.0
         version: 1.8.1
       stylelint:
-        specifier: ^17.10.0
+        specifier: ^17.10.0 || ^18.0.0
         version: 17.16.0(supports-color@10.2.2)(typescript@6.0.3)
       stylelint-config-html:
         specifier: ^1.1.0
