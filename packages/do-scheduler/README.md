@@ -84,8 +84,8 @@ export class Room extends DurableObject<Env> {
 - `ref` is text naming the row the task is for; leave it out for an object-wide task. A row carries no payload: the
   handler reads its data from the row `ref` names.
 - A task is `{ run, attempts?, giveUp? }`. `run` gets `{ ref, attempt }`; a throw or a rejection is a failed attempt.
-  `attempts` defaults to 3. `giveUp` runs once after the last failed attempt, unless the object dies or a Workers block
-  stops storage during it.
+  `attempts` defaults to 3. `giveUp` runs once after the last failed attempt, unless the object dies or a Durable Objects
+  spend-limit block rejects storage during it.
 
 ## Repeating tasks
 
@@ -130,9 +130,10 @@ none is due. For each:
    its first match after the start of that attempt, where it starts again at attempt 1; its `failed_at` stays until
    a success clears it. After the last failure `giveUp` runs and the failure is
    logged. A failed attempt of a task scheduled again or cancelled during it neither retries nor gives up: the new
-   schedule, or the cancel, stands. A handler that kills the object on its last attempt, or a Workers block that stops
-   storage during it, leaves the row failed with no `giveUp` and no `scheduler_task_gave_up` line; `status()` lists it
-   and the daily step reports it.
+   schedule, or the cancel, stands. A handler that kills the object on its last attempt, or a Durable Objects spend-limit
+   block that rejects storage during it, leaves the row failed with no `giveUp` and no `scheduler_task_gave_up` line;
+   `status()` lists it and the daily step reports it. A Workers block fails the handler's call to a Worker while storage
+   stays healthy, so `giveUp` runs once.
 4. A row whose task name the code no longer registers is marked failed and logged, rather than waking the object
    forever. So is a repeating row whose expression no longer parses: it gets `failed_at` and no `due_at`.
 
@@ -145,15 +146,17 @@ update, so a task may run twice: write handlers to be safe to repeat.
 - The scheduler reads the alarm at most once per wake, and again after a failed alarm write, and keeps its time in
   memory; `start()` and `status()` each read it too.
 - The alarm holds the earliest `due_at` while a row is armed and neither the breaker nor the pause stops the scheduler,
-  and is unset otherwise. A paused run and a tripping run each end with no alarm, deleting one a handler set.
-- `schedule()` sets the alarm only for an earlier time; `cancel()` only when its row held the alarm's time. So moving
+  and is unset otherwise. The exception is a trip that cannot be read: with a row armed, the alarm is then at most one
+  minute out ([below](#the-breaker)). A paused run and a tripping run each end with no alarm, deleting one a handler set.
+- Unless the trip cannot be read, `schedule()` sets the alarm only for an earlier time, and `cancel()` only when its
+  row held the alarm's time. So moving
   the task that holds the alarm's time to a later time leaves the alarm where it was: that wake finds nothing due and
   ends by setting the alarm to the earliest `due_at`.
 - While a run is in progress, no `schedule()` or `cancel()`, from a handler or a concurrent call, touches the alarm.
   The run ends by setting the alarm to the earliest `due_at`, or deleting it when no row is armed. When that read
   fails, the alarm is set one minute out instead, so armed rows are not left without a wake.
 - A `schedule()` or `cancel()` outside a run that finds no alarm while rows are armed sets it to the earliest
-  `due_at`, as after something else deleted the alarm.
+  `due_at`, or one minute out while the trip cannot be read, as after something else deleted the alarm.
 - Concurrent calls compare against the time the alarm is being set to, so the alarm ends at the earliest of them.
   When a `setAlarm()` or `deleteAlarm()` fails, the call throws, and the next call reads the alarm again and sets it
   to the earliest `due_at`.
@@ -213,7 +216,7 @@ through a `schedule()` or `cancel()`, and a cleared trip's through `resetBreaker
 armed, and the scheduler neither tripped nor paused.
 
 `alarm()` drops the mark as it begins, since its run's end sets the alarm. Every other entry point calls
-`rearmIfPending()` first; it clears the mark before its first `await` and sets the alarm to the earliest `due_at`. A call
+`rearmIfPending()` first; it clears the mark before its first `await` and sets the alarm to the earliest `due_at`, or one minute out while the trip cannot be read. A call
 that lands after an alarm wake's start and before `alarm()` begins may perform the re-arm, and the run's end then sets
 the alarm again if a row stays armed, so that wake makes two `setAlarm` calls; otherwise the run's end deletes it.
 
@@ -273,15 +276,16 @@ Rows written, as each statement's `rowsWritten` reports them under workerd:
 | Fire it and delete it | 3 (the write-ahead update: the row and its index row; the delete: 1) |
 | Schedule a repeating task | 2, as a task that runs once |
 | Fire a repeating task | 4 (the write-ahead update and the move to the next match: the row and its index row each) |
-| A write that leaves `failed_at` set | 1 more, for the failed index; clearing it adds none |
+| A write that leaves `failed_at` set | 1 more, for the failed index, so each firing of a repeating task with `attempts: 1` costs 5; clearing it adds none |
 | Each `setAlarm()` | 1, billed as a row written; made only when the alarm's time changes |
 | Creating the table | Once per object, at its first `schedule()`, with one KV write (the daily step's first time) |
 | The daily step | At most once a day: one KV write, plus the deleted rows |
 
 Reads: the scheduler reads the alarm at most once per wake, and again after a failed alarm write; `start()` and
 `status()` each read it too. A `schedule()` after the first in a wake runs one statement. Each `status()` and the daily
-step read every failed row once, through their index, for the count and the oldest 100; armed rows add no read. The
-daily step reads the failed rows again to delete only when the oldest is past 30 days.
+step read about four rows per failed row (4N+1 for N of at least 1), through their index, for the count and the oldest
+100; armed rows add no read. Only when the oldest is past 30 days, the daily step also deletes, reading about one row
+per failed row past that cutoff.
 
 ## Logs
 
