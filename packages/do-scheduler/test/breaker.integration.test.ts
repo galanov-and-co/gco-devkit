@@ -27,7 +27,16 @@ import {
   until,
   versionOf,
 } from './guard-helpers.ts';
-import { MINUTE, T0, freshObject, inObject, rows, startClock, stopClock } from './helpers.ts';
+import {
+  MINUTE,
+  T0,
+  freshObject,
+  inObject,
+  rows,
+  spyOnSql,
+  startClock,
+  stopClock,
+} from './helpers.ts';
 
 const HOUR = 60 * MINUTE;
 let restoreBindings: () => void;
@@ -305,7 +314,7 @@ describe('breaker', () => {
     expect(await alarmOf(stub)).toBe(T0 + 10 * MINUTE);
   });
 
-  it('a reset whose read of the armed rows fails is retried by the next reset', async () => {
+  it('a reset whose read of the armed rows keeps failing is retried by each next reset', async () => {
     guardOptions.maxWakesPerHour = 1;
     capture('error');
     const stub = freshObject();
@@ -313,8 +322,25 @@ describe('breaker', () => {
     await inObject(stub, async (instance) => {
       faults.sql = capError();
       await expect(instance.scheduler.resetBreaker()).rejects.toThrow(SpendLimitError);
+      await expect(instance.scheduler.resetBreaker()).rejects.toThrow(SpendLimitError);
       clearFaults();
       await instance.scheduler.resetBreaker();
+    });
+    expect(await alarmOf(stub)).toBe(T0);
+  });
+
+  it('a reset overlapping another that is re-arming does not read the armed rows again', async () => {
+    guardOptions.maxWakesPerHour = 1;
+    capture('error');
+    const stub = freshObject();
+    await tripped(stub, 1);
+    await inObject(stub, async (instance, state) => {
+      const sql = spyOnSql(state);
+      await Promise.all([instance.scheduler.resetBreaker(), instance.scheduler.resetBreaker()]);
+      expect(
+        sql.statements().filter((text) => text.includes('ORDER BY due_at LIMIT 1')),
+      ).toHaveLength(1);
+      sql.exec.mockRestore();
     });
     expect(await alarmOf(stub)).toBe(T0);
   });
