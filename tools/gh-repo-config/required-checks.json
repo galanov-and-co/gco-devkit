@@ -298,7 +298,8 @@
     "freerun": [
       "secret-scan / Secret Scan",
       "checks / Project Standards Check",
-      "issue-reference / Issue Reference"
+      "issue-reference / Issue Reference",
+      "packages"
     ]
   }
 }
