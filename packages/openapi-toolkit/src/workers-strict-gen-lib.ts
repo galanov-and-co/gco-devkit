@@ -363,8 +363,13 @@ export function generateStrictContract(
       const otherCodes = op.responseCodes.filter((c) => c !== op.successStatus && c !== 422);
       for (const code of otherCodes) {
         if (code === 'default') {
-          // Generic fallback: ErrorResponse (no schema-specific type available)
-          arms.push(`  | { status: number; body: ErrorResponse }`);
+          // Generic fallback: ErrorResponse. With a named error, `number` would also match that status and let the
+          // fallback body through, so every declared code is excluded.
+          const declared = op.responseCodes.filter((c) => c !== 'default');
+          const status = declared.some((c) => isNamedError(c, op.successStatus))
+            ? `Exclude<ContentfulStatusCode, ${declared.join(' | ')}>`
+            : 'number';
+          arms.push(`  | { status: ${status}; body: ErrorResponse }`);
         } else {
           // Named numeric non-2xx code: the schema the spec declares for this response
           arms.push(

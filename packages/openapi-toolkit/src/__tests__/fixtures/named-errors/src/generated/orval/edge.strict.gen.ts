@@ -15,7 +15,7 @@ export type ConnectThingResult =
   | { status: 200; body: z.infer<typeof ConnectThingResponse> }
   | { status: 403; body: operations['connectThing']['responses'][403]['content']['application/json'] }
   | { status: 409; body: operations['connectThing']['responses'][409]['content']['application/json'] }
-  | { status: number; body: ErrorResponse };
+  | { status: Exclude<ContentfulStatusCode, 200 | 403 | 409>; body: ErrorResponse };
 
 export type EdgeStrictHandlers = {
   connectThing: (req: {

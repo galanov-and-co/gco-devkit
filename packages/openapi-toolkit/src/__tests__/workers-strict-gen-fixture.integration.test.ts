@@ -91,7 +91,8 @@ describe('workers-strict-gen — named error fixture', () => {
   });
 
   // src/index.ts returns the declared error bodies with no cast, and holds a
-  // `@ts-expect-error` on a success body at 403, so tsc fails in either direction.
+  // `@ts-expect-error` on a success body and on the `default` body at 403, and returns an undeclared status through
+  // `default`, so tsc fails in either direction.
   it('tsc accepts each declared error body and refuses the success body', () => {
     const result = spawnSync(TSC_BIN, ['--noEmit', '-p', NAMED_FIXTURE_DIR], {
       encoding: 'utf8',

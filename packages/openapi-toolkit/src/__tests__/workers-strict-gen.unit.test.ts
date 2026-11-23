@@ -456,6 +456,41 @@ paths:
     expect(output).not.toContain('edge.errors.js');
   });
 
+  it('operation with a named error and default: the default arm excludes every declared code', () => {
+    const json = `
+          content:
+            application/json:
+              schema:
+                type: object`;
+    const spec = `
+openapi: '3.0.3'
+info:
+  title: Test
+  version: 0.0.1
+paths:
+  /connect:
+    post:
+      operationId: connect
+      responses:
+        '200':
+          description: OK${json}
+        '403':
+          description: Refused${json}
+        '422':
+          description: Invalid${json}
+        default:
+          description: Error${json}
+`.trim();
+    const { strict: ops } = parseOperations(spec);
+
+    const output = generateStrictContract(ops, OPTIONS);
+
+    expect(output).toContain(
+      '| { status: Exclude<ContentfulStatusCode, 200 | 403 | 422>; body: ErrorResponse }',
+    );
+    expect(output).not.toContain('status: number');
+  });
+
   it('operation with 503 numeric code (health pattern): emits a 503 arm with its own declared schema', () => {
     const spec = `
 openapi: '3.0.3'
