@@ -12,7 +12,7 @@
  * planner's flag false, and `acceptance-parity` with the planner's `parity` false alone. The ledger job checks the
  * union of the run's lane ledgers and records the run's coverage under its tree. `devkit-acceptance-nightly.yml` runs
  * on a schedule and on dispatch only, with a planner of its own and `devkit-ci.yml`'s four suite jobs step for step,
- * each without the pull-request part of its condition. `acceptance-parity` is a matrix from the planner: the `checks` entry runs
+ * each without the pull-request part of its condition, the hosted two needing its planner alone. `acceptance-parity` is a matrix from the planner: the `checks` entry runs
  * the guards, every entry with files runs its packed `structure-*` files, and each step is pinned to its flag. The gate
  * script is pinned as text and also run under bash for each combination. No `defaults` reach the pinned steps. A
  * shard key missing from the matrix would drop its packages' tests without a red anywhere.
@@ -549,6 +549,9 @@ const ACCEPTANCE_IFS: Readonly<Record<string, string>> = {
     "${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.hermes == 'true' }}",
 };
 const ACCEPTANCE_MATRIX = '${{ fromJSON(needs.planner.outputs.matrix) }}';
+/** The GitHub-hosted, billed suite jobs: they wait for the fleet's `setup` and `test`, so a red fleet costs them nothing. */
+const HOSTED_ACCEPTANCE_JOBS: readonly string[] = ['acceptance-visual', 'acceptance-hermes'];
+const HOSTED_ACCEPTANCE_NEEDS = ['planner', 'setup', 'test'];
 
 /**
  * Every way the planner and the jobs it drives depart from their pins. The planner has no `if`, so it runs on every
@@ -578,7 +581,10 @@ function plannerProblems(jobs: Record<string, Job>): string[] {
   for (const [id, condition] of Object.entries(ACCEPTANCE_IFS)) {
     const job = jobs[id];
     if (job === undefined) continue;
-    if (job.needs !== 'planner') problems.push(`${id} does not need the planner alone`);
+    if (HOSTED_ACCEPTANCE_JOBS.includes(id)) {
+      if (canonical(job.needs) !== canonical(HOSTED_ACCEPTANCE_NEEDS))
+        problems.push(`${id} does not need exactly the planner, setup and test`);
+    } else if (job.needs !== 'planner') problems.push(`${id} does not need the planner alone`);
     if (job.if !== condition) problems.push(`${id} does not run on its pinned condition`);
   }
   if ((jobs['acceptance']?.strategy?.matrix as unknown) !== ACCEPTANCE_MATRIX)
@@ -1275,6 +1281,24 @@ describe('Build & Test — the planner and the jobs it drives', () => {
       'acceptance-hermes does not run on its pinned condition',
     ]);
 
+    // A billed job waits for the fleet: dropping `setup` or `test` from its needs is named.
+    for (const id of HOSTED_ACCEPTANCE_JOBS) {
+      for (const need of ['setup', 'test']) {
+        const noFleetWait = doc();
+        noFleetWait.jobs[id]!.needs = HOSTED_ACCEPTANCE_NEEDS.filter((n) => n !== need);
+        expect(shardWiringProblems(noFleetWait, keys)).toEqual([
+          `${id} does not need exactly the planner, setup and test`,
+        ]);
+      }
+    }
+
+    // The fleet's acceptance job does not wait for them.
+    const fleetWaits = doc();
+    fleetWaits.jobs['acceptance']!.needs = HOSTED_ACCEPTANCE_NEEDS;
+    expect(shardWiringProblems(fleetWaits, keys)).toEqual([
+      'acceptance does not need the planner alone',
+    ]);
+
     // Its run step declares every capability, as each suite run does.
     const hermesCaps = doc();
     hermesCaps.jobs['acceptance-hermes']!.steps!.find((s) => s.name === 'Run the Hermes file')!.env![
@@ -1342,7 +1366,10 @@ describe('Build & Test — the planner and the jobs it drives', () => {
 });
 
 const NIGHTLY = '.github/workflows/devkit-acceptance-nightly.yml';
-/** The nightly's suite jobs, each `devkit-ci.yml`'s job but for this condition. */
+/**
+ * The nightly's suite jobs, each `devkit-ci.yml`'s job but for this condition and, for the hosted two, `needs`: the
+ * nightly has no `setup` or `test` job to wait for, so those need its planner alone.
+ */
 const NIGHTLY_IFS: Readonly<Record<string, string>> = {
   acceptance: "${{ needs.planner.outputs.run == 'true' }}",
   'acceptance-visual': "${{ needs.planner.outputs.visual == 'true' }}",
@@ -1394,8 +1421,13 @@ function nightlyProblems(nightly: unknown, ci: unknown): string[] {
     if (job === undefined) continue;
     if (job.if !== condition)
       problems.push(`the nightly's ${id} does not run on its pinned condition`);
+    const hosted = HOSTED_ACCEPTANCE_JOBS.includes(id);
+    if (hosted && job.needs !== 'planner')
+      problems.push(`the nightly's ${id} does not need the planner alone`);
     const withoutIf = (j: Job | undefined) =>
-      Object.fromEntries(Object.entries(j ?? {}).filter(([key]) => key !== 'if'));
+      Object.fromEntries(
+        Object.entries(j ?? {}).filter(([key]) => key !== 'if' && !(hosted && key === 'needs')),
+      );
     if (canonical(withoutIf(job)) !== canonical(withoutIf(ciJobs[id])))
       problems.push(`the nightly's ${id} departs from devkit-ci.yml's beyond its condition`);
   }
@@ -1450,6 +1482,13 @@ describe('the acceptance nightly', () => {
     always.jobs['acceptance-visual']!.if = '${{ always() }}';
     expect(nightlyProblems(always, ci)).toEqual([
       "the nightly's acceptance-visual does not run on its pinned condition",
+    ]);
+
+    // The nightly has no `setup` or `test`, so a hosted job copying devkit-ci.yml's needs could never start.
+    const copiedNeeds = doc();
+    copiedNeeds.jobs['acceptance-hermes']!.needs = HOSTED_ACCEPTANCE_NEEDS;
+    expect(nightlyProblems(copiedNeeds, ci)).toEqual([
+      "the nightly's acceptance-hermes does not need the planner alone",
     ]);
 
     const extra = doc();
