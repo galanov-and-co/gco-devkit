@@ -574,9 +574,12 @@ describe('Renovate retries once, in the same job, after a run that aborted', () 
   const RESULT_SCRIPT = 'node tools/create-gco-app/scripts/renovate-run-result.mjs';
   const RETRY_IF = "${{ !cancelled() && steps.result.outputs.aborted == 'true' }}";
   const renovateJob = (): Record<string, unknown> & { steps: Step[] } =>
-    (workflow('devkit-renovate.yml').doc['jobs'] as Record<string, Record<string, unknown> & { steps: Step[] }>)[
-      'renovate'
-    ]!;
+    (
+      workflow('devkit-renovate.yml').doc['jobs'] as Record<
+        string,
+        Record<string, unknown> & { steps: Step[] }
+      >
+    )['renovate']!;
   const actionSteps = (steps: Step[]): number[] =>
     steps.flatMap((s, i) => (s.uses?.startsWith('renovatebot/github-action@') ? [i] : []));
   const resultSteps = (steps: Step[]): number[] =>
@@ -593,7 +596,9 @@ describe('Renovate retries once, in the same job, after a run that aborted', () 
     expect(file).toBe((file as string).toLowerCase());
     expect(env['RENOVATE_LOG_FILE_LEVEL']).toBe('info');
     // The action's default env-regex passes RENOVATE_* into the container; a bare LOG_FILE stays outside.
-    expect(Object.keys(env).filter((k) => /LOG_FILE/.test(k) && !k.startsWith('RENOVATE_'))).toEqual([]);
+    expect(
+      Object.keys(env).filter((k) => k.includes('LOG_FILE') && !k.startsWith('RENOVATE_')),
+    ).toEqual([]);
   });
 
   it('reads the result after the Renovate step, retries on an abort with the same inputs, and reads the retry', () => {
@@ -635,7 +640,9 @@ describe('Renovate retries once, in the same job, after a run that aborted', () 
   it('holds no actions scope anywhere in the file: the retry dispatches nothing', () => {
     const { doc, text } = workflow('devkit-renovate.yml');
     expect(text).not.toMatch(/^\s*actions:/m);
-    expect(Object.keys((doc['permissions'] as Record<string, unknown>) ?? {})).not.toContain('actions');
+    expect(Object.keys((doc['permissions'] as Record<string, unknown>) ?? {})).not.toContain(
+      'actions',
+    );
     expect(renovateJob()['permissions']).toBeUndefined();
   });
 

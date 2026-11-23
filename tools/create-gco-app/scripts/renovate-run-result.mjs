@@ -78,8 +78,11 @@ export function readRun(text, retry) {
   if (records.length === 0) return { code: 1, lines: [ERROR_NO_RECORD], output: undefined };
   if (retry && records.length < 2) return { code: 1, lines: [ERROR_ONE_RECORD], output: undefined };
   const aborted = records[records.length - 1].result === ABORT_RESULT;
-  if (aborted) return { code: 0, lines: [retry ? WARN_RETRY : WARN_FIRST], output: 'aborted=true\n' };
-  const done = retry ? 'The retry finished without an abort.' : 'Renovate finished without an abort.';
+  if (aborted)
+    return { code: 0, lines: [retry ? WARN_RETRY : WARN_FIRST], output: 'aborted=true\n' };
+  const done = retry
+    ? 'The retry finished without an abort.'
+    : 'Renovate finished without an abort.';
   return { code: 0, lines: [done], output: 'aborted=false\n' };
 }
 

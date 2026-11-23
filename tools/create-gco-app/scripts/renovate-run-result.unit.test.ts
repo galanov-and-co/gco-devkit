@@ -54,7 +54,13 @@ const RECORD = (result: string, extra: Record<string, unknown> = {}): string =>
   });
 
 const OTHER = (msg: string): string =>
-  JSON.stringify({ name: 'renovate', level: 30, repository: 'galanov-and-co/gco-devkit', msg, v: 0 });
+  JSON.stringify({
+    name: 'renovate',
+    level: 30,
+    repository: 'galanov-and-co/gco-devkit',
+    msg,
+    v: 0,
+  });
 
 const scratch = mkdtempSync(path.join(tmpdir(), 'cga-renovate-run-result-unit-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
@@ -78,13 +84,18 @@ function run(log: string | undefined, env: Record<string, string> = {}): Run {
     encoding: 'utf8',
     env: { PATH: process.env['PATH'] ?? '', GITHUB_OUTPUT: out, ...env },
   });
-  return { status: r.status, stdout: r.stdout, stderr: r.stderr, output: readFileSync(out, 'utf8') };
+  return {
+    status: r.status,
+    stdout: r.stdout,
+    stderr: r.stderr,
+    output: readFileSync(out, 'utf8'),
+  };
 }
 
 const RETRY = { RETRY: 'true' };
 
 describe('renovate-run-result.mjs: the first read', () => {
-  it("reads the real record of a local Renovate 43.288.0 run, which carries no result, as no abort", () => {
+  it('reads the real record of a local Renovate 43.288.0 run, which carries no result, as no abort', () => {
     expect(REAL_FINISHED).toBeDefined();
     const r = run(LOCAL_RUN);
     expect(r.status).toBe(0);
@@ -123,7 +134,9 @@ describe('renovate-run-result.mjs: the first read', () => {
   });
 
   it(`fails with an ::error:: and writes no output when no line is a ${FINISHED} record`, () => {
-    const r = run([OTHER('Repository started'), OTHER('Dependency extraction complete'), ''].join('\n'));
+    const r = run(
+      [OTHER('Repository started'), OTHER('Dependency extraction complete'), ''].join('\n'),
+    );
     expect(r.status).toBe(1);
     expect(r.stdout).toMatch(/^::error::/m);
     expect(r.output).toBe('');

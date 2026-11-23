@@ -116,7 +116,11 @@ const findKeys = (keys: readonly string[]): KeyHit[] => {
 
 /** Every `renovatebot/github-action` step of devkit-renovate.yml, the Renovate step and its retry: production Renovate
  * for this repository. */
-const productionSteps = (): { uses?: string; with?: Record<string, unknown>; env?: Record<string, unknown> }[] => {
+const productionSteps = (): {
+  uses?: string;
+  with?: Record<string, unknown>;
+  env?: Record<string, unknown>;
+}[] => {
   const workflow = parseYaml(
     readFileSync(path.join(DEVKIT_ROOT, '.github/workflows/devkit-renovate.yml'), 'utf-8'),
   ) as {
