@@ -254,10 +254,15 @@ describe("the records bot's email", () => {
     const renovateWorkflow = parseYaml(await readFile(path.join(WORKFLOWS, 'devkit-renovate.yml'), 'utf8')) as {
       jobs: Record<string, { steps: Step[] }>;
     };
-    const authors = Object.values(renovateWorkflow.jobs)
-      .flatMap((job) => job.steps)
-      .flatMap((step) => (step.env?.['RENOVATE_GIT_AUTHOR'] ? [step.env['RENOVATE_GIT_AUTHOR']] : []));
-    expect(authors).toHaveLength(1);
+    const steps = Object.values(renovateWorkflow.jobs).flatMap((job) => job.steps);
+    const authors = steps.flatMap((step) =>
+      step.env?.['RENOVATE_GIT_AUTHOR'] ? [step.env['RENOVATE_GIT_AUTHOR']] : [],
+    );
+    // One author across every Renovate action step: the Renovate step and its retry.
+    const actionSteps = steps.filter((step) => step.uses?.startsWith('renovatebot/github-action@'));
+    expect(actionSteps.length).toBeGreaterThan(0);
+    expect(authors).toHaveLength(actionSteps.length);
+    expect(new Set(authors).size).toBe(1);
     const renovateEmail = /<([^>]+)>/.exec(authors[0]!)?.[1];
     expect(renovateEmail).toBeDefined();
     expect(renovateEmail).not.toBe(BOT_EMAIL);

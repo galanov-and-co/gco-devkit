@@ -41,7 +41,13 @@ jobs:
     #   The workflow-level `contents: write` in the block above would pin this job in any case
     #   (`portfolio/rules/devops/cicd.md` §7); the PAT is the sharper of the two.
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 30 MINUTES: twice the longest measured run, the way devkit/rules/reusable-workflows.md §13
+    # derives a budget (it binds gco-* reusables; this job applies its method). Sample: n = 12 runs,
+    # 2026-08-31 to 2026-11-23. Ten ended green, the longest in 626 s; two were killed at the
+    # former 15-minute budget, at 905 s on 2026-11-19 and at 903 s on 2026-11-23, each counted
+    # as a run of at least 15 minutes, so 2 x 15. A retry needs more than 15 too: the measured
+    # abort came 8.5 minutes into the job, and the retry repeats that pass.
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -55,9 +61,17 @@ jobs:
         run: |
           echo 'RENOVATE_FORCE={"schedule": null}' >> "$GITHUB_ENV"
 
+      # THE RETRY. Renovate clones once per run and pushes each branch with --force-with-lease, so
+      # a branch that moved after the clone (a records push) rejects the push "(stale info)".
+      # Renovate then abandons the whole repository (result repository-changed, logged at info)
+      # and exits 0. The log file below leaves the container through the action's /tmp mount (its
+      # env-regex passes RENOVATE_*; Renovate lowercases the path, so it is lowercase), and
+      # renovate-run-result.mjs reads its last "Repository finished" record. On an abort it warns and Renovate runs once more, with
+      # the same inputs (the YAML aliases), in this job: the same concurrency group, force and
+      # token. The retry clones afresh. A retry that aborts too warns; nothing more runs.
       - name: Run Renovate
         uses: renovatebot/github-action@v46.3.3
-        with:
+        with: &renovate-with
           # Pin the Renovate version EXACTLY (was the action's implicit default). This is
           # the single source of truth for which Renovate processes this repo's config;
           # the validate-renovate-config action validates configs with the image pinned in
@@ -72,7 +86,7 @@ jobs:
           # all (fine-grained PATs have no read:packages equivalent), which is why the
           # host rule below uses a different credential.
           token: ${{ secrets.GH__CI__RENOVATE_RW_TOKEN }}
-        env:
+        env: &renovate-env
           RENOVATE_REPOSITORIES: ${{ github.repository }}
           RENOVATE_GIT_AUTHOR: "gco-renovate-bot <gco-renovate-bot@users.noreply.github.com>"
           RENOVATE_REPORT_TYPE: logging
@@ -99,3 +113,24 @@ jobs:
           RENOVATE_HOST_RULES: |
             [{"matchHost":"npm.pkg.github.com","hostType":"npm","username":"x-access-token","token":"${{ secrets.GH__CI__PACKAGES_R_TOKEN }}"},
              {"matchHost":"ghcr.io","hostType":"docker","username":"x-access-token","password":"${{ secrets.GH__CI__PACKAGES_R_TOKEN }}"}]
+          # Renovate's JSON-lines log, at info, for the result steps below. Opened for append, so
+          # after a retry it holds both passes' records.
+          RENOVATE_LOG_FILE: /tmp/renovate-run.log
+          RENOVATE_LOG_FILE_LEVEL: info
+
+      - name: Read Renovate's result
+        id: result
+        if: ${{ !cancelled() }}
+        run: node tools/create-gco-app/scripts/renovate-run-result.mjs /tmp/renovate-run.log
+
+      - name: Retry Renovate once
+        if: ${{ !cancelled() && steps.result.outputs.aborted == 'true' }}
+        uses: renovatebot/github-action@v46.3.3
+        with: *renovate-with
+        env: *renovate-env
+
+      - name: Read the retry's result
+        if: ${{ !cancelled() && steps.result.outputs.aborted == 'true' }}
+        env:
+          RETRY: "true"
+        run: node tools/create-gco-app/scripts/renovate-run-result.mjs /tmp/renovate-run.log

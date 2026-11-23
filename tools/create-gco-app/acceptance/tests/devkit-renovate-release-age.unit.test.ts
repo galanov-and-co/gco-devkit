@@ -560,3 +560,101 @@ describe('Renovate runs: dispatched after every publish, daily, never overlappin
     expect(forcing[0]!.run).not.toMatch(/LOG_LEVEL/);
   });
 });
+
+describe('Renovate retries once, in the same job, after a run that aborted', () => {
+  interface Step {
+    id?: string;
+    name?: string;
+    if?: string;
+    uses?: string;
+    run?: string;
+    with?: Record<string, unknown>;
+    env?: Record<string, unknown>;
+  }
+  const RESULT_SCRIPT = 'node tools/create-gco-app/scripts/renovate-run-result.mjs';
+  const RETRY_IF = "${{ !cancelled() && steps.result.outputs.aborted == 'true' }}";
+  const renovateJob = (): Record<string, unknown> & { steps: Step[] } =>
+    (
+      workflow('devkit-renovate.yml').doc['jobs'] as Record<
+        string,
+        Record<string, unknown> & { steps: Step[] }
+      >
+    )['renovate']!;
+  const actionSteps = (steps: Step[]): number[] =>
+    steps.flatMap((s, i) => (s.uses?.startsWith('renovatebot/github-action@') ? [i] : []));
+  const resultSteps = (steps: Step[]): number[] =>
+    steps.flatMap((s, i) => (s.run?.includes('renovate-run-result.mjs') ? [i] : []));
+
+  it("passes Renovate's log out at info, to a lowercase /tmp path, under the RENOVATE_ prefix the action passes", () => {
+    const { steps } = renovateJob();
+    const [first] = actionSteps(steps);
+    const env = steps[first!]!.env ?? {};
+    const file = env['RENOVATE_LOG_FILE'];
+    expect(typeof file).toBe('string');
+    expect(file).toMatch(/^\/tmp\/[^/]+$/);
+    // Renovate lowercases the value it reads, so an uppercase path names a file nobody reads.
+    expect(file).toBe((file as string).toLowerCase());
+    expect(env['RENOVATE_LOG_FILE_LEVEL']).toBe('info');
+    // The action's default env-regex passes RENOVATE_* into the container; a bare LOG_FILE stays outside.
+    expect(
+      Object.keys(env).filter((k) => k.includes('LOG_FILE') && !k.startsWith('RENOVATE_')),
+    ).toEqual([]);
+  });
+
+  it('reads the result after the Renovate step, retries on an abort with the same inputs, and reads the retry', () => {
+    const { steps } = renovateJob();
+    const actions = actionSteps(steps);
+    expect(actions).toHaveLength(2);
+    const [run, retry] = actions as [number, number];
+    const results = resultSteps(steps);
+    expect(results).toEqual([run + 1, retry + 1]);
+    expect(retry).toBe(run + 2);
+    const file = steps[run]!.env?.['RENOVATE_LOG_FILE'];
+    const [first, second] = [steps[run + 1]!, steps[retry + 1]!];
+    expect(first.id).toBe('result');
+    expect(first.if).toBe('${{ !cancelled() }}');
+    expect(first.run?.trim()).toBe(`${RESULT_SCRIPT} ${String(file)}`);
+    expect(first.env?.['RETRY']).toBeUndefined();
+    expect(steps[retry]!.name).toBe('Retry Renovate once');
+    expect(steps[retry]!.if).toBe(RETRY_IF);
+    expect(second.if).toBe(RETRY_IF);
+    expect(second.run?.trim()).toBe(`${RESULT_SCRIPT} ${String(file)}`);
+    expect(second.env).toStrictEqual({ RETRY: 'true' });
+  });
+
+  it("the retry runs the Renovate step's action, version, with: and env: unchanged", () => {
+    const { steps } = renovateJob();
+    const [run, retry] = actionSteps(steps) as [number, number];
+    expect(steps[retry]!.uses).toBe(steps[run]!.uses);
+    expect(steps[retry]!.with).toStrictEqual(steps[run]!.with);
+    expect(steps[retry]!.env).toStrictEqual(steps[run]!.env);
+  });
+
+  it('the force step comes before both Renovate steps, so the retry runs forced when the run is', () => {
+    const { steps } = renovateJob();
+    const force = steps.findIndex((s) => s.run?.includes('RENOVATE_FORCE'));
+    expect(force).toBeGreaterThanOrEqual(0);
+    for (const i of actionSteps(steps)) expect(force).toBeLessThan(i);
+  });
+
+  it('holds no actions scope anywhere in the file: the retry dispatches nothing', () => {
+    const { doc, text } = workflow('devkit-renovate.yml');
+    expect(text).not.toMatch(/^\s*actions:/m);
+    expect(Object.keys((doc['permissions'] as Record<string, unknown>) ?? {})).not.toContain(
+      'actions',
+    );
+    expect(renovateJob()['permissions']).toBeUndefined();
+  });
+
+  it("the Renovate job's budget is 30 minutes, with its sample recorded at the declaration", () => {
+    const { text } = workflow('devkit-renovate.yml');
+    expect(renovateJob()['timeout-minutes']).toBe(30);
+    const declaration = text.slice(0, text.indexOf('timeout-minutes:'));
+    const comment = declaration.slice(declaration.lastIndexOf('runs-on:'));
+    expect(comment).toMatch(/n = 12/);
+    expect(comment).toMatch(/2026-08-31 to 2026-11-23/);
+    expect(comment).toMatch(/626 s/);
+    expect(comment).toMatch(/905 s/);
+    expect(comment).toMatch(/903 s/);
+  });
+});
