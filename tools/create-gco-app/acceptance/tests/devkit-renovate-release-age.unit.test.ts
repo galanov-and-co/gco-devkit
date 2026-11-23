@@ -11,9 +11,9 @@
  * WHEN IT RUNS. A first-party publish dispatches an unforced Renovate run from both publish
  * workflows (`renovate-dispatch`), a daily cron backs a missed dispatch up, and runs never overlap.
  * The `first-party pins` rule opens its PR on any run, a major in the same PR, and merges it once
- * green. Third-party branches open on Mondays: devkit's `schedule: ["on monday"]` replaces the
- * preset's `before 9am on Monday`, because GitHub starts the cron hours late. Only `force` lifts
- * every schedule.
+ * green. Third-party branches open on Mondays (UTC): the preset and devkit both set
+ * `schedule: ["on monday"]`, not a morning window, because GitHub starts the cron hours late. Only
+ * `force` lifts every schedule.
  *
  * WHAT A COMMIT RELEASES. release-please releases a component for `feat`, `fix` and `deps` commits
  * only. Every move Renovate makes inside create-gco-app commits as `deps(create-gco-app):` on a
@@ -512,6 +512,50 @@ describe('Renovate schedule: first-party pins on any run, third-party on Mondays
   it("devkit's own third-party schedule is on monday", () => {
     expect(devkit.schedule).toEqual(['on monday']);
   });
+
+  // GitHub starts the Monday cron hours late, so a morning window can close before the run starts.
+  it("the preset's third-party schedule is on monday", () => {
+    expect(preset.schedule).toEqual(['on monday']);
+    const { on } = parseYaml(
+      readText(`${CGA}/templates/.github/workflows/common/renovate.yml`),
+    ) as {
+      on: { schedule: unknown };
+    };
+    expect(on.schedule).toEqual([{ cron: '0 8 * * 1' }]);
+  });
+
+  // Any other `schedule` or `timezone` moves the window: on a rule, on a manager block such as
+  // `npm`, on an update-type block such as `minor`, or through an `extends` entry, so those
+  // lists are exact, in the preset, the scaffold template and gco-devkit's own file.
+  it("the preset, the scaffold template and devkit's file set exactly these window keys", () => {
+    const windowKeys = (rel: string): string[] => {
+      const found: string[] = [];
+      JSON.parse(readText(rel), (key: string, value: unknown) => {
+        if (key === 'schedule' || key === 'timezone' || key === 'extends') {
+          found.push(`${key}: ${JSON.stringify(value)}`);
+        }
+        return value;
+      });
+      return found.sort();
+    };
+    expect(windowKeys('configs/renovate/default.json')).toEqual([
+      'extends: ["config:recommended",":dependencyDashboard",":disableRateLimiting","group:monorepos"]',
+      'schedule: ["at any time"]',
+      'schedule: ["on monday"]',
+      'timezone: "UTC"',
+    ]);
+    expect(
+      PRESET_RULES.filter((r) => r.schedule !== undefined).map((r) => r.matchPackageNames),
+    ).toEqual([['@galanov-and-co/check-stale-overrides']]);
+    expect(windowKeys('tools/create-gco-app/templates/root/renovate.json')).toEqual([
+      'extends: ["local>galanov-and-co/gco-devkit//configs/renovate/default"]',
+    ]);
+    expect(windowKeys('renovate.json')).toEqual([
+      'extends: ["local>galanov-and-co/gco-devkit//configs/renovate/default"]',
+      'schedule: ["at any time"]',
+      'schedule: ["on monday"]',
+    ]);
+  });
 });
 
 describe('Renovate runs: dispatched after every publish, daily, never overlapping', () => {
@@ -656,5 +700,16 @@ describe('Renovate retries once, in the same job, after a run that aborted', () 
     expect(comment).toMatch(/626 s/);
     expect(comment).toMatch(/905 s/);
     expect(comment).toMatch(/903 s/);
+  });
+
+  it("the scaffold template's Renovate job allows 30 minutes, with its sample at the declaration", () => {
+    const text = readText(`${CGA}/templates/.github/workflows/common/renovate.yml`);
+    const jobs = (parseYaml(text) as { jobs: Record<string, Record<string, unknown>> }).jobs;
+    expect(jobs['renovate']?.['timeout-minutes']).toBe(30);
+    const declaration = text.slice(0, text.indexOf('timeout-minutes:'));
+    const comment = declaration.slice(declaration.lastIndexOf('runs-on:'));
+    expect(comment).toMatch(/n = 3/);
+    expect(comment).toMatch(/2026-11-22 and 2026-11-23/);
+    expect(comment).toMatch(/2 x 15/);
   });
 });
