@@ -688,7 +688,8 @@ jobs:
   # amd64 `vrt-runner` image, so it runs where the website CI's visual job does.
   acceptance-visual:
     name: Acceptance (visual)
-    needs: planner
+    # Billed by the minute, so it waits for the fleet's checks and spends nothing on a run they already failed.
+    needs: [planner, setup, test]
     if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.visual == 'true' }}
     # runner-class: slot-expensive
     #   Runs the `vrt-runner` image pinned to amd64 — Playwright names a snapshot by OS, not architecture, so one
@@ -792,7 +793,8 @@ jobs:
   # when the selection holds it (the planner's `hermes`).
   acceptance-hermes:
     name: Acceptance (Hermes bytecode)
-    needs: planner
+    # Billed by the minute, so it waits for the fleet's checks and spends nothing on a run they already failed.
+    needs: [planner, setup, test]
     if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.hermes == 'true' }}
     # runner-class: architecture-bound
     #   The file asserts an x86-64 host, and the fleet is arm64. A hosted amd64 runner is the x86-64 host CI has.
