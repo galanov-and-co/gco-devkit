@@ -129,8 +129,8 @@ none is due. For each:
    its first match after the start of that attempt, where it starts again at attempt 1; its `failed_at` stays until
    a success clears it. After the last failure `giveUp` runs and the failure is
    logged. A failed attempt of a task scheduled again or cancelled during it neither retries nor gives up: the new
-   schedule, or the cancel, stands. `giveUp` is best effort: it may not run if the object dies during the last attempt
-   or storage fails right after it, so read failed rows from `status()` or the daily step rather than relying on it.
+   schedule, or the cancel, stands. `giveUp` and its `scheduler_task_gave_up` line are best effort: either may be missing
+   if the object dies during the last attempt or storage fails right after it, so read failed rows from `status()`.
 4. A row whose task name the code no longer registers is marked failed and logged, rather than waking the object
    forever. So is a repeating row whose expression no longer parses: it gets `failed_at` and no `due_at`.
 
