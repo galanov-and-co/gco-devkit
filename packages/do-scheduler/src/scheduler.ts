@@ -3,6 +3,7 @@
  * the table at its first call in a wake; `cancel()` and a run never create it.
  */
 import { AlarmKeeper } from './alarm.js';
+import type { AlarmGuard } from './alarm.js';
 import { Breaker, DEFAULT_MAX_WAKES_PER_HOUR } from './breaker.js';
 import { hashSeed, nextMatch } from './cron.js';
 import { logFailure, typedFailures } from './errors.js';
@@ -44,12 +45,20 @@ export function schedulerWithSteps<Tasks extends TaskMap>(
     objectId,
     version: config.options.version,
   });
-  const stopped = (): boolean => paused || breaker.tripped;
-  const alarm = new AlarmKeeper(storage, earliest, stopped);
+  const guard = (): AlarmGuard => {
+    if (paused) {
+      return 'stop';
+    }
+    const state = breaker.state;
+    return state === 'clear' ? 'arm' : state === 'tripped' ? 'stop' : 'retry';
+  };
+  const alarm = new AlarmKeeper(storage, earliest, guard);
   const failedStep = new FailedStep(storage, table);
   const armedEarliest = (): number | null => (table.readable() ? earliestDueAt(storage.sql) : null);
   // Set by a start that found the alarm unset with rows armed; the next call that is not `alarm()` performs it.
   let rearmMarked = false;
+  // A `resetBreaker()` cleared the trip and its re-arm failed: the next one retries it.
+  let resetRearmFailed = false;
 
   return {
     async schedule(name, when: ScheduleWhen) {
@@ -80,13 +89,13 @@ export function schedulerWithSteps<Tasks extends TaskMap>(
       // Dropped first: this run's end sets the alarm, so a call landing during the run has nothing to re-arm.
       rearmMarked = false;
       alarm.beginRun();
-      // A wake on an object already tripped runs nothing: its tasks wait until the trip clears.
-      const alreadyTripped = breaker.tripped;
-      if (!alreadyTripped) {
+      // A wake on an object tripped, or whose trip cannot be read, runs nothing: its tasks wait.
+      const held = breaker.state !== 'clear';
+      if (!held) {
         breaker.countWake(Date.now());
       }
       try {
-        if (!alreadyTripped && table.readable()) {
+        if (!held && table.readable()) {
           await runDue({ storage, objectId }, tasks);
         }
       } catch (error) {
@@ -126,11 +135,17 @@ export function schedulerWithSteps<Tasks extends TaskMap>(
 
     resetBreaker() {
       return typedFailures('reset_breaker', async () => {
-        if (breaker.trip === null) {
+        // Clearing needs no successful read: an unreadable key is deleted like a tripped one.
+        const state = breaker.state;
+        if (state === 'clear' && !resetRearmFailed) {
           return;
         }
-        breaker.clear();
+        if (state !== 'clear') {
+          breaker.clear();
+        }
+        resetRearmFailed = true;
         await alarm.rearm(armedEarliest());
+        resetRearmFailed = false;
       });
     },
   };
@@ -138,12 +153,14 @@ export function schedulerWithSteps<Tasks extends TaskMap>(
   /**
    * The run's end: the alarm holds the earliest `due_at` or is deleted, and is deleted while the breaker or the pause
    * stops the scheduler, one a handler set included; then the daily step. Never throws. When the earliest `due_at`
-   * cannot be read, armed rows may remain, so the alarm is set for a retry rather than deleted.
+   * or, with a row armed, the trip cannot be read, the alarm is set for a retry rather than deleted.
    */
   async function endRun(): Promise<void> {
     let next: number | null;
     try {
-      next = !stopped() && table.readable() ? earliestDueAt(storage.sql) : null;
+      const mode = guard();
+      const armed = mode !== 'stop' && table.readable() ? earliestDueAt(storage.sql) : null;
+      next = mode === 'retry' && armed !== null ? Date.now() + FIRST_RETRY_MS : armed;
     } catch (error) {
       logFailure('run_end', error);
       next = Date.now() + FIRST_RETRY_MS;
@@ -231,10 +248,7 @@ function validateOptions(options: SchedulerOptions): void {
   ) {
     throw new TypeError('do-scheduler: `maxWakesPerHour` must be a whole number of at least 1');
   }
-  const { paused, className } = options;
-  if (paused !== undefined && typeof paused !== 'boolean' && typeof paused !== 'string') {
-    throw new TypeError('do-scheduler: `paused` must be a boolean or the text of an env var');
-  }
+  const { className } = options;
   if (className !== undefined && (typeof className !== 'string' || className === '')) {
     throw new TypeError('do-scheduler: `className` must be non-empty text');
   }

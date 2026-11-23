@@ -2,7 +2,8 @@
 import { env, runDurableObjectAlarm } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { SpendLimitError } from '../src/index.js';
+import { SpendLimitError, createScheduler } from '../src/index.js';
+import { schedulerWithSteps } from '../src/scheduler.js';
 import {
   clearFaults,
   clearRecords,
@@ -21,6 +22,7 @@ import {
   resetGuards,
   tripKey,
   tripped,
+  until,
   versionOf,
 } from './guard-helpers.ts';
 import { MINUTE, T0, freshObject, inObject, rows, startClock, stopClock } from './helpers.ts';
@@ -93,12 +95,57 @@ describe('pause', () => {
     }
   });
 
+  it('a numeric var pauses, 0 included, and null does not', async () => {
+    for (const [value, paused] of [
+      [1, true],
+      [0, true],
+      [null, false],
+    ] as const) {
+      env.SCHEDULER_PAUSED = value as unknown as string;
+      expect((await freshObject().status()).paused).toBe(paused);
+    }
+  });
+
   it('while paused, a schedule() from outside a run sets no alarm', async () => {
     env.SCHEDULER_PAUSED = '1';
     const stub = freshObject();
     await stub.schedule('ok', { at: T0 + MINUTE });
     expect(await alarmOf(stub)).toBeNull();
   });
+
+  it('while paused, schedule() and cancel() do not read the alarm', async () => {
+    env.SCHEDULER_PAUSED = '1';
+    const stub = freshObject();
+    await stub.touch();
+    await inObject(stub, async (instance, state) => {
+      const read = vi.spyOn(state.storage, 'getAlarm');
+      await instance.scheduler.schedule('ok', { ref: 'a', at: T0 + MINUTE });
+      await instance.scheduler.cancel('ok', { ref: 'a' });
+      expect(read).not.toHaveBeenCalled();
+    });
+  });
+
+  for (const call of ['schedule', 'cancel'] as const) {
+    it(`a trip landing during ${call}()'s alarm read arms nothing`, async () => {
+      guardOptions.maxWakesPerHour = 1;
+      capture('error');
+      const stub = freshObject();
+      await stub.schedule('ok', { ref: 'a', at: T0 + MINUTE });
+      await stub.schedule('ok', { ref: 'b', at: T0 + 2 * MINUTE });
+      const next = await evicted(stub);
+      await inObject(next, async (instance, state) => {
+        vi.spyOn(state.storage, 'getAlarm').mockImplementationOnce(async () => {
+          await instance.scheduler.alarm();
+          await instance.scheduler.alarm();
+          return null;
+        });
+        await (call === 'schedule'
+          ? instance.scheduler.schedule('ok', { ref: 'c', at: T0 + 3 * MINUTE })
+          : instance.scheduler.cancel('ok', { ref: 'a' }));
+        expect(await state.storage.getAlarm()).toBeNull();
+      });
+    });
+  }
 
   it('while paused with armed rows, a start, its first call, schedule, cancel and status set no alarm', async () => {
     const stub = freshObject();
@@ -154,19 +201,22 @@ describe('recovery', () => {
     expect(await alarmOf(stub)).toBe(T0 + MINUTE);
   });
 
-  it('a task failing all 3 attempts during a block has failed_at and status() lists it', async () => {
+  it('a task whose Worker call fails all 3 attempts during an injected block has failed_at and status() lists it', async () => {
     capture('error');
     capture('warn');
     const stub = freshObject();
-    await stub.schedule('fail', { ref: 'blocked', at: T0 });
+    await stub.schedule('callsWorker', { ref: 'blocked', at: T0 });
+    faults.workerCall = capError();
     for (const wait of [0, MINUTE, 2 * MINUTE]) {
       vi.setSystemTime(Date.now() + wait);
       await runDurableObjectAlarm(stub);
     }
+    clearFaults();
+    expect(journal.filter((entry) => entry.task === 'callsWorker')).toHaveLength(3);
     const status = await stub.status();
     expect(status.failedTaskCount).toBe(1);
     expect(status.failedTasks).toEqual([
-      { task: 'fail', ref: 'blocked', failedAt: T0 + 3 * MINUTE },
+      { task: 'callsWorker', ref: 'blocked', failedAt: T0 + 3 * MINUTE },
     ]);
   });
 });
@@ -210,6 +260,21 @@ describe('status', () => {
     });
   }
 
+  it('runs no table upgrade', async () => {
+    const stub = freshObject();
+    await stub.schedule('ok', { at: T0 + MINUTE });
+    await inObject(stub, async (_instance, state) => {
+      const step = vi.fn();
+      const scheduler = schedulerWithSteps(
+        state,
+        { ok: { run: () => undefined } },
+        { options: {}, steps: [step] },
+      );
+      await scheduler.status();
+      expect(step).not.toHaveBeenCalled();
+    });
+  });
+
   it('on an object with no table reads empty and creates none', async () => {
     const status = await freshObject().status();
     expect(status).toEqual({
@@ -238,6 +303,63 @@ describe('spend limit', () => {
     }
     expect(errors.lines('scheduler_spend_limit')).toHaveLength(2);
   });
+
+  for (const [call, fault] of [
+    ['cancel', 'sql'],
+    ['cancel', 'setAlarm'],
+    ['status', 'sql'],
+    ['status', 'getAlarm'],
+    ['resetBreaker', 'kvDelete'],
+    ['resetBreaker', 'setAlarm'],
+  ] as const) {
+    it(`from ${fault} in ${call}() becomes a logged SpendLimitError`, async () => {
+      guardOptions.maxWakesPerHour = 1;
+      const errors = capture('error');
+      const stub = freshObject();
+      if (call === 'resetBreaker') {
+        await tripped(stub, 1);
+      } else {
+        await stub.schedule('ok', { ref: 'a', at: T0 + MINUTE });
+        await stub.schedule('ok', { ref: 'b', at: T0 + 2 * MINUTE });
+      }
+      faults[fault] = capError();
+      const failure = await inObject(stub, (instance) => {
+        const calls = {
+          cancel: () => instance.scheduler.cancel('ok', { ref: 'a' }),
+          status: () => instance.scheduler.status(),
+          resetBreaker: () => instance.scheduler.resetBreaker(),
+        };
+        return calls[call]().catch((error: unknown) => error);
+      });
+      clearFaults();
+      const operation = call === 'resetBreaker' ? 'reset_breaker' : call;
+      expect(failure).toBeInstanceOf(SpendLimitError);
+      expect((failure as SpendLimitError).operation).toBe(operation);
+      expect(
+        errors.lines('scheduler_spend_limit').filter((line) => line.operation === operation),
+      ).toHaveLength(1);
+    });
+  }
+
+  for (const [name, error, event] of [
+    ['the cap message', capError(), 'scheduler_spend_limit'],
+    ['another error', new Error('disk'), 'scheduler_run_failed'],
+  ] as const) {
+    it(`on the trip key's write, ${name}: logged once, no throw, and no alarm`, async () => {
+      guardOptions.maxWakesPerHour = 1;
+      const errors = capture('error');
+      const stub = freshObject();
+      await stub.schedule('loop', { ref: 'l', at: T0 });
+      await runDurableObjectAlarm(stub);
+      faults.kvPut = error;
+      await expect(runDurableObjectAlarm(stub)).resolves.toBe(true);
+      clearFaults();
+      expect(errors.lines(event).filter((line) => line.operation === 'breaker_trip')).toHaveLength(
+        1,
+      );
+      expect(await alarmOf(stub)).toBeNull();
+    });
+  }
 
   it('another storage error is not typed as one', async () => {
     const stub = freshObject();
@@ -276,6 +398,8 @@ describe('spend limit', () => {
     clearFaults();
     expect(errors.lines('scheduler_spend_limit').map((line) => line.operation)).toEqual(['start']);
     expect(await tripKey(blocked)).toBeDefined();
+    expect(await alarmOf(blocked)).toBeNull();
+    await blocked.schedule('ok', { ref: 'after-block', at: T0 + MINUTE });
     expect(await alarmOf(blocked)).toBeNull();
     clearRecords();
     const next = await evicted(blocked);
@@ -325,7 +449,8 @@ describe('spend limit', () => {
     faults.setAlarm = capError();
     faults.setAlarmHeld = true;
     const first = next.rearmTwice();
-    await vi.waitFor(() => expect(records.setAlarm).toEqual(['run']));
+    await until(() => records.setAlarm.length === 1);
+    expect(records.setAlarm).toEqual(['run']);
     const concurrent = await next.rearmOnce();
     expect(records.order).not.toContain('setAlarm-rejected');
     faults.setAlarmHeld = false;
@@ -356,4 +481,158 @@ describe('spend limit', () => {
     await next.touch();
     expect(await alarmOf(next)).toBe(T0 + MINUTE);
   });
+});
+
+describe('an unreadable trip', () => {
+  const readFails = (): Error => new Error('kv read failed');
+
+  /** Rows armed, then a new instance that cannot read the trip key. */
+  async function unreadable(stub: Stub): Promise<Stub> {
+    await stub.schedule('ok', { ref: 'due', at: T0 });
+    await stub.schedule('ok', { ref: 'later', at: T0 + 10 * MINUTE });
+    faults.kvGet = readFails();
+    const next = await evicted(stub);
+    clearRecords();
+    return next;
+  }
+
+  it('a wake runs no task and keeps an alarm one minute out; when the read recovers the next wake runs', async () => {
+    capture('error');
+    const next = await unreadable(freshObject());
+    await inObject(next, (instance) => instance.scheduler.alarm());
+    expect(journal.filter((entry) => entry.ref === 'due')).toHaveLength(0);
+    expect(await alarmOf(next)).toBe(T0 + MINUTE);
+    clearFaults();
+    vi.setSystemTime(T0 + MINUTE);
+    await runDurableObjectAlarm(next);
+    expect(journal.filter((entry) => entry.ref === 'due')).toHaveLength(1);
+    expect(await alarmOf(next)).toBe(T0 + 10 * MINUTE);
+  });
+
+  it('a wake with no armed row ends with no alarm', async () => {
+    capture('error');
+    const stub = freshObject();
+    await stub.schedule('ok', { ref: 'a', at: T0 });
+    await stub.cancel('ok', { ref: 'a' });
+    faults.kvGet = readFails();
+    const next = await evicted(stub);
+    await inObject(next, async (instance, state) => {
+      await state.storage.setAlarm(T0 + MINUTE);
+      await instance.scheduler.alarm();
+    });
+    expect(await alarmOf(next)).toBeNull();
+  });
+
+  it('a pause wins: a wake, a schedule() and a reset leave no alarm', async () => {
+    capture('error');
+    const stub = freshObject();
+    await stub.schedule('ok', { ref: 'a', at: T0 + MINUTE });
+    faults.kvGet = readFails();
+    env.SCHEDULER_PAUSED = '1';
+    const next = await evicted(stub);
+    await inObject(next, async (instance, state) => {
+      await state.storage.setAlarm(T0 + MINUTE);
+      await instance.scheduler.alarm();
+    });
+    expect(await alarmOf(next)).toBeNull();
+    await next.schedule('ok', { ref: 'b', at: T0 + MINUTE });
+    await next.resetBreaker();
+    expect(await alarmOf(next)).toBeNull();
+  });
+
+  it("the start's re-arm sets the retry, not the earliest due_at, and a second call writes nothing", async () => {
+    capture('error');
+    const stub = freshObject();
+    await stub.schedule('ok', { ref: 'a', at: T0 + 10 * MINUTE });
+    await inObject(stub, (_instance, state) => state.storage.deleteAlarm());
+    faults.kvGet = readFails();
+    const next = await evicted(stub);
+    clearRecords();
+    await next.touch();
+    await next.touch();
+    expect(records.setAlarm).toEqual(['rearm']);
+    expect(await alarmOf(next)).toBe(T0 + MINUTE);
+  });
+
+  for (const call of ['schedule', 'cancel'] as const) {
+    it(`${call}() with no alarm set arms the retry, and again writes nothing`, async () => {
+      capture('error');
+      const next = await unreadable(freshObject());
+      await next.touch();
+      await inObject(next, (_instance, state) => state.storage.deleteAlarm());
+      const fresh = await evicted(next);
+      await inObject(fresh, (_instance, state) => state.storage.deleteAlarm());
+      clearRecords();
+      const act = (ref: string) =>
+        call === 'schedule'
+          ? fresh.schedule('ok', { ref, at: T0 + 20 * MINUTE })
+          : fresh.cancel('ok', { ref });
+      await act('x');
+      await act('y');
+      expect(await alarmOf(fresh)).toBe(T0 + MINUTE);
+      expect(records.setAlarm).toHaveLength(1);
+    });
+  }
+
+  it('a cancel() of the last armed row arms no retry', async () => {
+    capture('error');
+    const stub = freshObject();
+    await stub.schedule('ok', { ref: 'a', at: T0 + MINUTE });
+    await inObject(stub, (_instance, state) => state.storage.deleteAlarm());
+    faults.kvGet = readFails();
+    const next = await evicted(stub);
+    await inObject(next, async (instance, state) => {
+      await instance.scheduler.cancel('ok', { ref: 'a' });
+      expect(await state.storage.getAlarm()).toBeNull();
+    });
+  });
+
+  it('a schedule() pulls a later alarm in to the retry and leaves an earlier one', async () => {
+    capture('error');
+    const next = await unreadable(freshObject());
+    await inObject(next, (_instance, state) => state.storage.setAlarm(T0 + 10 * MINUTE));
+    const later = await evicted(next);
+    await later.schedule('ok', { ref: 'x', at: T0 + 20 * MINUTE });
+    expect(await alarmOf(later)).toBe(T0 + MINUTE);
+    vi.setSystemTime(T0 + 30_000);
+    clearRecords();
+    await later.schedule('ok', { ref: 'y', at: T0 + 20 * MINUTE });
+    expect(records.setAlarm).toEqual([]);
+    expect(await alarmOf(later)).toBe(T0 + MINUTE);
+  });
+
+  it('resetBreaker() needs no read: it deletes the key and re-arms to the earliest due_at', async () => {
+    guardOptions.maxWakesPerHour = 1;
+    capture('error');
+    const stub = freshObject();
+    await tripped(stub, 1);
+    faults.kvGet = readFails();
+    const next = await evicted(stub);
+    await next.resetBreaker();
+    clearFaults();
+    expect(await tripKey(next)).toBeUndefined();
+    expect(await alarmOf(next)).toBe(T0);
+  });
+
+  it('status() keeps rejecting: it cannot report no trip for a key it could not read', async () => {
+    capture('error');
+    const next = await unreadable(freshObject());
+    await expect(
+      inObject(next, (instance) =>
+        instance.scheduler.status().catch((error: unknown) => (error as Error).message),
+      ),
+    ).resolves.toBe('kv read failed');
+  });
+});
+
+describe('options', () => {
+  for (const className of ['', 7, null]) {
+    it(`refuses the className ${JSON.stringify(className)}`, async () => {
+      await inObject(freshObject(), (_instance, state) => {
+        expect(() => createScheduler(state, {}, { className: className as string })).toThrow(
+          /`className` must be non-empty text/,
+        );
+      });
+    });
+  }
 });

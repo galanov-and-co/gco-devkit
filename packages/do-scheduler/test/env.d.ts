@@ -6,7 +6,7 @@ declare global {
     interface Env {
       SCHEDULED: DurableObjectNamespace<ScheduledObject>;
       CF_VERSION_METADATA?: WorkerVersionMetadata;
-      SCHEDULER_PAUSED?: string;
+      SCHEDULER_PAUSED?: string | number;
       SCHEDULER_MAX_WAKES?: string;
       LOOP_QUEUE: Queue<LoopMessage>;
       LOOP_SERVICE: Fetcher;

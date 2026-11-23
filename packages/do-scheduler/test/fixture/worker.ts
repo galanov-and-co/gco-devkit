@@ -78,7 +78,11 @@ export const faults: {
   sql?: Error;
   /** Thrown by a read of the breaker's key only. */
   kvGet?: Error;
+  /** Thrown by a write of the breaker's key only. */
+  kvPut?: Error;
   kvDelete?: Error;
+  /** A Workers block: the Worker that `callsWorker` calls answers with this error's message. */
+  workerCall?: Error;
 } = {};
 
 export function clearFaults(): void {
@@ -111,7 +115,8 @@ type TaskName =
   | 'stray'
   | 'switch'
   | 'viaQueue'
-  | 'viaService';
+  | 'viaService'
+  | 'callsWorker';
 
 export class ScheduledObject extends DurableObject {
   scheduler: Scheduler<TaskName>;
@@ -140,6 +145,7 @@ export class ScheduledObject extends DurableObject {
     const getAlarm = storage.getAlarm.bind(storage);
     const exec = storage.sql.exec.bind(storage.sql);
     const kvGet = storage.kv.get.bind(storage.kv) as (key: string) => unknown;
+    const kvPut = storage.kv.put.bind(storage.kv);
     const kvDelete = storage.kv.delete.bind(storage.kv);
     storage.setAlarm = async (time, options) => {
       records.setAlarm.push(this.rearming ? 'rearm' : 'run');
@@ -167,6 +173,12 @@ export class ScheduledObject extends DurableObject {
       }
       return kvGet(key);
     }) as typeof storage.kv.get;
+    storage.kv.put = (key, value) => {
+      if (faults.kvPut !== undefined && key === '__scheduled_task.breaker') {
+        throw faults.kvPut;
+      }
+      kvPut(key, value);
+    };
     storage.kv.delete = (key) => {
       if (faults.kvDelete !== undefined) {
         throw faults.kvDelete;
@@ -221,6 +233,16 @@ export class ScheduledObject extends DurableObject {
             record('viaService')(run);
             const { id, task } = loopBack('viaService');
             await this.env.LOOP_SERVICE.fetch(`https://fixture/loop-back?id=${id}&task=${task}`);
+          },
+        },
+        // Calls a Worker through the service binding; a Workers block fails that call.
+        callsWorker: {
+          run: async (run) => {
+            record('callsWorker')(run);
+            const response = await this.env.LOOP_SERVICE.fetch('https://fixture/worker-call');
+            if (!response.ok) {
+              throw new Error(await response.text());
+            }
           },
         },
         // Starts a schedule() it does not await, as a handler that fires off a helper does.
@@ -460,6 +482,11 @@ export default {
         task: url.searchParams.get('task') as LoopMessage['task'],
       });
       return new Response('ok');
+    }
+    if (url.pathname === '/worker-call') {
+      return faults.workerCall === undefined
+        ? new Response('ok')
+        : new Response(faults.workerCall.message, { status: 503 });
     }
     const stub = env.SCHEDULED.getByName(url.searchParams.get('object') ?? 'practical');
     if (url.pathname === '/status') {

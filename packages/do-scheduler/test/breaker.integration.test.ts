@@ -5,9 +5,19 @@
 import { env, runDurableObjectAlarm } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { gate, guardOptions, journal } from './fixture/worker.ts';
+import { SpendLimitError } from '../src/index.js';
+import {
+  clearFaults,
+  clearRecords,
+  faults,
+  gate,
+  guardOptions,
+  journal,
+  records,
+} from './fixture/worker.ts';
 import {
   alarmOf,
+  capError,
   capture,
   evicted,
   holdBindings,
@@ -84,6 +94,19 @@ describe('breaker', () => {
     expect(await tripKey(stub)).toBeUndefined();
   });
 
+  it('wakes inside the hour stay in the count', async () => {
+    guardOptions.maxWakesPerHour = 2;
+    capture('error');
+    const stub = freshObject();
+    await inObject(stub, async (instance) => {
+      await instance.scheduler.alarm();
+      await instance.scheduler.alarm();
+      vi.setSystemTime(T0 + 59 * MINUTE);
+      await instance.scheduler.alarm();
+    });
+    expect(await tripKey(stub)).toBeDefined();
+  });
+
   it('the manual reset clears, re-arms, and a loop still broken trips again with one more event', async () => {
     guardOptions.maxWakesPerHour = 2;
     const errors = capture('error');
@@ -93,9 +116,13 @@ describe('breaker', () => {
     await stub.resetBreaker();
     expect(await tripKey(stub)).toBeUndefined();
     expect(await alarmOf(stub)).toBe(T0);
-    for (let wake = 0; wake < 3; wake++) {
+    // The reset emptied the count: the limit's two wakes pass, and the third trips.
+    for (let wake = 0; wake < 2; wake++) {
       await runDurableObjectAlarm(stub);
+      expect(await tripKey(stub)).toBeUndefined();
     }
+    expect(errors.lines('scheduler_breaker_tripped')).toHaveLength(1);
+    await runDurableObjectAlarm(stub);
     expect(await tripKey(stub)).toBeDefined();
     expect(await alarmOf(stub)).toBeNull();
     expect(errors.lines('scheduler_breaker_tripped')).toHaveLength(2);
@@ -115,6 +142,52 @@ describe('breaker', () => {
     });
   });
 
+  it('a wake on a tripped instance neither records the trip again nor logs another event', async () => {
+    guardOptions.maxWakesPerHour = 1;
+    const errors = capture('error');
+    const stub = freshObject();
+    await tripped(stub, 1);
+    const recorded = await tripKey(stub);
+    vi.setSystemTime(T0 + MINUTE);
+    await inObject(stub, (instance) => instance.scheduler.alarm());
+    expect(await tripKey(stub)).toEqual(recorded);
+    expect(errors.lines('scheduler_breaker_tripped')).toHaveLength(1);
+  });
+
+  it('the manual reset while paused clears the trip and sets no alarm', async () => {
+    guardOptions.maxWakesPerHour = 1;
+    capture('error');
+    const stub = freshObject();
+    await tripped(stub, 1);
+    env.SCHEDULER_PAUSED = '1';
+    const next = await evicted(stub);
+    await next.resetBreaker();
+    expect(await tripKey(next)).toBeUndefined();
+    expect(await alarmOf(next)).toBeNull();
+  });
+
+  it('a reset whose re-arm failed is retried by the next reset, which then writes nothing more', async () => {
+    guardOptions.maxWakesPerHour = 1;
+    capture('error');
+    const stub = freshObject();
+    await tripped(stub, 1);
+    faults.setAlarm = capError();
+    const failure = await inObject(stub, (instance) =>
+      instance.scheduler.resetBreaker().catch((error: unknown) => error),
+    );
+    expect(failure).toBeInstanceOf(SpendLimitError);
+    expect(await tripKey(stub)).toBeUndefined();
+    expect(await alarmOf(stub)).toBeNull();
+    clearFaults();
+    await stub.resetBreaker();
+    expect(await alarmOf(stub)).toBe(T0);
+    // The row moves later and the alarm stays: a reset that still held the failure would set it to the new time.
+    await stub.schedule('loop', { ref: 'l', at: T0 + 10 * MINUTE });
+    clearRecords();
+    await stub.resetBreaker();
+    expect(records.setAlarm).toEqual([]);
+  });
+
   it('while tripped, a schedule() from a caller, a handler and an RPC during a run writes its row and arms nothing', async () => {
     guardOptions.maxWakesPerHour = 1;
     const stub = freshObject();
@@ -129,7 +202,7 @@ describe('breaker', () => {
     await runDurableObjectAlarm(other);
     await other.schedule('slow', { ref: 'r', at: T0 });
     const run = runDurableObjectAlarm(other);
-    await vi.waitFor(() => expect(journal.at(-1)?.task).toBe('slow'));
+    await until(() => journal.at(-1)?.task === 'slow');
     await other.schedule('ok', { ref: 'during', at: T0 + MINUTE });
     gate.open = true;
     await run;

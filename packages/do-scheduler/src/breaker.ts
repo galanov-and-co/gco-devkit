@@ -18,6 +18,9 @@ export interface BreakerConfig {
   version: SchedulerVersion | undefined;
 }
 
+/** `unreadable`: the key could not be read, so whether the object is tripped cannot be told. */
+export type BreakerState = 'clear' | 'tripped' | 'unreadable';
+
 export class Breaker {
   #trip: BreakerTrip | null | undefined;
   /** The times of this instance's wakes in the last hour, oldest first. */
@@ -36,13 +39,13 @@ export class Breaker {
     return this.#trip;
   }
 
-  /** Whether the scheduler must arm nothing. A trip that cannot be read counts as one: arming could restart a loop. */
-  get tripped(): boolean {
+  /** The trip's state, a failed read logged. Never throws. */
+  get state(): BreakerState {
     try {
-      return this.trip !== null;
+      return this.trip === null ? 'clear' : 'tripped';
     } catch (error) {
       logFailure('breaker_read', error);
-      return true;
+      return 'unreadable';
     }
   }
 

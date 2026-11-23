@@ -25,8 +25,11 @@ export interface SchedulerOptions {
   className?: string;
   /** The code version the object runs, from its version metadata binding: recorded by a trip, compared at start. */
   version?: SchedulerVersion;
-  /** The pause switch, from an env var: any non-empty text pauses. While paused, nothing sets the alarm. */
-  paused?: boolean | string;
+  /**
+   * The pause switch, from an env var as it stands: every value but `undefined`, `null`, `false` and `''` pauses. While
+   * paused, nothing sets the alarm.
+   */
+  paused?: boolean | string | number | null;
 }
 
 /** The fields of Cloudflare's version metadata binding that the breaker keeps. */

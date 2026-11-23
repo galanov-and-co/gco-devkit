@@ -42,16 +42,24 @@ afterEach(() => {
 
 const ran = (ref: string): number => journal.filter((entry) => entry.ref === ref).length;
 
-/** An object with a task due shortly and a later armed row, evicted so the runtime's alarm starts a new instance. */
+/**
+ * An object with a task due shortly and a later armed row, evicted so the runtime's alarm starts a new instance. A
+ * set-up that outran the due time could have lost that wake's records, so it starts again on a new object.
+ */
 async function armedAndEvicted(dueInMs = 500): Promise<{ next: Stub; later: number }> {
-  const stub = freshObject();
-  const due = Date.now() + dueInMs;
-  const later = due + FAR;
-  await stub.schedule('ok', { ref: 'due', at: due });
-  await stub.schedule('ok', { ref: 'later', at: later });
-  const next = await evicted(stub);
-  clearRecords();
-  return { next, later };
+  for (;;) {
+    const stub = freshObject();
+    const due = Date.now() + dueInMs;
+    const later = due + FAR;
+    await stub.schedule('ok', { ref: 'due', at: due });
+    await stub.schedule('ok', { ref: 'later', at: later });
+    const next = await evicted(stub);
+    clearRecords();
+    if (Date.now() < due) {
+      return { next, later };
+    }
+    await inObject(next, (_instance, state) => state.storage.deleteAlarm());
+  }
 }
 
 /** An object whose alarm was deleted with rows armed, evicted: its next start marks the re-arm. */
@@ -86,7 +94,7 @@ describe('start', () => {
     expect(await inObject(next, (instance) => instance.scheduler.rearmPending)).toBe(false);
   });
 
-  it('a trip that cannot be read counts as tripped: logged, and schedule() arms nothing', async () => {
+  it('a trip that cannot be read is logged, and schedule() arms the one-minute retry, not its own time', async () => {
     const errors = capture('error');
     const stub = freshObject();
     await stub.touch();
@@ -96,7 +104,7 @@ describe('start', () => {
       instance.scheduler.schedule('ok', { ref: 'held', at: Date.now() + FAR }),
     );
     clearFaults();
-    expect(await alarmOf(next)).toBeNull();
+    expect(await alarmOf(next)).toBeLessThanOrEqual(Date.now() + 60_000);
     expect(errors.lines('scheduler_run_failed').map((line) => line.operation)).toContain(
       'breaker_read',
     );

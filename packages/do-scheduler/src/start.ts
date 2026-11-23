@@ -14,8 +14,11 @@ export async function startFindsRearm(
   state: { table: TaskTable; breaker: Breaker; paused: boolean },
 ): Promise<boolean> {
   try {
-    state.breaker.clearIfOtherVersion();
-    if (state.paused || state.breaker.tripped) {
+    if (state.breaker.state === 'tripped') {
+      state.breaker.clearIfOtherVersion();
+    }
+    // An unreadable trip still marks: the re-arm then sets the retry, so armed rows keep a wake.
+    if (state.paused || state.breaker.state === 'tripped') {
       return false;
     }
     if ((await storage.getAlarm()) !== null) {
