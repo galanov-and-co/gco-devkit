@@ -309,6 +309,7 @@ describe('classify — the bot label is corroborated by the head ref', () => {
       'dependabot/',
       'release-please--',
       'render/',
+      'stale-overrides/',
     ]);
   });
 
@@ -317,6 +318,7 @@ describe('classify — the bot label is corroborated by the head ref', () => {
     ['Dependabot', 'dependabot/npm_and_yarn/packages/web/vite-7.1.2'],
     ['release-please', 'release-please--branches--main--components--gco-devkit'],
     ['the platform bot', 'render/gco-infra'],
+    ['the stale-override job', 'stale-overrides/remove'],
   ])('exempts a %s head ref', (_bot, headRef) => {
     const verdict = classify({ body: '', labels: [BOT_LABEL], headRef });
     expect(verdict.ok).toBe(true);

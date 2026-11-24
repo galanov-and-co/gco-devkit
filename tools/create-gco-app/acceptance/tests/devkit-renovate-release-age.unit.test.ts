@@ -11,9 +11,9 @@
  * WHEN IT RUNS. A first-party publish dispatches an unforced Renovate run from both publish
  * workflows (`renovate-dispatch`), a daily cron backs a missed dispatch up, and runs never overlap.
  * The `first-party pins` rule opens its PR on any run, a major in the same PR, and merges it once
- * green. Third-party branches open on Mondays: devkit's `schedule: ["on monday"]` replaces the
- * preset's `before 9am on Monday`, because GitHub starts the cron hours late. Only `force` lifts
- * every schedule.
+ * green. Third-party branches open on Mondays (UTC): the preset and devkit both set
+ * `schedule: ["on monday"]`, not a morning window, because GitHub starts the cron hours late. Only
+ * `force` lifts every schedule.
  *
  * WHAT A COMMIT RELEASES. release-please releases a component for `feat`, `fix` and `deps` commits
  * only. Every move Renovate makes inside create-gco-app commits as `deps(create-gco-app):` on a
@@ -512,6 +512,50 @@ describe('Renovate schedule: first-party pins on any run, third-party on Mondays
   it("devkit's own third-party schedule is on monday", () => {
     expect(devkit.schedule).toEqual(['on monday']);
   });
+
+  // GitHub starts the Monday cron hours late, so a morning window can close before the run starts.
+  it("the preset's third-party schedule is on monday", () => {
+    expect(preset.schedule).toEqual(['on monday']);
+    const { on } = parseYaml(
+      readText(`${CGA}/templates/.github/workflows/common/renovate.yml`),
+    ) as {
+      on: { schedule: unknown };
+    };
+    expect(on.schedule).toEqual([{ cron: '0 8 * * 1' }]);
+  });
+
+  // Any other `schedule` or `timezone` moves the window: on a rule, on a manager block such as
+  // `npm`, on an update-type block such as `minor`, or through an `extends` entry, so those
+  // lists are exact, in the preset, the scaffold template and gco-devkit's own file.
+  it("the preset, the scaffold template and devkit's file set exactly these window keys", () => {
+    const windowKeys = (rel: string): string[] => {
+      const found: string[] = [];
+      JSON.parse(readText(rel), (key: string, value: unknown) => {
+        if (key === 'schedule' || key === 'timezone' || key === 'extends') {
+          found.push(`${key}: ${JSON.stringify(value)}`);
+        }
+        return value;
+      });
+      return found.sort();
+    };
+    expect(windowKeys('configs/renovate/default.json')).toEqual([
+      'extends: ["config:recommended",":dependencyDashboard",":disableRateLimiting","group:monorepos"]',
+      'schedule: ["at any time"]',
+      'schedule: ["on monday"]',
+      'timezone: "UTC"',
+    ]);
+    expect(
+      PRESET_RULES.filter((r) => r.schedule !== undefined).map((r) => r.matchPackageNames),
+    ).toEqual([['@galanov-and-co/check-stale-overrides']]);
+    expect(windowKeys('tools/create-gco-app/templates/root/renovate.json')).toEqual([
+      'extends: ["local>galanov-and-co/gco-devkit//configs/renovate/default"]',
+    ]);
+    expect(windowKeys('renovate.json')).toEqual([
+      'extends: ["local>galanov-and-co/gco-devkit//configs/renovate/default"]',
+      'schedule: ["at any time"]',
+      'schedule: ["on monday"]',
+    ]);
+  });
 });
 
 describe('Renovate runs: dispatched after every publish, daily, never overlapping', () => {
@@ -558,5 +602,114 @@ describe('Renovate runs: dispatched after every publish, daily, never overlappin
     expect(forcing).toHaveLength(1);
     expect(forcing[0]!.if).toBe('inputs.force');
     expect(forcing[0]!.run).not.toMatch(/LOG_LEVEL/);
+  });
+});
+
+describe('Renovate retries once, in the same job, after a run that aborted', () => {
+  interface Step {
+    id?: string;
+    name?: string;
+    if?: string;
+    uses?: string;
+    run?: string;
+    with?: Record<string, unknown>;
+    env?: Record<string, unknown>;
+  }
+  const RESULT_SCRIPT = 'node tools/create-gco-app/scripts/renovate-run-result.mjs';
+  const RETRY_IF = "${{ !cancelled() && steps.result.outputs.aborted == 'true' }}";
+  const renovateJob = (): Record<string, unknown> & { steps: Step[] } =>
+    (
+      workflow('devkit-renovate.yml').doc['jobs'] as Record<
+        string,
+        Record<string, unknown> & { steps: Step[] }
+      >
+    )['renovate']!;
+  const actionSteps = (steps: Step[]): number[] =>
+    steps.flatMap((s, i) => (s.uses?.startsWith('renovatebot/github-action@') ? [i] : []));
+  const resultSteps = (steps: Step[]): number[] =>
+    steps.flatMap((s, i) => (s.run?.includes('renovate-run-result.mjs') ? [i] : []));
+
+  it("passes Renovate's log out at info, to a lowercase /tmp path, under the RENOVATE_ prefix the action passes", () => {
+    const { steps } = renovateJob();
+    const [first] = actionSteps(steps);
+    const env = steps[first!]!.env ?? {};
+    const file = env['RENOVATE_LOG_FILE'];
+    expect(typeof file).toBe('string');
+    expect(file).toMatch(/^\/tmp\/[^/]+$/);
+    // Renovate lowercases the value it reads, so an uppercase path names a file nobody reads.
+    expect(file).toBe((file as string).toLowerCase());
+    expect(env['RENOVATE_LOG_FILE_LEVEL']).toBe('info');
+    // The action's default env-regex passes RENOVATE_* into the container; a bare LOG_FILE stays outside.
+    expect(
+      Object.keys(env).filter((k) => k.includes('LOG_FILE') && !k.startsWith('RENOVATE_')),
+    ).toEqual([]);
+  });
+
+  it('reads the result after the Renovate step, retries on an abort with the same inputs, and reads the retry', () => {
+    const { steps } = renovateJob();
+    const actions = actionSteps(steps);
+    expect(actions).toHaveLength(2);
+    const [run, retry] = actions as [number, number];
+    const results = resultSteps(steps);
+    expect(results).toEqual([run + 1, retry + 1]);
+    expect(retry).toBe(run + 2);
+    const file = steps[run]!.env?.['RENOVATE_LOG_FILE'];
+    const [first, second] = [steps[run + 1]!, steps[retry + 1]!];
+    expect(first.id).toBe('result');
+    expect(first.if).toBe('${{ !cancelled() }}');
+    expect(first.run?.trim()).toBe(`${RESULT_SCRIPT} ${String(file)}`);
+    expect(first.env?.['RETRY']).toBeUndefined();
+    expect(steps[retry]!.name).toBe('Retry Renovate once');
+    expect(steps[retry]!.if).toBe(RETRY_IF);
+    expect(second.if).toBe(RETRY_IF);
+    expect(second.run?.trim()).toBe(`${RESULT_SCRIPT} ${String(file)}`);
+    expect(second.env).toStrictEqual({ RETRY: 'true' });
+  });
+
+  it("the retry runs the Renovate step's action, version, with: and env: unchanged", () => {
+    const { steps } = renovateJob();
+    const [run, retry] = actionSteps(steps) as [number, number];
+    expect(steps[retry]!.uses).toBe(steps[run]!.uses);
+    expect(steps[retry]!.with).toStrictEqual(steps[run]!.with);
+    expect(steps[retry]!.env).toStrictEqual(steps[run]!.env);
+  });
+
+  it('the force step comes before both Renovate steps, so the retry runs forced when the run is', () => {
+    const { steps } = renovateJob();
+    const force = steps.findIndex((s) => s.run?.includes('RENOVATE_FORCE'));
+    expect(force).toBeGreaterThanOrEqual(0);
+    for (const i of actionSteps(steps)) expect(force).toBeLessThan(i);
+  });
+
+  it('holds no actions scope anywhere in the file: the retry dispatches nothing', () => {
+    const { doc, text } = workflow('devkit-renovate.yml');
+    expect(text).not.toMatch(/^\s*actions:/m);
+    expect(Object.keys((doc['permissions'] as Record<string, unknown>) ?? {})).not.toContain(
+      'actions',
+    );
+    expect(renovateJob()['permissions']).toBeUndefined();
+  });
+
+  it("the Renovate job's budget is 30 minutes, with its sample recorded at the declaration", () => {
+    const { text } = workflow('devkit-renovate.yml');
+    expect(renovateJob()['timeout-minutes']).toBe(30);
+    const declaration = text.slice(0, text.indexOf('timeout-minutes:'));
+    const comment = declaration.slice(declaration.lastIndexOf('runs-on:'));
+    expect(comment).toMatch(/n = 12/);
+    expect(comment).toMatch(/2026-08-31 to 2026-11-23/);
+    expect(comment).toMatch(/626 s/);
+    expect(comment).toMatch(/905 s/);
+    expect(comment).toMatch(/903 s/);
+  });
+
+  it("the scaffold template's Renovate job allows 30 minutes, with its sample at the declaration", () => {
+    const text = readText(`${CGA}/templates/.github/workflows/common/renovate.yml`);
+    const jobs = (parseYaml(text) as { jobs: Record<string, Record<string, unknown>> }).jobs;
+    expect(jobs['renovate']?.['timeout-minutes']).toBe(30);
+    const declaration = text.slice(0, text.indexOf('timeout-minutes:'));
+    const comment = declaration.slice(declaration.lastIndexOf('runs-on:'));
+    expect(comment).toMatch(/n = 3/);
+    expect(comment).toMatch(/2026-11-22 and 2026-11-23/);
+    expect(comment).toMatch(/2 x 15/);
   });
 });

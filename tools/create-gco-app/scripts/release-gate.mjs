@@ -20,10 +20,14 @@
  *
  * One `gh pr list` of every open pull request, read live (`--label` goes through the search index, which lags), gives
  * the release pull requests by head-ref prefix: create-gco-app's, with its head SHA, and every library's. It fetches
- * `origin/main` and that head, then reports every condition that holds:
+ * `origin/main` and that head, with full history in a shallow checkout, and reads the catalog from the tree merging the
+ * head into `origin/main` would produce (`git merge-tree --write-tree`). That tree is what the release publishes: the
+ * release PR's squash applies only its own diff to `main`. A pin PR changes no release note; gco-wiki's
+ * `portfolio/how-to/releases.md` step 5 says when the release PR's head takes `main`'s pins. The head's own catalog can
+ * be stale, the merge result is not. It then reports every condition that holds:
  *
- * - a first-party catalog pin on the head, in the default catalog or a named one, that differs from its package's
- *   version on `origin/main`;
+ * - a first-party catalog pin in the merge result, in the default catalog or a named one, that differs from its
+ *   package's version on `origin/main`;
  * - a first-party catalog entry with no workspace package, or a read that finds no first-party entry or no workspace
  *   package at all;
  * - an open library release pull request for a component the catalog names, the component mapped through
@@ -32,9 +36,10 @@
  *
  * It posts `failure` on the head SHA it read when any holds and `success` when none does, the description the first
  * reason cut to the 140 characters GitHub accepts, and the log every reason. A failed read before it has the head SHA
- * (no token, or the list failing) posts nothing and exits 1. Once it has the head SHA, git exiting non-zero, or a
- * catalog or manifest it cannot read, posts `error` and exits 1. With no create-gco-app release pull request open it posts nothing: `decide` exits 0, and
- * `--before-merge` exits 1, since there is nothing to merge. `--before-merge` exits 0 only when it posted `success`.
+ * (no token, or the list failing) posts nothing and exits 1. Once it has the head SHA, git exiting non-zero, a head
+ * that does not merge cleanly into `origin/main`, or a catalog or manifest it cannot read, posts `error` and exits 1.
+ * With no create-gco-app release pull request open it posts nothing: `decide` exits 0, and `--before-merge` exits 1,
+ * since there is nothing to merge. `--before-merge` exits 0 only when it posted `success`.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -129,18 +134,43 @@ function firstLine(error) {
   return stderr === '' ? String(error?.message ?? error).split('\n')[0] : stderr;
 }
 
-/** Reads the catalog at `head` and the workspace and release-please components at `origin/main`. */
+/**
+ * The tree merging `head` into `origin/main` would produce. A conflict is a failed read: `git merge-tree` exits 1 and
+ * lists the conflicted paths after the tree.
+ */
+function mergeResult(git, head) {
+  try {
+    return git(['merge-tree', '--write-tree', '--name-only', '--no-messages', MAIN, head])
+      .split('\n')[0]
+      .trim();
+  } catch (error) {
+    if (error?.status !== 1 || typeof error.stdout !== 'string') throw error;
+    const paths = error.stdout
+      .trim()
+      .split('\n')
+      .slice(1)
+      .filter((line) => line !== '');
+    // Its own message, unprefixed, so the paths fit the 140-character description.
+    throw Object.assign(
+      new Error(`the head conflicts with origin/main in ${paths.join(', ') || 'an unnamed path'}`),
+      { conflict: true },
+    );
+  }
+}
+
+/** Reads the catalog in the merge result and the workspace and release-please components at `origin/main`. */
 function readTree(git, head) {
   const shallow = git(['rev-parse', '--is-shallow-repository']).trim() === 'true';
   git([
     'fetch',
     '--no-tags',
-    ...(shallow ? ['--depth=1'] : []),
+    // A merge needs the base; a depth-1 checkout has none.
+    ...(shallow ? ['--unshallow'] : []),
     'origin',
     `+refs/heads/main:${MAIN}`,
     head,
   ]);
-  const catalog = firstPartyCatalog(git(['show', `${head}:${CATALOG_PATH}`]));
+  const catalog = firstPartyCatalog(git(['show', `${mergeResult(git, head)}:${CATALOG_PATH}`]));
   const workspace = new Map();
   const files = git(['ls-tree', '-r', '--name-only', MAIN, '--', 'packages', 'tools', 'configs'])
     .split('\n')
@@ -243,7 +273,10 @@ export function decide(args, deps) {
   try {
     tree = readTree(git, head);
   } catch (error) {
-    const message = `reading ${head} or origin/main failed: ${firstLine(error)}`;
+    const message =
+      error?.conflict === true
+        ? error.message
+        : `reading ${head} or origin/main failed: ${firstLine(error)}`;
     log(`::error title=${CONTEXT}::${message}`);
     post('error', message);
     return 1;

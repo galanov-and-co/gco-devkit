@@ -129,23 +129,21 @@ describe('hosted acceptance jobs free the disk before a disk-checked file', () =
 
     // Negative controls on the real jobs: without its free step, each hosted job is named in each workflow.
     const hermes = Object.keys(MEASURED)[0]!;
-    const cases = [
-      ['acceptance-visual', `runs ${visual} (it calls reserveImageFile)`],
-      ['acceptance-hermes', `runs ${hermes} (${MEASURED[hermes]})`],
-    ] as const;
+    const id = 'acceptance-hosted';
+    const whats = [`runs ${visual} (it calls reserveImageFile)`, `runs ${hermes} (${MEASURED[hermes]})`];
     WORKFLOWS.forEach((w, i) => {
-      for (const [id, what] of cases) {
-        const doc = structuredClone(docs[i]) as { jobs: Record<string, Job> };
-        const job = doc.jobs[id]!;
-        job.steps = job.steps!.filter((s) => s.name !== FREE_STEP);
-        expect(hostedDiskProblems(w, doc, (f) => src.get(f)!)).toEqual([
-          `${w}#${id} ${what} with no "${FREE_STEP}" step`,
-        ]);
-        // The review's M6: the step kept but switched off.
-        const off = structuredClone(docs[i]) as { jobs: Record<string, Job> };
-        off.jobs[id]!.steps!.find((s) => s.name === FREE_STEP)!.if = false;
-        expect(hostedDiskProblems(w, off, (f) => src.get(f)!)).toEqual([`${w}#${id} step "${FREE_STEP}" sets if`]);
-      }
+      const doc = structuredClone(docs[i]) as { jobs: Record<string, Job> };
+      const job = doc.jobs[id]!;
+      job.steps = job.steps!.filter((s) => s.name !== FREE_STEP);
+      expect(hostedDiskProblems(w, doc, (f) => src.get(f)!).sort()).toEqual(
+        whats.map((what) => `${w}#${id} ${what} with no "${FREE_STEP}" step`).sort(),
+      );
+      // The review's M6: the step kept but switched off. Both files name it.
+      const off = structuredClone(docs[i]) as { jobs: Record<string, Job> };
+      off.jobs[id]!.steps!.find((s) => s.name === FREE_STEP)!.if = false;
+      expect(hostedDiskProblems(w, off, (f) => src.get(f)!)).toEqual(
+        whats.map(() => `${w}#${id} step "${FREE_STEP}" sets if`),
+      );
     });
   });
 

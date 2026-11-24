@@ -417,7 +417,7 @@ paths:
     );
   });
 
-  it('operation with non-2xx/422 numeric code: emits specific status arm reusing success schema', () => {
+  it('operation with non-2xx/422 numeric code: emits a status arm with its own declared schema', () => {
     const spec = `
 openapi: '3.0.3'
 info:
@@ -447,14 +447,51 @@ paths:
 
     const output = generateStrictContract(ops, OPTIONS);
 
-    // Named numeric non-2xx codes use the success response schema (not ErrorResponse)
-    expect(output).toContain('| { status: 500; body: z.infer<typeof GetBadResponse> }');
+    // Named numeric non-2xx codes use their own declared schema (not ErrorResponse, not the success schema)
+    expect(output).toContain(
+      `| { status: 500; body: operations['getBad']['responses'][500]['content']['application/json'] }`,
+    );
     // ErrorResponse is NOT used (no default response)
     expect(output).not.toContain('ErrorResponse');
     expect(output).not.toContain('edge.errors.js');
   });
 
-  it('operation with 503 numeric code (health pattern): emits specific 503 arm with success schema', () => {
+  it('operation with a named error and default: the default arm excludes every declared code', () => {
+    const json = `
+          content:
+            application/json:
+              schema:
+                type: object`;
+    const spec = `
+openapi: '3.0.3'
+info:
+  title: Test
+  version: 0.0.1
+paths:
+  /connect:
+    post:
+      operationId: connect
+      responses:
+        '200':
+          description: OK${json}
+        '403':
+          description: Refused${json}
+        '422':
+          description: Invalid${json}
+        default:
+          description: Error${json}
+`.trim();
+    const { strict: ops } = parseOperations(spec);
+
+    const output = generateStrictContract(ops, OPTIONS);
+
+    expect(output).toContain(
+      '| { status: Exclude<ContentfulStatusCode, 200 | 403 | 422>; body: ErrorResponse }',
+    );
+    expect(output).not.toContain('status: number');
+  });
+
+  it('operation with 503 numeric code (health pattern): emits a 503 arm with its own declared schema', () => {
     const spec = `
 openapi: '3.0.3'
 info:
@@ -492,7 +529,9 @@ paths:
 
     expect(output).toContain('| { status: 200; body: z.infer<typeof GetHealthResponse> }');
     expect(output).toContain('| { status: 422; body: RequestValidationError }');
-    expect(output).toContain('| { status: 503; body: z.infer<typeof GetHealthResponse> }');
+    expect(output).toContain(
+      `| { status: 503; body: operations['getHealth']['responses'][503]['content']['application/json'] }`,
+    );
     // ErrorResponse is NOT used (no default response)
     expect(output).not.toContain('ErrorResponse');
   });
@@ -871,5 +910,96 @@ describe('generateStrictContract — empty surface', () => {
     // prefixed unused params.
     expect(output).toContain('_app: Hono<AppBindings>');
     expect(output).toContain('_h: EdgeStrictHandlers');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Named non-2xx responses
+// ---------------------------------------------------------------------------
+
+function namedErrorSpec(errorResponse: string, code = '403'): string {
+  return `
+openapi: '3.0.3'
+info:
+  title: Test API
+  version: 0.0.1
+components:
+  responses:
+    Refused:
+      description: Refused
+      content:
+        application/json:
+          schema:
+            type: object
+    Bodiless:
+      description: No body
+paths:
+  /connect:
+    post:
+      operationId: connectThing
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+        '${code}':
+${errorResponse}
+`;
+}
+
+const INLINE_JSON = `          description: Refused
+          content:
+            application/json:
+              schema:
+                type: object`;
+
+describe('generateStrictContract — named non-2xx responses', () => {
+  it.each([
+    ['an inline schema', INLINE_JSON],
+    ['a $ref to components/responses', `          $ref: '#/components/responses/Refused'`],
+  ])('types the arm with the declared schema for %s', (_name, response) => {
+    const { strict } = parseOperations(namedErrorSpec(response));
+    const output = generateStrictContract(strict, OPTIONS);
+    expect(output).toContain(
+      `| { status: 403; body: operations['connectThing']['responses'][403]['content']['application/json'] }`,
+    );
+    expect(output).not.toContain('status: 403; body: z.infer');
+    expect(output).toContain(`import type { operations } from './edge.types.js';`);
+  });
+
+  it('does not import edge.types when no operation has a named error', () => {
+    const { strict } = parseOperations(SINGLE_OP_SPEC);
+    expect(generateStrictContract(strict, OPTIONS)).not.toContain('edge.types');
+  });
+
+  it.each([
+    ['no content', `          description: Refused`],
+    ['a $ref to a bodiless response', `          $ref: '#/components/responses/Bodiless'`],
+    [
+      'non-JSON content',
+      `          description: Refused
+          content:
+            text/plain:
+              schema:
+                type: string`,
+    ],
+  ])('refuses a named error with %s', (_name, response) => {
+    expect(() => parseOperations(namedErrorSpec(response))).toThrow(
+      'Operation "connectThing": 403 response must have application/json content',
+    );
+  });
+
+  it('refuses a $ref that resolves to nothing', () => {
+    expect(() =>
+      parseOperations(namedErrorSpec(`          $ref: '#/components/responses/Missing'`)),
+    ).toThrow('Operation "connectThing": 403 response must have application/json content');
+  });
+
+  it('refuses a wildcard status range', () => {
+    expect(() => parseOperations(namedErrorSpec(INLINE_JSON, '4XX'))).toThrow(
+      'Operation "connectThing": response code "4XX" is not supported',
+    );
   });
 });

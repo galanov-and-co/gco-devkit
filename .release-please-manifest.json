@@ -8,7 +8,7 @@
   "packages/do-scheduler": "0.0.0",
   "packages/eslint-rules": "3.0.0",
   "packages/i18n": "3.7.0",
-  "packages/openapi-toolkit": "3.0.0",
+  "packages/openapi-toolkit": "4.0.0",
   "packages/issues": "3.2.1",
   "packages/llm": "0.3.3",
   "packages/agent": "1.1.0",

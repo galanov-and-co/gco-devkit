@@ -167,13 +167,15 @@ export const BOT_LABEL = 'bot';
  * render pull request, `render/gco-infra`). The first three were measured 2026-10-25 against
  * every `bot`-labelled pull request in the organisation's repositories: each head ref starts
  * with one of them. `render/` was added ahead of the platform bot's first pull request, so it
- * was not measured.
+ * was not measured. `stale-overrides/remove` is the branch `gco-check-overrides.yml` opens its
+ * pull request from (gco-devkit#1468), also added ahead of its first pull request.
  */
 export const BOT_BRANCH_PREFIXES = Object.freeze([
   'renovate/',
   'dependabot/',
   'release-please--',
   'render/',
+  'stale-overrides/',
 ]);
 
 /**

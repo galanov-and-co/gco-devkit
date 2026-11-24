@@ -148,7 +148,7 @@ describe.skipIf(!OPENAPI_DIST_AVAILABLE)('client codegen integration — generat
 
   it('client.ts uses /api as the base URL (from backend-api api.prefix)', () => {
     const content = fs.readFileSync(clientTsPath(tmpCallerDir, 'backend-api'), 'utf8');
-    expect(content).toContain(`createClient("/api")`);
+    expect(content).toContain(`createClient("/api", { httpErrors: "return" })`);
   });
 
   it('client.ts exports customInstance as a named function', () => {

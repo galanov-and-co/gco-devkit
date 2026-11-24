@@ -18,8 +18,8 @@
  *   nightly selects every file. A root-template path selects by the scaffold's emitted change, read from the scaffold
  *   list at `HEAD^1` and `HEAD` only then; a list missing or unparsable at either side selects everything.
  * - `run`: the acceptance suite's fleet shards. True when `selected` holds a file the fleet runs (`fleetFiles`).
- * - `visual`: `run-website-visual`, in `acceptance-visual`. True when `selected` holds it.
- * - `hermes`: `run-mobile-hermes-export`, in `acceptance-hermes`. True when `selected` holds it.
+ * - `visual`: `run-website-visual`, in `acceptance-hosted`. True when `selected` holds it.
+ * - `hermes`: `run-mobile-hermes-export`, in `acceptance-hosted`. True when `selected` holds it.
  * - `parity`: `acceptance-parity`. False only when every changed file is in the skip set: a file of a workspace package
  *   outside create-gco-app's dependency closure, a Markdown file outside `tools/create-gco-app/`, or
  *   `.release-please-manifest.json`. Any other file runs it, an unlisted root file included.
