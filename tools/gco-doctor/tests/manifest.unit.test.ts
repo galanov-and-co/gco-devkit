@@ -130,7 +130,12 @@ describe('readManifest — the retired frontend type', () => {
 });
 
 describe('readManifest — a worker binds through typed bindings', () => {
-  const spec = (components: unknown[]) => ({ name: 'demo', org: 'o', domain: 'demo.dev', components, databases: [] });
+  const databases = [
+    { type: 'd1', name: 'main', path: 'edge/d1/main', schemas: ['public'] },
+    { type: 'd1', name: 'audit', path: 'edge/d1/audit', schemas: ['public'] },
+    { type: 'postgres', name: 'pg', path: 'server/postgres/pg', schemas: ['public'] },
+  ];
+  const spec = (components: unknown[]) => ({ name: 'demo', org: 'o', domain: 'demo.dev', components, databases });
 
   it('reads a worker\'s bindings', async () => {
     const worker = { name: 'api', type: 'worker', path: 'edge/workers/api', bindings: [{ kind: 'd1', to: 'main' }] };
@@ -158,6 +163,17 @@ describe('readManifest — a worker binds through typed bindings', () => {
     writeSpec(spec([{ name: 'api', type: 'worker', path: 'edge/workers/api', bindings, databases: ['main'] }]));
     await expect(readManifest(tmpRoot)).rejects.toThrow(
       'Replace its "databases" with "bindings": [{"kind":"d1","to":"audit"},{"kind":"d1","to":"main"}].',
+    );
+  });
+
+  it.each([
+    ['a name the manifest does not hold', ['ghost'], '[]', ' Leave out "ghost"'],
+    ['a Postgres name', ['pg'], '[]', ' Leave out "pg"'],
+    ['a D1 name and an unknown one', ['main', 'ghost'], '[{"kind":"d1","to":"main"}]', ' Leave out "ghost"'],
+  ])('prints only the manifest\'s d1 databases for %s', async (_what, names, bindings, leftOut) => {
+    writeSpec(spec([{ name: 'api', type: 'worker', path: 'edge/workers/api', databases: names }]));
+    await expect(readManifest(tmpRoot)).rejects.toThrow(
+      `Replace its "databases" with "bindings": ${bindings}.${leftOut}: the manifest has no d1 database of that name.`,
     );
   });
 

@@ -67,8 +67,16 @@ function refuseFrontendComponents(components: readonly { name: string; type: str
   );
 }
 
-/** Refuse a worker that binds through `databases`, printing the `bindings` that replace it. */
-function refuseWorkerDatabases(components: readonly Component[]): void {
+/**
+ * Refuse a worker that binds through `databases`, printing the `bindings` that replace it.
+ * The printed bindings keep only the manifest's d1 databases, so create-gco-app accepts them.
+ */
+function refuseWorkerDatabases(components: readonly Component[], databases: unknown): void {
+  const d1Names = new Set(
+    (Array.isArray(databases) ? (databases as DatabaseResource[]) : [])
+      .filter((d) => d?.type === 'd1')
+      .map((d) => d.name),
+  );
   const lines = components
     .filter((c) => c.type === 'worker' && c.databases !== undefined)
     .map((c) => {
@@ -78,10 +86,14 @@ function refuseWorkerDatabases(components: readonly Component[]): void {
         : [];
       const listed: unknown[] = Array.isArray(c.databases) ? c.databases : [c.databases];
       const names = [...new Set([...bound, ...listed].filter((n) => typeof n === 'string'))];
-      const bindings = JSON.stringify(names.map((to) => ({ kind: 'd1', to })));
+      const kept = names.filter((n) => d1Names.has(n));
+      const missing = names.filter((n) => !d1Names.has(n));
+      const bindings = JSON.stringify(kept.map((to) => ({ kind: 'd1', to })));
+      const leftOut =
+        missing.length > 0 ? ` Leave out ${quotedList(missing)}: the manifest has no d1 database of that name.` : '';
       return (
         `Worker "${c.name}" in .gco.spec.json binds through "databases", which gco-doctor no longer reads. ` +
-        `Replace its "databases" with "bindings": ${bindings}.`
+        `Replace its "databases" with "bindings": ${bindings}.${leftOut}`
       );
     });
   if (lines.length > 0) throw new Error(lines.join('\n'));
@@ -116,7 +128,7 @@ export async function readManifest(projectRoot: string): Promise<ProjectManifest
 
   const components = (spec['components'] as Component[] | undefined) ?? [];
   refuseFrontendComponents(components);
-  refuseWorkerDatabases(components);
+  refuseWorkerDatabases(components, spec['databases']);
 
   return {
     name,
