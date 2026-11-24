@@ -37,6 +37,7 @@
     "acceptance/tests/structure-compose-config.acceptance.test.ts": 31.1,
     "acceptance/tests/structure-dangling-refs.acceptance.test.ts": 39.1,
     "acceptance/tests/structure-full-stack-structural.acceptance.test.ts": 9.5,
+    "acceptance/tests/structure-generated-bindings.acceptance.test.ts": 24.7,
     "acceptance/tests/structure-go-image-architecture.acceptance.test.ts": 45.0,
     "acceptance/tests/structure-i18n-sync-scope.acceptance.test.ts": 86.5,
     "acceptance/tests/structure-lefthook-globs.acceptance.test.ts": 23.0,

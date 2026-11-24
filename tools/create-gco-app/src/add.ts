@@ -11,7 +11,7 @@ import {
 import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { findProjectRoot } from './manifest/find.js';
 import { readCheckedManifest, readManifest } from './manifest/read.js';
-import { assertOnePostgresDatabase, bindableDbType, boundDatabaseNames, findBoundDatabase, resolveBoundDatabases, withBoundDatabases } from './manifest/bindings.js';
+import { BINDING_KIND_NAMES, assertOnePostgresDatabase, bindableDbType, boundDatabaseNames, findBoundDatabase, resolveBoundDatabases, typedBindings, withBoundDatabases } from './manifest/bindings.js';
 import {
   appendComponent,
   appendDatabase,
@@ -58,7 +58,8 @@ import {
   updateReleasePleaseManifest,
 } from './scaffold/project-files/release-please.js';
 import { updateLefthook } from './scaffold/project-files/lefthook.js';
-import { renderWorkflows } from './scaffold/project-files/workflows.js';
+import { assertWorkflowsWritable, renderWorkflows } from './scaffold/project-files/workflows.js';
+import { planWorkerBindingFiles, writeWorkerBindingFiles } from './scaffold/project-files/worker-bindings.js';
 import { renderOpenapiPackage } from './scaffold/project-files/openapi-package.js';
 import { updateRootPackageJson } from './scaffold/update-root-package-json.js';
 import type { Component, TemplateContext } from './engine/template.js';
@@ -235,7 +236,9 @@ export function formatUnboundNotice(
       `  ${component.type}/${component.name} has no ${dbType} binding (candidates: ${candidateDbNames.join(', ')}).`,
     );
     lines.push(
-      `    Wire it up: create-gco-app add binding ${component.name} <${dbType}-name>`,
+      component.type === 'worker'
+        ? `    Wire it up: create-gco-app add binding ${component.name} ${dbType} <${dbType}-name>`
+        : `    Wire it up: create-gco-app add binding ${component.name} <${dbType}-name>`,
     );
   }
   return lines;
@@ -528,6 +531,7 @@ export async function addComponent(
     components: allComponentsAfterAdd,
     databases: manifest.spec.databases,
     componentDatabases,
+    bindings: typedBindings(component),
     hasComponentType,
   };
 
@@ -542,6 +546,7 @@ export async function addComponent(
     allComponentsAfterAdd,
     manifest.spec.databases,
   );
+  if (!(options.skipWorkflowRender ?? false)) await assertWorkflowsWritable(projectRoot, context);
 
   const openapiConfigPath = path.join(projectRoot, OPENAPI_CONFIG_PATH);
   const openapiConfigBefore = await readTextOrNull(openapiConfigPath);
@@ -730,7 +735,7 @@ async function rewireMobileApiClients(
       ...(await rescaffoldComponentEtaFiles(
         projectRoot,
         mobile,
-        { ...context, componentName: mobile.name, componentPath: mobile.path, componentDatabases: [] },
+        { ...context, componentName: mobile.name, componentPath: mobile.path, componentDatabases: [], bindings: [] },
         MOBILE_API_CLIENTS_ETA,
       )),
     );
@@ -795,6 +800,7 @@ async function rebaseSiblingWebsites(
       componentName: sibling.name,
       componentPath: sibling.path,
       componentDatabases: [],
+      bindings: [],
     };
     rebasedFiles.push(
       ...(await rescaffoldComponentEtaFiles(
@@ -942,6 +948,9 @@ export async function addDatabase(
     );
   }
 
+  // An existing workflow file without its marks is refused before the database's directory is on disk.
+  if (!options.skipWorkflowRender) await assertWorkflowsWritable(projectRoot, context);
+
   const { files } = await scaffoldDatabaseResource(projectRoot, db, context);
 
   await updateWorkspaceForDatabase(projectRoot, db);
@@ -957,9 +966,10 @@ export async function addDatabase(
     // Its release publishes the migration image; a D1 package is never released.
     await updateReleasePlease(projectRoot, db);
     await updateReleasePleaseManifest(projectRoot, db);
-    // Its CI caller, and the release workflow's platforms for its image.
-    if (!options.skipWorkflowRender) await renderWorkflows(projectRoot, context);
   }
+  // Its CI caller (`d1-<name>-ci.yml`, `postgres-<name>-ci.yml`), and the release workflow's
+  // D1 migrations or the platforms for a Postgres migration image.
+  if (!options.skipWorkflowRender) await renderWorkflows(projectRoot, context);
 
   // Cross-cutting hooks (no-op for databases today; seam exists for future enrollment).
   await afterAdd(projectRoot, 'database', null);
@@ -1170,22 +1180,87 @@ export interface AddBindingResult {
 }
 
 /**
- * Bind a worker to a D1 (or a go service to a postgres DB).
+ * What `add binding` binds: a worker names its binding's kind and target (`d1 audit`); a Go service
+ * names its Postgres database alone (`core`).
+ */
+export interface BindingTarget {
+  kind?: string;
+  to: string;
+}
+
+/** The render context of `component` among `components`, for a project read from its manifest. */
+function componentRenderContext(
+  manifest: { name: string; spec: { org: string; domain: string; databases: DatabaseResource[] } },
+  component: Component,
+  components: Component[],
+): TemplateContext {
+  return {
+    projectName: manifest.name,
+    org: manifest.spec.org,
+    orgRepo: `${manifest.spec.org}/${manifest.name}`,
+    domain: manifest.spec.domain,
+    componentName: component.name,
+    componentPath: component.path,
+    components,
+    databases: manifest.spec.databases,
+    componentDatabases: resolveComponentDatabases(component, manifest.spec.databases),
+    bindings: typedBindings(component),
+    hasComponentType: {
+      website: components.some((c) => c.type === 'website'),
+      worker: components.some((c) => c.type === 'worker'),
+      go: components.some((c) => c.type === 'go'),
+    },
+  };
+}
+
+/** Refuse a target whose shape does not fit the component: a worker names a kind, a Go service does not. */
+function assertBindingTargetShape(component: Component, target: BindingTarget): void {
+  if (component.type === 'worker') {
+    if (target.kind === undefined && (BINDING_KIND_NAMES as readonly string[]).includes(target.to)) {
+      throw new Error(
+        `add binding ${component.name} ${target.to} names no target. Usage: add binding <worker> ${BINDING_KIND_NAMES.join('|')} <dbName>`,
+      );
+    }
+    if (target.kind === undefined) {
+      throw new Error(
+        `A worker's binding names its kind: run \`create-gco-app add binding ${component.name} d1 ${target.to}\`.`,
+      );
+    }
+    if (!(BINDING_KIND_NAMES as readonly string[]).includes(target.kind)) {
+      throw new Error(
+        `A worker binds a ${BINDING_KIND_NAMES.join(' or a ')}, not a ${target.kind}.`,
+      );
+    }
+    return;
+  }
+  if (target.kind !== undefined) {
+    throw new Error(
+      `A ${component.type} component binds a database by name alone: run ` +
+        `\`create-gco-app add binding ${component.name} ${target.to}\`.`,
+    );
+  }
+}
+
+/**
+ * Bind a worker to a D1 database (`add binding <worker> d1 <db>`), or a Go service to its Postgres
+ * database (`add binding <go> <db>`).
  *
- * Mutates the component's binding in `.gco.spec.json`, then re-runs the
- * compose-level update so the change is reflected on disk. Worker-side
- * wrangler.toml / package.json / env.ts iteration happens at re-render
- * time (templates iterate `componentDatabases`).
+ * For a worker it writes only what RFC D4 lists: `.gco.spec.json`, the worker's generated file,
+ * its `wrangler.toml` bindings region (keeping each hand-filled id), its `package.json` entries by
+ * key, `compose.yaml`'s worker service and D1 migration chain by key, and the workflow files'
+ * generated parts. A missing or unclosed region, or an existing workflow file without its marks, is
+ * refused, naming the file, before anything is written. A Go service's templates are re-rendered.
  */
 export async function addBinding(
   componentName: string,
-  dbName: string,
+  target: BindingTarget,
   options: AddBindingOptions = {},
 ): Promise<AddBindingResult> {
   const projectRoot =
     options.projectRoot ?? (await findProjectRoot(process.cwd()));
 
   const manifest = await readCheckedManifest(projectRoot);
+  const dbName = target.to;
 
   const component = manifest.spec.components.find((c) => c.name === componentName);
   if (!component) {
@@ -1198,6 +1273,7 @@ export async function addBinding(
       `Component type "${component.type}" cannot bind databases.`,
     );
   }
+  assertBindingTargetShape(component, target);
 
   const db =
     findBoundDatabase(component.type, manifest.spec.databases, dbName) ??
@@ -1224,14 +1300,27 @@ export async function addBinding(
   await assertGooseVersionReadable(projectRoot, gooseVersionDatabases, 'bind it');
 
   const updatedBindings = [...existing, dbName];
+  const updatedComponent = withBoundDatabases(component, updatedBindings);
+  const allComponents = manifest.spec.components.map((c) =>
+    c.name === updatedComponent.name ? updatedComponent : c,
+  );
+  const previousContext = componentRenderContext(manifest, component, manifest.spec.components);
+  const rerenderContext = componentRenderContext(manifest, updatedComponent, allComponents);
+
+  // Every refusal before the first write: the worker's region, then every workflow file's marks.
+  const workerDir = path.join(projectRoot, component.path);
+  const workerFiles =
+    component.type === 'worker'
+      ? await planWorkerBindingFiles({ workerDir, previous: previousContext, next: rerenderContext }, component.path)
+      : undefined;
+  await assertWorkflowsWritable(projectRoot, rerenderContext);
+
   const updatedManifest = await updateComponentBindings(
     projectRoot,
     manifest,
     component.name,
     updatedBindings,
   );
-
-  const updatedComponent = withBoundDatabases(component, updatedBindings);
 
   // Re-run compose for the component so go-side DB env reflects the binding.
   // This is NOT a no-op on the worker side: a worker's D1 migration chain
@@ -1244,35 +1333,15 @@ export async function addBinding(
     updatedManifest.spec.components,
   );
 
-  // Re-render the component's .eta templates so per-binding files (worker
-  // wrangler.toml, package.json, env.ts, eslint.config.js, architecture
-  // tests) iterate the new componentDatabases. Static files are untouched.
-  const componentDatabases = resolveComponentDatabases(
-    updatedComponent,
-    updatedManifest.spec.databases,
-  );
-  const allComponents = updatedManifest.spec.components.map((c) =>
-    c.name === updatedComponent.name ? updatedComponent : c,
-  );
-  const rerenderContext: TemplateContext = {
-    projectName: updatedManifest.name,
-    org: updatedManifest.spec.org,
-    orgRepo: `${updatedManifest.spec.org}/${updatedManifest.name}`,
-    domain: updatedManifest.spec.domain,
-    componentName: updatedComponent.name,
-    componentPath: updatedComponent.path,
-    components: allComponents,
-    databases: updatedManifest.spec.databases,
-    componentDatabases,
-    hasComponentType: {
-      website: allComponents.some((c) => c.type === 'website'),
-      worker: allComponents.some((c) => c.type === 'worker'),
-      go: allComponents.some((c) => c.type === 'go'),
-    },
-  };
-  await rescaffoldComponentEta(projectRoot, updatedComponent, rerenderContext);
+  if (workerFiles) {
+    await writeWorkerBindingFiles(workerDir, workerFiles);
+  } else {
+    // A Go service's templates (its Makefile and config) iterate its bound databases.
+    await rescaffoldComponentEta(projectRoot, updatedComponent, rerenderContext);
+  }
   const catalogChange = await raiseCatalogForGooseVersion(projectRoot, gooseVersionDatabases);
-  // A go service's CI runs on its bound Postgres packages too.
+  // A worker's CI paths and the deploy default follow its bound D1s; a go service's CI runs on
+  // its bound Postgres packages too.
   await renderWorkflows(projectRoot, rerenderContext);
 
   return { projectRoot, component: updatedComponent, db, catalogChange };

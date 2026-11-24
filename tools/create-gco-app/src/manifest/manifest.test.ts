@@ -6,6 +6,7 @@ import { readCheckedManifest, readManifest, DEFAULT_I18N } from './read.js';
 import type { DatabaseResource } from './read.js';
 import { appendComponent, appendDatabase, appendSchemaToDatabase, updateComponentBindings } from './write.js';
 import { checkProject } from './check.js';
+import { BINDINGS_BEGIN_MARK, BINDINGS_END_MARK, GENERATED_TS_MARK, WHOLE_FILE_MARK } from '../generated/marks.js';
 import { SPEC_FILENAME } from './find.js';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -834,14 +835,90 @@ describe('checkProject', () => {
     await Promise.all(paths.map((p) => mkdir(path.join(dir, p), { recursive: true })));
   }
 
-  it('finds nothing in a project whose recorded paths exist', async () => {
-    const dir = await projectWith(
+  const GENERATED = `${GENERATED_TS_MARK}\nexport const bindings = [] as const;\n`;
+  const WRANGLER = `name = "api"\n\n${BINDINGS_BEGIN_MARK}\n${BINDINGS_END_MARK}\n`;
+
+  /** Worker `api`'s generated file and `wrangler.toml`, as given. */
+  async function withWorkerFiles(dir: string, files: { generated?: string; wrangler?: string }): Promise<void> {
+    await withDirs(dir, ['edge/workers/api/src', 'edge/d1/main']);
+    if (files.generated !== undefined) {
+      await writeFile(path.join(dir, 'edge/workers/api/src/worker.generated.ts'), files.generated, 'utf-8');
+    }
+    if (files.wrangler !== undefined) {
+      await writeFile(path.join(dir, 'edge/workers/api/wrangler.toml'), files.wrangler, 'utf-8');
+    }
+  }
+
+  const apiProject = (): Promise<string> =>
+    projectWith(
       [{ name: 'api', type: 'worker', path: 'edge/workers/api', bindings: [{ kind: 'd1', to: 'main' }] }],
       [d1('main')],
     );
-    await withDirs(dir, ['edge/workers/api', 'edge/d1/main']);
+
+  it('finds nothing in a project whose recorded paths exist', async () => {
+    const dir = await apiProject();
+    await withWorkerFiles(dir, { generated: GENERATED, wrangler: WRANGLER });
 
     expect(await checkProject(dir, await readManifest(dir))).toEqual([]);
+  });
+
+  it("names a worker's missing generated file and missing region, with their fixes", async () => {
+    const dir = await apiProject();
+    await withWorkerFiles(dir, { wrangler: 'name = "api"\n' });
+
+    const found = await checkProject(dir, await readManifest(dir));
+
+    expect(found.map((m) => m.mismatch)).toEqual([
+      'Worker "api" has no generated bindings file: edge/workers/api/src/worker.generated.ts is missing.',
+      'Worker "api"\'s edge/workers/api/wrangler.toml holds no generated bindings region.',
+    ]);
+    // The whole marker lines, as the check compares them: a shortened line pasted back is refused again.
+    expect(found[1]!.fix).toContain(`"${BINDINGS_BEGIN_MARK}"`);
+    expect(found[1]!.fix).toContain(`"${BINDINGS_END_MARK}"`);
+  });
+
+  it("names a worker's region with a second begin mark, as add refuses it", async () => {
+    const dir = await apiProject();
+    const region = WRANGLER.slice(WRANGLER.indexOf(BINDINGS_BEGIN_MARK));
+    await withWorkerFiles(dir, { generated: GENERATED, wrangler: WRANGLER + region });
+
+    const found = await checkProject(dir, await readManifest(dir));
+
+    expect(found.map((m) => m.mismatch)).toEqual([
+      `Worker "api"'s edge/workers/api/wrangler.toml holds more than one "${BINDINGS_BEGIN_MARK}" line.`,
+    ]);
+    expect(found[0]!.fix).toContain('Keep one region');
+  });
+
+  it("names a worker's unclosed region and an unmarked generated file", async () => {
+    const dir = await apiProject();
+    await withWorkerFiles(dir, {
+      generated: 'export const bindings = [] as const;\n',
+      wrangler: WRANGLER.replace(`${BINDINGS_END_MARK}\n`, ''),
+    });
+
+    const found = await checkProject(dir, await readManifest(dir));
+
+    expect(found.map((m) => m.mismatch)).toEqual([
+      `Worker "api" has no generated bindings file: edge/workers/api/src/worker.generated.ts is not opened by "${GENERATED_TS_MARK}".`,
+      'Worker "api"\'s edge/workers/api/wrangler.toml never closes its generated bindings region.',
+    ]);
+  });
+
+  it("names an unmarked workflow file create-gco-app writes, and never reads a product's own", async () => {
+    const dir = await apiProject();
+    await withWorkerFiles(dir, { generated: GENERATED, wrangler: WRANGLER });
+    const workflows = path.join(dir, '.github', 'workflows');
+    await mkdir(workflows, { recursive: true });
+    await writeFile(path.join(workflows, 'deploy-staging.yml'), 'name: Deploy staging\n', 'utf-8');
+    await writeFile(path.join(workflows, 'worker-api-ci.yml'), `${WHOLE_FILE_MARK}\nname: api - CI\n`, 'utf-8');
+    await writeFile(path.join(workflows, 'product-nightly.yml'), 'name: Nightly\n', 'utf-8');
+
+    const found = await checkProject(dir, await readManifest(dir));
+
+    expect(found.map((m) => m.mismatch)).toEqual([
+      `.github/workflows/deploy-staging.yml is a file create-gco-app writes, and it is not marked as generated: line 1 is not "${WHOLE_FILE_MARK}".`,
+    ]);
   });
 
   it('names each recorded path that is missing, with its fix', async () => {

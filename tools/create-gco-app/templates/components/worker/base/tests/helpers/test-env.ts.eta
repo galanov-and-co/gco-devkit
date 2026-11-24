@@ -6,28 +6,55 @@ import { applyD1Migrations } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 
 import type { Env } from '@/env';
+import { bindings } from '@/worker.generated.js';
+
+/** The D1 bindings `worker.generated.ts` lists, each by its env name. */
+type D1Env = Record<Extract<(typeof bindings)[number], { kind: 'd1' }>['name'], D1Database>;
+
+/** The generated list, read through its common shape: an empty list's element type is `never`. */
+const listed: readonly { readonly name: string; readonly kind: string }[] = bindings;
+
+/** The env name of each D1 binding the generated file lists. */
+export const D1_BINDING_NAMES: readonly string[] = listed
+  .filter((binding) => binding.kind === 'd1')
+  .map((binding) => binding.name);
 
 /**
- * Applies all D1 migrations to a database using the official
- * `readD1Migrations` + `applyD1Migrations` pipeline.
+ * Applies one D1 binding's own migrations to its test database, using the official
+ * `readD1Migrations` + `applyD1Migrations` pipeline, and returns that database.
  *
- * Migrations are read at vitest config time (Node.js context) via
- * `readD1Migrations` and passed into the worker runtime as
- * `TEST_MIGRATIONS` via miniflare bindings. This function applies them
- * at worker runtime using `applyD1Migrations` from `cloudflare:test`.
+ * Migrations are read at vitest config time (Node.js context) via `readD1Migrations`, one list
+ * per database keyed by binding, and passed into the worker runtime as `TEST_MIGRATIONS` via
+ * miniflare bindings. This function applies the named binding's list at worker runtime using
+ * `applyD1Migrations` from `cloudflare:test`, so no database gets another database's tables.
  */
-export async function applyMigrations(db: D1Database): Promise<void> {
-  await applyD1Migrations(db, env.TEST_MIGRATIONS);
+export async function applyMigrations(name: keyof D1Env): Promise<D1Database> {
+  const db = env[name];
+  await applyD1Migrations(db, env.TEST_MIGRATIONS[name]);
+  return db;
 }
 
-<% const dbs = it.componentDatabases || []; -%>
-<% if (dbs.length === 0) { -%>
 /**
- * Creates a test env object for use in unit and integration tests.
- * Merges any overrides into a baseline env. `I18N_MODE` defaults to `production`, the mode that
- * ships: a test that needs pseudo-locales or staging passes its own. `I18N_REFUSE_UNKEPT_DATES`
- * makes date options outside the kept sets throw in every language, as in development, so a test
- * finds them before production prints a kept set in their place in an add-on language.
+ * A stand-in for each D1 binding the generated file lists, for a test that never queries one:
+ * `withSession` returns a tagged session and nothing else answers. A test that queries passes the
+ * real binding from `cloudflare:workers` (`env.DB_<NAME>`) to `makeTestEnv` instead.
+ */
+export function stubD1Bindings(): D1Env {
+  const stub = (): D1Database =>
+    ({
+      withSession: () => ({ _tag: 'D1Session' }) as unknown as D1Database,
+    }) as unknown as D1Database;
+  const stubs = Object.fromEntries(D1_BINDING_NAMES.map((name) => [name, stub()])) as D1Env;
+  return stubs;
+}
+
+/**
+ * Creates a test env object for use in unit and integration tests: a stand-in for each D1
+ * binding (`stubD1Bindings`), then `testEnv` (real bindings from `cloudflare:workers`), then
+ * `overrides`. `I18N_MODE` defaults to `production`, the mode that ships: a test that needs
+ * pseudo-locales or staging passes its own. `I18N_REFUSE_UNKEPT_DATES` makes date options
+ * outside the kept sets throw in every language, as in development, so a test finds them
+ * before production prints a kept set in their place in an add-on language.
  *
  * Add project-specific secrets to `overrides` as needed.
  */
@@ -35,30 +62,8 @@ export function makeTestEnv(testEnv: Partial<Env> = {}, overrides: Partial<Env> 
   return {
     I18N_MODE: 'production',
     I18N_REFUSE_UNKEPT_DATES: true,
+    ...stubD1Bindings(),
     ...testEnv,
     ...overrides,
   };
 }
-<% } else { -%>
-/**
- * Creates a test env object for use in unit and integration tests.
- * Accepts D1 bindings from `cloudflare:workers` and merges any overrides. `I18N_MODE` defaults to
- * `production`, the mode that ships: a test that needs pseudo-locales or staging passes its own.
- * `I18N_REFUSE_UNKEPT_DATES` makes date options outside the kept sets throw in every language, as
- * in development, so a test finds them before production prints a kept set in their place in an
- * add-on language.
- *
- * Add project-specific secrets to `overrides` as needed.
- */
-export function makeTestEnv(
-  testEnv: { <%= it.slot('test-env-param', { separator: '; ' }) %> },
-  overrides: Partial<Env> = {},
-): Env {
-  return {
-    I18N_MODE: 'production',
-    I18N_REFUSE_UNKEPT_DATES: true,
-    ...testEnv,
-    ...overrides,
-  };
-}
-<% } -%>

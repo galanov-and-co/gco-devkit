@@ -113,7 +113,7 @@ const cases: { title: string; db: string; scaffold: (projectDir: string) => Prom
         seedWiki: false,
       });
       await addDatabase('postgres', 'core', { projectRoot: projectDir });
-      await addBinding('api', 'core', { projectRoot: projectDir });
+      await addBinding('api', { to: 'core' }, { projectRoot: projectDir });
     },
   },
 ];

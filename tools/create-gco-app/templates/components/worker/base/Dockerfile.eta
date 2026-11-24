@@ -48,10 +48,10 @@ COPY package.json pnpm-lock.yaml ./
 
 # Copy internal package manifests (workspace:* dependencies)
 COPY packages/ ./packages/
-<% const d1Databases = (it.databases || []).filter(db => db.type === 'd1'); -%>
-<% for (const d1 of d1Databases) { -%>
-COPY <%= d1.path %>/ ./<%= d1.path %>/
-<% } -%>
+# Copy every D1 database package, whichever this worker binds: the wildcard source matches nothing in a project
+# with no D1 database, where a literal `edge/d1/` would fail the build. `edge/` is never copied whole, which would
+# carry the checkout's `edge/.wrangler` state into the image.
+COPY edge/d1* ./edge/d1/
 
 # Copy worker manifest
 COPY <%= it.componentPath %>/package.json ./<%= it.componentPath %>/
@@ -71,10 +71,11 @@ RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \
 # committed. Sync runs here, on this stage's install (the component's own devDependency provides gco-i18n, since
 # the install is filtered to it), before the component's sources are copied over it. `--component` scopes it to
 # this Worker: the context holds no other component's `package.json`, and a plain sync refuses each sibling it
-# cannot version-check.
+# cannot version-check. The step runs the component's own `i18n:sync` script, which passes `--component`, so this
+# line names no component and holds for any.
 COPY .gco.spec.json ./
 COPY i18n/ ./i18n/
-RUN pnpm --dir <%= it.componentPath %> exec gco-i18n sync --root /app --component <%= it.componentName %>
+RUN pnpm --dir <%= it.componentPath %> run --if-present i18n:sync
 
 # --- Dev stage: run wrangler dev server ---
 FROM base AS dev
@@ -85,16 +86,14 @@ WORKDIR /app/<%= it.componentPath %>
 
 EXPOSE 8787
 
-<% const boundD1s = (it.componentDatabases || []).filter(db => db.type === 'd1'); -%>
-<% const wranglerPersistDir = boundD1s.length > 0 ? '/app/edge/.wrangler' : `/app/edge/.wrangler/${it.componentName}`; -%>
-RUN mkdir -p <%= wranglerPersistDir %> && \
+RUN mkdir -p /app/edge/.wrangler && \
     chown -R node:node /app/edge/.wrangler && \
     chown -R node:node /app/<%= it.componentPath %>
 
 USER node
 
-# Every worker gets its own `wrangler-state-<name>` volume at this path. For
-# D1-bound workers, a serial per-worker migration chain populates that same
-# volume before Wrangler starts; no two long-running workerd processes share
-# Miniflare's SQLite state.
-CMD ["pnpm", "wrangler", "dev", "--local", "--ip", "0.0.0.0", "--persist-to", "<%= wranglerPersistDir %>"]
+# Every worker gets its own `wrangler-state-<name>` volume at this path, bound to
+# D1 databases or not. For D1-bound workers, a serial per-worker migration chain
+# populates that same volume before Wrangler starts; no two long-running workerd
+# processes share Miniflare's SQLite state.
+CMD ["pnpm", "wrangler", "dev", "--local", "--ip", "0.0.0.0", "--persist-to", "/app/edge/.wrangler"]

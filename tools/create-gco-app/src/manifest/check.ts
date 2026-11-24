@@ -1,6 +1,10 @@
-import { stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { Component } from '../engine/template.js';
+import { BINDINGS_BEGIN_MARK, BINDINGS_END_MARK, GENERATED_TS_MARK } from '../generated/marks.js';
+import { regionState } from '../generated/region.js';
+import { workflowMarkProblem } from '../generated/workflow.js';
+import { plannedWorkflowNames } from '../scaffold/project-files/workflows.js';
 import { bindableDbType, boundDatabaseNames, findBoundDatabase, onePostgresMismatch, quotedList } from './bindings.js';
 import { SPEC_FILENAME } from './find.js';
 import type { DatabaseResource, ProjectManifest } from './read.js';
@@ -230,10 +234,83 @@ async function recordedPathsExist(root: string, manifest: Pick<ProjectManifest, 
     }));
 }
 
+async function readIfExists(file: string): Promise<string | undefined> {
+  try {
+    return await readFile(file, 'utf-8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+}
+
+/** Each worker holds its generated file, opened by its mark, and a closed bindings region in its `wrangler.toml`. */
+async function workerGeneratedParts(root: string, components: Component[]): Promise<Mismatch[]> {
+  const found: Mismatch[] = [];
+  for (const worker of components.filter((c) => c.type === 'worker')) {
+    if (!(await isDirectory(root, worker.path))) continue;
+    const generated = path.posix.join(worker.path, 'src/worker.generated.ts');
+    const text = await readIfExists(path.join(root, generated));
+    if (text === undefined || (text.split('\n')[0] ?? '').trimEnd() !== GENERATED_TS_MARK) {
+      found.push({
+        mismatch: `Worker "${worker.name}" has no generated bindings file: ${generated} is ${text === undefined ? 'missing' : `not opened by "${GENERATED_TS_MARK}"`}.`,
+        fix:
+          `Write ${generated} as this version renders it for the worker (a fresh scaffold of the same manifest ` +
+          'holds it), and read the env schema, the lint config and the test env from it.',
+      });
+    }
+    const wrangler = path.posix.join(worker.path, 'wrangler.toml');
+    const config = await readIfExists(path.join(root, wrangler));
+    const state = config === undefined ? 'missing' : regionState(config);
+    if (state === 'doubled') {
+      found.push({
+        mismatch: `Worker "${worker.name}"'s ${wrangler} holds more than one "${BINDINGS_BEGIN_MARK}" line.`,
+        fix: `Keep one region in ${wrangler}, from its "${BINDINGS_BEGIN_MARK}" line through "${BINDINGS_END_MARK}", and delete the other.`,
+      });
+    } else if (state !== 'closed') {
+      found.push({
+        mismatch: `Worker "${worker.name}"'s ${wrangler} ${state === 'missing' ? 'holds no generated bindings region' : 'never closes its generated bindings region'}.`,
+        fix:
+          `Move every environment's bindings in ${wrangler} into one region at the end of the file, as this ` +
+          `version renders it: from the line "${BINDINGS_BEGIN_MARK}" through the line "${BINDINGS_END_MARK}".`,
+      });
+    }
+  }
+  return found;
+}
+
+/**
+ * Each workflow file create-gco-app writes for the manifest, where it exists, holds its marks. A product's own
+ * workflow file, under a name no template renders for the manifest, is never read.
+ */
+async function workflowMarks(root: string, components: Component[], databases: DatabaseResource[]): Promise<Mismatch[]> {
+  const found: Mismatch[] = [];
+  for (const name of await plannedWorkflowNames(components, databases)) {
+    const rel = path.posix.join('.github', 'workflows', name);
+    const text = await readIfExists(path.join(root, rel));
+    if (text === undefined) continue;
+    const problem = workflowMarkProblem(rel, text);
+    if (problem === undefined) continue;
+    found.push({
+      mismatch: `${rel} is a file create-gco-app writes, and it is not marked as generated: ${problem}.`,
+      fix:
+        "Rename it to a name of the product's own, such as product-<name>.yml, or restore its marks; " +
+        '`add` writes the generated file again where it is missing.',
+    });
+  }
+  return found;
+}
+
 /** Every way the manifest and the project structure differ from what this version expects. */
 export async function checkProject(root: string, manifest: Pick<ProjectManifest, 'spec'>): Promise<Mismatch[]> {
   const { components, databases } = manifest.spec;
-  return [...manifestMismatches(components, databases), ...(await recordedPathsExist(root, manifest))];
+  const unread = manifestMismatches(components, databases);
+  const structure = [...(await recordedPathsExist(root, manifest))];
+  // The structure the manifest implies is read only from a manifest this version reads.
+  if (unread.length === 0) {
+    structure.push(...(await workerGeneratedParts(root, components)));
+    structure.push(...(await workflowMarks(root, components, databases)));
+  }
+  return [...unread, ...structure];
 }
 
 /** Run `checkProject` and refuse, naming each mismatch. Every command that acts on a project calls this first. */

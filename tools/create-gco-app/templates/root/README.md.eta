@@ -180,7 +180,7 @@ database with `add binding`:
 - **<%= c.type %>/<%= c.name %>** has no <%= c.dbType %> binding. Candidates: <%= c.candidateDbNames.join(', ') %>.
 
   ```bash
-  create-gco-app add binding <%= c.name %> <<%= c.dbType %>-name>
+  create-gco-app add binding <%= c.name %> <% if (c.type === 'worker') { %><%= c.dbType %> <% } %><<%= c.dbType %>-name>
   ```
 <% } -%>
 <% } %>

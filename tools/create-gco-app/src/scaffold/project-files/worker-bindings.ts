@@ -1,0 +1,117 @@
+/**
+ * What `add binding` writes for a worker, and nothing else (RFC D4): the generated file
+ * `src/worker.generated.ts`, written whole; the marked bindings region of `wrangler.toml`, keeping
+ * each hand-filled `database_id`; and `package.json`'s entries by key. Every byte of the worker
+ * outside those is the product's and is left as it is.
+ */
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+
+import { renderTemplate } from '../../engine/template.js';
+import type { TemplateContext } from '../../engine/template.js';
+import { keepIds, replaceRegion, splitRegion } from '../../generated/region.js';
+import { componentTemplateFiles } from '../layers.js';
+
+/** The worker files `add binding` writes, relative to the worker's directory. */
+export const GENERATED_FILE = 'src/worker.generated.ts';
+export const WRANGLER_FILE = 'wrangler.toml';
+export const PACKAGE_FILE = 'package.json';
+
+/** The `package.json` sections whose entries `add binding` writes by key. */
+const KEYED_SECTIONS = ['scripts', 'dependencies', 'devDependencies'] as const;
+
+type PackageJson = Record<string, unknown>;
+type Section = Record<string, string>;
+
+async function renderWorkerTemplate(rel: string, context: TemplateContext): Promise<string> {
+  const template = (await componentTemplateFiles('worker')).get(`${rel}.eta`);
+  if (template === undefined) throw new Error(`The worker templates hold no ${rel}.eta: this is a create-gco-app bug.`);
+  return renderTemplate(template, context);
+}
+
+function sectionOf(pkg: PackageJson, key: string): Section {
+  const value = pkg[key];
+  return value !== null && typeof value === 'object' ? (value as Section) : {};
+}
+
+/**
+ * `existing` with each entry `next` adds or changes against `previous` set, at the place `next`
+ * renders it, and each entry `next` drops removed where `existing` still holds `previous`'s value.
+ * An entry the product added or edited is left alone.
+ */
+function mergeSection(existing: Section, previous: Section, next: Section): Section {
+  const merged = Object.entries(existing);
+  const at = (key: string): number => merged.findIndex(([name]) => name === key);
+  const nextKeys = Object.keys(next);
+  nextKeys.forEach((key, index) => {
+    if (previous[key] === next[key]) return;
+    const value = next[key]!;
+    const found = at(key);
+    if (found !== -1) {
+      merged[found] = [key, value];
+      return;
+    }
+    // After the nearest key `next` renders before this one that `existing` holds; first when none.
+    const before = nextKeys.slice(0, index).reverse().map(at).find((position) => position !== -1);
+    merged.splice(before === undefined ? 0 : before + 1, 0, [key, value]);
+  });
+  for (const key of Object.keys(previous)) {
+    if (key in next) continue;
+    const found = at(key);
+    if (found !== -1 && merged[found]![1] === previous[key]) merged.splice(found, 1);
+  }
+  return Object.fromEntries(merged);
+}
+
+/** The worker's `package.json` text with `next`'s changes against `previous` written by key. */
+export function mergePackageJson(existing: string, previous: string, next: string): string {
+  const pkg = JSON.parse(existing) as PackageJson;
+  const before = JSON.parse(previous) as PackageJson;
+  const after = JSON.parse(next) as PackageJson;
+  for (const key of KEYED_SECTIONS) {
+    const merged = mergeSection(sectionOf(pkg, key), sectionOf(before, key), sectionOf(after, key));
+    if (key in pkg || Object.keys(merged).length > 0) pkg[key] = merged;
+  }
+  return `${JSON.stringify(pkg, null, 2)}\n`;
+}
+
+export interface WorkerBindingWrite {
+  /** The worker's directory, absolute. */
+  workerDir: string;
+  /** The worker's render context before the binding. */
+  previous: TemplateContext;
+  /** The worker's render context with the binding. */
+  next: TemplateContext;
+}
+
+/**
+ * The files `add binding` will write for a worker, as text, refusing before any write a
+ * `wrangler.toml` whose bindings region is missing or unclosed (naming it).
+ */
+export async function planWorkerBindingFiles(
+  write: WorkerBindingWrite,
+  workerPath: string,
+): Promise<Map<string, string>> {
+  const wranglerPath = path.join(write.workerDir, WRANGLER_FILE);
+  const wranglerName = path.posix.join(workerPath, WRANGLER_FILE);
+  const wrangler = await readFile(wranglerPath, 'utf-8');
+  const { region: oldRegion } = splitRegion(wrangler, wranglerName);
+  const { region: newRegion } = splitRegion(await renderWorkerTemplate(WRANGLER_FILE, write.next), wranglerName);
+
+  const pkg = await readFile(path.join(write.workerDir, PACKAGE_FILE), 'utf-8');
+  const [previousPkg, nextPkg] = await Promise.all([
+    renderWorkerTemplate(PACKAGE_FILE, write.previous),
+    renderWorkerTemplate(PACKAGE_FILE, write.next),
+  ]);
+
+  return new Map([
+    [GENERATED_FILE, await renderWorkerTemplate(GENERATED_FILE, write.next)],
+    [WRANGLER_FILE, replaceRegion(wrangler, keepIds(oldRegion, newRegion), wranglerName)],
+    [PACKAGE_FILE, mergePackageJson(pkg, previousPkg, nextPkg)],
+  ]);
+}
+
+/** Write the planned files under the worker's directory. */
+export async function writeWorkerBindingFiles(workerDir: string, files: Map<string, string>): Promise<void> {
+  for (const [rel, text] of files) await writeFile(path.join(workerDir, rel), text, 'utf-8');
+}

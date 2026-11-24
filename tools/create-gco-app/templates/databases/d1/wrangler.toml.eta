@@ -5,7 +5,7 @@
 [[d1_databases]]
 binding = "DB_PUBLIC"
 database_name = "<%= it.dbName %>-db"
-database_id = "placeholder-replace-with-actual-id"
+database_id = "placeholder-replace-with-<%= it.dbName %>-actual-id"
 migrations_dir = "./public/migrations"
 
 [env.staging]

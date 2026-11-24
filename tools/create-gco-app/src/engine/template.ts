@@ -5,7 +5,8 @@ import { getDependencySources } from '../dependencies/sources.js';
 import type { TemplateDependencies } from '../dependencies/sources.js';
 import type { Binding } from '../manifest/bindings.js';
 import type { DatabaseResource } from '../manifest/read.js';
-import { bindingFragmentPath, isKnownSlot } from '../scaffold/binding-kinds.js';
+import { BINDINGS_BEGIN_MARK, BINDINGS_END_MARK, GENERATED_TS_MARK } from '../generated/marks.js';
+import { bindingFragmentPath, bindingTarget, isKnownSlot } from '../scaffold/binding-kinds.js';
 import { goRoutePrefix } from './go-route-prefix.js';
 import { postgresDev } from './postgres-dev.js';
 import { workerPrefix } from './worker-names.js';
@@ -52,12 +53,20 @@ export interface TemplateContext {
   databases?: DatabaseResource[];
   /**
    * Component-scoped rendering: resolved DatabaseResource entries bound to
-   * the component being rendered. Workers see their bound D1s; go services
-   * see their bound postgres DBs. Undefined outside component rendering.
+   * the component being rendered. Go services see their bound postgres DBs;
+   * a worker's CI workflow sees its bound D1s, and its slots read `bindings`.
+   * Undefined outside component rendering.
    */
   componentDatabases?: DatabaseResource[];
+  /**
+   * Component-scoped rendering: the worker's typed bindings, in `.gco.spec.json` order. `it.slot` renders each
+   * one's fragments, resolving its target by kind. Undefined outside a worker's rendering.
+   */
+  bindings?: Binding[];
   /** Binding-fragment rendering (`it.slot`): the bound database the fragment renders for. */
   binding?: DatabaseResource;
+  /** The worker `deploy.yml` rendering: the D1 database its inputs default to (`planWorkflows`). */
+  deployDatabase?: DatabaseResource;
   /** DB-scoped rendering: the database name (e.g. "main") */
   dbName?: string;
   /** DB-scoped rendering: workspace-relative path to the DB directory */
@@ -163,6 +172,8 @@ export async function renderTemplate(
       dependencies,
       // A component's per-binding parts, from the binding-kind table (`slotsFor`).
       slot,
+      // The marks on a worker's generated file and wrangler region (`../generated/marks.ts`).
+      marks: TEMPLATE_MARKS,
       // The project part of every Cloudflare Worker name (`./worker-names.ts`).
       workerPrefix: workerPrefix(context.projectName),
       // The dev stack's Postgres values, one source with compose.yaml (`./postgres-dev.ts`).
@@ -176,6 +187,13 @@ export async function renderTemplate(
   return source;
 }
 
+/** The marks a template renders; their texts live in `../generated/marks.ts` alone. */
+const TEMPLATE_MARKS = {
+  generatedTs: GENERATED_TS_MARK,
+  bindingsBegin: BINDINGS_BEGIN_MARK,
+  bindingsEnd: BINDINGS_END_MARK,
+} as const;
+
 /** How `it.slot` lays out its fragments: `indent` prefixes each non-empty line; `separator` joins them inline. */
 export interface SlotOptions {
   indent?: string;
@@ -186,15 +204,10 @@ type Slot = (name: string, options?: SlotOptions) => string;
 
 const SLOT_CALL = /it\.slot\(\s*'([^']+)'/g;
 
-/** The binding kind a component's bound database renders as. */
-function bindingKindOf(db: DatabaseResource): Binding['kind'] {
-  if (db.type === 'd1') return 'd1';
-  throw new Error(`Bound database "${db.name}" of type "${db.type}" has no binding kind: no template may call it.slot for it.`);
-}
-
 /**
  * `it.slot(name, options)` for a template's source: the fragment the binding-kind table names for `name`, rendered
- * once per binding in `context.componentDatabases`, in manifest order, with that binding as `it.binding`. Eta
+ * once per binding in `context.bindings`, in manifest order, with the binding's target, resolved by its kind, as
+ * `it.binding`. Eta
  * renders synchronously, so every slot the source names is rendered here first. A slot name no binding kind fills
  * throws, bindings or none, so a misspelt slot never renders as an empty part.
  */
@@ -204,8 +217,9 @@ async function slotsFor(source: string, context: TemplateContext): Promise<Slot>
     if (rendered.has(name!)) continue;
     if (!isKnownSlot(name!)) throw new Error(`no binding kind fills slot "${name}".`);
     const parts: string[] = [];
-    for (const db of context.componentDatabases ?? []) {
-      parts.push(await renderTemplate(bindingFragmentPath(bindingKindOf(db), name!), { ...context, binding: db }));
+    for (const binding of context.bindings ?? []) {
+      const target = bindingTarget(binding, context.databases ?? []);
+      parts.push(await renderTemplate(bindingFragmentPath(binding.kind, name!), { ...context, binding: target }));
     }
     rendered.set(name!, parts);
   }

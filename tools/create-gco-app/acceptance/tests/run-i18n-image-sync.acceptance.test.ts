@@ -14,7 +14,7 @@
  * - Scope: the run writes nothing outside the component but `i18n/`, the product-level files.
  */
 
-import { cp, mkdir, readFile, readdir, stat, symlink } from 'node:fs/promises';
+import { cp, glob, mkdir, readFile, readdir, stat, symlink } from 'node:fs/promises';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -109,7 +109,13 @@ async function imageSync(
     if (op === 'COPY' && !args.startsWith('--from')) {
       const parts = args.split(/\s+/);
       const dest = parts.at(-1)!;
+      // A wildcard source copies what it matches, and nothing when it matches nothing, as BuildKit does.
+      const sources: string[] = [];
       for (const source of parts.slice(0, -1)) {
+        if (!source.includes('*')) sources.push(source);
+        else for await (const match of glob(source, { cwd: project })) sources.push(match);
+      }
+      for (const source of sources) {
         const from = path.join(project, source);
         const isDir = (await stat(from)).isDirectory();
         const to = path.join(workdir, dest, isDir || !dest.endsWith('/') ? '' : path.basename(source));

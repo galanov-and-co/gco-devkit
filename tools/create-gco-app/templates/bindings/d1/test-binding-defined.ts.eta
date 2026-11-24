@@ -1,1 +1,0 @@
-expect(result.DB_<%= it.binding.name.toUpperCase() %>).toBeDefined();

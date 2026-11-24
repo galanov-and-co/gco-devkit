@@ -69,7 +69,7 @@ export async function addD1SchemaBinding(
     const publicBinding = topBindings.find((b) => b.binding === 'DB_PUBLIC');
     const database_name = publicBinding?.database_name ?? `${dbName}-db`;
     const database_id =
-      publicBinding?.database_id ?? 'placeholder-replace-with-actual-id';
+      publicBinding?.database_id ?? `placeholder-replace-with-${dbName}-actual-id`;
     topBindings.push(makeBinding(schemaName, dbName, '', database_name, database_id));
     config.d1_databases = topBindings;
   }

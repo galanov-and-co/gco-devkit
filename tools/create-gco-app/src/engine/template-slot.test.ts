@@ -8,7 +8,9 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { Binding } from '../manifest/bindings.js';
 import type { DatabaseResource } from '../manifest/read.js';
+import { TEMPLATES_DIR } from '../scaffold/templates-dir.js';
 import { fixtureContext } from './template-fixture.js';
 import { renderTemplate } from './template.js';
 
@@ -18,38 +20,75 @@ afterEach(async () => {
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
 });
 
-async function render(source: string, componentDatabases: DatabaseResource[] | undefined): Promise<string> {
+const MAIN_DB: DatabaseResource = { type: 'd1', name: 'main', path: 'edge/d1/main', schemas: ['public'] };
+const AUDIT_DB: DatabaseResource = { type: 'd1', name: 'audit', path: 'edge/d1/audit', schemas: ['public', 'users'] };
+/** A Postgres database sharing a D1's name: a d1 binding must never resolve to it. */
+const CORE_PG: DatabaseResource = { type: 'postgres', name: 'core', path: 'server/postgres/core', schemas: [] };
+const DATABASES = [MAIN_DB, AUDIT_DB, CORE_PG];
+
+const MAIN: Binding = { kind: 'd1', to: 'main' };
+const AUDIT: Binding = { kind: 'd1', to: 'audit' };
+
+async function render(
+  source: string,
+  bindings: Binding[] | undefined,
+  extra: { componentDatabases?: DatabaseResource[] } = {},
+): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), 'cga-slot-'));
   tempDirs.push(dir);
   const file = path.join(dir, 'probe.ts.eta');
   await writeFile(file, source, 'utf-8');
-  return renderTemplate(file, { ...fixtureContext, componentDatabases });
+  return renderTemplate(file, { ...fixtureContext, databases: DATABASES, bindings, ...extra });
 }
-
-const MAIN: DatabaseResource = { type: 'd1', name: 'main', path: 'edge/d1/main', schemas: ['public'] };
-const AUDIT: DatabaseResource = { type: 'd1', name: 'audit', path: 'edge/d1/audit', schemas: ['public', 'users'] };
 
 describe('it.slot', () => {
   it('renders a block slot once per binding, in manifest order, indenting each line', async () => {
-    const out = await render("{\n<%= it.slot('test-mock-binding', { indent: '  ' }) -%>\n}\n", [AUDIT, MAIN]);
-    expect(out).toBe('{\n  DB_AUDIT: createMockDbBinding(),\n  DB_MAIN: createMockDbBinding(),\n}\n');
-  });
-
-  it('runs the fragment per binding with the binding in scope', async () => {
-    const out = await render("<%= it.slot('test-migrations') -%>\n", [AUDIT]);
+    const out = await render("[\n<%= it.slot('generated-binding', { indent: '  ' }) -%>\n]\n", [AUDIT, MAIN]);
     expect(out).toBe(
-      "readD1Migrations(path.join(projectRoot, '../../d1/audit/public/migrations')),\n" +
-        "readD1Migrations(path.join(projectRoot, '../../d1/audit/users/migrations')),\n",
+      "[\n  { name: 'DB_AUDIT', kind: 'd1', to: 'audit', package: '@d1/audit' },\n" +
+        "  { name: 'DB_MAIN', kind: 'd1', to: 'main', package: '@d1/main' },\n]\n",
     );
   });
 
-  it('joins an inline slot with its separator', async () => {
-    const out = await render("{ <%= it.slot('test-env-param', { separator: '; ' }) %> }\n", [MAIN, AUDIT]);
-    expect(out).toBe('{ DB_MAIN: D1Database; DB_AUDIT: D1Database }\n');
+  it('runs the fragment per binding with the binding in scope', async () => {
+    const out = await render("<%= it.slot('wrangler-staging') -%>", [AUDIT]);
+    expect(out).toBe(
+      '[[env.staging.d1_databases]]\nbinding = "DB_AUDIT"\ndatabase_name = "audit-db-staging"\n' +
+        'database_id = "placeholder-replace-with-staging-id"\n\n',
+    );
   });
 
-  it.each([[[]], [undefined]])('renders nothing for a component with no bindings (%j)', async (dbs) => {
-    expect(await render("a\n<%= it.slot('test-mock-binding', { indent: '  ' }) -%>\nb\n", dbs)).toBe('a\nb\n');
+  it("gives each bound database its own local database_id, the one its D1 package's wrangler.toml holds", async () => {
+    // Miniflare keys a local D1 by its id: two bindings sharing one id share one database in tests and in dev.
+    const localId = (toml: string, binding: string): string | undefined =>
+      new RegExp(`\\[\\[d1_databases\\]\\]\\nbinding = "${binding}"\\n[^\\[]*?database_id = "([^"]+)"`).exec(toml)?.[1];
+    const worker = await render("<%= it.slot('wrangler-bindings') -%>", [MAIN, AUDIT]);
+    const [mainId, auditId] = [localId(worker, 'DB_MAIN'), localId(worker, 'DB_AUDIT')];
+    expect(mainId).toBeDefined();
+    expect(auditId).not.toBe(mainId);
+    for (const [dbName, id] of [['main', mainId], ['audit', auditId]] as const) {
+      const pkg = await renderTemplate(path.join(TEMPLATES_DIR, 'databases', 'd1', 'wrangler.toml.eta'), {
+        ...fixtureContext,
+        dbName,
+      });
+      expect(localId(pkg, 'DB_PUBLIC')).toBe(id);
+    }
+  });
+
+  it('joins an inline slot with its separator', async () => {
+    const out = await render("{ <%= it.slot('package-dev-dependency', { separator: ' ' }) %> }\n", [MAIN, AUDIT]);
+    expect(out).toBe('{ "@d1/main": "workspace:*", "@d1/audit": "workspace:*", }\n');
+  });
+
+  it.each([[[]], [undefined]])('renders nothing for a component with no bindings (%j)', async (bindings) => {
+    expect(await render("a\n<%= it.slot('generated-binding', { indent: '  ' }) -%>\nb\n", bindings)).toBe('a\nb\n');
+  });
+
+  it("renders from the component's typed bindings, not its resolved database list", async () => {
+    const out = await render("<%= it.slot('package-dev-dependency', { separator: ' ' }) %>\n", [AUDIT], {
+      componentDatabases: [MAIN_DB],
+    });
+    expect(out).toBe('"@d1/audit": "workspace:*",\n');
   });
 
   it('throws on a slot name no binding kind fills', async () => {
@@ -62,10 +101,9 @@ describe('it.slot', () => {
     await expect(render("<%= it.slot('no-such-slot') %>\n", [])).rejects.toThrow(/no binding kind fills slot "no-such-slot"/);
   });
 
-  it('throws on a bound database of a type no binding kind covers', async () => {
-    const postgres: DatabaseResource = { type: 'postgres', name: 'core', path: 'server/postgres/core', schemas: [] };
-    await expect(render("<%= it.slot('test-mock-binding') %>\n", [postgres])).rejects.toThrow(
-      /Bound database "core" of type "postgres" has no binding kind/,
+  it("throws on a binding whose target is no database of the binding's kind", async () => {
+    await expect(render("<%= it.slot('generated-binding') %>\n", [{ kind: 'd1', to: 'core' }])).rejects.toThrow(
+      /binds d1 "core", which names no D1 database/,
     );
   });
 });

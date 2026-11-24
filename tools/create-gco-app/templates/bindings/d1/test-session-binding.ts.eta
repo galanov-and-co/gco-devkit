@@ -1,3 +1,0 @@
-DB_<%= it.binding.name.toUpperCase() %>: {
-  withSession: () => ({ _tag: 'D1Session' }) as unknown as D1Database,
-} as unknown as D1Database,

@@ -92,6 +92,7 @@ const STRUCTURE = [
   'structure-compose-config',
   'structure-dangling-refs',
   'structure-full-stack-structural',
+  'structure-generated-bindings',
   'structure-go-image-architecture',
   'structure-i18n-sync-scope',
   'structure-lefthook-globs',

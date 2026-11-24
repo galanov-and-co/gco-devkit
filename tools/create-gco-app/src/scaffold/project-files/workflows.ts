@@ -7,12 +7,14 @@ import type { Component, TemplateContext } from '../../engine/template.js';
 import { templateDestPath } from '../template-path.js';
 import { resolveBoundDatabases } from '../../manifest/bindings.js';
 import { hasMobileComponent } from '../../dependencies/named-catalogs.js';
+import type { DatabaseResource } from '../../manifest/read.js';
+import { RELEASE_BEGIN_MARK, RELEASE_END_MARK } from '../../generated/marks.js';
 import {
-  RELEASE_BEGIN_MARK,
-  RELEASE_END_MARK,
-  WHOLE_FILE_MARK,
-  isReleaseEndMark,
-} from '../../generated/marks.js';
+  RELEASE_WORKFLOW,
+  mergeWorkflow,
+  unmarkedWorkflowError,
+  workflowMarkProblem,
+} from '../../generated/workflow.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const _candidateDeep = path.resolve(__dirname, '../../../templates');
@@ -130,45 +132,29 @@ function buildWorkflowContext(
   };
 }
 
-/** The one workflow file whose generated part is a region, not the whole file. */
-const RELEASE_WORKFLOW = 'release.yml';
-
-/**
- * The text an existing `release.yml` holds after its end mark: a product's own jobs.
- * Empty when the file is absent or holds no end mark, so such a file is written whole.
- */
-async function textAfterReleaseEnd(destPath: string): Promise<string> {
-  let existing: string;
-  try {
-    existing = await readFile(destPath, 'utf-8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return '';
-    throw error;
-  }
-  const lines = existing.split('\n');
-  const end = lines.findIndex(isReleaseEndMark);
-  if (end === -1) return '';
-  return lines.slice(end + 1).join('\n');
+/** One workflow file `renderWorkflows` writes: its template and the context it renders with. */
+interface PlannedWorkflow {
+  /** The file's name under `.github/workflows/`. */
+  name: string;
+  templatePath: string;
+  context: TemplateContext;
 }
 
 /**
- * Write one rendered workflow file with its mark: the whole-file mark on line 1, or, for
- * `release.yml`, whose template renders its own begin and end marks, the existing file's
- * text after its end mark appended unchanged.
+ * The D1 database the per-type worker `deploy.yml` offers by default: the first one bound by the
+ * first worker, in manifest order, that binds one. Undefined when no worker binds a D1 database.
  */
-async function writeWorkflow(destPath: string, destRelPath: string, rendered: string): Promise<void> {
-  await mkdir(path.dirname(destPath), { recursive: true });
-  if (destRelPath === RELEASE_WORKFLOW) {
-    const kept = await textAfterReleaseEnd(destPath);
-    await writeFile(destPath, rendered + kept, 'utf-8');
-    return;
+function deployDatabase(components: Component[], databases: DatabaseResource[]): DatabaseResource | undefined {
+  for (const component of components) {
+    if (component.type !== 'worker') continue;
+    const d1 = resolveBoundDatabases(component, databases).find((db) => db.type === 'd1');
+    if (d1) return d1;
   }
-  await writeFile(destPath, `${WHOLE_FILE_MARK}\n${rendered}`, 'utf-8');
+  return undefined;
 }
 
 /**
- * Render GitHub workflow templates from `templates/.github/workflows/` into
- * `<projectRoot>/.github/workflows/`.
+ * Every workflow file create-gco-app writes for `context`'s components and databases, in write order.
  *
  * Layout conventions:
  * - `common/` renders once (e2e/release/renovate/etc.), with a small feature
@@ -176,43 +162,29 @@ async function writeWorkflow(destPath: string, destRelPath: string, rendered: st
  * - `{website,worker,go}/ci-like.yml.eta` renders once per component.
  * - `{worker,go}/deploy.yml.eta` renders once per component type.
  * - `{d1,postgres}/ci.yml.eta` renders once per database resource of its type.
- *
- * Every file carries its mark (`src/generated/marks.ts`): `release.yml` is generated
- * from line 1 through its end mark, and keeps what an existing copy holds after it;
- * every other file opens with the whole-file mark.
  */
-export async function renderWorkflows(
-  projectRoot: string,
-  context: TemplateContext,
-): Promise<string[]> {
+async function planWorkflows(context: TemplateContext): Promise<PlannedWorkflow[]> {
   const components = context.components ?? [];
+  const databases = context.databases ?? [];
   const workflowContext = buildWorkflowContext(context, components);
   const workflowsTemplateDir = path.join(TEMPLATES_DIR, '.github', 'workflows');
-  const workflowsDestDir = path.join(projectRoot, '.github', 'workflows');
-
-  await mkdir(workflowsDestDir, { recursive: true });
-
-  const written: string[] = [];
+  const planned: PlannedWorkflow[] = [];
 
   const commonDir = path.join(workflowsTemplateDir, 'common');
   for (const relPath of await collectFiles(commonDir)) {
-    if (!shouldRenderCommonWorkflow(relPath, components, context.databases ?? [])) {
-      continue;
-    }
-
-    const srcPath = path.join(commonDir, relPath);
-    const destRelPath = templateDestPath(relPath);
-    const destPath = path.join(workflowsDestDir, destRelPath);
-    const rendered = await renderTemplate(srcPath, {
-      ...workflowContext,
-      workflowFileName: destRelPath,
-      ...(destRelPath === RELEASE_WORKFLOW
-        ? { releaseMarks: { begin: RELEASE_BEGIN_MARK, end: RELEASE_END_MARK } }
-        : {}),
+    if (!shouldRenderCommonWorkflow(relPath, components, databases)) continue;
+    const name = templateDestPath(relPath);
+    planned.push({
+      name,
+      templatePath: path.join(commonDir, relPath),
+      context: {
+        ...workflowContext,
+        workflowFileName: name,
+        ...(name === RELEASE_WORKFLOW
+          ? { releaseMarks: { begin: RELEASE_BEGIN_MARK, end: RELEASE_END_MARK } }
+          : {}),
+      },
     });
-
-    await writeWorkflow(destPath, destRelPath, rendered);
-    written.push(path.join('.github', 'workflows', destRelPath));
   }
 
   for (const type of COMPONENT_WORKFLOW_TYPES) {
@@ -221,34 +193,34 @@ export async function renderWorkflows(
 
     const typeDir = path.join(workflowsTemplateDir, type);
     for (const relPath of await collectFiles(typeDir)) {
+      const templatePath = path.join(typeDir, relPath);
       if (relPath === 'deploy.yml.eta') {
-        const destRelPath = typeWorkflowFileName(type, relPath);
-        const srcPath = path.join(typeDir, relPath);
-        const destPath = path.join(workflowsDestDir, destRelPath);
-        const rendered = await renderTemplate(srcPath, {
-          ...workflowContext,
-          workflowFileName: destRelPath,
+        const name = typeWorkflowFileName(type, relPath);
+        planned.push({
+          name,
+          templatePath,
+          context: {
+            ...workflowContext,
+            workflowFileName: name,
+            ...(type === 'worker' ? { deployDatabase: deployDatabase(components, databases) } : {}),
+          },
         });
-
-        await writeWorkflow(destPath, destRelPath, rendered);
-        written.push(path.join('.github', 'workflows', destRelPath));
         continue;
       }
 
       for (const component of typeComponents) {
-        const destRelPath = componentWorkflowFileName(component, relPath);
-        const srcPath = path.join(typeDir, relPath);
-        const destPath = path.join(workflowsDestDir, destRelPath);
-        const rendered = await renderTemplate(srcPath, {
-          ...workflowContext,
-          componentName: component.name,
-          componentPath: component.path,
-          componentDatabases: resolveBoundDatabases(component, context.databases ?? []),
-          workflowFileName: destRelPath,
+        const name = componentWorkflowFileName(component, relPath);
+        planned.push({
+          name,
+          templatePath,
+          context: {
+            ...workflowContext,
+            componentName: component.name,
+            componentPath: component.path,
+            componentDatabases: resolveBoundDatabases(component, databases),
+            workflowFileName: name,
+          },
         });
-
-        await writeWorkflow(destPath, destRelPath, rendered);
-        written.push(path.join('.github', 'workflows', destRelPath));
       }
     }
   }
@@ -258,27 +230,97 @@ export async function renderWorkflows(
   // `context.databases` rather than the component loop. Filename mirrors the
   // component convention (`<type>-<name>-ci.yml`), e.g. `d1-main-ci.yml`.
   for (const dbType of ['d1', 'postgres'] as const) {
-    const typeDatabases = (context.databases ?? []).filter((db) => db.type === dbType);
+    const typeDatabases = databases.filter((db) => db.type === dbType);
     if (typeDatabases.length === 0) continue;
     const dbDir = path.join(workflowsTemplateDir, dbType);
     for (const relPath of await collectFiles(dbDir)) {
       for (const database of typeDatabases) {
-        const baseName = templateDestPath(path.basename(relPath));
-        const destRelPath = `${dbType}-${database.name}-${baseName}`;
-        const srcPath = path.join(dbDir, relPath);
-        const destPath = path.join(workflowsDestDir, destRelPath);
-        const rendered = await renderTemplate(srcPath, {
-          ...workflowContext,
-          componentName: database.name,
-          componentPath: database.path,
-          workflowFileName: destRelPath,
+        const name = `${dbType}-${database.name}-${templateDestPath(path.basename(relPath))}`;
+        planned.push({
+          name,
+          templatePath: path.join(dbDir, relPath),
+          context: {
+            ...workflowContext,
+            componentName: database.name,
+            componentPath: database.path,
+            workflowFileName: name,
+          },
         });
-
-        await writeWorkflow(destPath, destRelPath, rendered);
-        written.push(path.join('.github', 'workflows', destRelPath));
       }
     }
   }
 
-  return written;
+  return planned;
+}
+
+/**
+ * The name, under `.github/workflows/`, of every workflow file create-gco-app writes for these
+ * components and databases. A file under any other name is the product's own.
+ */
+export async function plannedWorkflowNames(
+  components: Component[],
+  databases: DatabaseResource[],
+): Promise<string[]> {
+  const context: TemplateContext = {
+    projectName: 'plan',
+    org: 'plan',
+    orgRepo: 'plan/plan',
+    domain: 'plan.invalid',
+    components,
+    databases,
+  };
+  return (await planWorkflows(context)).map((workflow) => workflow.name);
+}
+
+async function readIfExists(file: string): Promise<string | undefined> {
+  try {
+    return await readFile(file, 'utf-8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+}
+
+/**
+ * Refuse, naming it, the first existing workflow file `context` would write that lacks its marks
+ * (`src/generated/workflow.ts`). Writes nothing: `add` calls it before its first write, so a refused
+ * command leaves the project as it found it.
+ */
+export async function assertWorkflowsWritable(projectRoot: string, context: TemplateContext): Promise<void> {
+  for (const { name } of await planWorkflows(context)) {
+    const rel = path.posix.join('.github', 'workflows', name);
+    const existing = await readIfExists(path.join(projectRoot, rel));
+    if (existing === undefined) continue;
+    const problem = workflowMarkProblem(rel, existing);
+    if (problem !== undefined) throw unmarkedWorkflowError(rel, problem);
+  }
+}
+
+/**
+ * Render GitHub workflow templates from `templates/.github/workflows/` into
+ * `<projectRoot>/.github/workflows/` (layout: `planWorkflows`).
+ *
+ * Each file's generated part is written by its marks (`src/generated/workflow.ts`): a missing
+ * file is written; `release.yml` is generated from line 1 through its end mark and keeps what an
+ * existing copy holds after it; every other file is generated whole and opens with the whole-file
+ * mark. An existing file without its marks is refused, naming it, before any file is written.
+ */
+export async function renderWorkflows(
+  projectRoot: string,
+  context: TemplateContext,
+): Promise<string[]> {
+  const workflowsDestDir = path.join(projectRoot, '.github', 'workflows');
+  const files: { rel: string; dest: string; text: string }[] = [];
+  for (const workflow of await planWorkflows(context)) {
+    const rel = path.posix.join('.github', 'workflows', workflow.name);
+    const dest = path.join(workflowsDestDir, workflow.name);
+    const rendered = await renderTemplate(workflow.templatePath, workflow.context);
+    files.push({ rel, dest, text: mergeWorkflow(rel, await readIfExists(dest), rendered) });
+  }
+
+  await mkdir(workflowsDestDir, { recursive: true });
+  for (const file of files) {
+    await writeFile(file.dest, file.text, 'utf-8');
+  }
+  return files.map((file) => path.join('.github', 'workflows', path.basename(file.rel)));
 }

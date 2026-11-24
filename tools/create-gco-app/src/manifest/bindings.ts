@@ -16,9 +16,19 @@ export function boundDatabaseNames(component: Component): string[] {
     const listed: unknown = component.databases;
     return Array.isArray(listed) ? listed.filter((n): n is string => typeof n === 'string') : [];
   }
+  return typedBindings(component)
+    .filter((b) => b.kind === 'd1')
+    .map((b) => b.to);
+}
+
+/** A worker's typed bindings, in `.gco.spec.json` order; none for any other component type. */
+export function typedBindings(component: Component): Binding[] {
+  if (component.type !== 'worker') return [];
   const bindings: unknown = component.bindings;
   return Array.isArray(bindings)
-    ? (bindings as Binding[]).filter((b) => b?.kind === 'd1' && typeof b.to === 'string').map((b) => b.to)
+    ? (bindings as Binding[]).filter(
+        (b) => (BINDING_KIND_NAMES as readonly unknown[]).includes(b?.kind) && typeof b.to === 'string',
+      )
     : [];
 }
 

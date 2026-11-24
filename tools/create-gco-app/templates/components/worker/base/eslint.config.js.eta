@@ -8,6 +8,20 @@ import rules from '@galanov-and-co/eslint-rules';
 import { defineConfig } from 'eslint/config';
 import globals from 'globals';
 
+import { bindings } from './src/worker.generated.ts';
+
+/** The D1 bindings `src/worker.generated.ts` lists. */
+const d1Bindings = bindings.filter((binding) => binding.kind === 'd1');
+
+// `local/schema-ownership` takes one schema package. A worker bound to a second D1 database would check only one of
+// them, so lint stops here rather than pass the other unchecked.
+if (d1Bindings.length > 1) {
+  throw new Error(
+    `eslint.config.js: local/schema-ownership checks one D1 schema package, and this worker binds ` +
+      `${d1Bindings.length} (${d1Bindings.map((binding) => binding.package).join(', ')}).`,
+  );
+}
+
 export default defineConfig([
   {
     ignores: ['dist', 'coverage', '.unit-tests', 'node_modules', '.wrangler', 'src/generated'],
@@ -35,16 +49,21 @@ export default defineConfig([
     files: ['src/**/*.ts'],
   },
 
-<% const dbs = it.componentDatabases || []; -%>
-<% if (dbs.length > 0) { -%>
   // ============================================================================
-  // Architecture enforcement (local plugin rules)
+  // Architecture enforcement (local plugin rules), for a worker bound to a D1 database
   // ============================================================================
-  {
+  ...d1Bindings.map((binding) => ({
     files: ['src/**/*.ts'],
     plugins: { local: rules },
     rules: {
-<%= it.slot('eslint-schema-ownership', { indent: '      ' }) -%>
+      'local/schema-ownership': [
+        'error',
+        {
+          schemaPackage: `${binding.package}/schema`,
+          // allowBareImport: ['module-name'] -- add modules here if they need bare schema access
+          exemptDirs: ['middleware'],
+        },
+      ],
       'local/require-d1-session': [
         'error',
         {
@@ -52,9 +71,8 @@ export default defineConfig([
         },
       ],
     },
-  },
+  })),
 
-<% } -%>
   // ============================================================================
   // Test Files (run under @cloudflare/vitest-plugin, simulates Workers environment)
   // ============================================================================

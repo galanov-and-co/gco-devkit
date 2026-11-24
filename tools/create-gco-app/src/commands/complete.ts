@@ -1,5 +1,6 @@
 import { findProjectRoot } from '../manifest/find.js';
 import { readManifest } from '../manifest/read.js';
+import { BINDING_KIND_NAMES } from '../manifest/bindings.js';
 
 export const COMPLETE_SUBCOMMAND = '__complete';
 
@@ -72,6 +73,7 @@ async function candidatesFor(prev: string[], cur: string): Promise<string[]> {
       if (verb === 'binding') return await listBindableComponentNames();
       return [];
     }
+    if (verb === 'binding') return await listBindingCandidates(positional.slice(2));
     return [];
   }
 
@@ -148,6 +150,29 @@ async function listBindableComponentNames(): Promise<string[]> {
     return manifest.spec.components
       .filter((c) => c.type === 'worker' || c.type === 'go')
       .map((c) => c.name);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The next token of `add binding <component> …`: a worker takes a binding kind, then a database of that kind; a Go
+ * service takes its Postgres database alone.
+ */
+async function listBindingCandidates(after: string[]): Promise<string[]> {
+  try {
+    const root = await findProjectRoot(process.cwd());
+    const { spec } = await readManifest(root);
+    const [componentName, kind] = after;
+    const component = spec.components.find((c) => c.name === componentName);
+    if (component?.type === 'worker') {
+      if (after.length === 1) return [...BINDING_KIND_NAMES];
+      if (after.length === 2) return spec.databases.filter((d) => d.type === kind).map((d) => d.name);
+    }
+    if (component?.type === 'go' && after.length === 1) {
+      return spec.databases.filter((d) => d.type === 'postgres').map((d) => d.name);
+    }
+    return [];
   } catch {
     return [];
   }

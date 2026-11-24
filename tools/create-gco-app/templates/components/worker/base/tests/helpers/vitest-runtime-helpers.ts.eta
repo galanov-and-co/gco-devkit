@@ -1,17 +1,11 @@
-<% const dbs = it.componentDatabases || []; -%>
 // noinspection ES6PreferShortImport
 
-<% if (dbs.length > 0) { -%>
 import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin';
-<% } else { -%>
-// No bound D1 databases — `readD1Migrations` is referenced only as a type
-// (`typeof readD1Migrations` below), so it is a type-only import; the value
-// import would fail check-only lint (`@typescript-eslint/consistent-type-imports`).
-import { cloudflareTest } from '@cloudflare/vitest-plugin';
-import type { readD1Migrations } from '@cloudflare/vitest-plugin';
-<% } -%>
+import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import type { ViteUserConfig } from 'vitest/config';
+
+import { bindings } from '../../src/worker.generated.js';
 
 interface WorkersRuntimeConfigOptions {
   projectRoot: string;
@@ -20,7 +14,10 @@ interface WorkersRuntimeConfigOptions {
 
 type WorkersMigrations = Awaited<ReturnType<typeof readD1Migrations>>;
 
-let workersMigrationsPromise: Promise<WorkersMigrations> | undefined;
+/** Each bound D1 database's migrations, by its binding's env name. */
+type MigrationsByBinding = Record<string, WorkersMigrations>;
+
+let workersMigrationsPromise: Promise<MigrationsByBinding> | undefined;
 const cloudflarePluginsByConfigPath = new Map<string, NonNullable<ViteUserConfig['plugins']>>();
 
 export async function createWorkersRuntimeConfig(
@@ -40,31 +37,59 @@ export async function createWorkersRuntimeConfig(
   };
 }
 
-async function getWorkersMigrations(<%= dbs.length === 0 ? '_projectRoot' : 'projectRoot' %>: string): Promise<WorkersMigrations> {
+/** The generated list, read through its common shape: an empty list's element type is `never`. */
+const listed: readonly {
+  readonly name: string;
+  readonly kind: string;
+  readonly package: string;
+}[] = bindings;
+
+/**
+ * Every bound D1 database's migrations, one list per database, keyed by its binding's env name. Each
+ * database's schemas are the directories holding `migrations/` in its package, read in name order, so
+ * `create-gco-app add schema` reaches the tests with no edit to this worker.
+ */
+async function getWorkersMigrations(projectRoot: string): Promise<MigrationsByBinding> {
   if (!workersMigrationsPromise) {
-<% if (dbs.length === 0) { -%>
-    // No bound D1 databases — emit an empty migration array. `_projectRoot` is
-    // unused here (no migration dirs to resolve) but kept for a uniform
-    // signature with the bound-D1 case; `void` marks it deliberately unused so
-    // `eslint . --fix` (which cannot delete a parameter) stays green.
-    void _projectRoot;
-    workersMigrationsPromise = Promise.resolve([] as unknown as WorkersMigrations);
-<% } else { -%>
     workersMigrationsPromise = (async () => {
-      const allMigrations: WorkersMigrations[] = await Promise.all([
-<%= it.slot('test-migrations', { indent: '        ' }) -%>
-      ]);
-      return allMigrations.flat();
+      const d1 = listed.filter((binding) => binding.kind === 'd1');
+      const perDatabase = await Promise.all(
+        d1.map((binding) => readDatabaseMigrations(projectRoot, binding.package)),
+      );
+      return Object.fromEntries(d1.map((binding, index) => [binding.name, perDatabase[index]!]));
     })();
-<% } -%>
   }
 
   return workersMigrationsPromise;
 }
 
+/** One D1 package's migrations: each `<schema>/migrations` directory under it, in name order. */
+async function readDatabaseMigrations(
+  projectRoot: string,
+  packageName: string,
+): Promise<WorkersMigrations> {
+  const packageDir = path.join(projectRoot, 'node_modules', ...packageName.split('/'));
+  const schemas = readdirSync(packageDir, { withFileTypes: true })
+    .filter(
+      (entry) =>
+        entry.isDirectory() && entry.name !== 'node_modules' && !entry.name.startsWith('.'),
+    )
+    .filter((entry) =>
+      readdirSync(path.join(packageDir, entry.name), { withFileTypes: true }).some(
+        (child) => child.isDirectory() && child.name === 'migrations',
+      ),
+    )
+    .map((entry) => entry.name)
+    .sort();
+  const perSchema = await Promise.all(
+    schemas.map((schema) => readD1Migrations(path.join(packageDir, schema, 'migrations'))),
+  );
+  return perSchema.flat();
+}
+
 function createCloudflarePlugins(
   wranglerConfigPath: string,
-  migrations: WorkersMigrations,
+  migrations: MigrationsByBinding,
 ): NonNullable<ViteUserConfig['plugins']> {
   const cachedPlugins = cloudflarePluginsByConfigPath.get(wranglerConfigPath);
   if (cachedPlugins) {

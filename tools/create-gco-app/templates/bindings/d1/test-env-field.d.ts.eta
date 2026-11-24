@@ -1,1 +1,0 @@
-DB_<%= it.binding.name.toUpperCase() %>: D1Database;

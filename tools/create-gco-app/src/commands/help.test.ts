@@ -52,6 +52,12 @@ async function runCli(args: string[]): Promise<{ stdout: string; stderr: string;
   });
 }
 
+describe('help: add binding', () => {
+  it('names the kind form for a worker and the two-argument form for a Go service', () => {
+    expect(HELP_TEXT).toContain('add binding  <worker> d1 <db> | <go-service> <db>');
+  });
+});
+
 describe('HELP_TEXT content', () => {
   it('documents every top-level command', () => {
     for (const cmd of ['create', 'add', 'dev', 'completion', 'help']) {
