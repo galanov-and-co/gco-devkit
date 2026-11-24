@@ -90,9 +90,7 @@ describe('isDirectExecution', () => {
       expect(isDirectExecution(source)).toBe(true);
       expect(isDirectExecution(link)).toBe(true);
       expect(isDirectExecution(path.join(PACKAGE_DIR, 'package.json'))).toBe(false);
-      expect(isDirectExecution(path.join(os.tmpdir(), 'capture-animation-no-such-file.js'))).toBe(
-        false,
-      );
+      expect(isDirectExecution(path.join(consumer, 'no-such-file.js'))).toBe(false);
       expect(isDirectExecution(undefined)).toBe(false);
     } finally {
       fs.rmSync(path.dirname(link), { recursive: true, force: true });
