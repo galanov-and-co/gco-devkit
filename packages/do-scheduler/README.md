@@ -79,7 +79,7 @@ export class Room extends DurableObject<Env> {
 | `rearmIfPending()` | Called first by `fetch`, every RPC method and the WebSocket handlers, never by `alarm()`. Performs a marked re-arm and resolves to whether it found the mark. Never throws. |
 | `rearmPending` | Read-only and synchronous: whether a re-arm is marked. |
 | `status()` | Reads the next alarm, the failed tasks, the pause and the trip. Writes nothing. Rejects while the trip cannot be read. |
-| `resetBreaker()` | Clears a trip whose cause was data, and re-arms as [the guard](#what-the-guard-allows) allows. On an object whose trip reads as clear it does so only when its last reset's re-arm failed or the alarm awaits repair ([The alarm](#the-alarm)); otherwise it writes nothing. |
+| `resetBreaker()` | Clears a trip whose cause was data, and re-arms as [the guard](#what-the-guard-allows) allows. On an object whose trip reads as clear, after storage calls that all succeeded, it writes nothing. |
 
 - A name not in `tasks` does not compile, and is refused at run time.
 - `ref` is text naming the row the task is for; leave it out for an object-wide task. A row carries no payload: the
@@ -156,18 +156,13 @@ These bullets state what the scheduler does when [the guard](#what-the-guard-all
   moving the task that holds the alarm's time to a later time leaves the alarm where it was, and that wake finds nothing
   due.
 - While a run is in progress, no `schedule()` or `cancel()`, from a handler or a concurrent call, touches the alarm. The
-  run ends by setting the alarm to the earliest `due_at`, or deleting it; when that read fails, it sets the alarm one
-  minute out, so armed rows are not left without a wake.
+  run ends by setting the alarm to the earliest `due_at`, or deleting it.
 - A `schedule()` or `cancel()` outside a run that finds no alarm while rows are armed sets it to the earliest `due_at`,
   as after something else deleted the alarm.
 - Concurrent calls that set the alarm compare against the time it is being set to, so it ends at the earliest of them.
-  When a `setAlarm()` or `deleteAlarm()` fails, or a `schedule()`, `cancel()` or re-arm cannot read the alarm, the alarm
-  awaits repair: a `schedule()` or `cancel()` that failed throws, the next one sets it as above, and so does the next
-  `resetBreaker()`.
 - The run's end sets its time, then lets calls compare against that time while its write is under way, so a `schedule()`
   that lands then, such as one a handler started without awaiting it, still arms its row. When the run's write fails,
-  the failure is logged and the run ends normally: that instance re-arms on its next `schedule()`, `cancel()` or
-  `resetBreaker()`.
+  the failure is logged and the run ends normally.
 
 So the object's code never calls `setAlarm()`, `deleteAlarm()` or defines its own timers: the scheduler owns them.
 
@@ -176,13 +171,16 @@ So the object's code never calls `setAlarm()`, `deleteAlarm()` or defines its ow
 ### What the guard allows
 
 Each `schedule()`, `cancel()` and re-arm, and each wake's end, asks the guard when it acts, again after any alarm read,
-so a trip read that recovers acts on what it finds. The first row that matches decides:
+so a trip read that recovers acts on what it finds. Each cell assumes every storage read and write succeeds, apart from
+the trip read the retry row is about. Apart from that read, a `schedule()`, `cancel()` or `resetBreaker()` whose storage
+read or write fails throws, and after a failed storage call the alarm can be early, late or unset. The first row that
+matches decides:
 
 | State | Guard | A `schedule()`, `cancel()` or re-arm | A wake's end | A wake's due tasks, decided at the wake's start |
 |---|---|---|---|---|
 | Paused | `stop` | Sets nothing | Deletes the alarm | Up to 50, none if the trip is set or cannot be read |
 | Tripped | `stop` | Sets nothing; `resetBreaker()` clears the trip, then acts on the rows below | Deletes the alarm | None |
-| Trip cannot be read | `retry` | With a row armed, holds the alarm at most one minute out | Sets it one minute out, unless it finds no row armed: then deletes it | None |
+| Trip cannot be read | `retry` | With a row armed, sets the alarm one minute out unless it is set no later | With a row armed, sets it one minute out; else deletes it | None |
 | Otherwise | `arm` | As [the alarm](#the-alarm) states | The earliest `due_at`, or deletes it ([the alarm](#the-alarm)) | Up to 50 |
 
 ### The breaker
@@ -230,11 +228,10 @@ first row applies; the due tasks a paused wake leaves wait for the start after t
 
 An alarm that a pause, a spend-limit block or a trip left unset or late comes back on the next call, from its product's
 traffic or its sweep, that starts the object, as [the guard](#what-the-guard-allows) allows. On an instance already
-running, a spend-limit block's unset alarm comes back through a `schedule()`, a `cancel()`, or a `resetBreaker()` when
-it awaits repair ([The alarm](#the-alarm)), and a cleared trip's through `resetBreaker()`, each as the guard allows.
-`start()` never sets the alarm itself, because an alarm-woken constructor can read `getAlarm()` as null with its alarm
-about to run: it marks the re-arm in memory when it finds a row armed, the scheduler neither tripped nor paused, and the
-alarm unset, or still ahead and later than the earliest `due_at`.
+running, the alarm a trip left unset comes back through `resetBreaker()`, as the guard allows. `start()` never sets the
+alarm itself, because an alarm-woken constructor can read `getAlarm()` as null with its alarm about to run: it marks the
+re-arm in memory when it finds a row armed, the scheduler neither tripped nor paused, and the alarm unset, or still
+ahead and later than the earliest `due_at`.
 
 `alarm()` drops the mark as it begins, since its run's end sets or deletes the alarm. Every other entry point calls
 `rearmIfPending()` first; it clears the mark before its first `await` and re-arms as the guard allows. A call that lands
@@ -245,9 +242,8 @@ again as the guard allows, so that wake can make two `setAlarm` calls.
 
 The message "Exceeded the account's spending cap for Durable Objects", from `setAlarm()` or SQL, becomes a typed
 `SpendLimitError`, logged once as `scheduler_spend_limit`. `schedule()`, `cancel()`, `status()` and `resetBreaker()`
-throw it. `start()`, `rearmIfPending()` and `alarm()` log it and do not throw. After a re-arm's failed alarm call, that
-instance re-arms through a `schedule()`, a `cancel()` or a `resetBreaker()`, as the guard allows. A `resetBreaker()`
-whose re-arm failed is retried by the next `resetBreaker()`.
+throw it. `start()`, `rearmIfPending()` and `alarm()` log it and do not throw. A `resetBreaker()` whose re-arm failed is
+retried by the next `resetBreaker()`.
 
 ### Status and the sweep line
 
