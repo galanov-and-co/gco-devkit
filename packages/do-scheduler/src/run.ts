@@ -1,6 +1,7 @@
 /**
- * A run: the due tasks, a batch at a time, until none is due or the wake has run `DUE_BATCH` handlers; the rest runs in
- * the next wake, which the alarm starts at once, so a chain of new refs that are already due is counted wake by wake.
+ * A run: the due tasks, a batch at a time, until none is due or the wake has run `DUE_BATCH` handlers; unless a guard
+ * stops the scheduler, the run's end arms the alarm for the rest at once, so a chain of new refs that are already due
+ * is counted wake by wake.
  * Each task's attempt and next try are written before its handler runs, so a handler that kills the object cannot loop:
  * the retried alarm finds the task not yet due. A success deletes a task that runs once, or moves a repeating one to
  * its first match after now, only if `due_at` still holds the written value, so a task scheduled again during its run
@@ -22,7 +23,7 @@ import type { TaskMap, TaskRun } from './types.js';
 export const DEFAULT_ATTEMPTS = 3;
 /** The wait after a first failed attempt; each later wait doubles it. */
 export const FIRST_RETRY_MS = 60_000;
-/** How many due rows one read takes, and the most handlers one wake runs. */
+/** How many due rows one read takes beyond those this wake has run, and the most handlers one wake runs. */
 export const DUE_BATCH = 50;
 
 /** When the try after `attempt` runs, or `null` after the last. */
@@ -42,8 +43,7 @@ export async function runDue(context: RunContext, tasks: TaskMap): Promise<void>
   const ran = new Set<string>();
   for (;;) {
     // A task a handler scheduled again for a time already past stays due; the run's end arms the alarm for it, so
-    // it runs in the next wake rather than again in this one. The read takes as many more rows as have run, so within
-    // a wake such rows never crowd out the due rows behind them.
+    // it runs in the next wake rather than again in this one. The read takes as many more rows as have run.
     const fresh = dueTasks(storage.sql, Date.now(), DUE_BATCH + ran.size).filter(
       (row) => !ran.has(key(row)),
     );
