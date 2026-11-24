@@ -141,7 +141,7 @@ update, so a task may run twice: write handlers to be safe to repeat.
 ## The alarm
 
 - The scheduler keeps the alarm's time in memory and reads it only when it does not hold it, as at a wake's first call
-  or after a failed alarm write; `start()` and `status()` each read it too.
+  or after a failed alarm write; `status()` reads it too, and so does `start()` unless paused or tripped.
 - In normal operation the alarm holds the earliest `due_at` while a row is armed, and is unset when none is. Among what
   can leave it earlier, later or unset: a moved or cancelled task, a pause, a trip, a restart, a run in progress and a
   storage failure (the bullets below, [the pause](#the-pause) and [the breaker](#the-breaker)). A paused run and a
@@ -229,9 +229,8 @@ the alarm again if a row stays armed, so that wake makes two `setAlarm` calls; o
 The message "Exceeded the account's spending cap for Durable Objects", from `setAlarm()` or SQL, becomes a typed
 `SpendLimitError`, logged once as `scheduler_spend_limit`. `schedule()`, `cancel()`, `status()` and `resetBreaker()` throw
 it. `start()`, `rearmIfPending()` and `alarm()` log it and do not throw. After a failed re-arm, that instance re-arms
-through a `schedule()` or `cancel()`, or a `resetBreaker()` when the alarm awaits repair, and its next start marks
-the re-arm again. A `resetBreaker()` whose re-arm failed
-is retried by the next `resetBreaker()`.
+through a `schedule()` or `cancel()`, or a `resetBreaker()` when the alarm awaits repair. A `resetBreaker()` whose
+re-arm failed is retried by the next `resetBreaker()`.
 
 ### Status and the sweep line
 
@@ -291,11 +290,12 @@ Rows written, as each statement's `rowsWritten` reports them under workerd:
 | Creating the table | Once per object, at its first `schedule()`, with one KV write (the daily step's first time) |
 | The daily step | One KV write, none after a full batch, plus one row per row deleted, at most 1,000 a step |
 
-Reads: the scheduler reads the alarm only when it does not hold its time in memory; `start()` and `status()` each read
-it too. Unless paused or tripped, a start that finds the alarm unset or still ahead also reads one row per entry in the
-object's SQLite schema and, if the scheduler's table exists, one more: 7 rows on the test fixture. The failed count and
-list read 1,100 rows at 1,000 failed rows and the same at 5,000; rows that are only armed add no read. When the oldest failed row is past 30 days, the daily step also deletes: a full batch read 5,000 rows, and
-a delete that found only rows with a next run read 4.
+Reads: the scheduler reads the alarm only when it does not hold its time in memory; `status()` reads it too, and so does
+`start()` unless paused or tripped. A start that finds the alarm unset or still ahead then also reads one row per entry
+in the object's SQLite schema and, if the scheduler's table exists, one more: 7 rows on the test fixture. The failed
+count and list read 1,100 rows at 1,000 failed rows and the same at 5,000; rows that are only armed add no read. When
+the oldest failed row is past 30 days, the daily step also deletes: a full batch read 5,000 rows, and a delete that
+found only rows with a next run read 4.
 
 ## Logs
 
