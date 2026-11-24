@@ -11,7 +11,16 @@ gco-doctor --list            # list available rules
 ```
 
 Rules: `scaffold`, `assets`, `seo`, `db-structure`, `i18n`, `project-profile`,
-`expo-notifier`, `supply-chain-gate`, `deploy`, `goose-version`. Exits non-zero if any rule reports an error.
+`expo-notifier`, `supply-chain-gate`, `deploy`, `goose-version`, `binding-parity`. Exits non-zero if any rule
+reports an error.
+
+`binding-parity` holds a Worker's D1 bindings in `.gco.spec.json`, in its generated
+`src/worker.generated.ts` and in each env the template writes (the top level, `[env.staging]`
+and `[env.production]`) of the generated bindings region of its `wrangler.toml` to one set of
+binding names. A binding one of them lacks, or holds that the manifest does not, is an error
+naming the file and the env, even when the region holds no block for that env. So is a
+missing generated file, a region that never closes, and a region that is not TOML. A Worker
+whose `wrangler.toml` has no region, one scaffolded before create-gco-app 10, is not read.
 
 `goose-version` holds a Go service's goose library to the goose the project's Postgres
 database package runs. That one is the version in the installed
