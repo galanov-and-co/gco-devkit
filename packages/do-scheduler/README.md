@@ -2,8 +2,8 @@
 
 The one owner of a Durable Object's alarm. An object has one alarm; the scheduler keeps tasks by name and ref in a
 table it creates itself, runs each once or on a cron expression, runs the due ones when the alarm fires, retries
-failures with backoff, and calls `setAlarm()` only when the alarm's time may change. It stops an alarm loop on its own, has
-a pause switch, and reports a spend-limit block as a typed error.
+failures with backoff, and calls `setAlarm()` only when the alarm's time may change. It stops an alarm loop that keeps
+the object awake on its own, has a pause switch, and reports a spend-limit block as a typed error.
 
 At runtime it depends only on [`cron-parser`](https://www.npmjs.com/package/cron-parser) and its `luxon`
 dependency, both MIT. It imports the parser's own module, not the package root, whose crontab-file parser requires
@@ -111,8 +111,8 @@ that keeps failing. Each call writes 2 rows.
 
 ## A run
 
-When the alarm fires, the scheduler reads the due tasks in due order, 50 more than have already run at a time, until
-none is due. For each:
+When the alarm fires, the scheduler reads the due tasks in due order, a batch at a time, until none is due or the wake
+has run 50 handlers; the rest runs in the next wake, which the alarm starts at once. For each:
 
 1. It writes the task's attempt number and its next try, and waits for the write to commit, before the handler runs.
    A handler that resets the object therefore cannot loop: the retried alarm finds the task not yet due. A row that
@@ -135,8 +135,11 @@ none is due. For each:
    forever. So is a repeating row whose expression no longer parses: it gets `failed_at` and no `due_at`.
 
 A handler that schedules its own task again for a time already past runs once in this run; the run's end arms the
-alarm for it, so it runs again in the next wake. The handler's own writes are not in a transaction with the row's
-update, so a task may run twice: write handlers to be safe to repeat.
+alarm for it, so it runs again in the next wake. A new ref a handler schedules for now or earlier runs in the same wake
+while the wake has run fewer than 50 handlers, so a chain of them is counted wake by wake. Fifty rows that each schedule
+themselves again into the past fill every wake, so a row due after them waits while the breaker counts that loop. The
+handler's own writes are not in a transaction with the row's update, so a task may run twice: write handlers to be safe
+to repeat.
 
 ## The alarm
 
@@ -212,8 +215,8 @@ its trip cannot be read.
 
 ### The start and the re-arm
 
-An alarm that a pause, a spend-limit block or a trip left unset or late comes back on the next call that starts the object, from
-its product's traffic or its sweep. On an instance already running, a spend-limit block's unset alarm comes back
+An alarm that a pause, a spend-limit block or a trip left unset or late comes back on the next call, from its product's
+traffic or its sweep, that starts the object and leaves it neither paused nor tripped. On an instance already running, a spend-limit block's unset alarm comes back
 through a `schedule()` or `cancel()`, or a `resetBreaker()` when it awaits repair ([The alarm](#the-alarm)), and a
 cleared trip's through `resetBreaker()`. `start()` never sets the alarm itself, because an alarm-woken constructor can read
 `getAlarm()` as null with its alarm about to run: it marks the re-arm in memory when it finds a row armed, the
@@ -237,7 +240,7 @@ re-arm failed is retried by the next `resetBreaker()`.
 `status()` returns `nextAlarm`, `paused`, `trip` (its time and version, or `null`), `failedTaskCount` (counted up to 1,000,
 so 1,000 means 1,000 or more) and `failedTasks` (the oldest 100). It only reads, and never runs the daily step.
 
-`logSweepSummary(className, statuses)` is a pure function, importable with no Durable Object context. A product's
+`logSweepSummary(className, statuses)` is a plain function, importable with no Durable Object context. A product's
 periodic sweep calls it once per class with that class's `status()` results, and it logs one `do_sweep_summary` line with
 `class`, `objects`, `tripped` and `failedTasks`, however many objects there are. `failedTasks` sums the objects' counts, so
 it is a lower bound when any object is at 1,000.
