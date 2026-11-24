@@ -35,14 +35,14 @@ const onePostgresDatabase: ManifestExpectation = (_components, databases) => {
   return found ? [found] : [];
 };
 
-/**
- * A non-worker's `databases` is a list of names: the compose renderer indexes it, so a string would read as its first
- * letter. The printed fix keeps only names the component can bind, so applying it is accepted on the next run.
- */
 /** The sentence naming the names a printed fix leaves out, none of which is a `dbType` database in the manifest. */
 const leaveOut = (missing: string[], dbType: string): string =>
   ` Leave out ${quotedList(missing)}: the manifest has no ${dbType} database of ${missing.length > 1 ? 'those names' : 'that name'}.`;
 
+/**
+ * A non-worker's `databases` is a list of names: the compose renderer indexes it, so a string would read as its first
+ * letter. The printed fix keeps only names the component can bind, so applying it is accepted on the next run.
+ */
 const databasesAreNames: ManifestExpectation = (components, databases) =>
   components
     .filter((c) => c.type !== 'worker' && c.databases !== undefined)
@@ -57,8 +57,7 @@ const databasesAreNames: ManifestExpectation = (components, databases) =>
       const dbType = bindableDbType(c.type);
       const kept = dbType === null ? [] : named.filter((n) => findBoundDatabase(c.type, databases, n));
       const missing = named.filter((n) => !kept.includes(n));
-      const leftOut =
-        missing.length > 0 ? leaveOut(missing, `${dbType}`) : '';
+      const leftOut = missing.length > 0 && dbType !== null ? leaveOut(missing, dbType) : '';
       const why = dbType === null ? `a ${c.type} binds no database` : `it names no ${dbType} database in the manifest`;
       return {
         mismatch: `Component "${c.type}/${c.name}" in ${SPEC_FILENAME} has "databases": ${JSON.stringify(value)}, which is not a list of database names.`,
