@@ -113,8 +113,8 @@ that keeps failing. Each call writes 2 rows.
 ## A run
 
 When the alarm fires, the scheduler reads the due tasks in due order, a batch at a time, until none is due or the wake
-has run 50 handlers; unless the pause or the breaker stops the scheduler, the rest runs in the next wake, which the
-run's end arms at once. For each:
+has run 50 handlers; unless the pause or the breaker stops the scheduler, the run's end then arms the alarm at once
+for the rest. For each:
 
 1. It writes the task's attempt number and its next try, and waits for the write to commit, before the handler runs.
    A handler that resets the object therefore cannot loop: the retried alarm finds the task not yet due. A row that
@@ -137,8 +137,8 @@ run's end arms at once. For each:
    forever. So is a repeating row whose expression no longer parses: it gets `failed_at` and no `due_at`.
 
 A handler that schedules its own task again for a time already past runs once in this run; the run's end arms the
-alarm for it, so it runs again in the next wake. A new ref a handler schedules for now or earlier runs in the same wake
-while the wake has run fewer than 50 handlers, so a chain of them is counted wake by wake. Fifty rows that each schedule
+alarm for it, so it runs again in a later wake. A new ref a handler schedules for now or earlier runs in the same wake
+unless the wake reaches 50 handlers first, so a chain of them is counted wake by wake. Fifty rows that each schedule
 themselves again into the past fill every wake, so a row due after them waits while the breaker counts that loop. The
 handler's own writes are not in a transaction with the row's update, so a task may run twice: write handlers to be safe
 to repeat.
