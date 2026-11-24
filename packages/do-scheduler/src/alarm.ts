@@ -77,9 +77,8 @@ export class AlarmKeeper {
   }
 
   /**
-   * The re-arm a start marked, or a `resetBreaker()`'s: sets the alarm to `time`, the earliest `due_at`, or, while the trip
-   * cannot be read, keeps the retry alarm. Outside a run only, and only while nothing stops the scheduler; a run's end
-   * sets or deletes the alarm itself.
+   * The re-arm a start marked, or a `resetBreaker()`'s, for `time`, the earliest `due_at`, as the guard allows. Outside a
+   * run only: a run's end sets or deletes the alarm itself.
    */
   async rearm(time: number | null): Promise<void> {
     if (this.#running || time === null) {

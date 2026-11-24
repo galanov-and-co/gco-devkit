@@ -118,6 +118,6 @@ export interface Scheduler<Name extends string> {
   rearmIfPending(): Promise<boolean>;
   /** Reads the alarm, the failed tasks, the pause and the trip. Writes nothing. */
   status(): Promise<SchedulerStatus>;
-  /** Clears a trip whose cause was data, and re-arms unless paused. */
+  /** Clears a trip whose cause was data, and re-arms as the guard allows. */
   resetBreaker(): Promise<void>;
 }
