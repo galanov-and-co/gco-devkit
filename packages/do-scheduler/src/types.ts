@@ -11,7 +11,7 @@ export interface TaskDefinition {
   run(task: TaskRun): Promise<void> | void;
   /** How many attempts the task gets before it gives up; 3 when left out. */
   attempts?: number;
-  /** Runs once after the last attempt fails. The row was already marked failed, ahead of that attempt. */
+  /** Runs after the last attempt fails, best effort. The row was already marked failed, ahead of that attempt. */
   giveUp?(task: TaskRun & { error: unknown }): Promise<void> | void;
 }
 
@@ -19,11 +19,49 @@ export interface TaskDefinition {
 export type TaskMap = Record<string, TaskDefinition>;
 
 export interface SchedulerOptions {
-  /**
-   * The breaker's limit on alarm wakes in an hour. Accepted and validated here; this version of the package
-   * does not enforce it yet (README, "Not in this version").
-   */
+  /** The breaker's limit on alarm wakes in an hour; 1,000 when left out. The wake past it trips. */
   maxWakesPerHour?: number;
+  /** The object's class, named in the trip event. */
+  className?: string;
+  /** The code version the object runs, from its version metadata binding: recorded by a trip, compared at start. */
+  version?: SchedulerVersion;
+  /**
+   * The pause switch, from an env var as it stands: every value but `undefined`, `null`, `false` and `''` pauses. While
+   * paused, nothing sets the alarm.
+   */
+  paused?: boolean | string | number | null;
+}
+
+/** The fields of Cloudflare's version metadata binding that the breaker keeps. */
+export interface SchedulerVersion {
+  id: string;
+  tag: string;
+  timestamp: string;
+}
+
+/** A recorded breaker trip: when, and under which version (`null` with no version option). */
+export interface BreakerTrip {
+  at: number;
+  version: SchedulerVersion | null;
+}
+
+/** A task that ran out of attempts. */
+export interface FailedTaskStatus {
+  task: string;
+  /** `undefined` for an object-wide task. */
+  ref: string | undefined;
+  failedAt: number;
+}
+
+/** What `status()` reads. */
+export interface SchedulerStatus {
+  nextAlarm: number | null;
+  paused: boolean;
+  trip: BreakerTrip | null;
+  /** The failed tasks, counted up to 1,000: a value of 1,000 means 1,000 or more. */
+  failedTaskCount: number;
+  /** The oldest 100 failed tasks. */
+  failedTasks: FailedTaskStatus[];
 }
 
 /** Where and when a task runs once. */
@@ -66,4 +104,20 @@ export interface Scheduler<Name extends string> {
   cancel(name: Name, target?: TaskTarget): Promise<void>;
   /** The object's `alarm()` handler delegates here. Never throws. */
   alarm(): Promise<void>;
+  /**
+   * Awaited once in the object's constructor, inside `blockConcurrencyWhile`, after its migrations. Clears a trip from
+   * another version and resolves to whether it marked the alarm's re-arm for the next call. Never throws.
+   */
+  start(): Promise<boolean>;
+  /** Whether a re-arm is marked. Read-only and synchronous. */
+  readonly rearmPending: boolean;
+  /**
+   * Every entry point but `alarm()` calls this first. Clears the mark before its first `await`, performs the re-arm,
+   * and resolves to whether it found the mark. Never throws.
+   */
+  rearmIfPending(): Promise<boolean>;
+  /** Reads the alarm, the failed tasks, the pause and the trip. Writes nothing. */
+  status(): Promise<SchedulerStatus>;
+  /** Clears a trip whose cause was data, and re-arms as the guard allows. */
+  resetBreaker(): Promise<void>;
 }

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
 
 import { DAY_MS } from '../src/failed.js';
+import { DELETE_FAILED_SQL, FAILED_COUNT_SQL, FAILED_LIST_SQL } from '../src/queries.js';
 import { FAILED_CHECKED_KEY } from '../src/table.js';
 import {
   MINUTE,
@@ -160,12 +161,15 @@ describe('failed', () => {
     });
   });
 
-  it('names the oldest 100 failed tasks in its one line and counts them all', async () => {
+  it('names the oldest 100 failed tasks in its one line and counts past them', async () => {
     const stub = freshObject();
     for (let index = 0; index < 101; index += 1) {
       await stub.schedule('doomed', { ref: `r${String(index).padStart(3, '0')}`, at: T0 });
     }
-    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    // 50 handlers a wake: three wakes fail all 101.
+    for (let wake = 0; wake < 3; wake += 1) {
+      expect(await runDurableObjectAlarm(stub)).toBe(true);
+    }
     vi.setSystemTime(T0 + DAY_MS);
     await stub.cancel('ok', { ref: 'missing' });
     const [line] = dailyLines();
@@ -173,7 +177,7 @@ describe('failed', () => {
     expect(JSON.parse(line?.tasks ?? '[]')).toHaveLength(100);
   });
 
-  it('reads the table once, and deletes only when the oldest failed row is past 30 days', async () => {
+  it('counts and lists the failed rows once each, and deletes only when the oldest is past 30 days', async () => {
     const stub = await withFailedTask('a');
     vi.setSystemTime(T0 + DAY_MS);
     const statements = await inObject(stub, async (instance, state) => {
@@ -183,14 +187,9 @@ describe('failed', () => {
       sql.exec.mockRestore();
       return statements;
     });
-    expect(
-      statements.filter((statement) => statement.includes('failed_at IS NOT NULL')),
-    ).toHaveLength(1);
-    expect(
-      statements.some((statement) =>
-        statement.startsWith('DELETE FROM __scheduled_task WHERE due_at IS NULL'),
-      ),
-    ).toBe(false);
+    expect(statements.filter((statement) => statement === FAILED_COUNT_SQL)).toHaveLength(1);
+    expect(statements.filter((statement) => statement === FAILED_LIST_SQL)).toHaveLength(1);
+    expect(statements).not.toContain(DELETE_FAILED_SQL);
     expect(dailyLines()).toHaveLength(1);
   });
 });

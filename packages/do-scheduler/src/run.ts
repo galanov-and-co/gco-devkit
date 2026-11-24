@@ -1,9 +1,11 @@
 /**
- * A run: the due tasks, a batch at a time, until none is due. Each task's attempt and next try are written before its
- * handler runs, so a handler that kills the object cannot loop: the retried alarm finds the task not yet due. A
- * success deletes a task that runs once, or moves a repeating one to its first match after now, only if `due_at`
- * still holds the written value, so a task scheduled again during its run is kept. A repeating task's last failed
- * attempt keeps its next match.
+ * A run: the due tasks, a batch at a time, until none is due or the wake has run `DUE_BATCH` handlers; the run's end
+ * arms the alarm for the rest at once as the guard allows, so a chain of new refs that are already due is counted wake
+ * by wake.
+ * Each task's attempt and next try are written before its handler runs, so a handler that kills the object cannot loop:
+ * the retried alarm finds the task not yet due. A success deletes a task that runs once, or moves a repeating one to
+ * its first match after now, only if `due_at` still holds the written value, so a task scheduled again during its run
+ * is kept. A repeating task's last failed attempt keeps its next match.
  */
 import { hashSeed, nextMatch } from './cron.js';
 import { errorFields, log } from './log.js';
@@ -21,7 +23,7 @@ import type { TaskMap, TaskRun } from './types.js';
 export const DEFAULT_ATTEMPTS = 3;
 /** The wait after a first failed attempt; each later wait doubles it. */
 export const FIRST_RETRY_MS = 60_000;
-/** How many due rows one read takes. */
+/** How many due rows one read takes beyond those this wake has run, and the most handlers one wake runs. */
 export const DUE_BATCH = 50;
 
 /** When the try after `attempt` runs, or `null` after the last. */
@@ -40,9 +42,9 @@ export async function runDue(context: RunContext, tasks: TaskMap): Promise<void>
   const { storage } = context;
   const ran = new Set<string>();
   for (;;) {
-    // A task a handler scheduled again for a time already past stays due; the run's end arms the alarm for it, so
-    // it runs in the next wake rather than again in this one. The read takes as many more rows as have run, so such
-    // rows never crowd out the due rows behind them.
+    // A task a handler scheduled again for a time already past stays due; the run's end arms the alarm for it as the
+    // guard allows, so it runs in a later wake rather than again in this one. The read takes as many more rows as have
+    // run.
     const fresh = dueTasks(storage.sql, Date.now(), DUE_BATCH + ran.size).filter(
       (row) => !ran.has(key(row)),
     );
@@ -52,6 +54,9 @@ export async function runDue(context: RunContext, tasks: TaskMap): Promise<void>
     for (const row of fresh) {
       if (await runOne(context, tasks, row)) {
         ran.add(key(row));
+        if (ran.size === DUE_BATCH) {
+          return;
+        }
       }
     }
   }
@@ -80,8 +85,8 @@ async function runOne(context: RunContext, tasks: TaskMap, row: DueTask): Promis
   // Ahead of a last attempt the row is written as failed, so a handler that kills the object leaves it failed
   // rather than unmarked; a success deletes it, or clears `failed_at` of a repeating one.
   const failedAt = last ? now : null;
-  // An earlier handler in this run, or a concurrent call, may have cancelled the row or scheduled it again since the
-  // due read: then it is not this run's to run.
+  // An earlier handler in this run, or a concurrent call, may have cancelled the row or changed its `due_at`, `cron`
+  // or `attempts` since the due read: this read does not run it, and a later one does if it is still due.
   if (!writeAhead(storage.sql, row, { attempts: attempt, dueAt, failedAt, now })) {
     return false;
   }

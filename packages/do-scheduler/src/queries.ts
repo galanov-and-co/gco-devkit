@@ -1,9 +1,9 @@
 /**
- * Every statement the scheduler runs on its table, with typed rows. No statement reads the whole table except the
- * daily failed-task read. The two reads of armed rows filter on `due_at`, so SQLite serves them from the partial
- * index `__scheduled_task_by_due_at`.
+ * Every read and write of the scheduler's rows. The two reads of armed rows filter on `due_at` and use the partial
+ * index `__scheduled_task_by_due_at`; the failed-task count and list use `__scheduled_task_by_failed_at`, and the
+ * daily step's delete uses `__scheduled_task_ended_by_failed_at`.
  */
-import { TABLE } from './table.js';
+import { ENDED_INDEX, TABLE } from './table.js';
 
 /** A task's stored `ref` for an object-wide task: the key's columns cannot be null. */
 export const OBJECT_WIDE_REF = '';
@@ -99,7 +99,7 @@ export function earliestDueAt(sql: SqlStorage): number | null {
  * The write before a handler runs: its attempt number, its next try, and `failed_at` ahead of a last attempt. A
  * `failedAt` of `null` keeps the row's own, so a repeating task that gave up at an earlier match stays failed until a
  * success clears it. It applies only while the row still holds what the due read saw (`seen`), and says whether it
- * did: a row cancelled or scheduled again since the read is left as it is, and its handler does not run.
+ * did: a row that no longer matches is left as it is, and that read does not run it.
  */
 export function writeAhead(
   sql: SqlStorage,
@@ -110,7 +110,7 @@ export function writeAhead(
     sql
       .exec(
         `UPDATE ${TABLE} SET attempts = ?, due_at = ?, failed_at = COALESCE(?, failed_at), updated_at = ?
-         WHERE task = ? AND ref = ? AND due_at = ? AND attempts = ? RETURNING 1`,
+         WHERE task = ? AND ref = ? AND due_at = ? AND cron IS ? AND attempts = ? RETURNING 1`,
         next.attempts,
         next.dueAt,
         next.failedAt,
@@ -118,6 +118,7 @@ export function writeAhead(
         seen.task,
         seen.ref,
         seen.dueAt,
+        seen.cron,
         seen.attempts,
       )
       .toArray().length === 1
@@ -168,23 +169,31 @@ export function advanceIfUnchanged(
     .toArray();
 }
 
-/**
- * The daily step's read of the failed rows, in one scan of the table: their count, and the oldest `limit` of them.
- * The count is a window over every failed row, taken before the limit.
- */
+/** Where the failed-row count stops: a count of this value means this many or more. */
+export const FAILED_COUNT_LIMIT = 1000;
+/** The most failed rows one daily step deletes. */
+export const FAILED_DELETE_LIMIT = 1000;
+
+export const FAILED_COUNT_SQL = `SELECT COUNT(*) AS count FROM
+  (SELECT 1 FROM ${TABLE} WHERE failed_at IS NOT NULL LIMIT ?)`;
+export const FAILED_LIST_SQL = `SELECT task, ref, failed_at FROM ${TABLE}
+  WHERE failed_at IS NOT NULL ORDER BY failed_at LIMIT ?`;
+export const DELETE_FAILED_SQL = `DELETE FROM ${TABLE} WHERE (task, ref) IN
+  (SELECT task, ref FROM ${TABLE} INDEXED BY ${ENDED_INDEX}
+   WHERE failed_at IS NOT NULL AND due_at IS NULL AND failed_at < ? ORDER BY failed_at LIMIT ?)
+  RETURNING 1`;
+
+/** The read of the failed rows, for `status()` and the daily step: their count, up to its limit, and the oldest `limit`. */
 export function failedTasks(
   sql: SqlStorage,
   limit: number,
 ): { count: number; oldest: FailedTask[] } {
+  const { count } = sql.exec<{ count: number }>(FAILED_COUNT_SQL, FAILED_COUNT_LIMIT).one();
   const rows = sql
-    .exec<{ task: string; ref: string; failed_at: number; count: number }>(
-      `SELECT task, ref, failed_at, COUNT(*) OVER () AS count FROM ${TABLE}
-       WHERE failed_at IS NOT NULL ORDER BY failed_at LIMIT ?`,
-      limit,
-    )
+    .exec<{ task: string; ref: string; failed_at: number }>(FAILED_LIST_SQL, limit)
     .toArray();
   return {
-    count: rows[0]?.count ?? 0,
+    count,
     oldest: rows.map((row) => ({ task: row.task, ref: row.ref, failedAt: row.failed_at })),
   };
 }
@@ -207,7 +216,7 @@ export function holdsWritten(
   );
 }
 
-/** Deletes failed rows that hold no next run and failed before `before`. */
-export function deleteFailedBefore(sql: SqlStorage, before: number): void {
-  sql.exec(`DELETE FROM ${TABLE} WHERE due_at IS NULL AND failed_at < ?`, before).toArray();
+/** Deletes up to a batch of the oldest failed rows that hold no next run and failed before `before`; returns how many. */
+export function deleteFailedBefore(sql: SqlStorage, before: number): number {
+  return sql.exec(DELETE_FAILED_SQL, before, FAILED_DELETE_LIMIT).toArray().length;
 }

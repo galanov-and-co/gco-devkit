@@ -1,7 +1,7 @@
 /**
- * Scope "alarm upkeep": the scheduler reads the alarm once per wake and calls `setAlarm()` only when
- * its time changes. A run ends by setting the alarm to the earliest `due_at`, or deleting it; nothing in a run sets
- * it before then. `runDurableObjectAlarm` runs `alarm()` inside a fetch, so these rows test a run, not an alarm wake.
+ * Scope "alarm upkeep": the scheduler calls `setAlarm()` only when its time may change. A run ends by setting the
+ * alarm to the earliest `due_at`, or deleting it; nothing in a run sets it before then. `runDurableObjectAlarm` runs
+ * `alarm()` inside a fetch, so these rows test a run, not an alarm wake.
  */
 import { evictDurableObject, runDurableObjectAlarm } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -98,6 +98,7 @@ describe('alarm upkeep', () => {
     await stub.schedule('ok', { ref: 'b', at: T0 + 5 * MINUTE });
     await stub.schedule('ok', { ref: 'c', at: T0 + 20 * MINUTE });
     await stub.schedule('ok', { ref: 'b', at: T0 + 30 * MINUTE });
+    await stub.schedule('ok', { ref: 'd', at: T0 + 5 * MINUTE });
     expect(spies.get).toHaveBeenCalledTimes(1);
     expect(spies.set.mock.calls).toEqual([[T0 + 10 * MINUTE], [T0 + 5 * MINUTE]]);
   });
@@ -270,6 +271,22 @@ describe('alarm upkeep', () => {
     // The second schedule() reads the alarm again, and re-arms it to the earliest row, the first schedule()'s.
     expect(result.reads).toBe(1);
     expect(result.alarm).toBe(T0 + MINUTE);
+  });
+
+  it('a failed alarm read leaves the alarm for repair, so the next call sets it from the table', async () => {
+    const stub = freshObject();
+    await stub.schedule('ok', { ref: 'far', at: T0 + 60 * MINUTE });
+    await evictDurableObject(stub);
+    const result = await inObject(stub, async (instance, state) => {
+      vi.spyOn(state.storage, 'getAlarm').mockRejectedValueOnce(new Error('getAlarm failed'));
+      await expect(
+        instance.scheduler.schedule('ok', { ref: 'near', at: T0 + 10 * MINUTE }),
+      ).rejects.toThrow('getAlarm failed');
+      // Later than the alarm: only the repair, not this row's own time, can bring the alarm to `near`.
+      await instance.scheduler.schedule('ok', { ref: 'other', at: T0 + 90 * MINUTE });
+      return state.storage.getAlarm();
+    });
+    expect(result).toBe(T0 + 10 * MINUTE);
   });
 
   it('after a failed alarm write, a cancel() of a row that never held the alarm sets it from the table', async () => {
