@@ -292,8 +292,9 @@ Rows written, as each statement's `rowsWritten` reports them under workerd:
 | The daily step | One KV write, none after a full batch, plus one row per row deleted, at most 1,000 a step |
 
 Reads: the scheduler reads the alarm only when it does not hold its time in memory; `start()` and `status()` each read
-it too. The failed count and list read 1,100 rows at 1,000 failed rows and the same at 5,000; rows that are only armed
-add no read. When the oldest failed row is past 30 days, the daily step also deletes: a full batch read 5,000 rows, and
+it too. Unless paused or tripped, a start that finds the alarm unset or still ahead also reads one row per entry in the
+object's SQLite schema and, if the scheduler's table exists, one more: 7 rows on the test fixture. The failed count and
+list read 1,100 rows at 1,000 failed rows and the same at 5,000; rows that are only armed add no read. When the oldest failed row is past 30 days, the daily step also deletes: a full batch read 5,000 rows, and
 a delete that found only rows with a next run read 4.
 
 ## Logs
