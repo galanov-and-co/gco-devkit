@@ -90,7 +90,10 @@ function refuseWorkerDatabases(components: readonly Component[], databases: unkn
       const missing = names.filter((n) => !d1Names.has(n));
       const bindings = JSON.stringify(kept.map((to) => ({ kind: 'd1', to })));
       const leftOut =
-        missing.length > 0 ? ` Leave out ${quotedList(missing)}: the manifest has no d1 database of that name.` : '';
+        missing.length > 0
+          ? ` Leave out ${quotedList(missing)}: the manifest has no d1 database of ` +
+            `${missing.length > 1 ? 'those names' : 'that name'}.`
+          : '';
       return (
         `Worker "${c.name}" in .gco.spec.json binds through "databases", which gco-doctor no longer reads. ` +
         `Replace its "databases" with "bindings": ${bindings}.${leftOut}`

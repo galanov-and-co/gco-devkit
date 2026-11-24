@@ -166,15 +166,20 @@ describe('readManifest — a worker binds through typed bindings', () => {
     );
   });
 
+  const none = 'the manifest has no d1 database of';
   it.each([
-    ['a name the manifest does not hold', ['ghost'], '[]', ' Leave out "ghost"'],
-    ['a Postgres name', ['pg'], '[]', ' Leave out "pg"'],
-    ['a D1 name and an unknown one', ['main', 'ghost'], '[{"kind":"d1","to":"main"}]', ' Leave out "ghost"'],
-  ])('prints only the manifest\'s d1 databases for %s', async (_what, names, bindings, leftOut) => {
-    writeSpec(spec([{ name: 'api', type: 'worker', path: 'edge/workers/api', databases: names }]));
-    await expect(readManifest(tmpRoot)).rejects.toThrow(
-      `Replace its "databases" with "bindings": ${bindings}.${leftOut}: the manifest has no d1 database of that name.`,
+    ['a name the manifest does not hold', {}, ['ghost'], `[]. Leave out "ghost": ${none} that name.`],
+    ['a Postgres name', {}, ['pg'], `[]. Leave out "pg": ${none} that name.`],
+    ['a D1 name and an unknown one', {}, ['main', 'ghost'], `[{"kind":"d1","to":"main"}]. Leave out "ghost": ${none} that name.`],
+    ['two names it leaves out', {}, ['ghost', 'pg'], `[]. Leave out "ghost" and "pg": ${none} those names.`],
+    ['a binding of another kind', { bindings: [{ kind: 'kv', to: 'audit' }] }, ['main'], '[{"kind":"d1","to":"main"}].'],
+  ])('prints only the manifest\'s d1 databases for %s', async (_what, worker, names, fix) => {
+    writeSpec(spec([{ name: 'api', type: 'worker', path: 'edge/workers/api', ...worker, databases: names }]));
+    const refusal = await readManifest(tmpRoot).then(
+      () => '',
+      (err: Error) => err.message,
     );
+    expect(refusal.slice(refusal.indexOf('Replace'))).toBe(`Replace its "databases" with "bindings": ${fix}`);
   });
 
   it('names every such worker', async () => {
@@ -190,6 +195,7 @@ describe('readManifest — a worker binds through typed bindings', () => {
     );
     expect(refusal).toContain('Worker "api"');
     expect(refusal).toContain('Worker "jobs"');
+    expect(refusal).not.toContain('Leave out');
   });
 
   it('keeps a go service on databases', async () => {
