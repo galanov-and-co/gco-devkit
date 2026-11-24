@@ -3679,6 +3679,8 @@
       "scaffolder|src/manifest/manifest.test.ts > readManifest — a component's databases is a list of names > refuses it on the checked read every acting command uses",
       "scaffolder|src/manifest/manifest.test.ts > readManifest — a component's databases is a list of names > refuses null, naming the component and the value",
       "scaffolder|src/manifest/manifest.test.ts > readManifest — a component's databases is a list of names > tells a website to remove its databases",
+      "scaffolder|src/manifest/manifest.test.ts > readManifest — a fix that leaves out several names > names them in the plural for a go service",
+      "scaffolder|src/manifest/manifest.test.ts > readManifest — a fix that leaves out several names > names them in the plural for a worker",
       "scaffolder|src/manifest/manifest.test.ts > readManifest — a worker binds through typed bindings > keeps a go service on databases",
       "scaffolder|src/manifest/manifest.test.ts > readManifest — a worker binds through typed bindings > prints a replacement the next run accepts",
       "scaffolder|src/manifest/manifest.test.ts > readManifest — a worker binds through typed bindings > readCheckedManifest names a mismatch in a spec with no name and no package.json",
