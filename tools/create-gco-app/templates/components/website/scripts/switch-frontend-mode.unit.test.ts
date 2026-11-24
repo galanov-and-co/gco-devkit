@@ -3,7 +3,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { dependencyPnpmArgs } from './dependency-install.ts';
+import {
+  dependencyPnpmArgs,
+  installDependencyChange,
+  PEERS_CHECK_FAILED,
+} from './dependency-install.ts';
 import { MODE_BUILD_ARTIFACTS, removeStaleModeArtifacts } from './mode-artifacts.ts';
 import { compatibilityDateFor, renderWranglerTomlTemplate } from './wrangler-template.ts';
 
@@ -43,6 +47,57 @@ describe('dependencyPnpmArgs', () => {
       '--save-dev',
       'satori',
     ]);
+  });
+});
+
+/**
+ * The install exits 0 on an unmet peer: the `pnpm add` behind `pnpm mode:ssr`
+ * only warns. `pnpm peers check` exits 1 on it, so every switch runs it, after
+ * the install when there is one, and fails when it fails (gco-devkit#1558).
+ */
+describe('installDependencyChange', () => {
+  const SSR_INSTALL = ['workers-og', '@astrojs/cloudflare@catalog:'];
+  const SSR_REMOVE = ['satori'];
+
+  /** A runner that records each command and rejects the ones `fails` names. */
+  function recorder(fails: (args: string[]) => boolean = () => false) {
+    const calls: string[][] = [];
+    const run = async (args: string[]) => {
+      calls.push(args);
+      if (fails(args)) throw new Error(`Command failed with exit code 1: pnpm ${args.join(' ')}`);
+    };
+    return { calls, run };
+  }
+
+  it('runs `pnpm peers check` after the install', async () => {
+    const { calls, run } = recorder();
+    await installDependencyChange(SSR_INSTALL, SSR_REMOVE, run);
+    expect(calls).toEqual([
+      ['add', '--save-dev', 'workers-og'],
+      ['peers', 'check'],
+    ]);
+  });
+
+  it('runs peers check when nothing changed', async () => {
+    // A switch re-run after a failed check has no dependency change left to make.
+    const { calls, run } = recorder();
+    await installDependencyChange([], [], run);
+    expect(calls).toEqual([['peers', 'check']]);
+  });
+
+  it('fails the switch with the next step when the peer check fails', async () => {
+    const { run } = recorder((args) => args[0] === 'peers');
+    await expect(installDependencyChange(SSR_INSTALL, SSR_REMOVE, run)).rejects.toThrow(
+      new Error(PEERS_CHECK_FAILED),
+    );
+  });
+
+  it('passes an install failure through unchanged', async () => {
+    const { calls, run } = recorder((args) => args[0] === 'add');
+    await expect(installDependencyChange(SSR_INSTALL, SSR_REMOVE, run)).rejects.toThrow(
+      'Command failed with exit code 1: pnpm add --save-dev workers-og',
+    );
+    expect(calls).toEqual([['add', '--save-dev', 'workers-og']]);
   });
 });
 

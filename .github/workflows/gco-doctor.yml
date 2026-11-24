@@ -73,6 +73,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # The frozen install exits 0 on an unmet peer and prints nothing; this exits 1 on it (gco-devkit#1558).
+      - name: Peer dependency check
+        run: pnpm peers check
+
       # Before the doctor, so it runs whether or not the doctor would refuse, and a red job's log is its own.
       # A shallow checkout lacks the base and the PR's commits, which scope shrink reads for an `i18n-scope:`
       # trailer: fetch the merge ref's full history, then the base, so
