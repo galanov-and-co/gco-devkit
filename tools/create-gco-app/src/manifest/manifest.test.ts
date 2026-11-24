@@ -760,6 +760,33 @@ describe('readManifest — a component\'s databases is a list of names', () => {
   });
 });
 
+describe('readManifest — a fix that leaves out several names', () => {
+  it.each([
+    [
+      'a worker',
+      { name: 'api', type: 'worker', path: 'edge/workers/api', databases: ['main', 'ghost', 'gone'] },
+      [d1('main')],
+      'Replace its "databases" with "bindings": [{"kind":"d1","to":"main"}]. ' +
+        'Leave out "ghost" and "gone": the manifest has no d1 database of those names.',
+    ],
+    [
+      'a go service',
+      { name: 'server', type: 'go', path: 'server/server', databases: ['pg', 'ghost', 'gone', 7] },
+      [postgres('pg')],
+      'Replace it with "databases": ["pg"]. Leave out "ghost" and "gone": the manifest has no postgres database of those names.',
+    ],
+  ])('names them in the plural for %s', async (_what, component, databases, fix) => {
+    const dir = await projectWith([component], databases);
+
+    const refusal = await readManifest(dir).then(
+      () => '',
+      (err: Error) => err.message,
+    );
+
+    expect(refusal.slice(refusal.indexOf('Replace')).split('\n')[0]).toBe(fix);
+  });
+});
+
 describe('checkProject', () => {
   async function withDirs(dir: string, paths: string[]): Promise<void> {
     await Promise.all(paths.map((p) => mkdir(path.join(dir, p), { recursive: true })));
