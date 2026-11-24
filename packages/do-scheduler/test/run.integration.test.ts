@@ -269,7 +269,7 @@ describe('run', () => {
     });
   });
 
-  it('a row its handler schedules again for now runs once a wake', async () => {
+  it('a row its handler schedules again for a time already past runs once a wake', async () => {
     await inObject(freshObject(), async (_instance, state) => {
       let runs = 0;
       const scheduler = createScheduler(state, {
@@ -277,7 +277,7 @@ describe('run', () => {
           run: async () => {
             runs += 1;
             if (runs < 3) {
-              await scheduler.schedule('again', { at: Date.now() });
+              await scheduler.schedule('again', { at: Date.now() - runs });
             }
           },
         },
