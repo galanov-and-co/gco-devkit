@@ -114,7 +114,7 @@ export class AlarmKeeper {
   }
 
   /**
-   * A run ends: the alarm holds the earliest `due_at`, or is deleted when no row is armed. The write starts, which
+   * A run ends: the alarm is set to `earliest`, or deleted for `null`. The write starts, which
    * puts its time in memory, and the run's flag clears before the write is awaited: a `schedule()` or `cancel()`
    * that lands during the write was not in the earliest read, so it compares against that time and re-arms itself.
    */
