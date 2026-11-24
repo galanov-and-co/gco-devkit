@@ -137,7 +137,7 @@ export class AlarmKeeper {
     return guard === 'stop' ? null : guard;
   }
 
-  /** With a row armed, holds an alarm no later than one retry from now: at most one write and one wake a minute. */
+  /** With a row armed, holds an alarm no later than one retry from now. */
   async #keepRetry(): Promise<void> {
     if (this.earliest() === null) {
       return;

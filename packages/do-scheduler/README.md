@@ -14,7 +14,7 @@ any. Its types are the Workers types (`DurableObjectState`,
 never on Node or Hermes.
 
 Every sentence in this README about the alarm, a wake, a run's end, a start, a reset or a guard describes calls whose
-storage reads and writes succeed, unless it names a failure.
+storage reads and writes succeed, apart from any failure it names.
 
 ## API
 
@@ -227,7 +227,7 @@ first row applies; the due tasks a paused wake leaves wait for the start after t
 
 ### The start and the re-arm
 
-An alarm that a pause, a spend-limit block or a trip left unset or late comes back on the next call, from its product's
+An alarm that a pause or a trip left unset or late comes back on the next call, from its product's
 traffic or its sweep, that starts the object, as [the guard](#what-the-guard-allows) allows. On an instance already
 running, the alarm a trip left unset comes back through `resetBreaker()`, as the guard allows. `start()` never sets the
 alarm itself, because an alarm-woken constructor can read `getAlarm()` as null with its alarm about to run: it marks the
