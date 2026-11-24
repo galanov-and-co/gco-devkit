@@ -162,7 +162,7 @@ update, so a task may run twice: write handlers to be safe to repeat.
 - The run's end takes its time from the table, then lets calls compare against that time while its write is under
   way, so a `schedule()` that lands then, such as one a handler started without awaiting it, still arms its row. When
   the run's write fails, the failure is logged and the run ends normally: that instance re-arms on its next
-  `schedule()`, `cancel()` or `resetBreaker()`, and the next start's first call re-arms it.
+  `schedule()`, `cancel()` or `resetBreaker()`.
 
 So the object's code never calls `setAlarm()`, `deleteAlarm()` or defines its own timers: the scheduler owns them.
 
@@ -228,7 +228,7 @@ the alarm again if a row stays armed, so that wake makes two `setAlarm` calls; o
 
 The message "Exceeded the account's spending cap for Durable Objects", from `setAlarm()` or SQL, becomes a typed
 `SpendLimitError`, logged once as `scheduler_spend_limit`. `schedule()`, `cancel()`, `status()` and `resetBreaker()` throw
-it. `start()`, `rearmIfPending()` and `alarm()` log it and do not throw. After a failed re-arm, that instance re-arms
+it. `start()`, `rearmIfPending()` and `alarm()` log it and do not throw. After a re-arm's failed alarm call, that instance re-arms
 through a `schedule()` or `cancel()`, or a `resetBreaker()` when the alarm awaits repair. A `resetBreaker()` whose
 re-arm failed is retried by the next `resetBreaker()`.
 
@@ -292,7 +292,7 @@ Rows written, as each statement's `rowsWritten` reports them under workerd:
 
 Reads: the scheduler reads the alarm only when it does not hold its time in memory; `status()` reads it too, and so does
 `start()` unless paused or tripped. A start that finds the alarm unset or still ahead then also reads one row per entry
-in the object's SQLite schema and, if the scheduler's table exists, one more: 7 rows on the test fixture. The failed
+in the object's SQLite schema and, if the scheduler's table exists, one more: 7 SQL rows on the test fixture. The failed
 count and list read 1,100 rows at 1,000 failed rows and the same at 5,000; rows that are only armed add no read. When
 the oldest failed row is past 30 days, the daily step also deletes: a full batch read 5,000 rows, and a delete that
 found only rows with a next run read 4.
