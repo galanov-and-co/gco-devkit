@@ -56,7 +56,7 @@ export interface PageBudgets {
  * Lighthouse budget format interfaces
  * Based on the standard Lighthouse budget configuration format
  */
-interface LighthouseBudgetItem {
+export interface LighthouseBudgetItem {
   /** Path pattern (e.g., "/*", "/about", "/products/*") */
   path: string;
   /** Resource size budgets in KB */
@@ -205,12 +205,12 @@ function matchesPath(pagePath: string, budgetPath: string): boolean {
     return true;
   }
 
-  // Wildcard match - budget path ends with /*
+  // Wildcard match - budget path ends with /*. Like Lighthouse CI's robots.txt-style paths, "/af/*" matches
+  // pages below "/af" but not "/af" itself, which takes an exact entry.
   if (normalizedBudgetPath.endsWith('/*')) {
     const basePath = normalizedBudgetPath.slice(0, -2); // Remove /*
     if (basePath === '') return true; // '/*' matches everything
     // Ensure we match segment-wise, not just prefix (so '/pro' doesn't match '/products')
-    if (normalizedPagePath === basePath) return true;
     return normalizedPagePath.startsWith(basePath.endsWith('/') ? basePath : basePath + '/');
   }
 
@@ -219,12 +219,12 @@ function matchesPath(pagePath: string, budgetPath: string): boolean {
 
 /**
  * Find the best matching budget for a given page path
- * Priority: exact match > wildcard match > default ("/*")
+ * Priority: exact match > the longest matching wildcard > default ("/*")
  * @param pagePath - The page path to find a budget for
  * @param budgets - Array of available budget configurations
  * @returns Best matching budget item or null if no match found
  */
-function findMatchingBudget(
+export function findMatchingBudget(
   pagePath: string,
   budgets: LighthouseBudgetItem[],
 ): LighthouseBudgetItem | null {
@@ -235,12 +235,13 @@ function findMatchingBudget(
     }
   }
 
-  // Second, look for wildcard matches
-  for (const budget of budgets) {
-    if (budget.path.endsWith('/*') && matchesPath(pagePath, budget.path)) {
-      return budget;
-    }
-  }
+  // Second, the most specific wildcard. The default "/*" matches every page, so it is left to the fallback.
+  const wildcards = budgets.filter(
+    (budget) =>
+      budget.path !== '/*' && budget.path.endsWith('/*') && matchesPath(pagePath, budget.path),
+  );
+  const [wildcard] = wildcards.sort((a, b) => b.path.length - a.path.length);
+  if (wildcard !== undefined) return wildcard;
 
   // Finally, fall back to default
   return budgets.find((budget) => budget.path === '/*') ?? null;
