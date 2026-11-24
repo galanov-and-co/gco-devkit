@@ -657,6 +657,18 @@ describe('an unreadable trip', () => {
     expect(await alarmOf(next)).toBeNull();
   });
 
+  it('a paused wake whose trip cannot be read runs no due task', async () => {
+    capture('error');
+    const stub = freshObject();
+    await stub.schedule('ok', { ref: 'due', at: T0 });
+    faults.kvGet = readFails();
+    env.SCHEDULER_PAUSED = '1';
+    const next = await evicted(stub);
+    await inObject(next, (instance) => instance.scheduler.alarm());
+    expect(journal.filter((entry) => entry.ref === 'due')).toHaveLength(0);
+    expect(await alarmOf(next)).toBeNull();
+  });
+
   it("the start's re-arm sets the retry, not the earliest due_at, and a second call writes nothing", async () => {
     capture('error');
     const stub = freshObject();
