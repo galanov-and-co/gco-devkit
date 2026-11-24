@@ -97,7 +97,7 @@ export const LANGUAGE_ROWS: readonly LanguageRow[] = [
   ["cy","Welsh","Cymraeg",2,"Latn","ltr","cldr",null,31,[63,1,1,63,63,31,63],"cym_Latn","on",["cym_Latn"]],
   ["ee","Ewe","Eʋegbe",2,"Latn","ltr","cldr",null,31,[63,1,1,63,63,63,63],"ewe_Latn","on",["ewe_Latn"]],
   ["eu","Basque","Euskara",2,"Latn","ltr","cldr",null,31,[31,1,1,31,31,63,63],"eus_Latn","on",["eus_Latn"]],
-  ["ff","Fula (Fulfulde/Pulaar)","Fulfulde / Pulaar",2,"Latn","ltr","cldr",null,31,[63,1,1,63,63,63,63],"fuv_Latn","on",["fuv_Latn","fuh_Latn","fuf_Latn","ffm_Latn"]],
+  ["ff","Fula (Fulfulde/Pulaar)","Fulfulde / Pulaar",2,"Latn","ltr","cldr",null,31,[63,1,1,63,63,63,63],"fuv_Latn","on",["fuv_Latn","fuh_Latn","fuf_Latn","ffm_Latn","fub_Latn"]],
   ["fo","Faroese","Føroyskt",2,"Latn","ltr","cldr",null,31,[63,1,1,63,63,63,63],"fao_Latn","on",["fao_Latn"]],
   ["ga","Irish","Gaeilge",2,"Latn","ltr","cldr",null,31,[63,1,1,63,63,63,63],"gle_Latn","on",["gle_Latn"]],
   ["ht","Haitian Creole","Kreyòl ayisyen",2,"Latn","ltr","other","fr",31,[0,0,0,1,0,62,30],"hat_Latn","on",["hat_Latn"]],
