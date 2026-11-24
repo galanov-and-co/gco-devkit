@@ -1,5 +1,16 @@
 # Changelog
 
+## [4.0.0](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v3.0.0...openapi-toolkit-v4.0.0) (2026-11-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* **openapi-toolkit:** createClient requires { httpErrors: "return" | "reject" }, so regenerate clients with openapi:codegen when bumping; a stale client.ts fails to compile. Coming from 2.x, also declare orval ^8.46.0 in every importer of the toolkit. Fetch-mode clients no longer reject on a non-2xx: branch on result.status, read result.data?.code, and keep catch for network failures only. React-query-mode clients and their hooks still reject, now with ApiError: isError, retry and onError work as before, and code parsing the message keeps working. Strict generation now needs edge.types.ts beside the contract when an operation names a non-422 error, and each such response must declare application/json or the operation must use manual mode. For such an operation the default arm no longer accepts a declared status or a plain number.
+
+### Bug Fixes
+
+* **openapi-toolkit:** honour declared error responses ([#1520](https://github.com/galanov-and-co/gco-devkit/issues/1520)) ([5797d5d](https://github.com/galanov-and-co/gco-devkit/commit/5797d5d7607d9c24612f39454cfd6a9763760bf2))
+
 ## [3.0.0](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v2.2.1...openapi-toolkit-v3.0.0) (2026-11-22)
 
 
