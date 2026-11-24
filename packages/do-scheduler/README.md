@@ -74,12 +74,12 @@ export class Room extends DurableObject<Env> {
 | `schedule(name, { ref?, at })` | Runs the task once at `at`, a whole number of Unix ms. One task per name and ref: scheduling again replaces it and resets its attempts. |
 | `schedule(name, { ref?, cron })` | Runs the task on `cron`, a five-field UTC expression ([Repeating tasks](#repeating-tasks)), from its first match after now. Never with `at` as well. |
 | `cancel(name, { ref? }?)` | Removes the task, if there is one. |
-| `alarm()` | Runs up to 50 due tasks, none while tripped or while the trip cannot be read. Never throws: the platform retries a throwing alarm, each retry a wake of its own. |
+| `alarm()` | Runs up to 50 due tasks, as [the guard](#what-the-guard-allows) allows. Never throws: the platform retries a throwing alarm, each retry a wake of its own. |
 | `start()` | Awaited in the constructor's `blockConcurrencyWhile`, after the migrations. Clears a trip from another version and resolves to whether it marked a re-arm. Sets no alarm, creates no table, never throws. |
 | `rearmIfPending()` | Called first by `fetch`, every RPC method and the WebSocket handlers, never by `alarm()`. Performs a marked re-arm and resolves to whether it found the mark. Never throws. |
 | `rearmPending` | Read-only and synchronous: whether a re-arm is marked. |
 | `status()` | Reads the next alarm, the failed tasks, the pause and the trip. Writes nothing. Rejects while the trip cannot be read. |
-| `resetBreaker()` | Clears a trip whose cause was data, and re-arms unless paused. On an object not tripped it writes nothing, unless its last reset's re-arm failed or the alarm awaits repair ([The alarm](#the-alarm)): then it re-arms unless paused. |
+| `resetBreaker()` | Clears a trip whose cause was data, and re-arms as [the guard](#what-the-guard-allows) allows. On an object not tripped it does so only when its last reset's re-arm failed or the alarm awaits repair ([The alarm](#the-alarm)); otherwise it writes nothing. |
 
 - A name not in `tasks` does not compile, and is refused at run time.
 - `ref` is text naming the row the task is for; leave it out for an object-wide task. A row carries no payload: the
@@ -112,9 +112,9 @@ that keeps failing. Each call writes 2 rows.
 
 ## A run
 
-When the alarm fires, the scheduler, unless tripped or unable to read the trip, reads the due tasks in due order, a
-batch at a time, until none is due or the wake has run 50 handlers; unless the pause or the breaker stops the scheduler,
-the run's end then arms the alarm at once for the rest. For each:
+When the alarm fires, the scheduler reads the due tasks in due order, a batch at a time, until none is due or the wake
+has run 50 handlers, and the run's end then arms the alarm at once for the rest, each as [the
+guard](#what-the-guard-allows) allows. For each:
 
 1. It writes the task's attempt number and its next try, and waits for the write to commit, before the handler runs.
    A handler that resets the object therefore cannot loop: the retried alarm finds the task not yet due. A row that
@@ -136,43 +136,54 @@ the run's end then arms the alarm at once for the rest. For each:
 4. A row whose task name the code no longer registers is marked failed and logged, rather than waking the object
    forever. So is a repeating row whose expression no longer parses: it gets `failed_at` and no `due_at`.
 
-A handler that schedules its own task again for a time already past runs once in this run; unless paused or tripped,
-the run's end arms the alarm for it, so it runs again in a later wake. A new ref a handler schedules for now or earlier
-runs in the same wake unless the wake reaches 50 handlers first, so a chain of them is counted wake by wake. Fifty
-rows that each schedule themselves again into the past fill every wake, so a row due after them waits while the breaker
-counts that loop. The handler's own writes are not in a transaction with the row's update, so a task may run twice:
-write handlers to be safe to repeat.
+A handler that schedules its own task again for a time already past runs once in this run; the run's end arms the alarm
+for it as the guard allows, so it runs again in a later wake. A new ref a handler schedules for now or earlier runs in
+the same wake unless the wake reaches 50 handlers first, so a chain of them is counted wake by wake. Fifty rows that
+each schedule themselves again into the past fill every wake, so a row due after them waits while the breaker counts
+that loop. The handler's own writes are not in a transaction with the row's update, so a task may run twice: write
+handlers to be safe to repeat.
 
 ## The alarm
+
+These bullets state what the scheduler does when [the guard](#what-the-guard-allows) allows it to arm.
 
 - The scheduler keeps the alarm's time in memory and reads it only when it does not hold it, as at a wake's first call
   or after a failed alarm write; `status()` reads it too, and so does `start()` unless paused or tripped.
 - In normal operation the alarm holds the earliest `due_at` while a row is armed, and is unset when none is. Among what
   can leave it earlier, later or unset: a moved or cancelled task, a pause, a trip, a restart, a run in progress and a
-  storage failure (the bullets below, [the pause](#the-pause) and [the breaker](#the-breaker)). A paused run and a
-  tripping run each end with no alarm, deleting one a handler set.
-- Unless the trip cannot be read, `schedule()` sets the alarm only for an earlier time, and `cancel()` only when its row
-  held the alarm's time. So moving the task that holds the alarm's time to a later time leaves the alarm where it was,
-  and that wake finds nothing due.
+  storage failure (the bullets below and [the guard](#what-the-guard-allows)).
+- `schedule()` sets the alarm only for an earlier time, and `cancel()` only when its row held the alarm's time. So
+  moving the task that holds the alarm's time to a later time leaves the alarm where it was, and that wake finds nothing
+  due.
 - While a run is in progress, no `schedule()` or `cancel()`, from a handler or a concurrent call, touches the alarm. The
-  run ends by setting the alarm to the earliest `due_at`, or deleting it. When the read of the earliest `due_at` fails,
-  or the trip cannot be read while a row is armed, the alarm is set one minute out instead, so armed rows are not left
-  without a wake.
-- Unless paused or tripped, a `schedule()` or `cancel()` outside a run that finds no alarm while rows are armed sets it
-  to the earliest `due_at`, or one minute out while the trip cannot be read, as after something else deleted the alarm.
+  run ends by setting the alarm to the earliest `due_at`, or deleting it; when that read fails, it sets the alarm one
+  minute out, so armed rows are not left without a wake.
+- A `schedule()` or `cancel()` outside a run that finds no alarm while rows are armed sets it to the earliest `due_at`,
+  as after something else deleted the alarm.
 - Concurrent calls that set the alarm compare against the time it is being set to, so it ends at the earliest of them.
   When a `setAlarm()` or `deleteAlarm()` fails, or a `schedule()`, `cancel()` or re-arm cannot read the alarm, the alarm
-  awaits repair: a `schedule()` or `cancel()` that failed throws, the next one reads the alarm again and sets it as
-  above, and so does the next `resetBreaker()`; while paused neither sets it, and while tripped only `resetBreaker()`
-  does.
+  awaits repair: a `schedule()` or `cancel()` that failed throws, the next one sets it as above, and so does the next
+  `resetBreaker()`.
 - The run's end sets its time, then lets calls compare against that time while its write is under way, so a `schedule()`
-  that lands then, such as one a handler started without awaiting it, still arms its row unless paused or tripped. When
-  the run's write fails, the failure is logged and the run ends normally: that instance re-arms on its next `schedule()`
-  or `cancel()` while neither paused nor tripped, or its next `resetBreaker()` while not paused.
+  that lands then, such as one a handler started without awaiting it, still arms its row. When the run's write fails,
+  the failure is logged and the run ends normally: that instance re-arms on its next `schedule()`, `cancel()` or
+  `resetBreaker()`.
 
 So the object's code never calls `setAlarm()`, `deleteAlarm()` or defines its own timers: the scheduler owns them.
 
 ## Guards
+
+### What the guard allows
+
+Each `schedule()`, `cancel()` and re-arm, and each wake's end, asks the guard when it acts, again after any alarm read,
+so a trip read that recovers acts on what it finds. The first row that matches decides:
+
+| State | Guard | A `schedule()`, `cancel()` or re-arm | A wake's end | A wake's due tasks |
+|---|---|---|---|---|
+| Paused | `stop` | Sets nothing | Deletes the alarm | Up to 50, none if the trip is set or cannot be read |
+| Tripped | `stop` | Sets nothing; `resetBreaker()` clears the trip, then acts on the rows below | Deletes the alarm | None |
+| Trip cannot be read | `retry` | With a row armed, sets the alarm one minute out unless it is set no later | With a row armed, sets it one minute out; else deletes it | None |
+| Otherwise | `arm` | As [the alarm](#the-alarm) states | The earliest `due_at`, or deletes it ([the alarm](#the-alarm)) | Up to 50 |
 
 ### The breaker
 
@@ -182,15 +193,15 @@ The scheduler counts its object's alarm wakes over the last hour, in memory, at 
 `tag` and `timestamp` of the `version` option. It never throws. The key outlasts hibernation and eviction; the count
 does not, so only a loop that keeps the object awake trips it.
 
-While tripped, a wake runs no task, and a `schedule()` from any code writes its row and arms nothing, so no loop
-restarts itself, through a queue, another Worker or an RPC back into the object included. Every task waits until the
-trip clears.
+While tripped, a wake runs no task, and a `schedule()` from any code writes its row and arms nothing ([the
+guard](#what-the-guard-allows)), so no loop restarts itself, through a queue, another Worker or an RPC back into the
+object included. Every task waits until the trip clears.
 
 A class whose correct work outgrew its limit passes a higher `maxWakesPerHour` in a deploy, which also clears its trips.
 A backlog counts one wake per 50 tasks it runs.
 
-**What clears a trip.** Clearing deletes the key, resets the count and re-arms to the earliest `due_at` unless paused,
-so a loop still broken trips again.
+**What clears a trip.** Clearing deletes the key, resets the count and re-arms as the guard allows, so a loop still
+broken trips again.
 
 - **A start under another version:** its `version.id` is not empty and differs from the `id` the trip recorded. Ids are
   compared, never timestamps, so a rollback clears a trip too. Any new version counts, a vars-only deploy from the
@@ -203,43 +214,40 @@ so a loop still broken trips again.
   first starts under the new version, and objects still on the old version keep theirs. Raising a version's percentage keeps
   the objects already on it when each deployment lists its versions in the same order as the previous one, and moves
   others onto it; lowering it moves objects back. Each move clears a trip once more.
-- **A trip that cannot be read:** no task runs, since the object cannot tell it is not tripped. Unless paused, a run's
-  end, a `schedule()`, a `cancel()` or the start's re-arm holds the alarm at most one minute out while a row is armed,
-  and an alarm already set stays until one of them acts. A `cancel()` of the last row leaves an alarm already set until
-  its wake deletes it. So the object recovers by itself when the read does, at a cost of at most one wake a minute. A
-  start that cannot read the key cannot compare versions, so a trip from another version stands until the next start.
-  `resetBreaker()` needs no read: it deletes the key and re-arms unless paused. `status()` rejects, because it cannot
-  report no trip for a key it could not read.
+- **A trip that cannot be read:** the object cannot tell it is not tripped, so the guard's `retry` row holds its tasks
+  and keeps a wake; where that row applies, the object recovers by itself when the read does, at a cost of at most one
+  wake a minute. A start that cannot read the key cannot compare versions, so a trip from another version stands until
+  the next start. `resetBreaker()` needs no read: it deletes the key and re-arms as the guard allows. `status()`
+  rejects, because it cannot report no trip for a key it could not read.
 
 ### The pause
 
 `paused` takes the host's env var as it stands. Left out, `null`, `false` and empty text do not pause; any other value
-does, `"0"`, `"false"` and the numbers 1 and 0 included. Clear the pause by removing the var. While paused nothing sets the alarm: a wake ends with no alarm, and runs up to 50 of its due tasks unless the object is tripped or
-its trip cannot be read; the rest wait for the start after the pause clears.
+does, `"0"`, `"false"` and the numbers 1 and 0 included. Clear the pause by removing the var. While paused, the guard's
+first row applies; the due tasks a paused wake leaves wait for the start after the pause clears.
 
 ### The start and the re-arm
 
 An alarm that a pause, a spend-limit block or a trip left unset or late comes back on the next call, from its product's
-traffic or its sweep, that starts the object and leaves it neither paused nor tripped. On an instance already running
-and not paused, a spend-limit block's unset alarm comes back through a `schedule()` or `cancel()` while not tripped, or
-a `resetBreaker()` when it awaits repair ([The alarm](#the-alarm)), and a cleared trip's through `resetBreaker()`.
+traffic or its sweep, that starts the object, as [the guard](#what-the-guard-allows) allows. On an instance already
+running, a spend-limit block's unset alarm comes back through a `schedule()`, a `cancel()`, or a `resetBreaker()` when
+it awaits repair ([The alarm](#the-alarm)), and a cleared trip's through `resetBreaker()`, each as the guard allows.
 `start()` never sets the alarm itself, because an alarm-woken constructor can read `getAlarm()` as null with its alarm
 about to run: it marks the re-arm in memory when it finds a row armed, the scheduler neither tripped nor paused, and the
 alarm unset, or still ahead and later than the earliest `due_at`.
 
 `alarm()` drops the mark as it begins, since its run's end sets or deletes the alarm. Every other entry point calls
-`rearmIfPending()` first; it clears the mark before its first `await` and sets the alarm to the earliest `due_at`, or
-one minute out while the trip cannot be read. A call that lands after an alarm wake's start and before `alarm()` begins
-may perform the re-arm, and the run's end then sets the alarm again if a row stays armed and the wake does not trip, so
-that wake makes two `setAlarm` calls; otherwise the run's end deletes it.
+`rearmIfPending()` first; it clears the mark before its first `await` and re-arms as the guard allows. A call that lands
+after an alarm wake's start and before `alarm()` begins may perform the re-arm, and the run's end then sets the alarm
+again as the guard allows, so that wake can make two `setAlarm` calls.
 
 ### Spend limits
 
 The message "Exceeded the account's spending cap for Durable Objects", from `setAlarm()` or SQL, becomes a typed
 `SpendLimitError`, logged once as `scheduler_spend_limit`. `schedule()`, `cancel()`, `status()` and `resetBreaker()`
 throw it. `start()`, `rearmIfPending()` and `alarm()` log it and do not throw. After a re-arm's failed alarm call, that
-instance re-arms through a `schedule()` or `cancel()` while not tripped, or a `resetBreaker()` when the alarm awaits
-repair. A `resetBreaker()` whose re-arm failed is retried by the next `resetBreaker()`.
+instance re-arms through a `schedule()`, a `cancel()` or a `resetBreaker()`, as the guard allows. A `resetBreaker()`
+whose re-arm failed is retried by the next `resetBreaker()`.
 
 ### Status and the sweep line
 

@@ -11,9 +11,7 @@ export type AlarmGuard = 'arm' | 'stop' | 'retry';
  * memory, and calls `setAlarm()`, a billed row, only when the time may change. During a
  * run `getAlarm()` reads null unless something set the alarm since the handler began, so a flag marks the run and no
  * `schedule()` or `cancel()` acts on the alarm then: the run's end sets or deletes it.
- * While the breaker or the pause stops the scheduler, no `schedule()`, `cancel()` or re-arm sets it. While the trip
- * cannot be read, nothing pauses the object and a row is armed, a run's end, a `schedule()`, a `cancel()` or the
- * start's re-arm holds the alarm at most one minute out; an alarm already set stays until one of them acts.
+ * The package README's "What the guard allows" states each guard's effect.
  */
 export class AlarmKeeper {
   #known = false;
@@ -185,7 +183,7 @@ export class AlarmKeeper {
 
   // The time in memory changes before the write is awaited, so a concurrent call compares against the alarm as it
   // will be, not as it was. A failed write leaves the time unknown and marks the alarm for repair: the next call
-  // its guard lets act reads it again and sets it.
+  // its guard lets act sets it.
   async #set(time: number): Promise<void> {
     this.#at = time;
     await this.#write(() => this.storage.setAlarm(time));

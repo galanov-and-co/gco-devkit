@@ -1,7 +1,7 @@
 /**
- * A run: the due tasks, a batch at a time, until none is due or the wake has run `DUE_BATCH` handlers; unless a guard
- * stops the scheduler, the run's end arms the alarm for the rest at once, so a chain of new refs that are already due
- * is counted wake by wake.
+ * A run: the due tasks, a batch at a time, until none is due or the wake has run `DUE_BATCH` handlers; the run's end
+ * arms the alarm for the rest at once as the guard allows, so a chain of new refs that are already due is counted wake
+ * by wake.
  * Each task's attempt and next try are written before its handler runs, so a handler that kills the object cannot loop:
  * the retried alarm finds the task not yet due. A success deletes a task that runs once, or moves a repeating one to
  * its first match after now, only if `due_at` still holds the written value, so a task scheduled again during its run
@@ -42,9 +42,9 @@ export async function runDue(context: RunContext, tasks: TaskMap): Promise<void>
   const { storage } = context;
   const ran = new Set<string>();
   for (;;) {
-    // A task a handler scheduled again for a time already past stays due; unless paused or tripped, the run's end
-    // arms the alarm for it, so it runs in a later wake rather than again in this one. The read takes as many more
-    // rows as have run.
+    // A task a handler scheduled again for a time already past stays due; the run's end arms the alarm for it as the
+    // guard allows, so it runs in a later wake rather than again in this one. The read takes as many more rows as have
+    // run.
     const fresh = dueTasks(storage.sql, Date.now(), DUE_BATCH + ran.size).filter(
       (row) => !ran.has(key(row)),
     );

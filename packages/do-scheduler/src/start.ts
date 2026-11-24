@@ -17,7 +17,7 @@ export async function startFindsRearm(
     if (state.breaker.state === 'tripped') {
       state.breaker.clearIfOtherVersion();
     }
-    // An unreadable trip still marks: the re-arm then sets the retry, so armed rows keep a wake.
+    // An unreadable trip still marks, so armed rows keep a wake: the call's re-arm acts as the guard allows.
     if (state.paused || state.breaker.state === 'tripped') {
       return false;
     }

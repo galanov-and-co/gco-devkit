@@ -156,9 +156,8 @@ export function schedulerWithSteps<Tasks extends TaskMap>(
   };
 
   /**
-   * The run's end: the alarm holds the earliest `due_at` or is deleted, and is deleted while the breaker or the pause
-   * stops the scheduler, one a handler set included; then the daily step. Never throws. When the earliest `due_at`
-   * or, with a row armed, the trip cannot be read, the alarm is set for a retry rather than deleted.
+   * The run's end: the alarm is set or deleted as the guard allows, one a handler set included; then the daily step.
+   * Never throws. When the earliest `due_at` cannot be read, the alarm is set for a retry rather than deleted.
    */
   async function endRun(): Promise<void> {
     let next: number | null;
