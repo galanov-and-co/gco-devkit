@@ -123,7 +123,7 @@ catalog:
   # config-stylelint release whose peer admits it.
   stylelint-config-html: 1.1.0
   # HELD at 40: 41 peers `stylelint` ^18.0.0, held above.
-  stylelint-config-standard: 40.0.0
+  stylelint-config-standard: 41.0.0
   stylelint-declaration-strict-value: 1.13.0
   stylelint-high-performance-animation: 2.1.0
   stylelint-no-unsupported-browser-features: 8.1.2
