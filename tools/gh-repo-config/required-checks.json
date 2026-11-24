@@ -299,7 +299,8 @@
       "secret-scan / Secret Scan",
       "checks / Project Standards Check",
       "issue-reference / Issue Reference",
-      "packages"
+      "packages",
+      "E2E Stub"
     ]
   }
 }
