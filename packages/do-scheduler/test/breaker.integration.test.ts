@@ -303,13 +303,15 @@ describe('breaker', () => {
     const stub = freshObject();
     await stub.schedule('ok', { ref: 'far', at: T0 + 60 * MINUTE });
     faults.setAlarm = capError();
-    await inObject(stub, async (instance) => {
+    await inObject(stub, async (instance, state) => {
+      const remove = vi.spyOn(state.storage.kv, 'delete');
       await expect(
         instance.scheduler.schedule('ok', { ref: 'near', at: T0 + 10 * MINUTE }),
       ).rejects.toThrow(SpendLimitError);
       await expect(instance.scheduler.resetBreaker()).rejects.toThrow(SpendLimitError);
       clearFaults();
       await instance.scheduler.resetBreaker();
+      expect(remove).not.toHaveBeenCalled();
     });
     expect(await alarmOf(stub)).toBe(T0 + 10 * MINUTE);
   });
