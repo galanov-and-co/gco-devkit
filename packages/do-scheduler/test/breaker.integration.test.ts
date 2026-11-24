@@ -537,11 +537,13 @@ describe('breaker loops', () => {
       capture('error');
       const stub = freshObject();
       await stub.schedule(task, { ref: 'loop', at: T0 });
-      const armed = () => alarmOf(stub).then((at) => at !== null);
+      const starts = records.starts.length;
+      // Each turn counts a wake only once `runDurableObjectAlarm` reports that it ran one.
       for (let wake = 0; wake < 3; wake++) {
-        await until(armed);
-        await runDurableObjectAlarm(stub);
+        await until(() => runDurableObjectAlarm(stub));
       }
+      // The wake count lives in memory: the same instance must have run all three.
+      expect(records.starts).toHaveLength(starts);
       expect(await tripKey(stub)).toBeDefined();
       // The far side of the loop lands after the trip: its row is written, and no alarm follows.
       await until(() =>
