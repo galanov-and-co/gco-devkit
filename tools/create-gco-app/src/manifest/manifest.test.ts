@@ -643,6 +643,53 @@ describe('readManifest — duplicate names', () => {
   });
 });
 
+describe('readManifest — a component\'s databases is a list of names', () => {
+  const go = (databases: unknown) => ({ name: 'server', type: 'go', path: 'server/server', databases });
+
+  it.each([
+    ['a string', 'pg', '"pg"'],
+    ['a one-letter string', 'p', '"p"'],
+    ['a number', 5, '5'],
+    ['a boolean', true, 'true'],
+    ['null', null, 'null'],
+    ['an object', { to: 'pg' }, '{"to":"pg"}'],
+    ['a list holding a non-string', ['pg', 7], '["pg",7]'],
+  ])('refuses %s, naming the component and the value', async (_what, value, shown) => {
+    const dir = await projectWith([go(value)], [postgres('pg')]);
+
+    const refusal = await readManifest(dir).then(
+      () => '',
+      (err: Error) => err.message,
+    );
+
+    expect(refusal).toContain(`Component "go/server" in ${SPEC_FILENAME} has "databases": ${shown}`);
+    expect(refusal).not.toContain('binds "p"');
+    expect(refusal).not.toContain('not iterable');
+  });
+
+  it('refuses it on the checked read every acting command uses', async () => {
+    const dir = await projectWith([go('pg')], [postgres('pg')]);
+
+    await expect(readCheckedManifest(dir)).rejects.toThrow('has "databases": "pg"');
+  });
+
+  it('prints the list form of a string', async () => {
+    const dir = await projectWith([go('pg')], [postgres('pg')]);
+
+    await expect(readManifest(dir)).rejects.toThrow('Replace it with "databases": ["pg"].');
+  });
+
+  it.each([
+    ['absent', undefined],
+    ['an empty list', []],
+    ['a list of names', ['pg']],
+  ])('accepts %s', async (_what, value) => {
+    const dir = await projectWith([go(value)], [postgres('pg')]);
+
+    await expect(readManifest(dir)).resolves.toBeDefined();
+  });
+});
+
 describe('checkProject', () => {
   async function withDirs(dir: string, paths: string[]): Promise<void> {
     await Promise.all(paths.map((p) => mkdir(path.join(dir, p), { recursive: true })));

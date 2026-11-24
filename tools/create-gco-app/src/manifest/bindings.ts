@@ -9,7 +9,10 @@ export interface Binding {
 
 /** The database names a component binds: a worker's `d1` bindings, any other component's `databases`. */
 export function boundDatabaseNames(component: Component): string[] {
-  if (component.type !== 'worker') return component.databases ?? [];
+  if (component.type !== 'worker') {
+    const listed: unknown = component.databases;
+    return Array.isArray(listed) ? listed.filter((n): n is string => typeof n === 'string') : [];
+  }
   const bindings: unknown = component.bindings;
   return Array.isArray(bindings)
     ? (bindings as Binding[]).filter((b) => b?.kind === 'd1' && typeof b.to === 'string').map((b) => b.to)

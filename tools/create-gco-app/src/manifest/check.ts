@@ -35,6 +35,25 @@ const onePostgresDatabase: ManifestExpectation = (_components, databases) => {
   return found ? [found] : [];
 };
 
+/** A non-worker's `databases` is a list of names: the compose renderer indexes it, so a string would read as its first letter. */
+const databasesAreNames: ManifestExpectation = (components) =>
+  components
+    .filter((c) => c.type !== 'worker' && c.databases !== undefined)
+    .filter((c) => {
+      const value: unknown = c.databases;
+      return !Array.isArray(value) || value.some((n) => typeof n !== 'string');
+    })
+    .map((c) => {
+      const value: unknown = c.databases;
+      return {
+        mismatch: `Component "${c.type}/${c.name}" in ${SPEC_FILENAME} has "databases": ${JSON.stringify(value)}, which is not a list of database names.`,
+        fix:
+          typeof value === 'string'
+            ? `Replace it with "databases": ${JSON.stringify([value])}.`
+            : 'Replace it with a list of database names, or remove it.',
+      };
+    });
+
 /** A worker binds through `bindings`; its old `databases` key is refused, never read as `d1` bindings. */
 const noWorkerDatabases: ManifestExpectation = (components, databases) =>
   components
@@ -146,6 +165,7 @@ const MANIFEST_EXPECTATIONS: ManifestExpectation[] = [
   noFrontendComponents,
   onePostgresDatabase,
   noWorkerDatabases,
+  databasesAreNames,
   workerBindingsReadable,
   onlyWorkersHoldBindings,
   uniqueComponentNames,
