@@ -799,6 +799,24 @@ describe('readManifest — the whole printed fix', () => {
       [postgres('pg')],
       'Remove "databases" from "web" in .gco.spec.json: a website binds no database.',
     ],
+    [
+      'a go service with no name it can keep',
+      { name: 'server', type: 'go', path: 'server/server', databases: ['ghost', 7] },
+      [postgres('pg')],
+      'Remove "databases" from "server" in .gco.spec.json: it names no postgres database in the manifest.',
+    ],
+    [
+      'a mobile app',
+      { name: 'app', type: 'mobile', path: 'apps/app', databases: 'pg' },
+      [postgres('pg')],
+      'Remove "databases" from "app" in .gco.spec.json: a mobile binds no database.',
+    ],
+    [
+      'a worker with a number among its names',
+      { name: 'api', type: 'worker', path: 'edge/workers/api', databases: ['main', 7] },
+      [d1('main')],
+      'Replace its "databases" with "bindings": [{"kind":"d1","to":"main"}].',
+    ],
   ])('prints the whole fix for %s', async (_what, component, databases, fix) => {
     const dir = await projectWith([component], databases);
 
