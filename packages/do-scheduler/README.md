@@ -79,7 +79,7 @@ export class Room extends DurableObject<Env> {
 | `rearmIfPending()` | Called first by `fetch`, every RPC method and the WebSocket handlers, never by `alarm()`. Performs a marked re-arm and resolves to whether it found the mark. Never throws. |
 | `rearmPending` | Read-only and synchronous: whether a re-arm is marked. |
 | `status()` | Reads the next alarm, the failed tasks, the pause and the trip. Writes nothing. Rejects while the trip cannot be read. |
-| `resetBreaker()` | Clears a trip whose cause was data, and re-arms as [the guard](#what-the-guard-allows) allows. On an object not tripped it does so only when its last reset's re-arm failed or the alarm awaits repair ([The alarm](#the-alarm)); otherwise it writes nothing. |
+| `resetBreaker()` | Clears a trip whose cause was data, and re-arms as [the guard](#what-the-guard-allows) allows. On an object whose trip reads as clear it does so only when its last reset's re-arm failed or the alarm awaits repair ([The alarm](#the-alarm)); otherwise it writes nothing. |
 
 - A name not in `tasks` does not compile, and is refused at run time.
 - `ref` is text naming the row the task is for; leave it out for an object-wide task. A row carries no payload: the
@@ -178,11 +178,11 @@ So the object's code never calls `setAlarm()`, `deleteAlarm()` or defines its ow
 Each `schedule()`, `cancel()` and re-arm, and each wake's end, asks the guard when it acts, again after any alarm read,
 so a trip read that recovers acts on what it finds. The first row that matches decides:
 
-| State | Guard | A `schedule()`, `cancel()` or re-arm | A wake's end | A wake's due tasks |
+| State | Guard | A `schedule()`, `cancel()` or re-arm | A wake's end | A wake's due tasks, decided at the wake's start |
 |---|---|---|---|---|
 | Paused | `stop` | Sets nothing | Deletes the alarm | Up to 50, none if the trip is set or cannot be read |
 | Tripped | `stop` | Sets nothing; `resetBreaker()` clears the trip, then acts on the rows below | Deletes the alarm | None |
-| Trip cannot be read | `retry` | With a row armed, sets the alarm one minute out unless it is set no later | With a row armed, sets it one minute out; else deletes it | None |
+| Trip cannot be read | `retry` | With a row armed, holds the alarm at most one minute out | Sets it one minute out, unless it finds no row armed: then deletes it | None |
 | Otherwise | `arm` | As [the alarm](#the-alarm) states | The earliest `due_at`, or deletes it ([the alarm](#the-alarm)) | Up to 50 |
 
 ### The breaker
