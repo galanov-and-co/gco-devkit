@@ -214,6 +214,80 @@ describe('run', () => {
     });
   }
 
+  it('a handler that schedules 60 due refs: its wake runs 50 handlers, the next the other 11', async () => {
+    await inObject(freshObject(), async (_instance, state) => {
+      let runs = 0;
+      const scheduler = createScheduler(state, {
+        fan: {
+          run: async () => {
+            runs += 1;
+            for (let index = 0; index < 60; index += 1) {
+              await scheduler.schedule('leaf', { ref: String(index), at: Date.now() });
+            }
+          },
+        },
+        leaf: {
+          run: () => {
+            runs += 1;
+          },
+        },
+      });
+      await scheduler.schedule('fan', { at: T0 });
+      const perWake: number[] = [];
+      for (let wake = 0; wake < 2; wake += 1) {
+        const before = runs;
+        await scheduler.alarm();
+        perWake.push(runs - before);
+      }
+      expect(perWake).toEqual([50, 11]);
+      expect(rows(state)).toEqual([]);
+    });
+  });
+
+  it('a row a handler cancels before its turn does not count toward the 50', async () => {
+    await inObject(freshObject(), async (_instance, state) => {
+      const ran: string[] = [];
+      const scheduler = createScheduler(state, {
+        t: {
+          run: async ({ ref }) => {
+            ran.push(String(ref));
+            if (ref === 'r00') {
+              await scheduler.cancel('t', { ref: 'r01' });
+            }
+          },
+        },
+      });
+      for (let index = 0; index < 51; index += 1) {
+        await scheduler.schedule('t', {
+          ref: `r${String(index).padStart(2, '0')}`,
+          at: T0 - 100 + index,
+        });
+      }
+      await scheduler.alarm();
+      expect(ran).toHaveLength(50);
+      expect(rows(state)).toEqual([]);
+    });
+  });
+
+  it('a row its handler schedules again for now runs once a wake', async () => {
+    await inObject(freshObject(), async (_instance, state) => {
+      let runs = 0;
+      const scheduler = createScheduler(state, {
+        again: {
+          run: async () => {
+            runs += 1;
+            if (runs < 3) {
+              await scheduler.schedule('again', { at: Date.now() });
+            }
+          },
+        },
+      });
+      await scheduler.schedule('again', { at: T0 });
+      await scheduler.alarm();
+      expect(runs).toBe(1);
+    });
+  });
+
   it('a follow-up task a handler schedules for now runs once, in the same wake, and no row is lost', async () => {
     await inObject(freshObject(), async (_instance, state) => {
       const ran: string[] = [];
