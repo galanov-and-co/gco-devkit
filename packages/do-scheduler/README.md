@@ -188,7 +188,7 @@ the alarm can be early, late or unset. The first row that matches decides:
 ### The breaker
 
 The scheduler counts its object's alarm wakes over the last hour, in memory, at no write. The wake past
-`maxWakesPerHour` (1,000 by default) trips it: that run finishes, ends with no alarm, logs one
+`maxWakesPerHour` (1,000 by default) trips it: that run finishes, logs one
 `scheduler_breaker_tripped` event, and writes one KV key, `__scheduled_task.breaker`, holding the time and the `id`,
 `tag` and `timestamp` of the `version` option. It never throws. The key outlasts hibernation and eviction; the count
 does not, so only a loop that keeps the object awake trips it.
