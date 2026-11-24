@@ -731,6 +731,19 @@ describe('an unreadable trip', () => {
     expect(await alarmOf(later)).toBe(T0 + MINUTE);
   });
 
+  it("the start's re-arm pulls a later alarm in to the retry", async () => {
+    capture('error');
+    const stub = freshObject();
+    await stub.schedule('ok', { ref: 'a', at: T0 + 5 * MINUTE });
+    await inObject(stub, (_instance, state) => state.storage.setAlarm(T0 + 10 * MINUTE));
+    faults.kvGet = readFails();
+    const next = await evicted(stub);
+    clearRecords();
+    await next.touch();
+    expect(records.setAlarm).toEqual(['rearm']);
+    expect(await alarmOf(next)).toBe(T0 + MINUTE);
+  });
+
   it('resetBreaker() needs no read: it deletes the key and re-arms to the earliest due_at', async () => {
     guardOptions.maxWakesPerHour = 1;
     capture('error');
