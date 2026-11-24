@@ -86,7 +86,8 @@ export function schedulerWithSteps<Tasks extends TaskMap>(
     },
 
     async alarm() {
-      // Dropped first: this run's end sets the alarm, so a call landing during the run has nothing to re-arm.
+      // Dropped first: this run's end sets or deletes the alarm, so a call landing during the run has nothing to
+      // re-arm.
       rearmMarked = false;
       alarm.beginRun();
       // A wake on an object tripped, or whose trip cannot be read, runs nothing: its tasks wait.

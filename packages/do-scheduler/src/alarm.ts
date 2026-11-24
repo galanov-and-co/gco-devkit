@@ -10,7 +10,7 @@ export type AlarmGuard = 'arm' | 'stop' | 'retry';
  * The scheduler is the only owner of the object's alarm. It reads the alarm only when it does not hold the time in
  * memory, and calls `setAlarm()`, a billed row, only when the time may change. During a
  * run `getAlarm()` reads null unless something set the alarm since the handler began, so a flag marks the run and no
- * `schedule()` or `cancel()` acts on the alarm then: the run's end sets it to the earliest `due_at`, or deletes it.
+ * `schedule()` or `cancel()` acts on the alarm then: the run's end sets or deletes it.
  * While the breaker or the pause stops the scheduler, no `schedule()`, `cancel()` or re-arm sets it. While the trip
  * cannot be read, nothing pauses the object and a row is armed, a run's end, a `schedule()`, a `cancel()` or the
  * start's re-arm holds the alarm at most one minute out; an alarm already set stays until one of them acts.
@@ -19,7 +19,10 @@ export class AlarmKeeper {
   #known = false;
   #at: number | null = null;
   #running = false;
-  /** A read or write failed: the alarm may not hold the earliest `due_at`, so the next call sets it from the table. */
+  /**
+   * A read or write failed: the alarm may not hold the earliest `due_at`, so the next call its guard lets act sets it
+   * again.
+   */
   #repair = false;
 
   constructor(
@@ -34,7 +37,10 @@ export class AlarmKeeper {
     return this.#repair;
   }
 
-  /** After a `schedule()` of `dueAt`: re-arms for an earlier time, or when no alarm is set while rows are armed. */
+  /**
+   * After a `schedule()` of `dueAt`, as the guard allows: re-arms for an earlier time, or when no alarm is set while
+   * rows are armed.
+   */
   async scheduled(dueAt: number): Promise<void> {
     const mode = await this.#readUnlessHeld();
     if (mode === null) {
@@ -55,7 +61,7 @@ export class AlarmKeeper {
 
   /**
    * After a `cancel()`: `removed` is the `due_at` the deleted row held, `undefined` when no row was deleted.
-   * Re-arms when the row held the alarm's time, or when no alarm is set while rows are armed.
+   * Re-arms, as the guard allows, when the row held the alarm's time, or when no alarm is set while rows are armed.
    */
   async cancelled(removed: number | null | undefined): Promise<void> {
     const mode = await this.#readUnlessHeld();
@@ -75,7 +81,7 @@ export class AlarmKeeper {
   /**
    * The re-arm a start marked, or a `resetBreaker()`'s: sets the alarm to `time`, the earliest `due_at`, or, while the trip
    * cannot be read, keeps the retry alarm. Outside a run only, and only while nothing stops the scheduler; a run's end
-   * sets the alarm itself.
+   * sets or deletes the alarm itself.
    */
   async rearm(time: number | null): Promise<void> {
     if (this.#running || time === null) {
@@ -114,9 +120,9 @@ export class AlarmKeeper {
   }
 
   /**
-   * A run ends: the alarm is set to `earliest`, or deleted for `null`. The write starts, which
-   * puts its time in memory, and the run's flag clears before the write is awaited: a `schedule()` or `cancel()`
-   * that lands during the write was not in the earliest read, so it compares against that time and re-arms itself.
+   * A run ends: the alarm is set to `earliest`, or deleted for `null`. The write starts, which puts its time in
+   * memory, and the run's flag clears before the write is awaited: a `schedule()` or `cancel()` that lands during the
+   * write was not in the earliest read, so it compares against that time and re-arms itself if its guard allows.
    */
   async endRun(earliest: number | null): Promise<void> {
     const write = earliest === null ? this.#delete() : this.#set(earliest);
@@ -179,7 +185,7 @@ export class AlarmKeeper {
 
   // The time in memory changes before the write is awaited, so a concurrent call compares against the alarm as it
   // will be, not as it was. A failed write leaves the time unknown and marks the alarm for repair: the next call
-  // reads it again and sets it from the table.
+  // its guard lets act reads it again and sets it.
   async #set(time: number): Promise<void> {
     this.#at = time;
     await this.#write(() => this.storage.setAlarm(time));
