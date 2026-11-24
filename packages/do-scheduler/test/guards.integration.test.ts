@@ -640,6 +640,21 @@ describe('an unreadable trip', () => {
     expect(await alarmOf(next)).toBeNull();
   });
 
+  it('a wake whose read of the rows also fails keeps an alarm one minute out, with no row armed', async () => {
+    capture('error');
+    const stub = freshObject();
+    await stub.schedule('ok', { ref: 'a', at: T0 + 10 * MINUTE });
+    await stub.cancel('ok', { ref: 'a' });
+    faults.kvGet = readFails();
+    const next = await evicted(stub);
+    await inObject(next, async (instance) => {
+      faults.sql = new Error('sql down');
+      await instance.scheduler.alarm();
+      delete faults.sql;
+    });
+    expect(await alarmOf(next)).toBe(T0 + MINUTE);
+  });
+
   it('a pause wins: a wake, a schedule() and a reset leave no alarm', async () => {
     capture('error');
     const stub = freshObject();
