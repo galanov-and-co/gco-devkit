@@ -22,9 +22,9 @@
  * the release pull requests by head-ref prefix: create-gco-app's, with its head SHA, and every library's. It fetches
  * `origin/main` and that head, with full history in a shallow checkout, and reads the catalog from the tree merging the
  * head into `origin/main` would produce (`git merge-tree --write-tree`). That tree is what the release publishes: the
- * release PR's squash applies only its own diff to `main`. A pin PR changes no release note, so the release PR's head
- * can stay behind `main`'s pins until release-please next rebuilds the branch; the head's own catalog is then stale,
- * the merge result is not. It then reports every condition that holds:
+ * release PR's squash applies only its own diff to `main`. A pin PR changes no release note; gco-wiki's
+ * `portfolio/how-to/releases.md` step 5 says when the release PR's head takes `main`'s pins. The head's own catalog can
+ * be stale, the merge result is not. It then reports every condition that holds:
  *
  * - a first-party catalog pin in the merge result, in the default catalog or a named one, that differs from its
  *   package's version on `origin/main`;
