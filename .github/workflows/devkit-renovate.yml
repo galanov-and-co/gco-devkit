@@ -4,7 +4,7 @@ name: Renovate
 # devkit-release.yml and devkit-publish-manual.yml), so a published pin moves without waiting.
 # The daily cron is the backstop for a missed dispatch, and each run also rebases a conflicted
 # PR (Renovate updates existing branches outside the schedule). Third-party branches still open
-# weekly: renovate.json's `schedule: ["on monday"]`, not the preset's `before 9am on Monday`,
+# weekly: `schedule: ["on monday"]` in the preset and renovate.json, not a morning window,
 # because GitHub starts this cron hours late. No push trigger: a pin PR another merge conflicts
 # is rebased by the next run.
 on:

@@ -61,6 +61,8 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "gco-mobile-e2e-android.yml#android-e2e",
   "devkit-renovate.yml#renovate",
   "gco-check-overrides.yml#check-overrides",
+  // Pinned by the App key it mints the pull request's token from (gco-devkit#1468).
+  "gco-check-overrides.yml#open-pr",
   // Credential-bearing by the DE-13 rule and by nothing else: it consumes no
   // organisation secret (the reusable declares no `secrets:` block at all), and its
   // only credential is a built-in token carrying `issues: write`. `issues` joined
@@ -369,7 +371,8 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // joined, hosted for their `actions: write` token (recorded beside their entries above).
     // 76 -> 77: `devkit-renovate-records-push.yml#push` joined, pinned by the App key (recorded beside its entry above).
     // 77 -> 75: each workflow's visual and Hermes jobs merged into its `acceptance-hosted`.
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(75);
+    // 75 -> 76: `gco-check-overrides.yml#open-pr` joined, pinned by the App key (recorded beside its entry above).
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(76);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(

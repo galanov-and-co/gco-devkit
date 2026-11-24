@@ -9,9 +9,12 @@
  * with only getAlpha — getBeta is intentionally omitted to trigger tsc failure.
  */
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+
+import { generateStrictContract, parseOperations } from '../workers-strict-gen-lib.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE_DIR = path.join(__dirname, 'fixtures', 'missing-handler');
@@ -65,6 +68,36 @@ describe('workers-strict-gen — manual-only fixture', () => {
       timeout: TSC_TIMEOUT_MS,
     });
 
+    const output = (result.stdout ?? '') + (result.stderr ?? '');
+    expect(result.status, output).toBe(0);
+  });
+});
+
+describe('workers-strict-gen — named error fixture', () => {
+  const NAMED_FIXTURE_DIR = path.join(__dirname, 'fixtures', 'named-errors');
+
+  it('the committed contract is what the generator emits for the spec', () => {
+    const { strict, manual } = parseOperations(
+      readFileSync(path.join(NAMED_FIXTURE_DIR, 'spec.yaml'), 'utf8'),
+    );
+    const emitted = generateStrictContract(
+      strict,
+      { zodImportPath: './edge.zod.js', envImportPath: '../../env.js' },
+      manual,
+    );
+    expect(emitted).toBe(
+      readFileSync(path.join(NAMED_FIXTURE_DIR, 'src/generated/orval/edge.strict.gen.ts'), 'utf8'),
+    );
+  });
+
+  // src/index.ts returns the declared error bodies with no cast, and holds a
+  // `@ts-expect-error` on a success body and on the `default` body at 403, and returns an undeclared status through
+  // `default`, so tsc fails in either direction.
+  it('tsc accepts each declared error body and refuses the success body', () => {
+    const result = spawnSync(TSC_BIN, ['--noEmit', '-p', NAMED_FIXTURE_DIR], {
+      encoding: 'utf8',
+      timeout: TSC_TIMEOUT_MS,
+    });
     const output = (result.stdout ?? '') + (result.stderr ?? '');
     expect(result.status, output).toBe(0);
   });

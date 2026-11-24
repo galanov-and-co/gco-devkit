@@ -1,0 +1,73 @@
+openapi: "3.0.3"
+info:
+  title: Named error fixture
+  version: 0.0.1
+components:
+  schemas:
+    Connected:
+      type: object
+      required: [connected]
+      properties:
+        connected:
+          type: boolean
+    ConnectError:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          enum: [OWNERSHIP_NOT_CONFIRMED]
+    ErrorResponse:
+      type: object
+      required: [code, error]
+      properties:
+        code:
+          type: string
+        error:
+          type: string
+  responses:
+    ConnectRefused:
+      description: Refused
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ConnectError"
+paths:
+  /connect:
+    post:
+      operationId: connectThing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Connected"
+        "403":
+          $ref: "#/components/responses/ConnectRefused"
+        "409":
+          description: Inline error schema
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [conflict]
+                properties:
+                  conflict:
+                    type: string
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
