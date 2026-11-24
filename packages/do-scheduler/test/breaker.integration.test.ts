@@ -538,9 +538,22 @@ describe('breaker loops', () => {
       const stub = freshObject();
       await stub.schedule(task, { ref: 'loop', at: T0 });
       const starts = records.starts.length;
-      // Each turn counts a wake only once `runDurableObjectAlarm` reports that it ran one.
-      for (let wake = 0; wake < 3; wake++) {
-        await until(() => runDurableObjectAlarm(stub));
+      // The wake count lives in memory, and workerd can shut an idle object down between two calls. One open
+      // request keeps the object busy across each loop's round trip, so the same instance runs every wake.
+      let looping = true;
+      const busy = inObject(stub, async () => {
+        while (looping) {
+          await new Promise((resolve) => setTimeout(resolve, 1));
+        }
+      });
+      try {
+        // Each turn counts a wake only once `runDurableObjectAlarm` reports that it ran one.
+        for (let wake = 0; wake < 3; wake++) {
+          await until(() => runDurableObjectAlarm(stub));
+        }
+      } finally {
+        looping = false;
+        await busy;
       }
       // The wake count lives in memory: the same instance must have run all three.
       expect(records.starts).toHaveLength(starts);
