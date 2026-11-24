@@ -2,8 +2,9 @@
 
 The one owner of a Durable Object's alarm. An object has one alarm; the scheduler keeps tasks by name and ref in a
 table it creates itself, runs each once or on a cron expression, runs the due ones when the alarm fires, retries
-failures with backoff, and calls `setAlarm()` only when the alarm's time may change. It stops an alarm loop that keeps
-the object awake on its own, has a pause switch, and reports a spend-limit block as a typed error.
+failures with backoff, and calls `setAlarm()` only when the alarm's time may change. It stops on its own an alarm loop
+that wakes the object more than `maxWakesPerHour` times an hour while it stays awake, has a pause switch, and reports
+a spend-limit block as a typed error.
 
 At runtime it depends only on [`cron-parser`](https://www.npmjs.com/package/cron-parser) and its `luxon`
 dependency, both MIT. It imports the parser's own module, not the package root, whose crontab-file parser requires
@@ -112,7 +113,8 @@ that keeps failing. Each call writes 2 rows.
 ## A run
 
 When the alarm fires, the scheduler reads the due tasks in due order, a batch at a time, until none is due or the wake
-has run 50 handlers; the rest runs in the next wake, which the alarm starts at once. For each:
+has run 50 handlers; unless the pause or the breaker stops the scheduler, the rest runs in the next wake, which the
+run's end arms at once. For each:
 
 1. It writes the task's attempt number and its next try, and waits for the write to commit, before the handler runs.
    A handler that resets the object therefore cannot loop: the retried alarm finds the task not yet due. A row that
@@ -184,6 +186,7 @@ restarts itself, through a queue, another Worker or an RPC back into the object 
 trip clears.
 
 A class whose correct work outgrew its limit passes a higher `maxWakesPerHour` in a deploy, which also clears its trips.
+A backlog counts one wake per 50 tasks it runs.
 
 **What clears a trip.** Clearing deletes the key, resets the count and re-arms to the earliest `due_at` unless paused,
 so a loop still broken trips again.
@@ -210,8 +213,8 @@ so a loop still broken trips again.
 ### The pause
 
 `paused` takes the host's env var as it stands. Left out, `null`, `false` and empty text do not pause; any other value
-does, `"0"`, `"false"` and the numbers 1 and 0 included. Clear the pause by removing the var. While paused nothing sets the alarm: a wake ends with no alarm, and runs its due tasks unless the object is tripped or
-its trip cannot be read.
+does, `"0"`, `"false"` and the numbers 1 and 0 included. Clear the pause by removing the var. While paused nothing sets the alarm: a wake ends with no alarm, and runs up to 50 of its due tasks unless the object is tripped or
+its trip cannot be read; the rest wait for the start after the pause clears.
 
 ### The start and the re-arm
 
