@@ -98,6 +98,7 @@ describe('alarm upkeep', () => {
     await stub.schedule('ok', { ref: 'b', at: T0 + 5 * MINUTE });
     await stub.schedule('ok', { ref: 'c', at: T0 + 20 * MINUTE });
     await stub.schedule('ok', { ref: 'b', at: T0 + 30 * MINUTE });
+    await stub.schedule('ok', { ref: 'd', at: T0 + 5 * MINUTE });
     expect(spies.get).toHaveBeenCalledTimes(1);
     expect(spies.set.mock.calls).toEqual([[T0 + 10 * MINUTE], [T0 + 5 * MINUTE]]);
   });
