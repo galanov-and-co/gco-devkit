@@ -10,6 +10,7 @@
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { COMPONENT_LAYERS } from '../../src/scaffold/layers.js';
 import { runRowKeys } from '../harness/run.js';
 import {
   acceptanceFile,
@@ -52,10 +53,11 @@ function templateManifests(): string[] {
   const out: string[] = [];
   for (const kind of ['components', 'databases']) {
     for (const entry of readdirSync(path.join(PACKAGE_ROOT, 'templates', kind), { withFileTypes: true })) {
-      const rel = `templates/${kind}/${entry.name}/package.json.eta`;
-      if (entry.isDirectory() && readdirSync(path.join(PACKAGE_ROOT, 'templates', kind, entry.name)).includes('package.json.eta')) {
-        out.push(p(rel));
-      }
+      if (!entry.isDirectory()) continue;
+      // A layered component's manifest is in its base layer (`COMPONENT_LAYERS`).
+      const base = kind === 'components' ? COMPONENT_LAYERS[entry.name as keyof typeof COMPONENT_LAYERS]?.[0]?.dir : undefined;
+      const dir = base === undefined ? `templates/${kind}/${entry.name}` : `templates/${kind}/${entry.name}/${base}`;
+      if (readdirSync(path.join(PACKAGE_ROOT, dir)).includes('package.json.eta')) out.push(p(`${dir}/package.json.eta`));
     }
   }
   return out.sort();
@@ -93,7 +95,7 @@ const CROSS = [
 /** Each family's golden: a path in it, and the build and run files it selects beside the structure tier. */
 const GOLDENS: Record<string, { path: string; files: string[] }> = {
   worker: {
-    path: p('templates/components/worker/src/index.ts.eta'),
+    path: p('templates/components/worker/http/src/index.ts.eta'),
     files: [
       ...CROSS,
       'build-install-and-typecheck-worker',
@@ -257,7 +259,7 @@ describe('golden diffs per family', () => {
     expect(manifests).toEqual([
       p('templates/components/mobile/package.json.eta'),
       p('templates/components/website/package.json.eta'),
-      p('templates/components/worker/package.json.eta'),
+      p('templates/components/worker/base/package.json.eta'),
       p('templates/databases/d1/package.json.eta'),
       p('templates/databases/postgres/package.json.eta'),
     ]);
@@ -306,7 +308,25 @@ describe('golden diffs per family', () => {
   it('an acceptance file selects itself, and a unit test outside the templates selects nothing', () => {
     expect(select([p(acceptanceFile('run-go-checks'))]).files).toEqual([acceptanceFile('run-go-checks')]);
     expect(select([p('acceptance/harness/ledger.unit.test.ts'), p('src/create.test.ts')]).files).toEqual([]);
-    expect(select([p('templates/components/worker/tests/env.unit.test.ts.eta')]).files).toEqual(select([GOLDENS['worker']!.path]).files);
+    expect(select([p('templates/components/worker/base/tests/env.unit.test.ts.eta')]).files).toEqual(select([GOLDENS['worker']!.path]).files);
+  });
+
+  it('every worker layer, and a binding fragment, selects the worker family', () => {
+    const worker = select([GOLDENS['worker']!.path]).files;
+    for (const changed of [
+      p('templates/components/worker/base/wrangler.toml.eta'),
+      p('templates/components/worker/i18n/src/i18n/negotiate.ts'),
+      p('templates/bindings/d1/wrangler-staging.toml.eta'),
+    ]) {
+      expect(select([changed]).files, changed).toEqual(worker);
+    }
+    expect(matchPath(p('templates/bindings/d1/wrangler-staging.toml.eta'))).toMatchObject({ match: p('templates/bindings/d1/') });
+  });
+
+  it("the d1 binding's worker-manifest fragment selects as the worker manifest does", () => {
+    expect(select([p('templates/bindings/d1/package-dev-dependency.json.eta')]).files).toEqual(
+      select([p('templates/components/worker/base/package.json.eta')]).files,
+    );
   });
 
   it('never selects an acceptance file the change deletes', () => {

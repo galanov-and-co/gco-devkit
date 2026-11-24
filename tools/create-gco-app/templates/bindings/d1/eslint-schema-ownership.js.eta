@@ -1,0 +1,8 @@
+'local/schema-ownership': [
+  'error',
+  {
+    schemaPackage: '@d1/<%= it.binding.name %>/schema',
+    // allowBareImport: ['module-name'] -- add modules here if they need bare schema access
+    exemptDirs: ['middleware'],
+  },
+],

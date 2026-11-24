@@ -437,7 +437,7 @@ describe('no fallback', () => {
 });
 
 describe('the selection behind the path rule', () => {
-  const worker = 'tools/create-gco-app/templates/components/worker/src/index.ts.eta';
+  const worker = 'tools/create-gco-app/templates/components/worker/http/src/index.ts.eta';
 
   it('a worker-only change selects the worker set: run, no visual, no Hermes', () => {
     const d = decideFiles([worker, 'tools/create-gco-app/acceptance/inventory/scaffold-list.json']);
@@ -546,7 +546,7 @@ describe('the root templates select by the scaffold list', () => {
   });
 
   it('a pull request with no root-template path never reads the lists', () => {
-    const d = decideFiles(['tools/create-gco-app/templates/components/worker/src/index.ts.eta']);
+    const d = decideFiles(['tools/create-gco-app/templates/components/worker/http/src/index.ts.eta']);
     expect(d.selection?.output).toBeUndefined();
     expect(stepLog(d)).not.toContain('scaffold output');
   });

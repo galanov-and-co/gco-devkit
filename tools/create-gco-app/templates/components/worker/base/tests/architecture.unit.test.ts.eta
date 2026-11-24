@@ -25,9 +25,7 @@ declare const __SQL_STRINGS__: SqlStringEntry[];
 <% if (dbs.length > 0) { -%>
 /** Schema package paths owned by this worker (one per bound D1). */
 const SCHEMA_PACKAGES = [
-<% for (const d of dbs) { -%>
-  '@d1/<%= d.name %>/schema',
-<% } -%>
+<%= it.slot('schema-package', { indent: '  ' }) -%>
 ] as const;
 
 describe('architectural fitness: schema ownership', () => {

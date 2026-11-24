@@ -1,0 +1,127 @@
+/**
+ * Template layers: a component's templates composed from a base and overlays.
+ *
+ * An overlay replaces a base file only where it declares the path, so two layers writing one path by accident
+ * is an error rather than a silent last-writer-wins.
+ */
+
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { COMPONENT_LAYERS, componentTemplateFiles, composeLayers } from './layers.js';
+import type { TemplateLayer } from './layers.js';
+
+const tempDirs: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+});
+
+/** A template root holding `files` (layer-relative paths, each prefixed by its layer directory). */
+async function fixtureRoot(files: string[]): Promise<string> {
+  const root = await mkdtemp(path.join(tmpdir(), 'cga-layers-'));
+  tempDirs.push(root);
+  for (const file of files) {
+    await mkdir(path.dirname(path.join(root, file)), { recursive: true });
+    await writeFile(path.join(root, file), file, 'utf-8');
+  }
+  return root;
+}
+
+const BASE: TemplateLayer = { dir: 'base' };
+
+describe('composeLayers', () => {
+  it('maps each composed path to the layer file that supplies it', async () => {
+    const root = await fixtureRoot(['base/a.ts', 'base/src/b.ts.eta', 'http/src/c.ts']);
+    const files = await composeLayers(root, [BASE, { dir: 'http' }]);
+    expect([...files.entries()]).toEqual([
+      ['a.ts', path.join(root, 'base/a.ts')],
+      ['src/b.ts.eta', path.join(root, 'base/src/b.ts.eta')],
+      ['src/c.ts', path.join(root, 'http/src/c.ts')],
+    ]);
+  });
+
+  it('lets an overlay replace a base file it declares', async () => {
+    const root = await fixtureRoot(['base/src/index.ts', 'http/src/index.ts']);
+    const files = await composeLayers(root, [BASE, { dir: 'http', replaces: ['src/index.ts'] }]);
+    expect(files.get('src/index.ts')).toBe(path.join(root, 'http/src/index.ts'));
+  });
+
+  it('refuses two layers writing one path undeclared', async () => {
+    const root = await fixtureRoot(['base/src/index.ts', 'http/src/index.ts']);
+    await expect(composeLayers(root, [BASE, { dir: 'http' }])).rejects.toThrow(
+      /Scaffold path "src\/index\.ts" is written by layers "base" and "http"/,
+    );
+  });
+
+  it.each([
+    ['src/x.ts.eta', 'src/x.ts'],
+    ['gitignore', '.gitignore'],
+  ])('refuses two layers writing one scaffold path undeclared: base/%s beside http/%s', async (earlier, later) => {
+    const root = await fixtureRoot([`base/${earlier}`, `http/${later}`]);
+    await expect(composeLayers(root, [BASE, { dir: 'http' }])).rejects.toThrow(
+      /is written by layers "base" and "http"/,
+    );
+  });
+
+  it.each([
+    ['src/x.ts.eta', 'src/x.ts'],
+    ['gitignore', '.gitignore'],
+  ])('composes a declared replacement of base/%s by http/%s to one entry', async (earlier, later) => {
+    const root = await fixtureRoot([`base/${earlier}`, `http/${later}`]);
+    const files = await composeLayers(root, [BASE, { dir: 'http', replaces: [later] }]);
+    expect([...files.entries()]).toEqual([[later, path.join(root, `http/${later}`)]]);
+  });
+
+  it('refuses a declared replacement of a path no earlier layer writes', async () => {
+    const root = await fixtureRoot(['base/a.ts', 'http/src/index.ts']);
+    await expect(composeLayers(root, [BASE, { dir: 'http', replaces: ['src/index.ts'] }])).rejects.toThrow(
+      /"http" declares it replaces "src\/index\.ts", which no earlier layer writes/,
+    );
+  });
+
+  it('refuses a declared replacement the layer does not ship', async () => {
+    const root = await fixtureRoot(['base/src/index.ts', 'http/other.ts']);
+    await expect(composeLayers(root, [BASE, { dir: 'http', replaces: ['src/index.ts'] }])).rejects.toThrow(
+      /"http" declares it replaces "src\/index\.ts", which it does not ship/,
+    );
+  });
+
+  it.each([
+    { file: 'http/.prettierignore', replaces: [] },
+    { file: 'http/tests/.prettierignore', replaces: [] },
+    { file: 'http/tests/.prettierignore.eta', replaces: [] },
+    { file: 'http/.prettierignore.eta', replaces: ['.prettierignore.eta'] },
+  ])('refuses a .prettierignore outside the base layer: $file', async ({ file, replaces }) => {
+    const root = await fixtureRoot(['base/.prettierignore', file]);
+    await expect(composeLayers(root, [BASE, { dir: 'http', replaces }])).rejects.toThrow(
+      /\.prettierignore belongs to the base layer only/,
+    );
+  });
+
+  it('refuses a layer directory that does not exist', async () => {
+    const root = await fixtureRoot(['base/a.ts']);
+    await expect(composeLayers(root, [BASE, { dir: 'http' }])).rejects.toThrow(/Template layer "http" has no directory/);
+  });
+});
+
+describe('the worker template layers', () => {
+  it('compose base, the http role overlay and the i18n part, in that order', () => {
+    expect(COMPONENT_LAYERS.worker?.map((layer) => layer.dir)).toEqual(['base', 'http', 'i18n']);
+  });
+
+  it('compose without an undeclared overlap and keep .prettierignore in base', async () => {
+    const files = await componentTemplateFiles('worker');
+    expect(files.size).toBe(45);
+    expect(files.get('.prettierignore')).toMatch(/components\/worker\/base\/\.prettierignore$/);
+    expect(files.get('src/index.ts.eta')).toMatch(/components\/worker\/http\/src\/index\.ts\.eta$/);
+    expect(files.get('src/i18n/negotiate.ts')).toMatch(/components\/worker\/i18n\/src\/i18n\/negotiate\.ts$/);
+  });
+
+  it('leave an unlayered component type to its own directory', async () => {
+    expect(COMPONENT_LAYERS.go).toBeUndefined();
+    const files = await componentTemplateFiles('go');
+    expect(files.get('Makefile.eta')).toMatch(/components\/go\/Makefile\.eta$/);
+  });
+});

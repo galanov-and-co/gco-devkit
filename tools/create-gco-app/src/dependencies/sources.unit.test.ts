@@ -323,7 +323,7 @@ describe('dependency sources', () => {
       'root/package.json.eta',
       'root/pnpm-workspace.yaml.eta',
       'components/website/package.json.eta',
-      'components/worker/package.json.eta',
+      'components/worker/base/package.json.eta',
       'databases/d1/package.json.eta',
       'components/go/go.mod.eta',
       'root/e2e/package.json.eta',

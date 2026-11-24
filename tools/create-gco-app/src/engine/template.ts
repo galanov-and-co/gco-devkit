@@ -5,6 +5,7 @@ import { getDependencySources } from '../dependencies/sources.js';
 import type { TemplateDependencies } from '../dependencies/sources.js';
 import type { Binding } from '../manifest/bindings.js';
 import type { DatabaseResource } from '../manifest/read.js';
+import { bindingFragmentPath, isKnownSlot } from '../scaffold/binding-kinds.js';
 import { goRoutePrefix } from './go-route-prefix.js';
 import { postgresDev } from './postgres-dev.js';
 import { workerPrefix } from './worker-names.js';
@@ -55,6 +56,8 @@ export interface TemplateContext {
    * see their bound postgres DBs. Undefined outside component rendering.
    */
   componentDatabases?: DatabaseResource[];
+  /** Binding-fragment rendering (`it.slot`): the bound database the fragment renders for. */
+  binding?: DatabaseResource;
   /** DB-scoped rendering: the database name (e.g. "main") */
   dbName?: string;
   /** DB-scoped rendering: workspace-relative path to the DB directory */
@@ -154,9 +157,12 @@ export async function renderTemplate(
 
   if (path.extname(templatePath) === '.eta') {
     const dependencies = context.dependencies ?? (await getDependencySources());
+    const slot = await slotsFor(source, { ...context, dependencies });
     const rendered = eta.renderString(source, {
       ...context,
       dependencies,
+      // A component's per-binding parts, from the binding-kind table (`slotsFor`).
+      slot,
       // The project part of every Cloudflare Worker name (`./worker-names.ts`).
       workerPrefix: workerPrefix(context.projectName),
       // The dev stack's Postgres values, one source with compose.yaml (`./postgres-dev.ts`).
@@ -168,4 +174,46 @@ export async function renderTemplate(
   }
 
   return source;
+}
+
+/** How `it.slot` lays out its fragments: `indent` prefixes each non-empty line; `separator` joins them inline. */
+export interface SlotOptions {
+  indent?: string;
+  separator?: string;
+}
+
+type Slot = (name: string, options?: SlotOptions) => string;
+
+const SLOT_CALL = /it\.slot\(\s*'([^']+)'/g;
+
+/** The binding kind a component's bound database renders as. */
+function bindingKindOf(db: DatabaseResource): Binding['kind'] {
+  if (db.type === 'd1') return 'd1';
+  throw new Error(`Bound database "${db.name}" of type "${db.type}" has no binding kind: no template may call it.slot for it.`);
+}
+
+/**
+ * `it.slot(name, options)` for a template's source: the fragment the binding-kind table names for `name`, rendered
+ * once per binding in `context.componentDatabases`, in manifest order, with that binding as `it.binding`. Eta
+ * renders synchronously, so every slot the source names is rendered here first. A slot name no binding kind fills
+ * throws, bindings or none, so a misspelt slot never renders as an empty part.
+ */
+async function slotsFor(source: string, context: TemplateContext): Promise<Slot> {
+  const rendered = new Map<string, string[]>();
+  for (const [, name] of source.matchAll(SLOT_CALL)) {
+    if (rendered.has(name!)) continue;
+    if (!isKnownSlot(name!)) throw new Error(`no binding kind fills slot "${name}".`);
+    const parts: string[] = [];
+    for (const db of context.componentDatabases ?? []) {
+      parts.push(await renderTemplate(bindingFragmentPath(bindingKindOf(db), name!), { ...context, binding: db }));
+    }
+    rendered.set(name!, parts);
+  }
+  return (name, options = {}) => {
+    const parts = rendered.get(name);
+    if (parts === undefined) throw new Error(`it.slot("${name}") must name its slot as a single-quoted literal.`);
+    if (options.separator !== undefined) return parts.map((part) => part.replace(/\n$/, '')).join(options.separator);
+    const indent = options.indent ?? '';
+    return parts.map((part) => (indent ? part.replace(/^(?=.)/gm, indent) : part)).join('');
+  };
 }

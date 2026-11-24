@@ -41,9 +41,7 @@ const SCHEMA_IMPORT_PATTERNS: RegExp[] = [];
 <% } else { -%>
 /** Pattern matchers — one per bound D1 schema package. */
 const SCHEMA_IMPORT_PATTERNS: RegExp[] = [
-<% for (const d of dbs) { -%>
-  /@d1\/<%= d.name %>\/schema\S*/g,
-<% } -%>
+<%= it.slot('schema-import-pattern', { indent: '  ' }) -%>
 ];
 <% } -%>
 

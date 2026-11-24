@@ -113,7 +113,7 @@ describe('template importers of openapi-toolkit declare orval', () => {
     expect(importers.map((file) => path.relative(TEMPLATES, file))).toEqual([
       'components/mobile/package.json.eta',
       'components/website/package.json.eta',
-      'components/worker/package.json.eta',
+      'components/worker/base/package.json.eta',
       'root/package.json.eta',
       'root/packages/openapi/package.json.eta',
     ]);

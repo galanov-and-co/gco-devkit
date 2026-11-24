@@ -52,11 +52,7 @@ async function getWorkersMigrations(<%= dbs.length === 0 ? '_projectRoot' : 'pro
 <% } else { -%>
     workersMigrationsPromise = (async () => {
       const allMigrations: WorkersMigrations[] = await Promise.all([
-<% for (const d of dbs) { -%>
-<% for (const schema of (d.schemas || ['public'])) { -%>
-        readD1Migrations(path.join(projectRoot, '../../d1/<%= d.name %>/<%= schema %>/migrations')),
-<% } -%>
-<% } -%>
+<%= it.slot('test-migrations', { indent: '        ' }) -%>
       ]);
       return allMigrations.flat();
     })();

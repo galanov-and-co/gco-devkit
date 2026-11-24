@@ -7,14 +7,16 @@
  * asking the same prettier the generated project will ask?
  */
 
-import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   TEMPLATE_FORMAT_CHECK_SCRIPT,
   findTemplateFormatWorkspaces,
+  prettierCheckArgs,
   resolvePrettier,
   scaffoldCatalogPrettierPin,
 } from './check-template-formatting.js';
@@ -31,10 +33,27 @@ describe('findTemplateFormatWorkspaces', () => {
     expect(workspaces.map((w) => w.dir)).toEqual([
       'components/mobile',
       'components/website',
-      'components/worker',
+      'components/worker/base',
       'root/e2e',
       'root/packages/openapi',
     ]);
+  });
+
+  it('checks the worker overlay layers under the base layer, and no other workspace has layers', async () => {
+    const workspaces = await findTemplateFormatWorkspaces();
+    expect(workspaces.filter((w) => w.layers.length > 0).map((w) => [w.dir, w.layers])).toEqual([
+      ['components/worker/base', ['components/worker/http', 'components/worker/i18n']],
+    ]);
+  });
+
+  it('checks the workspace itself as a directory, and an overlay as its own checkable files under the base config', async () => {
+    const workspace = { dir: 'components/worker/base', script: TEMPLATE_FORMAT_CHECK_SCRIPT, layers: ['components/worker/http'] };
+    expect(await prettierCheckArgs(workspace, 'components/worker/base')).toEqual(['--check', '.']);
+    const args = await prettierCheckArgs(workspace, 'components/worker/http');
+    expect(args?.slice(0, 3)).toEqual(['--config', '../base/prettier.config.cjs', '--check']);
+    const files = args?.slice(3) ?? [];
+    expect(files).toContain('src/errors.ts');
+    expect(files.filter((file) => file.endsWith('.eta'))).toEqual([]);
   });
 
   it('runs exactly the command the templates declare', async () => {
@@ -73,6 +92,61 @@ describe('findTemplateFormatWorkspaces', () => {
     expect((await findTemplateFormatWorkspaces(root)).map((w) => w.dir)).toEqual([
       'checked',
     ]);
+  });
+});
+
+describe('an overlay layer under the base layer\'s ignore file', () => {
+  const tempDirs: string[] = [];
+  afterEach(async () => {
+    await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+  });
+
+  /** A templates tree whose worker base ignores `src/generated/orval/` and `/src/i18n/locales.ts`, plus `files`. */
+  async function fixtureTemplates(files: Record<string, string>): Promise<string> {
+    const root = await mkdtemp(path.join(tmpdir(), 'cga-fmt-layers-'));
+    tempDirs.push(root);
+    const all: Record<string, string> = {
+      'components/worker/base/package.json.eta': '{ "scripts": { "format:check": "prettier --check ." } }\n',
+      'components/worker/base/prettier.config.cjs': 'module.exports = {};\n',
+      'components/worker/base/.prettierignore': 'src/generated/orval/\n/src/i18n/locales.ts\n',
+      'components/worker/i18n/README.md': '# i18n\n',
+      ...files,
+    };
+    for (const [rel, content] of Object.entries(all)) {
+      await mkdir(path.dirname(path.join(root, rel)), { recursive: true });
+      await writeFile(path.join(root, rel), content, 'utf-8');
+    }
+    return root;
+  }
+
+  /** The gate's prettier exit status for the http overlay of `templatesDir`. */
+  async function checkHttp(templatesDir: string): Promise<number | null> {
+    const [workspace] = await findTemplateFormatWorkspaces(templatesDir);
+    if (workspace === undefined) throw new Error('fixture has no workspace');
+    const args = await prettierCheckArgs(workspace, 'components/worker/http', templatesDir);
+    if (args === null) return 0;
+    return spawnSync(process.execPath, [resolvePrettier().bin, ...args], {
+      cwd: path.join(templatesDir, 'components/worker/http'),
+      stdio: 'pipe',
+    }).status;
+  }
+
+  it('passes an unformatted overlay file under a path the base ignores', async () => {
+    const templatesDir = await fixtureTemplates({
+      'components/worker/http/src/ok.ts': 'export const a = 1;\n',
+      'components/worker/http/src/generated/orval/g.ts': 'export const  a=1\n',
+      'components/worker/http/src/i18n/locales.ts': 'export const  a=1\n',
+      'components/worker/http/src/x.ts.eta': 'export const  a=<%= it.name %>\n',
+    });
+    expect(await checkHttp(templatesDir)).toBe(0);
+  });
+
+  it('fails an unformatted overlay file the base does not ignore', async () => {
+    const templatesDir = await fixtureTemplates({
+      'components/worker/http/src/generated/orval/g.ts': 'export const  a=1\n',
+      'components/worker/http/src/bad.ts': 'export const  a=1\n',
+    });
+    expect(await checkHttp(templatesDir)).toBe(1);
   });
 });
 

@@ -24,7 +24,7 @@ import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
 const execFileAsync = promisify(execFile);
 
-const WORKER = path.join(DEVKIT_ROOT, 'tools/create-gco-app/templates/components/worker');
+const WORKER = path.join(DEVKIT_ROOT, 'tools/create-gco-app/templates/components/worker/base');
 
 const SYNC = 'run i18n:sync';
 const CHECK = 'run i18n:check';

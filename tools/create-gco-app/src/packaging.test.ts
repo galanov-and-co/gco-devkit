@@ -96,7 +96,7 @@ describe('packaging — the published tarball', () => {
         'templates/components/website/gitignore',
         'templates/components/go/gitignore',
         'templates/components/mobile/gitignore',
-        'templates/components/worker/gitignore',
+        'templates/components/worker/base/gitignore',
         'templates/root/e2e/gitignore',
         'templates/root/gitignore',
       ].sort(),
@@ -134,7 +134,7 @@ describe('packaging — the published tarball', () => {
 
   it('ships the values-free env templates the secrets convention points at', () => {
     for (const f of [
-      'templates/components/worker/.dev.vars.example',
+      'templates/components/worker/base/.dev.vars.example',
       'templates/components/website/.env.example',
       'templates/components/mobile/.env.example',
     ]) {

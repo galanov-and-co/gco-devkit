@@ -483,7 +483,7 @@ function workerChecks(
 
         const workerLocalDir = path.join(scaffold.projectDir, workerDir(name));
         // Go through the scaffold's own `lint:tsc` script (templates/
-        // components/worker/package.json.eta:18 — `tsc --noEmit`) so a
+        // components/worker/base/package.json.eta — `tsc --noEmit`) so a
         // future script change cannot silently bypass the suite. pnpm
         // appends extra positional args to the script command (an explicit
         // `--` separator would be forwarded literally to tsc, which

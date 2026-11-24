@@ -402,10 +402,10 @@ describe('website component templates', () => {
 
 describe('worker component templates', () => {
   it('renders package.json.eta with component name', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'components/worker/package.json.eta');
+    const tplPath = path.join(TEMPLATES_DIR, 'components/worker/base/package.json.eta');
     const output = await renderTemplate(tplPath, fixtureContext);
 
-    assertNoUnprocessedTags(output, 'components/worker/package.json.eta');
+    assertNoUnprocessedTags(output, 'components/worker/base/package.json.eta');
     expect(output).toContain('"@worker/api"');
     expect(output).toContain('wrangler');
   });
@@ -413,7 +413,7 @@ describe('worker component templates', () => {
   // `@galanov-and-co/i18n/workers` imports these four FormatJS classes (its format data, D13 option B); they are the
   // package's optional peers, so a worker that does not declare them fails to bundle ("Could not resolve").
   it('renders the FormatJS classes the i18n workers entry imports as catalog dependencies', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'components/worker/package.json.eta');
+    const tplPath = path.join(TEMPLATES_DIR, 'components/worker/base/package.json.eta');
     const pkg = JSON.parse(await renderTemplate(tplPath, fixtureContext)) as { dependencies?: Record<string, string> };
 
     for (const dependency of [
@@ -427,10 +427,10 @@ describe('worker component templates', () => {
   });
 
   it('renders wrangler.toml.eta with component name and domain', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'components/worker/wrangler.toml.eta');
+    const tplPath = path.join(TEMPLATES_DIR, 'components/worker/base/wrangler.toml.eta');
     const output = await renderTemplate(tplPath, fixtureContext);
 
-    assertNoUnprocessedTags(output, 'components/worker/wrangler.toml.eta');
+    assertNoUnprocessedTags(output, 'components/worker/base/wrangler.toml.eta');
     expect(output).toContain('name = "test-project-api"');
     expect(output).toContain('test.dev');
     expect(output).toContain('name = "test-project-api-staging"');
@@ -438,19 +438,19 @@ describe('worker component templates', () => {
   });
 
   it('renders Dockerfile.eta with component path', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'components/worker/Dockerfile.eta');
+    const tplPath = path.join(TEMPLATES_DIR, 'components/worker/base/Dockerfile.eta');
     const output = await renderTemplate(tplPath, fixtureContext);
 
-    assertNoUnprocessedTags(output, 'components/worker/Dockerfile.eta');
+    assertNoUnprocessedTags(output, 'components/worker/base/Dockerfile.eta');
     expect(output).toContain('edge/workers/api');
     expect(output).toContain('wrangler');
   });
 
   it('renders src/index.ts.eta with component name', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'components/worker/src/index.ts.eta');
+    const tplPath = path.join(TEMPLATES_DIR, 'components/worker/http/src/index.ts.eta');
     const output = await renderTemplate(tplPath, fixtureContext);
 
-    assertNoUnprocessedTags(output, 'components/worker/src/index.ts.eta');
+    assertNoUnprocessedTags(output, 'components/worker/http/src/index.ts.eta');
     expect(output).toContain('createApp');
     expect(output).toContain("basePath('/edge/api')");
   });

@@ -43,9 +43,7 @@ function request(
 <% } else { -%>
         ...makeTestEnv(
           {
-<% for (const d of dbs) { -%>
-            DB_<%= d.name.toUpperCase() %>: createMockDbBinding(),
-<% } -%>
+<%= it.slot('test-mock-binding', { indent: '            ' }) -%>
           },
           { I18N_MODE: mode },
         ),

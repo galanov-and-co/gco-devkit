@@ -62,13 +62,7 @@ head_sampling_rate = 1
 enabled = true
 head_sampling_rate = 1
 
-<% for (const d of (it.componentDatabases || [])) { -%>
-[[env.staging.d1_databases]]
-binding = "DB_<%= d.name.toUpperCase() %>"
-database_name = "<%= d.name %>-db-staging"
-database_id = "placeholder-replace-with-staging-id"
-
-<% } -%>
+<%= it.slot('wrangler-staging') -%>
 [env.production]
 name = "<%= it.workerPrefix %>-<%= it.componentName %>-production"
 main = "dist/index.js"
@@ -92,23 +86,10 @@ head_sampling_rate = 1
 enabled = true
 head_sampling_rate = 1
 
-<% for (const d of (it.componentDatabases || [])) { -%>
-[[env.production.d1_databases]]
-binding = "DB_<%= d.name.toUpperCase() %>"
-database_name = "<%= d.name %>-db-production"
-database_id = "placeholder-replace-with-production-id"
-
-<% } -%>
+<%= it.slot('wrangler-production') -%>
 # --- Bindings ---
 
-<% for (const d of (it.componentDatabases || [])) { -%>
-[[d1_databases]]
-binding = "DB_<%= d.name.toUpperCase() %>"
-database_name = "<%= d.name %>-db"
-database_id = "placeholder-replace-with-actual-id"
-migrations_dir = "../../d1/<%= d.name %>/public/migrations"
-
-<% } -%>
+<%= it.slot('wrangler-bindings') -%>
 # [kv_namespaces]
 # binding = "MY_KV"
 # id = "xxx"

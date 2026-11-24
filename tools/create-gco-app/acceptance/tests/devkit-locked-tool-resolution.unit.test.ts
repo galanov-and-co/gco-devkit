@@ -790,7 +790,7 @@ describe('deploy-workers — the wrangler it runs comes from the lockfile', () =
     // a template and every project scaffolded afterwards fails its FIRST
     // Cloudflare deploy — which is the last place to discover it.
     for (const template of [
-      'templates/components/worker/package.json.eta',
+      'templates/components/worker/base/package.json.eta',
       'templates/components/website/package.json.eta',
     ]) {
       const contents = await readFile(path.join(PACKAGE_ROOT, template), 'utf-8');

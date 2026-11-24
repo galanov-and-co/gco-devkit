@@ -87,7 +87,7 @@ export const RECORDS_MAP = Object.freeze([
   // The dockerfile manager: its default pattern matches `Dockerfile.eta`.
   { source: `${CGA}/templates/components/go/Dockerfile.eta`, generated: ['Dockerfile'] },
   { source: `${CGA}/templates/components/website/Dockerfile.eta`, generated: ['Dockerfile'] },
-  { source: `${CGA}/templates/components/worker/Dockerfile.eta`, generated: ['Dockerfile'] },
+  { source: `${CGA}/templates/components/worker/base/Dockerfile.eta`, generated: ['Dockerfile'] },
   { source: `${CGA}/templates/databases/d1/Dockerfile.eta`, generated: ['Dockerfile'] },
   { source: `${CGA}/templates/databases/postgres/Dockerfile.eta`, generated: ['Dockerfile'] },
   // The github-actions manager and the preset's `renovate-version` manager: the plain (not `.eta`) workflow templates.
