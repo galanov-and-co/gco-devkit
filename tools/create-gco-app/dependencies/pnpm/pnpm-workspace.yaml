@@ -100,7 +100,7 @@ catalog:
   lightningcss: 1.33.0
   # HELD at 2: msw 3 removes `msw/native`, and the mobile app's integration tests fail under `msw/node`. msw 3 is
   # ESM-only, which jest-expo cannot require, and with VM modules on, its interception never sees Expo's `fetch`.
-  msw: 2.15.0
+  msw: 3.0.6
   openapi-typescript: 7.13.0
   orval: 8.48.0
   # HELD at 1.61.1 with `@playwright/test`, above: the same baked `ARG PLAYWRIGHT_VERSION`.
