@@ -166,7 +166,10 @@ describe('failed', () => {
     for (let index = 0; index < 101; index += 1) {
       await stub.schedule('doomed', { ref: `r${String(index).padStart(3, '0')}`, at: T0 });
     }
-    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    // 50 handlers a wake: three wakes fail all 101.
+    for (let wake = 0; wake < 3; wake += 1) {
+      expect(await runDurableObjectAlarm(stub)).toBe(true);
+    }
     vi.setSystemTime(T0 + DAY_MS);
     await stub.cancel('ok', { ref: 'missing' });
     const [line] = dailyLines();
