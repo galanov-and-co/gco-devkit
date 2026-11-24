@@ -136,12 +136,12 @@ for the rest. For each:
 4. A row whose task name the code no longer registers is marked failed and logged, rather than waking the object
    forever. So is a repeating row whose expression no longer parses: it gets `failed_at` and no `due_at`.
 
-A handler that schedules its own task again for a time already past runs once in this run; the run's end arms the
-alarm for it, so it runs again in a later wake. A new ref a handler schedules for now or earlier runs in the same wake
-unless the wake reaches 50 handlers first, so a chain of them is counted wake by wake. Fifty rows that each schedule
-themselves again into the past fill every wake, so a row due after them waits while the breaker counts that loop. The
-handler's own writes are not in a transaction with the row's update, so a task may run twice: write handlers to be safe
-to repeat.
+A handler that schedules its own task again for a time already past runs once in this run; unless paused or tripped,
+the run's end arms the alarm for it, so it runs again in a later wake. A new ref a handler schedules for now or earlier
+runs in the same wake unless the wake reaches 50 handlers first, so a chain of them is counted wake by wake. Fifty
+rows that each schedule themselves again into the past fill every wake, so a row due after them waits while the breaker
+counts that loop. The handler's own writes are not in a transaction with the row's update, so a task may run twice:
+write handlers to be safe to repeat.
 
 ## The alarm
 

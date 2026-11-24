@@ -42,8 +42,9 @@ export async function runDue(context: RunContext, tasks: TaskMap): Promise<void>
   const { storage } = context;
   const ran = new Set<string>();
   for (;;) {
-    // A task a handler scheduled again for a time already past stays due; the run's end arms the alarm for it, so
-    // it runs in a later wake rather than again in this one. The read takes as many more rows as have run.
+    // A task a handler scheduled again for a time already past stays due; unless paused or tripped, the run's end
+    // arms the alarm for it, so it runs in a later wake rather than again in this one. The read takes as many more
+    // rows as have run.
     const fresh = dueTasks(storage.sql, Date.now(), DUE_BATCH + ran.size).filter(
       (row) => !ran.has(key(row)),
     );
