@@ -16,8 +16,9 @@ catalog:
   '@fontsource/noto-sans-nko': 5.3.0
   '@fontsource/noto-sans-ol-chiki': 5.3.0
   '@fontsource/noto-sans-tifinagh': 5.3.0
-  # HELD at their current majors: the datetimeformat, listformat, numberformat, pluralrules and relativetimeformat
-  # majors move together with the versions `packages/i18n` tests, in their own phase.
+  # HELD on datetimeformat 7, listformat 8, numberformat 9, pluralrules 6 and relativetimeformat 12: the next majors
+  # remove locale data that 16 registry languages print from, and pluralrules shares their exact pins. The
+  # `allowedVersions` caps in `configs/renovate/default.json` hold them and carry the retirement condition.
   '@formatjs/intl-datetimeformat': 7.9.0
   '@formatjs/intl-getcanonicallocales': 3.3.1
   '@formatjs/intl-listformat': 8.4.0
@@ -77,6 +78,7 @@ catalog:
   # HELD at 17: dotenv 18 ships its own `dotenv` bin, which takes only `dotenv run [--] <command>`, and pnpm links
   # it over dotenv-cli's `dotenv` in the website, which declares both, so every `dotenv -- <command>` script exits 1.
   # dotenv 18 needs those scripts moved to one CLI first.
+  # The `allowedVersions` cap in `configs/renovate/default.json` holds it and carries the retirement condition.
   dotenv: 17.4.2
   dotenv-cli: 11.1.0
   drizzle-kit: 0.31.11
@@ -100,6 +102,7 @@ catalog:
   lightningcss: 1.33.0
   # HELD at 2: msw 3 removes `msw/native`, and the mobile app's integration tests fail under `msw/node`. msw 3 is
   # ESM-only, which jest-expo cannot require, and with VM modules on, its interception never sees Expo's `fetch`.
+  # The `allowedVersions` cap in `configs/renovate/default.json` holds it and carries the retirement condition.
   msw: 2.15.0
   openapi-typescript: 7.13.0
   orval: 8.48.0
@@ -118,11 +121,13 @@ catalog:
   # HELD at 17: `@galanov-and-co/config-stylelint` 1.0.0 peers `stylelint` ^17.10.0 and `stylelint-use-logical`
   # ^2.1.3, and `stylelint-use-logical` 2.1.3, its newest release, peers `stylelint` ">= 11 < 18". Stylelint 18
   # needs a `stylelint-use-logical` release that admits it, then a config-stylelint release that takes that one.
+  # The `allowedVersions` cap in `configs/renovate/default.json` holds it and carries the retirement condition.
   stylelint: 17.16.0
   # HELD at 1: `@galanov-and-co/config-stylelint` 1.0.0 peers `stylelint-config-html` ^1.1.0, and 2 needs a
   # config-stylelint release whose peer admits it.
   stylelint-config-html: 1.1.0
   # HELD at 40: 41 peers `stylelint` ^18.0.0, held above.
+  # The `allowedVersions` cap in `configs/renovate/default.json` holds it and carries the retirement condition.
   stylelint-config-standard: 40.0.0
   stylelint-declaration-strict-value: 1.13.0
   stylelint-high-performance-animation: 2.1.0
@@ -137,6 +142,7 @@ catalog:
   # HELD at 6: TypeScript 7 is held by `typescript-eslint`, which peers `typescript` <6.1.0, and by
   # `@galanov-and-co/config-typescript` 2.0.1, which peers ^5.0.0 || ^6.0.0; clearing the second takes a
   # config-typescript release that widens its peer.
+  # The `allowedVersions` cap in `configs/renovate/default.json` holds it and carries the retirement condition.
   typescript: 6.0.3
   typescript-eslint: 8.72.2
   uniwind: 1.13.2

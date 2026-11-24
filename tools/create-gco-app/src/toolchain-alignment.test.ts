@@ -842,6 +842,146 @@ describe('scanner image pins — Renovate reachability', () => {
         'that silently drops Go stdlib advisories',
     ).toHaveLength(1);
   });
+
+  describe('holds the blocked majors (gco-devkit#1513)', () => {
+    // A lost cap can stay quiet: Renovate's reopened PR is green wherever the suite
+    // that would fail skips catalog and lockfile changes. Retiring a cap removes its
+    // row here, in the same PR.
+    const CAPS: Record<string, string> = {
+      '@formatjs/intl-datetimeformat': '<8',
+      '@formatjs/intl-listformat': '<9',
+      '@formatjs/intl-numberformat': '<10',
+      '@formatjs/intl-pluralrules': '<7',
+      '@formatjs/intl-relativetimeformat': '<13',
+      typescript: '<7',
+      stylelint: '<18',
+      'stylelint-config-standard': '<41',
+      msw: '<3',
+      dotenv: '<18',
+    };
+
+    interface CapRule {
+      matchPackageNames?: string[];
+      matchDepNames?: string[];
+      matchCurrentValue?: string;
+      allowedVersions?: string;
+    }
+
+    const readRules = async (): Promise<CapRule[]> => {
+      const preset = JSON.parse(
+        await readFile(path.join(DEVKIT_ROOT, 'configs/renovate/default.json'), 'utf-8'),
+      ) as { packageRules?: CapRule[] };
+      return preset.packageRules ?? [];
+    };
+
+    const readCapRules = async (name: string): Promise<CapRule[]> =>
+      (await readRules()).filter(
+        (rule) =>
+          rule.allowedVersions !== undefined && rule.matchPackageNames?.includes(name) === true,
+      );
+
+    it.each(Object.entries(CAPS))('caps %s at %s in exactly one rule', async (name, bound) => {
+      const rules = await readCapRules(name);
+      expect(rules.map((rule) => rule.allowedVersions)).toEqual([bound]);
+      expect(rules[0]?.matchPackageNames).toEqual([name]);
+      // Any other matcher narrows the cap, so the major reaches what it leaves out.
+      const keys = Object.keys(rules[0] ?? {})
+        .filter((key) => key !== 'description')
+        .sort();
+      expect(keys).toEqual(
+        name === 'typescript'
+          ? ['allowedVersions', 'matchCurrentValue', 'matchPackageNames']
+          : ['allowedVersions', 'matchPackageNames'],
+      );
+    });
+
+    it('sets allowedVersions on no other rule but eslint and osv-scanner', async () => {
+      const others = (await readRules()).filter(
+        (rule) =>
+          rule.allowedVersions !== undefined &&
+          !(
+            rule.matchPackageNames?.length === 1 && Object.hasOwn(CAPS, rule.matchPackageNames[0]!)
+          ),
+      );
+      expect(others.map((rule) => rule.matchPackageNames ?? rule.matchDepNames)).toEqual([
+        ['eslint', '@eslint/js'],
+        ['ghcr.io/google/osv-scanner'],
+      ]);
+    });
+
+    // At any depth: a manager block such as `npm` holds packageRules of its own, which Renovate
+    // applies after the top-level rules.
+    it('sets allowedVersions nowhere else in the preset, gco-devkit or the scaffold template', async () => {
+      const count = async (rel: string): Promise<number> => {
+        let found = 0;
+        JSON.parse(
+          await readFile(path.join(DEVKIT_ROOT, rel), 'utf-8'),
+          (key: string, value: unknown) => {
+            if (key === 'allowedVersions') found += 1;
+            return value;
+          },
+        );
+        return found;
+      };
+      const topLevel = (await readRules()).filter((rule) => rule.allowedVersions !== undefined);
+      expect(await count('configs/renovate/default.json')).toBe(topLevel.length);
+      expect(await count('renovate.json')).toBe(0);
+      expect(await count('tools/create-gco-app/templates/root/renovate.json')).toBe(0);
+    });
+
+    // The table below samples shapes, so a narrower matcher can pass it.
+    it('holds the TypeScript matcher exactly', async () => {
+      const [rule] = await readCapRules('typescript');
+      expect(rule?.matchCurrentValue).toBe('!/^[\\^~=v>\\s]*([7-9]|[1-9][0-9])/');
+    });
+
+    it.each([
+      ['6.0.3', true],
+      ['^6.0.0', true],
+      ['^6.0.3', true],
+      ['~6.0.2', true],
+      ['^5.0.0 || ^6.0.0', true],
+      ['6', true],
+      ['^6', true],
+      ['~6', true],
+      ['6.x', true],
+      ['=6.0.2', true],
+      ['v6.0.2', true],
+      ['>=5 <7', true],
+      ['>=6.0.0 <7.0.0', true],
+      ['>= 6.0.0 < 7', true],
+      // An open range starting below 7: held even on a 7.x lockfile.
+      ['>=6.0.0', true],
+      // Opens with `<`: held, whatever number follows.
+      ['<7', true],
+      ['<8', true],
+      ['<=7.0.1', true],
+      // Only the first number written counts.
+      ['>6', true],
+      ['^10 || ^6', false],
+      ['3.9.10', true],
+      ['6.0.10', true],
+      ['^9.0.0', false],
+      ['^20.0.0', false],
+      ['^7.0.2', false],
+      ['~7.0.1', false],
+      ['7.0.1', false],
+      ['7.0.1-rc', false],
+      ['=7.0.1', false],
+      ['v7.0.1', false],
+      ['>=7', false],
+      ['>=7.0.0 <8', false],
+      ['>= 7.0.1', false],
+      ['> 7.0.0', false],
+      ['^10.0.0', false],
+    ])('typescript specifier %s: held by the cap = %s', async (specifier, held) => {
+      const [rule] = await readCapRules('typescript');
+      // Renovate reads a `!/.../` value as "does not match this pattern".
+      const matcher = /^!\/(.+)\/$/.exec(rule?.matchCurrentValue ?? '')?.[1];
+      expect(matcher, 'typescript cap has no negated matchCurrentValue').toBeDefined();
+      expect(!new RegExp(matcher!).test(specifier)).toBe(held);
+    });
+  });
 });
 
 /**
