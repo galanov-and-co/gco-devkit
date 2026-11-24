@@ -150,7 +150,7 @@ describe('run', () => {
     expect(await alarmOf(stub)).toBe(T0 + 5 * MINUTE);
   });
 
-  it('runs every due task once, in due order, at most 50 a wake, each next wake armed at once', async () => {
+  it('runs every due task once, in due order, at most 50 a wake, each next wake armed', async () => {
     const stub = freshObject();
     for (let index = 0; index < 120; index++) {
       await stub.schedule('ok', { ref: `r${String(index).padStart(3, '0')}`, at: T0 - index });
