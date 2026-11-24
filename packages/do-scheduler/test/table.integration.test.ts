@@ -57,18 +57,25 @@ describe('table', () => {
     const stub = freshObject();
     await stub.schedule('ok', { ref: 'a', at: T0 + MINUTE });
     await evictDurableObject(stub);
-    const { first, second } = await inObject(stub, async (instance, state) => {
+    const { unstarted, started, second } = await inObject(stub, async (instance, state) => {
       const sql = spyOnSql(state);
-      await instance.scheduler.schedule('ok', { ref: 'b', at: T0 + 2 * MINUTE });
-      const first = sql.statements();
+      await instance.newScheduler().schedule('ok', { ref: 'b', at: T0 + 2 * MINUTE });
+      const unstarted = sql.statements();
       sql.exec.mockClear();
-      await instance.scheduler.schedule('ok', { ref: 'c', at: T0 + 3 * MINUTE });
+      const scheduler = instance.newScheduler();
+      await scheduler.start();
+      await scheduler.schedule('ok', { ref: 'c', at: T0 + 3 * MINUTE });
+      const started = sql.statements();
+      sql.exec.mockClear();
+      await scheduler.schedule('ok', { ref: 'd', at: T0 + 4 * MINUTE });
       const second = sql.statements();
       sql.exec.mockRestore();
-      return { first, second };
+      return { unstarted, started, second };
     });
-    expect(first.filter((statement) => statement.includes('sqlite_master'))).toHaveLength(1);
-    expect(first.some((statement) => statement.startsWith('CREATE'))).toBe(false);
+    for (const first of [unstarted, started]) {
+      expect(first.filter((statement) => statement.includes('sqlite_master'))).toHaveLength(1);
+      expect(first.some((statement) => statement.startsWith('CREATE'))).toBe(false);
+    }
     expect(second).toHaveLength(1);
   });
 

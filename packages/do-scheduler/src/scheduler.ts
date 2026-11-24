@@ -55,9 +55,9 @@ export function schedulerWithSteps<Tasks extends TaskMap>(
   const alarm = new AlarmKeeper(storage, earliest, guard, () => table.known);
   const failedStep = new FailedStep(storage, table);
   const armedEarliest = (): number | null => (table.readable() ? earliestDueAt(storage.sql) : null);
-  // Set by a start that found the alarm unset with rows armed; the next call that is not `alarm()` performs it.
+  // Set by a start that found the alarm unset or late with rows armed; the next call that is not `alarm()` performs it.
   let rearmMarked = false;
-  // A `resetBreaker()` cleared the trip and its re-arm failed: the next one retries it.
+  // A `resetBreaker()`'s re-arm failed: the next one retries it.
   let resetRearmFailed = false;
 
   return {

@@ -201,7 +201,7 @@ export class ScheduledObject extends DurableObject {
   }
 
   /** A scheduler with fresh memory, as a new wake builds one. */
-  private newScheduler(): Scheduler<TaskName> {
+  newScheduler(): Scheduler<TaskName> {
     const record = (task: string) => (run: TaskRun) => {
       journal.push({ task, ref: run.ref, attempt: run.attempt, at: Date.now() });
     };

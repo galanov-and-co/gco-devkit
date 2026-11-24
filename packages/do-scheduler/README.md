@@ -212,12 +212,12 @@ its trip cannot be read.
 
 ### The start and the re-arm
 
-An alarm that a pause, a spend-limit block or a trip left unset comes back on the next call that starts the object, from
+An alarm that a pause, a spend-limit block or a trip left unset or late comes back on the next call that starts the object, from
 its product's traffic or its sweep. On an instance already running, a spend-limit block's unset alarm comes back
 through a `schedule()` or `cancel()`, or a `resetBreaker()` when it awaits repair ([The alarm](#the-alarm)), and a
 cleared trip's through `resetBreaker()`. `start()` never sets the alarm itself, because an alarm-woken constructor can read
-`getAlarm()` as null with its alarm about to run: it marks the re-arm in memory when it finds the alarm unset, a row
-armed, and the scheduler neither tripped nor paused.
+`getAlarm()` as null with its alarm about to run: it marks the re-arm in memory when it finds a row armed, the
+scheduler neither tripped nor paused, and the alarm unset, or still ahead and later than the earliest `due_at`.
 
 `alarm()` drops the mark as it begins, since its run's end sets the alarm. Every other entry point calls
 `rearmIfPending()` first; it clears the mark before its first `await` and sets the alarm to the earliest `due_at`, or one minute out while the trip cannot be read. A call

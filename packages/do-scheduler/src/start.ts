@@ -21,10 +21,14 @@ export async function startFindsRearm(
     if (state.paused || state.breaker.state === 'tripped') {
       return false;
     }
-    if ((await storage.getAlarm()) !== null) {
+    const alarm = await storage.getAlarm();
+    // workerd 1.20261110.1 stores a past time as the moment it was set, so an overdue row can sit under a later alarm
+    // that is already due: that alarm is left to fire.
+    if ((alarm !== null && alarm <= Date.now()) || !state.table.readable()) {
       return false;
     }
-    return state.table.readable() && earliestDueAt(storage.sql) !== null;
+    const first = earliestDueAt(storage.sql);
+    return first !== null && (alarm === null || first < alarm);
   } catch (error) {
     logFailure('start', error);
     state.table.forget();

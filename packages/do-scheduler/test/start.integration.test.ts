@@ -125,7 +125,7 @@ describe('start', () => {
     expect(records.setAlarm).toEqual([]);
   });
 
-  it('with the alarm already set and no trip to clear writes nothing and marks nothing', async () => {
+  it('with the alarm at the earliest due_at and no trip to clear writes nothing and marks nothing', async () => {
     const stub = freshObject();
     const at = Date.now() + FAR;
     await stub.schedule('ok', { at });
@@ -141,6 +141,35 @@ describe('start', () => {
     expect(records.setAlarm).toEqual([]);
     expect(records.starts).toEqual([{ marked: false, pending: false }]);
     expect(await alarmOf(next)).toBe(at);
+  });
+
+  it('a start after a pause pulls a later alarm to the earliest due_at', async () => {
+    const stub = freshObject();
+    const far = Date.now() + 2 * FAR;
+    const near = Date.now() + FAR / 2;
+    await stub.schedule('ok', { ref: 'far', at: far });
+    env.SCHEDULER_PAUSED = '1';
+    let next = await evicted(stub);
+    await next.schedule('ok', { ref: 'near', at: near });
+    expect(await alarmOf(next)).toBe(far);
+    delete env.SCHEDULER_PAUSED;
+    next = await evicted(next);
+    await next.touch();
+    const alarm = await alarmOf(next);
+    await inObject(next, (_instance, state) => state.storage.deleteAlarm());
+    expect(alarm).toBe(near);
+  });
+
+  it('leaves an alarm already due to fire, though the earliest due_at is before it', async () => {
+    const stub = freshObject();
+    await stub.schedule('ok', { at: Date.now() + FAR });
+    await inObject(stub, async (instance, state) => {
+      state.storage.sql.exec('UPDATE __scheduled_task SET due_at = ?', Date.now() - 60_000);
+      vi.spyOn(state.storage, 'getAlarm').mockResolvedValue(Date.now());
+      expect(await instance.scheduler.start()).toBe(false);
+      vi.restoreAllMocks();
+      await state.storage.deleteAlarm();
+    });
   });
 
   it('on a real dispatch the constructor reads null under the pool, so the rows below exercise the mark', async () => {

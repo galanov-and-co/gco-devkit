@@ -73,7 +73,7 @@ export class AlarmKeeper {
   }
 
   /**
-   * The re-arm a start marked, or a cleared trip's: sets the alarm to `time`, the earliest `due_at`, or, while the trip
+   * The re-arm a start marked, or a `resetBreaker()`'s: sets the alarm to `time`, the earliest `due_at`, or, while the trip
    * cannot be read, keeps the retry alarm. Outside a run only, and only while nothing stops the scheduler; a run's end
    * sets the alarm itself.
    */
