@@ -760,7 +760,7 @@ describe('readManifest — a component\'s databases is a list of names', () => {
   });
 });
 
-describe('readManifest — a fix that leaves out several names', () => {
+describe('readManifest — the whole printed fix', () => {
   it.each([
     [
       'a worker',
@@ -775,7 +775,31 @@ describe('readManifest — a fix that leaves out several names', () => {
       [postgres('pg')],
       'Replace it with "databases": ["pg"]. Leave out "ghost" and "gone": the manifest has no postgres database of those names.',
     ],
-  ])('names them in the plural for %s', async (_what, component, databases, fix) => {
+    [
+      'a worker with nothing to leave out',
+      { name: 'api', type: 'worker', path: 'edge/workers/api', databases: ['main'] },
+      [d1('main')],
+      'Replace its "databases" with "bindings": [{"kind":"d1","to":"main"}].',
+    ],
+    [
+      'a go service with nothing to leave out',
+      { name: 'server', type: 'go', path: 'server/server', databases: 'pg' },
+      [postgres('pg')],
+      'Replace it with "databases": ["pg"].',
+    ],
+    [
+      'a go service leaving out one name, listed twice',
+      { name: 'server', type: 'go', path: 'server/server', databases: ['pg', 'ghost', 'ghost', 7] },
+      [postgres('pg')],
+      'Replace it with "databases": ["pg"]. Leave out "ghost": the manifest has no postgres database of that name.',
+    ],
+    [
+      'a website',
+      { name: 'web', type: 'website', path: 'apps/web', databases: 'pg' },
+      [postgres('pg')],
+      'Remove "databases" from "web" in .gco.spec.json: a website binds no database.',
+    ],
+  ])('prints the whole fix for %s', async (_what, component, databases, fix) => {
     const dir = await projectWith([component], databases);
 
     const refusal = await readManifest(dir).then(
@@ -783,7 +807,7 @@ describe('readManifest — a fix that leaves out several names', () => {
       (err: Error) => err.message,
     );
 
-    expect(refusal.slice(refusal.indexOf('Replace')).split('\n')[0]).toBe(fix);
+    expect(refusal.slice(refusal.indexOf(fix.slice(0, fix.indexOf(' ')))).split('\n')[0]).toBe(fix);
   });
 });
 
