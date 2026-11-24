@@ -215,7 +215,7 @@ broken trips again.
   the objects already on it when each deployment lists its versions in the same order as the previous one, and moves
   others onto it; lowering it moves objects back. Each move clears a trip once more.
 - **A trip that cannot be read:** the object cannot tell it is not tripped, so the guard's `retry` row holds its tasks
-  and keeps a wake; where that row applies, the object recovers by itself when the read does, at a cost of at most one
+  and keeps a wake; where that row applies, each wake reads the key again, at a cost of at most one
   wake a minute. `resetBreaker()` needs no read: it deletes the key and re-arms as the guard allows. `status()`
   rejects, because it cannot report no trip for a key it could not read.
 
