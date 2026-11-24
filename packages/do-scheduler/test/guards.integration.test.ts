@@ -707,6 +707,8 @@ describe('an unreadable trip', () => {
   it('a schedule() pulls a later alarm in to the retry and leaves an earlier one', async () => {
     capture('error');
     const next = await unreadable(freshObject());
+    // With no row before the alarm, the start marks nothing and this call alone moves it.
+    await next.cancel('ok', { ref: 'due' });
     await inObject(next, (_instance, state) => state.storage.setAlarm(T0 + 10 * MINUTE));
     const later = await evicted(next);
     await later.schedule('ok', { ref: 'x', at: T0 + 20 * MINUTE });
@@ -721,6 +723,8 @@ describe('an unreadable trip', () => {
   it('a cancel() pulls a later alarm in to the retry', async () => {
     capture('error');
     const next = await unreadable(freshObject());
+    // With no row before the alarm, the start marks nothing and this call alone moves it.
+    await next.cancel('ok', { ref: 'due' });
     await inObject(next, (_instance, state) => state.storage.setAlarm(T0 + 10 * MINUTE));
     const later = await evicted(next);
     await later.cancel('ok', { ref: 'missing' });
