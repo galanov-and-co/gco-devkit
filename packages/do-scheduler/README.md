@@ -13,6 +13,9 @@ any. Its types are the Workers types (`DurableObjectState`,
 `SqlStorage`), which the host gets from `@cloudflare/workers-types` or `wrangler types`. It runs in workerd only,
 never on Node or Hermes.
 
+Every sentence in this README about the alarm, a wake, a run's end, a start, a reset or a guard describes calls whose
+storage reads and writes succeed, unless it names a failure.
+
 ## API
 
 Create the scheduler once, in the object's constructor, await its `start()` there after the object's migrations, call
@@ -171,10 +174,9 @@ So the object's code never calls `setAlarm()`, `deleteAlarm()` or defines its ow
 ### What the guard allows
 
 Each `schedule()`, `cancel()` and re-arm, and each wake's end, asks the guard when it acts, again after any alarm read,
-so a trip read that recovers acts on what it finds. Each cell assumes every storage read and write succeeds, apart from
-the trip read the retry row is about. Apart from that read, a `schedule()`, `cancel()` or `resetBreaker()` whose storage
-read or write fails throws, and after a failed storage call the alarm can be early, late or unset. The first row that
-matches decides:
+so a trip read that recovers acts on what it finds. The one failure a cell states is the trip read the retry row is
+about. Any other failed storage read or write makes a `schedule()`, `cancel()` or `resetBreaker()` throw, and after one
+the alarm can be early, late or unset. The first row that matches decides:
 
 | State | Guard | A `schedule()`, `cancel()` or re-arm | A wake's end | A wake's due tasks, decided at the wake's start |
 |---|---|---|---|---|
@@ -214,8 +216,7 @@ broken trips again.
   others onto it; lowering it moves objects back. Each move clears a trip once more.
 - **A trip that cannot be read:** the object cannot tell it is not tripped, so the guard's `retry` row holds its tasks
   and keeps a wake; where that row applies, the object recovers by itself when the read does, at a cost of at most one
-  wake a minute. A start that cannot read the key cannot compare versions, so a trip from another version stands until
-  the next start. `resetBreaker()` needs no read: it deletes the key and re-arms as the guard allows. `status()`
+  wake a minute. `resetBreaker()` needs no read: it deletes the key and re-arms as the guard allows. `status()`
   rejects, because it cannot report no trip for a key it could not read.
 
 ### The pause
@@ -243,7 +244,7 @@ again as the guard allows, so that wake can make two `setAlarm` calls.
 The message "Exceeded the account's spending cap for Durable Objects", from `setAlarm()` or SQL, becomes a typed
 `SpendLimitError`, logged once as `scheduler_spend_limit`. `schedule()`, `cancel()`, `status()` and `resetBreaker()`
 throw it. `start()`, `rearmIfPending()` and `alarm()` log it and do not throw. A `resetBreaker()` whose re-arm failed is
-retried by the next `resetBreaker()`.
+retried by the next `resetBreaker()` on that instance.
 
 ### Status and the sweep line
 

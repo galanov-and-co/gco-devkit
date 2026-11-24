@@ -96,7 +96,7 @@ export class Breaker {
     try {
       this.storage.kv.put(TRIP_KEY, trip);
     } catch (error) {
-      // The trip holds in memory for this instance; its next start finds no key and counts again.
+      // The trip holds in memory for this instance.
       logFailure('breaker_trip', error);
     }
   }

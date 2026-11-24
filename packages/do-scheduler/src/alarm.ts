@@ -17,10 +17,7 @@ export class AlarmKeeper {
   #known = false;
   #at: number | null = null;
   #running = false;
-  /**
-   * A read or write failed: the alarm may not hold the earliest `due_at`, so the next call its guard lets act sets it
-   * again.
-   */
+  /** A read or write failed: the alarm may not hold the earliest `due_at`. */
   #repair = false;
 
   constructor(
@@ -181,8 +178,7 @@ export class AlarmKeeper {
   }
 
   // The time in memory changes before the write is awaited, so a concurrent call compares against the alarm as it
-  // will be, not as it was. A failed write leaves the time unknown and marks the alarm for repair: the next call
-  // its guard lets act sets it.
+  // will be, not as it was. A failed write leaves the time unknown and marks the alarm for repair.
   async #set(time: number): Promise<void> {
     this.#at = time;
     await this.#write(() => this.storage.setAlarm(time));
