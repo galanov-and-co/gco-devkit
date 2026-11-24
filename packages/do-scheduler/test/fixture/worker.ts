@@ -48,7 +48,10 @@ export const guardOptions: { maxWakesPerHour?: number } = {};
  * the test and the object share one module instance under the pool.
  */
 export const records = {
-  /** `start:<null|time>:<mark|nomark>`, `alarm-held`, `call:<mark|nomark>`, `alarm:<mark|nomark>`, `run-end`. */
+  /**
+   * `start:<null|time>:<mark|nomark>`, `alarm-held`, `call:<mark|nomark>`, `alarm:<mark|nomark>`, `run-end`,
+   * `setAlarm-rejected`, `rearmTwice-entered`, `rearmOnce-entered`.
+   */
   order: [] as string[],
   /** Each `setAlarm` attempt: `rearm` while an entry point's re-arm runs, else `run`. */
   setAlarm: [] as string[],

@@ -1,6 +1,6 @@
 /**
  * The per-class sweep line: one `do_sweep_summary` however many objects, so a product's monitor can count trips per
- * class. Pure, with no Durable Object context, so a sweep in the host or in a caller Worker imports it.
+ * class. It needs no Durable Object context, so a sweep in the host or in a caller Worker imports it.
  */
 import { log } from './log.js';
 import type { SchedulerStatus } from './types.js';
