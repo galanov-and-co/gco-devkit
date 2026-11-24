@@ -679,6 +679,76 @@ describe('readManifest — a component\'s databases is a list of names', () => {
     await expect(readManifest(dir)).rejects.toThrow('Replace it with "databases": ["pg"].');
   });
 
+  it('tells a website to remove its databases', async () => {
+    const dir = await projectWith([{ name: 'web', type: 'website', path: 'apps/web', databases: 'pg' }], [postgres('pg')]);
+
+    await expect(readManifest(dir)).rejects.toThrow(`Remove "databases" from "web" in ${SPEC_FILENAME}`);
+  });
+
+  it('never prints a name the manifest does not hold', async () => {
+    const dir = await projectWith([go('ghost')], [postgres('pg')]);
+
+    const refusal = await readManifest(dir).then(
+      () => '',
+      (err: Error) => err.message,
+    );
+
+    expect(refusal).toContain('has "databases": "ghost"');
+    expect(refusal).not.toContain('["ghost"]');
+  });
+
+  describe('every printed fix is accepted on the next run', () => {
+    const types = [
+      { type: 'go', name: 'server', path: 'server/server' },
+      { type: 'website', name: 'web', path: 'apps/web' },
+      { type: 'mobile', name: 'app', path: 'apps/app' },
+    ];
+    const values: [string, unknown][] = [
+      ['a Postgres name', 'pg'],
+      ['an unknown name', 'ghost'],
+      ['a D1 name', 'main'],
+      ['an empty string', ''],
+      ['a number', 5],
+      ['a boolean', true],
+      ['null', null],
+      ['an object', { to: 'pg' }],
+      ['a list holding a Postgres name and a number', ['pg', 7]],
+      ['a list holding an unknown name and a number', ['ghost', 7]],
+    ];
+
+    /** Apply the fix the refusal prints for this component's `databases`, as a person would. */
+    function applyPrintedFix(component: Record<string, unknown>, refusal: string): void {
+      const fix = /has "databases": .*?, which is not a list of database names\. ([^\n]*)/.exec(refusal)?.[1] ?? '';
+      const replacement = /^Replace it with "databases": (\[.*?\])\./.exec(fix);
+      if (replacement) component['databases'] = JSON.parse(replacement[1]!) as unknown;
+      else if (fix.startsWith('Remove "databases"')) delete component['databases'];
+      else throw new Error(`no fix to apply in: ${refusal}`);
+    }
+
+    it.each(types.flatMap((t) => values.map(([what, value]) => [t.type, what, t, value] as const)))(
+      '%s with %s',
+      async (_type, _what, base, value) => {
+        const component: Record<string, unknown> = { ...base, databases: value };
+        const databases = [postgres('pg'), d1('main')];
+        const dir = await projectWith([component], databases);
+        await Promise.all(
+          [base.path, ...databases.map((d) => d.path)].map((p) => mkdir(path.join(dir, p), { recursive: true })),
+        );
+
+        const refusal = await readCheckedManifest(dir).then(
+          () => '',
+          (err: Error) => err.message,
+        );
+        expect(refusal).toContain('which is not a list of database names');
+
+        applyPrintedFix(component, refusal);
+        await writeSpec(dir, { name: 'p', org: 'my-org', domain: 'example.com', components: [component], databases });
+
+        await expect(readCheckedManifest(dir)).resolves.toBeDefined();
+      },
+    );
+  });
+
   it.each([
     ['absent', undefined],
     ['an empty list', []],

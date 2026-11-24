@@ -35,8 +35,11 @@ const onePostgresDatabase: ManifestExpectation = (_components, databases) => {
   return found ? [found] : [];
 };
 
-/** A non-worker's `databases` is a list of names: the compose renderer indexes it, so a string would read as its first letter. */
-const databasesAreNames: ManifestExpectation = (components) =>
+/**
+ * A non-worker's `databases` is a list of names: the compose renderer indexes it, so a string would read as its first
+ * letter. The printed fix keeps only names the component can bind, so applying it is accepted on the next run.
+ */
+const databasesAreNames: ManifestExpectation = (components, databases) =>
   components
     .filter((c) => c.type !== 'worker' && c.databases !== undefined)
     .filter((c) => {
@@ -45,12 +48,20 @@ const databasesAreNames: ManifestExpectation = (components) =>
     })
     .map((c) => {
       const value: unknown = c.databases;
+      const listed: unknown[] = Array.isArray(value) ? value : [value];
+      const named = [...new Set(listed.filter((n): n is string => typeof n === 'string'))];
+      const dbType = bindableDbType(c.type);
+      const kept = dbType === null ? [] : named.filter((n) => findBoundDatabase(c.type, databases, n));
+      const missing = named.filter((n) => !kept.includes(n));
+      const leftOut =
+        missing.length > 0 ? ` Leave out ${quotedList(missing)}: the manifest has no ${dbType} database of that name.` : '';
+      const why = dbType === null ? `a ${c.type} binds no database` : `it names no ${dbType} database in the manifest`;
       return {
         mismatch: `Component "${c.type}/${c.name}" in ${SPEC_FILENAME} has "databases": ${JSON.stringify(value)}, which is not a list of database names.`,
         fix:
-          typeof value === 'string'
-            ? `Replace it with "databases": ${JSON.stringify([value])}.`
-            : 'Replace it with a list of database names, or remove it.',
+          kept.length > 0
+            ? `Replace it with "databases": ${JSON.stringify(kept)}.${leftOut}`
+            : `Remove "databases" from "${c.name}" in ${SPEC_FILENAME}: ${why}.`,
       };
     });
 
