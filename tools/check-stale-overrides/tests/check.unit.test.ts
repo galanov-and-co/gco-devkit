@@ -1033,10 +1033,12 @@ describe('gco-devkit#342 — `checked` is "an entry reached a verdict", not "the
     expect(section?.empty).not.toBe(true);
   });
 
-  it('exits 2 on an all-skipped run rather than passing vacuously', () => {
+  it('exits 2 on an all-skipped run whose Renovate half was not read', () => {
     // Before this change `checkOverrides` returned a constant `checked: true`
     // once the probe had run, which was accidentally right while every skip
     // happened BEFORE the probe. The undecidable skip is decided after it.
+    // `gradeKey` seeds no Renovate config, so a source went unread: that, not
+    // the undecidable entry, is what keeps this run at 2 since gco-devkit#1545.
     const { outcome } = gradeKey('js-yaml@4.3.0');
 
     expect(outcome.exitCode).toBe(2);
@@ -1622,7 +1624,22 @@ describe('gco-devkit#488 — the baseline resolution fails closed', () => {
 });
 
 describe('gco-devkit#488 — the exit contract for a run whose only entry is a guarded cap', () => {
-  it('exits 2, not 0: nothing was judged and a source was skipped rather than empty', () => {
+  it('exits 0 when every source was read and the cap is withheld for its named reason (gco-devkit#1545)', () => {
+    const io = capIo(
+      capWorkspace('js-yaml', '<4'),
+      lockOf('js-yaml@3.15.2'),
+      lockOf('js-yaml@4.3.2'),
+    );
+    io.seed('renovate.json', JSON.stringify({ extends: ['local>galanov-and-co/gco-devkit'] }));
+    const outcome = runCheck(ROOT, { apply: false, skipRegistry: false }, io);
+
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.report.errors).toEqual([]);
+    expect(outcome.report.notes.join('\n')).toContain('js-yaml');
+  });
+
+  it('exits 2 when the same cap sits beside a Renovate half that was never read', () => {
+    // No Renovate config: a source the checker could not look at.
     const io = capIo(
       capWorkspace('js-yaml', '<4'),
       lockOf('js-yaml@3.15.2'),
@@ -1651,5 +1668,123 @@ describe('gco-devkit#488 — the exit contract for a run whose only entry is a g
     expect(byKey.get('minimist')?.verdict).toBe('NOT USED');
     expect(outcome.report.removable.overrides).toEqual(['minimist']);
     expect(outcome.exitCode).toBe(1);
+  });
+});
+
+/**
+ * gco-devkit#1545: gco-app-stub's scheduled run on 2026-11-24 failed with
+ * "0 stale, 0 not used, 0 needed, 4 skipped, 0 error" — a hold-down and a
+ * parent-scoped key, each withheld on principle after the probe read the
+ * evidence. Keeping a needed override cannot change that result, so exiting 2
+ * on it failed every week with nothing to fix. Withheld is a look that ended in
+ * a named refusal; a source not read, or an entry skipped before any probe, is
+ * no look at all and still exits 2.
+ */
+describe('gco-devkit#1545 — a run whose every entry is withheld on principle passes', () => {
+  // A hold-down (js-yaml: lower with the override than without) and a
+  // parent-scoped key (eslint>minimatch: below the floor, edge undecidable).
+  const WITHHELD_WORKSPACE = [
+    'packages:',
+    "  - 'app'",
+    'overrides:',
+    '  # RETIRE: when upstream supports js-yaml 4.',
+    "  'js-yaml': '<4'",
+    '  # RETIRE: when eslint ships minimatch >= 3.1.2.',
+    "  'eslint>minimatch': '3.1.2'",
+    '',
+  ].join('\n');
+  const WITH = lockOf('js-yaml@3.15.2', 'minimatch@3.1.2');
+  const WITHOUT = lockOf('js-yaml@4.3.2', 'minimatch@3.0.4');
+  const NO_CAPS = JSON.stringify({ extends: ['local>galanov-and-co/gco-devkit'] });
+  const ONE_CAP = JSON.stringify({
+    packageRules: [{ matchPackageNames: ['eslint'], allowedVersions: '<10' }],
+  });
+
+  function withheldIo(workspace = WITHHELD_WORKSPACE): FakeIo {
+    return capIo(workspace, WITH, WITHOUT);
+  }
+
+  it('exits 0, prints a note naming every withheld entry, and reports no error', () => {
+    const io = withheldIo().seed('renovate.json', NO_CAPS);
+    const { outcome, byKey } = entriesOf(io, { apply: false, skipRegistry: false });
+
+    expect(byKey.get('js-yaml')?.detail).toContain('held down, not held up');
+    expect(byKey.get('eslint>minimatch')?.detail).toContain('undecidable from the lockfile');
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.report.errors).toEqual([]);
+    expect(outcome.report.removable.overrides).toEqual([]);
+    expect(io.output).toContain('Notes');
+    expect(io.output).toContain('withheld');
+    expect(io.output).toContain('js-yaml');
+    expect(io.output).toContain('eslint>minimatch');
+    expect(io.output).toContain('NOT evidence');
+  });
+
+  it('exits 2 when a registry lookup failed beside the withheld entries', () => {
+    const io = withheldIo().seed('renovate.json', ONE_CAP);
+    io.registryError = 'getaddrinfo ENOTFOUND registry.npmjs.org';
+    const outcome = runCheck(ROOT, { apply: false, skipRegistry: false }, io);
+
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.report.errors.join('\n')).toContain('registry lookup for eslint failed');
+  });
+
+  it('exits 2 when --skip-registry left a cap unjudged beside the withheld entries', () => {
+    const io = withheldIo().seed('renovate.json', ONE_CAP);
+    const outcome = runCheck(ROOT, { apply: false, skipRegistry: true }, io);
+
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.report.errors.join('\n')).toContain('at least one source was skipped');
+  });
+
+  it('exits 2 when no Renovate config was found beside the withheld entries', () => {
+    const io = withheldIo();
+    const outcome = runCheck(ROOT, { apply: false, skipRegistry: false }, io);
+
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.report.errors.join('\n')).toContain('at least one source was skipped');
+  });
+
+  it('exits 2 when a sibling override was skipped before any probe (non-semver specifier)', () => {
+    const io = withheldIo(
+      WITHHELD_WORKSPACE.replace("  'eslint>minimatch': '3.1.2'", "  'eslint>minimatch': 'link:../m'"),
+    ).seed('renovate.json', NO_CAPS);
+    const outcome = runCheck(ROOT, { apply: false, skipRegistry: false }, io);
+
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.report.errors.join('\n')).toContain('nothing was checked');
+  });
+
+  it('exits 2 when the peer check is disarmed beside the withheld entries', () => {
+    const io = withheldIo(
+      WITHHELD_WORKSPACE +
+        "peerDependencyRules:\n  allowedVersions:\n    'a>b': '2'\n",
+    ).seed('renovate.json', NO_CAPS);
+    const outcome = runCheck(ROOT, { apply: false, skipRegistry: false }, io);
+
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.report.errors.join('\n')).toContain('nothing was checked');
+  });
+
+  it('exits 2 when the root package.json carries a pnpm block', () => {
+    const io = capIo(WITHHELD_WORKSPACE, WITH, WITHOUT)
+      .seed('renovate.json', NO_CAPS)
+      .seed('package.json', JSON.stringify({ name: 'app', pnpm: { overrides: { a: '1' } } }));
+    const outcome = runCheck(ROOT, { apply: false, skipRegistry: false }, io);
+
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.report.errors.join('\n')).toContain('package.json carries `pnpm.overrides`');
+  });
+
+  it('exits 2 when the baseline resolution fails', () => {
+    const io = new FakeIo(ROOT, () => ({ ok: false, stderr: 'ERR_PNPM_FETCH_401' }))
+      .seed('pnpm-workspace.yaml', WITHHELD_WORKSPACE)
+      .seed('package.json', '{"name":"app"}')
+      .seed('pnpm-lock.yaml', WITH)
+      .seed('renovate.json', NO_CAPS);
+    const outcome = runCheck(ROOT, { apply: false, skipRegistry: false }, io);
+
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.report.errors.join('\n')).toContain('failed to re-resolve');
   });
 });
