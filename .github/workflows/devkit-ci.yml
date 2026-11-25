@@ -917,6 +917,35 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+  # Stops a create-gco-app Renovate PR's first attempt once `setup` and every test shard have ended, one of them red:
+  # it cancels the run, so the fleet acceptance entries running beside them stop. `acceptance` keeps needing the planner
+  # alone, so a green run's acceptance starts when it would without this job. A job starts only once every job it needs
+  # has ended, and the test matrix is `fail-fast: false`, so the cancel lands when the last of them ends. The one re-run
+  # of failed jobs (`gh run rerun --failed`) re-runs the cancelled entries and their dependants with
+  # `github.run_attempt` 2, so this job skips and acceptance completes: a flake never starves it. Every other PR, other
+  # Renovate branches included, is never stopped. `Build & Test` does not need it: on a red `setup` or shard it fails,
+  # or ends cancelled, either way not green.
+  acceptance-stop:
+    name: Stop the run on a red setup or test
+    needs: [setup, test]
+    if: ${{ failure() && github.event_name == 'pull_request' && startsWith(github.head_ref, 'renovate/create-gco-app') && github.run_attempt == 1 }}
+    # runner-class: credential-bearing (write-scoped built-in token: `actions: write`)
+    #   The job's own `permissions:` below replaces the workflow's, so `actions: write` is all its token holds; a write
+    #   scope keeps it off the fleet (`devkit/rules/reusable-workflows.md` §10). It checks nothing out.
+    runs-on: ubuntu-latest
+    # Stops a hung call: 2 x the longest measured run, rounded up to 5 (§13). Sample: n=1, 2026-11-25 UTC, 5 s from
+    # start to end (the cancel step 1 s), so 5.
+    # Departure from §13: the job ends cancelled, by its own cancel, after every step succeeded, so its length is whole
+    # and counts.
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/cancel"
+
   # The one check the ruleset requires (tools/gh-repo-config/required-checks.json). `always()` makes it
   # report even when a job it needs failed or was cancelled, so a red shard is a red Build & Test and
   # never a skipped one. `setup`, the test shards and the planner must succeed; acceptance parity may be skipped only

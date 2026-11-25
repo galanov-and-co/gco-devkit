@@ -306,6 +306,7 @@ function extraKeys(step: object | undefined): string[] {
 
 interface Job {
   name?: unknown;
+  'runs-on'?: unknown;
   env?: Record<string, unknown>;
   needs?: unknown;
   if?: unknown;
@@ -722,6 +723,129 @@ function parityStepProblems(job: Job | undefined): string[] {
   }
   return problems;
 }
+
+/**
+ * The job that cancels a create-gco-app Renovate PR's first attempt once `setup` and every test shard have ended, one
+ * of them red, so the fleet acceptance entries running beside them stop. Its condition is pinned whole: without
+ * `failure()` it cancels green runs, without the branch clause it stops every PR, and without the attempt clause it
+ * cancels the one re-run of failed jobs too, so a flake would starve acceptance.
+ */
+const STOP_JOB = 'acceptance-stop';
+const STOP_NEEDS = ['setup', 'test'];
+const STOP_IF =
+  "${{ failure() && github.event_name == 'pull_request' && startsWith(github.head_ref, 'renovate/create-gco-app') && github.run_attempt == 1 }}";
+const STOP_PERMISSIONS = { actions: 'write' };
+const STOP_STEPS = [
+  {
+    name: 'Cancel this run',
+    env: { GH_TOKEN: '${{ github.token }}' },
+    run: 'gh api -X POST "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/cancel"',
+  },
+];
+/** The runner-class comment a credential-bearing hosted job carries (reusable-workflows.md §10). */
+const STOP_RUNNER_CLASS =
+  '# runner-class: credential-bearing (write-scoped built-in token: `actions: write`)';
+
+/** The raw text of one top-level job's block, comments included, or undefined when the job is absent. */
+function jobBlock(text: string, id: string): string | undefined {
+  const lines = text.split('\n');
+  const start = lines.indexOf(`  ${id}:`);
+  if (start === -1) return undefined;
+  let end = start + 1;
+  while (end < lines.length && !/^ {2}[\w-]+:\s*(#.*)?$/.test(lines[end]!)) end += 1;
+  return lines.slice(start, end).join('\n');
+}
+
+/** Every way the stop job, and the fleet acceptance job it stops, depart from their pins. */
+function stopJobProblems(doc: unknown, text: string): string[] {
+  const jobs = jobsOf(doc);
+  const job = jobs[STOP_JOB];
+  if (job === undefined) return [`no \`${STOP_JOB}\` job`];
+  const problems: string[] = [];
+  if (canonical(job.needs) !== canonical(STOP_NEEDS))
+    problems.push(`${STOP_JOB} does not need exactly setup and test`);
+  if (job.if !== STOP_IF) problems.push(`${STOP_JOB} does not run on its pinned condition`);
+  if (canonical(job.permissions) !== canonical(STOP_PERMISSIONS))
+    problems.push(`${STOP_JOB} does not hold exactly actions: write`);
+  if (job['runs-on'] !== 'ubuntu-latest') problems.push(`${STOP_JOB} is not on the hosted runner`);
+  if (!(jobBlock(text, STOP_JOB) ?? '').includes(STOP_RUNNER_CLASS))
+    problems.push(`${STOP_JOB} does not carry its credential-bearing runner-class comment`);
+  if (typeof job['timeout-minutes'] !== 'number')
+    problems.push(`job ${STOP_JOB} sets no timeout-minutes`);
+  if (job.defaults !== undefined) problems.push(`job ${STOP_JOB} sets defaults`);
+  if (canonical(job.steps) !== canonical(STOP_STEPS))
+    problems.push(`${STOP_JOB} does not run only its pinned cancel step`);
+  // A green run's acceptance starts when it does today only while the fleet job waits for the planner alone.
+  const acceptanceNeeds = jobs['acceptance']?.needs;
+  const waits = Array.isArray(acceptanceNeeds) ? acceptanceNeeds : [acceptanceNeeds];
+  for (const need of STOP_NEEDS)
+    if (waits.includes(need))
+      problems.push(`acceptance needs ${need}, so a green run waits for it`);
+  return problems;
+}
+
+describe('acceptance-stop — a red setup or test shard stops a create-gco-app Renovate first attempt', () => {
+  it('the real workflow carries the stop job as pinned', async () => {
+    const text = await read(CI);
+    expect(stopJobProblems(parseYamlDocument(text), text)).toEqual([]);
+  });
+
+  it('negative controls: each break is named', async () => {
+    const text = await read(CI);
+    const doc = () => parseYamlDocument(text) as { jobs: Record<string, Job> };
+    const withIf = (condition: string) => {
+      const d = doc();
+      d.jobs[STOP_JOB]!.if = condition;
+      return stopJobProblems(d, text);
+    };
+    const pinned = `${STOP_JOB} does not run on its pinned condition`;
+    expect(withIf(STOP_IF.replace('failure() && ', ''))).toEqual([pinned]);
+    expect(
+      withIf(STOP_IF.replace(" && startsWith(github.head_ref, 'renovate/create-gco-app')", '')),
+    ).toEqual([pinned]);
+    expect(withIf(STOP_IF.replace(' && github.run_attempt == 1', ''))).toEqual([pinned]);
+    expect(withIf(STOP_IF.replace("github.event_name == 'pull_request' && ", ''))).toEqual([
+      pinned,
+    ]);
+
+    for (const need of STOP_NEEDS) {
+      const waits = doc();
+      waits.jobs['acceptance']!.needs = ['planner', need];
+      expect(stopJobProblems(waits, text)).toEqual([
+        `acceptance needs ${need}, so a green run waits for it`,
+      ]);
+      const narrowed = doc();
+      narrowed.jobs[STOP_JOB]!.needs = STOP_NEEDS.filter((n) => n !== need);
+      expect(stopJobProblems(narrowed, text)).toEqual([
+        `${STOP_JOB} does not need exactly setup and test`,
+      ]);
+    }
+
+    const widened = doc();
+    widened.jobs[STOP_JOB]!.permissions = { actions: 'write', contents: 'read' };
+    expect(stopJobProblems(widened, text)).toEqual([
+      `${STOP_JOB} does not hold exactly actions: write`,
+    ]);
+
+    const fleet = doc();
+    fleet.jobs[STOP_JOB]!['runs-on'] = "${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}";
+    expect(stopJobProblems(fleet, text)).toEqual([`${STOP_JOB} is not on the hosted runner`]);
+
+    expect(
+      stopJobProblems(doc(), text.replace(STOP_RUNNER_CLASS, '# runner-class: hosted')),
+    ).toEqual([`${STOP_JOB} does not carry its credential-bearing runner-class comment`]);
+
+    const extraStep = doc();
+    extraStep.jobs[STOP_JOB]!.steps!.push({ name: 'Echo', run: 'true' });
+    expect(stopJobProblems(extraStep, text)).toEqual([
+      `${STOP_JOB} does not run only its pinned cancel step`,
+    ]);
+
+    const gone = doc();
+    delete gone.jobs[STOP_JOB];
+    expect(stopJobProblems(gone, text)).toEqual([`no \`${STOP_JOB}\` job`]);
+  });
+});
 
 describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', () => {
   it('the real workflow runs every shard of the map behind one Build & Test', async () => {
