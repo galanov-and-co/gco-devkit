@@ -6,7 +6,7 @@ import { readLock, writeLock } from '../../src/lock/format.js';
 import { LOCK_FILE, SPEC_FILE } from '../../src/product.js';
 import { fakeClient, fakeTranslation } from '../../src/translate/client.js';
 import type { Item, Request, TranslateRequest, Verdict } from '../../src/translate/client.js';
-import { acceptedLabels, acceptedOf, correctiveNote, labelled, PASSAGE, passages } from '../../src/translate/lid/index.js';
+import { acceptedLabels, acceptedOf, correctiveNote, labelled, mislabelled, PASSAGE, passages } from '../../src/translate/lid/index.js';
 import { downloadCommand, lidProblems, MODEL, MODEL_ENV, modelPath } from '../../src/translate/lid/model.js';
 import { DEFAULT_ROW, RETRY_ROW } from '../../src/translate/route.js';
 import { translate } from '../../src/translate/run.js';
@@ -39,6 +39,15 @@ describe('language-ID: passages', () => {
 
   it('under 60 code points in all makes no passage', () => {
     expect(passages([{ key: 'a', text: 'Hola' }, { key: 'b', text: 'mundo' }])).toEqual([]);
+  });
+
+  it('ff accepts Adamawa Fulfulde (fub_Latn), a Fula member, and no other language', async () => {
+    // A product's ff site-shell strings, which GlotLID read as fub_Latn (Adamawa Fulfulde).
+    const shell = ['Seŋ', 'Seŋ konte walla fedde', 'Ɗereeji', 'Lesre', 'Suturo', 'Naat', 'Yaltu', 'Sarɗiiji'];
+    const pooled = passages(shell.map((text, i) => ({ key: `web.shell.${i}`, text })));
+    expect(pooled).toHaveLength(1);
+    for (const label of ['fuv_Latn', 'fub_Latn']) expect(await mislabelled(fakeLid('ff', () => label), 'ff', pooled)).toEqual([]);
+    for (const label of ['wol_Latn', 'wal_Latn']) expect(await mislabelled(fakeLid('ff', () => label), 'ff', pooled)).toEqual([{ passage: pooled[0], label }]);
   });
 
   it("labels Tiers 2–3 with lid on; accepted labels are the registry's (the seed alone when it lists none)", () => {

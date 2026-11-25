@@ -1872,7 +1872,9 @@ languages:
       hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
       hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
     glotlid: fuv_Latn
-    glotlid_accepted: [fuv_Latn, fuh_Latn, fuf_Latn, ffm_Latn]
+    # fub_Latn (Adamawa Fulfulde), an ISO 639-3 member of the ff macrolanguage, was added after the drill: a product's
+    # ff translations read as it failed language-ID.
+    glotlid_accepted: [fuv_Latn, fuh_Latn, fuf_Latn, ffm_Latn, fub_Latn]
     lid: on
     reach: "~37M L1 across Nigeria, Guinea, Senegal, Cameroon, Mali, Niger, Burkina Faso; ~10M est. digitally reachable"
     translation_confidence: low
