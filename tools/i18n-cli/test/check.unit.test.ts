@@ -10,7 +10,8 @@ import { readProduct } from '../src/product.js';
 import { fakeClient } from '../src/translate/client.js';
 import { RETRY_ROW } from '../src/translate/route.js';
 import { translate } from '../src/translate/run.js';
-import { FIXTURE_NAMES, lines, omitAllBut, read, readJson, runCheck, runSync, translatedFixture, translateWrite, write, writeJson } from './helpers.js';
+import { fill } from './fill.js';
+import { copyFixture, FIXTURE_NAMES, lines, omitAllBut, read, readJson, runCheck, runSync, translatedFixture, translateWrite, write, writeJson } from './helpers.js';
 import { CELLS, KEEP } from './translate/prompts.js';
 
 const RETRANSLATE = 'run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>.';
@@ -297,6 +298,68 @@ describe('check', () => {
     catalog['home.title'] = { message: 'Welcome to Nightale', manual: true };
     writeJson(root, 'i18n/fr.json', catalog);
     expect(lines(runCheck(root))).toEqual([]);
+  });
+
+  describe('identicalAllowed: a reviewed value may equal the English', () => {
+    /** The web-only fixture with `fields` set on `home.title` in en.json. */
+    const allowing = (fields: Record<string, unknown> = { identicalAllowed: true }): string => {
+      const root = translatedFixture('web-only');
+      const en = readJson<Record<string, Record<string, unknown>>>(root, 'i18n/en.json');
+      Object.assign(en['home.title']!, fields);
+      writeJson(root, 'i18n/en.json', en);
+      return root;
+    };
+
+    it('accepts a reviewed model value equal to the English for a key that sets it', () => {
+      const root = allowing();
+      expect(lines(runCheck(root))).toEqual([]);
+      translateWrite(root, 'fr', 'home.title', 'Welcome to Nightale');
+      expect(lines(runCheck(root))).toEqual([]);
+    });
+
+    it('refuses it without the field, or with the field false', () => {
+      for (const root of [translatedFixture('web-only'), allowing({ identicalAllowed: false })]) {
+        translateWrite(root, 'fr', 'home.title', 'Welcome to Nightale');
+        expect(lines(runCheck(root))).toEqual([`i18n/fr.json home.title: invalid: identical to the English. | ${CORRECT}`]);
+      }
+    });
+
+    it('refuses an unreviewed model value equal to the English', () => {
+      const root = allowing();
+      translateWrite(root, 'fr', 'home.title', 'Welcome to Nightale', false);
+      expect(lines(runCheck(root))).toEqual([
+        `i18n/fr.json home.title: unreviewed: a model translation with no review record. | ${RETRANSLATE}`,
+        `i18n/fr.json home.title: invalid: identical to the English. | ${CORRECT}`,
+      ]);
+    });
+
+    it('still applies the script, length and keep checks: an identical value in another script fails', () => {
+      const root = allowing({ identicalAllowed: true, maxLength: 10 });
+      translateWrite(root, 'ru', 'home.title', 'Welcome to Nightale');
+      // The new maxLength makes the value stale as well; the validators still read it.
+      expect(lines(runCheck(root)).filter((line) => line.startsWith('i18n/ru.json'))).toEqual([
+        `i18n/ru.json home.title: stale: the English, its context or its limits changed. | ${RETRANSLATE}`,
+        `i18n/ru.json home.title: invalid: 19 code points, over maxLength 10. | ${CORRECT}`,
+        `i18n/ru.json home.title: invalid: has "W", which is not Cyrl script. | ${CORRECT}`,
+      ]);
+    });
+
+    it('accepts a transliterated value equal to the English, derived from a reviewed one', () => {
+      const root = copyFixture('transliterated');
+      const en = readJson<Record<string, Record<string, unknown>>>(root, 'i18n/en.json');
+      en['place.city'] = { message: 'Madrid', context: 'A city name, in a list of data centre regions.', identicalAllowed: true };
+      writeJson(root, 'i18n/en.json', en);
+      runSync(root);
+      for (const [tag, value] of [['sr', 'Мадрид'], ['sr-Latn', 'Madrid']] as const) {
+        writeJson(root, `i18n/${tag}.json`, { ...readJson<Record<string, unknown>>(root, `i18n/${tag}.json`), 'place.city': value });
+      }
+      fill(root, { kinds: { 'sr-Latn': 'transliterated' } });
+      runSync(root);
+      expect(lines(runCheck(root))).toEqual([]);
+      delete en['place.city']['identicalAllowed'];
+      writeJson(root, 'i18n/en.json', en);
+      expect(lines(runCheck(root))).toEqual([`i18n/sr-Latn.json place.city: invalid: identical to the English. | ${CORRECT}`]);
+    });
   });
 
   it('unreviewed: a model value with no review is reported; the same key overridden by a "manual" value is not', () => {

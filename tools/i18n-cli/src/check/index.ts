@@ -24,7 +24,7 @@ import { derivedHash, modeOf } from '../translate/plan.js';
 import { repositoryBudget } from './budget.js';
 import { closed, overThreshold, remedy } from './qualify.js';
 import { scopeShrink } from './scope.js';
-import { codePoints, hasLetters, scriptProblem, textOf } from './validate.js';
+import { codePoints, hasLetters, identicalAllowed, scriptProblem, textOf } from './validate.js';
 
 const RETRANSLATE = `run ${translateWithGoAhead()}.`;
 
@@ -125,7 +125,10 @@ function languageProblems(tag: string, catalog: TranslationCatalog, { ready, kee
     }
     const script = scriptProblem(text, tag, keep);
     if (script !== undefined) add(key, `invalid: ${script}.`, { fix });
-    if (message === english.message && kind !== 'manual' && hasLetters(text)) {
+    // A key that sets identicalAllowed takes a reviewed value equal to the English: a model value with a review record,
+    // or one transliterated from such a value (transform.ts: a transliterated entry counts as reviewed).
+    const reviewed = (entry?.kind === 'model' && entry.review !== undefined) || entry?.kind === 'transliterated';
+    if (message === english.message && kind !== 'manual' && !(identicalAllowed(english) && reviewed) && hasLetters(text)) {
       add(key, 'invalid: identical to the English.', { fix });
     }
     for (const term of keep) {

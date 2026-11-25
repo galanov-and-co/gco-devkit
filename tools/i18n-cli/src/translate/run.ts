@@ -12,7 +12,7 @@ import type { CompiledSource, SourceCatalog, TranslationCatalog } from '@galanov
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
-import { textOf } from '../check/validate.js';
+import { identicalAllowed, textOf } from '../check/validate.js';
 import { translateWithGoAhead } from '../command.js';
 import { serializeLock } from '../lock/format.js';
 import type { Entry, LanguageRecord, Lock } from '../lock/format.js';
@@ -284,9 +284,13 @@ async function runBatch(session: Session, tag: string, batch: BatchRun): Promise
   return { states, verdict };
 }
 
-/** What language-ID reads of `state`'s version: its literal text without the `keep` terms (lid/). */
+/**
+ * What language-ID reads of `state`'s version: its literal text without the `keep` terms (lid/); nothing for a value
+ * equal to the English that its key allows (`identicalAllowed`), which carries none of the language's own text.
+ */
 function lidText(session: Session, tag: string, state: State): { key: string; text: string } {
-  const { key } = state.unit;
+  const { key, english } = state.unit;
+  if (identicalAllowed(english) && state.valid === english.message) return { key, text: '' };
   const compiled = compileTranslation({ [key]: state.valid! }, { locale: tag, source: session.source });
   return { key, text: readText(textOf(compiled.catalog[key]), session.keep) };
 }

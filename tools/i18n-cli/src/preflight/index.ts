@@ -49,6 +49,7 @@ const OPTIONAL: Readonly<Record<string, readonly [string, (value: unknown) => bo
   ],
   tone: ['a string', (v) => typeof v === 'string' && v.trim() !== ''],
   translate: ['true or false', (v) => typeof v === 'boolean'],
+  identicalAllowed: ['true or false', (v) => typeof v === 'boolean'],
 };
 const FIELDS = ['message', 'context', ...Object.keys(OPTIONAL)];
 

@@ -42,7 +42,7 @@ Install it as a root devDependency: `pnpm add -D -w @galanov-and-co/i18n-cli`.
 
 | Path | Written by | Committed |
 |---|---|---|
-| `i18n/en.json` | you: each key's `message` and `context`, with `maxLength`, `placeholders`, `tone`, `translate: false` | yes |
+| `i18n/en.json` | you: each key's `message` and `context`, with `maxLength`, `placeholders`, `tone`, `translate: false`, `identicalAllowed` | yes |
 | `i18n/brief.md` | you: who the product is for and how it speaks ([what to write](#the-brief-i18nbriefmd)) | yes |
 | `i18n/<tag>.json` | `sync` creates it empty; `translate` fills it | yes |
 | `i18n/translate.lock` | `sync` and `translate` | yes |
@@ -251,7 +251,7 @@ file, key or language, the problem and the fix. The rows run in this order:
 4. The catalogs:
    - English messages and contexts;
    - the fields of `en.json`: only `message`, `context`, `maxLength` (a positive whole number), `placeholders`
-     (names to descriptions), `tone` (a string) and `translate` (true or false);
+     (names to descriptions), `tone` (a string), `translate` (true or false) and `identicalAllowed` (true or false);
    - the brief;
    - unparsable catalogs, and any catalog value that is neither a string nor an object with a `message` string;
    - the lock.
@@ -263,7 +263,7 @@ Missing, stale (the English, its context or its limits changed since the value w
 recorded, or a transliterated value's source language value changed since it was derived), orphan (a key not in
 `en.json`, or a catalog no component ships), empty, context-less, invalid (the
 compiler's placeholder, plural and tag checks; `maxLength` in code points; the language's script; identical to the
-English unless `manual`; a dropped `keep` term; `translate: false` not equal to the English), unreviewed (a `model`
+English unless `manual`, or reviewed under a key that sets `identicalAllowed`; a dropped `keep` term; `translate: false` not equal to the English), unreviewed (a `model`
 value with no review record), out-of-date `sync` output, and a shipped language over the qualification threshold.
 The pseudo-locales skip the script, identical and `keep` checks, and an invalid pseudo value's fix is `translate`
 alone. An empty `manual` value's fix is to write its message, as `translate` keeps it; where the lock records it for
@@ -517,6 +517,7 @@ complete, prints `stopped: go-ahead <id> is spent: …` and exits 1. A further r
 | In `i18n/en.json` or the catalog | What `translate` does |
 |---|---|
 | `"translate": false` | copies the English, kind `copy`; never sent to a model |
+| `"identicalAllowed": true` | translates and reviews it as any key, and writes a value equal to the English, kind `model`, which `check` then accepts while the lock records its review; for a name a Latin-script language writes as English and another script writes its own way |
 | a `keep` term in `.gco.spec.json` | tells the model to keep it; a translation that drops it is not written |
 | `{ "message": …, "manual": true }` | keeps it, kind `manual`; not translated or reviewed. In a pseudo-locale the preflight refuses it |
 | a `manual` value whose English changed | translates it again with the manual text as reference; the result is a plain value. A transliterated language replaces it with the transliteration of its source language's value once that value has a text and the lock records the key there for the new English, in the run that records it or a later one; while the source language has no value for the key or an empty one, or the lock does not record it for the new English, the manual value stays and `check` reports it `stale` |
@@ -593,7 +594,8 @@ labelled by the GlotLID V3 model through `uv run`. A passage is mislabelled when
 accepted labels for the language (`glotlidAccepted`), apart from a passage of short values, below. A batch whose values
 hold fewer than 60 characters in all makes no passage and is not labelled.
 
-Language-ID reads each value without the product's `keep` terms, names written the same in every language. A value
+Language-ID reads each value without the product's `keep` terms, names written the same in every language. It does
+not read a value equal to the English under a key that sets `identicalAllowed`, such as a city's name. A value
 under 30 characters is short: a button label or a title of a few words (30 is the drill's shortest native sentence). A
 passage pooled only from short values fails only when its label is English (`eng_*`), the source language; any other
 label outside the accepted ones passes it. A passage holding any value of 30 characters or more fails on any label

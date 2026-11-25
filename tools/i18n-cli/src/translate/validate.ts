@@ -6,7 +6,7 @@
 import { compileTranslation } from '@galanov-and-co/i18n/build';
 import type { CompiledSource, SourceCatalog } from '@galanov-and-co/i18n/build';
 
-import { codePoints, hasLetters, scriptProblem, textOf } from '../check/validate.js';
+import { codePoints, hasLetters, identicalAllowed, scriptProblem, textOf } from '../check/validate.js';
 
 export interface ValidationContext {
   readonly key: string;
@@ -14,7 +14,7 @@ export interface ValidationContext {
   readonly english: SourceCatalog[string];
   readonly source: CompiledSource;
   readonly keep: readonly string[];
-  /** A `manual` reference may equal English; a model value may not. */
+  /** A `manual` reference may equal English; a model value may not, unless the key sets `identicalAllowed`. */
   readonly manual?: boolean;
 }
 
@@ -30,7 +30,7 @@ export function validate(message: string, context: ValidationContext): string[] 
   if (typeof limit === 'number' && codePoints(text) > limit) problems.push(`${codePoints(text)} code points, over maxLength ${limit}`);
   const script = scriptProblem(text, tag, keep);
   if (script !== undefined) problems.push(script);
-  if (message === english.message && context.manual !== true && hasLetters(text)) problems.push('identical to the English');
+  if (message === english.message && context.manual !== true && !identicalAllowed(english) && hasLetters(text)) problems.push('identical to the English');
   for (const term of keep) {
     if (english.message.includes(term) && !message.includes(term)) problems.push(`drops the keep term "${term}"`);
   }
