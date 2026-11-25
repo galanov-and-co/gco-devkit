@@ -62,9 +62,11 @@ describe('installDependencyChange', () => {
   /** A runner that records each command and rejects the ones `fails` names. */
   function recorder(fails: (args: string[]) => boolean = () => false) {
     const calls: string[][] = [];
-    const run = async (args: string[]) => {
+    const run = (args: string[]): Promise<void> => {
       calls.push(args);
-      if (fails(args)) throw new Error(`Command failed with exit code 1: pnpm ${args.join(' ')}`);
+      return fails(args)
+        ? Promise.reject(new Error(`Command failed with exit code 1: pnpm ${args.join(' ')}`))
+        : Promise.resolve();
     };
     return { calls, run };
   }
