@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.1.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v7.1.0...i18n-cli-v7.1.1) (2026-11-25)
+
+
+### Bug Fixes
+
+* **i18n-cli:** fail short language-ID passages only on English ([#1571](https://github.com/galanov-and-co/gco-devkit/issues/1571)) ([528c734](https://github.com/galanov-and-co/gco-devkit/commit/528c7340b6be3ca13b4a8e5978c237365994dc8a))
+
 ## [7.1.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v7.0.0...i18n-cli-v7.1.0) (2026-11-22)
 
 
