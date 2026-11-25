@@ -13,8 +13,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import ts from 'typescript';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { parse as parseYaml } from 'yaml';
 import { DEVKIT_ROOT } from '../acceptance/harness/devkit-root.js';
-import { CATALOG_PATH, CROSS_CUTTING_FILES, SCAFFOLD_LIST_PATH } from '../acceptance/selection.js';
+import { CATALOG_PATH, catalogPins, CROSS_CUTTING_FILES, SCAFFOLD_LIST_PATH } from '../acceptance/selection.js';
 import { fleetFiles, HERMES_FILE, suiteFiles, VISUAL_FILE } from './acceptance-shards.mjs';
 import {
   CGA_RELEASE_BRANCH,
@@ -558,8 +559,10 @@ describe('the root templates select by the scaffold list', () => {
 describe('the catalog selects by the keys it changes', () => {
   const TEXT = readFileSync(path.join(DEVKIT_ROOT, CATALOG_PATH), 'utf8');
   const I18N_CLI = "'@galanov-and-co/i18n-cli'";
-  /** gco-devkit#1577's catalog: the i18n-cli pin moved. */
-  const pinMoved = TEXT.replace(new RegExp(`^(  ${I18N_CLI}): .*$`, 'm'), '$1: 0.0.1');
+  /** `TEXT` with the i18n-cli pin's value set to `to`. */
+  const i18nCliAt = (to: string) => TEXT.replace(new RegExp(`^(  ${I18N_CLI}): .*$`, 'm'), `$1: ${to}`);
+  /** gco-devkit#1577's hunk: the catalog before it, i18n-cli at 7.1.0; the catalog after it is `TEXT`. */
+  const before1577 = i18nCliAt('7.1.0');
   /** gco-devkit#1501's catalog: msw moved. */
   const mswMoved = TEXT.replace(/^( {2}msw): .*$/m, '$1: 3.0.6');
   const LIST = scaffoldList(LIST_BASE);
@@ -576,14 +579,16 @@ describe('the catalog selects by the keys it changes', () => {
   const LEAF = [entry('compose.yaml'), entry('osv-scanner.toml', 'b'), entry('package.json')];
 
   it('reads the linked set from the checkout: every first-party catalog key is in it', () => {
-    const keys = [...TEXT.matchAll(/^ {2}'(@galanov-and-co\/[a-z0-9-]+)':/gm)].map((m) => m[1]!);
-    expect(keys.length).toBe(21);
+    const catalog = (parseYaml(TEXT) as { catalog: Record<string, unknown> }).catalog;
+    const keys = Object.keys(catalog).filter((key) => key.startsWith('@galanov-and-co/')).sort();
+    expect(keys.length).toBeGreaterThan(0);
+    expect(catalogPins(TEXT).filter((pin) => pin.catalog === 'default').map((pin) => pin.key).sort()).toEqual(keys);
     expect(keys.filter((key) => !devkitPackages.includes(key))).toEqual([]);
   });
 
   it("gco-devkit#1577's first-party pin selects no file: run false, parity true, and the log names the key", () => {
-    expect(pinMoved).not.toBe(TEXT);
-    const d = catalogPr(pinMoved);
+    expect(TEXT).toMatch(new RegExp(`^  ${I18N_CLI}: 7\\.1\\.1$`, 'm'));
+    const d = catalogPr(TEXT, {}, before1577);
     expect({ run: d.run, visual: d.visual, hermes: d.hermes, parity: d.parity, selected: d.selected }).toEqual({
       run: false,
       visual: false,
@@ -598,6 +603,16 @@ describe('the catalog selects by the keys it changes', () => {
     expect(summary(d)).toContain('| `@galanov-and-co/i18n-cli` | default | first-party linked |');
   });
 
+  it.each([
+    ['moved to a range', '^7.1.1'],
+    ['given a trailing comment', '7.1.1 # held'],
+  ])('a first-party linked pin %s selects everything, and the log names it other', (_label, to) => {
+    const d = catalogPr(i18nCliAt(to));
+    expect(d.selection?.all).toBe(true);
+    expect(d.run).toBe(true);
+    expect(stepLog(d)).toContain('catalog key @galanov-and-co/i18n-cli (default): other\n');
+  });
+
   it("gco-devkit#1501's msw diff selects everything, and the log names msw other", () => {
     expect(mswMoved).not.toBe(TEXT);
     const d = catalogPr(mswMoved);
@@ -607,14 +622,14 @@ describe('the catalog selects by the keys it changes', () => {
   });
 
   it("gco-devkit#1577's diff beside the root pnpm-lock.yaml selects everything", () => {
-    const d = catalogPr(pinMoved, { 'pnpm-lock.yaml': 'lockfileVersion: 9.0\n' });
+    const d = catalogPr(TEXT, { 'pnpm-lock.yaml': 'lockfileVersion: 9.0\n' }, before1577);
     expect(d.selection?.all).toBe(true);
     expect(d.run).toBe(true);
   });
 
   it.each([
-    ['at HEAD^1', pinMoved, null, /^catalog: the catalog is missing at base: everything$/m],
-    ['at HEAD', null, TEXT, /^catalog: the catalog is missing at head: everything$/m],
+    ['at HEAD^1', TEXT, null, /^catalog: the catalog is missing at base: everything$/m],
+    ['at HEAD', null, before1577, /^catalog: the catalog is missing at head: everything$/m],
   ])('a catalog missing %s selects everything, and the log says so', (_label, head, base, why) => {
     const d = catalogPr(head, {}, base);
     expect(d.selection?.all).toBe(true);
@@ -629,7 +644,7 @@ describe('the catalog selects by the keys it changes', () => {
   });
 
   it('with no linked set read, a first-party pin selects everything', () => {
-    const d = catalogPr(pinMoved, {}, TEXT, { devkitPackages: undefined });
+    const d = catalogPr(TEXT, {}, before1577, { devkitPackages: undefined });
     expect(d.selection?.all).toBe(true);
     expect(stepLog(d)).toMatch(/^catalog: no linked set was read: everything$/m);
   });

@@ -528,10 +528,22 @@ const PLANNER_OUTPUTS = {
 };
 const CHANGES_STEP = 'Decide which acceptance work this run needs';
 /**
- * The planner's steps, in order. It installs nothing, so a green run's acceptance starts as soon as the planner's
- * checkout and Node are up: the planner reads the catalog with Node built-ins only.
+ * The planner's steps, in order, each by name, action and inputs, with the versions Renovate moves blanked
+ * (`setupShape`). It installs nothing, so a green run's acceptance starts as soon as the planner's checkout and Node are
+ * up: the planner reads the catalog with Node built-ins only. An input such as `run_install` on Setup pnpm is an install.
  */
-const PLANNER_STEPS = ['Checkout', 'Setup pnpm', 'Setup Node.js', CHANGES_STEP, 'Pack the acceptance matrix'];
+const PLANNER_STEPS: readonly Record<string, unknown>[] = [
+  { name: 'Checkout', uses: 'actions/checkout', with: { 'fetch-depth': 2 } },
+  { name: 'Setup pnpm', uses: 'pnpm/action-setup' },
+  { name: 'Setup Node.js', uses: 'actions/setup-node', with: { 'node-version': '<version>' } },
+  { name: CHANGES_STEP },
+  { name: 'Pack the acceptance matrix' },
+];
+/** A planner step's name, action and inputs, as `PLANNER_STEPS` pins them. */
+function plannerShape(step: Record<string, unknown>): Record<string, unknown> {
+  const picked = Object.entries({ name: step['name'], uses: step['uses'], with: step['with'] });
+  return setupShape(Object.fromEntries(picked.filter(([, value]) => value !== undefined)));
+}
 /** A package-manager install, in any step's `run`. */
 const INSTALL_COMMAND = /\b(?:pnpm|npm|yarn)\s+(?:install|i|ci|add)\b/;
 /** `pipefail` and `-u` with `-e`: a failing call in a pipe, or an unset variable, fails the step. */
@@ -627,8 +639,13 @@ function plannerProblems(jobs: Record<string, Job>): string[] {
   if (canonical(planner.outputs) !== canonical(PLANNER_OUTPUTS))
     problems.push('the planner does not output its flags and matrices from its steps');
   const names = (planner.steps ?? []).map((s) => String(s.name));
-  if (names.join('\n') !== PLANNER_STEPS.join('\n'))
+  if (names.join('\n') !== PLANNER_STEPS.map((pin) => String(pin['name'])).join('\n'))
     problems.push(`the planner runs steps ${names.join(', ')}, not the pinned list`);
+  else
+    (planner.steps ?? []).forEach((step, i) => {
+      if (canonical(plannerShape(step)) !== canonical(PLANNER_STEPS[i]))
+        problems.push(`the planner step "${String(step.name)}" is not its pinned action and inputs`);
+    });
   for (const step of planner.steps ?? []) {
     if (typeof step.run === 'string' && INSTALL_COMMAND.test(step.run))
       problems.push(`the planner step "${String(step.name)}" installs packages`);
@@ -1446,10 +1463,11 @@ describe('Build & Test — the planner and the jobs it drives', () => {
     ]);
 
     // An install step, or an install inside a step, delays every acceptance entry behind the planner.
+    const PLANNER_NAMES = PLANNER_STEPS.map((pin) => String(pin['name']));
     const installStep = doc();
     installStep.jobs['planner']!.steps!.splice(3, 0, { name: 'Install dependencies', run: 'pnpm install --frozen-lockfile\n' });
     expect(shardWiringProblems(installStep, keys)).toEqual([
-      `the planner runs steps ${[...PLANNER_STEPS.slice(0, 3), 'Install dependencies', ...PLANNER_STEPS.slice(3)].join(', ')}, not the pinned list`,
+      `the planner runs steps ${[...PLANNER_NAMES.slice(0, 3), 'Install dependencies', ...PLANNER_NAMES.slice(3)].join(', ')}, not the pinned list`,
       'the planner step "Install dependencies" installs packages',
     ]);
     const installInPack = doc();
@@ -1458,6 +1476,16 @@ describe('Build & Test — the planner and the jobs it drives', () => {
     expect(shardWiringProblems(installInPack, keys)).toEqual([
       'the planner step "Pack the acceptance matrix" installs packages',
     ]);
+    // pnpm/action-setup installs when asked to, with no `run` at all.
+    const runInstall = doc();
+    (runInstall.jobs['planner']!.steps!.find((s) => s.name === 'Setup pnpm')! as Record<string, unknown>)['with'] = { run_install: true };
+    expect(shardWiringProblems(runInstall, keys)).toEqual(['the planner step "Setup pnpm" is not its pinned action and inputs']);
+    // A version Renovate moves is no change of the pin.
+    const bumped = doc();
+    const setupNode = bumped.jobs['planner']!.steps!.find((s) => s.name === 'Setup Node.js')! as Record<string, unknown>;
+    setupNode['uses'] = 'actions/setup-node@v99';
+    setupNode['with'] = { 'node-version': '99.0.0' };
+    expect(shardWiringProblems(bumped, keys)).toEqual([]);
 
     const fixedOutput = doc();
     (fixedOutput.jobs['planner']! as { outputs?: Record<string, string> }).outputs!['run'] = 'true';

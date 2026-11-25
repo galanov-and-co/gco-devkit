@@ -516,8 +516,10 @@ describe('the catalog selects by the keys it changes', () => {
     expect(out, written).not.toBe(text);
     return out;
   }
-  /** gco-devkit#1577: one first-party pin moved, `@galanov-and-co/i18n-cli`. */
+  /** One first-party pin moved, `@galanov-and-co/i18n-cli`. */
   const pinMoved = () => setValue(TEXT, `'${I18N_CLI}'`, '0.0.1');
+  /** gco-devkit#1577's hunk: the catalog before it, i18n-cli at 7.1.0; the catalog after it is `TEXT`. */
+  const before1577 = () => setValue(TEXT, `'${I18N_CLI}'`, '7.1.0');
   const texts = (base: string | undefined, head: string | undefined, names = linked): CatalogTexts => ({ base, head, linked: names });
   const withCatalog = (changed: string[], read?: () => CatalogTexts) => selectFiles(changed, { suite, catalogs: read });
 
@@ -529,7 +531,8 @@ describe('the catalog selects by the keys it changes', () => {
 
   it("gco-devkit#1577's diff, a first-party pin and the scaffold list, selects no file and names the key first-party linked", () => {
     expect(linked).toContain(I18N_CLI);
-    const selection = withCatalog([CATALOG_PATH, LIST], () => texts(TEXT, pinMoved()));
+    expect(TEXT).toMatch(new RegExp(`^  '${I18N_CLI}': 7\\.1\\.1$`, 'm'));
+    const selection = withCatalog([CATALOG_PATH, LIST], () => texts(before1577(), TEXT));
     expect(selection).toMatchObject({ all: false, files: [] });
     expect(fleet(selection.files)).toEqual([]);
     expect(selection.catalog).toMatchObject({ all: false, keys: [{ catalog: 'default', key: I18N_CLI, linked: true }] });
@@ -595,7 +598,7 @@ describe('the catalog selects by the keys it changes', () => {
   });
 
   it("gco-devkit#1577's diff beside the root pnpm-lock.yaml selects everything", () => {
-    expect(withCatalog([CATALOG_PATH, LIST, 'pnpm-lock.yaml'], () => texts(TEXT, pinMoved()))).toMatchObject({
+    expect(withCatalog([CATALOG_PATH, LIST, 'pnpm-lock.yaml'], () => texts(before1577(), TEXT))).toMatchObject({
       all: true,
       files: suite,
     });
@@ -609,6 +612,18 @@ describe('the catalog selects by the keys it changes', () => {
     }
     expect(requoted).not.toBe(TEXT);
     expect(comment).not.toBe(TEXT);
+  });
+
+  it.each([
+    ['moved to a range', '^7.1.1'],
+    ['given a trailing comment', '7.1.1 # held'],
+  ])('a first-party linked pin %s selects everything: only an exact version is a pin', (_label, to) => {
+    const selection = withCatalog([CATALOG_PATH], () => texts(TEXT, setValue(TEXT, `'${I18N_CLI}'`, to)));
+    expect(selection).toMatchObject({ all: true, files: suite });
+    expect(selection.catalog).toMatchObject({
+      reason: `${I18N_CLI} is not a first-party pin of a package the harness links: everything`,
+      keys: [{ catalog: 'default', key: I18N_CLI, linked: false }],
+    });
   });
 
   it('a pin beside any other changed line selects everything', () => {
@@ -634,7 +649,11 @@ describe('the catalog selects by the keys it changes', () => {
   it('every line the reader classes as a first-party pin parses, through yaml, to the same catalog, key and value', () => {
     const named = `${TEXT}    '@galanov-and-co/issues': 3.2.1\n`;
     const pins = catalogPins(named);
-    expect(pins.filter((pin) => pin.catalog === 'default').length).toBe(21);
+    const firstParty = Object.keys(parsedCatalog(parseYaml(TEXT) as Record<string, unknown>, 'default'))
+      .filter((key) => key.startsWith('@galanov-and-co/'))
+      .sort();
+    expect(firstParty.length).toBeGreaterThan(0);
+    expect(pins.filter((pin) => pin.catalog === 'default').map((pin) => pin.key).sort()).toEqual(firstParty);
     expect(pins.filter((pin) => pin.catalog === 'mobile').map((pin) => pin.key)).toEqual(['@galanov-and-co/issues']);
     const doc = parseYaml(named) as Record<string, unknown>;
     for (const pin of pins) expect(String(parsedCatalog(doc, pin.catalog)[pin.key]), pin.key).toBe(pin.value);
