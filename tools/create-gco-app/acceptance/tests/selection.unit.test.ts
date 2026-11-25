@@ -507,21 +507,29 @@ describe('the catalog selects by the keys it changes', () => {
     linked = (await discoverDevkitPackages(path.resolve(PACKAGE_ROOT, '..', '..'))).map((pkg) => pkg.name);
   });
 
-  /** `text` with the value of the one line whose key is written `written` set to `to`. */
-  function setValue(text: string, written: string, to: string): string {
+  /** `text` with the value of the one line whose key is written `written` set to `to`, whatever it held. */
+  function atValue(text: string, written: string, to: string): string {
     const escaped = written.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
     const pattern = new RegExp(`^( +${escaped}): .*$`, 'm');
     expect(text, written).toMatch(pattern);
-    const out = text.replace(pattern, `$1: ${to}`);
+    return text.replace(pattern, `$1: ${to}`);
+  }
+  /** `atValue`, where the value must change. */
+  function setValue(text: string, written: string, to: string): string {
+    const out = atValue(text, written, to);
     expect(out, written).not.toBe(text);
     return out;
   }
   /** One first-party pin moved, `@galanov-and-co/i18n-cli`. */
   const pinMoved = () => setValue(TEXT, `'${I18N_CLI}'`, '0.0.1');
-  /** gco-devkit#1577's hunk: the catalog before it, i18n-cli at 7.1.0; the catalog after it is `TEXT`. */
-  const before1577 = () => setValue(TEXT, `'${I18N_CLI}'`, '7.1.0');
   const texts = (base: string | undefined, head: string | undefined, names = linked): CatalogTexts => ({ base, head, linked: names });
   const withCatalog = (changed: string[], read?: () => CatalogTexts) => selectFiles(changed, { suite, catalogs: read });
+  /**
+   * The real hunks, each side built from its literal line whatever the catalog holds today, so a routine bump of either
+   * key leaves them as they were: gco-devkit#1577's i18n-cli 7.1.0 to 7.1.1, and gco-devkit#1501's msw 2.15.0 to 3.0.6.
+   */
+  const hunk1577 = () => texts(atValue(TEXT, `'${I18N_CLI}'`, '7.1.0'), atValue(TEXT, `'${I18N_CLI}'`, '7.1.1'));
+  const hunk1501 = () => texts(atValue(TEXT, 'msw', '2.15.0'), atValue(TEXT, 'msw', '3.0.6'));
 
   it('the catalog file takes its own rule; the rest of dependencies/ still selects everything', () => {
     expect(CATALOG_PATH).toBe(p('dependencies/pnpm/pnpm-workspace.yaml'));
@@ -531,15 +539,14 @@ describe('the catalog selects by the keys it changes', () => {
 
   it("gco-devkit#1577's diff, a first-party pin and the scaffold list, selects no file and names the key first-party linked", () => {
     expect(linked).toContain(I18N_CLI);
-    expect(TEXT).toMatch(new RegExp(`^  '${I18N_CLI}': 7\\.1\\.1$`, 'm'));
-    const selection = withCatalog([CATALOG_PATH, LIST], () => texts(before1577(), TEXT));
+    const selection = withCatalog([CATALOG_PATH, LIST], hunk1577);
     expect(selection).toMatchObject({ all: false, files: [] });
     expect(fleet(selection.files)).toEqual([]);
     expect(selection.catalog).toMatchObject({ all: false, keys: [{ catalog: 'default', key: I18N_CLI, linked: true }] });
   });
 
   it("gco-devkit#1501's msw diff selects everything and names msw other", () => {
-    const selection = withCatalog([CATALOG_PATH, LIST], () => texts(TEXT, setValue(TEXT, 'msw', '3.0.6')));
+    const selection = withCatalog([CATALOG_PATH, LIST], hunk1501);
     expect(selection).toMatchObject({ all: true, files: suite });
     expect(selection.catalog?.keys).toEqual([{ catalog: 'default', key: 'msw', linked: false }]);
   });
@@ -598,7 +605,7 @@ describe('the catalog selects by the keys it changes', () => {
   });
 
   it("gco-devkit#1577's diff beside the root pnpm-lock.yaml selects everything", () => {
-    expect(withCatalog([CATALOG_PATH, LIST, 'pnpm-lock.yaml'], () => texts(before1577(), TEXT))).toMatchObject({
+    expect(withCatalog([CATALOG_PATH, LIST, 'pnpm-lock.yaml'], hunk1577)).toMatchObject({
       all: true,
       files: suite,
     });
@@ -627,8 +634,9 @@ describe('the catalog selects by the keys it changes', () => {
   });
 
   it('a pin beside any other changed line selects everything', () => {
-    const head = setValue(pinMoved(), 'msw', '3.0.6');
-    expect(withCatalog([CATALOG_PATH], () => texts(TEXT, head))).toMatchObject({ all: true, files: suite });
+    const base = atValue(TEXT, 'msw', '2.15.0');
+    const head = atValue(setValue(base, `'${I18N_CLI}'`, '0.0.1'), 'msw', '3.0.6');
+    expect(withCatalog([CATALOG_PATH], () => texts(base, head))).toMatchObject({ all: true, files: suite });
   });
 
   it('reads the catalog only when a path matches its rule', () => {

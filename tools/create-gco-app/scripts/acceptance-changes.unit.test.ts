@@ -559,12 +559,21 @@ describe('the root templates select by the scaffold list', () => {
 describe('the catalog selects by the keys it changes', () => {
   const TEXT = readFileSync(path.join(DEVKIT_ROOT, CATALOG_PATH), 'utf8');
   const I18N_CLI = "'@galanov-and-co/i18n-cli'";
-  /** `TEXT` with the i18n-cli pin's value set to `to`. */
-  const i18nCliAt = (to: string) => TEXT.replace(new RegExp(`^(  ${I18N_CLI}): .*$`, 'm'), `$1: ${to}`);
-  /** gco-devkit#1577's hunk: the catalog before it, i18n-cli at 7.1.0; the catalog after it is `TEXT`. */
+  /** `TEXT` with the value of the default-catalog key written `written` set to `to`, whatever it held. */
+  function atValue(written: string, to: string): string {
+    const pattern = new RegExp(`^(  ${written}): .*$`, 'm');
+    if (!pattern.test(TEXT)) throw new Error(`the catalog has no ${written} line`);
+    return TEXT.replace(pattern, `$1: ${to}`);
+  }
+  const i18nCliAt = (to: string) => atValue(I18N_CLI, to);
+  /**
+   * The real hunks, each side built from its literal line whatever the catalog holds today, so a routine bump of either
+   * key leaves them as they were: gco-devkit#1577's i18n-cli 7.1.0 to 7.1.1, and gco-devkit#1501's msw 2.15.0 to 3.0.6.
+   */
   const before1577 = i18nCliAt('7.1.0');
-  /** gco-devkit#1501's catalog: msw moved. */
-  const mswMoved = TEXT.replace(/^( {2}msw): .*$/m, '$1: 3.0.6');
+  const after1577 = i18nCliAt('7.1.1');
+  const before1501 = atValue('msw', '2.15.0');
+  const after1501 = atValue('msw', '3.0.6');
   const LIST = scaffoldList(LIST_BASE);
 
   /** A pull request that rewrites the catalog to `head` (`null` deletes it) beside the scaffold list and `extra`. */
@@ -587,8 +596,7 @@ describe('the catalog selects by the keys it changes', () => {
   });
 
   it("gco-devkit#1577's first-party pin selects no file: run false, parity true, and the log names the key", () => {
-    expect(TEXT).toMatch(new RegExp(`^  ${I18N_CLI}: 7\\.1\\.1$`, 'm'));
-    const d = catalogPr(TEXT, {}, before1577);
+    const d = catalogPr(after1577, {}, before1577);
     expect({ run: d.run, visual: d.visual, hermes: d.hermes, parity: d.parity, selected: d.selected }).toEqual({
       run: false,
       visual: false,
@@ -614,15 +622,14 @@ describe('the catalog selects by the keys it changes', () => {
   });
 
   it("gco-devkit#1501's msw diff selects everything, and the log names msw other", () => {
-    expect(mswMoved).not.toBe(TEXT);
-    const d = catalogPr(mswMoved);
+    const d = catalogPr(after1501, {}, before1501);
     expect(d.selection?.all).toBe(true);
     expect({ run: d.run, visual: d.visual, hermes: d.hermes }).toEqual({ run: true, visual: true, hermes: true });
     expect(stepLog(d)).toContain('catalog key msw (default): other\n');
   });
 
   it("gco-devkit#1577's diff beside the root pnpm-lock.yaml selects everything", () => {
-    const d = catalogPr(TEXT, { 'pnpm-lock.yaml': 'lockfileVersion: 9.0\n' }, before1577);
+    const d = catalogPr(after1577, { 'pnpm-lock.yaml': 'lockfileVersion: 9.0\n' }, before1577);
     expect(d.selection?.all).toBe(true);
     expect(d.run).toBe(true);
   });
@@ -644,7 +651,7 @@ describe('the catalog selects by the keys it changes', () => {
   });
 
   it('with no linked set read, a first-party pin selects everything', () => {
-    const d = catalogPr(TEXT, {}, before1577, { devkitPackages: undefined });
+    const d = catalogPr(after1577, {}, before1577, { devkitPackages: undefined });
     expect(d.selection?.all).toBe(true);
     expect(stepLog(d)).toMatch(/^catalog: no linked set was read: everything$/m);
   });

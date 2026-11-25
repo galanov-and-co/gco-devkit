@@ -544,8 +544,11 @@ function plannerShape(step: Record<string, unknown>): Record<string, unknown> {
   const picked = Object.entries({ name: step['name'], uses: step['uses'], with: step['with'] });
   return setupShape(Object.fromEntries(picked.filter(([, value]) => value !== undefined)));
 }
-/** A package-manager install, in any step's `run`. */
-const INSTALL_COMMAND = /\b(?:pnpm|npm|yarn)\s+(?:install|i|ci|add)\b/;
+/**
+ * A package manager named anywhere in a step's `run`. The planner's steps call `node` only, so any package manager in a
+ * run, whatever its verb (`install`, `dlx`, `exec`, `-C <dir> install`), is a step that may install.
+ */
+const PACKAGE_MANAGER = /\b(?:pnpm|npm|npx|yarn|corepack|bunx?)\b/;
 /** `pipefail` and `-u` with `-e`: a failing call in a pipe, or an unset variable, fails the step. */
 const CHANGES_RUN = 'set -euo pipefail\nnode tools/create-gco-app/scripts/acceptance-changes.mjs\n';
 const CHANGES_ENV = {
@@ -647,8 +650,8 @@ function plannerProblems(jobs: Record<string, Job>): string[] {
         problems.push(`the planner step "${String(step.name)}" is not its pinned action and inputs`);
     });
   for (const step of planner.steps ?? []) {
-    if (typeof step.run === 'string' && INSTALL_COMMAND.test(step.run))
-      problems.push(`the planner step "${String(step.name)}" installs packages`);
+    if (typeof step.run === 'string' && PACKAGE_MANAGER.test(step.run))
+      problems.push(`the planner step "${String(step.name)}" runs a package manager`);
   }
   const changes = (planner.steps ?? []).filter((s) => s.name === CHANGES_STEP);
   if (changes.length !== 1)
@@ -1462,20 +1465,21 @@ describe('Build & Test — the planner and the jobs it drives', () => {
       'the changes step carries continue-on-error',
     ]);
 
-    // An install step, or an install inside a step, delays every acceptance entry behind the planner.
+    // An install step, or a package manager inside a step, delays every acceptance entry behind the planner.
     const PLANNER_NAMES = PLANNER_STEPS.map((pin) => String(pin['name']));
     const installStep = doc();
     installStep.jobs['planner']!.steps!.splice(3, 0, { name: 'Install dependencies', run: 'pnpm install --frozen-lockfile\n' });
     expect(shardWiringProblems(installStep, keys)).toEqual([
       `the planner runs steps ${[...PLANNER_NAMES.slice(0, 3), 'Install dependencies', ...PLANNER_NAMES.slice(3)].join(', ')}, not the pinned list`,
-      'the planner step "Install dependencies" installs packages',
+      'the planner step "Install dependencies" runs a package manager',
     ]);
-    const installInPack = doc();
-    const pack = installInPack.jobs['planner']!.steps!.find((s) => s.name === 'Pack the acceptance matrix')!;
-    pack.run = `pnpm install\n${String(pack.run)}`;
-    expect(shardWiringProblems(installInPack, keys)).toEqual([
-      'the planner step "Pack the acceptance matrix" installs packages',
-    ]);
+    // Any package manager in a planner run, whatever its verb or flags, is named.
+    for (const line of ['pnpm install', 'pnpm dlx tsx --version', 'pnpm -C tools/create-gco-app install --frozen-lockfile', 'npx tsx --version', 'corepack enable']) {
+      const inPack = doc();
+      const pack = inPack.jobs['planner']!.steps!.find((s) => s.name === 'Pack the acceptance matrix')!;
+      pack.run = `${line}\n${String(pack.run)}`;
+      expect(shardWiringProblems(inPack, keys), line).toEqual(['the planner step "Pack the acceptance matrix" runs a package manager']);
+    }
     // pnpm/action-setup installs when asked to, with no `run` at all.
     const runInstall = doc();
     (runInstall.jobs['planner']!.steps!.find((s) => s.name === 'Setup pnpm')! as Record<string, unknown>)['with'] = { run_install: true };
