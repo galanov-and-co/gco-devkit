@@ -1,7 +1,8 @@
 /**
- * Language-ID on Tiers 2–3: a language's written translations pooled into passages of at least 60
- * characters, each labelled by GlotLID and compared with the language's accepted labels (the registry's
- * `glotlidAccepted`). A language the registry marks `lid: off` is not labelled, nor is Tier 0 or 1.
+ * Language-ID on Tiers 2–3: a language's written translations of at least 30 characters without the product's `keep`
+ * terms, pooled into passages of at least 60 characters, each labelled by GlotLID and compared with the language's
+ * accepted labels (the registry's `glotlidAccepted`). A language the registry marks `lid: off` is not labelled, nor is
+ * Tier 0 or 1.
  */
 import { getLanguage } from '@galanov-and-co/i18n/registry';
 
@@ -38,6 +39,24 @@ export const acceptedOf = (language: { readonly glotlid: string; readonly glotli
 
 /** The minimum passage length, in code points. */
 export const PASSAGE = 60;
+
+/**
+ * The minimum length, in code points, of a value language-ID reads: the drill's shortest native sentence
+ * (`drill/native-text.ts`), on which the accepted labels were measured. A label of a few words says little, and pooled
+ * with others like it, it makes a passage of no sentence at all.
+ */
+export const SENTENCE = 30;
+
+/**
+ * What language-ID reads of a value's literal text: the text without the product's `keep` terms (names written the same
+ * in every language, so not the language's text), its whitespace collapsed; empty under `SENTENCE` code points.
+ */
+export function readText(text: string, keep: readonly string[]): string {
+  let rest = text;
+  for (const term of [...keep].sort((a, b) => b.length - a.length)) if (term !== '') rest = rest.split(term).join(' ');
+  rest = rest.replace(/\s+/g, ' ').trim();
+  return [...rest].length < SENTENCE ? '' : rest;
+}
 
 export interface Passage {
   readonly keys: readonly string[];

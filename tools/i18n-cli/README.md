@@ -559,8 +559,8 @@ run's verdict ([Qualification](#qualification)).
 being replaced, labelled as a remark on that earlier translation. Nothing stores it. Without it the prompts are those
 of any run that translates the key: neither model is told that a value was faulted, or what the value was.
 
-Language-ID reads passages of at least 60 characters, pooled from one batch's values ([Language-ID](#language-id)). One
-or two short named keys make no passage, so language-ID does not check their new values. A key whose value in the
+Language-ID reads passages of at least 60 characters, pooled from one batch's values of at least 30
+([Language-ID](#language-id)). One or two named keys make no passage, so language-ID does not check their new values. A key whose value in the
 catalog it failed before then keeps its failure: the summary lists it under `language-ID` and the lock still counts
 it. To have named keys checked, name enough of them together that their values hold 60 characters.
 
@@ -591,10 +591,15 @@ it. To have named keys checked, name enough of them together that their values h
 Tier 2–3 values of languages with `lid: on` are pooled, batch by batch, into passages of at least 60 characters and
 labelled by the GlotLID V3 model through `uv run`. A passage is mislabelled when its label is not among the registry's
 accepted labels for the language (`glotlidAccepted`). A batch whose values hold fewer than 60 characters in all makes
-no passage and is not labelled. A key's failure is cleared only by a passage that holds its value and passes: written
+no passage and is not labelled.
+
+Language-ID reads a value without the product's `keep` terms, and only when what is left holds at least 30
+characters: the shortest native sentence the drill measured the accepted labels on. Shorter values, such as a button
+label of a word or two, are not read: GlotLID's label on a few words, alone or pooled with others like them, says
+little about the language. Every other check still applies to them. A key's failure is cleared only by a passage that holds its value and passes: written
 again in a batch that makes none, the key keeps `lid: failed`. There are three exceptions, where the key written
-again keeps no failure. In two, language-ID has nothing to read: a new value with no literal text, a lone placeholder
-for one; and any value of a language that is not labelled (outside Tiers 2–3, or `lid: off`), whose lock holds a
+again keeps no failure. In two, language-ID has nothing to read: a new value under 30 characters without the keep terms, a
+lone placeholder or a button label for one; and any value of a language that is not labelled (outside Tiers 2–3, or `lid: off`), whose lock holds a
 failure only after a registry change or a hand edit. The third is a key whose value the catalog did not hold, as in a
 language shipped again without its catalog: the failure was that value's.
 

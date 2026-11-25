@@ -30,7 +30,7 @@ import type { BriefContext } from './brief.js';
 import { ledgerOf, reserve, settleCall, SpendStop } from './budget.js';
 import type { Spend } from './budget.js';
 import type { Cell, Item, ModelClient, Reply, Request, ReviewItem, Verdict } from './client.js';
-import { correctiveNote, labelled, mislabelled, passages } from './lid/index.js';
+import { correctiveNote, labelled, mislabelled, passages, readText } from './lid/index.js';
 import type { LanguageId, Mislabelled, Passage } from './lid/index.js';
 import { keyProblems, languagePlan, plan, redoProblems } from './plan.js';
 import type { LanguagePlan, Mode, PlanOptions, Unit } from './plan.js';
@@ -284,11 +284,11 @@ async function runBatch(session: Session, tag: string, batch: BatchRun): Promise
   return { states, verdict };
 }
 
-/** The literal text of `message` as `key`'s translation: what language-ID reads. */
-function literalText(session: Session, tag: string, state: State): { key: string; text: string } {
+/** What language-ID reads of `state`'s version: its literal text without the `keep` terms, empty when too short (lid/). */
+function lidText(session: Session, tag: string, state: State): { key: string; text: string } {
   const { key } = state.unit;
   const compiled = compileTranslation({ [key]: state.valid! }, { locale: tag, source: session.source });
-  return { key, text: textOf(compiled.catalog[key]) };
+  return { key, text: readText(textOf(compiled.catalog[key]), session.keep) };
 }
 
 interface Done {
@@ -326,7 +326,7 @@ async function languageId(session: Session, tag: string, input: { batch: BatchRu
   const { lid } = session.options;
   if (lid === undefined || !labelled(tag)) return done;
   const byKey = new Map(done.states.map((s) => [s.unit.key, s]));
-  const texts = (keys: readonly string[]) => keys.flatMap((k) => (byKey.get(k)?.valid === undefined ? [] : [literalText(session, tag, byKey.get(k)!)]));
+  const texts = (keys: readonly string[]) => keys.flatMap((k) => (byKey.get(k)?.valid === undefined ? [] : [lidText(session, tag, byKey.get(k)!)]));
   const pooled = passages(texts(done.states.map((s) => s.unit.key)));
   const first = await mislabelled(lid, tag, pooled);
   labelStates(byKey, pooled, first);
@@ -362,7 +362,7 @@ async function retryRow(session: Session, tag: string, input: { batch: BatchRun;
     byKey.set(state.unit.key, state);
   }
   if (lid !== undefined && labelled(tag) && replaced.length > 0) {
-    const pooled = passages(replaced.map((s) => literalText(session, tag, s)));
+    const pooled = passages(replaced.map((s) => lidText(session, tag, s)));
     labelStates(byKey, pooled, await mislabelled(lid, tag, pooled));
   }
   return {
@@ -403,10 +403,10 @@ function record(session: Session, tag: string, input: { states: readonly State[]
     const cell = (c: Cell) => ({ row: c.row, provider: c.provider, model: c.model });
     const { translator, reviewer, singleProvider } = state.cells;
     // No passage held this version: a failure read on the one it replaces stays, whether read in this run or recorded
-    // for the value the catalog held, unless language-ID does not label the language or the version has no literal text
-    // for it to read. A failure is of a value: where the catalog held none for the key, the lock's record keeps none.
+    // for the value the catalog held, unless language-ID does not label the language or the version has no text for it
+    // to read (under 30 characters without the keep terms). A failure is of a value: where the catalog held none for the key, the lock's record keeps none.
     const earlier = state.lid !== undefined || (held && entries[key]?.['lid'] === 'failed');
-    const unread = state.read !== true && labelled(tag) && earlier && literalText(session, tag, state).text.trim() !== '';
+    const unread = state.read !== true && labelled(tag) && earlier && lidText(session, tag, state).text.trim() !== '';
     const read = state.lid === undefined ? undefined : `language-ID read ${state.lid}`;
     const mislabel = state.read === true ? read : unread ? UNREAD : undefined;
     const entry: Entry = {
