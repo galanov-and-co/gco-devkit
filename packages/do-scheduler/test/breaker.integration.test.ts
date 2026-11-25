@@ -15,6 +15,7 @@ import {
   journal,
   records,
 } from './fixture/worker.ts';
+import type { JournalEntry } from './fixture/worker.ts';
 import {
   alarmOf,
   capError,
@@ -22,6 +23,7 @@ import {
   evicted,
   holdBindings,
   resetGuards,
+  TRIP_KEY,
   tripKey,
   tripped,
   until,
@@ -411,33 +413,63 @@ describe('breaker shapes', () => {
     expect(await wakes(6, 5)).toBeDefined();
   });
 
-  it('many one-shot times and failing retries trip at 1,000 and pass with their own N', async () => {
+  // The platform's clock: each wake comes at the armed time, the earliest `due_at`, and runs the one row due then.
+  // One-shots are 1,001 ms apart, so no retry (60 s, then 120 s, after its attempt) shares a time: every wake runs
+  // exactly one handler, a first attempt or a retry. Each handler's write-ahead commit wait, `storage.sync()`, is a
+  // durable flush, measured at over half of this loop's time; the breaker counts a wake before any handler runs, so
+  // the wait resolves at once here, and the write-ahead commit keeps its own test in run.integration.test.ts ("a
+  // handler that kills the object does not loop").
+  async function oneShotsAndRetries(
+    limit: number | undefined,
+    wakes: number,
+  ): Promise<number | null> {
+    if (limit === undefined) {
+      delete guardOptions.maxWakesPerHour;
+    } else {
+      guardOptions.maxWakesPerHour = limit;
+    }
+    const stub = freshObject();
+    return inObject(stub, async (instance, state) => {
+      vi.spyOn(state.storage, 'sync').mockResolvedValue();
+      for (let ref = 0; ref < wakes; ref++) {
+        await instance.scheduler.schedule(ref % 2 === 0 ? 'ok' : 'fail', {
+          ref: `r${ref}`,
+          at: T0 + ref * 1_001,
+        });
+      }
+      const runs = (from: number): JournalEntry[] =>
+        journal.slice(from).filter((entry) => entry.task === 'ok' || entry.task === 'fail');
+      // Wakes until `wakes` have run or one trips; a trip arms nothing, so no wake follows it.
+      let trippedAt: number | null = null;
+      for (let wake = 1; wake <= wakes && trippedAt === null; wake++) {
+        const at = await state.storage.getAlarm();
+        if (at === null) {
+          // Nothing armed with no trip: the caller's assertion on the wake that tripped fails.
+          break;
+        }
+        vi.setSystemTime(at);
+        const ran = journal.length;
+        await instance.scheduler.alarm();
+        expect(runs(ran)).toHaveLength(1);
+        if (state.storage.kv.get(TRIP_KEY) !== undefined) {
+          trippedAt = wake;
+          expect(await state.storage.getAlarm()).toBeNull();
+        }
+      }
+      // The shape held: first attempts, and retries up to the last.
+      const attempts = new Set(runs(0).map((entry) => `${entry.task}:${String(entry.attempt)}`));
+      expect(attempts).toEqual(new Set(['ok:1', 'fail:1', 'fail:2', 'fail:3']));
+      return trippedAt;
+    });
+  }
+
+  it('many one-shot times and failing retries: by default the 1,001st wake trips, and their own N passes N wakes', async () => {
     capture('error');
     capture('warn');
-    for (const [limit, trips] of [
-      [undefined, true],
-      [2_000, false],
-    ] as const) {
-      if (limit === undefined) {
-        delete guardOptions.maxWakesPerHour;
-      } else {
-        guardOptions.maxWakesPerHour = limit;
-      }
-      const stub = freshObject();
-      await inObject(stub, async (instance) => {
-        for (let wake = 0; wake < 1_200; wake++) {
-          const at = T0 + wake * 1_000;
-          vi.setSystemTime(at);
-          await instance.scheduler.schedule(wake % 2 === 0 ? 'ok' : 'fail', {
-            ref: `r${wake}`,
-            at,
-          });
-          await instance.scheduler.alarm();
-        }
-      });
-      expect((await tripKey(stub)) !== undefined).toBe(trips);
-      vi.setSystemTime(T0);
-    }
+    expect(await oneShotsAndRetries(undefined, 1_001)).toBe(1_001);
+    journal.length = 0;
+    vi.setSystemTime(T0);
+    expect(await oneShotsAndRetries(1_001, 1_002)).toBe(1_002);
   });
 });
 
