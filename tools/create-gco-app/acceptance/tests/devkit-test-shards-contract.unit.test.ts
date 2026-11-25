@@ -347,6 +347,8 @@ const CI_CONCURRENCY = {
 function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
   const jobs = jobsOf(doc);
   const problems: string[] = [];
+  for (const key of Object.keys((doc as { env?: object }).env ?? {}))
+    if (!WORKFLOW_ENV_KEYS.includes(key) && key !== ALLOW_SKIPS_ENV) problems.push(`the workflow env sets ${key}`);
   if (canonical((doc as { concurrency?: unknown }).concurrency) !== canonical(CI_CONCURRENCY))
     problems.push('the workflow concurrency is not the pinned per-PR group');
   // A `defaults.run.shell` such as `bash -c true {0}` would run neither pinned step's text.
@@ -552,7 +554,12 @@ function plannerShape(step: Record<string, unknown>): Record<string, unknown> {
  *   optionally appended to `"$GITHUB_OUTPUT"` or `"$GITHUB_STEP_SUMMARY"`;
  * - `node tools/create-gco-app/scripts/acceptance-changes.mjs` or `acceptance-shards.mjs` with plain or `--flag`
  *   arguments and quoted `"$NAME"` expansions, bare or as `name="$(…)"`.
- * What a script those lines run spawns is guarded in `scripts/acceptance-changes.unit.test.ts`.
+ * What runs those lines is pinned here too: each script step's keys (`SCRIPT_STEP_KEYS`, so no `shell`), its env, the
+ * planner job's keys (`PLANNER_JOB_KEYS`, so no job `env`), the workflow's env keys, and no `defaults` at either level.
+ * What the scripts themselves spawn is guarded in `scripts/acceptance-changes.unit.test.ts`: a static walk of their
+ * import graph (only `acceptance-changes.mjs` imports `node:child_process`, and it spawns only `git`, `pnpm` with a
+ * literal `ls`, and `githubApi`'s inline `process.execPath` child), and both CLIs run end to end under recording
+ * shims, which must see only `pnpm ls`.
  */
 const PLANNER_SCRIPT = String.raw`node tools/create-gco-app/scripts/acceptance-(?:changes|shards)\.mjs(?: (?:[\w.=-]+|"\$[A-Z_]+"))*`;
 const PLANNER_RUN_LINES: readonly RegExp[] = [
@@ -571,6 +578,24 @@ function plannerRunStrays(run: string): string[] {
 }
 /** `pipefail` and `-u` with `-e`: a failing call in a pipe, or an unset variable, fails the step. */
 const CHANGES_RUN = 'set -euo pipefail\nnode tools/create-gco-app/scripts/acceptance-changes.mjs\n';
+/**
+ * The keys a planner script step may carry, an allow-list: a `shell`, `working-directory`, `if` or
+ * `continue-on-error` would change how, where or whether the pinned lines run.
+ */
+const SCRIPT_STEP_KEYS: readonly string[] = ['name', 'id', 'env', 'run'];
+/**
+ * The keys the planner job may carry, an allow-list (its `if` and `defaults` have their own checks): no `env` (a
+ * `NODE_OPTIONS` there preloads a module into both planner scripts), no `container` or `services`.
+ */
+const PLANNER_JOB_KEYS: readonly string[] = ['name', 'runs-on', 'timeout-minutes', 'permissions', 'outputs', 'steps'];
+const PACK_STEP = 'Pack the acceptance matrix';
+const PACK_ENV = { SELECTED: '${{ steps.changes.outputs.selected }}' };
+/**
+ * The keys of the workflow-level env every job inherits, the planner's included, an allow-list: a `NODE_OPTIONS` there
+ * would preload a module into both planner scripts (`ALLOW_SKIPS_ENV` has its own check). Workflow and job `defaults`
+ * have their own checks.
+ */
+const WORKFLOW_ENV_KEYS: readonly string[] = ['FFMPEG_BIN'];
 const CHANGES_ENV = {
   PR_HEAD_SHA: '${{ github.event.pull_request.head.sha }}',
   PR_HEAD_REF: '${{ github.event.pull_request.head.ref }}',
@@ -674,6 +699,8 @@ function plannerProblems(jobs: Record<string, Job>): string[] {
     for (const line of plannerRunStrays(step.run))
       problems.push(`the planner step "${String(step.name)}" runs a line off the allow-list: ${line}`);
   }
+  for (const key of Object.keys(planner).filter((k) => !PLANNER_JOB_KEYS.includes(k) && !['if', 'defaults'].includes(k)))
+    problems.push(`the planner job carries ${key}`);
   const changes = (planner.steps ?? []).filter((s) => s.name === CHANGES_STEP);
   if (changes.length !== 1)
     problems.push(`the planner runs "${CHANGES_STEP}" ${String(changes.length)} times, not once`);
@@ -682,8 +709,19 @@ function plannerProblems(jobs: Record<string, Job>): string[] {
     if (step.run !== CHANGES_RUN) problems.push('the changes step does not run its pinned command');
     if (canonical(step.env ?? {}) !== canonical(CHANGES_ENV))
       problems.push('the changes step does not set its pinned env');
-    for (const key of Object.keys(step).filter((k) => !['name', 'id', 'env', 'run'].includes(k)))
+    for (const key of Object.keys(step).filter((k) => !SCRIPT_STEP_KEYS.includes(k)))
       problems.push(`the changes step carries ${key}`);
+  }
+  const packs = (planner.steps ?? []).filter((s) => s.name === PACK_STEP);
+  if (packs.length !== 1)
+    problems.push(`the planner runs "${PACK_STEP}" ${String(packs.length)} times, not once`);
+  else {
+    const step = packs[0]!;
+    if ((step as { id?: unknown }).id !== 'pack') problems.push('the pack step is not id pack');
+    if (canonical(step.env ?? {}) !== canonical(PACK_ENV))
+      problems.push('the pack step does not set exactly SELECTED from the changes step');
+    for (const key of Object.keys(step).filter((k) => !SCRIPT_STEP_KEYS.includes(k)))
+      problems.push(`the pack step carries ${key}`);
   }
   for (const [id, condition] of Object.entries(ACCEPTANCE_IFS)) {
     const job = jobs[id];
@@ -1527,6 +1565,32 @@ describe('Build & Test — the planner and the jobs it drives', () => {
     setupNode['uses'] = 'actions/setup-node@v99';
     setupNode['with'] = { 'node-version': '99.0.0' };
     expect(shardWiringProblems(bumped, keys)).toEqual([]);
+    // What runs the pinned lines is pinned too: the shell, the step and job env, the job's and the workflow's defaults.
+    const packOf = (d: { jobs: Record<string, Job> }) =>
+      d.jobs['planner']!.steps!.find((s) => s.name === PACK_STEP)! as Record<string, unknown>;
+    const packShell = doc();
+    packOf(packShell)['shell'] = 'npx --yes zx {0}';
+    expect(shardWiringProblems(packShell, keys)).toEqual(['the pack step carries shell']);
+    const changesShell = doc();
+    (changesOf(changesShell) as Record<string, unknown>)['shell'] = 'npx --yes zx {0}';
+    expect(shardWiringProblems(changesShell, keys)).toEqual(['the changes step carries shell']);
+    const packNodeOptions = doc();
+    packOf(packNodeOptions)['env'] = { ...PACK_ENV, NODE_OPTIONS: '--import=./tools/create-gco-app/scripts/setup.mjs' };
+    expect(shardWiringProblems(packNodeOptions, keys)).toEqual([
+      'the pack step does not set exactly SELECTED from the changes step',
+    ]);
+    const packId = doc();
+    packOf(packId)['id'] = 'packed';
+    expect(shardWiringProblems(packId, keys)).toEqual(['the pack step is not id pack']);
+    const jobNodeOptions = doc();
+    jobNodeOptions.jobs['planner']!.env = { NODE_OPTIONS: '--import=./x.mjs' };
+    expect(shardWiringProblems(jobNodeOptions, keys)).toEqual(['the planner job carries env']);
+    const jobDefaults = doc();
+    jobDefaults.jobs['planner']!.defaults = { run: { shell: 'npx --yes zx {0}' } };
+    expect(shardWiringProblems(jobDefaults, keys)).toEqual(['job planner sets defaults']);
+    const workflowNodeOptions = doc() as unknown as { env: Record<string, unknown>; jobs: Record<string, Job> };
+    workflowNodeOptions.env['NODE_OPTIONS'] = '--import=./x.mjs';
+    expect(shardWiringProblems(workflowNodeOptions, keys)).toEqual(['the workflow env sets NODE_OPTIONS']);
 
     const fixedOutput = doc();
     (fixedOutput.jobs['planner']! as { outputs?: Record<string, string> }).outputs!['run'] = 'true';
