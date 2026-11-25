@@ -590,13 +590,27 @@ it. To have named keys checked, name enough of them together that their values h
 
 Tier 2–3 values of languages with `lid: on` are pooled, batch by batch, into passages of at least 60 characters and
 labelled by the GlotLID V3 model through `uv run`. A passage is mislabelled when its label is not among the registry's
-accepted labels for the language (`glotlidAccepted`). A batch whose values hold fewer than 60 characters in all makes
-no passage and is not labelled. A key's failure is cleared only by a passage that holds its value and passes: written
-again in a batch that makes none, the key keeps `lid: failed`. There are three exceptions, where the key written
-again keeps no failure. In two, language-ID has nothing to read: a new value with no literal text, a lone placeholder
-for one; and any value of a language that is not labelled (outside Tiers 2–3, or `lid: off`), whose lock holds a
-failure only after a registry change or a hand edit. The third is a key whose value the catalog did not hold, as in a
-language shipped again without its catalog: the failure was that value's.
+accepted labels for the language (`glotlidAccepted`), apart from a passage of short values, below. A batch whose values
+hold fewer than 60 characters in all makes no passage and is not labelled.
+
+Language-ID reads each value without the product's `keep` terms, names written the same in every language. A value
+under 30 characters is short: a button label or a title of a few words (30 is the drill's shortest native sentence). A
+passage pooled only from short values fails only when its label is English (`eng_*`), the source language; any other
+label outside the accepted ones passes it. A passage holding any value of 30 characters or more fails on any label
+outside them.
+
+GlotLID's label on a passage of short values is often a close sibling's. Over one product's 98 catalogs, the short
+passages that failed on any label outside the accepted ones (9 of about 640) were all a sibling's or a neighbour's,
+such as `hin_Deva` for Bhojpuri and Maithili, `tsn_Latn` for Sesotho and `ind_Latn` for Javanese. English pooled
+into short passages read as `eng_*` under every language's tag, 13 times of 13, so a short value left untranslated
+is still caught. Every other check applies to short values as to any.
+
+A key's failure is cleared only by a passage that holds its value and passes: written again in a batch that makes
+none, the key keeps `lid: failed`. There are three exceptions, where the key written again keeps no failure. In two,
+language-ID has nothing to read: a new value with no literal text once the keep terms are out, a lone placeholder or
+the product's name for one; and any value of a language that is not labelled (outside Tiers 2–3, or `lid: off`),
+whose lock holds a failure only after a registry change or a hand edit. The third is a key whose value the catalog
+did not hold, as in a language shipped again without its catalog: the failure was that value's.
 
 The model is 1.7 GB, free, and not shipped. Download it once; `translate` refuses without it and prints this command
 with the path:

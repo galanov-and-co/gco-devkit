@@ -41,7 +41,7 @@ import { briefFor, itemOf, translatePrompt } from '../src/translate/brief.js';
 import { ledgerOf, SpendStop } from '../src/translate/budget.js';
 import type { Ledger } from '../src/translate/budget.js';
 import type { Cell, Item, ReviewItem } from '../src/translate/client.js';
-import { correctiveNote, labelled, mislabelled, passages } from '../src/translate/lid/index.js';
+import { correctiveNote, labelled, mislabelled, passageOf, passages, readText } from '../src/translate/lid/index.js';
 import type { LanguageId, Mislabelled, Passage } from '../src/translate/lid/index.js';
 import type { Unit } from '../src/translate/plan.js';
 import { languageRecord, lower, recordedVerdict } from '../src/translate/qualify.js';
@@ -163,7 +163,7 @@ export async function rereview(spender: Spender, language: Step5Language, cells:
 
   const literal = (s: State): { key: string; text: string } => {
     const compiled = compileTranslation({ [s.unit.key]: s.valid! }, { locale: tag, source });
-    return { key: s.unit.key, text: textOf(compiled.catalog[s.unit.key]) };
+    return { key: s.unit.key, text: readText(textOf(compiled.catalog[s.unit.key]), language.keep) };
   };
 
   /** Up to `rounds` review calls; returns the lower of their verdicts. */
@@ -230,7 +230,7 @@ export async function rereview(spender: Spender, language: Step5Language, cells:
       const again = await translateAgain(states.filter((s) => notes.has(s.unit.key)).map((s) => s.unit), batch.features, cells.first, 2, 'corrective', notes);
       corrective.push(...notes.keys());
       for (const s of again.states) if (s.valid !== undefined) byKey.set(s.unit.key, s);
-      await relabel(byKey, found.map(({ passage }) => ({ keys: passage.keys, text: texts(passage.keys).map((t) => t.text).join(' ') })));
+      await relabel(byKey, found.map(({ passage }) => passageOf(texts(passage.keys))));
       verdict = lower(verdict, again.verdict);
     }
     // The option-C retry, as `translate`'s `retryRow`.

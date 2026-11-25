@@ -1,8 +1,9 @@
 /**
  * The drill's language-ID failure rate per language, counted in passages (decisions.md PD-125 item 1, the S-B
- * ruling): each `lid: on` Tier 2–3 language's final catalog, as literal text in `en.json` order, pooled by
- * `passages()` over the whole catalog at once, labelled by GlotLID and compared with the registry's accepted labels. A
- * passage outside them has failed; the rate and its Wilson 95% bounds are over passages, the native baseline's unit.
+ * ruling): each `lid: on` Tier 2–3 language's final catalog, read as `translate` reads it (`readText`: literal text
+ * without the product's `keep` terms) in `en.json` order, pooled by `passages()` over the whole catalog at once,
+ * labelled by GlotLID and judged by `fails()` as `translate` judges it. The rate and its Wilson 95% bounds are over
+ * passages, the native baseline's unit.
  * One pool per language is the drill's own choice (phase-9-translate.md "Language-ID" asks only for passages of
  * at least 60 characters per language; `translate` pools each batch apart, so its passages differ): `labels.ts` pools
  * the native baselines alike.
@@ -21,7 +22,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { textOf } from '../src/check/validate.js';
-import { acceptedLabels, labelled, passages } from '../src/translate/lid/index.js';
+import { readProduct } from '../src/product.js';
+import { acceptedLabels, fails, labelled, passages, readText } from '../src/translate/lid/index.js';
 import type { LanguageId } from '../src/translate/lid/index.js';
 import { wilson } from './bars.js';
 
@@ -38,10 +40,18 @@ export interface LidRow {
   readonly labels: readonly { readonly keys: readonly string[]; readonly label: string; readonly p: number }[];
 }
 
-/** One product's final catalogs for `tags`, as `{ key, text }` literal text in `en.json` order. */
+/** The product's `keep` terms (`.gco.spec.json` `i18n.keep`); none when the spec is missing or holds none. */
+function keepOf(root: string): readonly string[] {
+  const { spec } = readProduct(root);
+  const keep = typeof spec === 'string' ? undefined : (spec['i18n'] as { keep?: unknown } | undefined)?.keep;
+  return Array.isArray(keep) ? keep.filter((term): term is string => typeof term === 'string') : [];
+}
+
+/** One product's final catalogs for `tags`, as `{ key, text }` in `en.json` order: the text `translate` reads (`readText`). */
 export function literalTexts(root: string, tags: readonly string[]): Record<string, { key: string; text: string }[]> {
   const en = JSON.parse(readFileSync(path.join(root, 'i18n/en.json'), 'utf8')) as SourceCatalog;
   const source = compileSource(en);
+  const keep = keepOf(root);
   const out: Record<string, { key: string; text: string }[]> = {};
   for (const tag of tags) {
     const catalog = JSON.parse(readFileSync(path.join(root, `i18n/${tag}.json`), 'utf8')) as Record<string, string>;
@@ -49,7 +59,7 @@ export function literalTexts(root: string, tags: readonly string[]): Record<stri
       const value = catalog[key];
       if (value === undefined) return [];
       const compiled = compileTranslation({ [key]: value }, { locale: tag, source });
-      return [{ key, text: textOf(compiled.catalog[key]) }];
+      return [{ key, text: readText(textOf(compiled.catalog[key]), keep) }];
     });
   }
   return out;
@@ -64,8 +74,11 @@ export async function lidRates(lid: LanguageId, texts: Readonly<Record<string, r
     const pooled = passages(values);
     const answers = pooled.length === 0 ? [] : await lid.label(pooled.map((p) => p.text), tag);
     const accepted = acceptedLabels(tag);
-    const labels = pooled.map((p, i) => ({ keys: p.keys, label: answers[i]?.label ?? 'none', p: answers[i]?.p ?? 0 }));
-    const failed = labels.filter((l) => !accepted.includes(l.label)).length;
+    const labels = pooled.map((passage, i) => {
+      const label = answers[i]?.label ?? 'none';
+      return { keys: passage.keys, label, p: answers[i]?.p ?? 0, failed: fails(passage, label, accepted) };
+    });
+    const failed = labels.filter((l) => l.failed).length;
     const bounds = pooled.length === 0 ? null : wilson(failed, pooled.length);
     rows.push({
       tag,
@@ -75,7 +88,7 @@ export async function lidRates(lid: LanguageId, texts: Readonly<Record<string, r
       rate: pooled.length === 0 ? null : failed / pooled.length,
       lower: bounds?.lower ?? null,
       upper: bounds?.upper ?? null,
-      labels: labels.filter((l) => !accepted.includes(l.label)),
+      labels: labels.filter((l) => l.failed).map(({ keys, label, p }) => ({ keys, label, p })),
     });
   }
   return rows;
