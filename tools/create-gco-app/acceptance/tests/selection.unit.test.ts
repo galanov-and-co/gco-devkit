@@ -548,8 +548,13 @@ describe('the catalog selects by the keys it changes', () => {
   });
 
   it('a key added beside a first-party pin selects everything', () => {
-    const head = `${pinMoved()}    '@galanov-and-co/issues': 3.2.1\n`;
-    expect(withCatalog([CATALOG_PATH], () => texts(TEXT, head))).toMatchObject({ all: true, files: suite });
+    // Neither side ends in a newline, so every line the two share is equal and only the line count tells them apart.
+    const head = `${pinMoved()}    '@galanov-and-co/issues': 3.2.1`;
+    expect(withCatalog([CATALOG_PATH], () => texts(TEXT.slice(0, -1), head))).toMatchObject({
+      all: true,
+      files: suite,
+      catalog: { reason: 'a line was added or removed, such as a key: everything' },
+    });
   });
 
   it('a key removed selects everything', () => {
