@@ -545,10 +545,30 @@ function plannerShape(step: Record<string, unknown>): Record<string, unknown> {
   return setupShape(Object.fromEntries(picked.filter(([, value]) => value !== undefined)));
 }
 /**
- * A package manager named anywhere in a step's `run`. The planner's steps call `node` only, so any package manager in a
- * run, whatever its verb (`install`, `dlx`, `exec`, `-C <dir> install`), is a step that may install.
+ * The only lines a planner step's `run` may hold, besides blank lines and comments: an allow-list taken from today's
+ * two planner runs, not a list of forbidden tools, so a package manager under any name or alias fails it.
+ * - `set -euo pipefail`;
+ * - an `echo` of a double-quoted string holding only text and `$NAME`/`${NAME}` expansions (no command substitution),
+ *   optionally appended to `"$GITHUB_OUTPUT"` or `"$GITHUB_STEP_SUMMARY"`;
+ * - `node tools/create-gco-app/scripts/acceptance-changes.mjs` or `acceptance-shards.mjs` with plain or `--flag`
+ *   arguments and quoted `"$NAME"` expansions, bare or as `name="$(…)"`.
+ * What a script those lines run spawns is guarded in `scripts/acceptance-changes.unit.test.ts`.
  */
-const PACKAGE_MANAGER = /\b(?:pnpm|npm|npx|yarn|corepack|bunx?)\b/;
+const PLANNER_SCRIPT = String.raw`node tools/create-gco-app/scripts/acceptance-(?:changes|shards)\.mjs(?: (?:[\w.=-]+|"\$[A-Z_]+"))*`;
+const PLANNER_RUN_LINES: readonly RegExp[] = [
+  /^set -euo pipefail$/,
+  /^echo "(?:[^"`$\\]|\$\{?[A-Za-z_]\w*\}?)*"(?: >> "\$(?:GITHUB_OUTPUT|GITHUB_STEP_SUMMARY)")?$/,
+  new RegExp(`^${PLANNER_SCRIPT}$`),
+  new RegExp(`^[a-z_]+="\\$\\(${PLANNER_SCRIPT}\\)"$`),
+];
+/** The lines of a planner `run` outside the allow-list (`PLANNER_RUN_LINES`). */
+function plannerRunStrays(run: string): string[] {
+  return run
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '' && !line.startsWith('#'))
+    .filter((line) => !PLANNER_RUN_LINES.some((allowed) => allowed.test(line)));
+}
 /** `pipefail` and `-u` with `-e`: a failing call in a pipe, or an unset variable, fails the step. */
 const CHANGES_RUN = 'set -euo pipefail\nnode tools/create-gco-app/scripts/acceptance-changes.mjs\n';
 const CHANGES_ENV = {
@@ -650,8 +670,9 @@ function plannerProblems(jobs: Record<string, Job>): string[] {
         problems.push(`the planner step "${String(step.name)}" is not its pinned action and inputs`);
     });
   for (const step of planner.steps ?? []) {
-    if (typeof step.run === 'string' && PACKAGE_MANAGER.test(step.run))
-      problems.push(`the planner step "${String(step.name)}" runs a package manager`);
+    if (typeof step.run !== 'string') continue;
+    for (const line of plannerRunStrays(step.run))
+      problems.push(`the planner step "${String(step.name)}" runs a line off the allow-list: ${line}`);
   }
   const changes = (planner.steps ?? []).filter((s) => s.name === CHANGES_STEP);
   if (changes.length !== 1)
@@ -1450,12 +1471,14 @@ describe('Build & Test — the planner and the jobs it drives', () => {
       'set -eu',
     );
     expect(shardWiringProblems(noPipefail, keys)).toEqual([
+      `the planner step "${CHANGES_STEP}" runs a line off the allow-list: set -eu`,
       'the changes step does not run its pinned command',
     ]);
 
     const forced = doc();
     changesOf(forced).run = `${String(changesOf(forced).run).trimEnd()} || true\n`;
     expect(shardWiringProblems(forced, keys)).toEqual([
+      `the planner step "${CHANGES_STEP}" runs a line off the allow-list: node tools/create-gco-app/scripts/acceptance-changes.mjs || true`,
       'the changes step does not run its pinned command',
     ]);
 
@@ -1465,20 +1488,34 @@ describe('Build & Test — the planner and the jobs it drives', () => {
       'the changes step carries continue-on-error',
     ]);
 
-    // An install step, or a package manager inside a step, delays every acceptance entry behind the planner.
+    // An install step, or an install inside a step, delays every acceptance entry behind the planner.
     const PLANNER_NAMES = PLANNER_STEPS.map((pin) => String(pin['name']));
     const installStep = doc();
     installStep.jobs['planner']!.steps!.splice(3, 0, { name: 'Install dependencies', run: 'pnpm install --frozen-lockfile\n' });
     expect(shardWiringProblems(installStep, keys)).toEqual([
       `the planner runs steps ${[...PLANNER_NAMES.slice(0, 3), 'Install dependencies', ...PLANNER_NAMES.slice(3)].join(', ')}, not the pinned list`,
-      'the planner step "Install dependencies" runs a package manager',
+      'the planner step "Install dependencies" runs a line off the allow-list: pnpm install --frozen-lockfile',
     ]);
-    // Any package manager in a planner run, whatever its verb or flags, is named.
-    for (const line of ['pnpm install', 'pnpm dlx tsx --version', 'pnpm -C tools/create-gco-app install --frozen-lockfile', 'npx tsx --version', 'corepack enable']) {
+    // Any line off the allow-list in a planner run is named: a package manager under any name, flags or alias, a
+    // script `node` runs by name, or a call chained after an allowed one.
+    for (const line of [
+      'pnpm install',
+      'pnpm dlx tsx --version',
+      'pnpm -C tools/create-gco-app install --frozen-lockfile',
+      'npx tsx --version',
+      'corepack enable',
+      'pnpx tsx --version',
+      'yarnpkg add tsx',
+      'node --run x',
+      'node tools/create-gco-app/scripts/acceptance-shards.mjs run; pnpm install',
+      'echo "$(pnpm install)"',
+    ]) {
       const inPack = doc();
       const pack = inPack.jobs['planner']!.steps!.find((s) => s.name === 'Pack the acceptance matrix')!;
       pack.run = `${line}\n${String(pack.run)}`;
-      expect(shardWiringProblems(inPack, keys), line).toEqual(['the planner step "Pack the acceptance matrix" runs a package manager']);
+      expect(shardWiringProblems(inPack, keys), line).toEqual([
+        `the planner step "Pack the acceptance matrix" runs a line off the allow-list: ${line}`,
+      ]);
     }
     // pnpm/action-setup installs when asked to, with no `run` at all.
     const runInstall = doc();

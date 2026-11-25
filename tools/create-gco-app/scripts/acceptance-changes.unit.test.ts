@@ -8,7 +8,7 @@
  */
 
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import ts from 'typescript';
@@ -41,13 +41,88 @@ import {
 const scratch = mkdtempSync(path.join(tmpdir(), 'cga-acceptance-changes-unit-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
+/**
+ * Recording shims, first on `PATH` while the suite makes its real `readWorkspace` and `linkedPackageDirs` calls: `pnpm`
+ * records its arguments and forwards to the real binary; every other package manager or alias records and exits 1.
+ */
+const SHIMMED_TOOLS = ['pnpx', 'npm', 'npx', 'yarn', 'yarnpkg', 'corepack', 'bun', 'bunx'];
+const shims = mkdtempSync(path.join(tmpdir(), 'cga-acceptance-changes-shims-'));
+const callLog = path.join(shims, 'calls.log');
+afterAll(() => rmSync(shims, { recursive: true, force: true }));
+
+/** A POSIX-shell single-quoted word. */
+const shQuote = (word: string) => `'${word.replace(/'/g, `'\\''`)}'`;
+
+/** Writes the shims; `pnpm` forwards to `realPnpm`. */
+function writeShims(realPnpm: string): void {
+  const record = (tool: string) =>
+    `printf '%s' ${shQuote(tool)} >> ${shQuote(callLog)}\nfor a in "$@"; do printf '\\037%s' "$a" >> ${shQuote(callLog)}; done\nprintf '\\n' >> ${shQuote(callLog)}\n`;
+  writeFileSync(path.join(shims, 'pnpm'), `#!/bin/sh\n${record('pnpm')}exec ${shQuote(realPnpm)} "$@"\n`, { mode: 0o755 });
+  for (const tool of SHIMMED_TOOLS) writeFileSync(path.join(shims, tool), `#!/bin/sh\n${record(tool)}exit 1\n`, { mode: 0o755 });
+}
+
+/** A recorded call: the tool and its arguments. */
+interface SpawnedCall {
+  readonly tool: string;
+  readonly args: readonly string[];
+}
+
+/** pnpm's flags that take the next word as their value. */
+const PNPM_VALUE_FLAGS = ['--filter', '--filter-prod', '-F', '-C', '--dir', '--test-pattern', '--changed-files-ignore-pattern'];
+/** pnpm's subcommand in `args`: the first word that is neither a flag nor a flag's value (`PNPM_VALUE_FLAGS`). */
+function pnpmSubcommand(args: readonly string[]): string | undefined {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (PNPM_VALUE_FLAGS.includes(arg)) i++;
+    else if (!arg.startsWith('-')) return arg;
+  }
+  return undefined;
+}
+
 let workspace: Workspace;
 let linked: string[];
 let devkitPackages: string[];
+let spawned: SpawnedCall[];
 beforeAll(async () => {
-  workspace = readWorkspace(DEVKIT_ROOT);
-  linked = linkedPackageDirs(DEVKIT_ROOT);
+  const savedPath = process.env['PATH'] ?? '';
+  const realPnpm = savedPath
+    .split(path.delimiter)
+    .map((dir) => path.join(dir, 'pnpm'))
+    .find((file) => existsSync(file));
+  if (realPnpm === undefined) throw new Error('no pnpm on PATH');
+  writeShims(realPnpm);
+  writeFileSync(callLog, '');
+  process.env['PATH'] = `${shims}${path.delimiter}${savedPath}`;
+  try {
+    workspace = readWorkspace(DEVKIT_ROOT);
+    linked = linkedPackageDirs(DEVKIT_ROOT);
+  } finally {
+    process.env['PATH'] = savedPath;
+  }
+  spawned = readFileSync(callLog, 'utf8')
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => {
+      const [tool, ...args] = line.split('\x1f');
+      return { tool: tool!, args };
+    });
   devkitPackages = await devkitPackageNames(DEVKIT_ROOT);
+});
+
+describe('the planner scripts spawn only pnpm ls', () => {
+  it('during the real readWorkspace and linkedPackageDirs calls, every spawned package manager is pnpm running ls', () => {
+    expect(spawned.length).toBeGreaterThan(0);
+    expect(spawned.filter((call) => call.tool !== 'pnpm')).toEqual([]);
+    expect(spawned.filter((call) => pnpmSubcommand(call.args) !== 'ls')).toEqual([]);
+  });
+
+  it('reads the subcommand past flags and their values', () => {
+    expect(pnpmSubcommand(['-r', 'ls', '--depth', '-1', '--json'])).toBe('ls');
+    expect(pnpmSubcommand(['--filter', 'ls', 'install'])).toBe('install');
+    expect(pnpmSubcommand(['--filter-prod', 'a...', '--filter-prod', 'b...', 'ls', '--json'])).toBe('ls');
+    expect(pnpmSubcommand(['-C', 'tools/create-gco-app', 'install', '--frozen-lockfile'])).toBe('install');
+    expect(pnpmSubcommand(['--frozen-lockfile'])).toBeUndefined();
+  });
 });
 
 /** The real workspace and linked set, never pnpm or the network inside `decide`. */
