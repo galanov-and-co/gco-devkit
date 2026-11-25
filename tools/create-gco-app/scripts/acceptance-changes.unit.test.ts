@@ -54,14 +54,23 @@ afterAll(() => rmSync(shims, { recursive: true, force: true }));
 /** A POSIX-shell single-quoted word. */
 const shQuote = (word: string) => `'${word.replace(/'/g, `'\\''`)}'`;
 
-/** pnpm's flags that take the next word as their value. */
-const PNPM_VALUE_FLAGS = ['--filter', '--filter-prod', '-F', '-C', '--dir', '--test-pattern', '--changed-files-ignore-pattern'];
-/** pnpm's subcommand in `args`: the first word that is neither a flag nor a flag's value (`PNPM_VALUE_FLAGS`). */
-function pnpmSubcommand(args: readonly string[]): string | undefined {
+/**
+ * The only flags allowed before pnpm's subcommand, the planner's own: those that take the next word as their value,
+ * and those that take none. Any other flag there might take a value, so it could swallow the word read as `ls`.
+ */
+const PNPM_VALUE_FLAGS = ['--filter', '--filter-prod', '-F', '-C', '--dir'];
+const PNPM_BARE_FLAGS = ['-r', '--recursive'];
+/**
+ * pnpm's subcommand in `args`: the first word that is neither a known flag (`PNPM_VALUE_FLAGS`, `PNPM_BARE_FLAGS`, and
+ * the tokens in `allowed`) nor a flag's value. `undefined` when there is none, or when an unknown flag comes first.
+ */
+function pnpmSubcommand(args: readonly string[], allowed: readonly string[] = []): string | undefined {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (PNPM_VALUE_FLAGS.includes(arg)) i++;
-    else if (!arg.startsWith('-')) return arg;
+    else if (PNPM_BARE_FLAGS.includes(arg) || allowed.includes(arg)) continue;
+    else if (arg.startsWith('-')) return undefined;
+    else return arg;
   }
   return undefined;
 }
@@ -72,7 +81,7 @@ function writeShims(realPnpm: string): void {
     `printf '%s' ${shQuote(tool)} >> ${shQuote(callLog)}\nfor a in "$@"; do printf '\\037%s' "$a" >> ${shQuote(callLog)}; done\nprintf '\\n' >> ${shQuote(callLog)}\n`;
   const lsOnly =
     'sub=; skip=0\nfor a in "$@"; do\n  if [ "$skip" = 1 ]; then skip=0; continue; fi\n' +
-    `  case "$a" in ${PNPM_VALUE_FLAGS.join('|')}) skip=1 ;; -*) ;; *) sub=$a; break ;; esac\ndone\n` +
+    `  case "$a" in ${PNPM_VALUE_FLAGS.join('|')}) skip=1 ;; ${PNPM_BARE_FLAGS.join('|')}) ;; -*) break ;; *) sub=$a; break ;; esac\ndone\n` +
     '[ "$sub" = ls ] || exit 1\n';
   writeFileSync(path.join(shims, 'pnpm'), `#!/bin/sh\n${record('pnpm')}${lsOnly}exec ${shQuote(realPnpm)} "$@"\n`, { mode: 0o755 });
   for (const tool of SHIMMED_TOOLS) writeFileSync(path.join(shims, tool), `#!/bin/sh\n${record(tool)}exit 1\n`, { mode: 0o755 });
@@ -211,6 +220,11 @@ describe('the planner scripts spawn only pnpm ls', () => {
     expect(pnpmSubcommand(['--filter-prod', 'a...', '--filter-prod', 'b...', 'ls', '--json'])).toBe('ls');
     expect(pnpmSubcommand(['-C', 'tools/create-gco-app', 'install', '--frozen-lockfile'])).toBe('install');
     expect(pnpmSubcommand(['--frozen-lockfile'])).toBeUndefined();
+    // An unknown flag before the subcommand might take a value, so nothing after it is read as the subcommand.
+    expect(pnpmSubcommand(['--reporter', 'ls', 'why', 'yaml'])).toBeUndefined();
+    expect(pnpmSubcommand(['--loglevel', 'ls', 'add', 'x'])).toBeUndefined();
+    expect(pnpmSubcommand(['--recursive', 'ls'])).toBe('ls');
+    expect(pnpmSubcommand(['--computed', 'ls'], ['--computed'])).toBe('ls');
   });
 
   it('the pnpm shim forwards an ls and refuses any other subcommand, so none runs for real', () => {
@@ -220,8 +234,9 @@ describe('the planner scripts spawn only pnpm ls', () => {
     expect(run(['--filter', 'ls', 'install', '--frozen-lockfile']).status).toBe(1);
     expect(run(['-C', 'tools/create-gco-app', 'add', 'tsx']).status).toBe(1);
     expect(run(['--version']).status).toBe(1);
+    expect(run(['--reporter', 'ls', 'why', 'yaml']).status).toBe(1);
     expect(run(['--filter', '@galanov-and-co/create-gco-app', 'ls', '--depth', '-1', '--json']).status).toBe(0);
-    expect(takeCalls().map((call) => call.args[0])).toEqual(['--filter', '-C', '--version', '--filter']);
+    expect(takeCalls().map((call) => call.args[0])).toEqual(['--filter', '-C', '--version', '--reporter', '--filter']);
   });
 });
 
@@ -1110,17 +1125,18 @@ function enclosingFunction(node: ts.Node): string | undefined {
   return undefined;
 }
 
+/** The word a computed element of pnpm's arguments, such as `...filterArgs`, stands as: a known flag, its value the CLI run's to check. */
+const COMPUTED = '--computed';
 /** Why one `execFileSync` call is off the allow-list, or `undefined` when it is on it. */
 function spawnProblem(call: ts.CallExpression): string | undefined {
   const [command, args] = call.arguments;
   const tool = literalText(command);
   if (tool === 'git') return undefined;
   if (tool === 'pnpm') {
-    // The subcommand as the shim reads it (`pnpmSubcommand`). A computed element such as `...filterArgs` counts as a
-    // flag: its value is the CLI run's to check.
+    // The subcommand as the shim reads it (`pnpmSubcommand`), with a computed element as `COMPUTED`.
     const words =
-      args !== undefined && ts.isArrayLiteralExpression(args) ? args.elements.map((e) => literalText(e) ?? '--computed') : [];
-    return pnpmSubcommand(words) === 'ls' ? undefined : 'spawns pnpm with a subcommand other than a literal ls';
+      args !== undefined && ts.isArrayLiteralExpression(args) ? args.elements.map((e) => literalText(e) ?? COMPUTED) : [];
+    return pnpmSubcommand(words, [COMPUTED]) === 'ls' ? undefined : 'spawns pnpm with a subcommand other than a literal ls';
   }
   if (isExecPath(command)) {
     const leading = args !== undefined && ts.isArrayLiteralExpression(args) ? args.elements.slice(0, 2).map((e) => literalText(e)) : [];
@@ -1241,6 +1257,9 @@ describe('the planner spawns only git, pnpm ls and its API child', () => {
       `${C} spawns pnpm with a subcommand other than a literal ls`,
     ]);
     expect(problems({ [C]: inFn(changes, 'readWorkspace', "  execFileSync('pnpm', [...filterArgs, 'add', 'ls']);") })).toEqual([
+      `${C} spawns pnpm with a subcommand other than a literal ls`,
+    ]);
+    expect(problems({ [C]: inFn(changes, 'readWorkspace', "  execFileSync('pnpm', ['--reporter', 'ls', 'why', 'yaml']);") })).toEqual([
       `${C} spawns pnpm with a subcommand other than a literal ls`,
     ]);
     expect(problems({ [C]: inFn(changes, 'readWorkspace', "  execFileSync('pnpm', ['--filter', 'ls', 'install']);") })).toEqual([

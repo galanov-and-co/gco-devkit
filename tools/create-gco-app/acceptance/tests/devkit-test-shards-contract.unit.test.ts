@@ -672,10 +672,6 @@ function hostedJobProblems(job: Job | undefined): string[] {
 }
 const HOSTED_ACCEPTANCE_NEEDS = ['planner', 'setup', 'test'];
 
-/**
- * Every way the planner and the jobs it drives depart from their pins. The planner has no `if`, so it runs on every
- * event, drafts included; each acceptance job needs it and runs only on its flag; the fleet matrix is the planner's.
- */
 /** One planner job's pins and how its problems name it: devkit-ci.yml's, or the nightly's. */
 interface PlannerPins {
   /** Its steps, in order, as `PLANNER_STEPS` pins devkit-ci.yml's. */
@@ -735,6 +731,10 @@ function plannerJobProblems(planner: Job, pins: PlannerPins): string[] {
   }
   return problems;
 }
+/**
+ * Every way the planner and the jobs it drives depart from their pins. The planner has no `if`, so it runs on every
+ * event, drafts included; each acceptance job needs it and runs only on its flag; the fleet matrix is the planner's.
+ */
 function plannerProblems(jobs: Record<string, Job>): string[] {
   const planner = jobs['planner'];
   if (planner === undefined) return ['no `planner` job'];
