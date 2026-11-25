@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/capture-animation",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "type": "module",
   "description": "Capture animation frames from a browser using Playwright and FFmpeg",
   "repository": {
@@ -24,10 +24,12 @@
     "build": "tsc",
     "prebuild": "rm -rf dist",
     "prepare": "pnpm build",
-    "lint:tsc": "tsc --noEmit",
+    "lint:tsc": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint:code": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix",
-    "quality:local": "pnpm lint:tsc && pnpm build"
+    "test:unit": "vitest run --config vitest.unit.config.ts",
+    "test": "pnpm test:unit",
+    "quality:local": "pnpm lint:tsc && pnpm build && pnpm test"
   },
   "peerDependencies": {
     "ffmpeg-static": "^5.0.0",
@@ -36,11 +38,14 @@
   "devDependencies": {
     "@galanov-and-co/config-eslint": "workspace:*",
     "@galanov-and-co/config-typescript": "workspace:*",
+    "@galanov-and-co/eslint-rules": "workspace:*",
+    "@galanov-and-co/vitest-no-skips": "workspace:*",
     "@types/node": "^24.0.0",
     "eslint": "^10.0.0",
     "ffmpeg-static": "^5.0.0",
     "globals": "^17.0.0",
     "playwright-core": "^1.52.0",
-    "typescript": "^6.0.0"
+    "typescript": "^6.0.0",
+    "vitest": "catalog:"
   }
 }

@@ -2,10 +2,11 @@
 import ffmpegPath from 'ffmpeg-static';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { chromium, type BrowserContext } from 'playwright-core';
+import { fileURLToPath } from 'node:url';
+import { chromium, type Browser, type BrowserContext } from 'playwright-core';
 
 export interface ViewportSize {
   width: number;
@@ -76,6 +77,9 @@ const FLAG_SET = new Set([
 
 export class UsageError extends Error {}
 
+/** `--help` or `-h` was passed: the CLI prints the usage and exits 0. */
+export class HelpRequested extends Error {}
+
 export function usageText(): string {
   return [
     'Usage:',
@@ -93,6 +97,12 @@ export function usageText(): string {
     `  --viewport <WxH>              Viewport size (default: ${DEFAULT_VIEWPORT})`,
     '  --headed                      Launch browser in headed mode',
     `  --wait-before-trigger <ms>    Delay before clicking trigger (default: ${DEFAULT_WAIT_BEFORE_TRIGGER_MS})`,
+    '  -h, --help                    Print this help and exit',
+    '',
+    'Browser:',
+    '  Chromium is driven through the playwright-core your project resolves for this',
+    '  peer dependency. Declare playwright-core at the version of your @playwright/test',
+    '  so one installed browser build serves both.',
   ].join('\n');
 }
 
@@ -128,6 +138,9 @@ function parseRawArgs(argv: string[]): CliArgs {
     const arg = argv[i];
     if (!arg) {
       continue;
+    }
+    if (arg === '--help' || arg === '-h') {
+      throw new HelpRequested();
     }
     if (!arg.startsWith('--')) {
       throw new UsageError(`Unexpected argument: ${arg}`);
@@ -259,8 +272,56 @@ function countExtractedFrames(outputDir: string): number {
   return files.filter((fileName) => /^frame-\d{3}\.png$/.test(fileName)).length;
 }
 
+/** The playwright-core this module resolved: its version and its directory. */
+export function resolvedPlaywrightCore(): { version: string; dir: string } {
+  const manifestPath = createRequire(import.meta.url).resolve('playwright-core/package.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as { version: string };
+  return { version: manifest.version, dir: path.dirname(manifestPath) };
+}
+
+/**
+ * The error to raise when Playwright reports its browser executable missing, or undefined for any other launch error.
+ * Playwright's own hint (`npx playwright install`) installs the browser of whichever `playwright` that command finds,
+ * which in a consumer is often not the playwright-core this tool resolved, so the hint names that one's CLI by path.
+ */
+export function missingBrowserError(
+  error: unknown,
+  core: { version: string; dir: string },
+): Error | undefined {
+  const message = error instanceof Error ? error.message : String(error);
+  if (!message.includes("Executable doesn't exist")) {
+    return undefined;
+  }
+  const cli = path.join(core.dir, 'cli.js');
+  return new Error(
+    [
+      `capture-animation: playwright-core ${core.version} has no Chromium build installed.`,
+      `It is the playwright-core your project resolves for capture-animation (${core.dir}).`,
+      'Install its browser:',
+      `  node ${cli} install chromium`,
+      'Or declare playwright-core in your package.json at the version of your @playwright/test,',
+      'so the browser build that version installs serves both.',
+    ].join('\n'),
+  );
+}
+
+async function launchBrowser(config: CaptureAnimationConfig): Promise<Browser> {
+  try {
+    return await chromium.launch({ headless: !config.headed });
+  } catch (error) {
+    let core: { version: string; dir: string };
+    try {
+      core = resolvedPlaywrightCore();
+    } catch {
+      // Without the resolved playwright-core there is no better hint than Playwright's own.
+      throw error;
+    }
+    throw missingBrowserError(error, core) ?? error;
+  }
+}
+
 async function recordVideo(config: CaptureAnimationConfig, videoDir: string): Promise<string> {
-  const browser = await chromium.launch({ headless: !config.headed });
+  const browser = await launchBrowser(config);
   let context: BrowserContext | undefined;
 
   try {
@@ -313,7 +374,7 @@ async function captureElementFrames(
   config: CaptureAnimationConfig,
   outputDir: string,
 ): Promise<number> {
-  const browser = await chromium.launch({ headless: !config.headed });
+  const browser = await launchBrowser(config);
   try {
     const context = await browser.newContext({ viewport: config.viewport });
     const page = await context.newPage();
@@ -429,12 +490,20 @@ export async function captureAnimation(config: CaptureAnimationConfig): Promise<
   }
 }
 
-function isDirectExecution(): boolean {
-  const scriptPath = process.argv[1];
-  if (!scriptPath) {
+/**
+ * Whether this module is the process entry point: `node dist/index.js`, or a bin shim to it. A package manager's
+ * shim runs the file through a `node_modules` symlink, so `argv[1]` and this module's URL differ until both sides
+ * are resolved to their real paths.
+ */
+export function isDirectExecution(entry: string | undefined = process.argv[1]): boolean {
+  if (entry === undefined) {
     return false;
   }
-  return import.meta.url === pathToFileURL(scriptPath).href;
+  try {
+    return fs.realpathSync(entry) === fs.realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
 }
 
 async function runCli(): Promise<void> {
@@ -443,6 +512,10 @@ async function runCli(): Promise<void> {
     const frameCount = await captureAnimation(config);
     console.log(`Captured ${frameCount} frames in ${path.resolve(config.outputDir)}`);
   } catch (error) {
+    if (error instanceof HelpRequested) {
+      console.log(usageText());
+      return;
+    }
     const message = error instanceof Error ? error.message : String(error);
     console.error(message);
     if (error instanceof UsageError) {
