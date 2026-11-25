@@ -12,7 +12,7 @@ import { pluralProblems, shapeProblems, translationProblems } from './validate.j
 
 /**
  * `i18n/en.json` parsed. The compiler reads `message`; `gco-i18n` reads the optional fields beside it (`translate`,
- * `maxLength`, `placeholders`, `tone`).
+ * `identicalAllowed`, `maxLength`, `placeholders`, `tone`).
  */
 export type SourceCatalog = Readonly<
   Record<string, { readonly message: string; readonly context: string; readonly [field: string]: unknown }>

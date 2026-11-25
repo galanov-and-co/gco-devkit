@@ -101,6 +101,9 @@ export function scriptProblem(text: string, tag: string, keep: readonly string[]
   return found === null ? undefined : `has "${found[0]}", which is not ${script} script`;
 }
 
+/** Whether `english`'s key lets a reviewed translation equal the English (`identicalAllowed`, gco-devkit#1580). */
+export const identicalAllowed = (english: Readonly<Record<string, unknown>>): boolean => english['identicalAllowed'] === true;
+
 export const hasLetters = (text: string): boolean => /\p{L}/u.test(text);
 
 export const codePoints = (text: string): number => [...text].length;

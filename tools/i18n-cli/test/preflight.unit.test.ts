@@ -573,28 +573,39 @@ describe('preflight', () => {
     expect(sets.components['web']?.indexed).toEqual(sets.components['web']?.shipped);
   });
 
+  it('Catalogs: refuses identicalAllowed beside translate: false, naming the key', () => {
+    const root = translatedFixture('web-only');
+    const en = readJson<Record<string, Record<string, unknown>>>(root, 'i18n/en.json');
+    Object.assign(en['brand.name']!, { identicalAllowed: true });
+    writeJson(root, 'i18n/en.json', en);
+    expect(lines(runPreflight(root, 'sync'))).toEqual([
+      'i18n/en.json brand.name: has "identicalAllowed" beside "translate": false, which keeps the English in every language; drop one. | correct it in i18n/en.json.',
+    ]);
+  });
+
   it("Catalogs: refuses an en.json field it does not know or of the wrong type, naming the key; accepts each field's type", () => {
     const root = translatedFixture('web-only');
     const en = readJson<Record<string, Record<string, unknown>>>(root, 'i18n/en.json');
     const valid = structuredClone(en);
     Object.assign(en['home.title']!, { maxLength: '60', maxlength: 60 });
-    Object.assign(en['home.greeting']!, { placeholders: ['name'], tone: '' });
+    Object.assign(en['home.greeting']!, { placeholders: ['name'], tone: '', identicalAllowed: 'yes' });
     Object.assign(en['library.count']!, { translate: 'no', maxLength: 0 });
     Object.assign(en['legal.terms']!, { maxLength: 12.5, placeholders: { name: 5 } });
     writeJson(root, 'i18n/en.json', en);
     const fix = 'correct it in i18n/en.json.';
-    const fields = 'message, context, maxLength, placeholders, tone, translate';
+    const fields = 'message, context, maxLength, placeholders, tone, translate, identicalAllowed';
     expect(lines(runPreflight(root, 'sync'))).toEqual([
       `i18n/en.json home.title: "maxLength" must be a positive whole number. | ${fix}`,
       `i18n/en.json home.title: has an unknown field "maxlength"; the fields are ${fields}. | ${fix}`,
       `i18n/en.json home.greeting: "placeholders" must be an object of placeholder names to descriptions. | ${fix}`,
       `i18n/en.json home.greeting: "tone" must be a string. | ${fix}`,
+      `i18n/en.json home.greeting: "identicalAllowed" must be true or false. | ${fix}`,
       `i18n/en.json library.count: "translate" must be true or false. | ${fix}`,
       `i18n/en.json library.count: "maxLength" must be a positive whole number. | ${fix}`,
       `i18n/en.json legal.terms: "maxLength" must be a positive whole number. | ${fix}`,
       `i18n/en.json legal.terms: "placeholders" must be an object of placeholder names to descriptions. | ${fix}`,
     ]);
-    Object.assign(valid['home.title']!, { maxLength: 60, tone: 'warm', translate: true });
+    Object.assign(valid['home.title']!, { maxLength: 60, tone: 'warm', translate: true, identicalAllowed: true });
     Object.assign(valid['home.greeting']!, { placeholders: { name: "the reader's name" } });
     writeJson(root, 'i18n/en.json', valid);
     expect(lines(runPreflight(root, 'sync'))).toEqual([]);
