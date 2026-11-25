@@ -22,12 +22,18 @@
  * `optionalDependencies` commits as `deps:` on a `renovate/shipped-` branch, through the preset's
  * last rule, and drizzle-kit moves with drizzle-orm. `deps` is in both commitlint `type-enum`s.
  *
- * ONE GROUP FOR CREATE-GCO-APP'S NON-NPM MINORS. Every create-gco-app Renovate branch runs the full
- * acceptance suite, so devkit's first package rule, `create-gco-app non-major`, puts the gomod,
- * GitHub Actions, Dockerfile and custom-manager minor, patch, digest and pin moves on its files on
- * one branch. Being first, it replaces the preset's per-manager non-major groups on those files, and
- * every named devkit group after it keeps its own branch. It matches no npm manager, leaves `golang`
- * (held to go.mod's `go` line) and first-party images out, and lets majors open one PR each.
+ * ONE GROUP FOR CREATE-GCO-APP'S NON-NPM MINORS. Each create-gco-app Renovate branch pays for an
+ * acceptance run of its own, the whole suite whenever it touches `dependencies/`, `src/` or the
+ * common workflow templates. So devkit's first package rule, `create-gco-app non-major`, puts the
+ * gomod, GitHub Actions, Dockerfile and custom-manager minor, patch, digest and pin moves on its
+ * files on one branch and one run. Being first, it replaces the preset's per-manager non-major
+ * groups on those files, and every named devkit group after it keeps its own branch. It matches no
+ * npm manager, leaves `golang` and first-party images out, and lets majors open one PR each.
+ *
+ * ONE GO TOOLCHAIN GROUP. `toolchain-alignment.test.ts` holds every `golang:` tag to the scaffold
+ * go.mod's `go` line and postgres-migrate's `toolchain` line to it too, so the `go toolchain` group
+ * moves all four on one branch: the golang tags, the `go` line (`rangeStrategy: bump`, since the
+ * gomod manager never moves it otherwise) and the program's `toolchain` line.
  *
  * WHAT THIS READS, AND WHAT IT DOES NOT. Renovate applies packageRules in order, the preset's
  * before devkit's, and a later rule wins. This test asserts that shape in the files, and matches
@@ -67,6 +73,7 @@ interface Rule {
   schedule?: string[];
   separateMajorMinor?: boolean;
   automerge?: boolean;
+  enabled?: boolean;
 }
 
 interface RenovateConfig {
@@ -406,6 +413,7 @@ describe('Renovate group: create-gco-app non-major comes first and stays narrow'
     'formatjs',
     'openapi-toolkit pins',
     'postgres-migrate drizzle',
+    'go toolchain',
   ];
   const group = (): number =>
     only(DEVKIT_RULES, (r) => r.groupName === NAME, `the "${NAME}" group`);
@@ -458,6 +466,61 @@ describe('Renovate group: create-gco-app non-major comes first and stays narrow'
     // A group may span several rules (expo-sdk has two); each of them comes after it.
     for (const [i, name] of named) expect(i, name).toBeGreaterThan(c);
     expect([...new Set(named.map(([, n]) => n))].sort()).toEqual([...NAMED].sort());
+  });
+
+  it('the go toolchain group moves every golang tag, the scaffold go line and the program toolchain line together', () => {
+    const c = group();
+    const rules = DEVKIT_RULES.flatMap((r, i) =>
+      r.groupName === 'go toolchain' ? [[i, r] as const] : [],
+    );
+    expect(rules.map(([i]) => i > c)).toEqual([true, true]);
+    const shapes = rules.map(([, r]) => {
+      const { description, ...shape } = r;
+      expect(typeof description).toBe('string');
+      return shape;
+    });
+    const pfx = { commitMessagePrefix: CGA_PREFIX, additionalBranchPrefix: CGA_BRANCH };
+    expect(shapes).toStrictEqual([
+      {
+        matchManagers: ['dockerfile', 'gomod'],
+        matchFileNames: [`${CGA}/templates/**`, `${CGA}/dependencies/go/go.mod`],
+        matchDepNames: ['golang', 'go'],
+        rangeStrategy: 'bump',
+        groupName: 'go toolchain',
+        groupSlug: 'go-toolchain',
+        ...pfx,
+      },
+      {
+        matchManagers: ['gomod'],
+        matchFileNames: ['tools/postgres-migrate/go/go.mod'],
+        matchDepTypes: ['toolchain'],
+        groupName: 'go toolchain',
+        groupSlug: 'go-toolchain',
+        ...pfx,
+      },
+    ]);
+    // The create-gco-app group still leaves golang to this one.
+    expect(DEVKIT_RULES[c]!.matchPackageNames).toContain('!golang');
+    // No rule after the group disables or regroups the program's toolchain line.
+    const last = rules.at(-1)![0];
+    const later = DEVKIT_RULES.slice(last + 1).filter(
+      (r) =>
+        (r.enabled !== undefined || r.groupName !== undefined) &&
+        (r.matchFileNames === undefined ||
+          r.matchFileNames.includes('tools/postgres-migrate/go/go.mod')) &&
+        (r.matchDepTypes === undefined || r.matchDepTypes.includes('toolchain')) &&
+        (r.matchManagers === undefined || r.matchManagers.includes('gomod')) &&
+        (r.matchPackageNames === undefined || namesMatch(r, 'go')),
+    );
+    expect(later.map((r) => r.groupName ?? '(rule)')).toEqual([]);
+    expect(
+      laterPrefixChanges(
+        last,
+        [`${CGA}/dependencies/go/go.mod`, 'tools/postgres-migrate/go/go.mod'],
+        CGA_PREFIX,
+        CGA_BRANCH,
+      ),
+    ).toEqual([]);
   });
 
   it('takes the create-gco-app prefixes from the deps rule after it, and sets none itself', () => {

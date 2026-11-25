@@ -5,7 +5,7 @@
   "schedule": ["on monday"],
   "packageRules": [
     {
-      "description": "One weekly branch for create-gco-app's non-npm minors (portfolio/planning/2026/11/20261108-durable-objects-first-class, decision 79). Every `renovate/create-gco-app*` branch runs the whole acceptance suite, so the gomod, GitHub Actions, Dockerfile and custom-manager minor, patch, digest and pin moves on create-gco-app's files share one branch and one run, not one each. FIRST ON PURPOSE: preset rules apply before repo rules and a later rule wins, so this replaces the preset's gomod, github-actions and dockerfile non-major groups on these files, and every named group below (expo-sdk, goose, renovate, first-party pins, prettier, formatjs, openapi-toolkit pins) keeps its own branch. It names no npm manager, so no preset npm group (npm non-major, playwright) overlaps it. `golang` stays on its own branch: `toolchain-alignment.test.ts` holds the image tag to go.mod's `go` line, which Renovate does not move with it, so it would hold the group red. First-party images (`ghcr.io/galanov-and-co/**`) stay off it, each on its own branch as before. Majors stay one PR each. The create-gco-app rule below gives the branch its `deps(create-gco-app):` prefix and `create-gco-app-` branch prefix.",
+      "description": "One weekly branch for create-gco-app's non-npm minors (portfolio/planning/2026/11/20261108-durable-objects-first-class, decision 79). Each create-gco-app Renovate branch pays for an acceptance run of its own, the whole suite whenever it touches `dependencies/`, `src/` or the common workflow templates, so the gomod, GitHub Actions, Dockerfile and custom-manager minor, patch, digest and pin moves on create-gco-app's files share one branch and one run, not one each; a component-only move such as `alpine` rides the group's run. FIRST ON PURPOSE: preset rules apply before repo rules and a later rule wins, so this replaces the preset's gomod, github-actions and dockerfile non-major groups on these files, and every named group below (expo-sdk, agent vendor pins, goose, go toolchain, renovate, first-party pins, prettier, formatjs, openapi-toolkit pins, postgres-migrate drizzle) keeps its own branch. It names no npm manager, so no preset npm group (npm non-major, playwright) overlaps it. `golang` moves in the go toolchain group below, with the go.mod lines `toolchain-alignment.test.ts` holds it to. First-party images (`ghcr.io/galanov-and-co/**`) stay off it, each on its own branch as before. Majors stay one PR each. The create-gco-app rule below gives the branch its `deps(create-gco-app):` prefix and `create-gco-app-` branch prefix.",
       "matchFileNames": [
         "tools/create-gco-app/dependencies/**",
         "tools/create-gco-app/templates/**",
@@ -89,17 +89,25 @@
       "enabled": true
     },
     {
-      "description": "No toolchain-line updates for postgres-migrate's Go migration program. Its go.mod's `toolchain` line names the scaffold's Go (create-gco-app's `dependencies/go/go.mod` `go` line and the `golang:` image tags), which the migration image builds it with; it moves by hand with that Go. The gomod manager proposes toolchain-line updates by default and `go`-line updates never, so left on it would move this line alone and turn its PR red. `toolchain-alignment.test.ts` names the line to set when the two differ.",
-      "matchManagers": [
-        "gomod"
-      ],
-      "matchFileNames": [
-        "tools/postgres-migrate/go/go.mod"
-      ],
-      "matchDepTypes": [
-        "toolchain"
-      ],
-      "enabled": false
+      "description": "One go toolchain PR. `toolchain-alignment.test.ts` holds every `golang:` tag in create-gco-app's Dockerfile templates to the scaffold go.mod's `go` line (`dependencies/go/go.mod`), and postgres-migrate's Go migration program's `toolchain` line to the same Go, which its migration image builds it with. Apart, each move is red: Renovate moved the golang tag alone and never the `go` line (#1486). So this rule and the next put all of them on one branch. `rangeStrategy: bump` makes the gomod manager move the `go` line, which it otherwise leaves alone; on the exact golang tags it is the same as replacing them. It comes after the `create-gco-app non-major` group, which leaves `golang` out. The program's `go` line is a floor and stays where it is. Both rules carry the `deps(create-gco-app):` prefix and branch prefix, as goose does, so the one PR releases create-gco-app and, through its path, postgres-migrate. The release-age gate judges the Docker tag by its last push and the Go release by its date, so for a few days after a Go release the go.mod side may land first and the branch stays red until the next run adds the tags.",
+      "matchManagers": ["dockerfile", "gomod"],
+      "matchFileNames": ["tools/create-gco-app/templates/**", "tools/create-gco-app/dependencies/go/go.mod"],
+      "matchDepNames": ["golang", "go"],
+      "rangeStrategy": "bump",
+      "groupName": "go toolchain",
+      "groupSlug": "go-toolchain",
+      "commitMessagePrefix": "deps(create-gco-app):",
+      "additionalBranchPrefix": "create-gco-app-"
+    },
+    {
+      "description": "The go toolchain group's other half: postgres-migrate's Go migration program's go.mod `toolchain` line, which names the scaffold's Go. The gomod manager proposes toolchain-line updates by default; this keeps them in the group above, on the same branch as the scaffold's `go` line, so the two never part.",
+      "matchManagers": ["gomod"],
+      "matchFileNames": ["tools/postgres-migrate/go/go.mod"],
+      "matchDepTypes": ["toolchain"],
+      "groupName": "go toolchain",
+      "groupSlug": "go-toolchain",
+      "commitMessagePrefix": "deps(create-gco-app):",
+      "additionalBranchPrefix": "create-gco-app-"
     },
     {
       "description": "One PR for every Renovate bump, major or not: the validator image pin (`IMAGE=` in `.github/actions/validate-renovate-config/validate.sh`, renovate.json's manager below) and every `renovate-version` (`devkit-renovate.yml` and create-gco-app's template `renovate.yml`, the shared preset's manager) move together. `devkit-renovate-validator-action.unit.test.ts` and `create.integration.test.ts` fail while their versions differ, so a split PR would be red. Both look up the same release (npm and Docker Hub carry the same versions), so the two gated picks agree unless a release crosses the 7-day mark between its npm publish and its image push; that PR is red and the next run fixes it. Both deps keep the preset's 7-day release-age gate. Scoped to the regex managers: `renovate` names no other dependency here, and the npm manager must not join this group. The `deps(create-gco-app):` prefix and branch prefix on the whole group, because the template `renovate.yml` takes them from the create-gco-app rule below: without them here, devkit's two pins would open a `chore(deps):` branch of their own beside the template's, and both PRs would be red. The commit releases create-gco-app, whose template moved.",
