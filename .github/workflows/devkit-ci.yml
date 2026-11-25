@@ -933,8 +933,8 @@ jobs:
     #   The job's own `permissions:` below replaces the workflow's, so `actions: write` is all its token holds; a write
     #   scope keeps it off the fleet (`devkit/rules/reusable-workflows.md` §10). It checks nothing out.
     runs-on: ubuntu-latest
-    # Stops a hung call (§13). No run history: the job is one `gh api` call on a hosted runner, which has `gh` installed,
-    # bounded at 1 min; doubled and rounded up to 5.
+    # Stops a hung call: 2 x the longest measured run, rounded up to 5 (§13). Sample: n=1, 2026-11-25, 5 s from start
+    # to end (the cancel step 1 s), so 5.
     timeout-minutes: 5
     permissions:
       actions: write
