@@ -140,6 +140,9 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   // built-in token holding `actions: write` alone, a write scope.
   "devkit-release.yml#renovate-dispatch",
   "devkit-publish-manual.yml#renovate-dispatch",
+  // Cancels a create-gco-app Renovate PR's first attempt when `setup` or a test shard is red, with a
+  // built-in token holding `actions: write` alone, a write scope.
+  "devkit-ci.yml#acceptance-stop",
   "devkit-tag-actions.yml#tag",
   // Credential-bearing, pinned by a WRITE-CAPABLE ORGANISATION SECRET: `GH__CI__ORG_BOT_PRIVATE_KEY`, from which it
   // mints the token that pushes a Renovate branch's acceptance records. Its built-in token is read-only.
@@ -372,7 +375,9 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // 76 -> 77: `devkit-renovate-records-push.yml#push` joined, pinned by the App key (recorded beside its entry above).
     // 77 -> 75: each workflow's visual and Hermes jobs merged into its `acceptance-hosted`.
     // 75 -> 76: `gco-check-overrides.yml#open-pr` joined, pinned by the App key (recorded beside its entry above).
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(76);
+    // 76 -> 77: `devkit-ci.yml#acceptance-stop` joined, hosted for its `actions: write` token (recorded beside its
+    // entry above).
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(77);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
