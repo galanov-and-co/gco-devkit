@@ -33,7 +33,8 @@
  * ONE GO TOOLCHAIN GROUP. `toolchain-alignment.test.ts` holds every `golang:` tag to the scaffold
  * go.mod's `go` line and postgres-migrate's `toolchain` line to it too, so the `go toolchain` group
  * moves all four on one branch: the golang tags, the `go` line (`rangeStrategy: bump`, since the
- * gomod manager never moves it otherwise) and the program's `toolchain` line.
+ * gomod manager never moves it otherwise) and the program's `toolchain` line. A custom manager reads
+ * the tags from go.dev, not Docker Hub, so the release-age gate picks one version for all four.
  *
  * WHAT THIS READS, AND WHAT IT DOES NOT. Renovate applies packageRules in order, the preset's
  * before devkit's, and a later rule wins. This test asserts that shape in the files, and matches
@@ -63,7 +64,9 @@ interface Rule {
   matchDepTypes?: string[];
   matchFileNames?: string[];
   matchPackageNames?: string[];
+  matchDepNames?: string[];
   matchCurrentValue?: string;
+  rangeStrategy?: string;
   groupName?: string;
   groupSlug?: string;
   minimumReleaseAge?: string;
@@ -76,9 +79,20 @@ interface Rule {
   enabled?: boolean;
 }
 
+interface CustomManager {
+  [key: string]: unknown;
+  customType?: string;
+  description?: string;
+  managerFilePatterns?: string[];
+  matchStrings?: string[];
+  depNameTemplate?: string;
+  datasourceTemplate?: string;
+}
+
 interface RenovateConfig {
   schedule?: string[];
   packageRules: Rule[];
+  customManagers?: CustomManager[];
 }
 
 const readText = (rel: string): string => readFileSync(path.join(DEVKIT_ROOT, rel), 'utf-8');
@@ -482,7 +496,7 @@ describe('Renovate group: create-gco-app non-major comes first and stays narrow'
     const pfx = { commitMessagePrefix: CGA_PREFIX, additionalBranchPrefix: CGA_BRANCH };
     expect(shapes).toStrictEqual([
       {
-        matchManagers: ['dockerfile', 'gomod'],
+        matchManagers: ['custom.regex', 'gomod'],
         matchFileNames: [`${CGA}/templates/**`, `${CGA}/dependencies/go/go.mod`],
         matchDepNames: ['golang', 'go'],
         rangeStrategy: 'bump',
@@ -501,18 +515,40 @@ describe('Renovate group: create-gco-app non-major comes first and stays narrow'
     ]);
     // The create-gco-app group still leaves golang to this one.
     expect(DEVKIT_RULES[c]!.matchPackageNames).toContain('!golang');
-    // No rule after the group disables or regroups the program's toolchain line.
+    // No rule after the group disables, regroups or re-ranges any of the four lines it moves.
     const last = rules.at(-1)![0];
+    const members: { managers: string[]; files: string[]; dep: string; depType?: string }[] = [
+      { managers: ['dockerfile', 'custom.regex'], files: [`${CGA}/templates/**`], dep: 'golang' },
+      {
+        managers: ['gomod'],
+        files: [`${CGA}/dependencies/go/go.mod`],
+        dep: 'go',
+        depType: 'golang',
+      },
+      {
+        managers: ['gomod'],
+        files: ['tools/postgres-migrate/go/go.mod'],
+        dep: 'go',
+        depType: 'toolchain',
+      },
+    ];
+    const reaches = (r: Rule): boolean =>
+      members.some(
+        (m) =>
+          (r.matchManagers === undefined || r.matchManagers.some((x) => m.managers.includes(x))) &&
+          overlaps(r, m.files) &&
+          (m.depType === undefined ||
+            r.matchDepTypes === undefined ||
+            r.matchDepTypes.includes(m.depType)) &&
+          namesMatch(r, m.dep) &&
+          (r.matchDepNames === undefined || r.matchDepNames.includes(m.dep)),
+      );
     const later = DEVKIT_RULES.slice(last + 1).filter(
       (r) =>
-        (r.enabled !== undefined || r.groupName !== undefined) &&
-        (r.matchFileNames === undefined ||
-          r.matchFileNames.includes('tools/postgres-migrate/go/go.mod')) &&
-        (r.matchDepTypes === undefined || r.matchDepTypes.includes('toolchain')) &&
-        (r.matchManagers === undefined || r.matchManagers.includes('gomod')) &&
-        (r.matchPackageNames === undefined || namesMatch(r, 'go')),
+        (r.enabled !== undefined || r.groupName !== undefined || r.rangeStrategy !== undefined) &&
+        reaches(r),
     );
-    expect(later.map((r) => r.groupName ?? '(rule)')).toEqual([]);
+    expect(later.map((r) => r.groupName ?? r.description?.slice(0, 60) ?? '(rule)')).toEqual([]);
     expect(
       laterPrefixChanges(
         last,
@@ -521,6 +557,48 @@ describe('Renovate group: create-gco-app non-major comes first and stays narrow'
         CGA_BRANCH,
       ),
     ).toEqual([]);
+  });
+
+  it('reads the golang tags from go.dev through a custom manager, with the dockerfile manager off for them', () => {
+    const managers = (devkit.customManagers ?? []).filter((m) => m.depNameTemplate === 'golang');
+    expect(managers).toHaveLength(1);
+    const { description, ...shape } = managers[0]!;
+    expect(typeof description).toBe('string');
+    expect(shape).toStrictEqual({
+      customType: 'regex',
+      managerFilePatterns: ['/^tools/create-gco-app/templates/.+/Dockerfile\\.eta$/'],
+      matchStrings: ['FROM\\s+(?:--\\S+\\s+)*golang:(?<currentValue>\\d+\\.\\d+\\.\\d+)-alpine'],
+      depNameTemplate: 'golang',
+      datasourceTemplate: 'golang-version',
+    });
+    // It reads every golang tag in the templates, and captures the version without `-alpine`.
+    const files = new RegExp(shape.managerFilePatterns![0]!.slice(1, -1));
+    const tag = new RegExp(shape.matchStrings![0]!, 'g');
+    const goLine = /^go (\S+)$/m.exec(readText(`${CGA}/dependencies/go/go.mod`))?.[1];
+    for (const rel of ['components/go/Dockerfile.eta', 'databases/postgres/Dockerfile.eta']) {
+      const file = `${CGA}/templates/${rel}`;
+      expect(files.test(file), file).toBe(true);
+      const captured = [...readText(file).matchAll(tag)].map((m) => m.groups?.['currentValue']);
+      expect(captured, file).toEqual([goLine]);
+    }
+    // The dockerfile manager leaves the template tags to it, before the group.
+    const off = only(
+      DEVKIT_RULES,
+      (r) =>
+        r.enabled === false &&
+        r.matchManagers?.includes('dockerfile') === true &&
+        r.matchDepNames?.includes('golang') === true,
+      'the rule that turns the dockerfile manager off for golang',
+    );
+    const { description: offDescription, ...offShape } = DEVKIT_RULES[off]!;
+    expect(typeof offDescription).toBe('string');
+    expect(offShape).toStrictEqual({
+      matchManagers: ['dockerfile'],
+      matchFileNames: [`${CGA}/templates/**`],
+      matchDepNames: ['golang'],
+      enabled: false,
+    });
+    expect(off).toBeLessThan(DEVKIT_RULES.findIndex((r) => r.groupName === 'go toolchain'));
   });
 
   it('takes the create-gco-app prefixes from the deps rule after it, and sets none itself', () => {

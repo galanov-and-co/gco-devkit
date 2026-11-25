@@ -74,9 +74,7 @@
     },
     {
       "description": "One goose PR. create-gco-app's go.mod goose module (the gomod manager), which a scaffold's go.mod renders, postgres-migrate's Go migration program's go.mod goose (the gomod manager), which every migration image builds, and postgres-migrate's `goose-version` (the shared preset's custom manager), which every goose a project runs is built or run from, must move together: gco-doctor's goose-version rule (gco-doctor 4, gco-devkit#1002) fails a scaffold whose go.mod goose differs from its installed postgres-migrate's pin. Later packageRules win, so this takes goose out of 'gomod non-major dependencies', and `enabled: true` re-enables the gomod goose the shared preset disables in consuming projects, for these three files only. `toolchain-alignment.test.ts` fails a PR that moves one without the others. It commits as `deps(create-gco-app):` on a `renovate/create-gco-app-` branch, like every move inside create-gco-app (the rule below), so the group's one PR releases create-gco-app and, through the path release-please assigns it, postgres-migrate.",
-      "matchPackageNames": [
-        "github.com/pressly/goose/v3"
-      ],
+      "matchPackageNames": ["github.com/pressly/goose/v3"],
       "matchFileNames": [
         "tools/create-gco-app/dependencies/go/go.mod",
         "tools/postgres-migrate/goose-version",
@@ -89,9 +87,19 @@
       "enabled": true
     },
     {
-      "description": "One go toolchain PR. `toolchain-alignment.test.ts` holds every `golang:` tag in create-gco-app's Dockerfile templates to the scaffold go.mod's `go` line (`dependencies/go/go.mod`), and postgres-migrate's Go migration program's `toolchain` line to the same Go, which its migration image builds it with. Apart, each move is red: Renovate moved the golang tag alone and never the `go` line (#1486). So this rule and the next put all of them on one branch. `rangeStrategy: bump` makes the gomod manager move the `go` line, which it otherwise leaves alone; on the exact golang tags it is the same as replacing them. It comes after the `create-gco-app non-major` group, which leaves `golang` out. The program's `go` line is a floor and stays where it is. Both rules carry the `deps(create-gco-app):` prefix and branch prefix, as goose does, so the one PR releases create-gco-app and, through its path, postgres-migrate. The release-age gate judges the Docker tag by its last push and the Go release by its date, so for a few days after a Go release the go.mod side may land first and the branch stays red until the next run adds the tags.",
-      "matchManagers": ["dockerfile", "gomod"],
-      "matchFileNames": ["tools/create-gco-app/templates/**", "tools/create-gco-app/dependencies/go/go.mod"],
+      "description": "The golang FROM tags in create-gco-app's Dockerfile templates are read by the `golang` custom manager below, never by the dockerfile manager. Docker Hub dates a tag by its last push, and each rebuild moves that date, so under the release-age gate the tags would trail the Go release and move to a different version than the go.mod lines the go toolchain group moves with them. The custom manager dates them by go.dev, as the gomod manager dates the `go` and `toolchain` lines.",
+      "matchManagers": ["dockerfile"],
+      "matchFileNames": ["tools/create-gco-app/templates/**"],
+      "matchDepNames": ["golang"],
+      "enabled": false
+    },
+    {
+      "description": "One go toolchain PR. `toolchain-alignment.test.ts` holds every `golang:` tag in create-gco-app's Dockerfile templates to the scaffold go.mod's `go` line (`dependencies/go/go.mod`), and postgres-migrate's Go migration program's `toolchain` line to the same Go, which its migration image builds it with. Apart, each move is red: Renovate moved the golang tag alone and never the `go` line (#1486). So this rule and the next put all of them on one branch, every one of them looked up on go.dev (the `golang` custom manager reads the tags), so the release-age gate picks one version for all four. `rangeStrategy: bump` makes the gomod manager move the `go` line, which it otherwise leaves alone; on the exact golang tags it is the same as replacing them. It comes after the `create-gco-app non-major` group, which leaves `golang` out. The program's `go` line is a floor and stays where it is. Both rules carry the `deps(create-gco-app):` prefix and branch prefix, as goose does, so the one PR releases create-gco-app and, through its path, postgres-migrate.",
+      "matchManagers": ["custom.regex", "gomod"],
+      "matchFileNames": [
+        "tools/create-gco-app/templates/**",
+        "tools/create-gco-app/dependencies/go/go.mod"
+      ],
       "matchDepNames": ["golang", "go"],
       "rangeStrategy": "bump",
       "groupName": "go toolchain",
@@ -196,6 +204,14 @@
     }
   ],
   "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The golang FROM tags in create-gco-app's Dockerfile templates, looked up on go.dev (the `golang-version` datasource) rather than Docker Hub, for the go toolchain group: go.dev dates a release once, where Docker Hub's date moves with every rebuild of the tag. Only the version before `-alpine` is captured and replaced, so the written tag stays `X.Y.Z-alpine`. The dockerfile manager is disabled for these tags.",
+      "managerFilePatterns": ["/^tools/create-gco-app/templates/.+/Dockerfile\\.eta$/"],
+      "matchStrings": ["FROM\\s+(?:--\\S+\\s+)*golang:(?<currentValue>\\d+\\.\\d+\\.\\d+)-alpine"],
+      "depNameTemplate": "golang",
+      "datasourceTemplate": "golang-version"
+    },
     {
       "customType": "regex",
       "description": "The Renovate image the validate-renovate-config action runs (`IMAGE=` in `.github/actions/validate-renovate-config/validate.sh`), pinned by tag and digest. Renovate's github-actions manager reads `uses:` refs and not a script, so this manager is what keeps the pin current, moving the tag and the digest together. LOOKED UP ON DOCKER HUB, PULLED FROM GHCR: GHCR gives Renovate no release timestamps, so under the preset's 7-day `minimumReleaseAge` (default `timestamp-required`) every release would stay pending; `renovate/renovate` on Docker Hub carries the same releases with the same index digests, and `RENOVATE_DOCKER_MAX_PAGES: \"10\"` in devkit-renovate.yml stops before the 403 its tag listing answers on page 11. The replaced line stays the GHCR ref, and a digest that ever differed between the two would fail the bump PR's cold pull. `devkit-renovate-validator-action.unit.test.ts` asserts the capture, the lookup name and the page cap.",
