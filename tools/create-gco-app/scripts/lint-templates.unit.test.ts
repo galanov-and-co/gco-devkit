@@ -188,9 +188,10 @@ describe('T3: lintTemplates', () => {
 
   /**
    * Injected deps against fixture projects. `createProject` writes each shape's workspaces, and a root
-   * `openapi:codegen` when the shape has a worker; `fail` makes the matching command exit 1 or the named step throw.
+   * `openapi:codegen` when the shape has a worker; `fail` makes the matching command exit 1 or the named step throw;
+   * `omit` (`<shape>/<workspace>`) is a workspace the render leaves out.
    */
-  function harness(options: { base: string; env?: NodeJS.ProcessEnv; fail?: string }): Harness {
+  function harness(options: { base: string; env?: NodeJS.ProcessEnv; fail?: string; omit?: string }): Harness {
     const calls: Command[] = [];
     const lookupEnvs: NodeJS.ProcessEnv[] = [];
     const logs: string[] = [];
@@ -208,10 +209,13 @@ describe('T3: lintTemplates', () => {
           name: create.projectName,
           scripts: workers.length > 0 ? { 'openapi:codegen': 'pnpm exec openapi-codegen' } : {},
         });
-        for (const name of create.components.website ?? []) await workspace(root, `website/${name}`);
-        for (const name of workers) await workspace(root, `edge/workers/${name}`);
-        for (const name of create.components.mobile ?? []) await workspace(root, `mobile/${name}`, 'eslint.config.mjs');
-        await workspace(root, 'e2e');
+        const write = async (rel: string, config?: string) => {
+          if (`${path.basename(root)}/${rel}` !== options.omit) await workspace(root, rel, config);
+        };
+        for (const name of create.components.website ?? []) await write(`website/${name}`);
+        for (const name of workers) await write(`edge/workers/${name}`);
+        for (const name of create.components.mobile ?? []) await write(`mobile/${name}`, 'eslint.config.mjs');
+        await write('e2e');
         bound.set(root, {});
         return { unboundComponents: [], openapiCodegenPending: false };
       },
@@ -239,8 +243,10 @@ describe('T3: lintTemplates', () => {
         return {
           exitCode: failing ? 1 : 0,
           output: line.includes('--frozen-lockfile')
-            ? 'Content-addressable store is at: /store/v11\nProgress: resolved 10, reused 10, downloaded 0, added 10, done\n'
-            : `${line} output\n`,
+            ? 'Progress: resolved 10, reused 10, downloaded 0, added 10, done\n'
+            : line === 'pnpm store path'
+              ? '/store/v11\n'
+              : `${line} output\n`,
         };
       },
       releaseAgeDeps: ({ env }) => {
@@ -291,10 +297,21 @@ describe('T3: lintTemplates', () => {
     expect(lookupEnvs).toEqual(lockfileEnvs);
     expect(lookupEnvs).toHaveLength(2);
 
+    // The store each frozen install used, read right after it in the same directory and environment.
+    const frozen = calls.filter((c) => c.args.includes('--frozen-lockfile'));
+    const storePath = calls.filter((c) => c.args.join(' ') === 'store path');
+    expect(storePath).toHaveLength(2);
+    storePath.forEach((call, n) => {
+      expect(calls.indexOf(call)).toBe(calls.indexOf(frozen[n]!) + 1);
+      expect(call.cwd).toBe(frozen[n]!.cwd);
+      expect(call.env).toEqual(frozen[n]!.env);
+    });
+
     const lint = 'pnpm run lint:code';
     expect(relCalls(calls, gateDir)).toEqual([
       'two-worker: pnpm install --lockfile-only --ignore-scripts --reporter=append-only',
       'two-worker: pnpm install --frozen-lockfile --reporter=append-only',
+      'two-worker: pnpm store path',
       'two-worker: pnpm run openapi:codegen',
       `two-worker/e2e: ${lint}`,
       `two-worker/edge/workers/api: ${lint}`,
@@ -303,16 +320,21 @@ describe('T3: lintTemplates', () => {
       `two-worker/website/main: ${lint}`,
       'mobile-only: pnpm install --lockfile-only --ignore-scripts --reporter=append-only',
       'mobile-only: pnpm install --frozen-lockfile --reporter=append-only',
+      'mobile-only: pnpm store path',
       `mobile-only/e2e: ${lint}`,
       `mobile-only/mobile/app: ${lint}`,
     ]);
     expect(await exists(gateDir)).toBe(false);
   });
 
-  it("prints each frozen install's store line and final progress line", async () => {
+  it("logs the store each frozen install used and the install's final progress line", async () => {
     const { logs, deps } = harness({ base: await tempDir() });
     expect(await lintTemplates(deps)).toBe(0);
-    expect(logs.filter((l) => l.includes('Content-addressable store is at: /store/v11'))).toHaveLength(2);
+    for (const shape of ['two-worker', 'mobile-only']) {
+      const at = logs.indexOf(`lint:templates: ${shape}: pnpm store path (project root)`);
+      expect(at, shape).toBeGreaterThanOrEqual(0);
+      expect(logs[at + 1]).toBe('/store/v11');
+    }
     expect(logs.filter((l) => /Progress: resolved .* done/.test(l))).toHaveLength(2);
   });
 
@@ -334,6 +356,7 @@ describe('T3: lintTemplates', () => {
     ['createProject', 'createProject'],
     ['addBinding', 'addBinding'],
     ['useLocalDeps', 'useLocalDeps'],
+    ['pnpm store path', 'pnpm store path'],
   ] as const) {
     it(`fails naming ${named}, and keeps its directory, when ${fail} fails`, async () => {
       const base = await tempDir();
@@ -344,6 +367,23 @@ describe('T3: lintTemplates', () => {
       const kept = await readdir(base);
       expect(kept).toHaveLength(1);
       expect(failure).toContain(path.join(base, kept[0]!));
+    });
+  }
+
+  for (const omit of ['two-worker/edge/workers/edge', 'mobile-only/mobile/app']) {
+    it(`fails naming ${omit}, and keeps its directory, when the render leaves it out`, async () => {
+      const base = await tempDir();
+      const { calls, logs, deps } = harness({ base, omit });
+      expect(await lintTemplates(deps)).toBe(1);
+      const failure = logs.join('\n');
+      expect(failure).toContain(omit.slice(omit.indexOf('/') + 1));
+      expect(failure).toMatch(/expected lint workspaces missing/);
+      const kept = await readdir(base);
+      expect(kept).toHaveLength(1);
+      expect(failure).toContain(path.join(base, kept[0]!));
+      // No lint ran in the project missing a workspace.
+      const project = path.join(base, kept[0]!, omit.slice(0, omit.indexOf('/')));
+      expect(calls.filter((c) => c.cwd.startsWith(project) && c.args.join(' ') === 'run lint:code')).toEqual([]);
     });
   }
 

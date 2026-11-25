@@ -277,10 +277,13 @@ async function lintShape(shape: Shape, projectDir: string, deps: GateDeps): Prom
   const install = await run(projectDir, installArgs);
   if (install.exitCode !== 0) throw failure(`pnpm ${installArgs.join(' ')}`, install);
   // The store and the download count show on the fleet whether the runner's bound store served the install.
-  const lines = install.output.split('\n');
-  for (const line of lines.filter((l) => l.includes('Content-addressable store is at'))) deps.log(line.trim());
-  const progress = lines.filter((l) => /Progress: resolved .* done/.test(l)).at(-1);
+  // The scaffold's pinned pnpm does not print its store during an install, so the gate asks for it.
+  const progress = install.output.split('\n').filter((l) => /Progress: resolved .* done/.test(l)).at(-1);
   if (progress !== undefined) deps.log(progress.trim());
+  deps.log(`lint:templates: ${shape.name}: pnpm store path (project root)`);
+  const store = await run(projectDir, ['store', 'path']);
+  if (store.exitCode !== 0) throw failure('pnpm store path', store);
+  deps.log(store.output.trim());
 
   const root = JSON.parse(await readFile(path.join(projectDir, 'package.json'), 'utf8')) as {
     scripts?: Record<string, string>;
