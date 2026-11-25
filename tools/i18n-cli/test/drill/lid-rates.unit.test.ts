@@ -42,11 +42,21 @@ describe('the passage-level language-ID rate', () => {
     expect([row?.counted, row?.passages, row?.failed]).toEqual([false, 1, 0]);
   });
 
-  it('reads the final catalog as literal text in en.json order', () => {
+  it('judges a passage of short values only as translate does: it fails only when read as English', async () => {
+    const short = Array.from({ length: 6 }, (_, i) => ({ key: `s${i}`, text: `palabra${i} corta` }));
+    const sibling: LanguageId = { label: (texts) => Promise.resolve(texts.map(() => ({ label: 'xxx_Latn', p: 0.9 }))), close: () => Promise.resolve(undefined) };
+    const [read] = await lidRates(sibling, { [on.code]: short });
+    expect([read?.passages, read?.failed]).toEqual([1, 0]);
+    const [english] = await lidRates(fake, { [on.code]: short.map((v) => ({ ...v, text: `${v.text} WRONG` })) });
+    expect([english?.passages, english?.failed]).toEqual([2, 2]);
+  });
+
+  it('reads the final catalog as translate does, in en.json order: literal text without the keep terms', () => {
     const root = mkdtempSync(path.join(tmpdir(), 'gco-i18n-lid-rates-'));
     mkdirSync(path.join(root, 'i18n'));
-    writeFileSync(path.join(root, 'i18n/en.json'), JSON.stringify({ 'k.two': { message: 'Hi {name}', context: 'c' }, 'k.one': { message: 'Bye', context: 'c' } }));
-    writeFileSync(path.join(root, `i18n/${on.code}.json`), JSON.stringify({ 'k.one': 'Adios', 'k.two': 'Hola {name}' }));
+    writeFileSync(path.join(root, '.gco.spec.json'), JSON.stringify({ i18n: { keep: ['Nightale'] } }));
+    writeFileSync(path.join(root, 'i18n/en.json'), JSON.stringify({ 'k.two': { message: 'Hi {name}', context: 'c' }, 'k.one': { message: 'Bye Nightale', context: 'c' } }));
+    writeFileSync(path.join(root, `i18n/${on.code}.json`), JSON.stringify({ 'k.one': 'Adios Nightale', 'k.two': 'Hola {name}' }));
     const texts = literalTexts(root, [on.code])[on.code];
     expect(texts?.map((t) => t.key)).toEqual(['k.two', 'k.one']);
     expect(texts?.[1]?.text).toBe('Adios');

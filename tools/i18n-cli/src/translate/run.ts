@@ -30,7 +30,7 @@ import type { BriefContext } from './brief.js';
 import { ledgerOf, reserve, settleCall, SpendStop } from './budget.js';
 import type { Spend } from './budget.js';
 import type { Cell, Item, ModelClient, Reply, Request, ReviewItem, Verdict } from './client.js';
-import { correctiveNote, labelled, mislabelled, passages, readText } from './lid/index.js';
+import { correctiveNote, labelled, mislabelled, passageOf, passages, readText } from './lid/index.js';
 import type { LanguageId, Mislabelled, Passage } from './lid/index.js';
 import { keyProblems, languagePlan, plan, redoProblems } from './plan.js';
 import type { LanguagePlan, Mode, PlanOptions, Unit } from './plan.js';
@@ -284,7 +284,7 @@ async function runBatch(session: Session, tag: string, batch: BatchRun): Promise
   return { states, verdict };
 }
 
-/** What language-ID reads of `state`'s version: its literal text without the `keep` terms, empty when too short (lid/). */
+/** What language-ID reads of `state`'s version: its literal text without the `keep` terms (lid/). */
 function lidText(session: Session, tag: string, state: State): { key: string; text: string } {
   const { key } = state.unit;
   const compiled = compileTranslation({ [key]: state.valid! }, { locale: tag, source: session.source });
@@ -335,7 +335,7 @@ async function languageId(session: Session, tag: string, input: { batch: BatchRu
   const units = done.states.filter((s) => notes.has(s.unit.key)).map((s) => s.unit);
   const retry = await runBatch(session, tag, { units, features: batch.features, catalog: batch.catalog, cells: batch.cells, notes });
   for (const state of retry.states) if (state.valid !== undefined) byKey.set(state.unit.key, state);
-  const again = await mislabelled(lid, tag, first.map(({ passage }) => ({ keys: passage.keys, text: texts(passage.keys).map((t) => t.text).join(' ') })));
+  const again = await mislabelled(lid, tag, first.map(({ passage }) => passageOf(texts(passage.keys))));
   labelStates(byKey, pooled, again);
   return { states: done.states.map((s) => byKey.get(s.unit.key)!), verdict: lower(done.verdict, retry.verdict) };
 }
@@ -404,9 +404,10 @@ function record(session: Session, tag: string, input: { states: readonly State[]
     const { translator, reviewer, singleProvider } = state.cells;
     // No passage held this version: a failure read on the one it replaces stays, whether read in this run or recorded
     // for the value the catalog held, unless language-ID does not label the language or the version has no text for it
-    // to read (under 30 characters without the keep terms). A failure is of a value: where the catalog held none for the key, the lock's record keeps none.
+    // to read without the keep terms. A failure is of a value: where the catalog held none for the key, the lock's record
+    // keeps none.
     const earlier = state.lid !== undefined || (held && entries[key]?.['lid'] === 'failed');
-    const unread = state.read !== true && labelled(tag) && earlier && lidText(session, tag, state).text.trim() !== '';
+    const unread = state.read !== true && labelled(tag) && earlier && lidText(session, tag, state).text !== '';
     const read = state.lid === undefined ? undefined : `language-ID read ${state.lid}`;
     const mislabel = state.read === true ? read : unread ? UNREAD : undefined;
     const entry: Entry = {

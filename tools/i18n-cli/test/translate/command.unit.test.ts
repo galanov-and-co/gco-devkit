@@ -15,7 +15,7 @@ import { lidProblems } from '../../src/translate/lid/model.js';
 import { DEFAULT_ROW, RETRY_ROW, rowCells } from '../../src/translate/route.js';
 import { translate } from '../../src/translate/run.js';
 import { copyFixture, read, readJson, runSync, writeJson } from '../helpers.js';
-import { CELLS, fakeLid, KEEP, tier3Read, tier3With } from './prompts.js';
+import { CELLS, fakeLid, KEEP, tier3With } from './prompts.js';
 
 const FLAGS = ['--go-ahead', 'owner-2026-09-30.a', '--max-calls', '20', '--max-output-tokens', '100000'];
 
@@ -563,7 +563,7 @@ describe('gco-i18n translate', () => {
     }
 
     it('with language-ID failures on record', async () => {
-      const root = tier3Read();
+      const root = synced('tier3');
       await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['gn'], lid: fakeLid('gn', () => 'eng_Latn') });
       expect(record(root, 'gn')).toMatchObject({ keys: 5, failing: 5, lid: { failed: 5 } });
       const ship = (on: boolean): void => {

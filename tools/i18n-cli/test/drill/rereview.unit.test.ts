@@ -60,11 +60,11 @@ function step5(overrides: { catalog?: Record<string, string>; recorded?: Languag
 
 /** A marker long enough that five short labels pool into one passage. */
 const MARK = 'QQ ooooo ooooo ooooo';
-/** A fake GlotLID: a passage holding `QQ` reads as Spanish, any other as the language's seed. */
+/** A fake GlotLID: a passage holding `QQ` reads as English (its passages are of short labels, which fail only as English), any other as the seed. */
 const lidFake = (seen: string[][] = []): LanguageId => ({
   label: (texts) => {
     seen.push([...texts]);
-    return Promise.resolve(texts.map((t) => ({ label: t.includes('QQ') ? 'spa_Latn' : 'gug_Latn', p: 0.9 })));
+    return Promise.resolve(texts.map((t) => ({ label: t.includes('QQ') ? 'eng_Latn' : 'gug_Latn', p: 0.9 })));
   },
   close: () => Promise.resolve(),
 });
@@ -134,7 +134,7 @@ describe('the re-review', () => {
     expect(done.batches[0]).toMatchObject({ corrective: FIRST, retried: FIRST });
     for (const k of FIRST) expect(done.entries[k]).toMatchObject({ translator: { model: 'fable' } });
     for (const k of FIRST) expect(done.entries[k]?.['lid']).toBeUndefined();
-    // The retried keys keep step 5's marked text, now read as Spanish.
+    // The retried keys keep step 5's marked text, now read as English.
     for (const k of RETRIED) expect(done.entries[k]).toMatchObject({ lid: 'failed', translator: { model: 'fable' } });
     expect(done.record.lid).toMatchObject({ failed: RETRIED.length });
   });
@@ -167,7 +167,7 @@ describe('the re-review', () => {
     const spender = new Spender(path.join(scratch(), 'l.lock'), { goAhead: 'g', maxCalls: 50, maxOutputTokens: 1_000_000 }, client);
     await rereview(spender, step5({ catalog: marked }), cells, lidFake());
     const corrective = client.requests.find((r) => r.kind === 'translate');
-    expect(corrective?.items.map((i) => i.note)).toEqual(FIRST.map(() => expect.stringContaining('read this text as spa_Latn') as string));
+    expect(corrective?.items.map((i) => i.note)).toEqual(FIRST.map(() => expect.stringContaining('read this text as eng_Latn') as string));
   });
 
   it('retries every first-pass key after a "cannot" verdict and takes the retry\'s verdict for the batch', async () => {

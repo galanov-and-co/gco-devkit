@@ -71,18 +71,3 @@ export function tier3With(tag: string, keep: readonly string[] = KEEP): string {
   runSync(root);
   return root;
 }
-
-/**
- * The tier3 fixture with its English lengthened so that each value is one language-ID reads (30–59 code points without
- * the keep terms): a key alone makes no passage, and keys together make one. Synced.
- */
-export function tier3Read(): string {
-  const root = copyFixture('tier3');
-  const en = readJson<Record<string, { message: string; maxLength?: number }>>(root, 'i18n/en.json');
-  en['home.title'] = { ...en['home.title']!, message: 'Welcome to the stories you read each night', maxLength: 60 };
-  en['home.greeting'] = { ...en['home.greeting']!, message: 'Hello, {name}! Your stories are waiting.' };
-  en['library.count'] = { ...en['library.count']!, message: '{count, plural, one {# story is waiting in your library} other {# stories are waiting in your library}}' };
-  writeJson(root, 'i18n/en.json', en);
-  runSync(root);
-  return root;
-}

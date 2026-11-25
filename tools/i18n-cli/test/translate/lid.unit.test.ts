@@ -6,12 +6,12 @@ import { readLock, writeLock } from '../../src/lock/format.js';
 import { LOCK_FILE, SPEC_FILE } from '../../src/product.js';
 import { fakeClient, fakeTranslation } from '../../src/translate/client.js';
 import type { Item, Request, TranslateRequest, Verdict } from '../../src/translate/client.js';
-import { acceptedLabels, acceptedOf, correctiveNote, labelled, mislabelled, PASSAGE, passages, readText, SENTENCE } from '../../src/translate/lid/index.js';
+import { acceptedLabels, acceptedOf, correctiveNote, fails, isShort, labelled, mislabelled, PASSAGE, passageOf, passages, readText, SENTENCE } from '../../src/translate/lid/index.js';
 import { downloadCommand, lidProblems, MODEL, MODEL_ENV, modelPath } from '../../src/translate/lid/model.js';
 import { DEFAULT_ROW, RETRY_ROW } from '../../src/translate/route.js';
 import { translate } from '../../src/translate/run.js';
 import { copyFixture, lines, read, readJson, runCheck, runSync, write, writeJson } from '../helpers.js';
-import { CELLS, fakeLid, KEEP, OPUS, RETRY, tier3Read } from './prompts.js';
+import { CELLS, fakeLid, KEEP, OPUS, RETRY } from './prompts.js';
 
 const lockOf = (root: string) => readLock(path.join(root, LOCK_FILE));
 const summary = (requests: readonly { kind: string; language: string; items: readonly { key: string }[] }[]) =>
@@ -19,6 +19,25 @@ const summary = (requests: readonly { kind: string; language: string; items: rea
 
 function synced(fixture: string): string {
   const root = copyFixture(fixture);
+  runSync(root);
+  return root;
+}
+
+const failedKeys = (root: string): string[] =>
+  Object.entries(lockOf(root).entries['gn'] ?? {})
+    .filter(([, entry]) => entry['lid'] === 'failed')
+    .map(([key]) => key)
+    .sort();
+
+const SHORT_KEYS = ['home.greeting', 'home.title', 'legal.terms', 'library.count', 'seo.home.title'];
+
+/** The tier3 fixture with every value under 30 code points without the keep terms: one batch, one short passage. Synced. */
+function tier3Short(): string {
+  const root = copyFixture('tier3');
+  const en = readJson<Record<string, { message: string }>>(root, 'i18n/en.json');
+  en['legal.terms'] = { ...en['legal.terms']!, message: 'Read the <link>terms</link> first.' };
+  en['seo.home.title'] = { ...en['seo.home.title']!, message: 'Stories for every night' };
+  writeJson(root, 'i18n/en.json', en);
   runSync(root);
   return root;
 }
@@ -33,7 +52,7 @@ describe('language-ID: passages', () => {
   it('counts code points, collapses whitespace and skips empty values', () => {
     expect(passages([{ key: 'a', text: 'ñ'.repeat(59) }])).toEqual([]);
     expect(passages([{ key: 'a', text: '  x \n y  ' }, { key: 'b', text: ' ' }, { key: 'c', text: 'z'.repeat(60) }])).toEqual([
-      { keys: ['a', 'c'], text: `x y ${'z'.repeat(60)}` },
+      { keys: ['a', 'c'], text: `x y ${'z'.repeat(60)}`, short: false },
     ]);
   });
 
@@ -41,34 +60,51 @@ describe('language-ID: passages', () => {
     expect(passages([{ key: 'a', text: 'Hola' }, { key: 'b', text: 'mundo' }])).toEqual([]);
   });
 
-  it('reads a value of at least 30 code points without the keep terms; a shorter one gives nothing to read', () => {
-    expect(SENTENCE).toBe(30);
-    // A product's ff shell labels and titles, which GlotLID read as wol_Latn and por_Latn one passage at a time.
-    for (const text of ['Seŋo', 'Les hello', 'Jokkondir konte walla fedde', 'Hebilin ', 'Kojome 50 000 GitHub Actions mehre']) {
-      expect(readText(text, ['GitHub Actions', 'GitHub'])).toBe('');
-    }
-    expect(readText('x'.repeat(29), [])).toBe('');
-    expect(readText('x'.repeat(30), [])).toBe('x'.repeat(30));
-    // Longest term first, so "GitHub" never splits "GitHub Actions"; whitespace collapses around what is taken out.
+  it('reads a value without the keep terms, longest term first, its whitespace collapsed', () => {
+    // Longest term first, so "GitHub" never splits "GitHub Actions".
     expect(readText('Jokku GitHub e Oracle Cloud ngam waawa gollinde golle GitHub Actions maa.', ['GitHub', 'GitHub Actions', 'Oracle Cloud'])).toBe(
       'Jokku e ngam waawa gollinde golle maa.',
     );
+    expect(readText('Kojome 50 000 GitHub Actions mehre', ['GitHub Actions'])).toBe('Kojome 50 000 mehre');
+    expect(readText('  Nightale ', ['Nightale'])).toBe('');
+  });
+
+  it('a value is short under 30 code points, counted in code points outside the BMP too', () => {
+    expect(SENTENCE).toBe(30);
+    // Adlam, the script of Fula: each letter is one code point and two UTF-16 units.
+    const adlam = (n: number) => '𞤀'.repeat(n);
+    expect('𞤀'.length).toBe(2);
+    expect([29, 30, 31].map((n) => isShort(adlam(n)))).toEqual([true, false, false]);
+    expect([29, 30, 31].map((n) => passageOf([{ key: 'a', text: adlam(n) }]).short)).toEqual([true, false, false]);
+    expect([29, 30, 31].map((n) => isShort('x'.repeat(n)))).toEqual([true, false, false]);
+  });
+
+  it('a passage pooled only from short values fails only when read as English; ff accepts Adamawa Fulfulde (fub_Latn)', async () => {
+    // A product's ff site-shell strings, every one under 30 code points, which GlotLID read as fub_Latn (Adamawa Fulfulde).
+    const shell = ['Seŋ', 'Seŋ konte walla fedde', 'Ɗereeji', 'Lesre', 'Suturo', 'Naat', 'Yaltu', 'Sarɗiiji'];
+    const pooled = passages(shell.map((text, i) => ({ key: `web.shell.${i}`, text })));
+    expect(pooled.map((p) => p.short)).toEqual([true]);
+    // A close sibling's or a neighbour's label passes: GlotLID's label on a few words is often a sibling's.
+    for (const label of ['fuv_Latn', 'fub_Latn', 'wol_Latn', 'wal_Latn', 'sme_Latn']) expect(await mislabelled(fakeLid('ff', () => label), 'ff', pooled)).toEqual([]);
+    // Untranslated English fails, whatever its script label.
+    for (const label of ['eng_Latn', 'eng_Dsrt']) expect(await mislabelled(fakeLid('ff', () => label), 'ff', pooled)).toEqual([{ passage: pooled[0], label }]);
+  });
+
+  it('a passage holding any value of 30 code points or more keeps the normal rule', async () => {
+    const long = 'Jokkondir konte maa e fedde maa ngam waawde huutoraade jaaɓnirgal ngal.';
+    const pooled = passages([{ key: 'a', text: 'Seŋ' }, { key: 'b', text: long }]);
+    expect(pooled.map((p) => [p.keys, p.short])).toEqual([[['a', 'b'], false]]);
+    expect(await mislabelled(fakeLid('ff', () => 'fuv_Latn'), 'ff', pooled)).toEqual([]);
+    for (const label of ['wol_Latn', 'eng_Latn']) expect(await mislabelled(fakeLid('ff', () => label), 'ff', pooled)).toEqual([{ passage: pooled[0], label }]);
+    // An accepted label never fails, short or not; English accepted for a language would pass.
+    expect(fails({ keys: ['a'], text: 'x', short: true }, 'eng_Latn', ['eng_Latn'])).toBe(false);
   });
 
   it('a value long enough to read in another language still fails, kept terms or not', async () => {
     const wrong = 'Connect your account or your organisation to GitHub before you deploy the runners.';
     const pooled = passages([{ key: 'web.wrong', text: readText(wrong, ['GitHub']) }]);
-    expect(pooled).toEqual([{ keys: ['web.wrong'], text: 'Connect your account or your organisation to before you deploy the runners.' }]);
+    expect(pooled).toEqual([{ keys: ['web.wrong'], text: 'Connect your account or your organisation to before you deploy the runners.', short: false }]);
     expect(await mislabelled(fakeLid('ff', () => 'eng_Latn'), 'ff', pooled)).toEqual([{ passage: pooled[0], label: 'eng_Latn' }]);
-  });
-
-  it('ff accepts Adamawa Fulfulde (fub_Latn), a Fula member, and no other language', async () => {
-    // A product's ff site-shell strings, which GlotLID read as fub_Latn (Adamawa Fulfulde).
-    const shell = ['Seŋ', 'Seŋ konte walla fedde', 'Ɗereeji', 'Lesre', 'Suturo', 'Naat', 'Yaltu', 'Sarɗiiji'];
-    const pooled = passages(shell.map((text, i) => ({ key: `web.shell.${i}`, text })));
-    expect(pooled).toHaveLength(1);
-    for (const label of ['fuv_Latn', 'fub_Latn']) expect(await mislabelled(fakeLid('ff', () => label), 'ff', pooled)).toEqual([]);
-    for (const label of ['wol_Latn', 'wal_Latn']) expect(await mislabelled(fakeLid('ff', () => label), 'ff', pooled)).toEqual([{ passage: pooled[0], label }]);
   });
 
   it("labels Tiers 2–3 with lid on; accepted labels are the registry's (the seed alone when it lists none)", () => {
@@ -152,30 +188,33 @@ describe('language-ID: the run', () => {
     ]);
   });
 
-  it('reads no value under 30 characters and no keep term: the short values are written, unread', async () => {
+  it('reads each value without the keep terms, short ones pooled with the rest', async () => {
     const root = synced('tier3');
     const lid = fakeLid('gn');
     await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['gn'], lid });
     const gn = readJson<Record<string, string>>(root, 'i18n/gn.json');
-    // tier3's values: only legal.terms and seo.home.title reach 30 characters; together they make one passage.
     expect(lid.texts).toHaveLength(1);
-    expect(lid.texts[0]).toContain(fakeTranslation('Bedtime stories for every night', 'gn', KEEP));
-    expect(lid.texts[0]).not.toContain(gn['home.title']!.replace('Nightale', '').trim());
-    for (const text of lid.texts) expect(text).not.toContain('Nightale');
+    // home.title is "Welcome to Nightale": short, read without its keep term.
+    expect(lid.texts[0]).toContain(gn['home.title']!.replace('Nightale', '').trim());
+    expect(lid.texts[0]).not.toContain('Nightale');
   });
 
-  it('a short key that failed before keeps no failure when written again: language-ID has nothing to read in it', async () => {
-    const root = tier3Read();
-    await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['gn'], lid: fakeLid('gn', () => 'grn_Latn') });
-    expect(lockOf(root).entries['gn']?.['home.title']?.['lid']).toBe('failed');
-    const en = readJson<Record<string, { message: string }>>(root, 'i18n/en.json');
-    (en['home.title'] as { message: string }).message = 'Welcome to Nightale';
-    writeJson(root, 'i18n/en.json', en);
-    const lid = fakeLid('gn');
-    const result = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['gn'], keys: ['home.title'], lid });
-    expect(lid.texts).toEqual([]);
-    expect(result.languages['gn']?.lid).toEqual([]);
-    expect(lockOf(root).entries['gn']?.['home.title']?.['lid']).toBeUndefined();
+  it('a batch of short values only: read as a sibling language it passes; read as English its keys are retried and fail', async () => {
+    const root = tier3Short();
+    const sibling = fakeLid('gn', () => 'grn_Latn');
+    const passed = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['gn'], lid: sibling });
+    expect(sibling.texts).toHaveLength(1);
+    expect(passed.languages['gn']?.lid).toEqual([]);
+    expect(failedKeys(root)).toEqual([]);
+
+    const english = tier3Short();
+    const lid = fakeLid('gn', () => 'eng_Latn');
+    const client = fakeClient({ keep: KEEP });
+    const failed = await translate(english, { client, cells: CELLS, only: ['gn'], lid });
+    expect(lid.texts).toHaveLength(2);
+    expect(summary(client.requests).map((s) => s.split(' ')[0])).toEqual(['translate', 'review', 'translate', 'review']);
+    expect(new Set((failed.languages['gn']?.lid ?? []).map((o) => o.reason))).toEqual(new Set(['language-ID read eng_Latn']));
+    expect(failedKeys(english)).toEqual(SHORT_KEYS);
   });
 
   it('never labels Tier 0 or Tier 1 languages', async () => {
@@ -191,15 +230,10 @@ describe('language-ID: the run', () => {
 describe('language-ID: a failure is cleared only by a passage that passes', () => {
   const KEYS = ['home.greeting', 'home.title', 'legal.terms', 'library.count', 'seo.home.title'];
   const UNREAD = 'language-ID failed its earlier value and read no passage holding this one (60 characters make one): name it with more keys in --keys';
-  const failedKeys = (root: string): string[] =>
-    Object.entries(lockOf(root).entries['gn'] ?? {})
-      .filter(([, entry]) => entry['lid'] === 'failed')
-      .map(([key]) => key)
-      .sort();
 
   /** tier3's `gn` as a run leaves it when every passage reads as another language: every model key `lid: failed`. */
   async function failing(): Promise<string> {
-    const root = tier3Read();
+    const root = synced('tier3');
     await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['gn'], lid: fakeLid('gn', () => 'grn_Latn') });
     expect(failedKeys(root)).toEqual(KEYS);
     return root;
@@ -220,7 +254,7 @@ describe('language-ID: a failure is cleared only by a passage that passes', () =
   it('a plain run that translates one short stale key keeps its failure the same way', async () => {
     const root = await failing();
     const en = readJson<Record<string, { message: string }>>(root, 'i18n/en.json');
-    (en['home.title'] as { message: string }).message = 'Welcome back to the stories you read each night';
+    (en['home.title'] as { message: string }).message = 'Welcome back to Nightale';
     writeJson(root, 'i18n/en.json', en);
     const lid = fakeLid('gn');
     const result = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['gn'], lid });
@@ -234,22 +268,21 @@ describe('language-ID: a failure is cleared only by a passage that passes', () =
     const lid = fakeLid('gn');
     const together = KEYS.filter((key) => key !== 'seo.home.title');
     const result = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['gn'], keys: together, lid });
-    expect(lid.texts).toHaveLength(2);
-    for (const text of lid.texts) expect([...text].length).toBeGreaterThanOrEqual(PASSAGE);
+    expect(lid.texts).toHaveLength(1);
+    expect([...(lid.texts[0]!)].length).toBeGreaterThanOrEqual(PASSAGE);
     expect(result.languages['gn']?.lid).toEqual([]);
     expect(failedKeys(root)).toEqual(['seo.home.title']);
     expect(lockOf(root).languages['gn']).toMatchObject({ keys: 5, failing: 1, lid: { failed: 1 } });
   });
 
   it('a version from the retry row that no passage holds keeps the failure read on the version it replaces', async () => {
-    const root = tier3Read();
+    const root = synced('tier3');
     // The retry row answers one key only, so the values it replaces hold under 60 code points and make no passage.
     const translateOne = (item: Item, request: TranslateRequest) =>
       request.cell.row === RETRY_ROW && item.key !== 'home.title' ? undefined : { message: fakeTranslation(item.english, request.language, KEEP) };
     const lid = fakeLid('gn', () => 'grn_Latn');
     const result = await translate(root, { client: fakeClient({ keep: KEEP, translate: translateOne }), cells: CELLS, retry: RETRY, only: ['gn'], lid });
-    // Two passages, labelled again after the corrective retry; the retry row's one value makes none.
-    expect(lid.texts).toHaveLength(4);
+    expect(lid.texts).toHaveLength(2);
     expect(failedKeys(root)).toEqual(KEYS);
     const reasons = Object.fromEntries((result.languages['gn']?.lid ?? []).map((o) => [o.key, o.reason]));
     expect(reasons).toEqual({ ...Object.fromEntries(KEYS.map((key) => [key, 'language-ID read grn_Latn'])), 'home.title': UNREAD });
