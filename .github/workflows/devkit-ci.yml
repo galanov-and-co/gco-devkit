@@ -933,8 +933,10 @@ jobs:
     #   The job's own `permissions:` below replaces the workflow's, so `actions: write` is all its token holds; a write
     #   scope keeps it off the fleet (`devkit/rules/reusable-workflows.md` §10). It checks nothing out.
     runs-on: ubuntu-latest
-    # Stops a hung call: 2 x the longest measured run, rounded up to 5 (§13). Sample: n=1, 2026-11-25, 5 s from start
-    # to end (the cancel step 1 s), so 5.
+    # Stops a hung call: 2 x the longest measured run, rounded up to 5 (§13). Sample: n=1, 2026-11-25 UTC, 5 s from
+    # start to end (the cancel step 1 s), so 5.
+    # Departure from §13: the job ends cancelled, by its own cancel, after every step succeeded, so its length is whole
+    # and counts.
     timeout-minutes: 5
     permissions:
       actions: write
