@@ -1,8 +1,8 @@
 {
   "name": "@galanov-and-co/do-scheduler",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
-  "description": "The one owner of a Durable Object's alarm: tasks by name and ref in a table the scheduler creates itself, attempts with backoff, and an alarm set only when its time changes",
+  "description": "The one owner of a Durable Object's alarm: tasks by name and ref in a table the scheduler creates itself, attempts with backoff, and an alarm set only when its time may change",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/galanov-and-co/gco-devkit.git",

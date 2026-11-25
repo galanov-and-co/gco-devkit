@@ -150,16 +150,210 @@ describe('run', () => {
     expect(await alarmOf(stub)).toBe(T0 + 5 * MINUTE);
   });
 
-  it('runs every due task in one run, a batch at a time, in due order', async () => {
+  it('runs every due task once, in due order, at most 50 a wake, each next wake armed', async () => {
     const stub = freshObject();
     for (let index = 0; index < 120; index++) {
       await stub.schedule('ok', { ref: `r${String(index).padStart(3, '0')}`, at: T0 - index });
     }
-    expect(await runDurableObjectAlarm(stub)).toBe(true);
-    expect(journal).toHaveLength(120);
-    expect(journal[0]?.ref).toBe('r119');
-    expect(journal[119]?.ref).toBe('r000');
+    const perWake: number[] = [];
+    for (let wake = 0; wake < 3; wake++) {
+      const before = journal.length;
+      expect(await runDurableObjectAlarm(stub)).toBe(true);
+      perWake.push(journal.length - before);
+    }
+    expect(perWake).toEqual([50, 50, 20]);
+    expect(journal.map((entry) => entry.ref)).toEqual(
+      Array.from({ length: 120 }, (_value, index) => `r${String(119 - index).padStart(3, '0')}`),
+    );
+    expect(await runDurableObjectAlarm(stub)).toBe(false);
     await inObject(stub, (_instance, state) => {
+      expect(rows(state)).toEqual([]);
+    });
+  });
+
+  for (const [variant, offset] of [
+    ['now', 0],
+    ['a past time', -MINUTE],
+  ] as const) {
+    it(`a chain of new refs due at ${variant} runs 50 links a wake, so the breaker counts it`, async () => {
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await inObject(freshObject(), async (_instance, state) => {
+        let links = 0;
+        const scheduler = createScheduler(
+          state,
+          {
+            link: {
+              run: async ({ ref }) => {
+                links += 1;
+                // Bounded, so a wake that never stops fails here rather than hanging the test.
+                if (links < 1_000) {
+                  await scheduler.schedule('link', {
+                    ref: String(Number(ref) + 1),
+                    at: Date.now() + offset,
+                  });
+                }
+              },
+            },
+          },
+          { maxWakesPerHour: 2 },
+        );
+        await scheduler.schedule('link', { ref: '0', at: T0 });
+        const perWake: number[] = [];
+        for (let wake = 0; wake < 3; wake++) {
+          const before = links;
+          await scheduler.alarm();
+          perWake.push(links - before);
+        }
+        expect(perWake).toEqual([50, 50, 50]);
+        expect((await scheduler.status()).trip).not.toBeNull();
+        expect(await state.storage.getAlarm()).toBeNull();
+      });
+      expect(errors.mock.calls.map(([line]) => (line as { event?: unknown }).event)).toEqual([
+        'scheduler_breaker_tripped',
+      ]);
+    });
+  }
+
+  it('a handler that schedules 60 due refs: its wake runs 50 handlers, the next the other 11', async () => {
+    await inObject(freshObject(), async (_instance, state) => {
+      let runs = 0;
+      const scheduler = createScheduler(state, {
+        fan: {
+          run: async () => {
+            runs += 1;
+            for (let index = 0; index < 60; index += 1) {
+              await scheduler.schedule('leaf', { ref: String(index), at: Date.now() });
+            }
+          },
+        },
+        leaf: {
+          run: () => {
+            runs += 1;
+          },
+        },
+      });
+      await scheduler.schedule('fan', { at: T0 });
+      const perWake: number[] = [];
+      for (let wake = 0; wake < 2; wake += 1) {
+        const before = runs;
+        await scheduler.alarm();
+        perWake.push(runs - before);
+      }
+      expect(perWake).toEqual([50, 11]);
+      expect(rows(state)).toEqual([]);
+    });
+  });
+
+  it('a row a handler cancels before its turn does not count toward the 50', async () => {
+    await inObject(freshObject(), async (_instance, state) => {
+      const ran: string[] = [];
+      const scheduler = createScheduler(state, {
+        t: {
+          run: async ({ ref }) => {
+            ran.push(String(ref));
+            if (ref === 'r00') {
+              await scheduler.cancel('t', { ref: 'r01' });
+            }
+          },
+        },
+      });
+      for (let index = 0; index < 51; index += 1) {
+        await scheduler.schedule('t', {
+          ref: `r${String(index).padStart(2, '0')}`,
+          at: T0 - 100 + index,
+        });
+      }
+      await scheduler.alarm();
+      expect(ran).toHaveLength(50);
+      expect(rows(state)).toEqual([]);
+    });
+  });
+
+  it('a row its handler schedules again for a time already past runs once a wake', async () => {
+    await inObject(freshObject(), async (_instance, state) => {
+      let runs = 0;
+      const scheduler = createScheduler(state, {
+        again: {
+          run: async () => {
+            runs += 1;
+            if (runs < 3) {
+              await scheduler.schedule('again', { at: Date.now() - runs });
+            }
+          },
+        },
+      });
+      await scheduler.schedule('again', { at: T0 });
+      await scheduler.alarm();
+      expect(runs).toBe(1);
+    });
+  });
+
+  it('a follow-up task a handler schedules for now runs once, in the same wake, and no row is lost', async () => {
+    await inObject(freshObject(), async (_instance, state) => {
+      const ran: string[] = [];
+      const scheduler = createScheduler(state, {
+        first: {
+          run: async () => {
+            ran.push('first');
+            await scheduler.schedule('second', { at: Date.now() });
+          },
+        },
+        second: {
+          run: () => {
+            ran.push('second');
+          },
+        },
+        later: { run: () => undefined },
+      });
+      await scheduler.schedule('first', { at: T0 });
+      await scheduler.schedule('later', { at: T0 + MINUTE });
+      await scheduler.alarm();
+      expect(ran).toEqual(['first', 'second']);
+      expect(rows(state).map((row) => [row.task, row.due_at])).toEqual([['later', T0 + MINUTE]]);
+      expect(await state.storage.getAlarm()).toBe(T0 + MINUTE);
+    });
+  });
+
+  it('a concurrent schedule() of a row read but not yet reached moves it, and it runs once at its new time', async () => {
+    await inObject(freshObject(), async (_instance, state) => {
+      const ran: string[] = [];
+      let release = (): void => undefined;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let entered = (): void => undefined;
+      const started = new Promise<void>((resolve) => {
+        entered = resolve;
+      });
+      const scheduler = createScheduler(state, {
+        hold: {
+          run: async () => {
+            ran.push('hold');
+            entered();
+            await held;
+          },
+        },
+        moved: {
+          run: () => {
+            ran.push('moved');
+          },
+        },
+      });
+      await scheduler.schedule('hold', { at: T0 - 2 });
+      await scheduler.schedule('moved', { at: T0 - 1 });
+      const run = scheduler.alarm();
+      await started;
+      await scheduler.schedule('moved', { at: T0 + 10 * MINUTE });
+      release();
+      await run;
+      expect(ran).toEqual(['hold']);
+      expect(rows(state).map((row) => [row.task, row.due_at, row.attempts])).toEqual([
+        ['moved', T0 + 10 * MINUTE, 0],
+      ]);
+      expect(await state.storage.getAlarm()).toBe(T0 + 10 * MINUTE);
+      vi.setSystemTime(T0 + 10 * MINUTE);
+      await scheduler.alarm();
+      expect(ran).toEqual(['hold', 'moved']);
       expect(rows(state)).toEqual([]);
     });
   });
@@ -270,6 +464,21 @@ describe('run', () => {
     });
   });
 
+  it('a repeating row an earlier handler schedules once at its own due time runs once and is gone', async () => {
+    const stub = freshObject();
+    await stub.schedule('ok', { ref: 'b', cron: '*/5 * * * *' });
+    await stub.schedule('demote', { ref: 'a', at: T0 + 5 * MINUTE - 1 });
+    vi.setSystemTime(T0 + 5 * MINUTE);
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    vi.setSystemTime(T0 + 10 * MINUTE);
+    await runDurableObjectAlarm(stub);
+    expect(journal.filter((entry) => entry.task === 'ok' && entry.ref === 'b')).toHaveLength(1);
+    await inObject(stub, async (_instance, state) => {
+      expect(rows(state)).toEqual([]);
+      expect(await state.storage.getAlarm()).toBeNull();
+    });
+  });
+
   it('keeps a task its handler scheduled again for the very time the write-ahead wrote', async () => {
     const stub = freshObject();
     await stub.schedule('later', { ref: 'r', at: T0 });
@@ -324,17 +533,26 @@ describe('run', () => {
     ]);
   });
 
-  it('rows that ran and were scheduled again into the past never crowd out a due row behind them', async () => {
-    const stub = freshObject();
-    for (let index = 0; index < 50; index += 1) {
-      await stub.schedule('rewind', { ref: `r${String(index)}`, at: T0 - 100 });
+  it('rows that ran and were scheduled again into the past run once a wake; at 50 the row behind waits', async () => {
+    const under = freshObject();
+    for (let index = 0; index < 49; index += 1) {
+      await under.schedule('rewind', { ref: `r${String(index)}`, at: T0 - 100 });
     }
-    await stub.schedule('ok', { ref: 'behind', at: T0 - 50 });
-    expect(await runDurableObjectAlarm(stub)).toBe(true);
-    expect(journal.filter((entry) => entry.task === 'rewind')).toHaveLength(50);
+    await under.schedule('ok', { ref: 'behind', at: T0 - 50 });
+    expect(await runDurableObjectAlarm(under)).toBe(true);
+    expect(journal.filter((entry) => entry.task === 'rewind')).toHaveLength(49);
     expect(journal.filter((entry) => entry.task === 'ok').map((entry) => entry.ref)).toEqual([
       'behind',
     ]);
+    journal.length = 0;
+    const full = freshObject();
+    for (let index = 0; index < 50; index += 1) {
+      await full.schedule('rewind', { ref: `r${String(index)}`, at: T0 - 100 });
+    }
+    await full.schedule('ok', { ref: 'behind', at: T0 - 50 });
+    expect(await runDurableObjectAlarm(full)).toBe(true);
+    expect(journal.filter((entry) => entry.task === 'rewind')).toHaveLength(50);
+    expect(journal.filter((entry) => entry.task === 'ok')).toEqual([]);
   });
 
   it('a task scheduled again during its failing last attempt neither gives up nor is marked failed', async () => {

@@ -2,8 +2,10 @@
  * The release gate: `release-gate.mjs decide`, and the two workflows that post its status.
  *
  * `decide` runs as CI runs it, `node release-gate.mjs decide`, with `gh` and `git` replaced on `PATH` by stubs that
- * log every call and serve a scenario: the open pull requests, and the files of `origin/main` and of the release PR's
- * head. The CI job's `run` step runs under bash as Actions runs it, with `curl` and `gh` stubbed the same way.
+ * log every call and serve a scenario: the open pull requests, and the files of `origin/main`, of the release PR's head
+ * and of the tree merging the two would produce. One block runs it against real git, with only `gh` stubbed, to prove
+ * that `git merge-tree` gives the reads the stubs assume. The CI job's `run` step runs under bash as Actions runs it,
+ * with `curl` and `gh` stubbed the same way.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -36,6 +38,7 @@ const MAIN = 'refs/remotes/origin/main';
 const HEAD_SHA = '1111111111111111111111111111111111111111';
 const OTHER_SHA = '2222222222222222222222222222222222222222';
 const LIBRARY_SHA = '3333333333333333333333333333333333333333';
+const MERGED_TREE = '4444444444444444444444444444444444444444';
 const TOOLKIT = '@galanov-and-co/openapi-toolkit';
 const I18N = '@galanov-and-co/i18n';
 
@@ -43,8 +46,8 @@ const scratch = mkdtempSync(path.join(tmpdir(), 'cga-release-gate-unit-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 /** A logging stub: every call appends `{cmd, args, stdin}` to `$FAKE_LOG`, then the body answers from `$FAKE_SCENARIO`. */
-function stub(name: string, body: string): void {
-  const file = path.join(scratch, 'bin', name);
+function stub(name: string, body: string, dir = 'bin'): void {
+  const file = path.join(scratch, dir, name);
   writeFileSync(
     file,
     `#!${process.execPath}
@@ -63,21 +66,29 @@ die(1, 'unexpected ${name} call: ' + args.join(' '));
 }
 
 mkdirSync(path.join(scratch, 'bin'));
-stub(
-  'gh',
-  `if (args[0] === 'pr' && args[1] === 'list') {
+mkdirSync(path.join(scratch, 'bin-gh'));
+const GH = `if (args[0] === 'pr' && args[1] === 'list') {
   if (sc.listFails) die(1, 'HTTP 502');
   const at = args.indexOf('--limit');
   out(JSON.stringify(sc.open.slice(0, at === -1 ? 30 : Number(args[at + 1]))));
 }
-if (args[0] === 'api') { if (sc.postFails) die(1, 'HTTP 422'); out('{}'); }`,
-);
+if (args[0] === 'api') { if (sc.postFails) die(1, 'HTTP 422'); out('{}'); }`;
+stub('gh', GH);
+// The real-git block puts this directory before the system PATH, so gh alone is stubbed there.
+stub('gh', GH, 'bin-gh');
 stub(
   'git',
   `if (sc.gitFails === args[0]) die(128, 'fatal: unable to access the remote');
-const tree = (ref) => (ref === ${JSON.stringify(MAIN)} ? sc.main : ref === sc.headSha ? sc.head : undefined);
+// The merge result is the scenario's \`merged\` files, or main's with the head's laid over them.
+const merged = () => sc.merged ?? { ...sc.main, ...sc.head };
+const tree = (ref) =>
+  ref === ${JSON.stringify(MAIN)} ? sc.main : ref === sc.headSha ? sc.head : ref === ${JSON.stringify(MERGED_TREE)} ? merged() : undefined;
 if (args[0] === 'rev-parse' && args[1] === '--is-shallow-repository') out(sc.shallow ? 'true\\n' : 'false\\n');
 if (args[0] === 'fetch') out('');
+if (args[0] === 'merge-tree') {
+  if (sc.conflict) { process.stdout.write(${JSON.stringify(MERGED_TREE)} + '\\n' + sc.conflict + '\\n'); process.exit(1); }
+  out(${JSON.stringify(MERGED_TREE)} + '\\n');
+}
 if (args[0] === 'show') {
   const at = args[1].indexOf(':');
   const files = tree(args[1].slice(0, at));
@@ -113,6 +124,10 @@ interface Scenario {
   headSha?: string;
   main?: Record<string, string>;
   head?: Record<string, string>;
+  /** The tree `git merge-tree` writes; by default main's files with the head's laid over them. */
+  merged?: Record<string, string>;
+  /** `git merge-tree` exits 1, printing these conflicted paths after the tree. */
+  conflict?: string;
   pulls?: unknown;
   pullsFails?: boolean;
 }
@@ -135,7 +150,7 @@ const catalogFile = (lines: string[], mobile: string[] = [`'${I18N}': 3.5.0`]): 
   ].join('\n');
 
 /** Every pin exact and equal to main, one library release PR open for a package the catalog does not name. */
-function green(): Required<Pick<Scenario, 'open' | 'headSha' | 'main' | 'head'>> {
+function green(): Scenario & Required<Pick<Scenario, 'open' | 'headSha' | 'main' | 'head'>> {
   return {
     open: [
       { number: 5, headRefName: 'renovate/zod', headRefOid: OTHER_SHA },
@@ -247,26 +262,65 @@ describe('release-gate.mjs decide', () => {
     expect(gh.some((c) => c.args.includes('watch'))).toBe(false);
   });
 
-  it('reads the catalog at the head it posts on and the workspace at origin/main', () => {
+  it('reads the catalog in the tree merging the head into origin/main, the workspace at origin/main, and posts on the head', () => {
     const { calls } = decide(green());
-    const shows = calls
-      .filter((c) => c.cmd === 'git' && c.args[0] === 'show')
-      .map((c) => c.args[1] ?? '');
-    expect(shows).toContain(`${HEAD_SHA}:${CATALOG_PATH}`);
-    expect(shows.filter((s) => !s.startsWith(`${MAIN}:`))).toEqual([`${HEAD_SHA}:${CATALOG_PATH}`]);
+    const git = calls.filter((c) => c.cmd === 'git');
+    expect(git.filter((c) => c.args[0] === 'merge-tree').map((c) => c.args)).toEqual([
+      ['merge-tree', '--write-tree', '--name-only', '--no-messages', MAIN, HEAD_SHA],
+    ]);
+    const shows = git.filter((c) => c.args[0] === 'show').map((c) => c.args[1] ?? '');
+    expect(shows.filter((s) => !s.startsWith(`${MAIN}:`))).toEqual([
+      `${MERGED_TREE}:${CATALOG_PATH}`,
+    ]);
     expect(posts(calls).map((p) => p.sha)).toEqual([HEAD_SHA]);
   });
 
-  it('fetches main and the head in one call, at depth 1 in a shallow checkout and unbounded otherwise', () => {
+  it('fetches main and the head in one call, with full history in a shallow checkout, since a merge needs the base', () => {
     const fetches = (scenario: Scenario): string[][] =>
       decide(scenario)
         .calls.filter((c) => c.cmd === 'git' && c.args[0] === 'fetch')
         .map((c) => c.args);
     const refs = ['origin', `+refs/heads/main:${MAIN}`, HEAD_SHA];
     expect(fetches({ ...green(), shallow: true })).toEqual([
-      ['fetch', '--no-tags', '--depth=1', ...refs],
+      ['fetch', '--no-tags', '--unshallow', ...refs],
     ]);
     expect(fetches(green())).toEqual([['fetch', '--no-tags', ...refs]]);
+  });
+
+  it("posts success on a stale head whose merge result carries main's pins", () => {
+    const s = green();
+    // main moved the toolkit to 3.0.0 after the head was cut; the head never touched the catalog.
+    s.head[CATALOG_PATH] = catalogFile([`'${I18N}': 3.5.0`, `'${TOOLKIT}': 2.2.0`]);
+    s.merged = {
+      ...s.main,
+      [CATALOG_PATH]: catalogFile([`'${I18N}': 3.5.0`, `'${TOOLKIT}': 3.0.0`]),
+    };
+    const { code, calls } = decide(s);
+    expect(code).toBe(0);
+    expect(posts(calls).map((p) => [p.sha, p.state])).toEqual([[HEAD_SHA, 'success']]);
+  });
+
+  it('fails a pin that differs in the merge result', () => {
+    const s = green();
+    s.merged = {
+      ...s.main,
+      [CATALOG_PATH]: catalogFile([`'${I18N}': 3.5.0`, `'${TOOLKIT}': 2.2.0`]),
+    };
+    expect(failure(s).description).toBe(`${TOOLKIT} is pinned at 2.2.0; main has 3.0.0`);
+  });
+
+  it('posts error naming the paths when the head does not merge cleanly into origin/main', () => {
+    const { code, calls, out } = decide({ ...green(), conflict: CATALOG_PATH });
+    expect(code).toBe(1);
+    const posted = posts(calls);
+    expect(posted.map((p) => [p.sha, p.state])).toEqual([[HEAD_SHA, 'error']]);
+    expect(posted[0]?.description).toContain(`conflicts with origin/main in ${CATALOG_PATH}`);
+    expect(out).toContain(`conflicts with origin/main in ${CATALOG_PATH}`);
+    expect(
+      calls.some(
+        (c) => c.cmd === 'git' && c.args[0] === 'show' && c.args[1]?.startsWith(MERGED_TREE),
+      ),
+    ).toBe(false);
   });
 
   const failure = (
@@ -476,7 +530,7 @@ describe('release-gate.mjs decide', () => {
   });
 
   it('posts error on the head and fails when git exits non-zero after the head SHA', () => {
-    for (const command of ['fetch', 'show', 'ls-tree']) {
+    for (const command of ['fetch', 'merge-tree', 'show', 'ls-tree']) {
       const { code, calls } = decide({ ...green(), gitFails: command });
       expect(code, command).toBe(1);
       const posted = posts(calls);
@@ -520,6 +574,24 @@ describe('release-gate.mjs decide', () => {
       expect(decide({ ...green(), gitFails: 'fetch' }, ['--before-merge']).code).toBe(1);
     });
 
+    it("exits 0 on a stale head whose merge result carries main's pins", () => {
+      const s = green();
+      s.head[CATALOG_PATH] = catalogFile([`'${I18N}': 3.5.0`, `'${TOOLKIT}': 2.2.0`]);
+      s.merged = {
+        ...s.main,
+        [CATALOG_PATH]: catalogFile([`'${I18N}': 3.5.0`, `'${TOOLKIT}': 3.0.0`]),
+      };
+      const { code, calls } = decide(s, ['--before-merge']);
+      expect(code).toBe(0);
+      expect(posts(calls).map((p) => p.state)).toEqual(['success']);
+    });
+
+    it('exits 1 on a merge conflict, posting error', () => {
+      const { code, calls } = decide({ ...green(), conflict: CATALOG_PATH }, ['--before-merge']);
+      expect(code).toBe(1);
+      expect(posts(calls).map((p) => p.state)).toEqual(['error']);
+    });
+
     it('exits 1 on a failure before the head SHA', () => {
       expect(decide({ ...green(), listFails: true }, ['--before-merge']).code).toBe(1);
     });
@@ -529,6 +601,151 @@ describe('release-gate.mjs decide', () => {
       s.open = [];
       expect(decide(s, ['--before-merge']).code).toBe(1);
     });
+  });
+});
+
+describe('release-gate.mjs decide against real git', () => {
+  const quiet = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+  const git = (cwd: string, ...args: string[]): string => {
+    const r = spawnSync(
+      'git',
+      [
+        '-c',
+        'user.name=gate',
+        '-c',
+        'user.email=gate@example.invalid',
+        '-c',
+        'commit.gpgsign=false',
+        ...args,
+      ],
+      { cwd, encoding: 'utf8', env: { PATH: process.env['PATH'] ?? '', ...quiet } },
+    );
+    if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  const write = (root: string, files: Record<string, string>): void => {
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      writeFileSync(path.join(root, file), text);
+    }
+  };
+  const commit = (root: string, files: Record<string, string>, message: string): void => {
+    write(root, files);
+    git(root, 'add', '-A');
+    git(root, 'commit', '-q', '-m', message);
+  };
+
+  /**
+   * An origin whose release branch was cut from `base` and bumped create-gco-app, while main moved on with `mainFiles`;
+   * `releaseFiles` lands on the release branch too. The checkout is a depth-1 clone of main, as actions/checkout makes.
+   */
+  function repo(
+    mainFiles: Record<string, string>,
+    releaseFiles: Record<string, string> = {},
+  ): { checkout: string; head: string } {
+    const root = mkdtempSync(path.join(scratch, 'git-'));
+    const work = path.join(root, 'work');
+    mkdirSync(work);
+    git(work, 'init', '-q', '-b', 'main');
+    const base = green().main;
+    commit(
+      work,
+      {
+        ...base,
+        'packages/openapi-toolkit/package.json': pkg(TOOLKIT, '2.2.0'),
+        [CATALOG_PATH]: catalogFile([`'${I18N}': 3.5.0`, `'${TOOLKIT}': 2.2.0`]),
+      },
+      'base: the toolkit at 2.2.0, pinned',
+    );
+    git(work, 'checkout', '-q', '-b', RELEASE_BRANCH);
+    commit(
+      work,
+      {
+        'tools/create-gco-app/package.json': pkg('@galanov-and-co/create-gco-app', '9.0.1'),
+        'tools/create-gco-app/CHANGELOG.md': '# 9.0.1\n',
+        ...releaseFiles,
+      },
+      'chore(main): release create-gco-app 9.0.1',
+    );
+    const head = git(work, 'rev-parse', 'HEAD');
+    git(work, 'checkout', '-q', 'main');
+    commit(work, mainFiles, 'deps(create-gco-app): the pin');
+    const origin = path.join(root, 'origin.git');
+    git(root, 'clone', '-q', '--bare', work, origin);
+    git(origin, 'config', 'uploadpack.allowAnySHA1InWant', 'true');
+    const checkout = path.join(root, 'checkout');
+    git(root, 'clone', '-q', '--depth=1', '--branch', 'main', `file://${origin}`, checkout);
+    return { checkout, head };
+  }
+
+  function run(
+    checkout: string,
+    head: string,
+    flags: string[] = [],
+  ): { code: number | null; out: string; calls: Call[] } {
+    const dir = path.join(scratch, `real-${String(++runs)}`);
+    mkdirSync(dir);
+    const log = path.join(dir, 'calls.jsonl');
+    writeFileSync(log, '');
+    const s = green();
+    s.open = s.open.map((pr) =>
+      pr.headRefName === RELEASE_BRANCH ? { ...pr, headRefOid: head } : pr,
+    );
+    writeFileSync(path.join(dir, 'scenario.json'), JSON.stringify(s));
+    const result = spawnSync(process.execPath, [SCRIPT, 'decide', ...flags], {
+      cwd: checkout,
+      encoding: 'utf8',
+      env: {
+        PATH: `${path.join(scratch, 'bin-gh')}:${process.env['PATH'] ?? ''}`,
+        ...quiet,
+        FAKE_LOG: log,
+        FAKE_SCENARIO: path.join(dir, 'scenario.json'),
+        GH_TOKEN: 'token',
+      },
+    });
+    const calls = readFileSync(log, 'utf8')
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => JSON.parse(line) as Call);
+    return { code: result.status, out: `${result.stdout}${result.stderr}`, calls };
+  }
+
+  const toolkitAt = (version: string, pin: string): Record<string, string> => ({
+    'packages/openapi-toolkit/package.json': pkg(TOOLKIT, version),
+    [CATALOG_PATH]: catalogFile([`'${I18N}': 3.5.0`, `'${TOOLKIT}': ${pin}`]),
+  });
+
+  it("posts success on a stale head from a shallow checkout when the pin PR moved main's pin and package", () => {
+    const { checkout, head } = repo(toolkitAt('3.0.0', '3.0.0'));
+    const { code, out, calls } = run(checkout, head);
+    expect(out).not.toContain('::error');
+    expect(code).toBe(0);
+    expect(posts(calls).map((p) => [p.sha, p.state])).toEqual([[head, 'success']]);
+    for (const flags of [[], ['--before-merge']]) expect(run(checkout, head, flags).code).toBe(0);
+  });
+
+  it('fails a pin main moved past: the merge result still pins the old version', () => {
+    const { checkout, head } = repo({
+      'packages/openapi-toolkit/package.json': pkg(TOOLKIT, '3.0.0'),
+    });
+    const { code, calls } = run(checkout, head);
+    expect(code).toBe(0);
+    const posted = posts(calls);
+    expect(posted.map((p) => [p.sha, p.state])).toEqual([[head, 'failure']]);
+    expect(posted[0]?.description).toBe(`${TOOLKIT} is pinned at 2.2.0; main has 3.0.0`);
+    expect(run(checkout, head, ['--before-merge']).code).toBe(1);
+  });
+
+  it('posts error when the head edits the pin main also moved, so the merge conflicts', () => {
+    const { checkout, head } = repo(toolkitAt('3.0.0', '3.0.0'), {
+      [CATALOG_PATH]: catalogFile([`'${I18N}': 3.5.0`, `'${TOOLKIT}': 2.3.0`]),
+    });
+    const { code, calls } = run(checkout, head);
+    expect(code).toBe(1);
+    const posted = posts(calls);
+    expect(posted.map((p) => [p.sha, p.state])).toEqual([[head, 'error']]);
+    expect(posted[0]?.description).toContain(`conflicts with origin/main in ${CATALOG_PATH}`);
+    expect(run(checkout, head, ['--before-merge']).code).toBe(1);
   });
 });
 

@@ -1,28 +1,48 @@
+import { FIRST_RETRY_MS } from './run.js';
+
 /**
- * The scheduler is the only owner of the object's alarm. It reads the alarm once per wake and keeps the time in
- * memory, and calls `setAlarm()`, a billed row, only when the time changes. During a run `getAlarm()` reads null
- * unless something set the alarm since the handler began, so a flag marks the run and no `schedule()` or
- * `cancel()` acts on the alarm then: the run's end sets it to the earliest `due_at`, or deletes it.
+ * What the guards allow: `arm` the earliest `due_at`, `stop` arming, or, while the trip cannot be read, keep a `retry`
+ * alarm so the object wakes and reads it again.
+ */
+export type AlarmGuard = 'arm' | 'stop' | 'retry';
+
+/**
+ * The scheduler is the only owner of the object's alarm. It reads the alarm only when it does not hold the time in
+ * memory, and calls `setAlarm()`, a billed row, only when the time may change. During a
+ * run `getAlarm()` reads null unless something set the alarm since the handler began, so a flag marks the run and no
+ * `schedule()` or `cancel()` acts on the alarm then: the run's end sets or deletes it.
+ * The package README's "What the guard allows" states each guard's effect.
  */
 export class AlarmKeeper {
   #known = false;
   #at: number | null = null;
   #running = false;
-  /** A write failed: the alarm may not hold the earliest `due_at`, so the next call sets it from the table. */
+  /** A read or write failed: the alarm may not hold the earliest `due_at`. */
   #repair = false;
 
   constructor(
     private readonly storage: DurableObjectStorage,
     private readonly earliest: () => number | null,
+    private readonly guard: () => AlarmGuard,
+    private readonly tableKnown: () => boolean,
   ) {}
 
-  /** After a `schedule()` of `dueAt`: re-arms for an earlier time, or when no alarm is set while rows are armed. */
+  /** A failed alarm call has not been repaired: the alarm may not hold the earliest `due_at`. */
+  get needsRepair(): boolean {
+    return this.#repair;
+  }
+
+  /**
+   * After a `schedule()` of `dueAt`, as the guard allows: re-arms for an earlier time, or when no alarm is set while
+   * rows are armed.
+   */
   async scheduled(dueAt: number): Promise<void> {
-    if (this.#running) {
+    const mode = await this.#readUnlessHeld();
+    if (mode === null) {
       return;
     }
-    await this.#read();
-    if (this.#running) {
+    if (mode === 'retry') {
+      await this.#keepRetry();
       return;
     }
     // The time as it is now, not as the read found it: a concurrent call may have set it during the await.
@@ -36,20 +56,54 @@ export class AlarmKeeper {
 
   /**
    * After a `cancel()`: `removed` is the `due_at` the deleted row held, `undefined` when no row was deleted.
-   * Re-arms when the row held the alarm's time, or when no alarm is set while rows are armed.
+   * Re-arms, as the guard allows, when the row held the alarm's time, or when no alarm is set while rows are armed.
    */
   async cancelled(removed: number | null | undefined): Promise<void> {
-    if (this.#running) {
+    const mode = await this.#readUnlessHeld();
+    if (mode === null) {
       return;
     }
-    await this.#read();
-    if (this.#running) {
+    if (mode === 'retry') {
+      await this.#keepRetry();
       return;
     }
     const at = this.#at;
     if (at === null || this.#repair || (removed !== undefined && removed === at)) {
       await this.#arm(this.earliest());
     }
+  }
+
+  /**
+   * The re-arm a start marked, or a `resetBreaker()`'s, for `time`, the earliest `due_at`, as the guard allows. Outside a
+   * run only: a run's end sets or deletes the alarm itself.
+   */
+  async rearm(time: number | null): Promise<void> {
+    if (this.#running || time === null) {
+      return;
+    }
+    const guard = this.guard();
+    if (guard === 'stop') {
+      return;
+    }
+    if (guard === 'retry') {
+      const mode = await this.#readUnlessHeld();
+      if (mode === 'retry') {
+        await this.#keepRetry();
+      } else if (mode === 'arm') {
+        // The trip read recovered during the alarm read. The table, not `time`, is current after that await. A run
+        // that took the alarm meanwhile owns it: its end has set it, deleted it, or logged a failed write. An unknown
+        // table is no proof that no row is armed.
+        if (this.tableKnown()) {
+          await this.#arm(this.earliest());
+        }
+      }
+      return;
+    }
+    if (this.#known && this.#at === time && !this.#repair) {
+      return;
+    }
+    this.#known = true;
+    await this.#set(time);
   }
 
   /** A run begins: the platform has cleared the alarm that fired. */
@@ -60,9 +114,9 @@ export class AlarmKeeper {
   }
 
   /**
-   * A run ends: the alarm holds the earliest `due_at`, or is deleted when no row is armed. The write starts, which
-   * puts its time in memory, and the run's flag clears before the write is awaited: a `schedule()` or `cancel()`
-   * that lands during the write was not in the earliest read, so it compares against that time and re-arms itself.
+   * A run ends: the alarm is set to `earliest`, or deleted for `null`. The write starts, which puts its time in
+   * memory, and the run's flag clears before the write is awaited: a `schedule()` or `cancel()` that lands during the
+   * write was not in the earliest read, so it compares against that time and re-arms itself if its guard allows.
    */
   async endRun(earliest: number | null): Promise<void> {
     const write = earliest === null ? this.#delete() : this.#set(earliest);
@@ -70,9 +124,39 @@ export class AlarmKeeper {
     await write;
   }
 
+  /** Reads the alarm for a call outside a run; `null` when a run or a stop owns it, before the read or after it. */
+  async #readUnlessHeld(): Promise<Exclude<AlarmGuard, 'stop'> | null> {
+    if (this.#running || this.guard() === 'stop') {
+      return null;
+    }
+    await this.#read();
+    if (this.#running) {
+      return null;
+    }
+    const guard = this.guard();
+    return guard === 'stop' ? null : guard;
+  }
+
+  /** With a row armed, holds an alarm no later than one retry from now. */
+  async #keepRetry(): Promise<void> {
+    if (this.earliest() === null) {
+      return;
+    }
+    const retry = Date.now() + FIRST_RETRY_MS;
+    if (this.#at === null || this.#repair || this.#at > retry) {
+      await this.#set(retry);
+    }
+  }
+
   async #read(): Promise<void> {
     if (!this.#known) {
-      const at = await this.storage.getAlarm();
+      let at: number | null;
+      try {
+        at = await this.storage.getAlarm();
+      } catch (error) {
+        this.#repair = true;
+        throw error;
+      }
       // A run that began during the read now owns the alarm's time; the read is stale.
       if (!this.#known) {
         this.#at = at;
@@ -94,8 +178,7 @@ export class AlarmKeeper {
   }
 
   // The time in memory changes before the write is awaited, so a concurrent call compares against the alarm as it
-  // will be, not as it was. A failed write leaves the time unknown and marks the alarm for repair: the next call
-  // reads it again and sets it from the table.
+  // will be, not as it was. A failed write leaves the time unknown and marks the alarm for repair.
   async #set(time: number): Promise<void> {
     this.#at = time;
     await this.#write(() => this.storage.setAlarm(time));

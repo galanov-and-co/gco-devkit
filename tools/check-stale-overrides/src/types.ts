@@ -54,6 +54,14 @@ export interface EntryResult {
   verdict: Verdict;
   /** One line explaining the verdict. Always present, including for SKIPPED. */
   detail: string;
+  /**
+   * Set only on a SKIPPED entry the checker DID look at: the probe ran, the
+   * lockfiles were read, and the verdict was withheld for the reason in
+   * `detail` (a cap or hold-down, or an edge the lockfile cannot decide). A
+   * skip before any look (a non-semver specifier, an unparseable key, a
+   * disarmed peer check, `--skip-registry`) never carries it.
+   */
+  withheld?: true;
 }
 
 export interface SectionResult {
@@ -61,8 +69,9 @@ export interface SectionResult {
   title: string;
   /**
    * True when this section actually reached a verdict for at least one entry.
-   * A section that skipped everything did not check anything, and a run where
-   * no section checked anything is a vacuous pass — which exits 2.
+   * A section that skipped everything did not check anything. A run where no
+   * section checked anything exits 2 unless every section is `empty` or holds
+   * only `withheld` entries.
    */
   checked: boolean;
   /**

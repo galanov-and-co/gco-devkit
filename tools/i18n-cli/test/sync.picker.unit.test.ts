@@ -14,7 +14,7 @@ import { readProduct } from '../src/product.js';
 import { listFiles, sync } from '../src/sync/index.js';
 import { OFFER_KEYS, PICKER_KEYS, namedCatalog, offerFiles, pickerTableModule } from '../src/sync/picker.js';
 import { fill } from './fill.js';
-import { copyFixture, lines, read, readJson, runCheck, runPreflight, runSync, translatedFixture, translateWrite, writeJson } from './helpers.js';
+import { copyFixture, lines, omitAllBut, omitFrom, read, readJson, runCheck, runPreflight, runSync, translatedFixture, translateWrite, writeJson } from './helpers.js';
 
 type Catalog = Record<string, unknown>;
 
@@ -129,9 +129,15 @@ describe('picker outputs: the names', () => {
 });
 
 describe('picker outputs: components on different sets', () => {
-  /** narrowed-mobile (website tiers 0–1, mobile tier 0) with the website picker's key, translated. */
+  /**
+   * narrowed-mobile (website tiers 0–1, mobile tier 0) with the website picker's key, translated. Of tier 1 the website
+   * keeps az and hy, the website-only languages: the first call is the file's first sync of a Tier 1 product, and pays
+   * the process's cold FormatJS date work (`writeFormatData`) for each language the website ships, 23 here instead of
+   * 78 (gco-devkit#1533).
+   */
   function narrowed(): string {
     const root = copyFixture('narrowed-mobile');
+    omitFrom(root, omitAllBut(1, 'az', 'hy'));
     addKeys(root, { 'web.picker.label': 'Language' });
     runSync(root);
     fill(root);

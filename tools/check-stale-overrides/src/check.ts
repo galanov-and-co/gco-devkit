@@ -15,14 +15,16 @@
  *
  *  - `0` — something was checked and nothing is stale, OR all three sources were
  *    read and all three are empty (an empty set has nothing to retire; the run
- *    says out loud that it judged nothing).
+ *    says out loud that it judged nothing), OR all three were read and every
+ *    entry in them was looked at and withheld for a named reason — a cap or
+ *    hold-down, or an edge the lockfile cannot decide (the run names each one).
  *  - `1` — stale entries found; `--apply` can remove them.
  *  - `2` — the checker could not do its job: a missing, unreadable or
  *    unparseable input; a `pnpm` block in the root `package.json`, which pnpm 11
  *    ignores; a probe with no lockfile or no proven peer verdict; a registry
  *    lookup that failed; or
- *    a run in which nothing was judged AND some source was skipped rather than
- *    empty. A vacuous pass is not a pass.
+ *    a run in which nothing was judged AND some source or entry was skipped
+ *    without being looked at. A vacuous pass is not a pass.
  */
 
 import { join, relative } from 'node:path';
@@ -144,10 +146,18 @@ export function runCheck(root: string, options: CheckOptions, io: Io): CheckOutc
       //    suppression to retire. That is a positive finding and it passes, but
       //    it says out loud that it judged nothing, so the pass can never be
       //    mistaken for "every suppression was checked and held".
-      //  - Anything was skipped or unreadable — an unjudged entry, a missing
-      //    Renovate config, `--skip-registry`, a disarmed peer check: the
-      //    checker could not do its job and still exits 2. A vacuous pass is
-      //    not a pass.
+      //  - Every source was read, and each entry it holds was LOOKED AT and
+      //    withheld for a named reason — a cap or hold-down, or an edge the
+      //    lockfile cannot decide (gco-devkit#1545). Keeping a needed override
+      //    cannot change that result, so failing on it would fail every week
+      //    with nothing to fix. It passes, and names each withheld entry.
+      //  - Anything was skipped or unreadable — an entry skipped before any
+      //    probe, a missing Renovate config, `--skip-registry` over a real cap,
+      //    a disarmed peer check: the checker could not do its job and still
+      //    exits 2. A vacuous pass is not a pass.
+      const withheld = report.sections.flatMap((s) => s.entries.filter((e) => e.withheld === true));
+      const allWithheld = (s: SectionResult) =>
+        s.entries.length > 0 && s.entries.every((e) => e.withheld === true);
       if (report.sections.every((s) => s.empty === true)) {
         report.notes.push(
           'Nothing to check: no override, no peer allowance and no Renovate cap exists in this ' +
@@ -155,11 +165,19 @@ export function runCheck(root: string, options: CheckOptions, io: Io): CheckOutc
             'suppression that could have gone stale. This is a pass on an empty set — it is NOT ' +
             'evidence that any suppression was judged.',
         );
+      } else if (report.sections.every((s) => s.empty === true || allWithheld(s))) {
+        report.notes.push(
+          `Nothing judged, ${String(withheld.length)} withheld: every source was read, and each ` +
+            'entry below was looked at and withheld for the reason printed beside it above — ' +
+            `${withheld.map((e) => e.key).join(', ')}. This is a pass because keeping a needed ` +
+            'override cannot change it — it is NOT evidence that any of them is still needed. ' +
+            'Retire each by the condition in its comment.',
+        );
       } else {
         report.errors.push(
           'nothing was checked — no override, no armed peer allowance and no Renovate cap was ' +
-            'judged, and at least one source was skipped rather than empty. A vacuous pass is ' +
-            'not a pass. Every skipped entry is printed above with its reason: read them, and ' +
+            'judged, and at least one source was skipped rather than empty, or an entry was ' +
+            'skipped without being looked at. A vacuous pass is not a pass. Every skipped entry is printed above with its reason: read them, and ' +
             'retire or keep each suppression by hand — check the parent that needed it, or the ' +
             'advisory it cites, and delete the entry if the condition in its comment has fired. ' +
             'This run has told you what it could not judge; it has not told you the entries are ' +
@@ -368,7 +386,7 @@ function checkOverrides(
     // not: a version inside the key range and below the floor proves the
     // override is holding something up whatever else the baseline shows.
     if (gradeable && withheld !== null && (versions.length === 0 || below.length === 0)) {
-      results.push({ key, specifier, verdict: 'SKIPPED', detail: withheld });
+      results.push({ key, specifier, verdict: 'SKIPPED', detail: withheld, withheld: true });
       continue;
     }
 
@@ -457,6 +475,7 @@ function checkOverrides(
       specifier,
       verdict: 'SKIPPED',
       detail: `undecidable from the lockfile — ${why}; neither vouched for nor offered for removal`,
+      withheld: true,
     });
   }
 
