@@ -1,5 +1,16 @@
 # Changelog
 
+## [6.0.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v5.0.1...gco-doctor-v6.0.0) (2026-11-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* **create-gco-app:** a worker's "databases" in .gco.spec.json is replaced by "bindings": [{ "kind": "d1", "to": "<database>" }], one entry per database. create-gco-app and gco-doctor refuse a worker that still has "databases" and print its replacement. Every create-gco-app add and dev command also refuses a duplicate component or database name and a recorded path that is not a directory.
+
+### Features
+
+* **create-gco-app:** bind workers through typed bindings ([#1540](https://github.com/galanov-and-co/gco-devkit/issues/1540)) ([c2cc08f](https://github.com/galanov-and-co/gco-devkit/commit/c2cc08fbdc2e9e0982c532a920063b17f9f959b1))
+
 ## [5.0.1](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v5.0.0...gco-doctor-v5.0.1) (2026-11-22)
 
 
