@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.1](https://github.com/galanov-and-co/gco-devkit/compare/check-stale-overrides-v3.1.0...check-stale-overrides-v3.1.1) (2026-11-25)
+
+
+### Bug Fixes
+
+* **check-stale-overrides:** pass a run whose every entry is withheld on principle ([#1547](https://github.com/galanov-and-co/gco-devkit/issues/1547)) ([45a54a8](https://github.com/galanov-and-co/gco-devkit/commit/45a54a8001ad09ce4a6f4f90b61be23ba6fee63c))
+
 ## [3.1.0](https://github.com/galanov-and-co/gco-devkit/compare/check-stale-overrides-v3.0.4...check-stale-overrides-v3.1.0) (2026-11-22)
 
 
