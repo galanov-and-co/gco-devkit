@@ -228,6 +228,28 @@ function failure(label: string, result: CommandResult): StepFailed {
   return new StepFailed(`${label} exited with code ${String(result.exitCode)}\n${result.output}`);
 }
 
+type Runner = (cwd: string, args: string[]) => Promise<CommandResult>;
+
+/** Runs `pnpm` through the injected runner in `projectDir`'s environment, outside any repository. */
+function projectRunner(projectDir: string, deps: GateDeps): { env: NodeJS.ProcessEnv; run: Runner } {
+  const env = applyRunEnvironment(outsideAnyRepository(projectDir, deps.env), deps.env);
+  return { env, run: (cwd, args) => deps.run({ cwd, args, env }) };
+}
+
+const RUNNER_STORE = '/actions-runner/_work/.pnpm-store';
+
+/**
+ * In CI only, logs `du -sk` of `target` under `lint:templates: du <reading>`, to measure the store growth the gate
+ * causes. A failing `du` is logged, never fatal: it is a measurement, not a check.
+ */
+async function logSize(deps: GateDeps, run: Runner, cwd: string, reading: string, target: string): Promise<void> {
+  if (!deps.env['RUNNER_TEMP']) return;
+  const du = await run(cwd, ['exec', 'du', '-sk', target]);
+  const prefix = `lint:templates: du ${reading}:`;
+  if (du.exitCode === 0) deps.log(`${prefix} ${du.output.trim()}`);
+  else deps.log(`${prefix} du exited with code ${String(du.exitCode)}: ${du.output.trim()}`);
+}
+
 /** Renders, links, installs, generates and lints one shape in `projectDir`. */
 async function lintShape(shape: Shape, projectDir: string, deps: GateDeps): Promise<void> {
   deps.log(`lint:templates: ${shape.name}: rendering`);
@@ -261,8 +283,7 @@ async function lintShape(shape: Shape, projectDir: string, deps: GateDeps): Prom
   }
   await step('useLocalDeps', () => deps.useLocalDeps({ consumerRoot: projectDir, devkitRoot: deps.devkitRoot, force: true }));
 
-  const env = applyRunEnvironment(outsideAnyRepository(projectDir, deps.env), deps.env);
-  const run = async (cwd: string, args: string[]): Promise<CommandResult> => deps.run({ cwd, args, env });
+  const { env, run } = projectRunner(projectDir, deps);
 
   const lockfileArgs = ['install', '--lockfile-only', '--ignore-scripts', '--reporter=append-only'];
   deps.log(`lint:templates: ${shape.name}: pnpm ${lockfileArgs.join(' ')}`);
@@ -273,9 +294,11 @@ async function lintShape(shape: Shape, projectDir: string, deps: GateDeps): Prom
   if (lockfile.exitCode !== 0) throw failure(`pnpm ${lockfileArgs.join(' ')}`, lockfile);
 
   const installArgs = ['install', '--frozen-lockfile', '--reporter=append-only'];
+  if (shape.name === 'two-worker') await logSize(deps, run, projectDir, 'store before two-worker install', RUNNER_STORE);
   deps.log(`lint:templates: ${shape.name}: pnpm ${installArgs.join(' ')}`);
   const install = await run(projectDir, installArgs);
   if (install.exitCode !== 0) throw failure(`pnpm ${installArgs.join(' ')}`, install);
+  if (shape.name === 'mobile-only') await logSize(deps, run, projectDir, 'store after mobile-only install', RUNNER_STORE);
   // The store and the download count show on the fleet whether the runner's bound store served the install.
   // The scaffold's pinned pnpm does not print its store during an install, so the gate asks for it.
   const progress = install.output.split('\n').filter((l) => /Progress: resolved .* done/.test(l)).at(-1);
@@ -324,6 +347,8 @@ export async function lintTemplates(deps: GateDeps): Promise<number> {
     deps.log(`lint:templates: failed; the scaffolds are kept in ${gateDir}`);
     return 1;
   }
+  const lastProject = path.join(gateDir, current);
+  await logSize(deps, projectRunner(lastProject, deps).run, lastProject, 'gate directory', gateDir);
   await rm(gateDir, { recursive: true, force: true });
   deps.log('lint:templates: every template TypeScript file the two shapes render passes its generated ESLint');
   return 0;

@@ -327,6 +327,49 @@ describe('T3: lintTemplates', () => {
     expect(await exists(gateDir)).toBe(false);
   });
 
+  it('with RUNNER_TEMP set, runs du on the store around the installs and on the gate directory, through the runner', async () => {
+    const runnerTemp = await tempDir();
+    const { calls, logs, deps } = harness({ base: await tempDir(), env: { RUNNER_TEMP: runnerTemp } });
+    expect(await lintTemplates(deps)).toBe(0);
+    const gateDir = path.dirname(calls[0]!.cwd);
+    const lint = 'pnpm run lint:code';
+    const store = '/actions-runner/_work/.pnpm-store';
+    expect(relCalls(calls, gateDir)).toEqual([
+      'two-worker: pnpm install --lockfile-only --ignore-scripts --reporter=append-only',
+      `two-worker: pnpm exec du -sk ${store}`,
+      'two-worker: pnpm install --frozen-lockfile --reporter=append-only',
+      'two-worker: pnpm store path',
+      'two-worker: pnpm run openapi:codegen',
+      `two-worker/e2e: ${lint}`,
+      `two-worker/edge/workers/api: ${lint}`,
+      `two-worker/edge/workers/edge: ${lint}`,
+      `two-worker/mobile/app: ${lint}`,
+      `two-worker/website/main: ${lint}`,
+      'mobile-only: pnpm install --lockfile-only --ignore-scripts --reporter=append-only',
+      'mobile-only: pnpm install --frozen-lockfile --reporter=append-only',
+      `mobile-only: pnpm exec du -sk ${store}`,
+      'mobile-only: pnpm store path',
+      `mobile-only/e2e: ${lint}`,
+      `mobile-only/mobile/app: ${lint}`,
+      `mobile-only: pnpm exec du -sk ${gateDir}`,
+    ]);
+    expect(logs.filter((l) => l.startsWith('lint:templates: du '))).toEqual([
+      `lint:templates: du store before two-worker install: pnpm exec du -sk ${store} output`,
+      `lint:templates: du store after mobile-only install: pnpm exec du -sk ${store} output`,
+      `lint:templates: du gate directory: pnpm exec du -sk ${gateDir} output`,
+    ]);
+    expect(await exists(gateDir)).toBe(false);
+  });
+
+  it('with RUNNER_TEMP set, logs a failing du and still passes', async () => {
+    const runnerTemp = await tempDir();
+    const { logs, deps } = harness({ base: await tempDir(), env: { RUNNER_TEMP: runnerTemp }, fail: 'pnpm exec du' });
+    expect(await lintTemplates(deps)).toBe(0);
+    const du = logs.filter((l) => l.startsWith('lint:templates: du '));
+    expect(du).toHaveLength(3);
+    for (const line of du) expect(line).toMatch(/: du exited with code 1: pnpm exec du -sk \S+ output$/);
+  });
+
   it("logs the store each frozen install used and the install's final progress line", async () => {
     const { logs, deps } = harness({ base: await tempDir() });
     expect(await lintTemplates(deps)).toBe(0);
