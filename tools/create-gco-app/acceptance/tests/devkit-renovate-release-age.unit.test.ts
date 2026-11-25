@@ -515,7 +515,7 @@ describe('Renovate group: create-gco-app non-major comes first and stays narrow'
     ]);
     // The create-gco-app group still leaves golang to this one.
     expect(DEVKIT_RULES[c]!.matchPackageNames).toContain('!golang');
-    // No rule after the group disables, regroups or re-ranges any of the four lines it moves.
+    // No rule after the group disables, regroups, re-ranges or re-gates any of the four lines it moves.
     const last = rules.at(-1)![0];
     const members: { managers: string[]; files: string[]; dep: string; depType?: string }[] = [
       { managers: ['dockerfile', 'custom.regex'], files: [`${CGA}/templates/**`], dep: 'golang' },
@@ -545,7 +545,10 @@ describe('Renovate group: create-gco-app non-major comes first and stays narrow'
       );
     const later = DEVKIT_RULES.slice(last + 1).filter(
       (r) =>
-        (r.enabled !== undefined || r.groupName !== undefined || r.rangeStrategy !== undefined) &&
+        (r.enabled !== undefined ||
+          r.groupName !== undefined ||
+          r.rangeStrategy !== undefined ||
+          r.minimumReleaseAge !== undefined) &&
         reaches(r),
     );
     expect(later.map((r) => r.groupName ?? r.description?.slice(0, 60) ?? '(rule)')).toEqual([]);
