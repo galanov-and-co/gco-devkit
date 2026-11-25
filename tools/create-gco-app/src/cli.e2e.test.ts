@@ -866,6 +866,128 @@ describe('6.7 add — duplicate component fails', () => {
   });
 });
 
+// ─── project check ───────────────────────────────────────────────────────────
+
+describe('project check', () => {
+  const WORKER_FIX = 'Replace its "databases" with "bindings": [{"kind":"d1","to":"main"}].';
+
+  async function scaffold(): Promise<string> {
+    const created = await runCLI(
+      ['create', 'checked', '--org', 'test-org', '--domain', 'test.dev', '--worker', 'api', '--d1', 'main', '--no-install', '--no-git'],
+      { cwd: tmpDir },
+    );
+    expect(created.exitCode, created.stderr).toBe(0);
+    return path.join(tmpDir, 'checked');
+  }
+
+  async function editSpec(dir: string, edit: (spec: { components: Record<string, unknown>[] }) => void): Promise<string> {
+    const specPath = path.join(dir, '.gco.spec.json');
+    const spec = JSON.parse(await readFile(specPath, 'utf-8')) as { components: Record<string, unknown>[] };
+    edit(spec);
+    const edited = JSON.stringify(spec, null, 2) + '\n';
+    await writeFile(specPath, edited, 'utf-8');
+    return edited;
+  }
+
+  const COMMANDS: [string, string[]][] = [
+    ['add worker', ['add', 'worker', 'second']],
+    ['add database', ['add', 'database', 'd1', 'audit']],
+    ['add schema', ['add', 'schema', 'main', 'extra']],
+    ['add binding', ['add', 'binding', 'api', 'main']],
+    ['dev use-local-deps', ['dev', 'use-local-deps', '--devkit-path', path.join(import.meta.dirname, '../../..'), '--dry-run']],
+    ['dev use-published-deps', ['dev', 'use-published-deps', '--dry-run']],
+  ];
+
+  it('create writes a worker\'s D1 binding as a typed entry', async () => {
+    const dir = await scaffold();
+    const spec = JSON.parse(await readFile(path.join(dir, '.gco.spec.json'), 'utf-8')) as {
+      components: Record<string, unknown>[];
+    };
+    const worker = spec.components.find((c) => c['name'] === 'api')!;
+    expect(worker['bindings']).toEqual([{ kind: 'd1', to: 'main' }]);
+    expect(worker).not.toHaveProperty('databases');
+  }, 120_000);
+
+  it('every command refuses a worker with databases and leaves the manifest as it was', async () => {
+    const dir = await scaffold();
+    const edited = await editSpec(dir, (spec) => {
+      const worker = spec.components.find((c) => c['name'] === 'api')!;
+      delete worker['bindings'];
+      worker['databases'] = ['main'];
+    });
+
+    for (const [label, args] of COMMANDS) {
+      const result = await runCLI(args, { cwd: dir });
+      expect(result.exitCode, `${label}: ${result.stdout}`).not.toBe(0);
+      expect(result.stderr, label).toContain(WORKER_FIX);
+      expect(await readFile(path.join(dir, '.gco.spec.json'), 'utf-8'), label).toBe(edited);
+    }
+  }, 300_000);
+
+  it('every command refuses a project whose recorded directory is gone, naming it', async () => {
+    const dir = await scaffold();
+    const specPath = path.join(dir, '.gco.spec.json');
+    const intact = await readFile(specPath, 'utf-8');
+    const moveApi = (spec: { components: Record<string, unknown>[] }): void => {
+      spec.components.find((c) => c['name'] === 'api')!['path'] = 'edge/workers/moved';
+    };
+    const treeOf = async (): Promise<Record<string, string>> => {
+      const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+      const files = entries.filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name));
+      return Object.fromEntries(await Promise.all(files.map(async (f): Promise<[string, string]> => [path.relative(dir, f), await readFile(f, 'base64')])));
+    };
+    const refuses = async (label: string, args: string[]): Promise<void> => {
+      const before = await treeOf();
+      const result = await runCLI(args, { cwd: dir });
+      expect(result.exitCode, `${label}: ${result.stdout}`).not.toBe(0);
+      expect(result.stderr, label).toContain('records path "edge/workers/moved", which is not a directory');
+      expect(await treeOf(), label).toEqual(before);
+    };
+
+    await editSpec(dir, moveApi);
+    for (const [label, args] of COMMANDS) {
+      if (label !== 'dev use-published-deps') await refuses(label, args.filter((a) => a !== '--dry-run'));
+    }
+
+    // use-published-deps has something to remove only in a linked project.
+    await writeFile(specPath, intact, 'utf-8');
+    const linked = await runCLI(['dev', 'use-local-deps', '--devkit-path', path.join(import.meta.dirname, '../../..')], { cwd: dir });
+    expect(linked.exitCode, linked.stderr).toBe(0);
+    await editSpec(dir, moveApi);
+    await refuses('dev use-published-deps', ['dev', 'use-published-deps']);
+  }, 300_000);
+
+  it('names each mismatch in one refusal', async () => {
+    const dir = await scaffold();
+    await editSpec(dir, (spec) => {
+      const worker = spec.components.find((c) => c['name'] === 'api')!;
+      delete worker['bindings'];
+      worker['databases'] = ['main'];
+      spec.components.push({ name: 'web', type: 'frontend', path: 'frontend/web' });
+      spec.components.push({ name: 'api', type: 'go', path: 'server/api' });
+    });
+    await rm(path.join(dir, 'edge/d1/main'), { recursive: true });
+
+    const result = await runCLI(['add', 'worker', 'second'], { cwd: dir });
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.stderr).toContain(WORKER_FIX);
+    expect(result.stderr).toContain('"type": "frontend"');
+    expect(result.stderr).toContain('Component name "api" appears 2 times');
+    expect(result.stderr).toContain('Database "d1/main" records path "edge/d1/main", which is not a directory');
+  }, 120_000);
+
+  it('help and completion still run in a project the check refuses', async () => {
+    const dir = await scaffold();
+    await editSpec(dir, (spec) => {
+      spec.components.push({ name: 'web', type: 'frontend', path: 'frontend/web' });
+    });
+
+    expect((await runCLI(['help'], { cwd: dir })).exitCode).toBe(0);
+    expect((await runCLI(['completion', 'zsh'], { cwd: dir })).exitCode).toBe(0);
+  }, 120_000);
+});
+
 // ─── 6.8 add multi-component test ────────────────────────────────────────────
 
 describe('6.8 add — multiple components accumulate in config', () => {

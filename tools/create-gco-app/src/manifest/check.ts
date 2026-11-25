@@ -1,0 +1,243 @@
+import { stat } from 'node:fs/promises';
+import path from 'node:path';
+import type { Component } from '../engine/template.js';
+import { bindableDbType, boundDatabaseNames, findBoundDatabase, onePostgresMismatch, quotedList } from './bindings.js';
+import { SPEC_FILENAME } from './find.js';
+import type { DatabaseResource, ProjectManifest } from './read.js';
+
+/** One way a project differs from what this version expects, and what to do about it. */
+export interface Mismatch {
+  mismatch: string;
+  fix: string;
+}
+
+type ManifestExpectation = (components: Component[], databases: DatabaseResource[]) => Mismatch[];
+
+/** A retired `frontend` component is never read as an alias; a recorded `path` keeps its directory. */
+const noFrontendComponents: ManifestExpectation = (components) => {
+  const names = components.filter((c) => (c.type as string) === 'frontend').map((c) => c.name);
+  if (names.length === 0) return [];
+  const several = names.length > 1;
+  return [
+    {
+      mismatch:
+        `${SPEC_FILENAME} lists ${several ? 'components' : 'component'} ${quotedList(names)} as ` +
+        `"type": "frontend", a type create-gco-app no longer reads.`,
+      fix:
+        `In ${SPEC_FILENAME}, write "type": "website" for ${quotedList(names)}; ` +
+        `${several ? 'their' : 'its'} "path" stays as it is.`,
+    },
+  ];
+};
+
+const onePostgresDatabase: ManifestExpectation = (_components, databases) => {
+  const found = onePostgresMismatch(databases);
+  return found ? [found] : [];
+};
+
+/** The sentence naming the names a printed fix leaves out, none of which is a `dbType` database in the manifest. */
+const leaveOut = (missing: string[], dbType: string): string =>
+  ` Leave out ${quotedList(missing)}: the manifest has no ${dbType} database of ${missing.length > 1 ? 'those names' : 'that name'}.`;
+
+/**
+ * A non-worker's `databases` is a list of names: the compose renderer indexes it, so a string would read as its first
+ * letter. The printed fix keeps only names the component can bind, so applying it is accepted on the next run.
+ */
+const databasesAreNames: ManifestExpectation = (components, databases) =>
+  components
+    .filter((c) => c.type !== 'worker' && c.databases !== undefined)
+    .filter((c) => {
+      const value: unknown = c.databases;
+      return !Array.isArray(value) || value.some((n) => typeof n !== 'string');
+    })
+    .map((c) => {
+      const value: unknown = c.databases;
+      const listed: unknown[] = Array.isArray(value) ? value : [value];
+      const named = [...new Set(listed.filter((n): n is string => typeof n === 'string'))];
+      const dbType = bindableDbType(c.type);
+      const kept = dbType === null ? [] : named.filter((n) => findBoundDatabase(c.type, databases, n));
+      const missing = named.filter((n) => !kept.includes(n));
+      const leftOut = missing.length > 0 && dbType !== null ? leaveOut(missing, dbType) : '';
+      const why = dbType === null ? `a ${c.type} binds no database` : `it names no ${dbType} database in the manifest`;
+      return {
+        mismatch: `Component "${c.type}/${c.name}" in ${SPEC_FILENAME} has "databases": ${JSON.stringify(value)}, which is not a list of database names.`,
+        fix:
+          kept.length > 0
+            ? `Replace it with "databases": ${JSON.stringify(kept)}.${leftOut}`
+            : `Remove "databases" from "${c.name}" in ${SPEC_FILENAME}: ${why}.`,
+      };
+    });
+
+/** A worker binds through `bindings`; its old `databases` key is refused, never read as `d1` bindings. */
+const noWorkerDatabases: ManifestExpectation = (components, databases) =>
+  components
+    .filter((c) => c.type === 'worker' && c.databases !== undefined)
+    .map((c) => {
+      const listed: unknown[] = Array.isArray(c.databases) ? c.databases : [c.databases];
+      const named = listed.filter((n): n is string => typeof n === 'string');
+      const names = [...new Set([...boundDatabaseNames(c), ...named])];
+      const kept = names.filter((n) => findBoundDatabase('worker', databases, n));
+      const missing = names.filter((n) => !kept.includes(n));
+      const bindings = JSON.stringify(kept.map((to) => ({ kind: 'd1', to })));
+      const leftOut = missing.length > 0 ? leaveOut(missing, 'd1') : '';
+      return {
+        mismatch: `Worker "${c.name}" in ${SPEC_FILENAME} binds through "databases", which create-gco-app no longer reads.`,
+        fix: `Replace its "databases" with "bindings": ${bindings}.${leftOut}`,
+      };
+    });
+
+function isD1Binding(entry: unknown): boolean {
+  if (typeof entry !== 'object' || entry === null) return false;
+  const { kind, to } = entry as { kind?: unknown; to?: unknown };
+  return kind === 'd1' && typeof to === 'string' && to.length > 0;
+}
+
+const workerBindingsReadable: ManifestExpectation = (components) =>
+  components
+    .filter((c) => c.type === 'worker' && c.bindings !== undefined)
+    .filter((c) => !Array.isArray(c.bindings) || !c.bindings.every(isD1Binding))
+    .map((c) => ({
+      mismatch: `Worker "${c.name}" in ${SPEC_FILENAME} has "bindings" this version cannot read: ${JSON.stringify(c.bindings)}.`,
+      fix: 'Write them as a list of {"kind":"d1","to":"<database>"}; d1 is the one kind this version knows.',
+    }));
+
+const onlyWorkersHoldBindings: ManifestExpectation = (components) =>
+  components
+    .filter((c) => c.type !== 'worker' && c.bindings !== undefined)
+    .map((c) => ({
+      mismatch: `Component "${c.type}/${c.name}" has "bindings", which only a worker holds.`,
+      fix:
+        c.type === 'go'
+          ? `In ${SPEC_FILENAME}, name its Postgres databases in "databases" and remove "bindings".`
+          : `Remove "bindings" from "${c.name}" in ${SPEC_FILENAME}.`,
+    }));
+
+const uniqueComponentNames: ManifestExpectation = (components) =>
+  [...new Set(components.map((c) => c.name))].flatMap((name) => {
+    const named = components.filter((c) => c.name === name);
+    if (named.length < 2) return [];
+    return [
+      {
+        mismatch:
+          `Component name "${name}" appears ${named.length} times in ${SPEC_FILENAME} ` +
+          `(${named.map((c) => c.type).join(', ')}): a name is unique across types.`,
+        fix: `Rename all but one, in ${SPEC_FILENAME} and on disk.`,
+      },
+    ];
+  });
+
+const uniqueDatabaseNames: ManifestExpectation = (_components, databases) =>
+  [...new Set(databases.map((d) => `${d.type}/${d.name}`))].flatMap((key) => {
+    const named = databases.filter((d) => `${d.type}/${d.name}` === key);
+    if (named.length < 2) return [];
+    const { type, name } = named[0]!;
+    return [
+      {
+        mismatch: `${type} database name "${name}" appears ${named.length} times in ${SPEC_FILENAME}: a name is unique within its type.`,
+        fix: `Remove or rename all but one in ${SPEC_FILENAME}.`,
+      },
+    ];
+  });
+
+/** A second entry for one database renders its binding name twice in `wrangler.toml`, which wrangler rejects. */
+const uniqueWorkerBindings: ManifestExpectation = (components) =>
+  components
+    .filter((c) => c.type === 'worker')
+    .flatMap((c) => {
+      const names = boundDatabaseNames(c);
+      const repeated = [...new Set(names.filter((n, i) => names.indexOf(n) !== i))];
+      if (repeated.length === 0) return [];
+      return [
+        {
+          mismatch: `Worker "${c.name}" in ${SPEC_FILENAME} binds ${quotedList(repeated)} more than once.`,
+          fix: 'Keep one entry for each in its "bindings".',
+        },
+      ];
+    });
+
+/** Every bound name resolves to a database of the type the component binds; `add` never writes one that does not. */
+const bindingsResolve: ManifestExpectation = (components, databases) =>
+  components.flatMap((component) => {
+    const dbType = bindableDbType(component.type);
+    const key = component.type === 'worker' ? 'bindings' : 'databases';
+    return [...new Set(boundDatabaseNames(component))].flatMap((name) => {
+      if (dbType !== null && findBoundDatabase(component.type, databases, name)) return [];
+      const others = databases.filter((d) => d.name === name).map((d) => d.type);
+      const is = others.length === 0 ? '' : ` ("${name}" is ${others.map((t) => `a ${t}`).join(' and ')} database)`;
+      const what =
+        dbType === null ? `a ${component.type} binds no database` : `the manifest has no ${dbType} database "${name}"`;
+      return [
+        {
+          mismatch: `Component "${component.type}/${component.name}" binds "${name}", and ${what}${is}.`,
+          fix: `Remove "${name}" from "${component.name}"'s "${key}" in ${SPEC_FILENAME}: every command refuses this project until then.`,
+        },
+      ];
+    });
+  });
+
+const MANIFEST_EXPECTATIONS: ManifestExpectation[] = [
+  noFrontendComponents,
+  onePostgresDatabase,
+  noWorkerDatabases,
+  databasesAreNames,
+  workerBindingsReadable,
+  onlyWorkersHoldBindings,
+  uniqueComponentNames,
+  uniqueDatabaseNames,
+  uniqueWorkerBindings,
+  bindingsResolve,
+];
+
+function manifestMismatches(components: Component[], databases: DatabaseResource[]): Mismatch[] {
+  return MANIFEST_EXPECTATIONS.flatMap((expectation) => expectation(components, databases));
+}
+
+function refusal(found: Mismatch[]): Error {
+  const lines = found.map(({ mismatch, fix }) => `${mismatch} ${fix}`);
+  if (lines.length === 1) return new Error(lines[0]);
+  return new Error(
+    `This project is not what this version of create-gco-app expects:\n${lines.map((l) => `  - ${l}`).join('\n')}`,
+  );
+}
+
+/** Refuse a manifest that breaks an expectation, naming every one it breaks. Runs on every read. */
+export function assertManifestExpected(components: Component[], databases: DatabaseResource[]): void {
+  const found = manifestMismatches(components, databases);
+  if (found.length > 0) throw refusal(found);
+}
+
+async function isDirectory(root: string, recordedPath: unknown): Promise<boolean> {
+  if (typeof recordedPath !== 'string') return false;
+  try {
+    return (await stat(path.join(root, recordedPath))).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** Each component and database the manifest records has its directory. */
+async function recordedPathsExist(root: string, manifest: Pick<ProjectManifest, 'spec'>): Promise<Mismatch[]> {
+  const recorded = [
+    ...manifest.spec.components.map((c) => ({ what: `Component "${c.type}/${c.name}"`, at: c.path })),
+    ...manifest.spec.databases.map((d) => ({ what: `Database "${d.type}/${d.name}"`, at: d.path })),
+  ];
+  const present = await Promise.all(recorded.map(({ at }) => isDirectory(root, at)));
+  return recorded
+    .filter((_, i) => !present[i])
+    .map(({ what, at }) => ({
+      mismatch: `${what} records path "${String(at)}", which is not a directory.`,
+      fix: `Restore the directory, or correct its "path" in ${SPEC_FILENAME}.`,
+    }));
+}
+
+/** Every way the manifest and the project structure differ from what this version expects. */
+export async function checkProject(root: string, manifest: Pick<ProjectManifest, 'spec'>): Promise<Mismatch[]> {
+  const { components, databases } = manifest.spec;
+  return [...manifestMismatches(components, databases), ...(await recordedPathsExist(root, manifest))];
+}
+
+/** Run `checkProject` and refuse, naming each mismatch. Every command that acts on a project calls this first. */
+export async function refuseUnexpectedProject(root: string, manifest: Pick<ProjectManifest, 'spec'>): Promise<void> {
+  const found = await checkProject(root, manifest);
+  if (found.length > 0) throw refusal(found);
+}

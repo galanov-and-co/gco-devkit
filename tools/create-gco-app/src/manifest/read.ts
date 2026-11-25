@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Component } from '../engine/template.js';
-import { assertManifestDatabases, quotedList } from './bindings.js';
+import { assertManifestExpected, refuseUnexpectedProject } from './check.js';
 import { SPEC_FILENAME } from './find.js';
 
 export type DatabaseType = 'd1' | 'postgres';
@@ -42,30 +42,24 @@ function readI18n(raw: unknown): I18nBlock | undefined {
   return typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as I18nBlock) : undefined;
 }
 
-/**
- * Refuse a component of the retired `frontend` type. It is the `website` type under its old name, and is never read
- * as an alias: the refusal names the one line of `.gco.spec.json` that fixes it. A recorded `path` keeps its directory.
- */
-function refuseFrontendComponents(components: readonly { name: string; type: string }[]): void {
-  const names = components.filter((c) => c.type === 'frontend').map((c) => c.name);
-  if (names.length === 0) return;
-  const several = names.length > 1;
-  throw new Error(
-    `${SPEC_FILENAME} lists ${several ? 'components' : 'component'} ${quotedList(names)} as "type": "frontend", ` +
-      `a type create-gco-app no longer reads. In ${SPEC_FILENAME}, write "type": "website" for ` +
-      `${quotedList(names)}; ${several ? 'their' : 'its'} "path" stays as it is.`,
-  );
+/** The spec file's object, refused with its path when the file is not valid JSON or holds anything else. */
+export async function readSpecObject(specPath: string): Promise<Record<string, unknown>> {
+  const content = await readFile(specPath, 'utf-8');
+  let spec: unknown;
+  try {
+    spec = JSON.parse(content);
+  } catch (err) {
+    throw new Error(`${specPath} is not valid JSON: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  if (typeof spec !== 'object' || spec === null || Array.isArray(spec)) {
+    throw new Error(`${specPath} must hold a JSON object.`);
+  }
+  return spec as Record<string, unknown>;
 }
 
-/**
- * Read the project manifest from `.gco.spec.json` — the single source of truth
- * for scaffold state and project identity (`name`). Falls back to
- * `package.json`'s `name` only when the spec predates the `name` field.
- */
-export async function readManifest(projectRoot: string): Promise<ProjectManifest> {
+async function parseSpec(projectRoot: string): Promise<{ specName: unknown; spec: GcoSpec }> {
   const specPath = path.join(projectRoot, SPEC_FILENAME);
-  const specContent = await readFile(specPath, 'utf-8');
-  const spec = JSON.parse(specContent) as Record<string, unknown>;
+  const spec = await readSpecObject(specPath);
 
   const org = spec['org'] as string | undefined;
   if (!org) {
@@ -79,21 +73,37 @@ export async function readManifest(projectRoot: string): Promise<ProjectManifest
 
   const i18n = readI18n(spec['i18n']);
   const components = (spec['components'] as Component[] | undefined) ?? [];
-  refuseFrontendComponents(components);
   const databases = (spec['databases'] as DatabaseResource[] | undefined) ?? [];
-  assertManifestDatabases(components, databases);
-
-  const specName = spec['name'];
-  let name = typeof specName === 'string' && specName.length > 0 ? specName : '';
-  if (name.length === 0) {
-    const pkgPath = path.join(projectRoot, 'package.json');
-    const pkgContent = await readFile(pkgPath, 'utf-8');
-    const pkg = JSON.parse(pkgContent) as Record<string, unknown>;
-    name = (pkg['name'] as string | undefined) ?? '';
-  }
 
   return {
-    name,
+    specName: spec['name'],
     spec: { org, domain, ...(i18n === undefined ? {} : { i18n }), components, databases },
   };
+}
+
+async function projectName(projectRoot: string, specName: unknown): Promise<string> {
+  if (typeof specName === 'string' && specName.length > 0) return specName;
+  const pkgPath = path.join(projectRoot, 'package.json');
+  const pkgContent = await readFile(pkgPath, 'utf-8');
+  const pkg = JSON.parse(pkgContent) as Record<string, unknown>;
+  return (pkg['name'] as string | undefined) ?? '';
+}
+
+/**
+ * Read the project manifest from `.gco.spec.json` — the single source of truth
+ * for scaffold state and project identity (`name`). Falls back to
+ * `package.json`'s `name` only when the spec predates the `name` field.
+ * Refuses a manifest that breaks an expectation.
+ */
+export async function readManifest(projectRoot: string): Promise<ProjectManifest> {
+  const { specName, spec } = await parseSpec(projectRoot);
+  assertManifestExpected(spec.components, spec.databases);
+  return { name: await projectName(projectRoot, specName), spec };
+}
+
+/** Read the manifest for a command about to act: one refusal names every manifest and structure mismatch. */
+export async function readCheckedManifest(projectRoot: string): Promise<ProjectManifest> {
+  const { specName, spec } = await parseSpec(projectRoot);
+  await refuseUnexpectedProject(projectRoot, { spec });
+  return { name: await projectName(projectRoot, specName), spec };
 }

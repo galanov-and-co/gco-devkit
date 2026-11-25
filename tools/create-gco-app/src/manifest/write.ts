@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Component } from '../engine/template.js';
+import { withBoundDatabases } from './bindings.js';
 import { SPEC_FILENAME } from './find.js';
 import type { DatabaseResource, ProjectManifest } from './read.js';
 
@@ -66,7 +67,7 @@ export async function appendDatabase(
 }
 
 /**
- * Replace a component's `databases` binding list and write the manifest back.
+ * Replace the databases a component binds, in the shape its type records them, and write the manifest back.
  * Throws if no component with the given name exists.
  */
 export async function updateComponentBindings(
@@ -79,10 +80,9 @@ export async function updateComponentBindings(
     throw new Error(`No component named "${componentName}" found in the manifest.`);
   }
 
-  const components = manifest.spec.components.map((c) => {
-    if (c.name !== componentName) return c;
-    return { ...c, databases };
-  });
+  const components = manifest.spec.components.map((c) =>
+    c.name === componentName ? withBoundDatabases(c, databases) : c,
+  );
 
   const updated: ProjectManifest = {
     ...manifest,

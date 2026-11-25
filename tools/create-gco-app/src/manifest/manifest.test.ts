@@ -2,9 +2,10 @@ import { mkdir, rm, writeFile, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { describe, it, expect, afterEach } from 'vitest';
-import { readManifest, DEFAULT_I18N } from './read.js';
+import { readCheckedManifest, readManifest, DEFAULT_I18N } from './read.js';
 import type { DatabaseResource } from './read.js';
-import { appendComponent, appendDatabase, appendSchemaToDatabase } from './write.js';
+import { appendComponent, appendDatabase, appendSchemaToDatabase, updateComponentBindings } from './write.js';
+import { checkProject } from './check.js';
 import { SPEC_FILENAME } from './find.js';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -424,5 +425,466 @@ describe('appendSchemaToDatabase', () => {
     await expect(
       appendSchemaToDatabase(dir, manifest, { type: 'd1', name: 'nonexistent' }, 'schema1'),
     ).rejects.toThrow('No d1 database named "nonexistent"');
+  });
+});
+
+// ─── Typed bindings, duplicate names, the project check ───────────────────────
+
+async function projectWith(components: unknown[], databases: unknown[] = []): Promise<string> {
+  const dir = makeTmpDir();
+  tempDirs.push(dir);
+  await mkdir(dir, { recursive: true });
+  await writeSpec(dir, { name: 'p', org: 'my-org', domain: 'example.com', components, databases });
+  return dir;
+}
+
+const d1 = (name: string): DatabaseResource => ({ type: 'd1', name, path: `edge/d1/${name}`, schemas: ['public'] });
+const postgres = (name: string): DatabaseResource => ({
+  type: 'postgres',
+  name,
+  path: `server/postgres/${name}`,
+  schemas: ['public'],
+});
+
+describe('readManifest — a worker binds through typed bindings', () => {
+  it('reads a worker\'s d1 binding', async () => {
+    const worker = { name: 'api', type: 'worker', path: 'edge/workers/api', bindings: [{ kind: 'd1', to: 'main' }] };
+    const dir = await projectWith([worker], [d1('main')]);
+
+    expect((await readManifest(dir)).spec.components).toEqual([worker]);
+  });
+
+  it('writes a worker\'s bindings as typed entries and a go service\'s as databases', async () => {
+    const dir = await projectWith(
+      [
+        { name: 'api', type: 'worker', path: 'edge/workers/api' },
+        { name: 'server', type: 'go', path: 'server/server' },
+      ],
+      [d1('main'), postgres('main')],
+    );
+
+    let manifest = await readManifest(dir);
+    manifest = await updateComponentBindings(dir, manifest, 'api', ['main']);
+    await updateComponentBindings(dir, manifest, 'server', ['main']);
+
+    const written = (await readSpec(dir)) as { components: Record<string, unknown>[] };
+    expect(written.components[0]).toEqual({
+      name: 'api',
+      type: 'worker',
+      path: 'edge/workers/api',
+      bindings: [{ kind: 'd1', to: 'main' }],
+    });
+    expect(written.components[1]).toEqual({ name: 'server', type: 'go', path: 'server/server', databases: ['main'] });
+  });
+
+  it('refuses a worker with databases, printing the bindings that replace them', async () => {
+    const dir = await projectWith(
+      [{ name: 'api', type: 'worker', path: 'edge/workers/api', databases: ['main', 'audit'] }],
+      [d1('main'), d1('audit')],
+    );
+
+    await expect(readManifest(dir)).rejects.toThrow(
+      'Worker "api" in .gco.spec.json binds through "databases", which create-gco-app no longer reads. ' +
+        'Replace its "databases" with "bindings": [{"kind":"d1","to":"main"},{"kind":"d1","to":"audit"}].',
+    );
+  });
+
+  it('refuses a worker whose databases is not a list', async () => {
+    const dir = await projectWith([{ name: 'api', type: 'worker', path: 'edge/workers/api', databases: 'main' }], [d1('main')]);
+
+    await expect(readManifest(dir)).rejects.toThrow('Replace its "databases" with "bindings": [{"kind":"d1","to":"main"}].');
+  });
+
+  it('prints a replacement the next run accepts', async () => {
+    const worker = { name: 'api', type: 'worker', path: 'edge/workers/api' };
+    const dir = await projectWith(
+      [{ ...worker, databases: ['main', 'main', 'ghost'], bindings: [{ kind: 'd1', to: 'audit' }] }],
+      [d1('main'), d1('audit')],
+    );
+
+    const refusal = await readManifest(dir).then(
+      () => '',
+      (err: Error) => err.message,
+    );
+    expect(refusal).toContain(
+      'Replace its "databases" with "bindings": [{"kind":"d1","to":"audit"},{"kind":"d1","to":"main"}]. ' +
+        'Leave out "ghost": the manifest has no d1 database of that name.',
+    );
+
+    const fixed = await projectWith(
+      [{ ...worker, bindings: [{ kind: 'd1', to: 'audit' }, { kind: 'd1', to: 'main' }] }],
+      [d1('main'), d1('audit')],
+    );
+    await expect(readManifest(fixed)).resolves.toBeDefined();
+  });
+
+  it.each([
+    ['readManifest', readManifest],
+    ['readCheckedManifest', readCheckedManifest],
+  ])('%s names a mismatch in a spec with no name and no package.json', async (_label, read) => {
+    const dir = makeTmpDir();
+    tempDirs.push(dir);
+    await mkdir(dir, { recursive: true });
+    await writeSpec(dir, { org: 'o', domain: 'd.dev', components: [{ name: 'api', type: 'worker', path: 'w', databases: [] }] });
+
+    await expect(read(dir)).rejects.toThrow('binds through "databases"');
+  });
+
+  it('refuses a worker that binds one database twice', async () => {
+    const bindings = [{ kind: 'd1', to: 'main' }, { kind: 'd1', to: 'main' }];
+    const dir = await projectWith([{ name: 'api', type: 'worker', path: 'edge/workers/api', bindings }], [d1('main')]);
+
+    await expect(readManifest(dir)).rejects.toThrow(
+      'Worker "api" in .gco.spec.json binds "main" more than once. Keep one entry for each in its "bindings".',
+    );
+  });
+
+  it('refuses a worker with an empty databases list too', async () => {
+    const dir = await projectWith([{ name: 'api', type: 'worker', path: 'edge/workers/api', databases: [] }]);
+
+    await expect(readManifest(dir)).rejects.toThrow('Replace its "databases" with "bindings": [].');
+  });
+
+  it.each([
+    ['a kind this version does not know', [{ kind: 'kv', to: 'main' }]],
+    ['an entry with no target', [{ kind: 'd1' }]],
+    ['a list with one entry it cannot read', [{ kind: 'd1', to: 'main' }, { kind: 'kv', to: 'main' }]],
+    ['an entry that is not an object', ['main']],
+    ['bindings that are not a list', { kind: 'd1', to: 'main' }],
+  ])('refuses %s', async (_label, bindings) => {
+    const dir = await projectWith([{ name: 'api', type: 'worker', path: 'edge/workers/api', bindings }], [d1('main')]);
+
+    await expect(readManifest(dir)).rejects.toThrow('Worker "api" in .gco.spec.json has "bindings"');
+  });
+
+  it('refuses a d1 binding that names no D1 database', async () => {
+    const dir = await projectWith(
+      [{ name: 'api', type: 'worker', path: 'edge/workers/api', bindings: [{ kind: 'd1', to: 'main' }] }],
+      [postgres('main')],
+    );
+
+    await expect(readManifest(dir)).rejects.toThrow('the manifest has no d1 database "main"');
+  });
+
+  it.each([
+    ['go', 'server/api'],
+    ['website', 'website/api'],
+    ['mobile', 'mobile/api'],
+  ])('refuses bindings on a %s component', async (type, componentPath) => {
+    const dir = await projectWith(
+      [{ name: 'api', type, path: componentPath, bindings: [{ kind: 'd1', to: 'main' }] }],
+      [d1('main')],
+    );
+
+    await expect(readManifest(dir)).rejects.toThrow(`Component "${type}/api" has "bindings", which only a worker holds`);
+  });
+
+  it('keeps a go service on databases', async () => {
+    const server = { name: 'server', type: 'go', path: 'server/server', databases: ['main'] };
+    const dir = await projectWith([server], [postgres('main')]);
+
+    expect((await readManifest(dir)).spec.components).toEqual([server]);
+  });
+});
+
+describe('readManifest — duplicate names', () => {
+  it('refuses a component name used twice in one type', async () => {
+    const dir = await projectWith([
+      { name: 'api', type: 'worker', path: 'edge/workers/api' },
+      { name: 'api', type: 'worker', path: 'edge/workers/api2' },
+    ]);
+
+    await expect(readManifest(dir)).rejects.toThrow(
+      'Component name "api" appears 2 times in .gco.spec.json (worker, worker): a name is unique across types. ' +
+        'Rename all but one',
+    );
+  });
+
+  it('refuses a component name shared across types', async () => {
+    const dir = await projectWith([
+      { name: 'api', type: 'worker', path: 'edge/workers/api' },
+      { name: 'api', type: 'go', path: 'server/api' },
+    ]);
+
+    await expect(readManifest(dir)).rejects.toThrow('Component name "api" appears 2 times in .gco.spec.json (worker, go)');
+  });
+
+  it('refuses a database name used twice within its type', async () => {
+    const dir = await projectWith([], [d1('main'), { ...d1('main'), path: 'edge/d1/other' }]);
+
+    await expect(readManifest(dir)).rejects.toThrow(
+      'd1 database name "main" appears 2 times in .gco.spec.json: a name is unique within its type.',
+    );
+  });
+
+  it('reads a D1 and a Postgres database that share a name', async () => {
+    const dir = await projectWith([], [d1('main'), postgres('main')]);
+
+    expect((await readManifest(dir)).spec.databases).toHaveLength(2);
+  });
+
+  it('names every mismatch in one refusal', async () => {
+    const dir = await projectWith(
+      [
+        { name: 'web', type: 'frontend', path: 'frontend/web' },
+        { name: 'api', type: 'worker', path: 'edge/workers/api', databases: ['main'] },
+        { name: 'api', type: 'go', path: 'server/api' },
+      ],
+      [d1('main')],
+    );
+
+    const refusal = await readManifest(dir).then(
+      () => '',
+      (err: Error) => err.message,
+    );
+    expect(refusal).toContain('"type": "frontend"');
+    expect(refusal).toContain('binds through "databases"');
+    expect(refusal).toContain('Component name "api" appears 2 times');
+  });
+});
+
+describe('readManifest — a component\'s databases is a list of names', () => {
+  const go = (databases: unknown) => ({ name: 'server', type: 'go', path: 'server/server', databases });
+
+  it.each([
+    ['a string', 'pg', '"pg"'],
+    ['a one-letter string', 'p', '"p"'],
+    ['a number', 5, '5'],
+    ['a boolean', true, 'true'],
+    ['null', null, 'null'],
+    ['an object', { to: 'pg' }, '{"to":"pg"}'],
+    ['a list holding a non-string', ['pg', 7], '["pg",7]'],
+  ])('refuses %s, naming the component and the value', async (_what, value, shown) => {
+    const dir = await projectWith([go(value)], [postgres('pg')]);
+
+    const refusal = await readManifest(dir).then(
+      () => '',
+      (err: Error) => err.message,
+    );
+
+    expect(refusal).toContain(`Component "go/server" in ${SPEC_FILENAME} has "databases": ${shown}`);
+    expect(refusal).not.toContain('binds "p"');
+    expect(refusal).not.toContain('not iterable');
+  });
+
+  it('refuses it on the checked read every acting command uses', async () => {
+    const dir = await projectWith([go('pg')], [postgres('pg')]);
+
+    await expect(readCheckedManifest(dir)).rejects.toThrow('has "databases": "pg"');
+  });
+
+  it('prints the list form of a string', async () => {
+    const dir = await projectWith([go('pg')], [postgres('pg')]);
+
+    await expect(readManifest(dir)).rejects.toThrow('Replace it with "databases": ["pg"].');
+  });
+
+  it('tells a website to remove its databases', async () => {
+    const dir = await projectWith([{ name: 'web', type: 'website', path: 'apps/web', databases: 'pg' }], [postgres('pg')]);
+
+    await expect(readManifest(dir)).rejects.toThrow(`Remove "databases" from "web" in ${SPEC_FILENAME}`);
+  });
+
+  it('never prints a name the manifest does not hold', async () => {
+    const dir = await projectWith([go('ghost')], [postgres('pg')]);
+
+    const refusal = await readManifest(dir).then(
+      () => '',
+      (err: Error) => err.message,
+    );
+
+    expect(refusal).toContain('has "databases": "ghost"');
+    expect(refusal).not.toContain('["ghost"]');
+  });
+
+  describe('every printed fix is accepted on the next run', () => {
+    const types = [
+      { type: 'go', name: 'server', path: 'server/server' },
+      { type: 'website', name: 'web', path: 'apps/web' },
+      { type: 'mobile', name: 'app', path: 'apps/app' },
+    ];
+    const values: [string, unknown][] = [
+      ['a Postgres name', 'pg'],
+      ['an unknown name', 'ghost'],
+      ['a D1 name', 'main'],
+      ['an empty string', ''],
+      ['a number', 5],
+      ['a boolean', true],
+      ['null', null],
+      ['an object', { to: 'pg' }],
+      ['a list holding a Postgres name and a number', ['pg', 7]],
+      ['a list holding an unknown name and a number', ['ghost', 7]],
+    ];
+
+    /** Apply the fix the refusal prints for this component's `databases`, as a person would. */
+    function applyPrintedFix(component: Record<string, unknown>, refusal: string): void {
+      const fix = /has "databases": .*?, which is not a list of database names\. ([^\n]*)/.exec(refusal)?.[1] ?? '';
+      const replacement = /^Replace it with "databases": (\[.*?\])\./.exec(fix);
+      if (replacement) component['databases'] = JSON.parse(replacement[1]!) as unknown;
+      else if (fix.startsWith('Remove "databases"')) delete component['databases'];
+      else throw new Error(`no fix to apply in: ${refusal}`);
+    }
+
+    it.each(types.flatMap((t) => values.map(([what, value]) => [t.type, what, t, value] as const)))(
+      '%s with %s',
+      async (_type, _what, base, value) => {
+        const component: Record<string, unknown> = { ...base, databases: value };
+        const databases = [postgres('pg'), d1('main')];
+        const dir = await projectWith([component], databases);
+        await Promise.all(
+          [base.path, ...databases.map((d) => d.path)].map((p) => mkdir(path.join(dir, p), { recursive: true })),
+        );
+
+        const refusal = await readCheckedManifest(dir).then(
+          () => '',
+          (err: Error) => err.message,
+        );
+        expect(refusal).toContain('which is not a list of database names');
+
+        applyPrintedFix(component, refusal);
+        await writeSpec(dir, { name: 'p', org: 'my-org', domain: 'example.com', components: [component], databases });
+
+        await expect(readCheckedManifest(dir)).resolves.toBeDefined();
+      },
+    );
+  });
+
+  it.each([
+    ['absent', undefined],
+    ['an empty list', []],
+    ['a list of names', ['pg']],
+  ])('accepts %s', async (_what, value) => {
+    const dir = await projectWith([go(value)], [postgres('pg')]);
+
+    await expect(readManifest(dir)).resolves.toBeDefined();
+  });
+});
+
+describe('readManifest — the whole printed fix', () => {
+  it.each([
+    [
+      'a worker',
+      { name: 'api', type: 'worker', path: 'edge/workers/api', databases: ['main', 'ghost', 'gone'] },
+      [d1('main')],
+      'Replace its "databases" with "bindings": [{"kind":"d1","to":"main"}]. ' +
+        'Leave out "ghost" and "gone": the manifest has no d1 database of those names.',
+    ],
+    [
+      'a go service',
+      { name: 'server', type: 'go', path: 'server/server', databases: ['pg', 'ghost', 'gone', 7] },
+      [postgres('pg')],
+      'Replace it with "databases": ["pg"]. Leave out "ghost" and "gone": the manifest has no postgres database of those names.',
+    ],
+    [
+      'a worker with nothing to leave out',
+      { name: 'api', type: 'worker', path: 'edge/workers/api', databases: ['main'] },
+      [d1('main')],
+      'Replace its "databases" with "bindings": [{"kind":"d1","to":"main"}].',
+    ],
+    [
+      'a go service with nothing to leave out',
+      { name: 'server', type: 'go', path: 'server/server', databases: 'pg' },
+      [postgres('pg')],
+      'Replace it with "databases": ["pg"].',
+    ],
+    [
+      'a go service leaving out one name, listed twice',
+      { name: 'server', type: 'go', path: 'server/server', databases: ['pg', 'ghost', 'ghost', 7] },
+      [postgres('pg')],
+      'Replace it with "databases": ["pg"]. Leave out "ghost": the manifest has no postgres database of that name.',
+    ],
+    [
+      'a website',
+      { name: 'web', type: 'website', path: 'apps/web', databases: 'pg' },
+      [postgres('pg')],
+      'Remove "databases" from "web" in .gco.spec.json: a website binds no database.',
+    ],
+    [
+      'a go service with no name it can keep',
+      { name: 'server', type: 'go', path: 'server/server', databases: ['ghost', 7] },
+      [postgres('pg')],
+      'Remove "databases" from "server" in .gco.spec.json: it names no postgres database in the manifest.',
+    ],
+    [
+      'a mobile app',
+      { name: 'app', type: 'mobile', path: 'apps/app', databases: 'pg' },
+      [postgres('pg')],
+      'Remove "databases" from "app" in .gco.spec.json: a mobile binds no database.',
+    ],
+    [
+      'a worker with a number among its names',
+      { name: 'api', type: 'worker', path: 'edge/workers/api', databases: ['main', 7] },
+      [d1('main')],
+      'Replace its "databases" with "bindings": [{"kind":"d1","to":"main"}].',
+    ],
+  ])('prints the whole fix for %s', async (_what, component, databases, fix) => {
+    const dir = await projectWith([component], databases);
+
+    const refusal = await readManifest(dir).then(
+      () => '',
+      (err: Error) => err.message,
+    );
+
+    expect(refusal.slice(refusal.indexOf(fix.slice(0, fix.indexOf(' ')))).split('\n')[0]).toBe(fix);
+  });
+});
+
+describe('checkProject', () => {
+  async function withDirs(dir: string, paths: string[]): Promise<void> {
+    await Promise.all(paths.map((p) => mkdir(path.join(dir, p), { recursive: true })));
+  }
+
+  it('finds nothing in a project whose recorded paths exist', async () => {
+    const dir = await projectWith(
+      [{ name: 'api', type: 'worker', path: 'edge/workers/api', bindings: [{ kind: 'd1', to: 'main' }] }],
+      [d1('main')],
+    );
+    await withDirs(dir, ['edge/workers/api', 'edge/d1/main']);
+
+    expect(await checkProject(dir, await readManifest(dir))).toEqual([]);
+  });
+
+  it('names each recorded path that is missing, with its fix', async () => {
+    const dir = await projectWith(
+      [
+        { name: 'api', type: 'worker', path: 'edge/workers/api', bindings: [{ kind: 'd1', to: 'main' }] },
+        { name: 'web', type: 'website', path: 'website/web' },
+      ],
+      [d1('main')],
+    );
+    await withDirs(dir, ['website/web']);
+
+    const found = await checkProject(dir, await readManifest(dir));
+
+    expect(found.map((m) => m.mismatch)).toEqual([
+      'Component "worker/api" records path "edge/workers/api", which is not a directory.',
+      'Database "d1/main" records path "edge/d1/main", which is not a directory.',
+    ]);
+    for (const { fix } of found) expect(fix).toContain('.gco.spec.json');
+  });
+
+  it('counts a file at a recorded path as a mismatch', async () => {
+    const dir = await projectWith([{ name: 'web', type: 'website', path: 'website/web' }]);
+    await mkdir(path.join(dir, 'website'), { recursive: true });
+    await writeFile(path.join(dir, 'website/web'), 'not a directory', 'utf-8');
+
+    const found = await checkProject(dir, await readManifest(dir));
+
+    expect(found.map((m) => m.mismatch)).toEqual([
+      'Component "website/web" records path "website/web", which is not a directory.',
+    ]);
+  });
+
+  it('refuses a frontend component handed to it, with the fix readManifest gives', async () => {
+    const dir = await projectWith([]);
+    await withDirs(dir, ['frontend/web']);
+    const manifest = await readManifest(dir);
+    const frontend = { name: 'web', type: 'frontend', path: 'frontend/web' } as unknown as (typeof manifest.spec.components)[number];
+
+    const found = await checkProject(dir, { ...manifest, spec: { ...manifest.spec, components: [frontend] } });
+
+    expect(found).toHaveLength(1);
+    expect(found[0]!.mismatch).toContain('as "type": "frontend"');
+    expect(found[0]!.fix).toBe('In .gco.spec.json, write "type": "website" for "web"; its "path" stays as it is.');
   });
 });
