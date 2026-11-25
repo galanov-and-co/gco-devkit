@@ -17,7 +17,9 @@
  *
  * Switch sequence (safe even if interrupted between steps):
  *  1. Install new dependencies
- *  2. Remove old dependencies
+ *  2. Remove old dependencies, then run `pnpm peers check`, on every switch,
+ *     with or without a change: the install exits 0 on an unmet peer, and the
+ *     check fails the switch on it
  *  3. Swap the frontend-mode.ts and src/i18n/server-t.ts re-exports
  *  4. Generate the correct OG route wrapper in src/pages/og/ with generated-file header
  *  5. Write the wrangler.toml rendered in the preflight
@@ -36,7 +38,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { withBundleInputGate } from './bundle-input-gate.ts';
-import { dependencyPnpmArgs, parseDependencySpec } from './dependency-install.ts';
+import { installDependencyChange, parseDependencySpec } from './dependency-install.ts';
 import { removeStaleModeArtifacts } from './mode-artifacts.ts';
 import {
   decidePreflight,
@@ -343,7 +345,10 @@ async function switchDependencies(mode: Mode): Promise<void> {
       ? `[2/7] Removing dependencies: ${remove.join(', ')}`
       : '[2/7] Removing dependencies: no changes needed',
   );
-  if (install.length === 0 && remove.length === 0) return;
+  if (install.length === 0 && remove.length === 0) {
+    await installDependencyChange(install, remove, runPnpm);
+    return;
+  }
 
   for (const depName of remove) delete devDependencies[depName];
 
@@ -362,7 +367,7 @@ async function switchDependencies(mode: Mode): Promise<void> {
   );
   await writePackageJson({ ...pkg, devDependencies: sortedDevDependencies });
 
-  await runPnpm(dependencyPnpmArgs(install));
+  await installDependencyChange(install, remove, runPnpm);
 }
 
 /** Step 3: Write frontend-mode.ts and src/i18n/server-t.ts with the mode's re-exports. */

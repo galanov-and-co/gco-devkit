@@ -51,17 +51,15 @@ catalogs:
 <% } -%>
 <% } -%>
 
-# Peer ranges are a hard install failure here, not a warning: a bump whose peers
-# do not line up stops at resolution instead of shipping a silently skewed tree.
-# It is the fail-closed backstop under the frozen `catalog:expo` above — it does
-# not PREVENT a bad bump, it makes one impossible to install quietly.
+# An unmet peer fails an install that resolves the tree afresh, with no lockfile
+# and no `node_modules`. A `--frozen-lockfile` install (every CI install), an
+# install over an existing `node_modules`, and the `pnpm add` that `pnpm mode:ssr`
+# runs all exit 0 on it; only the `pnpm add` warns. `pnpm peers check` exits 1 on
+# an unmet peer in the installed tree; the doctor CI job runs it after its install.
 #
-# Two limits worth knowing before trusting it. `allowedVersions` is GLOBAL and
-# not per-importer, so an allowance added for one package disarms the check for
-# every consumer of that peer — which is why the mobile ESLint 9 pin is held by
-# a Renovate `<10` cap and not by this setting. And every CI install is
-# `--frozen-lockfile`, which skips peer checking entirely: this fires on a
-# scrubbed resolution and on Renovate's lockfile refresh, never on a CI job.
+# `allowedVersions` is GLOBAL and not per-importer, so an allowance added for one
+# package disarms the check for every consumer of that peer — which is why the
+# mobile ESLint 9 pin is held by a Renovate `<10` cap and not by this setting.
 strictPeerDependencies: true
 
 #

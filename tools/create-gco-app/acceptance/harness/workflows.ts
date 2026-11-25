@@ -52,7 +52,7 @@ export interface UsesRef {
 
 /** How a `run:` step was classified. */
 export type RunStepKind =
-  /** Infrastructure: install, setup-actions shell, tool installs — not a project check. */
+  /** Needs no scaffolded script: install and setup shell, tool installs, and pnpm built-ins or bins that run as written (`pnpm exec`, `pnpm dlx`, `pnpm peers`). run-ci-execution does not execute it. */
   | 'infra'
   /** A `package.json` script (`pnpm run <script>` etc.) — must map to a real script. */
   | 'project-script'
@@ -356,8 +356,9 @@ export function classifyRunStep(run: string): {
     const parsed = parsePnpmScript(firstCmd);
     if (parsed) return { kind: 'project-script', ...parsed };
     // `pnpm exec <bin>` / `pnpm dlx …` — a bin, not a package.json script.
-    // Treated as infra: it does not need a scaffolded `scripts` entry.
-    if (/^pnpm\s+(exec|dlx)\b/.test(firstCmd)) return { kind: 'infra' };
+    // `pnpm peers check` — a pnpm built-in, which runs locally as written.
+    // Treated as infra: none needs a scaffolded `scripts` entry.
+    if (/^pnpm\s+(exec|dlx|peers)\b/.test(firstCmd)) return { kind: 'infra' };
     // Anything else `pnpm …` we cannot bucket — surface it.
     return { kind: 'unknown' };
   }
@@ -396,6 +397,7 @@ const PNPM_NON_SCRIPT_SUBCOMMANDS = new Set([
   'list',
   'ls',
   'audit',
+  'peers',
 ]);
 
 function parsePnpmScript(
