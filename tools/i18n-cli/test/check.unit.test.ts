@@ -370,10 +370,15 @@ describe('check', () => {
       expect(lines(runCheck(ja))).toEqual([`i18n/ja.json home.title: invalid: has "W", which is not Jpan script. | ${CORRECT}`]);
     });
 
-    it('relaxes no keep check: a value under the field that drops a keep term fails', () => {
+    it('refuses a transliterated entry in a language derived from none', () => {
       const root = allowing();
-      translateWrite(root, 'fr', 'home.title', 'Bienvenue');
-      expect(lines(runCheck(root))).toEqual([`i18n/fr.json home.title: invalid: drops the keep term "Nightale". | ${CORRECT}`]);
+      translateWrite(root, 'fr', 'home.title', 'Welcome to Nightale');
+      const file = path.join(root, 'i18n/translate.lock');
+      const lock = readLock(file);
+      const { source, value } = lock.entries['fr']!['home.title']!;
+      lock.entries['fr']!['home.title'] = { source, value, kind: 'transliterated' };
+      writeLock(file, lock);
+      expect(lines(runCheck(root))).toEqual([`i18n/fr.json home.title: invalid: identical to the English. | ${IDENTICAL('fr', 'home.title', false)}`]);
     });
 
     it('accepts a value equal to the English transliterated from the language it derives from; without the field the fix names the source', () => {

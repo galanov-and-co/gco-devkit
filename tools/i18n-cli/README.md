@@ -251,7 +251,8 @@ file, key or language, the problem and the fix. The rows run in this order:
 4. The catalogs:
    - English messages and contexts;
    - the fields of `en.json`: only `message`, `context`, `maxLength` (a positive whole number), `placeholders`
-     (names to descriptions), `tone` (a string), `translate` (true or false) and `identicalAllowed` (true or false);
+     (names to descriptions), `tone` (a string), `translate` (true or false) and `identicalAllowed` (true or false),
+     never `identicalAllowed` beside `translate: false`;
    - the brief;
    - unparsable catalogs, and any catalog value that is neither a string nor an object with a `message` string;
    - the lock.
