@@ -7,13 +7,18 @@
  * red line here, so the change that moves it says so.
  */
 
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+import { discoverDevkitPackages } from '../../src/dev/devkit-packages.js';
 import { COMPONENT_LAYERS } from '../../src/scaffold/layers.js';
 import { runRowKeys } from '../harness/run.js';
 import {
   acceptanceFile,
+  CATALOG_PATH,
+  type CatalogTexts,
+  catalogPins,
   CROSS_CUTTING_FILES,
   emittedChanges,
   matchPath,
@@ -287,10 +292,10 @@ describe('golden diffs per family', () => {
     expect(selection.files).toEqual(suite);
   });
 
-  it('a global path selects everything: the engine, the catalog, the harness', () => {
+  it('a global path selects everything: the engine, the Go dependencies, the harness', () => {
     for (const global of [
       p('src/create.ts'),
-      p('dependencies/pnpm/pnpm-workspace.yaml'),
+      p('dependencies/go/go.mod'),
       p('acceptance/harness/run.ts'),
       p('acceptance/scenarios.ts'),
       p('acceptance/global-setup.ts'),
@@ -490,5 +495,155 @@ describe('the most specific rule wins (fixture rules)', () => {
     const fileRules: SelectionRule[] = [{ match: 'a/b.ts', select: [], reason: 'file' }];
     expect(matchPath('a/b.ts', fileRules).match).toBe('a/b.ts');
     expect(matchPath('a/b.tsx', fileRules).match).toBeUndefined();
+  });
+});
+
+describe('the catalog selects by the keys it changes', () => {
+  const TEXT = readFileSync(path.join(PACKAGE_ROOT, 'dependencies/pnpm/pnpm-workspace.yaml'), 'utf8');
+  const LIST = SCAFFOLD_LIST_PATH;
+  const I18N_CLI = '@galanov-and-co/i18n-cli';
+  let linked: string[];
+  beforeAll(async () => {
+    linked = (await discoverDevkitPackages(path.resolve(PACKAGE_ROOT, '..', '..'))).map((pkg) => pkg.name);
+  });
+
+  /** `text` with the value of the one line whose key is written `written` set to `to`. */
+  function setValue(text: string, written: string, to: string): string {
+    const escaped = written.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+    const pattern = new RegExp(`^( +${escaped}): .*$`, 'm');
+    expect(text, written).toMatch(pattern);
+    const out = text.replace(pattern, `$1: ${to}`);
+    expect(out, written).not.toBe(text);
+    return out;
+  }
+  /** gco-devkit#1577: one first-party pin moved, `@galanov-and-co/i18n-cli`. */
+  const pinMoved = () => setValue(TEXT, `'${I18N_CLI}'`, '0.0.1');
+  const texts = (base: string | undefined, head: string | undefined, names = linked): CatalogTexts => ({ base, head, linked: names });
+  const withCatalog = (changed: string[], read?: () => CatalogTexts) => selectFiles(changed, { suite, catalogs: read });
+
+  it('the catalog file takes its own rule; the rest of dependencies/ still selects everything', () => {
+    expect(CATALOG_PATH).toBe(p('dependencies/pnpm/pnpm-workspace.yaml'));
+    expect(matchPath(CATALOG_PATH)).toMatchObject({ match: CATALOG_PATH, selects: 'catalog' });
+    expect(matchPath(p('dependencies/go/go.mod'))).toMatchObject({ match: p('dependencies/'), selects: 'all' });
+  });
+
+  it("gco-devkit#1577's diff, a first-party pin and the scaffold list, selects no file and names the key first-party linked", () => {
+    expect(linked).toContain(I18N_CLI);
+    const selection = withCatalog([CATALOG_PATH, LIST], () => texts(TEXT, pinMoved()));
+    expect(selection).toMatchObject({ all: false, files: [] });
+    expect(fleet(selection.files)).toEqual([]);
+    expect(selection.catalog).toMatchObject({ all: false, keys: [{ catalog: 'default', key: I18N_CLI, linked: true }] });
+  });
+
+  it("gco-devkit#1501's msw diff selects everything and names msw other", () => {
+    const selection = withCatalog([CATALOG_PATH, LIST], () => texts(TEXT, setValue(TEXT, 'msw', '3.0.6')));
+    expect(selection).toMatchObject({ all: true, files: suite });
+    expect(selection.catalog?.keys).toEqual([{ catalog: 'default', key: 'msw', linked: false }]);
+  });
+
+  it('a first-party key missing from the linked set selects everything', () => {
+    const selection = withCatalog([CATALOG_PATH], () => texts(TEXT, pinMoved(), linked.filter((n) => n !== I18N_CLI)));
+    expect(selection).toMatchObject({ all: true, files: suite });
+    expect(selection.catalog?.keys).toEqual([{ catalog: 'default', key: I18N_CLI, linked: false }]);
+  });
+
+  it('a key added beside a first-party pin selects everything', () => {
+    const head = `${pinMoved()}    '@galanov-and-co/issues': 3.2.1\n`;
+    expect(withCatalog([CATALOG_PATH], () => texts(TEXT, head))).toMatchObject({ all: true, files: suite });
+  });
+
+  it('a key removed selects everything', () => {
+    const head = pinMoved().replace(/^  '@galanov-and-co\/issues': .*\n/m, '');
+    expect(withCatalog([CATALOG_PATH], () => texts(TEXT, head))).toMatchObject({ all: true, files: suite });
+  });
+
+  it('a first-party pin moved under overrides selects everything', () => {
+    const overrides = (version: string) => `${TEXT}overrides:\n  '${I18N_CLI}': ${version}\n`;
+    const selection = withCatalog([CATALOG_PATH], () => texts(overrides('7.1.1'), overrides('0.0.1')));
+    expect(selection).toMatchObject({ all: true, files: suite });
+  });
+
+  it('a first-party pin moved in a named catalog selects no file and names that catalog', () => {
+    const named = (version: string) => `${TEXT}    '@galanov-and-co/issues': ${version}\n`;
+    const selection = withCatalog([CATALOG_PATH], () => texts(named('3.2.1'), named('0.0.1')));
+    expect(selection).toMatchObject({ all: false, files: [] });
+    expect(selection.catalog?.keys).toEqual([{ catalog: 'mobile', key: '@galanov-and-co/issues', linked: true }]);
+  });
+
+  it.each([
+    ['at base', undefined, 'x', /the catalog is missing at base: everything/],
+    ['at head', 'x', undefined, /the catalog is missing at head: everything/],
+  ])('a catalog missing %s selects everything, and says so', (_label, base, head, why) => {
+    const read = () => texts(base === undefined ? undefined : TEXT, head === undefined ? undefined : pinMoved());
+    const selection = withCatalog([CATALOG_PATH], read);
+    expect(selection).toMatchObject({ all: true, files: suite });
+    expect(selection.catalog?.reason).toMatch(why);
+  });
+
+  it('a reader that throws, or none, selects everything, and the reason says why', () => {
+    const thrown = withCatalog([CATALOG_PATH], () => {
+      throw new Error('the catalog at HEAD^1 could not be read');
+    });
+    expect(thrown).toMatchObject({ all: true, files: suite });
+    expect(thrown.catalog?.reason).toContain('the catalog at HEAD^1 could not be read');
+    expect(withCatalog([CATALOG_PATH])).toMatchObject({ all: true, files: suite });
+  });
+
+  it("gco-devkit#1577's diff beside the root pnpm-lock.yaml selects everything", () => {
+    expect(withCatalog([CATALOG_PATH, LIST, 'pnpm-lock.yaml'], () => texts(TEXT, pinMoved()))).toMatchObject({
+      all: true,
+      files: suite,
+    });
+  });
+
+  it('an edit where no value changes selects everything: a requoted key, a comment, an empty change', () => {
+    const requoted = TEXT.replace(`'${I18N_CLI}':`, `"${I18N_CLI}":`);
+    const comment = TEXT.replace(/^  # HELD/m, '  # Held');
+    for (const head of [requoted, comment, TEXT]) {
+      expect(withCatalog([CATALOG_PATH], () => texts(TEXT, head))).toMatchObject({ all: true, files: suite });
+    }
+    expect(requoted).not.toBe(TEXT);
+    expect(comment).not.toBe(TEXT);
+  });
+
+  it('a pin beside any other changed line selects everything', () => {
+    const head = setValue(pinMoved(), 'msw', '3.0.6');
+    expect(withCatalog([CATALOG_PATH], () => texts(TEXT, head))).toMatchObject({ all: true, files: suite });
+  });
+
+  it('reads the catalog only when a path matches its rule', () => {
+    const read = () => {
+      throw new Error('read');
+    };
+    const selection = withCatalog([p('templates/components/go/Makefile.eta')], read);
+    expect(selection.catalog).toBeUndefined();
+    expect(selection.all).toBe(false);
+  });
+
+  /** The catalog a `yaml` parse gives for a pin: `catalog` or `catalogs.<name>`. */
+  function parsedCatalog(doc: Record<string, unknown>, name: string): Record<string, unknown> {
+    const catalogs = doc['catalogs'] as Record<string, Record<string, unknown>> | undefined;
+    return (name === 'default' ? doc['catalog'] : catalogs?.[name]) as Record<string, unknown>;
+  }
+
+  it('every line the reader classes as a first-party pin parses, through yaml, to the same catalog, key and value', () => {
+    const named = `${TEXT}    '@galanov-and-co/issues': 3.2.1\n`;
+    const pins = catalogPins(named);
+    expect(pins.filter((pin) => pin.catalog === 'default').length).toBe(21);
+    expect(pins.filter((pin) => pin.catalog === 'mobile').map((pin) => pin.key)).toEqual(['@galanov-and-co/issues']);
+    const doc = parseYaml(named) as Record<string, unknown>;
+    for (const pin of pins) expect(String(parsedCatalog(doc, pin.catalog)[pin.key]), pin.key).toBe(pin.value);
+  });
+
+  it("over yaml's round trip the reader may class fewer pins, never a different value", () => {
+    const roundTrip = stringifyYaml(parseYaml(TEXT));
+    const doc = parseYaml(roundTrip) as Record<string, unknown>;
+    const original = new Map(catalogPins(TEXT).map((pin) => [`${pin.catalog} ${pin.key}`, pin.value]));
+    const pins = catalogPins(roundTrip);
+    expect(pins.length).toBeLessThanOrEqual(original.size);
+    for (const pin of pins) {
+      expect(String(parsedCatalog(doc, pin.catalog)[pin.key]), pin.key).toBe(pin.value);
+      expect(original.get(`${pin.catalog} ${pin.key}`), pin.key).toBe(pin.value);
+    }
   });
 });

@@ -527,6 +527,13 @@ const PLANNER_OUTPUTS = {
   'parity-matrix': '${{ steps.pack.outputs.parity-matrix }}',
 };
 const CHANGES_STEP = 'Decide which acceptance work this run needs';
+/**
+ * The planner's steps, in order. It installs nothing, so a green run's acceptance starts as soon as the planner's
+ * checkout and Node are up: the planner reads the catalog with Node built-ins only.
+ */
+const PLANNER_STEPS = ['Checkout', 'Setup pnpm', 'Setup Node.js', CHANGES_STEP, 'Pack the acceptance matrix'];
+/** A package-manager install, in any step's `run`. */
+const INSTALL_COMMAND = /\b(?:pnpm|npm|yarn)\s+(?:install|i|ci|add)\b/;
 /** `pipefail` and `-u` with `-e`: a failing call in a pipe, or an unset variable, fails the step. */
 const CHANGES_RUN = 'set -euo pipefail\nnode tools/create-gco-app/scripts/acceptance-changes.mjs\n';
 const CHANGES_ENV = {
@@ -619,6 +626,13 @@ function plannerProblems(jobs: Record<string, Job>): string[] {
     problems.push('the planner does not hold exactly contents: read and actions: read');
   if (canonical(planner.outputs) !== canonical(PLANNER_OUTPUTS))
     problems.push('the planner does not output its flags and matrices from its steps');
+  const names = (planner.steps ?? []).map((s) => String(s.name));
+  if (names.join('\n') !== PLANNER_STEPS.join('\n'))
+    problems.push(`the planner runs steps ${names.join(', ')}, not the pinned list`);
+  for (const step of planner.steps ?? []) {
+    if (typeof step.run === 'string' && INSTALL_COMMAND.test(step.run))
+      problems.push(`the planner step "${String(step.name)}" installs packages`);
+  }
   const changes = (planner.steps ?? []).filter((s) => s.name === CHANGES_STEP);
   if (changes.length !== 1)
     problems.push(`the planner runs "${CHANGES_STEP}" ${String(changes.length)} times, not once`);
@@ -1429,6 +1443,20 @@ describe('Build & Test — the planner and the jobs it drives', () => {
     (changesOf(tolerated) as Record<string, unknown>)['continue-on-error'] = true;
     expect(shardWiringProblems(tolerated, keys)).toEqual([
       'the changes step carries continue-on-error',
+    ]);
+
+    // An install step, or an install inside a step, delays every acceptance entry behind the planner.
+    const installStep = doc();
+    installStep.jobs['planner']!.steps!.splice(3, 0, { name: 'Install dependencies', run: 'pnpm install --frozen-lockfile\n' });
+    expect(shardWiringProblems(installStep, keys)).toEqual([
+      `the planner runs steps ${[...PLANNER_STEPS.slice(0, 3), 'Install dependencies', ...PLANNER_STEPS.slice(3)].join(', ')}, not the pinned list`,
+      'the planner step "Install dependencies" installs packages',
+    ]);
+    const installInPack = doc();
+    const pack = installInPack.jobs['planner']!.steps!.find((s) => s.name === 'Pack the acceptance matrix')!;
+    pack.run = `pnpm install\n${String(pack.run)}`;
+    expect(shardWiringProblems(installInPack, keys)).toEqual([
+      'the planner step "Pack the acceptance matrix" installs packages',
     ]);
 
     const fixedOutput = doc();

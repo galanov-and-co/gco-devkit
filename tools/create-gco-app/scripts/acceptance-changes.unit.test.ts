@@ -14,7 +14,7 @@ import path from 'node:path';
 import ts from 'typescript';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../acceptance/harness/devkit-root.js';
-import { CROSS_CUTTING_FILES, SCAFFOLD_LIST_PATH } from '../acceptance/selection.js';
+import { CATALOG_PATH, CROSS_CUTTING_FILES, SCAFFOLD_LIST_PATH } from '../acceptance/selection.js';
 import { fleetFiles, HERMES_FILE, suiteFiles, VISUAL_FILE } from './acceptance-shards.mjs';
 import {
   CGA_RELEASE_BRANCH,
@@ -24,6 +24,7 @@ import {
   checkClosure,
   classify,
   decide,
+  devkitPackageNames,
   fullRunArtifactName,
   NIGHTLY_WORKFLOW,
   githubApi,
@@ -41,14 +42,16 @@ afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 let workspace: Workspace;
 let linked: string[];
-beforeAll(() => {
+let devkitPackages: string[];
+beforeAll(async () => {
   workspace = readWorkspace(DEVKIT_ROOT);
   linked = linkedPackageDirs(DEVKIT_ROOT);
+  devkitPackages = await devkitPackageNames(DEVKIT_ROOT);
 });
 
-/** The real workspace, never pnpm or the network inside `decide`. */
+/** The real workspace and linked set, never pnpm or the network inside `decide`. */
 function deps(extra: Partial<Deps> = {}): Deps {
-  return { readWorkspace: () => workspace, linkedPackageDirs: () => linked, ...extra };
+  return { readWorkspace: () => workspace, linkedPackageDirs: () => linked, devkitPackages, ...extra };
 }
 
 function sh(cwd: string, args: string[]): string {
@@ -549,6 +552,86 @@ describe('the root templates select by the scaffold list', () => {
     const d = decideFiles(['tools/create-gco-app/templates/components/worker/http/src/index.ts.eta']);
     expect(d.selection?.output).toBeUndefined();
     expect(stepLog(d)).not.toContain('scaffold output');
+  });
+});
+
+describe('the catalog selects by the keys it changes', () => {
+  const TEXT = readFileSync(path.join(DEVKIT_ROOT, CATALOG_PATH), 'utf8');
+  const I18N_CLI = "'@galanov-and-co/i18n-cli'";
+  /** gco-devkit#1577's catalog: the i18n-cli pin moved. */
+  const pinMoved = TEXT.replace(new RegExp(`^(  ${I18N_CLI}): .*$`, 'm'), '$1: 0.0.1');
+  /** gco-devkit#1501's catalog: msw moved. */
+  const mswMoved = TEXT.replace(/^( {2}msw): .*$/m, '$1: 3.0.6');
+  const LIST = scaffoldList(LIST_BASE);
+
+  /** A pull request that rewrites the catalog to `head` (`null` deletes it) beside the scaffold list and `extra`. */
+  function catalogPr(head: string | null, extra: Record<string, string> = {}, base: string | null = TEXT, more: Partial<Deps> = {}) {
+    const { repo, head: sha } = mergeRepo({
+      base: { [SCAFFOLD_LIST_PATH]: LIST, ...(base === null ? {} : { [CATALOG_PATH]: base }) },
+      write: { [SCAFFOLD_LIST_PATH]: scaffoldList(LEAF), ...(head === null ? {} : { [CATALOG_PATH]: head }), ...extra },
+      remove: head === null ? [CATALOG_PATH] : [],
+    });
+    return decide(repo, prEnv(sha), deps(more));
+  }
+  const LEAF = [entry('compose.yaml'), entry('osv-scanner.toml', 'b'), entry('package.json')];
+
+  it('reads the linked set from the checkout: every first-party catalog key is in it', () => {
+    const keys = [...TEXT.matchAll(/^ {2}'(@galanov-and-co\/[a-z0-9-]+)':/gm)].map((m) => m[1]!);
+    expect(keys.length).toBe(21);
+    expect(keys.filter((key) => !devkitPackages.includes(key))).toEqual([]);
+  });
+
+  it("gco-devkit#1577's first-party pin selects no file: run false, parity true, and the log names the key", () => {
+    expect(pinMoved).not.toBe(TEXT);
+    const d = catalogPr(pinMoved);
+    expect({ run: d.run, visual: d.visual, hermes: d.hermes, parity: d.parity, selected: d.selected }).toEqual({
+      run: false,
+      visual: false,
+      hermes: false,
+      parity: true,
+      selected: [],
+    });
+    const log = stepLog(d);
+    expect(log).toContain(`${CATALOG_PATH}: selection ${CATALOG_PATH}: `);
+    expect(log).toMatch(/^catalog: every changed key is a first-party package the harness links: nothing of its own$/m);
+    expect(log).toContain('catalog key @galanov-and-co/i18n-cli (default): first-party linked\n');
+    expect(summary(d)).toContain('| `@galanov-and-co/i18n-cli` | default | first-party linked |');
+  });
+
+  it("gco-devkit#1501's msw diff selects everything, and the log names msw other", () => {
+    expect(mswMoved).not.toBe(TEXT);
+    const d = catalogPr(mswMoved);
+    expect(d.selection?.all).toBe(true);
+    expect({ run: d.run, visual: d.visual, hermes: d.hermes }).toEqual({ run: true, visual: true, hermes: true });
+    expect(stepLog(d)).toContain('catalog key msw (default): other\n');
+  });
+
+  it("gco-devkit#1577's diff beside the root pnpm-lock.yaml selects everything", () => {
+    const d = catalogPr(pinMoved, { 'pnpm-lock.yaml': 'lockfileVersion: 9.0\n' });
+    expect(d.selection?.all).toBe(true);
+    expect(d.run).toBe(true);
+  });
+
+  it.each([
+    ['at HEAD^1', pinMoved, null, /^catalog: the catalog is missing at base: everything$/m],
+    ['at HEAD', null, TEXT, /^catalog: the catalog is missing at head: everything$/m],
+  ])('a catalog missing %s selects everything, and the log says so', (_label, head, base, why) => {
+    const d = catalogPr(head, {}, base);
+    expect(d.selection?.all).toBe(true);
+    expect(stepLog(d)).toMatch(why);
+  });
+
+  it("reads the linked set from a leaf module of Node built-ins, the one useLocalDeps reads", () => {
+    const leaf = path.join(CGA, 'src', 'dev', 'devkit-packages.ts');
+    expect(importSpecifiers(leaf).filter((spec) => !spec.startsWith('node:'))).toEqual([]);
+    expect(importSpecifiers(path.join(CGA, 'src', 'dev', 'deps.ts'))).toContain('./devkit-packages.js');
+    expect(importSpecifiers(path.join(CGA, 'scripts', 'acceptance-changes.mjs'))).toContain('../src/dev/devkit-packages.ts');
+  });
+
+  it('with no linked set read, a first-party pin selects everything', () => {
+    const d = catalogPr(pinMoved, {}, TEXT, { devkitPackages: undefined });
+    expect(d.selection?.all).toBe(true);
+    expect(stepLog(d)).toMatch(/^catalog: no linked set was read: everything$/m);
   });
 });
 
