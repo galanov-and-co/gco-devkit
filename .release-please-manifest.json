@@ -17,7 +17,7 @@
   "packages/agent-codex": "1.1.1",
   "tools/start-stack": "2.1.2",
   "tools/check-stale-overrides": "3.1.0",
-  "tools/capture-animation": "2.0.1",
+  "tools/capture-animation": "2.0.2",
   "tools/create-worktree": "2.1.0",
   "tools/create-gco-app": "9.0.1",
   "tools/gco-doctor": "5.0.1",
