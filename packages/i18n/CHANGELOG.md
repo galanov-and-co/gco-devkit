@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.8.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.7.1...i18n-v3.8.0) (2026-11-25)
+
+
+### Features
+
+* **i18n-cli:** let a reviewed model value equal the English under identicalAllowed ([#1582](https://github.com/galanov-and-co/gco-devkit/issues/1582)) ([fdf51f6](https://github.com/galanov-and-co/gco-devkit/commit/fdf51f6e4bfd1d406f0dc70218706f5f44e16aa9))
+
 ## [3.7.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.7.0...i18n-v3.7.1) (2026-11-25)
 
 
