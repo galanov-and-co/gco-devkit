@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.7.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.7.0...i18n-v3.7.1) (2026-11-25)
+
+
+### Bug Fixes
+
+* **i18n:** accept Adamawa Fulfulde as Fula (ff) in language-ID ([#1557](https://github.com/galanov-and-co/gco-devkit/issues/1557)) ([92d70bc](https://github.com/galanov-and-co/gco-devkit/commit/92d70bce36fce1eee980f039a8c5a5c4adf7ebbc))
+
 ## [3.7.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.6.1...i18n-v3.7.0) (2026-11-22)
 
 
