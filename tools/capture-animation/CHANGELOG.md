@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.2](https://github.com/galanov-and-co/gco-devkit/compare/capture-animation-v2.0.1...capture-animation-v2.0.2) (2026-11-25)
+
+
+### Bug Fixes
+
+* **capture-animation:** run via a pnpm bin shim; name the browser fix ([#1553](https://github.com/galanov-and-co/gco-devkit/issues/1553)) ([7869e7f](https://github.com/galanov-and-co/gco-devkit/commit/7869e7f9fb0d406bdb2212a65421c999dddadf8f))
+
 ## [2.0.1](https://github.com/galanov-and-co/gco-devkit/compare/capture-animation-v1.0.0...capture-animation-v2.0.1) (2026-07-15)
 
 

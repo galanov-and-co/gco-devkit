@@ -134,8 +134,8 @@ describe('structure — workspace maturity gate (mobile-only, create + add) [str
 
       it('resolves peers strictly, with every allowance carrying a retirement note', async () => {
         const ws = await workspace();
-        // The fail-closed backstop under the frozen `catalog:expo`: a peer skew
-        // becomes a failed install rather than a silently mismatched tree.
+        // A fresh resolution fails on an unmet peer; other installs exit 0 on it,
+        // which `pnpm peers check` covers (gco-devkit#1558).
         expect(ws.strictPeerDependencies, `${mode}: peers must resolve strictly`).toBe(true);
         const allowances = ws.peerDependencyRules?.allowedVersions ?? {};
         // Every allowance is a suppression and owes a retirement condition
