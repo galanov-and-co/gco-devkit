@@ -261,13 +261,14 @@ file, key or language, the problem and the fix. The rows run in this order:
 
 Missing, stale (the English, its context or its limits changed since the value was written, the value was never
 recorded, or a transliterated value's source language value changed since it was derived), orphan (a key not in
-`en.json`, or a catalog no component ships), empty, context-less, invalid (the
-compiler's placeholder, plural and tag checks; `maxLength` in code points; the language's script; identical to the
-English unless `manual`, or reviewed under a key that sets `identicalAllowed`; a dropped `keep` term; `translate: false` not equal to the English), unreviewed (a `model`
-value with no review record), out-of-date `sync` output, and a shipped language over the qualification threshold.
-The pseudo-locales skip the script, identical and `keep` checks, and an invalid pseudo value's fix is `translate`
-alone. An empty `manual` value's fix is to write its message, as `translate` keeps it; where the lock records it for
-an earlier English, or the key is `translate: false`, the fix is `translate`.
+`en.json`, or a catalog no component ships), empty, context-less, invalid (the compiler's placeholder, plural and tag
+checks; `maxLength` in code points; the language's script; identical to the English unless `manual` or, under a key that
+sets `identicalAllowed`, a reviewed model value whose review did not end disputed or a value transliterated from the
+language it derives from; a dropped `keep` term; `translate: false` not equal to the English), unreviewed (a `model`
+value with no review record), out-of-date `sync` output, and a shipped language over the qualification threshold. The
+pseudo-locales skip the script, identical and `keep` checks, and an invalid pseudo value's fix is `translate` alone. An
+empty `manual` value's fix is to write its message, as `translate` keeps it; where the lock records it for an earlier
+English, or the key is `translate: false`, the fix is `translate`.
 
 At 216 languages x 1,000 keys `check` takes 0.74 s on an Apple M4 (`pnpm -C tools/i18n-cli bench`; the budget is 3 s).
 
@@ -517,7 +518,7 @@ complete, prints `stopped: go-ahead <id> is spent: …` and exits 1. A further r
 | In `i18n/en.json` or the catalog | What `translate` does |
 |---|---|
 | `"translate": false` | copies the English, kind `copy`; never sent to a model |
-| `"identicalAllowed": true` | translates and reviews it as any key, and writes a value equal to the English, kind `model`, which `check` then accepts while the lock records its review; for a name a Latin-script language writes as English and another script writes its own way |
+| `"identicalAllowed": true` | translates and reviews it as any key, and writes a value equal to the English, kind `model`. `check` accepts such a value when it is a reviewed model value whose review did not end disputed, or a value transliterated from the language it derives from. For a name a Latin-script language writes as English and another script writes its own way. The preflight refuses it beside `"translate": false` |
 | a `keep` term in `.gco.spec.json` | tells the model to keep it; a translation that drops it is not written |
 | `{ "message": …, "manual": true }` | keeps it, kind `manual`; not translated or reviewed. In a pseudo-locale the preflight refuses it |
 | a `manual` value whose English changed | translates it again with the manual text as reference; the result is a plain value. A transliterated language replaces it with the transliteration of its source language's value once that value has a text and the lock records the key there for the new English, in the run that records it or a later one; while the source language has no value for the key or an empty one, or the lock does not record it for the new English, the manual value stays and `check` reports it `stale` |

@@ -573,6 +573,16 @@ describe('preflight', () => {
     expect(sets.components['web']?.indexed).toEqual(sets.components['web']?.shipped);
   });
 
+  it('Catalogs: refuses identicalAllowed beside translate: false, naming the key', () => {
+    const root = translatedFixture('web-only');
+    const en = readJson<Record<string, Record<string, unknown>>>(root, 'i18n/en.json');
+    Object.assign(en['brand.name']!, { identicalAllowed: true });
+    writeJson(root, 'i18n/en.json', en);
+    expect(lines(runPreflight(root, 'sync'))).toEqual([
+      'i18n/en.json brand.name: has "identicalAllowed" beside "translate": false, which keeps the English in every language; drop one. | correct it in i18n/en.json.',
+    ]);
+  });
+
   it("Catalogs: refuses an en.json field it does not know or of the wrong type, naming the key; accepts each field's type", () => {
     const root = translatedFixture('web-only');
     const en = readJson<Record<string, Record<string, unknown>>>(root, 'i18n/en.json');

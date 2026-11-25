@@ -53,14 +53,18 @@ const OPTIONAL: Readonly<Record<string, readonly [string, (value: unknown) => bo
 };
 const FIELDS = ['message', 'context', ...Object.keys(OPTIONAL)];
 
-/** An entry's unknown or mistyped fields. */
+/** An entry's unknown or mistyped fields, and `identicalAllowed` beside `translate: false`, which keeps the English anyway. */
 function fieldProblems(entry: Readonly<Record<string, unknown>>): string[] {
-  return Object.entries(entry).flatMap(([field, value]) => {
+  const problems = Object.entries(entry).flatMap(([field, value]) => {
     if (field === 'message' || field === 'context') return [];
     const rule = OPTIONAL[field];
     if (rule === undefined) return [`has an unknown field "${field}"; the fields are ${FIELDS.join(', ')}.`];
     return rule[1](value) ? [] : [`"${field}" must be ${rule[0]}.`];
   });
+  if (entry['translate'] === false && Object.hasOwn(entry, 'identicalAllowed')) {
+    problems.push('has "identicalAllowed" beside "translate": false, which keeps the English in every language; drop one.');
+  }
+  return problems;
 }
 
 /** A product file's text when git left conflict markers in it, else undefined. */
