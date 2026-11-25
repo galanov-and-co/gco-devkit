@@ -332,6 +332,11 @@ export const SELECTION_RULES: readonly SelectionRule[] = [
   { match: pkg('acceptance/durations.json'), select: [], reason: "the packer's weights: no scaffold reads them" },
   { match: pkg('README.md'), select: [], reason: "the package's own README: no scaffold reads it" },
   {
+    match: pkg('scripts/lint-templates.ts'),
+    select: [],
+    reason: 'the template lint gate: Build setup runs it on every PR',
+  },
+  {
     match: 'osv-scanner.toml',
     select: [],
     reason: "devkit's own OSV ledger: devkit's OSV scan reads it, no scaffold does",
