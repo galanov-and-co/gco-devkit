@@ -22,6 +22,13 @@
  * `optionalDependencies` commits as `deps:` on a `renovate/shipped-` branch, through the preset's
  * last rule, and drizzle-kit moves with drizzle-orm. `deps` is in both commitlint `type-enum`s.
  *
+ * ONE GROUP FOR CREATE-GCO-APP'S NON-NPM MINORS. Every create-gco-app Renovate branch runs the full
+ * acceptance suite, so devkit's first package rule, `create-gco-app non-major`, puts the gomod,
+ * GitHub Actions, Dockerfile and custom-manager minor, patch, digest and pin moves on its files on
+ * one branch. Being first, it replaces the preset's per-manager non-major groups on those files, and
+ * every named devkit group after it keeps its own branch. It matches no npm manager, leaves `golang`
+ * (held to go.mod's `go` line) and first-party images out, and lets majors open one PR each.
+ *
  * WHAT THIS READS, AND WHAT IT DOES NOT. Renovate applies packageRules in order, the preset's
  * before devkit's, and a later rule wins. This test asserts that shape in the files, and matches
  * `matchFileNames` with minimatch and `{ dot: true }`, as Renovate does. It does not run
@@ -376,6 +383,93 @@ describe('Renovate commit prefixes: create-gco-app moves commit as deps(create-g
     const template = sandbox.module.exports;
     expect(own.rules['type-enum'][2], 'gco-devkit').toContain('deps');
     expect(template.rules['type-enum'][2], 'the template').toContain('deps');
+  });
+});
+
+describe('Renovate group: create-gco-app non-major comes first and stays narrow', () => {
+  const NAME = 'create-gco-app non-major';
+  const PATHS = [
+    `${CGA}/dependencies/**`,
+    `${CGA}/templates/**`,
+    `${CGA}/src/dependencies/toolchain.ts`,
+  ];
+  const MANAGERS = ['gomod', 'github-actions', 'dockerfile', 'custom.regex'];
+  const UPDATE_TYPES = ['minor', 'patch', 'digest', 'pin'];
+  /** Every named devkit group: each comes after the create-gco-app group and keeps its own branch. */
+  const NAMED = [
+    'expo-sdk',
+    'agent vendor pins',
+    'goose',
+    'renovate',
+    'first-party pins',
+    'prettier',
+    'formatjs',
+    'openapi-toolkit pins',
+    'postgres-migrate drizzle',
+  ];
+  const group = (): number =>
+    only(DEVKIT_RULES, (r) => r.groupName === NAME, `the "${NAME}" group`);
+  const sorted = (xs: string[] | undefined): string[] | undefined => xs && [...xs].sort();
+
+  it("is devkit's first package rule", () => {
+    expect(group()).toBe(0);
+  });
+
+  it('matches four non-npm managers on create-gco-app files, non-major only, golang and first-party images out', () => {
+    const { description, ...shape } = DEVKIT_RULES[group()]!;
+    expect(typeof description).toBe('string');
+    expect(shape.matchManagers, 'no npm manager').not.toContain('npm');
+    expect({
+      ...shape,
+      matchFileNames: sorted(shape.matchFileNames),
+      matchManagers: sorted(shape.matchManagers),
+      matchPackageNames: sorted(shape.matchPackageNames),
+      matchUpdateTypes: sorted(shape.matchUpdateTypes),
+    }).toStrictEqual({
+      matchFileNames: sorted(PATHS),
+      matchManagers: sorted(MANAGERS),
+      matchPackageNames: sorted(['!golang', '!ghcr.io/galanov-and-co/**']),
+      matchUpdateTypes: sorted(UPDATE_TYPES),
+      groupName: NAME,
+      groupSlug: 'non-major',
+    });
+  });
+
+  it("replaces the preset's gomod, github-actions and dockerfile non-major groups, which come before it", () => {
+    for (const manager of ['gomod', 'github-actions', 'dockerfile']) {
+      only(
+        PRESET_RULES,
+        (r) =>
+          r.matchManagers?.length === 1 &&
+          r.matchManagers[0] === manager &&
+          r.groupName !== undefined &&
+          r.matchUpdateTypes !== undefined,
+        `the preset's ${manager} non-major group`,
+      );
+    }
+    // No preset npm group can reach it: it names no npm manager, checked above.
+  });
+
+  it('every named devkit group comes after it, with its own groupName', () => {
+    const c = group();
+    const named = DEVKIT_RULES.flatMap((r, i) =>
+      r.groupName !== undefined && i !== c ? [[i, r.groupName] as const] : [],
+    );
+    // A group may span several rules (expo-sdk has two); each of them comes after it.
+    for (const [i, name] of named) expect(i, name).toBeGreaterThan(c);
+    expect([...new Set(named.map(([, n]) => n))].sort()).toEqual([...NAMED].sort());
+  });
+
+  it('takes the create-gco-app prefixes from the deps rule after it, and sets none itself', () => {
+    const r = DEVKIT_RULES[group()]!;
+    expect(setsPrefix(r)).toBe(false);
+    const deps = only(
+      DEVKIT_RULES,
+      (x) => x.groupName === undefined && x.commitMessagePrefix !== undefined,
+      "devkit's create-gco-app rule",
+    );
+    expect(deps).toBeGreaterThan(group());
+    expect(DEVKIT_RULES[deps]!.additionalBranchPrefix).toBe(CGA_BRANCH);
   });
 });
 
