@@ -676,6 +676,65 @@ const HOSTED_ACCEPTANCE_NEEDS = ['planner', 'setup', 'test'];
  * Every way the planner and the jobs it drives depart from their pins. The planner has no `if`, so it runs on every
  * event, drafts included; each acceptance job needs it and runs only on its flag; the fleet matrix is the planner's.
  */
+/** One planner job's pins and how its problems name it: devkit-ci.yml's, or the nightly's. */
+interface PlannerPins {
+  /** Its steps, in order, as `PLANNER_STEPS` pins devkit-ci.yml's. */
+  readonly steps: readonly Record<string, unknown>[];
+  readonly changesStep: string;
+  /** The job's own keys that a check of the caller's covers, so the allow-list leaves them out. */
+  readonly ownKeys: readonly string[];
+  readonly job: string;
+  readonly changes: string;
+  readonly pack: string;
+}
+const DEVKIT_CI_PLANNER: PlannerPins = {
+  steps: PLANNER_STEPS,
+  changesStep: CHANGES_STEP,
+  ownKeys: ['if', 'defaults'],
+  job: 'the planner',
+  changes: 'the changes step',
+  pack: 'the pack step',
+};
+/**
+ * A planner job's steps by name, action and inputs, each `run` line against `PLANNER_RUN_LINES`, its keys against
+ * `PLANNER_JOB_KEYS`, and its changes and pack steps' keys against `SCRIPT_STEP_KEYS`, the pack step's id and env
+ * besides. The changes step's command and env are the caller's, since the two workflows set different env.
+ */
+function plannerJobProblems(planner: Job, pins: PlannerPins): string[] {
+  const problems: string[] = [];
+  const steps = planner.steps ?? [];
+  const names = steps.map((s) => String(s.name));
+  if (names.join('\n') !== pins.steps.map((pin) => String(pin['name'])).join('\n'))
+    problems.push(`${pins.job} runs steps ${names.join(', ')}, not the pinned list`);
+  else
+    steps.forEach((step, i) => {
+      if (canonical(plannerShape(step)) !== canonical(pins.steps[i]))
+        problems.push(`${pins.job} step "${String(step.name)}" is not its pinned action and inputs`);
+    });
+  for (const step of steps) {
+    if (typeof step.run !== 'string') continue;
+    for (const line of plannerRunStrays(step.run))
+      problems.push(`${pins.job} step "${String(step.name)}" runs a line off the allow-list: ${line}`);
+  }
+  for (const key of Object.keys(planner).filter((k) => !PLANNER_JOB_KEYS.includes(k) && !pins.ownKeys.includes(k)))
+    problems.push(`${pins.job} job carries ${key}`);
+  const changes = steps.filter((s) => s.name === pins.changesStep);
+  if (changes.length === 1)
+    for (const key of Object.keys(changes[0]!).filter((k) => !SCRIPT_STEP_KEYS.includes(k)))
+      problems.push(`${pins.changes} carries ${key}`);
+  const packs = steps.filter((s) => s.name === PACK_STEP);
+  if (packs.length !== 1)
+    problems.push(`${pins.job} runs "${PACK_STEP}" ${String(packs.length)} times, not once`);
+  else {
+    const step = packs[0]!;
+    if ((step as { id?: unknown }).id !== 'pack') problems.push(`${pins.pack} is not id pack`);
+    if (canonical(step.env ?? {}) !== canonical(PACK_ENV))
+      problems.push(`${pins.pack} does not set exactly SELECTED from the changes step`);
+    for (const key of Object.keys(step).filter((k) => !SCRIPT_STEP_KEYS.includes(k)))
+      problems.push(`${pins.pack} carries ${key}`);
+  }
+  return problems;
+}
 function plannerProblems(jobs: Record<string, Job>): string[] {
   const planner = jobs['planner'];
   if (planner === undefined) return ['no `planner` job'];
@@ -686,21 +745,7 @@ function plannerProblems(jobs: Record<string, Job>): string[] {
     problems.push('the planner does not hold exactly contents: read and actions: read');
   if (canonical(planner.outputs) !== canonical(PLANNER_OUTPUTS))
     problems.push('the planner does not output its flags and matrices from its steps');
-  const names = (planner.steps ?? []).map((s) => String(s.name));
-  if (names.join('\n') !== PLANNER_STEPS.map((pin) => String(pin['name'])).join('\n'))
-    problems.push(`the planner runs steps ${names.join(', ')}, not the pinned list`);
-  else
-    (planner.steps ?? []).forEach((step, i) => {
-      if (canonical(plannerShape(step)) !== canonical(PLANNER_STEPS[i]))
-        problems.push(`the planner step "${String(step.name)}" is not its pinned action and inputs`);
-    });
-  for (const step of planner.steps ?? []) {
-    if (typeof step.run !== 'string') continue;
-    for (const line of plannerRunStrays(step.run))
-      problems.push(`the planner step "${String(step.name)}" runs a line off the allow-list: ${line}`);
-  }
-  for (const key of Object.keys(planner).filter((k) => !PLANNER_JOB_KEYS.includes(k) && !['if', 'defaults'].includes(k)))
-    problems.push(`the planner job carries ${key}`);
+  problems.push(...plannerJobProblems(planner, DEVKIT_CI_PLANNER));
   const changes = (planner.steps ?? []).filter((s) => s.name === CHANGES_STEP);
   if (changes.length !== 1)
     problems.push(`the planner runs "${CHANGES_STEP}" ${String(changes.length)} times, not once`);
@@ -709,19 +754,6 @@ function plannerProblems(jobs: Record<string, Job>): string[] {
     if (step.run !== CHANGES_RUN) problems.push('the changes step does not run its pinned command');
     if (canonical(step.env ?? {}) !== canonical(CHANGES_ENV))
       problems.push('the changes step does not set its pinned env');
-    for (const key of Object.keys(step).filter((k) => !SCRIPT_STEP_KEYS.includes(k)))
-      problems.push(`the changes step carries ${key}`);
-  }
-  const packs = (planner.steps ?? []).filter((s) => s.name === PACK_STEP);
-  if (packs.length !== 1)
-    problems.push(`the planner runs "${PACK_STEP}" ${String(packs.length)} times, not once`);
-  else {
-    const step = packs[0]!;
-    if ((step as { id?: unknown }).id !== 'pack') problems.push('the pack step is not id pack');
-    if (canonical(step.env ?? {}) !== canonical(PACK_ENV))
-      problems.push('the pack step does not set exactly SELECTED from the changes step');
-    for (const key of Object.keys(step).filter((k) => !SCRIPT_STEP_KEYS.includes(k)))
-      problems.push(`the pack step carries ${key}`);
   }
   for (const [id, condition] of Object.entries(ACCEPTANCE_IFS)) {
     const job = jobs[id];
@@ -1749,6 +1781,17 @@ const NIGHTLY_PLANNER_OUTPUTS = {
   matrix: '${{ steps.pack.outputs.matrix }}',
 };
 const NIGHTLY_CHANGES_STEP = 'Decide whether the night needs a full run';
+/** The nightly's planner: devkit-ci.yml's steps but a full checkout and its own changes step. */
+const NIGHTLY_PLANNER: PlannerPins = {
+  steps: PLANNER_STEPS.map((pin) =>
+    pin['name'] === 'Checkout' ? { name: 'Checkout', uses: 'actions/checkout' } : pin['name'] === CHANGES_STEP ? { name: NIGHTLY_CHANGES_STEP } : pin,
+  ),
+  changesStep: NIGHTLY_CHANGES_STEP,
+  ownKeys: ['if'],
+  job: "the nightly's planner",
+  changes: "the nightly's changes step",
+  pack: "the nightly's pack step",
+};
 
 /** Every way the nightly departs from its pins, `ci` being devkit-ci.yml's parsed document. */
 function nightlyProblems(nightly: unknown, ci: unknown): string[] {
@@ -1774,6 +1817,10 @@ function nightlyProblems(nightly: unknown, ci: unknown): string[] {
     problems.push("the nightly's planner does not hold exactly contents: read and actions: read");
   if (canonical(planner?.outputs) !== canonical(NIGHTLY_PLANNER_OUTPUTS))
     problems.push("the nightly's planner does not output run, visual, hermes, selected and matrix from its steps");
+  if (planner !== undefined) problems.push(...plannerJobProblems(planner, NIGHTLY_PLANNER));
+  for (const key of Object.keys((nightly as { env?: object }).env ?? {}))
+    if (!WORKFLOW_ENV_KEYS.includes(key)) problems.push(`the nightly's workflow env sets ${key}`);
+  if ((nightly as { defaults?: unknown }).defaults !== undefined) problems.push('the nightly sets defaults');
   const changes = (planner?.steps ?? []).filter((st) => st.name === NIGHTLY_CHANGES_STEP);
   if (changes.length !== 1 || changes[0]!.run !== CHANGES_RUN)
     problems.push("the nightly's changes step does not run its pinned command once");
@@ -1872,6 +1919,7 @@ describe('the acceptance nightly', () => {
     )!;
     changes.run = `${String(changes.run).trimEnd()} || true\n`;
     expect(nightlyProblems(tolerated, ci)).toEqual([
+      `the nightly's planner step "${NIGHTLY_CHANGES_STEP}" runs a line off the allow-list: node tools/create-gco-app/scripts/acceptance-changes.mjs || true`,
       "the nightly's changes step does not run its pinned command once",
     ]);
 
@@ -1903,6 +1951,45 @@ describe('the acceptance nightly', () => {
     expect(nightlyProblems(extra, ci)).toEqual([
       "the nightly's jobs are acceptance, acceptance-hosted, acceptance-ledger, acceptance-parity, planner",
     ]);
+
+    // The nightly's planner takes devkit-ci.yml's planner pins: its steps, their run lines and keys, and the job's keys.
+    const nightlyNames = NIGHTLY_PLANNER.steps.map((pin) => String(pin['name']));
+    const installStep = doc();
+    installStep.jobs['planner']!.steps!.splice(3, 0, { name: 'Install', run: 'pnpm install --frozen-lockfile\n' });
+    expect(nightlyProblems(installStep, ci)).toEqual([
+      `the nightly's planner runs steps ${[...nightlyNames.slice(0, 3), 'Install', ...nightlyNames.slice(3)].join(', ')}, not the pinned list`,
+      `the nightly's planner step "Install" runs a line off the allow-list: pnpm install --frozen-lockfile`,
+    ]);
+    const changesShell = doc();
+    (changesShell.jobs['planner']!.steps!.find((st) => st.name === NIGHTLY_CHANGES_STEP)! as Record<string, unknown>)['shell'] =
+      'npx --yes zx {0}';
+    expect(nightlyProblems(changesShell, ci)).toEqual(["the nightly's changes step carries shell"]);
+    const packLine = doc();
+    const pack = packLine.jobs['planner']!.steps!.find((st) => st.name === PACK_STEP)!;
+    pack.run = `npx tsx --version\n${String(pack.run)}`;
+    expect(nightlyProblems(packLine, ci)).toEqual([
+      `the nightly's planner step "${PACK_STEP}" runs a line off the allow-list: npx tsx --version`,
+    ]);
+    const packShell = doc();
+    (packShell.jobs['planner']!.steps!.find((st) => st.name === PACK_STEP)! as Record<string, unknown>)['shell'] = 'npx --yes zx {0}';
+    expect(nightlyProblems(packShell, ci)).toEqual(["the nightly's pack step carries shell"]);
+    const runInstall = doc();
+    (runInstall.jobs['planner']!.steps!.find((st) => st.name === 'Setup pnpm')! as Record<string, unknown>)['with'] = { run_install: true };
+    expect(nightlyProblems(runInstall, ci)).toEqual([
+      `the nightly's planner step "Setup pnpm" is not its pinned action and inputs`,
+    ]);
+    const jobEnv = doc();
+    jobEnv.jobs['planner']!.env = { NODE_OPTIONS: '--import=./x.mjs' };
+    expect(nightlyProblems(jobEnv, ci)).toEqual(["the nightly's planner job carries env"]);
+    const jobDefaults = doc();
+    jobDefaults.jobs['planner']!.defaults = { run: { shell: 'npx --yes zx {0}' } };
+    expect(nightlyProblems(jobDefaults, ci)).toEqual(["the nightly's planner job carries defaults"]);
+    const workflowEnv = doc() as unknown as { env: Record<string, unknown> };
+    workflowEnv.env['NODE_OPTIONS'] = '--import=./x.mjs';
+    expect(nightlyProblems(workflowEnv, ci)).toEqual(["the nightly's workflow env sets NODE_OPTIONS"]);
+    const workflowDefaults = doc() as unknown as Record<string, unknown>;
+    workflowDefaults['defaults'] = { run: { shell: 'npx --yes zx {0}' } };
+    expect(nightlyProblems(workflowDefaults, ci)).toEqual(['the nightly sets defaults']);
   });
 });
 

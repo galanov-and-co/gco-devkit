@@ -216,7 +216,7 @@ describe('the planner scripts spawn only pnpm ls', () => {
   it('the pnpm shim forwards an ls and refuses any other subcommand, so none runs for real', () => {
     const pnpm = path.join(shims, 'pnpm');
     takeCalls();
-    const run =(args: string[]) => spawnSync(pnpm, args, { cwd: DEVKIT_ROOT, encoding: 'utf8', env: { ...process.env, PATH: shimmedPath } });
+    const run = (args: string[]) => spawnSync(pnpm, args, { cwd: DEVKIT_ROOT, encoding: 'utf8', env: { ...process.env, PATH: shimmedPath } });
     expect(run(['--filter', 'ls', 'install', '--frozen-lockfile']).status).toBe(1);
     expect(run(['-C', 'tools/create-gco-app', 'add', 'tsx']).status).toBe(1);
     expect(run(['--version']).status).toBe(1);
@@ -1115,10 +1115,13 @@ function spawnProblem(call: ts.CallExpression): string | undefined {
   const [command, args] = call.arguments;
   const tool = literalText(command);
   if (tool === 'git') return undefined;
-  if (tool === 'pnpm')
-    return args !== undefined && ts.isArrayLiteralExpression(args) && args.elements.some((e) => literalText(e) === 'ls')
-      ? undefined
-      : 'spawns pnpm with no literal ls';
+  if (tool === 'pnpm') {
+    // The subcommand as the shim reads it (`pnpmSubcommand`). A computed element such as `...filterArgs` counts as a
+    // flag: its value is the CLI run's to check.
+    const words =
+      args !== undefined && ts.isArrayLiteralExpression(args) ? args.elements.map((e) => literalText(e) ?? '--computed') : [];
+    return pnpmSubcommand(words) === 'ls' ? undefined : 'spawns pnpm with a subcommand other than a literal ls';
+  }
   if (isExecPath(command)) {
     const leading = args !== undefined && ts.isArrayLiteralExpression(args) ? args.elements.slice(0, 2).map((e) => literalText(e)) : [];
     if (enclosingFunction(call) !== 'githubApi') return 'spawns process.execPath outside githubApi';
@@ -1131,7 +1134,8 @@ function spawnProblem(call: ts.CallExpression): string | undefined {
  * The planner's import graph from `PLANNER_ENTRIES`, read with the TypeScript parser, and what in it is off the
  * allow-lists: a module other than a relative file or one of `PLANNER_BUILTINS` (`node:child_process` in
  * `PLANNER_SPAWNER` alone, as the named import `execFileSync`), a computed `import()`, a `require`, any other use of
- * `execFileSync`, and any spawn but `git`, `pnpm` with a literal `ls`, or `githubApi`'s `process.execPath` child.
+ * `execFileSync`, and any spawn but `git`, `pnpm` whose subcommand (`pnpmSubcommand`) is a literal `ls`, or `githubApi`'s
+ * `process.execPath` child.
  * `texts` stands in for files on disk, for the negative controls.
  */
 function plannerGraph(texts: Readonly<Record<string, string>> = {}): { files: string[]; problems: string[] } {
@@ -1230,7 +1234,20 @@ describe('the planner spawns only git, pnpm ls and its API child', () => {
     const C = 'scripts/acceptance-changes.mjs';
     expect(problems({ [C]: inFn(changes, 'readWorkspace', "  execFileSync('npm', ['--version']);") })).toEqual([`${C} spawns npm`]);
     expect(problems({ [C]: inFn(changes, 'readWorkspace', "  execFileSync('pnpm', ['install', '--frozen-lockfile']);") })).toEqual([
-      `${C} spawns pnpm with no literal ls`,
+      `${C} spawns pnpm with a subcommand other than a literal ls`,
+    ]);
+    // `ls` as an argument is not `ls` as the subcommand: this one installs a package named ls.
+    expect(problems({ [C]: inFn(changes, 'readWorkspace', "  execFileSync('pnpm', ['add', 'ls']);") })).toEqual([
+      `${C} spawns pnpm with a subcommand other than a literal ls`,
+    ]);
+    expect(problems({ [C]: inFn(changes, 'readWorkspace', "  execFileSync('pnpm', [...filterArgs, 'add', 'ls']);") })).toEqual([
+      `${C} spawns pnpm with a subcommand other than a literal ls`,
+    ]);
+    expect(problems({ [C]: inFn(changes, 'readWorkspace', "  execFileSync('pnpm', ['--filter', 'ls', 'install']);") })).toEqual([
+      `${C} spawns pnpm with a subcommand other than a literal ls`,
+    ]);
+    expect(problems({ [C]: inFn(changes, 'readWorkspace', '  execFileSync(\'pnpm\', args);') })).toEqual([
+      `${C} spawns pnpm with a subcommand other than a literal ls`,
     ]);
     expect(problems({ [C]: inFn(changes, 'readWorkspace', "  execFileSync('node', ['x.mjs']);") })).toEqual([`${C} spawns node`]);
     expect(problems({ [C]: inFn(changes, 'readWorkspace', '  execFileSync(tool, []);') })).toEqual([`${C} spawns tool`]);
