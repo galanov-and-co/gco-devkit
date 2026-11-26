@@ -22,6 +22,7 @@ import { cldrFlags, pluralsOf } from '../../scripts/probe/cldr.ts';
 import { SECOND_DEFAULT, runNode, runNodeUnder } from '../../scripts/probe/engines.ts';
 import { USABLE, buildInputs } from '../../scripts/probe/judge.ts';
 import type { Verdict } from '../../scripts/probe/judge.ts';
+import { hasFormatJsData } from '../../scripts/registry/format-resolve.ts';
 import { readRegistrySource } from '../../scripts/registry/source.ts';
 import { DATA_MODULE, FORMAT_MODULE, REGISTRY_YAML, browserAllowlist, generate, readCldrCore } from '../../scripts/registry-build.ts';
 import { CLDR_SNAPSHOT, PROBE_DIR, openCldr, registryCodes, toResult } from '../../scripts/registry-probe.ts';
@@ -284,8 +285,9 @@ function resolveAll(loads = appLoads): { refusals: string[]; counts: Map<Engine,
           refusals.push((error as Error).message);
         }
       }
-      if (language.cldr[set] && resolveFormatLocale(language.code, set) !== language.code) {
-        refusals.push(`${language.code}.${set}: CLDR has the data, yet it resolves to ${resolveFormatLocale(language.code, set)}`);
+      const own = language.cldr[set] && (set === 'plural' || hasFormatJsData(language.code, set));
+      if (own && resolveFormatLocale(language.code, set) !== language.code) {
+        refusals.push(`${language.code}.${set}: CLDR and FormatJS have the data, yet it resolves to ${resolveFormatLocale(language.code, set)}`);
       }
     }
   }
@@ -362,9 +364,11 @@ describe('format resolution in every engine', () => {
     expect(resolve(code, set, engine)).toBe('proxy gap');
   });
 
-  it('keeps a set CLDR has on the language when another set is proxied', () => {
-    expect(resolveFormatLocale('ny', 'number')).toBe('ny');
-    expect(resolveFormatLocale('ny', 'list')).toBe('ny');
+  it('proxies a set CLDR has where the pinned FormatJS lacks it, and keeps a carried language on its own tag', () => {
+    expect(getLanguage('ny')?.cldr.number).toBe(true);
+    expect(resolveFormatLocale('ny', 'number')).toBe('en');
+    expect(resolveFormatLocale('ny', 'list')).toBe('en');
+    expect(resolveFormatLocale('gn', 'number')).toBe('gn');
     expect(resolveFormatLocale('ace', 'list')).toBe('id');
   });
 });

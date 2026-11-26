@@ -55,7 +55,8 @@ export const BUNDLE_INPUT_REASONS: Readonly<Record<BundleInputReason, string>> =
 };
 
 const DATA_STORE = /^astro:data-layer-content(?:$|-chunk:)/;
-const FORMATJS_LOCALE_DATA = /\/@formatjs\/[^/]+\/locale-data\//;
+/** FormatJS's own `locale-data/`, and the files `@galanov-and-co/i18n` carries for languages it dropped (decision 78). */
+const FORMATJS_LOCALE_DATA = /\/@formatjs\/[^/]+\/locale-data\/|\/i18n\/vendor\/formatjs-data\//;
 /** The format-data modules `gco-i18n sync` writes for a web component's islands (`writeFormatData`). */
 const SYNCED_FORMAT_DATA = /\/src\/i18n\/intl\/[^/]+\.js$/;
 const VIRTUAL = /^[a-z][\w-]*:(?!\/\/)/i;

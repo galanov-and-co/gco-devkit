@@ -2399,7 +2399,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: cldr
-    format_locale: en
+    format_locale: en-ZA
     cldr: { plural: true, number: true, date: false, relativeTime: true, list: true }
     capabilities:
       node: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -2633,7 +2633,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: cldr
-    format_locale: en
+    format_locale: en-ZA
     cldr: { plural: true, number: true, date: false, relativeTime: true, list: true }
     capabilities:
       node: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -3564,7 +3564,7 @@ languages:
     script: Mtei
     direction: ltr
     plurals: other
-    format_locale: en
+    format_locale: en-u-nu-mtei
     cldr: { plural: true, number: true, date: false, relativeTime: true, list: true }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -3651,7 +3651,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: cldr
-    format_locale: en
+    format_locale: en-ZA
     cldr: { plural: true, number: true, date: false, relativeTime: true, list: true }
     capabilities:
       node: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }

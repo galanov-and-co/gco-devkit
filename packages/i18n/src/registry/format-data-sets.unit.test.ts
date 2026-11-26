@@ -24,6 +24,13 @@ describe('formatDataSets', () => {
     expect(formatDataSets('ace', 'workerd')).toEqual([]);
   });
 
+  it('lists every set whose format_locale is outside the registry, in every engine: ss → en-ZA, mni-Mtei → en-u-nu-mtei', () => {
+    for (const engine of ENGINES) {
+      expect(formatDataSets('ss', engine), engine).toEqual(['number', 'date', 'relativeTime', 'list']);
+      expect(formatDataSets('mni-Mtei', engine), engine).toEqual(['number', 'date', 'relativeTime', 'list']);
+    }
+  });
+
   it('lists a pseudo tag’s own language’s sets, as the runtime resolves it: ar-XB as ar, en-XA as en (PD-108)', () => {
     expect(formatDataLanguage('ar-XB')).toBe('ar');
     expect(formatDataLanguage('en-XA')).toBe('en');
@@ -86,9 +93,9 @@ describe('formatDataSets', () => {
     expect(() => formatDataLanguage('pa-Arab-XB')).toThrow('"pa-Arab-XB" has no registry language');
   });
 
-  it('gives workerd 113 files, 102 of them with dates', () => {
+  it('gives workerd 106 files, 105 of them with dates', () => {
     const lists = LANGUAGES.map((l) => formatDataSets(l.code, 'workerd'));
-    expect(lists.filter((sets) => sets.length > 0)).toHaveLength(113);
-    expect(lists.filter((sets) => sets.includes('date'))).toHaveLength(102);
+    expect(lists.filter((sets) => sets.length > 0)).toHaveLength(106);
+    expect(lists.filter((sets) => sets.includes('date'))).toHaveLength(105);
   });
 });

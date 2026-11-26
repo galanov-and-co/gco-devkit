@@ -10,7 +10,7 @@
  *   the probed builds, the browser allowlist, and the alias, likely-subtags and
  *   parent-locale tables the matcher reads, limited to the registry's languages;
  * - `src/registry/format.generated.ts` for `.`: the `format_locale` and missing data sets of each language CLDR
- *   lacks a set for, the languages whose plural rules are `other` only, and the plural locale of each language
+ *   or the pinned FormatJS install (with the carried files) lacks a set for, the languages whose plural rules are `other` only, and the plural locale of each language
  *   some probed engine does not claim for `Intl.PluralRules`.
  *
  * The alias, likely-subtags and parent-locale tables come from the `cldr-core` devDependency, pinned to the CLDR the probe
@@ -23,8 +23,9 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { BROWSER_ENGINES, CAPABILITY_SETS, DATA_SETS, ENGINES } from '../src/registry/sets.ts';
+import { BROWSER_ENGINES, CAPABILITY_SETS, DATA_SETS, ENGINES, FORMAT_DATA_SETS } from '../src/registry/sets.ts';
 import type { DataSet } from '../src/registry/sets.ts';
+import { hasFormatJsData } from './registry/format-resolve.ts';
 import { readRegistrySource } from './registry/source.ts';
 import type { RegistrySource, SourceLanguage } from './registry/source.ts';
 
@@ -376,15 +377,30 @@ export function pluralLocales(
   return { locales, unserved };
 }
 
+/**
+ * The data sets `l` lacks, as a `DATA_SETS` mask: those CLDR has no data for (the probe's `cldr` flags), and each
+ * format set the pinned FormatJS install has no `locale-data` file for and no carried file covers (decision 78).
+ */
+function missingMask(l: SourceLanguage): number {
+  const cldrMissing = mask(DATA_SETS, l.cldr) ^ ((1 << DATA_SETS.length) - 1);
+  return FORMAT_DATA_SETS.reduce(
+    (bits, set) => (hasFormatJsData(l.code, set) ? bits : bits | (1 << DATA_SETS.indexOf(set))),
+    cldrMissing,
+  );
+}
+
 export function generateFormatModule(source: RegistrySource, core: CldrCore, claims: PluralClaims): string {
   const proxies = source.languages
-    .map((l) => [l.code, l.formatLocale ?? null, mask(DATA_SETS, l.cldr) ^ ((1 << DATA_SETS.length) - 1)] as const)
+    .map((l) => [l.code, l.formatLocale ?? null, missingMask(l)] as const)
     .filter(([, , missing]) => missing !== 0);
   return [
     HEADER(''),
     "import type { FormatProxyRow } from './types.js';",
     '',
-    '/** Per language CLDR lacks a data set for: its `format_locale`, and the mask of the sets it lacks. */',
+    '/**',
+    ' * Per language CLDR or the pinned FormatJS lacks a data set for: its `format_locale`, and the mask of the sets it',
+    ' * lacks.',
+    ' */',
     `export const FORMAT_PROXIES: Readonly<Record<string, FormatProxyRow>> = {\n${proxies
       .map(([code, locale, missing]) => `  ${json(code)}: ${json([locale, missing])},`)
       .join('\n')}\n};`,

@@ -63,8 +63,11 @@ function installedFrom(dir: string, pkg: string): boolean {
   }
 }
 
-/** The FormatJS packages `component` needs for `shipped`: those whose data sync writes it, or a mobile app registers. */
-function needed(component: Component, shipped: readonly string[]): readonly string[] {
+/**
+ * The FormatJS packages `component` needs for `shipped`: those whose data sync writes it, or a mobile app registers.
+ * `formatJsFrom` reads its own install when every one resolves.
+ */
+export function needed(component: Component, shipped: readonly string[]): readonly string[] {
   if (component.type === 'mobile') return shipped.length === 0 ? [] : [...new Set(MOBILE_DATA_PACKAGES.map(([pkg]) => pkg))];
   return SET_PACKAGES.filter(([set]) => shipped.some((tag) => writes(component.type, tag, set))).map(([, pkg]) => pkg);
 }

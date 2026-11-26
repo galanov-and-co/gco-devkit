@@ -11,7 +11,7 @@ One folder under `src/` and one entry point per place the code runs. Every entry
 
 | Entry point | Holds | Runs in |
 |---|---|---|
-| `.` | The message runtime (`createT`, `t`, `t.html`), formatters, the `LocaleTag` type, the capability probe (React Native), and `registerFormatData` with its types `FormatData`, `FormatJsClass` and `FormatJsClasses`, which the generated page modules import (`src/shared/`) | Everywhere: browser, Cloudflare Worker, build step, React Native |
+| `.` | The message runtime (`createT`, `t`, `t.html`), formatters, the `LocaleTag` type, the capability probe (React Native), and `registerFormatData` and `dropFormatData`, with the types `FormatData`, `FormatJsClass` and `FormatJsClasses`, which the generated page modules import (`src/shared/`) | Everywhere: browser, Cloudflare Worker, build step, React Native |
 | `./workers` | `catalogFor`: a language's `t` read through the `ASSETS` binding, with a per-isolate cache bounded by bytes (`src/workers/`) | Cloudflare Worker |
 | `./workers/lean` | The same `catalogFor` without the FormatJS classes, for a Worker, or a frontend's server on Workers, none of whose languages loads format data (`src/workers/lean.ts`; see [Messages](#messages), "In a Worker") | Cloudflare Worker |
 | `./routing` | A frontend's root negotiation, `createLocaleRouter`, `localeRedirect`, `isComponentRoot`, `acceptLanguageTags` and `cookieValue`; the cookie it reads the stored preference from, `LOCALE_COOKIE_NAME`; and that cookie's writer for a language switcher, `localeCookie` with `LOCALE_COOKIE_MAX_AGE_SECONDS` (see [Routing](#routing)) (`src/routing/`) | Cloudflare Worker, SSR middleware, browser (the cookie writer) |
@@ -69,19 +69,15 @@ Where the flag holds (another registry, or the package installed from its worksp
 ones a project's entry points use need installing, and a web page that formats only what its browser already has, with
 no generated module, needs none.
 
-**FormatJS versions tested:** intl-datetimeformat 7.9.0, intl-numberformat 9.5.0, intl-relativetimeformat 12.4.0,
-intl-listformat 8.4.0, intl-pluralrules 6.4.0, intl-locale 5.4.3 and intl-getcanonicallocales 3.3.1, the
-package's devDependencies. A peer range starts above its major's first release only where data does not load or an
-export is missing there: intl-listformat `^8.3.13`, intl-numberformat `^9.3.14` and intl-relativetimeformat
-`^12.3.13`, because at 8.0.0, 9.0.0 and 12.0.0 some languages' list, number or relative-time data do not load; and
-intl-datetimeformat `^7.5.2`, because 7.0.0–7.0.4 do not export the time-zone data (`add-golden-tz.js`) this package
-reads. intl-getcanonicallocales, intl-locale and intl-pluralrules, which only `./react-native` uses, keep `^3.0.0`,
-`^5.0.0` and `^6.0.0`. The suites assert the tested versions' output, which older releases in range do not all
-print: before intl-listformat 8.4.0 Hebrew's list is CLDR's pattern as written (`A, B וC`) where ICU writes
-`A, B ו-C`, and at intl-pluralrules 6.3.15 a plural rule gets `1.0.5` for 1.5 until the language's number data is
-loaded, and 16 languages select differently from ICU for some fractions (`ar`'s 11.5 is `many`).
+**FormatJS versions tested:** intl-datetimeformat 8.2.0, intl-numberformat 10.1.0, intl-relativetimeformat 13.0.3,
+intl-listformat 9.1.0, intl-pluralrules 7.1.0, intl-locale 5.4.3 and intl-getcanonicallocales 3.3.1, the package's
+devDependencies, all on CLDR 49. The five majors on CLDR 49 start their peer ranges at the tested release (`^8.2.0`,
+`^10.1.0`, `^13.0.3`, `^9.1.0`, `^7.1.0`): no earlier release of those majors was measured, and the data this package
+carries for gn, pap, ts and tpi (see "Languages FormatJS no longer ships") was measured loading only into these.
+intl-getcanonicallocales and intl-locale, which only `./react-native` uses, keep `^3.0.0` and `^5.0.0`. Each range
+refuses the next major, which no release here was measured on.
 
-**Use intl-datetimeformat 7.8.0 or later.** Measured at 7.5.2:
+**Below intl-datetimeformat 7.8.0.** Measured at 7.5.2:
 
 - Date data takes 14.1 bytes of heap per byte of JSON once registered, against 1.03 at 7.8.0 (Node v26.5.0):
   about 14 times the heap, which a Worker's `maxBytes` does not see, since it counts the JSON's bytes.
@@ -197,11 +193,8 @@ const t = await catalogFor(env, toLocaleTag('fr'), { mode: 'production' });
   - A `t` is valid only while its language is held: within `IN_USE_MS` of the language's last `catalogFor`. Once a
     language with FormatJS data is dropped, its `t`s' formatters throw `I18nError` naming it; a plain message still
     resolves. A request, Durable Object or memoised `t` that outlives `IN_USE_MS` calls `catalogFor` again.
-  - In workerd (local `wrangler dev`), the isolate with every Tier 0 language and 16 others each formatting a date
-    holds about 18.9 MiB of live heap, summed from measured parts with each of the 16 counted as `ba`, a language
-    larger than average, and what dropped languages leave behind. Every language used in the last 30 seconds stays
-    held, so more distinct languages in that window hold more: an add-on language with date data and a date formatter
-    holds about 0.40 MiB on average over the 102, so about 36 of them in one window take the heap past 20 MiB.
+  - Every language used in the last 30 seconds stays held, so more distinct languages in that window hold more of the
+    isolate's heap.
 - `refuseUnkeptDates`, default `true` in every mode but `production`, makes date options outside
   `KEPT_DATE_OPTIONS` throw in the language, whichever engine formats its dates: a behaviour change in 3.2.0 for every
   language (see "Unkept date options throw outside production"). Each call sets it for its language, a hit as well as
@@ -326,7 +319,7 @@ runtime ("The island rule" below).
   default. With `{ from: dir }` it takes each FormatJS package from its nearest install from `dir` up, never
   through `NODE_PATH`, so a component's data comes from its own install, the release its own classes load. A FormatJS package a set needs that does
   not resolve from `dir` is refused, naming the package and `dir`. `WRITE_FORMAT_DATA_TAKES_FROM` (`./build`) is `true` on every release that takes `from` (3.3.0 on).
-- **A Worker's FormatJS versions.** `formatDataSets(tag, 'workerd')` lists `number` for 112 languages, every
+- **A Worker's FormatJS versions.** `formatDataSets(tag, 'workerd')` lists `number` for 105 languages, every
   one with CLDR number data that workerd does not claim for `Intl.NumberFormat` among them. `gco-i18n`'s
   preflight Versions row checks a Worker that ships one of them for an `@formatjs/intl-numberformat` no older
   than the release the data was written with.
@@ -339,7 +332,7 @@ runtime ("The island rule" below).
 - **The island rule.** Formatted values passed to an island as props are the default: the page formats them at
   build, where `loadFormatData` has registered the data, and the island imports nothing. An island that formats at
   runtime imports its page's generated modules and the `.` entry, never `./workers` or `./build`: each language's
-  module is 10.6 to 20.7 kB gzip for the date set and up to 34.0 kB for every set, with the FormatJS classes it
+  module is 10.3 to 28.0 kB gzip for the date set and up to 43.7 kB for every set, with the FormatJS classes it
   imports on top.
 - **The root-pattern assert.** In a Worker and in Node, a date printed as the ICU root pattern (`2026 M01 15`), an
   engine claiming a language without its month names, throws `I18nError` naming the language. The browser
@@ -360,6 +353,27 @@ runtime ("The island rule" below).
 - **SSR.** In a server-rendered Astro build on Cloudflare, pages render in workerd, where nothing yet loads
   format data for props or islands.
 
+### Languages FormatJS no longer ships
+
+The FormatJS majors on CLDR 49 ship no number, date, relative-time or list data for 16 registry languages. Each is
+handled one of two ways:
+
+- **Formatted as its `format_locale`.** ht as `fr`; ny, dv and iu as `en`; ss, ve and nr as `en-ZA`; mni-Mtei as
+  `en-u-nu-mtei`, so its numbers keep Meetei digits; kaa-Latn as `uz`; ltg as `lv`; myv as `ru`; skr as `ur`. Their
+  plural rules stay their own. `registry:build` derives which sets a language lacks from CLDR and from the installed
+  FormatJS packages, so a FormatJS release that drops or restores a language's file shows as `registry:check` drift.
+- **Carried.** gn, pap, ts and tpi keep their own data: `vendor/formatjs-data/<package>/<code>.js` holds the files of
+  intl-datetimeformat 7.9.0, intl-numberformat 9.5.0, intl-listformat 8.4.0 and intl-relativetimeformat 12.4.0, byte
+  for byte (`vendor/formatjs-data/SOURCE`). `writeFormatData`, `loadFormatData` and `mobileLocaleData` read one only
+  where the install has no file on the language's chain. A React Native app requires one through the package's export,
+  `@galanov-and-co/i18n/formatjs-data/<package>/<code>.js`, after the polyfill. `carriedPayload(set, locale, from)`
+  (`./build`) returns a carried payload where one is read; `gco-i18n`'s preflight registers each one a component gets
+  into the component's own FormatJS classes and formats a sample with it, and refuses on any error.
+
+A `format_locale` outside the registry, such as `en-ZA` or `en-u-nu-mtei`, is a formatting target, not a market tag:
+the registry build accepts it only when the pinned FormatJS resolves it exactly in every format class, and it may carry
+no Unicode extension key but `nu`. No engine was probed for it, so `formatDataSets` lists its sets in every engine.
+
 ### Unkept date options throw outside production
 
 **A behaviour change in 3.2.0, in every language.** Date options outside `KEPT_DATE_OPTIONS` (below) throw `I18nError`
@@ -378,13 +392,13 @@ browsers and React Native never refuse.
 
 ### Dates in a Worker's add-on languages
 
-In a Worker, 102 languages format dates through FormatJS: those whose `formatDataSets(tag, 'workerd')` lists `date`.
+In a Worker, 105 languages format dates through FormatJS: those whose `formatDataSets(tag, 'workerd')` lists `date`.
 Each keeps the patterns of a fixed list of option sets, `KEPT_DATE_OPTIONS` (`src/shared/format/kept-dates.ts`): no
 options; every date and time style, alone and paired, each with every hour cycle; weekday alone (long, short); in
 every month width, year and month, month and day, a full date alone and with a weekday or an era, and a weekday, month
 and day with the time; and hour and minute alone, with seconds, with fractions of a second, with a day period, with
 each zone name and with each hour cycle. `writeFormatData(tags, 'workerd', …)`, which `gco-i18n sync` runs, writes
-only those patterns, 51 to 63 per language, by asking FormatJS which it chooses: it runs
+only those patterns, 55 to 67 per language, by asking FormatJS which it chooses: it runs
 `src/build/kept-date-keys.ts` in a child Node process with its input in a file, and throws `I18nError` naming it if
 the child fails or runs over 5 minutes.
 
@@ -398,8 +412,8 @@ period; and the widest sets the fallback below chooses from, a long date with it
 with each combination of era, fractions of a second and zone name, in the language's clock, a 12-hour one and a
 24-hour one, those without a zone name on the language's clock and the 24-hour one also with a long day period: 73
 sets, 267 in all, 266 distinct shapes. FormatJS parses every kept pattern of a language when its first date formatter
-is built, so a held language that formats a date holds them in that formatter: about 161 KiB on average over the 102
-languages in workerd, about 291 KiB in Node.
+is built, so a held language that formats a date holds them in that formatter: about 110 KiB on average over the 105
+languages, measured in Node.
 
 In `production` an add-on language prints other options as a kept set (`keptFallback` in
 `src/shared/format/kept-dates.ts`). Of the kept sets holding every field `dateFields` counts in the options (each field
@@ -451,23 +465,21 @@ So a date set that formats through FormatJS never guesses a zone:
   (`GMT+7`, `GMT-3:30`, `GMT+0`). The wall time follows the engine's zone rules.
 - A zone neither FormatJS nor the engine knows throws `I18nError` naming the language, the `date` set and the zone,
   never FormatJS's bare `RangeError` and never UTC's wall time under another zone's name.
-- A browser page gets FormatJS's golden set (`add-golden-tz`: 801,211 B of JSON, 124,251 B gzip), 247 zones, only
+- A browser page gets FormatJS's golden set (`add-golden-tz`: 226,215 B of JSON, 44,405 B gzip), 247 zones, only
   through `timeZones: true`, which is off by default: pass it only when a product has an explicit requirement for
   translated zone names in add-on languages. Without it a named zone prints the engine's offset label (`GMT+7`) for
-  its name. Node gets its full set (`add-all-tz`: 1,372,049 B of JSON), 457 zones. FormatJS formats a zone in its set
+  its name. Node gets its full set (`add-all-tz`: 361,297 B of JSON), 457 zones. FormatJS formats a zone in its set
   itself, with its own names. A zone the set lacks, such as golden's `Europe/Kiev` (resolved as `Europe/Kyiv`),
   formats split.
 - FormatJS resolves `Africa/Accra`, `Atlantic/Reykjavik`, `Africa/Dakar` and ten more to `Africa/Abidjan`. Both sets
   hold it from intl-datetimeformat 7.9.0; before that neither does, and `readTimeZoneData` adds it with
   `Africa/Accra`'s rules. They match ICU's from 1890 to 2037, labelled `GMT`, for all of them.
-- FormatJS 7.9.0's zone data follows IANA 2026f, which can be newer than an engine's own. Node 26.5.0 (tz 2026b)
-  formats `Africa/Casablanca` and `Africa/El_Aaiun` from 2026-09-20, and `America/Edmonton` and `America/Winnipeg`
-  (with the full set, `America/Inuvik` too) from 2026-11-01, an hour apart from FormatJS. A zone name FormatJS links to
-  one of these is off with it, in either set: `America/Yellowknife` (Edmonton) and `America/Rainy_River` (Winnipeg).
-  There, where FormatJS formats the zone itself, a language on the FormatJS path and one on the engine's own print
-  different wall times for one instant; the engine is the stale side. Under 2026f `America/Havana` stays on −04:00
-  from 2026-11-01 to 2027-11-07, so an engine on older data, which returns it to −05:00 from 2026-11-01 to
-  2027-03-14, is an hour apart from FormatJS in that span.
+- The pinned release's zone data follows IANA 2026f, which can be newer than an engine's own. On Node 26.9.0
+  (tz 2026c), `America/Winnipeg` at 2026-12-01T12:00Z formats an hour apart from FormatJS; `Africa/Casablanca` at
+  2026-10-01T12:00Z and `America/Edmonton` at 2026-12-01T12:00Z agree with it. There, where FormatJS formats the zone itself, a language on the FormatJS path and
+  one on the engine's own print different wall times for one instant; the engine is the stale side. Under 2026f
+  `America/Havana` stays on −04:00 from 2026-11-01 to 2027-11-07, so an engine on older data, which returns it to
+  −05:00 from 2026-11-01 to 2027-03-14, is an hour apart from FormatJS in that span; Node 26.9.0 is, on 2026-12-01.
 - The same holds for two past days that 2026d corrected: FormatJS moves `America/Bogota` to −04:00 at
   1992-05-02T05:00Z and `Asia/Tehran` to +04:30 at 1979-05-25T20:30Z, a day before engines on older data do. An
   instant inside either day formats an hour apart on the two paths, with no error.
@@ -483,9 +495,9 @@ Each runtime gets the data one way:
 
 | Runtime | Time-zone data |
 |---|---|
-| Worker | None: every zone but UTC and offsets formats split. FormatJS's time-zone data would hold about 5 MiB of an isolate's heap. Pass the zone to `catalogFor`; a Worker's own zone is UTC. |
+| Worker | None: every zone but UTC and offsets formats split. Pass the zone to `catalogFor`; a Worker's own zone is UTC. |
 | Node, at build | `loadFormatData` adds the full set with the first date set it loads. |
-| Browser | None by default: an island whose date set formats through FormatJS formats every named zone split, the engine's offset label (`GMT+7`) standing for its name. Only on an explicit requirement for translated zone names in add-on languages, `writeFormatData(tags, 'browser', outDir, { sets, timeZones: true })` also writes `_tz.js` (126,674 B gzip), which each module with a date set imports; count it in the page's budget entry. Formatted props need neither. |
+| Browser | None by default: an island whose date set formats through FormatJS formats every named zone split, the engine's offset label (`GMT+7`) standing for its name. Only on an explicit requirement for translated zone names in add-on languages, `writeFormatData(tags, 'browser', outDir, { sets, timeZones: true })` also writes `_tz.js` (44,545 B gzip), which each module with a date set imports; count it in the page's budget entry. Formatted props need neither. |
 | React Native | Import `add-golden-tz.js`, as "React Native" shows. |
 
 ## Build: language names and the match table
@@ -762,20 +774,19 @@ language ([#797](https://github.com/galanov-and-co/gco-devkit/issues/797)): `mil
 `mille%` and `2 mila%`. No call throws in any registry language loaded alone, over the option shapes
 `test/format-data/option-sweep.ts` lists (`option-sweep.engines.test.ts`, in `pnpm test:engines`).
 
-The same entry repairs FormatJS's plural operand. At intl-pluralrules 6.3.15 a fraction reached a language's rule as
-`1.0.5` for 1.5, without its trailing zeros, and rounded in standard notation whatever the instance's, so `uz` selected
-`one` for 1.5, `hr` `one` for 1.10 at two fraction digits and `en` ordinal `one` for 1000.5 in compact notation (ICU
-reads 1K as 1000). 6.4.0 hands the rule the rounded string, but still rounds in standard notation, so without the repair
-`en` ordinal still selects `one` for 1000.5 in compact notation and `es` `other` for 0.0015 in scientific notation,
-where ICU selects `many` (1.5E-3). At 6.3.15 FormatJS also tests a CLDR integer range as an interval, so 16 languages
-differ from ICU on some fractions (`ar`'s 11.5 selects `many`), which the repair does not change; 6.4.0 selects as ICU
-does there. Every locale's rule, imported before or after the entry, gets the count as FormatJS's `NumberFormat` rounds
-it in that tag's language, under the instance's digit options and notation, with the compact or scientific exponent
-beside it. Until that language's number data is loaded, the rule gets FormatJS's string as before. One upstream defect
-remains: from 6.4.0 FormatJS's `fr` and `pt` rules test `one` (an integer part of 0 or 1) before `many` (an exponent
-outside 0 to 5), so a count under 1 in scientific or engineering notation selects `one` where ICU selects `many` (`fr`'s
-0.5 is 5E-1). The samples are listed in `test/format-data/react-native-plural-fractions.integration.test.ts`. Tracked as
-galanov-and-co/gco-devkit#1371.
+The same entry repairs FormatJS's plural operand. FormatJS rounds the count in standard notation whatever the
+instance's (measured at 7.1.0), so without the repair `en` ordinal selects `one` for 1000.5 in compact notation (ICU
+reads 1K as 1000) and `es` `other` for 0.0015 in scientific notation, where ICU selects `many` (1.5E-3). Every
+locale's rule, imported before or after the entry, gets the count as FormatJS's `NumberFormat` rounds it in that tag's
+language, under the instance's digit options and notation, with the compact or scientific exponent beside it. Until
+that language's number data is loaded, the rule gets FormatJS's string as before. intl-pluralrules 7.1.0 follows CLDR
+49, so it selects otherwise than Node's ICU (CLDR 48 on Node 26.9.0) where the rules changed: `es` ordinal selects `one`
+where n mod 10 is 1 or 3 but n mod 100 is not 11, `af` ordinal `few` where n mod 100 is 2 to 19, `bg` ordinal `one`,
+`two` and `few` where n mod 10 is 1 to 4 but n mod 100 is not 11 to 14, and `vi` cardinal `one` from 0 to 1, where ICU
+selects `other`. One upstream defect remains: FormatJS's `fr` and `pt` rules test `one` (an integer part of 0 or 1)
+before `many` (an exponent outside 0 to 5), so a count under 1 in scientific or engineering notation selects `one` where
+ICU selects `many` (`fr`'s 0.5 is 5E-1). The samples are listed in
+`test/format-data/react-native-plural-fractions.integration.test.ts`. Tracked as galanov-and-co/gco-devkit#1371.
 
 Locale data is **not** imported by that entry, and cannot be: which locales exist is a property of the
 consuming project, and a static list here would either ship every locale's data in every bundle or

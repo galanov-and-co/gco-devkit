@@ -22,7 +22,12 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 const CODES = LANGUAGES.map((l) => l.code);
 interface DateEntry {
   readonly locale: string;
-  readonly data: { formats: { gregory: Record<string, string> }; intervalFormats: Record<string, unknown>; timeZoneName?: Record<string, unknown> };
+  readonly data: {
+    formats: { gregory: Record<string, string> };
+    calendarData?: Record<string, unknown>;
+    intervalFormats: Record<string, unknown>;
+    timeZoneName?: Record<string, unknown>;
+  };
 }
 const locales = (data: FormatData, set: keyof FormatData): string[] =>
   (data[set] as { locale: string }[] | undefined)?.map((entry) => entry.locale) ?? [];
@@ -35,10 +40,10 @@ describe('writeFormatData for workerd', () => {
   }, 120_000);
   const read = (code: string) => JSON.parse(readFileSync(path.join(dir, `${code}.json`), 'utf8')) as FormatData;
 
-  it('writes a file exactly for each language whose formatDataSets is non-empty: 113, and no time-zone data', () => {
+  it('writes a file exactly for each language whose formatDataSets is non-empty: 106, and no time-zone data', () => {
     const expected = CODES.filter((code) => formatDataSets(code, 'workerd').length > 0).map((code) => `${code}.json`);
     expect(readdirSync(dir).sort()).toEqual(expected.sort());
-    expect(written).toHaveLength(113);
+    expect(written).toHaveLength(106);
   });
 
   it('keeps a date set to what KEPT_DATE_OPTIONS print: hy’s skeletons, interval formats and UTC’s zone names', () => {
@@ -50,13 +55,19 @@ describe('writeFormatData for workerd', () => {
     // In FormatJS's order, each with its own pattern: FormatJS takes the first of two equally near skeletons.
     expect(keptSkeletons).toEqual(fullSkeletons.filter((skeleton) => keptSkeletons.includes(skeleton)));
     expect(keptSkeletons).toEqual(expect.arrayContaining(['yMMMd', 'MMMd', 'yMMMM', 'hm', 'Hm']));
-    // 53 of hy's table at 267 kept sets; a ceiling well under the whole table catches pruning that keeps too much.
-    expect(keptSkeletons.length).toBeLessThan(60);
+    // 60 of hy's table at 267 kept sets; a ceiling well under the whole table catches pruning that keeps too much.
+    expect(keptSkeletons.length).toBeLessThan(70);
     for (const skeleton of keptSkeletons) expect(kept?.data.formats.gregory[skeleton]).toBe(full?.data.formats.gregory[skeleton]);
     expect(Object.keys(kept?.data.intervalFormats ?? {})).toContain('intervalFormatFallback');
     expect(Object.keys(kept?.data.timeZoneName ?? {})).toEqual(Object.keys(full?.data.timeZoneName ?? {}).filter((zone) => UTC_ALIAS.test(zone)));
+    // hy prefers the Gregorian calendar, so the ISO 8601 calendar's own patterns and data are dropped.
+    expect(Object.keys(full?.data.formats ?? {})).toContain('iso8601');
+    expect(Object.keys(kept?.data.formats ?? {})).toEqual(['gregory']);
+    expect(Object.keys(full?.data.calendarData ?? {})).toContain('iso8601');
+    expect(Object.keys(kept?.data.calendarData ?? {})).not.toContain('iso8601');
     // The styles and every other field are FormatJS's own.
-    expect({ ...kept?.data, formats: {}, intervalFormats: {}, timeZoneName: {} }).toEqual({ ...full?.data, formats: {}, intervalFormats: {}, timeZoneName: {} });
+    const rest = { formats: {}, calendarData: {}, intervalFormats: {}, timeZoneName: {} };
+    expect({ ...kept?.data, ...rest }).toEqual({ ...full?.data, ...rest });
   });
 
   it('holds exactly the listed sets, each non-empty', () => {
@@ -88,6 +99,17 @@ describe('writeFormatData for a browser page', () => {
     expect(module).toContain(`import { NumberFormat } from '@formatjs/intl-numberformat';`);
     expect(module).not.toContain('@formatjs/intl-datetimeformat');
     expect(module).toMatch(/^registerFormatData\("hy", \{"number":\[\{"data":/m);
+  });
+
+  it('drops the ISO 8601 calendar’s own patterns and data of a language preferring another, and keeps every other field: hy', () => {
+    const [file] = writeFormatData(['hy'], 'browser', path.join(dir, 'iso'), { sets: ['date'] });
+    const json = /^registerFormatData\("hy", (.*), \{ date: DateTimeFormat \}\);$/m.exec(readFileSync(file ?? '', 'utf8'))?.[1];
+    const [bundled] = (JSON.parse(json ?? '{}') as FormatData).date as DateEntry[];
+    const [full] = readPayload('date', 'hy') as DateEntry[];
+    expect(Object.keys(bundled?.data.formats ?? {})).toEqual(['gregory']);
+    expect(Object.keys(bundled?.data.calendarData ?? {})).not.toContain('iso8601');
+    expect(bundled?.data.formats.gregory).toEqual(full?.data.formats.gregory);
+    expect({ ...bundled?.data, formats: {}, calendarData: {} }).toEqual({ ...full?.data, formats: {}, calendarData: {} });
   });
 
   it('writes an empty module for de, whose every set is on the allowlist', () => {

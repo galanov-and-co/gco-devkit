@@ -79,6 +79,9 @@ export function localeChain(locale: string): string[] {
   return out;
 }
 
+/** `locale` without its `-u-` extension: `en-u-nu-mtei` → `en`, the key FormatJS holds its data under. */
+export const withoutUnicodeKeys = (locale: string): string => locale.replace(/-u(?:-[0-9a-z]{2,8})+$/iu, '');
+
 /** The part of FormatJS's date data for a locale that `servesWithoutConstructing` reads. */
 interface DateData {
   /** The calendars it formats, preferred first: those its `formats` holds, `iso8601` always among them. */
@@ -88,7 +91,8 @@ interface DateData {
 }
 
 /**
- * Whether `Class` formats `locale` with data it holds under `locale` itself, read without constructing a formatter.
+ * Whether `Class` formats `locale` with data it holds under `locale` itself (less any `-u-` key), read without
+ * constructing a formatter.
  * Only the date set is read: a FormatJS `DateTimeFormat` construction parses the locale's whole pattern table (about
  * 12 ms and 4 MiB per language), and the other sets' constructions are cheap. Registration adds every
  * entry under `locale`, so a non-empty payload always leaves data there. FormatJS looks `locale` up by the engine's
@@ -98,7 +102,8 @@ interface DateData {
 function servesWithoutConstructing(set: FormatDataSet, Class: FormatJsClass, locale: string): boolean {
   const { localeData } = Class;
   if (set !== 'date' || localeData === undefined) return false;
-  return [locale, ...Intl.getCanonicalLocales(locale)].every((form) => {
+  const dataLocale = withoutUnicodeKeys(locale);
+  return [dataLocale, ...Intl.getCanonicalLocales(dataLocale)].every((form) => {
     const data = Object.hasOwn(localeData, form) ? (localeData[form] as DateData | undefined) : undefined;
     return (data?.ca?.length ?? 0) > 0 && data?.formats !== undefined && Object.hasOwn(data.formats, 'gregory');
   });
@@ -158,10 +163,13 @@ export function registerFormatData(tag: string, data: FormatData, classes: Forma
     }
     const locale = resolveFormatLocale(tag, set);
     // An alias target's data (`kmr`'s is `ku`'s) is registered under the code too: FormatJS looks a locale up by
-    // the engine's `Intl.getCanonicalLocales`, and WebKit keeps `kmr` where V8 and Gecko give `ku`.
+    // the engine's `Intl.getCanonicalLocales`, and WebKit keeps `kmr` where V8 and Gecko give `ku`. A `-u-` key
+    // (`en-u-nu-mtei`) is no part of the key data registers under: FormatJS reads it from the tag, and a `-u-`
+    // locale among its available locales breaks its matcher for every later formatter of the class.
+    const dataLocale = withoutUnicodeKeys(locale);
     const entries = payload as { locale?: string }[];
-    const aliased = entries.filter((entry) => entry.locale !== undefined && entry.locale !== locale);
-    Class.__addLocaleData(...payload, ...aliased.map((entry) => ({ ...entry, locale })));
+    const aliased = entries.filter((entry) => entry.locale !== undefined && entry.locale !== dataLocale);
+    Class.__addLocaleData(...payload, ...aliased.map((entry) => ({ ...entry, locale: dataLocale })));
     const resolved = servesWithoutConstructing(set, Class, locale) ? locale : constructedLocale(Class, locale);
     if (!localeChain(locale).includes(resolved)) {
       throw new I18nError(
@@ -170,7 +178,7 @@ export function registerFormatData(tag: string, data: FormatData, classes: Forma
     }
     const key = `${set} ${locale}`;
     const tags = registered.get(key)?.tags ?? new Set<string>();
-    const locales = [...new Set([...entries.flatMap((entry) => entry.locale ?? []), locale])];
+    const locales = [...new Set([...entries.flatMap((entry) => entry.locale ?? []), dataLocale])];
     registered.set(key, { set, Class, locales, tags: tags.add(tag), keptDates: options.keptDates === true });
     routed.push([set, locale]);
   }

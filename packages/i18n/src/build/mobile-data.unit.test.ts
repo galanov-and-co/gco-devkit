@@ -8,6 +8,7 @@ import { mobileLocaleData, mobilePluralData, pluralLookupPath } from './mobile-d
 const require = createRequire(import.meta.url);
 const plural = (tag: string): string => `@formatjs/intl-pluralrules/locale-data/${tag}.js`;
 const data = (pkg: string, tag: string): string => `@formatjs/intl-${pkg}/locale-data/${tag}.js`;
+const carried = (pkg: string, tag: string): string => `@galanov-and-co/i18n/formatjs-data/intl-${pkg}/${tag}.js`;
 
 describe('the locale-data files a React Native app registers for a language', () => {
   it('are, for kbd, ru’s plural rules, then each formatter’s file for the locale kbd formats the set as', () => {
@@ -28,6 +29,24 @@ describe('the locale-data files a React Native app registers for a language', ()
       data('relativetimeformat', 'de'),
       data('listformat', 'de'),
     ]);
+  });
+
+  it('are, for a language the pinned FormatJS dropped (pap), its plural rules, then the carried files by their package ids', () => {
+    const files = mobileLocaleData('pap', require.resolve);
+    expect(files).toEqual([
+      plural('pap'),
+      carried('numberformat', 'pap'),
+      carried('datetimeformat', 'pap'),
+      carried('relativetimeformat', 'pap'),
+      carried('listformat', 'pap'),
+    ]);
+    // Each carried id resolves through the package's own exports, as an app's `intl-data.ts` requires it.
+    for (const id of files.slice(1)) expect(require.resolve(id)).toMatch(/\/vendor\/formatjs-data\/intl-[a-z]+\/pap\.js$/);
+  });
+
+  it('are the format_locale’s files for a target outside the registry: ss as en-ZA, mni-Mtei as en', () => {
+    expect(mobileLocaleData('ss', require.resolve).slice(-4)).toEqual(['numberformat', 'datetimeformat', 'relativetimeformat', 'listformat'].map((pkg) => data(pkg, 'en-ZA')));
+    expect(mobileLocaleData('mni-Mtei', require.resolve).slice(-4)).toEqual(['numberformat', 'datetimeformat', 'relativetimeformat', 'listformat'].map((pkg) => data(pkg, 'en')));
   });
 
   it('look plural rules up minimized first, then as given', () => {

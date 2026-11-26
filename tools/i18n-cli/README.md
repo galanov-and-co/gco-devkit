@@ -159,7 +159,8 @@ locale's rules.
 The tool's FormatJS ranges have the same majors as `@galanov-and-co/i18n`'s peer ranges, so both installs are
 releases of the same major. Keep them there.
 
-- The preflight refuses a language for which that install has no file in a package the app needs it from.
+- The preflight refuses a language for which that install has no file in a package the app needs it from, unless
+  `@galanov-and-co/i18n` carries that language's file.
 - Built from the tool's install, a file the app's later install lacks fails the Metro build on its `require`, not
   silently at runtime; and a closer file in the app's install is not used until the next `sync`. That is a parent
   locale's data, which is correct, just less specific.
@@ -167,8 +168,8 @@ releases of the same major. Keep them there.
   (832 of 832 at 7.5.2). `haw`'s date data throws `TypeError: skeleton.replace is not a function` when
   `loadIntlData('haw')` requires it. `ps`'s registers, but every `new Intl.DateTimeFormat('ps', …)` throws
   `RangeError: Calendar "persian" is not supported`. So the preflight's Versions row refuses an app that ships
-  either language while it resolves an older `intl-datetimeformat`. See `@galanov-and-co/i18n`'s README, "Use
-  intl-datetimeformat 7.8.0 or later".
+  either language while it resolves an older `intl-datetimeformat`. See `@galanov-and-co/i18n`'s README, "Below
+  intl-datetimeformat 7.8.0".
 - The tool finds a language's file along `@galanov-and-co/i18n`'s `localeChain`, the lookup the web page and the
   Worker take: the registry's format locale, its truncations and its canonical alias, then the tag's. `kmr` has no
   file of its own and reads `ku`'s, on every platform; in the app, the `./react-native` polyfill canonicalizes `kmr`
@@ -196,16 +197,15 @@ data the tool wrote when it resolved `intl-datetimeformat` 7.8.0 and `intl-numbe
 
 - `@formatjs/intl-datetimeformat` 7.5.2, 7.6.0 and 7.6.1 reject every date file 7.8.0 writes; 7.6.2 reads them;
 - `@formatjs/intl-numberformat` 9.3.14 and 9.4.0 reject 9.4.3's number data for languages with their own digits
-  (`as`, `bho`, `mni-Mtei`, `mr`, `nqo`, `sat`); 9.4.1 reads it;
-- `relativeTime` and `list` data read on i18n's lowest admitted releases, 12.3.13 and 8.3.13.
+  (`as`, `bho`, `mni-Mtei`, `mr`, `nqo`, `sat`); 9.4.1 reads it.
 
 So for a component that gets the tool's data, the Versions row refuses an installed `intl-datetimeformat` or
 `intl-numberformat` older than the release that wrote it. A component that gets its own install's data is held
-to `intl-datetimeformat` 7.8.0 when it gets date data, and to nothing else. It also refuses one that gets a package's data and neither declares that package in
+to `intl-datetimeformat` 7.8.0 when it gets date data. It also refuses one that gets a package's data and neither declares that package in
 its own `dependencies` or `devDependencies` nor installs it, naming it. A declared package passes while it is not
 installed: before the first install, as `create-gco-app` syncs a product before installing it, or under a filtered
 install such as the template Dockerfile's. Once installed, `intl-datetimeformat` and `intl-numberformat` are held to the
-release that wrote the data; the other packages are not version-checked. A declaration counts only in the component's
+release that wrote the data; the other packages are held to no release. A declaration counts only in the component's
 own package.json. When a package it gets data for is not installed, a package.json that cannot be read as a JSON object
 is refused, naming the file; a dangling symlink counts as no package.json. Every web page outside production gets date
 and list data, through `ar-XB`, which formats as `ar`; so it declares `intl-datetimeformat` and `intl-listformat`
@@ -246,7 +246,9 @@ file, key or language, the problem and the fix. The rows run in this order:
    data it gets; one on its own install must resolve `intl-datetimeformat` 7.8.0 or later when it gets date data.
    A mobile app that ships `haw` or `ps` must resolve `intl-datetimeformat` 7.8.0 or later, and its own
    FormatJS (the tool's, while it has none) must have a `locale-data` file for each language it ships, in every
-   package but `intl-pluralrules` for a `plurals: other` language. Every version, the tool's and each
+   package but `intl-pluralrules` for a `plurals: other` language, unless `@galanov-and-co/i18n` carries that
+   language's file. For each set of a carried language (gn, pap, ts, tpi) a component gets, the component's installed
+   FormatJS class formats one fixed sample, and any throw is refused. Every version, the tool's and each
    component's i18n included, is read from the nearest install up to the filesystem root, as Node and Metro resolve it,
    so a product nested in a workspace takes the workspace's hoisted install. An i18n at the product root is read there
    only; one above it is read only through a component that loads it.

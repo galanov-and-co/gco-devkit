@@ -12,7 +12,7 @@ export type {
   TranslationCatalog,
 } from './compile.js';
 export { generateTypes } from './types.js';
-export { WRITE_FORMAT_DATA_TAKES_FROM, browserFormatDataSets, loadFormatData, writeFormatData } from './format-data.js';
+export { WRITE_FORMAT_DATA_TAKES_FROM, browserFormatDataSets, carriedPayload, loadFormatData, writeFormatData } from './format-data.js';
 export { localeChain } from '../shared/format-data.js';
 export {
   MOBILE_DATA_PACKAGES,

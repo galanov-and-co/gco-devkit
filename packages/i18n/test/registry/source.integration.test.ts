@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
+import { formatLocaleRefusals } from '../../scripts/registry/format-resolve.ts';
 import { RegistrySourceError, readRegistrySource } from '../../scripts/registry/source.ts';
 import { REGISTRY_YAML } from '../../scripts/registry-build.ts';
 import { WALK_TIMEOUT_MS } from '../timeouts.ts';
@@ -47,6 +48,10 @@ describe('readRegistrySource', () => {
   it.each([
     ['a misspelt key', edit('    format_locale: id\n', '    formatlocale: id\n'), 'languages.ace: unknown key "formatlocale"'],
     ['a format_locale outside the registry', edit('    format_locale: id\n', '    format_locale: xx\n'), 'languages.ace: format_locale "xx" is not a registry language'],
+    ['a format_locale FormatJS resolves to another region', edit('    format_locale: en-ZA\n', '    format_locale: en-XZ\n'), 'format_locale "en-XZ" is not a registry language, and the pinned FormatJS does not resolve it exactly'],
+    ['a format_locale with a numbering system FormatJS does not have', edit('    format_locale: en-u-nu-mtei\n', '    format_locale: en-u-nu-zzzz\n'), 'format_locale "en-u-nu-zzzz" is not a registry language, and the pinned FormatJS does not resolve it exactly'],
+    ['a format_locale with a Unicode extension key other than nu', edit('    format_locale: en-u-nu-mtei\n', '    format_locale: en-u-ca-buddhist\n'), 'languages.mni-Mtei: "format_locale" may carry no -u- key but nu'],
+    ['a format_locale that is not a BCP 47 tag', edit('    format_locale: en-ZA\n', '    format_locale: en_ZA!\n'), 'languages.ss: "format_locale" must be a BCP 47 tag'],
     ['plurals cldr where CLDR has no plural data', edit('    plurals: other\n    format_locale: id\n    cldr: { plural: false', '    plurals: cldr\n    format_locale: id\n    cldr: { plural: false'), 'cldr.plural is false, so "plurals" must be other'],
     ['a pseudo-locale sourced from a non-language', edit('    source: en\n', '    source: xx\n'), 'pseudo.en-XA: source "xx" is not a registry language'],
     ['an unknown top-level key', `${yamlText}holds: []\n`, 'document: unknown key "holds"'],
@@ -56,6 +61,23 @@ describe('readRegistrySource', () => {
     ['accepted labels on a lid: off language', bare.replace('    glotlid: bod_Tibt\n', '    glotlid: bod_Tibt\n    glotlid_accepted: [bod_Tibt, dzo_Tibt]\n'), 'languages.bo: "glotlid_accepted" is written only where "lid" is on'],
   ])('refuses %s', (_label, text, expected) => {
     expect(problems(text).some((problem) => problem.includes(expected))).toBe(true);
+  }, WALK_TIMEOUT_MS);
+
+  it('accepts a format_locale the pinned FormatJS resolves exactly in every format class: en-ZA, en-u-nu-mtei', () => {
+    const byCode = new Map(readRegistrySource(yamlText).languages.map((l) => [l.code, l.formatLocale]));
+    expect(['ss', 've', 'nr', 'mni-Mtei'].map((c) => byCode.get(c))).toEqual(['en-ZA', 'en-ZA', 'en-ZA', 'en-u-nu-mtei']);
+    expect(formatLocaleRefusals('en-ZA')).toEqual([]);
+    expect(formatLocaleRefusals('en-u-nu-mtei')).toEqual([]);
+  }, WALK_TIMEOUT_MS);
+
+  it('says per format class why a tag does not resolve exactly; ListFormat takes no -u- key', () => {
+    expect(formatLocaleRefusals('en-u-nu-zzzz')).toEqual([
+      'NumberFormat resolves en, not en-u-nu-zzzz',
+      'DateTimeFormat resolves en, not en-u-nu-zzzz',
+      'RelativeTimeFormat resolves en, not en-u-nu-zzzz',
+    ]);
+    expect(formatLocaleRefusals('en-XZ')).toEqual(['NumberFormat', 'DateTimeFormat', 'RelativeTimeFormat', 'ListFormat'].map((c) => `${c} resolves en, not en-XZ`));
+    expect(formatLocaleRefusals('xx')).toEqual(['NumberFormat', 'DateTimeFormat', 'RelativeTimeFormat', 'ListFormat'].map((c) => `${c}: no locale-data file on xx's chain`));
   }, WALK_TIMEOUT_MS);
 
   it('reads accepted labels where the drill set them, and none where it did not', () => {
