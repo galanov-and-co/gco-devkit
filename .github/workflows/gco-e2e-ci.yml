@@ -47,7 +47,7 @@ on:
       # Off by default: 1 runs the suite as one job, as before, under the same check and artifact names.
       # devkit-e2e-shards.unit.test.ts checks what each value turns on.
       shards:
-        description: 'How many jobs split the E2E suite (`playwright test --shard=i/n`), 1 to 4. Each runs on its own runner with its own stack. Above 1, a merge job named `Full-Stack E2E Tests` merges their reports into the one `e2e-html-report` and is green only when every shard is.'
+        description: 'How many jobs split the E2E suite (`playwright test --shard=i/n`), 1 to 4. Each runs on its own runner with its own stack. Above 1, a merge job named `Full-Stack E2E Tests, all shards` merges their reports into the one `e2e-html-report` and is green only when every shard is; that is the check to require.'
         required: false
         type: number
         default: 1
@@ -485,8 +485,9 @@ jobs:
         run: pnpm stack:down --volumes
 
   # Above one shard: the one HTML report, and the check a caller may require, green only when every shard is.
+  # A literal name: GitHub shows a skipped job's name unevaluated, and this job is skipped at one shard.
   e2e_report:
-    name: ${{ inputs.shards > 1 && 'Full-Stack E2E Tests' || 'Full-Stack E2E report' }}
+    name: Full-Stack E2E Tests, all shards
     needs: e2e_tests
     if: always() && inputs.shards > 1 && needs.e2e_tests.result != 'skipped'
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}

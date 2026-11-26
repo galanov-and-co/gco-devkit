@@ -1170,7 +1170,7 @@
       "scaffolder|acceptance/tests/devkit-e2e-shards.unit.test.ts > gco-e2e-ci — the shard steps, executed > runs the suite as before at one shard",
       "scaffolder|acceptance/tests/devkit-e2e-shards.unit.test.ts > gco-e2e-ci — the shards input > checks the shard count before it checks out anything",
       "scaffolder|acceptance/tests/devkit-e2e-shards.unit.test.ts > gco-e2e-ci — the shards input > declares one optional number input, 1 by default",
-      "scaffolder|acceptance/tests/devkit-e2e-shards.unit.test.ts > gco-e2e-ci — the shards input > keeps the check name at one shard, names each shard above one, and gives the check name to the merge job",
+      "scaffolder|acceptance/tests/devkit-e2e-shards.unit.test.ts > gco-e2e-ci — the shards input > keeps the check name at one shard, names each shard above one, and gives the merge job one literal name",
       "scaffolder|acceptance/tests/devkit-e2e-shards.unit.test.ts > gco-e2e-ci — the shards input > lets every shard run to the end",
       "scaffolder|acceptance/tests/devkit-e2e-shards.unit.test.ts > gco-e2e-ci — the shards input > runs shards 1 to n for n from 1 to 4, and one job for any other value",
       "scaffolder|acceptance/tests/devkit-e2e-shards.unit.test.ts > gco-e2e-ci — the shards input > uploads the HTML report under its old name from the one job, and per-shard blobs and artifacts above one",

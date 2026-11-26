@@ -100,13 +100,12 @@ describe('gco-e2e-ci — the shards input', () => {
     expect((await job('e2e_tests')).strategy?.['fail-fast']).toBe(false);
   });
 
-  it('keeps the check name at one shard, names each shard above one, and gives the check name to the merge job', async () => {
+  it('keeps the check name at one shard, names each shard above one, and gives the merge job one literal name', async () => {
     expect((await job('e2e_tests')).name).toBe(
       `\${{ inputs.shards > 1 && format('${CHECK_NAME}, shard {0} of {1}', matrix.shard, inputs.shards) || '${CHECK_NAME}' }}`,
     );
-    expect((await job('e2e_report')).name).toBe(
-      `\${{ inputs.shards > 1 && '${CHECK_NAME}' || 'Full-Stack E2E report' }}`,
-    );
+    // Literal: the merge job is skipped at one shard, and GitHub shows a skipped job's name unevaluated.
+    expect((await job('e2e_report')).name).toBe(`${CHECK_NAME}, all shards`);
   });
 
   it('uploads the HTML report under its old name from the one job, and per-shard blobs and artifacts above one', async () => {
