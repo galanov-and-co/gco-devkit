@@ -9,7 +9,6 @@
   "web.offer.line": "Aquesta pàgina també està disponible en català.",
   "web.offer.link": "Llegiu-la en català",
   "web.offer.close": "Tanca",
-  "api.greeting": "Hola, {name}!",
   "error.not_found": "No s'ha trobat res en aquesta adreça.",
   "error.invalid_request": "No s'ha pogut llegir la sol·licitud. Comproveu les dades enviades i torneu-ho a provar.",
   "error.unauthorized": "Inicieu la sessió per continuar.",

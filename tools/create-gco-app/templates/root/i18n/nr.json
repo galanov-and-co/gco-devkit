@@ -9,7 +9,6 @@
   "web.offer.line": "Ikhasi leli liyafumaneka nangesiNdebele.",
   "web.offer.link": "Lifunde ngesiNdebele",
   "web.offer.close": "Vala",
-  "api.greeting": "Lotjhani, {name}!",
   "error.not_found": "Akukho litho elifunyenwe kule-adresi.",
   "error.invalid_request": "Isibawo bekungakghoneki ukusifunda. Hlola okuthunyelweko bese uzame godu.",
   "error.unauthorized": "Ngena ukuze uragele phambili.",

@@ -13,16 +13,42 @@ export interface TemplateLayer {
   dir: string;
   /** Template paths this layer ships in place of an earlier layer's file that scaffolds to the same path. */
   replaces?: readonly string[];
+  /** The part this layer is: a component takes it only when it takes the part (`takesI18n`). */
+  part?: 'i18n';
+}
+
+/** The parts a component takes, each layer's `part`. */
+export interface ComponentParts {
+  i18n: boolean;
 }
 
 /**
  * The component types whose templates are layered, and their layers in composition order: the base, the role overlay,
- * then each part the component takes. A worker takes the `http` role and the `i18n` part. A type not listed keeps
+ * then each part, which a component takes only when it takes the part. A worker takes the `http` role, and the `i18n`
+ * part when it opts in to i18n; the part replaces the role's no-op localized-message hook. A type not listed keeps
  * its templates directly in `templates/components/<type>/`.
  */
 export const COMPONENT_LAYERS: Readonly<Partial<Record<Component['type'], readonly TemplateLayer[]>>> = {
-  worker: [{ dir: 'base' }, { dir: 'http' }, { dir: 'i18n' }],
+  worker: [{ dir: 'base' }, { dir: 'http' }, { dir: 'i18n', part: 'i18n', replaces: ['src/i18n-message.ts'] }],
 };
+
+/** Every part, taken: the whole composed tree. */
+export const ALL_PARTS: ComponentParts = { i18n: true };
+
+/** Whether `component` takes the i18n part: a worker whose manifest entry records `"i18n": true`. */
+export function takesI18n(component: Pick<Component, 'type' | 'i18n'>): boolean {
+  return component.type === 'worker' && component.i18n === true;
+}
+
+/** The parts `component` takes. */
+export function componentParts(component: Pick<Component, 'type' | 'i18n'>): ComponentParts {
+  return { i18n: takesI18n(component) };
+}
+
+/** `layers` without each part `parts` does not take. */
+export function selectLayers(layers: readonly TemplateLayer[], parts: ComponentParts): TemplateLayer[] {
+  return layers.filter((layer) => layer.part === undefined || parts[layer.part]);
+}
 
 /** The prettier ignore file: the formatting gate reads every layer under the base layer's copy. */
 const PRETTIER_IGNORE = '.prettierignore';
@@ -89,12 +115,18 @@ export async function composeLayers(root: string, layers: readonly TemplateLayer
   return new Map([...files.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
-/** A component type's composed templates: each component-relative template path mapped to its file. */
-export async function componentTemplateFiles(type: Component['type']): Promise<Map<string, string>> {
+/**
+ * A component type's composed templates with the parts `parts` takes (every part when omitted): each
+ * component-relative template path mapped to its file.
+ */
+export async function componentTemplateFiles(
+  type: Component['type'],
+  parts: ComponentParts = ALL_PARTS,
+): Promise<Map<string, string>> {
   const typeDir = path.join(TEMPLATES_DIR, 'components', type);
   const layers = COMPONENT_LAYERS[type];
   if (layers === undefined) {
     return new Map((await filesUnder(typeDir)).map((rel) => [rel, path.join(typeDir, rel)]));
   }
-  return composeLayers(typeDir, layers);
+  return composeLayers(typeDir, selectLayers(layers, parts));
 }

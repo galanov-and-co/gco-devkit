@@ -9,7 +9,6 @@
   "web.offer.line": "Esta página também está disponível em português.",
   "web.offer.link": "Ler em português",
   "web.offer.close": "Fechar",
-  "api.greeting": "Olá, {name}!",
   "error.not_found": "Não foi encontrado nada neste endereço.",
   "error.invalid_request": "Não foi possível ler o pedido. Verifique os dados enviados e tente novamente.",
   "error.unauthorized": "Inicie sessão para continuar.",

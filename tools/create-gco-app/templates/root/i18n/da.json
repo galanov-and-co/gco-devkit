@@ -9,7 +9,6 @@
   "web.offer.line": "Denne side findes også på dansk.",
   "web.offer.link": "Læs den på dansk",
   "web.offer.close": "Luk",
-  "api.greeting": "Hej {name}!",
   "error.not_found": "Der blev ikke fundet noget på denne adresse.",
   "error.invalid_request": "Anmodningen kunne ikke læses. Kontrollér det, der blev sendt, og prøv igen.",
   "error.unauthorized": "Log ind for at fortsætte.",

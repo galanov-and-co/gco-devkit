@@ -9,7 +9,6 @@
   "web.offer.line": "دا پاڼه په پښتو هم شته.",
   "web.offer.link": "په پښتو یې ولولئ",
   "web.offer.close": "بندول",
-  "api.greeting": "سلام، {name}!",
   "error.not_found": "په دې پته هېڅ نه وموندل شو.",
   "error.invalid_request": "غوښتنه ونه لوستل شوه. وګورئ چې څه ولېږل شول او بیا هڅه وکړئ.",
   "error.unauthorized": "د دوام لپاره ننوځئ.",

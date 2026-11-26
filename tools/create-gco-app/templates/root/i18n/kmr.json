@@ -9,7 +9,6 @@
   "web.offer.line": "Ev rûpel bi kurmancî jî heye.",
   "web.offer.link": "Bi kurmancî bixwînin",
   "web.offer.close": "Bigirin",
-  "api.greeting": "Silav, {name}!",
   "error.not_found": "Li vê navnîşanê tiştek nehat dîtin.",
   "error.invalid_request": "Daxwaz nehat xwendin. Tiştê ku hatiye şandin kontrol bikin û dîsa biceribînin.",
   "error.unauthorized": "Ji bo domandinê têkevin.",

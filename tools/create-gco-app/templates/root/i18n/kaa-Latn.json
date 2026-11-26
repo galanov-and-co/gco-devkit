@@ -9,7 +9,6 @@
   "web.offer.line": "Bul bet qaraqalpaq tilinde de bar.",
   "web.offer.link": "Qaraqalpaq tilinde oqıń",
   "web.offer.close": "Jabıw",
-  "api.greeting": "Sálem, {name}!",
   "error.not_found": "Bul mánzil boyınsha hesh nárse tabılmadı.",
   "error.invalid_request": "Sorawdı oqıw múmkin bolmadı. Jiberilgen maǵlıwmatlardı tekserip, qaytadan urınıp kóriń.",
   "error.unauthorized": "Dawam etiw ushın sistemaǵa kiriń.",

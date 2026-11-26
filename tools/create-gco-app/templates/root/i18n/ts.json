@@ -9,7 +9,6 @@
   "web.offer.line": "Tluka leri ri kumeka ni hi Xitsonga.",
   "web.offer.link": "Ri hlaye hi Xitsonga",
   "web.offer.close": "Pfala",
-  "api.greeting": "Xewani, {name}!",
   "error.not_found": "A ku kumekanga nchumu eka adirese leyi.",
   "error.invalid_request": "Xikombelo a xi hlayeki. Kambela leswi rhumeriweke kutani u ringeta nakambe.",
   "error.unauthorized": "Nghena leswaku u ya emahlweni.",

@@ -9,7 +9,6 @@
   "web.offer.line": "Peji iri rinowanikwawo muchiShona.",
   "web.offer.link": "Riverenge muchiShona",
   "web.offer.close": "Vhara",
-  "api.greeting": "Mhoro, {name}!",
   "error.not_found": "Hapana chakawanikwa pakero iyi.",
   "error.invalid_request": "Chikumbiro hachina kuverengeka. Tarisa zvakatumirwa uye edza zvakare.",
   "error.unauthorized": "Pinda kuti uenderere mberi.",

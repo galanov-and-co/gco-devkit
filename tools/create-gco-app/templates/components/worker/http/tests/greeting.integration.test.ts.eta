@@ -1,109 +1,60 @@
-import { toLocaleTag } from '@galanov-and-co/i18n';
-import type { Mode } from '@galanov-and-co/i18n/registry';
-import { makeTestEnv } from '@tests/helpers/test-env';
-import { env } from 'cloudflare:workers';
+import { makeAppBindings } from '@tests/helpers/test-env';
 import type { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { describe, expect, it } from 'vitest';
 
 import type { AppBindings } from '@/env';
-import { catalogFor } from '@/i18n/catalog';
-import { DEFAULT_LOCALE, LOCALES, USER_FACING_LOCALES } from '@/i18n/locales';
 import app, { createApp } from '@/index';
 
-/** The pseudo-locales `sync` resolves: their catalogs never upload, so the Worker answers them in the default. */
-const PSEUDO = LOCALES.filter((tag) => !(USER_FACING_LOCALES as readonly string[]).includes(tag));
-
-/**
- * A request in `mode`, with the env `makeTestEnv` makes: date options outside the kept sets throw in every mode, so a
- * response that formats one fails here before production prints a kept set in its place.
- */
-function request(
-  path: string,
-  acceptLanguage: string,
-  mode: Mode,
-  worker: Hono<AppBindings> = app,
-): Promise<Response> {
+/** A request to `worker`, with the bindings `makeAppBindings` makes. */
+function request(path: string, worker: Hono<AppBindings> = app): Promise<Response> {
   return Promise.resolve(
     worker.request(
       `/edge/<%= it.componentName %>${path}`,
-      { headers: { 'Accept-Language': acceptLanguage } },
-      {
-        ...makeTestEnv({ I18N_MODE: mode }),
-        ASSETS: env.ASSETS,
-      },
+      { headers: { 'Accept-Language': 'en' } },
+      makeAppBindings(),
     ),
   );
 }
 
-/** The message a request in `locale` should carry, resolved through the same runtime. */
-async function expected(
-  locale: string,
-  mode: Mode,
-): Promise<Awaited<ReturnType<typeof catalogFor>>> {
-  return catalogFor(env, toLocaleTag(locale), { mode, refuseUnkeptDates: true });
-}
-
 describe('greeting integration', () => {
-  it('renders the greeting in the negotiated language, the name isolated', async () => {
-    const res = await request('/greeting?name=Ada', `xx, ${DEFAULT_LOCALE};q=0.5`, 'production');
-    const t = await expected(DEFAULT_LOCALE, 'production');
+  it('answers with the name it was given, as data', async () => {
+    const res = await request('/greeting?name=Ada');
 
     expect(res.status).toBe(200);
-    expect(res.headers.get('Content-Language')).toBe(DEFAULT_LOCALE);
-    await expect(res.text()).resolves.toBe(t('api.greeting', { name: 'Ada' }));
-  });
-
-  it('answers a pseudo-locale request in the default language in every mode, never a 500', async () => {
-    expect(PSEUDO.length).toBeGreaterThan(0);
-    for (const mode of ['development', 'staging', 'production'] as const) {
-      const t = await expected(DEFAULT_LOCALE, mode);
-      for (const pseudo of PSEUDO) {
-        const res = await request('/greeting?name=Ada', pseudo, mode);
-        expect(res.status, `${pseudo} in ${mode}`).toBe(200);
-        expect(res.headers.get('Content-Language'), `${pseudo} in ${mode}`).toBe(DEFAULT_LOCALE);
-        await expect(res.text()).resolves.toBe(t('api.greeting', { name: 'Ada' }));
-      }
-    }
+    await expect(res.json()).resolves.toStrictEqual({ name: 'Ada' });
   });
 });
 
 describe('error envelope integration', () => {
-  it('answers a request without a name with invalid_request, its message in the negotiated language', async () => {
-    const res = await request('/greeting', DEFAULT_LOCALE, 'development');
-    const t = await expected(DEFAULT_LOCALE, 'development');
+  it('answers a request without a name with invalid_request and the developer-facing error', async () => {
+    const res = await request('/greeting');
 
     expect(res.status).toBe(400);
-    expect(res.headers.get('Content-Language')).toBe(DEFAULT_LOCALE);
-    await expect(res.json()).resolves.toEqual({
+    await expect(res.json()).resolves.toMatchObject({
       code: 'invalid_request',
       error: 'The name query parameter is required',
-      message: t('error.invalid_request'),
     });
   });
 
-  it('answers an unknown path with not_found, its message in the default language when nothing matches', async () => {
-    const res = await request('/no-such-route', 'xx', 'production');
-    const t = await expected(DEFAULT_LOCALE, 'production');
+  it('answers an unknown path with not_found', async () => {
+    const res = await request('/no-such-route');
 
     expect(res.status).toBe(404);
-    await expect(res.json()).resolves.toMatchObject({
-      code: 'not_found',
-      message: t('error.not_found'),
-    });
+    await expect(res.json()).resolves.toMatchObject({ code: 'not_found' });
   });
 });
 
 describe('HTTPException integration', () => {
   // A client acts on the code: it asks the person to sign in, says they have no access, or waits, so each status
-  // whose remedy differs has its own code, and its message says that remedy.
+  // whose remedy differs has its own code.
   it.each([
     { status: 401, code: 'unauthorized', header: ['WWW-Authenticate', 'Bearer realm="api"'] },
     { status: 403, code: 'forbidden', header: ['X-Reason', 'role'] },
     { status: 429, code: 'rate_limited', header: ['Retry-After', '30'] },
     { status: 405, code: 'invalid_request', header: ['Allow', 'GET'] },
   ] as const)(
-    'answers $status with $code and its message in the negotiated language, its headers kept',
+    'answers $status with $code, its headers kept',
     async ({ status, code, header: [name, value] }) => {
       const worker = createApp();
       worker.get('/guarded', () => {
@@ -112,39 +63,16 @@ describe('HTTPException integration', () => {
           res: new Response('plain text', { status, headers: { [name]: value } }),
         });
       });
-      const res = await request('/guarded', DEFAULT_LOCALE, 'production', worker);
-      const t = await expected(DEFAULT_LOCALE, 'production');
+      const res = await request('/guarded', worker);
 
       expect(res.status).toBe(status);
       expect(res.headers.get(name)).toBe(value);
-      expect(res.headers.get('Content-Language')).toBe(DEFAULT_LOCALE);
-      await expect(res.json()).resolves.toEqual({
+      await expect(res.json()).resolves.toMatchObject({
         code,
         error: `HTTP ${status} from a middleware`,
-        message: t(`error.${code}`),
       });
     },
   );
-});
-
-describe('HTTPException headers', () => {
-  it('keeps the negotiated Content-Language and merges Vary with the exception’s own', async () => {
-    const worker = createApp();
-    worker.get('/guarded', () => {
-      throw new HTTPException(403, {
-        res: new Response('plain text', {
-          status: 403,
-          headers: { Vary: 'Origin, cookie', 'Content-Language': 'xx', 'X-Reason': 'role' },
-        }),
-      });
-    });
-    const res = await request('/guarded', DEFAULT_LOCALE, 'production', worker);
-
-    expect(res.status).toBe(403);
-    expect(res.headers.get('Content-Language')).toBe(DEFAULT_LOCALE);
-    expect(res.headers.get('Vary')).toBe('Accept-Language, Cookie, Origin');
-    expect(res.headers.get('X-Reason')).toBe('role');
-  });
 });
 
 describe('HTTPException 422', () => {
@@ -158,7 +86,7 @@ describe('HTTPException 422', () => {
         res: new Response('plain text', { status: 422, headers: { 'X-Trace': 'abc' } }),
       });
     });
-    const res = await request('/checked', DEFAULT_LOCALE, 'production', worker);
+    const res = await request('/checked', worker);
 
     expect(res.status).toBe(422);
     expect(res.headers.get('X-Trace')).toBe('abc');

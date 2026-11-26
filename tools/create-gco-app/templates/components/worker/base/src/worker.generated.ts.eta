@@ -12,3 +12,30 @@ export const bindings = [
 <%= it.slot('generated-binding', { indent: '  ' }) -%>
 ] as const;
 <% } -%>
+
+/**
+ * The env vars of each part this worker takes (`create-gco-app add i18n`): each one's name, the
+ * values it takes (`boolean` for a flag), whether a deployed env may leave it unset, and the
+ * value `makeTestEnv` gives it. The env schema and the test env read them.
+ */
+<% if (it.i18n) { -%>
+export const vars = [
+  {
+    name: 'I18N_MODE',
+    part: 'i18n',
+    values: ['production', 'staging', 'development'],
+    optional: false,
+    test: 'production',
+  },
+  { name: 'I18N_REFUSE_UNKEPT_DATES', part: 'i18n', values: 'boolean', optional: true, test: true },
+] as const;
+<% } else { -%>
+export const vars = [] as const;
+<% } -%>
+
+/** The static-assets bindings of each part this worker takes, each by its env name. */
+<% if (it.i18n) { -%>
+export const assets = [{ name: 'ASSETS', part: 'i18n' }] as const;
+<% } else { -%>
+export const assets = [] as const;
+<% } -%>

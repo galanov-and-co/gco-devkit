@@ -98,7 +98,7 @@ async function assertScoped(scaffold: GeneratedScaffold, component: SpecComponen
   if (component.type === 'worker') {
     // `pnpm build` syncs in `scripts/build.js`, through the scoped script: guard that it still syncs at all.
     const build = await readFile(path.join(dir, 'scripts/build.js'), 'utf-8');
-    expect(build, `${label}: scripts/build.js syncs through i18n:sync`).toMatch(/\['run', 'i18n:sync'\]/);
+    expect(build, `${label}: scripts/build.js syncs through i18n:sync`).toMatch(/\['run', '--if-present', 'i18n:sync'\]/);
   }
 
   const dockerfile = path.join(dir, 'Dockerfile');

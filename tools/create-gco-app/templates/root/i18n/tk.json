@@ -9,7 +9,6 @@
   "web.offer.line": "Bu sahypa türkmen dilinde hem bar.",
   "web.offer.link": "Türkmen dilinde okaň",
   "web.offer.close": "Ýap",
-  "api.greeting": "Salam, {name}!",
   "error.not_found": "Bu salgyda hiç zat tapylmady.",
   "error.invalid_request": "Talaby okamak başartmady. Iberilen maglumatlary barlaň we täzeden synanyşyň.",
   "error.unauthorized": "Dowam etmek üçin ulgama giriň.",

@@ -9,7 +9,6 @@
   "web.offer.line": "Tsamba ili likupezekanso m'Chichewa.",
   "web.offer.link": "Liwerengeni m'Chichewa",
   "web.offer.close": "Tsekani",
-  "api.greeting": "Moni, {name}!",
   "error.not_found": "Palibe chimene chapezeka pa adiresi iyi.",
   "error.invalid_request": "Pempho lanu silinawerengeke. Onani zimene zatumizidwa ndipo yesaninso.",
   "error.unauthorized": "Lowani kuti mupitirize.",

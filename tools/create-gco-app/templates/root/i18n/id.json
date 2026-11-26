@@ -9,7 +9,6 @@
   "web.offer.line": "Halaman ini juga tersedia dalam bahasa Indonesia.",
   "web.offer.link": "Baca dalam bahasa Indonesia",
   "web.offer.close": "Tutup",
-  "api.greeting": "Halo, {name}!",
   "error.not_found": "Tidak ada yang ditemukan di alamat ini.",
   "error.invalid_request": "Permintaan tidak dapat dibaca. Periksa data yang dikirim, lalu coba lagi.",
   "error.unauthorized": "Masuk untuk melanjutkan.",

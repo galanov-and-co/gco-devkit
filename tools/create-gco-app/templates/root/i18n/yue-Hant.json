@@ -9,7 +9,6 @@
   "web.offer.line": "呢一頁都有粵語版本。",
   "web.offer.link": "用粵語睇",
   "web.offer.close": "關閉",
-  "api.greeting": "{name}，你好！",
   "error.not_found": "呢個網址搵唔到任何內容。",
   "error.invalid_request": "讀取唔到你嘅請求。請檢查傳送嘅內容，然後再試一次。",
   "error.unauthorized": "請先登入再繼續。",

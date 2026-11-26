@@ -293,6 +293,7 @@ The following variables are available in `.eta` template files:
 | `componentName` | `string` | Name of the current component (when rendering component templates) |
 | `componentPath` | `string` | Relative path of the current component (e.g. `website/main`) |
 | `components` | `Component[]` | All components in the project |
+| `i18n` | `boolean` | Whether the worker takes the i18n part (worker rendering only) |
 | `hasComponentType.website` | `boolean` | Whether any website component exists |
 | `hasComponentType.worker` | `boolean` | Whether any worker component exists |
 | `hasComponentType.go` | `boolean` | Whether any Go service component exists |

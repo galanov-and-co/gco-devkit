@@ -9,7 +9,6 @@
   "web.offer.line": "ई पन्ना भोजपुरी में भी उपलब्ध बा।",
   "web.offer.link": "भोजपुरी में पढ़ीं",
   "web.offer.close": "हटाईं",
-  "api.greeting": "नमस्कार, {name}!",
   "error.not_found": "एह पता पर कुछ ना मिलल।",
   "error.invalid_request": "अनुरोध पढ़ल ना जा सकल। जवन भेजल गइल रहे, ओकरा जाँच के फिर से कोसिस करीं।",
   "error.unauthorized": "आगे बढ़े खातिर साइन इन करीं।",

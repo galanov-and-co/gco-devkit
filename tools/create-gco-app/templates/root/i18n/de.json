@@ -9,7 +9,6 @@
   "web.offer.line": "Diese Seite gibt es auch auf Deutsch.",
   "web.offer.link": "Auf Deutsch lesen",
   "web.offer.close": "Schließen",
-  "api.greeting": "Hallo, {name}!",
   "error.not_found": "Unter dieser Adresse wurde nichts gefunden.",
   "error.invalid_request": "Die Anfrage konnte nicht gelesen werden. Prüfen Sie die gesendeten Daten und versuchen Sie es erneut.",
   "error.unauthorized": "Melden Sie sich an, um fortzufahren.",

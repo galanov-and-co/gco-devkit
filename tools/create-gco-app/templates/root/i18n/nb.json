@@ -9,7 +9,6 @@
   "web.offer.line": "Denne siden finnes også på norsk bokmål.",
   "web.offer.link": "Les den på norsk bokmål",
   "web.offer.close": "Lukk",
-  "api.greeting": "Hei, {name}!",
   "error.not_found": "Vi fant ikke noe på denne adressen.",
   "error.invalid_request": "Forespørselen kunne ikke leses. Sjekk hva som ble sendt, og prøv på nytt.",
   "error.unauthorized": "Logg inn for å fortsette.",

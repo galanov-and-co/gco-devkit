@@ -9,7 +9,6 @@
   "web.offer.line": "Hierdie bladsy is ook in Afrikaans beskikbaar.",
   "web.offer.link": "Lees dit in Afrikaans",
   "web.offer.close": "Maak toe",
-  "api.greeting": "Hallo, {name}!",
   "error.not_found": "Niks is by hierdie adres gevind nie.",
   "error.invalid_request": "Die versoek kon nie gelees word nie. Kontroleer wat gestuur is en probeer weer.",
   "error.unauthorized": "Meld aan om voort te gaan.",

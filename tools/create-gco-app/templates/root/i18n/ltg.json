@@ -9,7 +9,6 @@
   "web.offer.line": "Itei lopa ir pīejama ari latgaliski.",
   "web.offer.link": "Lasit latgaliski",
   "web.offer.close": "Aiztaiseit",
-  "api.greeting": "Vasali, {name}!",
   "error.not_found": "Itamā adresē nikas nav atrosts.",
   "error.invalid_request": "Pīprasejumu navarēja nūlaseit. Puorbaudit, kas tika nūsyuteits, i mieginojit vēļreiz.",
   "error.unauthorized": "Pīsaslēdzit, lai turpynuotu.",

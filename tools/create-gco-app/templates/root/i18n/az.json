@@ -9,7 +9,6 @@
   "web.offer.line": "Bu səhifə Azərbaycan dilində də mövcuddur.",
   "web.offer.link": "Azərbaycan dilində oxuyun",
   "web.offer.close": "Bağlayın",
-  "api.greeting": "Salam, {name}!",
   "error.not_found": "Bu ünvanda heç nə tapılmadı.",
   "error.invalid_request": "Sorğunu oxumaq mümkün olmadı. Göndərilən məlumatları yoxlayıb yenidən cəhd edin.",
   "error.unauthorized": "Davam etmək üçün daxil olun.",

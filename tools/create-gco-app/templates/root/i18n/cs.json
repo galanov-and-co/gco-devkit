@@ -9,7 +9,6 @@
   "web.offer.line": "Tato stránka je k dispozici i v češtině.",
   "web.offer.link": "Přečtěte si ji v češtině",
   "web.offer.close": "Zavřít",
-  "api.greeting": "Ahoj, {name}!",
   "error.not_found": "Na této adrese se nic nenašlo.",
   "error.invalid_request": "Požadavek se nepodařilo přečíst. Zkontrolujte odeslaná data a zkuste to znovu.",
   "error.unauthorized": "Chcete-li pokračovat, přihlaste se.",

@@ -9,7 +9,6 @@
   "web.offer.line": "Peji iyi yikusangikaso mu Chitumbuka.",
   "web.offer.link": "Yiŵazgani mu Chitumbuka",
   "web.offer.close": "Wuskani",
-  "api.greeting": "Monire, {name}!",
   "error.not_found": "Pa adiresi iyi palije chilichose chakusangika.",
   "error.invalid_request": "Chipempho chatondeka kuŵazgika. Wonani ivyo mwatuma, ndipo yezgani kaso.",
   "error.unauthorized": "Njirani mu akaunti yinu kuti mulutilire.",

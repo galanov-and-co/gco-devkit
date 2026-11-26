@@ -9,7 +9,6 @@
   "web.offer.line": "Eli phepha likwafumaneka nangesiXhosa.",
   "web.offer.link": "Lifunde ngesiXhosa",
   "web.offer.close": "Vala",
-  "api.greeting": "Molo, {name}!",
   "error.not_found": "Akukho nto ifumanekileyo kule dilesi.",
   "error.invalid_request": "Isicelo asifundekanga. Khangela oko kuthunyelweyo uze uzame kwakhona.",
   "error.unauthorized": "Ngena ukuze uqhubeke.",

@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:workers';
+import { makeAppBindings } from '@tests/helpers/test-env';
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -21,11 +21,7 @@ function validationBody(fields: Record<string, string>): Record<string, unknown>
 }
 
 /** The bindings every request to the Worker carries. */
-const BINDINGS = {
-  ASSETS: env.ASSETS,
-  I18N_MODE: 'production',
-  I18N_REFUSE_UNKEPT_DATES: true,
-} satisfies AppBindings['Bindings'];
+const BINDINGS = makeAppBindings();
 
 /** A Hono app whose requests carry `BINDINGS`, as the Worker's do. */
 function appWith(): {

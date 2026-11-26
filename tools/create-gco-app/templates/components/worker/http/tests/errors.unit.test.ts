@@ -1,5 +1,3 @@
-import { toLocaleTag } from '@galanov-and-co/i18n';
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -11,25 +9,13 @@ import {
   errorEnvelope,
   validationErrorEnvelope,
 } from '@/errors';
-import { catalogFor } from '@/i18n/catalog';
-
-/** The keys of the product's `i18n/en.json`, read at config time (`tests/helpers/product-catalog.ts`). */
-declare const __PRODUCT_MESSAGE_KEYS__: string[];
 
 describe('error codes', () => {
-  it('reads the product catalog', () => {
-    expect(__PRODUCT_MESSAGE_KEYS__.length).toBeGreaterThan(0);
-  });
-
   it('declares at least one code', () => {
     expect(ERROR_CODES.length).toBeGreaterThan(0);
   });
 
   for (const code of ERROR_CODES) {
-    it(`${code} has its user-facing message, error.${code}, in i18n/en.json`, () => {
-      expect(__PRODUCT_MESSAGE_KEYS__).toContain(`error.${code}`);
-    });
-
     it(`${code} answers with an error status`, () => {
       expect(ERROR_STATUS[code]).toBeGreaterThanOrEqual(400);
     });
@@ -37,15 +23,18 @@ describe('error codes', () => {
 });
 
 describe('errorEnvelope', () => {
-  it("carries the code, the developer-facing error and the code's message", async () => {
-    const t = await catalogFor(env, toLocaleTag('en'), {
-      mode: 'production',
-      refuseUnkeptDates: true,
-    });
-    expect(errorEnvelope(t, 'not_found', 'No route')).toEqual({
+  it('carries the code and the developer-facing error, and no message without one', () => {
+    expect(errorEnvelope('not_found', 'No route')).toStrictEqual({
       code: 'not_found',
       error: 'No route',
-      message: t('error.not_found'),
+    });
+  });
+
+  it('carries the user-facing message when there is one', () => {
+    expect(errorEnvelope('not_found', 'No route', 'Not found.')).toStrictEqual({
+      code: 'not_found',
+      error: 'No route',
+      message: 'Not found.',
     });
   });
 });

@@ -9,7 +9,6 @@
   "web.offer.line": "Þessi síða er líka til á íslensku.",
   "web.offer.link": "Lesa hana á íslensku",
   "web.offer.close": "Loka",
-  "api.greeting": "Halló, {name}!",
   "error.not_found": "Ekkert fannst á þessu veffangi.",
   "error.invalid_request": "Ekki var hægt að lesa beiðnina. Athugaðu það sem var sent og prófaðu aftur.",
   "error.unauthorized": "Skráðu þig inn til að halda áfram.",

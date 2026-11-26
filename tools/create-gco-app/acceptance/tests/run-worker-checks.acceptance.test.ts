@@ -356,8 +356,8 @@ function workerChecks(
           `worker ${name} build must FAIL on an untranslated message:\n` + result.output.slice(-2000),
         ).not.toBe(0);
         // The sync accepted the tree; the check is the step that refused it, naming the message.
-        expect(result.output).not.toContain('Worker build failed at: pnpm run i18n:sync');
-        expect(result.output).toContain('Worker build failed at: pnpm run i18n:check');
+        expect(result.output).not.toContain('Worker build failed at: pnpm run --if-present i18n:sync');
+        expect(result.output).toContain('Worker build failed at: pnpm run --if-present i18n:check');
         expect(result.output).toContain(key);
       },
       12 * 60_000,

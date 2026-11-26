@@ -56,6 +56,18 @@ describe('findTemplateFormatWorkspaces', () => {
     expect(files.filter((file) => file.endsWith('.eta'))).toEqual([]);
   });
 
+  it('checks an overlay file a later part replaces, which a component without that part takes', async () => {
+    const workspace = {
+      dir: 'components/worker/base',
+      script: TEMPLATE_FORMAT_CHECK_SCRIPT,
+      layers: ['components/worker/http', 'components/worker/i18n'],
+    };
+    const http = (await prettierCheckArgs(workspace, 'components/worker/http'))?.slice(3) ?? [];
+    const i18n = (await prettierCheckArgs(workspace, 'components/worker/i18n'))?.slice(3) ?? [];
+    expect(http).toContain('src/i18n-message.ts');
+    expect(i18n).toContain('src/i18n-message.ts');
+  });
+
   it('runs exactly the command the templates declare', async () => {
     // The script executes a fixed argv rather than the declared string. That is
     // safe only while the two agree, so the agreement is the assertion.

@@ -9,7 +9,6 @@
   "web.offer.line": "Pej ya i stap long Bislama tu.",
   "web.offer.link": "Ridim long Bislama",
   "web.offer.close": "Klosem",
-  "api.greeting": "Halo, {name}!",
   "error.not_found": "I no gat samting long adres ya.",
   "error.invalid_request": "I no save ridim reikwes ya. Jekem wanem yu sendem, nao traem bakegen.",
   "error.unauthorized": "Saen in blong gohed.",

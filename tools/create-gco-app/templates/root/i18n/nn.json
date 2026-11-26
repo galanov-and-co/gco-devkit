@@ -9,7 +9,6 @@
   "web.offer.line": "Denne sida finst òg på nynorsk.",
   "web.offer.link": "Les sida på nynorsk",
   "web.offer.close": "Lukk",
-  "api.greeting": "Hei, {name}!",
   "error.not_found": "Fann ingenting på denne adressa.",
   "error.invalid_request": "Klarte ikkje å lese førespurnaden. Sjekk det som blei sendt, og prøv på nytt.",
   "error.unauthorized": "Logg inn for å halde fram.",

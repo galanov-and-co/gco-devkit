@@ -28,6 +28,7 @@ import {
   scaffoldComponent,
   writeMissingComponentFiles,
 } from './scaffold/component.js';
+import { takesI18n } from './scaffold/layers.js';
 import { POSTGRES_TABLES_FILE, scaffoldDatabaseResource, scaffoldSchemaDirectory } from './scaffold/database.js';
 import {
   addSchemaToTablesTs,
@@ -504,7 +505,8 @@ export async function addComponent(
     bindings = implicit.length > 0 ? implicit : undefined;
   }
 
-  const unbound: Component = { type, name, path: componentPath };
+  // Every worker takes the i18n part, recorded as `"i18n": true`: `gco-i18n sync` reads the flag.
+  const unbound: Component = { type, name, path: componentPath, ...(type === 'worker' ? { i18n: true as const } : {}) };
   const component = bindings ? withBoundDatabases(unbound, bindings) : unbound;
 
   // Build template context
@@ -532,6 +534,7 @@ export async function addComponent(
     databases: manifest.spec.databases,
     componentDatabases,
     bindings: typedBindings(component),
+    i18n: takesI18n(component),
     hasComponentType,
   };
 
@@ -1205,6 +1208,7 @@ function componentRenderContext(
     databases: manifest.spec.databases,
     componentDatabases: resolveComponentDatabases(component, manifest.spec.databases),
     bindings: typedBindings(component),
+    i18n: takesI18n(component),
     hasComponentType: {
       website: components.some((c) => c.type === 'website'),
       worker: components.some((c) => c.type === 'worker'),

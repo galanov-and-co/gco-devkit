@@ -9,7 +9,6 @@
   "web.offer.line": "Custa pàgina est fintzas in sardu.",
   "web.offer.link": "Lèghela in sardu",
   "web.offer.close": "Serra",
-  "api.greeting": "Salude, {name}!",
   "error.not_found": "No s'est agatadu nudda in custu indiritzu.",
   "error.invalid_request": "No s'est pòdida lèghere sa rechesta. Controlla su chi as imbiadu e torra a proare.",
   "error.unauthorized": "Faghe s'atzessu pro sighire.",

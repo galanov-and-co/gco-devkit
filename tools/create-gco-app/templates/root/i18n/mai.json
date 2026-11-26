@@ -9,7 +9,6 @@
   "web.offer.line": "ई पृष्ठ मैथिलीमे सेहो उपलब्ध अछि।",
   "web.offer.link": "मैथिलीमे पढ़ू",
   "web.offer.close": "हटाउ",
-  "api.greeting": "नमस्कार, {name}!",
   "error.not_found": "एहि पतापर किछु नहि भेटल।",
   "error.invalid_request": "अनुरोध पढ़ल नहि जा सकल। जे पठाओल गेल छल से जाँचू आ फेर कोशिश करू।",
   "error.unauthorized": "आगाँ बढ़बा लेल साइन इन करू।",

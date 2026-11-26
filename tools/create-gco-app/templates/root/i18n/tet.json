@@ -9,7 +9,6 @@
   "web.offer.line": "Pájina ne'e mós iha lian Tetun.",
   "web.offer.link": "Lee iha lian Tetun",
   "web.offer.close": "Taka",
-  "api.greeting": "Olá, {name}!",
   "error.not_found": "La hetan buat ida iha enderesu ne'e.",
   "error.invalid_request": "La bele lee pedidu ne'e. Verifika saida mak haruka ona no koko fali.",
   "error.unauthorized": "Tama ba Ita-nia konta atu kontinua.",

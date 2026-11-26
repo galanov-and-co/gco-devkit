@@ -9,7 +9,6 @@
   "web.offer.line": "הדף הזה זמין גם בעברית.",
   "web.offer.link": "לקריאה בעברית",
   "web.offer.close": "סגירה",
-  "api.greeting": "שלום, {name}!",
   "error.not_found": "לא נמצא שום דבר בכתובת הזאת.",
   "error.invalid_request": "לא הצלחנו לקרוא את הבקשה. בדקו מה נשלח ונסו שוב.",
   "error.unauthorized": "התחברו כדי להמשיך.",

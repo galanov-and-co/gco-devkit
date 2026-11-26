@@ -9,7 +9,6 @@
   "web.offer.line": "یہ صفحہ اردو میں بھی دستیاب ہے۔",
   "web.offer.link": "اسے اردو میں پڑھیں",
   "web.offer.close": "بند کریں",
-  "api.greeting": "سلام، {name}!",
   "error.not_found": "اس پتے پر کچھ نہیں ملا۔",
   "error.invalid_request": "درخواست پڑھی نہیں جا سکی۔ جو بھیجا گیا ہے اس کی جانچ کریں اور دوبارہ کوشش کریں۔",
   "error.unauthorized": "جاری رکھنے کے لیے سائن ان کریں۔",

@@ -710,6 +710,7 @@ describe('add worker notifications', () => {
       type: 'worker',
       name: 'notifications',
       path: 'edge/workers/notifications',
+      i18n: true,
     });
 
     const componentDir = path.join(tmpDir, 'edge', 'workers', 'notifications');
@@ -790,6 +791,7 @@ describe('add worker notifications', () => {
       type: 'worker',
       name: 'notifications',
       path: 'edge/workers/notifications',
+      i18n: true,
     });
   });
 

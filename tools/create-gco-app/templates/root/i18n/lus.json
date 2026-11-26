@@ -9,7 +9,6 @@
   "web.offer.line": "He phek hi Mizo ṭawngin a awm bawk.",
   "web.offer.link": "Mizo ṭawngin chhiar rawh",
   "web.offer.close": "Khar rawh",
-  "api.greeting": "Chibai, {name}!",
   "error.not_found": "He address-ah hian engmah hmuh a ni lo.",
   "error.invalid_request": "Request chu chhiar a ni thei lo. Thil thawn chu en la, tum nawn leh rawh.",
   "error.unauthorized": "Kal zel tûrin sign in rawh.",

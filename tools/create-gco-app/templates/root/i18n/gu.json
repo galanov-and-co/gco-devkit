@@ -9,7 +9,6 @@
   "web.offer.line": "આ પાનું ગુજરાતીમાં પણ છે.",
   "web.offer.link": "આ પાનું ગુજરાતીમાં વાંચો",
   "web.offer.close": "બંધ કરો",
-  "api.greeting": "નમસ્તે, {name}!",
   "error.not_found": "આ સરનામે કંઈ મળ્યું નથી.",
   "error.invalid_request": "વિનંતી વાંચી શકાઈ નથી. શું મોકલાયું હતું તે તપાસો અને ફરી પ્રયાસ કરો.",
   "error.unauthorized": "ચાલુ રાખવા માટે સાઇન ઇન કરો.",

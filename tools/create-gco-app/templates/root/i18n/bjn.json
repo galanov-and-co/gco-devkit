@@ -9,7 +9,6 @@
   "web.offer.line": "Halaman ngini ada jua dalam bahasa Banjar.",
   "web.offer.link": "Bacai dalam bahasa Banjar",
   "web.offer.close": "Tutup",
-  "api.greeting": "Halo, {name}!",
   "error.not_found": "Kadada nang tatamu di alamat ngini.",
   "error.invalid_request": "Pamintaan kada kawa dibaca. Pariksai nang dikirim, imbah tu cubai pulang.",
   "error.unauthorized": "Masuk dulu gasan malanjutakan.",

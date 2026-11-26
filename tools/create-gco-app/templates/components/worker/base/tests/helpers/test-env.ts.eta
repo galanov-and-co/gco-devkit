@@ -5,8 +5,8 @@
 import { applyD1Migrations } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 
-import type { Env } from '@/env';
-import { bindings } from '@/worker.generated.js';
+import type { AppBindings, Env } from '@/env';
+import { assets, bindings, vars } from '@/worker.generated.js';
 
 /** The D1 bindings `worker.generated.ts` lists, each by its env name. */
 type D1Env = Record<Extract<(typeof bindings)[number], { kind: 'd1' }>['name'], D1Database>;
@@ -49,21 +49,46 @@ export function stubD1Bindings(): D1Env {
 }
 
 /**
- * Creates a test env object for use in unit and integration tests: a stand-in for each D1
- * binding (`stubD1Bindings`), then `testEnv` (real bindings from `cloudflare:workers`), then
- * `overrides`. `I18N_MODE` defaults to `production`, the mode that ships: a test that needs
- * pseudo-locales or staging passes its own. `I18N_REFUSE_UNKEPT_DATES` makes date options
- * outside the kept sets throw in every language, as in development, so a test finds them
- * before production prints a kept set in their place in an add-on language.
+ * The value each env var in `listed` takes in a test, by its name. Generic so it reads the same
+ * whatever the generated list holds. The i18n part's `I18N_MODE` is `production`, the mode that
+ * ships: a test that needs pseudo-locales or staging passes its own. Its `I18N_REFUSE_UNKEPT_DATES`
+ * makes date options outside the kept sets throw in every language, as in development, so a test
+ * finds them before production prints a kept set in their place in an add-on language.
+ */
+function testValues<V extends { readonly name: string; readonly test: unknown }>(
+  listed: readonly V[],
+): { [E in V as E['name']]: E['test'] } {
+  return Object.fromEntries(listed.map((v) => [v.name, v.test])) as {
+    [E in V as E['name']]: E['test'];
+  };
+}
+
+/** The entry of `source` for each name in `names`. Generic so it reads the same whatever the list holds. */
+function pick<K extends string, T>(source: Record<K, T>, names: readonly { readonly name: K }[]): Record<K, T> {
+  return Object.fromEntries(names.map(({ name }) => [name, source[name]])) as Record<K, T>;
+}
+
+/**
+ * Creates a test env object for use in unit and integration tests: each env var's test value
+ * (`testValues`), a stand-in for each D1 binding (`stubD1Bindings`), then `testEnv` (real bindings
+ * from `cloudflare:workers`), then `overrides`.
  *
  * Add project-specific secrets to `overrides` as needed.
  */
 export function makeTestEnv(testEnv: Partial<Env> = {}, overrides: Partial<Env> = {}): Env {
   return {
-    I18N_MODE: 'production',
-    I18N_REFUSE_UNKEPT_DATES: true,
+    ...testValues(vars),
     ...stubD1Bindings(),
     ...testEnv,
     ...overrides,
   };
+}
+
+/**
+ * The bindings a request to the app carries in a test: the env `makeTestEnv` makes with
+ * `overrides`, and each static-assets binding the generated file lists, from `cloudflare:workers`.
+ */
+export function makeAppBindings(overrides: Partial<Env> = {}): AppBindings['Bindings'] {
+  const served = env as unknown as Record<(typeof assets)[number]['name'], Fetcher>;
+  return { ...makeTestEnv({}, overrides), ...pick(served, assets) };
 }

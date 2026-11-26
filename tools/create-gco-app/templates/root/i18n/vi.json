@@ -9,7 +9,6 @@
   "web.offer.line": "Trang này cũng có bản tiếng Việt.",
   "web.offer.link": "Đọc bằng tiếng Việt",
   "web.offer.close": "Đóng",
-  "api.greeting": "Xin chào, {name}!",
   "error.not_found": "Không tìm thấy gì tại địa chỉ này.",
   "error.invalid_request": "Không thể đọc được yêu cầu. Hãy kiểm tra lại dữ liệu đã gửi và thử lại.",
   "error.unauthorized": "Hãy đăng nhập để tiếp tục.",

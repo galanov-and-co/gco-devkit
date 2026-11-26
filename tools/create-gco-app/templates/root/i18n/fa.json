@@ -9,7 +9,6 @@
   "web.offer.line": "این صفحه به فارسی هم در دسترس است.",
   "web.offer.link": "به فارسی بخوانید",
   "web.offer.close": "بستن",
-  "api.greeting": "سلام، {name}!",
   "error.not_found": "در این نشانی چیزی پیدا نشد.",
   "error.invalid_request": "خواندن درخواست ممکن نبود. آنچه را فرستاده‌اید بررسی کنید و دوباره تلاش کنید.",
   "error.unauthorized": "برای ادامه وارد شوید.",

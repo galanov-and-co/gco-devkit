@@ -9,7 +9,6 @@
   "web.offer.line": "هذه الصفحة متاحة أيضًا بالعربية.",
   "web.offer.link": "اقرأها بالعربية",
   "web.offer.close": "إغلاق",
-  "api.greeting": "مرحبًا، {name}!",
   "error.not_found": "لم يُعثر على شيء في هذا العنوان.",
   "error.invalid_request": "تعذّرت قراءة الطلب. تحقّق مما أُرسل وأعد المحاولة.",
   "error.unauthorized": "سجّل الدخول للمتابعة.",

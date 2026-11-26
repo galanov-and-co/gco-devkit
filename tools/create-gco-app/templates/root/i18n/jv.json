@@ -9,7 +9,6 @@
   "web.offer.line": "Kaca iki uga kasedhiya nganggo basa Jawa.",
   "web.offer.link": "Wacanen nganggo basa Jawa",
   "web.offer.close": "Tutup",
-  "api.greeting": "Halo, {name}!",
   "error.not_found": "Ora ana apa-apa sing ditemokake ing alamat iki.",
   "error.invalid_request": "Panjalukane ora bisa diwaca. Priksanen apa sing dikirim, banjur coba maneh.",
   "error.unauthorized": "Mlebu dhisik kanggo nerusake.",

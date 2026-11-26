@@ -1,23 +1,19 @@
-import { toLocaleTag } from '@galanov-and-co/i18n';
-import { env } from 'cloudflare:workers';
+import { makeAppBindings } from '@tests/helpers/test-env';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { describe, expect, it } from 'vitest';
 
 import type { AppBindings } from '@/env';
 import { ApiError } from '@/errors';
-import { catalogFor } from '@/i18n/catalog';
-import { DEFAULT_LOCALE } from '@/i18n/locales';
+import type { ErrorCode } from '@/errors';
+import { localizedMessage } from '@/i18n-message';
 import { handleError, handleNotFound } from '@/middleware/error-handler';
+import { mergeVary } from '@/middleware/merge-vary';
 
-/** The bindings every request to the Worker carries. */
-const BINDINGS = {
-  ASSETS: env.ASSETS,
-  I18N_MODE: 'production',
-  I18N_REFUSE_UNKEPT_DATES: true,
-} satisfies AppBindings['Bindings'];
+/** The headers every test request carries. */
+const HEADERS = { 'Accept-Language': 'en' };
 
-/** A Hono app with the Worker's error handlers, whose requests carry `BINDINGS`. */
+/** A Hono app with the Worker's error handlers, whose requests carry the test bindings. */
 function appWith(): {
   app: Hono<AppBindings>;
   request: (path: string) => Promise<Response>;
@@ -27,34 +23,45 @@ function appWith(): {
   app.notFound(handleNotFound);
   return {
     app,
-    request: async (path) =>
-      app.request(path, { headers: { 'Accept-Language': DEFAULT_LOCALE } }, BINDINGS),
+    request: async (path) => app.request(path, { headers: HEADERS }, makeAppBindings()),
   };
 }
 
-/** The default language's `t`, resolved through the same runtime. */
-async function defaultT(): Promise<Awaited<ReturnType<typeof catalogFor>>> {
-  return catalogFor(env, toLocaleTag(DEFAULT_LOCALE), {
-    mode: 'production',
-    refuseUnkeptDates: true,
+/**
+ * What the localized-message hook (`src/i18n-message.ts`) gives the same request for `code`: the message, none in a
+ * Worker without i18n, and the `Vary` and `Content-Language` it sets. The handlers' envelopes carry exactly that.
+ */
+async function hookFor(
+  code: ErrorCode,
+): Promise<{ message: { message?: string }; vary: string | null; language: string | null }> {
+  const probe = new Hono<AppBindings>();
+  probe.get('/', async (c) => {
+    const message = await localizedMessage(c, code);
+    return c.json(message === undefined ? {} : { message });
   });
+  const res = await probe.request('/', { headers: HEADERS }, makeAppBindings());
+  return {
+    message: await res.json(),
+    vary: res.headers.get('Vary'),
+    language: res.headers.get('Content-Language'),
+  };
 }
 
 describe('handleError', () => {
-  it("answers an ApiError with its code's status and envelope, the message in the request's language", async () => {
+  it("answers an ApiError with its code's status and envelope, with the hook's message", async () => {
     const { app, request } = appWith();
     app.get('/fail', () => {
       throw new ApiError('forbidden', 'no access to this draft');
     });
     const res = await request('/fail');
-    const t = await defaultT();
+    const hook = await hookFor('forbidden');
 
     expect(res.status).toBe(403);
-    expect(res.headers.get('Content-Language')).toBe(DEFAULT_LOCALE);
-    await expect(res.json()).resolves.toEqual({
+    expect(res.headers.get('Content-Language')).toBe(hook.language);
+    await expect(res.json()).resolves.toStrictEqual({
       code: 'forbidden',
       error: 'no access to this draft',
-      message: t('error.forbidden'),
+      ...hook.message,
     });
   });
 
@@ -75,18 +82,18 @@ describe('handleError', () => {
       });
     });
     const res = await request('/guarded');
-    const t = await defaultT();
+    const hook = await hookFor('unauthorized');
 
     expect(res.status).toBe(401);
     expect(res.headers.get('Content-Type')).toMatch(/^application\/json/);
-    expect(res.headers.get('Content-Language')).toBe(DEFAULT_LOCALE);
-    expect(res.headers.get('Vary')).toBe('Accept-Language, Cookie, Origin');
+    expect(res.headers.get('Content-Language')).toBe(hook.language);
+    expect(res.headers.get('Vary')).toBe(mergeVary(hook.vary, 'Origin, cookie'));
     expect(res.headers.get('WWW-Authenticate')).toBe('Bearer realm="api"');
     expect(res.headers.getSetCookie()).toEqual(['a=1', 'b=2']);
-    await expect(res.json()).resolves.toEqual({
+    await expect(res.json()).resolves.toStrictEqual({
       code: 'unauthorized',
       error: 'token expired',
-      message: t('error.unauthorized'),
+      ...hook.message,
     });
   });
 
@@ -145,17 +152,17 @@ describe('handleError', () => {
 });
 
 describe('handleNotFound', () => {
-  it("answers an unmatched path with not_found, naming the method and path, in the request's language", async () => {
+  it('answers an unmatched path with not_found, naming the method and path', async () => {
     const { request } = appWith();
     const res = await request('/no-such-route');
-    const t = await defaultT();
+    const hook = await hookFor('not_found');
 
     expect(res.status).toBe(404);
-    expect(res.headers.get('Content-Language')).toBe(DEFAULT_LOCALE);
-    await expect(res.json()).resolves.toEqual({
+    expect(res.headers.get('Content-Language')).toBe(hook.language);
+    await expect(res.json()).resolves.toStrictEqual({
       code: 'not_found',
       error: 'No route for GET /no-such-route',
-      message: t('error.not_found'),
+      ...hook.message,
     });
   });
 });

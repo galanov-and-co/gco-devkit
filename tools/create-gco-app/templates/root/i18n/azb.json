@@ -9,7 +9,6 @@
   "web.offer.line": "بو صحیفه تۆرکجه ده واردیر.",
   "web.offer.link": "تۆرکجه اوخویون",
   "web.offer.close": "باغلایین",
-  "api.greeting": "سالام، {name}!",
   "error.not_found": "بو آدرسده هئچ نه تاپیلمادی.",
   "error.invalid_request": "سورغو اوخونا بیلمه‌دی. گؤندریلن بیلگیلری یوخلایین و یئنیدن جهد ائدین.",
   "error.unauthorized": "داوام ائتمک اۆچون حسابینیزا گیرین.",

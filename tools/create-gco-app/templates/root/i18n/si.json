@@ -9,7 +9,6 @@
   "web.offer.line": "මෙම පිටුව සිංහලෙන් ද ලබා ගත හැකිය.",
   "web.offer.link": "සිංහලෙන් කියවන්න",
   "web.offer.close": "ඉවත් කරන්න",
-  "api.greeting": "ආයුබෝවන්, {name}!",
   "error.not_found": "මෙම ලිපිනයේ කිසිවක් හමු නොවිණි.",
   "error.invalid_request": "ඉල්ලීම කියවිය නොහැකි විය. යැවූ දේ පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
   "error.unauthorized": "ඉදිරියට යාමට පුරනය වන්න.",

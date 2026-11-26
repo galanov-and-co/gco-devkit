@@ -9,7 +9,6 @@
   "web.offer.line": "Sa paz i osi disponib an Kreol Seselwa.",
   "web.offer.link": "Lir li an Kreol Seselwa",
   "web.offer.close": "Fermen",
-  "api.greeting": "Bonzour, {name}!",
   "error.not_found": "Nanryen pa'n ganny trouve lo sa ladres.",
   "error.invalid_request": "Nou pa ti kapab lir sa demann. Verifye sa ki ou ti anvoye e esey ankor.",
   "error.unauthorized": "Konekte pou kontinyen.",

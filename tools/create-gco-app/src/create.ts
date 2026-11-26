@@ -657,7 +657,12 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   // lets the README render (step 5) and the F15 notice see the final bindings.
   const requestedComponents: Component[] = componentEntries.map(([type, name]) => {
     const bindings = inferImplicitBinding(type, requestedDatabases);
-    const unbound: Component = { type, name, path: resolveComponentPath(type, name) };
+    const unbound: Component = {
+      type,
+      name,
+      path: resolveComponentPath(type, name),
+      ...(type === 'worker' ? { i18n: true as const } : {}),
+    };
     return bindings.length > 0 ? withBoundDatabases(unbound, bindings) : unbound;
   });
 

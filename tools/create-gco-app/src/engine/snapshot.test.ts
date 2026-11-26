@@ -414,7 +414,9 @@ describe('worker component templates', () => {
   // package's optional peers, so a worker that does not declare them fails to bundle ("Could not resolve").
   it('renders the FormatJS classes the i18n workers entry imports as catalog dependencies', async () => {
     const tplPath = path.join(TEMPLATES_DIR, 'components/worker/base/package.json.eta');
-    const pkg = JSON.parse(await renderTemplate(tplPath, fixtureContext)) as { dependencies?: Record<string, string> };
+    const pkg = JSON.parse(await renderTemplate(tplPath, { ...fixtureContext, i18n: true })) as {
+      dependencies?: Record<string, string>;
+    };
 
     for (const dependency of [
       '@formatjs/intl-numberformat',
@@ -424,6 +426,20 @@ describe('worker component templates', () => {
     ]) {
       expect(pkg.dependencies?.[dependency]).toBe('catalog:');
     }
+  });
+
+  // A worker without the i18n part carries none of the six i18n packages and no `i18n:*` script.
+  it('renders a package.json without the i18n packages or scripts for a worker without the i18n part', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'components/worker/base/package.json.eta');
+    const pkg = JSON.parse(await renderTemplate(tplPath, { ...fixtureContext, i18n: false })) as {
+      scripts?: Record<string, string>;
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    };
+    const names = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})];
+
+    expect(names.filter((name) => name.startsWith('@formatjs/') || name.startsWith('@galanov-and-co/i18n'))).toEqual([]);
+    expect(Object.keys(pkg.scripts ?? {}).filter((name) => name.startsWith('i18n:'))).toEqual([]);
   });
 
   it('renders wrangler.toml.eta with component name and domain', async () => {

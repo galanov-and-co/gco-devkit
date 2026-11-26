@@ -9,7 +9,6 @@
   "web.offer.line": "Ez az oldal magyarul is elérhető.",
   "web.offer.link": "Olvassa el magyarul",
   "web.offer.close": "Bezárás",
-  "api.greeting": "Üdv, {name}!",
   "error.not_found": "Ezen a címen nem található semmi.",
   "error.invalid_request": "A kérést nem sikerült értelmezni. Ellenőrizze az elküldött adatokat, és próbálja újra.",
   "error.unauthorized": "A folytatáshoz jelentkezzen be.",

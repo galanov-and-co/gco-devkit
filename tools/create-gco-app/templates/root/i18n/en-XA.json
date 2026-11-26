@@ -9,7 +9,6 @@
   "web.offer.line": "⁣⁣[Ţĥîš þåĝé îš åļšö îñ Éñĝļîšĥ. one two]",
   "web.offer.link": "⁣⁣[Ŕéåð îţ îñ Éñĝļîšĥ one two]",
   "web.offer.close": "⁣⁣[Ðîšɱîšš one]",
-  "api.greeting": "⁣⁣[Ĥéļļö, {name}! one]",
   "error.not_found": "⁣⁣[Ñöţĥîñĝ ŵåš ƒöûñð åţ ţĥîš åððŕéšš. one two three]",
   "error.invalid_request": "⁣⁣[Ţĥé ŕéǫûéšţ çöûļð ñöţ ƀé ŕéåð. Çĥéçķ ŵĥåţ ŵåš šéñţ åñð ţŕý åĝåîñ. one two three four]",
   "error.unauthorized": "⁣⁣[Šîĝñ îñ ţö çöñţîñûé. one two]",

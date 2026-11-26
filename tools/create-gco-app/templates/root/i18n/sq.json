@@ -9,7 +9,6 @@
   "web.offer.line": "Kjo faqe ofrohet edhe në shqip.",
   "web.offer.link": "Lexojeni në shqip",
   "web.offer.close": "Mbyll",
-  "api.greeting": "Përshëndetje, {name}!",
   "error.not_found": "Nuk u gjet asgjë në këtë adresë.",
   "error.invalid_request": "Kërkesa nuk mund të lexohej. Kontrolloni se çfarë u dërgua dhe provoni përsëri.",
   "error.unauthorized": "Hyni për të vazhduar.",

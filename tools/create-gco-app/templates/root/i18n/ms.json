@@ -9,7 +9,6 @@
   "web.offer.line": "Halaman ini juga tersedia dalam bahasa Melayu.",
   "web.offer.link": "Baca dalam bahasa Melayu",
   "web.offer.close": "Tutup",
-  "api.greeting": "Helo, {name}!",
   "error.not_found": "Tiada apa-apa ditemui di alamat ini.",
   "error.invalid_request": "Permintaan tidak dapat dibaca. Periksa apa yang dihantar dan cuba lagi.",
   "error.unauthorized": "Log masuk untuk meneruskan.",

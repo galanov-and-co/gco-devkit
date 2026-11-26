@@ -9,7 +9,6 @@
   "web.offer.line": "Den här sidan finns även på svenska.",
   "web.offer.link": "Läs den på svenska",
   "web.offer.close": "Stäng",
-  "api.greeting": "Hej {name}!",
   "error.not_found": "Ingenting hittades på den här adressen.",
   "error.invalid_request": "Förfrågan kunde inte läsas. Kontrollera vad som skickades och försök igen.",
   "error.unauthorized": "Logga in för att fortsätta.",
