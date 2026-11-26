@@ -127,6 +127,11 @@ const GATE_NAMES_LEAN =
   'names "@galanov-and-co/i18n/workers/lean": the FormatJS classes are refused as inputs';
 const GATE_REFUSES_CLASS = "is a FormatJS class, and no language this Worker ships loads format data";
 const GATE_CALL = " && pnpm i18n:bundle-inputs";
+/** What the gate prints for each module of a build tool it refuses. */
+const GATE_REFUSES_TOOL = "is a build tool (vite, rolldown)";
+/** A page's frontmatter lines that bring vite into the server bundle, as a page minifying an inline script does. */
+const VITE_IMPORT =
+  "import { minifySync } from 'vite';\nconst minified = minifySync('inline.js', 'let a = 1;', {}).code;\nvoid minified;\n";
 const BUILD_SCRIPTS = ["build", "build:staging", "build:production"] as const;
 
 async function scriptsOf(cwd: string): Promise<Record<string, string>> {
@@ -194,6 +199,14 @@ async function assertSitemapAlternates(
     ),
     `${website}: sitemap has no x-default alternate`,
   ).toBe(true);
+}
+
+/** A build's sitemap index and its first sitemap file, from the directory holding them. */
+async function readSitemapFiles(dir: string): Promise<{ index: string; first: string }> {
+  return {
+    index: await readFile(path.join(dir, "sitemap-index.xml"), "utf-8"),
+    first: await readFile(path.join(dir, "sitemap-0.xml"), "utf-8"),
+  };
 }
 
 interface ScanResult {
@@ -269,6 +282,7 @@ describe("run — two-website i18n build artifacts [Phase 8 / run]", () => {
     async () => {
       for (const website of WEBSITES)
         await build(scaffold.projectDir, website);
+      const staticSitemaps = new Map<string, { index: string; first: string }>();
 
       for (const website of WEBSITES) {
         const root = websitePath(scaffold, website);
@@ -325,6 +339,7 @@ describe("run — two-website i18n build artifacts [Phase 8 / run]", () => {
         ).not.toContain("*");
         expect(wrangler).not.toContain("{{");
         await build(scaffold.projectDir, website);
+        staticSitemaps.set(website, await readSitemapFiles(path.join(cwd, "dist", website)));
       }
       // The generated project intentionally starts without git.  Establishing
       // a throwaway index baseline means the worktree diff measures
@@ -389,7 +404,31 @@ describe("run — two-website i18n build artifacts [Phase 8 / run]", () => {
           await formatJsCarriers(server),
           `${website}: the SSR server script carries FormatJS classes`,
         ).toEqual([]);
+        // The sitemap under SSR: the build prerenders no page, so `scripts/server-pages.ts` lists each language's
+        // page for it. It is the static build's, byte for byte, at the client assets' root.
+        expect(
+          await readSitemapFiles(path.join(cwd, "dist", website, "client", website)),
+          `${website}: the SSR build's sitemap is not the static build's`,
+        ).toEqual(staticSitemaps.get(website));
         if (website === "main") {
+          // The negative for a build tool in the server bundle: `vite` imported by a page puts vite and rolldown
+          // into it, whose native binding workerd cannot load, so every page answered 500. The gate refuses them.
+          const page = path.join(cwd, "src/pages/[locale]/index.astro");
+          const original = await readFile(page, "utf-8");
+          expect(original.startsWith("---\n"), "the home page has no frontmatter to import into").toBe(true);
+          await writeFile(page, original.replace("---\n", `---\n${VITE_IMPORT}`), "utf-8");
+          try {
+            const refused = await tryBuild(scaffold.projectDir, website);
+            expect(refused.exitCode, `vite in a page: the build passed:\n${refused.output.slice(-2000)}`).not.toBe(0);
+            for (const tool of ["/node_modules/vite/", "/node_modules/rolldown/"]) {
+              expect(
+                refused.output.split("\n").filter((line) => line.includes(tool) && line.includes(GATE_REFUSES_TOOL)),
+                `the gate did not refuse ${tool}:\n${refused.output.slice(-3000)}`,
+              ).not.toEqual([]);
+            }
+          } finally {
+            await writeFile(page, original, "utf-8");
+          }
           // The negative, in place and undone before the drift check below:
           // `catalogFor` from the package itself brings the classes back, and
           // the gate refuses the build, naming each of the four.

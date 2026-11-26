@@ -23,6 +23,15 @@
  *  |        |                                | prerendered HTML document       |
  *  | ssr    | the built Worker, `wrangler    | 200, `lang`, `<h1>`; the        |
  *  |        | dev`                           | `og:image` PNG                  |
+ *  | ssr    | `mode:ssr`'s install           | the wrangler installed meets    |
+ *  |        |                                | `@cloudflare/vite-plugin`'s     |
+ *  |        |                                | peer range                      |
+ *  | ssr    | `test:build`,                  | exit 0; each read the built     |
+ *  |        | `performance:page-weight`,     | Worker's page of every served   |
+ *  |        | `seo:check`                    | language; `test:build` ran >0   |
+ *  |        |                                | tests                           |
+ *  | ssr    | the same, one page planted to  | `performance:page-weight` fails |
+ *  |        | answer 500                     | naming that page                |
  *  | ssr    | `pnpm run deploy:staging       | exit 0; the config wrangler     |
  *  |        | --dry-run`                     | deploys is `[env.staging]`'s    |
  *  |        |                                | name and routes; the assets     |
@@ -60,12 +69,14 @@
  */
 
 import { existsSync } from 'node:fs';
-import { readdir, readFile, rm } from 'node:fs/promises';
+import { readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import semver from 'semver';
 import { parse as parseToml } from 'smol-toml';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   commandFailureMessage,
+  countTotalTests,
   websiteDir,
   isTestRunnerEnv,
   loadSharedScaffolds,
@@ -73,9 +84,11 @@ import {
   RELOAD_MARKERS,
   requireTier,
   runCommand,
+  runVitestJson,
   serveAndFetch,
   Tier,
   withMutatedCopy,
+  type CommandResult,
   type GeneratedScaffold,
   type ServeResult,
 } from '../harness/index.js';
@@ -202,6 +215,58 @@ async function stagingRule(cwd: string): Promise<string> {
   return `${new URL(pkg.config.STAGING_SITE_URL).origin}/${WEBSITE}/*\n  X-Robots-Tag: noindex\n`;
 }
 
+/** What `scripts/served-pages.ts` prints once it has written the pages the built Worker served. */
+const SERVED = /^served-pages: (\d+) page\(s\) served by the built Worker/m;
+
+/** The installed wrangler meets the peer range of the `@cloudflare/vite-plugin` that `@astrojs/cloudflare` installs. */
+async function expectWranglerPeer(cwd: string): Promise<void> {
+  const adapter = await realpath(path.join(cwd, 'node_modules/@astrojs/cloudflare'));
+  const plugin = JSON.parse(
+    await readFile(path.join(adapter, '../../@cloudflare/vite-plugin/package.json'), 'utf-8'),
+  ) as { version: string; peerDependencies?: Record<string, string> };
+  const range = plugin.peerDependencies?.['wrangler'];
+  expect(range, `@cloudflare/vite-plugin ${plugin.version} peers no wrangler`).toBeDefined();
+  const { version } = JSON.parse(await readFile(path.join(cwd, 'node_modules/wrangler/package.json'), 'utf-8')) as {
+    version: string;
+  };
+  expect(
+    semver.satisfies(version, range!),
+    `wrangler ${version} is below @cloudflare/vite-plugin ${plugin.version}'s peer range ${range!}: raise the catalog's wrangler`,
+  ).toBe(true);
+  console.log(`[frontend-modes] wrangler ${version} meets @cloudflare/vite-plugin ${plugin.version}'s ${range!}`);
+}
+
+/**
+ * The checks that read pages, in SSR mode, where the build writes none: each reads the page the built Worker serves
+ * for every served language (`scripts/served-pages.ts`), and passes. One at a time: each writes the served pages
+ * into the same directory.
+ */
+async function expectServedPageChecks(cwd: string, locales: readonly string[]): Promise<void> {
+  const timeout = 12 * 60_000;
+  const tests = await runVitestJson(['run', '--config', 'vitest.build.config.ts'], {
+    cwd,
+    timeout,
+    unsetEnv: isTestRunnerEnv,
+  });
+  const runs: { label: string; result: CommandResult }[] = [{ label: 'test:build', result: tests }];
+  for (const script of ['performance:page-weight', 'seo:check']) {
+    const result = await runCommand('pnpm', ['run', script], { cwd, timeout, unsetEnv: isTestRunnerEnv });
+    runs.push({ label: script, result });
+  }
+  for (const { label, result } of runs) {
+    expect(result.exitCode, commandFailureMessage(`ssr ${label}`, result, timeout)).toBe(0);
+    expect(
+      Number(SERVED.exec(result.output)?.[1]),
+      `ssr ${label} did not read the Worker's page of every served language:\n${result.output.slice(-3000)}`,
+    ).toBe(locales.length);
+  }
+  expect(countTotalTests(tests), 'ssr test:build ran no test (§6.4)').toBeGreaterThan(0);
+  console.log(`[frontend-modes] ssr test:build ran ${countTotalTests(tests)} tests over ${locales.length} served pages`);
+}
+
+/** A line of the home page's frontmatter, after which the negative plants its failure. */
+const NOT_SERVED_LINE = 'if (locale === undefined) return new Response(null, { status: 404 });\n';
+
 async function build(cwd: string, mode: string): Promise<void> {
   await rm(path.join(cwd, 'dist'), { recursive: true, force: true });
   await runOrThrow(cwd, ['run', 'build'], `${mode} astro build`);
@@ -261,6 +326,7 @@ describe('run — each website mode serves every locale route [gco-devkit#552]',
           const locales = await declaredLocales(cwd, 'USER_FACING_LOCALES');
           const unserved = (await declaredLocales(cwd)).filter((locale) => !locales.includes(locale));
           expect(unserved, 'no pseudo-locale to prove SSR mode leaves unserved').not.toEqual([]);
+          await expectWranglerPeer(cwd);
           await devTwice(cwd, 'ssr', locales, unserved);
           await build(cwd, 'ssr');
           // The Worker renders the pages: the build emits its server bundle
@@ -278,6 +344,7 @@ describe('run — each website mode serves every locale route [gco-devkit#552]',
           });
           expectEveryRoute('ssr wrangler dev (built Worker)', worker, locales, unserved);
           expectOgImage('ssr wrangler dev (built Worker)', worker);
+          await expectServedPageChecks(cwd, locales);
 
           // `deploy:staging` builds with CLOUDFLARE_ENV, so the config wrangler is redirected to
           // carries [env.staging]; `--dry-run` stops before any upload and needs no account.
@@ -298,6 +365,24 @@ describe('run — each website mode serves every locale route [gco-devkit#552]',
           const headers = await readFile(path.join(dist, 'client/_headers'), 'utf-8');
           expect(headers, 'the assets root _headers').toContain(await stagingRule(cwd));
           expect(headers, "the adapter's own rules are kept").toContain('Cache-Control');
+
+          // The negative: a page the built Worker answers 500 fails a check that reads it, naming its path.
+          const home = path.join(cwd, 'src/pages/[locale]/index.astro');
+          const source = await readFile(home, 'utf-8');
+          expect(source, 'the home page has no line to plant the failure after').toContain(NOT_SERVED_LINE);
+          await writeFile(
+            home,
+            source.replace(NOT_SERVED_LINE, `${NOT_SERVED_LINE}if (locale === 'de') throw new Error('planted');\n`),
+            'utf-8',
+          );
+          await build(cwd, 'ssr, the de page planted to fail');
+          const planted = await runCommand('pnpm', ['run', 'performance:page-weight'], {
+            cwd,
+            timeout: 12 * 60_000,
+            unsetEnv: isTestRunnerEnv,
+          });
+          expect(planted.exitCode, `the planted 500 passed page weight:\n${planted.output.slice(-3000)}`).not.toBe(0);
+          expect(planted.output).toMatch(new RegExp(`/${WEBSITE}/de/ answered 500, not 200`));
         },
         { label: 'frontend-modes-ssr' },
       );

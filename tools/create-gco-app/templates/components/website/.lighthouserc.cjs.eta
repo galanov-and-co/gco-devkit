@@ -13,21 +13,44 @@
  * `run-website-checks.acceptance.test.ts` goes red when the URLs here leave out
  * the website's own page, when a page it measured is not one of them, or when
  * one of them did not get `numberOfRuns` results.
+ *
+ * SSR mode writes no page into `dist/`, so there Lighthouse loads the pages the
+ * built Worker serves: `startServerCommand` runs it under `wrangler dev`, with
+ * the build's own config (`dist/` joined with the base, `server/wrangler.json`),
+ * on `LIGHTHOUSE_PORT`, and the URLs gain that port.
  */ -%>
 <% const websiteCount = it.components.filter((c) => c.type === 'website').length; -%>
 <% const basePath = websiteCount === 1 ? '/' : `/${it.componentName}/`; -%>
 <% const localePath = `${basePath}en/`; -%>
+const { readFileSync } = require('node:fs');
+
+// The mode `pnpm mode:static` / `pnpm mode:ssr` writes (`scripts/frontend-mode.ts` reads it the same way).
+const ssr = readFileSync('src/config/frontend-mode.ts', 'utf8').includes('./modes/ssr-workers.ts');
+// `||`, not `??`: an exported but empty variable is no port.
+const port = Number(process.env['LIGHTHOUSE_PORT'] || 8790);
+
+const collect = {
+  url: ['http://localhost<%= localePath %>'],
+  numberOfRuns: 3,
+  settings: {
+    formFactor: 'mobile',
+    budgets: require('./performance-budgets.json'),
+  },
+};
+
 module.exports = {
   ci: {
-    collect: {
-      staticDistDir: './dist',
-      url: ['http://localhost<%= localePath %>'],
-      numberOfRuns: 3,
-      settings: {
-        formFactor: 'mobile',
-        budgets: require('./performance-budgets.json'),
-      },
-    },
+    collect: ssr
+      ? {
+          ...collect,
+          url: collect.url.map((url) =>
+            url.replace('http://localhost/', `http://localhost:${port}/`),
+          ),
+          startServerCommand: `pnpm exec wrangler dev -c dist<%= basePath %>server/wrangler.json --ip localhost --port ${port}`,
+          startServerReadyPattern: 'Ready on',
+          startServerReadyTimeout: 90000,
+        }
+      : { ...collect, staticDistDir: './dist' },
 
     assert: {
       preset: 'lighthouse:recommended',

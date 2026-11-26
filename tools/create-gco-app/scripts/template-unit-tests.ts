@@ -133,4 +133,6 @@ export const NEEDS_THE_GENERATED_PROJECT: Readonly<Record<string, string>> = {
     "reads the product's `i18n/en.json`, which exists only at a generated project's root",
   'templates/components/website/src/i18n/served-locale.unit.test.ts':
     'its subject imports `src/i18n/locales.ts`, which `gco-i18n sync` writes in the generated project',
+  'templates/components/website/scripts/served-pages.unit.test.ts':
+    'imports `src/i18n/component-root.ts`, which the scaffolder renders from its `.eta`',
 };

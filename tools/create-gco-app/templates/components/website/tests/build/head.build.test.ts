@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { APP_SCREENS, isIndexable } from '../../src/i18n/indexing.ts';
 import { INDEXED_LOCALES, LOCALES } from '../../src/i18n/locales.ts';
-import { builtPage, builtPages } from './built-pages.ts';
+import { PAGE_LOCALES, builtPage, builtPages } from './built-pages.ts';
 
 const pkg = JSON.parse(
   readFileSync(path.resolve(import.meta.dirname, '../../package.json'), 'utf8'),
@@ -38,7 +38,7 @@ const pages = builtPages().filter((page) => LOCALES.includes(pageOf(page).locale
 
 describe('the head of every built page', () => {
   it('builds a page per shipped language', () => {
-    expect(new Set(pages.map((page) => pageOf(page).locale))).toEqual(new Set(LOCALES));
+    expect(new Set(pages.map((page) => pageOf(page).locale))).toEqual(new Set(PAGE_LOCALES));
   });
 
   it('carries no isolation mark in the title, the description or a social tag', () => {
@@ -72,8 +72,9 @@ describe('the head of every built page', () => {
       );
     });
     expect(wrong).toEqual([]);
+    // Non-vacuous where this mode has a page in a language outside the indexed set: static mode's pseudo-locales.
     expect(pages.some((page) => !INDEXED_LOCALES.includes(pageOf(page).locale as never))).toBe(
-      true,
+      PAGE_LOCALES.some((locale) => !INDEXED_LOCALES.includes(locale as never)),
     );
   });
 
