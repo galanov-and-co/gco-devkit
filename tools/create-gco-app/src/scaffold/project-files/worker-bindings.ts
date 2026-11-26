@@ -4,13 +4,15 @@
  * each hand-filled `database_id`; and `package.json`'s entries by key. Every byte of the worker
  * outside those is the product's and is left as it is.
  */
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { renderTemplate } from '../../engine/template.js';
 import type { TemplateContext } from '../../engine/template.js';
 import { keepIds, replaceRegion, splitRegion } from '../../generated/region.js';
 import { componentTemplateFiles } from '../layers.js';
+import { templateDestPath } from '../template-path.js';
+import { setI18nWranglerKeys } from './wrangler.js';
 
 /** The worker files `add binding` writes, relative to the worker's directory. */
 export const GENERATED_FILE = 'src/worker.generated.ts';
@@ -113,5 +115,39 @@ export async function planWorkerBindingFiles(
 
 /** Write the planned files under the worker's directory. */
 export async function writeWorkerBindingFiles(workerDir: string, files: Map<string, string>): Promise<void> {
-  for (const [rel, text] of files) await writeFile(path.join(workerDir, rel), text, 'utf-8');
+  for (const [rel, text] of files) {
+    await mkdir(path.dirname(path.join(workerDir, rel)), { recursive: true });
+    await writeFile(path.join(workerDir, rel), text, 'utf-8');
+  }
+}
+
+/**
+ * The files `add i18n` will write for a worker, as text: the i18n part's own files, rendered; the generated file;
+ * `package.json`'s entries by key; and `wrangler.toml` with the part's keys set by key outside the bindings region
+ * (`setI18nWranglerKeys`), refusing before any write a file it cannot edit (naming it). `write.previous` renders
+ * the worker without the part, `write.next` with it.
+ */
+export async function planWorkerI18nFiles(write: WorkerBindingWrite, workerPath: string): Promise<Map<string, string>> {
+  const files = new Map<string, string>();
+  // The part's files: each template the part adds, or ships in place of the worker's own.
+  const without = await componentTemplateFiles('worker', { i18n: false });
+  for (const [rel, source] of await componentTemplateFiles('worker', { i18n: true })) {
+    if (without.get(rel) === source) continue;
+    files.set(
+      templateDestPath(rel),
+      rel.endsWith('.eta') ? await renderTemplate(source, write.next) : await readFile(source, 'utf-8'),
+    );
+  }
+
+  const wranglerName = path.posix.join(workerPath, WRANGLER_FILE);
+  const wrangler = await readFile(path.join(write.workerDir, WRANGLER_FILE), 'utf-8');
+  const pkg = await readFile(path.join(write.workerDir, PACKAGE_FILE), 'utf-8');
+  const [previousPkg, nextPkg] = await Promise.all([
+    renderWorkerTemplate(PACKAGE_FILE, write.previous),
+    renderWorkerTemplate(PACKAGE_FILE, write.next),
+  ]);
+  files.set(GENERATED_FILE, await renderWorkerTemplate(GENERATED_FILE, write.next));
+  files.set(PACKAGE_FILE, mergePackageJson(pkg, previousPkg, nextPkg));
+  files.set(WRANGLER_FILE, setI18nWranglerKeys(wrangler, wranglerName));
+  return files;
 }

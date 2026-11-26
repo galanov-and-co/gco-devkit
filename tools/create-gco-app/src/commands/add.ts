@@ -3,6 +3,7 @@ import {
   addBinding,
   addComponent,
   addDatabase,
+  addI18n,
   addSchema,
   formatUnboundNotice,
 } from '../add.js';
@@ -26,16 +27,24 @@ const ADD_CODEGEN_PENDING_NOTICE =
 const USAGE: Readonly<Record<string, { max: number; text: string }>> = {
   binding: { max: 3, text: 'add binding <worker> d1 <dbName> | add binding <goService> <postgresDbName>' },
   database: { max: 2, text: 'add database <d1|postgres> <name>' },
+  i18n: { max: 1, text: 'add i18n <worker>' },
   schema: { max: 2, text: 'add schema <dbName> <schemaName> [--type d1|postgres]' },
 };
 
 export function registerAdd(program: Command): void {
   program
     .command('add <verb> <args...>')
-    .description('Add a component, database, schema, or binding to an existing project')
+    .description('Add a component, database, schema, binding, or a worker\'s i18n to an existing project')
     .option('--type <d1|postgres>', 'add schema: the database type, when a D1 and a Postgres database share the name')
-    .action(async (verb: string, args: string[], options: { type?: string }) => {
+    .option('--i18n', 'add worker: give the worker the i18n part, for one that shows people text')
+    .action(async (verb: string, args: string[], options: { type?: string; i18n?: boolean }) => {
       const [arg1, arg2] = args as [string, string | undefined];
+      if (options.i18n === true && verb !== 'worker') {
+        console.error(
+          '--i18n applies to add worker alone: only a worker takes it; add i18n <worker> gives it to a worker that exists',
+        );
+        process.exit(1);
+      }
       if (options.type !== undefined && verb !== 'schema') {
         console.error(`--type applies to add schema alone: add schema <dbName> <schemaName> [--type d1|postgres]`);
         process.exit(1);
@@ -65,6 +74,20 @@ export function registerAdd(program: Command): void {
           if (result.catalogChange) {
             console.log(`  ${describePostgresMigrateCatalogChange(result.catalogChange)}`);
           }
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          console.error(`Error: ${message}`);
+          process.exit(1);
+        }
+      } else if (verb === 'i18n') {
+        try {
+          const result = await addI18n(arg1);
+          console.log(
+            result.changed
+              ? `\nGave worker/${result.component.name} the i18n part in ${result.projectRoot}; run \`pnpm install\` for its packages.`
+              : `\nworker/${result.component.name} already has the i18n part: nothing changed. If the sync that ` +
+                `gave it the part failed, run \`pnpm i18n:sync\` in ${result.component.path}.`,
+          );
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           console.error(`Error: ${message}`);
@@ -130,7 +153,10 @@ export function registerAdd(program: Command): void {
       } else if (COMPONENT_TYPES.includes(verb as ComponentType)) {
         // verb is the component type, arg1 = name
         try {
-          const result = await addComponent(verb as ComponentType, arg1);
+          const result =
+            options.i18n === true
+              ? await addComponent(verb as ComponentType, arg1, { i18n: true })
+              : await addComponent(verb as ComponentType, arg1);
 
           console.log(`\nAdded ${verb}/${arg1} to ${result.projectRoot}`);
           console.log(`  Component path: ${result.component.path}`);
@@ -238,7 +264,7 @@ export function registerAdd(program: Command): void {
         }
       } else {
         console.error(
-          `Unknown: "${verb}". Valid: ${COMPONENT_TYPES.join('|')} | database | schema | binding`,
+          `Unknown: "${verb}". Valid: ${COMPONENT_TYPES.join('|')} | database | schema | binding | i18n`,
         );
         process.exit(1);
       }

@@ -16,7 +16,9 @@ import {
   appendComponent,
   appendDatabase,
   appendSchemaToDatabase,
+  recordComponentI18n,
   updateComponentBindings,
+  withI18n,
 } from './manifest/write.js';
 import {
   WEBSITE_BASE_DEPENDENT_ETA,
@@ -60,7 +62,7 @@ import {
 } from './scaffold/project-files/release-please.js';
 import { updateLefthook } from './scaffold/project-files/lefthook.js';
 import { assertWorkflowsWritable, renderWorkflows } from './scaffold/project-files/workflows.js';
-import { planWorkerBindingFiles, writeWorkerBindingFiles } from './scaffold/project-files/worker-bindings.js';
+import { planWorkerBindingFiles, planWorkerI18nFiles, writeWorkerBindingFiles } from './scaffold/project-files/worker-bindings.js';
 import { renderOpenapiPackage } from './scaffold/project-files/openapi-package.js';
 import { updateRootPackageJson } from './scaffold/update-root-package-json.js';
 import type { Component, TemplateContext } from './engine/template.js';
@@ -305,6 +307,11 @@ export interface AddComponentOptions {
    * exists in the manifest.
    */
   databases?: string[];
+  /**
+   * Give the worker the i18n part (`add worker <name> --i18n`): its manifest entry records `"i18n": true`. A worker
+   * that shows people no text leaves it off. For a worker alone: the CLI refuses `--i18n` on any other type.
+   */
+  i18n?: boolean;
 }
 
 export interface AddComponentResult {
@@ -505,7 +512,8 @@ export async function addComponent(
     bindings = implicit.length > 0 ? implicit : undefined;
   }
 
-  const unbound: Component = { type, name, path: componentPath };
+  const plain: Component = { type, name, path: componentPath };
+  const unbound = options.i18n === true ? withI18n(plain) : plain;
   const component = bindings ? withBoundDatabases(unbound, bindings) : unbound;
 
   // Build template context
@@ -1348,4 +1356,63 @@ export async function addBinding(
   await renderWorkflows(projectRoot, rerenderContext);
 
   return { projectRoot, component: updatedComponent, db, catalogChange };
+}
+
+export interface AddI18nOptions {
+  /** Override the project root (defaults to walking up from cwd) */
+  projectRoot?: string;
+  /** Skip `gco-i18n sync` (a caller that syncs once afterwards) */
+  skipI18nSync?: boolean;
+}
+
+export interface AddI18nResult {
+  projectRoot: string;
+  /** The worker as the manifest now records it. */
+  component: Component;
+  /** False when the worker had the i18n part already: nothing was written. */
+  changed: boolean;
+}
+
+/**
+ * Give a worker the i18n part (`add i18n <worker>`), as `add worker <name> --i18n` renders it.
+ *
+ * It writes only the part's own files and what RFC D4 generates: the generated file, `package.json`'s entries by key,
+ * `wrangler.toml`'s `I18N_MODE` and `assets` keys by key outside the bindings region (`setI18nWranglerKeys`), and
+ * `"i18n": true` in `.gco.spec.json`; then it runs `gco-i18n sync`. A file it cannot edit is refused, naming it,
+ * before anything is written. A worker that has the part already is left as it is.
+ */
+export async function addI18n(workerName: string, options: AddI18nOptions = {}): Promise<AddI18nResult> {
+  const projectRoot = options.projectRoot ?? (await findProjectRoot(process.cwd()));
+  const manifest = await readCheckedManifest(projectRoot);
+
+  const component = manifest.spec.components.find((c) => c.name === workerName);
+  if (!component) {
+    throw new Error(`Component "${workerName}" not found in manifest.`);
+  }
+  if (component.type !== 'worker') {
+    throw new Error(
+      `add i18n gives a worker the i18n part, and "${component.type}/${component.name}" is not a worker: only a ` +
+        'worker takes it.',
+    );
+  }
+  if (takesI18n(component)) return { projectRoot, component, changed: false };
+  requireMaxTierShape(manifest.spec.i18n, path.join(projectRoot, '.gco.spec.json'));
+
+  const updatedComponent = withI18n(component);
+  const allComponents = manifest.spec.components.map((c) => (c.name === component.name ? updatedComponent : c));
+  const workerDir = path.join(projectRoot, component.path);
+  const files = await planWorkerI18nFiles(
+    {
+      workerDir,
+      previous: componentRenderContext(manifest, component, manifest.spec.components),
+      next: componentRenderContext(manifest, updatedComponent, allComponents),
+    },
+    component.path,
+  );
+
+  await writeWorkerBindingFiles(workerDir, files);
+  await recordComponentI18n(projectRoot, manifest, component.name);
+  if (!(options.skipI18nSync ?? false)) syncProduct(projectRoot);
+
+  return { projectRoot, component: updatedComponent, changed: true };
 }

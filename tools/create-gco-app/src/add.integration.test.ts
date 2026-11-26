@@ -12,13 +12,13 @@ import { parse as parseToml } from 'smol-toml';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
 import { scriptBlock } from '@galanov-and-co/issues';
-import { addBinding, addComponent, addDatabase, addSchema } from './add.js';
+import { addBinding, addComponent, addDatabase, addI18n, addSchema } from './add.js';
 import { createProject } from './create.js';
 import { updateRootPackageJson } from './scaffold/update-root-package-json.js';
 import { describePostgresMigrateCatalogChange } from './scaffold/project-files/workspace.js';
 import { getDependencySources } from './dependencies/sources.js';
 import { isExactVersion } from './dependencies/catalog-shape.js';
-import { RELEASE_END_MARK } from './generated/marks.js';
+import { BINDINGS_BEGIN_MARK, BINDINGS_END_MARK, RELEASE_END_MARK } from './generated/marks.js';
 
 // Isolation: createProject seeds the wiki when a checkout is reachable, and the
 // GCO_WIKI_PATH fallback would point at the developer's REAL corpus. Unset it for
@@ -3180,5 +3180,139 @@ describe('addComponent — openapiConfigChanged', () => {
     expect(await changed('go', 'server')).toBe(true);
     expect(await changed('mobile', 'app')).toBe(true);
     expect(await changed('website', 'admin')).toBe(true);
+  }, 240_000);
+});
+
+// ──────────────────────────────────────────────────────────────
+// add i18n: a worker opts in to the i18n part
+// ──────────────────────────────────────────────────────────────
+
+describe('add i18n', () => {
+  const WORKER = path.join('edge', 'workers', 'api');
+
+  /** A created project with workers `api` and `edge`, `localizedWorkers` taking the i18n part. */
+  async function created(dir: string, localizedWorkers: string[]): Promise<string> {
+    await createProject({
+      projectName: 'test-project',
+      org: 'test-org',
+      domain: 'test.example.com',
+      targetDir: dir,
+      components: { worker: ['api', 'edge'] },
+      databases: { d1: ['main'] },
+      localizedWorkers,
+      install: false,
+      git: false,
+      seedWiki: false,
+    });
+    return dir;
+  }
+
+  async function componentsOf(root: string): Promise<{ name: string; i18n?: unknown }[]> {
+    return ((await readJson(path.join(root, '.gco.spec.json'))) as { components: { name: string; i18n?: unknown }[] })
+      .components;
+  }
+
+  it('gives a plain worker none of the i18n part, and the flag to the worker create names', async () => {
+    const root = await created(path.join(tmpDir, 'app'), ['api']);
+    expect((await componentsOf(root)).map((c) => [c.name, c.i18n])).toEqual([
+      ['api', true],
+      ['edge', undefined],
+    ]);
+    const edge = path.join(root, 'edge', 'workers', 'edge');
+    expect(existsSync(path.join(edge, 'src', 'i18n'))).toBe(false);
+    const pkg = (await readJson(path.join(edge, 'package.json'))) as { dependencies: object; devDependencies: object };
+    const packages = [...Object.keys(pkg.dependencies), ...Object.keys(pkg.devDependencies)];
+    expect(packages.filter((name) => name.startsWith('@formatjs/') || name.startsWith('@galanov-and-co/i18n'))).toEqual([]);
+    expect(await readText(path.join(edge, 'wrangler.toml'))).not.toContain('I18N_MODE');
+    expect(existsSync(path.join(root, WORKER, 'src', 'i18n', 'request.ts'))).toBe(true);
+  }, 240_000);
+
+  it('gives the same files as create --i18n, and a second run changes nothing', async () => {
+    const viaCreate = await created(path.join(tmpDir, 'via-create'), ['api']);
+    const viaAdd = await created(path.join(tmpDir, 'via-add'), []);
+
+    const first = await addI18n('api', { projectRoot: viaAdd });
+    expect(first.changed).toBe(true);
+    expect(await treeOf(viaAdd)).toEqual(await treeOf(viaCreate));
+
+    const second = await addI18n('api', { projectRoot: viaAdd });
+    expect(second.changed).toBe(false);
+    expect(await treeOf(viaAdd)).toEqual(await treeOf(viaCreate));
+  }, 240_000);
+
+  it('gives the same files as add worker --i18n', async () => {
+    // A copy of the fresh fixture project beside it: one takes `add worker --i18n`, the other `add worker`, then
+    // `add i18n`.
+    const other = `${tmpDir}-other`;
+    await cp(tmpDir, other, { recursive: true });
+    try {
+      await addComponent('worker', 'api', { projectRoot: tmpDir, skipInstall: true, i18n: true });
+      await addComponent('worker', 'api', { projectRoot: other, skipInstall: true });
+      await addI18n('api', { projectRoot: other });
+      expect(await treeOf(other)).toEqual(await treeOf(tmpDir));
+    } finally {
+      await rm(other, { recursive: true, force: true });
+    }
+  }, 240_000);
+
+  it("keeps a product's own vars and comments in a gco-iam-shaped wrangler.toml, and sets every env's assets", async () => {
+    const root = await created(path.join(tmpDir, 'app'), []);
+    const file = path.join(root, WORKER, 'wrangler.toml');
+    const region = (await readText(file)).slice((await readText(file)).indexOf(BINDINGS_BEGIN_MARK));
+    const product = [
+      'name = "test-project-api"',
+      'main = "src/index.ts"',
+      'compatibility_date = "2026-01-01"',
+      '',
+      "# The product's domains, read by the session code.",
+      '[vars]',
+      'PRODUCT_DOMAINS = "test.example.com" # one per line in production',
+      '',
+      '[env.staging]',
+      'name = "test-project-api-staging"',
+      '# Staging serves one domain.',
+      'vars = { PRODUCT_DOMAINS = "staging.test.example.com" } # kept',
+      '',
+      '[env.production]',
+      'name = "test-project-api-production"',
+      '',
+      '[env.production.vars]',
+      'PRODUCT_DOMAINS = "test.example.com"',
+      '',
+      region,
+    ].join('\n');
+    await writeFile(file, product, 'utf-8');
+
+    await addI18n('api', { projectRoot: root });
+    const edited = await readText(file);
+    for (const kept of [
+      "# The product's domains, read by the session code.",
+      'PRODUCT_DOMAINS = "test.example.com" # one per line in production',
+      '# Staging serves one domain.',
+      'vars = { PRODUCT_DOMAINS = "staging.test.example.com", I18N_MODE = "staging" } # kept',
+    ]) {
+      expect(edited).toContain(kept);
+    }
+    expect(edited.slice(edited.indexOf(BINDINGS_BEGIN_MARK))).toBe(region);
+    expect(edited).toContain(BINDINGS_END_MARK);
+    const config = parseToml(edited) as unknown as {
+      vars: unknown;
+      assets: unknown;
+      env: Record<string, { vars: unknown; assets: unknown }>;
+    };
+    expect(config.vars).toEqual({ PRODUCT_DOMAINS: 'test.example.com', I18N_MODE: 'development' });
+    expect(config.assets).toEqual({ directory: './public', binding: 'ASSETS' });
+    expect(config.env['production']!.vars).toEqual({ PRODUCT_DOMAINS: 'test.example.com', I18N_MODE: 'production' });
+    for (const env of ['staging', 'production']) {
+      expect(config.env[env]!.assets).toEqual({ directory: './dist/assets', binding: 'ASSETS' });
+    }
+
+    expect((await addI18n('api', { projectRoot: root })).changed).toBe(false);
+  }, 240_000);
+
+  it('refuses a component that is not a worker, and a name the manifest does not hold', async () => {
+    await addComponent('website', 'main', { projectRoot: tmpDir, skipInstall: true });
+    await expect(addI18n('main', { projectRoot: tmpDir })).rejects.toThrow(/website\/main.*not a worker/);
+    await expect(addI18n('nope', { projectRoot: tmpDir })).rejects.toThrow(/"nope" not found/);
   }, 240_000);
 });

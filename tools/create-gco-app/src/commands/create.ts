@@ -25,6 +25,12 @@ export function registerCreate(program: Command): void {
     .option('--d1 <name>', 'Add D1 component (repeatable)', collect, [])
     .option('--postgres <name>', 'Add the Postgres database (one per project)', collect, [])
     .option(
+      '--i18n [worker]',
+      'Give a worker the i18n part, for one that shows people text: bare, every --worker; with a name, that worker (repeatable)',
+      collectI18n,
+      [],
+    )
+    .option(
       '--max-tier <n>',
       'Ship English and every language of tier 0 to n (0-3; default: 1): the spec\'s i18n.maxTier',
     )
@@ -178,6 +184,14 @@ export function registerCreate(program: Command): void {
           : (opts.postgres ?? []);
       }
 
+      let localizedWorkers: string[];
+      try {
+        localizedWorkers = resolveLocalizedWorkers(opts.i18n, workerNames);
+      } catch (err) {
+        p.log.error(err instanceof Error ? err.message : String(err));
+        process.exit(1);
+      }
+
       const targetDir = path.resolve(process.cwd(), projectName);
 
       const spinner = p.spinner();
@@ -200,6 +214,7 @@ export function registerCreate(program: Command): void {
             d1: d1Names.length > 0 ? d1Names : undefined,
             postgres: postgresNames.length > 0 ? postgresNames : undefined,
           },
+          localizedWorkers,
           install: opts.install ?? true,
           git: opts.git ?? true,
           seedWiki: opts.seedWiki ?? true,
@@ -260,6 +275,23 @@ export function installOutsideAnyRepositoryNotice(targetDir: string): string {
   );
 }
 
+/**
+ * The workers `--i18n` gives the i18n part: with no value, every worker the command names (`true`); with values,
+ * each one named, which must be one of `workers`.
+ */
+export function resolveLocalizedWorkers(flag: true | string[] | undefined, workers: readonly string[]): string[] {
+  if (flag === undefined || (Array.isArray(flag) && flag.length === 0)) return [];
+  if (workers.length === 0) {
+    throw new Error('--i18n gives the i18n part to a worker this command creates, and it creates none.');
+  }
+  if (flag === true) return [...workers];
+  const unknown = flag.find((name) => !workers.includes(name));
+  if (unknown !== undefined) {
+    throw new Error(`--i18n names "${unknown}", which is not a worker this command creates.`);
+  }
+  return [...new Set(flag)];
+}
+
 /** The spec's `i18n` block for `--max-tier`: `DEFAULT_I18N` when it is omitted. */
 export function resolveMaxTier(value: string | undefined): I18nBlock {
   if (value === undefined) return { ...DEFAULT_I18N };
@@ -281,12 +313,19 @@ interface CliOptions {
   mobile?: string[];
   d1?: string[];
   postgres?: string[];
+  /** `--i18n`: `true` when given bare, else the workers it names. */
+  i18n?: true | string[];
   install?: boolean;
   git?: boolean;
   seedWiki?: boolean;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+
+/** `--i18n`'s collector: a bare `--i18n` (every worker) outranks any name given beside it. */
+function collectI18n(value: string, previous: true | string[]): true | string[] {
+  return previous === true ? true : [...previous, value];
+}
 
 /** Collector for repeatable options (commander calls this once per flag). */
 function collect(value: string, previous: string[]): string[] {

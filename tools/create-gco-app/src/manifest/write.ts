@@ -93,6 +93,30 @@ export async function updateComponentBindings(
   return updated;
 }
 
+/** `component` recording `"i18n": true`, written after its `path`, where `create --i18n` writes it. */
+export function withI18n(component: Component): Component {
+  const { type, name, path: componentPath, ...rest } = component;
+  return { type, name, path: componentPath, i18n: true, ...rest };
+}
+
+/**
+ * Record `"i18n": true` on the component named `componentName` and write the manifest back.
+ * Throws if no component with the given name exists.
+ */
+export async function recordComponentI18n(
+  projectRoot: string,
+  manifest: ProjectManifest,
+  componentName: string,
+): Promise<ProjectManifest> {
+  if (!manifest.spec.components.some((c) => c.name === componentName)) {
+    throw new Error(`No component named "${componentName}" found in the manifest.`);
+  }
+  const components = manifest.spec.components.map((c) => (c.name === componentName ? withI18n(c) : c));
+  const updated: ProjectManifest = { ...manifest, spec: { ...manifest.spec, components } };
+  await writeManifest(projectRoot, updated);
+  return updated;
+}
+
 /**
  * Append a schema name to an existing database entry and write it back.
  * The entry is matched by type and name, since a D1 and a Postgres database may share a name.

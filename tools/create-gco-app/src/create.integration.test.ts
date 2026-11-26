@@ -1648,6 +1648,28 @@ describe('createProject — duplicate component prevention', () => {
   });
 });
 
+describe('createProject — localizedWorkers', () => {
+  it('refuses a name that is not among the workers it creates, before writing anything', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await expect(
+      createProject({
+        projectName: 'localized-test',
+        org: 'test-org',
+        domain: 'test.dev',
+        targetDir,
+        components: { website: ['main'], worker: ['api'] },
+        databases: {},
+        localizedWorkers: ['main'],
+        install: false,
+        git: false,
+      }),
+    ).rejects.toThrow('localizedWorkers names "main", which is not among the workers this project creates.');
+    expect(await fileExists(targetDir)).toBe(false);
+  });
+});
+
 describe('createProject — database names', () => {
   it.each([
     ['postgres', 'user', 'is a Postgres keyword'],
