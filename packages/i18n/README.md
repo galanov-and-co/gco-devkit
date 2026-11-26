@@ -911,7 +911,8 @@ a name the catalog lacks throws as `t` does.
 `en`; `maxTier`; `omit`, each a registry language inside the tier set and never `en`; `index.maxTier`;
 `keep`) and each component's `i18n` (`maxTier`, `add` from inside the product set), refuses unknown
 fields and excluded codes with every problem at once (`I18nSpecError`), and returns per component the
-shipped, indexed and product sets. A worker always gets the product set. Outside `production` the
+shipped, indexed and product sets. A worker always gets the product set; its `i18n` is `true`, which opts
+it in to i18n (`gco-i18n` skips a worker without it), or absent, and any other value is refused. Outside `production` the
 pseudo-locales are added to every shipped set, never to an indexed or product set.
 
 **Re-probing the engines.** A capability is `true` where the engine claims the language for that API

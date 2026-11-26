@@ -54,6 +54,19 @@ describe('resolveSets', () => {
     expect(sets.components['web']?.shipped).toEqual(tier(0).filter((code) => code !== 'th'));
   });
 
+  it('gives a worker that opts in with "i18n": true the product set, as one without the flag', () => {
+    const sets = resolveSets(
+      spec({ maxTier: 1, omit: ['th'] }, [
+        { name: 'api', type: 'worker', i18n: true },
+        { name: 'edge', type: 'worker' },
+      ]),
+      { mode: 'production' },
+    );
+    const product = tier(1).filter((code) => code !== 'th');
+    expect(sets.components['api']).toEqual({ shipped: product, indexed: product, product });
+    expect(sets.components['edge']).toEqual(sets.components['api']);
+  });
+
   it('omits a language inside the tier set from the product and every component (the control)', () => {
     const sets = resolveSets(spec({ maxTier: 0, omit: ['vi'] }, [{ name: 'web', type: 'frontend' }]), {
       mode: 'production',
@@ -98,7 +111,7 @@ describe('resolveSets', () => {
     for (const list of lists) for (const pseudo of PSEUDO) expect(list).not.toContain(pseudo);
   });
 
-  it.each([
+  it.each<[string, SpecInput, string]>([
     ['an omit outside the tier set', spec({ maxTier: 0, omit: ['sw'] }), 'i18n.omit: "sw" is Tier 1, outside'],
     ['omit: ["en"]', spec({ maxTier: 0, omit: ['en'] }), 'i18n.omit: "en" is the default locale'],
     ['an omit of an unknown code', spec({ maxTier: 3, omit: ['xx'] }), 'i18n.omit: "xx" is not a registry language'],
@@ -120,7 +133,20 @@ describe('resolveSets', () => {
     [
       'i18n settings on a worker',
       spec({ maxTier: 1 }, [{ name: 'api', type: 'worker', i18n: { maxTier: 0 } }]),
-      'components.api.i18n: a worker always gets the product set',
+      'components.api.i18n: a worker takes only "i18n": true',
+    ],
+    ...([false, 'yes', 1, null, []] as const).map(
+      (value) =>
+        [
+          `"i18n": ${JSON.stringify(value)} on a worker`,
+          spec({ maxTier: 1 }, [{ name: 'api', type: 'worker', i18n: value }]),
+          'components.api.i18n: a worker takes only "i18n": true',
+        ] satisfies [string, SpecInput, string],
+    ),
+    [
+      '"i18n": true on a component other than a worker',
+      spec({ maxTier: 1 }, [{ name: 'app', type: 'mobile', i18n: true }]),
+      'components.app.i18n: must be an object',
     ],
     ['a defaultLocale other than en', spec({ defaultLocale: 'de', maxTier: 0 }), 'i18n.defaultLocale: must be "en"'],
     ['a missing maxTier', spec({}), 'i18n.maxTier: must be 0, 1, 2 or 3'],
