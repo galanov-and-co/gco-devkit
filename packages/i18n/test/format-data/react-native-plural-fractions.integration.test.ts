@@ -1,5 +1,5 @@
 /**
- * The `./react-native` entry's operand repair (FormatJS 6.4.0 rounds the count in standard notation whatever the
+ * The `./react-native` entry's operand repair (FormatJS 7.1.0 rounds the count in standard notation whatever the
  * instance's, and reads a compact exponent off that rounding), swept: in a fresh realm holding the plural and number
  * files of every registry language with plural rules, each selects, cardinal and ordinal, what Node's ICU selects for
  * every sample under each option cell, but where FormatJS's rule-order defect holds.
@@ -72,6 +72,14 @@ const exempt = new Set(
     samples.split(' ').map((sample) => `${key} ${sample}`),
   ),
 );
+
+/**
+ * CLDR 49's new rules, which intl-pluralrules 7 ships and Node's ICU (CLDR 48) has not: es's, af's and bg's ordinals
+ * and vi's cardinal one. Keyed `tag type`, every sample of each is exempt, as its rules differ from ICU's, not its
+ * operand: when Node's ICU moves to CLDR 49 the pair agrees in every cell, this goes red, and it comes off.
+ */
+const CLDR_49_RULES = ['es o', 'af o', 'bg o', 'vi c'];
+const newRules = (key: string): boolean => CLDR_49_RULES.some((pair) => key.startsWith(`${pair} `));
 
 type Selections = Record<string, Record<Intl.PluralRuleType, string[]>>;
 const TAGS = LANGUAGES.map((language) => language.code).filter((tag) => !hasOtherOnlyPlurals(tag));
@@ -167,7 +175,7 @@ it.each(Object.keys(CELLS))(
     const differing = differences(name, CELLS[name]!, await everyLanguage!.select(CELLS[name]!));
     swept.set(name, new Set(differing.map(([, key]) => key!)));
     expect(
-      differing.filter(([, key]) => !exempt.has(key!)).map(([, key]) => `${name}: ${key}`),
+      differing.filter(([, key]) => !exempt.has(key!) && !newRules(key!)).map(([, key]) => `${name}: ${key}`),
     ).toEqual([]);
   },
   WALK_TIMEOUT_MS,
@@ -179,6 +187,7 @@ it('lists in the rule-order defect only samples that still differ from ICU in so
   expect([...swept.keys()]).toEqual(Object.keys(CELLS));
   const keys = new Set([...swept.values()].flatMap((set) => [...set]));
   expect([...exempt].filter((key) => !keys.has(key))).toEqual([]);
+  expect(CLDR_49_RULES.filter((pair) => ![...keys].some((key) => key.startsWith(`${pair} `)))).toEqual([]);
 });
 
 /**

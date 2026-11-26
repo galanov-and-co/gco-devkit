@@ -76,7 +76,8 @@ describe('catalogFor reads a language’s format data with its catalog', () => {
       perLanguage[code] = intlReads();
     }
     const written = new Set(inject('assets').formatDataWritten);
-    expect(written.size).toBe(113);
+    // 113 before decision 78: ht, ny, dv, iu, myv, ltg and skr now format every set as a locale workerd prints.
+    expect(written.size).toBe(106);
     expect(perLanguage).toEqual(
       Object.fromEntries(LANGUAGES.map(({ code }) => [code, written.has(code) ? [`/_i18n/intl/${code}.json`] : []])),
     );
@@ -123,7 +124,7 @@ describe('the production path in workerd', () => {
     expect(formatDate(DAY, tag('new'), DATE_OPTIONS)).not.toMatch(/M\d\d/);
   });
 
-  it.each(['myv', 'tg'])('prints CLDR 48’s relative time of 3 days for %s, a workerd gap', async (code) => {
+  it.each(['ts', 'tg'])('prints CLDR 48’s relative time of 3 days for %s, a workerd gap', async (code) => {
     await load(code, { mode: 'production' });
     expect(reads).toContain(`/_i18n/intl/${code}.json`);
     expect(formatRelativeTime({ value: 3, unit: 'day' }, tag(code))).toBe(RELATIVE_THREE_DAYS[code]);

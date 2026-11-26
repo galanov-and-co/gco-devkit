@@ -8,12 +8,13 @@ import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { readFormatData, readPayload } from '../../src/build/format-data.js';
+import { readFormatData } from '../../src/build/format-data.js';
 import { compileSource, compileTranslation, writeFormatData } from '../../src/build/index.js';
 import { LANGUAGES } from '../../src/registry/languages.js';
 import { FORMAT_DATA_SETS } from '../../src/registry/sets.js';
 import type { FormatData } from '../../src/shared/format-data.js';
 import { RELATIVE_THREE_DAYS } from '../format-data/cases.ts';
+import { nyOwnDate } from '../format-data/ny-own-date.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 /** Served by `wrangler.jsonc`; under `node_modules/.cache`, so it is ignored with the rest of `node_modules`. */
@@ -27,7 +28,7 @@ export interface WorkerAssets {
   readonly formatDataWritten: string[];
   /** Every set of each forced language's data. */
   readonly forced: Record<string, FormatData>;
-  /** `ny`'s own CLDR date data (not its `format_locale`'s): the month-name control's fixture. */
+  /** `ny`'s own CLDR 48 date data (not its `format_locale`'s): the month-name control's fixture (`ny-own-date.ts`). */
   readonly nyOwnDate: FormatData;
 }
 
@@ -56,6 +57,6 @@ export function writeWorkerAssets(): WorkerAssets {
   return {
     formatDataWritten: written.map((file) => path.basename(file, '.json')),
     forced: Object.fromEntries(FORCED.map((code) => [code, readFormatData(code, FORMAT_DATA_SETS)])),
-    nyOwnDate: { date: readPayload('date', 'ny') },
+    nyOwnDate: { date: nyOwnDate() },
   };
 }

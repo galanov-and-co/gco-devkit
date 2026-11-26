@@ -10,7 +10,8 @@
   },
   "main": "dist/index.js",
   "sideEffects": [
-    "./dist/react-native/index.js"
+    "./dist/react-native/index.js",
+    "./vendor/formatjs-data/*/*.js"
   ],
   "types": "dist/index.d.ts",
   "exports": {

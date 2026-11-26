@@ -27,9 +27,10 @@ const tag = toLocaleTag;
 const NODE_GAPS = LANGUAGES.map((l) => l.code).filter((code) => formatDataSets(code, 'node').length > 0);
 
 describe('loadFormatData routes Node through FormatJS for the sets Node lacks', () => {
-  it('covers the 41: the 27 with CLDR plural rules and 14 of the 46', () => {
-    expect(NODE_GAPS).toHaveLength(41);
-    expect(NODE_GAPS.filter((code) => LANGUAGES.find((l) => l.code === code)?.plurals === 'cldr')).toHaveLength(27);
+  // 41 and 27 before decision 78: ht, ny, myv, ss's kin and the rest now format a set as a format_locale Node prints.
+  it('covers the 33: the 24 with CLDR plural rules and 9 of the 46', () => {
+    expect(NODE_GAPS).toHaveLength(33);
+    expect(NODE_GAPS.filter((code) => LANGUAGES.find((l) => l.code === code)?.plurals === 'cldr')).toHaveLength(24);
   });
 
   it('formats every listed set of each through the FormatJS class, as FormatJS prints its resolved locale', async () => {
@@ -51,42 +52,52 @@ describe('loadFormatData routes Node through FormatJS for the sets Node lacks', 
         checked.push(`${code}.${set}`);
       }
     }
-    // Not vacuous: 78 sets across the 41.
-    expect(checked).toHaveLength(78);
+    // Not vacuous: 57 sets across the 33.
+    expect(checked).toHaveLength(57);
   }, WALK_TIMEOUT_MS);
 
   it('keeps the engine’s own Intl for a set Node prints', async () => {
     await loadFormatData('de');
     expect(getNumberFormat(tag('de'))).toBeInstanceOf(Intl.NumberFormat);
-    expect(getListFormat(tag('ny'))).not.toBeInstanceOf(Intl.ListFormat);
+    await loadFormatData('bm');
+    expect(getListFormat(tag('bm'))).not.toBeInstanceOf(Intl.ListFormat);
   });
 
-  // Node has no ny locale: its own Intl would format ny with the host's default locale (decisions.md PD-139).
-  it('formats the number of ny, a language Node does not claim, through FormatJS', async () => {
-    expect(Intl.NumberFormat.supportedLocalesOf(['ny'], { localeMatcher: 'lookup' })).toEqual([]);
-    await loadFormatData('ny');
-    expect(formatDataSets('ny', 'node')).toContain('number');
-    expect(getNumberFormat(tag('ny'))).toBeInstanceOf(NumberFormat);
-    expect(getNumberFormat(tag('ny'))).not.toBeInstanceOf(Intl.NumberFormat);
+  // Node has no pap locale: its own Intl would format pap with the host's default locale (decisions.md PD-139).
+  it('formats the number of pap, a language Node does not claim, through FormatJS', async () => {
+    expect(Intl.NumberFormat.supportedLocalesOf(['pap'], { localeMatcher: 'lookup' })).toEqual([]);
+    await loadFormatData('pap');
+    expect(formatDataSets('pap', 'node')).toContain('number');
+    expect(getNumberFormat(tag('pap'))).toBeInstanceOf(NumberFormat);
+    expect(getNumberFormat(tag('pap'))).not.toBeInstanceOf(Intl.NumberFormat);
+  });
+
+  // ny, PD-139's first case, formats every set as en since decision 78: Node prints it with no data loaded.
+  it('formats ny as en with the engine’s own Intl', () => {
+    expect(formatDataSets('ny', 'node')).toEqual([]);
+    expect(resolveFormatLocale('ny', 'number')).toBe('en');
+    expect(getNumberFormat(tag('ny'))).toBeInstanceOf(Intl.NumberFormat);
   });
 });
 
 describe('a currency FormatJS’s data has a symbol for and no name', () => {
-  // FormatJS's data gives ny, pap and 13 more of these languages no name for USD.
+  // FormatJS's data gives pap and the rest of these 8 languages no name for USD.
   it('prints as its code, as ICU prints it, in every language Node formats numbers through FormatJS for', async () => {
     const printed: string[] = [];
     for (const code of NODE_GAPS.filter((each) => formatDataSets(each, 'node').includes('number'))) {
       await loadFormatData(code);
       printed.push(formatNumber(3, tag(code), { style: 'currency', currency: 'USD', currencyDisplay: 'name' }));
     }
-    expect(printed.length).toBeGreaterThanOrEqual(15);
+    expect(printed.length).toBeGreaterThanOrEqual(8);
     expect(printed.filter((text) => !/\p{L}/u.test(text))).toEqual([]);
-    expect(formatNumber(3, tag('ny'), { style: 'currency', currency: 'USD', currencyDisplay: 'name' })).toBe('3.00 USD');
+    expect(formatNumber(3, tag('pap'), { style: 'currency', currency: 'USD', currencyDisplay: 'name' })).toBe('3.00 USD');
   });
 });
 
-describe('the production path where the set is a gap: relative time of myv in Node', () => {
-  it.each(['myv'])('%s prints CLDR 48’s string, for 1 day and for 3', async (code) => {
+// ts, carried: its data holds only `other`, where its plural rules select `one` for 1 (myv was this case before
+// decision 78 moved its relative time to ru).
+describe('the production path where the set is a gap: relative time of ts in Node', () => {
+  it.each(['ts'])('%s prints CLDR 48’s string, for 1 day and for 3', async (code) => {
     await loadFormatData(code);
     expect(formatRelativeTime({ value: 3, unit: 'day' }, tag(code))).toBe('+3 d');
     expect(formatRelativeTime({ value: 1, unit: 'day' }, tag(code))).toBe('+1 d');
@@ -121,9 +132,10 @@ describe('PD-88: time zones on the FormatJS date path, in Node (ts, whose date N
     expect(() => at(UNKNOWN_ZONE)).toThrow(zoneRefusal('ts', UNKNOWN_ZONE));
   });
 
-  it.each(ABIDJAN_LINKS)('formats %s, which FormatJS resolves to Africa/Abidjan, as +00:00, labelled GMT', (zone) => {
+  // GMT+0 from intl-datetimeformat 8 (the plan's CLDR 49 output); 7.x printed GMT, from the same carried ts data.
+  it.each(ABIDJAN_LINKS)('formats %s, which FormatJS resolves to Africa/Abidjan, as +00:00, labelled GMT+0', (zone) => {
     expect(at(zone)).toBe(at('+00:00'));
-    expect(zoneLabel(getDateTimeFormat(tag('ts'), { timeZone: zone, timeZoneName: 'short' }))).toBe('GMT');
+    expect(zoneLabel(getDateTimeFormat(tag('ts'), { timeZone: zone, timeZoneName: 'short' }))).toBe('GMT+0');
   });
 
   it.each(UTC_NAMES)('formats %s, a name of UTC, as UTC', (zone) => {

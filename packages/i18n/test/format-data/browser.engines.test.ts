@@ -170,14 +170,14 @@ describe.each(['chromium', 'webkit', 'firefox'] as const)('the browser allowlist
 
 describe('the production path in Chromium', () => {
   it(
-    'prints myv’s and tg’s relative time and new’s date (ne’s pattern) from their page modules',
+    'prints ts’s and tg’s relative time and new’s date (ne’s pattern) from their page modules',
     async () => {
       const script = await pageScript(
-        pageModules(['myv', 'tg', 'new']),
-        `${FORMAT_ALL}globalThis.out = { myv: formatAll('myv'), tg: formatAll('tg'), new: formatAll('new') };`,
+        pageModules(['ts', 'tg', 'new']),
+        `${FORMAT_ALL}globalThis.out = { ts: formatAll('ts'), tg: formatAll('tg'), new: formatAll('new') };`,
       );
-      const page = (await runPage('chromium', script)) as Record<'myv' | 'tg' | 'new', Formatted>;
-      expect(page.myv.printed.relativeTime).toBe(RELATIVE_THREE_DAYS['myv']);
+      const page = (await runPage('chromium', script)) as Record<'ts' | 'tg' | 'new', Formatted>;
+      expect(page.ts.printed.relativeTime).toBe(RELATIVE_THREE_DAYS['ts']);
       expect(page.tg.printed.relativeTime).toBe(RELATIVE_THREE_DAYS['tg']);
       expect(page.new.native.date).toBe(false);
       expect(page.new.printed.date).toBe(formatJsPrints('new', ['date']).date);

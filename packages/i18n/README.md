@@ -22,6 +22,10 @@ One folder under `src/` and one entry point per place the code runs. Every entry
 | `./react-native` | The `Intl` polyfill wiring (`src/react-native/`) | React Native |
 | `./polyfill/react-native` | Alias of `./react-native`, the path a React Native root layout imports; it resolves to the same module, so importing both installs the polyfills once | React Native |
 
+`./formatjs-data/*` is no entry point: it serves the carried FormatJS locale data, `vendor/formatjs-data/`, as is
+(see [Format data a runtime lacks](#format-data-a-runtime-lacks)). Each file registers its data and exports nothing,
+so `sideEffects` names them beside the polyfill entry.
+
 Only the `./react` entry point may import React, and only a `./build` entry point may
 import Node. `test/import-boundary.integration.test.ts` bundles every exported entry point with esbuild
 and fails on any other `node:*`, `react` or `react-native` import, its dependencies' included, and on a free

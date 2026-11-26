@@ -9,12 +9,12 @@
  */
 
 import { build } from 'esbuild';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { allowedClasses, ENTRY_ALIASES, ENTRY_POLICY, findBoundaryViolations } from './boundary.js';
+import { allowedClasses, DATA_EXPORTS, ENTRY_ALIASES, ENTRY_POLICY, findBoundaryViolations } from './boundary.js';
 
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FIXTURES = path.join(PACKAGE_ROOT, 'test/fixtures/boundary');
@@ -25,14 +25,20 @@ interface ExportTarget {
 }
 
 const manifest = JSON.parse(readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8')) as {
-  exports: Record<string, ExportTarget>;
+  name: string;
+  exports: Record<string, ExportTarget | string>;
   sideEffects?: unknown;
 };
-const exportKeys = Object.keys(manifest.exports);
+/** The entry points: every export key but the data exports, which ship files, not code to bundle. */
+const exportKeys = Object.keys(manifest.exports).filter((key) => !(key in DATA_EXPORTS));
+const entryTarget = (key: string): ExportTarget | undefined => {
+  const target = manifest.exports[key];
+  return typeof target === 'string' ? undefined : target;
+};
 
 /** The source file an export's `default` target is compiled from. */
 function sourceOf(exportKey: string): string {
-  const target = manifest.exports[exportKey]?.default;
+  const target = entryTarget(exportKey)?.default;
   if (target === undefined || !/^\.\/dist\/.+\.js$/.test(target)) {
     throw new Error(`Export "${exportKey}" has no ./dist/**/*.js default target: ${String(target)}`);
   }
@@ -106,10 +112,15 @@ describe('self-check: the boundary catches what it must', () => {
 describe('the exports map', () => {
   it('names types beside the default target of every entry point', () => {
     for (const key of exportKeys) {
-      const target = manifest.exports[key];
+      const target = entryTarget(key);
       expect(target?.default, key).toMatch(/^\.\/dist\/.+\.js$/);
       expect(target?.types, key).toBe(target?.default?.replace(/\.js$/, '.d.ts'));
     }
+  });
+
+  it('maps each data export, and only it, to its own files under vendor/', () => {
+    const dataKeys = Object.keys(manifest.exports).filter((key) => typeof manifest.exports[key] === 'string');
+    expect(Object.fromEntries(dataKeys.map((key) => [key, manifest.exports[key]]))).toEqual(DATA_EXPORTS);
   });
 
   it('resolves every alias to the same module as the entry point it aliases', () => {
@@ -132,6 +143,24 @@ describe.each(exportKeys)('entry point %s', (exportKey) => {
     const source = sourceOf(exportKey);
     const { violations, inputs } = await findBoundaryViolations(source, allowedClasses(exportKey), PACKAGE_ROOT);
     expect(inputs).toContain(path.relative(PACKAGE_ROOT, source));
+    expect(violations).toEqual([]);
+  });
+});
+
+// The carried files are side-effect modules that call the FormatJS class on `Intl`: any runtime may load one.
+const CARRIED = path.join(PACKAGE_ROOT, 'vendor/formatjs-data');
+const carriedFiles = readdirSync(CARRIED, { recursive: true, encoding: 'utf8' })
+  .filter((file) => file.endsWith('.js'))
+  .sort();
+
+describe('the carried FormatJS data, ./formatjs-data/*', () => {
+  it('holds the four sets of gn, pap, ts and tpi', () => {
+    expect(carriedFiles).toHaveLength(16);
+  });
+
+  it.each(carriedFiles)('%s imports nothing, so any runtime may load it', async (file) => {
+    const { violations, inputs } = await findBoundaryViolations(path.join(CARRIED, file), [], PACKAGE_ROOT);
+    expect(inputs).toEqual([path.relative(PACKAGE_ROOT, path.join(CARRIED, file))]);
     expect(violations).toEqual([]);
   });
 });
@@ -223,9 +252,24 @@ describe('sideEffects', () => {
   // A bundler drops an unused module only when the package says it has no side effects: without the field,
   // `resolveFormatLocale` from `./registry` carried the whole row table (esbuild 0.28.2, 31715 B minified; 1954 B
   // with it). The polyfill entry is imported for its side effects alone, so `false` would make a bundler drop it.
-  it('names the polyfill entry, and only it, as having side effects', () => {
-    const polyfills = [...new Set(['./react-native', './polyfill/react-native'].map((key) => manifest.exports[key]?.default))];
+  it('names the polyfill entry and the carried data, and nothing else, as having side effects', () => {
+    const polyfills = [...new Set(['./react-native', './polyfill/react-native'].map((key) => entryTarget(key)?.default))];
     expect(polyfills).toEqual(['./dist/react-native/index.js']);
-    expect(manifest.sideEffects).toEqual(polyfills);
+    expect(manifest.sideEffects).toEqual([...polyfills, './vendor/formatjs-data/*/*.js']);
+  });
+
+  // A carried file registers its data with the FormatJS class on `Intl` and exports nothing, so an app imports it for
+  // its side effects alone, as it imports FormatJS's own locale-data files.
+  it('keeps a carried file a bundle imports for its side effects alone', async () => {
+    const { outputFiles } = await build({
+      stdin: { contents: `import '${manifest.name}/formatjs-data/intl-numberformat/pap.js';`, resolveDir: PACKAGE_ROOT },
+      absWorkingDir: PACKAGE_ROOT,
+      bundle: true,
+      format: 'esm',
+      platform: 'neutral',
+      write: false,
+      logLevel: 'silent',
+    });
+    expect(outputFiles[0]?.text).toContain('__addLocaleData');
   });
 });

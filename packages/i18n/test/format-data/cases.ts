@@ -9,20 +9,24 @@ export const DAY = Date.UTC(2026, 0, 15, 12);
 export const DATE_OPTIONS = { dateStyle: 'long', timeZone: 'UTC' } as const;
 
 /**
- * (ii): the relative time of 3 days for the 9 registry languages of the 12 that throw on a forced FormatJS path without
- * the `other` fallback; PD-133 excluded ab, bua and ceb.
+ * (ii): the relative time of 3 days for the 9 registry languages that throw on a forced FormatJS path without the
+ * `other` fallback: 8 of S4's 12 (PD-133 excluded ab, bua and ceb; myv formats its relative time as ru since decision
+ * 78, whose data holds `one`), and ts, whose carried data holds only `other` where its plural rules select `one`.
  */
 export const RELATIVE_THREE_DAYS: Readonly<Record<string, string>> = {
   ki: '+3 d',
-  myv: '+3 d',
   szl: '+3 d',
   tyv: '+3 d',
   zgh: '+3 d',
+  ts: '+3 d',
   ba: '3 көндән',
   tg: 'пас аз 3 рӯз',
   tt: '3 көннән',
   'uz-Cyrl': '3 кундан сўнг',
 };
+
+/** myv's relative time of 3 days: ru's, the format_locale it formats the set as since decision 78. */
+export const MYV_THREE_DAYS = 'через 3 дня';
 
 /**
  * The same 9 at 1 day: their `other` pattern (uz-Cyrl's own `one` reads alike). Node's and workerd's plural rules
