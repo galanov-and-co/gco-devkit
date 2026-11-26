@@ -9,7 +9,9 @@
  *
  * Refused: any input under the product's `i18n/` (the source catalogs, the lock, the brief), a built catalog (a
  * `_i18n` directory), Astro's content data store, and FormatJS locale data, which a Worker reads through `ASSETS`
- * (D13 option B). And, by the entry the `src/i18n/catalog.ts` that `gco-i18n sync` wrote into the component names:
+ * (D13 option B). The build tools `vite` and `rolldown`, which a server module reaches by importing a build-time helper
+ * (`minifySync`) at render time: their native bindings do not load in workerd, so every page that reaches them
+ * answers 500. And, by the entry the `src/i18n/catalog.ts` that `gco-i18n sync` wrote into the component names:
  * the FormatJS classes where it names `./workers/lean` (no language the Worker ships loads format data in workerd),
  * and `./workers/lean` itself wherever it does not, a missing or unreadable module included (a language may load
  * format data, which that entry refuses at runtime).
@@ -26,7 +28,8 @@ export type BundleInputReason =
   | 'content-data-store'
   | 'formatjs-locale-data'
   | 'formatjs-class'
-  | 'lean-entry';
+  | 'lean-entry'
+  | 'build-tool';
 
 export interface BundleInputProblem {
   /** The input as the bundler recorded it. */
@@ -46,6 +49,9 @@ export const BUNDLE_INPUT_REASONS: Readonly<Record<BundleInputReason, string>> =
     'is the entry without the FormatJS classes, and src/i18n/catalog.ts does not name it here, so a language this ' +
     'Worker ships may load format data, which that entry refuses at runtime: import catalogFor from the ' +
     'src/i18n/catalog.ts `gco-i18n sync` writes, never from "@galanov-and-co/i18n/workers/lean"',
+  'build-tool':
+    'is a build tool (vite, rolldown): its native binding does not load in workerd, so the page answers 500. Run ' +
+    'the helper at build time and import its output, never the tool, from server code',
 };
 
 const DATA_STORE = /^astro:data-layer-content(?:$|-chunk:)/;
@@ -53,6 +59,8 @@ const FORMATJS_LOCALE_DATA = /\/@formatjs\/[^/]+\/locale-data\//;
 /** The format-data modules `gco-i18n sync` writes for a web component's islands (`writeFormatData`). */
 const SYNCED_FORMAT_DATA = /\/src\/i18n\/intl\/[^/]+\.js$/;
 const VIRTUAL = /^[a-z][\w-]*:(?!\/\/)/i;
+/** The build tools' installed packages, by the directory a package manager installs them in. */
+const BUILD_TOOL = /\/node_modules\/(?:vite|rolldown|@rolldown\/[^/]+)\//;
 /** Where `gco-i18n sync` writes a Worker's and a frontend's `catalogFor`, from the component's directory. */
 export const SYNCED_CATALOG_FOR = 'src/i18n/catalog.ts';
 /** The entry that module names when no language the component ships loads format data in workerd. */
@@ -84,6 +92,7 @@ export function classifyBundleInput(input: string, productRoot: string, baseDir:
   if (fromRoot === 'i18n' || fromRoot.startsWith('i18n/')) return 'product-i18n';
   if (file.split('/').includes('_i18n')) return 'built-catalog';
   if (FORMATJS_LOCALE_DATA.test(file) || SYNCED_FORMAT_DATA.test(file)) return 'formatjs-locale-data';
+  if (BUILD_TOOL.test(file)) return 'build-tool';
   return undefined;
 }
 

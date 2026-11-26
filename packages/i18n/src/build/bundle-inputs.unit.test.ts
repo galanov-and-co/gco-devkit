@@ -41,12 +41,19 @@ describe('classifyBundleInput', () => {
     ['astro:data-layer-content-chunk:0', 'content-data-store'],
     [`${FORMATJS}/locale-data/fr.js`, 'formatjs-locale-data'],
     [`${root}/frontend/web/src/i18n/intl/fr.js`, 'formatjs-locale-data'],
+    [`${root}/node_modules/.pnpm/vite@8.3.8/node_modules/vite/dist/node/index.js`, 'build-tool'],
+    [`${root}/node_modules/.pnpm/rolldown@1.2.19/node_modules/rolldown/dist/index.mjs`, 'build-tool'],
+    [`${root}/node_modules/@rolldown/binding-darwin-arm64/rolldown-binding.darwin-arm64.node`, 'build-tool'],
     // Passes: a directory named i18n inside a component, the FormatJS code, the content runtime, other virtual ids.
     [`${root}/frontend/web/src/i18n/locales.ts`, undefined],
     [`${root}/i18n-tools/x.ts`, undefined],
     [`${FORMATJS}/src/core.js`, undefined],
     ['\0astro:content', undefined],
     ['\0astro:middleware', undefined],
+    // Passes: rolldown's own runtime helper, a virtual module every chunk may carry, and a package that only peers vite.
+    ['\0rolldown/runtime.js', undefined],
+    [`${root}/node_modules/.pnpm/@astrojs+svelte-renderer@0.1.2_vite@8.3.8/node_modules/@astrojs/svelte-renderer/dist/server.js`, undefined],
+    [`${root}/node_modules/vite-plugin-x/index.js`, undefined],
     ['src/index.ts', undefined],
   ];
   for (const [input, reason] of cases) {
