@@ -2,12 +2,13 @@
  * UNIT — `gco-e2e-ci.yml` splits the E2E suite over `shards` jobs when a caller asks for more than one, and runs it as
  * one job, under the same check and artifact names as before, when it does not.
  *
- * Two halves. The structural half reads the workflow: the input, the matrix each value gives, the names each value
- * gives the jobs and the artifacts, and the merge job. The executed half runs the shard-count check and the test step
- * under the runner's `run:` shell, with `pnpm` replaced by a stub that records its arguments.
+ * Two halves. The structural half reads the workflow: the input, the one-shard job and the shard matrix that share one
+ * step list, the names each gives the jobs and the artifacts, and the merge job. The executed half runs the
+ * shard-count check and the test step under the runner's `run:` shell, with `pnpm` replaced by a stub that records
+ * its arguments.
  *
- * Not checked here: that GitHub names a one-leg matrix job without a suffix, that Playwright merges the blobs, and
- * that the shards' tests add up to one unsharded run. That is a caller's run of the workflow.
+ * Not checked here: what GitHub shows for each name, that Playwright merges the blobs, and that the shards' tests add
+ * up to one unsharded run. That is a caller's run of the workflow.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -27,6 +28,7 @@ const FLEET = "${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}";
 
 interface Step {
   name?: string;
+  id?: string;
   if?: string;
   uses?: string;
   run?: string;
@@ -86,39 +88,83 @@ describe('gco-e2e-ci — the shards input', () => {
     expect(input).toMatchObject({ type: 'number', required: false, default: 1 });
   });
 
-  it('runs shards 1 to n for n from 1 to 4, and one job for any other value', async () => {
-    const expression = (await job('e2e_tests')).strategy?.matrix?.shard ?? '';
+  it('runs the one-shard job below 2 and the shard matrix from 2, each skipping drafts and bot PRs alike', async () => {
+    const one = (await job('e2e_tests')).if ?? '';
+    const many = (await job('e2e_shards')).if ?? '';
+    expect(one).toMatch(/&& inputs\.shards < 2$/);
+    expect(many).toMatch(/&& inputs\.shards >= 2$/);
+    expect(one.replace(/inputs\.shards < 2$/, '')).toBe(many.replace(/inputs\.shards >= 2$/, ''));
+    expect(one).toContain('!github.event.pull_request.draft');
+    expect(
+      (await job('e2e_tests')).strategy,
+      'the one-shard job has no matrix, so GitHub adds no suffix',
+    ).toBeUndefined();
+  });
+
+  it('runs the same steps in the one-shard job and in every shard', async () => {
+    const one = (await job('e2e_tests')).steps;
+    expect(one?.length).toBeGreaterThan(10);
+    expect((await job('e2e_shards')).steps).toEqual(one);
+  });
+
+  it('runs shards 1 to n for n from 2 to 4, and one job for any other value', async () => {
+    const expression = (await job('e2e_shards')).strategy?.matrix?.shard ?? '';
     expect(expression).toMatch(/^\$\{\{ fromJSON\(.*\) \}\}$/);
-    for (const n of [1, 2, 3, 4]) {
-      expect(shardsFor(expression, n), `shards=${n}`).toEqual(Array.from({ length: n }, (_, i) => i + 1));
+    for (const n of [2, 3, 4]) {
+      expect(shardsFor(expression, n), `shards=${n}`).toEqual(
+        Array.from({ length: n }, (_, i) => i + 1),
+      );
     }
     expect(shardsFor(expression, 5)).toEqual([1]);
     expect(shardsFor(expression, 0)).toEqual([1]);
   });
 
   it('lets every shard run to the end', async () => {
-    expect((await job('e2e_tests')).strategy?.['fail-fast']).toBe(false);
+    expect((await job('e2e_shards')).strategy?.['fail-fast']).toBe(false);
   });
 
-  it('keeps the check name at one shard, names each shard above one, and gives the merge job one literal name', async () => {
-    expect((await job('e2e_tests')).name).toBe(
-      `\${{ inputs.shards > 1 && format('${CHECK_NAME}, shard {0} of {1}', matrix.shard, inputs.shards) || '${CHECK_NAME}' }}`,
-    );
-    // Literal: the merge job is skipped at one shard, and GitHub shows a skipped job's name unevaluated.
+  it('gives the one-shard job and the merge job literal names, and names each shard', async () => {
+    // Literal: these two skip themselves (drafts and bot PRs; one shard), and GitHub shows a skipped job's name unevaluated.
+    expect((await job('e2e_tests')).name).toBe(CHECK_NAME);
     expect((await job('e2e_report')).name).toBe(`${CHECK_NAME}, all shards`);
+    expect((await job('e2e_shards')).name).toBe(
+      `${CHECK_NAME}, shard \${{ matrix.shard }} of \${{ inputs.shards }}`,
+    );
+  });
+
+  it('keeps every upload to one shard, or names it per shard above one, so no two shards upload one name', async () => {
+    const uploads = ((await job('e2e_tests')).steps ?? []).filter((entry) =>
+      entry.uses?.startsWith('actions/upload-artifact@'),
+    );
+    expect(uploads.length, 'the scan is not vacuous').toBeGreaterThanOrEqual(4);
+    for (const upload of uploads) {
+      if (upload.if?.includes('inputs.shards == 1')) continue;
+      expect(String(upload.with?.['name']), `"${upload.name}" names its shard`).toContain(
+        'steps.shard.outputs.n',
+      );
+    }
   });
 
   it('uploads the HTML report under its old name from the one job, and per-shard blobs and artifacts above one', async () => {
-    expect((await step('e2e_tests', 'Upload E2E HTML Report')).if).toBe('always() && inputs.shards == 1');
+    expect((await step('e2e_tests', 'Upload E2E HTML Report')).if).toBe(
+      'always() && inputs.shards == 1',
+    );
     const blob = await step('e2e_tests', 'Upload E2E blob report');
     expect(blob.if).toBe('always() && inputs.shards > 1');
-    expect(blob.with?.['name']).toBe('e2e-blob-report-${{ matrix.shard }}');
+    expect(blob.with?.['name']).toBe('e2e-blob-report-${{ steps.shard.outputs.n }}');
     expect((await step('e2e_tests', 'Upload E2E Test Artifacts')).with?.['name']).toBe(
-      "${{ inputs.shards > 1 && format('e2e-test-artifacts-{0}', matrix.shard) || 'e2e-test-artifacts' }}",
+      "${{ inputs.shards > 1 && format('e2e-test-artifacts-{0}', steps.shard.outputs.n) || 'e2e-test-artifacts' }}",
+    );
+    expect((await step('e2e_tests', 'Upload production server log')).with?.['name']).toBe(
+      "${{ inputs.shards > 1 && format('e2e-production-server-log-{0}', steps.shard.outputs.n) || 'e2e-production-server-log' }}",
     );
   });
 
-  it('checks the shard count before it checks out anything', async () => {
+  it('checks the shard count, and gives the shard number, before it checks out anything', async () => {
+    expect((await step('e2e_tests', CHECK_SHARDS)).id).toBe('shard');
+    expect((await step('e2e_tests', RUN_TESTS)).env?.['SHARD']).toBe(
+      '${{ steps.shard.outputs.n }}',
+    );
     const names = ((await job('e2e_tests')).steps ?? []).map((entry) => entry.name);
     expect(names.indexOf(CHECK_SHARDS)).toBeGreaterThan(-1);
     expect(names.indexOf(CHECK_SHARDS)).toBeLessThan(names.indexOf('Checkout'));
@@ -128,8 +174,10 @@ describe('gco-e2e-ci — the shards input', () => {
 describe('gco-e2e-ci — the merge job', () => {
   it('runs only above one shard, after the shards, whatever they ended in, unless they were skipped', async () => {
     const report = await job('e2e_report');
-    expect(report.needs).toBe('e2e_tests');
-    expect(report.if).toBe("always() && inputs.shards > 1 && needs.e2e_tests.result != 'skipped'");
+    expect(report.needs).toBe('e2e_shards');
+    expect(report.if).toBe(
+      "always() && inputs.shards >= 2 && needs.e2e_shards.result != 'skipped'",
+    );
   });
 
   it('owns the fleet route and a timeout', async () => {
@@ -149,9 +197,11 @@ describe('gco-e2e-ci — the merge job', () => {
     const upload = await step('e2e_report', 'Upload E2E HTML Report');
     expect(upload.with?.['name']).toBe('e2e-html-report');
     const passed = await step('e2e_report', 'Every shard passed');
-    expect(passed.env?.['SHARDS_RESULT']).toBe('${{ needs.e2e_tests.result }}');
+    expect(passed.env?.['SHARDS_RESULT']).toBe('${{ needs.e2e_shards.result }}');
     expect(names.at(-1)).toBe('Every shard passed');
-    expect(names.indexOf('Upload E2E HTML Report')).toBeLessThan(names.indexOf('Every shard passed'));
+    expect(names.indexOf('Upload E2E HTML Report')).toBeLessThan(
+      names.indexOf('Every shard passed'),
+    );
   });
 });
 
@@ -174,7 +224,7 @@ async function runStep(
   jobId: string,
   name: string,
   env: Record<string, string>,
-): Promise<{ status: number | null; output: string }> {
+): Promise<{ status: number | null; output: string; stepOutput: string }> {
   const dir = await mkdtemp(path.join(tmpdir(), 'gco-e2e-shards-'));
   created.push(dir);
   await mkdir(path.join(dir, 'bin'));
@@ -188,21 +238,42 @@ async function runStep(
   const result = spawnSync(shell, [...flags, found.run ?? ''], {
     cwd: dir,
     encoding: 'utf-8',
-    env: { PATH: `${path.join(dir, 'bin')}:${process.env['PATH'] ?? ''}`, ...stepEnv, ...env },
+    env: {
+      PATH: `${path.join(dir, 'bin')}:${process.env['PATH'] ?? ''}`,
+      GITHUB_OUTPUT: path.join(dir, 'github-output'),
+      ...stepEnv,
+      ...env,
+    },
   });
-  return { status: result.status, output: `${result.stdout}${result.stderr}` };
+  const stepOutput = await readFile(path.join(dir, 'github-output'), 'utf-8').catch(() => '');
+  return { status: result.status, output: `${result.stdout}${result.stderr}`, stepOutput };
 }
 
 describe('gco-e2e-ci — the shard steps, executed', () => {
   it('accepts 1 to 4 shards and fails on any other count, naming it', async () => {
     for (const shards of ['1', '2', '3', '4']) {
-      expect((await runStep('e2e_tests', CHECK_SHARDS, { SHARDS: shards })).status, shards).toBe(0);
+      expect(
+        (await runStep('e2e_tests', CHECK_SHARDS, { SHARDS: shards, JOB_INDEX: '0' })).status,
+        shards,
+      ).toBe(0);
     }
     for (const shards of ['0', '5', '1.5', '']) {
-      const run = await runStep('e2e_tests', CHECK_SHARDS, { SHARDS: shards });
+      const run = await runStep('e2e_tests', CHECK_SHARDS, { SHARDS: shards, JOB_INDEX: '0' });
       expect(run.status, `shards '${shards}'`).not.toBe(0);
       expect(run.output).toContain(`got '${shards}'`);
     }
+  });
+
+  it('gives the shard number from the job index, 1 for the one-shard job, even when the count is refused', async () => {
+    expect(
+      (await runStep('e2e_tests', CHECK_SHARDS, { SHARDS: '1', JOB_INDEX: '0' })).stepOutput,
+    ).toBe('n=1\n');
+    expect(
+      (await runStep('e2e_tests', CHECK_SHARDS, { SHARDS: '3', JOB_INDEX: '2' })).stepOutput,
+    ).toBe('n=3\n');
+    expect(
+      (await runStep('e2e_tests', CHECK_SHARDS, { SHARDS: '5', JOB_INDEX: '0' })).stepOutput,
+    ).toBe('n=1\n');
   });
 
   it('runs the suite as before at one shard', async () => {
@@ -211,7 +282,7 @@ describe('gco-e2e-ci — the shard steps, executed', () => {
     expect(run.output).toContain('PNPM-ARGS test:e2e\n');
   });
 
-  it("runs its shard with a blob report beside the list output above one shard", async () => {
+  it('runs its shard with a blob report beside the list output above one shard', async () => {
     const run = await runStep('e2e_tests', RUN_TESTS, { SHARD: '2', SHARDS: '3' });
     expect(run.status).toBe(0);
     expect(run.output).toContain('PNPM-ARGS test:e2e --shard=2/3 --reporter=blob,list\n');
@@ -219,9 +290,14 @@ describe('gco-e2e-ci — the shard steps, executed', () => {
   });
 
   it('passes the merge job only when the shards succeeded', async () => {
-    expect((await runStep('e2e_report', 'Every shard passed', { SHARDS_RESULT: 'success' })).status).toBe(0);
+    expect(
+      (await runStep('e2e_report', 'Every shard passed', { SHARDS_RESULT: 'success' })).status,
+    ).toBe(0);
     for (const result of ['failure', 'cancelled']) {
-      expect((await runStep('e2e_report', 'Every shard passed', { SHARDS_RESULT: result })).status, result).not.toBe(0);
+      expect(
+        (await runStep('e2e_report', 'Every shard passed', { SHARDS_RESULT: result })).status,
+        result,
+      ).not.toBe(0);
     }
   });
 });
