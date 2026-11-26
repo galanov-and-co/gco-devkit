@@ -190,8 +190,9 @@ jobs:
           printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
             || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
 
-      # Also gives this job's shard number, 1 in e2e_tests: the steps are shared with e2e_shards, and `matrix` is not
-      # defined in a job without one. Written before the check, so a failed check still names its uploads.
+      # Also gives this job's shard number `n`, 1 in e2e_tests: the steps are shared with e2e_shards, and `matrix` is not
+      # defined in a job without one. `n` is written before the check, so a failed check still names its uploads.
+      # Above one shard it also gives `args`, the test step's shard flags.
       - name: Check the shard count
         id: shard
         working-directory: ${{ github.workspace }}
@@ -204,6 +205,9 @@ jobs:
             1 | 2 | 3 | 4) ;;
             *) echo "shards must be 1, 2, 3 or 4: got '$SHARDS'"; exit 1 ;;
           esac
+          if [ "$SHARDS" -gt 1 ]; then
+            echo "args=--shard=$((JOB_INDEX + 1))/$SHARDS --reporter=blob,list" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Checkout
         uses: actions/checkout@v7
@@ -396,15 +400,13 @@ jobs:
       - name: Run E2E Tests
         working-directory: ${{ inputs.e2e-path }}
         env:
-          SHARD: ${{ steps.shard.outputs.n }}
-          SHARDS: ${{ inputs.shards }}
+          SHARD_ARGS: ${{ steps.shard.outputs.args }}
           PLAYWRIGHT_BLOB_OUTPUT_DIR: .e2e/blob-report
+        # The command comes first: the acceptance classifier reads a step's first command to map it to its script.
+        # SHARD_ARGS splits on purpose: empty at one shard, two flags above.
         run: |
-          if [ "$SHARDS" -gt 1 ]; then
-            pnpm test:e2e --shard="$SHARD/$SHARDS" --reporter=blob,list
-          else
-            pnpm test:e2e
-          fi
+          # shellcheck disable=SC2086
+          pnpm test:e2e $SHARD_ARGS
 
       - name: Upload E2E HTML Report
         uses: actions/upload-artifact@v7

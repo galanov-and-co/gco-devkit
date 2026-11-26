@@ -18,6 +18,7 @@ import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
+import { classifyRunStep } from '../harness/workflows.js';
 
 const WORKFLOW = path.join(DEVKIT_ROOT, '.github/workflows/gco-e2e-ci.yml');
 
@@ -162,8 +163,8 @@ describe('gco-e2e-ci — the shards input', () => {
 
   it('checks the shard count, and gives the shard number, before it checks out anything', async () => {
     expect((await step('e2e_tests', CHECK_SHARDS)).id).toBe('shard');
-    expect((await step('e2e_tests', RUN_TESTS)).env?.['SHARD']).toBe(
-      '${{ steps.shard.outputs.n }}',
+    expect((await step('e2e_tests', RUN_TESTS)).env?.['SHARD_ARGS']).toBe(
+      '${{ steps.shard.outputs.args }}',
     );
     const names = ((await job('e2e_tests')).steps ?? []).map((entry) => entry.name);
     expect(names.indexOf(CHECK_SHARDS)).toBeGreaterThan(-1);
@@ -270,20 +271,35 @@ describe('gco-e2e-ci — the shard steps, executed', () => {
     ).toBe('n=1\n');
     expect(
       (await runStep('e2e_tests', CHECK_SHARDS, { SHARDS: '3', JOB_INDEX: '2' })).stepOutput,
-    ).toBe('n=3\n');
+    ).toBe('n=3\nargs=--shard=3/3 --reporter=blob,list\n');
     expect(
       (await runStep('e2e_tests', CHECK_SHARDS, { SHARDS: '5', JOB_INDEX: '0' })).stepOutput,
     ).toBe('n=1\n');
   });
 
+  it('leaves the test step mapped to the test:e2e script, as the acceptance classifier reads it', async () => {
+    expect(classifyRunStep((await step('e2e_tests', RUN_TESTS)).run ?? '')).toEqual({
+      kind: 'project-script',
+      check: 'test:e2e',
+    });
+  });
+
   it('runs the suite as before at one shard', async () => {
-    const run = await runStep('e2e_tests', RUN_TESTS, { SHARD: '1', SHARDS: '1' });
+    expect(
+      (await runStep('e2e_tests', CHECK_SHARDS, { SHARDS: '1', JOB_INDEX: '0' })).stepOutput,
+      'no shard flags at one shard',
+    ).not.toContain('args=');
+    const run = await runStep('e2e_tests', RUN_TESTS, { SHARD_ARGS: '' });
     expect(run.status).toBe(0);
     expect(run.output).toContain('PNPM-ARGS test:e2e\n');
   });
 
   it('runs its shard with a blob report beside the list output above one shard', async () => {
-    const run = await runStep('e2e_tests', RUN_TESTS, { SHARD: '2', SHARDS: '3' });
+    const check = await runStep('e2e_tests', CHECK_SHARDS, { SHARDS: '3', JOB_INDEX: '1' });
+    expect(check.stepOutput).toBe('n=2\nargs=--shard=2/3 --reporter=blob,list\n');
+    const run = await runStep('e2e_tests', RUN_TESTS, {
+      SHARD_ARGS: '--shard=2/3 --reporter=blob,list',
+    });
     expect(run.status).toBe(0);
     expect(run.output).toContain('PNPM-ARGS test:e2e --shard=2/3 --reporter=blob,list\n');
     expect(run.output).toContain('PNPM-BLOB .e2e/blob-report\n');

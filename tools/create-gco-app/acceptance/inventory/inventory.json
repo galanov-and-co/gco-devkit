@@ -1166,6 +1166,7 @@
       "scaffolder|acceptance/tests/devkit-e2e-shards.unit.test.ts > gco-e2e-ci — the merge job > runs only above one shard, after the shards, whatever they ended in, unless they were skipped",
       "scaffolder|acceptance/tests/devkit-e2e-shards.unit.test.ts > gco-e2e-ci — the shard steps, executed > accepts 1 to 4 shards and fails on any other count, naming it",
       "scaffolder|acceptance/tests/devkit-e2e-shards.unit.test.ts > gco-e2e-ci — the shard steps, executed > gives the shard number from the job index, 1 for the one-shard job, even when the count is refused",
+      "scaffolder|acceptance/tests/devkit-e2e-shards.unit.test.ts > gco-e2e-ci — the shard steps, executed > leaves the test step mapped to the test:e2e script, as the acceptance classifier reads it",
       "scaffolder|acceptance/tests/devkit-e2e-shards.unit.test.ts > gco-e2e-ci — the shard steps, executed > passes the merge job only when the shards succeeded",
       "scaffolder|acceptance/tests/devkit-e2e-shards.unit.test.ts > gco-e2e-ci — the shard steps, executed > runs its shard with a blob report beside the list output above one shard",
       "scaffolder|acceptance/tests/devkit-e2e-shards.unit.test.ts > gco-e2e-ci — the shard steps, executed > runs the suite as before at one shard",
