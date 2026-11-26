@@ -154,20 +154,22 @@ export function waitingOn(pid, proc = '/proc') {
 }
 
 /**
- * What each process in `before` did by `after`, from evidence alone: `gone`; `computing`, when its CPU time grew by
- * at least `minTicks` clock ticks (100 a second on Linux), or when it grew at all and the process was running (R) at
- * both looks, or was running at the second look and is still on a CPU (wait channel 0) now, which is how a process
- * starved of CPU on a loaded box looks; or `waiting`, with what it waits on. An idle node still wakes for its timers,
- * so a tick or two while sleeping, or a wakeup caught at the second look and asleep again now, is not computing.
+ * What each process in `before` did by `after`, `windowMs` apart, from evidence alone: `gone`; `computing`, when its
+ * CPU time grew by a fifth of one CPU over the window (20 clock ticks a second on Linux, 100 over the 5 s default), or
+ * when it grew at all, the process was running (R) at the second look, and it was running at the first look too or is
+ * still runnable (wait channel 0) when classified, which is how a process starved of CPU on a loaded box looks; or
+ * `waiting`, with what it waits on. An idle node still wakes for its timers, so a tick or two while sleeping is not
+ * computing.
  */
-export function classify(before, after, { proc = '/proc', minTicks = 100 } = {}) {
+export function classify(before, after, { proc = '/proc', windowMs = 5000 } = {}) {
+  const minTicks = windowMs / 50;
   const now = new Map(after.map((p) => [p.pid, p]));
   return before.map(({ pid, comm, state, utime, stime }) => {
     const q = now.get(pid);
     if (!q || q.state === 'Z' || q.state === 'X') return { pid, comm, kind: 'gone' };
     const ticks = q.utime + q.stime - (utime + stime);
-    const onCpu = () => read(join(proc, String(pid), 'wchan')).trim() === '0';
-    if (ticks >= minTicks || (q.state === 'R' && ticks > 0 && (state === 'R' || onCpu()))) {
+    const stillRunnable = () => read(join(proc, String(pid), 'wchan')).trim() === '0';
+    if (ticks >= minTicks || (q.state === 'R' && ticks > 0 && (state === 'R' || stillRunnable()))) {
       return { pid, comm, kind: 'computing', ticks, state: q.state };
     }
     return { pid, comm, kind: 'waiting', ticks, state: q.state, ...waitingOn(pid, proc) };
@@ -365,7 +367,7 @@ export async function diagnose(
   );
   const after = processTree(pid, proc);
   group(`ci-install: the same processes ${waitMs / 1000} s later`, describe(after, proc), log);
-  const activity = classify(before, after, { proc });
+  const activity = classify(before, after, { proc, windowMs: waitMs });
   group('ci-install: what each process did in between (computing, waiting and on what, or gone)', describeActivity(activity), log);
   const stacks = [];
   for (const { pid: busy } of activity.filter((a) => a.kind === 'computing' && a.comm.startsWith('node'))) {

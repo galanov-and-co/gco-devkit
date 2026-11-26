@@ -167,7 +167,8 @@ test('classify says computing, waiting and on what, or gone, from CPU time and s
   writeFileSync(join(proc, '2', 'syscall'), '63 0x13 0xffff 0x10000 0x0 0x0 0x0 0xffff 0xffff\n');
   symlinkSync('/dev/null', join(proc, '2', 'fd', '0'));
   symlinkSync('pipe:[4242]', join(proc, '2', 'fd', '19'));
-  // The wait channel at the classifying look: 0 while running on a CPU, a kernel symbol once asleep.
+  // The wait channel at the classifying look: 0 while runnable (on a CPU or waiting for one), a kernel symbol once
+  // blocked.
   for (const [pid, wchan] of [[10, '0'], [11, 'ep_poll'], [12, '0'], [13, '0']]) {
     mkdirSync(join(proc, String(pid)));
     writeFileSync(join(proc, String(pid), 'wchan'), wchan);
@@ -176,11 +177,11 @@ test('classify says computing, waiting and on what, or gone, from CPU time and s
   const activity = classify(
     [
       ...[p(1, 10), p(2, 10), p(3, 10), p(4, 10), p(5, 10, 'R'), p(6, 10, 'R'), p(7, 10), p(8, 10, 'R'), p(9, 10, 'R')],
-      ...[p(10, 10), p(11, 10), p(12, 10), p(13, 10)],
+      ...[p(10, 10), p(11, 10), p(12, 10), p(13, 10), p(14, 10)],
     ],
     [
       ...[p(1, 450, 'R'), p(2, 12), p(4, 10, 'Z'), p(5, 89, 'R'), p(6, 10, 'R'), p(7, 11, 'R'), p(8, 12), p(9, 11, 'R')],
-      ...[p(10, 104, 'R'), p(11, 104, 'R'), p(12, 10, 'R'), p(13, 104)],
+      ...[p(10, 104, 'R'), p(11, 104, 'R'), p(12, 10, 'R'), p(13, 104), p(14, 55)],
     ],
     { proc },
   );
@@ -207,14 +208,21 @@ test('classify says computing, waiting and on what, or gone, from CPU time and s
     { pid: 8, comm: 'node', kind: 'waiting', ticks: 2, state: 'S', wchan: '?', syscall: '?', fds: [] },
     // Running at both looks: a single tick gained is enough.
     { pid: 9, comm: 'node', kind: 'computing', ticks: 1, state: 'R' },
-    // Asleep at the first look, as a spinner that just wrote its pid file is, then running on a CPU (state R, wait
-    // channel 0) with 94 ticks gained on a loaded box: computing.
+    // Asleep at the first look, as a spinner that just wrote its pid file is, then running at the second and still
+    // runnable (state R, wait channel 0) when classified, with 94 ticks gained on a loaded box: computing.
     { pid: 10, comm: 'node', kind: 'computing', ticks: 94, state: 'R' },
-    // The same, but asleep in epoll by the time its wait channel is read: a timer wakeup, so waiting.
+    // The same, but blocked in epoll by the time its wait channel is read: assumed to be a timer wakeup, so waiting.
     { pid: 11, comm: 'node', kind: 'waiting', ticks: 94, state: 'R', wchan: 'ep_poll', syscall: '?', fds: [] },
     // On a CPU at the second look with no CPU gained, or asleep at the second look: waiting.
     { pid: 12, comm: 'node', kind: 'waiting', ticks: 0, state: 'R', wchan: '0', syscall: '?', fds: [] },
     { pid: 13, comm: 'node', kind: 'waiting', ticks: 94, state: 'S', wchan: '0', syscall: '?', fds: [] },
+    // Asleep at both looks with 45 ticks, under a fifth of one CPU over the 5 s default window: waiting.
+    { pid: 14, comm: 'node', kind: 'waiting', ticks: 45, state: 'S', wchan: '?', syscall: '?', fds: [] },
+  ]);
+  // The threshold scales with the window: over 2 s a fifth of one CPU is 40 ticks, so 45 is computing and 39 is not.
+  assert.deepEqual(classify([p(14, 10), p(15, 10)], [p(14, 55), p(15, 49)], { proc, windowMs: 2000 }), [
+    { pid: 14, comm: 'node', kind: 'computing', ticks: 45, state: 'S' },
+    { pid: 15, comm: 'node', kind: 'waiting', ticks: 39, state: 'S', wchan: '?', syscall: '?', fds: [] },
   ]);
   assert.deepEqual(describeActivity(activity.slice(0, 4)), [
     'pid=1 node: computing (+440 CPU ticks, state=R)',
@@ -583,6 +591,37 @@ test(
     assert.equal(gone(pids.noflags), false, 'the diagnosis ended a node that does not catch SIGUSR2');
   },
 );
+
+test('diagnose judges CPU time against the window it waited, not the 5 s default', async (t) => {
+  // A fake /proc with one node, asleep at both looks, that catches neither signal, so nothing is sent to its pid.
+  const proc = tmp();
+  const dir = join(proc, '4242');
+  mkdirSync(dir);
+  const stat = (utime) => `4242 (node) S 1 0 0 0 -1 0 0 0 0 0 ${utime} 1 0`;
+  writeFileSync(join(dir, 'stat'), stat(10));
+  const lines = [];
+  let looked = false;
+  const log = (line) => {
+    lines.push(line);
+    // The first look is printed before the wait; CPU time gained after it is what the second look sees.
+    if (!looked && line === '::endgroup::') {
+      looked = true;
+      writeFileSync(join(dir, 'stat'), stat(55));
+    }
+  };
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let done = false;
+  const run = diagnose(4242, tmp(), { proc, waitMs: 2000, log }).then(() => (done = true));
+  for (let step = 0; step < 100 && !done; step++) {
+    t.mock.timers.tick(50);
+    await new Promise((r) => setImmediate(r));
+  }
+  await run;
+  const out = lines.join('\n');
+  // 45 ticks in 2 s is over a fifth of one CPU (40 ticks); against the 5 s default's 100 it would read as waiting.
+  assert.match(out, /pid=4242 node: computing \(\+45 CPU ticks, state=S\)/, out);
+  assert.match(out, /inspector pid=4242: not opened; it does not catch SIGUSR1/, out);
+});
 
 // Limits: the trap line 10 s; the mocked loop has no real-time limit and took up to 13.7 s with 32 busy loops.
 test('each inspector wait runs to its limit and names it: inspectMs, its 5 s default, and the inspectorStack default', { timeout: 60_000 }, async (t) => {
