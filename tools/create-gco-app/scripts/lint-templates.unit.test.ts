@@ -99,7 +99,7 @@ describe('T1: uncoveredCells', () => {
     const tree = await tempDir();
     for (const rel of [
       'components/website/eslint.config.js',
-      'components/worker/eslint.config.js.eta',
+      'components/worker/base/eslint.config.js.eta',
       'components/mobile/eslint.config.mjs.eta',
       'components/durable-object/eslint.config.js',
       'root/e2e/eslint.config.js',
