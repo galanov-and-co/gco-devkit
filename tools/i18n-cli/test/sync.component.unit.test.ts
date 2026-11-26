@@ -156,9 +156,9 @@ describe('sync --component', () => {
     const root = copyFixture('web-mobile-worker');
     const spec = readJson<{ components: unknown[] }>(root, '.gco.spec.json');
     const siblings = [
-      { name: 'admin', type: 'worker', path: 'website/admin' },
+      { name: 'admin', type: 'worker', path: 'website/admin', i18n: true },
       // Its path starts with `website` but is not inside it.
-      { name: 'web-admin', type: 'worker', path: 'website-admin' },
+      { name: 'web-admin', type: 'worker', path: 'website-admin', i18n: true },
     ];
     writeJson(root, '.gco.spec.json', { ...spec, components: [...spec.components, ...siblings] });
     runSync(root);
@@ -188,7 +188,7 @@ describe('sync --component', () => {
     const before = readLock(path.join(root, LOCK_FILE)).files;
     expect(before[astro('admin')]).toBeDefined();
     expect(before[astro('website')]).toBeDefined();
-    writeJson(root, '.gco.spec.json', { ...spec, components: [...spec.components, { ...admin, type: 'worker' }] });
+    writeJson(root, '.gco.spec.json', { ...spec, components: [...spec.components, { ...admin, type: 'worker', i18n: true }] });
     expect(run('sync', '--component', 'admin', '--root', root)).toMatchObject({ status: 0, stderr: '' });
     const after = readLock(path.join(root, LOCK_FILE)).files;
     expect(after[astro('admin')]).toBeUndefined();

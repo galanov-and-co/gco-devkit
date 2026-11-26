@@ -46,12 +46,16 @@ Install it as a root devDependency: `pnpm add -D -w @galanov-and-co/i18n-cli`.
 | `i18n/brief.md` | you: who the product is for and how it speaks ([what to write](#the-brief-i18nbriefmd)) | yes |
 | `i18n/<tag>.json` | `sync` creates it empty; `translate` fills it | yes |
 | `i18n/translate.lock` | `sync` and `translate` | yes |
-| `i18n/resolved-sets.json` | `sync`: every component's languages in production | yes |
+| `i18n/resolved-sets.json` | `sync`: every component's languages in production, a Worker without `"i18n": true` included | yes |
 | website and Worker `src/i18n/locales.ts`, `src/i18n/messages.d.ts`, `src/i18n/catalog.ts`, `public/.assetsignore`; website `src/i18n/astro-i18n.ts` | `sync` | yes |
 | mobile `src/utils/i18n/{locales.ts,messages.d.ts,catalogs.ts,intl-data.ts}`, `expo-locales.json` | `sync` | yes |
 | website and Worker `public/_i18n/`, website `src/i18n/intl/`, mobile `src/utils/i18n/catalogs/`, `native-strings/` | `sync`, built from the catalogs | no: the template's `.gitignore` lists them |
 | website `src/i18n/picker-table.ts`, when English holds `web.picker.label` | `sync`: [the language picker's outputs](#the-language-pickers-outputs) | yes |
 | website `public/_i18n/offer/<tag>.json`, when English holds `web.picker.label` | `sync`, built from the catalogs | no: under `public/_i18n/` |
+
+A Worker in `.gco.spec.json` opts in to i18n with `"i18n": true`. The tool skips a Worker without it: no file in
+its directory, no FormatJS check, and `check` does not read it. It is still listed in `i18n/resolved-sets.json`
+with the product set, so `check --base` reads a base an older release synced.
 
 `src/i18n/catalog.ts` is one line, the `catalogFor` the component's server code imports:
 
@@ -132,7 +136,7 @@ gco-i18n sync --root ../.. --component <name>
   `i18n/resolved-sets.json`;
 - the lock records the named components' hashes and keeps every other recorded hash.
 
-A name the spec does not list exits 2. Without the flag `sync` is unchanged.
+A name the spec does not list, or a Worker without `"i18n": true`, exits 2. Without the flag `sync` is unchanged.
 
 Scoped runs may go at the same time: lefthook's parallel hooks run each component's `i18n:sync`, and so does
 `pnpm -r`. Each writes every file by rename, so a reader never sees a part, and two runs that both write
