@@ -272,6 +272,11 @@ describe('golden diffs per family', () => {
     expect(select([p('acceptance/inventory/scaffold-list.json')])).toMatchObject({ all: false, files: [] });
   });
 
+  it('the template lint gate alone selects nothing: Build setup runs it on every PR', () => {
+    expect(matchPath(p('scripts/lint-templates.ts'))).toMatchObject({ match: p('scripts/lint-templates.ts'), selects: [] });
+    expect(select([p('scripts/lint-templates.ts')])).toMatchObject({ all: false, files: [] });
+  });
+
   it('the root release manifest alone selects nothing', () => {
     expect(select(['.release-please-manifest.json'])).toMatchObject({ all: false, files: [] });
   });

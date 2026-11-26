@@ -52,9 +52,11 @@ jobs:
     # copies counted once: n=70, 63 green, 3 failed and 4 cancelled mid-run. The longest is 946 s, 31.5 min doubled,
     # so 35. With ci-install.mjs's one retry, a stall costs up to 125 s of silence (it checks every 5 s), about 5 s of
     # diagnosis plus up to 15 s for each computing node, and a second install, at most 300 s in the sample
-    # (gco-devkit#1236). With one computing node the longest setup plus one recovered stall ends by ~23 min, and a
-    # second stall fails the step.
-    timeout-minutes: 35
+    # (gco-devkit#1236). The fleet runs with the last step, `Lint the templates with the scaffold's ESLint`
+    # (gco-devkit#1323), started 2026-11-25 (UTC), n=3, took up to 997 s outside it, 33.2 min doubled, which keeps
+    # 35; the step adds its own 35, so 35 + 35. Departure from §13: twice the job's longest run (1,609 s) gives 55,
+    # less than 997 s plus one recovered install stall plus the step at its ceiling (about 59 min).
+    timeout-minutes: 70
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -89,8 +91,9 @@ jobs:
         run: node --test check-lint-scripts.test.mjs && node check-lint-scripts.mjs
 
       # ci-install.mjs runs `pnpm install` and, if it writes nothing for 2 minutes, prints the stalled processes'
-      # states and stacks, then installs once more from a clean tree. Every install in this file goes through it:
-      # a tsc under install's `prepare` sometimes never exits on the fleet (see the script's header).
+      # states and stacks, then installs once more from a clean tree. Every install in this file goes through it,
+      # except the two scaffold installs of `Lint the templates with the scaffold's ESLint` (see that step): a tsc
+      # under install's `prepare` sometimes never exits on the fleet (see the script's header).
       - name: Install dependencies
         run: node ci-install.mjs --frozen-lockfile
 
@@ -134,6 +137,19 @@ jobs:
         env:
           GCO_I18N_BENCH_BUDGET_MS: 13460
         run: pnpm -C tools/i18n-cli bench
+
+      # create-gco-app's `lint:code` ignores `templates/**`, so this is the fast gate that runs a generated project's
+      # own ESLint over the templates (gco-devkit#1323): it renders two scaffolds from this checkout, links its
+      # packages, installs, runs `openapi:codegen` and every workspace's `lint:code`. Last, as the slowest step and
+      # the only one that resolves packages from the registry, so a red here hides no other step's result. Its two
+      # installs skip ci-install.mjs: they run no `prepare` and no tsc (every @galanov-and-co package is a link: into
+      # this checkout), and this step's timeout bounds the render, codegen and lint as well as the installs. 2 x its
+      # longest measured run, rounded up to 5 (reusable-workflows.md §13): the fleet runs started 2026-11-25 (UTC),
+      # n=3, the longest 681 s, 22.7 min doubled, so 25. Departure from §13: plus 10 minutes for a release-age wait
+      # (`RELEASE_AGE_WAIT_LIMIT_MS`); none of the sampled runs waited.
+      - name: Lint the templates with the scaffold's ESLint
+        timeout-minutes: 35
+        run: pnpm -C tools/create-gco-app lint:templates
 
   test:
     name: Test shard (${{ matrix.shard }})
