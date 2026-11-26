@@ -1332,6 +1332,7 @@ interface ToolchainRule {
   matchFileNames?: string[];
   matchDepTypes?: string[];
   enabled?: boolean;
+  groupName?: string;
 }
 
 /**
@@ -1485,9 +1486,10 @@ describe('goose — the installed postgres-migrate pins every goose a scaffold r
     );
   });
 
-  it("Renovate never moves the program's toolchain line alone: it moves by hand with the scaffold's Go", async () => {
-    // Renovate's gomod manager proposes toolchain-line updates by default and go-line updates never, so left on it
-    // would move the program's toolchain past the scaffold's Go and turn its group PR red on every Go patch.
+  it("Renovate moves the program's toolchain line only in the go toolchain group, with the scaffold's Go", async () => {
+    // Renovate's gomod manager proposes toolchain-line updates by default, so a rule of its own would move the
+    // program's toolchain past the scaffold's Go and turn its PR red. The "go toolchain" group moves it on the same
+    // branch as the scaffold's go line and every golang tag (devkit-renovate-release-age.unit.test.ts).
     const rules =
       (JSON.parse(await readFile(path.join(DEVKIT_ROOT, 'renovate.json'), 'utf-8')) as { packageRules?: ToolchainRule[] })
         .packageRules ?? [];
@@ -1497,13 +1499,14 @@ describe('goose — the installed postgres-migrate pins every goose a scaffold r
       (r.matchFileNames === undefined || r.matchFileNames.includes(programGoMod)) &&
       (r.matchDepTypes === undefined || r.matchDepTypes.includes('toolchain'));
     // The last rule that decides it wins.
-    const deciding = rules.filter((r) => touchesToolchain(r) && r.enabled !== undefined).at(-1);
+    const deciding = rules.filter((r) => touchesToolchain(r) && (r.enabled !== undefined || r.groupName !== undefined)).at(-1);
     expect(deciding, `renovate.json: no rule decides the gomod toolchain update of ${programGoMod}`).toBeDefined();
     expect(deciding).toMatchObject({
       matchManagers: ['gomod'],
       matchFileNames: [programGoMod],
       matchDepTypes: ['toolchain'],
-      enabled: false,
+      groupName: 'go toolchain',
     });
+    expect(deciding?.enabled).not.toBe(false);
   });
 });
