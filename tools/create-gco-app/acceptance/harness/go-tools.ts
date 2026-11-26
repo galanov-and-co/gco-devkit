@@ -92,12 +92,13 @@ export const GO_INSTALL_RETRY_MS = [5_000, 15_000] as const;
 
 /**
  * Output of a `go install` that failed to reach the module proxy or the checksum database, not to
- * build: the TLS handshake timeout to sum.golang.org that turned a shard red (gco-devkit#1590), a
- * reset or refused connection, an i/o or client timeout, a failed DNS lookup, or a proxy 5xx. The
- * compiler's own "unexpected EOF" is left out on purpose: it is a build error.
+ * build: the TLS handshake timeout to sum.golang.org that turned a shard red (gco-devkit#1590); a
+ * connection reset, refused, timed out or unreachable; an i/o timeout or a client deadline; a DNS
+ * lookup that found no host, met a misbehaving server or failed temporarily; or a proxy 502, 503 or
+ * 504. The compiler's own "unexpected EOF" is left out on purpose: it is a build error.
  */
 const NETWORK_FAILURE =
-  /TLS handshake timeout|connection reset by peer|i\/o timeout|connection refused|no such host|context deadline exceeded|\b50[234] (?:Bad Gateway|Service Unavailable|Gateway Timeout)\b/i;
+  /TLS handshake timeout|connection reset by peer|connection refused|connection timed out|network is unreachable|i\/o timeout|context deadline exceeded|no such host|server misbehaving|Temporary failure in name resolution|\b50[234] (?:Bad Gateway|Service Unavailable|Gateway Timeout)\b/;
 
 const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
