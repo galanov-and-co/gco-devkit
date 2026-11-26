@@ -16,7 +16,8 @@ const NO_MAX_TIER: RuleResult = {
 
 /**
  * i18n — the `.gco.spec.json` `i18n` block is the i18n tool's: the rule runs its preflight, and adds the bundle-input
- * gate in each Worker build and the pseudo-locale sweep and scans being wired.
+ * gate in each Worker build and the pseudo-locale sweep and scans being wired. Neither asks anything of a Worker without
+ * `"i18n": true` (`carriesI18n`).
  */
 export const i18nRule: Rule = {
   name: 'i18n',

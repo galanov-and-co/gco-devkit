@@ -91,12 +91,12 @@ gives. The doctor does not depend on the tool, whose dependencies it would
 otherwise carry into every project.
 
 The rule also asks for the bundle-input gate in every component whose build
-makes a Worker script: a `worker`, and a `website` that
+makes a Worker script: a `worker` with `"i18n": true`, and a `website` that
 depends on `@astrojs/cloudflare` (SSR mode). Its `build` script, or a script that
 `build` runs by name (`pnpm <script>`, `pnpm run <script>`, `npm run <script>`,
 each with one-token flags such as `--silent`), must run `gco-i18n bundle-inputs`.
 A static website, a mobile app and a Go service build no Worker script and are
-not asked. The check reads the script text: it does not see the order of the
+not asked, nor is a Worker without `"i18n": true`, which carries no catalog. The check reads the script text: it does not see the order of the
 commands or whether a failure stops the build, so `gco-i18n bundle-inputs || true`,
 or the gate placed before the build, passes it. A flag whose value is a separate
 token is read as the script name: `pnpm --filter web build` is followed to `web`,
@@ -109,7 +109,7 @@ product turns it on and a removed one leaves every job green. A product with a w
 `enable-pseudo-scan: true` (the YAML `true`, or the string `'true'`; an expression does not count) for its
 directory: a website `gco-website-ci.yml` and `gco-website-deploy-production.yml` (`website-path`, default
 `website`), a Worker `gco-workers-ci.yml` and `gco-workers-deploy.yml`, a mobile app `gco-mobile-ci.yml`
-(`service-path`). A caller is matched by the `galanov-and-co/gco-devkit` reusable it calls, at any ref, and the
+(`service-path`); a Worker without `"i18n": true` is not asked. A caller is matched by the `galanov-and-co/gco-devkit` reusable it calls, at any ref, and the
 inputs it passes, never by its own file name; a fork's copy and a job whose `if` is the literal `false` do not count.
 A deploy's path given as an expression, as a deploy chosen at dispatch passes it, covers every component of the type;
 a CI caller's does not. A workflow that does not parse is reported, and while one does not, no caller is reported
