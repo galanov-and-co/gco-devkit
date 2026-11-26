@@ -1368,7 +1368,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
  * check passes — the POSITIVE half of the §6.3 gco-doctor lifecycle.
  * gco-doctor flags these placeholder classes:
  *  1. text tokens — `__PLACEHOLDER_*__` (meta descriptions, theme color), the
- *     D1 `database_id = "placeholder-replace-with-actual-id"` in `wrangler.toml`,
+ *     D1 `database_id = "placeholder-replace-with-<db>-actual-id"` in `wrangler.toml`,
  *     and the mobile `app.config.ts` `REPLACE_WITH_*` markers (EAS project id,
  *     Sentry org/project);
  *  2. template image files — website logo/favicon AND mobile app-icon/splash —
@@ -1464,10 +1464,11 @@ async function replacePlaceholders(projectDir: string): Promise<void> {
             /__PLACEHOLDER_[A-Z_]+__/g,
             'A real production value for acceptance testing purposes here.',
           )
-          // D1 database IDs: `placeholder-replace-with-{actual,staging,
-          // production}-id`.
+          // D1 database IDs: `placeholder-replace-with-<db>-actual-id`
+          // locally, `placeholder-replace-with-{staging,production}-id` per
+          // env; a D1 name may hold digits and `_`.
           .replace(
-            /placeholder-replace-with-[a-z-]*id/g,
+            /placeholder-replace-with-[a-z0-9_-]*id/g,
             't3-acceptance-real-d1-database-id',
           )
           // Mobile `app.config.ts` REPLACE_WITH_* markers (EAS project id in

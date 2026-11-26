@@ -1,2 +1,0 @@
-/** D1 database session for <%= it.binding.name %> created by d1SessionMiddleware (read replication). */
-d1_<%= it.binding.name %>: D1Database;

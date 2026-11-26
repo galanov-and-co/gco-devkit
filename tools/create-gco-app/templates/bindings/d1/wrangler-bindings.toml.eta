@@ -1,6 +1,6 @@
 [[d1_databases]]
 binding = "DB_<%= it.binding.name.toUpperCase() %>"
 database_name = "<%= it.binding.name %>-db"
-database_id = "placeholder-replace-with-actual-id"
+database_id = "placeholder-replace-with-<%= it.binding.name %>-actual-id"
 migrations_dir = "../../d1/<%= it.binding.name %>/public/migrations"
 

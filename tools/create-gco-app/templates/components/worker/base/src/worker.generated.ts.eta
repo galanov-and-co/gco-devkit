@@ -1,0 +1,14 @@
+<%= it.marks.generatedTs %>
+/**
+ * This worker's bindings, as `.gco.spec.json` records them: each one's env name, kind and,
+ * for a D1 database, its package. `create-gco-app add binding` rewrites this file whole; the
+ * env schema, the app types, the lint config, the test env and the tests read it, so a new
+ * binding reaches them with no edit to any of them.
+ */
+<% if ((it.bindings || []).length === 0) { -%>
+export const bindings = [] as const;
+<% } else { -%>
+export const bindings = [
+<%= it.slot('generated-binding', { indent: '  ' }) -%>
+] as const;
+<% } -%>

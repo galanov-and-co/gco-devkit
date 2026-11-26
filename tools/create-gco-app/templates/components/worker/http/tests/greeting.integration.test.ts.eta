@@ -11,15 +11,6 @@ import { catalogFor } from '@/i18n/catalog';
 import { DEFAULT_LOCALE, LOCALES, USER_FACING_LOCALES } from '@/i18n/locales';
 import app, { createApp } from '@/index';
 
-<% const dbs = it.componentDatabases || []; -%>
-<% if (dbs.length > 0) { -%>
-function createMockDbBinding(): D1Database {
-  return {
-    withSession: () => ({ _tag: 'D1Session' }) as unknown as D1Database,
-  } as unknown as D1Database;
-}
-
-<% } -%>
 /** The pseudo-locales `sync` resolves: their catalogs never upload, so the Worker answers them in the default. */
 const PSEUDO = LOCALES.filter((tag) => !(USER_FACING_LOCALES as readonly string[]).includes(tag));
 
@@ -38,16 +29,7 @@ function request(
       `/edge/<%= it.componentName %>${path}`,
       { headers: { 'Accept-Language': acceptLanguage } },
       {
-<% if (dbs.length === 0) { -%>
         ...makeTestEnv({ I18N_MODE: mode }),
-<% } else { -%>
-        ...makeTestEnv(
-          {
-<%= it.slot('test-mock-binding', { indent: '            ' }) -%>
-          },
-          { I18N_MODE: mode },
-        ),
-<% } -%>
         ASSETS: env.ASSETS,
       },
     ),

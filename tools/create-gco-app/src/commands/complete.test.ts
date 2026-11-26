@@ -353,6 +353,61 @@ describe('computeCompletions — add schema and add database (dynamic)', () => {
   });
 });
 
+// ─── Dynamic completion: add binding <component> <kind> <target> ─────────────
+
+describe('computeCompletions — add binding (dynamic)', () => {
+  let projectRoot: string;
+  let originalCwd: string;
+
+  beforeEach(async () => {
+    originalCwd = process.cwd();
+    projectRoot = path.join(tmpdir(), `cga-complete-binding-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    await mkdir(projectRoot, { recursive: true });
+    await writeFile(path.join(projectRoot, 'package.json'), JSON.stringify({ name: 'test' }), 'utf-8');
+    await writeFile(
+      path.join(projectRoot, '.gco.spec.json'),
+      JSON.stringify({
+        org: 'test',
+        domain: 'test.dev',
+        components: [
+          { name: 'api', type: 'worker', path: 'edge/workers/api', bindings: [] },
+          { name: 'svc', type: 'go', path: 'server/go/svc', databases: [] },
+        ],
+        databases: [
+          { type: 'd1', name: 'main', path: 'edge/d1/main', schemas: ['main'] },
+          { type: 'd1', name: 'audit', path: 'edge/d1/audit', schemas: ['audit'] },
+          { type: 'postgres', name: 'core', path: 'server/postgres/core', schemas: ['public'] },
+        ],
+      }),
+      'utf-8',
+    );
+    process.chdir(projectRoot);
+  });
+
+  afterEach(async () => {
+    process.chdir(originalCwd);
+    await rm(projectRoot, { recursive: true, force: true });
+  });
+
+  it('offers the components a binding can go on', async () => {
+    expect((await computeCompletions(['add', 'binding', ''])).sort()).toEqual(['api', 'svc']);
+  });
+
+  it("offers a worker the binding kinds, then that kind's targets", async () => {
+    expect(await computeCompletions(['add', 'binding', 'api', ''])).toEqual(['d1']);
+    expect((await computeCompletions(['add', 'binding', 'api', 'd1', ''])).sort()).toEqual(['audit', 'main']);
+  });
+
+  it('offers a Go service its Postgres database and nothing after it', async () => {
+    expect(await computeCompletions(['add', 'binding', 'svc', ''])).toEqual(['core']);
+    expect(await computeCompletions(['add', 'binding', 'svc', 'core', ''])).toEqual([]);
+  });
+
+  it('offers nothing for a component the manifest does not hold', async () => {
+    expect(await computeCompletions(['add', 'binding', 'web', ''])).toEqual([]);
+  });
+});
+
 // ─── End-to-end: Commander wiring + completion <shell> stubs ────────────────
 
 describe('__complete (CLI end-to-end)', () => {

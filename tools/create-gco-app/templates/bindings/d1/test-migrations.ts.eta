@@ -1,3 +1,0 @@
-<% for (const schema of (it.binding.schemas || ['public'])) { -%>
-readD1Migrations(path.join(projectRoot, '../../d1/<%= it.binding.name %>/<%= schema %>/migrations')),
-<% } -%>

@@ -24,6 +24,7 @@ import {
   addComponent,
   addDatabase,
   addSchema,
+  type BindingTarget,
 } from '../../src/add.js';
 import { useLocalDeps } from '../../src/dev/deps.js';
 import { nodeReleaseAgeDeps } from '../../src/release-age/node-deps.js';
@@ -283,9 +284,9 @@ export async function addSchemaTo(
 export async function addBindingTo(
   scaffold: GeneratedScaffold,
   componentName: string,
-  dbName: string,
+  target: BindingTarget,
 ): Promise<void> {
-  await addBinding(componentName, dbName, { projectRoot: scaffold.projectDir });
+  await addBinding(componentName, target, { projectRoot: scaffold.projectDir });
 }
 
 // ─── Entry point 3: real CLI subprocess ──────────────────────────────────────

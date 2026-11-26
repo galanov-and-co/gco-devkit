@@ -5,5 +5,7 @@ CHANGELOG.md
 /src/i18n/locales.ts
 /src/i18n/messages.d.ts
 /src/i18n/catalog.ts
+# Written whole by `create-gco-app add`, one binding per line, which gco-doctor reads line by line
+/src/worker.generated.ts
 # Wrangler's local state, and the build's metafile (`.wrangler/build/meta.json`)
 .wrangler/

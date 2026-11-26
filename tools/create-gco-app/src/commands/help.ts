@@ -37,7 +37,8 @@ COMMANDS
                                           One Postgres database per project: a new module is a schema in it
       add schema   <db-name> <schema>     New schema in an existing database
                    [--type d1|postgres]   Which one, when a D1 and a Postgres share the name
-      add binding  <component> <db>       Bind a worker→d1, or a go service to its one postgres
+      add binding  <worker> d1 <db> | <go-service> <db>
+                                          Bind a worker to a D1, or a go service to its one postgres
 
   dev use-local-deps
     Point @galanov-and-co/* dependencies at a local gco-devkit checkout.

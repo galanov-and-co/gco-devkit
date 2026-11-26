@@ -62,7 +62,6 @@ head_sampling_rate = 1
 enabled = true
 head_sampling_rate = 1
 
-<%= it.slot('wrangler-staging') -%>
 [env.production]
 name = "<%= it.workerPrefix %>-<%= it.componentName %>-production"
 main = "dist/index.js"
@@ -86,10 +85,11 @@ head_sampling_rate = 1
 enabled = true
 head_sampling_rate = 1
 
-<%= it.slot('wrangler-production') -%>
 # --- Bindings ---
+# `create-gco-app add binding` writes every environment's bindings into the generated region at the end
+# of this file and rewrites it whole, keeping each `database_id` filled in there. Write your own
+# bindings above it.
 
-<%= it.slot('wrangler-bindings') -%>
 # [kv_namespaces]
 # binding = "MY_KV"
 # id = "xxx"
@@ -97,3 +97,9 @@ head_sampling_rate = 1
 # [[r2_buckets]]
 # binding = "MY_BUCKET"
 # bucket_name = "my-bucket"
+
+<%= it.marks.bindingsBegin %>
+<%= it.slot('wrangler-bindings') -%>
+<%= it.slot('wrangler-staging') -%>
+<%= it.slot('wrangler-production') -%>
+<%= it.marks.bindingsEnd %>

@@ -17,16 +17,19 @@ import { describe, expect, it } from 'vitest';
 
 import type { ArchImportEntry, ModuleImportEntry, SqlStringEntry } from './helpers/architecture';
 
+import { bindings } from '@/worker.generated.js';
+
 declare const __ARCH_IMPORTS__: ArchImportEntry[];
 declare const __MODULE_IMPORTS__: ModuleImportEntry[];
 declare const __SQL_STRINGS__: SqlStringEntry[];
 
-<% const dbs = it.componentDatabases || []; -%>
-<% if (dbs.length > 0) { -%>
-/** Schema package paths owned by this worker (one per bound D1). */
-const SCHEMA_PACKAGES = [
-<%= it.slot('schema-package', { indent: '  ' }) -%>
-] as const;
+/** The generated list, read through its common shape: an empty list's element type is `never`. */
+const listed: readonly { readonly kind: string; readonly package: string }[] = bindings;
+
+/** Schema package paths owned by this worker (one per bound D1, from `worker.generated.ts`). */
+const SCHEMA_PACKAGES = listed
+  .filter((binding) => binding.kind === 'd1')
+  .map((binding) => `${binding.package}/schema`);
 
 describe('architectural fitness: schema ownership', () => {
   it('should have schema import data (zero or more entries)', () => {
@@ -67,14 +70,6 @@ describe('architectural fitness: schema ownership', () => {
   }
 });
 
-<% } else { -%>
-describe('architectural fitness: schema ownership', () => {
-  it('has no schema ownership rule (worker has no bound D1 databases)', () => {
-    expect(__ARCH_IMPORTS__.length).toBeGreaterThanOrEqual(0);
-  });
-});
-
-<% } -%>
 // ---------------------------------------------------------------------------
 // Dependency direction — no cycles between domain modules (portfolio/rules/workers/modulith.md §9)
 // ---------------------------------------------------------------------------

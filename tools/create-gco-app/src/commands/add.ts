@@ -22,12 +22,20 @@ const ADD_CODEGEN_PENDING_NOTICE =
   'This add changed packages/openapi/config.yaml, and its OpenAPI code is not generated yet: run `pnpm install`, ' +
   'then `pnpm openapi:codegen`, before you commit, or the `openapi-codegen-check` hook refuses it.';
 
+/** Each verb's most positional arguments, and its usage line. */
+const USAGE: Readonly<Record<string, { max: number; text: string }>> = {
+  binding: { max: 3, text: 'add binding <worker> d1 <dbName> | add binding <goService> <postgresDbName>' },
+  database: { max: 2, text: 'add database <d1|postgres> <name>' },
+  schema: { max: 2, text: 'add schema <dbName> <schemaName> [--type d1|postgres]' },
+};
+
 export function registerAdd(program: Command): void {
   program
-    .command('add <verb> <arg1> [arg2]')
+    .command('add <verb> <args...>')
     .description('Add a component, database, schema, or binding to an existing project')
     .option('--type <d1|postgres>', 'add schema: the database type, when a D1 and a Postgres database share the name')
-    .action(async (verb: string, arg1: string, arg2: string | undefined, options: { type?: string }) => {
+    .action(async (verb: string, args: string[], options: { type?: string }) => {
+      const [arg1, arg2] = args as [string, string | undefined];
       if (options.type !== undefined && verb !== 'schema') {
         console.error(`--type applies to add schema alone: add schema <dbName> <schemaName> [--type d1|postgres]`);
         process.exit(1);
@@ -36,14 +44,21 @@ export function registerAdd(program: Command): void {
         console.error(`--type takes d1 or postgres, not "${options.type}"`);
         process.exit(1);
       }
+      const usage = USAGE[verb] ?? (COMPONENT_TYPES.includes(verb as ComponentType) ? { max: 1, text: `add ${verb} <name>` } : undefined);
+      if (usage !== undefined && args.length > usage.max) {
+        console.error(`Usage: ${usage.text}`);
+        process.exit(1);
+      }
       if (verb === 'binding') {
-        if (!arg2) {
-          console.error(`Usage: add binding <componentName> <dbName>`);
+        if (args.length < 2) {
+          console.error(`Usage: ${USAGE['binding']!.text}`);
           process.exit(1);
         }
+        // A worker names its binding's kind (`api d1 audit`); a Go service its Postgres database alone (`svc core`).
+        const target = args.length === 3 ? { kind: args[1]!, to: args[2]! } : { to: args[1]! };
 
         try {
-          const result = await addBinding(arg1, arg2);
+          const result = await addBinding(arg1, target);
           console.log(
             `\nBound ${result.component.type}/${result.component.name} → ${result.db.type}/${result.db.name} in ${result.projectRoot}`,
           );

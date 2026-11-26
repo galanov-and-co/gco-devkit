@@ -4,7 +4,7 @@
  * A whole file opens with `WHOLE_FILE_MARK`; `release.yml` opens with `RELEASE_BEGIN_MARK`
  * and closes its generated part with `RELEASE_END_MARK` after its last job. Text an
  * existing `release.yml` holds after its end mark is a product's own, and survives a
- * re-render.
+ * re-render. An existing file without its marks is refused, naming it.
  */
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -204,24 +204,60 @@ describe("release.yml's text after the end mark", () => {
     expect(after).toContain('  notify:');
   });
 
-  it('reads an end mark only at the start of a line', async () => {
+  it('reads an end mark only at the start of a line, refusing a file whose only one is indented', async () => {
     const first = (await render(WEBSITE_ONLY)).get('release.yml')!;
-    const target = await seedRelease(
-      first.replace(`${RELEASE_END_MARK}\n`, `  ${RELEASE_END_MARK}\n`) + PRODUCT_JOB,
-    );
+    const seeded = first.replace(`${RELEASE_END_MARK}\n`, `  ${RELEASE_END_MARK}\n`) + PRODUCT_JOB;
+    const target = await seedRelease(seeded);
 
-    await renderWorkflows(root, WEBSITE_ONLY);
-
-    expect(await readFile(target, 'utf-8')).toBe(first);
+    await expect(renderWorkflows(root, WEBSITE_ONLY)).rejects.toThrow(/\.github\/workflows\/release\.yml/);
+    expect(await readFile(target, 'utf-8')).toBe(seeded);
   });
 
-  it('writes a file without the end mark as before, keeping nothing of it', async () => {
-    const target = await seedRelease('name: hand-written\njobs:\n  mine:\n    runs-on: ubuntu-latest\n');
+  it('refuses a file without the end mark, naming it, and writes no workflow file', async () => {
+    const seeded = 'name: hand-written\njobs:\n  mine:\n    runs-on: ubuntu-latest\n';
+    const target = await seedRelease(seeded);
 
-    await renderWorkflows(root, WEBSITE_ONLY);
+    await expect(renderWorkflows(root, WEBSITE_ONLY)).rejects.toThrow(/\.github\/workflows\/release\.yml/);
+    expect(await readFile(target, 'utf-8')).toBe(seeded);
+    expect(await readdir(path.dirname(target))).toEqual(['release.yml']);
+  });
+});
 
-    const after = await readFile(target, 'utf-8');
-    expect(after).not.toContain('hand-written');
-    expect(after.endsWith(`${RELEASE_END_MARK}\n`)).toBe(true);
+describe('a workflow file other than release.yml', () => {
+  async function seed(name: string, text: string): Promise<string> {
+    const target = path.join(root, '.github', 'workflows', name);
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, text, 'utf-8');
+    return target;
+  }
+
+  it("refuses, naming it, a product's own file under a name a template renders", async () => {
+    // Shaped like a product that keeps its own staging deploy under the generated name.
+    const own = 'name: Deploy staging\non:\n  workflow_dispatch: {}\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n';
+    const target = await seed('deploy-staging.yml', own);
+
+    await expect(renderWorkflows(root, WEBSITE_ONLY)).rejects.toThrow(/\.github\/workflows\/deploy-staging\.yml/);
+    expect(await readFile(target, 'utf-8')).toBe(own);
+  });
+
+  it('writes a missing file and rewrites a marked one whole', async () => {
+    const first = await render(WEBSITE_ONLY);
+    const name = [...first.keys()].find((file) => file !== 'release.yml')!;
+    const target = path.join(root, '.github', 'workflows', name);
+    await writeFile(target, `${WHOLE_FILE_MARK}\nname: stale\n`, 'utf-8');
+    await rm(path.join(root, '.github', 'workflows', 'release.yml'));
+
+    const again = await render(WEBSITE_ONLY);
+
+    expect(again).toEqual(first);
+  });
+
+  it("leaves a product's own file under a name no template renders", async () => {
+    const own = 'name: Nightly\non:\n  schedule: [{ cron: "0 3 * * *" }]\n';
+    const target = await seed('product-nightly.yml', own);
+
+    await renderWorkflows(root, EVERY_TYPE);
+
+    expect(await readFile(target, 'utf-8')).toBe(own);
   });
 });

@@ -9,6 +9,8 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+import { bindings } from '../../src/worker.generated.js';
+
 /** A single domain file's schema import data. */
 export interface ArchImportEntry {
   domain: string;
@@ -34,16 +36,16 @@ export interface SqlStringEntry {
 /** Directories that are infrastructure, not domain modules. */
 const INFRASTRUCTURE_DIRS = new Set(['generated', 'i18n', 'middleware']);
 
-<% const dbs = it.componentDatabases || []; -%>
-<% if (dbs.length === 0) { -%>
-/** No D1 schema packages are bound to this worker. */
-const SCHEMA_IMPORT_PATTERNS: RegExp[] = [];
-<% } else { -%>
-/** Pattern matchers — one per bound D1 schema package. */
-const SCHEMA_IMPORT_PATTERNS: RegExp[] = [
-<%= it.slot('schema-import-pattern', { indent: '  ' }) -%>
-];
-<% } -%>
+/** The generated list, read through its common shape: an empty list's element type is `never`. */
+const listed: readonly { readonly kind: string; readonly package: string }[] = bindings;
+
+/** Pattern matchers — one per bound D1 schema package (`worker.generated.ts`). */
+const SCHEMA_IMPORT_PATTERNS: RegExp[] = listed
+  .filter((binding) => binding.kind === 'd1')
+  .map(
+    (binding) =>
+      new RegExp(`${binding.package.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/schema\\S*`, 'g'),
+  );
 
 const SRC_DIR = resolve(import.meta.dirname, '../../src');
 

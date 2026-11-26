@@ -1,4 +1,4 @@
-<% const hasD1 = (it.databases || []).some(d => d.type === 'd1'); -%>
+<% const boundD1s = (it.componentDatabases || []).filter(d => d.type === 'd1'); -%>
 <% const hasPackages = it.hasComponentType && (it.hasComponentType.worker || it.hasComponentType.go); -%>
 name: <%= it.componentName %> - CI
 
@@ -10,8 +10,8 @@ on:
 <% if (hasPackages) { -%>
       - 'packages/**'
 <% } -%>
-<% if (hasD1) { -%>
-      - 'edge/d1/**'
+<% for (const d1 of boundD1s) { -%>
+      - '<%= d1.path %>/**'
 <% } -%>
       - 'i18n/**'
       - '.gco.spec.json'
@@ -22,8 +22,8 @@ on:
 <% if (hasPackages) { -%>
       - 'packages/**'
 <% } -%>
-<% if (hasD1) { -%>
-      - 'edge/d1/**'
+<% for (const d1 of boundD1s) { -%>
+      - '<%= d1.path %>/**'
 <% } -%>
       - 'i18n/**'
       - '.gco.spec.json'

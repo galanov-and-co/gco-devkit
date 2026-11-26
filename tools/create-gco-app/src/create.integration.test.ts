@@ -2312,7 +2312,7 @@ describe('createProject — single compose.yaml', () => {
 
     const readme = await readText(path.join(targetDir, 'README.md'));
     expect(readme).toContain('**worker/api** has no d1 binding');
-    expect(readme).toContain('create-gco-app add binding api <d1-name>');
+    expect(readme).toContain('create-gco-app add binding api d1 <d1-name>');
   });
 
   it('unambiguous + stateless: no unbound notice, no README section', async () => {

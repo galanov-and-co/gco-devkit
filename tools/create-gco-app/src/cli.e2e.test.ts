@@ -893,7 +893,7 @@ describe('project check', () => {
     ['add worker', ['add', 'worker', 'second']],
     ['add database', ['add', 'database', 'd1', 'audit']],
     ['add schema', ['add', 'schema', 'main', 'extra']],
-    ['add binding', ['add', 'binding', 'api', 'main']],
+    ['add binding', ['add', 'binding', 'api', 'd1', 'main']],
     ['dev use-local-deps', ['dev', 'use-local-deps', '--devkit-path', path.join(import.meta.dirname, '../../..'), '--dry-run']],
     ['dev use-published-deps', ['dev', 'use-published-deps', '--dry-run']],
   ];
@@ -955,6 +955,28 @@ describe('project check', () => {
     expect(linked.exitCode, linked.stderr).toBe(0);
     await editSpec(dir, moveApi);
     await refuses('dev use-published-deps', ['dev', 'use-published-deps']);
+  }, 300_000);
+
+  it("every command refuses a worker without its generated file or region, naming both, and writes nothing", async () => {
+    const dir = await scaffold();
+    await rm(path.join(dir, 'edge/workers/api/src/worker.generated.ts'));
+    const wranglerPath = path.join(dir, 'edge/workers/api/wrangler.toml');
+    const wrangler = await readFile(wranglerPath, 'utf-8');
+    await writeFile(wranglerPath, wrangler.slice(0, wrangler.indexOf('# BEGIN generated: bindings')), 'utf-8');
+    const treeOf = async (): Promise<Record<string, string>> => {
+      const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+      const files = entries.filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name));
+      return Object.fromEntries(await Promise.all(files.map(async (f): Promise<[string, string]> => [path.relative(dir, f), await readFile(f, 'base64')])));
+    };
+    const before = await treeOf();
+
+    for (const [label, args] of COMMANDS) {
+      const result = await runCLI(args, { cwd: dir });
+      expect(result.exitCode, `${label}: ${result.stdout}`).not.toBe(0);
+      expect(result.stderr, label).toContain('edge/workers/api/src/worker.generated.ts is missing');
+      expect(result.stderr, label).toContain('edge/workers/api/wrangler.toml holds no generated bindings region');
+      expect(await treeOf(), label).toEqual(before);
+    }
   }, 300_000);
 
   it('names each mismatch in one refusal', async () => {

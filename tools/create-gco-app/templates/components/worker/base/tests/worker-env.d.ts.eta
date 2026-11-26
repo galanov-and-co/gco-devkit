@@ -5,13 +5,21 @@
  *
  * Extends the `Cloudflare.Env` namespace to declare bindings that miniflare
  * provides during tests, matching the wrangler.toml config and miniflare
- * bindings in vitest config files.
+ * bindings in vitest config files. Each D1 binding comes from
+ * `src/worker.generated.ts`, through a type alias.
  */
 declare namespace Cloudflare {
-  interface Env {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-imports -- import() required to keep this file as a global script
+  type GeneratedBinding = (typeof import('../src/worker.generated.js').bindings)[number];
+  type GeneratedD1Env = Record<Extract<GeneratedBinding, { kind: 'd1' }>['name'], D1Database>;
+
+  interface Env extends GeneratedD1Env {
     ASSETS: Fetcher;
-<%= it.slot('test-env-field', { indent: '    ' }) -%>
-    // eslint-disable-next-line @typescript-eslint/consistent-type-imports -- import() required to keep this file as a global script
-    TEST_MIGRATIONS: import('cloudflare:test').D1Migration[];
+    /** Each D1 binding's own migrations, by its env name (`tests/helpers/vitest-runtime-helpers.ts`). */
+    TEST_MIGRATIONS: Record<
+      keyof GeneratedD1Env,
+      // eslint-disable-next-line @typescript-eslint/consistent-type-imports -- import() required to keep this file as a global script
+      import('cloudflare:test').D1Migration[]
+    >;
   }
 }

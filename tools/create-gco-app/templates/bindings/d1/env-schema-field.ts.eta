@@ -1,3 +1,0 @@
-DB_<%= it.binding.name.toUpperCase() %>: z.custom<D1Database>((val) => val !== undefined && val !== null, {
-  message: 'DB_<%= it.binding.name.toUpperCase() %> binding is required',
-}),

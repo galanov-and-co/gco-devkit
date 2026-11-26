@@ -111,15 +111,15 @@ async function assertScoped(scaffold: GeneratedScaffold, component: SpecComponen
   for (const line of direct) {
     expect(line, `${label}: Dockerfile sync`).toContain(` ${scope}`);
   }
-  // The website image reaches sync through its scoped script; the Worker image calls the tool directly.
-  const viaScript = lines.filter((line) => /\bpnpm (run )?(i18n:sync|build)\b/.test(line));
+  // Both images reach sync through the component's scoped script, never by calling the tool directly.
+  expect(direct, `${label}: no direct sync`).toEqual([]);
+  const viaScript = lines.filter((line) => /\bpnpm (.* )?(run )?(i18n:sync|build)\b/.test(line));
   if (component.type === 'website') {
     expect(lines, `${label}: dev stage sync`).toContain('RUN pnpm i18n:sync');
-    expect(direct, `${label}: no direct sync`).toEqual([]);
     expect(viaScript.length, `${label}: dev sync and build`).toBe(2);
   } else {
-    expect(direct, `${label}: one direct sync`).toEqual([
-      `RUN pnpm --dir ${component.path} exec gco-i18n sync --root /app ${scope}`,
+    expect(viaScript, `${label}: one sync through the script`).toEqual([
+      `RUN pnpm --dir ${component.path} run --if-present i18n:sync`,
     ]);
   }
   invocations += direct.length + viaScript.length;

@@ -8,15 +8,6 @@ import type { AppBindings } from '@/env';
 import { DEFAULT_LOCALE } from '@/i18n/locales';
 import { createApp } from '@/index';
 
-<% const dbs = it.componentDatabases || []; -%>
-<% if (dbs.length > 0) { -%>
-function createMockDbBinding(): D1Database {
-  return {
-    withSession: () => ({ _tag: 'D1Session' }) as unknown as D1Database,
-  } as unknown as D1Database;
-}
-
-<% } -%>
 /** A request to `worker` with the env `makeTestEnv` makes. */
 function request(worker: Hono<AppBindings>, path: string): Promise<Response> {
   return Promise.resolve(
@@ -24,13 +15,7 @@ function request(worker: Hono<AppBindings>, path: string): Promise<Response> {
       `/edge/<%= it.componentName %>${path}`,
       { headers: { 'Accept-Language': DEFAULT_LOCALE } },
       {
-<% if (dbs.length === 0) { -%>
         ...makeTestEnv(),
-<% } else { -%>
-        ...makeTestEnv({
-<%= it.slot('test-mock-binding', { indent: '          ' }) -%>
-        }),
-<% } -%>
         ASSETS: env.ASSETS,
       },
     ),
