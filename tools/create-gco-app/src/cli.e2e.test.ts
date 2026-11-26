@@ -498,10 +498,11 @@ describe('runPnpm', () => {
   // With no terminal, pnpm 11.28.11 starts the exec'd node in a process group of its own, which the group kill
   // does not reach. pnpm then starts a watchdog that kills that group once pnpm dies. A kill that lands between those
   // two spawns leaves the node running with the pipes until its sleep ends: 6.5-6.6 s on loaded runners with a 5 s
-  // sleep (gco-devkit#1417). That kill can land before the node has run any of its code, so the node cannot learn
-  // from its own parent that it was orphaned. It watches the group the timeout killed instead: the test writes that
-  // group's id to `run-group` once the run has started, and the node exits once no process of that group is left. If
-  // a process of the group outlives the kill, the node sleeps 20 s and holds the pipes, far past the bound below.
+  // sleep (gco-devkit#1417). That kill can land before the node has run any of its code, so a parent pid the node
+  // reads at its start may already be its reaper's and never change. Nor is the reaper always pid 1: an orphan goes to
+  // the nearest subreaper. So the node watches the group the timeout killed: the test writes that group's id to
+  // `run-group` once the run has started, and the node exits once no process of that group is left. If a process of
+  // the group outlives the kill, the node sleeps 20 s and holds the pipes, far past the bound below.
   const EXIT_WITH_RUN_GROUP = [
     "const fs = require('node:fs');",
     'setInterval(() => {',
