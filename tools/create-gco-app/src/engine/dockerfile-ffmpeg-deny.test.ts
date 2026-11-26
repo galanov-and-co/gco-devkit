@@ -24,7 +24,7 @@ const DENIED_LINE = '  ffmpeg-static: false';
 
 const DOCKERFILES: readonly [string, TemplateContext][] = [
   ['components/website/Dockerfile.eta', { ...fixtureContext, componentName: 'main', componentPath: 'website/main' }],
-  ['components/worker/Dockerfile.eta', fixtureContext],
+  ['components/worker/base/Dockerfile.eta', fixtureContext],
   ['databases/postgres/Dockerfile.eta', { ...fixtureContext, dbName: 'core', dbPath: 'server/postgres/core', schemaName: 'public' }],
   ['databases/d1/Dockerfile.eta', { ...fixtureContext, dbName: 'main', dbPath: 'edge/d1/main', schemaName: 'public' }],
 ];

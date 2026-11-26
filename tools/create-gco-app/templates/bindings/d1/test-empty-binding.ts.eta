@@ -1,0 +1,1 @@
+DB_<%= it.binding.name.toUpperCase() %>: {} as unknown as D1Database,

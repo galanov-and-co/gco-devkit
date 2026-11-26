@@ -10,19 +10,17 @@
  * No devkit workflow runs a scaffolded project's hooks, so this test is the gate on a
  * hook naming a script the template does not ship.
  */
-import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as yaml from 'yaml';
 import { renderTemplate } from '../../engine/template.js';
 import { fixtureContext } from '../../engine/template-fixture.js';
 import type { Component } from '../../engine/template.js';
+import { componentTemplateFiles } from '../layers.js';
 import { updateLefthook } from './lefthook.js';
 
-const TEMPLATES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../templates');
 
 interface Row {
   component: Component;
@@ -70,7 +68,8 @@ async function unitHookRun(component: Component): Promise<string> {
 }
 
 async function scripts(component: Component): Promise<Record<string, string>> {
-  const rendered = await renderTemplate(path.join(TEMPLATES_DIR, 'components', component.type, 'package.json.eta'), {
+  const template = (await componentTemplateFiles(component.type)).get('package.json.eta')!;
+  const rendered = await renderTemplate(template, {
     ...fixtureContext,
     componentName: component.name,
     componentPath: component.path,
@@ -102,7 +101,7 @@ describe.each(ROWS)('$component.type -test-unit hook', ({ component, related, ar
     // pnpm appends the staged files after the script, so the architecture test must
     // be the script's last argument for the runner to read both as related paths.
     expect(script.endsWith(` ${architecture}`), script).toBe(true);
-    const source = path.join(TEMPLATES_DIR, 'components', component.type, architecture);
-    expect(existsSync(source) || existsSync(`${source}.eta`), `${source} is not in the template`).toBe(true);
+    const files = await componentTemplateFiles(component.type);
+    expect(files.has(architecture) || files.has(`${architecture}.eta`), `${architecture} is not in the template`).toBe(true);
   });
 });

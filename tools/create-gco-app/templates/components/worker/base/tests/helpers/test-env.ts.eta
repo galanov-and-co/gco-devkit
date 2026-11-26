@@ -51,7 +51,7 @@ export function makeTestEnv(testEnv: Partial<Env> = {}, overrides: Partial<Env> 
  * Add project-specific secrets to `overrides` as needed.
  */
 export function makeTestEnv(
-  testEnv: { <%= dbs.map((d) => `DB_${d.name.toUpperCase()}: D1Database`).join('; ') %> },
+  testEnv: { <%= it.slot('test-env-param', { separator: '; ' }) %> },
   overrides: Partial<Env> = {},
 ): Env {
   return {

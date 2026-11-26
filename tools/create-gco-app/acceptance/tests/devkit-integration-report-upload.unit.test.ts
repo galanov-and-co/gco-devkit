@@ -18,7 +18,8 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { describe, expect, it } from 'vitest';
-import { DEVKIT_ROOT, PACKAGE_ROOT } from '../harness/devkit-root.js';
+import { componentTemplateFiles } from '../../src/scaffold/layers.js';
+import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
 const INTEGRATION_JOBS = [
   { workflow: 'gco-frontend-ci.yml', job: 'integration_tests' },
@@ -57,7 +58,7 @@ describe('integration report uploads (gco-devkit#269)', () => {
 
   for (const component of TEMPLATE_PACKAGES) {
     it(`the ${component} template runs test:integration without coverage`, async () => {
-      const file = path.join(PACKAGE_ROOT, 'templates/components', component, 'package.json.eta');
+      const file = (await componentTemplateFiles(component)).get('package.json.eta')!;
       const script = /"test:integration":\s*"([^"]*)"/.exec(await readFile(file, 'utf8'))?.[1];
       expect(script, `${component} declares test:integration`).toBeDefined();
       expect(script).not.toMatch(/--coverage/);
@@ -66,10 +67,7 @@ describe('integration report uploads (gco-devkit#269)', () => {
     it(`the ${component} template configs never switch coverage on`, async () => {
       const files = ['vitest.integration.config.ts', 'tests/helpers/vitest-helpers.ts'];
       for (const file of files) {
-        const text = await readFile(
-          path.join(PACKAGE_ROOT, 'templates/components', component, file),
-          'utf8',
-        );
+        const text = await readFile((await componentTemplateFiles(component)).get(file)!, 'utf8');
         expect(text, `${component}/${file}`).not.toMatch(/\benabled\s*:/);
       }
     });

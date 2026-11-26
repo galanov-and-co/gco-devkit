@@ -28,6 +28,15 @@
  * covers the verbatim-copied files — which is where the escape that motivated
  * it lived, and where the majority of template source lives.
  *
+ * ── Layered templates ────────────────────────────────────────────────────────
+ * A layered component (`COMPONENT_LAYERS`, `src/scaffold/layers.ts`) keeps its
+ * `prettier.config.cjs` and `.prettierignore` in the base layer only; the
+ * scaffold composes the overlays into the same directory. An overlay has no
+ * config of its own, and devkit has none above it, so prettier would fall back
+ * to its defaults. Prettier also reads an ignore file's patterns relative to the
+ * file's own directory, so base's anchored entries never match an overlay's
+ * files. `prettierCheckArgs` builds each overlay's file list.
+ *
  * ── The version trap, measured ───────────────────────────────────────────────
  * Prettier's OUTPUT is version-dependent. Measured while building this gate:
  * 3.8.3 and 3.9.6 disagree about
@@ -50,6 +59,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { getDependencySources } from '../src/dependencies/sources.js';
+import { COMPONENT_LAYERS, composeLayers } from '../src/scaffold/layers.js';
+import { templateDestPath } from '../src/scaffold/template-path.js';
 
 /** `tools/create-gco-app` — the package this script belongs to. */
 const PACKAGE_ROOT = path.resolve(fileURLToPath(import.meta.url), '../..');
@@ -76,6 +87,71 @@ export interface TemplateFormatWorkspace {
   readonly dir: string;
   /** The `format:check` the generated project will run there. */
   readonly script: string;
+  /**
+   * Overlay layers composed into this workspace by the scaffold, relative to
+   * `templates/`, each checked under this workspace's config and ignore file.
+   * Empty for a workspace that is not a layered component's base.
+   */
+  readonly layers: readonly string[];
+}
+
+/** The overlay layers of `dir` when it is a layered component's base layer (`components/<type>/<base>`). */
+function overlayLayers(dir: string): string[] {
+  const match = /^components\/([^/]+)\/([^/]+)$/.exec(dir);
+  if (match === null) return [];
+  const layers = COMPONENT_LAYERS[match[1] as keyof typeof COMPONENT_LAYERS];
+  if (layers === undefined || layers[0]?.dir !== match[2]) return [];
+  return layers.slice(1).map((layer) => `components/${match[1]}/${layer.dir}`);
+}
+
+/**
+ * The files of overlay layer `dir` the generated project prettier-checks, relative to it: each file the composed
+ * tree takes from `dir` (`composeLayers`), kept when base's ignore file does not ignore the path it scaffolds to and
+ * prettier infers a parser for the template file, as `prettier --check .` decides for a file it finds.
+ */
+async function overlayFilesToCheck(
+  templatesDir: string,
+  workspace: TemplateFormatWorkspace,
+  dir: string,
+): Promise<string[]> {
+  const [, type, baseDir] = /^components\/([^/]+)\/([^/]+)$/.exec(workspace.dir) ?? [];
+  const layers = type === undefined ? undefined : COMPONENT_LAYERS[type as keyof typeof COMPONENT_LAYERS];
+  if (type === undefined || baseDir === undefined || layers === undefined) {
+    throw new Error(`templates/${workspace.dir} is not a layered base.`);
+  }
+  const typeDir = path.join(templatesDir, 'components', type);
+  const base = path.join(typeDir, baseDir);
+  const overlay = path.join(templatesDir, dir);
+  const prettier = await import('prettier');
+  const plugins = (await prettier.resolveConfig(path.join(base, 'prettier.config.cjs')))?.plugins ?? [];
+  const files: string[] = [];
+  for (const [rel, file] of await composeLayers(typeDir, layers)) {
+    if (!file.startsWith(overlay + path.sep)) continue;
+    const { ignored } = await prettier.getFileInfo(path.join(base, templateDestPath(rel)), {
+      ignorePath: path.join(base, '.prettierignore'),
+    });
+    const { inferredParser } = await prettier.getFileInfo(file, { plugins });
+    if (!ignored && inferredParser !== null) files.push(path.relative(overlay, file).split(path.sep).join('/'));
+  }
+  return files;
+}
+
+/**
+ * The prettier arguments for checking `dir` (relative to `templatesDir`, run from inside it) as part of
+ * `workspace`. The workspace itself resolves its own config and ignore file by walking up, as the generated project
+ * does. An overlay layer names its files and the workspace's config (`overlayFilesToCheck`), or is `null` when it
+ * has no file to check.
+ */
+export async function prettierCheckArgs(
+  workspace: TemplateFormatWorkspace,
+  dir: string,
+  templatesDir: string = TEMPLATES_DIR,
+): Promise<string[] | null> {
+  if (dir === workspace.dir) return ['--check', '.'];
+  const files = await overlayFilesToCheck(templatesDir, workspace, dir);
+  if (files.length === 0) return null;
+  const base = path.relative(dir, workspace.dir).split(path.sep).join('/');
+  return ['--config', `${base}/prettier.config.cjs`, '--check', ...files];
 }
 
 /**
@@ -105,10 +181,8 @@ export async function findTemplateFormatWorkspaces(
       } else if (entry.name === 'package.json' || entry.name === 'package.json.eta') {
         const script = formatCheckScript(await readFile(abs, 'utf-8'));
         if (script?.includes('prettier')) {
-          found.push({
-            dir: path.relative(templatesDir, dir).split(path.sep).join('/'),
-            script,
-          });
+          const rel = path.relative(templatesDir, dir).split(path.sep).join('/');
+          found.push({ dir: rel, script, layers: overlayLayers(rel) });
         }
       }
     }
@@ -169,12 +243,19 @@ async function main(): Promise<void> {
 
   const failed: string[] = [];
   for (const workspace of workspaces) {
-    console.log(`\n▸ templates/${workspace.dir} — ${TEMPLATE_FORMAT_CHECK_SCRIPT}`);
-    const result = spawnSync(process.execPath, [bin, '--check', '.'], {
-      cwd: path.join(TEMPLATES_DIR, workspace.dir),
-      stdio: 'inherit',
-    });
-    if (result.status !== 0) failed.push(`templates/${workspace.dir}`);
+    for (const dir of [workspace.dir, ...workspace.layers]) {
+      const args = await prettierCheckArgs(workspace, dir);
+      if (args === null) {
+        console.log(`\n▸ templates/${dir} — no file prettier checks`);
+        continue;
+      }
+      console.log(`\n▸ templates/${dir} — prettier ${args.join(' ')}`);
+      const result = spawnSync(process.execPath, [bin, ...args], {
+        cwd: path.join(TEMPLATES_DIR, dir),
+        stdio: 'inherit',
+      });
+      if (result.status !== 0) failed.push(`templates/${dir}`);
+    }
   }
 
   if (failed.length > 0) {

@@ -15,10 +15,11 @@
  * acceptance tier, so this file is the PR gate. A type-only import is erased and stays allowed (`AssetsEnv`).
  */
 
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { COMPONENT_LAYERS } from './layers.js';
 
 const WORKER_TEMPLATE_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -29,13 +30,18 @@ const WORKER_TEMPLATE_DIR = path.resolve(
 const ENTRY_VALUE_IMPORT = /^(?:import|export)\s+(?!type\b)[^;]*?\bfrom\s+['"]@galanov-and-co\/i18n\/workers(?:\/lean)?['"]/m;
 const SYNCED_MODULE_IMPORT = /^import\s*\{[^}]*\bcatalogFor\b[^}]*\}\s*from\s*['"](?:\.\.?\/)+catalog\.js['"]/m;
 
+/** The worker's sources under `directory`, from every template layer, each named by its composed path. */
 function sources(directory: string): { file: string; text: string }[] {
-  return readdirSync(path.join(WORKER_TEMPLATE_DIR, directory), { recursive: true, encoding: 'utf-8', withFileTypes: true })
-    .filter((entry) => entry.isFile() && /\.tsx?(\.eta)?$/.test(entry.name))
-    .map((entry) => {
-      const file = path.join(entry.parentPath, entry.name);
-      return { file: path.relative(WORKER_TEMPLATE_DIR, file), text: readFileSync(file, 'utf-8') };
-    });
+  return COMPONENT_LAYERS.worker!.flatMap(({ dir }) => {
+    const layer = path.join(WORKER_TEMPLATE_DIR, dir);
+    if (!existsSync(path.join(layer, directory))) return [];
+    return readdirSync(path.join(layer, directory), { recursive: true, encoding: 'utf-8', withFileTypes: true })
+      .filter((entry) => entry.isFile() && /\.tsx?(\.eta)?$/.test(entry.name))
+      .map((entry) => {
+        const file = path.join(entry.parentPath, entry.name);
+        return { file: path.relative(layer, file), text: readFileSync(file, 'utf-8') };
+      });
+  });
 }
 
 describe('worker template: catalogFor comes from the module gco-i18n sync writes', () => {

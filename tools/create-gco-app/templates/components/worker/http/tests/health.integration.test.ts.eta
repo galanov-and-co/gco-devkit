@@ -21,9 +21,7 @@ describe('health integration', () => {
       '/edge/<%= it.componentName %>/health',
       undefined,
       makeTestEnv({
-<% for (const d of dbs) { -%>
-        DB_<%= d.name.toUpperCase() %>: createMockDbBinding(),
-<% } -%>
+<%= it.slot('test-mock-binding', { indent: '        ' }) -%>
       }),
     );
 <% } -%>

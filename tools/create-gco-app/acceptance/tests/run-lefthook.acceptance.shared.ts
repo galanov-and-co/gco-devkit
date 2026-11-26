@@ -939,7 +939,7 @@ const HOOKS: readonly HookSpec[] = [
       nonMatchingContent: '# t3 openapi no-op\n',
     },
     // The worker-side `generate-check.mjs` emits "generated Workers OpenAPI
-    // artifacts are out of date" on drift (templates/components/worker/
+    // artifacts are out of date" on drift (templates/components/worker/http/
     // scripts/generate-check.mjs:84). The `edge.yaml` fixture is the worker-
     // owned drift carrier — see the fixture commentary above — so the worker
     // check is the one that fires. The "out of date" substring is shared

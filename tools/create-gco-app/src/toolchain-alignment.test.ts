@@ -93,7 +93,7 @@ const PINNED_COREPACK_REF = /corepack@\d/;
 /** The four Node templates that render the pnpm-acquisition line. */
 const NODE_DOCKERFILE_TEMPLATES = [
   'components/website/Dockerfile.eta',
-  'components/worker/Dockerfile.eta',
+  'components/worker/base/Dockerfile.eta',
   'databases/d1/Dockerfile.eta',
   'databases/postgres/Dockerfile.eta',
 ] as const;
@@ -219,7 +219,7 @@ describe('toolchain alignment — Dockerfile templates vs the CI they emit', () 
     expect(dockerfiles.map((d) => d.relPath).sort()).toEqual([
       'components/go/Dockerfile.eta',
       'components/website/Dockerfile.eta',
-      'components/worker/Dockerfile.eta',
+      'components/worker/base/Dockerfile.eta',
       'databases/d1/Dockerfile.eta',
       'databases/postgres/Dockerfile.eta',
     ]);
@@ -302,7 +302,7 @@ describe('toolchain alignment — Dockerfile templates vs the CI they emit', () 
     // or after `RUN ... &&`.
     const WORKERD_DOCKERFILE_TEMPLATES = [
       'components/website/Dockerfile.eta',
-      'components/worker/Dockerfile.eta',
+      'components/worker/base/Dockerfile.eta',
       'databases/d1/Dockerfile.eta',
     ];
     const INSTALLS_CA_CERTIFICATES =
@@ -569,7 +569,7 @@ describe('corepack pin — Renovate reachability', () => {
       {
         repoPath: `${fixtureContext.componentPath!}/Dockerfile`,
         contents: await renderTemplate(
-          path.join(TEMPLATES_DIR, 'components/worker/Dockerfile.eta'),
+          path.join(TEMPLATES_DIR, 'components/worker/base/Dockerfile.eta'),
           fixtureContext,
         ),
       },

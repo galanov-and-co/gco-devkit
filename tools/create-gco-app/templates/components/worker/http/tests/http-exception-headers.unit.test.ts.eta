@@ -28,9 +28,7 @@ function request(worker: Hono<AppBindings>, path: string): Promise<Response> {
         ...makeTestEnv(),
 <% } else { -%>
         ...makeTestEnv({
-<% for (const d of dbs) { -%>
-          DB_<%= d.name.toUpperCase() %>: createMockDbBinding(),
-<% } -%>
+<%= it.slot('test-mock-binding', { indent: '          ' }) -%>
         }),
 <% } -%>
         ASSETS: env.ASSETS,

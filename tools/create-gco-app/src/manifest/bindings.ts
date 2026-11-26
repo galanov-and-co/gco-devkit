@@ -1,9 +1,12 @@
 import type { Component } from '../engine/template.js';
 import type { DatabaseResource, DatabaseType } from './read.js';
 
+/** The binding kinds a manifest accepts. Each has an entry in the binding-kind table (`src/scaffold/binding-kinds.ts`). */
+export const BINDING_KIND_NAMES = ['d1'] as const;
+
 /** A worker's typed binding: `kind` names what `to` points at. */
 export interface Binding {
-  kind: 'd1';
+  kind: (typeof BINDING_KIND_NAMES)[number];
   to: string;
 }
 
