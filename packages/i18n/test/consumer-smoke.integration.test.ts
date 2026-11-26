@@ -289,6 +289,37 @@ describe('a consumer of the installed tarball', () => {
     SLOW,
   );
 
+  // A site build (Astro's prerender, through Vite) can bundle `./build` into a chunk of its own output, FormatJS left
+  // external: the carried files must still be found from there.
+  it(
+    'loads a carried language through ./build bundled into a chunk outside the package',
+    async () => {
+      await writeFile(
+        path.join(consumer, 'carried-load.mjs'),
+        [
+          `import { loadFormatData } from '${manifest.name}/build';`,
+          `import { formatNumber, toLocaleTag } from '${manifest.name}';`,
+          "await loadFormatData('pap');",
+          "console.log(formatNumber(1234567.891, toLocaleTag('pap')));",
+          '',
+        ].join('\n'),
+      );
+      await build({
+        absWorkingDir: consumer,
+        entryPoints: ['carried-load.mjs'],
+        bundle: true,
+        platform: 'node',
+        format: 'esm',
+        external: ['@formatjs/*', ...Object.keys(manifest.dependencies)],
+        outfile: path.join(consumer, 'dist', 'chunks', 'carried-load.mjs'),
+        logLevel: 'silent',
+      });
+      const unbundled = await run(process.execPath, ['carried-load.mjs'], consumer);
+      expect(await run(process.execPath, [path.join('dist', 'chunks', 'carried-load.mjs')], consumer)).toBe(unbundled);
+    },
+    SLOW,
+  );
+
   // The README's every-entry probe proves `./routing` resolves; this proves it routes, from the installed `dist/`.
   it(
     'negotiates a root redirect through the installed ./routing',
