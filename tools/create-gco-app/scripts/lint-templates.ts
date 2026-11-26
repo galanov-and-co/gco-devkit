@@ -32,7 +32,7 @@ import {
   type SuiteBase,
   suiteBase,
 } from '../acceptance/harness/suite-base.js';
-import { addBinding } from '../src/add.js';
+import { addBinding, type BindingTarget } from '../src/add.js';
 import { createProject, type CreateOptions } from '../src/create.js';
 import { useLocalDeps } from '../src/dev/deps.js';
 import { boundDatabaseNames } from '../src/manifest/bindings.js';
@@ -190,7 +190,7 @@ export interface GateDeps {
   readonly devkitRoot: string;
   readonly suiteBase: () => SuiteBase;
   readonly createProject: (options: CreateOptions) => Promise<unknown>;
-  readonly addBinding: (component: string, database: string, options: { projectRoot: string }) => Promise<unknown>;
+  readonly addBinding: (component: string, target: BindingTarget, options: { projectRoot: string }) => Promise<unknown>;
   /** The D1s each worker of the rendered project is bound to, from its spec. */
   readonly readBindings: (projectRoot: string) => Promise<Record<string, string[]>>;
   readonly useLocalDeps: (options: { consumerRoot: string; devkitRoot: string; force: boolean }) => Promise<unknown>;
@@ -246,7 +246,7 @@ async function lintShape(shape: Shape, projectDir: string, deps: GateDeps): Prom
   );
   for (const [component, databases] of Object.entries(shape.bindings)) {
     for (const database of databases) {
-      await step(`addBinding ${component} ${database}`, () => deps.addBinding(component, database, { projectRoot: projectDir }));
+      await step(`addBinding ${component} ${database}`, () => deps.addBinding(component, { kind: 'd1', to: database }, { projectRoot: projectDir }));
     }
   }
   const bindings = await step('reading the worker bindings', () => deps.readBindings(projectDir));

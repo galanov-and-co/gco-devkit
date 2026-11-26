@@ -219,10 +219,12 @@ describe('T3: lintTemplates', () => {
         bound.set(root, {});
         return { unboundComponents: [], openapiCodegenPending: false };
       },
-      addBinding: async (component, database, { projectRoot }) => {
+      addBinding: async (component, target, { projectRoot }) => {
         if (options.fail === 'addBinding') throw new Error('binding broke');
+        // A worker's binding names its kind, as `add binding <worker> d1 <db>` does.
+        if (target.kind !== 'd1') throw new Error(`worker ${component} binding names kind ${String(target.kind)}, not d1`);
         const current = bound.get(projectRoot) ?? {};
-        current[component] = [...(current[component] ?? []), database];
+        current[component] = [...(current[component] ?? []), target.to];
         bound.set(projectRoot, current);
         await Promise.resolve();
       },
