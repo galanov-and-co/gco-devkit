@@ -77,6 +77,7 @@ function run(
   command = 'deploy',
   uploadEntry = true,
   versionsDeployExit = exitCode,
+  extraEnv: Record<string, string> = {},
 ) {
   const dir = path.join(work, Math.random().toString(36).slice(2));
   const bin = path.join(dir, 'bin');
@@ -115,6 +116,7 @@ function run(
     WRANGLER_SPEC: 'wrangler@0.0.0-test',
     DRY_RUN: dryRun,
     COMMAND: command,
+    ...extraEnv,
   };
   let code = 0;
   let out = '';
@@ -238,6 +240,42 @@ describe('deploy step: dry run', () => {
     const r = run('✘ [ERROR] Could not resolve "@galanov-and-co/i18n/routing"\n', 1, '', 'true', '');
     expect(r.code).toBe(1);
     expect(r.out).toContain('Could not resolve');
+  });
+});
+
+// An SSR release (gco-devkit#739): the "Choose the Worker config" step hands the deploy
+// dist/<env>/server/wrangler.json, which the adapter flattened for that environment. Every call reads it
+// with --config and no --env: --env on that file names the Worker <name>-<env>-<env> (wrangler 4.164.0).
+describe('deploy step: an SSR release deploys its own config, with no --env', () => {
+  const CONFIG = 'dist/production/server/wrangler.json';
+  const ssr = { WRANGLER_CONFIG: CONFIG };
+
+  it('deploy', () => {
+    const r = run('Uploaded w\n', 0, '{"type":"deploy","version_id":"v1"}\n', 'false', 'deploy', true, 0, ssr);
+    expect(r.code, r.out).toBe(0);
+    expect(r.calls).toEqual([`--yes wrangler@0.0.0-test deploy --config ${CONFIG}`]);
+  });
+
+  it('versions upload and versions deploy', () => {
+    const r = run('Uploaded w\n', 0, '', 'false', 'versions', true, 0, ssr);
+    expect(r.code, r.out).toBe(0);
+    expect(r.calls).toEqual([
+      `--yes wrangler@0.0.0-test versions upload --config ${CONFIG}`,
+      `--yes wrangler@0.0.0-test versions deploy ${UPLOADED}@100% --config ${CONFIG} --yes`,
+    ]);
+  });
+
+  it('dry run', () => {
+    const r = run('--dry-run: exiting now.\n', 0, '', 'true', '', true, 0, ssr);
+    expect(r.code, r.out).toBe(0);
+    expect(r.calls).toEqual([
+      `--yes wrangler@0.0.0-test deploy --config ${CONFIG} --dry-run --outdir ${path.join(r.temp, 'gco-wrangler-dry-run')}`,
+    ]);
+  });
+
+  it('an empty config output is the static path, --env as before', () => {
+    const r = run('Uploaded w\n', 0, '', 'false', 'deploy', true, 0, { WRANGLER_CONFIG: '' });
+    expect(r.calls).toEqual(['--yes wrangler@0.0.0-test deploy --env production']);
   });
 });
 

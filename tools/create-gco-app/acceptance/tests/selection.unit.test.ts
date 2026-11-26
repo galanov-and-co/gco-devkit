@@ -112,6 +112,7 @@ const GOLDENS: Record<string, { path: string; files: string[] }> = {
       ...CROSS,
       'build-install-and-typecheck-website',
       'build-website-no-install-deploy',
+      'build-website-ssr-release-deploy',
       'run-dev-image-start',
       'run-frontend-mode-switch',
       'run-frontend-modes',

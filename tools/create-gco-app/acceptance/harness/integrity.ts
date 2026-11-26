@@ -101,6 +101,8 @@ export const EXCLUDED_DIR_NAMES: ReadonlySet<string> = new Set([
   '.astro',
   '.expo',
   '.wrangler',
+  // `build:release` (an SSR website, gco-devkit#739) keeps each environment's build here until it assembles dist/.
+  '.release-build',
   '.bootstrap',
   '.lefthook',
   // Continuous Native Generation output (mobile) — regenerated, never committed.

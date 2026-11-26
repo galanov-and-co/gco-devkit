@@ -154,8 +154,10 @@ async function main() {
   console.log(`Uploaded version: ${versionId}`);
   console.log(`Targets: ${targets.join(', ') || '(none)'}`);
 
-  const runStatus = () =>
-    runStatusCommand('npx', ['--yes', spec, 'deployments', 'status', '--env', environment, '--json']);
+  // The SSR release's config (WRANGLER_CONFIG, from deploy-target.mjs) is read with --config and no --env.
+  const ssrConfig = process.env.WRANGLER_CONFIG ?? '';
+  const target = ssrConfig === '' ? ['--env', environment] : ['--config', ssrConfig];
+  const runStatus = () => runStatusCommand('npx', ['--yes', spec, 'deployments', 'status', ...target, '--json']);
   await readBack({ versionId, runStatus });
   console.log(`The active deployment routes ${versionId} at 100%.`);
   writeOutput('version-id', versionId);

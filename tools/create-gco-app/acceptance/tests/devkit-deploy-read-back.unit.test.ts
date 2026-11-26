@@ -189,7 +189,7 @@ describe('read-back.mjs as the composite runs it', () => {
     if (work) rmSync(work, { recursive: true, force: true });
   });
 
-  function run(statusJson: unknown) {
+  function run(statusJson: unknown, extraEnv: Record<string, string> = {}) {
     const bin = path.join(work, `bin-${Math.random().toString(36).slice(2)}`);
     execFileSync('mkdir', ['-p', bin]);
     const argsFile = path.join(bin, 'args');
@@ -210,6 +210,7 @@ describe('read-back.mjs as the composite runs it', () => {
       ENVIRONMENT: 'staging',
       WRANGLER_SPEC: 'wrangler@0.0.0-test',
       GITHUB_OUTPUT: githubOutput,
+      ...extraEnv,
     };
     let code = 0;
     let out = '';
@@ -229,6 +230,21 @@ describe('read-back.mjs as the composite runs it', () => {
     expect(r.code, r.out).toBe(0);
     expect(r.args.trim().split('\n')).toEqual(['--yes', 'wrangler@0.0.0-test', 'deployments', 'status', '--env', 'staging', '--json']);
     expect(r.outputs).toBe(`version-id=${V}\ntargets=staging.nightale.co/*\n`);
+  });
+
+  // An SSR release (gco-devkit#739): the flattened config by --config, with no --env, as it was deployed.
+  it('reads an SSR release\'s status through its own config, with no --env', () => {
+    const r = run(status([V, 100]), { WRANGLER_CONFIG: 'dist/staging/server/wrangler.json' });
+    expect(r.code, r.out).toBe(0);
+    expect(r.args.trim().split('\n')).toEqual([
+      '--yes',
+      'wrangler@0.0.0-test',
+      'deployments',
+      'status',
+      '--config',
+      'dist/staging/server/wrangler.json',
+      '--json',
+    ]);
   });
 
   // Four attempts five seconds apart: a disagreeing status takes ~15 s to fail.

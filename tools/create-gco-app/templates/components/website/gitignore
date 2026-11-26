@@ -1,5 +1,7 @@
 # Build output
 dist/
+# `pnpm build:release` (SSR): each environment's build waits here while the next one runs
+.release-build/
 
 # Dependencies
 node_modules/

@@ -251,6 +251,46 @@ describe('pseudo-scan action: the Worker config a dry run reads', () => {
     expect(result.stdout).toContain('Using dist/main/server/wrangler.json, the config the build wrote');
   });
 
+  // A release archive (gco-devkit#739): one SSR build per environment. The scan reads WRANGLER_ENV's, never
+  // refusing the other as a second config.
+  it("a release: dist/<WRANGLER_ENV>/server/wrangler.json, beside the other environment's", async () => {
+    const result = await runBuild(['dist/staging/server/wrangler.json', 'dist/production/server/wrangler.json']);
+    expect(result.code, result.stdout).toBe(0);
+    expect(configOf(result.calls)).toBe('dist/production/server/wrangler.json');
+    expect(result.stdout).toContain("Using dist/production/server/wrangler.json, the release's production build");
+  });
+
+  it("a release of a website built under a base: dist/<WRANGLER_ENV>/<name>/server/wrangler.json", async () => {
+    const result = await runBuild(['dist/staging/main/server/wrangler.json', 'dist/production/main/server/wrangler.json']);
+    expect(result.code, result.stdout).toBe(0);
+    expect(configOf(result.calls)).toBe('dist/production/main/server/wrangler.json');
+  });
+
+  it("two configs in the release's WRANGLER_ENV build are refused before wrangler runs", async () => {
+    const result = await runBuild(['dist/production/server/wrangler.json', 'dist/production/main/server/wrangler.json']);
+    expect(result.code).toBe(1);
+    expect(result.stdout).toContain("::error::the release's production build holds more than one Worker config");
+    expect(result.calls).toEqual([]);
+  });
+
+  // The written config is flattened for the environment it was built for: --env on it renames the Worker
+  // <name>-<env>-<env> (wrangler 4.164.0), so a written config is dry-run, and read, with no environment.
+  it.each([
+    ['dist/production/server/wrangler.json'],
+    ['dist/production/main/server/wrangler.json'],
+    ['dist/main/server/wrangler.json'],
+    ['dist/server/wrangler.json'],
+  ])(
+    'a written config %s is dry-run and read with no --env',
+    async (file) => {
+      const result = await runBuild([file]);
+      expect(result.code, result.stdout).toBe(0);
+      const deploy = result.calls.find((call) => call.startsWith('exec wrangler '))!;
+      expect(deploy).toBe(`exec wrangler deploy --dry-run --config ${file} --outdir ${result.out}/outdir --outfile ${result.out}/upload.form`);
+      expect(result.calls).toContain(`readConfig {"config":"${file}"} {"hideWarnings":true,"useRedirectIfAvailable":true}`);
+    },
+  );
+
   it("wrangler's own pointer wins over a written config", async () => {
     const result = await runBuild(['.wrangler/deploy/config.json', 'dist/main/server/wrangler.json']);
     expect(result.code).toBe(0);

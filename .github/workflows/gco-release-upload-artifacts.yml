@@ -178,10 +178,20 @@ jobs:
         working-directory: ${{ inputs.service-path }}
         run: pnpm install --frozen-lockfile
 
+      # An SSR website's Worker config is fixed at build time (CLOUDFLARE_ENV), so its release holds one build per
+      # environment: `build:release`, which `pnpm mode:ssr` writes, builds dist/staging/ and dist/production/
+      # (gco-devkit#739). Every other service, a static website included, declares no `build:release` and builds
+      # as before. The script is looked up, never run blind: `pnpm run` on a missing script exits 1.
       - name: Build
         if: steps.type.outputs.type == 'node'
         working-directory: ${{ inputs.service-path }}
-        run: pnpm run build
+        run: |
+          if [ "$(node -p "!!(require('./package.json').scripts || {})['build:release']")" = "true" ]; then
+            echo "Building the release: pnpm run build:release (one build per environment)"
+            pnpm run build:release
+          else
+            pnpm run build
+          fi
 
       - name: Verify build artifacts
         if: steps.type.outputs.type == 'node'
@@ -191,6 +201,16 @@ jobs:
             echo "::error::No build artifacts found in dist/"
             exit 1
           fi
+          # An SSR build made without CLOUDFLARE_ENV deploys the top-level Worker with no routes, so it is not
+          # released: deploy-workers would refuse it at every deploy (deploy-target.mjs). The adapter records the
+          # environment a build was made for as the written config's targetEnvironment; a static build writes none.
+          for config in dist/server/wrangler.json dist/*/server/wrangler.json dist/*/*/server/wrangler.json; do
+            [[ -f "$config" ]] || continue
+            if [[ "$(CONFIG="$config" node -p "typeof require(require('path').resolve(process.env.CONFIG)).targetEnvironment")" != "string" ]]; then
+              echo "::error::$config is an SSR build made without CLOUDFLARE_ENV. Add the build:release script \`pnpm mode:ssr\` writes, which builds each environment into dist/<env>/."
+              exit 1
+            fi
+          done
           echo "Build artifacts verified:"
           ls -la dist/
 

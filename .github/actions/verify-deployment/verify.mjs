@@ -267,14 +267,24 @@ export function renderTable(rows) {
   return lines.join('\n');
 }
 
-async function hasMainFor(servicePath, environment, readerDir) {
+/**
+ * The config the deploy read (`../deploy-workers/deploy-target.mjs`): an SSR release's flattened
+ * `dist/<env>/server/wrangler.json`, by `--config` and read with no environment, or wrangler.toml with
+ * `--env`. Returns `{ hasMain, target }`, `target` being the wrangler arguments `tail` takes.
+ */
+export async function configFor(servicePath, environment, readerDir) {
   const { effectiveConfig, findConfigFile, loadReader } = await import(
     pathToFileURL(path.join(HERE, '..', 'deploy-workers', 'wrangler-reader.mjs')).href
   );
-  const configPath = findConfigFile(servicePath);
-  if (configPath === undefined) return false;
+  const { deployTarget, readerEnvironment, wranglerTarget } = await import(
+    pathToFileURL(path.join(HERE, '..', 'deploy-workers', 'deploy-target.mjs')).href
+  );
+  const chosen = deployTarget(servicePath, environment);
+  const target = wranglerTarget(chosen, environment);
+  const configPath = chosen.layout === 'ssr' ? path.join(servicePath, chosen.config) : findConfigFile(servicePath);
+  if (configPath === undefined) return { hasMain: false, target };
   const { read } = await loadReader(readerDir);
-  return effectiveConfig(read, configPath, environment).hasMain;
+  return { hasMain: effectiveConfig(read, configPath, readerEnvironment(chosen, environment)).hasMain, target };
 }
 
 async function main() {
@@ -286,7 +296,10 @@ async function main() {
   const servicePath = path.resolve(env.SERVICE_PATH || '.');
   const versionId = env.VERSION_ID ?? '';
   const probePath = env.VERSION_PROBE_PATH || '/';
-  const hasMain = versionId === '' ? false : await hasMainFor(servicePath, environment, env.READER_DIR ?? '');
+  const { hasMain, target } =
+    versionId === ''
+      ? { hasMain: false, target: ['--env', environment] }
+      : await configFor(servicePath, environment, env.READER_DIR ?? '');
 
   const rows = await runChecks(
     {
@@ -303,7 +316,7 @@ async function main() {
       spawnTail: (id) =>
         spawnDetached(
           'npx',
-          ['--yes', env.WRANGLER_SPEC ?? '', 'tail', '--env', environment, '--format', 'json', '--version-id', id],
+          ['--yes', env.WRANGLER_SPEC ?? '', 'tail', ...target, '--format', 'json', '--version-id', id],
           { cwd: servicePath, env: process.env },
         ),
     },
