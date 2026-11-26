@@ -372,7 +372,9 @@ handled one of two ways:
   where the install has no file on the language's chain. A React Native app requires one through the package's export,
   `@galanov-and-co/i18n/formatjs-data/<package>/<code>.js`, after the polyfill. `carriedPayload(set, locale, from)`
   (`./build`) returns a carried payload where one is read; `gco-i18n`'s preflight registers each one a component gets
-  into the component's own FormatJS classes and formats a sample with it, and refuses on any error.
+  into the component's own FormatJS classes and formats a sample with it, and refuses on any error. The carried
+  9.5.0 number files still hold `currency.short` compact patterns, which intl-numberformat 10.1 does not read: their
+  compact currency prints from the decimal patterns, as every other language's does.
 
 A `format_locale` outside the registry, such as `en-ZA` or `en-u-nu-mtei`, is a formatting target, not a market tag:
 the registry build accepts it only when the pinned FormatJS resolves it exactly in every format class, and it may carry
@@ -767,15 +769,16 @@ A currency the language's number data lists without a name prints as its ISO cod
 A compact pattern without a digit placeholder prints alone, as ICU prints it: CLDR's Italian pattern for one thousand
 in long compact notation is the word `mille`, so
 `formatNumber(1000, 'it', { notation: 'compact', compactDisplay: 'long' })` prints `mille`, `-mille` for -1000, and
-with `style: 'unit', unit: 'kilometer'` `mille km` (`mille chilometri` under `unitDisplay: 'long'`). FormatJS's
-`NumberFormat` 9.4.3 reads a placeholder from every pattern and throws for one without, so the entry (and
+with `style: 'unit', unit: 'kilometer'` `mille km` (`mille chilometri` under `unitDisplay: 'long'`). The entry (and
 `registerFormatData`, for a language whose numbers a web engine routes through FormatJS) gives each such pattern of
 any language a placeholder and marks its word, and `formatNumber`, `formatCurrency` and the formatter
 `getNumberFormat` returns (`format`, `formatToParts`, `formatRange`, `formatRangeToParts`) drop the number before a
 marked word. A direct `Intl.NumberFormat` call on React Native prints the number, a space, an invisible word joiner
-(U+2060) and the word, which reads `1 mille`. Compact percent has no percent sign on the FormatJS path, in any
-language ([#797](https://github.com/galanov-and-co/gco-devkit/issues/797)): `mille` and `2 mila` where ICU prints
-`mille%` and `2 mila%`. No call throws in any registry language loaded alone, over the option shapes
+(U+2060) and the word, which reads `1 mille`. Compact percent keeps its percent sign, `mille%`, as ICU prints it
+([#797](https://github.com/galanov-and-co/gco-devkit/issues/797)). Long compact currency with a symbol or code
+prints the short pattern, as ICU does: `getNumberFormat` builds a FormatJS formatter asked for
+`compactDisplay: 'long'` with `'short'`, and its `resolvedOptions()` still reports `long`. In other options and
+languages, compact currency on the FormatJS path can still print otherwise than ICU. No call throws in any registry language loaded alone, over the option shapes
 `test/format-data/option-sweep.ts` lists (`option-sweep.engines.test.ts`, in `pnpm test:engines`).
 
 The same entry repairs FormatJS's plural operand. FormatJS rounds the count in standard notation whatever the

@@ -14,7 +14,7 @@ import { toLocaleTag } from './locale.js';
 type Plurals = Record<string, Record<string, string>>;
 interface Entry {
   locale: string;
-  data: { numbers: Record<'decimal' | 'currency', Record<string, { short: Plurals; long?: Plurals }>> };
+  data: { numbers: Record<'decimal', Record<string, { short: Plurals; long?: Plurals }>> };
 }
 
 /** A stand-in with the shape the wrapper reads: a static `__addLocaleData` storing into `localeData`. */
@@ -29,14 +29,14 @@ function stubClass(held: Record<string, unknown> = {}) {
 
 /**
  * English's number data with three patterns that have no digit placeholder, none of them CLDR's: a short million,
- * a long billion and a short currency thousand.
+ * a long billion and a short trillion. FormatJS 10 holds no compact currency table: currency prints the decimal one.
  */
 function synthetic(): Entry {
   const [entry] = structuredClone(readFormatData('en', ['number']).number) as unknown as [Entry];
-  const { decimal, currency } = entry.data.numbers;
+  const { decimal } = entry.data.numbers;
   (decimal['latn']!.short['1000000']!)['one'] = 'mega';
   (decimal['latn']!.long!['1000000000']!)['one'] = 'a billion';
-  (currency['latn']!.short['1000']!)['one'] = '¤grand';
+  (decimal['latn']!.short['1000000000000']!)['one'] = 'grand';
   return entry;
 }
 
@@ -60,10 +60,10 @@ describe('installCompactWord', () => {
   it('gives a pattern without a digit placeholder one, and a mark, in data the class already holds', () => {
     const Stub = stubClass({ en: synthetic().data });
     installCompactWord(Stub);
-    const { decimal, currency } = (Stub.localeData['en'] as Entry['data']).numbers;
+    const { decimal } = (Stub.localeData['en'] as Entry['data']).numbers;
     expect(decimal['latn']?.short['1000000']).toEqual({ one: `0 ${MARK}mega`, other: '0M' });
     expect(decimal['latn']?.long?.['1000000000']).toEqual({ one: `0 ${MARK}a billion`, other: '0 billion' });
-    expect(currency['latn']?.short['1000']).toEqual({ one: `0 ${MARK}¤grand`, other: '¤0K' });
+    expect(decimal['latn']?.short['1000000000000']).toEqual({ one: `0 ${MARK}grand`, other: '0T' });
     expect(holdsCompactWord(Stub)).toBe(true);
   });
 
@@ -107,7 +107,7 @@ describe('a pattern without a digit placeholder, in FormatJS’s NumberFormat', 
     expect(format({ notation: 'compact', compactDisplay: 'long', style: 'currency', currency: 'USD', currencyDisplay: 'name' }).format(1e9)).toBe(
       'a billion US dollars',
     );
-    expect(format({ notation: 'compact', style: 'currency', currency: 'USD' }).format(1000)).toBe('$grand');
+    expect(format({ notation: 'compact', style: 'currency', currency: 'USD' }).format(1e12)).toBe('$grand');
   });
 
   it('leaves a pattern with a placeholder as FormatJS prints it', () => {
