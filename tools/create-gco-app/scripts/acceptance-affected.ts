@@ -9,7 +9,9 @@
  * path with the rule that matched it and what that rule selects, then the selected files. A root-template path selects
  * by the scaffold's emitted change, the scaffold list at the merge base against the working tree's: each emitted path
  * is printed with its class. A working-tree list not rewritten after a root edit gives an empty emitted change, which
- * selects everything; `acceptance:inventory:write` rewrites it. Locally the plan is advisory, and CI decides. `--plan` stops there;
+ * selects everything; `acceptance:inventory:write` rewrites it. The scaffold catalog selects by the keys it changes, the
+ * catalog at the merge base against the working tree's: each changed key is printed with its class. Locally the plan is
+ * advisory, and CI decides. `--plan` stops there;
  * otherwise the selected files run in their lanes at once, as `test:acceptance` runs the whole suite, and the exit
  * code is non-zero when either lane fails. A change that selects nothing runs nothing and exits 0.
  */
@@ -20,13 +22,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type AcceptanceLane, PRIVATE_LANE_FILES } from '../acceptance/harness/lanes.js';
 import {
+  CATALOG_PATH,
+  type CatalogTexts,
   readCommittedScaffoldList,
   SCAFFOLD_LIST_PATH,
   type ScaffoldLists,
   type Selection,
   selectFiles,
 } from '../acceptance/selection.js';
-import { scaffoldListAt } from './acceptance-changes.mjs';
+import { discoverDevkitPackages } from '../src/dev/devkit-packages.js';
+import { catalogAt, scaffoldListAt } from './acceptance-changes.mjs';
 import { runLane } from './acceptance-lane-run.js';
 import { suiteFiles } from './acceptance-shards.mjs';
 
@@ -83,7 +88,14 @@ export function scaffoldLists(cwd: string, base: string): ScaffoldLists {
   };
 }
 
-/** The printed plan: each path, its rule and what it selects; each emitted path and its class; then the selected files. */
+/** The catalog at the merge base with `base` and in the working tree, and the linked set `linked`. */
+export function catalogTexts(cwd: string, base: string, linked: readonly string[]): CatalogTexts {
+  const { root, mergeBase } = mergeBaseOf(cwd, base);
+  const file = path.join(root, CATALOG_PATH);
+  return { base: catalogAt(root, mergeBase), head: existsSync(file) ? readFileSync(file, 'utf8') : undefined, linked };
+}
+
+/** The printed plan: each path, its rule and what it selects; each emitted path and changed catalog key with its class; then the selected files. */
 export function describeSelection(selection: Selection): string {
   const lines: string[] = [];
   for (const m of selection.matches) {
@@ -92,15 +104,23 @@ export function describeSelection(selection: Selection): string {
         ? 'everything'
         : m.selects === 'output'
           ? 'by the scaffold output'
-          : m.selects.length === 0
-            ? 'nothing'
-            : `${String(m.selects.length)} files`;
+          : m.selects === 'catalog'
+            ? 'by the catalog keys'
+            : m.selects.length === 0
+              ? 'nothing'
+              : `${String(m.selects.length)} files`;
     lines.push(`${m.path}`, `  ${m.match ?? (m.selects === 'all' ? '(no rule)' : '(built-in)')}: ${m.reason} -> ${selects}`);
   }
   if (selection.output !== undefined) {
     lines.push('', `scaffold output: ${selection.output.reason}`);
     for (const e of selection.output.emitted) {
       lines.push(`  ${e.path}: ${e.leaf ? 'root leaf file -> the cross-cutting set' : 'everything'}`);
+    }
+  }
+  if (selection.catalog !== undefined) {
+    lines.push('', `catalog: ${selection.catalog.reason}`);
+    for (const k of selection.catalog.keys) {
+      lines.push(`  ${k.key} (${k.catalog}): ${k.linked ? 'first-party linked' : 'other'}`);
     }
   }
   const head = selection.all ? 'every acceptance file' : `${String(selection.files.length)} acceptance files`;
@@ -123,9 +143,11 @@ async function main(args: readonly string[]): Promise<number> {
     console.error(options);
     return 2;
   }
+  const linked = (await discoverDevkitPackages(path.resolve(PACKAGE_ROOT, '..', '..'))).map((pkg) => pkg.name);
   const selection = selectFiles(changedPaths(PACKAGE_ROOT, options.base), {
     suite: suiteFiles(PACKAGE_ROOT),
     lists: () => scaffoldLists(PACKAGE_ROOT, options.base),
+    catalogs: () => catalogTexts(PACKAGE_ROOT, options.base, linked),
   });
   process.stdout.write(`change against the merge base with ${options.base}:\n\n${describeSelection(selection)}`);
   if (options.plan) return 0;

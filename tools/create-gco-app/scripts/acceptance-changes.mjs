@@ -16,7 +16,10 @@
  * - `selected`: when the path rule lets the pull request through, the acceptance files the selection map
  *   (`acceptance/selection.ts`) picks from its files, space-separated and package-relative; empty otherwise. The
  *   nightly selects every file. A root-template path selects by the scaffold's emitted change, read from the scaffold
- *   list at `HEAD^1` and `HEAD` only then; a list missing or unparsable at either side selects everything.
+ *   list at `HEAD^1` and `HEAD` only then; a list missing or unparsable at either side selects everything. The
+ *   scaffold catalog selects by the keys it changes, read at `HEAD^1` and `HEAD` only then: nothing of its own when
+ *   every changed key is a first-party pin of a package the harness links (the devkit packages, read with Node
+ *   built-ins before `decide`), everything otherwise.
  * - `run`: the acceptance suite's fleet shards. True when `selected` holds a file the fleet runs (`fleetFiles`).
  * - `visual`: `run-website-visual`, in `acceptance-hosted`. True when `selected` holds it.
  * - `hermes`: `run-mobile-hermes-export`, in `acceptance-hosted`. True when `selected` holds it.
@@ -48,7 +51,8 @@ import { appendFileSync, readdirSync, readFileSync, realpathSync } from 'node:fs
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { readCommittedScaffoldList, SCAFFOLD_LIST_PATH, selectFiles } from '../acceptance/selection.ts';
+import { CATALOG_PATH, readCommittedScaffoldList, SCAFFOLD_LIST_PATH, selectFiles } from '../acceptance/selection.ts';
+import { discoverDevkitPackages } from '../src/dev/devkit-packages.ts';
 import { fleetFiles, HERMES_FILE, suiteFiles, VISUAL_FILE } from './acceptance-shards.mjs';
 
 export const CREATE_GCO_APP = 'tools/create-gco-app';
@@ -97,6 +101,22 @@ export function scaffoldListAt(root, rev) {
       stdio: ['ignore', 'pipe', 'pipe'],
     });
   });
+}
+
+/** The catalog's text at `rev`, or `undefined` when it is absent there. Throws when git fails. */
+export function catalogAt(root, rev) {
+  if (git(root, ['ls-tree', '--full-tree', '--name-only', rev, '--', CATALOG_PATH]) === '') return undefined;
+  return execFileSync('git', ['show', `${rev}:${CATALOG_PATH}`], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: Infinity,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+}
+
+/** The names of the devkit packages the harness links into every build and run scaffold (`useLocalDeps`). */
+export async function devkitPackageNames(root) {
+  return (await discoverDevkitPackages(root)).map((pkg) => pkg.name);
 }
 
 /**
@@ -312,7 +332,8 @@ export function githubApi(apiPath, env = process.env) {
 
 /**
  * The decision for one event. `env` carries `GITHUB_EVENT_NAME`, on `pull_request` `PR_HEAD_SHA`, `PR_HEAD_REF` and
- * `GITHUB_REPOSITORY`, and on the nightly's events `GITHUB_REPOSITORY`; `deps` supplies the workspace reader and the API, so tests run without pnpm or the network.
+ * `GITHUB_REPOSITORY`, and on the nightly's events `GITHUB_REPOSITORY`; `deps` supplies the workspace reader and the API, so tests run without pnpm or the network,
+ * and the linked set (`devkitPackages`, from `devkitPackageNames`): without it a catalog change selects everything.
  */
 export function decide(root, env, deps = {}) {
   const event = env.GITHUB_EVENT_NAME;
@@ -378,6 +399,10 @@ export function decide(root, env, deps = {}) {
     ? selectFiles(files.filter((f) => f.run || !f.skip).map((f) => f.file), {
         suite: suite(),
         lists: () => ({ base: scaffoldListAt(root, 'HEAD^1'), head: scaffoldListAt(root, 'HEAD') }),
+        catalogs: () => {
+          if (deps.devkitPackages === undefined) throw new Error('no linked set was read');
+          return { base: catalogAt(root, 'HEAD^1'), head: catalogAt(root, 'HEAD'), linked: deps.devkitPackages };
+        },
       })
     : undefined;
   return { event, ...flagsFor(selection?.files ?? []), parity, files, closure: workspace.closure, linked, selection, reason };
@@ -400,7 +425,13 @@ export function flagsFor(selected) {
 function selectsText(m) {
   if (m.selects === 'all') return 'everything';
   if (m.selects === 'output') return 'by the scaffold output';
+  if (m.selects === 'catalog') return 'by the catalog keys';
   return m.selects.length === 0 ? 'nothing' : String(m.selects.length);
+}
+
+/** A changed catalog key's class. */
+function keyClass(k) {
+  return k.linked ? 'first-party linked' : 'other';
 }
 
 /** An emitted path's class. */
@@ -437,6 +468,12 @@ export function summary(decision) {
       if (output.emitted.length > 0) lines.push('', '| Emitted path | Class |', '|---|---|');
       for (const e of output.emitted) lines.push(`| \`${e.path}\` | ${emittedClass(e)} |`);
     }
+    const catalog = decision.selection.catalog;
+    if (catalog !== undefined) {
+      lines.push('', `Catalog: ${catalog.reason}`);
+      if (catalog.keys.length > 0) lines.push('', '| Catalog key | Catalog | Class |', '|---|---|---|');
+      for (const k of catalog.keys) lines.push(`| \`${k.key}\` | ${k.catalog} | ${keyClass(k)} |`);
+    }
   }
   return `${lines.join('\n')}\n`;
 }
@@ -465,13 +502,18 @@ export function stepLog(decision) {
     lines.push(`scaffold output: ${output.reason}`);
     for (const e of output.emitted) lines.push(`emitted ${e.path}: ${emittedClass(e)}`);
   }
+  const catalog = decision.selection?.catalog;
+  if (catalog !== undefined) {
+    lines.push(`catalog: ${catalog.reason}`);
+    for (const k of catalog.keys) lines.push(`catalog key ${k.key} (${k.catalog}): ${keyClass(k)}`);
+  }
   return `${lines.join('\n')}\n`;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const root = git(process.cwd(), ['rev-parse', '--show-toplevel']);
-    const decision = decide(root, process.env);
+    const decision = decide(root, process.env, { devkitPackages: await devkitPackageNames(root) });
     const out =
       `run=${decision.run}\nvisual=${decision.visual}\nhermes=${decision.hermes}\nparity=${decision.parity}\n` +
       `selected=${decision.selected.join(' ')}\n`;
