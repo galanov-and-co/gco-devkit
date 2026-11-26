@@ -63,6 +63,7 @@ import {
   cleanupDir,
   copyScaffold,
   loadSharedScaffolds,
+  readPackageScripts,
   releasePackagePaths,
   requireTier,
   resolveStepDirs,
@@ -178,11 +179,16 @@ const REQUIRED_STEPS = REQUIRED_CI_STEPS;
  * Resolve the distinct script/make CI steps for a scaffold.
  *
  * Returns the every-check set alongside them: `SKIP_CHECKS` is validated
- * against it, because an entry naming no real step is INERT.
+ * against it, because an entry naming no real step is INERT. Also returns the
+ * `--if-present` checks not skipped, each of which must still be in the steps.
  */
 async function ciStepsToRun(
   scaffold: GeneratedScaffold,
-): Promise<{ steps: CiStepToRun[]; ciChecks: Set<string> }> {
+): Promise<{
+  steps: CiStepToRun[];
+  ciChecks: Set<string>;
+  ifPresentChecks: Set<string>;
+}> {
   const analysis = await analyzeScaffoldCi(scaffold.projectDir);
   const workspaceByFilter = await workspacePackageDirs(scaffold.projectDir);
   const releasePkgs = await releasePackagePaths(scaffold.projectDir);
@@ -198,16 +204,26 @@ async function ciStepsToRun(
 
   const seen = new Set<string>();
   const out: CiStepToRun[] = [];
+  const ifPresentChecks = new Set<string>();
   for (const step of analysis.projectSteps) {
     const check = step.check;
     if (check === undefined) continue;
     if (SKIP_CHECKS.has(check)) continue;
+    if (step.ifPresent === true) ifPresentChecks.add(check);
     const matrixCandidates =
       step.kind === 'make' ? releasePkgs : nodeReleasePkgs;
     const dirs = resolveStepDirs(step, workspaceByFilter, matrixCandidates);
     for (const dir of dirs) {
       const key = `${step.kind}:${check}:${dir}`;
       if (seen.has(key)) continue;
+      // `pnpm run --if-present <script>` does nothing in a package without the
+      // script, as in a Worker without i18n, which has no `i18n:sync`: run the
+      // step only where pnpm would.
+      if (step.ifPresent === true) {
+        const pkg = dir === '.' ? 'package.json' : `${dir}/package.json`;
+        const scripts = await readPackageScripts(scaffold.projectDir, pkg);
+        if (!(check in scripts)) continue;
+      }
       seen.add(key);
       out.push({
         kind: step.kind as CiStepToRun['kind'],
@@ -224,6 +240,7 @@ async function ciStepsToRun(
         .map((step) => step.check)
         .filter((check): check is string => check !== undefined),
     ),
+    ifPresentChecks,
   };
 }
 
@@ -350,6 +367,7 @@ describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {
   let workspaceCopy: string | undefined;
   let steps: CiStepToRun[] = [];
   let ciChecks = new Set<string>();
+  let ifPresentChecks = new Set<string>();
 
   beforeAll(async () => {
     if (gate.skip) return;
@@ -366,7 +384,7 @@ describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {
       projectDir: workspaceCopy,
       scenarioDir: path.dirname(workspaceCopy),
     };
-    ({ steps, ciChecks } = await ciStepsToRun(scaffold));
+    ({ steps, ciChecks, ifPresentChecks } = await ciStepsToRun(scaffold));
     recordCiStepsDiscovered(steps.map((s) => `${s.kind}:${s.check}:${s.dir}`));
     // The Go steps (`make quality`, `make openapi-codegen`, sqlc) need the pinned
     // tools the Go CI installs. A host that already has them installs nothing; a
@@ -467,6 +485,22 @@ describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {
           `registers only ${CI_STEP_SLOTS} slots — the surplus steps are ` +
           `silently never executed. Raise CI_STEP_SLOTS.`,
       ).toBeLessThanOrEqual(CI_STEP_SLOTS);
+      // `ciStepsToRun` drops an `--if-present` step in a package without the
+      // script. That skip only ever subtracts, so a skip that drops the step
+      // everywhere would leave every check above green: each `--if-present`
+      // check must still run in at least one package.
+      const run = new Set(steps.map((s) => s.check));
+      const dropped = [...ifPresentChecks].filter((check) => !run.has(check));
+      expect(
+        dropped,
+        `the §6.6 discovery runs no step for ${dropped.length} \`--if-present\` ` +
+          `check(s): ${dropped.join(', ')}. The skip for a package without the ` +
+          `script must keep the packages that have it.`,
+      ).toEqual([]);
+      expect(
+        ifPresentChecks.size,
+        'no `--if-present` CI step extracted — the assertion above is vacuous',
+      ).toBeGreaterThan(0);
       console.log(
         `[§6.6] run will execute ${steps.length} distinct CI step(s):\n` +
           steps

@@ -257,6 +257,16 @@ describe('the mapped check', () => {
     ]);
   });
 
+  it('lists a row newly marked localized as a changed row, not a removed and an added one', () => {
+    const marked = {
+      ...fresh,
+      [ROWS_SECTION]: ['website/build:uno laterInstances=true', 'worker/lint:uno laterInstances=false localized=true'],
+    };
+    expect(mappedDiff(applyRenames(base, renames), marked)).toEqual([
+      `~ ${ROWS_SECTION}: worker/lint:uno laterInstances false -> false localized=true`,
+    ]);
+  });
+
   it('lists a test the suite no longer holds, whatever the map says', () => {
     const lost = { ...fresh, tests: { ...fresh.tests, default: [] } };
     expect(mappedDiff(applyRenames(base, renames), lost)).toEqual([

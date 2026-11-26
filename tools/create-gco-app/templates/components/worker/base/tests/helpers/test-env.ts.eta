@@ -64,7 +64,10 @@ function testValues<V extends { readonly name: string; readonly test: unknown }>
 }
 
 /** The entry of `source` for each name in `names`. Generic so it reads the same whatever the list holds. */
-function pick<K extends string, T>(source: Record<K, T>, names: readonly { readonly name: K }[]): Record<K, T> {
+function pick<K extends string, T>(
+  source: Record<K, T>,
+  names: readonly { readonly name: K }[],
+): Record<K, T> {
   return Object.fromEntries(names.map(({ name }) => [name, source[name]])) as Record<K, T>;
 }
 

@@ -32,7 +32,7 @@
     "acceptance/tests/run-website-checks.acceptance.test.ts": 3930.7,
     "acceptance/tests/run-website-visual.acceptance.test.ts": 417.7,
     "acceptance/tests/run-worker-checks-openapi-contract.acceptance.test.ts": 681.1,
-    "acceptance/tests/run-worker-checks.acceptance.test.ts": 1918.1,
+    "acceptance/tests/run-worker-checks.acceptance.test.ts": 2397.6,
     "acceptance/tests/structure-ci-born-compliance.acceptance.test.ts": 18.7,
     "acceptance/tests/structure-ci-command-mapping.acceptance.test.ts": 37.2,
     "acceptance/tests/structure-compose-config.acceptance.test.ts": 31.1,

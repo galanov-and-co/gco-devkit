@@ -46,4 +46,12 @@ describe('classifyRunStep', () => {
     expect(classifyRunStep('pnpm lint:tsc')).toEqual({ kind: 'project-script', check: 'lint:tsc' });
     expect(classifyRunStep('pnpm run build')).toEqual({ kind: 'project-script', check: 'build' });
   });
+
+  it('marks `pnpm run --if-present <name>` optional: an absent script is a no-op there', () => {
+    expect(classifyRunStep('pnpm run --if-present i18n:sync')).toEqual({
+      kind: 'project-script',
+      check: 'i18n:sync',
+      ifPresent: true,
+    });
+  });
 });

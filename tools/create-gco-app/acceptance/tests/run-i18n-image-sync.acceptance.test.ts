@@ -12,6 +12,8 @@
  * - Control: a plain `gco-i18n sync` on the same context is refused, naming an absent sibling, so the context is
  *   the image's and not the whole checkout.
  * - Scope: the run writes nothing outside the component but `i18n/`, the product-level files.
+ * - A Worker without `"i18n": true` has no `i18n:sync` script: its image's `--if-present` step is a no-op and writes
+ *   nothing.
  */
 
 import { cp, glob, mkdir, readFile, readdir, stat, symlink } from 'node:fs/promises';
@@ -153,16 +155,28 @@ describe('run — each image syncs its component alone, on its own build context
 
   it.skipIf(gate.skip)(`every website and Worker image (${gate.reason})`, async () => {
     const spec = JSON.parse(await readFile(path.join(scaffold.projectDir, '.gco.spec.json'), 'utf-8')) as {
-      components: { type: string; name: string; path: string }[];
+      components: { type: string; name: string; path: string; i18n?: boolean }[];
     };
     const images = spec.components.filter((c) => c.type === 'website' || c.type === 'worker');
-    // Two of each: a sibling of the same type is what a plain sync refuses.
+    const syncs = (c: (typeof images)[number]): boolean => c.type === 'website' || c.i18n === true;
+    // Two websites and a localized Worker: a sibling that syncs is what a plain sync refuses. The other Worker
+    // carries no i18n, and its image syncs nothing.
     expect(images.filter((c) => c.type === 'website').length).toBe(2);
-    expect(images.filter((c) => c.type === 'worker').length).toBe(2);
+    expect(images.filter((c) => c.type === 'worker' && c.i18n === true).length).toBe(1);
+    expect(images.filter((c) => c.type === 'worker' && c.i18n !== true).length).toBe(1);
 
     for (const component of images) {
       const label = `${component.path} image`;
       const run = await imageSync(scaffold.projectDir, component.path);
+      if (!syncs(component)) {
+        try {
+          expect(run.exitCode, `${label}: ${run.command}\n${run.output.slice(-3000)}`).toBe(0);
+          expect(run.written, `${label}: a Worker without "i18n": true synced`).toEqual([]);
+        } finally {
+          await cleanupDir(run.context);
+        }
+        continue;
+      }
       try {
         expect(run.exitCode, `${label}: ${run.command}\n${run.output.slice(-3000)}`).toBe(0);
         const own = run.written.filter((file) => file.startsWith(`${component.path}${path.sep}`));
@@ -183,8 +197,11 @@ describe('run — each image syncs its component alone, on its own build context
       );
       try {
         expect(control.exitCode, `${label}: a plain sync passed:\n${control.output.slice(-3000)}`).toBe(1);
-        const sibling = images.find((c) => c.name !== component.name)!;
-        expect(control.output).toContain(`${sibling.path}/package.json`);
+        const siblings = images.filter((c) => syncs(c) && c.path !== component.path);
+        expect(
+          siblings.some((sibling) => control.output.includes(`${sibling.path}/package.json`)),
+          `${label}: the refusal names a syncing sibling:\n${control.output.slice(-3000)}`,
+        ).toBe(true);
         expect(control.written, `${label}: a refused sync wrote files`).toEqual([]);
       } finally {
         await cleanupDir(control.context);

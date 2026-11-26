@@ -96,6 +96,12 @@ export interface CiMappingReport {
    * matrix). Surfaced so the test can SEE them — not violations, not silent.
    */
   readonly vacuousMatrixSteps: readonly { check: string; job: string }[];
+  /**
+   * `pnpm run --if-present <script>` steps whose script a workspace lacks: not
+   * violations, since pnpm skips them, but surfaced so the test can fail one
+   * whose script no scaffold holds (a misspelt name).
+   */
+  readonly ifPresentMisses: readonly { check: string; dir: string; job: string }[];
   /** Count of `run:` steps classified as project-script. */
   readonly projectScriptCount: number;
   /** Count of `run:` steps classified as make. */
@@ -140,6 +146,7 @@ export async function checkCiMapping(
   const hits: MappingHit[] = [];
   const violations: MappingViolation[] = [];
   const vacuousMatrixSteps: { check: string; job: string }[] = [];
+  const ifPresentMisses: { check: string; dir: string; job: string }[] = [];
 
   for (const step of analysis.projectSteps) {
     const check = step.check;
@@ -194,6 +201,8 @@ export async function checkCiMapping(
         const scripts = await readPackageScripts(projectDir, pkgJsonRel(dir));
         if (check in scripts) {
           hits.push({ check, kind: step.kind, dir });
+        } else if (step.ifPresent === true) {
+          ifPresentMisses.push({ check, dir, job: step.job });
         } else {
           violations.push({
             check,
@@ -218,6 +227,7 @@ export async function checkCiMapping(
     hits,
     violations,
     vacuousMatrixSteps,
+    ifPresentMisses,
     projectScriptCount: byKind['project-script'],
     makeCount: byKind.make,
     infraCount: byKind.infra,

@@ -77,7 +77,8 @@ interface CompositeScriptRef {
  * `cd <dir> && make quality`, whose target lives in a Makefile in a DIFFERENT
  * directory, which a same-package rule cannot model. A `--filter`ed reference is
  * resolved against the filtered workspace; an unresolvable filter (a glob) is
- * skipped rather than reported, since it names no single package.
+ * skipped rather than reported, since it names no single package. A reference
+ * run with `--if-present` resolves or is a no-op, so it is never dangling.
  */
 async function collectCompositeScriptRefs(
   projectDir: string,
@@ -102,7 +103,7 @@ async function collectCompositeScriptRefs(
     for (const [script, body] of Object.entries(scripts)) {
       if (!body.includes('&&')) continue;
       for (const segment of body.split('&&')) {
-        const { kind, check, pnpmFilter } = classifyRunStep(segment.trim());
+        const { kind, check, pnpmFilter, ifPresent } = classifyRunStep(segment.trim());
         if (kind !== 'project-script' || check === undefined) continue;
 
         let resolvesIn = dir;
@@ -119,7 +120,8 @@ async function collectCompositeScriptRefs(
           resolvesIn,
         };
         refs.push(ref);
-        if (!(check in (scriptsByDir.get(resolvesIn) ?? {}))) dangling.push(ref);
+        // `pnpm run --if-present <s>` skips an absent script: a Worker without the i18n part has no `i18n:sync`.
+        if (ifPresent !== true && !(check in (scriptsByDir.get(resolvesIn) ?? {}))) dangling.push(ref);
       }
     }
   }
@@ -288,6 +290,28 @@ describe('structure — CI command ⇒ scaffolded command mapping (§6.6 / §2) 
       }
     });
   }
+
+  // A `pnpm run --if-present <script>` step is skipped wherever its script is
+  // absent, so the per-scenario §2 check never flags it. A misspelt script
+  // (`i18n:synk`) would be absent everywhere: fail one that maps in no scenario.
+  it('every --if-present CI step maps to a script in at least one scenario', () => {
+    const mapped = new Set(
+      [...reports.values()].flatMap((r) => r.hits.map((h) => h.check)),
+    );
+    const neverMapped = [
+      ...new Set(
+        [...reports.values()].flatMap((r) =>
+          r.ifPresentMisses
+            .filter((m) => !mapped.has(m.check))
+            .map((m) => `${m.check} (${m.job})`),
+        ),
+      ),
+    ];
+    expect(
+      neverMapped,
+      'an --if-present CI step whose script no scaffold holds',
+    ).toEqual([]);
+  });
 
   // A single explicit no-op-disproof for the headline scenario: report the
   // exact run-step counts so the suite output proves the §6.6 check did work.

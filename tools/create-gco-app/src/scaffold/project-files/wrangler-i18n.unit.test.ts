@@ -96,8 +96,13 @@ describe('setI18nWranglerKeys', () => {
   });
 
   it('sets a value the product changed back by key, leaving the line around it', () => {
-    const edited = setI18nWranglerKeys(PRODUCT.replace('[vars]\n', '[vars]\nI18N_MODE = "production" # mine\n'), FILE);
+    const changed = PRODUCT.replace('[vars]\n', '[vars]\nI18N_MODE = "production" # mine\n').replace(
+      'vars = { PRODUCT_DOMAINS = "staging.example.com" }',
+      'vars = { PRODUCT_DOMAINS = "staging.example.com", I18N_MODE = "production" }',
+    );
+    const edited = setI18nWranglerKeys(changed, FILE);
     expect(edited).toContain('I18N_MODE = "development" # mine\n');
+    expect(edited).toContain('vars = { PRODUCT_DOMAINS = "staging.example.com", I18N_MODE = "staging" } # kept\n');
   });
 
   it('refuses a file without the generated bindings region, naming it', () => {

@@ -1210,6 +1210,12 @@ export interface RunRow {
    * surviving check groups keep only part of the group.
    */
   readonly laterInstances: boolean;
+  /**
+   * The row needs the worker's i18n part (`"i18n": true`): it reads or mutates a
+   * piece only the part renders, so a worker without the part does not run it.
+   * {@link rowGate} and {@link scenarioCheckMatrix} both skip it there.
+   */
+  readonly localized?: true;
 }
 
 /**
@@ -1294,9 +1300,9 @@ const RUN_ROWS: Record<PerInstanceFamily, readonly RunRow[]> = {
   worker: [
     { key: 'build:positive', check: 'build', laterInstances: false },
     { key: 'build:negative', check: 'build', laterInstances: false },
-    { key: 'build:bundle-input:negative', check: 'build', laterInstances: false },
-    { key: 'build:lean-entry:negative', check: 'build', laterInstances: false },
-    { key: 'build:language-gate:negative', check: 'build', laterInstances: false },
+    { key: 'build:bundle-input:negative', check: 'build', laterInstances: false, localized: true },
+    { key: 'build:lean-entry:negative', check: 'build', laterInstances: false, localized: true },
+    { key: 'build:language-gate:negative', check: 'build', laterInstances: false, localized: true },
     { key: 'format:check:positive', check: 'format:check', laterInstances: false },
     { key: 'format:check:negative', check: 'format:check', laterInstances: false },
     { key: 'lint:code:positive', check: 'lint:code', laterInstances: false },
@@ -1309,7 +1315,7 @@ const RUN_ROWS: Record<PerInstanceFamily, readonly RunRow[]> = {
     { key: 'test:unit:positive', check: 'test:unit', laterInstances: false },
     { key: 'test:unit:negative', check: 'test:unit', laterInstances: false },
     { key: 'test:unit:coverage-drop:negative', check: 'test:unit', laterInstances: false },
-    { key: 'test:unit:error-code-key:negative', check: 'test:unit', laterInstances: false },
+    { key: 'test:unit:error-code-key:negative', check: 'test:unit', laterInstances: false, localized: true },
     { key: 'test:integration:positive', check: 'test:integration', laterInstances: false },
     { key: 'test:integration:negative', check: 'test:integration', laterInstances: false },
     { key: 'bundle-size:check:positive', check: 'bundle-size:check', laterInstances: true },
@@ -1438,6 +1444,12 @@ export interface RowScope {
  */
 export interface RowGateOptions extends RowScope {
   readonly battery: InstanceBattery;
+  /**
+   * Whether the component takes the i18n part: a row marked `localized` runs
+   * only where it does. A worker passes its manifest flag; the families without
+   * the part leave it out.
+   */
+  readonly localized?: boolean;
   readonly rows?: readonly RunRow[];
 }
 
@@ -1461,7 +1473,7 @@ export interface RowGateOptions extends RowScope {
 export function rowGate(
   family: PerInstanceFamily,
   testApi: RowRegistrar,
-  { battery, rows = RUN_ROWS[family], ...scope }: RowGateOptions,
+  { battery, rows = RUN_ROWS[family], localized = true, ...scope }: RowGateOptions,
 ): RowGate {
   const all = new Map(rows.map((row) => [row.key, row]));
   if (all.size !== rows.length) {
@@ -1513,7 +1525,7 @@ export function rowGate(
       );
     }
     queried.add(key);
-    return battery === 'full' || row.laterInstances;
+    return (battery === 'full' || row.laterInstances) && (localized || row.localized !== true);
   };
 
   const gate = ((key: string): RowRegistrar =>
@@ -1549,29 +1561,74 @@ export function laterInstanceRows(family: PerInstanceFamily): string[] {
   return RUN_ROWS[family].filter((row) => row.laterInstances).map((row) => row.key);
 }
 
-/** Every declared row, as `<family>/<key>` with its later-instance flag — the parity inventory reads this. */
+/**
+ * The row KEYS of `family` that need the i18n part: a worker without the part
+ * registers none of them. The check-level matrix cannot see a skipped row (each
+ * marked row's check is carried by unmarked rows too), so `run-scenario-matrix`
+ * pins what this returns.
+ */
+export function localizedRows(family: PerInstanceFamily): string[] {
+  return RUN_ROWS[family].filter((row) => row.localized === true).map((row) => row.key);
+}
+
+/**
+ * Every declared row, as `<family>/<key>` with its later-instance flag, and
+ * ` localized=true` on a row that needs the i18n part — the parity inventory
+ * reads this.
+ */
 export function runRowKeys(): string[] {
   return (Object.keys(RUN_ROWS) as PerInstanceFamily[]).flatMap((family) =>
     RUN_ROWS[family].map(
-      (row) => `${family}/${row.key} laterInstances=${String(row.laterInstances)}`,
+      (row) =>
+        `${family}/${row.key} laterInstances=${String(row.laterInstances)}` +
+        (row.localized === true ? ' localized=true' : ''),
     ),
   );
 }
 
-/** The distinct checks one battery of a family exercises, in row order. */
+/** The distinct checks one battery of a family exercises, in row order: a component without the i18n part skips the rows that need it. */
 function batteryChecks(
   family: PerInstanceFamily,
   battery: InstanceBattery,
+  localized: boolean,
 ): string[] {
   const checks: string[] = [];
   for (const row of RUN_ROWS[family]) {
     if (battery !== 'full' && !row.laterInstances) continue;
+    if (!localized && row.localized === true) continue;
     if (!checks.includes(row.check)) checks.push(row.check);
   }
   return checks;
 }
 
 // ─── Scenario → check matrix (§6.7 required deliverable) ──────────────────────
+
+/** One instance of a per-instance family in a scenario, with the battery it runs. */
+export interface FamilyInstance {
+  readonly name: string;
+  readonly battery: InstanceBattery;
+  /** Whether it takes the i18n part: a worker whose scenario component is `localized`; every other family's does. */
+  readonly localized: boolean;
+}
+
+/**
+ * Each instance of `family` in `scenario`, in order, with its battery: the
+ * first instance of each shape runs the full battery, every later one the
+ * per-instance battery. A worker's shape is whether it takes the i18n part, so
+ * a worker with the part and one without are each the first of their shape.
+ * `scenarioCheckMatrix` and the `run-<family>-checks` files both read this.
+ */
+export function familyInstances(scenario: Scenario, family: PerInstanceFamily): FamilyInstance[] {
+  const soFar = new Map<boolean, number>();
+  return scenario.components
+    .filter((comp) => comp.type === family)
+    .map((comp) => {
+      const localized = family !== 'worker' || comp.localized === true;
+      const ordinal = soFar.get(localized) ?? 0;
+      soFar.set(localized, ordinal + 1);
+      return { name: comp.name, battery: ordinal === 0 ? 'full' : 'per-instance', localized };
+    });
+}
 
 /** A single check a scenario exercises at the run tier. */
 export interface RunTierCheck {
@@ -1629,8 +1686,9 @@ function isPerInstanceFamily(type: string): type is PerInstanceFamily {
 /**
  * The scenario→check matrix (§6.7). Pure function of a scenario's shape — maps
  * each scenario to the concrete set of run checks it exercises, keyed on the
- * per-type instance ORDINAL: the first instance of a type carries the full
- * battery, every later one carries the reduced per-instance battery. This is
+ * instance ORDINAL per type and shape (a worker with the i18n part, one
+ * without): the first instance of each carries the full battery of its shape,
+ * every later one carries the reduced per-instance battery. This is
  * the data structure §6.7 names as a required deliverable, and
  * `run-scenario-matrix` asserts it directly.
  *
@@ -1676,21 +1734,19 @@ export function scenarioCheckMatrix(scenario: Scenario): RunTierCheck[] {
     }
   }
 
-  // Per-component families, keyed on the instance ordinal within the type.
-  const instancesSoFar = new Map<PerInstanceFamily, number>();
+  // Per-component families, keyed on the instance ordinal within the type and
+  // shape (`familyInstances`).
+  const instances = new Map(
+    (Object.keys(RUN_ROWS) as PerInstanceFamily[]).flatMap((family) =>
+      familyInstances(scenario, family).map((instance) => [`${family}/${instance.name}`, instance] as const),
+    ),
+  );
   for (const comp of scenario.components) {
     if (!isPerInstanceFamily(comp.type)) continue;
     const family = comp.type;
-    const ordinal = instancesSoFar.get(family) ?? 0;
-    instancesSoFar.set(family, ordinal + 1);
-    const battery: InstanceBattery = ordinal === 0 ? 'full' : 'per-instance';
-    for (const check of batteryChecks(family, battery)) {
-      checks.push({
-        id: `${family}:${comp.name}:${check}`,
-        family,
-        check,
-        instance: comp.name,
-      });
+    const { battery, localized } = instances.get(`${family}/${comp.name}`)!;
+    for (const check of batteryChecks(family, battery, localized)) {
+      checks.push({ id: `${family}:${comp.name}:${check}`, family, check, instance: comp.name });
     }
   }
 

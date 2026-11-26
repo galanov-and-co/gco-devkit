@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 
 import app from '@/index';
 
+const HEALTH = '/edge/<%= it.componentName %>/health';
+
 describe('health integration', () => {
-  it('serves /edge/<%= it.componentName %>/health end-to-end with validation middleware enabled', async () => {
-    const res = await app.request('/edge/<%= it.componentName %>/health', undefined, makeTestEnv());
+  it('serves the health route end-to-end with validation middleware enabled', async () => {
+    const res = await app.request(HEALTH, undefined, makeTestEnv());
 
     expect(res.status).toBe(200);
     await expect(res.json()).resolves.toEqual({

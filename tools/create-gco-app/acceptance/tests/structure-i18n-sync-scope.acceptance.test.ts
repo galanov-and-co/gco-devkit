@@ -5,12 +5,16 @@
  * refuses each absent web or Worker sibling. So every `i18n:sync` script and every `gco-i18n sync` in a Dockerfile
  * names its component with `--component`, and the name is the one `.gco.spec.json` lists for that path: a name the
  * spec does not list exits 2. So does every script in the component, test files apart, that calls `gco-i18n sync`
- * itself; one that reaches it through `i18n:sync` inherits the script's scope. Render-only, on both entry points.
+ * itself; one that reaches it through `i18n:sync` inherits the script's scope. A Worker syncs only when its spec
+ * entry records `"i18n": true`: one without the flag has no `i18n:sync` script, and every `--if-present` call to it
+ * is a no-op, and it carries none of the part: no i18n packages, no `I18N_MODE`, no `ASSETS` assets entry and no
+ * import of `@galanov-and-co/i18n`. Render-only, on both entry points.
  */
 
 import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { parse as parseToml } from 'smol-toml';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   cleanupDir,
@@ -27,6 +31,7 @@ interface SpecComponent {
   type: string;
   name: string;
   path: string;
+  i18n?: boolean;
 }
 
 async function specComponents(scaffold: GeneratedScaffold): Promise<SpecComponent[]> {
@@ -35,6 +40,19 @@ async function specComponents(scaffold: GeneratedScaffold): Promise<SpecComponen
   ) as { components: SpecComponent[] };
   return spec.components;
 }
+
+/** The packages the i18n part adds to a Worker's `package.json`. */
+const I18N_PACKAGES = [
+  '@formatjs/intl-datetimeformat',
+  '@formatjs/intl-listformat',
+  '@formatjs/intl-numberformat',
+  '@formatjs/intl-relativetimeformat',
+  '@galanov-and-co/i18n',
+  '@galanov-and-co/i18n-cli',
+];
+
+/** A source line importing the i18n runtime. */
+const I18N_IMPORT = /from\s+['"]@galanov-and-co\/i18n(?:\/[^'"]*)?['"]/;
 
 /** The component's script files: everything a `node`, `tsx` or shell step can run, outside `node_modules`. */
 const SCRIPT_FILE = /\.(?:c|m)?(?:j|t)s$|\.sh$/;
@@ -93,6 +111,15 @@ async function assertScoped(scaffold: GeneratedScaffold, component: SpecComponen
   const pkg = JSON.parse(await readFile(path.join(dir, 'package.json'), 'utf-8')) as {
     scripts: Record<string, string>;
   };
+  if (component.type === 'worker' && component.i18n !== true) {
+    // A Worker without the flag carries no i18n part: nothing syncs, and no script calls the tool directly.
+    expect(pkg.scripts['i18n:sync'], `${label}: no i18n:sync without "i18n": true`).toBeUndefined();
+    for (const file of await scriptFiles(dir)) {
+      const direct = (await readFile(file, 'utf-8')).split('\n').filter((l) => !COMMENT.test(l) && DIRECT_SYNC.test(l));
+      expect(direct, `${label}: ${path.relative(dir, file)} calls no gco-i18n sync`).toEqual([]);
+    }
+    return 0;
+  }
   expect(pkg.scripts['i18n:sync'], `${label}: i18n:sync`).toBe(`gco-i18n sync --root ${root} ${scope}`);
   let invocations = 1 + (await assertScriptsScoped(dir, component.name, label));
   if (component.type === 'worker') {
@@ -148,6 +175,60 @@ describe('structure — every component syncs its own i18n alone [structure]', (
         `a scenario with two ${type} components`,
       ).toBe(true);
     }
+  });
+
+  it('covers a Worker with "i18n": true and one without', async () => {
+    const workers = (await Promise.all(scaffolds.map(specComponents))).flat().filter((c) => c.type === 'worker');
+    expect(workers.some((c) => c.i18n === true), 'a Worker with "i18n": true').toBe(true);
+    expect(workers.some((c) => c.i18n !== true), 'a Worker without "i18n": true').toBe(true);
+  });
+
+  it('gives the i18n part, packages, vars, assets and imports, to a Worker with "i18n": true alone', async () => {
+    let workers = 0;
+    for (const scaffold of scaffolds) {
+      for (const worker of (await specComponents(scaffold)).filter((c) => c.type === 'worker')) {
+        const label = `${scaffold.scenario.slug} (${scaffold.mode}) ${worker.path}`;
+        const localized = scaffold.scenario.components.find((c) => c.name === worker.name)?.localized === true;
+        expect(worker.i18n === true, `${label}: "i18n": true as the scenario marks it`).toBe(localized);
+        const dir = path.join(scaffold.projectDir, worker.path);
+        const pkg = JSON.parse(await readFile(path.join(dir, 'package.json'), 'utf-8')) as {
+          dependencies?: Record<string, string>;
+          devDependencies?: Record<string, string>;
+        };
+        const packages = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})];
+        expect(
+          I18N_PACKAGES.filter((name) => packages.includes(name)),
+          `${label}: the i18n packages`,
+        ).toEqual(localized ? I18N_PACKAGES : []);
+        interface I18nKeys {
+          vars?: Record<string, unknown>;
+          assets?: Record<string, unknown>;
+        }
+        const wrangler = parseToml(await readFile(path.join(dir, 'wrangler.toml'), 'utf-8')) as I18nKeys & {
+          env?: Record<string, I18nKeys>;
+        };
+        for (const [where, keys] of [
+          ['top level', wrangler],
+          ['env.staging', wrangler.env?.['staging']],
+          ['env.production', wrangler.env?.['production']],
+        ] as const) {
+          expect(keys?.vars?.['I18N_MODE'] !== undefined, `${label}: I18N_MODE at ${where}`).toBe(localized);
+          expect(keys?.assets?.['binding'] === 'ASSETS', `${label}: the ASSETS assets entry at ${where}`).toBe(localized);
+        }
+        const importers: string[] = [];
+        for (const entry of await readdir(path.join(dir, 'src'), { withFileTypes: true, recursive: true })) {
+          if (!entry.isFile()) continue;
+          const file = path.join(entry.parentPath, entry.name);
+          if (I18N_IMPORT.test(await readFile(file, 'utf-8'))) importers.push(path.relative(dir, file));
+        }
+        expect(importers.length > 0, `${label}: src/ imports @galanov-and-co/i18n (${importers.join(', ')})`).toBe(
+          localized,
+        );
+        workers++;
+      }
+    }
+    // Denominator: the loop is vacuous if no scaffold held a Worker.
+    expect(workers).toBeGreaterThanOrEqual(4);
   });
 
   it('names each component in its sync script and Dockerfile', async () => {

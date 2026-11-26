@@ -87,6 +87,11 @@ export interface RunStep {
    */
   readonly pnpmFilter?: string;
   /**
+   * For a `project-script` run with `--if-present`: pnpm skips an absent
+   * script, so a component without it is not a missing local command.
+   */
+  readonly ifPresent?: true;
+  /**
    * The job/step `working-directory`, scaffold-relative. The reusable
    * workflows set this per job (`defaults.run.working-directory:
    * ${{ inputs.service-path }}`); after input substitution it names the
@@ -340,6 +345,7 @@ export function classifyRunStep(run: string): {
   kind: RunStepKind;
   check?: string;
   pnpmFilter?: string;
+  ifPresent?: true;
 } {
   const firstCmd = firstCommandLine(run);
   if (firstCmd === undefined) return { kind: 'infra' }; // empty / all comments
@@ -402,13 +408,14 @@ const PNPM_NON_SCRIPT_SUBCOMMANDS = new Set([
 
 function parsePnpmScript(
   cmd: string,
-): { check: string; pnpmFilter?: string } | undefined {
+): { check: string; pnpmFilter?: string; ifPresent?: true } | undefined {
   const tokens = cmd.split(/\s+/);
   if (tokens[0] !== 'pnpm') return undefined;
 
   let i = 1;
   let pnpmFilter: string | undefined;
   let sawRun = false;
+  let ifPresent = false;
 
   // Walk leading flags / `--filter <pkg>` / `run`.
   while (i < tokens.length) {
@@ -424,8 +431,13 @@ function parsePnpmScript(
       i += 1;
       continue;
     }
+    if (tok === '--if-present') {
+      ifPresent = true;
+      i += 1;
+      continue;
+    }
     if (tok === '-r' || tok === '--recursive' || tok.startsWith('-')) {
-      // Skip other flags (`-r`, `--if-present`, …). A `--workspace-concurrency`
+      // Skip other flags (`-r`, `--silent`, …). A `--workspace-concurrency`
       // VALUE that follows would be consumed as the script below; the scaffold
       // never shapes a CI step that way, so this stays simple.
       i += 1;
@@ -445,7 +457,11 @@ function parsePnpmScript(
   // no explicit `run`.
   if (!sawRun && PNPM_NON_SCRIPT_SUBCOMMANDS.has(candidate)) return undefined;
 
-  return { check: candidate, ...(pnpmFilter ? { pnpmFilter } : {}) };
+  return {
+    check: candidate,
+    ...(pnpmFilter ? { pnpmFilter } : {}),
+    ...(ifPresent ? { ifPresent: true as const } : {}),
+  };
 }
 
 /**
@@ -536,7 +552,7 @@ async function collectRunStepsFromFile(
     const jobWd = substituteInputs(job.workingDirectory, inputs);
     for (const step of job.steps) {
       if (step.run === undefined) continue;
-      const { kind, check, pnpmFilter } = classifyRunStep(step.run);
+      const { kind, check, pnpmFilter, ifPresent } = classifyRunStep(step.run);
       const stepWd =
         substituteInputs(step.workingDirectory, inputs) ?? jobWd;
       out.steps.push({
@@ -547,6 +563,7 @@ async function collectRunStepsFromFile(
         kind,
         ...(check ? { check } : {}),
         ...(pnpmFilter ? { pnpmFilter } : {}),
+        ...(ifPresent ? { ifPresent } : {}),
         ...(stepWd ? { workingDirectory: stepWd } : {}),
       });
     }
