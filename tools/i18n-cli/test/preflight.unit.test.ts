@@ -271,6 +271,11 @@ describe('preflight', () => {
     }
   });
 
+  it('Versions: no FormatJS file is missing for the 12 that format as their format_locale or the four with carried data (decision 78)', () => {
+    const moved = ['ht', 'ny', 'dv', 'iu', 'ss', 've', 'nr', 'mni-Mtei', 'kaa-Latn', 'ltg', 'myv', 'skr', 'gn', 'pap', 'ts', 'tpi'];
+    expect(Object.fromEntries(moved.map((tag) => [tag, missingData(tag)]))).toEqual(Object.fromEntries(moved.map((tag) => [tag, []])));
+  });
+
   it('Versions: a mobile app shipping pap syncs, its Intl loader requiring the carried files by their package ids (decision 78)', () => {
     // pap has no locale-data file in the FormatJS majors on CLDR 49 but its plural rules; @galanov-and-co/i18n carries the rest.
     expect(dateData('pap')).toBe('@galanov-and-co/i18n/formatjs-data/intl-datetimeformat/pap.js');

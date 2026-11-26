@@ -39,6 +39,7 @@ import {
   ZONE_OPTIONS,
   zoneRefusal,
 } from './cases.ts';
+import { BENGALI_SCRIPT, CARRIED, HELD, MEETEI, SOUTH_AFRICAN, samples } from './formatjs-move-cases.ts';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const ENGINES_DIR = path.join(packageRoot, 'probe-engines', 'node_modules');
@@ -163,6 +164,29 @@ describe.each(['chromium', 'webkit', 'firefox'] as const)('the browser allowlist
       expect(page.gd.plural).toEqual(['few', 'few', 'few']);
       // WebKit keeps `kmr` uncanonicalized, so FormatJS finds its data only under `kmr` itself.
       expect(page.kmr.printed).toEqual(KMR);
+    },
+    ENGINE_TIMEOUT_MS,
+  );
+});
+
+/** The FormatJS majors move's languages a page bundles: ss's kin, mni-Mtei and the four with carried data. */
+const MOVED = ['ss', 've', 'nr', 'mni-Mtei', ...CARRIED];
+
+describe.each(['chromium', 'webkit', 'firefox'] as const)('the FormatJS majors move in %s', (target) => {
+  it(
+    'prints South African numbers for ss, ve and nr, Meetei Mayek and no Bengali script for mni-Mtei, and the held output for gn, pap, ts and tpi',
+    async () => {
+      const script = await pageScript(
+        pageModules(MOVED),
+        `import * as i18n from '@galanov-and-co/i18n';\nconst samples = ${samples.toString()};\n` +
+          `globalThis.out = Object.fromEntries(${JSON.stringify(MOVED)}.map((code) => [code, samples(i18n, code)]));`,
+      );
+      const page = (await runPage(target, script)) as Record<string, Record<string, string>>;
+      const subset = (code: string, expected: Readonly<Record<string, string>>) => Object.fromEntries(Object.keys(expected).map((key) => [key, page[code]?.[key]]));
+      for (const code of ['ss', 've', 'nr']) expect(subset(code, SOUTH_AFRICAN), code).toEqual(SOUTH_AFRICAN);
+      expect(subset('mni-Mtei', MEETEI)).toEqual(MEETEI);
+      expect(Object.values(page['mni-Mtei'] ?? {}).filter((printed) => BENGALI_SCRIPT.test(printed))).toEqual([]);
+      for (const code of CARRIED) expect(subset(code, HELD[code]), code).toEqual(HELD[code]);
     },
     ENGINE_TIMEOUT_MS,
   );
