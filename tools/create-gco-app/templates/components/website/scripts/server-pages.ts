@@ -15,15 +15,20 @@ import { fileURLToPath } from 'node:url';
  * A page with another parameter (`[locale]/blog/[slug]`) cannot be listed from its route: give its URLs to the
  * sitemap's `customPages` yourself. The build names each one it leaves out.
  *
- * The build also writes the list, every language's page before the sitemap's filter, to {@link SERVER_PAGES_FILE}:
- * `scripts/served-pages.ts` fetches those pages from the built Worker for the checks that read pages.
+ * An SSR build also writes the list, every language's page before the sitemap's filter, to {@link SERVER_PAGES_FILE}
+ * in its output directory: `scripts/served-pages.ts` fetches those pages from the built Worker for the checks that
+ * read pages. It is in the build output because a CI job that checks pages gets only `dist/`. A static build writes
+ * no list, so its `dist/` is what it was.
  *
  * It is build tooling, so it lives outside `src/`: Tailwind scans `src/` for class names (`src/styles/global.css`),
  * and a word in this file's comments would ship as a rule in every page's stylesheet.
  */
 
-/** Where the build writes the URL of every page it renders on request. Component-relative, gitignored. */
-export const SERVER_PAGES_FILE = '.astro/server-pages.json';
+/**
+ * Where an SSR build writes the URL of every page it renders on request: relative to Astro's `outDir` (`dist/` for
+ * the only website, `dist/<name>/` for one of several), beside `client/` and `server/`, so neither serves it.
+ */
+export const SERVER_PAGES_FILE = 'server-pages.json';
 
 /** The route fields this module reads: a subset of what Astro resolves, so a test can build one. */
 export type PageRoute = Pick<
@@ -78,7 +83,7 @@ export function serverPageUrls(
 /**
  * `urls`, which the sitemap is given as `customPages`, filled with {@link serverPageUrls} when the build starts, and
  * the integration that fills it. It must come before `sitemap()` in `integrations`: the sitemap reads `customPages`
- * when the build is done.
+ * when the build is done. In server output it writes `urls` to {@link SERVER_PAGES_FILE} when the build is done.
  */
 export function serverRenderedPages(locales: readonly string[]): {
   urls: string[];
@@ -102,14 +107,18 @@ export function serverRenderedPages(locales: readonly string[]): {
           if (config === undefined) return;
           const listed = serverPageUrls(routes, locales, config);
           urls.splice(0, urls.length, ...listed.urls);
-          const file = path.join(fileURLToPath(config.root), SERVER_PAGES_FILE);
-          mkdirSync(path.dirname(file), { recursive: true });
-          writeFileSync(file, `${JSON.stringify(listed.urls, null, 2)}\n`);
           for (const pattern of listed.unlisted) {
             logger.warn(
               `${pattern} renders on request and the sitemap cannot list it: add its URLs to customPages.`,
             );
           }
+        },
+        // After the build, which empties the output directory first.
+        'astro:build:done': () => {
+          if (config?.output !== 'server') return;
+          const outDir = fileURLToPath(config.outDir);
+          mkdirSync(outDir, { recursive: true });
+          writeFileSync(path.join(outDir, SERVER_PAGES_FILE), `${JSON.stringify(urls, null, 2)}\n`);
         },
       },
     },

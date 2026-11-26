@@ -592,7 +592,7 @@ async function saveResults(
 export async function runSEOValidation(): Promise<ValidationSummary> {
   const config = loadConfig();
   // `dist/` in static mode; in SSR mode, which writes no page, the pages the built Worker serves.
-  const distDir = (await servedPages()).root;
+  const distDir = await servedPages();
 
   console.log(colorize('🔍 Starting SEO Validation', 'bold', config.reporting.coloredOutput));
   console.log(`📂 Scanning HTML files in: ${distDir}\n`);

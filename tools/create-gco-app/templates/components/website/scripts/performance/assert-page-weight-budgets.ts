@@ -59,9 +59,9 @@
  *    the document row.
  *  - SSR mode (`output: 'server'`) writes no page into `dist/`.  There the check
  *    reads the pages the built Worker serves under `wrangler dev`, every page of
- *    its sitemap and of the build's page list (`.astro/server-pages.json`), beside
- *    a copy of the client assets (`scripts/served-pages.ts`).  A route with a
- *    parameter besides `locale` is in neither list, so it is not measured there.
+ *    its sitemap and of the build's page list (`dist/[<name>/]server-pages.json`),
+ *    beside a copy of the client assets (`scripts/served-pages.ts`).  A route
+ *    with a parameter besides `locale` is in neither list, so it is not measured.
  *  - A chunk shared by several pages is counted once PER PAGE, deliberately: a
  *    visitor landing cold on that page downloads it.  Cross-navigation caching is
  *    a different question a per-page weight budget does not model.
@@ -2559,7 +2559,7 @@ async function main(): Promise<void> {
   }
 
   // Get all HTML files: `dist/`, or in SSR mode, which writes none, the pages the built Worker serves
-  DIST_PATH = (await servedPages()).root;
+  DIST_PATH = await servedPages();
   const htmlFiles = getHtmlFiles();
   if (htmlFiles.length === 0) {
     throw new Error(

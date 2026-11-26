@@ -1,5 +1,5 @@
 import type { AstroConfig, AstroIntegrationLogger } from 'astro';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -97,11 +97,17 @@ describe('serverRenderedPages', () => {
     root = undefined;
   });
 
-  it("fills the sitemap's customPages when the build starts, writes the list, and warns of each unlisted route", async () => {
+  /** Runs the integration's hooks through a build of `output`, in a fresh project directory. */
+  async function build(output: 'server' | 'static') {
     root = mkdtempSync(path.join(tmpdir(), 'server-pages-'));
     const { urls, integration } = serverRenderedPages(['en', 'fr']);
     const hooks = integration.hooks as Record<string, (options: unknown) => unknown>;
-    const config = { ...CONFIG, root: pathToFileURL(`${root}/`) } as unknown as AstroConfig;
+    const config = {
+      ...CONFIG,
+      output,
+      root: pathToFileURL(`${root}/`),
+      outDir: pathToFileURL(`${root}/dist/admin/`),
+    } as unknown as AstroConfig;
     const warn = vi.fn();
     const logger = { warn } as unknown as AstroIntegrationLogger;
 
@@ -111,11 +117,28 @@ describe('serverRenderedPages', () => {
     });
     expect(urls).toEqual([]);
     await hooks['astro:build:start']!({ logger });
+    const atStart = [...urls];
+    await hooks['astro:build:done']!({ logger });
+    return { urls, atStart, warn, list: path.join(root, 'dist', 'admin', SERVER_PAGES_FILE) };
+  }
 
-    const expected = ['https://example.com/en/', 'https://example.com/fr/'];
-    expect(urls).toEqual(expected);
-    expect(JSON.parse(readFileSync(path.join(root, SERVER_PAGES_FILE), 'utf8'))).toEqual(expected);
+  const EXPECTED = ['https://example.com/en/', 'https://example.com/fr/'];
+
+  it("fills the sitemap's customPages when the build starts, and warns of each unlisted route", async () => {
+    const { atStart, warn } = await build('server');
+    expect(atStart).toEqual(EXPECTED);
     expect(warn).toHaveBeenCalledOnce();
     expect(warn.mock.calls[0]![0]).toContain('/[locale]/p/[id]');
+  });
+
+  it("writes the list into the build's output directory, which a CI job that gets only dist/ reads", async () => {
+    const { list } = await build('server');
+    expect(JSON.parse(readFileSync(list, 'utf8'))).toEqual(EXPECTED);
+  });
+
+  it('writes no list in static output, so a static dist/ is unchanged', async () => {
+    const { list } = await build('static');
+    expect(existsSync(list)).toBe(false);
+    expect(existsSync(path.join(root!, '.astro'))).toBe(false);
   });
 });

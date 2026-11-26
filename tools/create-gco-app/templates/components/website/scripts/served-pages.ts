@@ -3,17 +3,18 @@
  *
  * A static build writes every page into `dist/`, and the checks read them there. An SSR build (`output: 'server'`)
  * writes none: the built Worker renders each page on request. So in SSR mode this module starts that Worker under
- * `wrangler dev`, fetches every page of the sitemap it serves and every page the build listed in
+ * `wrangler dev`, fetches every page of the sitemap it serves and every page the build listed in its
  * `SERVER_PAGES_FILE` (each language's, the sitemap's unindexed ones included), and writes what the Worker answered
  * into {@link SERVED_PAGES_DIR}, beside a copy of the client assets. That directory has the layout a static build's
  * `dist/` has, URL path for file path, so `test:build`, `performance:page-weight` and `seo:check` read it as they
  * read `dist/`. Lighthouse and VRT load the pages from a running Worker instead (`.lighthouserc.cjs`,
  * `playwright.vrt.config.ts`).
  *
- * A page neither list holds (a route with a parameter besides `locale`) is read only when a check passes its path
- * in `extraPaths`.
+ * A route with a parameter besides `locale` is in neither list, so no check reads its pages.
  *
- * Run `pnpm build` first: this serves the build, it does not make one.
+ * Each SSR run starts its own Worker and rewrites {@link SERVED_PAGES_DIR}, so two checks run at once in one website
+ * delete each other's pages: run them one after another. Run `pnpm build` first: this serves the build, it does not
+ * make one.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -21,7 +22,7 @@ import { createServer } from 'node:net';
 import path from 'node:path';
 
 import { COMPONENT_ROOT } from '../src/i18n/component-root.ts';
-import { detectFrontendMode, type FrontendMode } from './frontend-mode.ts';
+import { detectFrontendMode } from './frontend-mode.ts';
 import { SERVER_PAGES_FILE } from './server-pages.ts';
 
 /** Where an SSR run writes the served pages and the client assets. Component-relative, under the gitignored `.astro/`. */
@@ -32,13 +33,19 @@ const START_TIMEOUT_MS = 90_000;
 
 /**
  * What an SSR build writes, by Astro's `outDir` (`dist/` for the only website, `dist/<name>/` for one of several):
- * the Worker config the build generates, and the client assets, laid out by URL path from the site root.
+ * the Worker config the build generates, the client assets, laid out by URL path from the site root, and the page
+ * list (`./server-pages.ts`).
  */
-export function ssrBuildPaths(componentDir: string): { config: string; assets: string } {
+export function ssrBuildPaths(componentDir: string): {
+  config: string;
+  assets: string;
+  pages: string;
+} {
   const outDir = path.join(componentDir, 'dist', COMPONENT_ROOT);
   return {
     config: path.join(outDir, 'server', 'wrangler.json'),
     assets: path.join(outDir, 'client'),
+    pages: path.join(outDir, SERVER_PAGES_FILE),
   };
 }
 
@@ -162,62 +169,57 @@ export function pageFile(pagePath: string): string {
       : `${relative}/index.html`;
 }
 
-/** The path of every page the SSR build listed in `SERVER_PAGES_FILE`. */
+/** The path of every page the SSR build listed in its `SERVER_PAGES_FILE`. */
 export function recordedPaths(componentDir: string): string[] {
-  const file = path.join(componentDir, SERVER_PAGES_FILE);
+  const file = ssrBuildPaths(componentDir).pages;
   if (!existsSync(file))
-    throw new Error(`No page list: ${SERVER_PAGES_FILE} is missing. Run \`pnpm build\` first.`);
+    throw new Error(
+      `No page list: ${path.relative(componentDir, file)} is missing. Run \`pnpm build\` first.`,
+    );
   return (JSON.parse(readFileSync(file, 'utf8')) as string[]).map((url) => new URL(url).pathname);
 }
 
-/** What {@link servedPages} gives the checks. */
-export interface ServedPages {
-  readonly mode: FrontendMode;
-  /** The directory laid out as a static build's `dist/`: the page files and the client assets, by URL path. */
-  readonly root: string;
-  /** The URL paths of the pages read; static mode: none listed, the checks walk `root` as before. */
-  readonly pages: readonly string[];
-}
-
-export interface ServedPagesOptions {
-  /** The website's directory. Default: the working directory, where its scripts run. */
-  readonly componentDir?: string;
-  /** Pages to read besides the listed ones, by URL path (`/en/blog/first/`). SSR mode only. */
-  readonly extraPaths?: readonly string[];
+/**
+ * Fetches each of `pagePaths` from `origin` and writes it under `root` where a static build would ({@link pageFile}).
+ * A page that does not answer 200 rejects, naming its URL and status.
+ */
+export async function fetchPages(
+  origin: string,
+  pagePaths: readonly string[],
+  root: string,
+): Promise<void> {
+  for (const page of pagePaths) {
+    const html = await fetchText(`${origin}${page}`);
+    const file = path.join(root, pageFile(page));
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, html);
+  }
 }
 
 /**
- * The pages to check. Static mode: `dist/`, untouched. SSR mode: the built Worker's answer for every page of its
- * sitemap, of the build's page list and of `extraPaths`, written into {@link SERVED_PAGES_DIR} beside a copy of the client assets. A page
- * that does not answer 200 fails the run, naming it.
+ * The directory the checks read, laid out as a static build's `dist/`. Static mode: `dist/`, untouched. SSR mode:
+ * {@link SERVED_PAGES_DIR}, holding the built Worker's answer for every page of its sitemap and of the build's page
+ * list beside a copy of the client assets. A page that does not answer 200 fails the run, naming it.
+ *
+ * `componentDir` is the website's directory; by default the working directory, where its scripts run.
  */
-export async function servedPages(options: ServedPagesOptions = {}): Promise<ServedPages> {
-  const componentDir = path.resolve(options.componentDir ?? process.cwd());
-  const mode = await detectFrontendMode(componentDir);
-  if (mode === 'static') return { mode, root: path.join(componentDir, 'dist'), pages: [] };
+export async function servedPages(componentDir: string = process.cwd()): Promise<string> {
+  const dir = path.resolve(componentDir);
+  if ((await detectFrontendMode(dir)) === 'static') return path.join(dir, 'dist');
 
-  const root = path.join(componentDir, SERVED_PAGES_DIR);
+  const root = path.join(dir, SERVED_PAGES_DIR);
   rmSync(root, { recursive: true, force: true });
-  cpSync(ssrBuildPaths(componentDir).assets, root, { recursive: true });
-  const worker = await startBuiltWorker(componentDir);
+  cpSync(ssrBuildPaths(dir).assets, root, { recursive: true });
+  const worker = await startBuiltWorker(dir);
   try {
     const pages = [
-      ...new Set([
-        ...(await sitemapPaths(worker.origin)),
-        ...recordedPaths(componentDir),
-        ...(options.extraPaths ?? []),
-      ]),
+      ...new Set([...(await sitemapPaths(worker.origin)), ...recordedPaths(dir)]),
     ].sort();
-    for (const page of pages) {
-      const html = await fetchText(`${worker.origin}${page}`);
-      const file = path.join(root, pageFile(page));
-      mkdirSync(path.dirname(file), { recursive: true });
-      writeFileSync(file, html);
-    }
+    await fetchPages(worker.origin, pages, root);
     console.log(
       `served-pages: ${pages.length} page(s) served by the built Worker, written to ${SERVED_PAGES_DIR}/`,
     );
-    return { mode, root, pages };
+    return root;
   } finally {
     await worker.stop();
   }
