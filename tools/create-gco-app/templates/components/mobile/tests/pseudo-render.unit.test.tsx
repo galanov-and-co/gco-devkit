@@ -299,10 +299,15 @@ function coldStart(tag: string): ColdStart {
  * The languages whose data a cold start in `tag` may hold in `set`: its own
  * and that of the locale the set formats as, each also as FormatJS
  * canonicalizes it (`kmr` is `ku`), and in the plural set `und`, CLDR root's
- * rules.
+ * rules, and the plural rules of every locale another set formats as, which
+ * its `NumberFormat` and `RelativeTimeFormat` select a plural form by (`ht`
+ * formats as `fr`).
  */
 function ownLanguages(tag: string, set: (typeof DATA_SETS)[number]): Set<string> {
-  const tags = [tag, resolveFormatLocale(tag, set)];
+  const tags =
+    set === 'plural'
+      ? [tag, ...DATA_SETS.map((each) => resolveFormatLocale(tag, each))]
+      : [tag, resolveFormatLocale(tag, set)];
   const language = (each: string): string => each.split('-')[0] ?? each;
   return new Set([
     ...(set === 'plural' ? ['und'] : []),
