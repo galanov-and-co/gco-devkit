@@ -124,13 +124,12 @@ describe('gco-e2e-ci — the shards input', () => {
     expect((await job('e2e_shards')).strategy?.['fail-fast']).toBe(false);
   });
 
-  it('gives the one-shard job and the merge job literal names, and names each shard', async () => {
-    // Literal: these two skip themselves (drafts and bot PRs; one shard), and GitHub shows a skipped job's name unevaluated.
+  it('gives every job a literal name', async () => {
+    // Each is skipped somewhere (drafts and bot PRs; one shard, or more), and GitHub shows a skipped job's name
+    // unevaluated. GitHub adds the shard number to e2e_shards' name: `Full-Stack E2E Tests, shard (1)`.
     expect((await job('e2e_tests')).name).toBe(CHECK_NAME);
+    expect((await job('e2e_shards')).name).toBe(`${CHECK_NAME}, shard`);
     expect((await job('e2e_report')).name).toBe(`${CHECK_NAME}, all shards`);
-    expect((await job('e2e_shards')).name).toBe(
-      `${CHECK_NAME}, shard \${{ matrix.shard }} of \${{ inputs.shards }}`,
-    );
   });
 
   it('keeps every upload to one shard, or names it per shard above one, so no two shards upload one name', async () => {

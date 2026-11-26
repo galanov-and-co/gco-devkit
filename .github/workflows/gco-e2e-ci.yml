@@ -47,7 +47,7 @@ on:
       # Off by default: 1 runs the suite as one job, as before, under the same check and artifact names.
       # devkit-e2e-shards.unit.test.ts checks what each value turns on.
       shards:
-        description: 'How many jobs split the E2E suite (`playwright test --shard=i/n`), 1 to 4. Each runs on its own runner with its own stack. At 1, one job named `Full-Stack E2E Tests`, as before. Above 1, jobs named `Full-Stack E2E Tests, shard i of n`, and a merge job named `Full-Stack E2E Tests, all shards` merges their reports into the one `e2e-html-report` and is green only when every shard is; that is the check to require.'
+        description: 'How many jobs split the E2E suite (`playwright test --shard=i/n`), 1 to 4. Each runs on its own runner with its own stack. At 1, one job named `Full-Stack E2E Tests`, as before. Above 1, jobs named `Full-Stack E2E Tests, shard (i)`, and a merge job named `Full-Stack E2E Tests, all shards` merges their reports into the one `e2e-html-report` and is green only when every shard is; that is the check to require. Opting in moves the required check in the same change: above 1, `Full-Stack E2E Tests` is skipped, which a ruleset counts as passing.'
         required: false
         type: number
         default: 1
@@ -486,9 +486,10 @@ jobs:
         if: always()
         run: pnpm stack:down --volumes
 
-  # Above one shard: e2e_tests' steps, one job per shard. Each names its place; e2e_report gives the one check.
+  # Above one shard: e2e_tests' steps, one job per shard; e2e_report gives the one check. A literal name, since this
+  # job is skipped at one shard: GitHub adds each shard's number, `Full-Stack E2E Tests, shard (1)`.
   e2e_shards:
-    name: Full-Stack E2E Tests, shard ${{ matrix.shard }} of ${{ inputs.shards }}
+    name: Full-Stack E2E Tests, shard
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
       (github.event_name != 'pull_request' ||
