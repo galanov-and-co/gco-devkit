@@ -24,7 +24,7 @@ import { USABLE, buildInputs } from '../../scripts/probe/judge.ts';
 import type { Verdict } from '../../scripts/probe/judge.ts';
 import { hasFormatJsData } from '../../scripts/registry/format-resolve.ts';
 import { readRegistrySource } from '../../scripts/registry/source.ts';
-import { DATA_MODULE, FORMAT_MODULE, REGISTRY_YAML, browserAllowlist, generate, readCldrCore } from '../../scripts/registry-build.ts';
+import { DATA_MODULE, FORMAT_MODULE, REGISTRY_YAML, browserAllowlist, generate, readCldrCores } from '../../scripts/registry-build.ts';
 import { CLDR_SNAPSHOT, PROBE_DIR, openCldr, registryCodes, toResult } from '../../scripts/registry-probe.ts';
 import type { CommittedProbe } from '../../scripts/registry-probe.ts';
 import { resolveFormatLocale } from '../../src/registry/format-locale.js';
@@ -64,7 +64,7 @@ const PROBE_TIMEOUT_MS = 60_000;
 
 describe('the generated modules', () => {
   it('are what registry/languages.yaml generates (registry:check)', () => {
-    const modules = generate(yamlText, readCldrCore());
+    const modules = generate(yamlText, readCldrCores());
     for (const file of [DATA_MODULE, FORMAT_MODULE]) {
       expect(readFileSync(file, 'utf8'), `${path.basename(file)} is stale: run pnpm -C packages/i18n registry:build`).toBe(
         modules.get(file),

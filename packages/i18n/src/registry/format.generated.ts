@@ -65,18 +65,19 @@ export const PLURALS_OTHER: readonly string[] = ["ba","ht","mai","mi","qu","rw",
 
 /**
  * Per language some probed engine does not claim for `Intl.PluralRules`: a registry language whose CLDR plural rules
- * (cardinal, ordinal, range) are the language's and are usable, by the committed verdicts, in every probed engine;
+ * (cardinal, ordinal, range) are the language's under each cldr-core release in `CLDR_RELEASES` and are usable, by
+ * the committed verdicts, in every probed engine;
  * of several, the one of the lowest registry tier, then the first by code.
  */
 export const PLURAL_LOCALES: Readonly<Record<string, string>> = {
-  "kmr": "af",
-  "ny": "af",
-  "pap": "af",
-  "ss": "af",
-  "ts": "af",
-  "ve": "af",
-  "dv": "af",
+  "kmr": "ha",
+  "ny": "ha",
+  "pap": "ha",
+  "ss": "ha",
+  "ts": "ha",
+  "ve": "ha",
+  "dv": "ha",
   "iu": "sat",
-  "nr": "af",
+  "nr": "ha",
   "tpi": "id",
 };

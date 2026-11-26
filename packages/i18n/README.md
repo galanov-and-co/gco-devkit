@@ -945,11 +945,11 @@ claims, both default locales and the sets that moved; `registry/probe/cldr.json`
 against, so the tests need no cldr-json.
 
 Plural rules are not a format-data set. Where the engine does not claim a `plurals: cldr` language,
-`pluralRuleFor` selects with the language's plural locale (`PLURAL_LOCALES`: `af` for `ny`, `sat` for
+`pluralRuleFor` selects with the language's plural locale (`PLURAL_LOCALES`: `ha` for `ny`, `sat` for
 `iu`, `id` for `tpi`): a registry language whose CLDR plural rules are the language's own, cardinal,
-ordinal and range, and are usable, by the committed verdicts, in every probed engine; of several, the one of
-the lowest registry tier, then the first by code. `registry:build` derives it from cldr-core and
-`registry/probe/`; an engine that claims the language selects with its own tag. A language with no such locale
+ordinal and range, in the pinned CLDR 48 and in CLDR 49, which macOS WebKit ships, and are usable, by the
+committed verdicts, in every probed engine; of several, the one of the lowest registry tier, then the first by
+code. `registry:build` derives it from `cldr-core` and `cldr-core-49` and `registry/probe/`; an engine that claims the language selects with its own tag. A language with no such locale
 fails the registry tests unless `test/registry/plural-exceptions.ts` pins it with its tracking issue: it pins
 none today.
 

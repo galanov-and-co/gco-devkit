@@ -14,8 +14,9 @@
  *   some probed engine does not claim for `Intl.PluralRules`.
  *
  * The alias, likely-subtags and parent-locale tables come from the `cldr-core` devDependency, pinned to the CLDR the probe
- * judged against (`registry/probe/cldr.json`); a mismatch is refused. The plural locales come from its plural tables
- * and from the claims in `registry/probe/<engine>.json`.
+ * judged against (`registry/probe/cldr.json`); a mismatch is refused. The plural locales come from the plural tables of
+ * each release in `CLDR_RELEASES` (that one and newer ones, decision 81) and from the claims in
+ * `registry/probe/<engine>.json`.
  */
 
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -53,13 +54,20 @@ export interface CldrCore {
   };
 }
 
-export function readCldrCore(): CldrCore {
+/**
+ * The cldr-core releases the plural locales are derived against (decision 81): the pinned one first, the one the
+ * probe judged against, then each newer CLDR a probed engine may ship, installed under an npm alias.
+ */
+export const CLDR_RELEASES = ['cldr-core', 'cldr-core-49'] as const;
+
+/** The tables of one cldr-core release, by default the pinned one. */
+export function readCldrCore(release: (typeof CLDR_RELEASES)[number] = CLDR_RELEASES[0]): CldrCore {
   const require = createRequire(import.meta.url);
-  const version = (require('cldr-core/package.json') as { version: string }).version;
-  const likely = require('cldr-core/supplemental/likelySubtags.json') as {
+  const version = (require(`${release}/package.json`) as { version: string }).version;
+  const likely = require(`${release}/supplemental/likelySubtags.json`) as {
     supplemental: { likelySubtags: Record<string, string> };
   };
-  const aliases = require('cldr-core/supplemental/aliases.json') as {
+  const aliases = require(`${release}/supplemental/aliases.json`) as {
     supplemental: { metadata: { alias: { languageAlias: Record<string, { _replacement: string }> } } };
   };
   const languageAliases = Object.fromEntries(
@@ -68,7 +76,7 @@ export function readCldrCore(): CldrCore {
       _replacement.replaceAll('_', '-'),
     ]),
   );
-  const parents = require('cldr-core/supplemental/parentLocales.json') as {
+  const parents = require(`${release}/supplemental/parentLocales.json`) as {
     supplemental: { parentLocales: { parentLocale: Record<string, string> } };
   };
   const parentLocales = Object.fromEntries(
@@ -78,9 +86,9 @@ export function readCldrCore(): CldrCore {
     ]),
   );
   type Table = Record<string, Record<string, string>>;
-  const cardinal = require('cldr-core/supplemental/plurals.json') as { supplemental: { 'plurals-type-cardinal': Table } };
-  const ordinal = require('cldr-core/supplemental/ordinals.json') as { supplemental: { 'plurals-type-ordinal': Table } };
-  const ranges = require('cldr-core/supplemental/pluralRanges.json') as { supplemental: { plurals: Table } };
+  const cardinal = require(`${release}/supplemental/plurals.json`) as { supplemental: { 'plurals-type-cardinal': Table } };
+  const ordinal = require(`${release}/supplemental/ordinals.json`) as { supplemental: { 'plurals-type-ordinal': Table } };
+  const ranges = require(`${release}/supplemental/pluralRanges.json`) as { supplemental: { plurals: Table } };
   return {
     version,
     likelySubtags: likely.supplemental.likelySubtags,
@@ -352,12 +360,13 @@ export function pluralSignature(code: string, core: CldrCore): string | undefine
 /**
  * The plural locale of each `plurals: cldr` language some probed engine does not claim for `Intl.PluralRules`:
  * of the registry languages whose plural rules are usable in every probed engine and whose
- * `pluralSignature` is the language's, the one of the lowest tier, the first by code among several. A widely
- * shipped language is the one an engine is least likely to drop. `unserved` lists the languages with no such locale.
+ * `pluralSignature` is the language's under each release in `cores` (`CLDR_RELEASES`, decision 81), the one of the
+ * lowest tier, the first by code among several. A widely shipped language is the one an engine is least likely to
+ * drop. `unserved` lists the languages with no such locale.
  */
 export function pluralLocales(
   source: RegistrySource,
-  core: CldrCore,
+  cores: readonly CldrCore[],
   claims: PluralClaims,
 ): { locales: (readonly [code: string, locale: string])[]; unserved: string[] } {
   const engines = Object.values(claims);
@@ -369,8 +378,10 @@ export function pluralLocales(
   const unserved: string[] = [];
   for (const language of withRules) {
     if (engines.every((claimed) => claimed[language.code] !== undefined && claimed[language.code] !== 'unclaimed')) continue;
-    const signature = pluralSignature(language.code, core);
-    const locale = signature === undefined ? undefined : usableEverywhere.find((l) => pluralSignature(l.code, core) === signature);
+    const signatures = cores.map((core) => pluralSignature(language.code, core));
+    const locale = signatures.includes(undefined)
+      ? undefined
+      : usableEverywhere.find((l) => cores.every((core, i) => pluralSignature(l.code, core) === signatures[i]));
     if (locale === undefined) unserved.push(language.code);
     else locales.push([language.code, locale.code]);
   }
@@ -389,7 +400,7 @@ function missingMask(l: SourceLanguage): number {
   );
 }
 
-export function generateFormatModule(source: RegistrySource, core: CldrCore, claims: PluralClaims): string {
+export function generateFormatModule(source: RegistrySource, cores: readonly CldrCore[], claims: PluralClaims): string {
   const proxies = source.languages
     .map((l) => [l.code, l.formatLocale ?? null, missingMask(l)] as const)
     .filter(([, , missing]) => missing !== 0);
@@ -420,33 +431,41 @@ export function generateFormatModule(source: RegistrySource, core: CldrCore, cla
     '',
     '/**',
     ' * Per language some probed engine does not claim for `Intl.PluralRules`: a registry language whose CLDR plural rules',
-    ' * (cardinal, ordinal, range) are the language\'s and are usable, by the committed verdicts, in every probed engine;',
+    ' * (cardinal, ordinal, range) are the language\'s under each cldr-core release in `CLDR_RELEASES` and are usable, by',
+    ' * the committed verdicts, in every probed engine;',
     ' * of several, the one of the lowest registry tier, then the first by code.',
     ' */',
-    `export const PLURAL_LOCALES: Readonly<Record<string, string>> = {\n${pluralLocales(source, core, claims)
+    `export const PLURAL_LOCALES: Readonly<Record<string, string>> = {\n${pluralLocales(source, cores, claims)
       .locales.map(([code, locale]) => `  ${json(code)}: ${json(locale)},`)
       .join('\n')}\n};`,
     '',
   ].join('\n');
 }
 
-/** The generated modules, by path, for this source. */
-export function generate(yamlText: string, core: CldrCore, claims: PluralClaims = readPluralClaims()): Map<string, string> {
+/** Every release in `CLDR_RELEASES`, in its order: the pinned one first. */
+export const readCldrCores = (): CldrCore[] => CLDR_RELEASES.map((release) => readCldrCore(release));
+
+/** The generated modules, by path, for this source; `cores` as `readCldrCores` returns them, the pinned one first. */
+export function generate(yamlText: string, cores: readonly CldrCore[], claims: PluralClaims = readPluralClaims()): Map<string, string> {
   const source = readRegistrySource(yamlText);
+  const [core] = cores;
+  if (core === undefined) throw new Error('generate needs the pinned cldr-core');
   return new Map([
     [DATA_MODULE, generateDataModule(source, core)],
-    [FORMAT_MODULE, generateFormatModule(source, core, claims)],
+    [FORMAT_MODULE, generateFormatModule(source, cores, claims)],
   ]);
 }
 
 function main(): void {
   const check = process.argv.includes('--check');
-  const core = readCldrCore();
+  const cores = readCldrCores();
+  const [core] = cores;
+  if (core === undefined) throw new Error('CLDR_RELEASES lists no cldr-core');
   const snapshotVersion = (JSON.parse(readFileSync(CLDR_SNAPSHOT, 'utf8')) as { version: string }).version;
   if (snapshotVersion !== core.version) {
     throw new Error(`cldr-core is ${core.version}, the probe judged against CLDR ${snapshotVersion}; pin them together`);
   }
-  const modules = generate(readFileSync(REGISTRY_YAML, 'utf8'), core);
+  const modules = generate(readFileSync(REGISTRY_YAML, 'utf8'), cores);
   const stale: string[] = [];
   for (const [file, content] of modules) {
     if (check) {

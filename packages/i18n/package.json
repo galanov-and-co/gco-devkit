@@ -143,6 +143,7 @@
     "@types/react-dom": "^19.2.0",
     "@types/semver": "^7.7.1",
     "cldr-core": "48.0.0",
+    "cldr-core-49": "npm:cldr-core@49.0.0",
     "esbuild": "^0.28.2",
     "eslint": "^10.0.0",
     "globals": "^17.0.0",
