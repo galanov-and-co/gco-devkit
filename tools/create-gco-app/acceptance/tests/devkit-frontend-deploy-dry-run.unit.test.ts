@@ -6,7 +6,8 @@
  * conditions is held here: no step installs, `GH_PACKAGES_TOKEN` is blanked, and
  * `deploy-workers` gets `dry-run: 'true'` (anything else would deploy). Every later step waits
  * on the config step. That step's script is then run with `bash -e`, as GitHub runs it, against
- * three frontends: none chose a mode, static, and SSR (skipped until gco-devkit#739). The mode
+ * three frontends: none chose a mode, static, and SSR (skipped: its release deploys a build made for each
+ * environment, gco-devkit#739, and this job holds the pull-request build). The mode
  * fixtures go through the template's own `parseFrontendMode` too, so renaming a mode file in
  * the template reddens them before it silently stops the SSR skip.
  */
@@ -144,9 +145,9 @@ describe('deploy_dry_run config step', () => {
     expect(stdout).toMatch(/^::notice::apps\/frontend has no wrangler\.toml/);
   });
 
-  it('skips an SSR frontend, naming gco-devkit#739', () => {
+  it('skips an SSR frontend: its release deploys a build made for each environment (gco-devkit#739)', () => {
     const { output, stdout } = run('ssr');
     expect(output).toBe('dry-run=false\n');
-    expect(stdout).toMatch(/^::notice::apps\/frontend is in SSR mode.*gco-devkit#739/);
+    expect(stdout).toMatch(/^::notice::apps\/frontend is in SSR mode: its release deploys a build made for each environment.*gco-devkit#739/);
   });
 });

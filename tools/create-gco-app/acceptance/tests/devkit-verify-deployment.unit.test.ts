@@ -22,7 +22,7 @@ import { type ChildProcess, execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -44,6 +44,8 @@ interface Options {
   versionProbePath?: string;
   servicePath: string;
   hasMain?: boolean;
+  /** The config arguments the tail ran with; absent, `--env <environment>`. */
+  tailTarget?: string[];
   marker: string;
 }
 interface VerifyModule {
@@ -51,6 +53,7 @@ interface VerifyModule {
   hasNoindex: (headers: Headers, body: string) => boolean;
   spawnDetached: (command: string, args: string[]) => ChildProcess;
   FETCH_TIMEOUT_MS: number;
+  configFor: (servicePath: string, environment: string, readerDir: string) => Promise<{ hasMain: boolean; target: string[] }>;
 }
 const verify = (await import(pathToFileURL(SCRIPT).href)) as VerifyModule;
 
@@ -405,6 +408,16 @@ describe('version probe', () => {
     expect(row.detail).not.toMatch(/lacks|Workers Tail › Read/);
   });
 
+  // An SSR release tails its flattened config: the hint prints that command, never the --env form, which names the
+  // Worker <name>-<env>-<env> on that file (gco-devkit#739).
+  it('a tail of an SSR release that exits names the --config command that ran', async () => {
+    const tailTarget = ['--config', 'dist/production/server/wrangler.json'];
+    const row = await check('Version probe', { versionId: 'v1', hasMain: true, tailTarget }, { spawnTail: stubTail('auth-fail') });
+    expect(row.result).toBe('fail');
+    expect(row.detail).toContain('`wrangler tail --config dist/production/server/wrangler.json --version-id v1`');
+    expect(row.detail).not.toContain('--env');
+  });
+
   // npx leaves wrangler as a grandchild sharing the output pipe. The proof run hung for the
   // job's whole timeout after every check had passed, because that grandchild outlived the probe.
   it('stops the whole tail process tree, grandchildren included', async () => {
@@ -619,5 +632,54 @@ describe('verify.mjs as the composite runs it', () => {
       expect(code, siteUrl).toBe(1);
       expect(out, siteUrl).toMatch(/::error::Verify: SITE_URL .* is not an origin, or an origin and a path/);
     }
+  });
+});
+
+// The version probe's tail reads the config the deploy read (gco-devkit#739): an SSR release's
+// flattened dist/<env>/server/wrangler.json by --config with no --env, else wrangler.toml with --env.
+describe('configFor: the config the tail reads', () => {
+  let dir = '';
+  let readerDir = '';
+  beforeAll(() => {
+    dir = mkdtempSync(path.join(tmpdir(), 'gco-verify-config-'));
+    readerDir = path.join(dir, 'reader');
+    mkdirSync(path.join(readerDir, 'node_modules'), { recursive: true });
+    symlinkSync(
+      realpathSync(path.join(DEVKIT_ROOT, 'packages/i18n/node_modules/wrangler')),
+      path.join(readerDir, 'node_modules', 'wrangler'),
+    );
+  });
+  afterAll(() => {
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  });
+
+  const TOML = ['name = "w"', 'compatibility_date = "2026-01-01"', '[env.staging]', '[env.production]', ''].join('\n');
+
+  it('the static path: wrangler.toml with --env; a Worker with no main has none', async () => {
+    const service = path.join(dir, 'static');
+    mkdirSync(path.join(service, 'dist'), { recursive: true });
+    writeFileSync(path.join(service, 'wrangler.toml'), TOML);
+    expect(await verify.configFor(service, 'staging', readerDir)).toEqual({
+      hasMain: false,
+      target: ['--env', 'staging'],
+    });
+  });
+
+  it('an SSR release: its own config with --config, and its main', async () => {
+    const service = path.join(dir, 'ssr');
+    mkdirSync(service, { recursive: true });
+    writeFileSync(path.join(service, 'wrangler.toml'), TOML);
+    for (const env of ['staging', 'production']) {
+      mkdirSync(path.join(service, 'dist', env, 'server'), { recursive: true });
+      writeFileSync(path.join(service, 'dist', env, 'server', 'entry.mjs'), 'export default {};\n');
+      writeFileSync(
+        path.join(service, 'dist', env, 'server', 'wrangler.json'),
+        JSON.stringify({ name: `w-${env}`, main: 'entry.mjs', compatibility_date: '2026-01-01', targetEnvironment: env }),
+      );
+    }
+    expect(await verify.configFor(service, 'production', readerDir)).toEqual({
+      hasMain: true,
+      target: ['--config', path.join('dist', 'production', 'server', 'wrangler.json')],
+    });
   });
 });

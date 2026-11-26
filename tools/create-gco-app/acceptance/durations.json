@@ -8,6 +8,7 @@
     "acceptance/tests/build-install-and-typecheck-worker.acceptance.test.ts": 52.8,
     "acceptance/tests/build-issues-scripts.acceptance.test.ts": 16.4,
     "acceptance/tests/build-website-no-install-deploy.acceptance.test.ts": 238.0,
+    "acceptance/tests/build-website-ssr-release-deploy.acceptance.test.ts": 100.2,
     "acceptance/tests/run-ci-execution.acceptance.test.ts": 639.7,
     "acceptance/tests/run-dev-image-start.acceptance.test.ts": 1052.9,
     "acceptance/tests/run-e2e-checks.acceptance.test.ts": 3008.8,

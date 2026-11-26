@@ -899,10 +899,12 @@ jobs:
         uses: actions/checkout@v7
 
       # Two frontends have nothing this job can dry-run. One with no `wrangler.toml` has not chosen
-      # a mode (`pnpm mode:static` writes it), so nothing deploys it. One in SSR mode cannot deploy
-      # through CI until gco-devkit#739. The mode is read the way the template's own scripts read it
-      # (`scripts/frontend-mode.ts`): `src/config/frontend-mode.ts` re-exports the active mode's
-      # fragment. Nothing is installed here, so it is a grep, not an import.
+      # a mode (`pnpm mode:static` writes it), so nothing deploys it. One in SSR mode deploys a build made
+      # for each environment (`build:release`, gco-devkit#739), which this job does not hold: the build it
+      # downloads is the pull-request one, made without CLOUDFLARE_ENV, and `deploy-workers` refuses that.
+      # The mode is read the way the template's own scripts read it (`scripts/frontend-mode.ts`):
+      # `src/config/frontend-mode.ts` re-exports the active mode's fragment. Nothing is installed here, so it
+      # is a grep, not an import.
       - name: Find the Worker config
         id: config
         env:
@@ -913,7 +915,7 @@ jobs:
             echo "::notice::$FRONTEND_PATH has no wrangler.toml: the frontend has not chosen a mode, so nothing deploys"
           elif grep -qF "./modes/ssr-workers.ts" "$FRONTEND_PATH/src/config/frontend-mode.ts" 2>/dev/null; then
             echo "dry-run=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::$FRONTEND_PATH is in SSR mode, which cannot deploy through CI until gco-devkit#739: no dry run"
+            echo "::notice::$FRONTEND_PATH is in SSR mode: its release deploys a build made for each environment (build:release, gco-devkit#739), not this pull-request build, so no dry run"
           else
             echo "dry-run=true" >> "$GITHUB_OUTPUT"
           fi

@@ -58,6 +58,18 @@ runs:
         # sed reads all of ls's output. head closes the pipe early, ls then fails and pipefail fails the step.
         ls -la dist/ | sed -n 1,20p
 
+    # Which config the deploy reads, from the layout of dist/ (deploy-target.mjs): an SSR release's
+    # dist/<env>/server/wrangler.json with --config and no --env, else wrangler.toml with --env. A
+    # dist/ the deploy cannot use (one SSR build made without CLOUDFLARE_ENV, or a release with no
+    # build for this environment) fails here, before anything is read or uploaded.
+    - name: Choose the Worker config
+      id: target
+      shell: bash
+      working-directory: ${{ inputs.service-path }}
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+      run: node "$GITHUB_ACTION_PATH/deploy-target.mjs"
+
     # THE ABSENCE OF AN INSTALL IS LOAD-BEARING, AND SO IS THE FACT THAT THE
     # VERSION IS NOT WRITTEN DOWN HERE.
     #
@@ -165,6 +177,7 @@ runs:
         ENVIRONMENT: ${{ inputs.environment }}
         ROUTE_CHANGE: ${{ inputs.route-change }}
         READER_DIR: ${{ steps.reader.outputs.dir }}
+        WRANGLER_CONFIG: ${{ steps.target.outputs.config }}
       run: node "$GITHUB_ACTION_PATH/route-guard.mjs" pre
 
     # WHICH COMMAND. When the route guard finds nothing but the Worker version to change
@@ -196,9 +209,13 @@ runs:
         WRANGLER_SPEC: ${{ steps.wrangler.outputs.spec }}
         DRY_RUN: ${{ inputs.dry-run }}
         COMMAND: ${{ steps.guard-pre.outputs.command }}
+        WRANGLER_CONFIG: ${{ steps.target.outputs.config }}
       run: |
         # Not -e: the exit status is read from PIPESTATUS after tee.
         set +e -uo pipefail
+        # The config: an SSR release's flattened one by --config alone (never with --env, which renames the
+        # Worker <name>-<env>-<env>), else wrangler.toml's environment (the "Choose the Worker config" step).
+        if [[ -n "${WRANGLER_CONFIG:-}" ]]; then target=(--config "$WRANGLER_CONFIG"); else target=(--env "$ENVIRONMENT"); fi
         # The read-back step reads this file; the path is fixed so the two agree.
         export WRANGLER_OUTPUT_FILE_PATH="$RUNNER_TEMP/gco-wrangler-output.ndjson"
         log="$RUNNER_TEMP/gco-wrangler-deploy.log"
@@ -211,12 +228,12 @@ runs:
         if [[ "$DRY_RUN" == "true" ]]; then
           rm -rf "$RUNNER_TEMP/gco-wrangler-dry-run"
           echo "Dry run: nothing uploads, and the route guard and read-back are skipped"
-          wrangler deploy --env "$ENVIRONMENT" --dry-run --outdir "$RUNNER_TEMP/gco-wrangler-dry-run"
+          wrangler deploy "${target[@]}" --dry-run --outdir "$RUNNER_TEMP/gco-wrangler-dry-run"
           exit "$?"
         fi
         case "$COMMAND" in
           versions)
-            wrangler versions upload --env "$ENVIRONMENT" || exit "$?"
+            wrangler versions upload "${target[@]}" || exit "$?"
             # The version this upload created: the last version-upload entry wrangler wrote.
             version_id="$(node -e '
               let id = "";
@@ -229,11 +246,11 @@ runs:
               echo "::error::wrangler versions upload wrote no version id to its output file, so there is no version to deploy."
               exit 1
             fi
-            wrangler versions deploy "$version_id@100%" --env "$ENVIRONMENT" --yes
+            wrangler versions deploy "$version_id@100%" "${target[@]}" --yes
             exit "$?"
             ;;
           deploy)
-            wrangler deploy --env "$ENVIRONMENT"
+            wrangler deploy "${target[@]}"
             status=$?
             if [[ "$status" -ne 0 ]]; then
               if grep -Eq '/(workers/scripts/[^/)]+|zones/[^/)]+/workers)/routes\)' "$log" &&
@@ -261,6 +278,7 @@ runs:
         ENVIRONMENT: ${{ inputs.environment }}
         WRANGLER_SPEC: ${{ steps.wrangler.outputs.spec }}
         OUTPUT_FILE: ${{ runner.temp }}/gco-wrangler-output.ndjson
+        WRANGLER_CONFIG: ${{ steps.target.outputs.config }}
       run: node "$GITHUB_ACTION_PATH/read-back.mjs"
 
     # Live must now equal declared; a route wrangler's fallback left behind is named.
@@ -273,6 +291,7 @@ runs:
         CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
         ENVIRONMENT: ${{ inputs.environment }}
         READER_DIR: ${{ steps.reader.outputs.dir }}
+        WRANGLER_CONFIG: ${{ steps.target.outputs.config }}
       run: node "$GITHUB_ACTION_PATH/route-guard.mjs" post
 
     - name: Publish summary
