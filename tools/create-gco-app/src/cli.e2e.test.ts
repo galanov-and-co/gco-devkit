@@ -494,8 +494,17 @@ describe('runPnpm', () => {
     await writeFile(path.join(tmpDir, 'package.json'), '{ "name": "run-pnpm-probe", "private": true }\n');
   });
 
+  // Run with no terminal, pnpm 11 starts the exec'd node in a process group of its own, which the group kill does not
+  // reach. pnpm then starts a watchdog that kills that group once pnpm dies. A kill that lands between those two
+  // spawns leaves the node running with the pipes: it settled when a 5 s sleep ended, at about 6.6 s on loaded
+  // runners (gco-devkit#1417). This node exits as soon as it loses its parent, so that window cannot hold the run. Its
+  // 20 s sleep then ends the run only when a process of pnpm's own group is still alive after the kill.
+  const ORPHAN_EXITING_SLEEP =
+    'const parent = process.ppid; setInterval(() => { if (process.ppid !== parent) process.exit(0); }, 50); ' +
+    'setTimeout(() => process.exit(0), 20_000)';
+
   it('reports a pnpm the timeout killed as a failure that says it was killed and after how long', async () => {
-    const result = await runPnpm(tmpDir, ['exec', 'node', '-e', 'setTimeout(() => {}, 5000)'], 1_500);
+    const result = await runPnpm(tmpDir, ['exec', 'node', '-e', ORPHAN_EXITING_SLEEP], 1_500);
 
     expect(result.exitCode).not.toBe(0);
     const line = /^pnpm exec node -e .* was killed \((\w+)\) after (\d+) ms: it outlived the 1500 ms timeout\.\n/.exec(
@@ -503,8 +512,9 @@ describe('runPnpm', () => {
     );
     expect(line, `stderr: ${result.stderr}`).not.toBeNull();
     expect(Number(line?.[2])).toBeGreaterThanOrEqual(1_500);
-    // pnpm 11 runs the exec'd node as a child holding the pipes, so a kill of the leader alone settles only when that
-    // child's 5 s sleep ends: the group kill is what settles it inside the sleep.
+    // Where `pnpm` is a chain of processes (a corepack or version-switching shim), a kill of the leader alone leaves
+    // the real pnpm, the node's parent, running with the pipes until the 20 s sleep ends. The group kill settles the
+    // run at the timeout.
     expect(Number(line?.[2])).toBeLessThan(5_000);
   }, 30_000);
 
@@ -522,8 +532,8 @@ describe('runPnpm', () => {
 describe('runTree', () => {
   // The shape of the ENOTEMPTY teardowns (gco-devkit#961): the timeout killed the direct child, the `pnpm install`
   // under it kept writing into tmpDir, and `afterEach` removed tmpDir under it. Here the leader is `node` itself, not
-  // `pnpm exec`, because pnpm 12 runs an exec'd command in a process group of its own (pnpm 11, which the scaffold pins,
-  // does not); a grandchild writes a tick file every 100 ms. With `stdio: 'inherit'` it holds the leader's pipes, as
+  // `pnpm exec`, because pnpm 11 and 12 run an exec'd command in a process group of its own when there is no terminal;
+  // a grandchild writes a tick file every 100 ms. With `stdio: 'inherit'` it holds the leader's pipes, as
   // `create`'s `pnpm install` does (`src/create.ts` `runPnpm`), so `close` fires only once the group kill has taken
   // it: the reported cell. With `stdio: 'ignore'` it holds nothing. Past the budget the timer's group kill stops it and
   // the post-close sweep is only the backup; in a run that ended, `close` fires when the leader ends and only the sweep
