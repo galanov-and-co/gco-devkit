@@ -18,7 +18,9 @@
  *  |        |         | names                                                 |
  *  | (iii)  | E11/E12 | from green, a `package.json` rename is refused        |
  *  | (iv)   | E12/E13 | an env only in the current file: refused, then moved  |
- *  | (v)    | E11     | the keep path, with an added env in all three files   |
+ *  | (v)    | E11     | the keep path, with an added env in all three files;  |
+ *  |        |         | SSR's deploy scripts pass the build's flattened config|
+ *  |        |         | with `--config` and no `--env`; static's `--env`      |
  *  | (vi)   | E11     | an env only in the templates passes and is written    |
  *  | (vii)  | E8/E9   | wrangler rejects the current file                     |
  *  | (viii) | E10     | wrangler rejects the rendered template, flag or not,  |
@@ -472,6 +474,18 @@ describe('run — the website mode switch keeps Worker names [gco-devkit#229]', 
             expect(preflightLines(kept), `(v) ${mode} line`).toEqual([
               `${UNCHANGED_DERIVED}, preview=acme-preview`,
             ]);
+            // An SSR build flattens its environment into the config it writes; `--env` on that file renames the
+            // Worker `<name>-<env>-<env>`.
+            const { scripts } = JSON.parse(await readFile(path.join(website, 'package.json'), 'utf-8')) as {
+              scripts: Record<string, string>;
+            };
+            for (const env of ['staging', 'production']) {
+              const target =
+                mode === 'mode:ssr' ? `--config dist/${WEBSITE}/server/wrangler.json` : `--env ${env}`;
+              expect(scripts[`deploy:${env}`], `(v) ${mode} deploy:${env}`).toBe(
+                `CLOUDFLARE_ENV=${env} pnpm build:${env} && wrangler deploy ${target}`,
+              );
+            }
           }
 
           // (vi) E11 — an env only in the templates: nothing deployed under it, so it passes.

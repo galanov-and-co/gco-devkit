@@ -37,9 +37,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { COMPONENT_ROOT } from '../src/i18n/component-root.ts';
 import { withReleaseBuild } from './build-release.ts';
 import { withBundleInputGate } from './bundle-input-gate.ts';
 import { installDependencyChange, parseDependencySpec } from './dependency-install.ts';
+import { deployScripts } from './deploy-scripts.ts';
 import { removeStaleModeArtifacts } from './mode-artifacts.ts';
 import {
   decidePreflight,
@@ -256,7 +258,11 @@ export function resolveDependencyOperations(
  * Worker script, so only its build scripts run the bundle-input gate (`bundle-input-gate.ts`),
  * and only SSR mode has `build:release`, its one build per environment (`build-release.ts`).
  */
-export function buildUpdatedScripts(mode: Mode, current: PackageJsonScripts): PackageJsonScripts {
+export function buildUpdatedScripts(
+  mode: Mode,
+  current: PackageJsonScripts,
+  componentRoot: string = COMPONENT_ROOT,
+): PackageJsonScripts {
   // Remove all mode-specific keys first so we can re-add only the correct ones
   const modeSpecificKeys = new Set(['deploy:staging', 'deploy:production']);
   const rest = Object.fromEntries(
@@ -265,22 +271,15 @@ export function buildUpdatedScripts(mode: Mode, current: PackageJsonScripts): Pa
     ),
   ) as PackageJsonScripts;
 
-  const deployScripts = {
-    // The same as `package.json.eta`, so a switch leaves a fresh scaffold's scripts as they are.
-    // CLOUDFLARE_ENV reaches the build because in SSR mode the Cloudflare adapter flattens the
-    // config into `dist/<...>/server/wrangler.json` and `.wrangler/deploy/config.json` points
-    // `wrangler deploy` at it: built without it, `--env` is ignored and the top-level Worker,
-    // with no routes, is deployed. Static mode reads `wrangler.toml` and is unaffected.
-    'deploy:staging': 'CLOUDFLARE_ENV=staging pnpm build:staging && wrangler deploy --env staging',
-    'deploy:production':
-      'CLOUDFLARE_ENV=production pnpm build:production && wrangler deploy --env production',
-  };
+  // Static: the same as `package.json.eta`, so a switch leaves a fresh scaffold's scripts as they are. SSR: the
+  // build's flattened config, with `--config` and no `--env` (`./deploy-scripts.ts`).
+  const deploy = deployScripts(mode, componentRoot);
 
   if (mode === 'static') {
     return {
       ...rest,
       preview: 'astro preview',
-      ...deployScripts,
+      ...deploy,
     };
   }
 
@@ -288,7 +287,7 @@ export function buildUpdatedScripts(mode: Mode, current: PackageJsonScripts): Pa
   return {
     ...rest,
     preview: 'wrangler dev --port 4321',
-    ...deployScripts,
+    ...deploy,
   };
 }
 
