@@ -59,7 +59,9 @@ async function linkTo(name: string): Promise<string> {
 /**
  * The `Intl` members the React Native entry replaces with FormatJS's, in the
  * order it installs them. A member counts as replaced when it is no longer the
- * engine's native function.
+ * engine's native function or carries a function `__addLocaleData`, the static
+ * the package registers FormatJS data through: intl-numberformat 10 installs
+ * `Intl.NumberFormat` as a `Proxy`, which prints as native.
  */
 const POLYFILLED = [
   'getCanonicalLocales',
@@ -120,7 +122,7 @@ function probeModule(entryPoints: readonly string[], withResolve: boolean): stri
     'const entries = {',
     ...rows,
     '};',
-    `const replaced = (value) => typeof value === 'function' && !/\\[native code\\]/.test(Function.prototype.toString.call(value));`,
+    `const replaced = (value) => typeof value === 'function' && (!/\\[native code\\]/.test(Function.prototype.toString.call(value)) || typeof value.__addLocaleData === 'function');`,
     `const polyfilled = ${JSON.stringify(POLYFILLED)}.filter((name) => replaced(Intl[name]));`,
     'console.log(JSON.stringify({ entries, polyfilled }));',
     '',
