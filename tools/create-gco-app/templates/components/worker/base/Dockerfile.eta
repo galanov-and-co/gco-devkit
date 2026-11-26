@@ -66,13 +66,14 @@ COPY <%= it.componentPath %>/package.json ./<%= it.componentPath %>/
 RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \
     pnpm install --frozen-lockfile --filter ./<%= it.componentPath %>...
 
-# The product's languages and messages: `gco-i18n sync` reads them to build the Worker's catalogs and
-# format data into `public/_i18n/`, which wrangler serves through ASSETS. The catalogs are generated, never
-# committed. Sync runs here, on this stage's install (the component's own devDependency provides gco-i18n, since
-# the install is filtered to it), before the component's sources are copied over it. `--component` scopes it to
-# this Worker: the context holds no other component's `package.json`, and a plain sync refuses each sibling it
-# cannot version-check. The step runs the component's own `i18n:sync` script, which passes `--component`, so this
-# line names no component and holds for any.
+# For a Worker with `"i18n": true`: the product's languages and messages, which `gco-i18n sync` reads to build the
+# Worker's catalogs and format data into `public/_i18n/`, which wrangler serves through ASSETS. The catalogs are
+# generated, never committed. Sync runs here, on this stage's install (the component's own devDependency provides
+# gco-i18n, since the install is filtered to it), before the component's sources are copied over it. `--component`
+# scopes it to this Worker: the context holds no other component's `package.json`, and a plain sync refuses each
+# sibling it cannot version-check. The step runs the component's own `i18n:sync` script, which passes `--component`,
+# so this line names no component and holds for any. A Worker without i18n has no `i18n:sync`, so `--if-present`
+# makes this step a no-op; `add i18n` adds the script, and the step then syncs.
 COPY .gco.spec.json ./
 COPY i18n/ ./i18n/
 RUN pnpm --dir <%= it.componentPath %> run --if-present i18n:sync

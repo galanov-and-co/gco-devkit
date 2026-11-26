@@ -307,14 +307,14 @@ The following variables are available in `.eta` template files:
 - `package.json` (project name + npm metadata)
 - `.gco.spec.json` (scaffold manifest: version, org, domain, components, and the `i18n` block
   `{ "defaultLocale": "en", "maxTier": 1 }`)
-- `i18n/`: the product's messages, shared by every component. `en.json` (every key with its `context`),
+- `i18n/`: the product's messages, shared by every localized component. `en.json` (every key with its `context`),
   `brief.md` (the translation brief, a stub to fill: `gco-i18n check` refuses it empty), the pseudo-locale catalogs
   `en-XA.json` and `ar-XB.json`, a translated catalog `<tag>.json` for every language the spec ships, and
   `translate.lock` with their records. The template holds a catalog for every language of the registry and `create`
   keeps the ones in the product's set, so a product that raises `maxTier` later has no catalog for the added
   languages: `gco-i18n sync` creates each one empty, and `gco-i18n translate` then fills them. `gco-i18n sync`
   derives each component's languages, routing and catalogs from these and the spec; `create` and `add` run it once,
-  and each component's `dev`, `build` and test scripts run it again (`devkit/how-to/sync-and-check-locales.md`)
+  and each localized component's `dev`, `build` and test scripts run it again (`devkit/how-to/sync-and-check-locales.md`)
 - `.npmrc` with org registry configuration
 - `pnpm-workspace.yaml`
 - `lefthook.yml` for git hooks, among them `i18n-check` (pre-commit) and `i18n-scope` (commit-msg)

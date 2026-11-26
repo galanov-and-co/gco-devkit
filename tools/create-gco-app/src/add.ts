@@ -505,8 +505,7 @@ export async function addComponent(
     bindings = implicit.length > 0 ? implicit : undefined;
   }
 
-  // Every worker takes the i18n part, recorded as `"i18n": true`: `gco-i18n sync` reads the flag.
-  const unbound: Component = { type, name, path: componentPath, ...(type === 'worker' ? { i18n: true as const } : {}) };
+  const unbound: Component = { type, name, path: componentPath };
   const component = bindings ? withBoundDatabases(unbound, bindings) : unbound;
 
   // Build template context
