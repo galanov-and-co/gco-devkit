@@ -56,7 +56,7 @@ describe('goInstall retries a network failure and nothing else (gco-devkit#1590)
     ['a proxy 504', 'reading https://proxy.golang.org/x/@v/v1.0.0.zip: 504 Gateway Timeout'],
     ['a SERVFAIL lookup', 'dial tcp: lookup sum.golang.org on 127.0.0.53:53: server misbehaving'],
     ['an EAI_AGAIN lookup', 'dial tcp: lookup proxy.golang.org: Temporary failure in name resolution'],
-    ['a kernel connect timeout', 'dial tcp 142.250.0.1:443: connect: connection timed out'],
+    ['a read on a connection that timed out', 'read tcp 10.0.0.2:51234->142.250.0.1:443: read: connection timed out'],
     ['an unreachable network', 'dial tcp [2607:f8b0::1]:443: connect: network is unreachable'],
   ])('retries %s', async (_name, output) => {
     const run = fakeRun(result(1, `go: ${SPEC}: ${output}`), result(0, ''));
@@ -93,7 +93,6 @@ describe('goInstall retries a network failure and nothing else (gco-devkit#1590)
     );
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toBe(`go install ${SPEC} failed (exit 124):\n${TLS_TIMEOUT}`);
-    expect((error as Error).message).not.toMatch(/after \d+ tries/);
     expect(run).toHaveBeenCalledTimes(1);
     expect(sleep).not.toHaveBeenCalled();
   });
