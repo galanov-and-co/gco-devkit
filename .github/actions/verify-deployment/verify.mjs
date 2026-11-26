@@ -41,9 +41,11 @@ export const MARKER_HEADER = 'x-deploy-check';
 /** Every request this script makes is bounded: a hung connection fails its check instead of the job. */
 export const FETCH_TIMEOUT_MS = 15_000;
 
+/** `o.tailTarget`: the config arguments the tail ran with (`configFor`); a static Worker's are `--env <env>`. */
 function tailFailureHint(o) {
+  const target = (o.tailTarget ?? ['--env', o.environment]).join(' ');
   return (
-    `Failing command: \`wrangler tail --env ${o.environment} --version-id ${o.versionId}\`. ` +
+    `Failing command: \`wrangler tail ${target} --version-id ${o.versionId}\`. ` +
     'A Cloudflare authentication error (code 10000) in its output means the API refused the token for it.'
   );
 }
@@ -269,7 +271,7 @@ export function renderTable(rows) {
 
 /**
  * The config the deploy read (`../deploy-workers/deploy-target.mjs`): an SSR release's flattened
- * `dist/<env>/server/wrangler.json`, by `--config` and read with no environment, or wrangler.toml with
+ * `dist/<env>/[<base>/]server/wrangler.json`, by `--config` and read with no environment, or wrangler.toml with
  * `--env`. Returns `{ hasMain, target }`, `target` being the wrangler arguments `tail` takes.
  */
 export async function configFor(servicePath, environment, readerDir) {
@@ -310,6 +312,7 @@ async function main() {
       versionProbePath: probePath.startsWith('/') ? probePath : `/${probePath}`,
       servicePath,
       hasMain,
+      tailTarget: target,
       marker: `${env.GITHUB_RUN_ID ?? `local-${process.pid}`}-${env.GITHUB_RUN_ATTEMPT ?? Date.now()}`,
     },
     {

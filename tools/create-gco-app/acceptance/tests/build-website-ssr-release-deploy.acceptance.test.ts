@@ -16,7 +16,10 @@
  *    zone, route and trigger reads, reads that file's Worker name and routes, which equal
  *    wrangler.toml's [env.<env>] (a route bound to any other name fails the guard);
  *  - the deploy step's dry run (the locked wrangler, run by path) exits 0, uploads the built
- *    server entry, and reads the assets from the environment's own client/.
+ *    server entry, and reads the assets from the environment's own client/;
+ *  - `wrangler versions upload --config <that file> --dry-run`, the upload of the deploy step's
+ *    `versions` branch, exits 0, bundles the server entry and names the declared Worker (never
+ *    <name>-<env>-<env>).
  *
  * A control: one SSR build made without CLOUDFLARE_ENV, as `pnpm build` writes it, is refused by
  * "Choose the Worker config" before anything is read or uploaded.
@@ -222,6 +225,41 @@ async function deployDryRun(website: string, environment: string, config: string
   return { ...result, outdir: path.join(temp, 'gco-wrangler-dry-run') };
 }
 
+/**
+ * `wrangler versions upload --config <config> --dry-run`, the upload the deploy step's `versions` branch runs (the
+ * route guard picks it when only the Worker version changes), with the same target arguments and nothing installed.
+ * Returns the Worker name wrangler wrote to its output file, the name a real upload would version.
+ */
+async function versionsUploadDryRun(website: string, environment: string, config: string, wrangler: string, scratch: string) {
+  const dir = await mkdtemp(path.join(scratch, `versions-${environment}-`));
+  const outputFile = path.join(dir, 'wrangler-output.ndjson');
+  const manifest = JSON.parse(await readFile(path.join(wrangler, 'package.json'), 'utf-8')) as {
+    bin: Record<string, string>;
+  };
+  const cli = path.join(wrangler, manifest.bin['wrangler'] ?? 'bin/wrangler.js');
+  const outdir = path.join(dir, 'out');
+  const result = await runCommand('node', [cli, 'versions', 'upload', '--config', config, '--dry-run', '--outdir', outdir], {
+    cwd: website,
+    timeout: 5 * 60_000,
+    env: {
+      PATH: process.env['PATH'] ?? '',
+      CLOUDFLARE_API_TOKEN: 'test-token',
+      WRANGLER_OUTPUT_FILE_PATH: outputFile,
+      WRANGLER_SEND_METRICS: 'false',
+    },
+    unsetEnv: (name) => name === 'CLOUDFLARE_ENV' || isTestRunnerEnv(name),
+  });
+  let workerName: string | undefined;
+  if (existsSync(outputFile)) {
+    for (const line of (await readFile(outputFile, 'utf-8')).split('\n')) {
+      if (!line.trim()) continue;
+      const entry = JSON.parse(line) as { type?: string; worker_name?: string };
+      if (entry.type === 'version-upload') workerName = entry.worker_name;
+    }
+  }
+  return { ...result, outdir, workerName };
+}
+
 /** The deploy's tree: the built copy without any `node_modules`, and without what only a build or install leaves. */
 async function deployCheckout(projectDir: string, body: (website: string) => Promise<void>): Promise<void> {
   await withMutatedCopy(
@@ -306,9 +344,17 @@ describe('build — an SSR website release deploys through deploy-workers with n
                 dryRun.output,
                 `${environment}: the assets were not read from the environment's own client/`,
               ).toContain(path.join('dist', environment, WEBSITE, 'client'));
+
+              // The versions path, which a release that changes only the Worker version takes.
+              const versions = await versionsUploadDryRun(website, environment, own, wrangler, scratch);
+              expect(versions.exitCode, `${environment}: versions upload --dry-run\n${versions.output.slice(-3000)}`).toBe(0);
+              expect(existsSync(path.join(versions.outdir, 'entry.mjs')), `${environment}: versions upload bundles no entry.mjs`).toBe(
+                true,
+              );
+              expect(versions.workerName, `${environment}: the Worker versions upload names`).toBe(want.name);
               console.log(
                 `[ssr-release-deploy] ${environment}: ${own}, Worker ${want.name}, routes ${guard.outputs['routes']}, ` +
-                  `dry run exit 0, ${assets.files.length} assets`,
+                  `dry run exit 0, ${assets.files.length} assets; versions upload --dry-run exit 0, Worker ${versions.workerName}`,
               );
             }
           });

@@ -44,6 +44,8 @@ interface Options {
   versionProbePath?: string;
   servicePath: string;
   hasMain?: boolean;
+  /** The config arguments the tail ran with; absent, `--env <environment>`. */
+  tailTarget?: string[];
   marker: string;
 }
 interface VerifyModule {
@@ -404,6 +406,16 @@ describe('version probe', () => {
     expect(row.result).toBe('fail');
     expect(row.detail).toMatch(/wrangler tail exited 1[\s\S]*code: 10000[\s\S]*`wrangler tail --env production --version-id v1`/);
     expect(row.detail).not.toMatch(/lacks|Workers Tail › Read/);
+  });
+
+  // An SSR release tails its flattened config: the hint prints that command, never the --env form, which names the
+  // Worker <name>-<env>-<env> on that file (gco-devkit#739).
+  it('a tail of an SSR release that exits names the --config command that ran', async () => {
+    const tailTarget = ['--config', 'dist/production/server/wrangler.json'];
+    const row = await check('Version probe', { versionId: 'v1', hasMain: true, tailTarget }, { spawnTail: stubTail('auth-fail') });
+    expect(row.result).toBe('fail');
+    expect(row.detail).toContain('`wrangler tail --config dist/production/server/wrangler.json --version-id v1`');
+    expect(row.detail).not.toContain('--env');
   });
 
   // npx leaves wrangler as a grandchild sharing the output pipe. The proof run hung for the

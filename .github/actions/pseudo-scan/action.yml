@@ -72,6 +72,13 @@ runs:
               exit 1
             fi
             if (( ${#release[@]} == 1 )); then
+              # The adapter records the environment it flattened as targetEnvironment; the release keeps the build for
+              # WRANGLER_ENV here only if that is the environment it was made for.
+              built="$(CONFIG="${release[0]}" node -p "require(require('path').resolve(process.env.CONFIG)).targetEnvironment ?? 'no environment (no CLOUDFLARE_ENV)'")"
+              if [[ "$built" != "$WRANGLER_ENV" ]]; then
+                echo "::error::${release[0]} was built for $built, not $WRANGLER_ENV: release an SSR website through its build:release script"
+                exit 1
+              fi
               config=(--config "${release[0]}")
               echo "Using ${release[0]}, the release's $WRANGLER_ENV build"
             elif [[ ! -f .wrangler/deploy/config.json ]]; then

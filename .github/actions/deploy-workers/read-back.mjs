@@ -6,11 +6,12 @@
  *    `type: "deploy"` entry of `wrangler deploy` (with the targets it published), or the
  *    `type: "version-upload"` entry of `wrangler versions upload` followed by the
  *    `type: "version-deploy"` entry of `wrangler versions deploy` (no targets: it publishes none).
- * 2. Requires `wrangler deployments status --env <env> --json` to route exactly that
- *    version at 100%. Retried briefly, because the status read can trail the deploy.
+ * 2. Requires `wrangler deployments status --env <env> --json` (an SSR release's
+ *    `--config <WRANGLER_CONFIG>` instead) to route exactly that version at 100%. Retried briefly,
+ *    because the status read can trail the deploy.
  *
  * Runs in the service directory. Environment: OUTPUT_FILE, ENVIRONMENT, WRANGLER_SPEC,
- * CLOUDFLARE_API_TOKEN. Writes the step outputs `version-id` and `targets`.
+ * WRANGLER_CONFIG, CLOUDFLARE_API_TOKEN. Writes the step outputs `version-id` and `targets`.
  */
 
 import { spawnSync } from 'node:child_process';

@@ -353,6 +353,8 @@ describe("run — two-website i18n build artifacts [Phase 8 / run]", () => {
         // the bundle-input gate, and the doctor's rule for a website on the
         // Cloudflare adapter is satisfied.
         const ssrScripts = await scriptsOf(cwd);
+        // SSR mode releases one build per environment (gco-devkit#739).
+        expect(ssrScripts["build:release"], `${website}: mode:ssr wrote no build:release`).toBe("tsx scripts/build-release.ts");
         for (const name of BUILD_SCRIPTS) {
           expect(ssrScripts[name], `${website}: ${name} does not end with the gate in SSR mode`).toMatch(
             /&& pnpm i18n:bundle-inputs$/,
@@ -424,6 +426,9 @@ describe("run — two-website i18n build artifacts [Phase 8 / run]", () => {
         // A static build makes no Worker script: the switch takes the gate out.
         const staticScripts = await scriptsOf(cwd);
         expect(Object.keys(staticScripts)).not.toContain("i18n:bundle-inputs");
+        // A static release builds with `build`: Upload runs build:release whenever it is declared, and it refuses a
+        // static build, so the switch back takes it out.
+        expect(Object.keys(staticScripts), `${website}: mode:static kept build:release`).not.toContain("build:release");
         for (const name of BUILD_SCRIPTS) expect(staticScripts[name]).not.toContain(GATE_CALL);
         expect(await build(scaffold.projectDir, website)).not.toMatch(GATE_READ);
         // Back in static mode, the build bundles the locale router again.
