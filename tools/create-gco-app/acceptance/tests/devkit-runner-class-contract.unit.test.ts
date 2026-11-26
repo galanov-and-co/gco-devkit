@@ -306,7 +306,8 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // 43 -> 53: the ten fleet jobs of `gco-website-ci.yml` and `gco-website-psi.yml` joined (RFC §6 rename step 1).
     // 53 -> 54: `devkit-ci.yml#release-gate` joined, which posts the release gate status on every other PR.
     // 54 -> 55: `devkit-renovate-records.yml#write` joined, which writes a Renovate branch's acceptance records.
-    expect(fleet).toHaveLength(55);
+    // 55 -> 56: `gco-e2e-ci.yml#e2e_report` joined, which merges the E2E shards' reports.
+    expect(fleet).toHaveLength(56);
     expect([...new Set(fleet.map((routing) => routing.runsOn))]).toEqual([
       FLEET_EXPRESSION,
     ]);
@@ -320,12 +321,13 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
   // 45 -> 55 and 43 -> 53: the ten website fleet jobs joined, twins of the frontend ones (RFC §6 rename step 1).
   // 55 -> 56 and 53 -> 54: `devkit-ci.yml#release-gate` joined, a local fleet job, the release gate status.
   // 56 -> 57 and 54 -> 55: `devkit-renovate-records.yml#write` joined, a local fleet job holding no secret.
-  it("pins the complete 57-job fleet map and re-derives all 55 local entries", async () => {
-    expect(FLEET_ROUTE_CONTRACT.size).toBe(57);
+  // 57 -> 58 and 55 -> 56: `gco-e2e-ci.yml#e2e_report` joined, a local fleet job holding no secret.
+  it("pins the complete 58-job fleet map and re-derives all 56 local entries", async () => {
+    expect(FLEET_ROUTE_CONTRACT.size).toBe(58);
     const expectedLocal = new Map(
       [...FLEET_ROUTE_CONTRACT].filter(([identity]) => !identity.includes("/")),
     );
-    expect(expectedLocal.size).toBe(55);
+    expect(expectedLocal.size).toBe(56);
 
     const { routings, scanProblems } = await observedLocalRoutings();
     const actualFleet = new Map<string, RunnerRoute>();

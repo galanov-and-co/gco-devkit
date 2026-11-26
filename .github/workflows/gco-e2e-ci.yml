@@ -44,6 +44,13 @@ on:
         required: false
         type: string
         default: ''
+      # Off by default: 1 runs the suite as one job, as before, under the same check and artifact names.
+      # devkit-e2e-shards.unit.test.ts checks what each value turns on.
+      shards:
+        description: 'How many jobs split the E2E suite (`playwright test --shard=i/n`), 1 to 4. Each runs on its own runner with its own stack. Above 1, a merge job named `Full-Stack E2E Tests` merges their reports into the one `e2e-html-report` and is green only when every shard is.'
+        required: false
+        type: number
+        default: 1
     secrets:
       GH__CI__PACKAGES_R_TOKEN:
         description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
@@ -134,11 +141,20 @@ jobs:
         run: pnpm run lint:code
 
   e2e_tests:
-    name: Full-Stack E2E Tests
+    # One shard keeps the job's own name, the check a caller may require. Above one, each shard names its place and
+    # the merge job below carries this name.
+    name: ${{ inputs.shards > 1 && format('Full-Stack E2E Tests, shard {0} of {1}', matrix.shard, inputs.shards) || 'Full-Stack E2E Tests' }}
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
       github.event_name != 'pull_request' ||
       (!github.event.pull_request.draft && github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]')
+    strategy:
+      # Every shard runs to the end, so the merged report holds every failure.
+      fail-fast: false
+      matrix:
+        # An expression cannot count up to n, so the shard numbers are spelled out. A value outside 1 to 4 runs one
+        # job, which "Check the shard count" fails.
+        shard: ${{ fromJSON(inputs.shards == 2 && '[1,2]' || inputs.shards == 3 && '[1,2,3]' || inputs.shards == 4 && '[1,2,3,4]' || '[1]') }}
     # Budget: 2 x 30m36s = 61m12s, rounded up to 65 (reusable-workflows §13).
     # Sample: n=39, every attempt of every gco-iam E2E job that started on a runner from 2026-10-08 to
     # 2026-10-12 (UTC), on fleet hosts gco-runner-10, -11, -12, -17 and -20. Take it with
@@ -178,6 +194,16 @@ jobs:
           echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
           printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
             || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
+      - name: Check the shard count
+        working-directory: ${{ github.workspace }}
+        env:
+          SHARDS: ${{ inputs.shards }}
+        run: |
+          case "$SHARDS" in
+            1 | 2 | 3 | 4) ;;
+            *) echo "shards must be 1, 2, 3 or 4: got '$SHARDS'"; exit 1 ;;
+          esac
 
       - name: Checkout
         uses: actions/checkout@v7
@@ -365,13 +391,24 @@ jobs:
         with:
           working-directory: ${{ inputs.e2e-path }}
 
+      # Above one shard, each writes a blob report beside its list output; the merge job turns the blobs into the HTML
+      # report. `--reporter` on the command line replaces the config's reporters for this run only.
       - name: Run E2E Tests
         working-directory: ${{ inputs.e2e-path }}
-        run: pnpm test:e2e
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ inputs.shards }}
+          PLAYWRIGHT_BLOB_OUTPUT_DIR: .e2e/blob-report
+        run: |
+          if [ "$SHARDS" -gt 1 ]; then
+            pnpm test:e2e --shard="$SHARD/$SHARDS" --reporter=blob,list
+          else
+            pnpm test:e2e
+          fi
 
       - name: Upload E2E HTML Report
         uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && inputs.shards == 1
         with:
           name: e2e-html-report
           path: ${{ inputs.e2e-path }}/.e2e/html-report/
@@ -379,11 +416,21 @@ jobs:
           include-hidden-files: true
           retention-days: 30
 
+      - name: Upload E2E blob report
+        uses: actions/upload-artifact@v7
+        if: always() && inputs.shards > 1
+        with:
+          name: e2e-blob-report-${{ matrix.shard }}
+          path: ${{ inputs.e2e-path }}/.e2e/blob-report/
+          if-no-files-found: warn
+          include-hidden-files: true
+          retention-days: 1
+
       - name: Upload E2E Test Artifacts
         uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: e2e-test-artifacts
+          name: ${{ inputs.shards > 1 && format('e2e-test-artifacts-{0}', matrix.shard) || 'e2e-test-artifacts' }}
           path: ${{ inputs.e2e-path }}/.e2e/test-artifacts/
           if-no-files-found: warn
           include-hidden-files: true
@@ -436,3 +483,64 @@ jobs:
       - name: Tear down stack
         if: always()
         run: pnpm stack:down --volumes
+
+  # Above one shard: the one HTML report, and the check a caller may require, green only when every shard is.
+  e2e_report:
+    name: ${{ inputs.shards > 1 && 'Full-Stack E2E Tests' || 'Full-Stack E2E report' }}
+    needs: e2e_tests
+    if: always() && inputs.shards > 1 && needs.e2e_tests.result != 'skipped'
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    # No run history. Its steps are lint's setup (checkout, setup-node-pnpm, install), whose budget is 10 minutes,
+    # plus a download and a merge of a few megabytes of blobs, well under a minute. Derived worst case: 10 minutes.
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ${{ inputs.e2e-path }}
+    steps:
+      - name: Record runner identity
+        working-directory: ${{ github.workspace }}
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node & pnpm
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Download blob reports
+        uses: actions/download-artifact@v8
+        with:
+          pattern: e2e-blob-report-*
+          path: ${{ inputs.e2e-path }}/.e2e/blob-reports
+          merge-multiple: true
+
+      - name: Merge reports
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: .e2e/html-report
+          PLAYWRIGHT_HTML_OPEN: never
+        run: pnpm exec playwright merge-reports --reporter=html .e2e/blob-reports
+
+      - name: Upload E2E HTML Report
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-html-report
+          path: ${{ inputs.e2e-path }}/.e2e/html-report/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 30
+
+      # The shards' result, after the report is up: a red shard leaves its report merged and this check red.
+      - name: Every shard passed
+        env:
+          SHARDS_RESULT: ${{ needs.e2e_tests.result }}
+        run: |
+          echo "Shards: $SHARDS_RESULT"
+          [ "$SHARDS_RESULT" = success ]
