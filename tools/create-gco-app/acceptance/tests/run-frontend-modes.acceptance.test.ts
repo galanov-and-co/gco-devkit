@@ -74,6 +74,7 @@
 import { existsSync } from 'node:fs';
 import { readdir, readFile, realpath, rm } from 'node:fs/promises';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import semver from 'semver';
 import { parse as parseToml } from 'smol-toml';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -280,23 +281,28 @@ const WORKER_CONFIG = /wrangler dev -c (dist(?:\/[^/\s]+)?\/server\/wrangler\.js
  * `dist/`. Each config is loaded as its tool loads it; neither server is started.
  */
 async function expectWorkerServedConfigs(cwd: string): Promise<void> {
-  const load = async (label: string, args: string[]): Promise<unknown> => {
-    const result = await runCommand('pnpm', args, { cwd, timeout: 120_000, unsetEnv: isTestRunnerEnv });
+  // Loaded from the parent directory, as the acceptance Lighthouse row requires the config: each must find its
+  // website's files beside itself, not in the current directory.
+  const load = async (label: string, cmd: string, script: string): Promise<unknown> => {
+    const result = await runCommand(cmd, ['-e', script], {
+      cwd: path.dirname(cwd),
+      timeout: 120_000,
+      unsetEnv: isTestRunnerEnv,
+    });
     expect(result.exitCode, commandFailureMessage(`load ${label}`, result, 120_000)).toBe(0);
     return JSON.parse(result.stdout.trim().split('\n').at(-1)!) as unknown;
   };
-  const lighthouse = (await load('.lighthouserc.cjs', [
-    'exec',
-    'node',
-    '-e',
-    "process.stdout.write(JSON.stringify(require('./.lighthouserc.cjs').ci.collect) + '\\n')",
-  ])) as { staticDistDir?: string; startServerCommand?: string; url: string[] };
-  const vrt = (await load('playwright.vrt.config.ts', [
-    'exec',
-    'tsx',
-    '-e',
-    "import('./playwright.vrt.config.ts').then((m) => process.stdout.write(JSON.stringify(m.default.webServer) + '\\n'))",
-  ])) as { command: string };
+  const lighthouse = (await load(
+    '.lighthouserc.cjs',
+    process.execPath,
+    `process.stdout.write(JSON.stringify(require(${JSON.stringify(path.join(cwd, '.lighthouserc.cjs'))}).ci.collect) + '\\n')`,
+  )) as { staticDistDir?: string; startServerCommand?: string; url: string[] };
+  const vrt = (await load(
+    'playwright.vrt.config.ts',
+    path.join(cwd, 'node_modules/.bin/tsx'),
+    `import(${JSON.stringify(pathToFileURL(path.join(cwd, 'playwright.vrt.config.ts')).href)})` +
+      ".then((m) => process.stdout.write(JSON.stringify(m.default.webServer) + '\\n'))",
+  )) as { command: string };
   expect(lighthouse.staticDistDir, 'ssr Lighthouse still reads a static dist/').toBeUndefined();
   for (const [label, command] of [
     ['Lighthouse startServerCommand', lighthouse.startServerCommand ?? ''],
