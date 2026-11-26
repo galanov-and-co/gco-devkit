@@ -4778,6 +4778,7 @@
       "templates|templates/components/website/scripts/worker-names.unit.test.ts > decidePreflight > E7: a reader that threw on the canary refuses",
       "templates|templates/components/website/scripts/worker-names.unit.test.ts > decidePreflight > E8: a rejected current file refuses without the flag",
       "templates|templates/components/website/scripts/worker-names.unit.test.ts > decidePreflight > E9: a rejected current file is overwritten with the flag",
+      "templates|templates/components/website/scripts/worker-names.unit.test.ts > diffVarKeys and formatLostVars > names every vars key, top-level or per environment, that the next file drops",
       "templates|templates/components/website/scripts/worker-names.unit.test.ts > diffWorkerNames > is empty when every name is unchanged",
       "templates|templates/components/website/scripts/worker-names.unit.test.ts > diffWorkerNames > lists a top level the next file drops",
       "templates|templates/components/website/scripts/worker-names.unit.test.ts > diffWorkerNames > lists an env only in the current file as having no next name",
