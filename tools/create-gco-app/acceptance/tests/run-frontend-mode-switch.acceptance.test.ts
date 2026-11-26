@@ -19,6 +19,7 @@
  *  | (iii)  | E11/E12 | from green, a `package.json` rename is refused        |
  *  | (iv)   | E12/E13 | an env only in the current file: refused, then moved  |
  *  | (v)    | E11     | the keep path, with an added env in all three files;  |
+ *  |        |         | a `[vars]` key only wrangler.toml has is warned of    |
  *  |        |         | SSR's deploy scripts pass the build's flattened config|
  *  |        |         | with `--config` and no `--env`; static's `--env`      |
  *  | (vi)   | E11     | an env only in the templates passes and is written    |
@@ -468,9 +469,20 @@ describe('run — the website mode switch keeps Worker names [gco-devkit#229]', 
           for (const file of ['wrangler.toml', STATIC_TEMPLATE, SSR_TEMPLATE]) {
             await edit(path.join(website, file), (text) => text + PREVIEW_BLOCK);
           }
+          // A var only wrangler.toml declares: the switch writes the template's file, which drops it, and says so.
+          await edit(wrangler, (text) => `${text}\n[vars]\nPROBE_CLIENT_ID = "probe"\n`);
           for (const mode of ['mode:ssr', 'mode:static']) {
             const kept = await switchMode(website, [mode]);
             succeeded(kept, `(v) ${mode}`);
+            const warned = kept.stderr.split('\n').filter((line) => line.includes('keeps no'));
+            expect(warned, `(v) ${mode} vars warning`).toEqual(
+              mode === 'mode:ssr'
+                ? [
+                    'Warning: the ssr wrangler.toml keeps no PROBE_CLIENT_ID (top-level vars): add it to ' +
+                      `${SSR_TEMPLATE} and switch again.`,
+                  ]
+                : [],
+            );
             expect(preflightLines(kept), `(v) ${mode} line`).toEqual([
               `${UNCHANGED_DERIVED}, preview=acme-preview`,
             ]);

@@ -45,6 +45,8 @@ import { deployScripts } from './deploy-scripts.ts';
 import { removeStaleModeArtifacts } from './mode-artifacts.ts';
 import {
   decidePreflight,
+  diffVarKeys,
+  formatLostVars,
   formatReaderUnavailable,
   parseSwitchArgs,
   SwitchRefusedError,
@@ -467,6 +469,10 @@ async function preflightWorkerNames(
       throw new SwitchRefusedError(decision.refusal);
     }
     console.log(decision.notice);
+    if (result.kind === 'compared') {
+      const lost = diffVarKeys(result.currentVars ?? {}, result.nextVars ?? {});
+      for (const warning of formatLostVars(mode, lost)) console.warn(warning);
+    }
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
   }

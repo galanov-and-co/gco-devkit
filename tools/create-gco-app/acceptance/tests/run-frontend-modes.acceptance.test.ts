@@ -33,8 +33,9 @@
  *  | ssr    | `.lighthouserc.cjs`,           | both start `wrangler dev` on    |
  *  |        | `playwright.vrt.config.ts`     | the build's Worker config, which|
  *  |        | (loaded, no server started)    | exists; no `staticDistDir`      |
- *  | ssr    | `pnpm run deploy:staging       | exit 0; the config wrangler     |
- *  |        | --dry-run`                     | deploys is `[env.staging]`'s    |
+ *  | ssr    | `pnpm run deploy:staging       | exit 0; wrangler's deploy entry |
+ *  |        | --dry-run`                     | names `[env.staging]`'s Worker; |
+ *  |        |                                | the config it deploys has that  |
  *  |        |                                | name and routes; the assets     |
  *  |        |                                | root `_headers` holds the       |
  *  |        |                                | staging noindex rule            |
@@ -100,9 +101,14 @@ const gate = requireTier(Tier.Run);
 const WEBSITE = 'main';
 const ROW_TIMEOUT = 40 * 60_000;
 
-async function runOrThrow(cwd: string, args: string[], label: string): Promise<void> {
+async function runOrThrow(
+  cwd: string,
+  args: string[],
+  label: string,
+  env?: Record<string, string>,
+): Promise<void> {
   const timeout = 12 * 60_000;
-  const result = await runCommand('pnpm', args, { cwd, timeout, unsetEnv: isTestRunnerEnv });
+  const result = await runCommand('pnpm', args, { cwd, timeout, env, unsetEnv: isTestRunnerEnv });
   if (result.exitCode !== 0) throw new Error(commandFailureMessage(label, result, timeout));
 }
 
@@ -390,8 +396,16 @@ describe('run — each website mode serves every locale route [gco-devkit#552]',
           await expectServedPageChecks(cwd, locales);
 
           // `deploy:staging` builds with CLOUDFLARE_ENV, so the config it deploys with `--config` carries
-          // [env.staging]; `--dry-run` stops before any upload and needs no account.
-          await runOrThrow(cwd, ['run', 'deploy:staging', '--dry-run'], 'ssr deploy:staging --dry-run');
+          // [env.staging]; `--dry-run` stops before any upload and needs no account. Wrangler's output file
+          // names the Worker the script's flags deploy: an added `--env staging` makes it `<name>-staging-staging`.
+          const outputFile = path.join(cwd, '.wrangler', 'deploy-dry-run.ndjson');
+          await runOrThrow(cwd, ['run', 'deploy:staging', '--dry-run'], 'ssr deploy:staging --dry-run', {
+            WRANGLER_OUTPUT_FILE_PATH: outputFile,
+          });
+          const entries = (await readFile(outputFile, 'utf-8'))
+            .split('\n')
+            .filter(Boolean)
+            .map((line) => JSON.parse(line) as { type: string; worker_name?: string });
           const declared = (parseToml(await readFile(path.join(cwd, 'wrangler.toml'), 'utf-8')) as {
             env: { staging: { name: string; routes: unknown[] } };
           }).env.staging;
@@ -401,6 +415,10 @@ describe('run — each website mode serves every locale route [gco-devkit#552]',
             targetEnvironment: unknown;
           };
           expect(declared.name).toMatch(/-main-staging$/);
+          expect(
+            entries.filter((entry) => entry.type === 'deploy').map((entry) => entry.worker_name),
+            'the Worker deploy:staging --dry-run deploys',
+          ).toEqual([declared.name]);
           expect(
             { name: deployed.name, routes: deployed.routes, targetEnvironment: deployed.targetEnvironment },
             'the config deploy:staging uploads',
