@@ -167,10 +167,21 @@ test('classify says computing, waiting and on what, or gone, from CPU time and s
   writeFileSync(join(proc, '2', 'syscall'), '63 0x13 0xffff 0x10000 0x0 0x0 0x0 0xffff 0xffff\n');
   symlinkSync('/dev/null', join(proc, '2', 'fd', '0'));
   symlinkSync('pipe:[4242]', join(proc, '2', 'fd', '19'));
+  // The wait channel at the classifying look: 0 while running on a CPU, a kernel symbol once asleep.
+  for (const [pid, wchan] of [[10, '0'], [11, 'ep_poll'], [12, '0'], [13, '0']]) {
+    mkdirSync(join(proc, String(pid)));
+    writeFileSync(join(proc, String(pid), 'wchan'), wchan);
+  }
   const p = (pid, utime, state = 'S') => ({ pid, comm: 'node', state, utime, stime: 1 });
   const activity = classify(
-    [p(1, 10), p(2, 10), p(3, 10), p(4, 10), p(5, 10, 'R'), p(6, 10, 'R'), p(7, 10), p(8, 10, 'R'), p(9, 10, 'R')],
-    [p(1, 450, 'R'), p(2, 12), p(4, 10, 'Z'), p(5, 89, 'R'), p(6, 10, 'R'), p(7, 11, 'R'), p(8, 12), p(9, 11, 'R')],
+    [
+      ...[p(1, 10), p(2, 10), p(3, 10), p(4, 10), p(5, 10, 'R'), p(6, 10, 'R'), p(7, 10), p(8, 10, 'R'), p(9, 10, 'R')],
+      ...[p(10, 10), p(11, 10), p(12, 10), p(13, 10)],
+    ],
+    [
+      ...[p(1, 450, 'R'), p(2, 12), p(4, 10, 'Z'), p(5, 89, 'R'), p(6, 10, 'R'), p(7, 11, 'R'), p(8, 12), p(9, 11, 'R')],
+      ...[p(10, 104, 'R'), p(11, 104, 'R'), p(12, 10, 'R'), p(13, 104)],
+    ],
     { proc },
   );
   assert.deepEqual(activity, [
@@ -196,6 +207,14 @@ test('classify says computing, waiting and on what, or gone, from CPU time and s
     { pid: 8, comm: 'node', kind: 'waiting', ticks: 2, state: 'S', wchan: '?', syscall: '?', fds: [] },
     // Running at both looks: a single tick gained is enough.
     { pid: 9, comm: 'node', kind: 'computing', ticks: 1, state: 'R' },
+    // Asleep at the first look, as a spinner that just wrote its pid file is, then running on a CPU (state R, wait
+    // channel 0) with 94 ticks gained on a loaded box: computing.
+    { pid: 10, comm: 'node', kind: 'computing', ticks: 94, state: 'R' },
+    // The same, but asleep in epoll by the time its wait channel is read: a timer wakeup, so waiting.
+    { pid: 11, comm: 'node', kind: 'waiting', ticks: 94, state: 'R', wchan: 'ep_poll', syscall: '?', fds: [] },
+    // On a CPU at the second look with no CPU gained, or asleep at the second look: waiting.
+    { pid: 12, comm: 'node', kind: 'waiting', ticks: 0, state: 'R', wchan: '0', syscall: '?', fds: [] },
+    { pid: 13, comm: 'node', kind: 'waiting', ticks: 94, state: 'S', wchan: '0', syscall: '?', fds: [] },
   ]);
   assert.deepEqual(describeActivity(activity.slice(0, 4)), [
     'pid=1 node: computing (+440 CPU ticks, state=R)',

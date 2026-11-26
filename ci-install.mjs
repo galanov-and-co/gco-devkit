@@ -156,8 +156,9 @@ export function waitingOn(pid, proc = '/proc') {
 /**
  * What each process in `before` did by `after`, from evidence alone: `gone`; `computing`, when its CPU time grew by
  * at least `minTicks` clock ticks (100 a second on Linux), or when it grew at all and the process was running (R) at
- * both looks, which is how a process starved of CPU on a loaded box looks; or `waiting`, with what it waits on. An
- * idle node still wakes for its timers, so a tick or two while sleeping is not computing.
+ * both looks, or was running at the second look and is still on a CPU (wait channel 0) now, which is how a process
+ * starved of CPU on a loaded box looks; or `waiting`, with what it waits on. An idle node still wakes for its timers,
+ * so a tick or two while sleeping, or a wakeup caught at the second look and asleep again now, is not computing.
  */
 export function classify(before, after, { proc = '/proc', minTicks = 100 } = {}) {
   const now = new Map(after.map((p) => [p.pid, p]));
@@ -165,7 +166,8 @@ export function classify(before, after, { proc = '/proc', minTicks = 100 } = {})
     const q = now.get(pid);
     if (!q || q.state === 'Z' || q.state === 'X') return { pid, comm, kind: 'gone' };
     const ticks = q.utime + q.stime - (utime + stime);
-    if (ticks >= minTicks || (state === 'R' && q.state === 'R' && ticks > 0)) {
+    const onCpu = () => read(join(proc, String(pid), 'wchan')).trim() === '0';
+    if (ticks >= minTicks || (q.state === 'R' && ticks > 0 && (state === 'R' || onCpu()))) {
       return { pid, comm, kind: 'computing', ticks, state: q.state };
     }
     return { pid, comm, kind: 'waiting', ticks, state: q.state, ...waitingOn(pid, proc) };
