@@ -127,7 +127,10 @@ export async function writeWorkerBindingFiles(workerDir: string, files: Map<stri
  * (`setI18nWranglerKeys`), refusing before any write a file it cannot edit (naming it). `write.previous` renders
  * the worker without the part, `write.next` with it.
  */
-export async function planWorkerI18nFiles(write: WorkerBindingWrite, workerPath: string): Promise<Map<string, string>> {
+export async function planWorkerI18nFiles(
+  write: WorkerBindingWrite,
+  worker: { name: string; path: string },
+): Promise<Map<string, string>> {
   const files = new Map<string, string>();
   // The part's files: each template the part adds, or ships in place of the worker's own.
   const without = await componentTemplateFiles('worker', { i18n: false });
@@ -139,7 +142,7 @@ export async function planWorkerI18nFiles(write: WorkerBindingWrite, workerPath:
     );
   }
 
-  const wranglerName = path.posix.join(workerPath, WRANGLER_FILE);
+  const wranglerName = path.posix.join(worker.path, WRANGLER_FILE);
   const wrangler = await readFile(path.join(write.workerDir, WRANGLER_FILE), 'utf-8');
   const pkg = await readFile(path.join(write.workerDir, PACKAGE_FILE), 'utf-8');
   const [previousPkg, nextPkg] = await Promise.all([
@@ -148,6 +151,6 @@ export async function planWorkerI18nFiles(write: WorkerBindingWrite, workerPath:
   ]);
   files.set(GENERATED_FILE, await renderWorkerTemplate(GENERATED_FILE, write.next));
   files.set(PACKAGE_FILE, mergePackageJson(pkg, previousPkg, nextPkg));
-  files.set(WRANGLER_FILE, setI18nWranglerKeys(wrangler, wranglerName));
+  files.set(WRANGLER_FILE, setI18nWranglerKeys(wrangler, wranglerName, worker.name));
   return files;
 }

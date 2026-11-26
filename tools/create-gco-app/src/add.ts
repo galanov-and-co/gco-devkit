@@ -1407,7 +1407,7 @@ export async function addI18n(workerName: string, options: AddI18nOptions = {}):
       previous: componentRenderContext(manifest, component, manifest.spec.components),
       next: componentRenderContext(manifest, updatedComponent, allComponents),
     },
-    component.path,
+    component,
   );
 
   await writeWorkerBindingFiles(workerDir, files);

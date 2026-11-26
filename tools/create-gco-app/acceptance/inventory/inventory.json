@@ -4365,6 +4365,7 @@
       "scaffolder|src/scaffold/project-files/wrangler-i18n.unit.test.ts > setI18nWranglerKeys > keeps the product's own vars and comments, in the form each table has, and every env's assets",
       "scaffolder|src/scaffold/project-files/wrangler-i18n.unit.test.ts > setI18nWranglerKeys > refuses a file without the generated bindings region, naming it",
       "scaffolder|src/scaffold/project-files/wrangler-i18n.unit.test.ts > setI18nWranglerKeys > refuses an environment held only in its sub-tables, naming it",
+      "scaffolder|src/scaffold/project-files/wrangler-i18n.unit.test.ts > setI18nWranglerKeys > refuses an environment it cannot set, wherever the file defines it, naming the environment",
       "scaffolder|src/scaffold/project-files/wrangler-i18n.unit.test.ts > setI18nWranglerKeys > sets a value the product changed back by key, leaving the line around it",
       "scaffolder|src/scaffold/project-files/wrangler-i18n.unit.test.ts > setI18nWranglerKeys > turns the template's file without i18n into the one it renders with i18n",
       "scaffolder|src/scaffold/retired-runtimes.test.ts > retired message runtimes > appear nowhere in the templates",

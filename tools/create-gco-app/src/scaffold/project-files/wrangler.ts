@@ -305,22 +305,62 @@ function topInsertAt(lines: readonly string[]): number {
   return anchor === undefined ? lines.length : anchor.header;
 }
 
-/** A refusal of `file` for what it holds: `add i18n` sets its keys only where it can find them. */
-function refuse(file: string, problem: string): Error {
-  return new Error(`${file} ${problem}: \`create-gco-app add i18n\` sets its i18n keys only where it can find them.`);
+/** A refusal of `file` for what it holds: by default, that `add i18n` sets its keys only where it can find them. */
+function refuse(
+  file: string,
+  problem: string,
+  reason = '`create-gco-app add i18n` sets its i18n keys only where it can find them',
+): Error {
+  return new Error(`${file} ${problem}: ${reason}.`);
+}
+
+/**
+ * Refuse `text` when an `assets` entry, the top level's or an environment's, holds a `binding` or `directory` other
+ * than the i18n part's: a worker has one assets entry, and `add i18n` does not take over the product's.
+ */
+function refuseOwnAssets(text: string, file: string, worker: string): void {
+  let config: WranglerConfig;
+  try {
+    config = parse(text);
+  } catch (error) {
+    throw refuse(file, `does not parse as TOML (${(error as Error).message.split('\n')[0]})`);
+  }
+  const tables = [
+    { where: 'the top level', table: config, entries: TOP_ASSETS },
+    ...Object.keys(config.env ?? {}).map((env) => ({
+      where: `[env.${env}]`,
+      table: config.env?.[env],
+      entries: ENV_ASSETS,
+    })),
+  ];
+  for (const { where, table, entries } of tables) {
+    const assets = table?.['assets'] as Record<string, unknown> | undefined;
+    if (assets === undefined) continue;
+    const own = entries.filter(([key, value]) => key in assets && JSON.stringify(assets[key]) !== value);
+    if (own.length === 0) continue;
+    throw refuse(
+      file,
+      `holds its own assets entry at ${where} (${own.map(([key]) => `${key} = ${JSON.stringify(assets[key])}`).join(', ')})`,
+      `the i18n part reads its catalogs through ${entries.map(([key, value]) => `${key} = ${value}`).join(', ')} ` +
+        "there, and a worker has one assets entry: serve the product's files from that entry, then run " +
+        `\`create-gco-app add i18n ${worker}\` again`,
+    );
+  }
 }
 
 /**
  * A worker's `wrangler.toml` with the i18n part's keys set by key (RFC D4, decisions.md 19): `I18N_MODE` in the
- * top-level `vars` and every environment's, and every `assets` entry, the top level's and each environment's, in the
- * form the file holds each table (its own section or an inline table), every other key and comment kept. A table the
- * file lacks is written as the template writes it. The generated bindings region is never read or written. A file that
- * does not parse with smol-toml is refused, and a `vars` or `assets` inline table that does not close on its line is
- * left as it is. The result is refused, naming `file`, when it does not parse or when a value the product owns would
- * read differently, and unless every key holds its value, naming the inline table left as it is when the place that
- * lacks the key holds one.
+ * top-level `vars` and in each `[env.X]` table's above the generated bindings region, and the `assets` entry of the
+ * top level and of each such environment, in the form the file holds each table (its own section or an inline table),
+ * every other key and comment kept. A table the file lacks is written as the template writes it. The generated
+ * bindings region is never written. A file that does not parse with smol-toml is refused, and a `vars` or `assets`
+ * inline table that does not close on its line is left as it is. The result is refused, naming `file`, when it does
+ * not parse or when a value the product owns would read differently, and refused, naming the place, unless every key
+ * holds its value at the top level and in every environment the file defines, wherever and however it defines it;
+ * where that place holds an inline table left as it is, the refusal names the table. A refusal that asks for another
+ * `add i18n` names `worker`.
  */
-export function setI18nWranglerKeys(text: string, file: string): string {
+export function setI18nWranglerKeys(text: string, file: string, worker: string): string {
   const { before, region, after } = splitRegion(text, file);
   const lines = before.split('\n');
   // `before` ends with a line break: its last element is the empty text after it.
@@ -334,6 +374,7 @@ export function setI18nWranglerKeys(text: string, file: string): string {
       throw refuse(file, `has tables under env.${env} but no [env.${env}] table`);
     }
   }
+  refuseOwnAssets(text, file, worker);
   /** The tables `setTable` cannot read, left as the file holds them. */
   const unreadable: string[] = [];
   /** Set `entries` in table `name` as `setTable` does, keeping a table it cannot read; false when it is absent. */
@@ -367,20 +408,19 @@ export function setI18nWranglerKeys(text: string, file: string): string {
     throw refuse(file, `does not parse as TOML after the edit (${(error as Error).message.split('\n')[0]})`);
   }
   assertProductValuesKept(text, edited, file);
-  assertI18nKeys(edited, file, envs, unreadable);
+  assertI18nKeys(edited, file, worker, unreadable);
   return result;
 }
 
 /**
  * Refuse the edited `config` unless every i18n key `setI18nWranglerKeys` sets holds its value. A place that lacks a
- * key and holds one of the `unreadable` tables is refused naming that table.
+ * key and holds one of the `unreadable` tables is refused naming that table. A refusal names `worker` in the
+ * `add i18n` to run again.
  */
-function assertI18nKeys(
-  config: WranglerConfig,
-  file: string,
-  envs: readonly string[],
-  unreadable: readonly string[],
-): void {
+function assertI18nKeys(config: WranglerConfig, file: string, worker: string, unreadable: readonly string[]): void {
+  // Every environment the edited file defines, wherever and in whatever form it does: not only the `[env.X]`
+  // tables above the bindings region that the edit sets.
+  const envs = Object.keys(config.env ?? {});
   const tables: {
     where: string;
     prefix: string;
@@ -403,9 +443,19 @@ function assertI18nKeys(
     if (vars?.['I18N_MODE'] !== mode || assets?.['binding'] !== 'ASSETS' || assets['directory'] !== directory) {
       const inline = unreadable.find((name) => name === `${prefix}vars` || name === `${prefix}assets`);
       if (inline !== undefined) {
-        throw refuse(file, `holds ${inline} as an inline table that does not close on its line`);
+        throw refuse(
+          file,
+          `holds ${inline} as an inline table that does not close on its line`,
+          `write it as its own [${inline}] section, then run \`create-gco-app add i18n ${worker}\` again`,
+        );
       }
-      throw refuse(file, `holds no I18N_MODE = "${mode}" and ASSETS assets entry at ${where} after the edit`);
+      throw refuse(
+        file,
+        `holds no I18N_MODE = "${mode}" and ASSETS assets entry at ${where} after the edit`,
+        '`create-gco-app add i18n` sets them in the top-level table and in each `[env.<name>]` table above the ' +
+          'generated bindings region: define the environment as an `[env.<name>]` table there, then run ' +
+          `\`create-gco-app add i18n ${worker}\` again`,
+      );
     }
   }
 }
@@ -444,16 +494,10 @@ function changedPaths(a: unknown, b: unknown, prefix: string): string[] {
 }
 
 /**
- * Refuse the edit of `before` into `after` unless every value the product owns, every key but the i18n part's, reads
- * the same in both: a line the editor misreads is refused, never rewritten. A `before` that does not parse is refused.
+ * Refuse the edit of `before`, which parses, into `after` unless every value the product owns, every key but the i18n
+ * part's, reads the same in both: a line the editor misreads is refused, never rewritten.
  */
 function assertProductValuesKept(before: string, after: WranglerConfig, file: string): void {
-  let original: WranglerConfig;
-  try {
-    original = parse(before);
-  } catch (error) {
-    throw refuse(file, `does not parse as TOML (${(error as Error).message.split('\n')[0]})`);
-  }
-  const changed = changedPaths(productValues(original), productValues(after), '');
+  const changed = changedPaths(productValues(parse(before)), productValues(after), '');
   if (changed.length > 0) throw refuse(file, `holds the product's ${changed.join(', ')}, which the edit would change`);
 }
