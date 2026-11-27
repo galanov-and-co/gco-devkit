@@ -111,9 +111,9 @@ ruleTester.run("require-d1-session", rule, {
       options: defaultOptions,
     },
 
-    // A template literal with an expression names no binding the rule can read
+    // A template literal with an expression names no binding the rule can read, even when its text starts with one
     {
-      code: "const value = env[`DB_${name}`];",
+      code: "const value = env[`DB_AUDIT${suffix}`];",
       filename: "/project/src/sales/accounts/routes.ts",
       options: defaultOptions,
     },
