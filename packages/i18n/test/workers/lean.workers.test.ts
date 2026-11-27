@@ -42,11 +42,14 @@ beforeEach(() => {
 });
 
 describe('the ./workers/lean entry', () => {
-  it('serves every Tier 0 language and both pseudo-locales, reading its catalog alone', async () => {
+  it('serves every Tier 0 language but fa and hi, and both pseudo-locales, reading its catalog alone', async () => {
     expect(TIER_0).toHaveLength(19);
-    for (const code of TIER_0) expect(typeof (await load(code, { mode: 'production' }))('title'), code).toBe('string');
+    // fa's date and hi's list format through FormatJS in workerd (decision 83).
+    const lean = TIER_0.filter((code) => formatDataSets(code, 'workerd').length === 0);
+    expect(TIER_0.filter((code) => !lean.includes(code))).toEqual(['fa', 'hi']);
+    for (const code of lean) expect(typeof (await load(code, { mode: 'production' }))('title'), code).toBe('string');
     for (const code of ['en-XA', 'ar-XB']) expect(typeof (await load(code, { mode: 'development' }))('title'), code).toBe('string');
-    expect(reads).toEqual([...TIER_0, 'en-XA', 'ar-XB'].map((code) => `/_i18n/${code}.json`));
+    expect(reads).toEqual([...lean, 'en-XA', 'ar-XB'].map((code) => `/_i18n/${code}.json`));
   });
 
   it('returns the t ./workers returns for a language that loads no format data', async () => {

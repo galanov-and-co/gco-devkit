@@ -216,7 +216,7 @@ const t = await catalogFor(env, toLocaleTag('fr'), { mode: 'production' });
 - **Two entries, one `catalogFor`.** `./workers` carries the four FormatJS classes that format the data workerd
   lacks, with what they import: about 317 kB of script, 68 kB gzip, measured on this package's fixture Worker.
   `./workers/lean` is the same function and the same cache without them, for a Worker whose every shipped language
-  has an empty `formatDataSets(tag, 'workerd')`: all of Tier 0 and both pseudo-locales. It throws
+  has an empty `formatDataSets(tag, 'workerd')`: Tier 0 but fa and hi, and both pseudo-locales. It throws
   `FormatClassesMissingError` for any other language once `ASSETS` has served its catalog, before reading format
   data: it never formats such a language with the engine's own data. A product does not choose between them:
   `gco-i18n sync` writes the entry a component's languages need into its `src/i18n/catalog.ts`, in a Worker and in a
