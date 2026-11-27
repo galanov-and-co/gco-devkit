@@ -26,8 +26,9 @@ Enforces that each domain module only imports from its own domain schema sub-pat
 in a modulith architecture.
 
 **Convention:** Files in `src/{module}/` must import from `<schemaPath>/{module}`, not from another domain's
-sub-path, for every schema path in `schemaPaths`: one per D1 database the worker binds. An import that starts with
-none of them is not checked. Where two paths overlap, an import is checked against the longest one it starts with.
+sub-path, for every schema path in `schemaPaths`: one per D1 database the worker binds. A re-export
+(`export { … } from`, `export * from`) is checked as an import is. An import that starts with none of them is not
+checked. Where two paths overlap, an import is checked against the longest one it starts with.
 
 **Options:**
 

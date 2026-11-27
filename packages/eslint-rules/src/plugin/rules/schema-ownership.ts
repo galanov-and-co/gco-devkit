@@ -1,7 +1,8 @@
 /**
  * ESLint rule: schema-ownership
  *
- * Enforces that modules only import from their own domain schema sub-path.
+ * Enforces that modules only import (or re-export) from their own domain
+ * schema sub-path.
  * Convention: src/{module}/ files must import from <schemaPath>/{module}, for
  * each schema path in `schemaPaths`: one per D1 database the worker binds
  * (e.g. "@d1/main/schema", "@d1/audit/schema").
@@ -86,59 +87,70 @@ const rule: Rule.RuleModule = {
     const allowBareImport = new Set(options.allowBareImport ?? []);
     const exemptDirs = new Set(options.exemptDirs ?? []);
 
-    return {
-      ImportDeclaration(node) {
-        const importPath = node.source.value;
-        if (typeof importPath !== "string") return;
+    /** Checks one import or re-export whose source is `source`. */
+    function check(node: Rule.Node, importPath: unknown): void {
+      if (typeof importPath !== "string") return;
 
-        // Only check imports that start with one of the schema paths
-        const schemaPath = matchingSchemaPath(importPath, schemaPaths);
-        if (schemaPath === undefined) return;
+      // Only check imports that start with one of the schema paths
+      const schemaPath = matchingSchemaPath(importPath, schemaPaths);
+      if (schemaPath === undefined) return;
 
-        // Extract module name from file path
-        const physicalFilename = context.physicalFilename;
-        if (!physicalFilename) return;
+      // Extract module name from file path
+      const physicalFilename = context.physicalFilename;
+      if (!physicalFilename) return;
 
-        const normalized = toPosix(physicalFilename);
+      const normalized = toPosix(physicalFilename);
 
-        // Find src/ segment and extract module directory
-        const srcIndex = normalized.lastIndexOf("/src/");
-        if (srcIndex === -1) return;
+      // Find src/ segment and extract module directory
+      const srcIndex = normalized.lastIndexOf("/src/");
+      if (srcIndex === -1) return;
 
-        const afterSrc = normalized.slice(srcIndex + 5); // skip '/src/'
-        const slashIndex = afterSrc.indexOf("/");
+      const afterSrc = normalized.slice(srcIndex + 5); // skip '/src/'
+      const slashIndex = afterSrc.indexOf("/");
 
-        // File is directly in src/ (no module subdirectory) -- skip
-        if (slashIndex === -1) return;
+      // File is directly in src/ (no module subdirectory) -- skip
+      if (slashIndex === -1) return;
 
-        const module = afterSrc.slice(0, slashIndex);
+      const module = afterSrc.slice(0, slashIndex);
 
-        // Skip exempt directories
-        if (exemptDirs.has(module)) return;
+      // Skip exempt directories
+      if (exemptDirs.has(module)) return;
 
-        // Check if this is a bare import (exactly matches the schema path)
-        if (importPath === schemaPath) {
-          if (!allowBareImport.has(module)) {
-            context.report({
-              node,
-              messageId: "bareImportForbidden",
-              data: { module, schemaPath, importPath },
-            });
-          }
-          return;
-        }
-
-        // Extract domain from import sub-path
-        const subPath = importPath.slice(schemaPath.length + 1); // skip schemaPath + '/'
-
-        // Exact match: only `schemaPath/module` is valid (not nested sub-paths like `schemaPath/module/tables`)
-        if (subPath !== module) {
+      // Check if this is a bare import (exactly matches the schema path)
+      if (importPath === schemaPath) {
+        if (!allowBareImport.has(module)) {
           context.report({
             node,
-            messageId: "wrongDomain",
+            messageId: "bareImportForbidden",
             data: { module, schemaPath, importPath },
           });
         }
+        return;
+      }
+
+      // Extract domain from import sub-path
+      const subPath = importPath.slice(schemaPath.length + 1); // skip schemaPath + '/'
+
+      // Exact match: only `schemaPath/module` is valid (not nested sub-paths like `schemaPath/module/tables`)
+      if (subPath !== module) {
+        context.report({
+          node,
+          messageId: "wrongDomain",
+          data: { module, schemaPath, importPath },
+        });
+      }
+    }
+
+    return {
+      ImportDeclaration(node) {
+        check(node, node.source.value);
+      },
+      // `export { … } from` and `export * from` reach the tables as an import does
+      ExportNamedDeclaration(node) {
+        if (node.source) check(node, node.source.value);
+      },
+      ExportAllDeclaration(node) {
+        check(node, node.source.value);
       },
     };
   },
