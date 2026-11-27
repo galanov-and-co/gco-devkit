@@ -458,8 +458,15 @@ export interface PlaywrightTestRecord {
   readonly firstFailure?: string;
 }
 
-/** How many non-empty lines of an attempt's error {@link PlaywrightTestRecord.firstFailure} keeps. */
-const FIRST_FAILURE_LINES = 3;
+/**
+ * How many non-empty lines of an attempt's error {@link PlaywrightTestRecord.firstFailure} keeps: enough for a matcher
+ * error's `Received:` line (`Error` / `Locator` / `Expected` / `Received`) and a timed-out action's `Call log:` with
+ * its first `- waiting for` line.
+ */
+const FIRST_FAILURE_LINES = 6;
+
+/** Playwright's own message for a test that ran past its timeout: it names no action, so another error says more. */
+const BARE_TEST_TIMEOUT = /^Test timeout of \d+ms exceeded\.$/;
 
 /** The non-empty lines of a Playwright error message, trimmed and ANSI stripped. */
 function errorLines(message: unknown): string[] {
@@ -472,6 +479,20 @@ function errorLines(message: unknown): string[] {
 }
 
 /**
+ * The lines of the error that says most about an attempt. Playwright's report lists every error in `errors`, with
+ * `error` its first: on a timeout that first one is the bare test-timeout line and the pending action's own error
+ * (`Error: locator.click: ...`, its call log) comes after it, so the first entry that is not bare wins. `error` alone
+ * is read when `errors` is absent.
+ */
+function attemptErrorLines(attempt: { error?: { message?: unknown }; errors?: unknown }): string[] {
+  const entries = (Array.isArray(attempt.errors) ? attempt.errors : [attempt.error])
+    .map((entry) => errorLines((entry as { message?: unknown } | undefined)?.message))
+    .filter((lines) => lines.length > 0);
+  const telling = entries.find((lines) => !(lines.length === 1 && BARE_TEST_TIMEOUT.test(lines[0]!)));
+  return telling ?? entries[0] ?? [];
+}
+
+/**
  * The first attempt in `results` that neither passed nor was skipped, as `<status>: <first lines of its error>`,
  * the lines joined by ` / `. `undefined` when no attempt failed.
  */
@@ -479,9 +500,12 @@ function firstFailure(results: unknown): string | undefined {
   if (!Array.isArray(results)) return undefined;
   for (const attempt of results) {
     if (!attempt || typeof attempt !== 'object') continue;
-    const { status, error } = attempt as { status?: unknown; error?: { message?: unknown } };
+    const { status } = attempt as { status?: unknown };
     if (typeof status !== 'string' || status === 'passed' || status === 'skipped') continue;
-    const lines = errorLines(error?.message).slice(0, FIRST_FAILURE_LINES);
+    const lines = attemptErrorLines(attempt as { error?: { message?: unknown }; errors?: unknown }).slice(
+      0,
+      FIRST_FAILURE_LINES,
+    );
     return `${status}: ${lines.length > 0 ? lines.join(' / ') : '(no error message)'}`;
   }
   return undefined;

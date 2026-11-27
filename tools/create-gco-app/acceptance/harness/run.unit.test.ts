@@ -198,7 +198,7 @@ describe('playwrightTests', () => {
         outcome: 'unexpected',
         lastStatus: 'failed',
         firstFailure:
-          "failed: Error: expect(locator).toBeVisible() failed / Locator: getByRole('heading', { name: 'main' }) / Expected: visible",
+          "failed: Error: expect(locator).toBeVisible() failed / Locator: getByRole('heading', { name: 'main' }) / Expected: visible / Timeout: 15000ms / Error: element(s) not found / Call log:",
       },
       {
         file: 'smoke.e2e.test.ts',
@@ -207,7 +207,7 @@ describe('playwrightTests', () => {
         outcome: 'unexpected',
         lastStatus: 'failed',
         firstFailure:
-          "failed: Error: expect(locator).toBeVisible() failed / Locator: getByRole('heading', { name: 'main' }) / Expected: visible",
+          "failed: Error: expect(locator).toBeVisible() failed / Locator: getByRole('heading', { name: 'main' }) / Expected: visible / Timeout: 15000ms / Error: element(s) not found / Call log:",
       },
     ]);
     expect(tests.filter(({ outcome }) => outcome === 'expected')).toHaveLength(4);
@@ -235,8 +235,9 @@ describe('playwrightTests', () => {
     ]);
   });
 
-  it('keeps the first failed attempt of a flaky test, its first lines ANSI stripped, which the passing retry hides', () => {
-    const output = JSON.stringify({
+  /** A report holding one test, in `chromium-desktop`, whose attempts are `results`. */
+  const oneTest = (status: string, results: unknown[]): string =>
+    JSON.stringify({
       suites: [
         {
           title: 'offer.e2e.test.ts',
@@ -244,26 +245,27 @@ describe('playwrightTests', () => {
             {
               title: 'stays dismissed @smoke',
               file: 'offer.e2e.test.ts',
-              tests: [
-                {
-                  projectName: 'chromium-desktop',
-                  status: 'flaky',
-                  results: [
-                    {
-                      status: 'timedOut',
-                      error: { message: '\u001b[31mError: first\u001b[39m\n\n  second\nthird\nfourth' },
-                    },
-                    { status: 'failed', error: { message: 'Error: the later failure' } },
-                    { status: 'passed' },
-                  ],
-                },
-              ],
+              tests: [{ projectName: 'chromium-desktop', status, results }],
             },
           ],
         },
       ],
       stats: { expected: 0 },
     });
+
+  it('names the pending action of a flaky test whose first attempt timed out, which the passing retry hides', () => {
+    // Playwright 1.59's shape for a timed-out attempt: `error` is `errors[0]`, the bare test timeout; the action that
+    // was pending when it struck is the next error, with its call log.
+    const timeout = { message: '\u001b[31mTest timeout of 2000ms exceeded.\u001b[39m' };
+    const action = {
+      message:
+        "Error: locator.click: Test timeout of 2000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('#missing')\u001b[22m\n",
+    };
+    const output = oneTest('flaky', [
+      { status: 'timedOut', error: timeout, errors: [timeout, action] },
+      { status: 'failed', error: { message: 'Error: the later failure' }, errors: [{ message: 'Error: the later failure' }] },
+      { status: 'passed', errors: [] },
+    ]);
     expect(playwrightTests(result(output))).toEqual([
       {
         file: 'offer.e2e.test.ts',
@@ -271,9 +273,33 @@ describe('playwrightTests', () => {
         project: 'chromium-desktop',
         outcome: 'flaky',
         lastStatus: 'passed',
-        firstFailure: 'timedOut: Error: first / second / third',
+        firstFailure:
+          "timedOut: Error: locator.click: Test timeout of 2000ms exceeded. / Call log: / - waiting for locator('#missing')",
       },
     ]);
+  });
+
+  it("keeps a matcher error's Received line, and reads `error` when the attempt has no `errors`", () => {
+    const message = [
+      'Error: \u001b[2mexpect(\u001b[22mlocator).toHaveAttribute(expected) failed',
+      '',
+      "Locator: locator('button[popovertarget=\"lang-picker\"]')",
+      'Expected: "false"',
+      'Received: "true"',
+      'Timeout: 15000ms',
+      'Call log:',
+      '  - waiting for the locator',
+    ].join('\n');
+    const output = oneTest('flaky', [{ status: 'failed', error: { message } }, { status: 'passed' }]);
+    expect(playwrightTests(result(output))[0]?.firstFailure).toBe(
+      'failed: Error: expect(locator).toHaveAttribute(expected) failed / Locator: locator(\'button[popovertarget="lang-picker"]\') / Expected: "false" / Received: "true" / Timeout: 15000ms / Call log:',
+    );
+  });
+
+  it('keeps the bare test timeout when it is the only error', () => {
+    const timeout = { message: 'Test timeout of 60000ms exceeded.' };
+    const output = oneTest('flaky', [{ status: 'timedOut', error: timeout, errors: [timeout] }, { status: 'passed' }]);
+    expect(playwrightTests(result(output))[0]?.firstFailure).toBe('timedOut: Test timeout of 60000ms exceeded.');
   });
 
   it('returns nothing when no Playwright report parses', () => {
