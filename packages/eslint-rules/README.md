@@ -100,7 +100,7 @@ Enforces that D1 access goes through the D1 Sessions API, never the raw binding.
 const db = c.get("d1_main");
 
 // invalid: a raw binding, generated or bare
-const db = c.env.DB_MAIN; // Error
+const raw = c.env.DB_MAIN; // Error
 const legacy = c.env.DB; // Error
 ```
 
