@@ -257,7 +257,7 @@ describe('playwrightTests', () => {
    * A Playwright 1.59.1 JSON report, as one run wrote it, with only its absolute paths replaced: six tests that each
    * failed their first attempt and passed their retry. A click under an overlay, from the test and from a helper file;
    * a `page.goto`, from the test and from a `beforeEach` hook, that ran into the test timeout; a `toHaveAttribute` that
-   * ran out its own; and a `toEqual` whose diff runs to 76 lines.
+   * ran out its own; and a `toEqual` whose diff is longer than 30 lines.
    */
   const flakyFirstAttempts = readFileSync(
     path.join(import.meta.dirname, 'fixtures', 'playwright-1.59-flaky-first-attempts.json'),
@@ -326,6 +326,54 @@ describe('playwrightTests', () => {
     );
     expect(failures['attr']).toBe(firstFailures()['attr']);
     expect(failures['intercepted']).toBe(`timedOut: Error: ${'x'.repeat(293)}…`);
+  });
+
+  it('takes the first failed attempt of several, not a later one', () => {
+    const output = oneTest('flaky', [
+      { status: 'failed', errors: [{ message: 'Error: the first failure' }] },
+      { status: 'timedOut', errors: [{ message: 'Error: the second failure' }] },
+      { status: 'passed', errors: [] },
+    ]);
+    expect(playwrightTests(result(output))[0]?.firstFailure).toBe('failed: Error: the first failure');
+  });
+
+  it('reads no failure from a skipped attempt', () => {
+    const output = oneTest('skipped', [{ status: 'skipped', errors: [] }]);
+    expect(playwrightTests(result(output))).toEqual([
+      {
+        file: 'offer.e2e.test.ts',
+        title: 'stays dismissed @smoke',
+        project: 'chromium-desktop',
+        outcome: 'skipped',
+        lastStatus: 'skipped',
+      },
+    ]);
+  });
+
+  it("ends the message at the code frame's marked line when the failing call is on the file's first line", () => {
+    const message = "Error: locator.click: Target closed\n\n> 1 | await page.locator('button').click();\n    |                                 ^\n  2 | ";
+    const output = oneTest('flaky', [{ status: 'failed', errors: [{ message }] }, { status: 'passed', errors: [] }]);
+    expect(playwrightTests(result(output))[0]?.firstFailure).toBe('failed: Error: locator.click: Target closed');
+  });
+
+  /** The `firstFailure` of a failed attempt whose error is `count` numbered lines. */
+  const failureOfLines = (count: number): string | undefined => {
+    const message = Array.from({ length: count }, (_, index) => `line ${index + 1}`).join('\n');
+    const output = oneTest('flaky', [{ status: 'failed', errors: [{ message }] }, { status: 'passed', errors: [] }]);
+    return playwrightTests(result(output))[0]?.firstFailure;
+  };
+
+  it('keeps an error of 30 lines whole, and cuts one of 31 around the marker', () => {
+    expect(failureOfLines(30)).toBe(
+      `failed: ${Array.from({ length: 30 }, (_, index) => `line ${index + 1}`).join(' / ')}`,
+    );
+    expect(failureOfLines(31)).toBe(
+      `failed: ${[
+        ...Array.from({ length: 20 }, (_, index) => `line ${index + 1}`),
+        '… (1 line) …',
+        ...Array.from({ length: 10 }, (_, index) => `line ${index + 22}`),
+      ].join(' / ')}`,
+    );
   });
 
   it('keeps the bare test timeout when it is the only error', () => {

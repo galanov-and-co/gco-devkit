@@ -475,10 +475,11 @@ const FAILURE_LINE_CHARS = 300;
  */
 const BARE_TEST_TIMEOUT = /^Test timeout of \d+ms exceeded/;
 /**
- * Where an error's message ends and Playwright's pointer to the code begins: a numbered source line or the caret line
- * of the code frame, or the `at <file>:<line>` it prints for a call made from another file (a helper, a page object).
+ * Where an error's message ends and Playwright's pointer to the code begins: the code frame's first numbered source
+ * line (`> 1 |` when the failing call is on the file's first line), or the `at <file>:<line>` it prints for a call made
+ * from another file (a helper, a page object).
  */
-const CODE_LINE = /^(>\s*)?\d+\s*\||^\|\s*\^|^at \S+:\d+/;
+const CODE_LINE = /^(>\s*)?\d+\s*\||^at \S+:\d+/;
 
 /** The non-empty lines of a Playwright error message, trimmed and ANSI stripped. */
 function errorLines(message: unknown): string[] {
@@ -501,7 +502,7 @@ function failureLines(lines: readonly string[]): string[] {
   );
   if (message.length <= FAILURE_MAX_LINES) return message;
   const cut = message.length - FAILURE_HEAD_LINES - FAILURE_TAIL_LINES;
-  return [...message.slice(0, FAILURE_HEAD_LINES), `… (${cut} lines) …`, ...message.slice(-FAILURE_TAIL_LINES)];
+  return [...message.slice(0, FAILURE_HEAD_LINES), `… (${cut} line${cut === 1 ? '' : 's'}) …`, ...message.slice(-FAILURE_TAIL_LINES)];
 }
 
 /**
