@@ -12,12 +12,28 @@
  *
  * A route with a parameter besides `locale` is in neither list, so no check reads its pages.
  *
- * Each SSR run starts its own Worker and rewrites {@link SERVED_PAGES_DIR}, so two checks run at once in one website
- * delete each other's pages: run them one after another. Run `pnpm build` first: this serves the build, it does not
- * make one.
+ * A run that renders writes {@link SERVED_PAGES_KEY} last: the build it served ({@link buildKey}) and how many pages
+ * and HTML files it wrote. A later run on the same build, with every HTML file still there, reads them and starts no
+ * Worker; CI's Build Website job uploads them for the page checks of the same run (`gco-website-ci.yml`). Pages
+ * rendered from another build, or a directory missing some, are deleted and rendered again. The key covers the build
+ * only, not the local bindings' data or anything else the Worker reads at run time: to render again after changing
+ * those, delete {@link SERVED_PAGES_KEY}.
+ *
+ * Each rendering run starts its own Worker and rewrites {@link SERVED_PAGES_DIR}, so two checks run at once in one
+ * website delete each other's pages: run them one after another. Run `pnpm build` first: this serves the build, it
+ * does not make one.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:net';
 import path from 'node:path';
 
@@ -27,6 +43,37 @@ import { SERVER_PAGES_FILE } from './server-pages.ts';
 
 /** Where an SSR run writes the served pages and the client assets. Component-relative, under the gitignored `.astro/`. */
 export const SERVED_PAGES_DIR = '.astro/served-pages';
+
+/** What the pages in {@link SERVED_PAGES_DIR} were rendered from ({@link Rendered}). Component-relative. */
+export const SERVED_PAGES_KEY = '.astro/served-pages.key.json';
+
+/** The build a run rendered from ({@link buildKey}), how many pages it fetched and how many HTML files it left. */
+export interface Rendered {
+  readonly build: string;
+  readonly pages: number;
+  readonly files: number;
+}
+
+/** What `keyFile` records, or nothing when it is missing, unreadable or of another shape. */
+function renderedFrom(keyFile: string): Rendered | undefined {
+  try {
+    const read = JSON.parse(readFileSync(keyFile, 'utf8')) as Partial<Rendered>;
+    return typeof read.build === 'string' &&
+      typeof read.pages === 'number' &&
+      typeof read.files === 'number'
+      ? (read as Rendered)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** How many HTML files are under `root`. */
+function htmlFiles(root: string): number {
+  return readdirSync(root, { recursive: true, withFileTypes: true }).filter(
+    (entry) => entry.isFile() && entry.name.endsWith('.html'),
+  ).length;
+}
 
 /** How long the Worker may take to answer its first request. */
 const START_TIMEOUT_MS = 90_000;
@@ -47,6 +94,26 @@ export function ssrBuildPaths(componentDir: string): {
     assets: path.join(outDir, 'client'),
     pages: path.join(outDir, SERVER_PAGES_FILE),
   };
+}
+
+/**
+ * The identity of the build in Astro's `outDir`: a SHA-256 over the path, length and bytes of every file in it. Two
+ * builds with the same key are the same build. The state `wrangler dev` keeps beside the config (`.wrangler/`) is not part
+ * of the build.
+ */
+export function buildKey(componentDir: string): string {
+  const outDir = path.join(componentDir, 'dist', COMPONENT_ROOT);
+  const files = readdirSync(outDir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.relative(outDir, path.join(entry.parentPath, entry.name)))
+    .filter((file) => !file.split(path.sep).includes('.wrangler'))
+    .sort();
+  const hash = createHash('sha256');
+  for (const file of files) {
+    const bytes = readFileSync(path.join(outDir, file));
+    hash.update(`${file}\0${bytes.length}\0`).update(bytes);
+  }
+  return hash.digest('hex');
 }
 
 /** A port nothing listens on now. */
@@ -208,6 +275,28 @@ export async function servedPages(componentDir: string = process.cwd()): Promise
   if ((await detectFrontendMode(dir)) === 'static') return path.join(dir, 'dist');
 
   const root = path.join(dir, SERVED_PAGES_DIR);
+  const keyFile = path.join(dir, SERVED_PAGES_KEY);
+  const key = buildKey(dir);
+  const earlier = renderedFrom(keyFile);
+  if (earlier?.build === key) {
+    cpSync(ssrBuildPaths(dir).assets, root, { recursive: true });
+    const files = htmlFiles(root);
+    if (files === earlier.files) {
+      console.log(
+        `served-pages: ${earlier.pages} page(s) rendered from this build earlier, read from ${SERVED_PAGES_DIR}/`,
+      );
+      return root;
+    }
+    console.log(
+      `served-pages: ${SERVED_PAGES_DIR}/ holds ${files} HTML file(s), not the ${earlier.files} this build's run ` +
+        'wrote; rendering again',
+    );
+  } else if (earlier !== undefined)
+    console.log(
+      `served-pages: the pages were rendered from build ${earlier.build.slice(0, 12)}, not this build's ` +
+        `${key.slice(0, 12)}; rendering again`,
+    );
+  rmSync(keyFile, { force: true });
   rmSync(root, { recursive: true, force: true });
   cpSync(ssrBuildPaths(dir).assets, root, { recursive: true });
   const worker = await startBuiltWorker(dir);
@@ -216,6 +305,14 @@ export async function servedPages(componentDir: string = process.cwd()): Promise
       ...new Set([...(await sitemapPaths(worker.origin)), ...recordedPaths(dir)]),
     ].sort();
     await fetchPages(worker.origin, pages, root);
+    writeFileSync(
+      keyFile,
+      JSON.stringify({
+        build: key,
+        pages: pages.length,
+        files: htmlFiles(root),
+      } satisfies Rendered),
+    );
     console.log(
       `served-pages: ${pages.length} page(s) served by the built Worker, written to ${SERVED_PAGES_DIR}/`,
     );

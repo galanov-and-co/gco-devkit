@@ -122,6 +122,7 @@ jobs:
     timeout-minutes: 30
     outputs:
       dist-uploaded: ${{ steps.build.outputs.dist-artifact-id }}
+      served-pages-uploaded: ${{ steps.served-pages.outputs.artifact-id }}
     steps:
       # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
@@ -171,6 +172,43 @@ jobs:
             exit 0
           fi
           pnpm run test:build
+
+      # In SSR mode `test:build` rendered every page through the built Worker into `.astro/served-pages/`, and
+      # `.astro/served-pages.key.json` names the build (`scripts/served-pages.ts`). Page Weight Budgets and SEO
+      # Validation download them and read them instead of rendering every page again; the key keeps them from reading
+      # pages of another build. Static mode and a project without the key upload nothing, and those jobs render as before;
+      # so does a caller that runs neither job. Only the HTML: the client assets are in the dist artifact. Retention 1:
+      # only later jobs of this run read it.
+      - name: Derive artifact suffix from website-path
+        id: suffix
+        # The setup job's step, byte for byte (`devkit-artifact-suffix.unit.test.ts`): the name below must be
+        # the one Page Weight Budgets and SEO Validation download by. Not the composite's: this job runs the
+        # composite at `@v1`, so a run of this workflow at another ref would read an output `@v1` lacks.
+        #
+        # The input reaches the script through `env:`, never through `${{ }}`
+        # interpolated into the body: an expression is substituted BEFORE bash sees
+        # the line, so its value becomes shell source rather than shell data
+        # (semgrep `yaml.github-actions.security.run-shell-injection`). The format
+        # string stays the literal '%s', so the value is never a printf format
+        # either — this produces the same string the interpolated form did.
+        env:
+          WEBSITE_PATH: ${{ inputs.website-path }}
+        run: echo "value=$(printf '%s' "$WEBSITE_PATH" | tr '/' '-')" >> "$GITHUB_OUTPUT"
+
+      - name: Upload served pages
+        id: served-pages
+        if: >-
+          (inputs.enable-performance || inputs.enable-seo) &&
+          hashFiles(format('{0}/.astro/served-pages.key.json', inputs.website-path)) != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: website-served-pages-${{ steps.suffix.outputs.value }}
+          path: |
+            ${{ inputs.website-path }}/.astro/served-pages.key.json
+            ${{ inputs.website-path }}/.astro/served-pages/**/*.html
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
 
   unit_tests:
     name: Unit Tests
@@ -436,6 +474,14 @@ jobs:
         with:
           name: website-dist-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.website-path }}/dist
+
+      # The pages Build Website rendered from this build (see its Upload served pages step).
+      - name: Download served pages
+        if: needs.build_website.outputs.served-pages-uploaded != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: website-served-pages-${{ needs.setup.outputs.artifact-suffix }}
+          path: ${{ inputs.website-path }}/.astro
 
       - name: Run page weight budgets check
         run: pnpm run performance:page-weight
@@ -838,6 +884,14 @@ jobs:
         with:
           name: website-dist-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.website-path }}/dist
+
+      # The pages Build Website rendered from this build (see its Upload served pages step).
+      - name: Download served pages
+        if: needs.build_website.outputs.served-pages-uploaded != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: website-served-pages-${{ needs.setup.outputs.artifact-suffix }}
+          path: ${{ inputs.website-path }}/.astro
 
       - name: Run SEO validation
         run: pnpm run seo:check
