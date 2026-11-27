@@ -9,6 +9,7 @@ import { getDependencySources, overridesFor } from '../../dependencies/sources.j
 import { MOBILE_ONLY_CATALOGS } from '../../dependencies/named-catalogs.js';
 import { isExactVersion } from '../../dependencies/catalog-shape.js';
 import { NEEDED_FLOORS } from '../../dependencies/needed-floors.js';
+import { upgradeSectionUrl } from '../../dependencies/upgrade-howto.js';
 
 async function readOrCreateWorkspaceDoc(wsPath: string): Promise<yaml.Document> {
   if (existsSync(wsPath)) {
@@ -213,7 +214,7 @@ export async function updateWorkspaceForDatabase(
   );
 }
 
-const POSTGRES_MIGRATE = '@galanov-and-co/postgres-migrate';
+export const POSTGRES_MIGRATE = '@galanov-and-co/postgres-migrate';
 
 /**
  * The postgres-migrate release the Postgres templates need: they run `postgres-migrate up` and `generate`, which 2.x
@@ -307,6 +308,25 @@ export async function planCatalog(projectRoot: string, names: Iterable<string>):
     plan.changes.push({ name, range: semver.valid(current) === null ? `^${target}` : target, previous: current });
   }
   return plan;
+}
+
+/**
+ * Refuse a plan that holds an entry a major behind, before anything is written: name each entry, the major the
+ * written files need, and the upgrade how-to's section for the running create-gco-app's major. Raising a major is
+ * never `add`'s, since it can need changes elsewhere in the project.
+ */
+export function assertCatalogSufficient(projectRoot: string, plan: CatalogPlan): void {
+  if (plan.refusals.length === 0) return;
+  const key = (name: string): string => (name.startsWith('@') ? `'${name}'` : name);
+  throw new Error(
+    [
+      `${path.join(projectRoot, 'pnpm-workspace.yaml')}'s catalog holds entries a major behind the files this add ` +
+        'writes, so nothing was changed:',
+      ...plan.refusals.map(({ name, current, major }) => `  ${key(name)}: ${current} admits no ${name} ${major}.x`),
+      `Raising a major can need changes elsewhere in the project: follow ${upgradeSectionUrl()}, then run the ` +
+        'command again.',
+    ].join('\n'),
+  );
 }
 
 /**

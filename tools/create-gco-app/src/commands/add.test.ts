@@ -14,6 +14,7 @@ vi.mock('../add.js', () => ({
       component: { type: 'worker', name: 'api', path: 'edge/workers/api' },
       changed: true,
       kept: [],
+      catalogChanges: [],
     }),
   ),
   addI18nNotice: vi.fn(() => 'the add i18n notice'),
@@ -124,6 +125,7 @@ async function warnedBy(
     removedBuildOutput: [],
     removedFiles: [],
     staleAfterRebase: [],
+    catalogChanges: [],
   } as unknown as AddComponentResult);
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   let warned = '';
@@ -210,6 +212,7 @@ describe('add i18n and --i18n', () => {
       removedBuildOutput: [],
       removedFiles: [],
       staleAfterRebase: [],
+      catalogChanges: [],
     } as unknown as AddComponentResult);
     const r = await runAdd('worker', 'api', '--i18n');
     expect(r.exitCode).toBe(0);

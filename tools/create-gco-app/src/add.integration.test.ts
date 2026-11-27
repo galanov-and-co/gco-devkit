@@ -4,6 +4,7 @@
  * Each test sets up a minimal fixture project in a temp directory, calls
  * addComponent() directly, and asserts the expected files and config changes.
  */
+import { execFileSync } from 'node:child_process';
 import { cp, mkdir, rm, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -17,6 +18,9 @@ import { createProject } from './create.js';
 import { readCheckedManifest } from './manifest/read.js';
 import { updateRootPackageJson } from './scaffold/update-root-package-json.js';
 import { describePostgresMigrateCatalogChange } from './scaffold/project-files/workspace.js';
+import { UPGRADE_HOWTO_URL } from './dependencies/upgrade-howto.js';
+import { NEEDED_FLOORS } from './dependencies/needed-floors.js';
+import createGcoAppPackage from '../package.json' with { type: 'json' };
 import { getDependencySources } from './dependencies/sources.js';
 import { isExactVersion } from './dependencies/catalog-shape.js';
 import { BINDINGS_BEGIN_MARK, BINDINGS_END_MARK, RELEASE_END_MARK } from './generated/marks.js';
@@ -77,6 +81,21 @@ async function readJson(filePath: string): Promise<unknown> {
 
 async function readText(filePath: string): Promise<string> {
   return readFile(filePath, 'utf-8');
+}
+
+/** The project's catalog as it stands, with `edit` applied to its entries. */
+async function editCatalog(edit: (catalog: Record<string, string>) => void): Promise<void> {
+  const wsPath = path.join(tmpDir, 'pnpm-workspace.yaml');
+  const workspace = parseYaml(await readText(wsPath)) as { catalog: Record<string, string> };
+  edit(workspace.catalog);
+  await writeFile(wsPath, stringifyYaml(workspace), 'utf-8');
+}
+
+/** A package installed at the project root, as far as a version lookup reads one. */
+async function installAtRoot(name: string, version: string): Promise<void> {
+  const dir = path.join(tmpDir, 'node_modules', ...name.split('/'));
+  await mkdir(dir, { recursive: true });
+  await writeFile(path.join(dir, 'package.json'), JSON.stringify({ name, version }), 'utf-8');
 }
 
 /** Every file under `dir` with its content, and every directory, by relative path. */
@@ -3437,5 +3456,275 @@ describe('add i18n', () => {
     await addComponent('website', 'main', { projectRoot: tmpDir, skipInstall: true });
     await expect(addI18n('main', { projectRoot: tmpDir })).rejects.toThrow(/website\/main.*not a worker/);
     await expect(addI18n('nope', { projectRoot: tmpDir })).rejects.toThrow(/"nope" not found/);
+  }, 240_000);
+});
+
+// ──────────────────────────────────────────────────────────────
+// The project's catalog: what `add` writes into it, and what it refuses before writing anything
+// ──────────────────────────────────────────────────────────────
+
+describe("add keeps the project's catalog sufficient for the files it writes", () => {
+  const WORKSPACE = 'pnpm-workspace.yaml';
+  const sources = async (): Promise<Record<string, string>> => (await getDependencySources()).catalog;
+  const major = (version: string): number => Number(version.split('.')[0]);
+  /** The link every refusal names: the upgrade how-to's section for the running create-gco-app's major. */
+  const SECTION = `${UPGRADE_HOWTO_URL}#to-create-gco-app-${major(createGcoAppPackage.version)}`;
+
+  /** The scaffold's whole default catalog, as `create` renders it, with `edit` applied to its entries. */
+  async function writeCatalog(edit: (catalog: Record<string, string>) => void): Promise<void> {
+    const catalog = { ...(await sources()) };
+    edit(catalog);
+    await writeFile(path.join(tmpDir, WORKSPACE), stringifyYaml({ packages: [], catalog }), 'utf-8');
+  }
+  const catalogOf = async (): Promise<Record<string, string>> =>
+    (parseYaml(await readText(path.join(tmpDir, WORKSPACE))) as { catalog: Record<string, string> }).catalog;
+
+  it('writes a name the catalog lacks at the scaffold value, and reports the line', async () => {
+    const plugin = (await sources())['@cloudflare/vitest-plugin']!;
+    await writeCatalog((catalog) => {
+      delete catalog['@cloudflare/vitest-plugin'];
+    });
+
+    const result = await addComponent('worker', 'api', { projectRoot: tmpDir });
+
+    expect(result.catalogChanges).toEqual([{ name: '@cloudflare/vitest-plugin', range: plugin }]);
+    expect((await catalogOf())['@cloudflare/vitest-plugin']).toBe(plugin);
+  });
+
+  it('raises a first-party entry below its needed floor within its major, and reports the line', async () => {
+    const i18n = (await sources())['@galanov-and-co/i18n']!;
+    await writeCatalog((catalog) => {
+      catalog['@galanov-and-co/i18n'] = '^3.2.0';
+    });
+
+    const result = await addComponent('worker', 'api', { projectRoot: tmpDir, i18n: true });
+
+    expect(result.catalogChanges).toEqual([{ name: '@galanov-and-co/i18n', range: `^${i18n}`, previous: '^3.2.0' }]);
+    expect((await catalogOf())['@galanov-and-co/i18n']).toBe(`^${i18n}`);
+  });
+
+  it('writes nothing to a catalog that already suffices', async () => {
+    await writeCatalog(() => undefined);
+    const before = await catalogOf();
+
+    const result = await addComponent('worker', 'api', { projectRoot: tmpDir });
+
+    expect(result.catalogChanges).toEqual([]);
+    expect(await catalogOf()).toEqual(before);
+  });
+
+  it('refuses an entry a major behind before writing anything, naming it, the major and the section', async () => {
+    const vitest = major((await sources())['vitest']!);
+    await writeCatalog((catalog) => {
+      catalog['vitest'] = `^${vitest - 1}.0.0`;
+      catalog['@galanov-and-co/gco-doctor'] = '^4.0.0';
+    });
+    const before = await treeOf(tmpDir);
+
+    const refusal = addComponent('worker', 'api', { projectRoot: tmpDir });
+
+    await expect(refusal).rejects.toThrow(
+      `${path.join(tmpDir, WORKSPACE)}'s catalog holds entries a major behind the files this add writes, so ` +
+        'nothing was changed:\n' +
+        `  vitest: ^${vitest - 1}.0.0 admits no vitest ${vitest}.x\n` +
+        `Raising a major can need changes elsewhere in the project: follow ${SECTION}, then run the command again.`,
+    );
+    expect(await treeOf(tmpDir)).toEqual(before);
+  });
+
+  it('names every entry a major behind at once', async () => {
+    await writeCatalog((catalog) => {
+      catalog['@galanov-and-co/i18n-cli'] = '^6.0.0';
+      catalog['@galanov-and-co/openapi-toolkit'] = '^1.0.0';
+    });
+
+    await expect(addComponent('worker', 'api', { projectRoot: tmpDir, i18n: true })).rejects.toThrow(
+      "  '@galanov-and-co/i18n-cli': ^6.0.0 admits no @galanov-and-co/i18n-cli 7.x\n" +
+        "  '@galanov-and-co/openapi-toolkit': ^1.0.0 admits no @galanov-and-co/openapi-toolkit 2.x\n",
+    );
+  });
+
+  it('refuses add database on a d1-migrate a major behind, leaving the project unchanged', async () => {
+    const d1 = major(NEEDED_FLOORS['@galanov-and-co/d1-migrate']!);
+    await writeCatalog((catalog) => {
+      catalog['@galanov-and-co/d1-migrate'] = `^${d1 - 1}.0.0`;
+    });
+    const before = await treeOf(tmpDir);
+
+    await expect(addDatabase('d1', 'main', { projectRoot: tmpDir })).rejects.toThrow(
+      `'@galanov-and-co/d1-migrate': ^${d1 - 1}.0.0 admits no @galanov-and-co/d1-migrate ${d1}.x`,
+    );
+    expect(await treeOf(tmpDir)).toEqual(before);
+  });
+
+  it('writes the names add database needs', async () => {
+    const d1 = (await sources())['@galanov-and-co/d1-migrate']!;
+    await writeCatalog((catalog) => {
+      delete catalog['@galanov-and-co/d1-migrate'];
+    });
+
+    const result = await addDatabase('d1', 'main', { projectRoot: tmpDir });
+
+    expect(result.catalogChanges).toEqual([{ name: '@galanov-and-co/d1-migrate', range: d1 }]);
+  });
+
+  it('holds add binding and add i18n to the entries they write into a worker', async () => {
+    await writeCatalog(() => undefined);
+    await addDatabase('d1', 'main', { projectRoot: tmpDir });
+    await addComponent('worker', 'api', { projectRoot: tmpDir, databases: [] });
+    const i18n = (await sources())['@galanov-and-co/i18n']!;
+    await editCatalog((catalog) => {
+      catalog['@galanov-and-co/i18n'] = '3.4.1';
+    });
+    const before = await treeOf(tmpDir);
+    const formatjs = (await sources())['@formatjs/intl-datetimeformat']!;
+    await editCatalog((catalog) => {
+      catalog['@formatjs/intl-datetimeformat'] = `^${major(formatjs) - 1}.0.0`;
+    });
+    const refusedTree = await treeOf(tmpDir);
+
+    await expect(addI18n('api', { projectRoot: tmpDir })).rejects.toThrow(
+      `'@formatjs/intl-datetimeformat': ^${major(formatjs) - 1}.0.0 admits no @formatjs/intl-datetimeformat ${major(formatjs)}.x`,
+    );
+    expect(await treeOf(tmpDir)).toEqual(refusedTree);
+
+    await writeFile(path.join(tmpDir, WORKSPACE), before[WORKSPACE]!, 'utf-8');
+    const given = await addI18n('api', { projectRoot: tmpDir });
+    expect(given.catalogChanges).toEqual([{ name: '@galanov-and-co/i18n', range: i18n, previous: '3.4.1' }]);
+
+    const bound = await addBinding('api', { kind: 'd1', to: 'main' }, { projectRoot: tmpDir });
+    expect(bound.catalogChanges).toEqual([]);
+  }, 240_000);
+});
+
+describe("add refuses on the i18n preflight before writing anything (gco-devkit#1385)", () => {
+  it('refuses add website on a project resolving an @galanov-and-co/i18n below the one gco-i18n compiles for', async () => {
+    await installAtRoot('@galanov-and-co/i18n', '2.0.0');
+    const before = await treeOf(tmpDir);
+
+    await expect(addComponent('website', 'docs', { projectRoot: tmpDir })).rejects.toThrow(
+      /nothing was changed.*installed 2\.0\.0; gco-i18n .* compiles for/s,
+    );
+    expect(await treeOf(tmpDir)).toEqual(before);
+  });
+
+  // The date install is read through the components that ship date data, so this project, which has none yet, passes
+  // the preflight before the write, and the row refuses only once the website is in the spec.
+  it('leaves no write behind when a row that needs the written files refuses', async () => {
+    await installAtRoot('@formatjs/intl-datetimeformat', '7.0.0');
+    const before = await treeOf(tmpDir);
+
+    await expect(addComponent('website', 'docs', { projectRoot: tmpDir })).rejects.toThrow(/nothing was changed/);
+    expect(await treeOf(tmpDir)).toEqual(before);
+  });
+});
+
+describe('add website refuses before its first write, keeping the first website\'s ignored build output', () => {
+  // When the project is a git repository's top directory, the rollback leaves ignored paths as they are, so only a
+  // refusal before the first write keeps the first website's ignored `dist/`, which adding a second one removes. One
+  // row per check `addComponent` makes before it writes that a second website can reach.
+  const cases: {
+    check: string;
+    trigger?: () => Promise<void>;
+    name?: string;
+    options?: Parameters<typeof addComponent>[2];
+    refusal: RegExp;
+  }[] = [
+    {
+      check: 'the project check',
+      trigger: async () => {
+        await addDatabase('d1', 'analytics', { projectRoot: tmpDir });
+        await rm(path.join(tmpDir, 'edge', 'd1', 'analytics'), { recursive: true });
+      },
+      refusal: /records path "edge\/d1\/analytics", which is not a directory/,
+    },
+    {
+      check: 'the i18n spec shape',
+      trigger: async () => {
+        const specPath = path.join(tmpDir, '.gco.spec.json');
+        const spec = JSON.parse(await readText(specPath)) as Record<string, unknown>;
+        await writeFile(
+          specPath,
+          JSON.stringify({ ...spec, i18n: { defaultLocale: 'en', locales: ['en', 'de'] } }, null, 2),
+          'utf-8',
+        );
+      },
+      refusal: /has an `i18n` block of the `locales` shape/,
+    },
+    {
+      check: 'the unique name',
+      trigger: async () => {
+        await addComponent('worker', 'docs', { projectRoot: tmpDir, databases: [] });
+      },
+      refusal: /a component name is unique across types/,
+    },
+    {
+      check: 'the Worker name length',
+      name: 'd'.repeat(60),
+      refusal: /Cloudflare allows 63/,
+    },
+    {
+      check: 'the reserved route names',
+      name: 'server',
+      refusal: /Component name "server" is reserved/,
+    },
+    {
+      check: 'the component path on disk',
+      trigger: async () => {
+        await mkdir(path.join(tmpDir, 'website', 'docs'));
+      },
+      refusal: /already exists on disk at website\/docs/,
+    },
+    {
+      check: 'the database bindings',
+      options: { databases: ['main'] },
+      refusal: /cannot bind databases/,
+    },
+    {
+      check: 'the dependency overrides',
+      trigger: async () => {
+        const wsPath = path.join(tmpDir, 'pnpm-workspace.yaml');
+        const workspace = parseYaml(await readText(wsPath)) as Record<string, unknown>;
+        await writeFile(wsPath, stringifyYaml({ ...workspace, overrides: ['not-a-map'] }), 'utf-8');
+      },
+      refusal: /`overrides` is not a mapping/,
+    },
+    {
+      check: 'the workflow files',
+      trigger: async () => {
+        await mkdir(path.join(tmpDir, '.github', 'workflows'), { recursive: true });
+        await writeFile(path.join(tmpDir, '.github', 'workflows', 'website-docs-ci.yml'), 'name: ours\n', 'utf-8');
+      },
+      refusal: /website-docs-ci\.yml is not marked as generated by create-gco-app/,
+    },
+    {
+      check: 'the catalog',
+      trigger: async () => {
+        await editCatalog((catalog) => {
+          catalog['vitest'] = `^${Number(catalog['vitest']!.split('.')[0]) - 1}.0.0`;
+        });
+      },
+      refusal: /so nothing was changed/,
+    },
+    {
+      check: 'the i18n preflight (gco-devkit#1385)',
+      trigger: async () => {
+        await installAtRoot('@galanov-and-co/i18n', '2.0.0');
+      },
+      refusal: /nothing was changed.*installed 2\.0\.0; gco-i18n .* compiles for/s,
+    },
+  ];
+
+  it.each(cases)('refuses on $check', async ({ trigger, name = 'docs', options = {}, refusal }) => {
+    await addComponent('website', 'main', { projectRoot: tmpDir });
+    const builtPage = path.join(tmpDir, 'website', 'main', 'dist', 'index.html');
+    await mkdir(path.dirname(builtPage), { recursive: true });
+    await writeFile(builtPage, '<html></html>\n', 'utf-8');
+    execFileSync('git', ['init', '-q'], { cwd: tmpDir });
+    execFileSync('git', ['check-ignore', '-q', path.relative(tmpDir, builtPage)], { cwd: tmpDir });
+    await trigger?.();
+
+    await expect(addComponent('website', name, { ...options, projectRoot: tmpDir })).rejects.toThrow(refusal);
+    expect(existsSync(builtPage)).toBe(true);
   }, 240_000);
 });
