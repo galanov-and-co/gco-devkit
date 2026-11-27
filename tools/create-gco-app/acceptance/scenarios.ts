@@ -49,6 +49,11 @@ import type { DatabaseType } from '../src/manifest/read.js';
 export interface ScenarioComponent {
   type: ComponentType;
   name: string;
+  /**
+   * A worker that takes the i18n part (`create --i18n <worker>`, `add worker <name> --i18n`). Named apart from
+   * `GenerateOptions.i18n`, the spec's language block.
+   */
+  localized?: true;
 }
 
 /** A single database to scaffold. */
@@ -205,11 +210,12 @@ export const SCENARIOS: readonly Scenario[] = [
       'distinct mobile bundle IDs) fire ' +
       'without needing a separate multi-* scaffold. The 2 mobile apps ' +
       '(`rider`, `driver`) get per-instance CI workflows, per-instance lefthook ' +
-      'hooks, and distinct reverse-DNS bundle IDs.',
+      'hooks, and distinct reverse-DNS bundle IDs. Worker `api` takes the i18n ' +
+      'part and `edge` does not, so each worker shape is the first of its kind.',
     components: [
       { type: 'website', name: 'main' },
       { type: 'website', name: 'admin' },
-      { type: 'worker', name: 'api' },
+      { type: 'worker', name: 'api', localized: true },
       { type: 'worker', name: 'edge' },
       { type: 'go', name: 'server' },
       { type: 'go', name: 'worker' },
@@ -268,7 +274,7 @@ export const REFUSED_SCENARIOS: readonly RefusedScenario[] = [
     components: [
       { type: 'website', name: 'main' },
       { type: 'website', name: 'admin' },
-      { type: 'worker', name: 'api' },
+      { type: 'worker', name: 'api', localized: true },
       { type: 'worker', name: 'edge' },
       { type: 'go', name: 'server' },
       { type: 'go', name: 'worker' },
@@ -287,6 +293,22 @@ export const REFUSED_SCENARIOS: readonly RefusedScenario[] = [
       /^This project has Postgres database "main", and "analytics" would be a second: .*\(create-gco-app add schema main <schema> --type postgres\)\. A component that needs a Postgres database of its own belongs in a second app\.$/,
   },
 ] as const;
+
+/**
+ * `scenario` with its worker `name` taking the i18n part, for a file that scaffolds its own worker and reads what
+ * only the part renders. Throws when the scenario has no such worker.
+ */
+export function withLocalizedWorker(scenario: Scenario, name: string): Scenario {
+  if (!scenario.components.some((c) => c.type === 'worker' && c.name === name)) {
+    throw new Error(`Acceptance scenario "${scenario.slug}" has no worker "${name}" to give the i18n part.`);
+  }
+  return {
+    ...scenario,
+    components: scenario.components.map((c) =>
+      c.type === 'worker' && c.name === name ? { ...c, localized: true as const } : c,
+    ),
+  };
+}
 
 /** Look up a scenario by slug; throws if unknown (typo guard for tests). */
 export function getScenario(slug: string): Scenario {

@@ -9,7 +9,6 @@
   "web.offer.line": "ಈ ಪುಟ ಕನ್ನಡದಲ್ಲೂ ಲಭ್ಯವಿದೆ.",
   "web.offer.link": "ಕನ್ನಡದಲ್ಲಿ ಓದಿ",
   "web.offer.close": "ಮುಚ್ಚಿ",
-  "api.greeting": "ನಮಸ್ಕಾರ, {name}!",
   "error.not_found": "ಈ ವಿಳಾಸದಲ್ಲಿ ಏನೂ ಸಿಗಲಿಲ್ಲ.",
   "error.invalid_request": "ವಿನಂತಿಯನ್ನು ಓದಲು ಆಗಲಿಲ್ಲ. ಕಳುಹಿಸಿದ್ದನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
   "error.unauthorized": "ಮುಂದುವರಿಯಲು ಸೈನ್ ಇನ್ ಮಾಡಿ.",

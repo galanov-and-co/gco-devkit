@@ -9,7 +9,6 @@
   "web.offer.line": "Adda met daytoy a panid iti Ilokano.",
   "web.offer.link": "Basaen iti Ilokano",
   "web.offer.close": "Ikkaten",
-  "api.greeting": "Kablaaw, {name}!",
   "error.not_found": "Awan ti nasarakan iti daytoy nga adres.",
   "error.invalid_request": "Saan a mabasa ti kiddaw. Kitaem no ania ti naipatulod ket padasem manen.",
   "error.unauthorized": "Sumrekka tapno makatuloyka.",

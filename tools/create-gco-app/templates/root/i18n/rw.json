@@ -9,7 +9,6 @@
   "web.offer.line": "Uru rupapuro ruboneka no mu Kinyarwanda.",
   "web.offer.link": "Rusome mu Kinyarwanda",
   "web.offer.close": "Funga",
-  "api.greeting": "Muraho, {name}!",
   "error.not_found": "Nta kintu cyabonetse kuri iyi aderesi.",
   "error.invalid_request": "Ubusabe ntibwashoboye gusomwa. Reba ibyoherejwe hanyuma ongera ugerageze.",
   "error.unauthorized": "Injira kugira ngo ukomeze.",

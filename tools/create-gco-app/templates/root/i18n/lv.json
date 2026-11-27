@@ -9,7 +9,6 @@
   "web.offer.line": "Šī lapa ir pieejama arī latviešu valodā.",
   "web.offer.link": "Lasīt latviešu valodā",
   "web.offer.close": "Aizvērt",
-  "api.greeting": "Sveiki, {name}!",
   "error.not_found": "Šajā adresē nekas netika atrasts.",
   "error.invalid_request": "Pieprasījumu nevarēja nolasīt. Pārbaudiet nosūtītos datus un mēģiniet vēlreiz.",
   "error.unauthorized": "Pierakstieties, lai turpinātu.",

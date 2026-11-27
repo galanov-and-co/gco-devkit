@@ -17,6 +17,8 @@ export interface Component {
   databases?: string[];
   /** A worker's typed bindings. */
   bindings?: Binding[];
+  /** As written. A worker carries i18n only with `true`; see `carriesI18n`. */
+  i18n?: unknown;
   /**
    * A Worker whose `wrangler.toml` is a template: the path pattern, relative to the project root
    * with `*` matching within one directory name, of the directories its rendered deployments are
@@ -24,6 +26,12 @@ export interface Component {
    */
   deployments?: unknown;
 }
+
+/**
+ * Whether the i18n checks apply to `component`. A worker opts in to i18n with `"i18n": true` and carries no catalog
+ * without it, as gco-i18n skips it; every other component type takes i18n by its type.
+ */
+export const carriesI18n = (component: Component): boolean => component.type !== 'worker' || component.i18n === true;
 
 export interface DatabaseResource {
   type: DatabaseType;

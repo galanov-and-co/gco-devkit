@@ -162,11 +162,16 @@ export function resolveSets(spec: SpecInput, { mode }: { readonly mode: Mode }):
     const where = `components.${name}.i18n`;
     if (name in components) problems.push(`components.${name}: duplicate component name`);
     let shipped = product;
-    if (i18n !== undefined) {
+    if (component['type'] === 'worker') {
+      // A worker opts in to i18n with `"i18n": true` and ships the product set either way; i18n-cli skips one without it.
+      if (i18n !== undefined && i18n !== true) {
+        problems.push(
+          `${where}: a worker takes only "i18n": true, which opts it in to i18n; it always gets the product set; write true, or remove the key for a worker without i18n`,
+        );
+      }
+    } else if (i18n !== undefined) {
       if (!isRecord(i18n)) {
         problems.push(`${where}: must be an object`);
-      } else if (component['type'] === 'worker') {
-        problems.push(`${where}: a worker always gets the product set and takes no i18n settings`);
       } else {
         unknownKeys(where, i18n, COMPONENT_KEYS, problems);
         const componentTier =

@@ -9,7 +9,6 @@
   "web.offer.line": "Igwa man an pahinang ini sa Bikol Sentral.",
   "web.offer.link": "Basahon sa Bikol Sentral",
   "web.offer.close": "Isara",
-  "api.greeting": "Kumusta, {name}!",
   "error.not_found": "Mayong nakua sa direksyon na ini.",
   "error.invalid_request": "Dai nabasa an kahagadan. Siyasaton an ipinadara asin probaran giraray.",
   "error.unauthorized": "Mag-sign in tanganing makapadagos.",

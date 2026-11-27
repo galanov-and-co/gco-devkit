@@ -9,7 +9,6 @@
   "web.offer.line": "Leli khasi liyatfolakala nangesiSwati.",
   "web.offer.link": "Lifundze ngesiSwati",
   "web.offer.close": "Vala",
-  "api.greeting": "Sawubona, {name}!",
   "error.not_found": "Akukho lutfo lolutfolakele kuleli kheli.",
   "error.invalid_request": "Sicelo besingakhoni kufundvwa. Hlola loko lokutfunyelwe bese uyazama futsi.",
   "error.unauthorized": "Ngena kute uchubeke.",

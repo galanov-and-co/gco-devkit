@@ -1,25 +1,20 @@
-import { makeTestEnv } from '@tests/helpers/test-env';
-import { env } from 'cloudflare:workers';
+import { makeAppBindings } from '@tests/helpers/test-env';
 import type { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { describe, expect, it } from 'vitest';
 
 import type { AppBindings } from '@/env';
-import { DEFAULT_LOCALE } from '@/i18n/locales';
 import { createApp } from '@/index';
 
-/** A request to `worker` with the env `makeTestEnv` makes. */
+/** The Worker's route prefix. */
+const BASE = '/edge/<%= it.componentName %>';
+
+/** Asks for English, so a localized Worker answers in it too. */
+const ENGLISH = { headers: { 'Accept-Language': 'en' } };
+
+/** A request to `worker` with the bindings `makeAppBindings` makes. */
 function request(worker: Hono<AppBindings>, path: string): Promise<Response> {
-  return Promise.resolve(
-    worker.request(
-      `/edge/<%= it.componentName %>${path}`,
-      { headers: { 'Accept-Language': DEFAULT_LOCALE } },
-      {
-        ...makeTestEnv(),
-        ASSETS: env.ASSETS,
-      },
-    ),
-  );
+  return Promise.resolve(worker.request(`${BASE}${path}`, ENGLISH, makeAppBindings()));
 }
 
 /** An exception response carrying two cookies and one other header. */

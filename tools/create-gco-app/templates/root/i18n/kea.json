@@ -9,7 +9,6 @@
   "web.offer.line": "Es pájina sta tanbê na kabuverdianu.",
   "web.offer.link": "Lé-l na kabuverdianu",
   "web.offer.close": "Fitxa",
-  "api.greeting": "Olá, {name}!",
   "error.not_found": "Nu ka atxa nada na es endereso.",
   "error.invalid_request": "Nu ka konsigi lé pedidu. Verifika kuza ki bu manda i tenta otu ves.",
   "error.unauthorized": "Entra na bu konta pa kontinua.",

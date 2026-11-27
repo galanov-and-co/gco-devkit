@@ -100,13 +100,16 @@ export const NEEDS_THE_GENERATED_PROJECT: Readonly<Record<string, string>> = {
     'imports `@galanov-and-co/i18n`, which is a generated website runtime dependency and is intentionally not installed in devkit',
   'templates/components/website/scripts/a11y/config-manager.unit.test.ts':
     'its subject `config-manager.ts` imports `zod`, a generated website runtime dependency',
-  'templates/components/worker/http/tests/errors.unit.test.ts':
-    'imports `cloudflare:workers` (the @cloudflare/vitest-plugin runtime) and reads the catalog through ASSETS, ' +
-    "which `gco-i18n sync` fills in the generated project",
   'templates/components/worker/http/tests/middleware/error-handler.unit.test.ts':
+    'imports `tests/helpers/test-env.ts`, which imports `cloudflare:test` and `cloudflare:workers` (the ' +
+    '@cloudflare/vitest-plugin runtime), and `hono`, a generated Worker runtime dependency',
+  'templates/components/worker/http/tests/greeting/routes.unit.test.ts':
+    'imports `tests/helpers/test-env.ts`, which imports `cloudflare:test` and `cloudflare:workers` (the ' +
+    '@cloudflare/vitest-plugin runtime), and `hono`, a generated Worker runtime dependency',
+  'templates/components/worker/i18n/tests/i18n/env.unit.test.ts':
     'imports `cloudflare:workers` (the @cloudflare/vitest-plugin runtime) and reads the catalog through ASSETS, ' +
     "which `gco-i18n sync` fills in the generated project",
-  'templates/components/worker/http/tests/greeting/routes.unit.test.ts':
+  'templates/components/worker/i18n/tests/i18n/error-messages.unit.test.ts':
     'imports `cloudflare:workers` (the @cloudflare/vitest-plugin runtime) and reads the catalog through ASSETS, ' +
     "which `gco-i18n sync` fills in the generated project",
   'templates/components/worker/i18n/tests/i18n/negotiate.unit.test.ts':

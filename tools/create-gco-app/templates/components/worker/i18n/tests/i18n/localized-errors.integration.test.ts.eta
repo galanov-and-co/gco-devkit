@@ -1,0 +1,129 @@
+import { toLocaleTag } from '@galanov-and-co/i18n';
+import type { Mode } from '@galanov-and-co/i18n/registry';
+import { makeTestEnv } from '@tests/helpers/test-env';
+import { env } from 'cloudflare:workers';
+import type { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
+import { describe, expect, it } from 'vitest';
+
+import type { AppBindings } from '@/env';
+import { catalogFor } from '@/i18n/catalog';
+import { DEFAULT_LOCALE, LOCALES, USER_FACING_LOCALES } from '@/i18n/locales';
+import app, { createApp } from '@/index';
+
+/** The pseudo-locales `sync` resolves: their catalogs never upload, so the Worker answers them in the default. */
+const PSEUDO = LOCALES.filter((tag) => !(USER_FACING_LOCALES as readonly string[]).includes(tag));
+
+/**
+ * A request in `mode`, with the env `makeTestEnv` makes and the part's `ASSETS`: date options outside the kept sets
+ * throw in every mode, so a response that formats one fails here before production prints a kept set in its place.
+ * Not `makeAppBindings`: a worker scaffolded before workers opted in has none, and `add i18n` never writes
+ * `tests/helpers/test-env.ts`.
+ */
+function request(
+  path: string,
+  acceptLanguage: string,
+  mode: Mode,
+  worker: Hono<AppBindings> = app,
+): Promise<Response> {
+  return Promise.resolve(
+    worker.request(
+      `/edge/<%= it.componentName %>${path}`,
+      { headers: { 'Accept-Language': acceptLanguage } },
+      { ...makeTestEnv({}, { I18N_MODE: mode }), ASSETS: env.ASSETS },
+    ),
+  );
+}
+
+/** The `t` a request in `locale` should be answered with, resolved through the same runtime. */
+async function expected(
+  locale: string,
+  mode: Mode,
+): Promise<Awaited<ReturnType<typeof catalogFor>>> {
+  return catalogFor(env, toLocaleTag(locale), { mode, refuseUnkeptDates: true });
+}
+
+describe('localized error envelope', () => {
+  it('answers a request without a name with invalid_request, its message in the negotiated language', async () => {
+    const res = await request('/greeting', `xx, ${DEFAULT_LOCALE};q=0.5`, 'development');
+    const t = await expected(DEFAULT_LOCALE, 'development');
+
+    expect(res.status).toBe(400);
+    expect(res.headers.get('Content-Language')).toBe(DEFAULT_LOCALE);
+    await expect(res.json()).resolves.toStrictEqual({
+      code: 'invalid_request',
+      error: 'The name query parameter is required',
+      message: t('error.invalid_request'),
+    });
+  });
+
+  it('answers an unknown path with not_found, its message in the default language when nothing matches', async () => {
+    const res = await request('/no-such-route', 'xx', 'production');
+    const t = await expected(DEFAULT_LOCALE, 'production');
+
+    expect(res.status).toBe(404);
+    await expect(res.json()).resolves.toMatchObject({
+      code: 'not_found',
+      message: t('error.not_found'),
+    });
+  });
+
+  it('answers a pseudo-locale request in the default language in every mode, never a 500', async () => {
+    expect(PSEUDO.length).toBeGreaterThan(0);
+    for (const mode of ['development', 'staging', 'production'] as const) {
+      const t = await expected(DEFAULT_LOCALE, mode);
+      for (const pseudo of PSEUDO) {
+        const res = await request('/no-such-route', pseudo, mode);
+        expect(res.status, `${pseudo} in ${mode}`).toBe(404);
+        expect(res.headers.get('Content-Language'), `${pseudo} in ${mode}`).toBe(DEFAULT_LOCALE);
+        await expect(res.json()).resolves.toMatchObject({ message: t('error.not_found') });
+      }
+    }
+  });
+});
+
+describe('localized HTTPException', () => {
+  // Each status whose remedy differs has its own code, and its message says that remedy.
+  it.each([
+    { status: 401, code: 'unauthorized' },
+    { status: 403, code: 'forbidden' },
+    { status: 429, code: 'rate_limited' },
+    { status: 405, code: 'invalid_request' },
+  ] as const)(
+    'answers $status with $code and its message in the negotiated language',
+    async ({ status, code }) => {
+      const worker = createApp();
+      worker.get('/guarded', () => {
+        throw new HTTPException(status, { message: `HTTP ${status} from a middleware` });
+      });
+      const res = await request('/guarded', DEFAULT_LOCALE, 'production', worker);
+      const t = await expected(DEFAULT_LOCALE, 'production');
+
+      expect(res.status).toBe(status);
+      expect(res.headers.get('Content-Language')).toBe(DEFAULT_LOCALE);
+      await expect(res.json()).resolves.toStrictEqual({
+        code,
+        error: `HTTP ${status} from a middleware`,
+        message: t(`error.${code}`),
+      });
+    },
+  );
+
+  it('keeps the negotiated Content-Language and merges Vary with the exception’s own', async () => {
+    const worker = createApp();
+    worker.get('/guarded', () => {
+      throw new HTTPException(403, {
+        res: new Response('plain text', {
+          status: 403,
+          headers: { Vary: 'Origin, cookie', 'Content-Language': 'xx', 'X-Reason': 'role' },
+        }),
+      });
+    });
+    const res = await request('/guarded', DEFAULT_LOCALE, 'production', worker);
+
+    expect(res.status).toBe(403);
+    expect(res.headers.get('Content-Language')).toBe(DEFAULT_LOCALE);
+    expect(res.headers.get('Vary')).toBe('Accept-Language, Cookie, Origin');
+    expect(res.headers.get('X-Reason')).toBe('role');
+  });
+});

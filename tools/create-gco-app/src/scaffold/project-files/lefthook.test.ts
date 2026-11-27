@@ -88,7 +88,7 @@ describe.each(ROWS)('$component.type -test-unit hook', ({ component, related, ar
     const all = await scripts(component);
     const script = all[match![1]!];
     expect(script, `${match![1]!} is missing from the ${component.type} package.json template`).toBeDefined();
-    expect(script).toMatch(/^pnpm (run )?i18n:sync && /);
+    expect(script).toMatch(/^pnpm (run )?(--if-present )?i18n:sync && /);
     expect(script).toContain(related);
     if (related === 'jest') expect(script).toContain('--findRelatedTests');
     expect(script).not.toContain('--coverage');

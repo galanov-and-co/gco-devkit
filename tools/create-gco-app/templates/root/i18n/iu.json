@@ -9,7 +9,6 @@
   "web.offer.line": "ᑖᓐᓇ ᒪᒃᐱᖅᑐᒐᖅ ᐃᓄᒃᑎᑐᓪᓗ ᐊᑐᐃᓐᓇᐅᔪᖅ.",
   "web.offer.link": "ᐃᓄᒃᑎᑐᑦ ᐅᖃᓕᒫᕐᓗᒍ",
   "web.offer.close": "ᒪᑐᓗᒍ",
-  "api.greeting": "ᐊᐃᓐᖓᐃ, {name}!",
   "error.not_found": "ᑕᕝᕙᓂ ᑐᕌᕈᑎᒥ ᓇᓂᔭᐅᔪᖃᓚᐅᖏᑦᑐᖅ.",
   "error.invalid_request": "ᑐᒃᓯᕋᐅᑎ ᑐᑭᓯᔭᐅᔪᓐᓇᓐᖏᑦᑐᖅ. ᐊᐅᓪᓚᖅᑎᑕᐅᔪᖅ ᖃᐅᔨᓴᕐᓗᒍ ᑐᒃᓯᕋᕆᐊᖅᑲᓐᓂᕐᓗᑎᓪᓗ.",
   "error.unauthorized": "ᐃᓯᕐᓗᑎᑦ ᑲᔪᓯᓂᐊᕈᕕᑦ.",

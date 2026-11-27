@@ -105,8 +105,8 @@ function overlayLayers(dir: string): string[] {
 }
 
 /**
- * The files of overlay layer `dir` the generated project prettier-checks, relative to it: each file the composed
- * tree takes from `dir` (`composeLayers`), kept when base's ignore file does not ignore the path it scaffolds to and
+ * The files of overlay layer `dir` the generated project prettier-checks, relative to it: each file the tree composed
+ * up to `dir` takes from it (`composeLayers`), kept when base's ignore file does not ignore the path it scaffolds to and
  * prettier infers a parser for the template file, as `prettier --check .` decides for a file it finds.
  */
 async function overlayFilesToCheck(
@@ -125,7 +125,11 @@ async function overlayFilesToCheck(
   const prettier = await import('prettier');
   const plugins = (await prettier.resolveConfig(path.join(base, 'prettier.config.cjs')))?.plugins ?? [];
   const files: string[] = [];
-  for (const [rel, file] of await composeLayers(typeDir, layers)) {
+  // The tree up to and including this layer: a later part may replace one of its files, which a component without
+  // that part still takes, so each layer is checked on its own files.
+  const index = layers.findIndex((layer) => `components/${type}/${layer.dir}` === dir);
+  if (index === -1) throw new Error(`templates/${dir} is not a layer of templates/${workspace.dir}.`);
+  for (const [rel, file] of await composeLayers(typeDir, layers.slice(0, index + 1))) {
     if (!file.startsWith(overlay + path.sep)) continue;
     const { ignored } = await prettier.getFileInfo(path.join(base, templateDestPath(rel)), {
       ignorePath: path.join(base, '.prettierignore'),

@@ -9,7 +9,6 @@
   "web.offer.line": "Tämä sivu on saatavilla myös suomeksi.",
   "web.offer.link": "Lue suomeksi",
   "web.offer.close": "Sulje",
-  "api.greeting": "Hei, {name}!",
   "error.not_found": "Tästä osoitteesta ei löytynyt mitään.",
   "error.invalid_request": "Pyyntöä ei voitu lukea. Tarkista lähetetyt tiedot ja yritä uudelleen.",
   "error.unauthorized": "Kirjaudu sisään jatkaaksesi.",

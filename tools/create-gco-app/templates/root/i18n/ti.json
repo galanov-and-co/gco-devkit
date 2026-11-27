@@ -9,7 +9,6 @@
   "web.offer.line": "እዚ ገጽ እዚ ብትግርኛ'ውን ይርከብ እዩ።",
   "web.offer.link": "ብትግርኛ ኣንብቦ",
   "web.offer.close": "ዕጸው",
-  "api.greeting": "ሰላም፣ {name}!",
   "error.not_found": "በዚ ኣድራሻ ዝኾነ ነገር ኣይተረኽበን።",
   "error.invalid_request": "እቲ ሕቶ ክንበብ ኣይከኣለን። እቲ ዝተላእከ ፈትሽ እሞ መሊስካ ፈትን።",
   "error.unauthorized": "ንምቕጻል እቶ።",

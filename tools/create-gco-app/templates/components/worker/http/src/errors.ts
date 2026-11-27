@@ -1,11 +1,10 @@
-import type { T } from '@galanov-and-co/i18n';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 
 /**
  * Every code an `ErrorEnvelope` carries (portfolio/rules/i18n.md §6); a 422 carries `VALIDATION_FAILED`, below. A
- * client branches on `code` and shows `message`, never `error`. Each code has its user-facing message under
- * `error.<code>` in the product's `i18n/en.json`; `tests/errors.unit.test.ts` holds the two together. Add a code when
- * a client behaves differently because of it, not one per failure mode.
+ * client branches on `code` and never shows `error`. Each code has its user-facing message under `error.<code>` in
+ * the product's `i18n/en.json`, which a Worker with i18n sends as `message`. Add a code when a client behaves
+ * differently because of it, not one per failure mode.
  */
 export const ERROR_CODES = [
   'not_found',
@@ -32,8 +31,8 @@ export interface ErrorEnvelope {
   code: ErrorCode;
   /** English and developer-facing: logs and debugging only, never shown to a user. */
   error: string;
-  /** The user-facing message, in the request's language. */
-  message: string;
+  /** The user-facing message, in the request's language: only from a Worker with i18n (`src/i18n-message.ts`). */
+  message?: string;
 }
 
 /** An error a route throws to answer with `code`; `error` is the developer-facing English. */
@@ -47,8 +46,9 @@ export class ApiError extends Error {
   }
 }
 
-export function errorEnvelope(t: T, code: ErrorCode, error: string): ErrorEnvelope {
-  return { code, error, message: t(`error.${code}`) };
+/** The envelope for `code`, with `message` when there is one. */
+export function errorEnvelope(code: ErrorCode, error: string, message?: string): ErrorEnvelope {
+  return message === undefined ? { code, error } : { code, error, message };
 }
 
 /**

@@ -9,7 +9,6 @@
   "web.offer.line": "Această pagină este disponibilă și în română.",
   "web.offer.link": "Citiți-o în română",
   "web.offer.close": "Închideți",
-  "api.greeting": "Bună, {name}!",
   "error.not_found": "Nu s-a găsit nimic la această adresă.",
   "error.invalid_request": "Cererea nu a putut fi citită. Verificați datele trimise și încercați din nou.",
   "error.unauthorized": "Conectați-vă pentru a continua.",

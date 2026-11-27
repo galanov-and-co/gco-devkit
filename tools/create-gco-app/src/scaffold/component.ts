@@ -12,12 +12,12 @@ import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { renderTemplate } from '../engine/template.js';
 import type { TemplateContext, Component } from '../engine/template.js';
-import { componentTemplateFiles } from './layers.js';
+import { componentParts, componentTemplateFiles } from './layers.js';
 import { templateDestPath } from './template-path.js';
 
 /** The file a component's template path composes to, or throws naming `use` when its layers ship no such path. */
 async function componentTemplate(component: Component, relPath: string, use: string): Promise<string> {
-  const srcPath = (await componentTemplateFiles(component.type)).get(relPath);
+  const srcPath = (await componentTemplateFiles(component.type, componentParts(component))).get(relPath);
   if (srcPath === undefined) {
     throw new Error(
       `Cannot ${use} "${relPath}" for ${component.type}/${component.name}: ` +
@@ -46,7 +46,7 @@ export async function scaffoldComponent(
 
   const componentFiles: string[] = [];
 
-  for (const [relPath, srcPath] of await componentTemplateFiles(component.type)) {
+  for (const [relPath, srcPath] of await componentTemplateFiles(component.type, componentParts(component))) {
     const destRelPath = templateDestPath(relPath);
     const destPath = path.join(componentDestDir, destRelPath);
 
@@ -299,7 +299,7 @@ export async function rescaffoldComponentEta(
 
   const rendered: string[] = [];
 
-  for (const [relPath, srcPath] of await componentTemplateFiles(component.type)) {
+  for (const [relPath, srcPath] of await componentTemplateFiles(component.type, componentParts(component))) {
     if (!relPath.endsWith('.eta')) continue;
     if (component.type === 'website' && isSoleWebsiteOnly(relPath, context)) continue;
 

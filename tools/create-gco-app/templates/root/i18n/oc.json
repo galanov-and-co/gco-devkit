@@ -9,7 +9,6 @@
   "web.offer.line": "Aquesta pagina existís tanben en occitan.",
   "web.offer.link": "Legissètz-la en occitan",
   "web.offer.close": "Tampar",
-  "api.greeting": "Bonjorn, {name} !",
   "error.not_found": "Res es pas estat trobat a aquesta adreça.",
   "error.invalid_request": "La demanda a pas pogut èsser legida. Verificatz çò qu’es estat mandat e tornatz ensajar.",
   "error.unauthorized": "Connectatz-vos per contunhar.",

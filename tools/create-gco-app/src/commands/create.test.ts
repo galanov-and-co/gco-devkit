@@ -1,9 +1,34 @@
+import { Command } from 'commander';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createProject } from '../create.js';
 import { DEFAULT_I18N } from '../manifest/read.js';
-import { installOutsideAnyRepositoryNotice, resolveMaxTier, validateComponentNames } from './create.js';
+import {
+  installOutsideAnyRepositoryNotice,
+  registerCreate,
+  resolveLocalizedWorkers,
+  resolveMaxTier,
+  validateComponentNames,
+} from './create.js';
+
+vi.mock('../create.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../create.js')>()),
+  createProject: vi.fn(() =>
+    Promise.resolve({ unboundComponents: [], openapiCodegenPending: false, gitHooksPending: false }),
+  ),
+}));
+
+// The command's prompts and spinner print nothing here: only its parsing is under test.
+vi.mock('@clack/prompts', () => ({
+  intro: vi.fn(),
+  outro: vi.fn(),
+  cancel: vi.fn(),
+  isCancel: vi.fn(() => false),
+  spinner: vi.fn(() => ({ start: vi.fn(), stop: vi.fn() })),
+  log: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
+}));
 
 describe('--max-tier', () => {
   it.each(['0', '1', '2', '3'])('resolves %s to that tier, the rest of the block as the default', (value) => {
@@ -66,5 +91,69 @@ describe('the --no-install --no-git notice', () => {
       vi.unstubAllEnvs();
       await rm(target, { recursive: true, force: true });
     }
+  });
+});
+
+describe('--i18n', () => {
+  it('gives no worker the i18n part when the flag is absent', () => {
+    expect(resolveLocalizedWorkers(undefined, ['api', 'edge'])).toEqual([]);
+    expect(resolveLocalizedWorkers([], ['api', 'edge'])).toEqual([]);
+  });
+
+  it('gives every worker the command names the part when the flag has no value', () => {
+    expect(resolveLocalizedWorkers(true, ['api', 'edge'])).toEqual(['api', 'edge']);
+  });
+
+  it('gives each named worker the part, once', () => {
+    expect(resolveLocalizedWorkers(['edge', 'edge'], ['api', 'edge'])).toEqual(['edge']);
+  });
+
+  it('refuses a name that is not a worker this command creates', () => {
+    expect(() => resolveLocalizedWorkers(['web'], ['api'])).toThrow(
+      new Error('--i18n names "web", which is not a worker this command creates.'),
+    );
+  });
+
+  it('refuses the flag when the command creates no worker', () => {
+    expect(() => resolveLocalizedWorkers(true, [])).toThrow(
+      new Error('--i18n gives the i18n part to a worker this command creates, and it creates none.'),
+    );
+  });
+});
+
+describe('create --i18n, as the command parses it', () => {
+  // The project is named by a directory that exists: the --no-install notice resolves it, and the mocked
+  // createProject makes none.
+  let project: string;
+  beforeAll(async () => {
+    project = await mkdtemp(path.join(tmpdir(), 'cga-create-i18n-'));
+  });
+  afterAll(async () => {
+    await rm(project, { recursive: true, force: true });
+  });
+  afterEach(() => {
+    vi.mocked(createProject).mockClear();
+  });
+
+  /** Run `create-gco-app create <project> … --worker api --worker edge <flags>` in process, with `createProject` mocked. */
+  async function localizedWorkersFor(...flags: string[]): Promise<string[] | undefined> {
+    const program = new Command();
+    program.exitOverride();
+    registerCreate(program);
+    await program.parseAsync(
+      ['create', project, '--org', 'o', '--domain', 'd.dev', '--worker', 'api', '--worker', 'edge', ...flags],
+      { from: 'user' },
+    );
+    expect(createProject).toHaveBeenCalledOnce();
+    return vi.mocked(createProject).mock.calls[0]?.[0].localizedWorkers;
+  }
+
+  it.each([
+    ['a bare --i18n before another flag gives every worker the part', ['--i18n', '--no-install'], ['api', 'edge']],
+    ['--i18n <worker> gives that worker the part', ['--i18n', 'edge'], ['edge']],
+    ['a bare --i18n outranks a name given after it', ['--i18n', '--i18n', 'edge'], ['api', 'edge']],
+    ['a bare --i18n outranks a name given before it', ['--i18n', 'edge', '--i18n'], ['api', 'edge']],
+  ])('%s', async (_case, flags, expected) => {
+    expect(await localizedWorkersFor(...flags)).toEqual(expected);
   });
 });

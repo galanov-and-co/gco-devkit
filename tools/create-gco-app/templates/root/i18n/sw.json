@@ -9,7 +9,6 @@
   "web.offer.line": "Ukurasa huu unapatikana pia kwa Kiswahili.",
   "web.offer.link": "Soma kwa Kiswahili",
   "web.offer.close": "Funga",
-  "api.greeting": "Habari, {name}!",
   "error.not_found": "Hakuna kitu kilichopatikana katika anwani hii.",
   "error.invalid_request": "Ombi hili halikuweza kusomeka. Angalia kilichotumwa na ujaribu tena.",
   "error.unauthorized": "Ingia ili kuendelea.",

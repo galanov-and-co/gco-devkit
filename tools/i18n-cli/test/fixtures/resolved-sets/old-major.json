@@ -1,0 +1,21 @@
+{
+  "components": {
+    "api": {
+      "indexed": ["en", "fr", "ru"],
+      "shipped": ["en", "fr", "ru"]
+    },
+    "app": {
+      "indexed": ["en", "fr", "ru"],
+      "shipped": ["en", "fr", "ru"]
+    },
+    "cron": {
+      "indexed": ["en", "fr", "ru"],
+      "shipped": ["en", "fr", "ru"]
+    },
+    "web": {
+      "indexed": ["en", "fr", "ru"],
+      "shipped": ["en", "fr", "ru"]
+    }
+  },
+  "product": ["en", "fr", "ru"]
+}

@@ -50,13 +50,6 @@
     "context": "The accessible name of the button that closes the line offering the page in the reader's own language. Like the line, it is shown in the language the line offers, which is the language of this translation.",
     "maxLength": 24
   },
-  "api.greeting": {
-    "message": "Hello, {name}!",
-    "context": "The API's example response, greeting the caller by the name they sent.",
-    "placeholders": {
-      "name": "the name the caller sent, or a generic word for them"
-    }
-  },
   "error.not_found": {
     "message": "Nothing was found at this address.",
     "context": "An API error shown to the user when the requested item or address does not exist."

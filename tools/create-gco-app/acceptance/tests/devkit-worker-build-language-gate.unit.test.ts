@@ -26,8 +26,9 @@ const execFileAsync = promisify(execFile);
 
 const WORKER = path.join(DEVKIT_ROOT, 'tools/create-gco-app/templates/components/worker/base');
 
-const SYNC = 'run i18n:sync';
-const CHECK = 'run i18n:check';
+// Each through `--if-present`: a Worker without i18n has neither script, and its build skips both.
+const SYNC = 'run --if-present i18n:sync';
+const CHECK = 'run --if-present i18n:check';
 const DRY_RUN = 'exec wrangler deploy --dry-run --env= --outdir dist --metafile=.wrangler/build/meta.json';
 
 // Records its arguments; exits with $FAIL_CODE for the call whose arguments are $FAIL_AT, with 0 for any other.
@@ -82,13 +83,13 @@ describe('template Worker build: the language gates run between the sync and the
   it('a failing i18n:check ends the build with its exit code, before anything is bundled', async () => {
     // A code no other path of the build produces: a constant in place of the check's own code would not pass.
     const refused = await bundle(CHECK, 4);
-    expect(refused).toEqual({ code: 4, stderr: 'Worker build failed at: pnpm run i18n:check\n', calls: [SYNC, CHECK] });
+    expect(refused).toEqual({ code: 4, stderr: 'Worker build failed at: pnpm run --if-present i18n:check\n', calls: [SYNC, CHECK] });
     // Control: the same build with a passing check goes on to the dry run.
     expect(await bundle()).toEqual({ code: 0, stderr: '', calls: [SYNC, CHECK, DRY_RUN] });
   });
 
   it('the check reads what the sync built: a failing i18n:sync ends the build before it', async () => {
-    expect(await bundle(SYNC, 3)).toEqual({ code: 3, stderr: 'Worker build failed at: pnpm run i18n:sync\n', calls: [SYNC] });
+    expect(await bundle(SYNC, 3)).toEqual({ code: 3, stderr: 'Worker build failed at: pnpm run --if-present i18n:sync\n', calls: [SYNC] });
   });
 
   it('the scripts the build names: i18n:check is the whole product\'s `gco-i18n check`, and `build` starts with the bundle step', async () => {
@@ -96,7 +97,9 @@ describe('template Worker build: the language gates run between the sync and the
     const script = (name: string): string | undefined => new RegExp(`^ {4}"${name}": "(.*)",?$`, 'm').exec(manifest)?.[1];
     expect(script('i18n:check')).toBe('gco-i18n check --root <%= _productRoot %>');
     expect(script('i18n:sync')).toBe('gco-i18n sync --root <%= _productRoot %> --component <%= it.componentName %>');
-    expect(script('build')).toBe('node ./scripts/build.js bundle && pnpm run i18n:bundle-inputs && node ./scripts/build.js assets');
+    expect(script('build')).toBe(
+      'node ./scripts/build.js bundle && pnpm run --if-present i18n:bundle-inputs && node ./scripts/build.js assets',
+    );
     // The module type the copy above runs under is the Worker's own.
     expect(manifest).toMatch(/^ {2}"type": "module",$/m);
   });

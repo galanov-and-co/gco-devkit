@@ -9,7 +9,6 @@
   "web.offer.line": "Esta páxina tamién ta n'asturianu.",
   "web.offer.link": "Lleila n'asturianu",
   "web.offer.close": "Descartar",
-  "api.greeting": "¡Hola, {name}!",
   "error.not_found": "Nun s'atopó nada nesta direición.",
   "error.invalid_request": "Nun se pudo lleer la solicitú. Comprueba lo que s'envió y volvi intentalo.",
   "error.unauthorized": "Anicia sesión pa siguir.",

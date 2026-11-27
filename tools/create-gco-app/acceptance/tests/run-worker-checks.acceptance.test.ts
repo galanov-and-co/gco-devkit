@@ -30,10 +30,20 @@
  *  - bundle-size:check parses the reported KB and asserts > 0.
  *
  * §6.7 — runs against the shared `full-multi-stack` scaffold (2 workers:
- * `api`, `edge`); both instances assert independently.
+ * `api`, which takes the i18n part, and `edge`, which does not); both instances
+ * assert independently, each worker's battery and flag read from the scenario
+ * (`familyInstances`).
  *
- * PER-INSTANCE BATTERY (§6.7). The FIRST worker (`api`) runs every row above.
- * The SECOND (`edge`) runs only the rows whose property is per-worker:
+ * TWO SHAPES. A worker without the i18n part registers no row `RUN_ROWS` marks
+ * `localized` (the catalog import, lean entry, language gate and error-code-key
+ * negatives: each mutates or reads a piece only the part renders), and its
+ * `build:positive` asserts the bundle-input gate's line and the FormatJS
+ * packages are absent. `api` and `edge` are each the first worker of their
+ * shape, so each runs the full battery of its shape.
+ *
+ * PER-INSTANCE BATTERY (§6.7). The FIRST worker of a shape runs every row of
+ * it. A LATER worker of the same shape (`multi-worker` has one; no `run` file
+ * scaffolds it) runs only the rows whose property is per-worker:
  *
  *  | kept on a later worker | why it is per-instance                          |
  *  |------------------------|-------------------------------------------------|
@@ -77,15 +87,18 @@ import {
   parseBundleSizeKb,
   readUnitCoverageFile,
   requireTier,
+  familyInstances,
+  requireLocalizedWorker,
   rowGate,
   runCommand,
   runVitestJson,
   Tier,
   vitestThresholdBreaches,
+  withLocalizedWorker,
   withMutatedCopy,
   workerDir,
+  type FamilyInstance,
   type GeneratedScaffold,
-  type InstanceBattery,
 } from '../harness/index.js';
 import { pseudoFill } from '../harness/pseudo-fill.js';
 
@@ -166,17 +179,18 @@ async function populateWorkerGenerated(
 
 /**
  * Run the worker check matrix against ONE worker instance of a scaffold.
- * `full-multi-stack` registers this twice — once per §6.7 per-instance worker.
+ * `full-multi-stack` registers this once per worker, with the battery and flag
+ * `familyInstances` reads from the scenario.
  *
  * `battery` selects which rows this instance runs (§6.7 halving). The FIRST
- * worker runs everything; every LATER worker runs only the rows below that are
- * NOT registered through `firstInstanceOnly` — `openapi:codegen:check` and
- * `bundle-size:check`, both phases each.
+ * worker of a shape runs every row of it; every LATER worker runs only
+ * `openapi:codegen:check` and `bundle-size:check`, both phases each.
+ * `localized` is whether the worker takes the i18n part: one without it
+ * registers no row `RUN_ROWS` marks `localized`.
  */
 function workerChecks(
   getScaffold: () => GeneratedScaffold,
-  name: string,
-  battery: InstanceBattery,
+  { name, battery, localized }: FamilyInstance,
 ): void {
   describe(`worker "${name}"`, () => {
     /**
@@ -191,7 +205,7 @@ function workerChecks(
      * `build-install-and-typecheck` typechecks EVERY worker instance
      * (`workItemsFor`). What survives is what genuinely differs — see the header.
      */
-    const rows = rowGate('worker', it, { battery });
+    const rows = rowGate('worker', it, { battery, localized });
 
     /**
      * This instance's SHARED-scaffold codegen prime, run once for the whole
@@ -240,16 +254,26 @@ function workerChecks(
           distIndex,
           `worker ${name} build emitted no dist/ output`,
         ).toBeGreaterThan(0);
-        // The class rule on real paths, the half this scaffold takes: a language it ships loads format data, so
-        // the synced module names the entry with the FormatJS classes, the gate says which entry it read, and the
-        // metafile holds each of the four class packages. The Tier 0 describe below must find none of them.
-        expect(result.output).toContain(NAMES_FULL_ENTRY);
         const inputs = await bundleInputs(scaffold.projectDir, name);
-        for (const formatter of FORMATJS_CLASS_PACKAGES) {
+        if (localized) {
+          // The class rule on real paths, the half this scaffold takes: a language it ships loads format data, so
+          // the synced module names the entry with the FormatJS classes, the gate says which entry it read, and
+          // the metafile holds each of the four class packages. The Tier 0 describe below must find none of them.
+          expect(result.output).toContain(NAMES_FULL_ENTRY);
+          for (const formatter of FORMATJS_CLASS_PACKAGES) {
+            expect(
+              inputs.filter((input) => input.includes(`/${formatter}/`)),
+              `worker ${name}: the metafile names no input of ${formatter}`,
+            ).not.toEqual([]);
+          }
+        } else {
+          // A worker without the i18n part runs no bundle-input gate, and its script holds no FormatJS package.
+          expect(result.output).not.toContain(NAMES_FULL_ENTRY);
+          expect(result.output).not.toContain(NAMES_LEAN_ENTRY);
           expect(
-            inputs.filter((input) => input.includes(`/${formatter}/`)),
-            `worker ${name}: the metafile names no input of ${formatter}`,
-          ).not.toEqual([]);
+            inputs.filter((input) => input.includes('/@formatjs/')),
+            `worker ${name}, without the i18n part, is built from a FormatJS package`,
+          ).toEqual([]);
         }
       },
       10 * 60_000,
@@ -356,8 +380,8 @@ function workerChecks(
           `worker ${name} build must FAIL on an untranslated message:\n` + result.output.slice(-2000),
         ).not.toBe(0);
         // The sync accepted the tree; the check is the step that refused it, naming the message.
-        expect(result.output).not.toContain('Worker build failed at: pnpm run i18n:sync');
-        expect(result.output).toContain('Worker build failed at: pnpm run i18n:check');
+        expect(result.output).not.toContain('Worker build failed at: pnpm run --if-present i18n:sync');
+        expect(result.output).toContain('Worker build failed at: pnpm run --if-present i18n:check');
         expect(result.output).toContain(key);
       },
       12 * 60_000,
@@ -872,12 +896,16 @@ describe('run — worker checks per-instance (full-multi-stack, §6.7) [run]', (
     if (gate.skip) return;
     const shared = await loadSharedScaffolds();
     scaffold = shared.fullMultiStack;
+    for (const { name, localized } of familyInstances(getScenario('full-multi-stack'), 'worker')) {
+      if (localized) await requireLocalizedWorker(scaffold.projectDir, name);
+    }
   });
-  // §6.7 — both workers in full-multi-stack are asserted, the second through
-  // the reduced per-instance battery (see the header). The shared scaffold is
-  // installed once by globalSetup and read-only across files.
-  workerChecks(() => scaffold, 'api', 'full');
-  workerChecks(() => scaffold, 'edge', 'per-instance');
+  // §6.7 — both workers in full-multi-stack are asserted, each with the battery
+  // and flag of its shape (see the header). The shared scaffold is installed
+  // once by globalSetup and read-only across files.
+  for (const instance of familyInstances(getScenario('full-multi-stack'), 'worker')) {
+    workerChecks(() => scaffold, instance);
+  }
 });
 
 describe('run — a Tier 0 worker builds without the FormatJS classes (single-worker, maxTier 0) [run]', () => {
@@ -888,10 +916,11 @@ describe('run — a Tier 0 worker builds without the FormatJS classes (single-wo
     if (gate.skip) return;
     // Its own scaffold: the language set is the spec's, and narrowing a built scaffold's leaves catalogs no
     // component ships, which `gco-i18n check` refuses.
-    scaffold = await generateViaCreate(getScenario('single-worker'), {
+    scaffold = await generateViaCreate(withLocalizedWorker(getScenario('single-worker'), NAME), {
       generateLockfile: true,
       i18n: { defaultLocale: 'en', maxTier: 0 },
     });
+    await requireLocalizedWorker(scaffold.projectDir, NAME);
     const install = await runCommand('pnpm', ['install', '--frozen-lockfile'], {
       cwd: scaffold.projectDir,
       timeout: 20 * 60_000,

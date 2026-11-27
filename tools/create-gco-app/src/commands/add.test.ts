@@ -1,6 +1,6 @@
 import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addComponent, addDatabase, addSchema } from '../add.js';
+import { addComponent, addDatabase, addI18n, addI18nNotice, addSchema } from '../add.js';
 import type { AddComponentResult } from '../add.js';
 import { registerAdd } from './add.js';
 
@@ -8,6 +8,15 @@ vi.mock('../add.js', () => ({
   addBinding: vi.fn(),
   addComponent: vi.fn(),
   addDatabase: vi.fn(),
+  addI18n: vi.fn(() =>
+    Promise.resolve({
+      projectRoot: '/p',
+      component: { type: 'worker', name: 'api', path: 'edge/workers/api' },
+      changed: true,
+      kept: [],
+    }),
+  ),
+  addI18nNotice: vi.fn(() => 'the add i18n notice'),
   addSchema: vi.fn(() =>
     Promise.resolve({
       projectRoot: '/p',
@@ -161,5 +170,58 @@ describe('add — the codegen notice on stderr', () => {
 
   it('a website in a project with no Go service or Worker: nothing', async () => {
     expect(await warnedBy('website', 'admin', [], false)).toBe('');
+  });
+});
+
+describe('add i18n and --i18n', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.mocked(addI18n).mockClear();
+    vi.mocked(addComponent).mockClear();
+  });
+
+  it('add i18n <worker> calls addI18n with the worker', async () => {
+    const r = await runAdd('i18n', 'api');
+    expect(r.exitCode).toBe(0);
+    expect(addI18n).toHaveBeenCalledExactlyOnceWith('api');
+    expect(addI18nNotice).toHaveBeenCalledExactlyOnceWith(await vi.mocked(addI18n).mock.results[0]!.value);
+    expect(console.log).toHaveBeenCalledWith('\nthe add i18n notice');
+  });
+
+  it('refuses add i18n with more than one name, before calling it', async () => {
+    const r = await runAdd('i18n', 'api', 'edge');
+    expect(r).toEqual({ exitCode: 1, stderr: 'Usage: add i18n <worker>\n' });
+    expect(addI18n).not.toHaveBeenCalled();
+  });
+
+  it('add worker <name> --i18n adds the worker with the i18n part', async () => {
+    vi.mocked(addComponent).mockResolvedValueOnce({
+      projectRoot: '/p',
+      component: { type: 'worker', name: 'api', path: 'edge/workers/api', i18n: true },
+      scaffoldedFiles: [],
+      workflowFiles: [],
+      rebasedFiles: [],
+      rewiredFiles: [],
+      openapiConfigChanged: false,
+      removedBuildOutput: [],
+      removedFiles: [],
+      staleAfterRebase: [],
+    } as unknown as AddComponentResult);
+    const r = await runAdd('worker', 'api', '--i18n');
+    expect(r.exitCode).toBe(0);
+    expect(addComponent).toHaveBeenCalledExactlyOnceWith('worker', 'api', { i18n: true });
+  });
+
+  it('refuses --i18n on any verb but worker, before calling it', async () => {
+    const r = await runAdd('website', 'main', '--i18n');
+    expect(r).toEqual({
+      exitCode: 1,
+      stderr: '--i18n applies to add worker alone: only a worker takes it; add i18n <worker> gives it to a worker that exists\n',
+    });
+    expect(addComponent).not.toHaveBeenCalled();
   });
 });

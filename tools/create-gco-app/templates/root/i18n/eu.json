@@ -9,7 +9,6 @@
   "web.offer.line": "Orri hau euskaraz ere badago.",
   "web.offer.link": "Irakurri euskaraz",
   "web.offer.close": "Baztertu",
-  "api.greeting": "Kaixo, {name}!",
   "error.not_found": "Ez da ezer aurkitu helbide honetan.",
   "error.invalid_request": "Ezin izan da eskaera irakurri. Egiaztatu bidalitakoa eta saiatu berriro.",
   "error.unauthorized": "Hasi saioa jarraitzeko.",

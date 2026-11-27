@@ -9,7 +9,6 @@
   "web.offer.line": "Ta stran je na voljo tudi v slovenščini.",
   "web.offer.link": "Preberite jo v slovenščini",
   "web.offer.close": "Zaprite",
-  "api.greeting": "Pozdravljeni, {name}!",
   "error.not_found": "Na tem naslovu nismo našli ničesar.",
   "error.invalid_request": "Zahteve ni bilo mogoče prebrati. Preverite poslane podatke in poskusite znova.",
   "error.unauthorized": "Za nadaljevanje se prijavite.",

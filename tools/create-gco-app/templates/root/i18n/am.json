@@ -9,7 +9,6 @@
   "web.offer.line": "ይህ ገጽ በአማርኛም ይገኛል።",
   "web.offer.link": "በአማርኛ ያንብቡት",
   "web.offer.close": "ይዝጉ",
-  "api.greeting": "ሰላም፣ {name}!",
   "error.not_found": "በዚህ አድራሻ ምንም አልተገኘም።",
   "error.invalid_request": "ጥያቄው ሊነበብ አልቻለም። የተላከውን አረጋግጠው እንደገና ይሞክሩ።",
   "error.unauthorized": "ለመቀጠል ይግቡ።",

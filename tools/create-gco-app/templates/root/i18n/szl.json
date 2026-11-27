@@ -9,7 +9,6 @@
   "web.offer.line": "Ta strōna je tyż po ślōnsku.",
   "web.offer.link": "Czytej jã po ślōnsku",
   "web.offer.close": "Zawrzij",
-  "api.greeting": "Witej, {name}!",
   "error.not_found": "Pod tym adresym nic niy znaleziōno.",
   "error.invalid_request": "Niy szło przeczytać żōndania. Sprawdź, co było posłane, i prōbuj jeszcze rŏz.",
   "error.unauthorized": "Zaloguj sie, coby iść dalij.",

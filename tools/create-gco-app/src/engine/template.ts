@@ -23,6 +23,8 @@ export interface Component {
   databases?: string[];
   /** A worker's typed bindings. Empty/missing means unbound. */
   bindings?: Binding[];
+  /** A worker that takes the i18n part (`.gco.spec.json` `"i18n": true`). Missing means none. */
+  i18n?: true;
 }
 
 /** Context passed to every template render. */
@@ -63,6 +65,11 @@ export interface TemplateContext {
    * one's fragments, resolving its target by kind. Undefined outside a worker's rendering.
    */
   bindings?: Binding[];
+  /**
+   * Component-scoped rendering: whether the worker takes the i18n part (`takesI18n`), which its base templates
+   * branch on. Undefined outside a worker's rendering.
+   */
+  i18n?: boolean;
   /** Binding-fragment rendering (`it.slot`): the bound database the fragment renders for. */
   binding?: DatabaseResource;
   /** The worker `deploy.yml` rendering: the D1 database its inputs default to (`planWorkflows`). */

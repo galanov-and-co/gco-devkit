@@ -9,7 +9,6 @@
   "web.offer.line": "O lenei itulau e maua foʻi i le gagana Sāmoa.",
   "web.offer.link": "Faitau i le gagana Sāmoa",
   "web.offer.close": "Tapuni",
-  "api.greeting": "Talofa, {name}!",
   "error.not_found": "E leai se mea na maua i lenei tuatusi.",
   "error.invalid_request": "E leʻi mafai ona faitau le talosaga. Siaki mea na auina atu ma toe taumafai.",
   "error.unauthorized": "Ulufale mai e faʻaauau ai.",

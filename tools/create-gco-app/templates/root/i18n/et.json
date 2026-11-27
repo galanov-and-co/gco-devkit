@@ -9,7 +9,6 @@
   "web.offer.line": "See leht on saadaval ka eesti keeles.",
   "web.offer.link": "Loe eesti keeles",
   "web.offer.close": "Sulge",
-  "api.greeting": "Tere, {name}!",
   "error.not_found": "Sellel aadressil ei leitud midagi.",
   "error.invalid_request": "Päringut ei õnnestunud lugeda. Kontrolli saadetud andmeid ja proovi uuesti.",
   "error.unauthorized": "Jätkamiseks logi sisse.",

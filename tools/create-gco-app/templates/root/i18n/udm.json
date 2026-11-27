@@ -9,7 +9,6 @@
   "web.offer.line": "Та бам удмурт кылын но вань.",
   "web.offer.link": "Удмурт кылын лыдӟыны",
   "web.offer.close": "Ватыны",
-  "api.greeting": "Ӟечбур, {name}!",
   "error.not_found": "Та адресъя номыр шедьтэмын ӧвӧл.",
   "error.invalid_request": "Куронэз валаны ӧз луы. Ыстэм иворъёсты эскеры но нош ик выриськы.",
   "error.unauthorized": "Азьланьтон понна пыр.",

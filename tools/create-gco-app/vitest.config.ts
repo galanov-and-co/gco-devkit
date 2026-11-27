@@ -64,8 +64,9 @@ function hasModule(target: string): boolean {
  * file — worse than failing to resolve at all.
  *
  * A layered component (`COMPONENT_LAYERS`, `src/scaffold/layers.ts`) composes
- * `src/` from every layer, so `@/x` is tried in each layer's `src/`, last layer
- * first, as the scaffold's last writer wins.
+ * `src/` from its layers, so `@/x` is tried in the `src/` of the importer's own
+ * layer and each one under it, last layer first, as the scaffold's last writer
+ * wins.
  */
 function templateSrcAlias(): Plugin {
   const OWNER = /^(.*\/templates\/components\/([^/]+))\//;
@@ -77,9 +78,14 @@ function templateSrcAlias(): Plugin {
       const match = OWNER.exec(importer.split(path.sep).join('/'));
       if (match === null) return null;
       const [, owner, type] = match as unknown as [string, string, keyof typeof COMPONENT_LAYERS];
-      const targets = (COMPONENT_LAYERS[type] ?? [{ dir: '' }]).map(({ dir }) =>
-        path.posix.join(owner, dir, 'src', source.slice(2)),
-      );
+      const layers = COMPONENT_LAYERS[type] ?? [{ dir: '' }];
+      // The importer's own layer and the ones under it: a test in a role overlay runs against a component without the
+      // later parts, which may replace one of its modules.
+      const importerDir = importer.split(path.sep).join('/').slice(owner.length + 1).split('/')[0];
+      const own = layers.findIndex(({ dir }) => dir === importerDir);
+      const targets = layers
+        .slice(0, own === -1 ? layers.length : own + 1)
+        .map(({ dir }) => path.posix.join(owner, dir, 'src', source.slice(2)));
       // Unresolved in every layer: resolve against the first, so the error names a real candidate.
       const target = [...targets].reverse().find(hasModule) ?? targets[0]!;
       return this.resolve(target, importer, { skipSelf: true });

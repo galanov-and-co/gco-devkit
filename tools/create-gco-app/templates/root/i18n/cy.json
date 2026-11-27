@@ -9,7 +9,6 @@
   "web.offer.line": "Mae'r dudalen hon ar gael yn Gymraeg hefyd.",
   "web.offer.link": "Darllenwch hi yn Gymraeg",
   "web.offer.close": "Cau",
-  "api.greeting": "Helo, {name}!",
   "error.not_found": "Ni chafwyd dim yn y cyfeiriad hwn.",
   "error.invalid_request": "Nid oedd modd darllen y cais. Gwiriwch beth gafodd ei anfon a cheisiwch eto.",
   "error.unauthorized": "Mewngofnodwch i barhau.",

@@ -11,12 +11,15 @@ import {
 import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { findProjectRoot } from './manifest/find.js';
 import { readCheckedManifest, readManifest } from './manifest/read.js';
+import { i18nPartPieces } from './manifest/check.js';
 import { BINDING_KIND_NAMES, assertOnePostgresDatabase, bindableDbType, boundDatabaseNames, findBoundDatabase, resolveBoundDatabases, typedBindings, withBoundDatabases } from './manifest/bindings.js';
 import {
   appendComponent,
   appendDatabase,
   appendSchemaToDatabase,
+  recordComponentI18n,
   updateComponentBindings,
+  withI18n,
 } from './manifest/write.js';
 import {
   WEBSITE_BASE_DEPENDENT_ETA,
@@ -28,6 +31,7 @@ import {
   scaffoldComponent,
   writeMissingComponentFiles,
 } from './scaffold/component.js';
+import { takesI18n } from './scaffold/layers.js';
 import { POSTGRES_TABLES_FILE, scaffoldDatabaseResource, scaffoldSchemaDirectory } from './scaffold/database.js';
 import {
   addSchemaToTablesTs,
@@ -59,7 +63,7 @@ import {
 } from './scaffold/project-files/release-please.js';
 import { updateLefthook } from './scaffold/project-files/lefthook.js';
 import { assertWorkflowsWritable, renderWorkflows } from './scaffold/project-files/workflows.js';
-import { planWorkerBindingFiles, writeWorkerBindingFiles } from './scaffold/project-files/worker-bindings.js';
+import { planWorkerBindingFiles, planWorkerI18nFiles, writeWorkerBindingFiles } from './scaffold/project-files/worker-bindings.js';
 import { renderOpenapiPackage } from './scaffold/project-files/openapi-package.js';
 import { updateRootPackageJson } from './scaffold/update-root-package-json.js';
 import type { Component, TemplateContext } from './engine/template.js';
@@ -304,6 +308,11 @@ export interface AddComponentOptions {
    * exists in the manifest.
    */
   databases?: string[];
+  /**
+   * Give the worker the i18n part (`add worker <name> --i18n`): its manifest entry records `"i18n": true`. A worker
+   * that shows people no text leaves it off. For a worker alone: the CLI refuses `--i18n` on any other type.
+   */
+  i18n?: boolean;
 }
 
 export interface AddComponentResult {
@@ -504,7 +513,8 @@ export async function addComponent(
     bindings = implicit.length > 0 ? implicit : undefined;
   }
 
-  const unbound: Component = { type, name, path: componentPath };
+  const plain: Component = { type, name, path: componentPath };
+  const unbound = options.i18n === true ? withI18n(plain) : plain;
   const component = bindings ? withBoundDatabases(unbound, bindings) : unbound;
 
   // Build template context
@@ -532,6 +542,7 @@ export async function addComponent(
     databases: manifest.spec.databases,
     componentDatabases,
     bindings: typedBindings(component),
+    i18n: takesI18n(component),
     hasComponentType,
   };
 
@@ -1205,6 +1216,7 @@ function componentRenderContext(
     databases: manifest.spec.databases,
     componentDatabases: resolveComponentDatabases(component, manifest.spec.databases),
     bindings: typedBindings(component),
+    i18n: takesI18n(component),
     hasComponentType: {
       website: components.some((c) => c.type === 'website'),
       worker: components.some((c) => c.type === 'worker'),
@@ -1345,4 +1357,101 @@ export async function addBinding(
   await renderWorkflows(projectRoot, rerenderContext);
 
   return { projectRoot, component: updatedComponent, db, catalogChange };
+}
+
+export interface AddI18nOptions {
+  /** Override the project root (defaults to walking up from cwd) */
+  projectRoot?: string;
+  /** Skip `gco-i18n sync` (a caller that syncs once afterwards) */
+  skipI18nSync?: boolean;
+}
+
+export interface AddI18nResult {
+  projectRoot: string;
+  /** The worker as the manifest now records it. */
+  component: Component;
+  /** False when the worker had the i18n part already: nothing was written. */
+  changed: boolean;
+  /** Each file the part ships in place of the worker's that was kept because the product changed it, from the root. */
+  kept: string[];
+}
+
+/** What `add i18n` tells the user: what it gave the worker, or that the worker had the part already. */
+export function addI18nNotice(result: AddI18nResult): string {
+  const { component, projectRoot } = result;
+  return result.changed
+    ? [
+        `Gave worker/${component.name} the i18n part in ${projectRoot}; run \`pnpm install\` for its packages.`,
+        ...result.kept.map(
+          (file) =>
+            `Kept ${file}, which you changed, in place of the part's own: it must do what the part's does, or the ` +
+            "part's tests fail.",
+        ),
+      ].join('\n')
+    : `worker/${component.name} already has the i18n part: nothing changed. If the sync that gave it the part ` +
+        `failed, run \`pnpm i18n:sync\` in ${component.path}.`;
+}
+
+/**
+ * Give a worker the i18n part (`add i18n <worker>`), as `add worker <name> --i18n` renders it.
+ *
+ * It writes only the part's own files and what RFC D4 generates: the generated file, `package.json`'s entries by key,
+ * `wrangler.toml`'s `I18N_MODE` and `assets` keys by key outside the bindings region (`setI18nWranglerKeys`), and
+ * `"i18n": true` in `.gco.spec.json`; then it runs `gco-i18n sync`. A file it cannot edit is refused, naming it,
+ * before anything is written. A file only the part has that the worker holds already is kept. It fills in a partial
+ * part: on a worker with the flag or a piece of the part, a file the part ships in place of the worker's is kept only
+ * where the product changed it from the worker's render, and `package.json` gains only the part's entries it lacks;
+ * `wrangler.toml`'s `I18N_MODE` values are still set back to the part's. A worker with the flag and every piece
+ * `checkProject` reads is left as it is. It reads no worker's i18n part in the project check: another worker's
+ * mismatch is that worker's own `add i18n` to fix.
+ */
+export async function addI18n(workerName: string, options: AddI18nOptions = {}): Promise<AddI18nResult> {
+  const projectRoot = options.projectRoot ?? (await findProjectRoot(process.cwd()));
+  const manifest = await readCheckedManifest(projectRoot, { fillingI18n: true });
+
+  const component = manifest.spec.components.find((c) => c.name === workerName);
+  if (!component) {
+    throw new Error(`Component "${workerName}" not found in manifest.`);
+  }
+  if (component.type !== 'worker') {
+    throw new Error(
+      `add i18n gives a worker the i18n part, and "${component.type}/${component.name}" is not a worker: only a ` +
+        'worker takes it.',
+    );
+  }
+  const pieces = await i18nPartPieces(projectRoot, component);
+  if (takesI18n(component) && pieces.every((piece) => piece.present)) {
+    return { projectRoot, component, changed: false, kept: [] };
+  }
+  // A worker with the flag or a piece of the part is filled in: what the product changed stays its own.
+  const filling = takesI18n(component) || pieces.some((piece) => piece.present);
+  requireMaxTierShape(manifest.spec.i18n, path.join(projectRoot, '.gco.spec.json'));
+
+  // The worker as it renders without the part: what `package.json` merges against, flag or not.
+  const plain: Component = { ...component };
+  delete plain.i18n;
+  const updatedComponent = withI18n(plain);
+  const plainComponents = manifest.spec.components.map((c) => (c.name === component.name ? plain : c));
+  const allComponents = manifest.spec.components.map((c) => (c.name === component.name ? updatedComponent : c));
+  const workerDir = path.join(projectRoot, component.path);
+  const { files, kept } = await planWorkerI18nFiles(
+    {
+      workerDir,
+      previous: componentRenderContext(manifest, plain, plainComponents),
+      next: componentRenderContext(manifest, updatedComponent, allComponents),
+    },
+    component,
+    filling,
+  );
+
+  await writeWorkerBindingFiles(workerDir, files);
+  await recordComponentI18n(projectRoot, manifest, component.name);
+  if (!(options.skipI18nSync ?? false)) syncProduct(projectRoot);
+
+  return {
+    projectRoot,
+    component: updatedComponent,
+    changed: true,
+    kept: kept.map((file) => path.posix.join(component.path, file)),
+  };
 }

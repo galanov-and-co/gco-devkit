@@ -9,7 +9,6 @@
   "web.offer.line": "ໜ້ານີ້ຍັງມີໃຫ້ອ່ານເປັນພາສາລາວ.",
   "web.offer.link": "ອ່ານເປັນພາສາລາວ",
   "web.offer.close": "ປິດ",
-  "api.greeting": "ສະບາຍດີ, {name}!",
   "error.not_found": "ບໍ່ພົບສິ່ງໃດໃນທີ່ຢູ່ນີ້.",
   "error.invalid_request": "ບໍ່ສາມາດອ່ານຄຳຂໍໄດ້. ກວດສອບສິ່ງທີ່ສົ່ງໄປ ແລ້ວລອງໃໝ່.",
   "error.unauthorized": "ເຂົ້າສູ່ລະບົບເພື່ອສືບຕໍ່.",

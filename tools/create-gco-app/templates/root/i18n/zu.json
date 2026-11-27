@@ -9,7 +9,6 @@
   "web.offer.line": "Leli khasi liyatholakala nangesiZulu.",
   "web.offer.link": "Lifunde ngesiZulu",
   "web.offer.close": "Vala",
-  "api.greeting": "Sawubona, {name}!",
   "error.not_found": "Akutholakalanga lutho kuleli kheli.",
   "error.invalid_request": "Isicelo asikwazanga ukufundwa. Hlola okuthunyelwe bese uzama futhi.",
   "error.unauthorized": "Ngena ngemvume ukuze uqhubeke.",

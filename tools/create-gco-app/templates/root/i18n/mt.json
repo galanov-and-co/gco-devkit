@@ -9,7 +9,6 @@
   "web.offer.line": "Din il-paġna tinsab ukoll bil-Malti.",
   "web.offer.link": "Aqraha bil-Malti",
   "web.offer.close": "Agħlaq",
-  "api.greeting": "Bonġu, {name}!",
   "error.not_found": "Ma nstab xejn f'dan l-indirizz.",
   "error.invalid_request": "It-talba ma setgħetx tinqara. Iċċekkja dak li ntbagħat u erġa' pprova.",
   "error.unauthorized": "Idħol fil-kont tiegħek biex tkompli.",

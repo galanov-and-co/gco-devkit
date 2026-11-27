@@ -9,7 +9,6 @@
   "web.offer.line": "本頁也提供繁體中文版。",
   "web.offer.link": "以繁體中文閱讀",
   "web.offer.close": "關閉",
-  "api.greeting": "您好，{name}！",
   "error.not_found": "這個位址上找不到任何內容。",
   "error.invalid_request": "無法讀取這項請求。請檢查傳送的內容後再試一次。",
   "error.unauthorized": "請登入以繼續。",

@@ -9,7 +9,6 @@
   "web.offer.line": "Dizze side is ek yn it Frysk beskikber.",
   "web.offer.link": "Lês it yn it Frysk",
   "web.offer.close": "Slute",
-  "api.greeting": "Hallo, {name}!",
   "error.not_found": "Op dit adres is neat fûn.",
   "error.invalid_request": "It fersyk koe net lêzen wurde. Kontrolearje wat ferstjoerd is en besykje it nochris.",
   "error.unauthorized": "Meld jo oan om fierder te gean.",

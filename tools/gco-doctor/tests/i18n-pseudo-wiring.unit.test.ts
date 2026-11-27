@@ -80,7 +80,12 @@ function product({ i18n = NEW_SHAPE, components = COMPONENTS, workflows = WIRED,
     org: 'galanov-and-co',
     domain: 'demo.dev',
     i18n,
-    components: Object.entries(components).map(([p, type]) => ({ name: path.basename(p), type, path: p })),
+    // A Worker opts in to i18n with `"i18n": true`, as create-gco-app writes it; `plain-worker` is one without it.
+    components: Object.entries(components).map(([p, type]) =>
+      type === 'plain-worker'
+        ? { name: path.basename(p), type: 'worker', path: p }
+        : { name: path.basename(p), type, path: p, ...(type === 'worker' ? { i18n: true } : {}) },
+    ),
   };
   fs.writeFileSync(path.join(root, '.gco.spec.json'), JSON.stringify(spec));
   for (const p of Object.keys(components)) {
@@ -335,6 +340,14 @@ describe('pseudoWiring', () => {
   it('reads only .yml and .yaml files: a disabled copy does not count', async () => {
     const workflows = without('mobile-app-ci.yml', { 'mobile-app-ci.yml.disabled': WIRED['mobile-app-ci.yml']! });
     expect((await wiring(product({ workflows }))).map((r) => r.resource)).toEqual(['mobile/app']);
+  });
+
+  it('asks a Worker without "i18n": true for no pseudo-scan caller; the i18n Worker beside it is reported', async () => {
+    const root = product({
+      components: { ...COMPONENTS, 'edge/workers/cron': 'plain-worker' },
+      workflows: without('worker-api-ci.yml'),
+    });
+    expect((await wiring(root)).map((r) => r.resource)).toEqual(['edge/workers/api']);
   });
 
   it('reports every component when the product has no workflows and no sweep', async () => {

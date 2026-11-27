@@ -9,7 +9,6 @@
   "web.offer.line": "A pagina disi de na Sranantongo tu.",
   "web.offer.link": "Leisi en na Sranantongo",
   "web.offer.close": "Tapu",
-  "api.greeting": "Odi, {name}!",
   "error.not_found": "Wi no feni notinoti na a adres disi.",
   "error.invalid_request": "Wi no ben man leisi a aksi. Luku san yu seni èn pruberi baka.",
   "error.unauthorized": "Log in fu go doro.",

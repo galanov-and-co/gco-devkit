@@ -9,7 +9,6 @@
   "web.offer.line": "हें पान कोंकणींतय आसा.",
   "web.offer.link": "कोंकणींत वाचात",
   "web.offer.close": "बंद करात",
-  "api.greeting": "नमस्कार, {name}!",
   "error.not_found": "ह्या पत्त्यार कांयच मेळ्ळें ना.",
   "error.invalid_request": "विनंती वाचूंक मेळ्ळी ना. किदें धाडलां तें तपासात आनी परत यत्न करात.",
   "error.unauthorized": "फुडें वचपाक साइन इन करात.",

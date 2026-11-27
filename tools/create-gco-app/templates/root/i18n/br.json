@@ -9,7 +9,6 @@
   "web.offer.line": "Hegerz eo ar bajenn-mañ e brezhoneg ivez.",
   "web.offer.link": "Lennit anezhi e brezhoneg",
   "web.offer.close": "Serriñ",
-  "api.greeting": "Demat, {name} !",
   "error.not_found": "Netra n'eo bet kavet er chomlec'h-mañ.",
   "error.invalid_request": "N'eo ket bet gallet lenn ar goulenn. Gwiriekait ar pezh a zo bet kaset ha klaskit en-dro.",
   "error.unauthorized": "Kevreit evit kenderc'hel.",

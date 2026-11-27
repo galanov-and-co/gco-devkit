@@ -1,20 +1,10 @@
-import { toLocaleTag } from '@galanov-and-co/i18n';
-import { env } from 'cloudflare:workers';
+import { makeAppBindings } from '@tests/helpers/test-env';
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 
 import type { AppBindings } from '@/env';
 import { ApiError } from '@/errors';
 import { greetingRoutes } from '@/greeting';
-import { catalogFor } from '@/i18n/catalog';
-import { DEFAULT_LOCALE } from '@/i18n/locales';
-
-/** The bindings every request to the Worker carries. */
-const BINDINGS = {
-  ASSETS: env.ASSETS,
-  I18N_MODE: 'production',
-  I18N_REFUSE_UNKEPT_DATES: true,
-} satisfies AppBindings['Bindings'];
 
 /** The greeting routes mounted as the Worker mounts them, with every error they throw kept for the test. */
 function appWith(): { request: (path: string) => Promise<Response>; errors: Error[] } {
@@ -27,23 +17,17 @@ function appWith(): { request: (path: string) => Promise<Response>; errors: Erro
   app.route('/greeting', greetingRoutes);
   return {
     errors,
-    request: async (path) =>
-      app.request(path, { headers: { 'Accept-Language': DEFAULT_LOCALE } }, BINDINGS),
+    request: async (path) => app.request(path, {}, makeAppBindings()),
   };
 }
 
 describe('greeting routes', () => {
-  it("greets the name in the request's language", async () => {
+  it('answers with the name it was given, as data', async () => {
     const { request } = appWith();
     const res = await request('/greeting?name=Ada');
-    const t = await catalogFor(env, toLocaleTag(DEFAULT_LOCALE), {
-      mode: 'production',
-      refuseUnkeptDates: true,
-    });
 
     expect(res.status).toBe(200);
-    expect(res.headers.get('Content-Language')).toBe(DEFAULT_LOCALE);
-    await expect(res.text()).resolves.toBe(t('api.greeting', { name: 'Ada' }));
+    await expect(res.json()).resolves.toStrictEqual({ name: 'Ada' });
   });
 
   it.each(['/greeting', '/greeting?name=', '/greeting?name=%20%20'])(

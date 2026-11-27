@@ -9,7 +9,6 @@
   "web.offer.line": "Ana samun wannan shafin a Hausa ma.",
   "web.offer.link": "Karanta shi a Hausa",
   "web.offer.close": "Rufe",
-  "api.greeting": "Sannu, {name}!",
   "error.not_found": "Ba a sami kome a wannan adireshin ba.",
   "error.invalid_request": "Ba a iya karanta buƙatar ba. Ku duba abin da aka aika sannan ku sake gwadawa.",
   "error.unauthorized": "Ku shiga don ci gaba.",

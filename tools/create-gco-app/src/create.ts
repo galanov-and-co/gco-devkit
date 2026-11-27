@@ -55,6 +55,7 @@ import {
 } from './add.js';
 import type { AmbiguouslyUnboundComponent, ComponentType } from './add.js';
 import { assertOnePostgresDatabase, withBoundDatabases } from './manifest/bindings.js';
+import { withI18n } from './manifest/write.js';
 import { DEFAULT_I18N, readCheckedManifest } from './manifest/read.js';
 import type { DatabaseResource, DatabaseType, I18nBlock } from './manifest/read.js';
 import { dropUnshippedLanguages, requireMaxTierShape, syncProduct } from './i18n/product.js';
@@ -89,6 +90,8 @@ export interface CreateOptions {
    * shape: the templates read their languages from what `gco-i18n sync` writes.
    */
   i18n?: I18nBlock;
+  /** The workers, of `components.worker`, that take the i18n part (`--i18n`); every other worker carries no i18n. */
+  localizedWorkers?: string[];
   components: {
     website?: string[];
     worker?: string[];
@@ -631,6 +634,14 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     ...((components.mobile ?? []).map((name) => ['mobile', name] as [ComponentType, string])),
   ];
 
+  // The workers that take the i18n part: each must be one this project creates.
+  const localized = new Set(options.localizedWorkers ?? []);
+  for (const name of localized) {
+    if (!(components.worker ?? []).includes(name)) {
+      throw new Error(`localizedWorkers names "${name}", which is not among the workers this project creates.`);
+    }
+  }
+
   // Fail before creating the target directory: Cloudflare rejects a Worker name over 63
   // characters, and every website and Worker deploys as `<project>-<component>-production`.
   assertWorkerNamesFit(
@@ -657,7 +668,8 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   // lets the README render (step 5) and the F15 notice see the final bindings.
   const requestedComponents: Component[] = componentEntries.map(([type, name]) => {
     const bindings = inferImplicitBinding(type, requestedDatabases);
-    const unbound: Component = { type, name, path: resolveComponentPath(type, name) };
+    const plain: Component = { type, name, path: resolveComponentPath(type, name) };
+    const unbound = type === 'worker' && localized.has(name) ? withI18n(plain) : plain;
     return bindings.length > 0 ? withBoundDatabases(unbound, bindings) : unbound;
   });
 
@@ -725,6 +737,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
       skipProjectCheck: true,
       skipI18nSync: true,
       skipGoModTidy: !(options.goModTidy ?? true),
+      ...(type === 'worker' && localized.has(name) ? { i18n: true } : {}),
     });
   }
 

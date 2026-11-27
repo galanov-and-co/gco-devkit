@@ -9,7 +9,6 @@
   "web.offer.line": "Mababasa rin ang pahinang ito sa Filipino.",
   "web.offer.link": "Basahin ito sa Filipino",
   "web.offer.close": "Isara",
-  "api.greeting": "Kumusta, {name}!",
   "error.not_found": "Walang nakitang anuman sa address na ito.",
   "error.invalid_request": "Hindi mabasa ang kahilingan. Tingnan ang ipinadala at subukang muli.",
   "error.unauthorized": "Mag-sign in para magpatuloy.",

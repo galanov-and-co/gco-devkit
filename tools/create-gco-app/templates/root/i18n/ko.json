@@ -9,7 +9,6 @@
   "web.offer.line": "이 페이지는 한국어로도 제공됩니다.",
   "web.offer.link": "한국어로 읽기",
   "web.offer.close": "닫기",
-  "api.greeting": "{name}님, 안녕하세요!",
   "error.not_found": "해당 주소에서 아무것도 찾을 수 없습니다.",
   "error.invalid_request": "요청을 읽을 수 없습니다. 보낸 내용을 확인하고 다시 시도하세요.",
   "error.unauthorized": "계속하려면 로그인하세요.",

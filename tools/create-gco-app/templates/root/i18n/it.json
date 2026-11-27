@@ -9,7 +9,6 @@
   "web.offer.line": "Questa pagina è disponibile anche in italiano.",
   "web.offer.link": "Leggila in italiano",
   "web.offer.close": "Chiudi",
-  "api.greeting": "Ciao, {name}!",
   "error.not_found": "Non è stato trovato nulla a questo indirizzo.",
   "error.invalid_request": "Non è stato possibile leggere la richiesta. Controlla i dati inviati e riprova.",
   "error.unauthorized": "Accedi per continuare.",

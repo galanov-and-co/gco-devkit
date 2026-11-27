@@ -9,7 +9,6 @@
   "web.offer.line": "এই পৃষ্ঠাটি বাংলাতেও পাওয়া যায়।",
   "web.offer.link": "বাংলায় পড়ুন",
   "web.offer.close": "বন্ধ করুন",
-  "api.greeting": "নমস্কার, {name}!",
   "error.not_found": "এই ঠিকানায় কিছু পাওয়া যায়নি।",
   "error.invalid_request": "অনুরোধটি পড়া গেল না। কী পাঠানো হয়েছে তা দেখে আবার চেষ্টা করুন।",
   "error.unauthorized": "চালিয়ে যেতে সাইন ইন করুন।",

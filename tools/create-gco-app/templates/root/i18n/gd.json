@@ -9,7 +9,6 @@
   "web.offer.line": "Tha an duilleag seo sa Ghàidhlig cuideachd.",
   "web.offer.link": "Leugh i sa Ghàidhlig",
   "web.offer.close": "Leig seachad",
-  "api.greeting": "Halò, {name}!",
   "error.not_found": "Cha deach dad a lorg aig an t-seòladh seo.",
   "error.invalid_request": "Cha ghabh an t-iarrtas a leughadh. Thoir sùil air na chaidh a chur agus feuch ris a-rithist.",
   "error.unauthorized": "Clàraich a-steach airson leantainn air adhart.",

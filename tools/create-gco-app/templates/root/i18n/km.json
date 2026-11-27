@@ -9,7 +9,6 @@
   "web.offer.line": "ទំព័រនេះក៏មានជាភាសាខ្មែរដែរ។",
   "web.offer.link": "អានជាភាសាខ្មែរ",
   "web.offer.close": "បិទ",
-  "api.greeting": "សួស្តី {name}!",
   "error.not_found": "រកមិនឃើញអ្វីនៅអាសយដ្ឋាននេះទេ។",
   "error.invalid_request": "មិនអាចអានសំណើបានទេ។ សូមពិនិត្យអ្វីដែលបានផ្ញើ រួចព្យាយាមម្តងទៀត។",
   "error.unauthorized": "សូមចូលគណនី ដើម្បីបន្ត។",

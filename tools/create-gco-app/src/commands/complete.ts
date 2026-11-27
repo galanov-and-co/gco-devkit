@@ -6,9 +6,10 @@ export const COMPLETE_SUBCOMMAND = '__complete';
 
 const TOP_LEVEL = ['create', 'add', 'dev', 'completion', 'help'];
 const COMPLETION_SHELLS = ['bash', 'zsh'];
-const ADD_VERBS = ['website', 'worker', 'go', 'mobile', 'database', 'schema', 'binding'];
+const ADD_VERBS = ['website', 'worker', 'go', 'mobile', 'database', 'schema', 'binding', 'i18n'];
 const DATABASE_TYPES = ['d1', 'postgres'];
 const ADD_SCHEMA_FLAGS = ['--type'];
+const ADD_WORKER_FLAGS = ['--i18n'];
 const CREATE_FLAGS = [
   '--org',
   '--domain',
@@ -18,6 +19,7 @@ const CREATE_FLAGS = [
   '--mobile',
   '--d1',
   '--postgres',
+  '--i18n',
   '--no-install',
   '--no-git',
   '--no-seed-wiki',
@@ -64,13 +66,17 @@ async function candidatesFor(prev: string[], cur: string): Promise<string[]> {
       return takesType ? DATABASE_TYPES : [];
     }
     if (cur.startsWith('--type=')) return takesType ? DATABASE_TYPES.map((t) => `--type=${t}`) : [];
-    if (cur.startsWith('--')) return takesType && !typed ? ADD_SCHEMA_FLAGS : [];
+    if (cur.startsWith('--')) {
+      if (verb === 'worker' && !typed) return ADD_WORKER_FLAGS;
+      return takesType && !typed ? ADD_SCHEMA_FLAGS : [];
+    }
     const positionalIndex = positional.length - 1;
     if (positionalIndex === 0) return ADD_VERBS;
     if (positionalIndex === 1) {
       if (verb === 'database') return await listAddableDatabaseTypes();
       if (verb === 'schema') return await listDatabaseNames();
       if (verb === 'binding') return await listBindableComponentNames();
+      if (verb === 'i18n') return await listWorkerNames();
       return [];
     }
     if (verb === 'binding') return await listBindingCandidates(positional.slice(2));
@@ -150,6 +156,17 @@ async function listBindableComponentNames(): Promise<string[]> {
     return manifest.spec.components
       .filter((c) => c.type === 'worker' || c.type === 'go')
       .map((c) => c.name);
+  } catch {
+    return [];
+  }
+}
+
+/** The workers: `add i18n` gives one the part, or the pieces it lacks. */
+async function listWorkerNames(): Promise<string[]> {
+  try {
+    const root = await findProjectRoot(process.cwd());
+    const manifest = await readManifest(root);
+    return manifest.spec.components.filter((c) => c.type === 'worker').map((c) => c.name);
   } catch {
     return [];
   }

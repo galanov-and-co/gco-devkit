@@ -9,7 +9,6 @@
   "web.offer.line": "Dispela pes i stap long Tok Pisin tu.",
   "web.offer.link": "Ritim long Tok Pisin",
   "web.offer.close": "Pasim",
-  "api.greeting": "Halo, {name}!",
   "error.not_found": "I no gat samting i stap long dispela adres.",
   "error.invalid_request": "I no inap ritim dispela askim. Lukim gen wanem samting yu salim, na traim gen.",
   "error.unauthorized": "Lokin pastaim bilong go het.",

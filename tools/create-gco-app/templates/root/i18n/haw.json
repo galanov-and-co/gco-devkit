@@ -9,7 +9,6 @@
   "web.offer.line": "Loaʻa pū kēia ʻaoʻao ma ka ʻōlelo Hawaiʻi.",
   "web.offer.link": "E heluhelu ma ka ʻōlelo Hawaiʻi",
   "web.offer.close": "Pani",
-  "api.greeting": "Aloha, {name}!",
   "error.not_found": "ʻAʻohe mea i loaʻa ma kēia wahi.",
   "error.invalid_request": "ʻAʻole hiki ke heluhelu ʻia ka noi. E nānā i ka mea i hoʻouna ʻia a e hoʻāʻo hou.",
   "error.unauthorized": "E komo no ka hoʻomau ʻana.",

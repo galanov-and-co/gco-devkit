@@ -96,7 +96,7 @@ describe('computeCompletions — completion <shell>', () => {
 });
 
 describe('computeCompletions — create', () => {
-  it('emits all 11 flags for "--"', async () => {
+  it('emits all 12 flags for "--"', async () => {
     const result = await computeCompletions(['create', '--']);
     expect(result).toEqual([
       '--org',
@@ -107,6 +107,7 @@ describe('computeCompletions — create', () => {
       '--mobile',
       '--d1',
       '--postgres',
+      '--i18n',
       '--no-install',
       '--no-git',
       '--no-seed-wiki',
@@ -131,10 +132,10 @@ describe('computeCompletions — create', () => {
 });
 
 describe('computeCompletions — add', () => {
-  it('emits the 7 verbs at the verb position', async () => {
+  it('emits the 8 verbs at the verb position', async () => {
     const result = await computeCompletions(['add', '']);
     expect(result.sort()).toEqual(
-      ['binding', 'database', 'website', 'go', 'mobile', 'schema', 'worker'].sort(),
+      ['binding', 'database', 'i18n', 'website', 'go', 'mobile', 'schema', 'worker'].sort(),
     );
   });
 
@@ -175,6 +176,8 @@ describe('computeCompletions — add', () => {
     expect(await computeCompletions(['add', 'schema', '--type', 'd1', 'main', '--'])).toEqual([]);
     expect(await computeCompletions(['add', 'database', '--'])).toEqual([]);
     expect(await computeCompletions(['add', 'binding', 'svc', '--'])).toEqual([]);
+    expect(await computeCompletions(['add', 'worker', 'api', '--'])).toEqual(['--i18n']);
+    expect(await computeCompletions(['add', 'website', 'main', '--'])).toEqual([]);
   });
 
   it('emits d1, postgres after add schema --type', async () => {
@@ -184,7 +187,7 @@ describe('computeCompletions — add', () => {
   });
 
   it('does not count --type and its value as positionals', async () => {
-    const verbs = ['binding', 'database', 'go', 'mobile', 'schema', 'website', 'worker'];
+    const verbs = ['binding', 'database', 'go', 'i18n', 'mobile', 'schema', 'website', 'worker'];
     expect((await computeCompletions(['add', '--type', 'd1', ''])).sort()).toEqual(verbs);
     expect((await computeCompletions(['add', '--type=d1', ''])).sort()).toEqual(verbs);
     // bash splits --type=d1 at the "=" into three words.
@@ -355,7 +358,7 @@ describe('computeCompletions — add schema and add database (dynamic)', () => {
 
 // ─── Dynamic completion: add binding <component> <kind> <target> ─────────────
 
-describe('computeCompletions — add binding (dynamic)', () => {
+describe('computeCompletions — add binding and add i18n (dynamic)', () => {
   let projectRoot: string;
   let originalCwd: string;
 
@@ -371,6 +374,7 @@ describe('computeCompletions — add binding (dynamic)', () => {
         domain: 'test.dev',
         components: [
           { name: 'api', type: 'worker', path: 'edge/workers/api', bindings: [] },
+          { name: 'edge', type: 'worker', path: 'edge/workers/edge', i18n: true },
           { name: 'svc', type: 'go', path: 'server/go/svc', databases: [] },
         ],
         databases: [
@@ -390,7 +394,12 @@ describe('computeCompletions — add binding (dynamic)', () => {
   });
 
   it('offers the components a binding can go on', async () => {
-    expect((await computeCompletions(['add', 'binding', ''])).sort()).toEqual(['api', 'svc']);
+    expect((await computeCompletions(['add', 'binding', ''])).sort()).toEqual(['api', 'edge', 'svc']);
+  });
+
+  it('offers add i18n every worker', async () => {
+    expect(await computeCompletions(['add', 'i18n', ''])).toEqual(['api', 'edge']);
+    expect(await computeCompletions(['add', 'i18n', 'api', ''])).toEqual([]);
   });
 
   it("offers a worker the binding kinds, then that kind's targets", async () => {
@@ -461,6 +470,7 @@ describe('__complete (CLI end-to-end)', () => {
       '--mobile',
       '--d1',
       '--postgres',
+      '--i18n',
       '--no-install',
       '--no-git',
       '--no-seed-wiki',

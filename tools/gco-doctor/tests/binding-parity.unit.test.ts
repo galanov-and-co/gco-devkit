@@ -78,6 +78,30 @@ describe('binding-parity rule', () => {
     expect(await bindingParityRule.run(root, manifest([api('main', 'audit')]))).toEqual([]);
   });
 
+  it('passes an i18n worker with a region: its ASSETS and I18N_MODE above the region are not bindings it compares', async () => {
+    // The tables the worker template writes for a worker scaffolded with i18n, in every environment.
+    const i18nTables = [
+      'name = "api"',
+      '[assets]',
+      'directory = "./public"',
+      'binding = "ASSETS"',
+      '[vars]',
+      'I18N_MODE = "development"',
+      '[env.staging]',
+      'vars = { I18N_MODE = "staging" }',
+      'assets = { directory = "./dist/assets", binding = "ASSETS" }',
+      '[env.production]',
+      'vars = { I18N_MODE = "production" }',
+      'assets = { directory = "./dist/assets", binding = "ASSETS" }',
+      '',
+    ].join('\n');
+    write('edge/workers/api/wrangler.toml', wrangler(ALL_ENVS('main')).replace('name = "api"\n', i18nTables));
+    write('edge/workers/api/src/worker.generated.ts', generated('main'));
+    const worker: Component = { ...api('main'), i18n: true };
+
+    expect(await bindingParityRule.run(root, manifest([worker]))).toEqual([]);
+  });
+
   it('checks nothing in a worker whose wrangler.toml has no region, or that has no wrangler.toml', async () => {
     write('edge/workers/api/wrangler.toml', 'name = "api"\n\n' + d1Block('d1_databases', 'other'));
     const web: Component = { type: 'worker', name: 'web', path: 'edge/workers/web', bindings: [{ kind: 'd1', to: 'main' }] };

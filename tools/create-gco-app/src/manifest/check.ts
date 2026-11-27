@@ -179,6 +179,17 @@ const bindingsResolve: ManifestExpectation = (components, databases) =>
     });
   });
 
+/** A worker's `i18n` is `true`, the i18n part, or absent: `gco-i18n sync` reads nothing else on a worker. */
+const workerI18nIsTrue: ManifestExpectation = (components) =>
+  components
+    .filter((c) => c.type === 'worker' && c.i18n !== undefined && (c.i18n as unknown) !== true)
+    .map((c) => ({
+      mismatch: `Worker "${c.name}" in ${SPEC_FILENAME} has "i18n": ${JSON.stringify(c.i18n)}; a worker records "i18n": true, or nothing.`,
+      fix:
+        `Remove the key; then \`create-gco-app add i18n ${c.name}\` gives it the i18n part, for a worker that shows ` +
+        'people text.',
+    }));
+
 const MANIFEST_EXPECTATIONS: ManifestExpectation[] = [
   noFrontendComponents,
   onePostgresDatabase,
@@ -190,6 +201,7 @@ const MANIFEST_EXPECTATIONS: ManifestExpectation[] = [
   uniqueDatabaseNames,
   uniqueWorkerBindings,
   bindingsResolve,
+  workerI18nIsTrue,
 ];
 
 function manifestMismatches(components: Component[], databases: DatabaseResource[]): Mismatch[] {
@@ -300,21 +312,89 @@ async function workflowMarks(root: string, components: Component[], databases: D
   return found;
 }
 
+/** The i18n part's pieces `checkProject` reads in a worker, relative to its directory. */
+const I18N_PART_FILES = ['src/i18n/request.ts', 'src/i18n/negotiate.ts'];
+const I18N_SYNC_SCRIPT = 'i18n:sync';
+
+/** `a`, `a and b`, `a, b and c`. */
+function inProse(items: string[]): string {
+  return items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)!}`;
+}
+
+/** Each piece of the i18n part `checkProject` reads in `worker`, by its name in a message, and whether it is there. */
+export async function i18nPartPieces(root: string, worker: Component): Promise<{ name: string; present: boolean }[]> {
+  const pieces: { name: string; present: boolean }[] = [];
+  for (const rel of I18N_PART_FILES) {
+    const file = path.posix.join(worker.path, rel);
+    pieces.push({ name: file, present: (await readIfExists(path.join(root, file))) !== undefined });
+  }
+  const pkgFile = path.posix.join(worker.path, 'package.json');
+  const pkg = await readIfExists(path.join(root, pkgFile));
+  const scripts = pkg === undefined ? {} : ((JSON.parse(pkg) as { scripts?: Record<string, unknown> }).scripts ?? {});
+  pieces.push({ name: `"${I18N_SYNC_SCRIPT}" script in ${pkgFile}`, present: I18N_SYNC_SCRIPT in scripts });
+  return pieces;
+}
+
+/** A worker with `"i18n": true` holds every piece of the i18n part; one without holds none. */
+async function workerI18nParts(root: string, components: Component[]): Promise<Mismatch[]> {
+  const found: Mismatch[] = [];
+  for (const worker of components.filter((c) => c.type === 'worker')) {
+    if (!(await isDirectory(root, worker.path))) continue;
+    const pieces = await i18nPartPieces(root, worker);
+    if (worker.i18n === true) {
+      const missing = pieces.filter((p) => !p.present).map((p) => p.name);
+      if (missing.length === 0) continue;
+      found.push({
+        mismatch: `Worker "${worker.name}" records "i18n": true and lacks the i18n part's ${inProse(missing)}.`,
+        fix: `Run \`create-gco-app add i18n ${worker.name}\`, which writes the missing pieces.`,
+      });
+    } else {
+      const held = pieces.filter((p) => p.present).map((p) => p.name);
+      if (held.length === 0) continue;
+      found.push({
+        mismatch:
+          `Worker "${worker.name}" holds the i18n part (${inProse(held)}), and ${SPEC_FILENAME} does not record ` +
+          '"i18n": true for it.',
+        fix: `Write "i18n": true on "${worker.name}" in ${SPEC_FILENAME}.`,
+      });
+    }
+  }
+  return found;
+}
+
+/** What a command about to act tells `checkProject`. */
+export interface CheckOptions {
+  /**
+   * `add i18n` is about to fill in a worker's i18n part: no worker's part is read. Another worker's mismatch is that
+   * worker's own `add i18n` to fix.
+   */
+  fillingI18n?: true;
+}
+
 /** Every way the manifest and the project structure differ from what this version expects. */
-export async function checkProject(root: string, manifest: Pick<ProjectManifest, 'spec'>): Promise<Mismatch[]> {
+export async function checkProject(
+  root: string,
+  manifest: Pick<ProjectManifest, 'spec'>,
+  options: CheckOptions = {},
+): Promise<Mismatch[]> {
   const { components, databases } = manifest.spec;
   const unread = manifestMismatches(components, databases);
   const structure = [...(await recordedPathsExist(root, manifest))];
   // The structure the manifest implies is read only from a manifest this version reads.
   if (unread.length === 0) {
     structure.push(...(await workerGeneratedParts(root, components)));
+    if (options.fillingI18n !== true) structure.push(...(await workerI18nParts(root, components)));
     structure.push(...(await workflowMarks(root, components, databases)));
   }
   return [...unread, ...structure];
 }
 
 /** Run `checkProject` and refuse, naming each mismatch. Every command that acts on a project calls this first. */
-export async function refuseUnexpectedProject(root: string, manifest: Pick<ProjectManifest, 'spec'>): Promise<void> {
-  const found = await checkProject(root, manifest);
+export async function refuseUnexpectedProject(
+  root: string,
+  manifest: Pick<ProjectManifest, 'spec'>,
+  options: CheckOptions = {},
+): Promise<void> {
+  const found = await checkProject(root, manifest, options);
   if (found.length > 0) throw refusal(found);
 }

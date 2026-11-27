@@ -9,7 +9,6 @@
   "web.offer.line": "Šis puslapis yra ir lietuvių kalba.",
   "web.offer.link": "Skaityti lietuvių kalba",
   "web.offer.close": "Uždaryti",
-  "api.greeting": "Sveiki, {name}!",
   "error.not_found": "Šiuo adresu nieko nerasta.",
   "error.invalid_request": "Užklausos nepavyko perskaityti. Patikrinkite, kas išsiųsta, ir bandykite dar kartą.",
   "error.unauthorized": "Prisijunkite, kad galėtumėte tęsti.",

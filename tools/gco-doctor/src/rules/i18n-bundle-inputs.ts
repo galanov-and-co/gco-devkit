@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
+import { carriesI18n } from '../manifest.js';
 import type { Component } from '../manifest.js';
 import type { RuleResult } from '../types.js';
 
@@ -8,8 +9,9 @@ import type { RuleResult } from '../types.js';
  * The bundle-input gate (`gco-i18n bundle-inputs`) refuses a Worker script built from the product's catalogs or
  * FormatJS locale data. Its own build script runs it, so a component whose build does not is built unguarded.
  *
- * It applies to each component whose build makes a Worker script: a `worker`, and a `website` on Astro's
- * Cloudflare adapter (SSR mode). A static website deploys assets only and has no script to check.
+ * It applies to each component whose build makes a Worker script: a `worker` with `"i18n": true`, and a `website`
+ * on Astro's Cloudflare adapter (SSR mode). A static website deploys assets only and has no script to check; a worker
+ * without the flag has no catalog to keep out.
  */
 const GATE = /(?:^|[\s;&|(])gco-i18n\s+bundle-inputs(?:\s|$)/;
 
@@ -52,7 +54,7 @@ function buildsWorkerScript(component: Component, pkg: PackageJson): boolean {
 export async function bundleInputGate(projectRoot: string, components: Component[]): Promise<RuleResult[]> {
   const results: RuleResult[] = [];
   for (const component of components) {
-    if (component.type !== 'worker' && component.type !== 'website') continue;
+    if ((component.type !== 'worker' && component.type !== 'website') || !carriesI18n(component)) continue;
     let pkg: PackageJson;
     try {
       pkg = JSON.parse(await readFile(path.join(projectRoot, component.path, 'package.json'), 'utf-8')) as PackageJson;

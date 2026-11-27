@@ -9,7 +9,6 @@
   "web.offer.line": "本页也提供简体中文版。",
   "web.offer.link": "阅读简体中文版",
   "web.offer.close": "关闭",
-  "api.greeting": "您好，{name}！",
   "error.not_found": "此地址下未找到任何内容。",
   "error.invalid_request": "无法读取该请求。请检查发送的内容后重试。",
   "error.unauthorized": "请登录后继续。",

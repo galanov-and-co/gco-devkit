@@ -66,7 +66,8 @@ const REQUIRED_SCENARIO_SHAPES = [
     components: [
       'website:main',
       'website:admin',
-      'worker:api',
+      // The one worker with the i18n part: the worker i18n rows run on it, and `edge` is the plain shape.
+      'worker:api:localized',
       'worker:edge',
       'go:server',
       'go:worker',
@@ -76,6 +77,10 @@ const REQUIRED_SCENARIO_SHAPES = [
     databases: ['d1:main', 'd1:audit', 'postgres:main'],
   },
 ] as const;
+
+/** A scenario component as the inventory above writes it: `type:name`, then `:localized` for the i18n part. */
+const shapeOf = ({ type, name, localized }: { type: string; name: string; localized?: true }): string =>
+  `${type}:${name}${localized === true ? ':localized' : ''}`;
 
 describe('the acceptance scenario matrix', () => {
   it('carries 13 scenarios: the 12 §9 verification shapes the scaffolder accepts plus full-multi-stack', () => {
@@ -95,7 +100,15 @@ describe('the acceptance scenario matrix', () => {
     const refused = REFUSED_SCENARIOS.find((s) => s.slug === 'full-multi-stack-two-postgres')!;
     const superset = getScenario('full-multi-stack');
     expect(refused.components).toEqual(superset.components);
+    expect(refused.components.map(shapeOf)).toContain('worker:api:localized');
     expect(refused.databases).toEqual([...superset.databases, { type: 'postgres', name: 'analytics' }]);
+  });
+
+  it('gives the i18n part to workers alone', () => {
+    for (const scenario of [...SCENARIOS, ...REFUSED_SCENARIOS]) {
+      const localized = scenario.components.filter((c) => c.localized === true);
+      expect(localized.filter((c) => c.type !== 'worker'), scenario.slug).toEqual([]);
+    }
   });
 
   it('gives no scaffolded scenario a second Postgres database', () => {
@@ -107,7 +120,7 @@ describe('the acceptance scenario matrix', () => {
   it('retains every required scenario slug and material component/database shape', () => {
     const actual = SCENARIOS.map((scenario) => ({
       slug: scenario.slug,
-      components: scenario.components.map(({ type, name }) => `${type}:${name}`),
+      components: scenario.components.map(shapeOf),
       databases: scenario.databases.map(({ type, name }) => `${type}:${name}`),
     }));
 

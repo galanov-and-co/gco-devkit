@@ -952,6 +952,82 @@ describe('checkProject', () => {
     ]);
   });
 
+  describe('a worker with the i18n part, and one without', () => {
+    const I18N_PIECES = ['src/i18n/request.ts', 'src/i18n/negotiate.ts'];
+
+    /** Worker `api`, `"i18n": true` when `flagged`, holding the part's pieces when `pieces`. */
+    async function i18nProject(flagged: boolean, pieces: boolean): Promise<string> {
+      const dir = await projectWith(
+        [{ name: 'api', type: 'worker', path: 'edge/workers/api', ...(flagged ? { i18n: true } : {}) }],
+        [],
+      );
+      await withWorkerFiles(dir, { generated: GENERATED, wrangler: WRANGLER });
+      await mkdir(path.join(dir, 'edge/workers/api/src/i18n'), { recursive: true });
+      const scripts = pieces ? { 'i18n:sync': 'gco-i18n sync --root ../../.. --component api' } : {};
+      await writeFile(path.join(dir, 'edge/workers/api/package.json'), JSON.stringify({ scripts }), 'utf-8');
+      if (pieces) {
+        for (const piece of I18N_PIECES) await writeFile(path.join(dir, 'edge/workers/api', piece), '', 'utf-8');
+      }
+      return dir;
+    }
+
+    it('finds nothing in a worker with the flag and every piece, or with neither', async () => {
+      const localized = await i18nProject(true, true);
+      expect(await checkProject(localized, await readManifest(localized))).toEqual([]);
+      const plain = await i18nProject(false, false);
+      expect(await checkProject(plain, await readManifest(plain))).toEqual([]);
+    });
+
+    it('names each piece a worker with the flag lacks, and the add i18n that writes them', async () => {
+      const dir = await i18nProject(true, false);
+      const found = await checkProject(dir, await readManifest(dir));
+      expect(found).toEqual([
+        {
+          mismatch:
+            'Worker "api" records "i18n": true and lacks the i18n part\'s edge/workers/api/src/i18n/request.ts, ' +
+            'edge/workers/api/src/i18n/negotiate.ts and "i18n:sync" script in edge/workers/api/package.json.',
+          fix: 'Run `create-gco-app add i18n api`, which writes the missing pieces.',
+        },
+      ]);
+    });
+
+    it('names the pieces a worker without the flag holds, and the flag to write by hand', async () => {
+      const dir = await i18nProject(false, true);
+      const found = await checkProject(dir, await readManifest(dir));
+      expect(found).toEqual([
+        {
+          mismatch:
+            'Worker "api" holds the i18n part (edge/workers/api/src/i18n/request.ts, ' +
+            'edge/workers/api/src/i18n/negotiate.ts and "i18n:sync" script in edge/workers/api/package.json), ' +
+            'and .gco.spec.json does not record "i18n": true for it.',
+          fix: 'Write "i18n": true on "api" in .gco.spec.json.',
+        },
+      ]);
+    });
+
+    it("reads no worker's i18n part while add i18n fills one in", async () => {
+      for (const [flagged, pieces] of [
+        [true, false],
+        [false, true],
+      ] as const) {
+        const dir = await i18nProject(flagged, pieces);
+        const manifest = await readManifest(dir);
+        expect(await checkProject(dir, manifest, { fillingI18n: true })).toEqual([]);
+        await expect(readCheckedManifest(dir, { fillingI18n: true })).resolves.toMatchObject({ spec: manifest.spec });
+        await expect(readCheckedManifest(dir)).rejects.toThrow('Worker "api"');
+      }
+    });
+
+    it('refuses an "i18n" on a worker other than true, on every read', async () => {
+      const dir = await projectWith([{ name: 'api', type: 'worker', path: 'edge/workers/api', i18n: { languages: [] } }]);
+      await expect(readCheckedManifest(dir)).rejects.toThrow(
+        'Worker "api" in .gco.spec.json has "i18n": {"languages":[]}; a worker records "i18n": true, or nothing. ' +
+          'Remove the key; then `create-gco-app add i18n api` gives it the i18n part, for a worker that shows people ' +
+          'text.',
+      );
+    });
+  });
+
   it('refuses a frontend component handed to it, with the fix readManifest gives', async () => {
     const dir = await projectWith([]);
     await withDirs(dir, ['frontend/web']);

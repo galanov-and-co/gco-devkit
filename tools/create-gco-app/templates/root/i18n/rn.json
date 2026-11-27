@@ -9,7 +9,6 @@
   "web.offer.line": "Uru rupapuro ruraboneka no mu Kirundi.",
   "web.offer.link": "Rusome mu Kirundi",
   "web.offer.close": "Kuraho",
-  "api.greeting": "Amahoro, {name}!",
   "error.not_found": "Nta kintu cabonetse kuri iyi aderesi.",
   "error.invalid_request": "Icasabwe ntigishoboye gusomwa. Raba ivyarungitswe maze usubire kugerageza.",
   "error.unauthorized": "Injira kugira ubandanye.",

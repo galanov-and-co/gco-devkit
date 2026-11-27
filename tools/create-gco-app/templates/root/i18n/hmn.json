@@ -9,7 +9,6 @@
   "web.offer.line": "Nplooj ntawv no kuj muaj ua lus Hmoob.",
   "web.offer.link": "Nyeem ua lus Hmoob",
   "web.offer.close": "Kaw",
-  "api.greeting": "Nyob zoo, {name}!",
   "error.not_found": "Tsis pom dab tsi ntawm qhov chaw nyob no.",
   "error.invalid_request": "Nyeem tsis tau qhov kev thov. Xyuas tej yam uas xa tuaj thiab sim dua.",
   "error.unauthorized": "Nkag mus kom txuas ntxiv.",

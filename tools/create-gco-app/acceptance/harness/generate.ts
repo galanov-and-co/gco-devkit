@@ -17,6 +17,7 @@
  * The `install` flag drives the lockfile decision — see `generateLockfile`.
  */
 
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createProject } from '../../src/create.js';
 import {
@@ -199,6 +200,7 @@ export async function generateViaCreate(
     targetDir: projectDir,
     components: groupComponents(scenario),
     databases: groupDatabases(scenario),
+    localizedWorkers: localizedWorkers(scenario),
     ...(opts.i18n ? { i18n: opts.i18n } : {}),
     ...(opts.goModTidy === false ? { goModTidy: false } : {}),
     install: false,
@@ -256,6 +258,7 @@ export async function generateViaAdd(
     await addComponent(comp.type, comp.name, {
       projectRoot: projectDir,
       skipInstall: true,
+      ...(comp.localized === true ? { i18n: true } : {}),
     });
   }
 
@@ -373,6 +376,28 @@ function groupComponents(scenario: Scenario): {
   };
 }
 
+/**
+ * Throw unless the scaffold's manifest records `"i18n": true` for worker `name`: a file that reads what only the
+ * i18n part renders fails here, naming the worker, when its scaffold lost the flag.
+ */
+export async function requireLocalizedWorker(projectDir: string, name: string): Promise<void> {
+  const spec = JSON.parse(await readFile(path.join(projectDir, '.gco.spec.json'), 'utf-8')) as {
+    components: { type: string; name: string; i18n?: unknown }[];
+  };
+  const worker = spec.components.find((c) => c.type === 'worker' && c.name === name);
+  if (worker?.i18n !== true) {
+    throw new Error(
+      `worker "${name}" records no "i18n": true in .gco.spec.json: this file reads the i18n part, so its ` +
+        'scaffold must give the worker the part (`--i18n`, a scenario component\'s `localized`).',
+    );
+  }
+}
+
+/** The scenario's workers that take the i18n part: `createProject()`'s `localizedWorkers`, the CLI's `--i18n`. */
+function localizedWorkers(scenario: Scenario): string[] {
+  return scenario.components.filter((c) => c.type === 'worker' && c.localized === true).map((c) => c.name);
+}
+
 /** Group a scenario's databases into the `createProject()` `databases` shape. */
 function groupDatabases(scenario: Scenario): {
   d1?: string[];
@@ -396,6 +421,9 @@ function componentFlags(scenario: Scenario): string[] {
   }
   for (const db of scenario.databases) {
     flags.push(`--${db.type}`, db.name);
+  }
+  for (const name of localizedWorkers(scenario)) {
+    flags.push('--i18n', name);
   }
   return flags;
 }

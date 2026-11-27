@@ -3,6 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parse } from 'yaml';
 
+import { carriesI18n } from '../manifest.js';
 import type { Component } from '../manifest.js';
 import type { RuleResult } from '../types.js';
 
@@ -13,7 +14,8 @@ import type { RuleResult } from '../types.js';
  * - The `en-XA` and `ar-XB` sweep of every website is one file at the product root, `e2e/i18n-sweep.e2e.test.ts`,
  *   which runs only where a workflow calls gco-devkit's `gco-e2e-ci.yml` on the `e2e` directory.
  * - The pseudo scan runs only where a workflow calls gco-devkit's reusable with `enable-pseudo-scan: true` for the
- *   component: a website's CI and production deploy, a Worker's CI and deploy, a mobile app's CI.
+ *   component: a website's CI and production deploy, a Worker's CI and deploy, a mobile app's CI. A Worker without
+ *   `"i18n": true` carries no catalog and is not asked for it.
  *
  * A caller is matched by the gco-devkit reusable it calls (at any ref) and the inputs it passes, never by its own file
  * name, which a product may change. A fork's copy of a reusable is not gco-devkit's, and a job whose `if` is the
@@ -160,7 +162,7 @@ export async function pseudoWiring(projectRoot: string, components: Component[])
       action: `Call galanov-and-co/gco-devkit/.github/workflows/${E2E.reusable}@v1 with \`${E2E.pathInput}: ${E2E_DIR}\``,
     });
   }
-  for (const component of components) {
+  for (const component of components.filter(carriesI18n)) {
     for (const gate of GATES[component.type] ?? []) {
       const reaching = callers.filter((caller) => covers(caller, gate, component.path));
       if (reaching.some(armed)) continue;

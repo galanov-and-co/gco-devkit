@@ -1,4 +1,5 @@
 import { toLocaleTag } from '@galanov-and-co/i18n';
+import { makeTestEnv } from '@tests/helpers/test-env';
 import { env } from 'cloudflare:workers';
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
@@ -6,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { AppBindings } from '@/env';
 import { catalogFor } from '@/i18n/catalog';
 import { DEFAULT_LOCALE, LOCALES, USER_FACING_LOCALES } from '@/i18n/locales';
-import { mergeVary, requestT } from '@/i18n/request';
+import { requestT } from '@/i18n/request';
 
 /** The pseudo-locales `sync` resolves: their catalogs never upload, so the Worker must not pick one. */
 const PSEUDO = LOCALES.filter((tag) => !(USER_FACING_LOCALES as readonly string[]).includes(tag));
@@ -27,11 +28,13 @@ async function get(
 ): Promise<Response> {
   const headers: Record<string, string> = { 'Accept-Language': acceptLanguage };
   if (cookie !== undefined) headers['Cookie'] = cookie;
-  return probe().request('/', { headers }, {
-    ASSETS: env.ASSETS,
-    I18N_MODE: mode,
-    I18N_REFUSE_UNKEPT_DATES: true,
-  } satisfies AppBindings['Bindings']);
+  // Not `makeAppBindings`: a worker scaffolded before workers opted in has none, and `add i18n` never writes
+  // `tests/helpers/test-env.ts`.
+  return probe().request(
+    '/',
+    { headers },
+    { ...makeTestEnv({}, { I18N_MODE: mode }), ASSETS: env.ASSETS },
+  );
 }
 
 describe('requestT', () => {
@@ -68,22 +71,5 @@ describe('requestT', () => {
     });
     expect(res.headers.get('Content-Language')).toBe(other);
     await expect(res.text()).resolves.toBe(expected('error.not_found'));
-  });
-});
-
-describe('mergeVary', () => {
-  it('keeps every header name once, the first spelling and order, over any number of values', () => {
-    expect(mergeVary('Accept-Language, Cookie', 'origin, cookie', 'Accept-Encoding')).toBe(
-      'Accept-Language, Cookie, origin, Accept-Encoding',
-    );
-  });
-
-  it('answers * when any value is *, since the response then varies on everything', () => {
-    expect(mergeVary('Accept-Language, Cookie', '*')).toBe('*');
-  });
-
-  it('skips absent and empty values', () => {
-    expect(mergeVary(null, ' , ', 'Origin', undefined)).toBe('Origin');
-    expect(mergeVary(null)).toBe('');
   });
 });

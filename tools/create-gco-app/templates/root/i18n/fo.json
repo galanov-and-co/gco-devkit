@@ -9,7 +9,6 @@
   "web.offer.line": "Hendan síðan er eisini á føroyskum.",
   "web.offer.link": "Les hana á føroyskum",
   "web.offer.close": "Lat aftur",
-  "api.greeting": "Halló, {name}!",
   "error.not_found": "Einki varð funnið á hesi adressu.",
   "error.invalid_request": "Fyrispurningurin kundi ikki lesast. Kanna, hvat varð sent, og royn aftur.",
   "error.unauthorized": "Rita inn fyri at halda fram.",

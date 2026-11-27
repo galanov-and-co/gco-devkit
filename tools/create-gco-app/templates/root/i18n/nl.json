@@ -9,7 +9,6 @@
   "web.offer.line": "Deze pagina is er ook in het Nederlands.",
   "web.offer.link": "Lees de pagina in het Nederlands",
   "web.offer.close": "Sluiten",
-  "api.greeting": "Hallo, {name}!",
   "error.not_found": "Op dit adres is niets gevonden.",
   "error.invalid_request": "De aanvraag kon niet worden gelezen. Controleer wat er is verzonden en probeer het opnieuw.",
   "error.unauthorized": "Log in om door te gaan.",

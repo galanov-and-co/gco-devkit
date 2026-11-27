@@ -9,7 +9,6 @@
   "web.offer.line": "ਇਹ ਪੰਨਾ ਪੰਜਾਬੀ ਵਿੱਚ ਵੀ ਉਪਲਬਧ ਹੈ।",
   "web.offer.link": "ਇਸ ਨੂੰ ਪੰਜਾਬੀ ਵਿੱਚ ਪੜ੍ਹੋ",
   "web.offer.close": "ਹਟਾਓ",
-  "api.greeting": "ਹੈਲੋ, {name}!",
   "error.not_found": "ਇਸ ਪਤੇ ਉੱਤੇ ਕੁਝ ਨਹੀਂ ਮਿਲਿਆ।",
   "error.invalid_request": "ਬੇਨਤੀ ਪੜ੍ਹੀ ਨਹੀਂ ਜਾ ਸਕੀ। ਜੋ ਭੇਜਿਆ ਗਿਆ ਸੀ ਉਸ ਦੀ ਜਾਂਚ ਕਰੋ ਅਤੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
   "error.unauthorized": "ਜਾਰੀ ਰੱਖਣ ਲਈ ਸਾਈਨ ਇਨ ਕਰੋ।",

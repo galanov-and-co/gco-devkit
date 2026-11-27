@@ -9,7 +9,6 @@
   "web.offer.line": "このページは日本語でもご覧いただけます。",
   "web.offer.link": "日本語で読む",
   "web.offer.close": "閉じる",
-  "api.greeting": "こんにちは、{name} さん！",
   "error.not_found": "このアドレスには何も見つかりませんでした。",
   "error.invalid_request": "リクエストを読み取れませんでした。送信内容を確認して、もう一度お試しください。",
   "error.unauthorized": "続行するにはサインインしてください。",

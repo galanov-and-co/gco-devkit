@@ -9,7 +9,6 @@
   "web.offer.line": "Táto stránka je dostupná aj v slovenčine.",
   "web.offer.link": "Prečítajte si ju v slovenčine",
   "web.offer.close": "Zavrieť",
-  "api.greeting": "Ahoj, {name}!",
   "error.not_found": "Na tejto adrese sa nič nenašlo.",
   "error.invalid_request": "Požiadavku sa nepodarilo prečítať. Skontrolujte odoslané údaje a skúste to znova.",
   "error.unauthorized": "Ak chcete pokračovať, prihláste sa.",
