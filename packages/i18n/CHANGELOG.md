@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.9.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.8.0...i18n-v3.9.0) (2026-11-27)
+
+
+### Features
+
+* workers opt in to i18n ([#1620](https://github.com/galanov-and-co/gco-devkit/issues/1620)) ([065d850](https://github.com/galanov-and-co/gco-devkit/commit/065d8504bfb610638581e22a724fa96cf40ea959))
+
+
+### Bug Fixes
+
+* **create-gco-app:** SSR template gaps: page checks read the built Worker, sitemap, build-tool gate ([#1608](https://github.com/galanov-and-co/gco-devkit/issues/1608)) ([1274120](https://github.com/galanov-and-co/gco-devkit/commit/127412024923868e6eba1c0df5cd162ccb48df32))
+
 ## [3.8.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.7.1...i18n-v3.8.0) (2026-11-25)
 
 
