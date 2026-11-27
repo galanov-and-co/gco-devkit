@@ -21,6 +21,8 @@ const WORKFLOW = path.join(DEVKIT_ROOT, '.github/workflows/gco-frontend-ci.yml')
 
 const UPLOADED_SUFFIX = '${{ steps.artifact-suffix.outputs.value }}';
 const DOWNLOADED_SUFFIX = '${{ needs.setup.outputs.artifact-suffix }}';
+/** The composite's suffix as a later step of the build job reads it (`build` is the composite's step id). */
+const BUILD_JOB_SUFFIX = '${{ steps.build.outputs.artifact-suffix }}';
 
 interface Step {
   id?: string;
@@ -124,8 +126,27 @@ describe('the artifact suffix the composite uploads by and the workflow download
       expect(new Set(reads)).toEqual(new Set([`${prefix}${DOWNLOADED_SUFFIX}`]));
     }
 
+    // The build job uploads the served pages after the composite, by the suffix the composite outputs.
+    const composite = parseYaml(await readFile(COMPOSITE, 'utf-8')) as {
+      outputs: Record<string, { value: string }>;
+    };
+    expect(composite.outputs['artifact-suffix']?.value).toBe(UPLOADED_SUFFIX);
+    const buildJobUploads = Object.values(await workflowJobs())
+      .flatMap((job) => job.steps ?? [])
+      .filter((step) => (step.uses ?? '').startsWith('actions/upload-artifact'))
+      .map((step) => step.with?.name ?? '')
+      .filter((name) => name.endsWith(BUILD_JOB_SUFFIX));
+    expect(buildJobUploads).toEqual([`frontend-served-pages-${BUILD_JOB_SUFFIX}`]);
+    for (const name of buildJobUploads) {
+      const prefix = name.slice(0, -BUILD_JOB_SUFFIX.length);
+      expect(downloaded, `no job downloads \`${prefix}*\``).toContain(`${prefix}${DOWNLOADED_SUFFIX}`);
+    }
+
     // And the other way: a download whose prefix matches no upload is a missing artifact too.
-    const prefixes = uploaded.map((name) => name.slice(0, -UPLOADED_SUFFIX.length));
+    const prefixes = [
+      ...uploaded.map((name) => name.slice(0, -UPLOADED_SUFFIX.length)),
+      ...buildJobUploads.map((name) => name.slice(0, -BUILD_JOB_SUFFIX.length)),
+    ];
     for (const name of downloaded) {
       expect(name.endsWith(DOWNLOADED_SUFFIX), name).toBe(true);
       expect(prefixes, `\`${name}\` downloads nothing the composite uploads`).toContain(

@@ -116,6 +116,7 @@ jobs:
     timeout-minutes: 30
     outputs:
       dist-uploaded: ${{ steps.build.outputs.dist-artifact-id }}
+      served-pages-uploaded: ${{ steps.served-pages.outputs.artifact-id }}
     steps:
       # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
@@ -165,6 +166,24 @@ jobs:
             exit 0
           fi
           pnpm run test:build
+
+      # In SSR mode `test:build` rendered every page through the built Worker into `.astro/served-pages/`, and
+      # `.astro/served-pages.key.json` names the build (`scripts/served-pages.ts`). Page Weight Budgets and SEO
+      # Validation download them and read them instead of rendering every page again; the key keeps them from reading
+      # pages of another build. Static mode and a project without the key upload nothing, and those jobs render as before.
+      # Only the HTML: the client assets are in the dist artifact. Retention 1: only later jobs of this run read it.
+      - name: Upload served pages
+        id: served-pages
+        if: hashFiles(format('{0}/.astro/served-pages.key.json', inputs.frontend-path)) != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-served-pages-${{ steps.build.outputs.artifact-suffix }}
+          path: |
+            ${{ inputs.frontend-path }}/.astro/served-pages.key.json
+            ${{ inputs.frontend-path }}/.astro/served-pages/**/*.html
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
 
   unit_tests:
     name: Unit Tests
@@ -430,6 +449,14 @@ jobs:
         with:
           name: frontend-dist-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.frontend-path }}/dist
+
+      # The pages Build Frontend rendered from this build (see its Upload served pages step).
+      - name: Download served pages
+        if: needs.build_frontend.outputs.served-pages-uploaded != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-served-pages-${{ needs.setup.outputs.artifact-suffix }}
+          path: ${{ inputs.frontend-path }}/.astro
 
       - name: Run page weight budgets check
         run: pnpm run performance:page-weight
@@ -832,6 +859,14 @@ jobs:
         with:
           name: frontend-dist-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.frontend-path }}/dist
+
+      # The pages Build Frontend rendered from this build (see its Upload served pages step).
+      - name: Download served pages
+        if: needs.build_frontend.outputs.served-pages-uploaded != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-served-pages-${{ needs.setup.outputs.artifact-suffix }}
+          path: ${{ inputs.frontend-path }}/.astro
 
       - name: Run SEO validation
         run: pnpm run seo:check

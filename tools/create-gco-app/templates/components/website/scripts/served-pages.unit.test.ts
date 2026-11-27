@@ -1,15 +1,18 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { COMPONENT_ROOT } from '../src/i18n/component-root.ts';
 import { FRONTEND_MODE_FILE } from './frontend-mode.ts';
 import {
+  buildKey,
   fetchPages,
   pageFile,
   recordedPaths,
+  SERVED_PAGES_DIR,
+  SERVED_PAGES_KEY,
   servedPages,
   sitemapLocs,
   ssrBuildPaths,
@@ -93,6 +96,62 @@ describe('servedPages', () => {
   it('reads dist/ in static mode, starting no Worker', async () => {
     const componentDir = website({ [FRONTEND_MODE_FILE]: "export * from './modes/static.ts';\n" });
     expect(await servedPages(componentDir)).toBe(path.join(componentDir, 'dist'));
+  });
+
+  /** An SSR website whose build holds one client asset and no Worker config, with a page served earlier. */
+  function served(build: (componentDir: string) => string): string {
+    const componentDir = website({
+      [FRONTEND_MODE_FILE]: "export * from './modes/ssr-workers.ts';\n",
+      [path.join('dist', COMPONENT_ROOT, 'client', 'app.css')]: 'body{}',
+      [path.join(SERVED_PAGES_DIR, 'en', 'index.html')]: '<html>en</html>',
+    });
+    writeFileSync(
+      path.join(componentDir, SERVED_PAGES_KEY),
+      JSON.stringify({ build: build(componentDir), pages: 1 }),
+    );
+    return componentDir;
+  }
+
+  it('reads the pages rendered from this build, starting no Worker', async () => {
+    const componentDir = served(buildKey);
+    const root = path.join(componentDir, SERVED_PAGES_DIR);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    expect(await servedPages(componentDir)).toBe(root);
+    expect(log).toHaveBeenCalledWith(
+      `served-pages: 1 page(s) rendered from this build earlier, read from ${SERVED_PAGES_DIR}/`,
+    );
+    log.mockRestore();
+    expect(readFileSync(path.join(root, 'en', 'index.html'), 'utf8')).toBe('<html>en</html>');
+    expect(readFileSync(path.join(root, 'app.css'), 'utf8')).toBe('body{}');
+  });
+
+  it('deletes the pages rendered from another build and renders again', async () => {
+    const componentDir = served(() => 'another build');
+    await expect(servedPages(componentDir)).rejects.toThrow(/server\/wrangler\.json is missing/);
+    expect(existsSync(path.join(componentDir, SERVED_PAGES_DIR, 'en', 'index.html'))).toBe(false);
+    expect(existsSync(path.join(componentDir, SERVED_PAGES_KEY))).toBe(false);
+  });
+});
+
+describe('buildKey', () => {
+  it("changes with any file's path or bytes in the build", () => {
+    const componentDir = website({ [path.join('dist', COMPONENT_ROOT, 'client', 'a.js')]: 'a' });
+    const first = buildKey(componentDir);
+    expect(buildKey(componentDir)).toBe(first);
+    writeFileSync(path.join(componentDir, 'dist', COMPONENT_ROOT, 'client', 'a.js'), 'b');
+    const edited = buildKey(componentDir);
+    expect(edited).not.toBe(first);
+    writeFileSync(path.join(componentDir, 'dist', COMPONENT_ROOT, 'client', 'b.js'), '');
+    expect(buildKey(componentDir)).not.toBe(edited);
+  });
+
+  it('leaves out the state `wrangler dev` keeps beside the config', () => {
+    const componentDir = website({ [path.join('dist', COMPONENT_ROOT, 'client', 'a.js')]: 'a' });
+    const before = buildKey(componentDir);
+    const state = path.join(componentDir, 'dist', COMPONENT_ROOT, 'server', '.wrangler', 'state');
+    mkdirSync(state, { recursive: true });
+    writeFileSync(path.join(state, 'metadata.sqlite'), 'x');
+    expect(buildKey(componentDir)).toBe(before);
   });
 });
 

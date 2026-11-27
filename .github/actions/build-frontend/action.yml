@@ -18,6 +18,9 @@ outputs:
   astro-types-artifact-id:
     description: 'ID of the uploaded .astro artifact'
     value: ${{ steps.upload-astro-types.outputs.artifact-id }}
+  artifact-suffix:
+    description: 'The per-website suffix of the artifact names'
+    value: ${{ steps.artifact-suffix.outputs.value }}
 
 runs:
   using: 'composite'

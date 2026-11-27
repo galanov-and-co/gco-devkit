@@ -226,6 +226,8 @@ async function stagingRule(cwd: string): Promise<string> {
 
 /** What `scripts/served-pages.ts` prints once it has written the pages the built Worker served. */
 const SERVED = /^served-pages: (\d+) page\(s\) served by the built Worker/m;
+/** What it prints when it reads the pages an earlier run rendered from the same build, starting no Worker. */
+const READ_AGAIN = /^served-pages: (\d+) page\(s\) rendered from this build earlier/m;
 
 /** The installed wrangler meets the peer range of the `@cloudflare/vite-plugin` that `@astrojs/cloudflare` installs. */
 async function expectWranglerPeer(cwd: string): Promise<void> {
@@ -247,8 +249,8 @@ async function expectWranglerPeer(cwd: string): Promise<void> {
 
 /**
  * The checks that read pages, in SSR mode, where the build writes none: each reads the page the built Worker serves
- * for every served language (`scripts/served-pages.ts`), and passes. One at a time: each writes the served pages
- * into the same directory.
+ * for every served language (`scripts/served-pages.ts`), and passes. `test:build` renders them; the checks after it
+ * read the same pages again, as CI's page checks read Build Website's (`gco-website-ci.yml`). One at a time.
  */
 async function expectServedPageChecks(cwd: string, locales: readonly string[]): Promise<void> {
   const timeout = 12 * 60_000;
@@ -265,7 +267,7 @@ async function expectServedPageChecks(cwd: string, locales: readonly string[]): 
   for (const { label, result } of runs) {
     expect(result.exitCode, commandFailureMessage(`ssr ${label}`, result, timeout)).toBe(0);
     expect(
-      Number(SERVED.exec(result.output)?.[1]),
+      Number((label === 'test:build' ? SERVED : READ_AGAIN).exec(result.output)?.[1]),
       `ssr ${label} did not read the Worker's page of every served language:\n${result.output.slice(-3000)}`,
     ).toBe(locales.length);
   }
