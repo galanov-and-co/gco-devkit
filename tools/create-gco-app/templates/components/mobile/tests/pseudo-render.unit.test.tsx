@@ -21,7 +21,8 @@
  * registry of its own, the polyfill, then the app's own startup call,
  * `activate`, for that language and no other. Each set's output is compared
  * with Node's own ICU, captured before the polyfill, as the CLDR reference,
- * and the verdict must equal the registry's committed `hermes-ios` capability.
+ * and the verdict must equal the registry's committed `hermes-ios` and
+ * `hermes-android` capabilities: both run the same polyfill on the same data.
  * A runtime upgrade that adds or drops data turns it red. Only where the
  * registry measured Node itself as usable is Node a reference; the collator is
  * native on Hermes, not the polyfill, so jest cannot probe it.
@@ -360,10 +361,12 @@ describe('Intl capabilities on Hermes', () => {
         if (!capabilities.node[set]) continue;
         judged += 1;
         const usable = app[set] === reference[set];
-        if (usable !== capabilities['hermes-ios'][set]) {
-          differ.push(
-            `${tag} ${set}: registry ${String(capabilities['hermes-ios'][set])}, probe ${String(usable)} (${app[set]} / ${reference[set]})`,
-          );
+        for (const engine of ['hermes-ios', 'hermes-android'] as const) {
+          if (usable !== capabilities[engine][set]) {
+            differ.push(
+              `${tag} ${set}: ${engine} ${String(capabilities[engine][set])}, probe ${String(usable)} (${app[set]} / ${reference[set]})`,
+            );
+          }
         }
       }
     }
