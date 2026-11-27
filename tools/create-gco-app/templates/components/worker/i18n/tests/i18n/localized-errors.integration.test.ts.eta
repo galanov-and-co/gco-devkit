@@ -1,6 +1,6 @@
 import { toLocaleTag } from '@galanov-and-co/i18n';
 import type { Mode } from '@galanov-and-co/i18n/registry';
-import { makeAppBindings } from '@tests/helpers/test-env';
+import { makeTestEnv } from '@tests/helpers/test-env';
 import { env } from 'cloudflare:workers';
 import type { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
@@ -15,8 +15,10 @@ import app, { createApp } from '@/index';
 const PSEUDO = LOCALES.filter((tag) => !(USER_FACING_LOCALES as readonly string[]).includes(tag));
 
 /**
- * A request in `mode`, with the bindings `makeAppBindings` makes: date options outside the kept sets throw in every
- * mode, so a response that formats one fails here before production prints a kept set in its place.
+ * A request in `mode`, with the env `makeTestEnv` makes and the part's `ASSETS`: date options outside the kept sets
+ * throw in every mode, so a response that formats one fails here before production prints a kept set in its place.
+ * Not `makeAppBindings`: a worker scaffolded before workers opted in has none, and `add i18n` never writes
+ * `tests/helpers/test-env.ts`.
  */
 function request(
   path: string,
@@ -28,7 +30,7 @@ function request(
     worker.request(
       `/edge/<%= it.componentName %>${path}`,
       { headers: { 'Accept-Language': acceptLanguage } },
-      makeAppBindings({ I18N_MODE: mode }),
+      { ...makeTestEnv({}, { I18N_MODE: mode }), ASSETS: env.ASSETS },
     ),
   );
 }

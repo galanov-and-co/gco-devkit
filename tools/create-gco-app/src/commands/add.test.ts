@@ -1,6 +1,6 @@
 import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addComponent, addDatabase, addI18n, addSchema } from '../add.js';
+import { addComponent, addDatabase, addI18n, addI18nNotice, addSchema } from '../add.js';
 import type { AddComponentResult } from '../add.js';
 import { registerAdd } from './add.js';
 
@@ -9,8 +9,14 @@ vi.mock('../add.js', () => ({
   addComponent: vi.fn(),
   addDatabase: vi.fn(),
   addI18n: vi.fn(() =>
-    Promise.resolve({ projectRoot: '/p', component: { type: 'worker', name: 'api', path: 'edge/workers/api' }, changed: true }),
+    Promise.resolve({
+      projectRoot: '/p',
+      component: { type: 'worker', name: 'api', path: 'edge/workers/api' },
+      changed: true,
+      kept: [],
+    }),
   ),
+  addI18nNotice: vi.fn(() => 'the add i18n notice'),
   addSchema: vi.fn(() =>
     Promise.resolve({
       projectRoot: '/p',
@@ -182,6 +188,8 @@ describe('add i18n and --i18n', () => {
     const r = await runAdd('i18n', 'api');
     expect(r.exitCode).toBe(0);
     expect(addI18n).toHaveBeenCalledExactlyOnceWith('api');
+    expect(addI18nNotice).toHaveBeenCalledExactlyOnceWith(await vi.mocked(addI18n).mock.results[0]!.value);
+    expect(console.log).toHaveBeenCalledWith('\nthe add i18n notice');
   });
 
   it('refuses add i18n with more than one name, before calling it', async () => {

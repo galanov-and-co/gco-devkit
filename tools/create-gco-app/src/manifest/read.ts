@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Component } from '../engine/template.js';
 import { assertManifestExpected, refuseUnexpectedProject } from './check.js';
+import type { CheckOptions } from './check.js';
 import { SPEC_FILENAME } from './find.js';
 
 export type DatabaseType = 'd1' | 'postgres';
@@ -102,8 +103,8 @@ export async function readManifest(projectRoot: string): Promise<ProjectManifest
 }
 
 /** Read the manifest for a command about to act: one refusal names every manifest and structure mismatch. */
-export async function readCheckedManifest(projectRoot: string): Promise<ProjectManifest> {
+export async function readCheckedManifest(projectRoot: string, options: CheckOptions = {}): Promise<ProjectManifest> {
   const { specName, spec } = await parseSpec(projectRoot);
-  await refuseUnexpectedProject(projectRoot, { spec });
+  await refuseUnexpectedProject(projectRoot, { spec }, options);
   return { name: await projectName(projectRoot, specName), spec };
 }

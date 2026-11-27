@@ -76,7 +76,7 @@ async function candidatesFor(prev: string[], cur: string): Promise<string[]> {
       if (verb === 'database') return await listAddableDatabaseTypes();
       if (verb === 'schema') return await listDatabaseNames();
       if (verb === 'binding') return await listBindableComponentNames();
-      if (verb === 'i18n') return await listPlainWorkerNames();
+      if (verb === 'i18n') return await listWorkerNames();
       return [];
     }
     if (verb === 'binding') return await listBindingCandidates(positional.slice(2));
@@ -161,12 +161,12 @@ async function listBindableComponentNames(): Promise<string[]> {
   }
 }
 
-/** The workers without the i18n part: the ones `add i18n` gives it to. */
-async function listPlainWorkerNames(): Promise<string[]> {
+/** The workers: `add i18n` gives one the part, or the pieces it lacks. */
+async function listWorkerNames(): Promise<string[]> {
   try {
     const root = await findProjectRoot(process.cwd());
     const manifest = await readManifest(root);
-    return manifest.spec.components.filter((c) => c.type === 'worker' && c.i18n !== true).map((c) => c.name);
+    return manifest.spec.components.filter((c) => c.type === 'worker').map((c) => c.name);
   } catch {
     return [];
   }

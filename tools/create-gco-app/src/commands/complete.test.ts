@@ -397,8 +397,8 @@ describe('computeCompletions — add binding and add i18n (dynamic)', () => {
     expect((await computeCompletions(['add', 'binding', ''])).sort()).toEqual(['api', 'edge', 'svc']);
   });
 
-  it('offers add i18n the workers without the i18n part', async () => {
-    expect(await computeCompletions(['add', 'i18n', ''])).toEqual(['api']);
+  it('offers add i18n every worker', async () => {
+    expect(await computeCompletions(['add', 'i18n', ''])).toEqual(['api', 'edge']);
     expect(await computeCompletions(['add', 'i18n', 'api', ''])).toEqual([]);
   });
 

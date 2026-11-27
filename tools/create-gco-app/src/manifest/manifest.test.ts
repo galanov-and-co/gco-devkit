@@ -985,28 +985,37 @@ describe('checkProject', () => {
         {
           mismatch:
             'Worker "api" records "i18n": true and lacks the i18n part\'s edge/workers/api/src/i18n/request.ts, ' +
-            'edge/workers/api/src/i18n/negotiate.ts and the "i18n:sync" script in edge/workers/api/package.json.',
-          fix:
-            'Remove "i18n" from "api" in .gco.spec.json and run `create-gco-app add i18n api`, which writes the ' +
-            'part; or remove "i18n" alone, for a worker without it.',
+            'edge/workers/api/src/i18n/negotiate.ts and "i18n:sync" script in edge/workers/api/package.json.',
+          fix: 'Run `create-gco-app add i18n api`, which writes the missing pieces.',
         },
       ]);
     });
 
-    it('names the pieces a worker without the flag holds, and the flag that keeps them', async () => {
+    it('names the pieces a worker without the flag holds, and the flag to write by hand', async () => {
       const dir = await i18nProject(false, true);
       const found = await checkProject(dir, await readManifest(dir));
       expect(found).toEqual([
         {
           mismatch:
             'Worker "api" holds the i18n part (edge/workers/api/src/i18n/request.ts, ' +
-            'edge/workers/api/src/i18n/negotiate.ts and the "i18n:sync" script in edge/workers/api/package.json), ' +
+            'edge/workers/api/src/i18n/negotiate.ts and "i18n:sync" script in edge/workers/api/package.json), ' +
             'and .gco.spec.json does not record "i18n": true for it.',
-          fix:
-            'Write "i18n": true in "api"\'s entry in .gco.spec.json to keep the part, as a worker scaffolded before ' +
-            'workers opted in to i18n needs; or delete those pieces.',
+          fix: 'Write "i18n": true on "api" in .gco.spec.json.',
         },
       ]);
+    });
+
+    it("reads no worker's i18n part while add i18n fills one in", async () => {
+      for (const [flagged, pieces] of [
+        [true, false],
+        [false, true],
+      ] as const) {
+        const dir = await i18nProject(flagged, pieces);
+        const manifest = await readManifest(dir);
+        expect(await checkProject(dir, manifest, { fillingI18n: true })).toEqual([]);
+        await expect(readCheckedManifest(dir, { fillingI18n: true })).resolves.toMatchObject({ spec: manifest.spec });
+        await expect(readCheckedManifest(dir)).rejects.toThrow('Worker "api"');
+      }
     });
 
     it('refuses an "i18n" on a worker other than true, on every read', async () => {

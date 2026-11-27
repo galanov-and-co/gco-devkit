@@ -4,6 +4,7 @@ import {
   addComponent,
   addDatabase,
   addI18n,
+  addI18nNotice,
   addSchema,
   formatUnboundNotice,
 } from '../add.js';
@@ -81,13 +82,7 @@ export function registerAdd(program: Command): void {
         }
       } else if (verb === 'i18n') {
         try {
-          const result = await addI18n(arg1);
-          console.log(
-            result.changed
-              ? `\nGave worker/${result.component.name} the i18n part in ${result.projectRoot}; run \`pnpm install\` for its packages.`
-              : `\nworker/${result.component.name} already has the i18n part: nothing changed. If the sync that ` +
-                `gave it the part failed, run \`pnpm i18n:sync\` in ${result.component.path}.`,
-          );
+          console.log(`\n${addI18nNotice(await addI18n(arg1))}`);
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           console.error(`Error: ${message}`);

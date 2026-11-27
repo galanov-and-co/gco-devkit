@@ -4,6 +4,7 @@
  * each hand-filled `database_id`; and `package.json`'s entries by key. Every byte of the worker
  * outside those is the product's and is left as it is.
  */
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -31,6 +32,11 @@ async function renderWorkerTemplate(rel: string, context: TemplateContext): Prom
   return renderTemplate(template, context);
 }
 
+/** The text the template file at `source` gives `rel`: rendered for an `.eta` template, as it is otherwise. */
+async function renderPart(rel: string, source: string, context: TemplateContext): Promise<string> {
+  return rel.endsWith('.eta') ? renderTemplate(source, context) : readFile(source, 'utf-8');
+}
+
 function sectionOf(pkg: PackageJson, key: string): Section {
   const value = pkg[key];
   return value !== null && typeof value === 'object' ? (value as Section) : {};
@@ -39,9 +45,10 @@ function sectionOf(pkg: PackageJson, key: string): Section {
 /**
  * `existing` with each entry `next` adds or changes against `previous` set, at the place `next`
  * renders it, and each entry `next` drops removed where `existing` still holds `previous`'s value.
- * An entry the product added or edited is left alone.
+ * An entry the product added or edited is left alone. With `onlyAbsent`, only the entries `existing`
+ * lacks are added: none is changed or removed.
  */
-function mergeSection(existing: Section, previous: Section, next: Section): Section {
+function mergeSection(existing: Section, previous: Section, next: Section, onlyAbsent: boolean): Section {
   const merged = Object.entries(existing);
   const at = (key: string): number => merged.findIndex(([name]) => name === key);
   const nextKeys = Object.keys(next);
@@ -50,7 +57,7 @@ function mergeSection(existing: Section, previous: Section, next: Section): Sect
     const value = next[key]!;
     const found = at(key);
     if (found !== -1) {
-      merged[found] = [key, value];
+      if (!onlyAbsent) merged[found] = [key, value];
       return;
     }
     // After the nearest key `next` renders before this one that `existing` holds; first when none.
@@ -58,20 +65,23 @@ function mergeSection(existing: Section, previous: Section, next: Section): Sect
     merged.splice(before === undefined ? 0 : before + 1, 0, [key, value]);
   });
   for (const key of Object.keys(previous)) {
-    if (key in next) continue;
+    if (onlyAbsent || key in next) continue;
     const found = at(key);
     if (found !== -1 && merged[found]![1] === previous[key]) merged.splice(found, 1);
   }
   return Object.fromEntries(merged);
 }
 
-/** The worker's `package.json` text with `next`'s changes against `previous` written by key. */
-export function mergePackageJson(existing: string, previous: string, next: string): string {
+/**
+ * The worker's `package.json` text with `next`'s changes against `previous` written by key; with `onlyAbsent`, only
+ * the entries it lacks.
+ */
+export function mergePackageJson(existing: string, previous: string, next: string, onlyAbsent = false): string {
   const pkg = JSON.parse(existing) as PackageJson;
   const before = JSON.parse(previous) as PackageJson;
   const after = JSON.parse(next) as PackageJson;
   for (const key of KEYED_SECTIONS) {
-    const merged = mergeSection(sectionOf(pkg, key), sectionOf(before, key), sectionOf(after, key));
+    const merged = mergeSection(sectionOf(pkg, key), sectionOf(before, key), sectionOf(after, key), onlyAbsent);
     if (key in pkg || Object.keys(merged).length > 0) pkg[key] = merged;
   }
   return `${JSON.stringify(pkg, null, 2)}\n`;
@@ -122,24 +132,40 @@ export async function writeWorkerBindingFiles(workerDir: string, files: Map<stri
 }
 
 /**
- * The files `add i18n` will write for a worker, as text: the i18n part's own files, rendered; the generated file;
- * `package.json`'s entries by key; and `wrangler.toml` with the part's keys set by key outside the bindings region
- * (`setI18nWranglerKeys`), refusing before any write a file it cannot edit (naming it). `write.previous` renders
- * the worker without the part, `write.next` with it.
+ * The files `add i18n` will write for a worker, as text: the i18n part's own files, rendered, but for a file only the
+ * part has that the worker holds already, which is the product's; the generated file; `package.json`'s entries by
+ * key; and `wrangler.toml` with the part's keys set by key outside the bindings region (`setI18nWranglerKeys`),
+ * refusing before any write a file it cannot edit (naming it). `write.previous` renders the worker without the part,
+ * `write.next` with it. When `filling` in a part the worker has the flag or a piece of, a file the part ships in place
+ * of the worker's is kept where the product changed it from the role's render (`write.previous`), and named in `kept`
+ * where it differs from the part's render too; `package.json` gains only the entries it lacks.
  */
 export async function planWorkerI18nFiles(
   write: WorkerBindingWrite,
   worker: { name: string; path: string },
-): Promise<Map<string, string>> {
+  filling: boolean,
+): Promise<{ files: Map<string, string>; kept: string[] }> {
   const files = new Map<string, string>();
+  const kept: string[] = [];
   // The part's files: each template the part adds, or ships in place of the worker's own.
   const without = await componentTemplateFiles('worker', { i18n: false });
   for (const [rel, source] of await componentTemplateFiles('worker', { i18n: true })) {
-    if (without.get(rel) === source) continue;
-    files.set(
-      templateDestPath(rel),
-      rel.endsWith('.eta') ? await renderTemplate(source, write.next) : await readFile(source, 'utf-8'),
-    );
+    const role = without.get(rel);
+    if (role === source) continue;
+    const dest = path.join(write.workerDir, templateDestPath(rel));
+    if (existsSync(dest)) {
+      // A file only the part has is the product's; one the part replaces is, when filling, if it differs from the
+      // role's render. It is named only if it differs from the part's render too.
+      if (role === undefined) continue;
+      if (filling) {
+        const held = await readFile(dest, 'utf-8');
+        if (held !== (await renderPart(rel, role, write.previous))) {
+          if (held !== (await renderPart(rel, source, write.next))) kept.push(templateDestPath(rel));
+          continue;
+        }
+      }
+    }
+    files.set(templateDestPath(rel), await renderPart(rel, source, write.next));
   }
 
   const wranglerName = path.posix.join(worker.path, WRANGLER_FILE);
@@ -150,7 +176,7 @@ export async function planWorkerI18nFiles(
     renderWorkerTemplate(PACKAGE_FILE, write.next),
   ]);
   files.set(GENERATED_FILE, await renderWorkerTemplate(GENERATED_FILE, write.next));
-  files.set(PACKAGE_FILE, mergePackageJson(pkg, previousPkg, nextPkg));
+  files.set(PACKAGE_FILE, mergePackageJson(pkg, previousPkg, nextPkg, filling));
   files.set(WRANGLER_FILE, setI18nWranglerKeys(wrangler, wranglerName, worker.name));
-  return files;
+  return { files, kept };
 }

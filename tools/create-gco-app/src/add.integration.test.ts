@@ -12,8 +12,9 @@ import { parse as parseToml } from 'smol-toml';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
 import { scriptBlock } from '@galanov-and-co/issues';
-import { addBinding, addComponent, addDatabase, addI18n, addSchema } from './add.js';
+import { addBinding, addComponent, addDatabase, addI18n, addI18nNotice, addSchema } from './add.js';
 import { createProject } from './create.js';
+import { readCheckedManifest } from './manifest/read.js';
 import { updateRootPackageJson } from './scaffold/update-root-package-json.js';
 import { describePostgresMigrateCatalogChange } from './scaffold/project-files/workspace.js';
 import { getDependencySources } from './dependencies/sources.js';
@@ -3230,9 +3231,13 @@ describe('add i18n', () => {
   it('gives the same files as create --i18n, and a second run changes nothing', async () => {
     const viaCreate = await created(path.join(tmpDir, 'via-create'), ['api']);
     const viaAdd = await created(path.join(tmpDir, 'via-add'), []);
+    // A plain worker, neither flag nor piece: its no-op hook is replaced even where the product edited it.
+    const hook = path.join(viaAdd, WORKER, 'src', 'i18n-message.ts');
+    await writeFile(hook, `${await readText(hook)}// the product's own hook line\n`, 'utf-8');
 
     const first = await addI18n('api', { projectRoot: viaAdd });
     expect(first.changed).toBe(true);
+    expect(await readText(hook)).toBe(await readText(path.join(viaCreate, WORKER, 'src', 'i18n-message.ts')));
     expect(await treeOf(viaAdd)).toEqual(await treeOf(viaCreate));
 
     const second = await addI18n('api', { projectRoot: viaAdd });
@@ -3308,6 +3313,124 @@ describe('add i18n', () => {
     }
 
     expect((await addI18n('api', { projectRoot: root })).changed).toBe(false);
+  }, 240_000);
+
+  it('fills in a partial part: records the flag beside the pieces it finds, writes the ones it lacks', async () => {
+    const viaCreate = await created(path.join(tmpDir, 'via-create'), ['api']);
+    const root = await created(path.join(tmpDir, 'app'), ['api']);
+    const worker = path.join(root, WORKER);
+
+    // A worker scaffolded before workers opted in: the part, and no flag. A piece the product edited stays its own.
+    const specFile = path.join(root, '.gco.spec.json');
+    const spec = (await readJson(specFile)) as { components: Record<string, unknown>[] };
+    for (const component of spec.components) delete component['i18n'];
+    await writeFile(specFile, `${JSON.stringify(spec, null, 2)}\n`, 'utf-8');
+    const request = path.join(worker, 'src', 'i18n', 'request.ts');
+    const own = `${await readText(request)}// the product's own line\n`;
+    await writeFile(request, own, 'utf-8');
+    const pkgFile = path.join(worker, 'package.json');
+    const ownPkg = (await readText(pkgFile)).replace('--max-gzip 280316', '--max-gzip 400000');
+    expect(ownPkg).toContain('--max-gzip 400000');
+    await writeFile(pkgFile, ownPkg, 'utf-8');
+    // The hook it holds is the part's own, so it is kept unnamed.
+    const filled = await addI18n('api', { projectRoot: root });
+    expect(filled.changed).toBe(true);
+    expect(filled.kept).toEqual([]);
+    expect((await componentsOf(root)).find((c) => c.name === 'api')?.i18n).toBe(true);
+    expect(await readText(request)).toBe(own);
+    expect(await readText(pkgFile)).toBe(ownPkg);
+
+    // A worker with the flag that lost a piece, and whose localized-message hook and bundle budget are its own.
+    const hook = path.join(worker, 'src', 'i18n-message.ts');
+    const ownHook = `${await readText(hook)}// the product's own hook line\n`;
+    await writeFile(hook, ownHook, 'utf-8');
+    const negotiate = path.join('src', 'i18n', 'negotiate.ts');
+    await rm(path.join(worker, negotiate));
+    const refilled = await addI18n('api', { projectRoot: root });
+    expect(refilled.changed).toBe(true);
+    expect(refilled.kept).toEqual([path.posix.join('edge', 'workers', 'api', 'src', 'i18n-message.ts')]);
+    expect(await readText(path.join(worker, negotiate))).toBe(await readText(path.join(viaCreate, WORKER, negotiate)));
+    expect(await readText(hook)).toBe(ownHook);
+    expect(await readText(pkgFile)).toBe(ownPkg);
+    expect((await addI18n('api', { projectRoot: root })).changed).toBe(false);
+  }, 240_000);
+
+  it('gives a plain worker with a hand-written flag the files create --i18n gives, and keeps a hook the product edited', async () => {
+    const viaCreate = await created(path.join(tmpDir, 'via-create'), ['api']);
+    const root = await created(path.join(tmpDir, 'app'), []);
+    const specFile = path.join(root, '.gco.spec.json');
+    const flagByHand = async (name: string): Promise<void> => {
+      const spec = (await readJson(specFile)) as { components: Record<string, unknown>[] };
+      spec.components.find((c) => c['name'] === name)!['i18n'] = true;
+      await writeFile(specFile, `${JSON.stringify(spec, null, 2)}\n`, 'utf-8');
+    };
+
+    // The flag alone: the worker's untouched no-op hook is the role's, so the part's replaces it.
+    await flagByHand('api');
+    expect((await addI18n('api', { projectRoot: root })).changed).toBe(true);
+    expect(await treeOf(root)).toEqual(await treeOf(viaCreate));
+
+    // The flag alone, and a hook the product edited: the hook is the product's.
+    await flagByHand('edge');
+    const hook = path.join(root, 'edge', 'workers', 'edge', 'src', 'i18n-message.ts');
+    const ownHook = `${await readText(hook)}// the product's own hook line\n`;
+    await writeFile(hook, ownHook, 'utf-8');
+    const kept = await addI18n('edge', { projectRoot: root });
+    expect(kept.changed).toBe(true);
+    expect(await readText(hook)).toBe(ownHook);
+    expect(existsSync(path.join(root, 'edge', 'workers', 'edge', 'src', 'i18n', 'request.ts'))).toBe(true);
+    expect(addI18nNotice(kept)).toBe(
+      `Gave worker/edge the i18n part in ${root}; run \`pnpm install\` for its packages.\n` +
+        'Kept edge/workers/edge/src/i18n-message.ts, which you changed, in place of the part\'s own: it must do what ' +
+        "the part's does, or the part's tests fail.",
+    );
+  }, 240_000);
+
+  it("writes no test that imports a helper a worker scaffolded before workers opted in lacks", async () => {
+    // That worker's tests/helpers/test-env.ts has no makeAppBindings, and add i18n never writes that file.
+    const root = await created(path.join(tmpDir, 'app'), ['api']);
+    const worker = path.join(root, WORKER);
+    const testEnv = path.join(worker, 'tests', 'helpers', 'test-env.ts');
+    const text = await readText(testEnv);
+    const before = text.slice(0, text.indexOf('/**\n * The bindings a request to the app'));
+    expect(before).not.toContain('makeAppBindings');
+    await writeFile(testEnv, before, 'utf-8');
+    // It lacks a piece, and every test of the part, so add i18n writes them all.
+    const partTests = path.join(worker, 'tests', 'i18n');
+    await rm(partTests, { recursive: true });
+    await rm(path.join(worker, 'src', 'i18n', 'negotiate.ts'));
+
+    expect((await addI18n('api', { projectRoot: root })).changed).toBe(true);
+    const exported = new Set([...before.matchAll(/^export (?:async )?(?:function|const) (\w+)/gm)].map((m) => m[1]));
+    expect(exported.has('makeTestEnv')).toBe(true);
+    const written = await readdir(partTests);
+    expect(written.length).toBeGreaterThan(0);
+    for (const file of written) {
+      const source = await readText(path.join(partTests, file));
+      for (const [, names] of source.matchAll(/import \{([^}]*)\} from '@tests\/helpers\/test-env'/g)) {
+        for (const name of names!.split(',').map((n) => n.trim()).filter(Boolean)) {
+          expect(exported.has(name), `${file} imports ${name}`).toBe(true);
+        }
+      }
+    }
+  }, 240_000);
+
+  it('gives the flag to each of two workers that hold the part without it, one add i18n at a time', async () => {
+    const root = await created(path.join(tmpDir, 'app'), ['api', 'edge']);
+    const specFile = path.join(root, '.gco.spec.json');
+    const spec = (await readJson(specFile)) as { components: Record<string, unknown>[] };
+    for (const component of spec.components) delete component['i18n'];
+    await writeFile(specFile, `${JSON.stringify(spec, null, 2)}\n`, 'utf-8');
+    await expect(readCheckedManifest(root)).rejects.toThrow('Worker "api"');
+
+    expect((await addI18n('api', { projectRoot: root })).changed).toBe(true);
+    await expect(readCheckedManifest(root)).rejects.toThrow('Worker "edge"');
+    expect((await addI18n('edge', { projectRoot: root })).changed).toBe(true);
+    expect((await componentsOf(root)).map((c) => [c.name, c.i18n])).toEqual([
+      ['api', true],
+      ['edge', true],
+    ]);
+    await expect(readCheckedManifest(root)).resolves.toBeDefined();
   }, 240_000);
 
   it('refuses a component that is not a worker, and a name the manifest does not hold', async () => {

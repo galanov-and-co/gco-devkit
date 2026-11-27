@@ -1,5 +1,5 @@
 import { toLocaleTag } from '@galanov-and-co/i18n';
-import { makeAppBindings } from '@tests/helpers/test-env';
+import { makeTestEnv } from '@tests/helpers/test-env';
 import { env } from 'cloudflare:workers';
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
@@ -28,7 +28,13 @@ async function get(
 ): Promise<Response> {
   const headers: Record<string, string> = { 'Accept-Language': acceptLanguage };
   if (cookie !== undefined) headers['Cookie'] = cookie;
-  return probe().request('/', { headers }, makeAppBindings({ I18N_MODE: mode }));
+  // Not `makeAppBindings`: a worker scaffolded before workers opted in has none, and `add i18n` never writes
+  // `tests/helpers/test-env.ts`.
+  return probe().request(
+    '/',
+    { headers },
+    { ...makeTestEnv({}, { I18N_MODE: mode }), ASSETS: env.ASSETS },
+  );
 }
 
 describe('requestT', () => {
