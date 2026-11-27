@@ -423,6 +423,18 @@ describe('a non-semver override specifier is skipped visibly, not dropped', () =
     expect(io.output).toContain('the specifier is not a semver range');
     expect(outcome.report.removable.overrides).not.toContain('minimist@1.2.5');
   });
+
+  it('stays in place for the probe, which removes only the entries it judges', () => {
+    // A `link:` override pins a local package; removing it re-resolves the registry's release, whose peers may not
+    // be the tree's, and the probe then fails closed without grading anything.
+    const io = makeIo(
+      WORKSPACE.replace("'minimist@1.2.5': '1.2.8'", "'minimist@1.2.5': 'link:../vendored'"),
+    );
+    runCheck(ROOT, OPTIONS, io);
+    const probed = io.resolveCalls[1] ?? '';
+    expect(probed).toContain("'minimist@1.2.5': 'link:../vendored'");
+    expect(probed).not.toContain('js-yaml@4.3.0');
+  });
 });
 
 describe('fail closed', () => {
@@ -1309,9 +1321,15 @@ function lockOf(...keys: string[]): string {
  * `withOverrides` is what the baseline resolution sees; `withoutOverrides` is
  * what the probe sees.
  */
+/** Whether `yaml` still holds a judged override: an `overrides` entry the probe removes (a `link:` one it keeps). */
+function holdsJudgedOverride(yaml: string): boolean {
+  const block = /^overrides:\n((?: {2}.*(?:\n|$))*)/m.exec(yaml)?.[1] ?? '';
+  return block.split('\n').some((line) => /^ {2}'[^']+': '(?!link:)/.test(line));
+}
+
 function capIo(workspace: string, withOverrides: string, withoutOverrides: string): FakeIo {
   return new FakeIo(ROOT, (yaml, io) => {
-    io.seed('pnpm-lock.yaml', yaml.includes('overrides:') ? withOverrides : withoutOverrides);
+    io.seed('pnpm-lock.yaml', holdsJudgedOverride(yaml) ? withOverrides : withoutOverrides);
     return { ok: true, resolutionPerformed: true };
   })
     .seed('pnpm-workspace.yaml', workspace)
