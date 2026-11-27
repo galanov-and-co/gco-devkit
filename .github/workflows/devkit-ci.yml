@@ -329,7 +329,7 @@ jobs:
       - name: Run tests (if test scripts exist)
         env:
           SHARD: ${{ matrix.shard }}
-          # Where cli.e2e's registry path, on create-gco-app's release PR, writes its marker (decision 82).
+          # Where cli.e2e's registry path, on create-gco-app's release PR, writes its marker.
           GCO_CLI_E2E_REGISTRY_MARKER: ${{ runner.temp }}/cli-e2e-registry-install.json
         # GCO_VITEST_SHARD is set only for a split package's shard, whose test script hands it to vitest --shard.
         # GCO_VITEST_FILE is set only for a `<dir>:<file>` shard, whose test script hands it to vitest as the positional
@@ -343,7 +343,7 @@ jobs:
           export GCO_VITEST_SHARD GCO_VITEST_FILE GCO_VITEST_EXCLUDE
           pnpm -r --workspace-concurrency=1 --filter "$SHARD_FILTER" --if-present run test
 
-      # THE EVIDENCE THE RELEASE GATE READS (decision 82). Every other PR's cli.e2e links the checkout; on
+      # THE EVIDENCE THE RELEASE GATE READS. Every other PR's cli.e2e links the checkout; on
       # create-gco-app's release PR it installs the catalog's pins from the registry, and only that path writes the
       # marker, once its install and tsc have passed. `release-gate.mjs` reads this step's conclusion from the jobs
       # API, by its name: `skipped` or red means the release PR's cli.e2e did not take the registry path. A log line
@@ -1176,12 +1176,12 @@ jobs:
   # proof-before-trust obligation is discharged by the script's own [1]/[3]/[5]
   # sequence — a canary that cannot be seen failing is not a canary. On create-gco-app's
   # release PR, where it installs from the registry, the release gate reads it
-  # (`release-gate.mjs`, decision 82): that PR merges only on a run whose canary is green
+  # (`release-gate.mjs`): that PR merges only on a run whose canary is green
   # and whose link step was skipped.
   #
-  # THE CHECKOUT ON EVERY OTHER PR (decision 82). Off create-gco-app's release PR the
+  # THE CHECKOUT ON EVERY OTHER PR. Off create-gco-app's release PR the
   # scaffold links this checkout's first-party packages (`dev use-local-deps`) before its
-  # install, as every acceptance tier does: a catalog that moves a third-party major with a
+  # install, as the acceptance suite does: a catalog that moves a third-party major with a
   # first-party package's peers would otherwise make the canary red on every PR until that
   # package's release is pinned. The release PR alone installs the catalog's pins.
   expo-doctor-canary:

@@ -4,7 +4,7 @@ name: Release gate
 # first-party catalog pin in the tree merging that PR into `main` would produce equals its package's version on `main`,
 # no first-party library has a release PR open, and that PR's latest `CI` run is fresh and installed the pins from the
 # registry. Every other PR installs the checkout, so that run's cli.e2e shard and expo-doctor canary are the release's
-# only registry installs (decision 82): the run must have checked out a merge whose first parent has `main`'s
+# only registry installs: the run must have checked out a merge whose first parent has `main`'s
 # `tools/create-gco-app/`, its canary must be green without its link step, and its cli-e2e shard's evidence step must be
 # green.
 # `tools/create-gco-app/scripts/release-gate.mjs` holds the rules and the reasons. Every other pull request gets the
