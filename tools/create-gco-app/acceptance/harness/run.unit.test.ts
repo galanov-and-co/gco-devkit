@@ -254,9 +254,10 @@ describe('playwrightTests', () => {
     });
 
   /**
-   * A Playwright 1.59.1 JSON report, as written, of three tests that each failed their first attempt and passed their
-   * retry: a click under an overlay and a `page.goto` that both ran into the test timeout, and a `toHaveAttribute`
-   * that ran out its own. Only the absolute paths are replaced.
+   * A Playwright 1.59.1 JSON report, as one run wrote it, with only its absolute paths replaced: six tests that each
+   * failed their first attempt and passed their retry. A click under an overlay, from the test and from a helper file;
+   * a `page.goto`, from the test and from a `beforeEach` hook, that ran into the test timeout; a `toHaveAttribute` that
+   * ran out its own; and a `toEqual` whose diff runs to 76 lines.
    */
   const flakyFirstAttempts = readFileSync(
     path.join(import.meta.dirname, 'fixtures', 'playwright-1.59-flaky-first-attempts.json'),
@@ -265,24 +266,47 @@ describe('playwrightTests', () => {
   const firstFailures = (): Record<string, string | undefined> =>
     Object.fromEntries(playwrightTests(result(flakyFirstAttempts)).map((test) => [test.title, test.firstFailure]));
 
-  it('names the pending action of a timed-out first attempt, its call log cut to the latest state and no code frame', () => {
-    expect(playwrightTests(result(flakyFirstAttempts)).map(({ outcome, lastStatus }) => [outcome, lastStatus])).toEqual([
-      ['flaky', 'passed'],
-      ['flaky', 'passed'],
-      ['flaky', 'passed'],
+  it('reads every flaky test of the report with its first failed attempt', () => {
+    expect(playwrightTests(result(flakyFirstAttempts)).map(({ title, outcome, lastStatus }) => [title, outcome, lastStatus])).toEqual([
+      ['intercepted', 'flaky', 'passed'],
+      ['helperClick', 'flaky', 'passed'],
+      ['longDiff', 'flaky', 'passed'],
+      ['gotoSlow', 'flaky', 'passed'],
+      ['attr', 'flaky', 'passed'],
+      ['hookGoto', 'flaky', 'passed'],
     ]);
+  });
+
+  it('names the pending action of a timed-out first attempt, not the bare timeout, and ends it at the code frame', () => {
     expect(firstFailures()['intercepted']).toBe(
-      'timedOut: Error: locator.click: Test timeout of 3000ms exceeded. / Call log: / … / - <div></div> intercepts pointer events / - retrying click action / - waiting 500ms',
+      "timedOut: Error: locator.click: Test timeout of 3000ms exceeded. / Call log: / - waiting for locator('button') / - locator resolved to <button>b</button> / - attempting click action / 2 × waiting for element to be visible, enabled and stable / - element is visible, enabled and stable / - scrolling into view if needed / - done scrolling / - <div></div> intercepts pointer events / - retrying click action / - waiting 20ms / 2 × waiting for element to be visible, enabled and stable / - element is visible, enabled and stable / - scrolling into view if needed / - done scrolling / - <div></div> intercepts pointer events / - retrying click action / - waiting 100ms / 6 × waiting for element to be visible, enabled and stable / - element is visible, enabled and stable / - scrolling into view if needed / - done scrolling / - <div></div> intercepts pointer events / - retrying click action / - waiting 500ms",
     );
     expect(firstFailures()['gotoSlow']).toBe(
-      'timedOut: Error: page.goto: net::ERR_ABORTED; maybe frame was detached? / Call log: / - navigating to "http://10.255.255.1/", waiting until "load"',
+      "timedOut: Error: page.goto: net::ERR_ABORTED; maybe frame was detached? / Call log: / - navigating to \"http://10.255.255.1/\", waiting until \"load\"",
     );
+  });
+
+  it('ends an action made from a helper file at its `at <file>:<line>`, so the call log keeps the cause', () => {
+    expect(firstFailures()['helperClick']).toBe(firstFailures()['intercepted']);
+    expect(firstFailures()['helperClick']).toContain('- <div></div> intercepts pointer events / - retrying click action / - waiting 500ms');
+  });
+
+  it('names the pending action when the timeout struck in a hook', () => {
+    expect(firstFailures()['hookGoto']).toBe(firstFailures()['gotoSlow']);
   });
 
   it("keeps a matcher error's Received line and the call log's last state", () => {
     expect(firstFailures()['attr']).toBe(
-      'failed: Error: expect(locator).toHaveAttribute(expected) failed / Locator:  locator(\'button[popovertarget="lang-picker"]\') / Expected: "false" / Received: "true" / Timeout:  1000ms / Call log: / … / - waiting for locator(\'button[popovertarget="lang-picker"]\') / 5 × locator resolved to <button aria-expanded="true" popovertarget="lang-picker">b</button> / - unexpected value "true"',
+      "failed: Error: expect(locator).toHaveAttribute(expected) failed / Locator:  locator('button[popovertarget=\"lang-picker\"]') / Expected: \"false\" / Received: \"true\" / Timeout:  1000ms / Call log: / - Expect \"toHaveAttribute\" with timeout 1000ms / - waiting for locator('button[popovertarget=\"lang-picker\"]') / 5 × locator resolved to <button aria-expanded=\"true\" popovertarget=\"lang-picker\">b</button> / - unexpected value \"true\"",
     );
+  });
+
+  it('keeps the first 20 and last 10 lines of a longer error around a marker naming the lines left out', () => {
+    const failure = firstFailures()['longDiff']!;
+    expect(failure).toBe(
+      "failed: Error: expect(received).toEqual(expected) // deep equality / - Expected  - 20 / + Received  + 20 / Array [ / 44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / … (35 lines) … / +   48, / 44, / +   48, / 44, / +   48, / 44, / +   48, / 44, / +   48, / ]",
+    );
+    expect(failure.split(' / ')).toHaveLength(31);
   });
 
   it('reads `error` when the attempt has no `errors`, or an empty one, and cuts a long line', () => {
