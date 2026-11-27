@@ -452,21 +452,26 @@ export interface PlaywrightTestRecord {
   /** The last attempt's status, `passed` among them; absent under `--list`, which runs nothing. */
   readonly lastStatus?: string;
   /**
-   * The first lines of the first failed attempt's error, ANSI stripped: what a flaky test's passing retry hides.
-   * Absent when no attempt failed.
+   * The first failed attempt's status and error, ANSI stripped, its lines joined by ` / `: the message up to its call
+   * log and the call log's last entries. What a flaky test's passing retry hides. Absent when no attempt failed.
    */
   readonly firstFailure?: string;
 }
 
+/** How many lines {@link PlaywrightTestRecord.firstFailure} keeps of an error's message, before any `Call log:`. */
+const FAILURE_HEAD_LINES = 8;
 /**
- * How many non-empty lines of an attempt's error {@link PlaywrightTestRecord.firstFailure} keeps: enough for a matcher
- * error's `Received:` line (`Error` / `Locator` / `Expected` / `Received`) and a timed-out action's `Call log:` with
- * its first `- waiting for` line.
+ * How many of the call log's last entries {@link PlaywrightTestRecord.firstFailure} keeps: the latest state is at its
+ * end (`<div></div> intercepts pointer events`, `unexpected value "true"`), its start only says what was awaited.
  */
-const FIRST_FAILURE_LINES = 6;
+const CALL_LOG_TAIL_LINES = 3;
+/** Each kept line is cut to this many characters: an element preview or a received value can run long. */
+const FAILURE_LINE_CHARS = 300;
 
 /** Playwright's own message for a test that ran past its timeout: it names no action, so another error says more. */
 const BARE_TEST_TIMEOUT = /^Test timeout of \d+ms exceeded\.$/;
+/** The code frame Playwright prints after the message and call log: a numbered source line, or the caret line. */
+const CODE_FRAME_LINE = /^(>\s*)?\d+\s*\||^\|\s*\^/;
 
 /** The non-empty lines of a Playwright error message, trimmed and ANSI stripped. */
 function errorLines(message: unknown): string[] {
@@ -479,13 +484,30 @@ function errorLines(message: unknown): string[] {
 }
 
 /**
+ * The lines of an error worth reading in one line of a failure message: the message up to and including `Call log:`,
+ * then the call log's last entries, `…` standing for those left out. The code frame and stack after them are dropped.
+ */
+function failureLines(lines: readonly string[]): string[] {
+  const frame = lines.findIndex((line) => CODE_FRAME_LINE.test(line));
+  const message = frame === -1 ? lines : lines.slice(0, frame);
+  const callLog = message.indexOf('Call log:');
+  const head = (callLog === -1 ? message : message.slice(0, callLog + 1)).slice(0, FAILURE_HEAD_LINES);
+  const entries = callLog === -1 ? [] : message.slice(callLog + 1);
+  const tail = entries.slice(-CALL_LOG_TAIL_LINES);
+  return [...head, ...(entries.length > tail.length ? ['…'] : []), ...tail].map((line) =>
+    line.length > FAILURE_LINE_CHARS ? `${line.slice(0, FAILURE_LINE_CHARS)}…` : line,
+  );
+}
+
+/**
  * The lines of the error that says most about an attempt. Playwright's report lists every error in `errors`, with
  * `error` its first: on a timeout that first one is the bare test-timeout line and the pending action's own error
  * (`Error: locator.click: ...`, its call log) comes after it, so the first entry that is not bare wins. `error` alone
- * is read when `errors` is absent.
+ * is read when `errors` is absent or empty.
  */
 function attemptErrorLines(attempt: { error?: { message?: unknown }; errors?: unknown }): string[] {
-  const entries = (Array.isArray(attempt.errors) ? attempt.errors : [attempt.error])
+  const listed = Array.isArray(attempt.errors) && attempt.errors.length > 0 ? attempt.errors : [attempt.error];
+  const entries = listed
     .map((entry) => errorLines((entry as { message?: unknown } | undefined)?.message))
     .filter((lines) => lines.length > 0);
   const telling = entries.find((lines) => !(lines.length === 1 && BARE_TEST_TIMEOUT.test(lines[0]!)));
@@ -502,10 +524,7 @@ function firstFailure(results: unknown): string | undefined {
     if (!attempt || typeof attempt !== 'object') continue;
     const { status } = attempt as { status?: unknown };
     if (typeof status !== 'string' || status === 'passed' || status === 'skipped') continue;
-    const lines = attemptErrorLines(attempt as { error?: { message?: unknown }; errors?: unknown }).slice(
-      0,
-      FIRST_FAILURE_LINES,
-    );
+    const lines = failureLines(attemptErrorLines(attempt as { error?: { message?: unknown }; errors?: unknown }));
     return `${status}: ${lines.length > 0 ? lines.join(' / ') : '(no error message)'}`;
   }
   return undefined;
