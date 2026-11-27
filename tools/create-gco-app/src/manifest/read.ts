@@ -12,6 +12,20 @@ export interface DatabaseResource {
   name: string;
   path: string;
   schemas: string[];
+  /**
+   * The table a D1 database journals its applied migrations in, set as `migrations_table` in every D1 block of its
+   * package's and each bound Worker's `wrangler.toml`: `D1_MIGRATIONS_TABLE` for a new database. A database
+   * recorded without it keeps wrangler's default, `d1_migrations`. A Postgres database records none.
+   */
+  migrationsTable?: string;
+}
+
+/** The journal table of a new D1 database: machinery tables are named `__<name>`. */
+export const D1_MIGRATIONS_TABLE = '__d1_migrations';
+
+/** The record of a new database: a D1 journals in `D1_MIGRATIONS_TABLE`. */
+export function journalFor(type: DatabaseType): Pick<DatabaseResource, 'migrationsTable'> {
+  return type === 'd1' ? { migrationsTable: D1_MIGRATIONS_TABLE } : {};
 }
 
 /**

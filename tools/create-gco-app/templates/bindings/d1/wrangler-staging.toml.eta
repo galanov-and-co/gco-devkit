@@ -2,4 +2,7 @@
 binding = "DB_<%= it.binding.name.toUpperCase() %>"
 database_name = "<%= it.binding.name %>-db-staging"
 database_id = "placeholder-replace-with-staging-id"
+<% if (it.binding.migrationsTable) { -%>
+migrations_table = "<%= it.binding.migrationsTable %>"
+<% } -%>
 

@@ -12,12 +12,24 @@ import { assets, bindings, vars } from '@/worker.generated.js';
 type D1Env = Record<Extract<(typeof bindings)[number], { kind: 'd1' }>['name'], D1Database>;
 
 /** The generated list, read through its common shape: an empty list's element type is `never`. */
-const listed: readonly { readonly name: string; readonly kind: string }[] = bindings;
+const listed: readonly {
+  readonly name: string;
+  readonly kind: string;
+  readonly migrationsTable?: string;
+}[] = bindings;
 
 /** The env name of each D1 binding the generated file lists. */
 export const D1_BINDING_NAMES: readonly string[] = listed
   .filter((binding) => binding.kind === 'd1')
   .map((binding) => binding.name);
+
+/**
+ * The table the D1 binding `name` journals its applied migrations in: the one the generated file lists, which every
+ * D1 block of its `wrangler.toml` sets as `migrations_table`, else wrangler's default.
+ */
+export function journalOf(name: string): string {
+  return listed.find((binding) => binding.name === name)?.migrationsTable ?? 'd1_migrations';
+}
 
 /**
  * Applies one D1 binding's own migrations to its test database, using the official
@@ -26,11 +38,12 @@ export const D1_BINDING_NAMES: readonly string[] = listed
  * Migrations are read at vitest config time (Node.js context) via `readD1Migrations`, one list
  * per database keyed by binding, and passed into the worker runtime as `TEST_MIGRATIONS` via
  * miniflare bindings. This function applies the named binding's list at worker runtime using
- * `applyD1Migrations` from `cloudflare:test`, so no database gets another database's tables.
+ * `applyD1Migrations` from `cloudflare:test`, so no database gets another database's tables. It journals
+ * them in the binding's own table (`journalOf`), as wrangler does.
  */
 export async function applyMigrations(name: keyof D1Env): Promise<D1Database> {
   const db = env[name];
-  await applyD1Migrations(db, env.TEST_MIGRATIONS[name]);
+  await applyD1Migrations(db, env.TEST_MIGRATIONS[name], journalOf(name));
   return db;
 }
 
