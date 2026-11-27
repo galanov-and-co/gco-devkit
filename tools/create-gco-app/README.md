@@ -271,6 +271,10 @@ packages used by devkit tooling. It overlaps with the template catalog on a few 
 (`typescript`, `prettier`, `vitest`, `@types/node`, `@playwright/test`). When bumping a major
 version in the template catalog, also update the root catalog for any package that appears there.
 
+The worker compat date is in `dependencies/pnpm/compatibility-date.json`, which the Renovate
+records workflow moves with the catalog's `wrangler`, only when the catalog's
+`@cloudflare/vitest-plugin` pins that same `wrangler`.
+
 ## Upgrading
 
 `add` refuses a catalog entry a release line behind and links the upgrade how-to's section for the running

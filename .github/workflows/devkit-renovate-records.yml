@@ -53,7 +53,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # The branch's own copy of the script: it changes nothing and reports whether to go on.
+      # The branch's own copy of the script: it reports whether to go on, and when the branch moved the catalog's
+      # wrangler, and the catalog's vitest-plugin pins that same wrangler, it rewrites the worker compat date's record
+      # from the registry, so the records below take that date.
       - name: Find the changed sources of the records
         id: changed
         env:
@@ -82,8 +84,8 @@ jobs:
         if: ${{ steps.changed.outputs.mapped == 'true' }}
         run: pnpm -C tools/create-gco-app acceptance:inventory:write
 
-      # The whole tree's diff, not the records' alone: the push side refuses any file but the scaffold list, so a
-      # write that changed anything else shows there.
+      # The whole tree's diff, not the records' alone: the push side refuses any file but the scaffold list and the
+      # compat date's record, so a write that changed anything else shows there.
       - name: Save the records diff
         if: ${{ steps.changed.outputs.mapped == 'true' }}
         run: |
@@ -101,7 +103,8 @@ jobs:
           retention-days: 7
 
       # The early report: the check the push side runs, here on the job's own HEAD, so it names any refused line on
-      # this commit's checks. It makes no remote call: the commit is already in the checkout.
+      # this commit's checks. It fetches nothing from git: the commit is already in the checkout. A diff that moves the
+      # compat date record reads the npm registry, as the push side does.
       - name: Check the records diff
         if: ${{ steps.changed.outputs.mapped == 'true' }}
         env:
