@@ -65,6 +65,31 @@ import { orders__items } from "@d1/main/schema/orders"; // Error
 }
 ```
 
+### `require-d1-session` Rule
+
+Enforces that D1 access goes through the D1 Sessions API, never the raw binding.
+
+**Convention:** Flags any member access whose property is written out as `DB_<NAME>`, the env name a worker's
+`src/worker.generated.ts` gives each D1 database it binds, or a bare `DB`: `c.env.DB_AUDIT`, `env['DB_AUDIT']`,
+`` env[`DB_AUDIT`] ``, `env.DB`. A variable used as a key, such as `map[DB_NAME]`, is not flagged.
+
+**Options:**
+
+| Option        | Type       | Default | Description                                              |
+| ------------- | ---------- | ------- | -------------------------------------------------------- |
+| `exemptFiles` | `string[]` | `[]`    | File path substrings where raw binding access is allowed |
+
+**Examples:**
+
+```typescript
+// valid: the session the d1-session middleware sets for database main
+const db = c.get("d1_main");
+
+// invalid: a raw binding, generated or bare
+const db = c.env.DB_MAIN; // Error
+const legacy = c.env.DB; // Error
+```
+
 ### `module-boundary` Rule
 
 Enforces barrel-only imports for cross-module access in a modulith architecture. Prevents deep imports into another
