@@ -20,20 +20,21 @@ afterAll(async () => {
   await Promise.all(made.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
 });
 
-/** A worker with the template's config and a generated bindings file binding `databases`. */
-async function worker(databases: readonly string[]): Promise<string> {
+/** A non-D1 binding row, the shape the generated list gives a Durable Object binding. */
+const TENANT_OBJECT = { name: 'TENANT', kind: 'durable-object', to: 'tenant', package: '@do/tenant' } as const;
+
+/** A worker with the template's config and a generated bindings file binding `databases`, then `others`. */
+async function worker(databases: readonly string[], others: readonly object[] = []): Promise<string> {
   const dir = await realpath(await mkdtemp(path.join(tmpdir(), 'cga-worker-eslint-config-test-')));
   made.push(dir);
   await mkdir(path.join(dir, 'src', 'users'), { recursive: true });
   await copyFile(TEMPLATE, path.join(dir, 'eslint.config.js'));
   await writeFile(path.join(dir, 'package.json'), '{ "type": "module" }\n');
   await symlink(path.join(PACKAGE_ROOT, 'node_modules'), path.join(dir, 'node_modules'));
-  const bindings = databases.map((db) => ({
-    name: `DB_${db.toUpperCase()}`,
-    kind: 'd1',
-    to: db,
-    package: `@d1/${db}`,
-  }));
+  const bindings = [
+    ...databases.map((db) => ({ name: `DB_${db.toUpperCase()}`, kind: 'd1', to: db, package: `@d1/${db}` })),
+    ...others,
+  ];
   await writeFile(
     path.join(dir, 'src', 'worker.generated.ts'),
     `export const bindings = ${JSON.stringify(bindings)} as const;\n`,
@@ -52,10 +53,12 @@ async function rulesFor(dir: string): Promise<Record<string, unknown>> {
 
 describe('the worker eslint.config.js template', () => {
   it.each([
-    { databases: ['main'], schemaPaths: ['@d1/main/schema'] },
-    { databases: ['main', 'audit'], schemaPaths: ['@d1/main/schema', '@d1/audit/schema'] },
-  ])('gives schema-ownership the schema path of every bound D1: $databases', async ({ databases, schemaPaths }) => {
-    const rules = await rulesFor(await worker(databases));
+    { databases: ['main'], others: [], schemaPaths: ['@d1/main/schema'] },
+    // A binding of another kind carries a package too; only the D1s' schema paths reach the rule.
+    { databases: ['main', 'audit'], others: [TENANT_OBJECT], schemaPaths: ['@d1/main/schema', '@d1/audit/schema'] },
+  ])('gives schema-ownership the schema path of every bound D1: $databases', async (row) => {
+    const { databases, others, schemaPaths } = row;
+    const rules = await rulesFor(await worker(databases, others));
     expect(rules['local/schema-ownership']).toEqual([2, expect.objectContaining({ schemaPaths })]);
     expect(rules['local/require-d1-session']).toEqual([2, expect.anything()]);
   }, 30_000);
