@@ -1,8 +1,12 @@
 name: Release gate
 
 # Decides the commit status `create-gco-app release gate` on create-gco-app's release PR: `success` only while every
-# first-party catalog pin in the tree merging that PR into `main` would produce equals its package's version on `main`
-# and no first-party library has a release PR open.
+# first-party catalog pin in the tree merging that PR into `main` would produce equals its package's version on `main`,
+# no first-party library has a release PR open, and that PR's latest `CI` run is fresh and installed the pins from the
+# registry. Every other PR installs the checkout, so that run's cli.e2e shard and expo-doctor canary are the release's
+# only registry installs (decision 82): the run must have checked out a merge whose first parent has `main`'s
+# `tools/create-gco-app/`, its canary must be green without its link step, and its cli-e2e shard's evidence step must be
+# green.
 # `tools/create-gco-app/scripts/release-gate.mjs` holds the rules and the reasons. Every other pull request gets the
 # status from `devkit-ci.yml`'s `release-gate` job.
 #
@@ -36,8 +40,10 @@ jobs:
     # full-history checkout and a script, so an upper bound): every execution 2026-11-13 to 19 (UTC), n=20, the
     # longest 16 s, its checkout 8 s. This job adds one fetch that unshallows the checkout, since the merge result needs
     # the base (9.2 s on 2026-11-24 from a laptop: 982 commits, 21 MB), one `git merge-tree`, about thirty-five
-    # `git show` reads and two API calls, under a minute together. The derived worst case is under 2 minutes; doubled
-    # and rounded up, 5 (reusable-workflows.md §13).
+    # `git show` reads, two `git rev-parse` reads and six `gh` calls: the pull request list, the four reads of the
+    # release PR's latest `CI` run (the run, its jobs, the canary job's log and the merge commit it checked out) and
+    # the status, under a minute together. The derived worst case is under 2 minutes; doubled and
+    # rounded up, 5 (reusable-workflows.md §13).
     timeout-minutes: 5
     # On the job, never the workflow: a skipped run joins no group, and a newer trigger replaces a pending one.
     concurrency:
@@ -47,6 +53,8 @@ jobs:
       # gco-devkit is private: the checkout and the script's fetches read it.
       contents: read
       pull-requests: read
+      # The release PR's latest CI run, its jobs and the canary job's log.
+      actions: read
       statuses: write
     env:
       GH_TOKEN: ${{ github.token }}
