@@ -205,6 +205,8 @@ The `add` command:
 - Adds type-qualified CI workflows (`worker-api-ci.yml`, `backend-api-ci.yml`, etc.) to `.github/workflows/`
 - Adds a release-please entry for the component
 - Appends the component to the `components` list in `.gco.spec.json`
+- Writes each `catalog:` entry its files name that the project lacks, raises a first-party entry below the release its
+  templates need, and refuses, before writing anything, an entry a release line behind
 
 ---
 
@@ -271,18 +273,8 @@ version in the template catalog, also update the root catalog for any package th
 
 ## Upgrading
 
-`add` writes the new component's `package.json` against the catalog your project already has.
-When a release moves the catalog, bring your project's `pnpm-workspace.yaml` up to date first.
-
-### Projects created with create-gco-app 4.2.1 or earlier
-
-Before running `add`, edit the default `catalog:` in your project's `pnpm-workspace.yaml`:
-
-1. Add `eslint-plugin-import-x: ^4.17.1`. Without it, the install fails with
-   `ERR_PNPM_CATALOG_ENTRY_NOT_FOUND_FOR_SPEC`.
-2. Bump `@galanov-and-co/config-eslint` to `^3.0.0`. Without it, the new component lints with
-   config-eslint 2, which crashes under ESLint 10 at the first out-of-order import. The rest of the
-   move to 3.x is in the config-eslint README's "Migrating from 2.x".
+`add` refuses a catalog entry a release line behind and links the upgrade how-to's section for the running
+create-gco-app's major: follow it, then run `add` again.
 
 ## Template Variables
 
