@@ -36,7 +36,7 @@ describe('dropping add-on languages', () => {
         dir,
       );
       const heap = JSON.parse(execFileSync(process.execPath, ['--expose-gc', CHILD, dir], { encoding: 'utf8' })) as Heap;
-      expect(heap.languages).toBe(106);
+      expect(heap.languages).toBe(109);
       const took = heap.loaded - heap.baseline;
       const kept = heap.dropped - heap.baseline;
       // Measured at the change: 28.6 MB taken, 2.7 MB kept.

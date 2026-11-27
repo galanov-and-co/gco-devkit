@@ -24,7 +24,7 @@ describe('the root-pattern assert over every language whose workerd date formats
     'passes each without constructing a DateTimeFormat, and a probe of each prints no root pattern',
     () => {
       const shipped = LANGUAGES.map((l) => l.code).filter((code) => formatDataSets(code, 'workerd').includes('date'));
-      expect(shipped).toHaveLength(105);
+      expect(shipped).toHaveLength(107);
       let constructed = 0;
       const Class = new Proxy(DateTimeFormat, {
         construct(target, args, newTarget) {
@@ -39,7 +39,7 @@ describe('the root-pattern assert over every language whose workerd date formats
         printed[code] = new DateTimeFormat(resolveFormatLocale(code, 'date'), PROBE_OPTIONS).format(DAY);
       }
       expect(constructed).toBe(0);
-      expect(Object.keys(printed)).toHaveLength(105);
+      expect(Object.keys(printed)).toHaveLength(107);
       expect(Object.entries(printed).filter(([, date]) => /M\d\d/.test(date))).toEqual([]);
     },
     WALK_TIMEOUT_MS,

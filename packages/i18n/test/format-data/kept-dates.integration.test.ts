@@ -26,7 +26,7 @@ import { PRODUCT_SHAPES, fieldsPrinted, keptCases, partsPrinted, printed, shapeC
 import type { KeptCase } from './kept-dates-cases.ts';
 
 const CHILD = fileURLToPath(new URL('./kept-dates-reference-child.ts', import.meta.url));
-/** The languages whose date set formats through FormatJS in a Worker: 105. */
+/** The languages whose date set formats through FormatJS in a Worker: 107. */
 const CODES = LANGUAGES.map((l) => l.code).filter((code) => formatDataSets(code, 'workerd').includes('date'));
 /** Languages per test: each took 1.4–1.7 s on a 10-core machine, and up to 8.7 s at a load average of 32. */
 const GROUP = 17;
@@ -41,7 +41,7 @@ const DEEP = ['hy', 'ne', 'ps'];
 const dir = mkdtempSync(path.join(tmpdir(), 'i18n-kept-dates-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 beforeAll(() => {
-  expect(CODES).toHaveLength(105);
+  expect(CODES).toHaveLength(107);
   expect(writeFormatData(CODES, 'workerd', dir)).toHaveLength(CODES.length);
 }, WALK_TIMEOUT_MS);
 

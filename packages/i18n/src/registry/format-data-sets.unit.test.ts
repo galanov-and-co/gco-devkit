@@ -10,7 +10,7 @@ import { ENGINES } from './sets.js';
 describe('formatDataSets', () => {
   it('lists the sets whose resolved data the engine lacks', () => {
     expect(formatDataSets('hy', 'workerd')).toEqual(['number', 'date', 'relativeTime', 'list']);
-    expect(formatDataSets('hy', 'node')).toEqual([]);
+    expect(formatDataSets('hy', 'node')).toEqual(['date']);
     expect(formatDataSets('de', 'workerd')).toEqual([]);
   });
 
@@ -93,9 +93,9 @@ describe('formatDataSets', () => {
     expect(() => formatDataLanguage('pa-Arab-XB')).toThrow('"pa-Arab-XB" has no registry language');
   });
 
-  it('gives workerd 106 files, 105 of them with dates', () => {
+  it('gives workerd 109 files, 107 of them with dates', () => {
     const lists = LANGUAGES.map((l) => formatDataSets(l.code, 'workerd'));
-    expect(lists.filter((sets) => sets.length > 0)).toHaveLength(106);
-    expect(lists.filter((sets) => sets.includes('date'))).toHaveLength(105);
+    expect(lists.filter((sets) => sets.length > 0)).toHaveLength(109);
+    expect(lists.filter((sets) => sets.includes('date'))).toHaveLength(107);
   });
 });

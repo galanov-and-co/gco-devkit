@@ -80,7 +80,8 @@ describe('catalogFor reads a language’s format data with its catalog', () => {
     }
     const written = new Set(inject('assets').formatDataWritten);
     // 113 before decision 78: ht, ny, dv, iu, myv, ltg and skr now format every set as a locale workerd prints.
-    expect(written.size).toBe(106);
+    // 106 before decision 83: fa's and azb's dates and hi's list now format through FormatJS.
+    expect(written.size).toBe(109);
     expect(perLanguage).toEqual(
       Object.fromEntries(LANGUAGES.map(({ code }) => [code, written.has(code) ? [`/_i18n/intl/${code}.json`] : []])),
     );
