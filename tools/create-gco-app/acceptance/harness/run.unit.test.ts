@@ -197,6 +197,8 @@ describe('playwrightTests', () => {
         project: 'chromium-desktop',
         outcome: 'unexpected',
         lastStatus: 'failed',
+        firstFailure:
+          "failed: Error: expect(locator).toBeVisible() failed / Locator: getByRole('heading', { name: 'main' }) / Expected: visible",
       },
       {
         file: 'smoke.e2e.test.ts',
@@ -204,6 +206,8 @@ describe('playwrightTests', () => {
         project: 'chromium-mobile',
         outcome: 'unexpected',
         lastStatus: 'failed',
+        firstFailure:
+          "failed: Error: expect(locator).toBeVisible() failed / Locator: getByRole('heading', { name: 'main' }) / Expected: visible",
       },
     ]);
     expect(tests.filter(({ outcome }) => outcome === 'expected')).toHaveLength(4);
@@ -228,6 +232,47 @@ describe('playwrightTests', () => {
     });
     expect(playwrightTests(result(output))).toEqual([
       { file: 'picker.e2e.test.ts', title: 'opens @smoke', project: 'chromium-desktop', outcome: 'expected' },
+    ]);
+  });
+
+  it('keeps the first failed attempt of a flaky test, its first lines ANSI stripped, which the passing retry hides', () => {
+    const output = JSON.stringify({
+      suites: [
+        {
+          title: 'offer.e2e.test.ts',
+          specs: [
+            {
+              title: 'stays dismissed @smoke',
+              file: 'offer.e2e.test.ts',
+              tests: [
+                {
+                  projectName: 'chromium-desktop',
+                  status: 'flaky',
+                  results: [
+                    {
+                      status: 'timedOut',
+                      error: { message: '\u001b[31mError: first\u001b[39m\n\n  second\nthird\nfourth' },
+                    },
+                    { status: 'failed', error: { message: 'Error: the later failure' } },
+                    { status: 'passed' },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      stats: { expected: 0 },
+    });
+    expect(playwrightTests(result(output))).toEqual([
+      {
+        file: 'offer.e2e.test.ts',
+        title: 'stays dismissed @smoke',
+        project: 'chromium-desktop',
+        outcome: 'flaky',
+        lastStatus: 'passed',
+        firstFailure: 'timedOut: Error: first / second / third',
+      },
     ]);
   });
 

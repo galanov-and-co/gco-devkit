@@ -571,6 +571,7 @@
       "scaffolder|acceptance/harness/run.unit.test.ts > playwrightFailures > names both unexpected tests of the captured report, with project and first error line",
       "scaffolder|acceptance/harness/run.unit.test.ts > playwrightFailures > returns nothing when no Playwright report parses",
       "scaffolder|acceptance/harness/run.unit.test.ts > playwrightFailures > takes the last attempt, and says so when it carries no error message",
+      "scaffolder|acceptance/harness/run.unit.test.ts > playwrightTests > keeps the first failed attempt of a flaky test, its first lines ANSI stripped, which the passing retry hides",
       "scaffolder|acceptance/harness/run.unit.test.ts > playwrightTests > reads a listed test, which has no attempt, without a last status",
       "scaffolder|acceptance/harness/run.unit.test.ts > playwrightTests > reads each test of the captured report with its file, project, verdict and last status",
       "scaffolder|acceptance/harness/run.unit.test.ts > playwrightTests > returns nothing when no Playwright report parses",

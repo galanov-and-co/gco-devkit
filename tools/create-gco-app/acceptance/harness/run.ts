@@ -451,6 +451,40 @@ export interface PlaywrightTestRecord {
   readonly outcome: string;
   /** The last attempt's status, `passed` among them; absent under `--list`, which runs nothing. */
   readonly lastStatus?: string;
+  /**
+   * The first lines of the first failed attempt's error, ANSI stripped: what a flaky test's passing retry hides.
+   * Absent when no attempt failed.
+   */
+  readonly firstFailure?: string;
+}
+
+/** How many non-empty lines of an attempt's error {@link PlaywrightTestRecord.firstFailure} keeps. */
+const FIRST_FAILURE_LINES = 3;
+
+/** The non-empty lines of a Playwright error message, trimmed and ANSI stripped. */
+function errorLines(message: unknown): string[] {
+  if (typeof message !== 'string') return [];
+  return message
+    .replace(/\u001b\[[0-9;]*m/g, '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+}
+
+/**
+ * The first attempt in `results` that neither passed nor was skipped, as `<status>: <first lines of its error>`,
+ * the lines joined by ` / `. `undefined` when no attempt failed.
+ */
+function firstFailure(results: unknown): string | undefined {
+  if (!Array.isArray(results)) return undefined;
+  for (const attempt of results) {
+    if (!attempt || typeof attempt !== 'object') continue;
+    const { status, error } = attempt as { status?: unknown; error?: { message?: unknown } };
+    if (typeof status !== 'string' || status === 'passed' || status === 'skipped') continue;
+    const lines = errorLines(error?.message).slice(0, FIRST_FAILURE_LINES);
+    return `${status}: ${lines.length > 0 ? lines.join(' / ') : '(no error message)'}`;
+  }
+  return undefined;
 }
 
 /**
@@ -483,12 +517,14 @@ export function playwrightTests(result: CommandResult): PlaywrightTestRecord[] {
             const last: unknown = Array.isArray(results) ? results.at(-1) : undefined;
             const lastStatus =
               last && typeof last === 'object' ? (last as { status?: unknown }).status : undefined;
+            const failure = firstFailure(results);
             records.push({
               file: text(file, '(no file)').replace(/\\/g, '/'),
               title: text(title, '(untitled)'),
               project: text(projectName, '(no project)'),
               outcome: text(status, '(no status)'),
               ...(typeof lastStatus === 'string' ? { lastStatus } : {}),
+              ...(failure === undefined ? {} : { firstFailure: failure }),
             });
           }
         }
@@ -512,15 +548,7 @@ export function playwrightFailures(result: CommandResult): PlaywrightFailure[] {
   const parsed = extractPlaywrightReport(result.output);
   if (!parsed) return [];
   const failures: PlaywrightFailure[] = [];
-  const firstLine = (message: unknown): string => {
-    if (typeof message !== 'string') return '(no error message)';
-    const line = message
-      .replace(/\u001b\[[0-9;]*m/g, '')
-      .split('\n')
-      .map((l) => l.trim())
-      .find((l) => l.length > 0);
-    return line ?? '(no error message)';
-  };
+  const firstLine = (message: unknown): string => errorLines(message)[0] ?? '(no error message)';
   const walkSuites = (suites: unknown): void => {
     if (!Array.isArray(suites)) return;
     for (const suite of suites) {
