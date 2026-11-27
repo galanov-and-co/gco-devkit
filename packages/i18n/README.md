@@ -944,6 +944,9 @@ a `false` set, so it formats through FormatJS. A claimed number, date, relative-
 what the pinned FormatJS prints on the same samples (`U+202F` folded as for CLDR), else it is `mismatch`: FormatJS
 carries CLDR 49 and the engines CLDR 48, so a set where the two differ formats through FormatJS in that engine, and a
 page's server render, its static twin and its islands print one CLDR release (decisions.md PD-84 and decision 83).
+The date samples are Gregorian, and FormatJS prints a Persian-calendar tag (`fa`, `fa-u-ca-persian`) in the
+Gregorian calendar, so where fa's, azb's or ps's date set formats through FormatJS, their dates, which ICU prints in
+the Persian calendar, print in the Gregorian.
 `test/format-data/formatjs-sets.json` pins, per registry language, the sets the browser module, the Worker's file
 and the Node build load FormatJS data for; `formatjs-sets.integration.test.ts` fails on any change, naming the
 language, the runtime and the set. `registry/probe/<engine>.json` holds the verdicts, the
