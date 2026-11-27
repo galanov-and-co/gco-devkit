@@ -1,7 +1,9 @@
 /**
  * The values the `hy` E2E fixture formats (phase-7-cldr-data.md step 9, plan.md Phase 7 Q4), and what each surface
- * must print for them in Armenian. The expected strings are CLDR 48's, as Node 26 (ICU 78.3, CLDR 48.0) prints them
- * with its own `hy` data; `U+00A0` groups the digits.
+ * must print for them in Armenian. The numbers are CLDR 48's, as Node 26 (ICU 78.3, CLDR 48.0) prints them with its own
+ * `hy` data, and the date is CLDR 49's, as the pinned FormatJS prints it: Node's own `hy` date differs from it, so
+ * every runtime formats `hy` dates through FormatJS (the i18n README, "Re-probing the engines"). `U+00A0` groups the
+ * digits.
  */
 export const NUMBER = 1234567.891;
 export const COUNT = 1234567;
@@ -13,4 +15,4 @@ export const COUNT_OPTIONS = { maximumFractionDigits: 0 } as const;
 
 export const HY_NUMBER = '1 234 567,891';
 export const HY_COUNT = '1 234 567';
-export const HY_DATE = '15 հունվարի, 2026 թ.';
+export const HY_DATE = '2026 թ. հունվարի 15';

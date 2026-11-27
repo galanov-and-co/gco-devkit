@@ -162,7 +162,7 @@ describe('run — the ssr-format hy page served in workerd prints as its static 
     // Not vacuous: Node formats hy in Armenian conventions, which workerd's own Intl does not.
     // `U+00A0` groups the digits.
     expect(stripIsolates(twin.count)).toBe('1\u00a0234\u00a0567,5');
-    expect(stripIsolates(twin.date)).toBe('15 հունվարի, 2026 թ.');
+    expect(stripIsolates(twin.date)).toBe('2026 թ. հունվարի 15');
     expect(stripIsolates(twin.label)).toBe('Ընդամենը՝ 1\u00a0234\u00a0567');
     // First paint: the island formats its own count only after hydration.
     expect(twin.live).toBe('');
