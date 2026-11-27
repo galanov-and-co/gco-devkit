@@ -1,7 +1,8 @@
 import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addComponent, addDatabase, addI18n, addI18nNotice, addSchema } from '../add.js';
-import type { AddComponentResult } from '../add.js';
+import type { AddComponentResult, AddDatabaseResult } from '../add.js';
+import { describePostgresMigrateCatalogChange } from '../scaffold/project-files/workspace.js';
 import { registerAdd } from './add.js';
 
 vi.mock('../add.js', () => ({
@@ -226,5 +227,77 @@ describe('add i18n and --i18n', () => {
       stderr: '--i18n applies to add worker alone: only a worker takes it; add i18n <worker> gives it to a worker that exists\n',
     });
     expect(addComponent).not.toHaveBeenCalled();
+  });
+});
+
+describe('add — the catalog lines it wrote', () => {
+  const lines = (): string[] => vi.mocked(console.log).mock.calls.map((call) => call.join(' '));
+  beforeEach(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('prints each line add worker wrote into the catalog', async () => {
+    vi.mocked(addComponent).mockResolvedValueOnce({
+      projectRoot: '/p',
+      component: { type: 'worker', name: 'api', path: 'edge/workers/api' },
+      scaffoldedFiles: [],
+      workflowFiles: [],
+      rebasedFiles: [],
+      rewiredFiles: [],
+      openapiConfigChanged: false,
+      removedBuildOutput: [],
+      removedFiles: [],
+      staleAfterRebase: [],
+      catalogChanges: [
+        { name: '@cloudflare/vitest-plugin', range: '0.9.1' },
+        { name: '@galanov-and-co/openapi-toolkit', range: '^2.2.0', previous: '^2.1.0' },
+      ],
+    } as unknown as AddComponentResult);
+
+    expect((await runAdd('worker', 'api')).exitCode).toBe(0);
+
+    expect(lines()).toEqual(
+      expect.arrayContaining([
+        "  Added '@cloudflare/vitest-plugin': 0.9.1 to the catalog: run `pnpm install`.",
+        "  Raised the catalog's '@galanov-and-co/openapi-toolkit': ^2.2.0 from ^2.1.0, because this scaffold's " +
+          'templates need 2.2.0 or later. Run `pnpm install`.',
+      ]),
+    );
+  });
+
+  it('prints the lines add i18n wrote after its notice', async () => {
+    vi.mocked(addI18n).mockResolvedValueOnce({
+      projectRoot: '/p',
+      component: { type: 'worker', name: 'api', path: 'edge/workers/api', i18n: true },
+      changed: true,
+      kept: [],
+      catalogChanges: [{ name: '@galanov-and-co/i18n', range: '3.9.0', previous: '3.4.1' }],
+    });
+
+    expect((await runAdd('i18n', 'api')).exitCode).toBe(0);
+
+    expect(lines()).toEqual([
+      '\nthe add i18n notice',
+      "  Raised the catalog's '@galanov-and-co/i18n': 3.9.0 from 3.4.1, because this scaffold's templates need " +
+        '3.6.1 or later. Run `pnpm install`.',
+    ]);
+  });
+
+  it("prints postgres-migrate's raise from 2.x with what it costs the @postgres/* packages", async () => {
+    const change = { range: '^3.2.4', previous: '^2.0.1' };
+    vi.mocked(addDatabase).mockResolvedValueOnce({
+      projectRoot: '/p',
+      db: { type: 'postgres', name: 'main', path: 'server/postgres/main', schemas: ['main'] },
+      scaffoldedFiles: [],
+      catalogChanges: [{ name: '@galanov-and-co/postgres-migrate', ...change }],
+    } as unknown as AddDatabaseResult);
+
+    expect((await runAdd('database', 'postgres', 'main')).exitCode).toBe(0);
+
+    expect(lines()).toContain(`  ${describePostgresMigrateCatalogChange(change)}`);
   });
 });
