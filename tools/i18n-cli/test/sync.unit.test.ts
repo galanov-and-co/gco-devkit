@@ -10,13 +10,22 @@ import { textHash } from '../src/lock/hash.js';
 import { preflight } from '../src/preflight/index.js';
 import { readProduct } from '../src/product.js';
 import { listFiles, sync } from '../src/sync/index.js';
-import { copyFixture, leaveLanguage, lines, read, readJson, runCheck, runPreflight, runSync, translatedFixture, writeJson } from './helpers.js';
+import { copyFixture, leaveLanguage, lines, omitAllBut, read, readJson, runCheck, runPreflight, runSync, translatedFixture, writeJson } from './helpers.js';
 
 const TIER0 = LANGUAGES.filter((l) => l.tier === 0).map((l) => l.code);
 const TIER1 = LANGUAGES.filter((l) => l.tier <= 1).map((l) => l.code);
 
 /** A fill that records fr's signals and verdict, as a translate run does. */
 const SIGNALLED = { languages: { fr: { keys: 6, failing: 0, verdict: { model: 'fake-1', provider: 'fake', row: 'balanced', value: 'native' } } } } as const;
+
+/**
+ * The timeout of the file's first sync of a whole Tier 1 product (narrowed-mobile, 78 languages). It pays the process's
+ * cold FormatJS date work (`writeFormatData`'s kept-date-keys program and data reads), which later syncs reuse: 1.5 s of
+ * the file's 2.8 s of tests on a laptop. On CI the test that paid it before, a 62-language Tier 1 sync, took 10.7 s to
+ * 22.6 s on main and 37.1 s, timed out, on a runner running four jobs (gco-devkit#1629). 75 s is twice the slowest, as
+ * in `sync.ignored.unit.test.ts`.
+ */
+const COLD_SYNC_TIMEOUT_MS = 75_000;
 
 describe('sync surfaces', () => {
   it('writes the resolved sets in production mode, per component, committed (PD-11)', () => {
@@ -85,10 +94,12 @@ describe('sync surfaces', () => {
     // A mobile app has no workerd server.
     expect(existsSync(path.join(root, 'mobile/app/src/i18n/catalog.ts'))).toBe(false);
 
-    // Tier 1 brings `ne`, whose number and date data workerd lacks.
-    interface Spec { i18n: { maxTier: number }; components: { name: string; i18n?: { maxTier: number } }[] }
+    // Tier 1 brings `ne`, whose number and date data workerd lacks. Of tier 1 the product keeps `ne` alone, so the
+    // file's cold FormatJS date work falls on the next test, whose claim needs every Tier 1 language (gco-devkit#1629).
+    interface Spec { i18n: { maxTier: number; omit: string[] }; components: { name: string; i18n?: { maxTier: number } }[] }
     const spec = readJson<Spec>(root, '.gco.spec.json');
     spec.i18n.maxTier = 1;
+    spec.i18n.omit = [...spec.i18n.omit, ...omitAllBut(1, 'ne')];
     writeJson(root, '.gco.spec.json', spec);
     expect(formatDataSets('ne', 'workerd')).not.toEqual([]);
     runSync(root);
@@ -122,7 +133,7 @@ describe('sync surfaces', () => {
     expect(written.sort()).toEqual(expected.sort());
     const browser = listFiles(root, 'website/src/i18n/intl').map((f) => path.basename(f));
     expect(browser).toEqual(expect.arrayContaining([...TIER1, 'en-XA', 'ar-XB'].map((tag) => `${tag}.js`)));
-  });
+  }, COLD_SYNC_TIMEOUT_MS);
 
   it('narrows the mobile component: its switch, Intl loader and Expo config carry its set only', () => {
     const root = copyFixture('narrowed-mobile');
