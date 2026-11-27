@@ -329,6 +329,8 @@ jobs:
       - name: Run tests (if test scripts exist)
         env:
           SHARD: ${{ matrix.shard }}
+          # Where cli.e2e's registry path, on create-gco-app's release PR, writes its marker (decision 82).
+          GCO_CLI_E2E_REGISTRY_MARKER: ${{ runner.temp }}/cli-e2e-registry-install.json
         # GCO_VITEST_SHARD is set only for a split package's shard, whose test script hands it to vitest --shard.
         # GCO_VITEST_FILE is set only for a `<dir>:<file>` shard, whose test script hands it to vitest as the positional
         # file filter, so the shard runs that file alone. GCO_VITEST_EXCLUDE is set to that file in every other shard
@@ -340,6 +342,29 @@ jobs:
           GCO_VITEST_EXCLUDE="$(node ci-test-shards.mjs vitest-exclude "$SHARD")"
           export GCO_VITEST_SHARD GCO_VITEST_FILE GCO_VITEST_EXCLUDE
           pnpm -r --workspace-concurrency=1 --filter "$SHARD_FILTER" --if-present run test
+
+      # THE EVIDENCE THE RELEASE GATE READS (decision 82). Every other PR's cli.e2e links the checkout; on
+      # create-gco-app's release PR it installs the catalog's pins from the registry, and only that path writes the
+      # marker, once its install and tsc have passed. `release-gate.mjs` reads this step's conclusion from the jobs
+      # API, by its name: `skipped` or red means the release PR's cli.e2e did not take the registry path. A log line
+      # would not do: the shard's reporter prints none for a passing test. The marker sits in $RUNNER_TEMP, outside
+      # the test's temp directory, which `afterEach` removes.
+      - name: Check that cli.e2e installed from the registry
+        if: matrix.shard == 'create-gco-app-cli-e2e' && github.head_ref == 'release-please--branches--main--components--create-gco-app'
+        env:
+          GCO_CLI_E2E_REGISTRY_MARKER: ${{ runner.temp }}/cli-e2e-registry-install.json
+        run: |
+          node -e '
+            const marker = process.env.GCO_CLI_E2E_REGISTRY_MARKER;
+            const { readFileSync } = require("node:fs");
+            let install;
+            try { install = JSON.parse(readFileSync(marker, "utf8")).install; } catch (error) { install = String(error.message); }
+            if (install !== "registry") {
+              console.log(`::error title=cli.e2e registry path::${marker} does not record a registry install: ${install}`);
+              process.exit(1);
+            }
+            console.log(`cli.e2e installed from the registry: ${marker}`);
+          '
 
   # The acceptance parity guard (create-gco-app's update-acceptance-suite how-to): what the acceptance suite holds
   # cannot shrink without a red line in the PR. No step installs or runs a scaffold: collection lists the suite
@@ -1149,7 +1174,16 @@ jobs:
   # required check would make a registry blip read as a semantics change on every pull
   # request. It is a gate, and `portfolio/rules/devops/security-scanning.md` §1's
   # proof-before-trust obligation is discharged by the script's own [1]/[3]/[5]
-  # sequence — a canary that cannot be seen failing is not a canary.
+  # sequence — a canary that cannot be seen failing is not a canary. On create-gco-app's
+  # release PR, where it installs from the registry, the release gate reads it
+  # (`release-gate.mjs`, decision 82): that PR merges only on a run whose canary is green
+  # and whose link step was skipped.
+  #
+  # THE CHECKOUT ON EVERY OTHER PR (decision 82). Off create-gco-app's release PR the
+  # scaffold links this checkout's first-party packages (`dev use-local-deps`) before its
+  # install, as every acceptance tier does: a catalog that moves a third-party major with a
+  # first-party package's peers would otherwise make the canary red on every PR until that
+  # package's release is pinned. The release PR alone installs the catalog's pins.
   expo-doctor-canary:
     name: expo-doctor semantics canary
     # runner-class: fleet, like Build & Test. It consumes GH__CI__PACKAGES_R_TOKEN to install
@@ -1200,16 +1234,22 @@ jobs:
       # MOBILE-ONLY, and the shape is load-bearing. The canary needs exactly one
       # mobile importer — the script refuses any other count rather than guessing —
       # and a frontend or worker component would add minutes of install for a tree
-      # the doctor never looks at. `create` installs by default, which is the install
-      # the canary then grades; there is deliberately no second `pnpm install`.
+      # the doctor never looks at. On create-gco-app's release PR `create` installs,
+      # from the registry, and that is the install the canary grades. Everywhere else
+      # it scaffolds with `--no-install` and the next step links and installs; either
+      # way there is one `pnpm install`.
       #
       # THE CLI IS INVOKED BY ABSOLUTE PATH, from the temp directory, because `create`
       # scaffolds into its CWD and there is no `--target`. `tsx` is a devDependency of
       # create-gco-app, so under pnpm's isolated layout its bin is in THAT package's
       # `.bin` and not the workspace root's — a bare `node --import tsx` resolves from
       # the CWD and would not find it here.
-      - name: Scaffold and install a mobile-only project
+      - name: Scaffold a mobile-only project
+        env:
+          HEAD_REF: ${{ github.head_ref }}
         run: |
+          install=()
+          if [ "$HEAD_REF" != 'release-please--branches--main--components--create-gco-app' ]; then install=(--no-install); fi
           rm -rf "${RUNNER_TEMP}/expo-doctor-canary"
           mkdir -p "${RUNNER_TEMP}/expo-doctor-canary"
           cd "${RUNNER_TEMP}/expo-doctor-canary"
@@ -1219,7 +1259,21 @@ jobs:
             --org galanov-and-co \
             --domain canary.invalid \
             --mobile app \
-            --no-git
+            --no-git \
+            "${install[@]}"
+
+      # The release gate finds this step by name and refuses a release-PR run where it did not read `skipped`.
+      # The install is the one `create --no-install --no-git` prints: the scaffold is no repository, so with the git
+      # variables unset and the ceiling at its parent, lefthook's postinstall finds none to write hooks into.
+      - name: Link the checkout's first-party packages and install
+        if: github.head_ref != 'release-please--branches--main--components--create-gco-app'
+        run: |
+          cd "${RUNNER_TEMP}/expo-doctor-canary/canary-app"
+          "${GITHUB_WORKSPACE}/tools/create-gco-app/node_modules/.bin/tsx" \
+            "${GITHUB_WORKSPACE}/tools/create-gco-app/src/index.ts" \
+            dev use-local-deps --devkit-path "${GITHUB_WORKSPACE}"
+          env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT \
+            GIT_CEILING_DIRECTORIES="${RUNNER_TEMP}/expo-doctor-canary" pnpm install
 
       # Exit 0 = the semantics hold. Exit 1 = they CHANGED — read the log, do not
       # silence it. Exit 2 = the canary did not run, which is never a pass.

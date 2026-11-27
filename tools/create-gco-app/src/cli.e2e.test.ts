@@ -20,16 +20,27 @@ import {
   trackProcessGroup,
   untrackProcessGroup,
 } from '../acceptance/harness/exec.js';
-import { INHERITED_GIT_VARIABLES } from './scaffold/outside-any-repository.js';
+import {
+  cliE2eInstallMode,
+  INSTALL_MODE_VARIABLE,
+  REGISTRY_MARKER_VARIABLE,
+} from '../acceptance/harness/cli-e2e-install-mode.js';
+import {
+  applyRunEnvironment,
+  INHERITED_GIT_VARIABLES,
+  outsideAnyRepository,
+} from './scaffold/outside-any-repository.js';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const ENTRYPOINT_PATH = path.join(import.meta.dirname, 'index.ts');
 const TSX_BIN = path.join(import.meta.dirname, '../node_modules/.bin/tsx');
+/** The gco-devkit checkout this file runs in, whose first-party packages the linked install takes. */
+const DEVKIT_CHECKOUT = path.join(import.meta.dirname, '../../..');
 
 /**
- * The budget of the one `create` that installs from the registry ("create — inside another repository", which also
- * makes the install and tsc proofs). Measured from the fleet's Build & Test jobs 2026-10-24/25 (48 jobs that reached
+ * The budget of the one install, in either mode of the install-and-tsc proof: the `create` that installs from the
+ * registry ("create — inside another repository"), or the linked install after a `--no-install` create. Measured from the fleet's Build & Test jobs 2026-10-24/25 (48 jobs that reached
  * this file, 8 runner slots on 3 boxes; vitest's test duration, hooks included), when the install was a `--no-git`
  * create of its own: it passed 41 times, median 78.7 s, max 185.2 s (run 40118543865 attempt 3), and was killed at the
  * previous 180 s budget 7 times, so those creates took at least 180 s. Budget: 2 x 185.2 s, rounded up to the next
@@ -664,95 +675,168 @@ describe('runTree', () => {
   }, 30_000);
 });
 
-// ─── create — one registry install: node_modules, tsc, and inside another repository (gco-devkit#1037) ─────────
-// Installs @galanov-and-co/* from the GitHub Packages registry. Auth resolves
-// from the `//npm.pkg.github.com/:_authToken` line in npm's userconfig. In CI
-// that is the file NPM_CONFIG_USERCONFIG names, under $RUNNER_TEMP, written from
-// GH__CI__PACKAGES_R_TOKEN (.github/workflows/devkit-ci.yml, "Authenticate to GitHub
-// Packages (npm)"), never ~/.npmrc. Locally it is the developer's own ~/.npmrc.
-// Run unconditionally so local and CI have testing parity.
+// ─── create — the install-and-tsc proof, in one of two modes (decision 82) ───────────────────────────────────────
+// Every PR but create-gco-app's release PR proves the install and `tsc --noEmit` on this checkout: `create
+// --no-install --no-git` in a temp directory outside any repository, `dev use-local-deps`, then the install line that
+// create prints. The acceptance tiers install the checkout too. A catalog that moves a third-party major with a
+// first-party package's peers (the FormatJS majors with i18n's) cannot install from the registry until that package's
+// release is pinned, so a registry install here would be red on every PR in between.
 //
-// One create serves three proofs: the install produced `node_modules/`, `tsc --noEmit` passes across the generated
-// workspaces, and a create inside another repository leaves that repository's hooks alone. It is the enclosing
-// test's create, not `--no-git`: the scaffold's own `.git/hooks` must be lefthook's, so tsc runs on a git-initialised
-// scaffold inside an enclosing repository. lefthook's npm postinstall runs `lefthook install` in the directory the
-// install was started from (2.1.x passes `-f`; 2.2.x passes nothing and overwrites the hooks all the same), and
-// returns early only when `CI` is set and `LEFTHOOK` is not; `LEFTHOOK=1` makes it run here in CI too, as it does on
-// a developer machine. Website-only for speed, which avoids Go dependency resolution; `--no-seed-wiki` loses
-// nothing, since none of the three proofs reads the wiki seed.
+// create-gco-app's release PR installs from the registry instead (`cliE2eInstallMode`, from its head ref), whose pins
+// the release gate holds equal to the workspace: the single create a consumer runs, with its install, inside another
+// repository. Its marker, written once that install and tsc pass, is the evidence the release gate reads through the
+// shard's evidence step (`devkit-ci.yml`). A developer runs that mode with GCO_CLI_E2E_INSTALL=registry.
+//
+// The registry install authenticates from the `//npm.pkg.github.com/:_authToken` line in npm's userconfig. In CI
+// that is the file NPM_CONFIG_USERCONFIG names, under $RUNNER_TEMP, written from GH__CI__PACKAGES_R_TOKEN
+// (.github/workflows/devkit-ci.yml, "Authenticate to GitHub Packages (npm)"), never ~/.npmrc. Locally it is the
+// developer's own ~/.npmrc.
+//
+// The registry create serves three proofs: the install produced `node_modules/`, `tsc --noEmit` passes across the
+// generated workspaces, and a create inside another repository leaves that repository's hooks alone. It is the
+// enclosing test's create, not `--no-git`: the scaffold's own `.git/hooks` must be lefthook's, so tsc runs on a
+// git-initialised scaffold inside an enclosing repository. lefthook's npm postinstall runs `lefthook install` in the
+// directory the install was started from (2.1.x passes `-f`; 2.2.x passes nothing and overwrites the hooks all the
+// same), and returns early only when `CI` is set and `LEFTHOOK` is not; `LEFTHOOK=1` makes it run here in CI too, as
+// it does on a developer machine. On every PR the hooks proof is `create-git-hooks.integration.test.ts` ("createProject
+// — inside another repository"), under a stubbed install. Website-only for speed, which avoids Go dependency
+// resolution; `--no-seed-wiki` loses nothing, since no proof reads the wiki seed.
 
-describe('create — inside another repository', () => {
-  const HOOKS = ['pre-commit', 'commit-msg', 'pre-push'];
+const INSTALL_MODE = cliE2eInstallMode(process.env);
 
-  /** Every file in `.git/hooks`, name to content. */
-  async function hookFiles(repo: string): Promise<Record<string, string>> {
-    const dir = path.join(repo, '.git', 'hooks');
-    const files: Record<string, string> = {};
-    for (const name of (await readdir(dir)).sort()) files[name] = await readText(path.join(dir, name));
-    return files;
-  }
+/** The git environment both modes run under: an identity, and no config of this machine's. */
+async function isolatedGitEnv(): Promise<Record<string, string>> {
+  // A `core.hooksPath` in this machine's config would move where any hook is written.
+  const globalConfig = path.join(tmpDir, 'gitconfig');
+  await writeFile(globalConfig, '');
+  return {
+    GIT_CONFIG_GLOBAL: globalConfig,
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_AUTHOR_NAME: 'create-gco-app tests',
+    GIT_AUTHOR_EMAIL: 'tests@example.invalid',
+    GIT_COMMITTER_NAME: 'create-gco-app tests',
+    GIT_COMMITTER_EMAIL: 'tests@example.invalid',
+    LEFTHOOK: '1',
+  };
+}
 
-  it("installs node_modules, passes tsc --noEmit, leaves the enclosing repository's hooks unchanged and installs the scaffold's own", async () => {
-    // The commit needs an identity, and git must not read this machine's config: a `core.hooksPath` there would
-    // move where any hook is written.
-    const globalConfig = path.join(tmpDir, 'gitconfig');
-    await writeFile(globalConfig, '');
-    const env = {
-      GIT_CONFIG_GLOBAL: globalConfig,
-      GIT_CONFIG_NOSYSTEM: '1',
-      GIT_AUTHOR_NAME: 'create-gco-app tests',
-      GIT_AUTHOR_EMAIL: 'tests@example.invalid',
-      GIT_COMMITTER_NAME: 'create-gco-app tests',
-      GIT_COMMITTER_EMAIL: 'tests@example.invalid',
-      LEFTHOOK: '1',
-    };
-    const enclosing = path.join(tmpDir, 'enclosing');
-    await mkdir(enclosing);
-    // Without the git variables the guard handles (`INHERITED_GIT_VARIABLES`): an inherited `GIT_DIR` and its kin would
-    // aim this `git init` elsewhere.
-    const gitEnv: NodeJS.ProcessEnv = { ...process.env, ...env };
-    for (const name of INHERITED_GIT_VARIABLES) delete gitEnv[name];
-    await promisify(execFile)('git', ['init', '-q'], { cwd: enclosing, env: gitEnv });
-    // A lefthook config of its own, as gco-devkit and the umbrella have: `lefthook install` run here would
-    // overwrite the hooks it names, and with none it writes a config of its own.
-    const enclosingConfig = HOOKS.map((name) => `${name}:\n  jobs:\n    - run: 'true'\n`).join('');
-    await writeFile(path.join(enclosing, 'lefthook.yml'), enclosingConfig);
-    for (const name of HOOKS) {
-      await writeFile(path.join(enclosing, '.git', 'hooks', name), `#!/bin/sh\n# sentinel ${name}\n`, {
-        mode: 0o755,
+/** Where `name` in the project's root `node_modules` resolves, its symlinks followed. */
+function installedAt(projectDir: string, name: string): Promise<string> {
+  return realpath(path.join(projectDir, 'node_modules', name));
+}
+
+if (INSTALL_MODE === 'linked') {
+  describe('create — linked to the checkout, outside any repository', () => {
+    it(`installs this checkout's first-party packages and passes tsc --noEmit (off create-gco-app's release PR; ${INSTALL_MODE_VARIABLE}=registry installs from the registry)`, async () => {
+      const env = await isolatedGitEnv();
+      const create = await runCLI(
+        [
+          'create', 'nested-app',
+          '--org', 'test-org',
+          '--domain', 'test.dev',
+          '--website', 'main',
+          '--no-install', '--no-git', '--no-seed-wiki',
+        ],
+        { cwd: tmpDir, env },
+      );
+      expect(create.exitCode, `stderr: ${create.stderr}\nstdout: ${create.stdout}`).toBe(0);
+      const projectDir = path.join(tmpDir, 'nested-app');
+
+      const link = await runCLI(['dev', 'use-local-deps', '--devkit-path', DEVKIT_CHECKOUT], { cwd: projectDir, env });
+      expect(link.exitCode, `stderr: ${link.stderr}\nstdout: ${link.stdout}`).toBe(0);
+
+      // The install line `create --no-install --no-git` prints, run with no repository discoverable from the scaffold,
+      // so lefthook's postinstall writes no hooks anywhere.
+      const install = await runTree('pnpm', ['install'], {
+        display: 'pnpm install',
+        cwd: projectDir,
+        timeout: CREATE_INSTALL_TIMEOUT,
+        env: applyRunEnvironment(outsideAnyRepository(projectDir), { ...process.env, ...env }),
       });
+      expect(install.exitCode, `stderr: ${install.stderr}\nstdout: ${install.stdout}`).toBe(0);
+
+      // The install produced a populated node_modules/, and a first-party package in it is this checkout's.
+      expect(await dirExists(path.join(projectDir, 'node_modules')), 'node_modules should exist').toBe(true);
+      expect(await isDirEmpty(path.join(projectDir, 'node_modules'))).toBe(false);
+      expect(await installedAt(projectDir, '@galanov-and-co/i18n-cli')).toBe(
+        await realpath(path.join(DEVKIT_CHECKOUT, 'tools/i18n-cli')),
+      );
+
+      // tsc across all workspaces of the generated project.
+      const tscResult = await runPnpm(projectDir, ['-r', 'exec', 'tsc', '--noEmit'], TSC_TIMEOUT);
+      expect(tscResult.exitCode, `tsc failed:\nstdout: ${tscResult.stdout}\nstderr: ${tscResult.stderr}`).toBe(0);
+    }, 60_000 + 60_000 + CREATE_INSTALL_TIMEOUT + TSC_TIMEOUT + TEST_SLACK);
+  });
+} else {
+  describe('create — inside another repository, from the registry', () => {
+    const HOOKS = ['pre-commit', 'commit-msg', 'pre-push'];
+
+    /** Every file in `.git/hooks`, name to content. */
+    async function hookFiles(repo: string): Promise<Record<string, string>> {
+      const dir = path.join(repo, '.git', 'hooks');
+      const files: Record<string, string> = {};
+      for (const name of (await readdir(dir)).sort()) files[name] = await readText(path.join(dir, name));
+      return files;
     }
-    const before = await hookFiles(enclosing);
 
-    const create = await runCLI(
-      [
-        'create', 'nested-app',
-        '--org', 'test-org',
-        '--domain', 'test.dev',
-        '--website', 'main',
-        '--no-seed-wiki',
-      ],
-      { cwd: enclosing, timeout: CREATE_INSTALL_TIMEOUT, env },
-    );
-    expect(create.exitCode, `stderr: ${create.stderr}\nstdout: ${create.stdout}`).toBe(0);
-    const projectDir = path.join(enclosing, 'nested-app');
+    it("installs node_modules from the registry, passes tsc --noEmit, leaves the enclosing repository's hooks unchanged and installs the scaffold's own (create-gco-app's release PR)", async () => {
+      const env = await isolatedGitEnv();
+      const enclosing = path.join(tmpDir, 'enclosing');
+      await mkdir(enclosing);
+      // Without the git variables the guard handles (`INHERITED_GIT_VARIABLES`): an inherited `GIT_DIR` and its kin
+      // would aim this `git init` elsewhere.
+      const gitEnv: NodeJS.ProcessEnv = { ...process.env, ...env };
+      for (const name of INHERITED_GIT_VARIABLES) delete gitEnv[name];
+      await promisify(execFile)('git', ['init', '-q'], { cwd: enclosing, env: gitEnv });
+      // A lefthook config of its own, as gco-devkit and the umbrella have: `lefthook install` run here would
+      // overwrite the hooks it names, and with none it writes a config of its own.
+      const enclosingConfig = HOOKS.map((name) => `${name}:\n  jobs:\n    - run: 'true'\n`).join('');
+      await writeFile(path.join(enclosing, 'lefthook.yml'), enclosingConfig);
+      for (const name of HOOKS) {
+        await writeFile(path.join(enclosing, '.git', 'hooks', name), `#!/bin/sh\n# sentinel ${name}\n`, {
+          mode: 0o755,
+        });
+      }
+      const before = await hookFiles(enclosing);
 
-    // The install produced a populated node_modules/.
-    expect(await dirExists(path.join(projectDir, 'node_modules')), 'node_modules should exist').toBe(true);
-    expect(await isDirEmpty(path.join(projectDir, 'node_modules'))).toBe(false);
+      const create = await runCLI(
+        [
+          'create', 'nested-app',
+          '--org', 'test-org',
+          '--domain', 'test.dev',
+          '--website', 'main',
+          '--no-seed-wiki',
+        ],
+        { cwd: enclosing, timeout: CREATE_INSTALL_TIMEOUT, env },
+      );
+      expect(create.exitCode, `stderr: ${create.stderr}\nstdout: ${create.stdout}`).toBe(0);
+      const projectDir = path.join(enclosing, 'nested-app');
 
-    // The enclosing repository is as it was; the scaffold's own hooks are lefthook's.
-    expect(await hookFiles(enclosing)).toEqual(before);
-    expect((await readdir(enclosing)).sort()).toEqual(['.git', 'lefthook.yml', 'nested-app']);
-    expect(await readText(path.join(enclosing, 'lefthook.yml'))).toBe(enclosingConfig);
-    const own = await hookFiles(projectDir);
-    for (const name of HOOKS) expect(own[name], `nested-app/.git/hooks/${name}`).toMatch(/lefthook/);
+      // The install produced a populated node_modules/, and a first-party package in it came from the registry.
+      expect(await dirExists(path.join(projectDir, 'node_modules')), 'node_modules should exist').toBe(true);
+      expect(await isDirEmpty(path.join(projectDir, 'node_modules'))).toBe(false);
+      const i18nCli = await installedAt(projectDir, '@galanov-and-co/i18n-cli');
+      expect(i18nCli.startsWith(await realpath(path.join(projectDir, 'node_modules', '.pnpm')))).toBe(true);
 
-    // tsc across all workspaces of the generated project.
-    const tscResult = await runPnpm(projectDir, ['-r', 'exec', 'tsc', '--noEmit'], TSC_TIMEOUT);
-    expect(tscResult.exitCode, `tsc failed:\nstdout: ${tscResult.stdout}\nstderr: ${tscResult.stderr}`).toBe(0);
-  }, CREATE_INSTALL_TIMEOUT + TSC_TIMEOUT + TEST_SLACK);
-});
+      // The enclosing repository is as it was; the scaffold's own hooks are lefthook's.
+      expect(await hookFiles(enclosing)).toEqual(before);
+      expect((await readdir(enclosing)).sort()).toEqual(['.git', 'lefthook.yml', 'nested-app']);
+      expect(await readText(path.join(enclosing, 'lefthook.yml'))).toBe(enclosingConfig);
+      const own = await hookFiles(projectDir);
+      for (const name of HOOKS) expect(own[name], `nested-app/.git/hooks/${name}`).toMatch(/lefthook/);
+
+      // tsc across all workspaces of the generated project.
+      const tscResult = await runPnpm(projectDir, ['-r', 'exec', 'tsc', '--noEmit'], TSC_TIMEOUT);
+      expect(tscResult.exitCode, `tsc failed:\nstdout: ${tscResult.stdout}\nstderr: ${tscResult.stderr}`).toBe(0);
+
+      // The evidence the release gate reads: written by this path alone, after every proof above has passed.
+      const marker = process.env[REGISTRY_MARKER_VARIABLE];
+      if (marker !== undefined && marker !== '') {
+        await writeFile(marker, `${JSON.stringify({ install: 'registry', i18nCli })}\n`);
+      }
+    }, CREATE_INSTALL_TIMEOUT + TSC_TIMEOUT + TEST_SLACK);
+  });
+}
 
 describe('create --no-install --no-git', () => {
   // The tree never becomes a repository, so the operator's first install there reaches any repository enclosing it.
