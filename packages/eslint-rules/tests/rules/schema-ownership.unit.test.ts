@@ -306,6 +306,75 @@ ruleTester.run("schema-ownership with two schema paths", rule, {
   ],
 });
 
+// Re-exports reach another module's tables as an import does
+ruleTester.run("schema-ownership on re-exports", rule, {
+  valid: [
+    {
+      code: "export { profile } from '@d1/audit/schema/users';",
+      filename: "/project/src/users/index.ts",
+      options: twoDatabaseOptions,
+    },
+    {
+      code: "export * from '@d1/main/schema/users';",
+      filename: "/project/src/users/index.ts",
+      options: twoDatabaseOptions,
+    },
+    // A local export has no source
+    {
+      code: "const value = 1;\nexport { value };",
+      filename: "/project/src/users/index.ts",
+      options: twoDatabaseOptions,
+    },
+  ],
+  invalid: [
+    {
+      code: "export { item } from '@d1/audit/schema/orders';",
+      filename: "/project/src/users/index.ts",
+      options: twoDatabaseOptions,
+      errors: [
+        {
+          messageId: "wrongDomain",
+          data: {
+            module: "users",
+            schemaPath: "@d1/audit/schema",
+            importPath: "@d1/audit/schema/orders",
+          },
+        },
+      ],
+    },
+    {
+      code: "export * from '@d1/main/schema/orders';",
+      filename: "/project/src/users/index.ts",
+      options: twoDatabaseOptions,
+      errors: [
+        {
+          messageId: "wrongDomain",
+          data: {
+            module: "users",
+            schemaPath: "@d1/main/schema",
+            importPath: "@d1/main/schema/orders",
+          },
+        },
+      ],
+    },
+    {
+      code: "export * as audit from '@d1/audit/schema';",
+      filename: "/project/src/users/index.ts",
+      options: twoDatabaseOptions,
+      errors: [
+        {
+          messageId: "bareImportForbidden",
+          data: {
+            module: "users",
+            schemaPath: "@d1/audit/schema",
+            importPath: "@d1/audit/schema",
+          },
+        },
+      ],
+    },
+  ],
+});
+
 // Overlapping paths: the longest path an import starts with is the one it is checked against
 ruleTester.run("schema-ownership with nested schema paths", rule, {
   valid: [
