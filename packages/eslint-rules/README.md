@@ -25,39 +25,52 @@ Enforces strict test filename patterns and forbids `.spec` files.
 Enforces that each domain module only imports from its own domain schema sub-path. Prevents cross-domain schema access
 in a modulith architecture.
 
-**Convention:** Files in `src/{module}/` must import from `@d1/main/schema/{module}`, not from another
-domain's sub-path.
+**Convention:** Files in `src/{module}/` must import from `<schemaPath>/{module}`, not from another domain's
+sub-path, for every schema path in `schemaPaths`: one per D1 database the worker binds. An import that starts with
+none of them is not checked. Where two paths overlap, an import is checked against the longest one it starts with.
 
 **Options:**
 
-| Option            | Type       | Default              | Description                                       |
-| ----------------- | ---------- | -------------------- | ------------------------------------------------- |
-| `schemaPackage`   | `string`   | `"@d1/main/schema"`  | Schema package import prefix                      |
-| `allowBareImport` | `string[]` | `[]`                         | Modules allowed to use bare schema package import |
-| `exemptDirs`      | `string[]` | `[]`                         | Directory names exempt from ownership check       |
+| Option            | Type       | Default    | Description                                                                                               |
+| ----------------- | ---------- | ---------- | --------------------------------------------------------------------------------------------------------- |
+| `schemaPaths`     | `string[]` | (required) | Schema import prefixes, one per bound database, with no trailing `/`; ESLint refuses a config without one |
+| `allowBareImport` | `string[]` | `[]`       | Modules allowed to use a bare schema path import                                                          |
+| `exemptDirs`      | `string[]` | `[]`       | Directory names exempt from ownership check                                                               |
+
+ESLint refuses the 3.x `schemaPackage` option.
 
 **Examples:**
 
 ```typescript
-// users module -- valid: importing own domain schema
+// users module -- valid: importing own domain schema, from either database
 import { users__profiles } from "@d1/main/schema/users";
+import { users__events } from "@d1/audit/schema/users";
 
 // users module -- invalid: importing another domain's schema
 import { orders__items } from "@d1/main/schema/orders"; // Error
+import { orders__events } from "@d1/audit/schema/orders"; // Error
 ```
 
 **Configuration:**
 
+A scaffolded worker reads the list from its generated bindings file, so a new binding reaches the rule with no edit:
+
 ```javascript
+import rules from '@galanov-and-co/eslint-rules';
+
+import { bindings } from './src/worker.generated.ts';
+
+const d1Bindings = bindings.filter((binding) => binding.kind === 'd1');
+
 {
-  files: ['cloudflare/workers/api/src/**/*.ts'],
-  plugins: { local },
+  files: ['src/**/*.ts'],
+  plugins: { local: rules },
   rules: {
     'local/schema-ownership': [
       'error',
       {
-        schemaPackage: '@d1/main/schema',
-        allowBareImport: [],        // modules allowed to import bare package
+        schemaPaths: d1Bindings.map((binding) => `${binding.package}/schema`),
+        allowBareImport: [],        // modules allowed to import a bare schema path
         exemptDirs: ['middleware', 'test-utils', 'test-config'],
       },
     ],
@@ -341,6 +354,7 @@ packages/eslint-local/
 │   │       ├── module-boundary.ts      # Barrel-only cross-module import enforcement
 │   │       ├── no-hardcoded-user-string.ts  # User-facing copy must resolve through the catalog
 │   │       ├── no-physical-direction-class.ts  # Logical direction classes; locale-aware case on mobile
+│   │       ├── require-d1-session.ts   # D1 access through the Sessions API, never a raw binding
 │   │       ├── schema-ownership.ts     # Domain-scoped schema import enforcement
 │   │       └── test-filename-pattern.ts  # Test filename convention enforcement
 │   └── utils/
@@ -352,6 +366,7 @@ packages/eslint-local/
 │       ├── module-boundary.unit.test.ts
 │       ├── no-hardcoded-user-string.unit.test.ts
 │       ├── no-physical-direction-class.unit.test.ts
+│       ├── require-d1-session.unit.test.ts
 │       ├── schema-ownership.unit.test.ts
 │       └── test-filename-pattern.unit.test.ts
 ├── tsconfig.json

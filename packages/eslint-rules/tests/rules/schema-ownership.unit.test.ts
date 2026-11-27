@@ -286,7 +286,10 @@ ruleTester.run("schema-ownership with two schema paths", rule, {
 
     // Both databases in one file: each import is checked against its own path
     {
-      code: `${schemaImport("@d1/main/schema/users")}\n${schemaImport("@d1/audit/schema/orders")}`,
+      code: [
+        "import { profile } from '@d1/main/schema/users';",
+        "import { item } from '@d1/audit/schema/orders';",
+      ].join("\n"),
       filename: "/project/src/users/repository.ts",
       options: twoDatabaseOptions,
       errors: [
