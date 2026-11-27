@@ -1,5 +1,16 @@
 # Changelog
 
+## [4.0.0](https://github.com/galanov-and-co/gco-devkit/compare/eslint-rules-v3.0.0...eslint-rules-v4.0.0) (2026-11-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* **eslint-rules:** `schema-ownership` no longer accepts `schemaPackage`. Pass `schemaPaths: ["<package>/schema"]` instead. ESLint refuses the old option at config load.
+
+### Features
+
+* **eslint-rules:** check every D1 binding and schema path a worker has ([#1643](https://github.com/galanov-and-co/gco-devkit/issues/1643)) ([6300de9](https://github.com/galanov-and-co/gco-devkit/commit/6300de9fe45c90886ff09961272e63731f0531a2))
+
 ## [3.0.0](https://github.com/galanov-and-co/gco-devkit/compare/eslint-rules-v2.2.0...eslint-rules-v3.0.0) (2026-10-01)
 
 
