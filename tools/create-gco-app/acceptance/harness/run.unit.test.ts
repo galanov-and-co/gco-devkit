@@ -198,7 +198,7 @@ describe('playwrightTests', () => {
         outcome: 'unexpected',
         lastStatus: 'failed',
         firstFailure:
-          "failed: Error: expect(locator).toBeVisible() failed / Locator: getByRole('heading', { name: 'main' }) / Expected: visible / Timeout: 15000ms / Error: element(s) not found / Call log: / - Expect \"toBeVisible\" with timeout 15000ms / - waiting for getByRole('heading', { name: 'main' })",
+          "failed: Error: expect(locator).toBeVisible() failed / Locator: getByRole('heading', { name: 'main' }) / Expected: visible / Timeout: 15000ms / Error: element(s) not found / Call log: / - Expect \"toBeVisible\" with timeout 15000ms / - waiting for getByRole('heading', { name: 'main' }) @ smoke.e2e.test.ts:5",
       },
       {
         file: 'smoke.e2e.test.ts',
@@ -207,11 +207,12 @@ describe('playwrightTests', () => {
         outcome: 'unexpected',
         lastStatus: 'failed',
         firstFailure:
-          "failed: Error: expect(locator).toBeVisible() failed / Locator: getByRole('heading', { name: 'main' }) / Expected: visible / Timeout: 15000ms / Error: element(s) not found / Call log: / - Expect \"toBeVisible\" with timeout 15000ms / - waiting for getByRole('heading', { name: 'main' })",
+          "failed: Error: expect(locator).toBeVisible() failed / Locator: getByRole('heading', { name: 'main' }) / Expected: visible / Timeout: 15000ms / Error: element(s) not found / Call log: / - Expect \"toBeVisible\" with timeout 15000ms / - waiting for getByRole('heading', { name: 'main' }) @ smoke.e2e.test.ts:5",
       },
     ]);
     expect(tests.filter(({ outcome }) => outcome === 'expected')).toHaveLength(4);
     expect(tests.filter(({ outcome }) => outcome === 'expected').every(({ lastStatus }) => lastStatus === 'passed')).toBe(true);
+    expect(tests.filter(({ outcome }) => outcome === 'expected').every((test) => !('firstFailure' in test))).toBe(true);
   });
 
   it('reads a listed test, which has no attempt, without a last status', () => {
@@ -277,36 +278,56 @@ describe('playwrightTests', () => {
     ]);
   });
 
-  it('names the pending action of a timed-out first attempt, not the bare timeout, and ends it at the code frame', () => {
+  it('names the pending action of a timed-out first attempt after the timeout, ends it at the code frame, and says where', () => {
     expect(firstFailures()['intercepted']).toBe(
-      "timedOut: Error: locator.click: Test timeout of 3000ms exceeded. / Call log: / - waiting for locator('button') / - locator resolved to <button>b</button> / - attempting click action / 2 × waiting for element to be visible, enabled and stable / - element is visible, enabled and stable / - scrolling into view if needed / - done scrolling / - <div></div> intercepts pointer events / - retrying click action / - waiting 20ms / 2 × waiting for element to be visible, enabled and stable / - element is visible, enabled and stable / - scrolling into view if needed / - done scrolling / - <div></div> intercepts pointer events / - retrying click action / - waiting 100ms / 6 × waiting for element to be visible, enabled and stable / - element is visible, enabled and stable / - scrolling into view if needed / - done scrolling / - <div></div> intercepts pointer events / - retrying click action / - waiting 500ms",
+      "timedOut: Test timeout of 3000ms exceeded. / Error: locator.click: Test timeout of 3000ms exceeded. / Call log: / - waiting for locator('button') / - locator resolved to <button>b</button> / - attempting click action / 2 × waiting for element to be visible, enabled and stable / - element is visible, enabled and stable / - scrolling into view if needed / - done scrolling / - <div></div> intercepts pointer events / - retrying click action / - waiting 20ms / 2 × waiting for element to be visible, enabled and stable / - element is visible, enabled and stable / - scrolling into view if needed / - done scrolling / - <div></div> intercepts pointer events / - retrying click action / - waiting 100ms / 6 × waiting for element to be visible, enabled and stable / - element is visible, enabled and stable / - scrolling into view if needed / - done scrolling / - <div></div> intercepts pointer events / - retrying click action / - waiting 500ms @ f.spec.js:7",
     );
     expect(firstFailures()['gotoSlow']).toBe(
-      "timedOut: Error: page.goto: net::ERR_ABORTED; maybe frame was detached? / Call log: / - navigating to \"http://10.255.255.1/\", waiting until \"load\"",
+      "timedOut: Test timeout of 2000ms exceeded. / Error: page.goto: net::ERR_ABORTED; maybe frame was detached? / Call log: / - navigating to \"http://10.255.255.1/\", waiting until \"load\" @ f.spec.js:20",
     );
   });
 
   it('ends an action made from a helper file at its `at <file>:<line>`, so the call log keeps the cause', () => {
-    expect(firstFailures()['helperClick']).toBe(firstFailures()['intercepted']);
-    expect(firstFailures()['helperClick']).toContain('- <div></div> intercepts pointer events / - retrying click action / - waiting 500ms');
+    expect(firstFailures()['helperClick']).toBe(
+      "timedOut: Test timeout of 3000ms exceeded. / Error: locator.click: Test timeout of 3000ms exceeded. / Call log: / - waiting for locator('button') / - locator resolved to <button>b</button> / - attempting click action / 2 × waiting for element to be visible, enabled and stable / - element is visible, enabled and stable / - scrolling into view if needed / - done scrolling / - <div></div> intercepts pointer events / - retrying click action / - waiting 20ms / 2 × waiting for element to be visible, enabled and stable / - element is visible, enabled and stable / - scrolling into view if needed / - done scrolling / - <div></div> intercepts pointer events / - retrying click action / - waiting 100ms / 6 × waiting for element to be visible, enabled and stable / - element is visible, enabled and stable / - scrolling into view if needed / - done scrolling / - <div></div> intercepts pointer events / - retrying click action / - waiting 500ms @ helper.js:2",
+    );
   });
 
-  it('names the pending action when the timeout struck in a hook', () => {
-    expect(firstFailures()['hookGoto']).toBe(firstFailures()['gotoSlow']);
+  it('names the pending action when the timeout struck in a hook, after the timeout line naming the hook', () => {
+    expect(firstFailures()['hookGoto']).toBe(
+      "timedOut: Test timeout of 2000ms exceeded while running \"beforeEach\" hook. / Error: page.goto: net::ERR_ABORTED; maybe frame was detached? / Call log: / - navigating to \"http://10.255.255.1/\", waiting until \"load\" @ f.spec.js:25",
+    );
   });
 
   it("keeps a matcher error's Received line and the call log's last state", () => {
     expect(firstFailures()['attr']).toBe(
-      "failed: Error: expect(locator).toHaveAttribute(expected) failed / Locator:  locator('button[popovertarget=\"lang-picker\"]') / Expected: \"false\" / Received: \"true\" / Timeout:  1000ms / Call log: / - Expect \"toHaveAttribute\" with timeout 1000ms / - waiting for locator('button[popovertarget=\"lang-picker\"]') / 5 × locator resolved to <button aria-expanded=\"true\" popovertarget=\"lang-picker\">b</button> / - unexpected value \"true\"",
+      "failed: Error: expect(locator).toHaveAttribute(expected) failed / Locator:  locator('button[popovertarget=\"lang-picker\"]') / Expected: \"false\" / Received: \"true\" / Timeout:  1000ms / Call log: / - Expect \"toHaveAttribute\" with timeout 1000ms / - waiting for locator('button[popovertarget=\"lang-picker\"]') / 5 × locator resolved to <button aria-expanded=\"true\" popovertarget=\"lang-picker\">b</button> / - unexpected value \"true\" @ f.spec.js:32",
     );
   });
 
   it('keeps the first 20 and last 10 lines of a longer error around a marker naming the lines left out', () => {
     const failure = firstFailures()['longDiff']!;
     expect(failure).toBe(
-      "failed: Error: expect(received).toEqual(expected) // deep equality / - Expected  - 20 / + Received  + 20 / Array [ / 44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / … (35 lines) … / +   48, / 44, / +   48, / 44, / +   48, / 44, / +   48, / 44, / +   48, / ]",
+      "failed: Error: expect(received).toEqual(expected) // deep equality / - Expected  - 20 / + Received  + 20 / Array [ / 44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / … (35 lines) … / +   48, / 44, / +   48, / 44, / +   48, / 44, / +   48, / 44, / +   48, / ] @ f.spec.js:16",
     );
     expect(failure.split(' / ')).toHaveLength(31);
+  });
+
+  it('names the pending action, not a teardown error after it', () => {
+    const output = oneTest('flaky', [
+      {
+        status: 'timedOut',
+        errors: [
+          { message: 'Test timeout of 2000ms exceeded.' },
+          { message: "Error: locator.click: Test timeout of 2000ms exceeded.\nCall log:\n  - waiting for locator('button')" },
+          { message: 'Error: the afterEach hook failed' },
+        ],
+      },
+      { status: 'passed', errors: [] },
+    ]);
+    expect(playwrightTests(result(output))[0]?.firstFailure).toBe(
+      "timedOut: Test timeout of 2000ms exceeded. / Error: locator.click: Test timeout of 2000ms exceeded. / Call log: / - waiting for locator('button')",
+    );
   });
 
   it('reads `error` when the attempt has no `errors`, or an empty one, and cuts a long line', () => {

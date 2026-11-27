@@ -505,33 +505,50 @@ function failureLines(lines: readonly string[]): string[] {
   return [...message.slice(0, FAILURE_HEAD_LINES), `… (${cut} line${cut === 1 ? '' : 's'}) …`, ...message.slice(-FAILURE_TAIL_LINES)];
 }
 
-/**
- * The lines of the error that says most about an attempt. Playwright's report lists every error in `errors`, with
- * `error` its first: on a timeout that first one is the bare test-timeout line and the pending action's own error
- * (`Error: locator.click: ...`, its call log) comes after it, so the first entry that is not a bare timeout wins. `error` alone
- * is read when `errors` is absent or empty.
- */
-function attemptErrorLines(attempt: { error?: { message?: unknown }; errors?: unknown }): string[] {
-  const listed = Array.isArray(attempt.errors) && attempt.errors.length > 0 ? attempt.errors : [attempt.error];
-  const entries = listed
-    .map((entry) => errorLines((entry as { message?: unknown } | undefined)?.message))
-    .filter((lines) => lines.length > 0);
-  const telling = entries.find((lines) => !BARE_TEST_TIMEOUT.test(lines[0]!));
-  return telling ?? entries[0] ?? [];
+/** One entry of an attempt's `errors`: its message and where the failing call is. */
+interface AttemptError {
+  readonly message?: unknown;
+  readonly location?: { readonly file?: unknown; readonly line?: unknown };
 }
 
 /**
- * The first attempt in `results` that neither passed nor was skipped, as `<status>: <first lines of its error>`,
- * the lines joined by ` / `. `undefined` when no attempt failed.
+ * The error that says most about an attempt, as `firstFailure` text after its status. Playwright's report lists every
+ * error in `errors`, with `error` its first: on a timeout that first one is the bare test-timeout line and the pending
+ * action's own error (`Error: locator.click: ...`, its call log) comes after it, so the first entry that is not a bare
+ * timeout wins, the bare one's first line kept ahead of it for the hook or fixture and the budget it names. `error`
+ * alone is read when `errors` is absent or empty. The chosen entry's location follows as ` @ <file>:<line>`, `file`
+ * relative to the report's `rootDir`: it tells apart two calls whose messages read the same.
  */
-function firstFailure(results: unknown): string | undefined {
+function attemptErrorText(attempt: { error?: AttemptError; errors?: unknown }, rootDir: string | undefined): string {
+  const listed = Array.isArray(attempt.errors) && attempt.errors.length > 0 ? attempt.errors : [attempt.error];
+  const entries = listed
+    .map((entry) => ({ entry: (entry ?? {}) as AttemptError, lines: errorLines((entry as AttemptError | undefined)?.message) }))
+    .filter(({ lines }) => lines.length > 0);
+  const isBare = ({ lines }: { lines: string[] }): boolean => BARE_TEST_TIMEOUT.test(lines[0]!);
+  const telling = entries.find((candidate) => !isBare(candidate));
+  const bare = telling === undefined ? undefined : entries.find(isBare);
+  const chosen = telling ?? entries[0];
+  if (chosen === undefined) return '(no error message)';
+  const lines = [...(bare === undefined ? [] : [bare.lines[0]!]), ...failureLines(chosen.lines)];
+  const { file, line } = chosen.entry.location ?? {};
+  const where =
+    typeof file === 'string' && typeof line === 'number'
+      ? ` @ ${rootDir !== undefined && file.startsWith(`${rootDir}/`) ? file.slice(rootDir.length + 1) : file}:${line}`
+      : '';
+  return `${lines.join(' / ')}${where}`;
+}
+
+/**
+ * The first attempt in `results` that neither passed nor was skipped, as `<status>: <its error>` (`attemptErrorText`).
+ * `undefined` when no attempt failed.
+ */
+function firstFailure(results: unknown, rootDir: string | undefined): string | undefined {
   if (!Array.isArray(results)) return undefined;
   for (const attempt of results) {
     if (!attempt || typeof attempt !== 'object') continue;
     const { status } = attempt as { status?: unknown };
     if (typeof status !== 'string' || status === 'passed' || status === 'skipped') continue;
-    const lines = failureLines(attemptErrorLines(attempt as { error?: { message?: unknown }; errors?: unknown }));
-    return `${status}: ${lines.length > 0 ? lines.join(' / ') : '(no error message)'}`;
+    return `${status}: ${attemptErrorText(attempt as { error?: AttemptError; errors?: unknown }, rootDir)}`;
   }
   return undefined;
 }
@@ -546,6 +563,8 @@ export function playwrightTests(result: CommandResult): PlaywrightTestRecord[] {
   if (!parsed) return [];
   const records: PlaywrightTestRecord[] = [];
   const text = (value: unknown, fallback: string): string => (typeof value === 'string' ? value : fallback);
+  const configRoot = (parsed['config'] as { rootDir?: unknown } | undefined)?.rootDir;
+  const rootDir = typeof configRoot === 'string' ? configRoot : undefined;
   const walkSuites = (suites: unknown): void => {
     if (!Array.isArray(suites)) return;
     for (const suite of suites) {
@@ -566,7 +585,7 @@ export function playwrightTests(result: CommandResult): PlaywrightTestRecord[] {
             const last: unknown = Array.isArray(results) ? results.at(-1) : undefined;
             const lastStatus =
               last && typeof last === 'object' ? (last as { status?: unknown }).status : undefined;
-            const failure = firstFailure(results);
+            const failure = firstFailure(results, rootDir);
             records.push({
               file: text(file, '(no file)').replace(/\\/g, '/'),
               title: text(title, '(untitled)'),
