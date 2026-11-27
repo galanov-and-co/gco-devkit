@@ -224,10 +224,11 @@ export const POSTGRES_MIGRATE = '@galanov-and-co/postgres-migrate';
 export const POSTGRES_MIGRATE_NEEDED = NEEDED_FLOORS[POSTGRES_MIGRATE]!;
 
 /**
- * First-party entries `add` raises across a major rather than refusing: postgres-migrate, whose raise from 2.x
- * `describePostgresMigrateCatalogChange` names the cost of (decision 40's behaviour, kept).
+ * First-party entries `add` raises across a release line rather than refusing, with the earlier line it raises from:
+ * postgres-migrate from 2.x, whose cost `describePostgresMigrateCatalogChange` names (decision 40's behaviour, kept).
+ * An entry admitting no release of that earlier line is refused like any other.
  */
-const RAISED_ACROSS_A_MAJOR: ReadonlySet<string> = new Set([POSTGRES_MIGRATE]);
+const RAISED_ACROSS_A_LINE: ReadonlyMap<string, string> = new Map([[POSTGRES_MIGRATE, '>=2.0.0 <3.0.0-0']]);
 
 /** A catalog line `add` writes: the value written, and the project's value it replaced. */
 export interface CatalogChange {
@@ -237,11 +238,12 @@ export interface CatalogChange {
   previous?: string;
 }
 
-/** A catalog entry that admits no version of the major the files `add` writes need. */
+/** A catalog entry that admits no release of the line the files `add` writes need, or of a later one. */
 export interface CatalogRefusal {
   name: string;
   current: string;
-  major: number;
+  /** The line: the major (`5`), or below 1.0.0 the minor (`0.45`), semver's breaking line there. */
+  line: string;
 }
 
 /** What `add` would write into the project's default catalog, and the entries it refuses. */
@@ -253,11 +255,31 @@ export interface CatalogPlan {
 /** What postgres-migrate's own catalog change was, in the shape its callers and message read. */
 export type PostgresMigrateCatalogChange = Omit<CatalogChange, 'name'>;
 
-const isFirstParty = (name: string): boolean => name.startsWith('@galanov-and-co/');
+/**
+ * The release line of `version`, the range from its start and the range from the next line's start: its major, or
+ * below 1.0.0 its minor, since a caret on 0.y stops at 0.(y+1), so 0.30 and 0.45 are no more compatible than 4 and 5
+ * are.
+ */
+function releaseLine(version: semver.SemVer): { line: string; from: string; next: string } {
+  return version.major > 0
+    ? { line: `${version.major}`, from: `>=${version.major}.0.0`, next: `>=${version.major + 1}.0.0` }
+    : { line: `0.${version.minor}`, from: `>=0.${version.minor}.0`, next: `>=0.${version.minor + 1}.0` };
+}
 
 /**
- * The value a first-party entry below its needed floor is raised to: the scaffold's pin while it is in the floor's
- * major, the floor itself when the pin has moved past that major, so a raise never crosses one.
+ * The project's default catalog node: undefined when `pnpm-workspace.yaml` has none or an empty `catalog:`; refused
+ * when it is anything but a mapping, since no entry can be written into it.
+ */
+function catalogMapOf(wsPath: string, doc: yaml.Document): yaml.YAMLMap | undefined {
+  const node: unknown = doc.get('catalog', true);
+  if (node === undefined || node === null || (yaml.isScalar(node) && node.value === null)) return undefined;
+  if (!yaml.isMap(node)) throw new Error(`${wsPath}: \`catalog\` is not a mapping, so nothing was changed.`);
+  return node;
+}
+
+/**
+ * The value a first-party entry below its needed floor is raised to: the scaffold's pin while it is on the floor's
+ * release line, the floor itself when the pin has moved past that line, so a raise never crosses one.
  */
 function raiseTarget(name: string, scaffolded: string, floor: string): string {
   if (!isExactVersion(scaffolded) || semver.lt(scaffolded, floor)) {
@@ -274,57 +296,83 @@ function raiseTarget(name: string, scaffolded: string, floor: string): string {
  * `pnpm-workspace.yaml` and the scaffold's catalog, so it runs before anything is written:
  * - a name the catalog lacks is written at the scaffold's value;
  * - a first-party entry that admits a release below its needed floor (`needed-floors.ts`) is raised in its own shape:
- *   an exact version becomes the target, a range `^<target>` (`raiseTarget`);
- * - an entry that admits only releases below the major the files need, the needed floor's for a first-party package
- *   that has one and the scaffold pin's otherwise, is refused (`assertCatalogSufficient`), but for postgres-migrate
- *   (`RAISED_ACROSS_A_MAJOR`);
- * - any other entry is left: a newer one, a third-party one below the pin within its major, and a value that is not
- *   a semver range (`workspace:`, `link:`).
+ *   an exact version becomes the target, a range `^<target>` (`raiseTarget`), but for the later-line case below;
+ * - an entry that admits no release of the line the files need, or of a later line, the needed floor's for a
+ *   first-party package that has one and the scaffold pin's otherwise, is refused (`assertCatalogSufficient`), but
+ *   for postgres-migrate from 2.x (`RAISED_ACROSS_A_LINE`). The line is the major, or below 1.0.0 the minor
+ *   (`releaseLine`), and an exact prerelease is on the line its numbers name;
+ * - any other entry is left: a newer one, prereleases included, one without a floor below the pin within its line,
+ *   one that admits a release on a later line than its floor's while the scaffold pin is on one, and a value that
+ *   is not a semver range (`workspace:`, `link:`).
+ * A bare YAML number (`vitest: 4`) is read as the range it spells. A `catalog` that is not a mapping is refused when
+ * the plan would write into it.
  */
 export async function planCatalog(projectRoot: string, names: Iterable<string>): Promise<CatalogPlan> {
-  const doc = await readOrCreateWorkspaceDoc(path.join(projectRoot, 'pnpm-workspace.yaml'));
+  const wsPath = path.join(projectRoot, 'pnpm-workspace.yaml');
+  const doc = await readOrCreateWorkspaceDoc(wsPath);
   const { catalog: scaffold } = await getDependencySources();
   const plan: CatalogPlan = { changes: [], refusals: [] };
   for (const name of new Set(names)) {
     const scaffolded = scaffold[name];
     if (scaffolded === undefined) continue;
-    const current: unknown = doc.getIn(['catalog', name]);
-    if (current === undefined) {
+    const held: unknown = doc.getIn(['catalog', name]);
+    if (held === undefined || held === null) {
       if (semver.validRange(scaffolded) === null) {
         throw new Error(`The scaffold's catalog has no semver range for ${name}.`);
       }
       plan.changes.push({ name, range: scaffolded });
       continue;
     }
+    const current = typeof held === 'number' ? String(held) : held;
     if (typeof current !== 'string' || semver.validRange(current) === null) continue;
-    const floor = isFirstParty(name) ? NEEDED_FLOORS[name] : undefined;
-    const major = semver.major(floor ?? semver.minVersion(scaffolded) ?? scaffolded);
-    if (semver.subset(current, `<${major}.0.0-0`) && !RAISED_ACROSS_A_MAJOR.has(name)) {
-      plan.refusals.push({ name, current, major });
+    const floor = NEEDED_FLOORS[name];
+    const { line, from, next } = releaseLine(new semver.SemVer(floor ?? semver.minVersion(scaffolded) ?? scaffolded));
+    const raisedFrom = RAISED_ACROSS_A_LINE.get(name);
+    // An exact prerelease admits its line by its own numbers: `>=7.0.0` leaves out `7.0.0-rc.1`, but it is on line 7.
+    const admitsLine =
+      semver.intersects(current, from) ||
+      (semver.valid(current) !== null && semver.satisfies(current, `${from}-0`, { includePrerelease: true }));
+    const raisedAcross =
+      raisedFrom !== undefined && semver.intersects(current, raisedFrom, { includePrerelease: true });
+    if (!admitsLine && !raisedAcross) {
+      plan.refusals.push({ name, current, line });
       continue;
     }
-    if (floor === undefined || semver.subset(current, `>=${floor}`)) continue;
+    // At or above the floor under either reading of prereleases: `^7` admits no prerelease, so none below 7.0.0, and
+    // `^3.99.0-beta.1` admits only prereleases above 3.6.1.
+    if (
+      floor === undefined ||
+      semver.subset(current, `>=${floor}`) ||
+      semver.subset(current, `>=${floor}`, { includePrerelease: true })
+    ) {
+      continue;
+    }
+    // An entry that admits a release on a later line than the floor's, while the pin is on one, is left: narrowing it
+    // to the floor's line is a downgrade, and `^<pin>` a raise across a line.
+    if (!semver.satisfies(scaffolded, `^${floor}`) && semver.intersects(current, next)) continue;
     const target = raiseTarget(name, scaffolded, floor);
     plan.changes.push({ name, range: semver.valid(current) === null ? `^${target}` : target, previous: current });
   }
+  if (plan.changes.length > 0) catalogMapOf(wsPath, doc);
   return plan;
 }
 
 /**
- * Refuse a plan that holds an entry a major behind, before anything is written: name each entry, the major the
- * written files need, and the upgrade how-to's section for the running create-gco-app's major. Raising a major is
- * never `add`'s, since it can need changes elsewhere in the project.
+ * Refuse a plan that holds an entry a release line behind, before anything is written: name each entry, the line the
+ * written files need, and the upgrade how-to's section for the running create-gco-app's major. Raising a line is
+ * never `add`'s but postgres-migrate's from 2.x (`RAISED_ACROSS_A_LINE`), since it can need changes elsewhere in the
+ * project.
  */
 export function assertCatalogSufficient(projectRoot: string, plan: CatalogPlan): void {
   if (plan.refusals.length === 0) return;
   const key = (name: string): string => (name.startsWith('@') ? `'${name}'` : name);
   throw new Error(
     [
-      `${path.join(projectRoot, 'pnpm-workspace.yaml')}'s catalog holds entries a major behind the files this add ` +
-        'writes, so nothing was changed:',
-      ...plan.refusals.map(({ name, current, major }) => `  ${key(name)}: ${current} admits no ${name} ${major}.x`),
-      `Raising a major can need changes elsewhere in the project: follow ${upgradeSectionUrl()}, then run the ` +
-        'command again.',
+      `Nothing was changed: the catalog in ${path.join(projectRoot, 'pnpm-workspace.yaml')} is too old for the ` +
+        'files this add writes:',
+      ...plan.refusals.map(({ name, current, line }) => `  ${key(name)}: ${current} admits no ${name} ${line}.x`),
+      `Updating it can need changes elsewhere in the project: follow ${upgradeSectionUrl()}, then run the command ` +
+        'again.',
     ].join('\n'),
   );
 }
@@ -337,16 +385,15 @@ export async function applyCatalogPlan(projectRoot: string, plan: CatalogPlan): 
   if (plan.changes.length === 0) return;
   const wsPath = path.join(projectRoot, 'pnpm-workspace.yaml');
   const doc = await readOrCreateWorkspaceDoc(wsPath);
-  const existing = doc.get('catalog', true);
-  if (existing !== undefined && !yaml.isMap(existing)) {
-    throw new Error(`${wsPath}: \`catalog\` is not a mapping.`);
-  }
+  const existing = catalogMapOf(wsPath, doc);
   const map = existing ?? new yaml.YAMLMap();
   const keyOf = (pair: yaml.Pair): string => String(yaml.isScalar(pair.key) ? pair.key.value : pair.key);
   for (const { name, range } of plan.changes) {
     const held = map.items.find((pair) => keyOf(pair) === name);
     if (held !== undefined) {
-      held.value = new yaml.Scalar(range);
+      // In place, so the entry keeps its quoting and its comment.
+      if (yaml.isScalar(held.value)) held.value.value = range;
+      else held.value = new yaml.Scalar(range);
       continue;
     }
     const key = new yaml.Scalar(name);
@@ -360,13 +407,15 @@ export async function applyCatalogPlan(projectRoot: string, plan: CatalogPlan): 
 
 /**
  * Raise the project's catalog entry for postgres-migrate when it admits a release below the one the templates need
- * (`POSTGRES_MIGRATE_NEEDED`), or add it when it is missing: `planCatalog`'s rule for that one name (decision 40), which
- * raises a range admitting only 2.x too. Returns what was written, or undefined when nothing was.
+ * (`POSTGRES_MIGRATE_NEEDED`), add it when it is missing, or refuse it, before writing, when it admits no release from
+ * 2.0.0 on: `planCatalog`'s rule for that one name (decision 40), which raises a range admitting only 2.x too. Returns
+ * what was written, or undefined when nothing was.
  */
 export async function ensurePostgresMigrateCatalog(
   projectRoot: string,
 ): Promise<PostgresMigrateCatalogChange | undefined> {
   const plan = await planCatalog(projectRoot, [POSTGRES_MIGRATE]);
+  assertCatalogSufficient(projectRoot, plan);
   await applyCatalogPlan(projectRoot, plan);
   return postgresMigrateChange(plan.changes);
 }
@@ -387,11 +436,10 @@ export function describeCatalogChange(change: CatalogChange): string {
   if (name === POSTGRES_MIGRATE) {
     return describePostgresMigrateCatalogChange(previous === undefined ? { range } : { range, previous });
   }
-  const line = `'${name}': ${range}`;
-  if (previous === undefined) return `Added ${line} to the catalog: run \`pnpm install\`.`;
+  if (previous === undefined) return `Added ${name} ${range} to the catalog: run \`pnpm install\`.`;
   return (
-    `Raised the catalog's ${line} from ${previous}, because this scaffold's templates need ${NEEDED_FLOORS[name]!} ` +
-    'or later. Run `pnpm install`.'
+    `Raised the catalog's ${name} from ${previous} to ${range}, because this scaffold's templates need ` +
+    `${NEEDED_FLOORS[name]!} or later. Run \`pnpm install\`.`
   );
 }
 

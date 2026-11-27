@@ -1,7 +1,7 @@
 import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addComponent, addDatabase, addI18n, addI18nNotice, addSchema } from '../add.js';
-import type { AddComponentResult, AddDatabaseResult } from '../add.js';
+import { addBinding, addComponent, addDatabase, addI18n, addI18nNotice, addSchema } from '../add.js';
+import type { AddBindingResult, AddComponentResult, AddDatabaseResult } from '../add.js';
 import { describePostgresMigrateCatalogChange } from '../scaffold/project-files/workspace.js';
 import { registerAdd } from './add.js';
 
@@ -262,8 +262,8 @@ describe('add — the catalog lines it wrote', () => {
 
     expect(lines()).toEqual(
       expect.arrayContaining([
-        "  Added '@cloudflare/vitest-plugin': 0.9.1 to the catalog: run `pnpm install`.",
-        "  Raised the catalog's '@galanov-and-co/openapi-toolkit': ^2.2.0 from ^2.1.0, because this scaffold's " +
+        '  Added @cloudflare/vitest-plugin 0.9.1 to the catalog: run `pnpm install`.',
+        "  Raised the catalog's @galanov-and-co/openapi-toolkit from ^2.1.0 to ^2.2.0, because this scaffold's " +
           'templates need 2.2.0 or later. Run `pnpm install`.',
       ]),
     );
@@ -282,9 +282,22 @@ describe('add — the catalog lines it wrote', () => {
 
     expect(lines()).toEqual([
       '\nthe add i18n notice',
-      "  Raised the catalog's '@galanov-and-co/i18n': 3.9.0 from 3.4.1, because this scaffold's templates need " +
+      "  Raised the catalog's @galanov-and-co/i18n from 3.4.1 to 3.9.0, because this scaffold's templates need " +
         '3.6.1 or later. Run `pnpm install`.',
     ]);
+  });
+
+  it('prints each line add database wrote into the catalog', async () => {
+    vi.mocked(addDatabase).mockResolvedValueOnce({
+      projectRoot: '/p',
+      db: { type: 'd1', name: 'main', path: 'edge/d1/main' },
+      scaffoldedFiles: [],
+      catalogChanges: [{ name: '@galanov-and-co/d1-migrate', range: '2.1.0' }],
+    } as unknown as AddDatabaseResult);
+
+    expect((await runAdd('database', 'd1', 'main')).exitCode).toBe(0);
+
+    expect(lines()).toContain('  Added @galanov-and-co/d1-migrate 2.1.0 to the catalog: run `pnpm install`.');
   });
 
   it("prints postgres-migrate's raise from 2.x with what it costs the @postgres/* packages", async () => {
@@ -299,5 +312,18 @@ describe('add — the catalog lines it wrote', () => {
     expect((await runAdd('database', 'postgres', 'main')).exitCode).toBe(0);
 
     expect(lines()).toContain(`  ${describePostgresMigrateCatalogChange(change)}`);
+  });
+
+  it('prints each line add binding wrote into the catalog', async () => {
+    vi.mocked(addBinding).mockResolvedValueOnce({
+      projectRoot: '/p',
+      component: { type: 'worker', name: 'api', path: 'edge/workers/api' },
+      db: { type: 'd1', name: 'main', path: 'edge/d1/main' },
+      catalogChanges: [{ name: 'drizzle-orm', range: '0.45.4' }],
+    } as unknown as AddBindingResult);
+
+    expect((await runAdd('binding', 'api', 'd1', 'main')).exitCode).toBe(0);
+
+    expect(lines()).toContain('  Added drizzle-orm 0.45.4 to the catalog: run `pnpm install`.');
   });
 });

@@ -1225,7 +1225,8 @@ export async function addSchema(
     },
   };
 
-  // The templates below need postgres-migrate 3.2.0; a catalog that admits anything below it is raised first.
+  // The templates below need postgres-migrate 3.2.0; a catalog that admits anything below it is raised first, or
+  // refused before any write when it admits nothing from 2.0.0 on.
   const catalogChange = db.type === 'postgres' ? await ensurePostgresMigrateCatalog(projectRoot) : undefined;
   const scaffoldedFiles = await scaffoldSchemaDirectory(projectRoot, db, schemaName, context);
 

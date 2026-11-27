@@ -9,21 +9,28 @@ import { cp, mkdir, rm, readdir, readFile, stat, writeFile } from 'node:fs/promi
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
+import semver from 'semver';
 import { parse as parseToml } from 'smol-toml';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
-import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll, vi } from 'vitest';
 import { scriptBlock } from '@galanov-and-co/issues';
 import { addBinding, addComponent, addDatabase, addI18n, addI18nNotice, addSchema } from './add.js';
 import { createProject } from './create.js';
 import { readCheckedManifest } from './manifest/read.js';
 import { updateRootPackageJson } from './scaffold/update-root-package-json.js';
-import { describePostgresMigrateCatalogChange } from './scaffold/project-files/workspace.js';
+import { describePostgresMigrateCatalogChange, planCatalog } from './scaffold/project-files/workspace.js';
 import { UPGRADE_HOWTO_URL } from './dependencies/upgrade-howto.js';
 import { NEEDED_FLOORS } from './dependencies/needed-floors.js';
 import createGcoAppPackage from '../package.json' with { type: 'json' };
 import { getDependencySources } from './dependencies/sources.js';
 import { isExactVersion } from './dependencies/catalog-shape.js';
 import { BINDINGS_BEGIN_MARK, BINDINGS_END_MARK, RELEASE_END_MARK } from './generated/marks.js';
+
+// `planCatalog` runs as written; the catalog oracle below reads the names each `add` hands it.
+vi.mock('./scaffold/project-files/workspace.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./scaffold/project-files/workspace.js')>();
+  return { ...actual, planCatalog: vi.fn(actual.planCatalog) };
+});
 
 // Isolation: createProject seeds the wiki when a checkout is reachable, and the
 // GCO_WIKI_PATH fallback would point at the developer's REAL corpus. Unset it for
@@ -2350,6 +2357,17 @@ describe('addDatabase postgres core', () => {
       expect(result.catalogChange).toEqual({ range: `^${pin}`, previous: '^2.0.1' });
       expect(await catalogRange()).toBe(`^${pin}`);
     });
+
+    it('refuses on add schema a range that admits no 2.x or 3.x, leaving the project unchanged', async () => {
+      await addDatabase('postgres', 'core', { projectRoot: tmpDir });
+      await writeCatalog('^1.0.0');
+      const before = await treeOf(tmpDir);
+
+      await expect(addSchema('core', 'billing', { projectRoot: tmpDir })).rejects.toThrow(
+        "'@galanov-and-co/postgres-migrate': ^1.0.0 admits no @galanov-and-co/postgres-migrate 3.x",
+      );
+      expect(await treeOf(tmpDir)).toEqual(before);
+    });
   });
 
   it('says a raise from 2 is a major upgrade for every @postgres/* package, and a raise within 3 or an addition is not', () => {
@@ -3479,6 +3497,98 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
   const catalogOf = async (): Promise<Record<string, string>> =>
     (parseYaml(await readText(path.join(tmpDir, WORKSPACE))) as { catalog: Record<string, string> }).catalog;
 
+  const SECTIONS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
+
+  /** Every `package.json` in the project outside `node_modules`, parsed, by relative path. */
+  async function packageFiles(): Promise<Map<string, Record<string, unknown>>> {
+    const files = new Map<string, Record<string, unknown>>();
+    for (const entry of await readdir(tmpDir, { recursive: true, withFileTypes: true })) {
+      const file = path.relative(tmpDir, path.join(entry.parentPath, entry.name));
+      if (!entry.isFile() || entry.name !== 'package.json' || file.split(path.sep).includes('node_modules')) continue;
+      files.set(file, JSON.parse(await readText(path.join(tmpDir, file))) as Record<string, unknown>);
+    }
+    return files;
+  }
+
+  /** Each dependency entry of `pkg`, keyed by its section and name. */
+  const entriesOf = (pkg: Record<string, unknown>): { key: string; name: string; spec: unknown }[] =>
+    SECTIONS.flatMap((section) =>
+      Object.entries((pkg[section] ?? {}) as Record<string, unknown>).map(([name, spec]) => ({
+        key: `${section} ${name}`,
+        name,
+        spec,
+      })),
+    );
+
+  /**
+   * The default-catalog names the add's writes use, read from the files on disk: every one in a component's or
+   * database's `package.json` the add wrote or edited, and each root `package.json` entry it added.
+   */
+  function namesTheWritesUse(
+    before: Map<string, Record<string, unknown>>,
+    after: Map<string, Record<string, unknown>>,
+  ): string[] {
+    const names = new Set<string>();
+    for (const [file, pkg] of after) {
+      const previous = before.get(file);
+      if (previous !== undefined && JSON.stringify(previous) === JSON.stringify(pkg)) continue;
+      const held = new Set(file === 'package.json' && previous ? entriesOf(previous).map(({ key }) => key) : []);
+      for (const { key, name, spec } of entriesOf(pkg)) if (spec === 'catalog:' && !held.has(key)) names.add(name);
+    }
+    return [...names].sort();
+  }
+
+  const noSetup = (): Promise<void> => Promise.resolve();
+
+  // One run of each add on a catalog that suffices: the names it checks are exactly the names its writes use. A
+  // `package.json` path whose names the check drops fails here. postgres-migrate, which `add schema` and a Go service
+  // bound to Postgres check by name, is covered by the raise and refusal rows instead.
+  it.each<[string, () => Promise<unknown>, () => Promise<unknown>]>([
+    ['add website', noSetup, () => addComponent('website', 'web', { projectRoot: tmpDir })],
+    ['add worker', noSetup, () => addComponent('worker', 'api', { projectRoot: tmpDir })],
+    ['add mobile', noSetup, () => addComponent('mobile', 'app', { projectRoot: tmpDir })],
+    [
+      'add go',
+      noSetup,
+      () => addComponent('go', 'svc', { projectRoot: tmpDir, skipGoModTidy: true }),
+    ],
+    ['add database d1', noSetup, () => addDatabase('d1', 'main', { projectRoot: tmpDir })],
+    ['add database postgres', noSetup, () => addDatabase('postgres', 'main', { projectRoot: tmpDir })],
+    [
+      'add schema d1',
+      () => addDatabase('d1', 'main', { projectRoot: tmpDir }),
+      () => addSchema('main', 'ledger', { projectRoot: tmpDir }),
+    ],
+    [
+      'add schema postgres',
+      () => addDatabase('postgres', 'main', { projectRoot: tmpDir }),
+      () => addSchema('main', 'ledger', { projectRoot: tmpDir }),
+    ],
+    [
+      'add binding',
+      async () => {
+        await addDatabase('d1', 'main', { projectRoot: tmpDir });
+        await addComponent('worker', 'api', { projectRoot: tmpDir, databases: [] });
+      },
+      () => addBinding('api', { kind: 'd1', to: 'main' }, { projectRoot: tmpDir }),
+    ],
+    [
+      'add i18n',
+      () => addComponent('worker', 'api', { projectRoot: tmpDir, databases: [] }),
+      () => addI18n('api', { projectRoot: tmpDir }),
+    ],
+  ])('%s checks exactly the default-catalog names its writes use', async (_add, setup, run) => {
+    await writeCatalog(() => undefined);
+    await setup();
+    const before = await packageFiles();
+    vi.mocked(planCatalog).mockClear();
+
+    await run();
+
+    const checked = new Set(vi.mocked(planCatalog).mock.calls.flatMap(([, names]) => [...names]));
+    expect([...checked].sort()).toEqual(namesTheWritesUse(before, await packageFiles()));
+  }, 240_000);
+
   it('writes a name the catalog lacks at the scaffold value, and reports the line', async () => {
     const plugin = (await sources())['@cloudflare/vitest-plugin']!;
     await writeCatalog((catalog) => {
@@ -3493,6 +3603,7 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
 
   it('raises a first-party entry below its needed floor within its major, and reports the line', async () => {
     const i18n = (await sources())['@galanov-and-co/i18n']!;
+    expect(semver.satisfies(i18n, `^${NEEDED_FLOORS['@galanov-and-co/i18n']}`)).toBe(true);
     await writeCatalog((catalog) => {
       catalog['@galanov-and-co/i18n'] = '^3.2.0';
     });
@@ -3501,6 +3612,67 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
 
     expect(result.catalogChanges).toEqual([{ name: '@galanov-and-co/i18n', range: `^${i18n}`, previous: '^3.2.0' }]);
     expect((await catalogOf())['@galanov-and-co/i18n']).toBe(`^${i18n}`);
+  });
+
+  // `@redocly/cli` reaches the catalog through `packages/openapi/package.json` alone, `@galanov-and-co/issues` through
+  // the root `package.json` alone: neither is in the worker's own.
+  it("writes the names add worker needs at the project's root", async () => {
+    const scaffold = await sources();
+    await writeCatalog((catalog) => {
+      delete catalog['@redocly/cli'];
+      delete catalog['@galanov-and-co/issues'];
+    });
+
+    const result = await addComponent('worker', 'api', { projectRoot: tmpDir });
+
+    expect(result.catalogChanges).toEqual(
+      expect.arrayContaining([
+        { name: '@redocly/cli', range: scaffold['@redocly/cli'] },
+        { name: '@galanov-and-co/issues', range: scaffold['@galanov-and-co/issues'] },
+      ]),
+    );
+    const catalog = await catalogOf();
+    expect([catalog['@redocly/cli'], catalog['@galanov-and-co/issues']]).toEqual([
+      scaffold['@redocly/cli'],
+      scaffold['@galanov-and-co/issues'],
+    ]);
+  });
+
+  it("writes the names add go needs at the project's root and in packages/openapi", async () => {
+    const scaffold = await sources();
+    await writeCatalog((catalog) => {
+      delete catalog['orval'];
+      delete catalog['@redocly/cli'];
+    });
+
+    const result = await addComponent('go', 'svc', { projectRoot: tmpDir, skipGoModTidy: true });
+
+    expect(result.catalogChanges).toEqual(
+      expect.arrayContaining([
+        { name: 'orval', range: scaffold['orval'] },
+        { name: '@redocly/cli', range: scaffold['@redocly/cli'] },
+      ]),
+    );
+  });
+
+  // `renderOpenapiPackage` writes the whole of `packages/openapi/` again, when it is absent, on any add of a component
+  // while the project holds a worker or a Go service.
+  it('writes the names packages/openapi needs when add website writes that package again for an existing worker', async () => {
+    const scaffold = await sources();
+    await writeCatalog(() => undefined);
+    await addComponent('worker', 'api', { projectRoot: tmpDir });
+    await rm(path.join(tmpDir, 'packages', 'openapi'), { recursive: true, force: true });
+    await editCatalog((catalog) => {
+      delete catalog['@redocly/cli'];
+    });
+
+    const result = await addComponent('website', 'web', { projectRoot: tmpDir, skipInstall: true });
+
+    expect(existsSync(path.join(tmpDir, 'packages', 'openapi', 'package.json'))).toBe(true);
+    expect(result.catalogChanges).toEqual(
+      expect.arrayContaining([{ name: '@redocly/cli', range: scaffold['@redocly/cli'] }]),
+    );
+    expect((await catalogOf())['@redocly/cli']).toBe(scaffold['@redocly/cli']);
   });
 
   it('writes nothing to a catalog that already suffices', async () => {
@@ -3524,10 +3696,9 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
     const refusal = addComponent('worker', 'api', { projectRoot: tmpDir });
 
     await expect(refusal).rejects.toThrow(
-      `${path.join(tmpDir, WORKSPACE)}'s catalog holds entries a major behind the files this add writes, so ` +
-        'nothing was changed:\n' +
+      `Nothing was changed: the catalog in ${path.join(tmpDir, WORKSPACE)} is too old for the files this add writes:\n` +
         `  vitest: ^${vitest - 1}.0.0 admits no vitest ${vitest}.x\n` +
-        `Raising a major can need changes elsewhere in the project: follow ${SECTION}, then run the command again.`,
+        `Updating it can need changes elsewhere in the project: follow ${SECTION}, then run the command again.`,
     );
     expect(await treeOf(tmpDir)).toEqual(before);
   });
@@ -3568,7 +3739,7 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
     expect(result.catalogChanges).toEqual([{ name: '@galanov-and-co/d1-migrate', range: d1 }]);
   });
 
-  it('holds add binding and add i18n to the entries they write into a worker', async () => {
+  it('checks the names in the worker package.json that add i18n edits, and add binding then writes no catalog line', async () => {
     await writeCatalog(() => undefined);
     await addDatabase('d1', 'main', { projectRoot: tmpDir });
     await addComponent('worker', 'api', { projectRoot: tmpDir, databases: [] });
@@ -3595,6 +3766,121 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
     const bound = await addBinding('api', { kind: 'd1', to: 'main' }, { projectRoot: tmpDir });
     expect(bound.catalogChanges).toEqual([]);
   }, 240_000);
+
+  it('writes the name add binding needs in the worker package.json, and reports the line', async () => {
+    const drizzle = (await sources())['drizzle-orm']!;
+    await writeCatalog(() => undefined);
+    await addDatabase('d1', 'main', { projectRoot: tmpDir });
+    await addComponent('worker', 'api', { projectRoot: tmpDir, databases: [] });
+    await editCatalog((catalog) => {
+      delete catalog['drizzle-orm'];
+    });
+
+    const bound = await addBinding('api', { kind: 'd1', to: 'main' }, { projectRoot: tmpDir });
+
+    expect(bound.catalogChanges).toEqual([{ name: 'drizzle-orm', range: drizzle }]);
+    expect((await catalogOf())['drizzle-orm']).toBe(drizzle);
+  }, 240_000);
+
+  it('checks a name the worker package.json already holds when add binding edits it', async () => {
+    const typescript = (await sources())['typescript']!;
+    await writeCatalog(() => undefined);
+    await addDatabase('d1', 'main', { projectRoot: tmpDir });
+    await addComponent('worker', 'api', { projectRoot: tmpDir, databases: [] });
+    await editCatalog((catalog) => {
+      catalog['typescript'] = `^${major(typescript) - 1}.0.0`;
+    });
+    const before = await treeOf(tmpDir);
+
+    await expect(addBinding('api', { kind: 'd1', to: 'main' }, { projectRoot: tmpDir })).rejects.toThrow(
+      `typescript: ^${major(typescript) - 1}.0.0 admits no typescript ${major(typescript)}.x`,
+    );
+    expect(await treeOf(tmpDir)).toEqual(before);
+  }, 240_000);
+
+  it('refuses add binding on a drizzle-orm a minor line behind below 1.0.0, leaving the project unchanged', async () => {
+    const drizzle = (await sources())['drizzle-orm']!;
+    expect(major(drizzle)).toBe(0);
+    const minor = Number(drizzle.split('.')[1]);
+    await writeCatalog(() => undefined);
+    await addDatabase('d1', 'main', { projectRoot: tmpDir });
+    await addComponent('worker', 'api', { projectRoot: tmpDir, databases: [] });
+    await editCatalog((catalog) => {
+      catalog['drizzle-orm'] = `^0.${minor - 1}.0`;
+    });
+    const before = await treeOf(tmpDir);
+
+    await expect(addBinding('api', { kind: 'd1', to: 'main' }, { projectRoot: tmpDir })).rejects.toThrow(
+      `  drizzle-orm: ^0.${minor - 1}.0 admits no drizzle-orm 0.${minor}.x\n`,
+    );
+    expect(await treeOf(tmpDir)).toEqual(before);
+  }, 240_000);
+
+  // The worker's `package.json` already names i18n, and the merge leaves that line as it is; the part `add i18n` writes
+  // still needs the floor.
+  it.each([
+    ['^3.2.0', 'raises it to the pin'],
+    ['^2.0.0', 'refuses it, leaving the project unchanged'],
+  ])('checks the i18n a flagged worker already names when add i18n fills a piece: at %s it %s', async (range) => {
+    const i18n = (await sources())['@galanov-and-co/i18n']!;
+    expect(semver.satisfies(i18n, `^${NEEDED_FLOORS['@galanov-and-co/i18n']}`)).toBe(true);
+    await writeCatalog(() => undefined);
+    const added = await addComponent('worker', 'api', { projectRoot: tmpDir, i18n: true });
+    const workerPackage = path.join(tmpDir, added.component.path, 'package.json');
+    const pkg = JSON.parse(await readText(workerPackage)) as { scripts: Record<string, string> };
+    delete pkg.scripts['i18n:sync'];
+    await writeFile(workerPackage, `${JSON.stringify(pkg, null, 2)}\n`, 'utf-8');
+    await editCatalog((catalog) => {
+      catalog['@galanov-and-co/i18n'] = range;
+    });
+    const before = await treeOf(tmpDir);
+
+    if (range === '^2.0.0') {
+      await expect(addI18n('api', { projectRoot: tmpDir })).rejects.toThrow(
+        "  '@galanov-and-co/i18n': ^2.0.0 admits no @galanov-and-co/i18n 3.x\n",
+      );
+      expect(await treeOf(tmpDir)).toEqual(before);
+    } else {
+      const given = await addI18n('api', { projectRoot: tmpDir });
+      expect(given.catalogChanges).toEqual([{ name: '@galanov-and-co/i18n', range: `^${i18n}`, previous: range }]);
+      expect((await catalogOf())['@galanov-and-co/i18n']).toBe(`^${i18n}`);
+    }
+  }, 240_000);
+
+  // The root already holds `@galanov-and-co/issues`, so `add website` writes no root entry, and checks none.
+  it('does not check a root entry the add leaves as it is', async () => {
+    const issues = major((await sources())['@galanov-and-co/issues']!);
+    const root = JSON.parse(await readText(path.join(tmpDir, 'package.json'))) as {
+      devDependencies?: Record<string, string>;
+    };
+    root.devDependencies = { ...root.devDependencies, '@galanov-and-co/issues': 'catalog:' };
+    await writeFile(path.join(tmpDir, 'package.json'), `${JSON.stringify(root, null, 2)}\n`, 'utf-8');
+    await writeCatalog((catalog) => {
+      catalog['@galanov-and-co/issues'] = `^${issues - 1}.0.0`;
+    });
+
+    const result = await addComponent('website', 'web', { projectRoot: tmpDir, skipInstall: true });
+
+    expect(result.catalogChanges).toEqual([]);
+    expect((await catalogOf())['@galanov-and-co/issues']).toBe(`^${issues - 1}.0.0`);
+  });
+
+  // A second worker leaves the existing `packages/openapi/package.json` as it is, so it checks none of its names.
+  it('does not check an existing packages/openapi entry the add leaves as it is', async () => {
+    const redocly = major((await sources())['@redocly/cli']!);
+    await writeCatalog(() => undefined);
+    await addComponent('worker', 'api', { projectRoot: tmpDir });
+    const openapiPackage = await readText(path.join(tmpDir, 'packages', 'openapi', 'package.json'));
+    await editCatalog((catalog) => {
+      catalog['@redocly/cli'] = `^${redocly - 1}.0.0`;
+    });
+
+    const result = await addComponent('worker', 'edge', { projectRoot: tmpDir });
+
+    expect(result.catalogChanges).toEqual([]);
+    expect(await readText(path.join(tmpDir, 'packages', 'openapi', 'package.json'))).toBe(openapiPackage);
+    expect((await catalogOf())['@redocly/cli']).toBe(`^${redocly - 1}.0.0`);
+  }, 240_000);
 });
 
 describe("add refuses on the i18n preflight before writing anything (gco-devkit#1385)", () => {
@@ -3617,6 +3903,16 @@ describe("add refuses on the i18n preflight before writing anything (gco-devkit#
     await expect(addComponent('website', 'docs', { projectRoot: tmpDir })).rejects.toThrow(/nothing was changed/);
     expect(await treeOf(tmpDir)).toEqual(before);
   });
+
+  // add i18n runs no preflight before it writes: its rollback alone leaves the project as it was.
+  it('add i18n refused by the sync leaves the project unchanged', async () => {
+    await addComponent('worker', 'api', { projectRoot: tmpDir, databases: [] });
+    await installAtRoot('@galanov-and-co/i18n', '2.0.0');
+    const before = await treeOf(tmpDir);
+
+    await expect(addI18n('api', { projectRoot: tmpDir })).rejects.toThrow(/nothing was changed/);
+    expect(await treeOf(tmpDir)).toEqual(before);
+  }, 240_000);
 });
 
 describe('add website refuses before its first write, keeping the first website\'s ignored build output', () => {
@@ -3704,7 +4000,7 @@ describe('add website refuses before its first write, keeping the first website\
           catalog['vitest'] = `^${Number(catalog['vitest']!.split('.')[0]) - 1}.0.0`;
         });
       },
-      refusal: /so nothing was changed/,
+      refusal: /Nothing was changed/,
     },
     {
       check: 'the i18n preflight (gco-devkit#1385)',
