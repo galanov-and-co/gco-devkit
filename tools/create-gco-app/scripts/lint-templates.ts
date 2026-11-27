@@ -10,8 +10,7 @@
  * This renders two scaffolds from this checkout's templates ({@link SHAPES}), links this checkout's packages into
  * each, installs, runs the root `openapi:codegen` where the project has one, and runs `lint:code` in every
  * workspace that carries an ESLint config. The shapes render every component that ships an ESLint config and the
- * render cells {@link uncoveredCells} names; the worker bound to two or more D1s is left out
- * ({@link EXCLUDED_CELLS}).
+ * render cells {@link uncoveredCells} names.
  *
  * Every command runs outside any repository (gco-devkit#1037), so the scaffold's lefthook postinstall never reaches
  * the checkout's hooks. On the fleet the scaffolds go under `$RUNNER_TEMP`, on the runner's `_work` mount, so pnpm
@@ -57,18 +56,18 @@ export interface Shape {
 }
 
 /**
- * The two scaffolds. With two D1s create binds neither worker, so `add binding api main` leaves `api` in the
- * D1-bound render cell and `edge` in the unbound one. The mobile-only project renders the mobile no-API cell and
- * the no-HTTP-component `e2e` cell. The two-worker project runs first: the mobile-only project's packages are
- * nearly a subset of its, so a release-age wait, if any, comes in the first.
+ * The two scaffolds. With two D1s create binds no worker, so `add binding` puts `api` in the cell of a worker bound
+ * to two D1s, `jobs` in the one-D1 cell and leaves `edge` in the unbound one. The mobile-only project renders the
+ * mobile no-API cell and the no-HTTP-component `e2e` cell. The workers project runs first: the mobile-only
+ * project's packages are nearly a subset of its, so a release-age wait, if any, comes in the first.
  */
 export const SHAPES: readonly Shape[] = [
   {
-    name: 'two-worker',
-    components: { website: ['main'], worker: ['api', 'edge'], mobile: ['app'] },
+    name: 'workers',
+    components: { website: ['main'], worker: ['api', 'edge', 'jobs'], mobile: ['app'] },
     databases: { d1: ['main', 'audit'] },
-    bindings: { api: ['main'] },
-    workspaces: ['e2e', 'edge/workers/api', 'edge/workers/edge', 'mobile/app', 'website/main'],
+    bindings: { api: ['main', 'audit'], jobs: ['main'] },
+    workspaces: ['e2e', 'edge/workers/api', 'edge/workers/edge', 'edge/workers/jobs', 'mobile/app', 'website/main'],
   },
   {
     name: 'mobile-only',
@@ -103,13 +102,6 @@ const CELLS: readonly Cell[] = [
   { name: 'e2e with no HTTP component', renderedBy: (s) => !hasHttp(s) },
 ];
 
-/** Cells the gate leaves unrendered, each with the reason. */
-export const EXCLUDED_CELLS: Readonly<Record<string, string>> = {
-  'worker bound to two or more D1s':
-    "red on main: eslint.config.js.eta writes one 'local/schema-ownership' key per bound database into one rules " +
-    'object, so the generated config has a duplicate key; galanov-and-co/gco-devkit#251 fixes it and adds the cell',
-};
-
 const ESLINT_CONFIG = /^eslint\.config\.(?:js|mjs|cjs|ts|mts|cts)(?:\.eta)?$/;
 
 /** Every `eslint.config.*` (`.eta` included) under `dir`, relative to `root`, skipping `node_modules`. */
@@ -126,7 +118,7 @@ async function eslintConfigs(root: string, dir = root): Promise<string[]> {
 
 /**
  * What `shapes` leave unlinted: each template `eslint.config.*` whose component no shape renders (the root `e2e`
- * is in every project), and each render cell of {@link CELLS} no shape renders, less {@link EXCLUDED_CELLS}.
+ * is in every project), and each render cell of {@link CELLS} no shape renders.
  */
 export async function uncoveredCells(templatesDir: string, shapes: readonly Shape[]): Promise<string[]> {
   const problems: string[] = [];
@@ -140,7 +132,6 @@ export async function uncoveredCells(templatesDir: string, shapes: readonly Shap
     }
   }
   for (const cell of CELLS) {
-    if (cell.name in EXCLUDED_CELLS) continue;
     if (!shapes.some(cell.renderedBy)) problems.push(`${cell.name}: no shape renders it`);
   }
   return problems;

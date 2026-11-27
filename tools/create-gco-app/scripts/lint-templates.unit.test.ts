@@ -7,7 +7,6 @@ import { INHERITED_GIT_VARIABLES } from '../src/scaffold/outside-any-repository.
 import {
   type Command,
   type CommandResult,
-  EXCLUDED_CELLS,
   type GateDeps,
   lintTemplates,
   lintWorkspaces,
@@ -55,7 +54,7 @@ async function workspace(root: string, rel: string, config = 'eslint.config.js',
 }
 
 const withShapes = (shapes: readonly Shape[]) => shapes;
-const twoWorker = SHAPES[0]!;
+const workersShape = SHAPES[0]!;
 const mobileOnly = SHAPES[1]!;
 
 describe('T1: uncoveredCells', () => {
@@ -63,14 +62,14 @@ describe('T1: uncoveredCells', () => {
     expect(await uncoveredCells(TEMPLATES, SHAPES)).toEqual([]);
   });
 
-  it('the only cell left out is the worker bound to two or more D1s, citing gco-devkit#251', () => {
-    expect(Object.keys(EXCLUDED_CELLS)).toEqual(['worker bound to two or more D1s']);
-    expect(EXCLUDED_CELLS['worker bound to two or more D1s']).toContain('galanov-and-co/gco-devkit#251');
+  it('names the cell of a worker bound to two D1s when no worker is bound to two', async () => {
+    const oneEach = withShapes([{ ...workersShape, bindings: { api: ['main'], jobs: ['audit'] } }, mobileOnly]);
+    expect(await uncoveredCells(TEMPLATES, oneEach)).toEqual(['worker bound to two or more D1s: no shape renders it']);
   });
 
   it('names a component with an ESLint config that no shape renders', async () => {
     const noMobile = withShapes([
-      { ...twoWorker, components: { ...twoWorker.components, mobile: [] } },
+      { ...workersShape, components: { ...workersShape.components, mobile: [] } },
       { ...mobileOnly, components: { mobile: [] } },
     ]);
     expect(await uncoveredCells(TEMPLATES, noMobile)).toEqual(
@@ -78,18 +77,21 @@ describe('T1: uncoveredCells', () => {
     );
   });
 
-  it('names the D1-bound worker cell when no worker is bound', async () => {
-    const unbound = withShapes([{ ...twoWorker, bindings: {} }, mobileOnly]);
-    expect(await uncoveredCells(TEMPLATES, unbound)).toEqual(['worker bound to one D1: no shape renders it']);
+  it('names both D1-bound worker cells when no worker is bound', async () => {
+    const unbound = withShapes([{ ...workersShape, bindings: {} }, mobileOnly]);
+    expect(await uncoveredCells(TEMPLATES, unbound)).toEqual([
+      'worker bound to one D1: no shape renders it',
+      'worker bound to two or more D1s: no shape renders it',
+    ]);
   });
 
   it('names the unbound worker cell when every worker is bound', async () => {
-    const allBound = withShapes([{ ...twoWorker, bindings: { api: ['main'], edge: ['audit'] } }, mobileOnly]);
+    const allBound = withShapes([{ ...workersShape, bindings: { ...workersShape.bindings, edge: ['audit'] } }, mobileOnly]);
     expect(await uncoveredCells(TEMPLATES, allBound)).toEqual(['worker with no D1 binding: no shape renders it']);
   });
 
   it('names the mobile no-API and the no-HTTP e2e cells without the mobile-only shape', async () => {
-    expect(await uncoveredCells(TEMPLATES, [twoWorker])).toEqual([
+    expect(await uncoveredCells(TEMPLATES, [workersShape])).toEqual([
       'mobile with no API: no shape renders it',
       'e2e with no HTTP component: no shape renders it',
     ]);
@@ -129,6 +131,7 @@ describe('T2: lintWorkspaces and requireExpectedWorkspaces', () => {
     await workspace(root, 'website/main');
     await workspace(root, 'edge/workers/api');
     await workspace(root, 'edge/workers/edge');
+    await workspace(root, 'edge/workers/jobs');
     await workspace(root, 'mobile/app', 'eslint.config.mjs');
     await workspace(root, 'e2e');
     // No ESLint config: not a lint workspace.
@@ -144,6 +147,7 @@ describe('T2: lintWorkspaces and requireExpectedWorkspaces', () => {
       'e2e',
       'edge/workers/api',
       'edge/workers/edge',
+      'edge/workers/jobs',
       'mobile/app',
       'website/main',
     ]);
@@ -158,7 +162,7 @@ describe('T2: lintWorkspaces and requireExpectedWorkspaces', () => {
   it("accepts each shape's expected workspaces and refuses an empty list or a missing one", async () => {
     const found = await lintWorkspaces(await fixtureProject());
     expect(() => {
-      requireExpectedWorkspaces(twoWorker, found);
+      requireExpectedWorkspaces(workersShape, found);
     }).not.toThrow();
     expect(() => {
       requireExpectedWorkspaces(mobileOnly, ['e2e', 'mobile/app']);
@@ -167,7 +171,7 @@ describe('T2: lintWorkspaces and requireExpectedWorkspaces', () => {
       requireExpectedWorkspaces(mobileOnly, []);
     }).toThrow(/no workspace/);
     expect(() => {
-      requireExpectedWorkspaces(twoWorker, found.filter((w) => w !== 'edge/workers/edge'));
+      requireExpectedWorkspaces(workersShape, found.filter((w) => w !== 'edge/workers/edge'));
     }).toThrow(/edge\/workers\/edge/);
   });
 });
@@ -311,15 +315,16 @@ describe('T3: lintTemplates', () => {
 
     const lint = 'pnpm run lint:code';
     expect(relCalls(calls, gateDir)).toEqual([
-      'two-worker: pnpm install --lockfile-only --ignore-scripts --reporter=append-only',
-      'two-worker: pnpm install --frozen-lockfile --reporter=append-only',
-      'two-worker: pnpm store path',
-      'two-worker: pnpm run openapi:codegen',
-      `two-worker/e2e: ${lint}`,
-      `two-worker/edge/workers/api: ${lint}`,
-      `two-worker/edge/workers/edge: ${lint}`,
-      `two-worker/mobile/app: ${lint}`,
-      `two-worker/website/main: ${lint}`,
+      'workers: pnpm install --lockfile-only --ignore-scripts --reporter=append-only',
+      'workers: pnpm install --frozen-lockfile --reporter=append-only',
+      'workers: pnpm store path',
+      'workers: pnpm run openapi:codegen',
+      `workers/e2e: ${lint}`,
+      `workers/edge/workers/api: ${lint}`,
+      `workers/edge/workers/edge: ${lint}`,
+      `workers/edge/workers/jobs: ${lint}`,
+      `workers/mobile/app: ${lint}`,
+      `workers/website/main: ${lint}`,
       'mobile-only: pnpm install --lockfile-only --ignore-scripts --reporter=append-only',
       'mobile-only: pnpm install --frozen-lockfile --reporter=append-only',
       'mobile-only: pnpm store path',
@@ -332,7 +337,7 @@ describe('T3: lintTemplates', () => {
   it("logs the store each frozen install used and the install's final progress line", async () => {
     const { logs, deps } = harness({ base: await tempDir() });
     expect(await lintTemplates(deps)).toBe(0);
-    for (const shape of ['two-worker', 'mobile-only']) {
+    for (const shape of ['workers', 'mobile-only']) {
       const at = logs.indexOf(`lint:templates: ${shape}: pnpm store path (project root)`);
       expect(at, shape).toBeGreaterThanOrEqual(0);
       expect(logs[at + 1]).toBe('/store/v11');
@@ -372,7 +377,7 @@ describe('T3: lintTemplates', () => {
     });
   }
 
-  for (const omit of ['two-worker/edge/workers/edge', 'mobile-only/mobile/app']) {
+  for (const omit of ['workers/edge/workers/edge', 'mobile-only/mobile/app']) {
     it(`fails naming ${omit}, and keeps its directory, when the render leaves it out`, async () => {
       const base = await tempDir();
       const { calls, logs, deps } = harness({ base, omit });
@@ -401,7 +406,7 @@ describe('T3: lintTemplates', () => {
     const base = await tempDir();
     const { calls, deps } = harness({ base, fail: 'pnpm run lint:code@e2e' });
     expect(await lintTemplates(deps)).toBe(1);
-    // The first scaffold's five lints all ran; the second scaffold did not start.
-    expect(calls.filter((c) => c.args.join(' ') === 'run lint:code')).toHaveLength(5);
+    // The first scaffold's six lints all ran; the second scaffold did not start.
+    expect(calls.filter((c) => c.args.join(' ') === 'run lint:code')).toHaveLength(6);
   });
 });
