@@ -5,7 +5,7 @@
  * on the resulting file tree and config file contents — mimicking `npx create-gco-app`.
  */
 
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { mkdir, rm, readFile, realpath, stat, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -15,6 +15,7 @@ import { parse as parseYaml } from 'yaml';
 import { describe, it, expect, beforeEach, afterEach, onTestFinished } from 'vitest';
 import {
   killProcessGroup,
+  liveProcessGroupPids,
   reapChildProcessGroups,
   trackProcessGroup,
   untrackProcessGroup,
@@ -494,8 +495,32 @@ describe('runPnpm', () => {
     await writeFile(path.join(tmpDir, 'package.json'), '{ "name": "run-pnpm-probe", "private": true }\n');
   });
 
+  // With no terminal, pnpm 11.28.11 starts the exec'd node in a process group of its own, which the group kill
+  // does not reach. pnpm then starts a watchdog that kills that group once pnpm dies. A kill that lands between those
+  // two spawns leaves the node running with the pipes until its sleep ends: 6.5-6.6 s on loaded runners with a 5 s
+  // sleep (gco-devkit#1417). That kill can land before the node has run any of its code, so a parent pid the node
+  // reads at its start may already be its reaper's and never change. Nor is the reaper always pid 1: an orphan goes to
+  // the nearest subreaper. So the node watches the group the timeout killed: the test writes that group's id to
+  // `run-group` once the run has started, and the node exits once no process of that group is left. If a process of
+  // the group outlives the kill, the node sleeps 20 s and holds the pipes, far past the bound below.
+  const EXIT_WITH_RUN_GROUP = [
+    "const fs = require('node:fs');",
+    'setInterval(() => {',
+    "  let group; try { group = Number(fs.readFileSync('run-group', 'utf8')); } catch { return; }",
+    '  if (!(group > 0)) return;',
+    "  try { process.kill(-group, 0); } catch (error) { if (error.code === 'ESRCH') process.exit(0); }",
+    '}, 50);',
+    'setTimeout(() => process.exit(0), 20_000);',
+  ].join(' ');
+
   it('reports a pnpm the timeout killed as a failure that says it was killed and after how long', async () => {
-    const result = await runPnpm(tmpDir, ['exec', 'node', '-e', 'setTimeout(() => {}, 5000)'], 1_500);
+    const before = new Set(liveProcessGroupPids());
+    const running = runPnpm(tmpDir, ['exec', 'node', '-e', EXIT_WITH_RUN_GROUP], 1_500);
+    // runTree enrols the group as it spawns, so it is listed by now.
+    const [group] = liveProcessGroupPids().filter((pid) => !before.has(pid));
+    expect(group, 'runTree enrolled no process group').toBeDefined();
+    writeFileSync(path.join(tmpDir, 'run-group'), String(group));
+    const result = await running;
 
     expect(result.exitCode).not.toBe(0);
     const line = /^pnpm exec node -e .* was killed \((\w+)\) after (\d+) ms: it outlived the 1500 ms timeout\.\n/.exec(
@@ -503,8 +528,9 @@ describe('runPnpm', () => {
     );
     expect(line, `stderr: ${result.stderr}`).not.toBeNull();
     expect(Number(line?.[2])).toBeGreaterThanOrEqual(1_500);
-    // pnpm 11 runs the exec'd node as a child holding the pipes, so a kill of the leader alone settles only when that
-    // child's 5 s sleep ends: the group kill is what settles it inside the sleep.
+    // Where `pnpm` is a chain of processes (a corepack or version-switching shim), a kill of the leader alone leaves
+    // the real pnpm alive in the group, so the node sleeps its 20 s and holds the pipes. The group kill settles the run
+    // inside the bound.
     expect(Number(line?.[2])).toBeLessThan(5_000);
   }, 30_000);
 
@@ -522,8 +548,8 @@ describe('runPnpm', () => {
 describe('runTree', () => {
   // The shape of the ENOTEMPTY teardowns (gco-devkit#961): the timeout killed the direct child, the `pnpm install`
   // under it kept writing into tmpDir, and `afterEach` removed tmpDir under it. Here the leader is `node` itself, not
-  // `pnpm exec`, because pnpm 12 runs an exec'd command in a process group of its own (pnpm 11, which the scaffold pins,
-  // does not); a grandchild writes a tick file every 100 ms. With `stdio: 'inherit'` it holds the leader's pipes, as
+  // `pnpm exec`, because pnpm 11.28.11 and 12.19.0 run an exec'd command in a group of its own when there is no
+  // terminal; a grandchild writes a tick file every 100 ms. With `stdio: 'inherit'` it holds the leader's pipes, as
   // `create`'s `pnpm install` does (`src/create.ts` `runPnpm`), so `close` fires only once the group kill has taken
   // it: the reported cell. With `stdio: 'ignore'` it holds nothing. Past the budget the timer's group kill stops it and
   // the post-close sweep is only the backup; in a run that ended, `close` fires when the leader ends and only the sweep
