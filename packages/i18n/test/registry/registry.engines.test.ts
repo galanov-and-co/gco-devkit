@@ -30,7 +30,7 @@ import { describe, expect, it } from 'vitest';
 import { SECOND_DEFAULT, fetchFromWorkerd, playwrightBuild, runNode, runPlaywright, runWorkerd } from '../../scripts/probe/engines.ts';
 import type { EngineRun } from '../../scripts/probe/engines.ts';
 import { buildInputs } from '../../scripts/probe/judge.ts';
-import { CLDR_SNAPSHOT, PROBE_DIR, REGISTRY_YAML, openCldr, registryCodes, toResult } from '../../scripts/registry-probe.ts';
+import { CLDR_SNAPSHOT, PROBE_DIR, REGISTRY_YAML, openCldr, pinnedFormatjs, registryCodes, toResult } from '../../scripts/registry-probe.ts';
 import type { CommittedProbe } from '../../scripts/registry-probe.ts';
 import { CAPABILITY_SETS } from '../../src/registry/sets.js';
 
@@ -48,6 +48,7 @@ const cldr = openCldr(CLDR_SNAPSHOT);
 const { codes, scripts } = registryCodes(readFileSync(REGISTRY_YAML, 'utf8'));
 const { inputs } = buildInputs(codes, scripts, cldr);
 const reference = runNode(codes, inputs).raw;
+const formatjs = pinnedFormatjs(codes, inputs, cldr);
 
 function committed(engine: LiveEngine): CommittedProbe {
   return JSON.parse(readFileSync(path.join(PROBE_DIR, `${engine}.json`), 'utf8')) as CommittedProbe;
@@ -93,7 +94,7 @@ async function againstCommitted(engine: (typeof LIVE_ENGINES)[number], run: Engi
   const second = await secondRun(engine);
   expect(second.raw.defaultLocale).toBe(probe.secondDefaultLocale);
   expect(second.build).toBe(run.build);
-  const live = toResult(engine, run, { codes, cldr, reference, wallMs: 0, second: second.raw });
+  const live = toResult(engine, run, { codes, cldr, reference, wallMs: 0, second: second.raw, formatjs: await formatjs });
   expect(Object.keys(live.verdicts).sort()).toEqual(Object.keys(probe.verdicts).sort());
   const differing: string[] = [];
   for (const code of codes) {

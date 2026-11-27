@@ -940,7 +940,13 @@ whatever it printed: the engine formats it with its default locale, which follow
 whose output differs between the two runs is `hostDefault` too: Node, workerd and each browser are probed
 under the host's default and under `ar-EG` (WebKit reports it as `ar`), with a currency, percent, compact,
 unit, short date, long time-zone name, relative day and list sample compared between the two runs only. `formatDataSets` lists
-a `false` set, so it formats through FormatJS. `registry/probe/<engine>.json` holds the verdicts, the
+a `false` set, so it formats through FormatJS. A claimed number, date, relative-time or list set must also print
+what the pinned FormatJS prints on the same samples (`U+202F` folded as for CLDR), else it is `mismatch`: FormatJS
+carries CLDR 49 and the engines CLDR 48, so a set where the two differ formats through FormatJS in that engine, and a
+page's server render, its static twin and its islands print one CLDR release (decisions.md PD-84 and decision 83).
+`test/format-data/formatjs-sets.json` pins, per registry language, the sets the browser module, the Worker's file
+and the Node build load FormatJS data for; `formatjs-sets.integration.test.ts` fails on any change, naming the
+language, the runtime and the set. `registry/probe/<engine>.json` holds the verdicts, the
 claims, both default locales and the sets that moved; `registry/probe/cldr.json` the CLDR it judged
 against, so the tests need no cldr-json.
 
@@ -1009,11 +1015,11 @@ pnpm -C probe-engines install --frozen-lockfile
 pnpm -C probe-engines exec playwright install chromium webkit firefox
 E="$PWD/probe-engines/node_modules"
 # cldr-json 48.0.0 (cldr-core, cldr-numbers-full, cldr-dates-full, cldr-misc-full), unpacked into $CLDR
-node scripts/registry-probe.ts run node --cldr "$CLDR" --out node.json
-node scripts/registry-probe.ts run workerd --cldr "$CLDR" --out workerd.json --workerd "$E/.bin/workerd" --compat <date>
-node scripts/registry-probe.ts run chromium --cldr "$CLDR" --out chromium.json --playwright "$E"
-node scripts/registry-probe.ts run webkit --cldr "$CLDR" --out webkit.json --playwright "$E"   # on macOS only
-# … gecko; Hermes on a simulator and an emulator, the app running against Metro, once per device language:
+node scripts/registry-probe.ts run node --cldr "$CLDR" --formatjs node_modules --out node.json
+node scripts/registry-probe.ts run workerd --cldr "$CLDR" --formatjs node_modules --out workerd.json --workerd "$E/.bin/workerd" --compat <date>
+node scripts/registry-probe.ts run chromium --cldr "$CLDR" --formatjs node_modules --out chromium.json --playwright "$E"
+node scripts/registry-probe.ts run webkit --cldr "$CLDR" --formatjs node_modules --out webkit.json --playwright "$E"   # on macOS only
+# … gecko (with --formatjs too); Hermes on a simulator and an emulator, the app running against Metro, once per device language:
 node scripts/probe/hermes-app.ts run ios --app <app id> --cldr "$CLDR" --out ios-1.json   # … ios-2, android-1, android-2
 node scripts/probe/hermes-app.ts judge --cldr "$CLDR" --out hermes-ios.json ios-1.json ios-2.json   # … hermes-android
 node scripts/registry-probe.ts write --cldr "$CLDR" node.json workerd.json … hermes-android.json

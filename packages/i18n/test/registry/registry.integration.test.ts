@@ -25,7 +25,7 @@ import type { Verdict } from '../../scripts/probe/judge.ts';
 import { hasFormatJsData } from '../../scripts/registry/format-resolve.ts';
 import { readRegistrySource } from '../../scripts/registry/source.ts';
 import { DATA_MODULE, FORMAT_MODULE, REGISTRY_YAML, browserAllowlist, generate, readCldrCores } from '../../scripts/registry-build.ts';
-import { CLDR_SNAPSHOT, PROBE_DIR, openCldr, registryCodes, toResult } from '../../scripts/registry-probe.ts';
+import { CLDR_SNAPSHOT, PROBE_DIR, openCldr, pinnedFormatjs, registryCodes, toResult } from '../../scripts/registry-probe.ts';
 import type { CommittedProbe } from '../../scripts/registry-probe.ts';
 import { resolveFormatLocale } from '../../src/registry/format-locale.js';
 import { BROWSER_ALLOWLIST, LANGUAGES, PROBED, PSEUDO_LOCALES, getLanguage } from '../../src/registry/languages.js';
@@ -170,7 +170,7 @@ describe('capabilities', () => {
     );
   });
 
-  it("match what this Node prints now (the node column, re-probed live)", () => {
+  it("match what this Node prints now (the node column, re-probed live)", async () => {
     const node = committed.get('node');
     const { codes, scripts } = registryCodes(yamlText);
     const { inputs } = buildInputs(codes, scripts, cldr);
@@ -178,7 +178,8 @@ describe('capabilities', () => {
     expect(run.build, 'the node column was probed on another build: re-run registry:probe').toBe(node?.build);
     const second = runNodeUnder(SECOND_DEFAULT.lcAll, codes, inputs);
     expect(second.raw.defaultLocale).toBe(node?.secondDefaultLocale);
-    const live = toResult('node', run, { codes, cldr, reference: run.raw, wallMs: 0, second: second.raw });
+    const formatjs = await pinnedFormatjs(codes, inputs, cldr);
+    const live = toResult('node', run, { codes, cldr, reference: run.raw, wallMs: 0, second: second.raw, formatjs });
     expect(live.moved).toEqual(node?.moved);
     const moved: string[] = [];
     for (const code of codes) {

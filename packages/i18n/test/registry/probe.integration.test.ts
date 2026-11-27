@@ -181,6 +181,38 @@ describe('Hebrew’s list before a Latin item', () => {
   });
 });
 
+describe('a format-data set held to the pinned FormatJS (decisions.md decision 83)', () => {
+  /** Node's run with `de`'s output for `set` replaced: what a FormatJS that prints otherwise would print. */
+  const formatjsWith = (set: 'number' | 'date' | 'relativeTime' | 'list', claimed: boolean, out: unknown): typeof node.raw => {
+    const de = node.raw.languages['de'];
+    if (de === undefined) throw new Error('no de output');
+    return { ...node.raw, languages: { ...node.raw.languages, de: { ...de, [set]: { ...de[set], claimed, out } } } };
+  };
+  const other = { number: '1', date: '2', relativeTime: '3', list: ['4', '5'] } as const;
+
+  it('keeps every verdict where FormatJS prints what the engine prints', () => {
+    expect(judge(node.raw, codes, cldr, node.raw, undefined, node.raw)).toEqual(nodeJudged);
+  });
+
+  it.each(['number', 'date', 'relativeTime', 'list'] as const)('is a mismatch where FormatJS prints another %s, and only that set', (set) => {
+    expect(nodeJudged['de']?.[set].verdict).toBe('own');
+    const judged = judge(node.raw, codes, cldr, node.raw, undefined, formatjsWith(set, true, other[set]));
+    expect(judged['de']?.[set].verdict).toBe('mismatch');
+    expect({ ...judged, de: { ...judged['de'], [set]: nodeJudged['de']?.[set] } }).toEqual(nodeJudged);
+  });
+
+  it('keeps its verdict where FormatJS does not claim the language for the set', () => {
+    expect(judge(node.raw, codes, cldr, node.raw, undefined, formatjsWith('date', false, '2'))).toEqual(nodeJudged);
+  });
+
+  it('folds U+202F in a date, as the CLDR comparison does', () => {
+    const de = node.raw.languages['de'];
+    const spaced = (de?.date.out ?? '').replace(/ /g, ' ');
+    expect(spaced).not.toBe(de?.date.out);
+    expect(judge(node.raw, codes, cldr, node.raw, undefined, formatjsWith('date', true, spaced))).toEqual(nodeJudged);
+  });
+});
+
 describe("the month-name rule (decisions.md PD-52's exception)", () => {
   const PLACEHOLDERS = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [String(i + 1), `M${String(i + 1).padStart(2, '0')}`]));
   const de = snapshot.codes['de'];

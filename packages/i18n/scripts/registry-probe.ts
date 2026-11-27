@@ -2,12 +2,14 @@
  * `pnpm -C packages/i18n registry:probe`: measure what each engine prints, and
  * write the registry's `plurals`, `cldr`, `capabilities` and `probed` from it.
  *
- *   node scripts/registry-probe.ts run <engine> --cldr <dir> --out <file> [engine options]
+ *   node scripts/registry-probe.ts run <engine> --cldr <dir> --out <file> [--formatjs <dir>] [engine options]
  *     node                                   this Node
  *     workerd        --workerd <bin> --compat <date>
  *     chromium|webkit|gecko  --playwright <node_modules holding playwright>
  *     chrome-android --playwright <node_modules> --cdp <DevTools endpoint>
  *     formatjs       --formatjs <node_modules holding @formatjs/* and esbuild>
+ *   Every engine but formatjs and the fakes takes --formatjs too: its number, date, relativeTime and list are
+ *   usable only where they print what the pinned FormatJS prints (decisions.md decision 83).
  *     fake-english|fake-root                 the negative controls: a fake Intl claiming every language
  *   node scripts/registry-probe.ts write --cldr <dir> <result.json>...
  *     one result per registry engine (node workerd chromium webkit gecko hermes-ios hermes-android); writes the
@@ -44,6 +46,16 @@ export const REGISTRY_YAML = path.join(packageRoot, 'registry', 'languages.yaml'
 /** The committed probe record: the CLDR snapshot the verdicts were judged against, and one verdict file per engine. */
 export const PROBE_DIR = path.join(packageRoot, 'registry', 'probe');
 export const CLDR_SNAPSHOT = path.join(PROBE_DIR, 'cldr.json');
+
+/** The pinned FormatJS's run of `codes` (`runFormatjs`, CLDR aliases from `cldr`); `dir` defaults to this package's node_modules. */
+export function pinnedFormatjs(
+  codes: readonly string[],
+  inputs: Parameters<typeof runFormatjs>[2],
+  cldr: Cldr,
+  dir = path.join(packageRoot, 'node_modules'),
+): ReturnType<typeof runFormatjs> {
+  return runFormatjs(dir, codes, inputs, (code) => cldr.localeName(code) ?? code);
+}
 
 export interface ProbeResult {
   readonly engine: string;
@@ -102,15 +114,17 @@ export interface Judging {
   readonly second?: EngineRun['raw'] | undefined;
   /** When the run ended, where that is not now. */
   readonly measuredAt?: string;
+  /** The pinned FormatJS's run of the same codes (`runFormatjs`), which a native engine's format-data sets are held to. */
+  readonly formatjs?: { readonly build: string; readonly raw: EngineRun['raw'] } | undefined;
 }
 
 /** Judge one engine run into the result shape `write` reads. */
 export function toResult(engine: string, run: EngineRun, judging: Judging): ProbeResult {
-  const { codes, cldr, reference, wallMs, extra, second, measuredAt = new Date().toISOString() } = judging;
+  const { codes, cldr, reference, wallMs, extra, second, formatjs, measuredAt = new Date().toISOString() } = judging;
   if (run.raw.registryCodes !== codes.length || Object.keys(run.raw.languages).length !== codes.length) {
     throw new Error(`${engine} returned ${Object.keys(run.raw.languages).length} of ${codes.length} languages`);
   }
-  const judged = judge(run.raw, codes, cldr, reference, second);
+  const judged = judge(run.raw, codes, cldr, reference, second, formatjs?.raw);
   const moved: ProbeResult['moved'] = {};
   const verdicts: ProbeResult['verdicts'] = {};
   const details: ProbeResult['details'] = {};
@@ -136,7 +150,9 @@ export function toResult(engine: string, run: EngineRun, judging: Judging): Prob
     engine,
     build: run.build,
     measuredAt,
-    judgedAgainst: `CLDR ${cldr.version} (cldr-json); collator reference node ${process.version} ICU ${process.versions['icu']}`,
+    judgedAgainst:
+      `CLDR ${cldr.version} (cldr-json)${formatjs === undefined ? '' : `, format-data sets also against ${formatjs.build}`}; ` +
+      `collator reference node ${process.version} ICU ${process.versions['icu']}`,
     wallMs: Math.round(wallMs),
     defaultLocale: run.raw.defaultLocale,
     secondDefaultLocale: second?.defaultLocale ?? null,
@@ -205,6 +221,10 @@ async function run(args: string[]): Promise<void> {
   const { codes, scripts } = registryCodes(readFileSync(REGISTRY_YAML, 'utf8'));
   const { inputs } = buildInputs(codes, scripts, cldr);
   const reference = runNode(codes, inputs).raw;
+  // A native engine's format-data sets are held to the pinned FormatJS (decisions.md decision 83).
+  const formatjs = ['node', 'workerd', 'chromium', 'webkit', 'gecko', 'chrome-android'].includes(engine)
+    ? await pinnedFormatjs(codes, inputs, cldr, option(args, 'formatjs'))
+    : undefined;
   const started = performance.now();
   let result: EngineRun;
   let second: EngineRun | undefined;
@@ -235,8 +255,7 @@ async function run(args: string[]): Promise<void> {
       break;
     }
     case 'formatjs': {
-      const aliasOf = (code: string): string => cldr.localeName(code) ?? code;
-      const r = await runFormatjs(option(args, 'formatjs'), codes, inputs, aliasOf);
+      const r = await pinnedFormatjs(codes, inputs, cldr, option(args, 'formatjs'));
       result = r;
       extra = { files: r.files, loadErrors: r.loadErrors };
       break;
@@ -250,7 +269,7 @@ async function run(args: string[]): Promise<void> {
   }
   const wall = performance.now() - started;
   if (second !== undefined && second.build !== result.build) throw new Error(`the second run was ${second.build}, the first ${result.build}`);
-  const probe = toResult(engine, result, { codes, cldr, reference, wallMs: wall, extra, second: second?.raw });
+  const probe = toResult(engine, result, { codes, cldr, reference, wallMs: wall, extra, second: second?.raw, formatjs });
   writeFileSync(out, `${JSON.stringify(probe)}\n`);
   process.stdout.write(`${engine}: ${probe.build}; ${probe.wallMs} ms; written ${out}\n`);
 }
