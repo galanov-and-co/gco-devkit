@@ -113,6 +113,40 @@ export function diffWorkerNames(current: WorkerNames, next: WorkerNames): Worker
   return changes;
 }
 
+/**
+ * The `vars` keys a file declares itself, by table: `top-level` for `[vars]`, `[env.<name>]` for
+ * `[env.<name>.vars]`. `vars` is not inherited, so each table is its own.
+ */
+export type VarKeys = Readonly<Record<string, readonly string[]>>;
+
+/** One `vars` key the current file declares and the next one does not. */
+export interface LostVar {
+  readonly table: string;
+  readonly key: string;
+}
+
+/** Every `vars` key, table by table, that the current file has and the next file lacks. */
+export function diffVarKeys(current: VarKeys, next: VarKeys): LostVar[] {
+  const lost: LostVar[] = [];
+  for (const [table, keys] of Object.entries(current)) {
+    const kept = new Set(next[table] ?? []);
+    for (const key of keys) if (!kept.has(key)) lost.push({ table, key });
+  }
+  return lost;
+}
+
+/**
+ * One warning per lost key. A warning, not a refusal: the template cannot know a product's values, so the switch
+ * names what the product must add to its own template.
+ */
+export function formatLostVars(mode: Mode, lost: readonly LostVar[]): string[] {
+  const template = `src/config/templates/${wranglerTemplateFilename(mode)}`;
+  return lost.map(
+    ({ table, key }) =>
+      `Warning: the ${mode} wrangler.toml keeps no ${key} (${table} vars): add it to ${template} and switch again.`,
+  );
+}
+
 /** Names as one flat JSON object, `top-level` first: the shape messages print. */
 export function workerNamesToJson(names: WorkerNames): string {
   return JSON.stringify({ 'top-level': names.topLevel ?? null, ...nullForMissing(names.env) });
@@ -254,7 +288,14 @@ export type ComparisonResult =
     }
   | { readonly kind: 'next-rejected'; readonly message: string }
   | { readonly kind: 'current-rejected'; readonly message: string }
-  | { readonly kind: 'compared'; readonly current: WorkerNames; readonly next: WorkerNames };
+  | {
+      readonly kind: 'compared';
+      readonly current: WorkerNames;
+      readonly next: WorkerNames;
+      /** Each file's own `vars` keys, by table; absent when the reader cannot list them. */
+      readonly currentVars?: VarKeys;
+      readonly nextVars?: VarKeys;
+    };
 
 /**
  * Maps a comparison and the flag to the cell it selects: a refusal (exit 1,

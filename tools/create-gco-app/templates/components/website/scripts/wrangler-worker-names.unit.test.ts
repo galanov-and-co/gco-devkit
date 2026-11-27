@@ -345,12 +345,16 @@ describe('the canary and compareWorkerNames', () => {
     });
   });
 
-  it('compares both files through the real reader', async () => {
-    const current = `name = "acme-web"\n${HEAD}[env.preview]\nname = "acme-preview"\n`;
+  it('compares both files through the real reader, names and vars keys', async () => {
+    const current =
+      `name = "acme-web"\n${HEAD}[vars]\nCLIENT_ID = "c"\n` +
+      '[env.preview]\nname = "acme-preview"\n[env.preview.vars]\nPREVIEW_ID = "p"\n';
     expect(await compare(reader, current)).toEqual({
       kind: 'compared',
       current: { topLevel: 'acme-web', env: { preview: 'acme-preview' } },
       next: THREE_TARGETS,
+      currentVars: { 'top-level': ['CLIENT_ID'], '[env.preview]': ['PREVIEW_ID'] },
+      nextVars: { 'top-level': [], '[env.staging]': [], '[env.production]': [] },
     });
   });
 

@@ -57,9 +57,11 @@
  *    it lands in `document` and NEVER in `javascript`.  Not all island JS shows up
  *    under `javascript`; the few KB that hydrate the custom element are counted in
  *    the document row.
- *  - SSR mode (`output: 'server'`) emits build-time HTML only for prerendered
- *    routes, so per-page budgets silently skip everything else.  Covering those
- *    needs a runtime measurement layer this build-time check does not have.
+ *  - SSR mode (`output: 'server'`) writes no page into `dist/`.  There the check
+ *    reads the pages the built Worker serves under `wrangler dev`, every page of
+ *    its sitemap and of the build's page list (`dist/[<name>/]server-pages.json`),
+ *    beside a copy of the client assets (`scripts/served-pages.ts`).  A route
+ *    with a parameter besides `locale` is in neither list, so it is not measured.
  *  - A chunk shared by several pages is counted once PER PAGE, deliberately: a
  *    visitor landing cold on that page downloads it.  Cross-navigation caching is
  *    a different question a per-page weight budget does not model.
@@ -137,6 +139,7 @@ import { dirname, extname, join, relative, resolve } from 'path';
 import * as path from 'path';
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'zlib';
 
+import { servedPages } from '../served-pages.ts';
 import {
   getPageBudget,
   getPageBudgets,
@@ -523,7 +526,8 @@ interface PageAnalysis {
 // UTILITY FUNCTIONS
 // =============================================================================
 
-const DIST_PATH = resolve('./dist');
+/** `dist/`; in SSR mode, `main()` points it at the pages the built Worker serves. */
+let DIST_PATH = resolve('./dist');
 
 /**
  * Whether a reference points at another origin
@@ -2554,10 +2558,13 @@ async function main(): Promise<void> {
     return;
   }
 
-  // Get all HTML files
+  // Get all HTML files: `dist/`, or in SSR mode, which writes none, the pages the built Worker serves
+  DIST_PATH = await servedPages();
   const htmlFiles = getHtmlFiles();
   if (htmlFiles.length === 0) {
-    throw new Error("No HTML files found in dist directory. Please run 'pnpm build' first.");
+    throw new Error(
+      `No HTML files found in ${relative(process.cwd(), DIST_PATH)}. Please run 'pnpm build' first.`,
+    );
   }
 
   console.log(`📄 Found ${htmlFiles.length} page(s) to analyze\n`);
