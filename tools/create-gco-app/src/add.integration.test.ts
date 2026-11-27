@@ -1568,7 +1568,7 @@ describe('addBinding — post-scaffold worker↔D1 binding', () => {
     expect(outsideBindingFiles(after)).toEqual(outsideBindingFiles(before));
     expect(Object.keys(after).sort()).toEqual(Object.keys(before).sort());
     expect(after['edge/workers/api/src/worker.generated.ts']).toContain(
-      "{ name: 'DB_AUDIT', kind: 'd1', to: 'audit', package: '@d1/audit' },",
+      "{ name: 'DB_AUDIT', kind: 'd1', to: 'audit', package: '@d1/audit', migrationsTable: '__d1_migrations' },",
     );
     const pkg = JSON.parse(after['edge/workers/api/package.json']!) as { devDependencies: Record<string, string> };
     expect(pkg.devDependencies['@d1/audit']).toBe('workspace:*');
@@ -1990,6 +1990,7 @@ describe('addDatabase d1 analytics', () => {
       name: 'analytics',
       path: 'edge/d1/analytics',
       schemas: ['public'],
+      migrationsTable: '__d1_migrations',
     });
 
     const dbDir = path.join(tmpDir, 'edge', 'd1', 'analytics');
@@ -2042,6 +2043,7 @@ describe('addDatabase d1 analytics', () => {
       name: 'analytics',
       path: 'edge/d1/analytics',
       schemas: ['public'],
+      migrationsTable: '__d1_migrations',
     });
     // components list unchanged
     expect((spec['components'] as unknown[]).length).toBe(0);
@@ -2074,6 +2076,91 @@ describe('addDatabase d1 analytics', () => {
     await expect(
       addDatabase('d1', 'analytics', { projectRoot: tmpDir }),
     ).rejects.toThrow(/already exists/);
+  });
+});
+
+/** A D1 block of a `wrangler.toml`, read for its journal table. */
+interface D1Block {
+  binding: string;
+  migrations_table?: string;
+}
+
+/** Each D1 block of a parsed `wrangler.toml`, the top level's and each `[env.<name>]`'s, by where it sits. */
+function d1BlocksOf(toml: string): (D1Block & { where: string })[] {
+  type Block = D1Block;
+  const parsed = parseToml(toml) as { d1_databases?: Block[]; env?: Record<string, { d1_databases?: Block[] }> };
+  return [
+    ...(parsed.d1_databases ?? []).map((block) => ({ where: '', ...block })),
+    ...Object.entries(parsed.env ?? {}).flatMap(([env, table]) =>
+      (table.d1_databases ?? []).map((block) => ({ where: env, ...block })),
+    ),
+  ];
+}
+
+/** `blocks`, each as `<where> <binding> <migrations_table>`, `-` for a block that sets none. */
+function journalsOf(blocks: { where: string; binding: string; migrations_table?: string }[]): string[] {
+  return blocks.map((b) => `${b.where || 'top'} ${b.binding} ${b.migrations_table ?? '-'}`);
+}
+
+describe('a D1 database\'s journal table', () => {
+  it('a new D1 journals in __d1_migrations in every env of its package and of a bound worker', async () => {
+    await addDatabase('d1', 'audit', { projectRoot: tmpDir });
+    await addComponent('worker', 'api', { projectRoot: tmpDir });
+    await addSchema('audit', 'events', { projectRoot: tmpDir });
+
+    const pkg = await readText(path.join(tmpDir, 'edge/d1/audit/wrangler.toml'));
+    expect(journalsOf(d1BlocksOf(pkg))).toEqual([
+      'top DB_PUBLIC __d1_migrations',
+      'top DB_EVENTS __d1_migrations',
+      'staging DB_PUBLIC __d1_migrations',
+      'staging DB_EVENTS __d1_migrations',
+      'production DB_PUBLIC __d1_migrations',
+      'production DB_EVENTS __d1_migrations',
+    ]);
+    const worker = await readText(path.join(tmpDir, 'edge/workers/api/wrangler.toml'));
+    expect(journalsOf(d1BlocksOf(worker))).toEqual([
+      'top DB_AUDIT __d1_migrations',
+      'staging DB_AUDIT __d1_migrations',
+      'production DB_AUDIT __d1_migrations',
+    ]);
+    const generated = await readText(path.join(tmpDir, 'edge/workers/api/src/worker.generated.ts'));
+    expect(generated).toContain(
+      "{ name: 'DB_AUDIT', kind: 'd1', to: 'audit', package: '@d1/audit', migrationsTable: '__d1_migrations' },",
+    );
+  });
+
+  it('a D1 added beside a Postgres database of its name journals in every block of its package', async () => {
+    await addDatabase('postgres', 'main', { projectRoot: tmpDir });
+    await addDatabase('d1', 'main', { projectRoot: tmpDir });
+
+    const pkg = await readText(path.join(tmpDir, 'edge/d1/main/wrangler.toml'));
+    expect(journalsOf(d1BlocksOf(pkg))).toEqual([
+      'top DB_PUBLIC __d1_migrations',
+      'staging DB_PUBLIC __d1_migrations',
+      'production DB_PUBLIC __d1_migrations',
+    ]);
+  });
+
+  it('a D1 recorded without a journal table keeps wrangler\'s default in every block', async () => {
+    await addDatabase('d1', 'audit', { projectRoot: tmpDir });
+    // A database recorded before the journal table was: no migrationsTable, no migrations_table.
+    const specPath = path.join(tmpDir, '.gco.spec.json');
+    const spec = (await readJson(specPath)) as { databases: Record<string, unknown>[] };
+    delete spec.databases[0]!['migrationsTable'];
+    await writeFile(specPath, JSON.stringify(spec, null, 2), 'utf-8');
+    const pkgPath = path.join(tmpDir, 'edge/d1/audit/wrangler.toml');
+    await writeFile(pkgPath, (await readText(pkgPath)).replace(/^migrations_table = .*\n/gm, ''), 'utf-8');
+
+    await addComponent('worker', 'api', { projectRoot: tmpDir });
+    await addSchema('audit', 'events', { projectRoot: tmpDir });
+
+    const pkg = await readText(pkgPath);
+    expect(journalsOf(d1BlocksOf(pkg)).filter((line) => !line.endsWith(' -'))).toEqual([]);
+    const worker = await readText(path.join(tmpDir, 'edge/workers/api/wrangler.toml'));
+    expect(journalsOf(d1BlocksOf(worker))).toEqual(['top DB_AUDIT -', 'staging DB_AUDIT -', 'production DB_AUDIT -']);
+    const generated = await readText(path.join(tmpDir, 'edge/workers/api/src/worker.generated.ts'));
+    expect(generated).toContain("{ name: 'DB_AUDIT', kind: 'd1', to: 'audit', package: '@d1/audit' },");
+    expect(await readJson(specPath)).not.toHaveProperty(['databases', 0, 'migrationsTable']);
   });
 });
 

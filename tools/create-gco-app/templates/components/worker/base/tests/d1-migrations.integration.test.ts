@@ -1,9 +1,6 @@
-import { applyMigrations, D1_BINDING_NAMES } from '@tests/helpers/test-env';
+import { applyMigrations, D1_BINDING_NAMES, journalOf } from '@tests/helpers/test-env';
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-
-/** The table wrangler records a D1 database's applied migrations in. */
-const JOURNAL = 'd1_migrations';
 
 /** Each D1 binding's own migrations, by its env name, read through their common shape. */
 const migrationsOf = env.TEST_MIGRATIONS as Readonly<
@@ -44,14 +41,14 @@ describe.skipIf(D1_BINDING_NAMES.length === 0)('D1 migrations integration', () =
         [
           name,
           migrationsOf[name]!.map((migration) => migration.name).join(', '),
-          JOURNAL,
+          journalOf(name),
         ] as const,
     ),
   )('applies %s its own migrations (%s) in %s, each once', async (name) => {
     const db = await migrated(name);
 
     const { results } = await db
-      .prepare(`SELECT name FROM ${JOURNAL} ORDER BY id`)
+      .prepare(`SELECT name FROM ${journalOf(name)} ORDER BY id`)
       .all<{ name: string }>();
     expect(results.map((row) => row.name)).toStrictEqual(
       migrationsOf[name]!.map((migration) => migration.name),

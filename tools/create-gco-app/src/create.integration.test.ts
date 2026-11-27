@@ -1738,6 +1738,33 @@ describe('createProject — compat date', () => {
   });
 });
 
+describe("createProject — a new D1's journal table", () => {
+  it('records __d1_migrations and sets it in every env of the package and the bound worker', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await createProject({
+      projectName: 'journal',
+      org: 'test-org',
+      domain: 'journal.dev',
+      targetDir,
+      components: { worker: ['api'] },
+      databases: { d1: ['main'] },
+      install: false,
+      git: false,
+    });
+
+    const spec = JSON.parse(await readText(path.join(targetDir, '.gco.spec.json'))) as {
+      databases: Record<string, unknown>[];
+    };
+    expect(spec.databases).toEqual([
+      { type: 'd1', name: 'main', path: 'edge/d1/main', schemas: ['public'], migrationsTable: '__d1_migrations' },
+    ]);
+    const journalLines = (text: string): number => (text.match(/^migrations_table = "__d1_migrations"$/gm) ?? []).length;
+    expect(journalLines(await readText(path.join(targetDir, 'edge/d1/main/wrangler.toml')))).toBe(3);
+    expect(journalLines(await readText(path.join(targetDir, 'edge/workers/api/wrangler.toml')))).toBe(3);
+  });
+});
+
 // ─── 6. Single compose.yaml ───────────────────────────────────────────────────
 
 describe('createProject — single compose.yaml', () => {

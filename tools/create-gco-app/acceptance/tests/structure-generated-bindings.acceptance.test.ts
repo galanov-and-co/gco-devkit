@@ -5,7 +5,8 @@
  * and nothing else of a Worker's when it binds a database. So in every scenario, on both entry points, the generated
  * file opens with its mark and lists the manifest's D1 bindings in order; the region is closed, holds every env's
  * D1 blocks for exactly those bindings, and no D1 block sits outside it; and `checkProject` finds nothing, which also
- * holds each workflow file create-gco-app writes to its marks. Render-only.
+ * holds each workflow file create-gco-app writes to its marks. Each D1 the manifest records journals in
+ * `__d1_migrations`, set in every block of its package's `wrangler.toml` and of each bound Worker's region. Render-only.
  */
 
 import { readFile } from 'node:fs/promises';
@@ -99,6 +100,45 @@ describe('structure — Worker bindings in the generated file and the wrangler r
       }
     }
     expect(workers).toBeGreaterThan(0);
+  });
+
+  it("journals each D1 in __d1_migrations in every block of its package and of each bound Worker's region", async () => {
+    /** Each D1 block's `<env> <binding> <migrations_table>` of a `wrangler.toml` text. */
+    const journals = (text: string): string[] => {
+      interface Block {
+        binding: string;
+        migrations_table?: string;
+      }
+      const toml = parse(text) as { d1_databases?: Block[]; env?: Record<string, { d1_databases?: Block[] }> };
+      const line = (env: string) => (b: Block) => `${env} ${b.binding} ${b.migrations_table ?? '-'}`;
+      return [
+        ...(toml.d1_databases ?? []).map(line('top')),
+        ...Object.entries(toml.env ?? {}).flatMap(([env, table]) => (table.d1_databases ?? []).map(line(env))),
+      ];
+    };
+    let databases = 0;
+    for (const scaffold of scaffolds) {
+      const { spec } = await readManifest(scaffold.projectDir);
+      for (const db of spec.databases.filter((d) => d.type === 'd1')) {
+        const label = `${scaffold.scenario.slug} (${scaffold.mode}) ${db.name}`;
+        expect(db, `${label}: recorded`).toHaveProperty('migrationsTable', '__d1_migrations');
+        const pkg = journals(await readFile(path.join(scaffold.projectDir, db.path, 'wrangler.toml'), 'utf-8'));
+        expect(pkg.length, `${label}: package blocks`).toBeGreaterThan(0);
+        expect(pkg.filter((l) => !l.endsWith(' __d1_migrations')), `${label}: package`).toEqual([]);
+        for (const worker of spec.components.filter((c) => c.bindings?.some((b) => b.to === db.name))) {
+          const file = path.join(worker.path, 'wrangler.toml');
+          const { region } = splitRegion(await readFile(path.join(scaffold.projectDir, file), 'utf-8'), file);
+          const own = journals(region).filter((l) => l.split(' ')[1] === `DB_${db.name.toUpperCase()}`);
+          expect(own, `${label}: ${worker.name} region`).toEqual([
+            'top DB_' + db.name.toUpperCase() + ' __d1_migrations',
+            'staging DB_' + db.name.toUpperCase() + ' __d1_migrations',
+            'production DB_' + db.name.toUpperCase() + ' __d1_migrations',
+          ]);
+        }
+        databases++;
+      }
+    }
+    expect(databases).toBeGreaterThan(0);
   });
 
   it('passes checkProject, workflow marks included', async () => {
