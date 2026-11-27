@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import type { AppBindings } from './env.js';
 import { validateEnv } from './env.js';
 import { greetingRoutes } from './greeting/index.js';
+import { d1Session } from './middleware/d1-session.js';
 import { handleError, handleNotFound } from './middleware/error-handler.js';
 
 export function createApp(): Hono<AppBindings> {
@@ -18,6 +19,9 @@ export function createApp(): Hono<AppBindings> {
     }
     return next();
   });
+
+  // Each bound D1 database's read-replication session, as `d1_<database>` (src/middleware/d1-session.ts).
+  app.use('*', d1Session);
 
   // Errors and unmatched paths answer with the error envelopes (src/middleware/error-handler.ts).
   app.onError(handleError);
