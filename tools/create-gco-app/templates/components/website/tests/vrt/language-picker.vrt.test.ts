@@ -45,7 +45,8 @@ test('the suggestion line stays dismissed on a page in another language @vrt', a
     'aria-expanded',
     'false',
   );
-  await expect(page.locator('[data-lang-offer]')).toHaveCount(1);
+  // Static mode ships the line hidden for the module; SSR mode renders none after a dismissal.
+  await expect(page.locator('[data-lang-suggestion]')).toHaveCount(0);
   await expect(page.locator('[data-lang-offer]')).toBeHidden();
   expect(offerFetches).toEqual([]);
 });

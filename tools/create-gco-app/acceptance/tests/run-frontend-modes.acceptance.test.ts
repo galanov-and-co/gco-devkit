@@ -22,7 +22,10 @@
  *  | ssr    | `astro build`                  | exit 0; a Worker config and no  |
  *  |        |                                | prerendered HTML document       |
  *  | ssr    | the built Worker, `wrangler    | 200, `lang`, `<h1>`; the        |
- *  |        | dev`                           | `og:image` PNG                  |
+ *  |        | dev`                           | `og:image` PNG; asked in German,|
+ *  |        |                                | the suggestion line in the HTML,|
+ *  |        |                                | none after a dismissal or a     |
+ *  |        |                                | stored choice                   |
  *  | ssr    | `mode:ssr`'s install           | the wrangler installed meets    |
  *  |        |                                | `@cloudflare/vite-plugin`'s     |
  *  |        |                                | peer range                      |
@@ -91,6 +94,8 @@ import {
   runVitestJson,
   serveAndFetch,
   Tier,
+  type Probe,
+  type ProbeAnswer,
   withMutatedCopy,
   type CommandResult,
   type GeneratedScaffold,
@@ -142,7 +147,11 @@ function expectEveryRoute(
     ),
     `${label}: locale routes\n${tail}`,
   ).toEqual([
-    ...routesFor(locales).map((routePath, i) => ({ path: routePath, status: 200, lang: locales[i] })),
+    ...routesFor(locales).map((routePath, i) => ({
+      path: routePath,
+      status: 200,
+      lang: locales[i],
+    })),
     ...routesFor(unserved).map((routePath) => ({ path: routePath, status: 404 })),
   ]);
   for (const route of served.routes.slice(0, locales.length)) {
@@ -168,9 +177,14 @@ function ogPaths(routes: readonly { ogImage: string | undefined }[]): string[] {
  */
 function expectOgImage(label: string, served: ServeResult): void {
   const answers = served.followed.map(({ path: routePath, status, contentType, length }) =>
-    status === 200 ? { path: routePath, status, contentType, empty: length === 0 } : { path: routePath, status },
+    status === 200
+      ? { path: routePath, status, contentType, empty: length === 0 }
+      : { path: routePath, status },
   );
-  expect(answers, `${label}: the og:image URL the page advertises\n${served.output.slice(-4000)}`).toEqual([
+  expect(
+    answers,
+    `${label}: the og:image URL the page advertises\n${served.output.slice(-4000)}`,
+  ).toEqual([
     { path: `/${WEBSITE}/og/site.png`, status: 200, contentType: 'image/png', empty: false },
     { path: `/${WEBSITE}/og/no-such-image.png`, status: 404 },
   ]);
@@ -182,7 +196,15 @@ function reloadLines(output: string): string[] {
 }
 
 const astroDev = (port: number) => [
-  'dotenv', '--', 'astro', 'dev', '--ignore-lock', '--host', '127.0.0.1', '--port', String(port),
+  'dotenv',
+  '--',
+  'astro',
+  'dev',
+  '--ignore-lock',
+  '--host',
+  '127.0.0.1',
+  '--port',
+  String(port),
 ];
 
 /**
@@ -209,8 +231,13 @@ async function devTwice(
     });
     const label = `${mode} astro dev (${start})`;
     // The package first: an empty page is what a mid-request discovery serves.
-    expect(optimizedDependencies(served.output), `${label} optimized dependencies mid-request`).toEqual([]);
-    expect(reloadLines(served.output), `${label} reloaded:\n${served.output.slice(-4000)}`).toEqual([]);
+    expect(
+      optimizedDependencies(served.output),
+      `${label} optimized dependencies mid-request`,
+    ).toEqual([]);
+    expect(reloadLines(served.output), `${label} reloaded:\n${served.output.slice(-4000)}`).toEqual(
+      [],
+    );
     expectEveryRoute(label, served, locales, unserved);
     expectOgImage(label, served);
   }
@@ -235,14 +262,18 @@ async function expectWranglerPeer(cwd: string): Promise<void> {
   ) as { version: string; peerDependencies?: Record<string, string> };
   const range = plugin.peerDependencies?.['wrangler'];
   expect(range, `@cloudflare/vite-plugin ${plugin.version} peers no wrangler`).toBeDefined();
-  const { version } = JSON.parse(await readFile(path.join(cwd, 'node_modules/wrangler/package.json'), 'utf-8')) as {
+  const { version } = JSON.parse(
+    await readFile(path.join(cwd, 'node_modules/wrangler/package.json'), 'utf-8'),
+  ) as {
     version: string;
   };
   expect(
     semver.satisfies(version, range!),
     `wrangler ${version} is below @cloudflare/vite-plugin ${plugin.version}'s peer range ${range!}: raise the catalog's wrangler`,
   ).toBe(true);
-  console.log(`[frontend-modes] wrangler ${version} meets @cloudflare/vite-plugin ${plugin.version}'s ${range!}`);
+  console.log(
+    `[frontend-modes] wrangler ${version} meets @cloudflare/vite-plugin ${plugin.version}'s ${range!}`,
+  );
 }
 
 /**
@@ -259,7 +290,11 @@ async function expectServedPageChecks(cwd: string, locales: readonly string[]): 
   });
   const runs: { label: string; result: CommandResult }[] = [{ label: 'test:build', result: tests }];
   for (const script of ['performance:page-weight', 'seo:check']) {
-    const result = await runCommand('pnpm', ['run', script], { cwd, timeout, unsetEnv: isTestRunnerEnv });
+    const result = await runCommand('pnpm', ['run', script], {
+      cwd,
+      timeout,
+      unsetEnv: isTestRunnerEnv,
+    });
     runs.push({ label: script, result });
   }
   for (const { label, result } of runs) {
@@ -270,7 +305,9 @@ async function expectServedPageChecks(cwd: string, locales: readonly string[]): 
     ).toBe(locales.length);
   }
   expect(countTotalTests(tests), 'ssr test:build ran no test (§6.4)').toBeGreaterThan(0);
-  console.log(`[frontend-modes] ssr test:build ran ${countTotalTests(tests)} tests over ${locales.length} served pages`);
+  console.log(
+    `[frontend-modes] ssr test:build ran ${countTotalTests(tests)} tests over ${locales.length} served pages`,
+  );
 }
 
 /** The Worker config a server command passes to `wrangler dev`, as the build writes it. */
@@ -309,14 +346,89 @@ async function expectWorkerServedConfigs(cwd: string): Promise<void> {
     ['VRT webServer.command', vrt.command],
   ] as const) {
     const config = WORKER_CONFIG.exec(command)?.[1];
-    expect(config, `ssr ${label} does not run wrangler dev on the build's Worker config: ${command}`).toBeDefined();
-    expect(existsSync(path.join(cwd, config!)), `ssr ${label} names ${config!}, which the build did not write`).toBe(
-      true,
-    );
+    expect(
+      config,
+      `ssr ${label} does not run wrangler dev on the build's Worker config: ${command}`,
+    ).toBeDefined();
+    expect(
+      existsSync(path.join(cwd, config!)),
+      `ssr ${label} names ${config!}, which the build did not write`,
+    ).toBe(true);
   }
   const port = /--port (\d+)/.exec(lighthouse.startServerCommand!)?.[1];
-  for (const url of lighthouse.url) expect(new URL(url).port, `ssr Lighthouse URL ${url}`).toBe(port);
-  console.log(`[frontend-modes] ssr Lighthouse and VRT serve ${WORKER_CONFIG.exec(vrt.command)![1]}`);
+  for (const url of lighthouse.url)
+    expect(new URL(url).port, `ssr Lighthouse URL ${url}`).toBe(port);
+  console.log(
+    `[frontend-modes] ssr Lighthouse and VRT serve ${WORKER_CONFIG.exec(vrt.command)![1]}`,
+  );
+}
+
+/**
+ * The suggestion line in SSR mode, asked of the built Worker: an English page requested in German, as a first visit,
+ * after a dismissal and after a stored choice (gco-devkit#1618).
+ */
+const SUGGESTION_PROBES: readonly Probe[] = [
+  { path: `/${WEBSITE}/en/`, headers: { 'Accept-Language': 'de-DE,de;q=0.9' } },
+  {
+    path: `/${WEBSITE}/en/`,
+    headers: { 'Accept-Language': 'de-DE,de;q=0.9', Cookie: 'lang-offer=1' },
+  },
+  {
+    path: `/${WEBSITE}/en/`,
+    headers: { 'Accept-Language': 'de-DE,de;q=0.9', Cookie: 'locale=en' },
+  },
+];
+
+/** The text of an element's contents, tags stripped and whitespace collapsed. */
+const text = (html: string): string =>
+  html
+    .replace(/<[^>]*>/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/**
+ * The server renders the whole line into the first visit's HTML, in German, linking the German page, with none of
+ * the picker module's `data-lang-offer` hooks on its root, so the module fetches nothing; after a dismissal or a
+ * stored choice it renders none.
+ */
+async function expectServerSuggestion(cwd: string, probed: readonly ProbeAnswer[]): Promise<void> {
+  const strings = JSON.parse(
+    await readFile(path.join(cwd, 'public/_i18n/offer/de.json'), 'utf-8'),
+  ) as {
+    line: string;
+    link: string;
+    close: string;
+  };
+  const [first, dismissed, chosen] = probed;
+  expect(
+    probed.map(({ status }) => status),
+    'the suggestion probes answered',
+  ).toEqual([200, 200, 200]);
+  const html = first?.body ?? '';
+  const found = /<div\b[^>]*\bdata-lang-suggestion\b[^>]*>/.exec(html);
+  const root = found?.[0];
+  expect(root, 'the first visit carries no server-rendered suggestion line').toBeDefined();
+  expect(root, 'the line is shown, in German').toMatch(/\blang="de"/);
+  expect(root, 'the line is shown').not.toMatch(/\bhidden\b/);
+  expect(html, "the picker module's offer hook is on the page").not.toMatch(/\bdata-lang-offer="/);
+  const paragraph =
+    /<p\b[^>]*>([\s\S]*?<a\b[^>]*\bdata-lang-offer-link\b[\s\S]*?)<\/p>/.exec(
+      html.slice(found?.index ?? 0),
+    )?.[1] ?? '';
+  expect(text(paragraph), 'the line and its link, a space between').toBe(
+    `${strings.line} ${strings.link}`,
+  );
+  expect(paragraph, 'the link leads to the German page').toMatch(
+    new RegExp(`href="/${WEBSITE}/de/"`),
+  );
+  expect(html, "the close button's name").toContain(`aria-label="${strings.close}"`);
+  for (const [label, answer] of [
+    ['after a dismissal', dismissed],
+    ['after a stored choice', chosen],
+  ] as const)
+    expect(answer?.body ?? '', `a suggestion line ${label}`).not.toMatch(
+      /\bdata-lang-(?:suggestion|offer)\b/,
+    );
 }
 
 async function build(cwd: string, mode: string): Promise<void> {
@@ -345,11 +457,24 @@ describe('run — each website mode serves every locale route [gco-devkit#552]',
           const locales = await declaredLocales(cwd);
           await devTwice(cwd, 'static', locales);
           await build(cwd, 'static');
-          expect(existsSync(path.join(cwd, 'public/_headers')), 'a website of several has public/_headers').toBe(false);
-          expect(await readFile(path.join(cwd, 'dist/_headers'), 'utf-8')).toBe(await stagingRule(cwd));
+          expect(
+            existsSync(path.join(cwd, 'public/_headers')),
+            'a website of several has public/_headers',
+          ).toBe(false);
+          expect(await readFile(path.join(cwd, 'dist/_headers'), 'utf-8')).toBe(
+            await stagingRule(cwd),
+          );
           const preview = await serveAndFetch({
             cwd,
-            args: (port) => ['astro', 'preview', '--ignore-lock', '--host', '127.0.0.1', '--port', String(port)],
+            args: (port) => [
+              'astro',
+              'preview',
+              '--ignore-lock',
+              '--host',
+              '127.0.0.1',
+              '--port',
+              String(port),
+            ],
             paths: routesFor(locales),
             followUp: ogPaths,
           });
@@ -376,7 +501,9 @@ describe('run — each website mode serves every locale route [gco-devkit#552]',
           // SSR mode serves the user-facing languages; the pseudo-locales' catalogs are never uploaded, so their
           // routes answer 404 (decisions.md PD-106).
           const locales = await declaredLocales(cwd, 'USER_FACING_LOCALES');
-          const unserved = (await declaredLocales(cwd)).filter((locale) => !locales.includes(locale));
+          const unserved = (await declaredLocales(cwd)).filter(
+            (locale) => !locales.includes(locale),
+          );
           expect(unserved, 'no pseudo-locale to prove SSR mode leaves unserved').not.toEqual([]);
           await expectWranglerPeer(cwd);
           await devTwice(cwd, 'ssr', locales, unserved);
@@ -385,17 +512,28 @@ describe('run — each website mode serves every locale route [gco-devkit#552]',
           // and no HTML document for any locale route, so a 200 below cannot
           // be a prerendered asset.
           const dist = path.join(cwd, 'dist', WEBSITE);
-          expect(existsSync(path.join(dist, 'server/wrangler.json')), 'ssr build emitted no Worker config').toBe(true);
-          const documents = (await readdir(dist, { recursive: true })).filter((file) => file.endsWith('.html'));
+          expect(
+            existsSync(path.join(dist, 'server/wrangler.json')),
+            'ssr build emitted no Worker config',
+          ).toBe(true);
+          const documents = (await readdir(dist, { recursive: true })).filter((file) =>
+            file.endsWith('.html'),
+          );
           expect(documents, 'ssr build prerendered HTML documents').toEqual([]);
+          expect(
+            locales,
+            'the scaffold serves German, which the suggestion line probes offer',
+          ).toContain('de');
           const worker = await serveAndFetch({
             cwd,
             args: (port) => ['wrangler', 'dev', '--ip', '127.0.0.1', '--port', String(port)],
             paths: routesFor([...locales, ...unserved]),
             followUp: ogPaths,
+            probes: SUGGESTION_PROBES,
           });
           expectEveryRoute('ssr wrangler dev (built Worker)', worker, locales, unserved);
           expectOgImage('ssr wrangler dev (built Worker)', worker);
+          await expectServerSuggestion(cwd, worker.probed);
           await expectWorkerServedConfigs(cwd);
           // The CI jobs that run these checks get only the build's `dist/` (gco-website-ci.yml).
           await rm(path.join(cwd, '.astro'), { recursive: true, force: true });
@@ -405,17 +543,26 @@ describe('run — each website mode serves every locale route [gco-devkit#552]',
           // [env.staging]; `--dry-run` stops before any upload and needs no account. Wrangler's output file
           // names the Worker the script's flags deploy: an added `--env staging` makes it `<name>-staging-staging`.
           const outputFile = path.join(cwd, '.wrangler', 'deploy-dry-run.ndjson');
-          await runOrThrow(cwd, ['run', 'deploy:staging', '--dry-run'], 'ssr deploy:staging --dry-run', {
-            WRANGLER_OUTPUT_FILE_PATH: outputFile,
-          });
+          await runOrThrow(
+            cwd,
+            ['run', 'deploy:staging', '--dry-run'],
+            'ssr deploy:staging --dry-run',
+            {
+              WRANGLER_OUTPUT_FILE_PATH: outputFile,
+            },
+          );
           const entries = (await readFile(outputFile, 'utf-8'))
             .split('\n')
             .filter(Boolean)
             .map((line) => JSON.parse(line) as { type: string; worker_name?: string });
-          const declared = (parseToml(await readFile(path.join(cwd, 'wrangler.toml'), 'utf-8')) as {
-            env: { staging: { name: string; routes: unknown[] } };
-          }).env.staging;
-          const deployed = JSON.parse(await readFile(path.join(dist, 'server/wrangler.json'), 'utf-8')) as {
+          const declared = (
+            parseToml(await readFile(path.join(cwd, 'wrangler.toml'), 'utf-8')) as {
+              env: { staging: { name: string; routes: unknown[] } };
+            }
+          ).env.staging;
+          const deployed = JSON.parse(
+            await readFile(path.join(dist, 'server/wrangler.json'), 'utf-8'),
+          ) as {
             name: string;
             routes: unknown;
             targetEnvironment: unknown;
@@ -426,13 +573,16 @@ describe('run — each website mode serves every locale route [gco-devkit#552]',
             'the Worker deploy:staging --dry-run deploys',
           ).toEqual([declared.name]);
           expect(
-            { name: deployed.name, routes: deployed.routes, targetEnvironment: deployed.targetEnvironment },
+            {
+              name: deployed.name,
+              routes: deployed.routes,
+              targetEnvironment: deployed.targetEnvironment,
+            },
             'the config deploy:staging uploads',
           ).toEqual({ name: declared.name, routes: declared.routes, targetEnvironment: 'staging' });
           const headers = await readFile(path.join(dist, 'client/_headers'), 'utf-8');
           expect(headers, 'the assets root _headers').toContain(await stagingRule(cwd));
           expect(headers, "the adapter's own rules are kept").toContain('Cache-Control');
-
         },
         { label: 'frontend-modes-ssr' },
       );

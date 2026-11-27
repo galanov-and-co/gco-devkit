@@ -35,6 +35,8 @@ const picker = (page: Page) => page.locator('[data-lang-picker]');
 const search = (page: Page) => page.locator('[data-lang-search]');
 const rows = (page: Page) => page.locator('[data-lang-list] a[hreflang]');
 const visibleRows = (page: Page) => page.locator('[data-lang-list] > :not([hidden]) a[hreflang]');
+/** The suggestion line: the module fills it in static mode, the server renders it in SSR mode. */
+const OFFER = '[data-lang-offer], [data-lang-suggestion]';
 
 /**
  * Waits until the module has run: it writes `aria-expanded` and starts any offer fetch in one task, so once the
@@ -187,25 +189,27 @@ test.describe('the suggestion line @smoke', () => {
       if (request.url().includes('/_i18n/offer/')) offerFetches.push(request.url());
     });
     await page.goto(at('en/'));
-    const offer = page.locator('[data-lang-offer]');
+    const offer = page.locator(OFFER);
     await expect(offer).toBeVisible();
     await expect(offer).toHaveAttribute('lang', 'de');
-    // The module writes the row's resolved, absolute href.
+    // The module writes the row's resolved, absolute href; the server, the path.
     const href = await offer.locator('[data-lang-offer-link]').getAttribute('href');
     expect(new URL(href ?? '', page.url()).pathname).toBe(`${base}de/`);
-    expect(offerFetches).toHaveLength(1);
+    // In static mode the module fetches the line's strings; in SSR mode the server sends the line in the page.
+    const fetched = (await offer.getAttribute('data-lang-suggestion')) === null ? 1 : 0;
+    expect(offerFetches).toHaveLength(fetched);
     await offer.locator('[data-lang-offer-close]').click();
     await expect(offer).toBeHidden();
     expect(await cookie(page, OFFER_DISMISSED_COOKIE.name)).toBe(OFFER_DISMISSED_COOKIE.value);
     await page.reload();
     await moduleRan(page);
     await expect(offer).toBeHidden();
-    expect(offerFetches).toHaveLength(1);
+    expect(offerFetches).toHaveLength(fetched);
   });
 
   test('its link moves to the German page and stores the choice', async ({ page }) => {
     await page.goto(at('en/'));
-    const link = page.locator('[data-lang-offer] [data-lang-offer-link]');
+    const link = page.locator(OFFER).locator('[data-lang-offer-link]');
     await expect(link).toBeVisible();
     await link.click();
     await expect(page).toHaveURL(at('de/'));

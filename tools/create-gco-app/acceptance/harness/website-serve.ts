@@ -37,11 +37,12 @@ export const RELOAD_MARKERS =
  * <a>, <b>`. Reads plain and JSON (`CI=1`) log lines alike.
  */
 export function optimizedDependencies(output: string): string[] {
-  return [...output.matchAll(/(?:dependency|new dependencies) optimized: ([^"\n]+)/g)].flatMap((match) =>
-    (match[1] ?? '')
-      .split(',')
-      .map((name) => name.trim())
-      .filter((name) => name !== ''),
+  return [...output.matchAll(/(?:dependency|new dependencies) optimized: ([^"\n]+)/g)].flatMap(
+    (match) =>
+      (match[1] ?? '')
+        .split(',')
+        .map((name) => name.trim())
+        .filter((name) => name !== ''),
   );
 }
 
@@ -71,7 +72,20 @@ export interface ServeResult {
   readonly routes: readonly ServedRoute[];
   /** What the `followUp` paths answered, in order. */
   readonly followed: readonly ServedRoute[];
+  /** What the `probes` answered, in order, with their bodies. */
+  readonly probed: readonly ProbeAnswer[];
   readonly port: number;
+}
+
+/** A request sent with its own headers, for an answer that depends on them. */
+export interface Probe {
+  readonly path: string;
+  readonly headers: Readonly<Record<string, string>>;
+}
+
+export interface ProbeAnswer extends Probe {
+  readonly status: number;
+  readonly body: string;
 }
 
 export interface ServeOptions {
@@ -83,6 +97,8 @@ export interface ServeOptions {
   readonly paths: readonly string[];
   /** More paths to request from the same server, chosen from what `paths` answered: a URL a page advertises. */
   readonly followUp?: (routes: readonly ServedRoute[]) => readonly string[];
+  /** Requests sent last, each with its own headers; their bodies are kept. */
+  readonly probes?: readonly Probe[];
   /** Default 180 s. */
   readonly readyTimeoutMs?: number;
 }
@@ -166,14 +182,17 @@ export async function serveAndFetch(options: ServeOptions): Promise<ServeResult>
     const deadline = Date.now() + readyTimeoutMs;
     while (!started && !exited && Date.now() < deadline) {
       try {
-        const res = await fetch(`${base}/`, { redirect: 'manual', signal: AbortSignal.timeout(5_000) });
+        const res = await fetch(`${base}/`, {
+          redirect: 'manual',
+          signal: AbortSignal.timeout(5_000),
+        });
         await res.arrayBuffer();
         started = true;
       } catch {
         await sleep(500);
       }
     }
-    if (!started) return { started, output, routes: [], followed: [], port };
+    if (!started) return { started, output, routes: [], followed: [], probed: [], port };
 
     const request = async (routePath: string): Promise<ServedRoute> => {
       const res = await fetch(`${base}${routePath}`, {
@@ -196,10 +215,20 @@ export async function serveAndFetch(options: ServeOptions): Promise<ServeResult>
     const routes: ServedRoute[] = [];
     for (const routePath of options.paths) routes.push(await request(routePath));
     const followed: ServedRoute[] = [];
-    for (const routePath of options.followUp?.(routes) ?? []) followed.push(await request(routePath));
+    for (const routePath of options.followUp?.(routes) ?? [])
+      followed.push(await request(routePath));
+    const probed: ProbeAnswer[] = [];
+    for (const probe of options.probes ?? []) {
+      const res = await fetch(`${base}${probe.path}`, {
+        headers: probe.headers,
+        redirect: 'manual',
+        signal: AbortSignal.timeout(120_000),
+      });
+      probed.push({ ...probe, status: res.status, body: await res.text() });
+    }
     // A reload a request causes is logged after its answer; let the log catch up before the server is stopped.
     if (followed.length > 0) await sleep(2_000);
-    return { started, output, routes, followed, port };
+    return { started, output, routes, followed, probed, port };
   } finally {
     if (pid !== undefined) {
       killProcessGroup(pid);

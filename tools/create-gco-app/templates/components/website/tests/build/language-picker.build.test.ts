@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { LOCALES } from '../../src/i18n/locales.ts';
-import { PAGE_LOCALES, builtPage, builtPages } from './built-pages.ts';
+import { PAGE_LOCALES, SSR, builtPage, builtPages } from './built-pages.ts';
 
 /**
  * The home pages the header's language picker is checked on: the default language, a right-to-left one and a
@@ -49,11 +49,16 @@ describe('the language picker in the header of the built pages', () => {
     },
   );
 
-  it('keeps a space between the suggestion line and its link on the en home page', () => {
-    // The module fills both; the build's whitespace compression would otherwise run the two together.
-    const line = builtPage(home('en')).querySelector('[data-lang-offer-line]');
-    expect(line?.nextSibling?.textContent).toBe(' ');
-  });
+  // Static mode only: an SSR page carries the line only for a request that is offered one, and the served pages are
+  // fetched with no `Accept-Language`.
+  it.skipIf(SSR)(
+    'keeps a space between the suggestion line and its link on the en home page',
+    () => {
+      // The module fills both; the build's whitespace compression would otherwise run the two together.
+      const line = builtPage(home('en')).querySelector('[data-lang-offer-line]');
+      expect(line?.nextSibling?.textContent).toBe(' ');
+    },
+  );
 
   it('builds no languages page', () => {
     expect(builtPages().filter((page) => page.split(path.sep).includes('languages'))).toEqual([]);

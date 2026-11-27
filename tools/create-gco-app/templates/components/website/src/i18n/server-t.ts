@@ -1,1 +1,1 @@
-export { SERVED_LOCALES, serverT } from './server-t/static.ts';
+export { SERVED_LOCALES, serverOffer, serverT } from './server-t/static.ts';

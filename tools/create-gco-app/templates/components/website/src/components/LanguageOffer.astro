@@ -1,50 +1,83 @@
 ---
 /**
- * The suggestion line: the page offered in the reader's browser language, in that language. It ships hidden and
- * empty; `src/scripts/language-picker.ts` decides it, fetches its three strings from `_i18n/offer/<tag>.json` (which
- * `gco-i18n sync` writes) and fills the line, the link and the close button's accessible name. Closing it sets the
+ * The suggestion line: the page offered in the reader's browser language, in that language. Closing it sets the
  * `lang-offer` cookie, which keeps it closed on every page.
+ *
+ * In SSR mode the server decides it from the request's `Accept-Language` and cookies and renders the whole line, so
+ * it arrives with the page and moves nothing (`serverOffer`, `src/i18n/offer.ts`); `src/scripts/language-picker.ts`
+ * binds its close button and link. It carries none of the picker module's `data-lang-offer` hooks on its root, so
+ * the module neither decides nor fetches it again. In static mode the page is built before any request, so the line
+ * ships hidden and empty, and the module decides it, fetches its three strings from `_i18n/offer/<tag>.json` (which
+ * `gco-i18n sync` writes) and fills the line, the link and the close button's accessible name.
  */
+import { textDirection } from '@/i18n/document-locale.ts';
+import { pickerHref } from '@/i18n/picker-href.ts';
+import { serverOffer } from '@/i18n/server-t.ts';
+
 export interface Props {
-  /** `/` or `/<component>/`: where the offer files are served from. */
+  /** The page's language. */
+  locale: string;
+  /** `/` or `/<component>/`: what every link starts with, and where the offer files are served from. */
   servingBasePath: string;
+  /** The page's route after its language segment, with no leading slash: the link leads to it in the offered language. */
+  route: string;
 }
 
-const { servingBasePath } = Astro.props;
+const { locale, servingBasePath, route } = Astro.props;
+const offer = await serverOffer(Astro.request, locale);
+const line = offer === 'browser' ? undefined : offer;
 ---
 
-<div class="mx-auto max-w-4xl px-4">
-  <div
-    data-lang-offer={`${servingBasePath}_i18n/offer`}
-    hidden
-    class="alert flex items-center gap-3"
-  >
-    <svg
-      aria-hidden="true"
-      class="size-5 shrink-0"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.5"
+{offer !== undefined && (
+  <div class="mx-auto max-w-4xl px-4">
+    <div
+      data-lang-offer={line ? undefined : `${servingBasePath}_i18n/offer`}
+      data-lang-suggestion={line ? '' : undefined}
+      lang={line?.tag}
+      dir={line && textDirection(line.tag)}
+      hidden={!line}
+      class="alert flex items-center gap-3"
     >
-      <circle cx="12" cy="12" r="9"></circle>
-      <ellipse cx="12" cy="12" rx="4" ry="9"></ellipse>
-      <path d="M3 12h18"></path>
-    </svg>
-    <p class="flex-1">
-      <span data-lang-offer-line></span> <a data-lang-offer-link class="link font-medium"></a>
-    </p>
-    <button type="button" data-lang-offer-close class="btn btn-square btn-ghost min-h-11 min-w-11">
       <svg
         aria-hidden="true"
-        class="size-4"
+        class="size-5 shrink-0"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
-        stroke-width="2"
+        stroke-width="1.5"
       >
-        <path d="M6 6l12 12M18 6 6 18"></path>
+        <circle cx="12" cy="12" r="9"></circle>
+        <ellipse cx="12" cy="12" rx="4" ry="9"></ellipse>
+        <path d="M3 12h18"></path>
       </svg>
-    </button>
+      <p class="flex-1">
+        <span data-lang-offer-line>{line?.line}</span>{' '}
+        <a
+          data-lang-offer-link
+          href={line && pickerHref(servingBasePath, line.tag, route)}
+          hreflang={line?.tag}
+          class="link font-medium"
+        >
+          {line?.link}
+        </a>
+      </p>
+      <button
+        type="button"
+        data-lang-offer-close
+        aria-label={line?.close}
+        class="btn btn-square btn-ghost min-h-11 min-w-11"
+      >
+        <svg
+          aria-hidden="true"
+          class="size-4"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path d="M6 6l12 12M18 6 6 18"></path>
+        </svg>
+      </button>
+    </div>
   </div>
-</div>
+)}

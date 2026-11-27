@@ -6,8 +6,8 @@ import { shippedLanguages, websiteURL, WEBSITES } from './helpers/websites.js';
 /**
  * The proof that this suite runs with the website's suggestion line dismissed (`helpers/offer-dismissed.ts`): on a
  * page of each website in a language other than the browser's, under the suite's own setup, the line stays hidden
- * and no offer file is fetched. Without the dismissal the module would fetch one there, since the browser's
- * language (`en-US`) differs from the page's.
+ * and no offer file is fetched. Without the dismissal the module would fetch one there in static mode, and the server
+ * would render one in SSR mode, since the browser's language (`en-US`) differs from the page's.
  */
 for (const website of WEBSITES) {
   test(`${website.name}: the suggestion line stays dismissed on a page in another language @smoke`, async ({
@@ -35,7 +35,8 @@ for (const website of WEBSITES) {
       'false',
     );
     await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
-    await expect(page.locator('[data-lang-offer]')).toHaveCount(1);
+    // Static mode ships the line hidden for the module; SSR mode renders none after a dismissal.
+    await expect(page.locator('[data-lang-suggestion]')).toHaveCount(0);
     await expect(page.locator('[data-lang-offer]')).toBeHidden();
     expect(offerFetches).toEqual([]);
   });
