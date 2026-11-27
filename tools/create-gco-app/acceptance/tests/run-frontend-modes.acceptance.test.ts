@@ -85,6 +85,8 @@ import {
   isTestRunnerEnv,
   loadSharedScaffolds,
   optimizedDependencies,
+  readNewestPageWeightReport,
+  readSeoReport,
   RELOAD_MARKERS,
   requireTier,
   runCommand,
@@ -271,6 +273,16 @@ async function expectServedPageChecks(cwd: string, locales: readonly string[]): 
       `ssr ${label} did not read the Worker's page of every served language:\n${result.output.slice(-3000)}`,
     ).toBe(locales.length);
   }
+  // The checks after `test:build` read every HTML file it left in the served directory, not only the key's count.
+  const html = (await readdir(path.join(cwd, '.astro', 'served-pages'), { recursive: true })).filter((file) =>
+    file.endsWith('.html'),
+  ).length;
+  expect(html, 'the served directory holds fewer HTML files than served languages').toBeGreaterThanOrEqual(
+    locales.length,
+  );
+  expect((await readNewestPageWeightReport(cwd)).pages.length, 'pages performance:page-weight measured').toBe(html);
+  // `seo:check` counts its sitemap check as one more result.
+  expect((await readSeoReport(cwd))?.totalFiles, 'pages seo:check validated, and the sitemap').toBe(html + 1);
   expect(countTotalTests(tests), 'ssr test:build ran no test (§6.4)').toBeGreaterThan(0);
   console.log(`[frontend-modes] ssr test:build ran ${countTotalTests(tests)} tests over ${locales.length} served pages`);
 }

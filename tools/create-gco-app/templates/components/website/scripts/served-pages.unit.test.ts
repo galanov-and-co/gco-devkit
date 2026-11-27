@@ -107,7 +107,7 @@ describe('servedPages', () => {
     });
     writeFileSync(
       path.join(componentDir, SERVED_PAGES_KEY),
-      JSON.stringify({ build: build(componentDir), pages: 1 }),
+      JSON.stringify({ build: build(componentDir), pages: 1, files: 1 }),
     );
     return componentDir;
   }
@@ -125,10 +125,29 @@ describe('servedPages', () => {
     expect(readFileSync(path.join(root, 'app.css'), 'utf8')).toBe('body{}');
   });
 
-  it('deletes the pages rendered from another build and renders again', async () => {
+  it('deletes the pages rendered from another build and renders again, saying so', async () => {
     const componentDir = served(() => 'another build');
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     await expect(servedPages(componentDir)).rejects.toThrow(/server\/wrangler\.json is missing/);
     expect(existsSync(path.join(componentDir, SERVED_PAGES_DIR, 'en', 'index.html'))).toBe(false);
+    expect(existsSync(path.join(componentDir, SERVED_PAGES_KEY))).toBe(false);
+    expect(log).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /^served-pages: the pages were rendered from build another buil, not this build's /,
+      ),
+    );
+    log.mockRestore();
+  });
+
+  it("renders again when a page of this build's run is missing", async () => {
+    const componentDir = served(buildKey);
+    rmSync(path.join(componentDir, SERVED_PAGES_DIR, 'en'), { recursive: true });
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    await expect(servedPages(componentDir)).rejects.toThrow(/is missing\. Run `pnpm build`/);
+    expect(log).toHaveBeenCalledWith(
+      `served-pages: ${SERVED_PAGES_DIR}/ holds 0 HTML file(s), not the 1 this build's run wrote; rendering again`,
+    );
+    log.mockRestore();
     expect(existsSync(path.join(componentDir, SERVED_PAGES_KEY))).toBe(false);
   });
 });
@@ -143,6 +162,12 @@ describe('buildKey', () => {
     expect(edited).not.toBe(first);
     writeFileSync(path.join(componentDir, 'dist', COMPONENT_ROOT, 'client', 'b.js'), '');
     expect(buildKey(componentDir)).not.toBe(edited);
+  });
+
+  it('tells one file from two whose path and bytes run together', () => {
+    const client = path.join('dist', COMPONENT_ROOT, 'client');
+    const two = buildKey(website({ [path.join(client, 'a')]: 'X', [path.join(client, 'b')]: 'Y' }));
+    expect(buildKey(website({ [path.join(client, 'a')]: 'X' + 'b\0Y' }))).not.toBe(two);
   });
 
   it('leaves out the state `wrangler dev` keeps beside the config', () => {

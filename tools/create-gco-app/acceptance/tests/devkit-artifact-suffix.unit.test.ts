@@ -21,8 +21,8 @@ const WORKFLOW = path.join(DEVKIT_ROOT, '.github/workflows/gco-frontend-ci.yml')
 
 const UPLOADED_SUFFIX = '${{ steps.artifact-suffix.outputs.value }}';
 const DOWNLOADED_SUFFIX = '${{ needs.setup.outputs.artifact-suffix }}';
-/** The composite's suffix as a later step of the build job reads it (`build` is the composite's step id). */
-const BUILD_JOB_SUFFIX = '${{ steps.build.outputs.artifact-suffix }}';
+/** The suffix the build job derives itself, after the composite, for the served pages it uploads. */
+const BUILD_JOB_SUFFIX = '${{ steps.suffix.outputs.value }}';
 
 interface Step {
   id?: string;
@@ -61,10 +61,15 @@ describe('the artifact suffix the composite uploads by and the workflow download
     const composite = stepWithId(await compositeSteps(), 'artifact-suffix');
     const setup = (await workflowJobs())['setup'];
     const workflow = stepWithId(setup?.steps ?? [], 'suffix');
+    // The build job derives it again for the served pages: from the composite's output, a run of the workflow at a
+    // ref other than `v1` would read an output the `@v1` composite may lack.
+    const build = stepWithId((await workflowJobs())['build_frontend']?.steps ?? [], 'suffix');
 
     expect(composite.run).toBeDefined();
     expect(workflow.run).toBe(composite.run);
     expect(workflow.env).toEqual(composite.env);
+    expect(build.run).toBe(composite.run);
+    expect(build.env).toEqual(composite.env);
     // The setup job exports that step's value, under the name every download reads.
     expect(setup?.outputs?.['artifact-suffix']).toBe('${{ steps.suffix.outputs.value }}');
   });
@@ -126,11 +131,7 @@ describe('the artifact suffix the composite uploads by and the workflow download
       expect(new Set(reads)).toEqual(new Set([`${prefix}${DOWNLOADED_SUFFIX}`]));
     }
 
-    // The build job uploads the served pages after the composite, by the suffix the composite outputs.
-    const composite = parseYaml(await readFile(COMPOSITE, 'utf-8')) as {
-      outputs: Record<string, { value: string }>;
-    };
-    expect(composite.outputs['artifact-suffix']?.value).toBe(UPLOADED_SUFFIX);
+    // The build job uploads the served pages after the composite, by the suffix it derives itself.
     const buildJobUploads = Object.values(await workflowJobs())
       .flatMap((job) => job.steps ?? [])
       .filter((step) => (step.uses ?? '').startsWith('actions/upload-artifact'))
