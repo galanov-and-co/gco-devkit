@@ -1697,6 +1697,47 @@ describe('createProject — database names', () => {
   });
 });
 
+/** Every file under `dir`, by its path relative to `dir`. */
+async function filesUnder(dir: string): Promise<Record<string, string>> {
+  const files: Record<string, string> = {};
+  for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
+    if (entry.isFile()) {
+      const full = path.join(entry.parentPath, entry.name);
+      files[path.relative(dir, full)] = await readText(full);
+    }
+  }
+  return files;
+}
+
+describe('createProject — compat date', () => {
+  it('gives byte-identical worker files on two days a year apart', async () => {
+    const workerFiles: Record<string, string>[] = [];
+    for (const day of ['2026-11-28T12:00:00Z', '2027-11-28T12:00:00Z']) {
+      const targetDir = makeTargetDir();
+      tempDirs.push(targetDir);
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date(day) });
+      try {
+        await createProject({
+          projectName: 'dated',
+          org: 'test-org',
+          domain: 'dated.dev',
+          targetDir,
+          components: { worker: ['api'] },
+          databases: { d1: ['main'] },
+          install: false,
+          git: false,
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+      workerFiles.push(await filesUnder(path.join(targetDir, 'edge/workers/api')));
+    }
+
+    expect(Object.keys(workerFiles[0]!)).toContain('wrangler.toml');
+    expect(workerFiles[1]).toStrictEqual(workerFiles[0]);
+  });
+});
+
 // ─── 6. Single compose.yaml ───────────────────────────────────────────────────
 
 describe('createProject — single compose.yaml', () => {

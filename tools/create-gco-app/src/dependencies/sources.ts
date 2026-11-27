@@ -356,7 +356,23 @@ export interface TemplateDependencies {
     version: string;
     requires: GoRequire[];
   };
+  /** The compat date every worker's `wrangler.toml` takes (`dependencies/pnpm/compatibility-date.json`). */
+  compatibility: CompatibilityDate;
   catalogVersion(packageName: string): string;
+}
+
+/**
+ * `dependencies/pnpm/compatibility-date.json`: the compat date every scaffolded worker takes, a fixed date so the same
+ * templates always give the same files. It is the newest date the runtime of the catalog's wrangler supports:
+ * `wrangler` is the catalog release it was taken for, `workerd` the runtime that release pins
+ * (`npm view wrangler@<wrangler> dependencies.workerd`), whose version carries the newest date it supports
+ * (`1.YYYYMMDD.N`). A newer wrangler's runtime supports the date too, so the dependency refresh moves all three and a
+ * wrangler bump alone leaves it valid.
+ */
+export interface CompatibilityDate {
+  compatibilityDate: string;
+  wrangler: string;
+  workerd: string;
 }
 
 interface SourceWorkspace {
@@ -373,6 +389,11 @@ async function loadCatalogs(): Promise<
   const content = await readFile(workspacePath, 'utf-8');
   const parsed = yaml.parse(content) as SourceWorkspace;
   return { catalog: parsed.catalog ?? {}, catalogs: parsed.catalogs ?? {} };
+}
+
+async function loadCompatibilityDate(): Promise<CompatibilityDate> {
+  const datePath = path.join(DEPENDENCIES_DIR, 'pnpm', 'compatibility-date.json');
+  return JSON.parse(await readFile(datePath, 'utf-8')) as CompatibilityDate;
 }
 
 async function loadGoSource(): Promise<TemplateDependencies['go']> {
@@ -409,9 +430,10 @@ function requireCatalogVersion(catalog: Record<string, string>, packageName: str
 }
 
 async function loadDependencySources(): Promise<TemplateDependencies> {
-  const [{ catalog, catalogs }, go] = await Promise.all([
+  const [{ catalog, catalogs }, go, compatibility] = await Promise.all([
     loadCatalogs(),
     loadGoSource(),
+    loadCompatibilityDate(),
   ]);
 
   return {
@@ -421,6 +443,7 @@ async function loadDependencySources(): Promise<TemplateDependencies> {
     overrides: [...DEPENDENCY_OVERRIDES],
     corepackVersion: COREPACK_VERSION,
     go,
+    compatibility,
     catalogVersion: (packageName) => requireCatalogVersion(catalog, packageName),
   };
 }
