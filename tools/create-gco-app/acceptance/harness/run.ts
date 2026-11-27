@@ -453,8 +453,9 @@ export interface PlaywrightTestRecord {
   readonly lastStatus?: string;
   /**
    * The first failed attempt's status and error, ANSI stripped, its lines joined by ` / ` and ended where the pointer
-   * to the code begins; a long one keeps its start and end. What a flaky test's passing retry hides. Absent when no
-   * attempt failed.
+   * to the code begins; a long one keeps its start and end. It starts with the bare test-timeout line when a later
+   * error was chosen over it, and ends with ` @ <file>:<line>` when the error has a location. What a flaky test's
+   * passing retry hides. Absent when no attempt failed.
    */
   readonly firstFailure?: string;
 }
@@ -462,6 +463,7 @@ export interface PlaywrightTestRecord {
 /**
  * An error longer than this many lines keeps its first {@link FAILURE_HEAD_LINES} and last {@link FAILURE_TAIL_LINES}
  * in {@link PlaywrightTestRecord.firstFailure}: the start says what failed, the end of a call log its latest state.
+ * The cap counts the chosen error's lines only; a bare test-timeout line put in front comes on top.
  */
 const FAILURE_MAX_LINES = 30;
 const FAILURE_HEAD_LINES = 20;
