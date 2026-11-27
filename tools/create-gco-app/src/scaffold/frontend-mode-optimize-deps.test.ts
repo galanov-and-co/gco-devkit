@@ -122,7 +122,7 @@ describe('website template: ssr.optimizeDeps lives in the SSR Workers fragment o
     expect(ssrIncludes(config)).toEqual(ssrIncludes(config).map(() => undefined));
     // Positive control: the walker finds an `optimizeDeps` block in this file.
     expect(objectProperties(config, 'optimizeDeps').map((o) => member(o, 'include')?.getText())).toEqual([
-      "['astro-seo', '@galanov-and-co/i18n/picker']",
+      "['astro-seo', '@galanov-and-co/i18n/picker', '@galanov-and-co/i18n/routing']",
     ]);
   });
 
@@ -131,6 +131,7 @@ describe('website template: ssr.optimizeDeps lives in the SSR Workers fragment o
       [
         'astro-seo',
         '@galanov-and-co/i18n',
+        '@galanov-and-co/i18n/picker',
         '@galanov-and-co/i18n/registry',
         '@galanov-and-co/i18n/routing',
         '@galanov-and-co/i18n/workers',

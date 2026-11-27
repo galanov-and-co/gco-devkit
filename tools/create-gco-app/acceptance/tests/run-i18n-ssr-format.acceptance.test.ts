@@ -83,6 +83,10 @@ const NATIVE_SERVER_T = [
   '  return createT(catalog, { locale: tag, formatters: formattersFor(tag) });',
   '}',
   '',
+  '// No suggestion line: the control is about `t`.',
+  'export const serverOffer: (request: Request, locale: string) => Promise<undefined> = () =>',
+  '  Promise.resolve(undefined);',
+  '',
 ].join('\n');
 
 async function run(cwd: string, command: string, args: string[], label: string): Promise<CommandResult> {

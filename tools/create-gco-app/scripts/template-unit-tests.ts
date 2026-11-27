@@ -134,6 +134,9 @@ export const NEEDS_THE_GENERATED_PROJECT: Readonly<Record<string, string>> = {
     'dependencies',
   'templates/components/website/src/i18n/seo-thresholds.unit.test.ts':
     "reads the product's `i18n/en.json`, which exists only at a generated project's root",
+  'templates/components/website/src/i18n/offer.unit.test.ts':
+    'imports `src/i18n/locales.ts` and `src/i18n/picker-table.ts`, which `gco-i18n sync` writes in the generated ' +
+    'project, and `@galanov-and-co/i18n`, a generated website runtime dependency',
   'templates/components/website/src/i18n/served-locale.unit.test.ts':
     'its subject imports `src/i18n/locales.ts`, which `gco-i18n sync` writes in the generated project',
   'templates/components/website/scripts/served-pages.unit.test.ts':

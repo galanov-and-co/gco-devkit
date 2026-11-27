@@ -108,11 +108,12 @@ export function buildFrontendModeContent(mode: Mode): string {
 
 /**
  * Returns the one-line re-export of `src/i18n/server-t.ts` for the given mode: the catalogs read from
- * `public/_i18n/` at build (static), or through the `ASSETS` binding per request in workerd (SSR).
+ * `public/_i18n/` at build (static), or through the `ASSETS` binding per request in workerd (SSR); and the suggestion
+ * line, decided in the browser (static) or per request on the server (SSR).
  */
 export function buildServerTContent(mode: Mode): string {
   const variant = mode === 'static' ? 'static' : 'ssr-workers';
-  return `export { SERVED_LOCALES, serverT } from './server-t/${variant}.ts';\n`;
+  return `export { SERVED_LOCALES, serverOffer, serverT } from './server-t/${variant}.ts';\n`;
 }
 
 /**

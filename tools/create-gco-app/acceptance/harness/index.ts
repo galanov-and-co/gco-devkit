@@ -42,10 +42,7 @@ export {
 } from '../scenarios.js';
 
 // Pre-built shared scaffolds (globalSetup) — build/run read from here.
-export {
-  loadSharedScaffolds,
-  type SharedScaffolds,
-} from './shared-scaffolds.js';
+export { loadSharedScaffolds, type SharedScaffolds } from './shared-scaffolds.js';
 
 // Phase 1 — generation (§6.1, §6.7).
 export {
@@ -65,17 +62,15 @@ export {
 export { composeHostPortVars, freeComposeHostPorts, freeLoopbackPort } from './free-port.js';
 // Worker start-up probe — the only tier that grades an entry module's export
 // map, which no build-time gate can see (gco-devkit#197).
-export {
-  bootWorker,
-  type WorkerBootResult,
-  type WorkerBootOptions,
-} from './worker-boot.js';
+export { bootWorker, type WorkerBootResult, type WorkerBootOptions } from './worker-boot.js';
 export {
   RELOAD_MARKERS,
   isTestRunnerEnv,
   optimizedDependencies,
   readPage,
   serveAndFetch,
+  type Probe,
+  type ProbeAnswer,
   type ServeOptions,
   type ServeResult,
   type ServedRoute,
@@ -123,7 +118,6 @@ export {
   type VerifiableEntry,
 } from './integrity.js';
 
-
 // §6.2 / §6.4 — build (install + typecheck) "did real work" helpers.
 export {
   countSourceFiles,
@@ -141,13 +135,7 @@ export {
 } from './generated-clients.js';
 
 // The pinned Go tools a scaffold's Go half runs (§6.8), installed when missing.
-export {
-  GO_TOOLS,
-  goBin,
-  goEnv,
-  installGoTools,
-  type GoTool,
-} from './go-tools.js';
+export { GO_TOOLS, goBin, goEnv, installGoTools, type GoTool } from './go-tools.js';
 
 // Subprocess execution + no-op assertions (§6.4).
 export {
@@ -235,11 +223,7 @@ export {
 } from './workflows.js';
 
 // §6.5 — gobwas-faithful glob matcher for lefthook glob sanity.
-export {
-  gobwasMatch,
-  gobwasToRegExp,
-  countGobwasMatches,
-} from './glob.js';
+export { gobwasMatch, gobwasToRegExp, countGobwasMatches } from './glob.js';
 
 // §6.6 — the governing-rule mapping check (CI run-step ⇒ scaffolded command).
 export {
@@ -382,7 +366,11 @@ export {
   type StartedLiveStack,
 } from './live-stack.js';
 
-export { IMAGE_FILE_HOOK_TIMEOUT_MS, composeBuildEnv, reserveImageFile } from './compose-build-env.js';
+export {
+  IMAGE_FILE_HOOK_TIMEOUT_MS,
+  composeBuildEnv,
+  reserveImageFile,
+} from './compose-build-env.js';
 
 export {
   routedHealthPaths,

@@ -8,7 +8,8 @@ import { COMPONENT_ROOT } from '../../src/i18n/component-root.ts';
 import { LOCALES, USER_FACING_LOCALES } from '../../src/i18n/locales.ts';
 
 const COMPONENT_DIR = path.resolve(import.meta.dirname, '../..');
-const SSR =
+/** Whether the website is in SSR mode (`pnpm mode:ssr`). */
+export const SSR =
   parseFrontendMode(readFileSync(path.join(COMPONENT_DIR, FRONTEND_MODE_FILE), 'utf8')) === 'ssr';
 
 /**

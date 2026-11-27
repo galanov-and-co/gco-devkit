@@ -225,6 +225,7 @@ export const WEBSITE_I18N_CLOSURE: readonly string[] = [
   'src/i18n/indexing.ts',
   'src/i18n/locale-path.ts',
   'src/i18n/no-fallback.ts',
+  'src/i18n/offer.ts',
   'src/i18n/picker-href.ts',
   'src/i18n/self-hosted-fonts.ts',
   'src/i18n/seo-thresholds.ts',
@@ -240,7 +241,11 @@ export const WEBSITE_I18N_CLOSURE: readonly string[] = [
 ];
 
 /** The files the closure imports that `gco-i18n sync` writes, never a template. */
-export const WEBSITE_I18N_SYNC_WRITTEN: readonly string[] = ['src/i18n/catalog.ts', 'src/i18n/locales.ts'];
+export const WEBSITE_I18N_SYNC_WRITTEN: readonly string[] = [
+  'src/i18n/catalog.ts',
+  'src/i18n/locales.ts',
+  'src/i18n/picker-table.ts',
+];
 
 /**
  * The website `Dockerfile.eta` lines that copy the product's i18n inputs into
