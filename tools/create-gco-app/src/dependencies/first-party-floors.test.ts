@@ -124,6 +124,14 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
       'the rule takes `schemaPackage` in its place and refuses an option it does not declare',
     source: 'packages/eslint-rules/package.json',
   },
+  {
+    name: '@galanov-and-co/d1-migrate',
+    floor: '2.1.0',
+    because:
+      "a D1 database's `db:generate` runs `d1-migrate generate`, which from 2.1.0 checks the migration drizzle-kit " +
+      'writes with the rebuild guard and refuses one whose table rebuild would damage rows; below it nothing checks it',
+    source: 'tools/d1-migrate/package.json',
+  },
 ];
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
