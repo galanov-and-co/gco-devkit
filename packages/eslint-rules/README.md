@@ -395,7 +395,7 @@ These rules enforce the modulith architecture fitness invariants:
 3. **Refactoring Safety** - Internal module changes never break external consumers
 4. **Architecture Documentation** - ESLint config serves as machine-checked architecture documentation
 
-See the Modulith Architecture Rules (`portfolio/rules/workers/modulith.md` in the
+See the Modulith Architecture Rules (`portfolio/rules/edge/modulith.md` in the
 [gco-wiki](https://github.com/galanov-and-co/gco-wiki) corpus) for the full architectural context.
 
 ## Related Packages

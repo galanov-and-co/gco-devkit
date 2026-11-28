@@ -20,7 +20,7 @@ export default defineConfig({
     include: ['**/*.unit.test.ts'],
     reportsDirectory: './.unit-tests',
     coverageThresholds: { branches: 90, functions: 90, lines: 90, statements: 90 },
-    // src/index.ts is the composition root (portfolio/rules/workers/modulith.md §12): it
+    // src/index.ts is the composition root (portfolio/rules/edge/workers.md §4): it
     // applies the env check (once per app), the error handlers and the routes. Their logic
     // lives in src/env.ts, src/middleware/error-handler.ts and src/greeting/, all measured
     // here; /health's constant reply stays inline. src/env.schema.ts
