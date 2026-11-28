@@ -3594,6 +3594,7 @@
       "scaffolder|src/dependencies/catalog-shape.unit.test.ts > isExactVersion > refuses undefined (a missing entry)",
       "scaffolder|src/dependencies/catalog-shape.unit.test.ts > isExactVersion > refuses workspace:* (a protocol)",
       "scaffolder|src/dependencies/catalog-shape.unit.test.ts > isExactVersion > refuses ~1.2.3 (a tilde)",
+      "scaffolder|src/dependencies/first-party-floors.test.ts > first-party catalog floors > '@galanov-and-co/eslint-rules' is at or above '4.0.0': 'a D1-bound Worker\\'s `eslint.config.j…'",
       "scaffolder|src/dependencies/first-party-floors.test.ts > first-party catalog floors > '@galanov-and-co/gco-doctor' is at or above '3.4.0': 'its i18n rule recognises `@galanov-an…'",
       "scaffolder|src/dependencies/first-party-floors.test.ts > first-party catalog floors > '@galanov-and-co/gco-doctor' is at or above '4.0.0': 'its goose-version rule, from 4.0.0, f…'",
       "scaffolder|src/dependencies/first-party-floors.test.ts > first-party catalog floors > '@galanov-and-co/gco-doctor' is at or above '5.0.0': 'from 5.0.0 it reads a `website` compo…'",
