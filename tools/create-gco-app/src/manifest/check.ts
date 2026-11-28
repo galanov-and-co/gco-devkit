@@ -7,7 +7,7 @@ import { workflowMarkProblem } from '../generated/workflow.js';
 import { plannedWorkflowNames } from '../scaffold/project-files/workflows.js';
 import { bindableDbType, boundDatabaseNames, findBoundDatabase, onePostgresMismatch, quotedList } from './bindings.js';
 import { SPEC_FILENAME } from './find.js';
-import type { DatabaseResource, ProjectManifest } from './read.js';
+import { D1_MIGRATIONS_TABLE, type DatabaseResource, type ProjectManifest } from './read.js';
 
 /** One way a project differs from what this version expects, and what to do about it. */
 export interface Mismatch {
@@ -143,6 +143,27 @@ const uniqueDatabaseNames: ManifestExpectation = (_components, databases) =>
     ];
   });
 
+/**
+ * A D1 database journals in `D1_MIGRATIONS_TABLE`, or in wrangler's default when it records none; a Postgres
+ * database records none. Any other value differs from what its `wrangler.toml` files set, and renaming a journal makes
+ * wrangler apply every migration again.
+ */
+const journalTableKnown: ManifestExpectation = (_components, databases) =>
+  databases
+    .filter((d) => d.migrationsTable !== undefined && (d.type !== 'd1' || d.migrationsTable !== D1_MIGRATIONS_TABLE))
+    .map((d) => ({
+      mismatch:
+        `${d.type} database "${d.name}" in ${SPEC_FILENAME} has "migrationsTable": ${JSON.stringify(d.migrationsTable)}; ` +
+        (d.type === 'd1'
+          ? `a D1 database records "${D1_MIGRATIONS_TABLE}", or nothing for wrangler's default.`
+          : `a ${d.type} database records none.`),
+      fix:
+        d.type === 'd1'
+          ? `Write "migrationsTable": "${D1_MIGRATIONS_TABLE}" only for a database whose wrangler.toml files set ` +
+            `migrations_table = "${D1_MIGRATIONS_TABLE}"; otherwise remove the key.`
+          : `Remove "migrationsTable" from "${d.name}".`,
+    }));
+
 /** A second entry for one database renders its binding name twice in `wrangler.toml`, which wrangler rejects. */
 const uniqueWorkerBindings: ManifestExpectation = (components) =>
   components
@@ -199,6 +220,7 @@ const MANIFEST_EXPECTATIONS: ManifestExpectation[] = [
   onlyWorkersHoldBindings,
   uniqueComponentNames,
   uniqueDatabaseNames,
+  journalTableKnown,
   uniqueWorkerBindings,
   bindingsResolve,
   workerI18nIsTrue,

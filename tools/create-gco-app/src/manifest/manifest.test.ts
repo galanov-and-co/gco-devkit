@@ -644,6 +644,34 @@ describe('readManifest — duplicate names', () => {
   });
 });
 
+describe('readManifest — a database\'s journal table', () => {
+  it('reads a D1 recorded with __d1_migrations, and one recorded without a journal table', async () => {
+    const dir = await projectWith([], [{ ...d1('main'), migrationsTable: '__d1_migrations' }, d1('audit')]);
+
+    expect((await readManifest(dir)).spec.databases).toEqual([
+      { ...d1('main'), migrationsTable: '__d1_migrations' },
+      d1('audit'),
+    ]);
+  });
+
+  it('refuses a D1 recorded with any other journal table', async () => {
+    const dir = await projectWith([], [{ ...d1('main'), migrationsTable: 'd1_migrations' }]);
+
+    await expect(readManifest(dir)).rejects.toThrow(
+      'd1 database "main" in .gco.spec.json has "migrationsTable": "d1_migrations"; a D1 database records ' +
+        '"__d1_migrations", or nothing for wrangler\'s default.',
+    );
+  });
+
+  it('refuses a Postgres database recorded with a journal table', async () => {
+    const dir = await projectWith([], [{ ...postgres('core'), migrationsTable: '__d1_migrations' }]);
+
+    await expect(readManifest(dir)).rejects.toThrow(
+      'postgres database "core" in .gco.spec.json has "migrationsTable": "__d1_migrations"; a postgres database records none.',
+    );
+  });
+});
+
 describe('readManifest — a component\'s databases is a list of names', () => {
   const go = (databases: unknown) => ({ name: 'server', type: 'go', path: 'server/server', databases });
 

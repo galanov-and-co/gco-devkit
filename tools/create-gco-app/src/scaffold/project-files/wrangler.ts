@@ -41,18 +41,21 @@ function makeBinding(
   envSuffix: string,
   database_name: string,
   database_id: string,
+  migrations_table: unknown,
 ): D1Binding {
   return {
     binding: `DB_${schemaName.toUpperCase()}`,
     database_name: envSuffix ? `${dbName}-db-${envSuffix}` : database_name,
     database_id,
     migrations_dir: `./${schemaName}/migrations`,
+    // One database, one journal: a schema's binding journals where the public binding does, wrangler's default when it sets none.
+    ...(migrations_table === undefined ? {} : { migrations_table }),
   };
 }
 
 /**
  * Add a [[d1_databases]] binding for a new schema to an existing wrangler.toml.
- * Copies database_name/database_id from the existing public binding per environment.
+ * Copies database_name/database_id, and migrations_table when set, from the existing public binding per environment.
  * If public binding values are still placeholders, uses them as-is.
  * No-op if the binding already exists.
  */
@@ -73,7 +76,9 @@ export async function addD1SchemaBinding(
     const database_name = publicBinding?.database_name ?? `${dbName}-db`;
     const database_id =
       publicBinding?.database_id ?? `placeholder-replace-with-${dbName}-actual-id`;
-    topBindings.push(makeBinding(schemaName, dbName, '', database_name, database_id));
+    topBindings.push(
+      makeBinding(schemaName, dbName, '', database_name, database_id, publicBinding?.['migrations_table']),
+    );
     config.d1_databases = topBindings;
   }
 
@@ -86,7 +91,9 @@ export async function addD1SchemaBinding(
         const database_name = publicEnvBinding?.database_name ?? `${dbName}-db-${envName}`;
         const database_id =
           publicEnvBinding?.database_id ?? 'placeholder-replace-with-actual-id';
-        envBindings.push(makeBinding(schemaName, dbName, '', database_name, database_id));
+        envBindings.push(
+          makeBinding(schemaName, dbName, '', database_name, database_id, publicEnvBinding?.['migrations_table']),
+        );
         config.env[envName] = { ...envBlock, d1_databases: envBindings };
       }
     }

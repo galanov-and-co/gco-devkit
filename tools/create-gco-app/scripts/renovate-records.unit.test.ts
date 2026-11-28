@@ -5,10 +5,11 @@
  * bare repository stands in for GitHub, and a clone of it for the job's checkout. A recording `git` shim first on
  * `PATH` logs each git call's arguments and environment before it runs the real git, so the credential, index and
  * allowlist properties are read from the calls the script made, not from its text. The shim can also fail a `fetch`,
- * a `push` or an `ls-remote` the way GitHub would.
+ * a `push` or an `ls-remote` the way GitHub would. A stand-in npm registry, a child process serving fixed `wrangler`
+ * and `@cloudflare/vitest-plugin` documents and logging each request, answers the compat date's registry reads.
  */
 
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -26,9 +27,12 @@ import { DEVKIT_ROOT } from '../acceptance/harness/devkit-root.js';
 import {
   BOT_EMAIL,
   BOT_NAME,
+  catalogWrangler,
+  COMPAT_DATE,
   PUSH_TOKEN_VAR,
   READ_TOKEN_VAR,
   RECORDS_MAP,
+  REGISTRY_VAR,
   SCAFFOLD_LIST,
 } from './renovate-records.mjs';
 
@@ -87,13 +91,57 @@ function itemPathFor(name: string): string {
 const GENERATED_NAMES = [...new Set(RECORDS_MAP.flatMap((row) => row.generated))];
 const UNMAPPED_ITEM = 'README.md';
 const EXECUTABLE_ITEM = 'scripts/run.sh';
+/** A worker's `wrangler.toml`, which renders the compat date and no mapped source. */
+const WRANGLER_ITEM = 'server/edge/wrangler.toml';
+
+const PNPM_SOURCE = 'tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml';
+const DOCKERFILE_SOURCE = 'tools/create-gco-app/templates/components/website/Dockerfile.eta';
+
+/** The `wrangler` releases the stand-in registry knows, and the `workerd` each depends on (`null`: none). */
+const RELEASES: Record<string, string | null> = {
+  '4.1.0': '1.20260101.1',
+  '4.2.0': '1.20260215.3',
+  '4.3.0': 'latest',
+  '4.4.0': null,
+};
+const SEED_WRANGLER = '4.1.0';
+
+/** The `@cloudflare/vitest-plugin` releases the stand-in registry knows, and the `wrangler` each pins. */
+const PLUGINS: Record<string, string> = {
+  '0.1.0': '4.1.0',
+  '0.2.0': '4.2.0',
+  '0.3.0': '4.3.0',
+  '0.4.0': '4.4.0',
+};
+/** The plugin release that pins `wrangler`: the catalog's when the two agree. */
+const pluginFor = (wrangler: string) => Object.keys(PLUGINS).find((plugin) => PLUGINS[plugin] === wrangler)!;
+const PLUGIN_PATH = (version: string) => `/@cloudflare%2fvitest-plugin/${version}`;
+
+/**
+ * The catalog as create-gco-app writes it: `wrangler` and the vitest-plugin in the top-level `catalog:`, a column-0
+ * comment inside it, another `wrangler` in a named catalog.
+ */
+const catalogText = (wrangler: string, tag: string, plugin = pluginFor(wrangler)) =>
+  `catalog:\n  '@cloudflare/vitest-plugin': ${plugin}\n# the edge runtime\n  hono: 4.0.0\n  wrangler: ${wrangler}\n\n` +
+  `catalogs:\n  older:\n    wrangler: 3.0.0\n# ${tag}\n`;
+
+/** The compat date record for `wrangler`, as the write side renders it, with `fields` replacing or adding fields. */
+function compatRecord(wrangler: string, fields: Record<string, string> = {}): string {
+  const workerd = RELEASES[wrangler]!;
+  const date = workerd.replace(/^1\.(\d{4})(\d{2})(\d{2})\.\d+$/, '$1-$2-$3');
+  return `${JSON.stringify({ compatibilityDate: date, wrangler, workerd, ...fields }, null, 2)}\n`;
+}
 
 type Items = [string, string, string][];
 
 function baseItems(): Items {
   const hash = (seed: string) => createHash('sha256').update(seed).digest('hex');
   const items: Items = GENERATED_NAMES.map((name) => [itemPathFor(name), '100644', hash(name)]);
-  items.push([UNMAPPED_ITEM, '100644', hash(UNMAPPED_ITEM)], [EXECUTABLE_ITEM, '100755', hash(EXECUTABLE_ITEM)]);
+  items.push(
+    [UNMAPPED_ITEM, '100644', hash(UNMAPPED_ITEM)],
+    [EXECUTABLE_ITEM, '100755', hash(EXECUTABLE_ITEM)],
+    [WRANGLER_ITEM, '100644', hash(WRANGLER_ITEM)],
+  );
   return items.sort((a, b) => a[0].localeCompare(b[0]));
 }
 
@@ -109,6 +157,57 @@ function setHash(items: Items, itemPath: string): Items {
   return items.map((item) => (item[0] === itemPath ? [item[0], item[1], newHash(item[2])] : item));
 }
 
+const REGISTRY_LOG = path.join(scratch, 'registry.log');
+const REGISTRY_SERVER = `
+const { appendFileSync } = require('node:fs');
+const releases = JSON.parse(process.env.RELEASES);
+const plugins = JSON.parse(process.env.PLUGINS);
+require('node:http')
+  .createServer((request, response) => {
+    appendFileSync(process.env.REGISTRY_LOG, request.url + '\\n');
+    const version = /^\\/wrangler\\/([^/]+)$/.exec(request.url)?.[1];
+    const plugin = /^\\/@cloudflare%2fvitest-plugin\\/([^/]+)$/.exec(request.url)?.[1];
+    let document;
+    if (version in releases) {
+      const workerd = releases[version];
+      document = { name: 'wrangler', version, dependencies: workerd === null ? {} : { workerd } };
+    } else if (plugin in plugins) {
+      document = { name: '@cloudflare/vitest-plugin', version: plugin, dependencies: { wrangler: plugins[plugin] } };
+    } else {
+      response.writeHead(404).end('{}');
+      return;
+    }
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.end(JSON.stringify(document));
+  })
+  .listen(0, '127.0.0.1', function () {
+    console.log(this.address().port);
+  });
+`;
+let registryServer: ChildProcess | undefined;
+let registryUrl = '';
+afterAll(() => registryServer?.kill());
+
+/** The registry paths requested since the log was last read. */
+function registryRequests(): string[] {
+  if (!existsSync(REGISTRY_LOG)) return [];
+  const lines = readFileSync(REGISTRY_LOG, 'utf8').split('\n').filter((line) => line !== '');
+  writeFileSync(REGISTRY_LOG, '');
+  return lines;
+}
+
+beforeAll(async () => {
+  registryServer = spawn(process.execPath, ['-e', REGISTRY_SERVER], {
+    env: { ...process.env, RELEASES: JSON.stringify(RELEASES), PLUGINS: JSON.stringify(PLUGINS), REGISTRY_LOG },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  const port = await new Promise<string>((resolve, reject) => {
+    registryServer!.once('error', reject);
+    registryServer!.stdout!.once('data', (chunk: Buffer) => resolve(chunk.toString().trim()));
+  });
+  registryUrl = `http://127.0.0.1:${port}`;
+});
+
 beforeAll(() => {
   mkdirSync(SHIM_DIR);
   writeFileSync(path.join(SHIM_DIR, 'git'), SHIM);
@@ -121,6 +220,8 @@ beforeAll(() => {
   mkdirSync(seed);
   realGit(seed, ['init', '-q', '-b', 'main']);
   for (const row of RECORDS_MAP) write(seed, row.source, `${row.source} v1\n`);
+  write(seed, PNPM_SOURCE, catalogText(SEED_WRANGLER, 'v1'));
+  write(seed, COMPAT_DATE.source, compatRecord(SEED_WRANGLER));
   write(seed, SCAFFOLD_LIST, renderList(baseItems()));
   write(seed, INVENTORY, '{\n  "tests": []\n}\n');
   write(seed, 'other.txt', 'unmapped\n');
@@ -143,8 +244,15 @@ interface Fixture {
   readonly mainSha: string;
 }
 
-/** A remote whose `BRANCH` is `main` plus a commit changing `sources` (an orphan commit when `orphan`). */
-function fixture(sources: readonly string[], options: { orphan?: boolean } = {}): Fixture {
+/**
+ * A remote whose `BRANCH` is `main` plus a commit changing `sources` (an orphan commit when `orphan`). A changed
+ * catalog pins `wrangler`, the seed's unless the case names another, and the vitest-plugin that agrees with it unless
+ * the case names another `plugin`.
+ */
+function fixture(
+  sources: readonly string[],
+  options: { orphan?: boolean; wrangler?: string; plugin?: string } = {},
+): Fixture {
   const root = mkdtempSync(path.join(scratch, 'case-'));
   const remote = path.join(root, 'remote.git');
   realGit(root, ['clone', '-q', '--bare', seedBare, remote]);
@@ -152,7 +260,10 @@ function fixture(sources: readonly string[], options: { orphan?: boolean } = {})
   realGit(root, ['clone', '-q', remote, work]);
   const mainSha = realGit(work, ['rev-parse', 'HEAD']).trim();
   realGit(work, options.orphan ? ['checkout', '-q', '--orphan', BRANCH] : ['checkout', '-q', '-b', BRANCH]);
-  for (const source of sources) write(work, source, `${source} v2\n`);
+  for (const source of sources) {
+    const wrangler = options.wrangler ?? SEED_WRANGLER;
+    write(work, source, source === PNPM_SOURCE ? catalogText(wrangler, 'v2', options.plugin ?? pluginFor(wrangler)) : `${source} v2\n`);
+  }
   if (sources.length === 0) write(work, 'other.txt', 'unmapped v2\n');
   realGit(work, ['add', '-A']);
   realGit(work, ['commit', '-q', '-m', 'chore(deps): update']);
@@ -171,6 +282,7 @@ function artifact(f: Fixture, edit: (work: string) => void, claim = false): stri
   if (claim) writeFileSync(path.join(dir, 'write-check.txt'), 'Approved: the write job passed every check\n');
   realGit(f.work, ['reset', '-q', '--hard']);
   chmodSync(path.join(f.work, SCAFFOLD_LIST), 0o644);
+  chmodSync(path.join(f.work, COMPAT_DATE.source), 0o644);
   return path.join(dir, 'records.diff');
 }
 
@@ -259,6 +371,7 @@ function run(cwd: string, argv: string[], env: Record<string, string> = {}): Run
       GIT_CONFIG_VALUE_0: 'inherited',
       GIT_CONFIG_PARAMETERS: "'renovaterecords.inheritedparameter'='inherited'",
       HEAD_SHA: heads.get(cwd) ?? '',
+      [REGISTRY_VAR]: registryUrl,
       ...env,
     },
   });
@@ -281,7 +394,7 @@ function run(cwd: string, argv: string[], env: Record<string, string> = {}): Run
 }
 
 const ALLOWLIST: Record<string, readonly string[]> = {
-  changed: ['rev-parse', 'merge-base', 'diff'],
+  changed: ['rev-parse', 'merge-base', 'diff', 'cat-file'],
   check: ['rev-parse', 'merge-base', 'diff', 'cat-file', 'fetch', 'read-tree', 'apply', 'write-tree'],
   push: ['rev-parse', 'merge-base', 'diff', 'diff-tree', 'cat-file', 'ls-remote', 'commit-tree', 'push'],
 };
@@ -370,9 +483,6 @@ function expectRefused(result: Run, pattern: RegExp): void {
   expect(result.stderr).toMatch(pattern);
   expect(result.outputs['tree']).toBeUndefined();
 }
-
-const PNPM_SOURCE = 'tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml';
-const DOCKERFILE_SOURCE = 'tools/create-gco-app/templates/components/website/Dockerfile.eta';
 
 describe('check: what may be pushed', () => {
   it('approves a catalog-only hash change, with no remote call', () => {
@@ -553,6 +663,234 @@ describe('the merge base, in check and in changed', () => {
     expect(no.status, no.stderr).toBe(0);
     expect(no.outputs).toEqual({ mapped: 'false' });
     expect(remoteCalls(no)).toEqual([]);
+  });
+});
+
+describe('the compat date record, moved with the catalog wrangler', () => {
+  /** The job's checkout of a branch that moved the catalog's `wrangler` to `wrangler`, on the branch as CI checks out. */
+  function onBranch(wrangler?: string) {
+    const f = fixture([PNPM_SOURCE], wrangler ? { wrangler } : {});
+    const ci = ciClone(f);
+    realGit(ci, ['checkout', '-q', BRANCH]);
+    registryRequests();
+    return { f, ci };
+  }
+
+  it("changed rewrites the record from the registry's wrangler release when the catalog moved wrangler", () => {
+    const { ci } = onBranch('4.2.0');
+    const result = run(ci, ['changed']);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.outputs).toEqual({ mapped: 'true' });
+    expect(readFileSync(path.join(ci, COMPAT_DATE.source), 'utf8')).toBe(
+      '{\n  "compatibilityDate": "2026-02-15",\n  "wrangler": "4.2.0",\n  "workerd": "1.20260215.3"\n}\n',
+    );
+    expect(result.stdout).toContain('moved the worker compat date to 2026-02-15: wrangler 4.1.0 -> 4.2.0');
+    expect(registryRequests()).toEqual([PLUGIN_PATH('0.2.0'), '/wrangler/4.2.0']);
+    expect(remoteCalls(result)).toEqual([]);
+  });
+
+  it('changed leaves the record and asks no registry when the catalog kept wrangler', () => {
+    const { ci } = onBranch();
+    const result = run(ci, ['changed']);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.outputs).toEqual({ mapped: 'true' });
+    expect(realGit(ci, ['status', '--porcelain']).trim()).toBe('');
+    expect(registryRequests()).toEqual([]);
+  });
+
+  it('changed asks no registry when the branch left the catalog alone', () => {
+    const f = fixture([DOCKERFILE_SOURCE]);
+    const result = run(ciClone(f), ['changed']);
+    expect(result.status, result.stderr).toBe(0);
+    expect(subcommands(result)).not.toContain('cat-file');
+    expect(registryRequests()).toEqual([]);
+  });
+
+  it("changed refuses, writing nothing, when the registry's release names no encoded workerd", () => {
+    const { ci } = onBranch('4.3.0');
+    const result = run(ci, ['changed']);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toMatch(/wrangler@4\.3\.0 depends on workerd 'latest', which is not 1\.YYYYMMDD\.N/);
+    expect(realGit(ci, ['status', '--porcelain']).trim()).toBe('');
+  });
+
+  it("changed refuses, writing nothing, when the registry's release names no workerd", () => {
+    const { ci } = onBranch('4.4.0');
+    const result = run(ci, ['changed']);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toMatch(/wrangler@4\.4\.0 depends on no workerd, so on no 1\.YYYYMMDD\.N/);
+    expect(realGit(ci, ['status', '--porcelain']).trim()).toBe('');
+  });
+
+  it("the plugin pins another wrangler: no write, and the record stays on the catalog's older wrangler", () => {
+    const f = fixture([PNPM_SOURCE], { wrangler: '4.2.0', plugin: '0.1.0' });
+    const ci = ciClone(f);
+    realGit(ci, ['checkout', '-q', BRANCH]);
+    registryRequests();
+    const result = run(ci, ['changed']);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.outputs).toEqual({ mapped: 'true' });
+    expect(realGit(ci, ['status', '--porcelain']).trim()).toBe('');
+    expect(result.stdout).toContain(
+      "left the worker compat date at wrangler 4.1.0: the catalog's @cloudflare/vitest-plugin@0.1.0 pins wrangler 4.1.0, not 4.2.0",
+    );
+    expect(registryRequests()).toEqual([PLUGIN_PATH('0.1.0')]);
+  });
+
+  it('changed fails, writing nothing, when the registry answers an HTTP error', () => {
+    const f = fixture([PNPM_SOURCE], { wrangler: '4.2.0', plugin: '0.9.0' });
+    const ci = ciClone(f);
+    realGit(ci, ['checkout', '-q', BRANCH]);
+    registryRequests();
+    const result = run(ci, ['changed']);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toMatch(/reading http:\/\/127\.0\.0\.1:\d+\/@cloudflare%2fvitest-plugin\/0\.9\.0 failed: HTTP 404/);
+    expect(result.stdout).toContain('::error title=Renovate records failed::reading');
+    expect(realGit(ci, ['status', '--porcelain']).trim()).toBe('');
+  });
+
+  it('changed fails, writing nothing, when the registry cannot be read', () => {
+    const { ci } = onBranch('4.2.0');
+    const result = run(ci, ['changed'], { [REGISTRY_VAR]: 'http://127.0.0.1:9' });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toMatch(/reading http:\/\/127\.0\.0\.1:9\/@cloudflare%2fvitest-plugin\/0\.2\.0 failed/);
+    expect(result.stdout).toContain('::error title=Renovate records failed::reading');
+    expect(realGit(ci, ['status', '--porcelain']).trim()).toBe('');
+  });
+
+  /** The records diff of a branch at `wrangler`: `record` as the compat date file, and the wrangler.toml hash moved. */
+  const moved = (record: string | undefined, hashWrangler = true) => (work: string) => {
+    editItems((items) => (hashWrangler ? setHash(items, WRANGLER_ITEM) : items))(work);
+    if (record !== undefined) write(work, COMPAT_DATE.source, record);
+  };
+
+  it("check approves the record changed's rewrite and the wrangler.toml hashes it moves", () => {
+    const f = fixture([PNPM_SOURCE], { wrangler: '4.2.0' });
+    const diff = artifact(f, moved(compatRecord('4.2.0')));
+    const ci = ciClone(f);
+    registryRequests();
+    const result = run(ci, ['check', '--diff', diff]);
+    expect(result.status, result.stderr).toBe(0);
+    const tree = result.outputs['tree']!;
+    expect(tree).toMatch(/^[0-9a-f]{40}$/);
+    expect(realGit(ci, ['diff-tree', '-r', '--name-only', f.head, tree]).trim().split('\n').sort()).toEqual(
+      [COMPAT_DATE.source, SCAFFOLD_LIST].sort(),
+    );
+    expect(registryRequests()).toEqual([PLUGIN_PATH('0.2.0'), '/wrangler/4.2.0']);
+  });
+
+  const refusals: [string, string | undefined, RegExp][] = [
+    ['a field beyond the three', compatRecord('4.2.0', { note: 'x' }), /holds compatibilityDate, note, workerd, wrangler/],
+    ["a wrangler that is not the catalog's", compatRecord('4.2.0', { wrangler: '4.1.0' }), /record's wrangler is '4\.1\.0', the branch's catalog pins '4\.2\.0'/],
+    [
+      "a workerd that is not the registry's",
+      compatRecord('4.2.0', { workerd: '1.20260215.4' }),
+      /record's workerd is '1\.20260215\.4', the registry's wrangler@4\.2\.0 pins '1\.20260215\.3'/,
+    ],
+    [
+      'a date its workerd does not encode',
+      compatRecord('4.2.0', { compatibilityDate: '2026-02-16' }),
+      /record's date is '2026-02-16', its workerd encodes '2026-02-15'/,
+    ],
+    ["a workerd that is not 1.YYYYMMDD.N", compatRecord('4.2.0', { workerd: 'latest' }), /record's workerd 'latest' is not 1\.YYYYMMDD\.N/],
+    ['the right fields in another form', compatRecord('4.2.0').trimEnd(), /not in the form the write side renders/],
+    ['a record that is not JSON', 'wrangler = "4.2.0"\n', /the compat date record is not JSON/],
+    ['wrangler.toml hashes with no record change', undefined, /no source the branch changed renders server\/edge\/wrangler\.toml/],
+  ];
+
+  it.each(refusals)('check refuses %s', (_name, record, pattern) => {
+    const f = fixture([PNPM_SOURCE], { wrangler: '4.2.0' });
+    const diff = artifact(f, moved(record));
+    const ci = ciClone(f);
+    expectRefused(run(ci, ['check', '--diff', diff]), pattern);
+  });
+
+  it('check refuses the record when the plugin pins another wrangler', () => {
+    const f = fixture([PNPM_SOURCE], { wrangler: '4.2.0', plugin: '0.1.0' });
+    const diff = artifact(f, moved(compatRecord('4.2.0')));
+    expectRefused(
+      run(ciClone(f), ['check', '--diff', diff]),
+      /the catalog's @cloudflare\/vitest-plugin@0\.1\.0 pins wrangler 4\.1\.0, not the catalog's 4\.2\.0/,
+    );
+  });
+
+  it("check refuses a record's mode change", () => {
+    const f = fixture([PNPM_SOURCE], { wrangler: '4.2.0' });
+    const diff = artifact(f, (work) => {
+      moved(compatRecord('4.2.0'))(work);
+      chmodSync(path.join(work, COMPAT_DATE.source), 0o755);
+    });
+    expectRefused(run(ciClone(f), ['check', '--diff', diff]), /scaffold list's content alone, or with the compat date record's/);
+  });
+
+  it('push re-verifies the record, then pushes both files as one child of head_sha', () => {
+    const f = fixture([PNPM_SOURCE], { wrangler: '4.2.0' });
+    const diff = artifact(f, moved(compatRecord('4.2.0')));
+    const ci = ciClone(f);
+    const checked = run(ci, ['check', '--diff', diff]);
+    expect(checked.status, checked.stderr).toBe(0);
+    registryRequests();
+    const result = run(ci, ['push'], { HEAD_SHA: f.head, HEAD_BRANCH: BRANCH, TREE: checked.outputs['tree']! });
+    expect(result.status, result.stderr).toBe(0);
+    expect(registryRequests()).toEqual([PLUGIN_PATH('0.2.0'), '/wrangler/4.2.0']);
+    const tip = remoteTip(f)!;
+    expect(realGit(f.remote, ['diff-tree', '-r', '--name-only', f.head, tip]).trim().split('\n').sort()).toEqual(
+      [COMPAT_DATE.source, SCAFFOLD_LIST].sort(),
+    );
+  });
+
+  it('push refuses a record tree with a third file that sorts after the scaffold list', () => {
+    const f = fixture([PNPM_SOURCE], { wrangler: '4.2.0' });
+    const diff = artifact(f, moved(compatRecord('4.2.0')));
+    const ci = ciClone(f);
+    const checked = run(ci, ['check', '--diff', diff]);
+    expect(checked.status, checked.stderr).toBe(0);
+    const index = path.join(f.root, 'doctored.index');
+    realGit(ci, ['read-tree', checked.outputs['tree']!], { GIT_INDEX_FILE: index });
+    const blob = execFileSync(REAL_GIT, ['hash-object', '-w', '--stdin'], {
+      cwd: ci,
+      input: 'smuggled\n',
+      encoding: 'utf8',
+    }).trim();
+    realGit(ci, ['update-index', '--add', '--cacheinfo', `100644,${blob},tools/create-gco-app/zz-smuggled.mjs`], {
+      GIT_INDEX_FILE: index,
+    });
+    const doctored = realGit(ci, ['write-tree'], { GIT_INDEX_FILE: index }).trim();
+    const result = run(ci, ['push'], { HEAD_SHA: f.head, HEAD_BRANCH: BRANCH, TREE: doctored });
+    expect(result.status).not.toBe(0);
+    expect(subcommands(result)).not.toContain('commit-tree');
+    expect(remoteTip(f)).toBe(f.head);
+  });
+
+  it('push refuses a tree whose record the registry does not back', () => {
+    const f = fixture([PNPM_SOURCE], { wrangler: '4.2.0' });
+    const diff = artifact(f, moved(compatRecord('4.2.0')));
+    const ci = ciClone(f);
+    const checked = run(ci, ['check', '--diff', diff]);
+    expect(checked.status, checked.stderr).toBe(0);
+    const result = run(ci, ['push'], {
+      HEAD_SHA: f.head,
+      HEAD_BRANCH: BRANCH,
+      TREE: checked.outputs['tree']!,
+      [REGISTRY_VAR]: `${registryUrl}/elsewhere`,
+    });
+    expect(result.status).not.toBe(0);
+    expect(subcommands(result)).not.toContain('commit-tree');
+    expect(remoteTip(f)).toBe(f.head);
+  });
+
+  it("reads the catalog's wrangler past a column-0 comment inside the catalog block", () => {
+    expect(catalogWrangler('catalog:\n  hono: 4.0.0\n# the edge runtime\n  wrangler: 4.2.0\ncatalogs:\n  older:\n    wrangler: 3.0.0\n')).toBe(
+      '4.2.0',
+    );
+  });
+
+  it('refuses a catalog that pins wrangler to a range, not an exact version', () => {
+    expect(() => catalogWrangler('catalog:\n  wrangler: ^4.2.0\n')).toThrow(/not an exact version/);
+  });
+
+  it('refuses a catalog that pins no wrangler', () => {
+    expect(() => catalogWrangler('catalog:\n  hono: 4.0.0\n')).toThrow(/pins no wrangler/);
   });
 });
 
@@ -900,6 +1238,9 @@ const FIELD_SOURCES: Record<string, string | null> = {
   catalogs: `${CGA}/dependencies/pnpm/pnpm-workspace.yaml`,
   go: `${CGA}/dependencies/go/go.mod`,
   corepackVersion: TOOLCHAIN,
+  // No manager reads it: the records workflow moves it with the catalog's wrangler, when the catalog's vitest-plugin
+  // pins that same wrangler.
+  compatibility: COMPAT_DATE.source,
   // `sources.ts`'s own constants, which no manager reads.
   peerAllowances: null,
   overrides: null,
@@ -952,7 +1293,7 @@ describe("the map's contract", () => {
         const source = FIELD_SOURCES[field];
         if (source === null || READERS_EXCEPTED.has(file)) continue;
         seen++;
-        const row = RECORDS_MAP.find((entry) => entry.source === source);
+        const row = [...RECORDS_MAP, COMPAT_DATE].find((entry) => entry.source === source);
         expect(row?.generated, `${source} is read by ${file}`).toContain(renderedName(file));
       }
     }

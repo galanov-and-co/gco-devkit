@@ -19,18 +19,29 @@
  * verdict decides nothing.
  *
  * - `changed`: the write side's early exit. Writes `mapped=true|false` to `$GITHUB_OUTPUT`: whether the branch changed
- *   a source the map below lists, against its merge base with `origin/main`.
+ *   a source the map below lists, against its merge base with `origin/main`. When the branch changed the catalog, its
+ *   `wrangler` differs from the worker compat date's record (`COMPAT_DATE`), and the catalog's
+ *   `@cloudflare/vitest-plugin` pins that same `wrangler`, it rewrites the record in the work tree from the registry,
+ *   so the records written next take the new date. When the plugin pins another `wrangler`, the record stays: its
+ *   date still runs on both runtimes, and it moves on the branch where the two agree.
  * - `check --sources`: the same answer for the push side, which first fetches `HEAD_SHA` when the checkout lacks it,
  *   with the read token.
  * - `check --diff <file>`: the decision. It approves only a diff that changes hashes of existing `scaffold-list.json`
  *   items whose generated name the map pairs with a source the branch changed, and writes the approved tree to
- *   `$GITHUB_OUTPUT` as `tree`. Any other outcome writes no `tree`.
+ *   `$GITHUB_OUTPUT` as `tree`. Any other outcome writes no `tree`. The one other file the diff may change is the
+ *   compat date's record, and only to what `changed` derives: the branch's catalog `wrangler`, which the catalog's
+ *   vitest-plugin must pin too, the `workerd` the registry gives that release, and the date that `workerd` encodes.
+ *   Admitted, it lets the hashes of `wrangler.toml` items change too.
  * - `push`: re-checks `TREE` against `HEAD_SHA` with the same comparison, commits it as the records bot on top of
  *   `HEAD_SHA` and pushes it with a lease on `HEAD_SHA`, so a branch Renovate moved or deleted since is never
  *   overwritten. `--dry-run` runs all of it with `git push --dry-run`.
  *
  * A refusal or a failure exits 1; a branch that moved or was deleted before the push is a race, not a failure, and
  * exits 0 with a notice.
+ *
+ * REGISTRY. The record's `workerd` comes from the npm registry's `wrangler@<version>` document, and the plugin's pinned
+ * `wrangler` from its `@cloudflare/vitest-plugin@<version>` document, each read with `fetch` and no credential;
+ * `RECORDS_NPM_REGISTRY` names another registry (the unit tests' stand-in).
  *
  * GIT SAFETY. Node built-ins only and plain JavaScript, so the hosted runner's own Node runs it with no install. Every
  * git command runs through `execFileSync` with an argument list, never a shell, and always as `git <subcommand> ...`
@@ -47,7 +58,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -97,11 +108,133 @@ export const RECORDS_MAP = Object.freeze([
   })),
 ]);
 
+/** The catalog whose `wrangler` the compat date follows. */
+const CATALOG = `${CGA}/dependencies/pnpm/pnpm-workspace.yaml`;
+
+/**
+ * The worker compat date's record, beside the map rather than in it: no Renovate manager tracks it. `changed` moves it
+ * when a branch moves the catalog's `wrangler` and the catalog's vitest-plugin (`PLUGIN`) pins that same `wrangler`,
+ * and `check` admits that move alone; every worker's `wrangler.toml` renders its date. A worker's tests run on the
+ * plugin's own pinned wrangler, so a date only the newer one supports would stop them starting.
+ */
+export const COMPAT_DATE = Object.freeze({
+  source: `${CGA}/dependencies/pnpm/compatibility-date.json`,
+  generated: ['wrangler.toml'],
+});
+
+/** The package a scaffolded worker's tests run on; it pins its own `wrangler` exactly. */
+const PLUGIN = '@cloudflare/vitest-plugin';
+
+export const REGISTRY_VAR = 'RECORDS_NPM_REGISTRY';
+const REGISTRY = 'https://registry.npmjs.org';
+
+const VERSION = /^\d+\.\d+\.\d+$/;
+
+/** The `wrangler` version the catalog's top-level `catalog:` block pins, refused when it pins none. */
+export function catalogWrangler(text) {
+  return catalogVersion(text, 'wrangler');
+}
+
+/** The exact version the catalog's top-level `catalog:` block pins `name` to; comment lines are skipped. */
+function catalogVersion(text, name) {
+  const entry = new RegExp(`^ {2}["']?${name.replace(/[/.]/g, '\\$&')}["']?: ["']?([^"'\\s]+)["']?\\s*$`);
+  let inCatalog = false;
+  for (const line of text.split('\n')) {
+    if (/^\s*#/.test(line)) continue;
+    if (/^\S/.test(line)) inCatalog = line.trimEnd() === 'catalog:';
+    const match = inCatalog ? entry.exec(line) : null;
+    if (match) {
+      if (!VERSION.test(match[1])) throw new Refusal(`the catalog pins ${name} to '${match[1]}', not an exact version`);
+      return match[1];
+    }
+  }
+  throw new Refusal(`${CATALOG} pins no ${name} in its catalog`);
+}
+
+/** The date a `workerd` version encodes (`1.YYYYMMDD.N` gives `YYYY-MM-DD`), or `undefined` for any other form. */
+export function encodedDate(workerd) {
+  const match = /^1\.(\d{4})(\d{2})(\d{2})\.\d+$/.exec(workerd);
+  return match ? `${match[1]}-${match[2]}-${match[3]}` : undefined;
+}
+
+/** The record as `changed` writes it. */
+export function renderCompatDate(wrangler, workerd) {
+  return `${JSON.stringify({ compatibilityDate: encodedDate(workerd), wrangler, workerd }, null, 2)}\n`;
+}
+
+/** Each way `text` differs from the record of `wrangler`, whose release the registry pins to `workerd`. */
+export function compatDateProblems(text, wrangler, workerd) {
+  let record;
+  try {
+    record = JSON.parse(text);
+  } catch {
+    return ['the compat date record is not JSON'];
+  }
+  if (record === null || typeof record !== 'object' || Array.isArray(record)) {
+    return ['the compat date record is not an object'];
+  }
+  const keys = Object.keys(record).sort().join(', ');
+  if (keys !== 'compatibilityDate, workerd, wrangler') {
+    return [`the compat date record holds ${keys || 'nothing'}, not exactly compatibilityDate, workerd and wrangler`];
+  }
+  const problems = [];
+  if (record.wrangler !== wrangler) {
+    problems.push(`the record's wrangler is '${record.wrangler}', the branch's catalog pins '${wrangler}'`);
+  }
+  if (record.workerd !== workerd) {
+    problems.push(`the record's workerd is '${record.workerd}', the registry's wrangler@${wrangler} pins '${workerd}'`);
+  }
+  const encoded = encodedDate(record.workerd);
+  if (encoded === undefined) {
+    problems.push(`the record's workerd '${record.workerd}' is not 1.YYYYMMDD.N`);
+  } else if (record.compatibilityDate !== encoded) {
+    problems.push(`the record's date is '${record.compatibilityDate}', its workerd encodes '${encoded}'`);
+  }
+  if (problems.length === 0 && text !== renderCompatDate(wrangler, workerd)) {
+    problems.push('the compat date record is not in the form the write side renders');
+  }
+  return problems;
+}
+
+/** The registry's document of `name@version`. */
+async function registryDocument(name, version) {
+  const registry = (process.env[REGISTRY_VAR] || REGISTRY).replace(/\/+$/, '');
+  const url = `${registry}/${name.replace('/', '%2f')}/${version}`;
+  try {
+    const response = await fetch(url, { headers: { accept: 'application/json' } });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.json();
+  } catch (error) {
+    throw new RegistryFailure(`reading ${url} failed: ${error.message}`);
+  }
+}
+
+/** The `workerd` the registry's `wrangler@<version>` depends on, refused when it names none of the encoded form. */
+async function registryWorkerd(version) {
+  const workerd = (await registryDocument('wrangler', version))?.dependencies?.workerd;
+  if (typeof workerd !== 'string') {
+    throw new Refusal(`the registry's wrangler@${version} depends on no workerd, so on no 1.YYYYMMDD.N`);
+  }
+  if (encodedDate(workerd) === undefined) {
+    throw new Refusal(`the registry's wrangler@${version} depends on workerd '${workerd}', which is not 1.YYYYMMDD.N`);
+  }
+  return workerd;
+}
+
+/** The catalog's vitest-plugin version and the `wrangler` the registry's release of it pins. */
+async function pluginWrangler(catalog) {
+  const plugin = catalogVersion(catalog, PLUGIN);
+  return { plugin, wrangler: (await registryDocument(PLUGIN, plugin))?.dependencies?.wrangler };
+}
+
 /** A refusal: the inputs are not what may be pushed. */
 class Refusal extends Error {}
 
 /** A git command that failed; its message carries git's stderr. */
 class GitFailure extends Error {}
+
+/** A registry read that failed. */
+class RegistryFailure extends Error {}
 
 const SHA = /^[0-9a-f]{40}$/;
 
@@ -276,19 +409,46 @@ export function recordProblems(before, after, names) {
   return problems;
 }
 
-const RAW_LINE = new RegExp(`^:100644 100644 ([0-9a-f]{40}) ([0-9a-f]{40}) M\\t${SCAFFOLD_LIST.replaceAll('.', '\\.')}$`);
+const rawLine = (file) =>
+  new RegExp(`^:100644 100644 ([0-9a-f]{40}) ([0-9a-f]{40}) M\\t${file.replaceAll('.', '\\.')}$`);
+const RAW_LINE = rawLine(SCAFFOLD_LIST);
+// The compat date's record, the one other path a change may hold.
+const COMPAT_RAW_LINE = rawLine(COMPAT_DATE.source);
 
-/** One raw diff line for the scaffold list alone, a content change at mode 100644, then the line comparison. */
-function verifyRaw(raw, names) {
+/**
+ * The raw diff lines of a change: the scaffold list's, a content change at mode 100644, and at most one more, the
+ * compat date record's, the same kind of change to what `changed` derives for `head`. Then the line comparison, with
+ * `wrangler.toml` allowed when the record moved.
+ */
+async function verifyRaw(raw, names, head) {
   const lines = raw.split('\n').filter((line) => line !== '');
-  if (lines.length !== 1) {
-    throw new Refusal(`the change must be the scaffold list's content alone; git lists:\n${lines.join('\n')}`);
+  const records = lines.map((line) => COMPAT_RAW_LINE.exec(line)).filter((match) => match !== null);
+  const record = lines.length === 2 && records.length === 1 ? records[0] : null;
+  const list = lines.length === 1 ? lines[0] : record ? lines.find((line) => !COMPAT_RAW_LINE.test(line)) : undefined;
+  if (list === undefined) {
+    throw new Refusal(
+      `the change must be the scaffold list's content alone, or with the compat date record's; git lists:\n${lines.join('\n')}`,
+    );
   }
-  const match = RAW_LINE.exec(lines[0]);
-  if (!match) throw new Refusal(`the change must be the scaffold list's content at mode 100644; git lists: ${lines[0]}`);
+  const match = RAW_LINE.exec(list);
+  if (!match) throw new Refusal(`the change must be the scaffold list's content at mode 100644; git lists: ${list}`);
+  const allowed = new Set(names);
+  if (record) {
+    const catalog = git(['cat-file', 'blob', `${head}:${CATALOG}`]);
+    const wrangler = catalogWrangler(catalog);
+    const pinned = await pluginWrangler(catalog);
+    if (pinned.wrangler !== wrangler) {
+      throw new Refusal(
+        `refused the compat date record: the catalog's ${PLUGIN}@${pinned.plugin} pins wrangler ${pinned.wrangler}, not the catalog's ${wrangler}`,
+      );
+    }
+    const problems = compatDateProblems(git(['cat-file', 'blob', record[2]]), wrangler, await registryWorkerd(wrangler));
+    if (problems.length > 0) throw new Refusal(`refused the compat date record:\n${problems.join('\n')}`);
+    for (const name of COMPAT_DATE.generated) allowed.add(name);
+  }
   const before = git(['cat-file', 'blob', match[1]]);
   const after = git(['cat-file', 'blob', match[2]]);
-  const problems = recordProblems(before, after, names);
+  const problems = recordProblems(before, after, allowed);
   if (problems.length > 0) throw new Refusal(`refused:\n${problems.join('\n')}`);
 }
 
@@ -304,14 +464,45 @@ function ensureCommit(head) {
   git(['fetch', '--no-tags', 'origin', head], tokenEnv(READ_TOKEN_VAR));
 }
 
-function changed() {
+async function changed() {
   const head = requireSha('HEAD_SHA');
   const { rows } = sources(head);
   output('mapped', rows.length > 0 ? 'true' : 'false');
   if (rows.length === 0) notice(`${head} changes no source of the acceptance records`);
+  if (rows.some((row) => row.source === CATALOG)) await moveCompatDate(head);
 }
 
-function check(args) {
+/**
+ * The compat date's record, rewritten in the work tree when `head`'s catalog moved `wrangler` off the recorded one and
+ * the catalog's vitest-plugin pins that same `wrangler`.
+ */
+async function moveCompatDate(head) {
+  const catalog = git(['cat-file', 'blob', `${head}:${CATALOG}`]);
+  const wrangler = catalogWrangler(catalog);
+  let recorded;
+  try {
+    recorded = JSON.parse(git(['cat-file', 'blob', `${head}:${COMPAT_DATE.source}`])).wrangler;
+  } catch (error) {
+    if (error instanceof GitFailure) throw error;
+    throw new Refusal(`${COMPAT_DATE.source} at ${head} is not JSON`);
+  }
+  if (recorded === wrangler) {
+    console.log(`The compat date record already follows wrangler ${wrangler}`);
+    return;
+  }
+  const pinned = await pluginWrangler(catalog);
+  if (pinned.wrangler !== wrangler) {
+    notice(
+      `left the worker compat date at wrangler ${recorded}: the catalog's ${PLUGIN}@${pinned.plugin} pins wrangler ${pinned.wrangler}, not ${wrangler}`,
+    );
+    return;
+  }
+  const workerd = await registryWorkerd(wrangler);
+  writeFileSync(COMPAT_DATE.source, renderCompatDate(wrangler, workerd));
+  notice(`moved the worker compat date to ${encodedDate(workerd)}: wrangler ${recorded} -> ${wrangler}, workerd ${workerd}`);
+}
+
+async function check(args) {
   const diff = args[0] === '--diff' && args.length === 2 ? args[1] : undefined;
   if (!(args.length === 1 && args[0] === '--sources') && diff === undefined) {
     throw new Refusal('usage: renovate-records.mjs check --sources | --diff <file>');
@@ -336,18 +527,21 @@ function check(args) {
     .split('\n')
     .filter((line) => line !== '')
     .map((line) => line.split('\t').slice(2).join('\t'));
-  if (files.length !== 1 || files[0] !== SCAFFOLD_LIST) {
-    throw new Refusal(`the diff must change ${SCAFFOLD_LIST} alone; it changes:\n${files.join('\n')}`);
+  const others = files.filter((file) => file !== SCAFFOLD_LIST && file !== COMPAT_DATE.source);
+  if (!files.includes(SCAFFOLD_LIST) || others.length > 0) {
+    throw new Refusal(
+      `the diff must change ${SCAFFOLD_LIST} alone, or with ${COMPAT_DATE.source}; it changes:\n${files.join('\n')}`,
+    );
   }
   git(['apply', '--cached', diff], indexEnv());
-  verifyRaw(git(['diff', '--cached', '--raw', '--no-abbrev', head], indexEnv()), names);
+  await verifyRaw(git(['diff', '--cached', '--raw', '--no-abbrev', head], indexEnv()), names, head);
   const tree = git(['write-tree'], indexEnv()).trim();
   if (!SHA.test(tree)) throw new Refusal(`git write-tree printed '${tree}'`);
   output('tree', tree);
   console.log(`Approved: tree ${tree} on ${head}`);
 }
 
-function push(args) {
+async function push(args) {
   if (args.length > 1 || (args.length === 1 && args[0] !== '--dry-run')) {
     throw new Refusal('usage: renovate-records.mjs push [--dry-run]');
   }
@@ -357,7 +551,7 @@ function push(args) {
   const branch = requireBranch();
   const { rows, names } = sources(head);
   if (rows.length === 0) throw new Refusal(`${head} changes no source of the acceptance records`);
-  verifyRaw(git(['diff-tree', '-r', '--no-abbrev', head, tree]), names);
+  await verifyRaw(git(['diff-tree', '-r', '--no-abbrev', head, tree]), names, head);
 
   const commit = git(['commit-tree', tree, '-p', head, '-m', COMMIT_MESSAGE], {
     ...childEnv(),
@@ -413,16 +607,16 @@ function rereadAfterFailedPush(pushError, ref, head) {
   throw pushError;
 }
 
-export function main(argv) {
+export async function main(argv) {
   const [command, ...args] = argv;
   try {
-    if (command === 'changed' && args.length === 0) changed();
-    else if (command === 'check') check(args);
-    else if (command === 'push') push(args);
+    if (command === 'changed' && args.length === 0) await changed();
+    else if (command === 'check') await check(args);
+    else if (command === 'push') await push(args);
     else throw new Refusal('usage: renovate-records.mjs changed | check --sources | check --diff <file> | push [--dry-run]');
     return 0;
   } catch (error) {
-    if (!(error instanceof Refusal) && !(error instanceof GitFailure)) throw error;
+    if (!(error instanceof Refusal) && !(error instanceof GitFailure) && !(error instanceof RegistryFailure)) throw error;
     const title = error instanceof Refusal ? 'Renovate records refused' : 'Renovate records failed';
     process.stderr.write(`${error.message}\n`);
     process.stdout.write(`::error title=${title}::${error.message.split('\n')[0]}\n`);
@@ -431,5 +625,5 @@ export function main(argv) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.exitCode = main(process.argv.slice(2));
+  process.exitCode = await main(process.argv.slice(2));
 }

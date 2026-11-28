@@ -10,7 +10,8 @@
  *    + 2 D1 + the one postgres both Go services bind. Single installed
  *    scaffold satisfies every build/run check (worker/go/website/root/e2e/lefthook)
  *    AND the §6.7 per-instance assertions (F13/F15) without needing separate
- *    multi-* scaffolds.
+ *    multi-* scaffolds. Then worker `edge` is bound to both D1s
+ *    (`SHARED_D1_BINDINGS`).
  *
  * Why globalSetup (vs setupFiles): vitest runs `setupFiles` per test file,
  * `globalSetup` once for the whole suite. Build and run tests live in different
@@ -60,7 +61,13 @@
  */
 
 import { readFile, rm, writeFile } from 'node:fs/promises';
-import { generateViaCreate } from './harness/generate.js';
+import path from 'node:path';
+import {
+  addBindingTo,
+  generateViaCreate,
+  runLockfileOnly,
+  type GeneratedScaffold,
+} from './harness/generate.js';
 import { runCommand } from './harness/exec.js';
 import { pseudoFill } from './harness/pseudo-fill.js';
 import { acceptanceLane } from './harness/lanes.js';
@@ -90,7 +97,7 @@ import {
   resolveCopyMethod,
 } from './harness/workspace.js';
 import { refuseNodeModulesAboveBase, suiteBase } from './harness/suite-base.js';
-import { getScenario } from './scenarios.js';
+import { getScenario, SHARED_D1_BINDINGS } from './scenarios.js';
 import {
   removeBuilderOnExit,
   startAcceptanceBuilder,
@@ -120,7 +127,26 @@ interface Fixture {
 }
 
 /**
- * Build one shared scaffold: scaffold → lockfile → frozen install → pseudo-fill.
+ * Bind `SHARED_D1_BINDINGS.worker` to each D1 and give each its migration, as a product does after `create`, then
+ * resolve the lockfile again for the packages the binding adds. Before the install, so it installs once.
+ */
+async function bindSharedD1s(scaffold: GeneratedScaffold): Promise<void> {
+  const started = Date.now();
+  for (const { database, file, sql } of SHARED_D1_BINDINGS.migrations) {
+    await addBindingTo(scaffold, SHARED_D1_BINDINGS.worker, { kind: 'd1', to: database });
+    await writeFile(path.join(scaffold.projectDir, 'edge', 'd1', database, 'public', 'migrations', file), sql);
+  }
+  await runLockfileOnly(scaffold.projectDir);
+  console.log(
+    `[globalSetup] bound worker ${SHARED_D1_BINDINGS.worker} to ` +
+      `${SHARED_D1_BINDINGS.migrations.map((m) => m.database).join(' and ')} in ` +
+      `${Math.round((Date.now() - started) / 1000)}s`,
+  );
+}
+
+/**
+ * Build one shared scaffold: scaffold → lockfile → (full-multi-stack: bind `edge` to both D1s, relock) → frozen
+ * install → pseudo-fill.
  *
  * The `generateLockfile: true` step is what `generateViaCreate` calls
  * `pnpm install --lockfile-only` for; the explicit `--frozen-lockfile`
@@ -131,6 +157,7 @@ async function buildSharedScaffold(slug: string): Promise<FixtureEntry> {
   const scaffold = await generateViaCreate(getScenario(slug), {
     generateLockfile: true,
   });
+  if (slug === 'full-multi-stack') await bindSharedD1s(scaffold);
   const install = await runCommand('pnpm', ['install', '--frozen-lockfile'], {
     cwd: scaffold.projectDir,
     timeout: 20 * 60_000,

@@ -12,8 +12,10 @@
 # `${{ }}` inside it: a branch name is text the branch's author chose.
 #
 # Decided by `main`'s check alone: it refuses unless the diff changes only hashes of existing `scaffold-list.json`
-# items whose generated name its map pairs with a source the branch changed against its merge base with `main`. The
-# write job's verdict decides nothing.
+# items whose generated name its map pairs with a source the branch changed against its merge base with `main`, and,
+# besides, the worker compat date's record moved to the branch's catalog wrangler as the registry gives it, when the
+# catalog's vitest-plugin pins that same wrangler, with the `wrangler.toml` hashes it moves. The write job's verdict
+# decides nothing.
 
 name: Renovate records push
 
@@ -57,7 +59,8 @@ jobs:
     # Stops a hung run: no run history yet, so derived analytically (reusable-workflows.md §13). Set up at most 16 s
     # (acceptance-parity's 43 green checks entries 2026-11-19/20); the full-history checkout of a 17 MB repository and
     # a fetch of one commit, at most 90 s together; the artifact download, the token mint, two runs of the check
-    # (reading git objects only) and the push, at most 60 s. Worst case under 3 min, doubled and rounded up to 10.
+    # (reading git objects, and two registry documents when the compat date record moves) and the push, at most
+    # 60 s. Worst case under 3 min, doubled and rounded up to 10.
     timeout-minutes: 10
     steps:
       # `main`, with full history (every branch, so the head commit is usually present and the merge base is found)

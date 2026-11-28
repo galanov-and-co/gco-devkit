@@ -1,1 +1,1 @@
-{ name: 'DB_<%= it.binding.name.toUpperCase() %>', kind: 'd1', to: '<%= it.binding.name %>', package: '@d1/<%= it.binding.name %>' },
+{ name: 'DB_<%= it.binding.name.toUpperCase() %>', kind: 'd1', to: '<%= it.binding.name %>', package: '@d1/<%= it.binding.name %>'<% if (it.binding.migrationsTable) { %>, migrationsTable: '<%= it.binding.migrationsTable %>'<% } %> },

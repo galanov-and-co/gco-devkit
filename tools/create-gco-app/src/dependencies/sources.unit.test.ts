@@ -10,6 +10,7 @@ import {
   overridesFor,
 } from './sources.js';
 import { firstPartyPinRefusal, isExactVersion } from './catalog-shape.js';
+import { renderTemplate } from '../engine/template.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATES_DIR = path.resolve(__dirname, '../../templates');
@@ -364,5 +365,48 @@ describe('dependency sources', () => {
     }
 
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('the worker compat date', () => {
+  it('is a date no newer than the runtime of the wrangler it was taken for supports', async () => {
+    const { compatibility } = await getDependencySources();
+
+    expect(compatibility.compatibilityDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    // workerd's version carries the newest date its runtime supports: 1.20261117.1 supports up to 2026-11-17.
+    const supported = /^1\.(\d{4})(\d{2})(\d{2})\.\d+$/.exec(compatibility.workerd);
+    expect(supported, `workerd ${compatibility.workerd}`).not.toBeNull();
+    const [, year, month, day] = supported!;
+    expect(compatibility.compatibilityDate <= `${year}-${month}-${day}`).toBe(true);
+  });
+
+  it("was taken for a wrangler at or below the catalog's, whose newer runtime supports it too", async () => {
+    const sources = await getDependencySources();
+
+    expect(isExactVersion(sources.compatibility.wrangler)).toBe(true);
+    expect(semver.lte(sources.compatibility.wrangler, sources.catalogVersion('wrangler'))).toBe(
+      true,
+    );
+  });
+
+  it("is the date a rendered worker's wrangler.toml takes", async () => {
+    const sources = await getDependencySources();
+    const rendered = await renderTemplate(
+      path.join(TEMPLATES_DIR, 'components/worker/base/wrangler.toml.eta'),
+      {
+        projectName: 'dated',
+        org: 'test-org',
+        orgRepo: 'test-org/dated',
+        domain: 'dated.example.com',
+        components: [],
+        databases: [],
+        bindings: [],
+        componentName: 'api',
+        componentPath: 'edge/workers/api',
+        dependencies: { ...sources, compatibility: { ...sources.compatibility, compatibilityDate: '2000-01-02' } },
+      },
+    );
+
+    expect(rendered.match(/^compatibility_date = .*$/gm)).toStrictEqual(['compatibility_date = "2000-01-02"']);
   });
 });

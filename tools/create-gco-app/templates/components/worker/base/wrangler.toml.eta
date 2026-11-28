@@ -8,7 +8,7 @@
 name = "<%= it.workerPrefix %>-<%= it.componentName %>"
 main = "src/index.ts"
 upload_source_maps = true
-compatibility_date = "2026-01-30"
+compatibility_date = "<%= it.dependencies.compatibility.compatibilityDate %>"
 compatibility_flags = ["nodejs_compat"]
 
 # Development

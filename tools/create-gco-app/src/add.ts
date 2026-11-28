@@ -10,7 +10,7 @@ import {
 } from './engine/go-route-prefix.js';
 import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { findProjectRoot } from './manifest/find.js';
-import { readCheckedManifest, readManifest } from './manifest/read.js';
+import { journalFor, readCheckedManifest, readManifest } from './manifest/read.js';
 import { i18nPartPieces } from './manifest/check.js';
 import { BINDING_KIND_NAMES, assertOnePostgresDatabase, bindableDbType, boundDatabaseNames, findBoundDatabase, resolveBoundDatabases, typedBindings, withBoundDatabases } from './manifest/bindings.js';
 import {
@@ -1000,6 +1000,7 @@ export async function addDatabase(
     name,
     path: dbPath,
     schemas: [firstSchemaFor(type, name)],
+    ...journalFor(type),
   };
   const databasesAfterAdd = [...manifest.spec.databases, db];
 

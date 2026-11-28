@@ -231,6 +231,19 @@ export const SCENARIOS: readonly Scenario[] = [
   },
 ] as const;
 
+/**
+ * The shared `full-multi-stack` scaffold's worker bound to a D1 after generation, each D1 with its migration. The
+ * scenario binds none: with two D1s, `create` binds no worker to either (F15). `global-setup.ts` binds this one to
+ * both, so the generated D1 session and migration tests run in `run-worker-checks`, not skipped.
+ */
+export const SHARED_D1_BINDINGS = {
+  worker: 'edge',
+  migrations: [
+    { database: 'main', file: '0001_main_notes.sql', sql: 'CREATE TABLE main_notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL);\n' },
+    { database: 'audit', file: '0001_audit_events.sql', sql: 'CREATE TABLE audit_events (id INTEGER PRIMARY KEY, kind TEXT NOT NULL);\n' },
+  ],
+} as const;
+
 /** A shape the scaffolder must refuse, and what each entry point's refusal must say. */
 export interface RefusedScenario {
   readonly slug: string;

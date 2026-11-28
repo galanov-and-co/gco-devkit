@@ -356,7 +356,24 @@ export interface TemplateDependencies {
     version: string;
     requires: GoRequire[];
   };
+  /** The compat date every worker's `wrangler.toml` takes (`dependencies/pnpm/compatibility-date.json`). */
+  compatibility: CompatibilityDate;
   catalogVersion(packageName: string): string;
+}
+
+/**
+ * `dependencies/pnpm/compatibility-date.json`: the compat date every scaffolded worker takes, a fixed date so the same
+ * templates always give the same files. It is the newest date the runtime of `wrangler`, the release it was taken for,
+ * supports: `workerd` is the runtime that release pins (`npm view wrangler@<wrangler> dependencies.workerd`), whose
+ * version carries that date (`1.YYYYMMDD.N`); a later catalog wrangler still supports it. When a Renovate branch moves
+ * the catalog's wrangler and the catalog's `@cloudflare/vitest-plugin` pins that same wrangler, the records workflow
+ * (`scripts/renovate-records.mjs`) rewrites all three for the new release. A worker's tests run on the plugin's
+ * wrangler, so until the two agree the record stays on the older release.
+ */
+export interface CompatibilityDate {
+  compatibilityDate: string;
+  wrangler: string;
+  workerd: string;
 }
 
 interface SourceWorkspace {
@@ -373,6 +390,11 @@ async function loadCatalogs(): Promise<
   const content = await readFile(workspacePath, 'utf-8');
   const parsed = yaml.parse(content) as SourceWorkspace;
   return { catalog: parsed.catalog ?? {}, catalogs: parsed.catalogs ?? {} };
+}
+
+async function loadCompatibilityDate(): Promise<CompatibilityDate> {
+  const datePath = path.join(DEPENDENCIES_DIR, 'pnpm', 'compatibility-date.json');
+  return JSON.parse(await readFile(datePath, 'utf-8')) as CompatibilityDate;
 }
 
 async function loadGoSource(): Promise<TemplateDependencies['go']> {
@@ -409,9 +431,10 @@ function requireCatalogVersion(catalog: Record<string, string>, packageName: str
 }
 
 async function loadDependencySources(): Promise<TemplateDependencies> {
-  const [{ catalog, catalogs }, go] = await Promise.all([
+  const [{ catalog, catalogs }, go, compatibility] = await Promise.all([
     loadCatalogs(),
     loadGoSource(),
+    loadCompatibilityDate(),
   ]);
 
   return {
@@ -421,6 +444,7 @@ async function loadDependencySources(): Promise<TemplateDependencies> {
     overrides: [...DEPENDENCY_OVERRIDES],
     corepackVersion: COREPACK_VERSION,
     go,
+    compatibility,
     catalogVersion: (packageName) => requireCatalogVersion(catalog, packageName),
   };
 }

@@ -1697,6 +1697,74 @@ describe('createProject — database names', () => {
   });
 });
 
+/** Every file under `dir`, by its path relative to `dir`. */
+async function filesUnder(dir: string): Promise<Record<string, string>> {
+  const files: Record<string, string> = {};
+  for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
+    if (entry.isFile()) {
+      const full = path.join(entry.parentPath, entry.name);
+      files[path.relative(dir, full)] = await readText(full);
+    }
+  }
+  return files;
+}
+
+describe('createProject — compat date', () => {
+  it('gives byte-identical worker files on two days a year apart', async () => {
+    const workerFiles: Record<string, string>[] = [];
+    for (const day of ['2026-11-28T12:00:00Z', '2027-11-28T12:00:00Z']) {
+      const targetDir = makeTargetDir();
+      tempDirs.push(targetDir);
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date(day) });
+      try {
+        await createProject({
+          projectName: 'dated',
+          org: 'test-org',
+          domain: 'dated.dev',
+          targetDir,
+          components: { worker: ['api'] },
+          databases: { d1: ['main'] },
+          install: false,
+          git: false,
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+      workerFiles.push(await filesUnder(path.join(targetDir, 'edge/workers/api')));
+    }
+
+    expect(Object.keys(workerFiles[0]!)).toContain('wrangler.toml');
+    expect(workerFiles[1]).toStrictEqual(workerFiles[0]);
+  });
+});
+
+describe("createProject — a new D1's journal table", () => {
+  it('records __d1_migrations and sets it in every env of the package and the bound worker', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await createProject({
+      projectName: 'journal',
+      org: 'test-org',
+      domain: 'journal.dev',
+      targetDir,
+      components: { worker: ['api'] },
+      databases: { d1: ['main'] },
+      install: false,
+      git: false,
+    });
+
+    const spec = JSON.parse(await readText(path.join(targetDir, '.gco.spec.json'))) as {
+      databases: Record<string, unknown>[];
+    };
+    expect(spec.databases).toEqual([
+      { type: 'd1', name: 'main', path: 'edge/d1/main', schemas: ['public'], migrationsTable: '__d1_migrations' },
+    ]);
+    const journalLines = (text: string): number => (text.match(/^migrations_table = "__d1_migrations"$/gm) ?? []).length;
+    expect(journalLines(await readText(path.join(targetDir, 'edge/d1/main/wrangler.toml')))).toBe(3);
+    expect(journalLines(await readText(path.join(targetDir, 'edge/workers/api/wrangler.toml')))).toBe(3);
+  });
+});
+
 // ─── 6. Single compose.yaml ───────────────────────────────────────────────────
 
 describe('createProject — single compose.yaml', () => {

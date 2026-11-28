@@ -72,7 +72,8 @@
  * be the only cover for at the type level.
  */
 
-import { appendFile, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -101,6 +102,7 @@ import {
   type GeneratedScaffold,
 } from '../harness/index.js';
 import { pseudoFill } from '../harness/pseudo-fill.js';
+import { SHARED_D1_BINDINGS } from '../scenarios.js';
 
 const gate = requireTier(Tier.Run);
 
@@ -126,6 +128,24 @@ async function bundleInputs(projectDir: string, name: string): Promise<string[]>
   const metafile = path.join(projectDir, workerDir(name), '.wrangler/build/meta.json');
   const meta = JSON.parse(await readFile(metafile, 'utf-8')) as { inputs: Record<string, unknown> };
   return Object.keys(meta.inputs).map((input) => input.split(path.sep).join('/'));
+}
+
+/** The generated D1 tests' blocks, which run only in a worker bound to a D1: `SHARED_D1_BINDINGS.worker` here. */
+const D1_TEST_BLOCKS = ['D1 sessions integration', 'D1 migrations integration'] as const;
+
+/** The tests the vitest JSON `report` lists under the describe block `block`. */
+function blockTests(report: string, block: string): { title: string; status: string }[] {
+  const parsed = JSON.parse(report) as {
+    testResults: { assertionResults: { ancestorTitles: string[]; title: string; status: string }[] }[];
+  };
+  return parsed.testResults.flatMap((file) => file.assertionResults.filter((test) => test.ancestorTitles[0] === block));
+}
+
+/** How many tests under the describe block `block` the vitest JSON `report` gives each status. */
+function blockStatuses(report: string, block: string): Record<string, number> {
+  const statuses: Record<string, number> = {};
+  for (const test of blockTests(report, block)) statuses[test.status] = (statuses[test.status] ?? 0) + 1;
+  return statuses;
 }
 
 /** Run a worker `package.json` script; never throws. */
@@ -806,12 +826,40 @@ function workerChecks(
             `\`test:integration --passWithNoTests\` would be meaningless (§6.4)`,
         ).toBeGreaterThan(0);
 
-        const result = await workerScript(scaffold, name, 'test:integration');
-        expect(
-          result.exitCode,
-          `worker ${name} test:integration failed:\n` +
-            result.output.slice(-2500),
-        ).toBe(0);
+        const reportDir = await mkdtemp(path.join(tmpdir(), 'gco-worker-integration-'));
+        try {
+          const reportFile = path.join(reportDir, 'report.json');
+          const result = await workerScript(scaffold, name, 'test:integration', [
+            '--reporter=default',
+            '--reporter=json',
+            `--outputFile.json=${reportFile}`,
+          ]);
+          expect(
+            result.exitCode,
+            `worker ${name} test:integration failed:\n` +
+              result.output.slice(-2500),
+          ).toBe(0);
+          // The worker bound to both D1s runs the generated D1 tests: every one passed, none skipped (§6.4).
+          if (name === SHARED_D1_BINDINGS.worker) {
+            const report = await readFile(reportFile, 'utf-8');
+            for (const block of D1_TEST_BLOCKS) {
+              const statuses = blockStatuses(report, block);
+              expect(statuses, `worker ${name}: ${block}`).toStrictEqual({ passed: statuses['passed'] });
+              expect(statuses['passed'], `worker ${name}: ${block} ran no test`).toBeGreaterThan(0);
+            }
+            // The "each once" title lists the migrations each database applied and the journal they went in, so
+            // neither an empty list nor wrangler's default journal can pass.
+            const titles = blockTests(report, 'D1 migrations integration').map((test) => test.title);
+            for (const { database, file } of SHARED_D1_BINDINGS.migrations) {
+              expect(
+                titles.filter((title) => title.includes(`its own migrations (${file}) in __d1_migrations`)),
+                `worker ${name}: database ${database} applied ${file} in __d1_migrations`,
+              ).toHaveLength(1);
+            }
+          }
+        } finally {
+          await rm(reportDir, { recursive: true, force: true });
+        }
       },
       10 * 60_000,
     );
