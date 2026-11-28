@@ -4354,7 +4354,7 @@
       "scaffolder|src/scaffold/project-files/worker-workflow-d1.unit.test.ts > worker workflows and bound D1 databases > defaults the deploy inputs to the first D1 a worker binds, not the project's first",
       "scaffolder|src/scaffold/project-files/worker-workflow-d1.unit.test.ts > worker workflows and bound D1 databases > lists each bound D1's path in the worker's CI paths, and no other database's",
       "scaffolder|src/scaffold/project-files/worker-workflow-d1.unit.test.ts > worker workflows and bound D1 databases > offers no deploy default when no worker binds a D1 database",
-      "scaffolder|src/scaffold/project-files/workflow-install-inputs.unit.test.ts > component CI workflows and the root install inputs > lists each root install input in the push and pull_request paths",
+      "scaffolder|src/scaffold/project-files/workflow-install-inputs.unit.test.ts > path-filtered workflows and the root install inputs > lists every root install input on both events exactly where the reusable installs",
       "scaffolder|src/scaffold/project-files/workflow-marks.unit.test.ts > a workflow file other than release.yml > leaves a product's own file under a name no template renders",
       "scaffolder|src/scaffold/project-files/workflow-marks.unit.test.ts > a workflow file other than release.yml > refuses, naming it, a product's own file under a name a template renders",
       "scaffolder|src/scaffold/project-files/workflow-marks.unit.test.ts > a workflow file other than release.yml > writes a missing file and rewrites a marked one whole",

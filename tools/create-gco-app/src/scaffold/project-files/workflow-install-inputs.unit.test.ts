@@ -1,7 +1,7 @@
 /**
- * UNIT — every component and database CI workflow whose reusable runs a root `pnpm install` also runs when a
- * root file that install reads changes, so a dependency change cannot merge with no CI for the
- * components whose installed tree it changes (galanov-and-co/freerun#152).
+ * UNIT — every rendered workflow with a `paths:` filter whose reusable runs a root `pnpm install`
+ * also runs when a root file that install reads changes, so a dependency change cannot merge with
+ * no CI for the components whose installed tree it changes (galanov-and-co/freerun#152).
  */
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -18,6 +18,7 @@ const INSTALL_INPUTS = ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml',
 const COMPONENTS: Component[] = [
   { type: 'website', name: 'web', path: 'website/web' },
   { type: 'worker', name: 'api', path: 'edge/workers/api' },
+  { type: 'go', name: 'svc', path: 'services/svc', databases: ['core'] },
   { type: 'mobile', name: 'app', path: 'mobile/app' },
 ];
 
@@ -31,12 +32,8 @@ const context: TemplateContext = {
     { type: 'd1', name: 'main', path: 'edge/d1/main', schemas: [] },
     { type: 'postgres', name: 'core', path: 'services/postgres/core', schemas: [] },
   ],
-  hasComponentType: { website: true, worker: true },
+  hasComponentType: { website: true, worker: true, go: true },
 };
-
-interface PathsOn {
-  on: { push: { paths: string[] }; pull_request: { paths: string[] } };
-}
 
 let root: string;
 
@@ -48,28 +45,41 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-describe('component CI workflows and the root install inputs', () => {
-  it('lists each root install input in the push and pull_request paths', async () => {
+describe('path-filtered workflows and the root install inputs', () => {
+  it('lists every root install input on both events exactly where the reusable installs', async () => {
     await renderWorkflows(root, context);
-    const dir = path.join(root, '.github', 'workflows');
-    const names = await readdir(dir);
-    const expected = [
-      'website-web-ci.yml',
-      'worker-api-ci.yml',
-      names.find((n) => n.startsWith('mobile-app') && n.endsWith('ci.yml')),
-      'e2e-ci.yml',
-      'openapi-ci.yml',
-      'd1-main-ci.yml',
-      'postgres-core-ci.yml',
-    ];
 
-    for (const name of expected) {
-      expect(names, `${String(name)} rendered`).toContain(name);
-      const { on } = parseYaml(await readFile(path.join(dir, String(name)), 'utf-8')) as PathsOn;
-      expect(on.push.paths, `${String(name)} push`).toEqual(expect.arrayContaining(INSTALL_INPUTS));
-      expect(on.pull_request.paths, `${String(name)} pull_request`).toEqual(
-        expect.arrayContaining(INSTALL_INPUTS),
+    // Per workflow with a `paths:` filter: true when every filtered event names all four inputs,
+    // false when none does, 'partly' otherwise (one event, or some inputs only). A workflow
+    // without a filter runs on every change and is not listed.
+    const dir = path.join(root, '.github', 'workflows');
+    const carried: Record<string, boolean | 'partly'> = {};
+    for (const fileName of (await readdir(dir)).sort()) {
+      const { on } = parseYaml(await readFile(path.join(dir, fileName), 'utf-8')) as {
+        on?: Record<string, { paths?: string[] } | null>;
+      };
+      const events = (['push', 'pull_request'] as const).filter(
+        (event) => on?.[event]?.paths !== undefined,
       );
+      if (events.length === 0) continue;
+      const named = events.flatMap((event) =>
+        INSTALL_INPUTS.map((input) => (on?.[event]?.paths ?? []).includes(input)),
+      );
+      carried[fileName] = named.every(Boolean) ? true : named.some(Boolean) ? 'partly' : false;
     }
+
+    expect(carried).toEqual({
+      'd1-main-ci.yml': true,
+      'e2e-ci.yml': true,
+      // gco-go-ci runs no pnpm install.
+      'go-svc-ci.yml': false,
+      'mobile-app-ci.yml': true,
+      'openapi-ci.yml': true,
+      'postgres-core-ci.yml': true,
+      // validate-renovate-config installs nothing.
+      'renovate-config.yml': false,
+      'website-web-ci.yml': true,
+      'worker-api-ci.yml': true,
+    });
   });
 });
