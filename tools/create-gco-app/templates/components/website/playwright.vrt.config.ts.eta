@@ -94,7 +94,7 @@ export default defineConfig({
   retries: process.env['CI'] ? 2 : 0,
 
   // Two workers, locally as on CI: the count measured under host load once the tests stopped
-  // waiting for `networkidle` (`tests/vrt/settle.ts`, galanov-and-co/freerun#167).
+  // waiting for `networkidle` (`tests/vrt/settle.ts`, galanov-and-co/freerun#173).
   workers: 2,
 
   // Reporter configuration - HTML report for detailed visual diffs

@@ -9,10 +9,11 @@ import type { Page } from '@playwright/test';
  * although every request had finished and Chromium had fired its own networkIdle, and the test ran
  * out of time (galanov-and-co/freerun#167).
  *
- * What these pages request after `load`: web fonts, which `fonts.ready` covers,
- * and in static mode the suggestion line, which `initOffer` fills from a fetch of
- * `_i18n/offer/<tag>.json`. Every VRT test sets the dismissal cookie (`offer-dismissed.ts`), so the
- * line renders nothing.
+ * What `networkidle` waited for beyond these: requests started after `load`. These pages start
+ * none. A face the page self-hosts (`src/i18n/self-hosted-fonts.ts`) starts loading at layout, and
+ * `fonts.ready` covers it. In static mode `initOffer` fetches the suggestion line
+ * (`_i18n/offer/<tag>.json`) at module init, before `load`, and fills it after `load`. Every VRT
+ * test sets the dismissal cookie (`offer-dismissed.ts`), so it fetches nothing.
  */
 export async function settle(page: Page): Promise<void> {
   await page.waitForLoadState('load');
