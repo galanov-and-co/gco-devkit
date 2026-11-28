@@ -4,6 +4,8 @@
 import { expect, test } from '@playwright/test';
 import type { Page, TestInfo } from '@playwright/test';
 
+import { settle } from './settle.ts';
+
 /**
  * The ratio the `en-XA` pseudo-locale pads a message by (`portfolio/overview/i18n.md`, "The pseudo-locales"):
  * `pseudoLocalize` in `@galanov-and-co/i18n` (`src/build/pseudo.ts`) pads by 0.3 of the letters it accents, a
@@ -398,7 +400,7 @@ async function runInflation(
   // Path follows the Astro `base` plus the default locale — see astro.config.
   // The base root is a redirect stub under `prefixDefaultLocale: true`.
   await page.goto('<%= localePath %>');
-  await page.waitForLoadState('networkidle');
+  await settle(page);
 
   const result = await page.evaluate(inflateAndMeasure, args);
 

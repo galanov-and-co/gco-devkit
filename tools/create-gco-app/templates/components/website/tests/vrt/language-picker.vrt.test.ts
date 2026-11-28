@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { COMPONENT_ROOT } from '../../src/i18n/component-root.ts';
 import { USER_FACING_LOCALES } from '../../src/i18n/locales.ts';
 import { OFFER_DISMISSED_COOKIE } from './offer-dismissed.ts';
+import { settle } from './settle.ts';
 
 /**
  * The header's language picker, open on the English home page, on every viewport the VRT config runs: a popover
@@ -10,7 +11,7 @@ import { OFFER_DISMISSED_COOKIE } from './offer-dismissed.ts';
  */
 test('language picker open renders consistently @vrt', async ({ page }) => {
   await page.goto(`${COMPONENT_ROOT}en/`);
-  await page.waitForLoadState('networkidle');
+  await settle(page);
   await page.locator('button[popovertarget="lang-picker"]').click();
   await expect(page.locator('[data-lang-picker]')).toBeVisible();
   await expect(page).toHaveScreenshot('language-picker-open.png', { animations: 'disabled' });
@@ -34,7 +35,10 @@ test('the suggestion line stays dismissed on a page in another language @vrt', a
   page.on('request', (request) => {
     if (request.url().includes('/_i18n/offer/')) offerFetches.push(request.url());
   });
-  const response = await page.goto(`${COMPONENT_ROOT}${tag}/`, { waitUntil: 'networkidle' });
+  // The watch covers what the page requests up to `load`. That is enough: `initOffer` awaits nothing
+  // before its fetch, so the request starts at module init, before `load`.
+  const response = await page.goto(`${COMPONENT_ROOT}${tag}/`);
+  await settle(page);
   expect(response?.status()).toBe(200);
   expect(
     (await page.evaluate(() => navigator.languages[0]))?.split('-')[0],
