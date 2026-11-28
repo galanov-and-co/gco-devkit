@@ -10,7 +10,7 @@ import {
 } from '../add.js';
 import type { ComponentType } from '../add.js';
 import type { DatabaseType } from '../manifest/read.js';
-import { describePostgresMigrateCatalogChange } from '../scaffold/project-files/workspace.js';
+import { describeCatalogChange, describePostgresMigrateCatalogChange } from '../scaffold/project-files/workspace.js';
 
 const COMPONENT_TYPES: ComponentType[] = ['website', 'worker', 'go', 'mobile'];
 const DATABASE_TYPES: DatabaseType[] = ['d1', 'postgres'];
@@ -72,9 +72,7 @@ export function registerAdd(program: Command): void {
           console.log(
             `\nBound ${result.component.type}/${result.component.name} → ${result.db.type}/${result.db.name} in ${result.projectRoot}`,
           );
-          if (result.catalogChange) {
-            console.log(`  ${describePostgresMigrateCatalogChange(result.catalogChange)}`);
-          }
+          for (const change of result.catalogChanges) console.log(`  ${describeCatalogChange(change)}`);
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           console.error(`Error: ${message}`);
@@ -82,7 +80,9 @@ export function registerAdd(program: Command): void {
         }
       } else if (verb === 'i18n') {
         try {
-          console.log(`\n${addI18nNotice(await addI18n(arg1))}`);
+          const result = await addI18n(arg1);
+          console.log(`\n${addI18nNotice(result)}`);
+          for (const change of result.catalogChanges) console.log(`  ${describeCatalogChange(change)}`);
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           console.error(`Error: ${message}`);
@@ -100,9 +100,7 @@ export function registerAdd(program: Command): void {
 
           console.log(`\nAdded database ${arg1}/${arg2} to ${result.projectRoot}`);
           console.log(`  Resource path: ${result.db.path}`);
-          if (result.catalogChange) {
-            console.log(`  ${describePostgresMigrateCatalogChange(result.catalogChange)}`);
-          }
+          for (const change of result.catalogChanges) console.log(`  ${describeCatalogChange(change)}`);
 
           if (result.scaffoldedFiles.length > 0) {
             console.log(`  Scaffolded ${result.scaffoldedFiles.length} files`);
@@ -155,9 +153,7 @@ export function registerAdd(program: Command): void {
 
           console.log(`\nAdded ${verb}/${arg1} to ${result.projectRoot}`);
           console.log(`  Component path: ${result.component.path}`);
-          if (result.catalogChange) {
-            console.log(`  ${describePostgresMigrateCatalogChange(result.catalogChange)}`);
-          }
+          for (const change of result.catalogChanges) console.log(`  ${describeCatalogChange(change)}`);
 
           if (result.scaffoldedFiles.length > 0) {
             console.log(`  Scaffolded ${result.scaffoldedFiles.length} files`);

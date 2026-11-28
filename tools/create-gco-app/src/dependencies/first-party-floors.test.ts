@@ -6,6 +6,7 @@ import { parse } from 'yaml';
 import semver from 'semver';
 import { POSTGRES_MIGRATE_NEEDED } from '../scaffold/project-files/workspace.js';
 import { firstPartyPinRefusal } from './catalog-shape.js';
+import { NEEDED_FLOORS } from './needed-floors.js';
 
 /**
  * The first-party floors the templates depend on. A scaffold resolves `catalog:` from the published registry, never
@@ -163,6 +164,18 @@ describe('first-party catalog floors', () => {
   it('holds the release add raises postgres-migrate to at the highest postgres-migrate floor', () => {
     const floors = REQUIRED.filter(({ name }) => name === '@galanov-and-co/postgres-migrate').map(({ floor }) => floor);
     expect(semver.rsort(floors)[0]).toBe(POSTGRES_MIGRATE_NEEDED);
+  });
+
+  // `add` raises a first-party entry below its needed floor and refuses one a release line below it, so each constant
+  // is that package's highest floor above, and every package with a floor has a constant.
+  it.each([...new Set(REQUIRED.map(({ name }) => name))])('holds the floor add needs of %s at its highest row', (name) => {
+    const floors = REQUIRED.filter((row) => row.name === name).map(({ floor }) => floor);
+    expect(NEEDED_FLOORS[name]).toBe(semver.rsort(floors)[0]);
+  });
+
+  it('names no needed floor for a package without a row', () => {
+    const named = new Set(REQUIRED.map(({ name }) => name));
+    expect(Object.keys(NEEDED_FLOORS).filter((name) => !named.has(name))).toEqual([]);
   });
 
   it.each([
