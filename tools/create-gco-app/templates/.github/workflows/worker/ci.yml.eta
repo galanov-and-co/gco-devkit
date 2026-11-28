@@ -15,6 +15,10 @@ on:
 <% } -%>
       - 'i18n/**'
       - '.gco.spec.json'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.npmrc'
       - '.github/workflows/<%= it.workflowFileName %>'
   pull_request:
     paths:
@@ -27,6 +31,10 @@ on:
 <% } -%>
       - 'i18n/**'
       - '.gco.spec.json'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.npmrc'
       - '.github/workflows/<%= it.workflowFileName %>'
   workflow_dispatch: {}
 
