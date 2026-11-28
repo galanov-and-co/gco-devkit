@@ -116,6 +116,14 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
       'exist. Root `openapi:codegen` and its check also regenerate later Go services and Workers from that release',
     source: 'packages/openapi-toolkit/package.json',
   },
+  {
+    name: '@galanov-and-co/eslint-rules',
+    floor: '4.0.0',
+    because:
+      "a D1-bound Worker's `eslint.config.js` passes `schema-ownership` a `schemaPaths` option, from 4.0.0; below it " +
+      'the rule takes `schemaPackage` in its place and refuses an option it does not declare',
+    source: 'packages/eslint-rules/package.json',
+  },
 ];
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
