@@ -3,6 +3,8 @@
 <% const localePath = `${basePath}en/`; -%>
 import { expect, test } from '@playwright/test';
 
+import { settle } from './settle.ts';
+
 /**
  * Starter visual regression spec — snapshots the home page on every viewport
  * configured in `playwright.vrt.config.ts` (desktop + mobile). Bootstrap
@@ -16,7 +18,7 @@ test('home page renders consistently @vrt', async ({ page }) => {
   // Path follows the Astro `base` plus the default locale — see astro.config.
   // The base root is a redirect stub under `prefixDefaultLocale: true`.
   await page.goto('<%= localePath %>');
-  await page.waitForLoadState('networkidle');
+  await settle(page);
   await expect(page).toHaveScreenshot('home.png', {
     fullPage: true,
     animations: 'disabled',

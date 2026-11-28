@@ -93,8 +93,9 @@ export default defineConfig({
   // Retry on CI, but not locally for faster feedback
   retries: process.env['CI'] ? 2 : 0,
 
-  // Run tests in parallel, but limit workers to avoid overwhelming CI
-  workers: process.env['CI'] ? 2 : undefined,
+  // Two workers, locally as on CI: the count measured under host load once the tests stopped
+  // waiting for `networkidle` (`tests/vrt/settle.ts`, galanov-and-co/freerun#173).
+  workers: 2,
 
   // Reporter configuration - HTML report for detailed visual diffs
   reporter: createReporters('vrt'),

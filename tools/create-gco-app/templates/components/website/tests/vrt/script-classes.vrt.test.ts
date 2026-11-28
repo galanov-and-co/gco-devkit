@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 import { COMPONENT_ROOT } from '../../src/i18n/component-root.ts';
 import { fontStack } from '../../src/i18n/fonts.ts';
 import { USER_FACING_LOCALES } from '../../src/i18n/locales.ts';
+import { settle } from './settle.ts';
 
 /**
  * One baseline per script-and-direction class, in place of one per language: the home page in one
@@ -63,7 +64,7 @@ test('picks one language per script class @vrt', () => {
 for (const { name, tag } of REPRESENTATIVES) {
   test(`home page in the ${name} class (${tag}) renders consistently @vrt`, async ({ page }) => {
     await page.goto(`${COMPONENT_ROOT}${tag}/`);
-    await page.waitForLoadState('networkidle');
+    await settle(page);
     await expect(page.locator('html')).toHaveAttribute('lang', tag);
     await expect(page.locator('html')).toHaveAttribute('dir', getLanguage(tag)?.direction ?? 'ltr');
     await expect(page).toHaveScreenshot(`script-${name}.png`, {
@@ -83,7 +84,7 @@ test('planted clipping fixture: line-height 1 clips Thai and Myanmar, 1.5 does n
   page,
 }) => {
   await page.goto(`${COMPONENT_ROOT}${shipped.includes('en') ? 'en' : (shipped[0] ?? '')}/`);
-  await page.waitForLoadState('networkidle');
+  await settle(page);
   const cases = FIXTURE.flatMap(({ lang, text }) =>
     [1, 1.5].map((lineHeight) => ({
       lang,
