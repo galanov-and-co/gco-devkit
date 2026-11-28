@@ -1,5 +1,5 @@
 /**
- * UNIT — every component CI workflow whose reusable runs a root `pnpm install` also runs when a
+ * UNIT — every component and database CI workflow whose reusable runs a root `pnpm install` also runs when a
  * root file that install reads changes, so a dependency change cannot merge with no CI for the
  * components whose installed tree it changes (galanov-and-co/freerun#152).
  */
@@ -27,7 +27,10 @@ const context: TemplateContext = {
   orgRepo: 'test-org/inputs',
   domain: 'inputs.example.com',
   components: COMPONENTS,
-  databases: [],
+  databases: [
+    { type: 'd1', name: 'main', path: 'edge/d1/main', schemas: [] },
+    { type: 'postgres', name: 'core', path: 'services/postgres/core', schemas: [] },
+  ],
   hasComponentType: { website: true, worker: true },
 };
 
@@ -56,6 +59,8 @@ describe('component CI workflows and the root install inputs', () => {
       names.find((n) => n.startsWith('mobile-app') && n.endsWith('ci.yml')),
       'e2e-ci.yml',
       'openapi-ci.yml',
+      'd1-main-ci.yml',
+      'postgres-core-ci.yml',
     ];
 
     for (const name of expected) {
