@@ -8,6 +8,10 @@ on:
       - 'packages/**'
       - 'i18n/**'
       - '.gco.spec.json'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.npmrc'
       - '.github/workflows/<%= it.workflowFileName %>'
   pull_request:
     # ready_for_review: the reusable skips jobs on a draft, and marking ready must run them.
@@ -17,6 +21,10 @@ on:
       - 'packages/**'
       - 'i18n/**'
       - '.gco.spec.json'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.npmrc'
       - '.github/workflows/<%= it.workflowFileName %>'
   workflow_dispatch: {}
 
