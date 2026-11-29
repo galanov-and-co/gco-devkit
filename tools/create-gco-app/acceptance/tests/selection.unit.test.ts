@@ -104,6 +104,7 @@ const GOLDENS: Record<string, { path: string; files: string[] }> = {
     files: [
       ...CROSS,
       'build-install-and-typecheck-worker',
+      'run-d1-schema-from-source',
       'run-dev-image-start',
       'run-i18n-hy-e2e',
       'run-i18n-image-sync',
@@ -246,13 +247,6 @@ describe('golden diffs per family', () => {
       'run-worker-checks-openapi-contract',
     ]);
     expect(selection.files.some((f) => HOSTED_FILES.includes(f))).toBe(false);
-  });
-
-  it("the worker Dockerfile selects the worker set and the D1 schema row: the image must install and hold a bound D1's schema", () => {
-    expect(select([p('templates/components/worker/base/Dockerfile.eta')]).files).toEqual(
-      [...GOLDENS['worker']!.files, 'run-d1-schema-from-source'].map(acceptanceFile).concat(STRUCTURE).sort(),
-    );
-    expect(select([GOLDENS['worker']!.path]).files).not.toContain(acceptanceFile('run-d1-schema-from-source'));
   });
 
   it('a website path selects the visual file; a worker path does not', () => {
