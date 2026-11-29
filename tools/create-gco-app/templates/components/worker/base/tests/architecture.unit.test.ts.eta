@@ -71,7 +71,7 @@ describe('architectural fitness: schema ownership', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Dependency direction — no cycles between domain modules (portfolio/rules/workers/modulith.md §9)
+// Dependency direction — no cycles between domain modules (portfolio/rules/edge/modulith.md §8)
 // ---------------------------------------------------------------------------
 
 describe('architectural fitness: dependency direction (no cycles)', () => {
@@ -124,7 +124,7 @@ describe('architectural fitness: dependency direction (no cycles)', () => {
           const cycle = cyclePath.slice(cycleStartIndex);
           expect.fail(
             `Circular dependency detected: ${cycle.join(' → ')}. ` +
-              'Domain modules must form a directed acyclic graph (see portfolio/rules/workers/modulith.md §9).',
+              'Domain modules must form a directed acyclic graph (see portfolio/rules/edge/modulith.md §8).',
           );
         }
       }
@@ -133,7 +133,7 @@ describe('architectural fitness: dependency direction (no cycles)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// No deep imports — cross-module imports use barrel exports (portfolio/rules/workers/modulith.md §2)
+// No deep imports — cross-module imports use barrel exports (portfolio/rules/edge/modulith.md §2)
 // ---------------------------------------------------------------------------
 
 describe('architectural fitness: no deep imports', () => {
@@ -150,14 +150,14 @@ describe('architectural fitness: no deep imports', () => {
         .join('\n');
       expect.fail(
         `Deep cross-module imports detected:\n${details}\n` +
-          'Use barrel imports (@/{module}) instead (see portfolio/rules/workers/modulith.md §2).',
+          'Use barrel imports (@/{module}) instead (see portfolio/rules/edge/modulith.md §2).',
       );
     }
   });
 });
 
 // ---------------------------------------------------------------------------
-// Cross-domain SQL strings — modules reference only own tables (portfolio/rules/workers/modulith.md §7)
+// Cross-domain SQL strings — modules reference only own tables (portfolio/rules/edge/modulith.md §6)
 // ---------------------------------------------------------------------------
 
 describe('architectural fitness: cross-domain SQL strings', () => {
@@ -174,7 +174,7 @@ describe('architectural fitness: cross-domain SQL strings', () => {
         expect.fail(
           `File '${entry.module}/${entry.file}' contains SQL referencing foreign domain tables: ` +
             `${foreignPrefixes.join(', ')}. ` +
-            `Only '${ownPrefix}' prefixed tables are allowed (see portfolio/rules/workers/modulith.md §7).`,
+            `Only '${ownPrefix}' prefixed tables are allowed (see portfolio/rules/edge/modulith.md §6).`,
         );
       });
     }
