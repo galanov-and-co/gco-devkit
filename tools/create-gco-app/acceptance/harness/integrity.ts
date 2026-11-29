@@ -94,7 +94,7 @@ export const EXCLUDED_DIR_NAMES: ReadonlySet<string> = new Set([
   // Never part of the scaffold's own sources.
   'node_modules',
   '.git',
-  // Build output — root, website, worker, d1, mobile.
+  // Build output — root, website, worker, mobile.
   'dist',
   'bin',
   'web-build',
