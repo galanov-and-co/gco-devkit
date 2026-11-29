@@ -463,9 +463,9 @@ describe('worker component templates', () => {
     expect(output).toContain('wrangler');
   });
 
-  // A worker reads a D1 schema from the D1 package's source, so its image installs the D1 packages' dependencies too.
-  // The filter is there with no D1 as well: a D1 added later needs no re-render, and the filter matches nothing without one.
-  it('renders a worker Dockerfile whose install selects the D1 packages, with or without a D1 in the project', async () => {
+  // pnpm applies `...` to a directory selector only in braces. Braced, the install follows the worker's workspace
+  // dependencies, its bound `@d1/<db>` among them, so the schema source's `drizzle-orm` is installed with the D1 package.
+  it("renders a worker Dockerfile whose install follows the worker's workspace dependencies through a braced selector", async () => {
     const tplPath = path.join(TEMPLATES_DIR, 'components/worker/base/Dockerfile.eta');
     const install = (output: string): string[] => output.split('\n').filter((line) => line.includes('pnpm install --frozen-lockfile'));
     const d1: DatabaseResource = { type: 'd1', name: 'main', path: 'edge/d1/main', schemas: ['public'] };
@@ -473,7 +473,7 @@ describe('worker component templates', () => {
 
     for (const databases of [[postgres, d1], [], [postgres]] satisfies DatabaseResource[][]) {
       expect(install(await renderTemplate(tplPath, { ...fixtureContext, databases })), JSON.stringify(databases)).toEqual([
-        '    pnpm install --frozen-lockfile --filter ./edge/workers/api... --filter "./edge/d1/*"',
+        '    pnpm install --frozen-lockfile --filter "{./edge/workers/api}..."',
       ]);
     }
   });
