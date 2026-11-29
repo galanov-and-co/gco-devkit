@@ -3995,7 +3995,7 @@
       "scaffolder|src/engine/snapshot.test.ts > website component templates > ships BaseLayout.astro with lang, dir and og:locale derived from the page language",
       "scaffolder|src/engine/snapshot.test.ts > worker component templates > renders Dockerfile.eta with component path",
       "scaffolder|src/engine/snapshot.test.ts > worker component templates > renders a package.json without the i18n packages or scripts for a worker without the i18n part",
-      "scaffolder|src/engine/snapshot.test.ts > worker component templates > renders a worker Dockerfile whose install selects the D1 packages when the project has a D1, and only then",
+      "scaffolder|src/engine/snapshot.test.ts > worker component templates > renders a worker Dockerfile whose install selects the D1 packages, with or without a D1 in the project",
       "scaffolder|src/engine/snapshot.test.ts > worker component templates > renders package.json.eta with component name",
       "scaffolder|src/engine/snapshot.test.ts > worker component templates > renders src/index.ts.eta with component name",
       "scaffolder|src/engine/snapshot.test.ts > worker component templates > renders the FormatJS classes the i18n workers entry imports as catalog dependencies",
