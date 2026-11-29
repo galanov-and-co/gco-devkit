@@ -85,16 +85,14 @@ jobs:
       # compiles. A package with neither fails here, by name: `--if-present` would pass it having checked nothing.
       - name: Check the schema compiles (build, else lint:tsc)
         run: |
-          pkg=$(node -p "require('./package.json').name")
-          has() { node -p "Object.hasOwn(require('./package.json').scripts ?? {}, process.argv[1])" "$1"; }
-          if [ "$(has build)" = true ]; then
-            echo "gco-d1-ci: $pkg declares build; running it"
+          if [ "$(node -p "!!(require('./package.json').scripts || {}).build")" = "true" ]; then
+            echo "gco-d1-ci: $(node -p "require('./package.json').name") declares build; running it"
             pnpm run build
-          elif [ "$(has lint:tsc)" = true ]; then
-            echo "gco-d1-ci: $pkg declares no build; running lint:tsc"
+          elif [ "$(node -p "!!(require('./package.json').scripts || {})['lint:tsc']")" = "true" ]; then
+            echo "gco-d1-ci: $(node -p "require('./package.json').name") declares no build; running lint:tsc"
             pnpm run lint:tsc
           else
-            echo "::error::gco-d1-ci: $pkg declares neither build nor lint:tsc; add lint:tsc (tsc --noEmit -p .)" >&2
+            echo "::error::gco-d1-ci: $(node -p "require('./package.json').name") declares neither build nor lint:tsc; add lint:tsc (tsc --noEmit -p .)" >&2
             exit 1
           fi
 
