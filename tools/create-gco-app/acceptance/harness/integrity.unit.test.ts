@@ -70,7 +70,7 @@ describe('isProtectedPath — what the contract guards', () => {
 
   it.each([
     // Gitignored build output.
-    ['edge/d1/main/dist/schema.js', 'd1 build emits dist/'],
+    ['website/web/dist/index.html', 'astro build emits dist/'],
     ['website/web/.astro/types.d.ts', 'astro sync writes .astro/'],
     ['node_modules/.modules.yaml', 'never a scaffold source'],
     // Scan reports written at the scaffold root.
@@ -145,14 +145,14 @@ describe('digestProtectedSet', () => {
   async function makeScaffold(slug: string): Promise<string> {
     const projectDir = path.join(await makeScenarioDir(slug), 'acceptance-app');
     await mkdir(path.join(projectDir, 'edge/d1/main/public'), { recursive: true });
-    await mkdir(path.join(projectDir, 'edge/d1/main/dist'), { recursive: true });
+    await mkdir(path.join(projectDir, 'website/web/dist'), { recursive: true });
     await mkdir(path.join(projectDir, 'node_modules/.pnpm'), { recursive: true });
     await writeFile(path.join(projectDir, 'package.json'), '{"name":"app"}');
     await writeFile(
       path.join(projectDir, 'edge/d1/main/public/schema.ts'),
       "name: text('name').notNull(),\n",
     );
-    await writeFile(path.join(projectDir, 'edge/d1/main/dist/schema.js'), 'compiled');
+    await writeFile(path.join(projectDir, 'website/web/dist/index.html'), 'built');
     await writeFile(path.join(projectDir, 'node_modules/.pnpm/marker'), 'x');
     await writeFile(path.join(projectDir, 'semgrep.json'), '{}');
     return projectDir;
@@ -204,8 +204,8 @@ describe('digestProtectedSet', () => {
     const projectDir = await makeScaffold('integrity-dist');
     const before = await digestProtectedSet(projectDir);
     await writeFile(
-      path.join(projectDir, 'edge/d1/main/dist/schema.js'),
-      'recompiled, byte-different',
+      path.join(projectDir, 'website/web/dist/index.html'),
+      'rebuilt, byte-different',
     );
     expect(
       isUnchanged(diffProtectedSets(before, await digestProtectedSet(projectDir))),

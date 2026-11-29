@@ -9,6 +9,8 @@
  *
  *  - `stack:up` builds the worker image and the D1 migrate image; the migrate step applies the migration, seed
  *    included; the route answers the seeded row through Traefik; `stack:down`.
+ *  - The worker's `lint:tsc` type-checks the schema source it imports: it passes, and a type error in
+ *    `public/schema.ts` fails it, naming that file.
  *  - In the worker image, `@d1/main/schema/public` resolves to a file that exists (an export naming a `dist/` the host
  *    never built does not), and `drizzle-orm` is installed for the D1 package (an install filtered to the worker
  *    alone leaves it out, and `wrangler dev` cannot bundle the schema).
@@ -158,9 +160,31 @@ describe('run — a worker reads its D1 database through the schema the D1 packa
     if (scaffold) await cleanupDir(scaffold.scenarioDir);
   });
 
-  it.skipIf(skip)(`the host holds no edge/d1/*/dist after install, migration and db:generate (${skipReason})`, async () => {
+  it.skipIf(skip)(`the host holds no edge/d1/*/dist after install and db:generate (${skipReason})`, async () => {
     expect(await d1Dists(projectDir())).toEqual([]);
   });
+
+  it.skipIf(skip)(
+    `the worker's lint:tsc reads the schema source: passes, and fails on a type error in schema.ts [positive + negative] (${skipReason})`,
+    async () => {
+      const lintTsc = (): Promise<CommandResult> =>
+        runCommand('pnpm', ['run', 'lint:tsc'], { cwd: path.join(projectDir(), WORKER_DIR), timeout: 6 * 60_000 });
+      const clean = await lintTsc();
+      expect(clean.exitCode, `worker lint:tsc:\n${clean.output.slice(-3000)}`).toBe(0);
+
+      const schema = path.join(projectDir(), D1_DIR, 'public', 'schema.ts');
+      const source = await readFile(schema, 'utf-8');
+      try {
+        await appendFile(schema, "\nexport const notANumber: number = 'a string';\n", 'utf-8');
+        const broken = await lintTsc();
+        expect(broken.exitCode, `worker lint:tsc must fail on the schema's type error:\n${broken.output}`).not.toBe(0);
+        expect(broken.output).toMatch(/d1\/main\/public\/schema\.ts\(\d+,\d+\): error TS2322/);
+      } finally {
+        await writeFile(schema, source, 'utf-8');
+      }
+    },
+    15 * 60_000,
+  );
 
   it.skipIf(skip)(
     `stack:up serves the seeded row through the worker's @d1/main/schema/public import, then stack:down [positive + negative] (${skipReason})`,
