@@ -4,13 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./schema/*": {
-      "import": "./dist/*/schema.js",
-      "types": "./dist/*/schema.d.ts"
-    }
+    "./schema/*": "./*/schema.ts"
   },
   "scripts": {
-    "build": "tsc",
+    "lint:tsc": "tsc --noEmit -p .",
     "db:generate": "d1-migrate generate",
     "db:check": "d1-migrate check",
     "db:migrate:local": "d1-migrate local",

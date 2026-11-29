@@ -63,8 +63,15 @@ COPY <%= it.componentPath %>/package.json ./<%= it.componentPath %>/
 # as a BuildKit secret: it is visible only to this RUN, never lands in a layer, and
 # never shows up in `docker history` or a build arg. compose.yaml supplies it from
 # $NPMRC_PATH (set on CI by gco-e2e-ci.yml), else $HOME/.npmrc on a developer's machine.
+<% if ((it.databases ?? []).some((db) => db.type === 'd1')) { -%>
+# The D1 packages are selected too: a worker reads its schema from the D1 package's source, whose own imports
+# (`drizzle-orm`) resolve from that package's `node_modules`, which `--filter ./<worker>...` alone does not install.
+RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \
+    pnpm install --frozen-lockfile --filter ./<%= it.componentPath %>... --filter "./edge/d1/*"
+<% } else { -%>
 RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \
     pnpm install --frozen-lockfile --filter ./<%= it.componentPath %>...
+<% } -%>
 
 # For a Worker with `"i18n": true`: the product's languages and messages, which `gco-i18n sync` reads to build the
 # Worker's catalogs and format data into `public/_i18n/`, which wrangler serves through ASSETS. The catalogs are
