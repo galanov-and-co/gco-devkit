@@ -234,6 +234,7 @@ describe('golden diffs per family', () => {
       'build-install-and-typecheck-e2e',
       'build-install-and-typecheck-worker',
       'run-ci-execution',
+      'run-d1-schema-from-source',
       'run-dev-image-start',
       'run-e2e-checks',
       'run-i18n-hy-e2e',

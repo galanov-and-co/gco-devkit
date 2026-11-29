@@ -133,6 +133,7 @@ const CROSS_CUTTING = [
 
 const WORKER = [
   'build-install-and-typecheck-worker',
+  'run-d1-schema-from-source',
   'run-dev-image-start',
   'run-i18n-hy-e2e',
   'run-i18n-image-sync',
@@ -166,7 +167,7 @@ const MOBILE = [
 ] as const;
 
 /** A worker binds its D1 databases, and its integration tests run against them. */
-const D1 = ['build-install-and-typecheck-d1', 'run-d1-schema-from-source', ...WORKER] as const;
+const D1 = ['build-install-and-typecheck-d1', ...WORKER] as const;
 
 /** A Go service binds the one Postgres database; its migration image is one of the dev images. */
 const POSTGRES = ['run-dev-image-start', 'run-postgres-database', ...GO] as const;
@@ -495,11 +496,6 @@ export const SELECTION_RULES: readonly SelectionRule[] = [
     match: pkg('templates/bindings/d1/package-dev-dependency.json.eta'),
     select: family([...WORKER, 'run-mobile-checks']),
     reason: "the d1 binding's worker-manifest entry: as the worker manifest, and the mobile catalog gate",
-  },
-  {
-    match: pkg('templates/components/worker/base/Dockerfile.eta'),
-    select: family([...WORKER, 'run-d1-schema-from-source']),
-    reason: "the worker image: its family, and the D1 schema it must install and hold for a worker that binds a D1",
   },
   ...familyRules('website', ['components/website', '.github/workflows/website'], WEBSITE),
   ...familyRules('go', ['components/go', '.github/workflows/go'], GO),
