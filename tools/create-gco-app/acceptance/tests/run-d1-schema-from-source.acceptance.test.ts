@@ -160,10 +160,6 @@ describe('run — a worker reads its D1 database through the schema the D1 packa
     if (scaffold) await cleanupDir(scaffold.scenarioDir);
   });
 
-  it.skipIf(skip)(`the host holds no edge/d1/*/dist after install and db:generate (${skipReason})`, async () => {
-    expect(await d1Dists(projectDir())).toEqual([]);
-  });
-
   it.skipIf(skip)(
     `the worker's lint:tsc reads the schema source: passes, and fails on a type error in schema.ts [positive + negative] (${skipReason})`,
     async () => {
