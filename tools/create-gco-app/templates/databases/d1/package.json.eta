@@ -7,13 +7,15 @@
     "./schema/*": "./*/schema.ts"
   },
   "scripts": {
+    "lint:all": "pnpm lint:tsc",
     "lint:tsc": "tsc --noEmit -p .",
     "db:generate": "d1-migrate generate",
     "db:check": "d1-migrate check",
     "db:migrate:local": "d1-migrate local",
     "db:migrate:staging": "d1-migrate staging",
     "db:migrate:production": "d1-migrate production",
-    "db:status": "d1-migrate status"
+    "db:status": "d1-migrate status",
+    "quality:local": "pnpm lint:all"
   },
   "dependencies": {
     "drizzle-orm": "catalog:"
