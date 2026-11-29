@@ -12,10 +12,10 @@
  *  - The worker's `lint:tsc` type-checks the schema source it imports: it passes, and a type error in
  *    `public/schema.ts` fails it, naming that file.
  *  - In the worker image, `@d1/main/schema/public` resolves to a file that exists (an export naming a `dist/` the host
- *    never built does not), and `drizzle-orm` is installed for the D1 package (an install filtered to the worker
- *    alone leaves it out, and `wrangler dev` cannot bundle the schema).
+ *    never built does not), and `drizzle-orm` is installed for the D1 package (`--filter ./<worker>...` without
+ *    braces selects the worker alone and leaves it out, and `wrangler dev` cannot bundle the schema).
  *
- * Negative: the same row fails on templates whose export names `dist/` ("Could not resolve
+ * Measured red: the stack row fails on templates whose export names `dist/` ("Could not resolve
  * \"@d1/main/schema/public\"") and on a worker image installed without the D1 package ("Could not resolve
  * \"drizzle-orm/sqlite-core\""): the worker never becomes healthy and the row reports its log.
  */
@@ -183,7 +183,7 @@ describe('run — a worker reads its D1 database through the schema the D1 packa
   );
 
   it.skipIf(skip)(
-    `stack:up serves the seeded row through the worker's @d1/main/schema/public import, then stack:down [positive + negative] (${skipReason})`,
+    `stack:up serves the seeded row through the worker's @d1/main/schema/public import, then stack:down [positive] (${skipReason})`,
     async () => {
       liveDir = await copyScaffold(projectDir(), { label: 'd1-schema-from-source-live', reads: WITHOUT_NODE_MODULES });
       project = liveStackProjectName(liveDir);
