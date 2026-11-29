@@ -104,6 +104,7 @@ const GOLDENS: Record<string, { path: string; files: string[] }> = {
     files: [
       ...CROSS,
       'build-install-and-typecheck-worker',
+      'run-d1-schema-from-source',
       'run-dev-image-start',
       'run-i18n-hy-e2e',
       'run-i18n-image-sync',
@@ -150,6 +151,7 @@ const GOLDENS: Record<string, { path: string; files: string[] }> = {
       ...CROSS,
       'build-install-and-typecheck-d1',
       'build-install-and-typecheck-worker',
+      'run-d1-schema-from-source',
       'run-dev-image-start',
       'run-i18n-hy-e2e',
       'run-i18n-image-sync',
@@ -232,6 +234,7 @@ describe('golden diffs per family', () => {
       'build-install-and-typecheck-e2e',
       'build-install-and-typecheck-worker',
       'run-ci-execution',
+      'run-d1-schema-from-source',
       'run-dev-image-start',
       'run-e2e-checks',
       'run-i18n-hy-e2e',

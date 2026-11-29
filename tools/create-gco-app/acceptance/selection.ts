@@ -133,6 +133,7 @@ const CROSS_CUTTING = [
 
 const WORKER = [
   'build-install-and-typecheck-worker',
+  'run-d1-schema-from-source',
   'run-dev-image-start',
   'run-i18n-hy-e2e',
   'run-i18n-image-sync',
