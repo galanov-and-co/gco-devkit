@@ -464,18 +464,16 @@ describe('worker component templates', () => {
   });
 
   // A worker reads a D1 schema from the D1 package's source, so its image installs the D1 packages' dependencies too.
-  it('renders a worker Dockerfile whose install selects the D1 packages when the project has a D1, and only then', async () => {
+  // The filter is there with no D1 as well: a D1 added later needs no re-render, and the filter matches nothing without one.
+  it('renders a worker Dockerfile whose install selects the D1 packages, with or without a D1 in the project', async () => {
     const tplPath = path.join(TEMPLATES_DIR, 'components/worker/base/Dockerfile.eta');
     const install = (output: string): string[] => output.split('\n').filter((line) => line.includes('pnpm install --frozen-lockfile'));
     const d1: DatabaseResource = { type: 'd1', name: 'main', path: 'edge/d1/main', schemas: ['public'] };
     const postgres: DatabaseResource = { type: 'postgres', name: 'core', path: 'server/postgres/core', schemas: ['core'] };
 
-    expect(install(await renderTemplate(tplPath, { ...fixtureContext, databases: [postgres, d1] }))).toEqual([
-      '    pnpm install --frozen-lockfile --filter ./edge/workers/api... --filter "./edge/d1/*"',
-    ]);
-    for (const databases of [[], [postgres]] satisfies DatabaseResource[][]) {
+    for (const databases of [[postgres, d1], [], [postgres]] satisfies DatabaseResource[][]) {
       expect(install(await renderTemplate(tplPath, { ...fixtureContext, databases })), JSON.stringify(databases)).toEqual([
-        '    pnpm install --frozen-lockfile --filter ./edge/workers/api...',
+        '    pnpm install --frozen-lockfile --filter ./edge/workers/api... --filter "./edge/d1/*"',
       ]);
     }
   });
