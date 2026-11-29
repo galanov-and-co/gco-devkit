@@ -734,7 +734,7 @@ describe('d1 database templates', () => {
   });
 
   // The schema is exported from its source: no build step, no dist/, and `lint:tsc` type-checks it.
-  it('renders a D1 package.json that exports each schema from source and declares lint:tsc, not build', async () => {
+  it('renders a D1 package.json that exports each schema from source and declares lint:tsc, reached by lint:all and quality:local, not build', async () => {
     const tplPath = path.join(TEMPLATES_DIR, 'databases/d1/package.json.eta');
     const pkg = JSON.parse(await renderTemplate(tplPath, dbFixtureContext)) as {
       exports?: unknown;
@@ -744,6 +744,9 @@ describe('d1 database templates', () => {
 
     expect(pkg.exports).toEqual({ './schema/*': './*/schema.ts' });
     expect(pkg.scripts?.['lint:tsc']).toBe('tsc --noEmit -p .');
+    // The root's `lint:all` and `quality:local` each run the same script in every package: so both reach the schema.
+    expect(pkg.scripts?.['lint:all']).toBe('pnpm lint:tsc');
+    expect(pkg.scripts?.['quality:local']).toBe('pnpm lint:all');
     expect(Object.keys(pkg.scripts ?? {}).filter((name) => ['build', 'prebuild', 'prepare'].includes(name))).toEqual([]);
     expect(pkg.files).toBeUndefined();
   });
