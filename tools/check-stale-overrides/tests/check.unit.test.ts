@@ -1316,17 +1316,17 @@ function lockOf(...keys: string[]): string {
   return ['lockfileVersion: 11.0', 'packages:', ...keys.map((k) => `  ${k}:`)].join('\n');
 }
 
-/**
- * An `Io` whose resolver answers differently with and without the overrides.
- * `withOverrides` is what the baseline resolution sees; `withoutOverrides` is
- * what the probe sees.
- */
 /** Whether `yaml` still holds a judged override: an `overrides` entry the probe removes (a `link:` one it keeps). */
 function holdsJudgedOverride(yaml: string): boolean {
   const block = /^overrides:\n((?: {2}.*(?:\n|$))*)/m.exec(yaml)?.[1] ?? '';
   return block.split('\n').some((line) => /^ {2}'[^']+': '(?!link:)/.test(line));
 }
 
+/**
+ * An `Io` whose resolver answers differently with and without the overrides.
+ * `withOverrides` is what the baseline resolution sees; `withoutOverrides` is
+ * what the probe sees.
+ */
 function capIo(workspace: string, withOverrides: string, withoutOverrides: string): FakeIo {
   return new FakeIo(ROOT, (yaml, io) => {
     io.seed('pnpm-lock.yaml', holdsJudgedOverride(yaml) ? withOverrides : withoutOverrides);
