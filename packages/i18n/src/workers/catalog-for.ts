@@ -21,7 +21,7 @@
  * sets; `shared/format/cache.ts`'s formatters, keyed by language and options; `shared/root-pattern.ts`'s languages
  * checked.
  *
- * The FormatJS classes that data registers with come from the entry: `./workers` binds them (`format-data-for.ts`).
+ * The FormatJS classes that data registers with come from `./workers`, which binds them (`format-data-for.ts`).
  */
 import { formatDataLanguage, formatDataSets } from '../registry/format-data-sets.js';
 import { getLanguage } from '../registry/languages.js';
@@ -75,7 +75,7 @@ const ORIGIN = 'https://assets.local';
 /** The path `catalogFor` reads `tag`'s format data from. */
 export const formatDataPath = (tag: string): string => `/_i18n/intl/${tag}.json`;
 
-/** How an entry registers the format data `catalogFor` reads: with the FormatJS classes its script carries. */
+/** How `./workers` registers the format data `catalogFor` reads: with the FormatJS classes its script carries. */
 export interface FormatJsBinding {
   /** Registers one parsed format-data file for `tag`. */
   readonly registerFormatData: (tag: string, data: FormatData, options: RegisterFormatDataOptions) => void;
@@ -181,7 +181,7 @@ async function parse<V>(response: Response): Promise<{ value: V; bytes: number }
 
 const sum = (bucket: Map<LocaleTag, Held>): number => [...bucket.values()].reduce((total, { bytes }) => total + bytes, 0);
 
-/** An entry's `catalogFor`, registering format data through `formatJs`. Every entry shares this module's cache. */
+/** `./workers`' `catalogFor`, registering format data through `formatJs`; its tests build one with their own binding. */
 export function catalogForWith(formatJs: FormatJsBinding): CatalogFor {
   return async (env, locale, options) => {
     assertMode(options.mode);

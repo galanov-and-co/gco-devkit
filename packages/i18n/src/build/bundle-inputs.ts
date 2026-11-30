@@ -53,7 +53,7 @@ const BUILD_TOOL = /\/node_modules\/(?:vite|rolldown|@rolldown\/[^/]+)\//;
 /** Where `gco-i18n sync` writes a Worker's and a frontend's `catalogFor`, from the component's directory. */
 export const SYNCED_CATALOG_FOR = 'src/i18n/catalog.ts';
 /** The entry that module names. */
-export const FULL_WORKERS_ENTRY = '@galanov-and-co/i18n/workers';
+export const WORKERS_ENTRY = '@galanov-and-co/i18n/workers';
 
 function real(file: string): string {
   try {

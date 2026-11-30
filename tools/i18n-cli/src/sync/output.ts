@@ -1,7 +1,7 @@
 /**
  * What a `sync` generator returns: files as a pure function of the spec, the registry and the catalogs.
  */
-import { FULL_WORKERS_ENTRY } from '@galanov-and-co/i18n/build';
+import { WORKERS_ENTRY } from '@galanov-and-co/i18n/build';
 import { getLanguage, getPseudoLocale } from '@galanov-and-co/i18n/registry';
 import type { ComponentSets } from '@galanov-and-co/i18n/registry';
 
@@ -50,5 +50,5 @@ export function localesModule(sets: ComponentSets, extra = ''): string {
 
 /** The module a Worker, or a website's server in workerd, imports `catalogFor` from. */
 export function catalogForModule(): string {
-  return `${HEADER}\nexport { catalogFor } from '${FULL_WORKERS_ENTRY}';\n`;
+  return `${HEADER}\nexport { catalogFor } from '${WORKERS_ENTRY}';\n`;
 }
