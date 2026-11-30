@@ -1399,7 +1399,6 @@ const RUN_ROWS: Record<PerInstanceFamily, readonly RunRow[]> = {
     { key: 'build:positive', check: 'build', laterInstances: false },
     { key: 'build:negative', check: 'build', laterInstances: false },
     { key: 'build:bundle-input:negative', check: 'build', laterInstances: false, localized: true },
-    { key: 'build:lean-entry:negative', check: 'build', laterInstances: false, localized: true },
     { key: 'build:language-gate:negative', check: 'build', laterInstances: false, localized: true },
     { key: 'format:check:positive', check: 'format:check', laterInstances: false },
     { key: 'format:check:negative', check: 'format:check', laterInstances: false },

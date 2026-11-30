@@ -135,7 +135,6 @@ describe('website template: ssr.optimizeDeps lives in the SSR Workers fragment o
         '@galanov-and-co/i18n/registry',
         '@galanov-and-co/i18n/routing',
         '@galanov-and-co/i18n/workers',
-        '@galanov-and-co/i18n/workers/lean',
         'workers-og',
       ],
     ]);
@@ -164,13 +163,12 @@ describe('website template: ssr.optimizeDeps lives in the SSR Workers fragment o
       ),
     );
     expect(kept.some((entry) => entry.name === 'ssr-workers.ts'), 'the walk found no SSR variant').toBe(true);
-    // `src/i18n/catalog.ts` is `gco-i18n sync`'s, never a template: it names one of the two `catalogFor` entry points
-    // by the languages the website ships, so the source that imports it stands for both. No source takes a value
-    // from either entry point itself (`import type` is erased): that would put the FormatJS classes in the server
-    // script of a website none of whose languages needs them.
+    // `src/i18n/catalog.ts` is `gco-i18n sync`'s, never a template: it re-exports `catalogFor` from `/workers`, so the
+    // source that imports it stands for that entry point. No source takes a value from it directly (`import type` is
+    // erased).
     expect(sources.filter((source) => /\bfrom '(?:\.\.?\/)+catalog\.ts'/.test(source))).toHaveLength(1);
-    expect(sources.filter((source) => /^import \{[^}]*\} from '@galanov-and-co\/i18n\/workers(?:\/lean)?'/m.test(source))).toEqual([]);
-    imported.add('@galanov-and-co/i18n/workers').add('@galanov-and-co/i18n/workers/lean');
+    expect(sources.filter((source) => /^import \{[^}]*\} from '@galanov-and-co\/i18n\/workers'/m.test(source))).toEqual([]);
+    imported.add('@galanov-and-co/i18n/workers');
     // `@galanov-and-co/i18n/build` is the mode fragment's own import, for the plugin that records the server script's
     // inputs: Astro's config runs it in Node during the build, and workerd never loads it, so the include leaves it out.
     const buildEntry = '@galanov-and-co/i18n/build';

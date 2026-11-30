@@ -221,7 +221,6 @@ const EXPECTED_LATER_INSTANCE_ROWS: Record<PerInstanceFamily, readonly string[]>
 const EXPECTED_LOCALIZED_ROWS: readonly string[] = [
   'build:bundle-input:negative',
   'build:language-gate:negative',
-  'build:lean-entry:negative',
   'test:unit:error-code-key:negative',
 ];
 
