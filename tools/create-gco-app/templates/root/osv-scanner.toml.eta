@@ -284,28 +284,6 @@ id = "GO-2026-5932"
 ignoreUntil = 2026-12-31T00:00:00Z
 reason = "golang.org/x/crypto/openpgp is unmaintained (GO-2026-5932) and no x/crypto release fixes it; the fix is an unreleased commit after 0.58.0. The advisory affects only the x/crypto/openpgp import paths, and no package of the Go service imports them: x/crypto arrives through testcontainers-go's ssh use and goose."
 
-# basic-ftp 5.3.1 reaches a website as @lhci/cli -> proxy-agent -> pac-proxy-agent ->
-# get-uri -> basic-ftp, and every fix is in basic-ftp 6.2.x. Lighthouse CI runs at development
-# time only, and get-uri fetches over FTP only for a PAC file at an ftp:// URL, which nothing
-# here configures. proxy-agent 8.0.3 (get-uri 8.0.2, basic-ftp ^6.2.4) fixes it in range and
-# passes the 7-day release-age gate around 2026-11-23. Remove these here, once, on the re-lock
-# that resolves basic-ftp 6.2.4 or later.
-
-[[IgnoredVulns]]
-id = "GHSA-5pm8-86m8-9m6r"
-ignoreUntil = 2026-11-30T00:00:00Z
-reason = "basic-ftp@5.3.1 via @lhci/cli -> proxy-agent -> pac-proxy-agent -> get-uri. Development-time Lighthouse CI only; the FTP-over-PAC path is never used. Fixed by an in-range re-lock once proxy-agent 8.0.3 passes the release-age gate around 2026-11-23."
-
-[[IgnoredVulns]]
-id = "GHSA-c475-qrg2-pj4r"
-ignoreUntil = 2026-11-30T00:00:00Z
-reason = "basic-ftp@5.3.1 via @lhci/cli -> proxy-agent -> pac-proxy-agent -> get-uri. Development-time Lighthouse CI only; the FTP-over-PAC path is never used. Fixed by an in-range re-lock once proxy-agent 8.0.3 passes the release-age gate around 2026-11-23."
-
-[[IgnoredVulns]]
-id = "GHSA-r4jh-29pc-gfqr"
-ignoreUntil = 2026-11-30T00:00:00Z
-reason = "basic-ftp@5.3.1 via @lhci/cli -> proxy-agent -> pac-proxy-agent -> get-uri. Development-time Lighthouse CI only; the FTP-over-PAC path is never used. Fixed by an in-range re-lock once proxy-agent 8.0.3 passes the release-age gate around 2026-11-23."
-
 # --- END template-managed overrides. Hand-authored entries below. ---
 
 # Repo-specific exceptions go here, below the marker. Both classes of entry are
