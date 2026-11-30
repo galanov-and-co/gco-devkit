@@ -211,10 +211,9 @@ const t = await catalogFor(env, toLocaleTag('fr'), { mode: 'production' });
 - Cloudflare serves many requests from one isolate. Its module-level state holds public language data only: the two
   buckets and the bytes they hold, the FormatJS sets registered, the formatters cached by language and options (the
   zone among them), and the languages the root-pattern assert checked.
-- **One entry.** `./workers` carries the four FormatJS classes that format the data workerd lacks, with what they
-  import: about 317 kB of script, 68 kB gzip, measured on this package's fixture Worker. `gco-i18n sync` writes a
-  `src/i18n/catalog.ts` re-exporting its `catalogFor` into a Worker and a frontend, and the server code imports
-  `catalogFor` from there. A frontend's server is a Worker script in SSR mode only; a static frontend carries the
+- **One entry.** `./workers` carries the four FormatJS classes that format the data workerd lacks. `gco-i18n sync`
+  writes a `src/i18n/catalog.ts` re-exporting its `catalogFor` into a Worker and a frontend, and the server code
+  imports `catalogFor` from there. A frontend's server is a Worker script in SSR mode only; a static frontend carries the
   file and imports it nowhere.
 
 **Compiling.** `compileSource(en)` compiles English and returns its catalog, its problems and the shapes every
@@ -307,7 +306,7 @@ runtime ("The island rule" below).
 |---|---|
 | Worker | `writeFormatData(tags, 'workerd', 'public/_i18n/intl')` (`./build`) writes `<tag>.json` exactly for the languages whose `formatDataSets(tag, 'workerd')` is non-empty, its date data kept to the patterns a Worker keeps (see "Dates in a Worker's add-on languages"). `catalogFor` reads it through `ASSETS` with the catalog and registers it. |
 | Node, at build | `await loadFormatData(tag)` (`./build`) before the build formats in `tag`. |
-| Browser | `writeFormatData(tags, 'browser', outDir, { sets })` writes `<tag>.js`, a module the page's island imports. It registers the page's sets that are off the browser allowlist, `browserFormatDataSets(tag)` (`./build`), and is empty when none is. The allowlist holds, per Tier 0 language, the sets every browser engine the registry probed printed CLDR's data for. |
+| Browser | `writeFormatData(tags, 'browser', outDir, { sets })` writes `<tag>.js`, a module the page's island imports. It registers the page's sets that are off the browser allowlist, `browserFormatDataSets(tag)` (`./build`), and is empty when none is. The allowlist holds, per Tier 0 language, the sets every browser engine the registry probed printed CLDR's data and the pinned FormatJS's output for (a calendar-exception date set: CLDR's data alone). |
 | React Native | The `./react-native` entry, then the active language's data, registered by the `loadIntlData` that `gco-i18n sync` writes (see "React Native"). |
 
 - **Pseudo-locales.** A pseudo page formats by its own tag, so its data follows that tag's language, not its English
@@ -938,7 +937,8 @@ against CLDR alone and keeps the engine's own dates: `registry:build` writes it 
 from cldr-core's `calendarPreferenceData`, each language that is its own date locale mapped to the `-u-ca-` value of
 its region's first calendar where that is not `gregorian` (fa and ps `persian`, th `buddhist`; azb's dates are fa's).
 The region is the tag's own, else its likely-subtags entry's (the full tag's, then its language's), else none. The
-build stops when the cldr-core releases it reads disagree.
+build stops when the cldr-core releases it reads disagree. ps keeps its older mismatch: its static pages print the
+Persian calendar, while workerd, which has no ps dates, and the browsers print FormatJS's Gregorian.
 `test/format-data/formatjs-sets.json` pins, per registry language, the sets the browser module, the Worker's file
 and the Node build load FormatJS data for; `formatjs-sets.integration.test.ts` fails on any change, naming the
 language, the runtime and the set. `registry/probe/<engine>.json` holds the verdicts, the

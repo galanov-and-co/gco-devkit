@@ -115,8 +115,9 @@ const mask = <K extends string>(sets: readonly K[], flags: Readonly<Record<K, bo
 const languageOf = (tag: string): string => tag.split('-')[0] ?? tag;
 
 /**
- * The browser allowlist: per Tier 0 language, the data sets every browser engine the
- * probe measured printed CLDR's data for. A language or set not listed loads its FormatJS data on the page.
+ * The browser allowlist: per Tier 0 language, the data sets every browser engine the probe measured printed CLDR's
+ * data and the pinned FormatJS's output for (a calendar-exception date set: CLDR's data alone). A language or set not
+ * listed loads its FormatJS data on the page.
  */
 export function browserAllowlist(source: RegistrySource): Record<string, DataSet[]> {
   return Object.fromEntries(
