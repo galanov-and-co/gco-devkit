@@ -4,7 +4,6 @@ export type { IntlCapabilityReport, RequiredIntlApi } from './capabilities.js';
 export {
   CatalogNotFoundError,
   CatalogTooLargeError,
-  FormatClassesMissingError,
   I18nError,
   I18nSpecError,
   IntlCapabilityError,
