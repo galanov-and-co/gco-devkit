@@ -254,7 +254,7 @@ describe('check', () => {
     const root = translatedFixture('web-mobile-worker');
     const file = `${component}/src/i18n/catalog.ts`;
     expect(read(root, file)).toContain("from '@galanov-and-co/i18n/workers';");
-    // As an older sync wrote it, with the hash that sync recorded.
+    // A catalogFor module naming another entry, with its hash recorded as a sync's would be.
     const older = read(root, file).replace("'@galanov-and-co/i18n/workers'", "'@galanov-and-co/i18n'");
     writeFileSync(path.join(root, file), older);
     const lock = readLock(path.join(root, 'i18n/translate.lock'));
