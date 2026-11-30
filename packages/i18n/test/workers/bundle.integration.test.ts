@@ -12,7 +12,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 import { formatDataSets } from '../../src/registry/format-data-sets.js';
 import { WALK_TIMEOUT_MS } from '../timeouts.ts';
-import { LOCALES as FULL_LOCALES } from './bundle/worker.ts';
+import { LOCALES } from './bundle/worker.ts';
 
 const PACKAGE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const out = mkdtempSync(path.join(tmpdir(), 'i18n-bundle-'));
@@ -34,7 +34,7 @@ function inputsOf(config: string): string[] {
 
 describe('the fixture Worker’s bundle', () => {
   it('holds the four FormatJS classes and no FormatJS locale data, for a set with a language that loads format data', () => {
-    expect(FULL_LOCALES.filter(loadsFormatData)).toEqual(['ne']);
+    expect(LOCALES.filter(loadsFormatData)).toEqual(['ne']);
     const inputs = inputsOf('wrangler.jsonc');
     // Not vacuous: the metafile lists the Worker's own sources and every class catalogFor registers data with.
     expect(inputs).toContain('../../../src/workers/catalog-for.ts');
