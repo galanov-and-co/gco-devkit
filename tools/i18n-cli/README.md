@@ -60,21 +60,13 @@ with the product set, so `check --base` reads a base an older release synced.
 `src/i18n/catalog.ts` is one line, the `catalogFor` the component's server code imports:
 
 ```ts
-export { catalogFor } from '@galanov-and-co/i18n/workers/lean';
+export { catalogFor } from '@galanov-and-co/i18n/workers';
 ```
 
-`sync` names `@galanov-and-co/i18n/workers/lean` while no language the component ships, pseudo-locales included, loads
-format data in workerd (`formatDataSets(tag, 'workerd')` is empty for each: all of Tier 0), and
-`@galanov-and-co/i18n/workers` from the first language that does. The lean entry is the same `catalogFor` without the
-four FormatJS formatter classes, about 317 kB of script (68 kB gzip) that such a Worker never runs. Import
-`catalogFor` from this module, never from the package: [`bundle-inputs`](#build-gates) refuses the classes in a
-Worker script whose module names the lean entry, and the lean entry in every other.
+Every component names the same entry, whatever languages it ships. A module an i18n 3.x sync wrote naming the
+entry without the FormatJS classes, which 4.0.0 removed, is out of date for `check`, and `sync` rewrites it.
 
-The lean line needs `@galanov-and-co/i18n` 3.1.0, the first release with that entry. The preflight's Versions row
-holds it: on a product whose installed `@galanov-and-co/i18n` is an older minor than the one this tool is built on,
-`sync` writes nothing and names the install to make.
-
-A website gets the file by the same rule, over its own languages. Its server is a Worker script in SSR mode
+A website gets the same file. Its server is a Worker script in SSR mode
 (Astro's Cloudflare adapter), where `src/i18n/server-t/ssr-workers.ts` imports `catalogFor` from it; a static
 website carries the file and imports it nowhere, and its build is the same with it.
 
@@ -861,22 +853,7 @@ Both gates read what a build left, never the spec, so they run on any component'
 nothing, so a gate that checked nothing never passes.
 
 **`bundle-inputs`** refuses a Worker script built from the product's `i18n/`, a built catalog (`_i18n/`), Astro's
-content data store, or FormatJS locale data: a Worker reads all of them through `ASSETS`. It also refuses the four
-FormatJS formatter packages (`@formatjs/intl-datetimeformat`, `intl-listformat`, `intl-numberformat`,
-`intl-relativetimeformat`) where the `src/i18n/catalog.ts` under `--base-dir` names the lean entry: no language the
-Worker ships loads format data, so the classes are in its script only because some file imports `catalogFor` from
-`@galanov-and-co/i18n/workers` directly. The fix is one line, in that file:
-`import { catalogFor } from './i18n/catalog.js';` (by its path from the importing file). A Worker whose
-languages load none, and which took `catalogFor` from the package before this rule, fails the gate on its first build
-after `sync` writes the module, until that import changes. So does a website in SSR mode, whose build runs the gate
-over a record: its import is in `src/i18n/server-t/ssr-workers.ts`.
-
-The other way round, where that module names `@galanov-and-co/i18n/workers`, or there is none under `--base-dir`,
-it refuses the lean entry's own file (`dist/workers/lean.js` of the package): some file imports `catalogFor` from
-`@galanov-and-co/i18n/workers/lean` directly, and that entry throws `FormatClassesMissingError` at runtime for a
-language that loads format data. The fix is the same line. After the count of inputs, the gate prints which of
-the two it applied: the entry the module names and what is refused for it, or that no `src/i18n/catalog.ts` under
-that directory names one, so the classes were not checked.
+content data store, or FormatJS locale data: a Worker reads all of them through `ASSETS`.
 
 The inputs come from the
 esbuild metafile of `wrangler deploy --dry-run --metafile=<f>` (a Worker), or from the record
