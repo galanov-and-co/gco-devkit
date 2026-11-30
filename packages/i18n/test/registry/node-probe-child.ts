@@ -15,7 +15,7 @@ const { codes, scripts } = registryCodes(readFileSync(REGISTRY_YAML, 'utf8'));
 const { inputs } = buildInputs(codes, scripts, cldr);
 const run = runNode(codes, inputs);
 const second = runNodeUnder(SECOND_DEFAULT.lcAll, codes, inputs);
-const formatjs = await pinnedFormatjs(codes, inputs, cldr);
+const formatjs = await pinnedFormatjs(codes, inputs, { cldr });
 const live = toResult('node', run, { codes, cldr, reference: run.raw, wallMs: 0, second: second.raw, formatjs });
 process.stdout.write(
   JSON.stringify({

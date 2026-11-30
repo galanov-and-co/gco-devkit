@@ -23,7 +23,7 @@ const cldr = cldrFromSnapshot(snapshot);
 const { codes, scripts } = registryCodes(readFileSync(REGISTRY_YAML, 'utf8'));
 const { inputs } = buildInputs(codes, scripts, cldr);
 const node = runNode(codes, inputs);
-const nodeJudged = judge(node.raw, codes, cldr, node.raw);
+const nodeJudged = judge(node.raw, codes, { cldr, reference: node.raw });
 
 /** Codes whose data for `set` Node prints as CLDR's own, non-root data. */
 const ownInNode = (set: 'date' | 'number' | 'list'): string[] => codes.filter((c) => nodeJudged[c]?.[set].verdict === 'own');
@@ -35,7 +35,7 @@ describe('a fake engine claiming every language', () => {
   it('is never judged usable where it prints the root date pattern for a language with its own dates', () => {
     const fake = runFake('root', codes, inputs);
     expect(fake.raw.languages['de']?.date.out).toBe('2026 M01 15');
-    const judged = judge(fake.raw, codes, cldr, node.raw);
+    const judged = judge(fake.raw, codes, { cldr, reference: node.raw });
     const own = ownInNode('date');
     expect(own.length).toBeGreaterThan(100);
     for (const code of own) expect(judged[code]?.date.verdict, code).toBe('rootFallback');
@@ -43,7 +43,7 @@ describe('a fake engine claiming every language', () => {
 
   it('is never judged usable where it prints English for a language with its own data', () => {
     const fake = runFake('english', codes, inputs);
-    const judged = judge(fake.raw, codes, cldr, node.raw);
+    const judged = judge(fake.raw, codes, { cldr, reference: node.raw });
     for (const set of ['date', 'list'] as const) {
       // A language whose own CLDR data prints as English's (ug's list is "A, B, and C") is English's twin here.
       const english = JSON.stringify(node.raw.languages['en']?.[set].out);
@@ -62,7 +62,7 @@ describe('a set the engine does not claim (decisions.md PD-139)', () => {
     if (de === undefined) throw new Error('no de output');
     expect(CAPABILITY_SETS.map((set) => nodeJudged['de']?.[set].verdict)).toEqual(['own', 'own', 'own', 'own', 'own', 'cldrRoot']);
     const unclaimed = Object.fromEntries(CAPABILITY_SETS.map((set) => [set, { ...de[set], claimed: false }])) as unknown as typeof de;
-    const judged = judge({ ...node.raw, languages: { ...node.raw.languages, de: unclaimed } }, codes, cldr, node.raw);
+    const judged = judge({ ...node.raw, languages: { ...node.raw.languages, de: unclaimed } }, codes, { cldr, reference: node.raw });
     expect(CAPABILITY_SETS.map((set) => judged['de']?.[set].verdict)).toEqual(CAPABILITY_SETS.map(() => 'hostDefault'));
     expect(USABLE.has('hostDefault')).toBe(false);
   });
@@ -80,8 +80,8 @@ describe('a set the engine does not claim (decisions.md PD-139)', () => {
     expect(nodeJudged['sv']?.collator.verdict).toBe('own');
     const reference = { ...node.raw, languages: { ...node.raw.languages, sv: { ...sv, collator: { ...sv.collator, claimed: false } } } };
     const rootOrdered = { ...node.raw, languages: { ...node.raw.languages, sv: { ...sv, collator: { ...sv.collator, order: sv.collator.rootOrder } } } };
-    expect(judge(rootOrdered, codes, cldr, node.raw)['sv']?.collator.verdict).toBe('rootFallback');
-    expect(judge(rootOrdered, codes, cldr, reference)['sv']?.collator.verdict).toBe('cldrRoot');
+    expect(judge(rootOrdered, codes, { cldr, reference: node.raw })['sv']?.collator.verdict).toBe('rootFallback');
+    expect(judge(rootOrdered, codes, { cldr, reference })['sv']?.collator.verdict).toBe('cldrRoot');
   });
 });
 
@@ -100,11 +100,11 @@ describe('a claimed set whose output moves with the default locale (decisions.md
   });
 
   it('keeps its verdict where the second run prints the same', () => {
-    expect(judge(node.raw, codes, cldr, node.raw, secondWith(null))).toEqual(nodeJudged);
+    expect(judge(node.raw, codes, { cldr, reference: node.raw, second: secondWith(null) })).toEqual(nodeJudged);
   });
 
   it.each(CAPABILITY_SETS)('is hostDefault, never usable, where the second run prints another %s', (set) => {
-    const judged = judge(node.raw, codes, cldr, node.raw, secondWith(set));
+    const judged = judge(node.raw, codes, { cldr, reference: node.raw, second: secondWith(set) });
     expect(USABLE.has(nodeJudged['de']?.[set].verdict ?? 'hostDefault')).toBe(true);
     expect(judged['de']?.[set].verdict).toBe('hostDefault');
     // That set alone: every other verdict stands.
@@ -113,19 +113,19 @@ describe('a claimed set whose output moves with the default locale (decisions.md
 
   it('leaves a set the engine does not claim hostDefault whatever the second run prints', () => {
     expect(node.raw.languages['ny']?.number.claimed).toBe(false);
-    expect(judge(node.raw, codes, cldr, node.raw, secondWith('number'))['ny']?.number.verdict).toBe('hostDefault');
+    expect(judge(node.raw, codes, { cldr, reference: node.raw, second: secondWith('number') })['ny']?.number.verdict).toBe('hostDefault');
   });
 
   it('refuses a second run under the same default locale, or another region of its language, which measures little', () => {
     const own = node.raw.defaultLocale;
     const language = own.split('-')[0] ?? own;
     for (const other of [own, `${language}-ZZ`, language]) {
-      expect(() => judge(node.raw, codes, cldr, node.raw, { ...node.raw, defaultLocale: other })).toThrow(
+      expect(() => judge(node.raw, codes, { cldr, reference: node.raw, second: { ...node.raw, defaultLocale: other } })).toThrow(
         `the runs had the default locales ${own} and ${other}, one language; the second run must start under another`,
       );
     }
     // Arabic regions are one language: an ar-SA host with the ar-EG second default is refused.
-    expect(() => judge({ ...node.raw, defaultLocale: 'ar-SA' }, codes, cldr, node.raw, secondWith(null))).toThrow(/ar-SA and ar-EG, one language/);
+    expect(() => judge({ ...node.raw, defaultLocale: 'ar-SA' }, codes, { cldr, reference: node.raw, second: secondWith(null) })).toThrow(/ar-SA and ar-EG, one language/);
   });
 });
 
@@ -138,7 +138,7 @@ describe('the digits an engine prints', () => {
     const latin = [...bn.number.out].map((ch) => (bengali.includes(ch) ? String(bengali.indexOf(ch)) : ch)).join('');
     expect(latin).toMatch(/^[0-9,.]+$/);
     const raw = { ...node.raw, languages: { ...node.raw.languages, bn: { ...bn, number: { ...bn.number, out: latin } } } };
-    const verdict = judge(raw, codes, cldr, node.raw)['bn']?.number.verdict;
+    const verdict = judge(raw, codes, { cldr, reference: node.raw })['bn']?.number.verdict;
     expect(verdict !== undefined && USABLE.has(verdict)).toBe(false);
   });
 
@@ -147,7 +147,7 @@ describe('the digits an engine prints', () => {
     if (mni === undefined) throw new Error('no mni-Mtei output');
     const day = (out: string): string | undefined => {
       const languages = { ...node.raw.languages, 'mni-Mtei': { ...mni, relativeTime: { ...mni.relativeTime, out } } };
-      return judge({ ...node.raw, languages }, codes, cldr, node.raw)['mni-Mtei']?.relativeTime.verdict;
+      return judge({ ...node.raw, languages }, codes, { cldr, reference: node.raw })['mni-Mtei']?.relativeTime.verdict;
     };
     expect(mni.relativeTime.out).toBe('+৩ d');
     expect(day('+৩ d')).toBe('mismatch');
@@ -159,7 +159,7 @@ describe('the digits an engine prints', () => {
     if (mni === undefined) throw new Error('no mni-Mtei output');
     const date = (out: string): string | undefined => {
       const languages = { ...node.raw.languages, 'mni-Mtei': { ...mni, date: { ...mni.date, claimed: true, out } } };
-      return judge({ ...node.raw, languages }, codes, cldr, node.raw)['mni-Mtei']?.date.verdict;
+      return judge({ ...node.raw, languages }, codes, { cldr, reference: node.raw })['mni-Mtei']?.date.verdict;
     };
     expect(date('꯲꯰꯲꯶ M01 ꯱꯵')).toBe('own');
     expect(date('২০২৬ M01 ১৫')).toBe('rootFallback');
@@ -173,7 +173,7 @@ describe('Hebrew’s list before a Latin item', () => {
     if (he === undefined) throw new Error('no he output');
     const list = (out: [string, string]): string | undefined => {
       const languages = { ...node.raw.languages, he: { ...he, list: { ...he.list, out } } };
-      return judge({ ...node.raw, languages }, codes, cldr, node.raw)['he']?.list.verdict;
+      return judge({ ...node.raw, languages }, codes, { cldr, reference: node.raw })['he']?.list.verdict;
     };
     expect(he.list.out).toEqual(['A ו-B', 'A, B ו-C']);
     expect(list(['A ו-B', 'A, B ו-C'])).toBe('own');
@@ -191,18 +191,18 @@ describe('a format-data set held to the pinned FormatJS (decisions.md decision 8
   const other = { number: '1', date: '2', relativeTime: '3', list: ['4', '5'] } as const;
 
   it('keeps every verdict where FormatJS prints what the engine prints', () => {
-    expect(judge(node.raw, codes, cldr, node.raw, undefined, node.raw)).toEqual(nodeJudged);
+    expect(judge(node.raw, codes, { cldr, reference: node.raw, formatjs: node.raw })).toEqual(nodeJudged);
   });
 
   it.each(['number', 'date', 'relativeTime', 'list'] as const)('is a mismatch where FormatJS prints another %s, and only that set', (set) => {
     expect(nodeJudged['de']?.[set].verdict).toBe('own');
-    const judged = judge(node.raw, codes, cldr, node.raw, undefined, formatjsWith(set, true, other[set]));
+    const judged = judge(node.raw, codes, { cldr, reference: node.raw, formatjs: formatjsWith(set, true, other[set]) });
     expect(judged['de']?.[set].verdict).toBe('mismatch');
     expect({ ...judged, de: { ...judged['de'], [set]: nodeJudged['de']?.[set] } }).toEqual(nodeJudged);
   });
 
   it('keeps its verdict where FormatJS does not claim the language for the set', () => {
-    expect(judge(node.raw, codes, cldr, node.raw, undefined, formatjsWith('date', false, '2'))).toEqual(nodeJudged);
+    expect(judge(node.raw, codes, { cldr, reference: node.raw, formatjs: formatjsWith('date', false, '2') })).toEqual(nodeJudged);
   });
 
   it('judges against CLDR alone the date set of a language whose date locale DATE_CALENDARS names', () => {
@@ -214,9 +214,9 @@ describe('a format-data set held to the pinned FormatJS (decisions.md decision 8
       return { ...node.raw, languages: { ...node.raw.languages, [code]: { ...l, date: { ...l.date, claimed: true, out: '2' } } } };
     };
     expect(nodeJudged['fa']?.date.verdict).toBe('own');
-    const fa = judge(node.raw, codes, cldr, node.raw, undefined, other('fa'), new Set(['fa']));
+    const fa = judge(node.raw, codes, { cldr, reference: node.raw, formatjs: other('fa'), calendarDates: new Set(['fa']) });
     expect(fa['fa']?.date).toEqual(nodeJudged['fa']?.date);
-    const de = judge(node.raw, codes, cldr, node.raw, undefined, other('de'), new Set(['fa']));
+    const de = judge(node.raw, codes, { cldr, reference: node.raw, formatjs: other('de'), calendarDates: new Set(['fa']) });
     expect(de['de']?.date.verdict).toBe('mismatch');
   });
 
@@ -228,7 +228,7 @@ describe('a format-data set held to the pinned FormatJS (decisions.md decision 8
     const de = node.raw.languages['de'];
     const spaced = (de?.date.out ?? '').replace(/ /g, ' ');
     expect(spaced).not.toBe(de?.date.out);
-    expect(judge(node.raw, codes, cldr, node.raw, undefined, formatjsWith('date', true, spaced))).toEqual(nodeJudged);
+    expect(judge(node.raw, codes, { cldr, reference: node.raw, formatjs: formatjsWith('date', true, spaced) })).toEqual(nodeJudged);
   });
 });
 

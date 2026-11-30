@@ -178,7 +178,7 @@ describe('capabilities', () => {
     expect(run.build, 'the node column was probed on another build: re-run registry:probe').toBe(node?.build);
     const second = runNodeUnder(SECOND_DEFAULT.lcAll, codes, inputs);
     expect(second.raw.defaultLocale).toBe(node?.secondDefaultLocale);
-    const formatjs = await pinnedFormatjs(codes, inputs, cldr);
+    const formatjs = await pinnedFormatjs(codes, inputs, { cldr });
     const live = toResult('node', run, { codes, cldr, reference: run.raw, wallMs: 0, second: second.raw, formatjs });
     expect(live.moved).toEqual(node?.moved);
     const moved: string[] = [];

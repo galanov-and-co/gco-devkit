@@ -194,23 +194,30 @@ export function buildInputs(
   return { inputs, crossScript };
 }
 
-/**
- * Judge `raw` for every code. `reference` is Node's own raw output on the same inputs: its collation order is
- * CLDR's, since Node's full ICU carries the CLDR the judging data comes from. `second` is the same engine build's
- * raw output under a second default locale; without it no set is judged for moving with the default. The second
- * default must be of another language: two regions of one language (`ar-SA` and `ar-EG`) print mostly the same.
- * `formatjs` is the pinned FormatJS's raw output on the same inputs (`runFormatjs`); without it no set is held to it.
- * `calendarDates` are the codes whose date set is not held to it, whose date locale `DATE_CALENDARS` names.
- */
-export function judge(
-  raw: RawProbe,
-  codes: readonly string[],
-  cldr: Cldr,
-  reference: RawProbe,
-  second?: RawProbe,
-  formatjs?: RawProbe,
-  calendarDates: ReadonlySet<string> = new Set(),
-): Judged {
+/** What `judge` holds an engine's raw output to. */
+export interface JudgeOptions {
+  /** The CLDR the verdicts are judged against. */
+  readonly cldr: Cldr;
+  /**
+   * Node's own raw output on the same inputs: its collation order is CLDR's, since Node's full ICU carries the CLDR
+   * the judging data comes from.
+   */
+  readonly reference: RawProbe;
+  /**
+   * The same engine build's raw output under a second default locale; without it no set is judged for moving with
+   * the default. The second default must be of another language: two regions of one language (`ar-SA` and `ar-EG`)
+   * print mostly the same.
+   */
+  readonly second?: RawProbe;
+  /** The pinned FormatJS's raw output on the same inputs (`runFormatjs`); without it no set is held to it. */
+  readonly formatjs?: RawProbe;
+  /** The codes whose date set is not held to `formatjs`, whose date locale `DATE_CALENDARS` names; none by default. */
+  readonly calendarDates?: ReadonlySet<string>;
+}
+
+/** Judge `raw` for every code. */
+export function judge(raw: RawProbe, codes: readonly string[], options: JudgeOptions): Judged {
+  const { cldr, reference, second, formatjs, calendarDates = new Set<string>() } = options;
   const languageOf = (tag: string): string => (tag.split('-')[0] ?? tag).toLowerCase();
   if (second !== undefined && languageOf(second.defaultLocale) === languageOf(raw.defaultLocale)) {
     throw new Error(

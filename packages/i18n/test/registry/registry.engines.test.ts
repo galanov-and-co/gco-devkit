@@ -48,7 +48,7 @@ const cldr = openCldr(CLDR_SNAPSHOT);
 const { codes, scripts } = registryCodes(readFileSync(REGISTRY_YAML, 'utf8'));
 const { inputs } = buildInputs(codes, scripts, cldr);
 const reference = runNode(codes, inputs).raw;
-const formatjs = pinnedFormatjs(codes, inputs, cldr);
+const formatjs = pinnedFormatjs(codes, inputs, { cldr });
 
 function committed(engine: LiveEngine): CommittedProbe {
   return JSON.parse(readFileSync(path.join(PROBE_DIR, `${engine}.json`), 'utf8')) as CommittedProbe;

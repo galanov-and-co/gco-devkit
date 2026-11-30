@@ -62,12 +62,14 @@ export function calendarDates(codes: readonly string[]): ReadonlySet<string> {
   return new Set(codes.filter((code) => dateLocale(code) in DATE_CALENDARS));
 }
 
-/** The pinned FormatJS's run of `codes` (`runFormatjs`, CLDR aliases from `cldr`); `dir` defaults to this package's node_modules. */
+/**
+ * The pinned FormatJS's run of `codes` (`runFormatjs`), CLDR aliases from `cldr`, FormatJS from `dir`: this package's
+ * node_modules by default.
+ */
 export function pinnedFormatjs(
   codes: readonly string[],
   inputs: Parameters<typeof runFormatjs>[2],
-  cldr: Cldr,
-  dir = path.join(packageRoot, 'node_modules'),
+  { cldr, dir = path.join(packageRoot, 'node_modules') }: { readonly cldr: Cldr; readonly dir?: string },
 ): ReturnType<typeof runFormatjs> {
   return runFormatjs(dir, codes, inputs, (code) => cldr.localeName(code) ?? code);
 }
@@ -139,7 +141,7 @@ export function toResult(engine: string, run: EngineRun, judging: Judging): Prob
   if (run.raw.registryCodes !== codes.length || Object.keys(run.raw.languages).length !== codes.length) {
     throw new Error(`${engine} returned ${Object.keys(run.raw.languages).length} of ${codes.length} languages`);
   }
-  const judged = judge(run.raw, codes, cldr, reference, second, formatjs?.raw, calendarDates(codes));
+  const judged = judge(run.raw, codes, { cldr, reference, second, formatjs: formatjs?.raw, calendarDates: calendarDates(codes) });
   const moved: ProbeResult['moved'] = {};
   const verdicts: ProbeResult['verdicts'] = {};
   const details: ProbeResult['details'] = {};
@@ -238,7 +240,7 @@ async function run(args: string[]): Promise<void> {
   const reference = runNode(codes, inputs).raw;
   // A native engine's format-data sets are held to the pinned FormatJS (decisions.md decision 83).
   const formatjs = ['node', 'workerd', 'chromium', 'webkit', 'gecko', 'chrome-android'].includes(engine)
-    ? await pinnedFormatjs(codes, inputs, cldr, option(args, 'formatjs'))
+    ? await pinnedFormatjs(codes, inputs, { cldr, dir: option(args, 'formatjs') })
     : undefined;
   const started = performance.now();
   let result: EngineRun;
@@ -270,7 +272,7 @@ async function run(args: string[]): Promise<void> {
       break;
     }
     case 'formatjs': {
-      const r = await pinnedFormatjs(codes, inputs, cldr, option(args, 'formatjs'));
+      const r = await pinnedFormatjs(codes, inputs, { cldr, dir: option(args, 'formatjs') });
       result = r;
       extra = { files: r.files, loadErrors: r.loadErrors };
       break;
