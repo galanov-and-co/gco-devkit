@@ -8,9 +8,9 @@
  *     chromium|webkit|gecko  --playwright <node_modules holding playwright>
  *     chrome-android --playwright <node_modules> --cdp <DevTools endpoint>
  *     formatjs       --formatjs <node_modules holding @formatjs/* and esbuild>
+ *     fake-english|fake-root                 the negative controls: a fake Intl claiming every language
  *   Every engine but formatjs and the fakes is judged against the package's own pinned FormatJS: its number,
  *   date, relativeTime and list are usable only where they print what that FormatJS prints (decisions.md decision 83).
- *     fake-english|fake-root                 the negative controls: a fake Intl claiming every language
  *   node scripts/registry-probe.ts write --cldr <dir> <result.json>...
  *     one result per registry engine (node workerd chromium webkit gecko hermes-ios hermes-android); writes the
  *     registry fields and the committed verdicts, `registry/probe/<engine>.json`
@@ -238,10 +238,10 @@ async function run(args: string[]): Promise<void> {
   const { codes, scripts } = registryCodes(readFileSync(REGISTRY_YAML, 'utf8'));
   const { inputs } = buildInputs(codes, scripts, cldr);
   const reference = runNode(codes, inputs).raw;
-  // A native engine's format-data sets are held to the pinned FormatJS (decisions.md decision 83).
-  const formatjs = ['node', 'workerd', 'chromium', 'webkit', 'gecko', 'chrome-android'].includes(engine)
-    ? await pinnedFormatjs(codes, inputs, { cldr })
-    : undefined;
+  // Every engine but FormatJS itself and the fakes has its format-data sets held to the pinned FormatJS
+  // (decisions.md decision 83).
+  const formatjs =
+    engine === 'formatjs' || engine.startsWith('fake-') ? undefined : await pinnedFormatjs(codes, inputs, { cldr });
   const started = performance.now();
   let result: EngineRun;
   let second: EngineRun | undefined;
