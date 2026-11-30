@@ -218,6 +218,12 @@ describe('a format-data set held to the pinned FormatJS (decisions.md decision 8
     expect(fa['fa']?.date).toEqual(nodeJudged['fa']?.date);
     const de = judge(node.raw, codes, { cldr, reference: node.raw, formatjs: other('de'), calendarDates: new Set(['fa']) });
     expect(de['de']?.date.verdict).toBe('mismatch');
+    // The exception covers fa's date set alone: its list, which FormatJS prints otherwise here, is still held to it.
+    const l = node.raw.languages['fa'];
+    if (l === undefined) throw new Error('no fa output');
+    const faList = { ...node.raw, languages: { ...node.raw.languages, fa: { ...l, list: { ...l.list, claimed: true, out: ['4', '5'] as const } } } };
+    const list = judge(node.raw, codes, { cldr, reference: node.raw, formatjs: faList, calendarDates: new Set(['fa']) });
+    expect(list['fa']?.list.verdict).toBe('mismatch');
   });
 
   it('names fa, azb, ps and th for the calendar exception, from DATE_CALENDARS through each date locale', () => {
