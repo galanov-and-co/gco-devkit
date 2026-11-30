@@ -2,7 +2,7 @@
  * `pnpm -C packages/i18n registry:probe`: measure what each engine prints, and
  * write the registry's `plurals`, `cldr`, `capabilities` and `probed` from it.
  *
- *   node scripts/registry-probe.ts run <engine> --cldr <dir> --out <file> [--formatjs <dir>] [engine options]
+ *   node scripts/registry-probe.ts run <engine> --cldr <dir> --out <file> --formatjs <dir> [engine options]
  *     node                                   this Node
  *     workerd        --workerd <bin> --compat <date>
  *     chromium|webkit|gecko  --playwright <node_modules holding playwright>

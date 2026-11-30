@@ -112,7 +112,8 @@ async function againstCommitted(engine: (typeof LIVE_ENGINES)[number], run: Engi
 
 /** How WebKit's column is re-probed: on macOS, never on Linux (decisions.md PD-70). */
 const WEBKIT_REPROBE =
-  'on macOS: node scripts/registry-probe.ts run webkit --cldr "$CLDR" --out webkit.json --playwright "$PWD/probe-engines/node_modules", ' +
+  'on macOS: node scripts/registry-probe.ts run webkit --cldr "$CLDR" --out webkit.json --formatjs node_modules ' +
+  '--playwright "$PWD/probe-engines/node_modules", ' +
   'then registry-probe.ts write and pnpm registry:build (README "Re-probing the engines")';
 
 describe.each(LIVE_ENGINES)('%s, probed live', (engine) => {
