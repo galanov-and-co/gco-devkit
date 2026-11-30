@@ -347,8 +347,6 @@ runtime ("The island rule" below).
 - **Where the compiled module registers.** It registers only in a browser (`typeof document !== 'undefined'`).
   Astro renders a `client:load` island in Node at build, and a page formatting other number types as props keeps
   Node's own data. `writeFormatData`'s browser module registers wherever it is imported.
-- **SSR.** In a server-rendered Astro build on Cloudflare, pages render in workerd, where nothing yet loads
-  format data for props or islands.
 
 ### Languages FormatJS no longer ships
 
@@ -931,13 +929,14 @@ unit, short date, long time-zone name, relative day and list sample compared bet
 a `false` set, so it formats through FormatJS. A claimed number, date, relative-time or list set must also print
 what the pinned FormatJS prints on the same samples (`U+202F` folded as for CLDR), else it is `mismatch`: FormatJS
 carries CLDR 49 and the engines CLDR 48, so a set where the two differ formats through FormatJS in that engine, and a
-page's server render, its static twin and its islands print one CLDR release (decisions.md PD-84 and decision 83).
+page's server render, its static twin and its islands print one CLDR release.
 FormatJS prints every calendar as the Gregorian, so a date set whose date locale `DATE_CALENDARS` names is judged
 against CLDR alone and keeps the engine's own dates: `registry:build` writes it into `src/registry/format.generated.ts`
-from cldr-core's `calendarPreferenceData`, each language that is its own date locale mapped to the `-u-ca-` value of
-its region's first calendar where that is not `gregorian` (fa and ps `persian`, th `buddhist`; azb's dates are fa's).
+from cldr-core's `calendarPreferenceData`, each language's date locale (its `format_locale` where its date set is
+missing, else its code) mapped to the `-u-ca-` value of its region's first calendar where that is not `gregorian` (fa
+and ps `persian`, th `buddhist`; azb's dates are fa's).
 The region is the tag's own, else its likely-subtags entry's (the full tag's, then its language's), else none. The
-build stops when the cldr-core releases it reads disagree. ps keeps its older mismatch: its static pages print the
+build stops when the cldr-core releases it reads disagree. ps's dates differ by surface: its static pages print the
 Persian calendar, while workerd, which has no ps dates, and the browsers print FormatJS's Gregorian.
 `test/format-data/formatjs-sets.json` pins, per registry language, the sets the browser module, the Worker's file
 and the Node build load FormatJS data for; `formatjs-sets.integration.test.ts` fails on any change, naming the
