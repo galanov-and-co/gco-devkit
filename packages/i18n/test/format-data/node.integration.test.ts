@@ -29,9 +29,9 @@ const NODE_GAPS = LANGUAGES.map((l) => l.code).filter((code) => formatDataSets(c
 describe('loadFormatData routes Node through FormatJS for the sets Node lacks', () => {
   // 41 and 27 before decision 78: ht, ny, myv, ss's kin and the rest now format a set as a format_locale Node prints.
   // 33 and 24 before decision 83: a set Node prints otherwise than the pinned FormatJS now formats through it.
-  it('covers the 44: the 33 with CLDR plural rules and 11 of the 46', () => {
-    expect(NODE_GAPS).toHaveLength(44);
-    expect(NODE_GAPS.filter((code) => LANGUAGES.find((l) => l.code === code)?.plurals === 'cldr')).toHaveLength(33);
+  it('covers the 41: the 31 with CLDR plural rules and 10 of the 46', () => {
+    expect(NODE_GAPS).toHaveLength(41);
+    expect(NODE_GAPS.filter((code) => LANGUAGES.find((l) => l.code === code)?.plurals === 'cldr')).toHaveLength(31);
   });
 
   it('formats every listed set of each through the FormatJS class, as FormatJS prints its resolved locale', async () => {
@@ -53,8 +53,8 @@ describe('loadFormatData routes Node through FormatJS for the sets Node lacks', 
         checked.push(`${code}.${set}`);
       }
     }
-    // Not vacuous: 70 sets across the 44.
-    expect(checked).toHaveLength(70);
+    // Not vacuous: 67 sets across the 41.
+    expect(checked).toHaveLength(67);
   }, WALK_TIMEOUT_MS);
 
   it('keeps the engine’s own Intl for a set Node prints', async () => {

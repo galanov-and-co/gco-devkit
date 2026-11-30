@@ -38,6 +38,7 @@ import { SECOND_DEFAULT, runFake, runFormatjs, runNode, runNodeUnder, runPlaywri
 import type { EngineRun } from './probe/engines.ts';
 import { USABLE, buildInputs, judge, verdictCounts } from './probe/judge.ts';
 import type { Verdict } from './probe/judge.ts';
+import { DATE_CALENDARS, FORMAT_PROXIES } from '../src/registry/format.generated.ts';
 import { CAPABILITY_SETS, DATA_SETS, ENGINES } from './registry/source.ts';
 import type { CapabilitySet, Engine } from './registry/source.ts';
 
@@ -46,6 +47,20 @@ export const REGISTRY_YAML = path.join(packageRoot, 'registry', 'languages.yaml'
 /** The committed probe record: the CLDR snapshot the verdicts were judged against, and one verdict file per engine. */
 export const PROBE_DIR = path.join(packageRoot, 'registry', 'probe');
 export const CLDR_SNAPSHOT = path.join(PROBE_DIR, 'cldr.json');
+
+/**
+ * The codes whose date set is judged against CLDR alone: those whose date locale, as `resolveFormatLocale(code,
+ * 'date')` gives it for a registry code, writes dates in a calendar the pinned FormatJS cannot print
+ * (`DATE_CALENDARS`, decision 83). azb's date locale is fa.
+ */
+export function calendarDates(codes: readonly string[]): ReadonlySet<string> {
+  const date = 1 << DATA_SETS.indexOf('date');
+  const dateLocale = (code: string): string => {
+    const [formatLocale, missing] = FORMAT_PROXIES[code] ?? [null, 0];
+    return (missing & date) !== 0 && formatLocale !== null ? formatLocale : code;
+  };
+  return new Set(codes.filter((code) => dateLocale(code) in DATE_CALENDARS));
+}
 
 /** The pinned FormatJS's run of `codes` (`runFormatjs`, CLDR aliases from `cldr`); `dir` defaults to this package's node_modules. */
 export function pinnedFormatjs(
@@ -124,7 +139,7 @@ export function toResult(engine: string, run: EngineRun, judging: Judging): Prob
   if (run.raw.registryCodes !== codes.length || Object.keys(run.raw.languages).length !== codes.length) {
     throw new Error(`${engine} returned ${Object.keys(run.raw.languages).length} of ${codes.length} languages`);
   }
-  const judged = judge(run.raw, codes, cldr, reference, second, formatjs?.raw);
+  const judged = judge(run.raw, codes, cldr, reference, second, formatjs?.raw, calendarDates(codes));
   const moved: ProbeResult['moved'] = {};
   const verdicts: ProbeResult['verdicts'] = {};
   const details: ProbeResult['details'] = {};

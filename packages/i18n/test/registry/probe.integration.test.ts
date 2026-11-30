@@ -13,7 +13,7 @@ import { runFake, runNode } from '../../scripts/probe/engines.ts';
 import { assembleRun, judgeArguments, judgeRuns, keptAnswers, runArguments } from '../../scripts/probe/hermes-app.ts';
 import type { Answer, HermesRun } from '../../scripts/probe/hermes-app.ts';
 import { USABLE, buildInputs, judge } from '../../scripts/probe/judge.ts';
-import { CLDR_SNAPSHOT, REGISTRY_YAML, registryCodes, writeProbe } from '../../scripts/registry-probe.ts';
+import { CLDR_SNAPSHOT, REGISTRY_YAML, calendarDates, registryCodes, writeProbe } from '../../scripts/registry-probe.ts';
 import type { ProbeResult } from '../../scripts/registry-probe.ts';
 import { CAPABILITY_SETS, ENGINES } from '../../src/registry/sets.js';
 import type { Engine } from '../../src/registry/sets.js';
@@ -203,6 +203,25 @@ describe('a format-data set held to the pinned FormatJS (decisions.md decision 8
 
   it('keeps its verdict where FormatJS does not claim the language for the set', () => {
     expect(judge(node.raw, codes, cldr, node.raw, undefined, formatjsWith('date', false, '2'))).toEqual(nodeJudged);
+  });
+
+  it('judges against CLDR alone the date set of a language whose date locale DATE_CALENDARS names', () => {
+    // FormatJS prints only the Gregorian calendar, so fa's dates keep the engine's Persian calendar wherever its
+    // Gregorian sample matches CLDR; de's date set, with no calendar named, is still held to FormatJS.
+    const other = (code: string): typeof node.raw => {
+      const l = node.raw.languages[code];
+      if (l === undefined) throw new Error(`no ${code} output`);
+      return { ...node.raw, languages: { ...node.raw.languages, [code]: { ...l, date: { ...l.date, claimed: true, out: '2' } } } };
+    };
+    expect(nodeJudged['fa']?.date.verdict).toBe('own');
+    const fa = judge(node.raw, codes, cldr, node.raw, undefined, other('fa'), new Set(['fa']));
+    expect(fa['fa']?.date).toEqual(nodeJudged['fa']?.date);
+    const de = judge(node.raw, codes, cldr, node.raw, undefined, other('de'), new Set(['fa']));
+    expect(de['de']?.date.verdict).toBe('mismatch');
+  });
+
+  it('names fa, azb, ps and th for the calendar exception, from DATE_CALENDARS through each date locale', () => {
+    expect([...calendarDates(codes)].sort()).toEqual(['azb', 'fa', 'ps', 'th']);
   });
 
   it('folds U+202F in a date, as the CLDR comparison does', () => {

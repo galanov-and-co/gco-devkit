@@ -93,9 +93,9 @@ describe('formatDataSets', () => {
     expect(() => formatDataLanguage('pa-Arab-XB')).toThrow('"pa-Arab-XB" has no registry language');
   });
 
-  it('gives workerd 109 files, 107 of them with dates', () => {
+  it('gives workerd 107 files, 105 of them with dates', () => {
     const lists = LANGUAGES.map((l) => formatDataSets(l.code, 'workerd'));
-    expect(lists.filter((sets) => sets.length > 0)).toHaveLength(109);
-    expect(lists.filter((sets) => sets.includes('date'))).toHaveLength(107);
+    expect(lists.filter((sets) => sets.length > 0)).toHaveLength(107);
+    expect(lists.filter((sets) => sets.includes('date'))).toHaveLength(105);
   });
 });

@@ -11,12 +11,13 @@
  *   parent-locale tables the matcher reads, limited to the registry's languages;
  * - `src/registry/format.generated.ts` for `.`: the `format_locale` and missing data sets of each language CLDR
  *   or the pinned FormatJS install (with the carried files) lacks a set for, the languages whose plural rules are `other` only, and the plural locale of each language
- *   some probed engine does not claim for `Intl.PluralRules`.
+ *   some probed engine does not claim for `Intl.PluralRules`, and the date locales whose calendar is not Gregorian.
  *
  * The alias, likely-subtags and parent-locale tables come from the `cldr-core` devDependency, pinned to the CLDR the probe
  * judged against (`registry/probe/cldr.json`); a mismatch is refused. The plural locales come from the plural tables of
  * each release in `CLDR_RELEASES` (that one and newer ones, decision 81) and from the claims in
- * `registry/probe/<engine>.json`.
+ * `registry/probe/<engine>.json`; the date calendars from the likely subtags and calendar preferences of each release
+ * (decision 83).
  */
 
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -37,7 +38,7 @@ export const FORMAT_MODULE = path.join(packageRoot, 'src', 'registry', 'format.g
 const PROBE_DIR = path.join(packageRoot, 'registry', 'probe');
 const CLDR_SNAPSHOT = path.join(PROBE_DIR, 'cldr.json');
 
-/** The three `cldr-core` supplemental tables the matcher reads. */
+/** The `cldr-core` supplemental tables the matcher, the plural locales and the date calendars read. */
 export interface CldrCore {
   readonly version: string;
   /** `likelySubtags.json`: `zh-TW` → `zh-Hant-TW`. */
@@ -52,6 +53,8 @@ export interface CldrCore {
     readonly ordinal: Readonly<Record<string, Readonly<Record<string, string>>>>;
     readonly ranges: Readonly<Record<string, Readonly<Record<string, string>>>>;
   };
+  /** `calendarPreferenceData.json`: per region, its calendars by preference (`TH` → `buddhist`, `gregorian`). */
+  readonly calendarPreference: Readonly<Record<string, readonly string[]>>;
 }
 
 /**
@@ -89,6 +92,9 @@ export function readCldrCore(release: (typeof CLDR_RELEASES)[number] = CLDR_RELE
   const cardinal = require(`${release}/supplemental/plurals.json`) as { supplemental: { 'plurals-type-cardinal': Table } };
   const ordinal = require(`${release}/supplemental/ordinals.json`) as { supplemental: { 'plurals-type-ordinal': Table } };
   const ranges = require(`${release}/supplemental/pluralRanges.json`) as { supplemental: { plurals: Table } };
+  const calendars = require(`${release}/supplemental/calendarPreferenceData.json`) as {
+    supplemental: { calendarPreferenceData: Record<string, string[]> };
+  };
   return {
     version,
     likelySubtags: likely.supplemental.likelySubtags,
@@ -99,6 +105,7 @@ export function readCldrCore(release: (typeof CLDR_RELEASES)[number] = CLDR_RELE
       ordinal: ordinal.supplemental['plurals-type-ordinal'],
       ranges: ranges.supplemental.plurals,
     },
+    calendarPreference: calendars.supplemental.calendarPreferenceData,
   };
 }
 
@@ -400,6 +407,69 @@ function missingMask(l: SourceLanguage): number {
   );
 }
 
+/** A tag's region subtag, uppercased; `undefined` where it has none before an extension. */
+function regionOf(tag: string): string | undefined {
+  for (const subtag of tag.split('-').slice(1)) {
+    if (subtag.length === 1) return undefined;
+    if (/^([a-z]{2}|\d{3})$/i.test(subtag)) return subtag.toUpperCase();
+  }
+  return undefined;
+}
+
+/** CLDR's calendar names whose BCP 47 `-u-ca-` value differs (UTS #35, Unicode Calendar Identifier). */
+const CALENDAR_VALUES: Readonly<Record<string, string>> = { gregorian: 'gregory', 'ethiopic-amete-alem': 'ethioaa' };
+
+/**
+ * The calendar `locale` writes dates in under `core`, as a `-u-ca-` value, where it is not Gregorian. The locale's
+ * calendar region is, in order: its own region; else the region of its entry in the likely subtags, the full tag's
+ * (`pa-Arab`) then its language's (`pa`); else none, and the locale has no calendar here. There is no `und` fallback:
+ * a language CLDR keeps no likely subtags for (`kmr`, `diq`) is not given the root's region. The region's first
+ * calendar in `calendarPreferenceData` decides, `001`'s for a region it does not list.
+ */
+function dateCalendar(locale: string, core: CldrCore): string | undefined {
+  const base = locale.split(/-[a-z0-9]-/i)[0] ?? locale;
+  const likely = core.likelySubtags[base] ?? core.likelySubtags[languageOf(base)];
+  const region = regionOf(base) ?? (likely === undefined ? undefined : regionOf(likely));
+  if (region === undefined) return undefined;
+  const first = (core.calendarPreference[region] ?? core.calendarPreference['001'])?.[0];
+  return first === undefined || first === 'gregorian' ? undefined : (CALENDAR_VALUES[first] ?? first);
+}
+
+/**
+ * Per locale of `locales` whose calendar is not Gregorian, that calendar as a `-u-ca-` value (`dateCalendar`). It must
+ * be the same under every release in `cores`, as the plural locales are; a locale where two releases differ stops the
+ * build, naming the locale and both releases.
+ */
+export function dateCalendarsOf(locales: readonly string[], cores: readonly CldrCore[]): Record<string, string> {
+  const calendars: Record<string, string> = {};
+  for (const locale of locales) {
+    const values = cores.map((core) => dateCalendar(locale, core));
+    const differing = values.findIndex((value) => value !== values[0]);
+    if (differing !== -1) {
+      throw new Error(
+        `DATE_CALENDARS ${locale}: ${values[0] ?? 'gregorian'} under cldr-core ${cores[0]?.version ?? '?'} and ` +
+          `${values[differing] ?? 'gregorian'} under ${cores[differing]?.version ?? '?'}; the releases in CLDR_RELEASES ` +
+          'must agree on a date calendar',
+      );
+    }
+    if (values[0] !== undefined) calendars[locale] = values[0];
+  }
+  return calendars;
+}
+
+/**
+ * The date calendars: per registry language that is its own date locale (its date set is not missing), the calendar
+ * its dates are written in, where that is not Gregorian (`dateCalendarsOf`). A language whose date locale is another's
+ * (azb formats dates as fa) adds no entry; it reads its date locale's.
+ */
+export function dateCalendars(source: RegistrySource, cores: readonly CldrCore[]): Record<string, string> {
+  const date = 1 << DATA_SETS.indexOf('date');
+  return dateCalendarsOf(
+    source.languages.filter((l) => (missingMask(l) & date) === 0).map((l) => l.code),
+    cores,
+  );
+}
+
 export function generateFormatModule(source: RegistrySource, cores: readonly CldrCore[], claims: PluralClaims): string {
   const proxies = source.languages
     .map((l) => [l.code, l.formatLocale ?? null, missingMask(l)] as const)
@@ -437,6 +507,16 @@ export function generateFormatModule(source: RegistrySource, cores: readonly Cld
     ' */',
     `export const PLURAL_LOCALES: Readonly<Record<string, string>> = {\n${pluralLocales(source, cores, claims)
       .locales.map(([code, locale]) => `  ${json(code)}: ${json(locale)},`)
+      .join('\n')}\n};`,
+    '',
+    '/**',
+    ' * Per date locale (`resolveFormatLocale(code, \'date\')`) whose calendar is not Gregorian: that calendar, as a',
+    " * `-u-ca-` value, the first in cldr-core's `calendarPreferenceData` for the locale's region (its own, else its",
+    ' * likely subtags\'), the same under each release in `CLDR_RELEASES`. The pinned FormatJS prints only the',
+    ' * Gregorian calendar, so the probe judges these locales\' date sets against CLDR alone (decision 83).',
+    ' */',
+    `export const DATE_CALENDARS: Readonly<Record<string, string>> = {\n${Object.entries(dateCalendars(source, cores))
+      .map(([locale, calendar]) => `  ${json(locale)}: ${json(calendar)},`)
       .join('\n')}\n};`,
     '',
   ].join('\n');

@@ -1,9 +1,9 @@
 {
   "engine": "workerd",
   "build": "workerd 2026-11-12 (compatibility date 2026-11-12)",
-  "measuredAt": "2026-11-27T16:25:02.877Z",
+  "measuredAt": "2026-11-30T14:11:05.424Z",
   "judgedAgainst": "CLDR 48.0.0 (cldr-json), format-data sets also against formatjs intl-getcanonicallocales@3.3.1 intl-locale@5.4.3 intl-pluralrules@7.1.0 intl-numberformat@10.1.0 intl-datetimeformat@8.2.0 intl-relativetimeformat@13.0.3 intl-listformat@9.1.0 in node v26.9.0 (collator native); collator reference node v26.9.0 ICU 78.3",
-  "wallMs": 1918,
+  "wallMs": 1035,
   "defaultLocale": "en-US",
   "secondDefaultLocale": "ar-EG",
   "sets": [
@@ -19,7 +19,7 @@
     "de": ["own","own","own","own","own","cldrRoot"],
     "en": ["own","cldrRoot","own","own","own","cldrRoot"],
     "es": ["own","own","own","own","own","own"],
-    "fa": ["own","own","mismatch","own","own","own"],
+    "fa": ["own","own","own","own","own","own"],
     "fr": ["own","own","own","own","own","cldrRoot"],
     "hi": ["own","own","own","own","mismatch","own"],
     "id": ["cldrRoot","own","own","own","own","cldrRoot"],

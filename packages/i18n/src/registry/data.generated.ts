@@ -14,7 +14,7 @@ export const LANGUAGE_ROWS: readonly LanguageRow[] = [
   ["de","German","Deutsch",0,"Latn","ltr","cldr",null,31,[63,63,63,63,63,63,63],"deu_Latn","on",["deu_Latn"]],
   ["en","English","English",0,"Latn","ltr","cldr",null,31,[63,63,63,63,63,63,63],"eng_Latn","on",["eng_Latn"]],
   ["es","Spanish","Español",0,"Latn","ltr","cldr",null,31,[63,63,63,63,63,63,63],"spa_Latn","on",["spa_Latn"]],
-  ["fa","Persian","فارسی",0,"Arab","rtl","cldr",null,31,[59,59,59,43,59,27,59],"fas_Arab","on",["fas_Arab"]],
+  ["fa","Persian","فارسی",0,"Arab","rtl","cldr",null,31,[63,63,63,47,63,27,59],"fas_Arab","on",["fas_Arab"]],
   ["fr","French","Français",0,"Latn","ltr","cldr",null,31,[63,63,63,63,63,63,63],"fra_Latn","on",["fra_Latn"]],
   ["hi","Hindi","हिन्दी",0,"Deva","ltr","cldr",null,31,[47,47,47,47,47,15,47],"hin_Deva","on",["hin_Deva"]],
   ["id","Indonesian","Bahasa Indonesia",0,"Latn","ltr","cldr",null,31,[63,63,63,63,63,63,63],"ind_Latn","on",["ind_Latn"]],
@@ -68,7 +68,7 @@ export const LANGUAGE_ROWS: readonly LanguageRow[] = [
   ["nl","Dutch","Nederlands",1,"Latn","ltr","cldr",null,31,[63,63,63,63,63,63,63],"nld_Latn","on",["nld_Latn"]],
   ["or","Odia","ଓଡ଼ିଆ",1,"Orya","ltr","cldr",null,31,[63,1,1,59,31,31,63],"ory_Orya","on",["ory_Orya"]],
   ["pa","Punjabi (Gurmukhi)","ਪੰਜਾਬੀ",1,"Guru","ltr","cldr",null,31,[63,1,1,63,63,31,63],"pan_Guru","on",["pan_Guru"]],
-  ["ps","Pashto","پښتو",1,"Arab","rtl","cldr",null,31,[59,1,1,43,59,27,59],"pbt_Arab","on",["pbt_Arab"]],
+  ["ps","Pashto","پښتو",1,"Arab","rtl","cldr",null,31,[63,1,1,47,63,27,59],"pbt_Arab","on",["pbt_Arab"]],
   ["pt-PT","Portuguese (Portugal)","Português (Portugal)",1,"Latn","ltr","cldr",null,31,[63,63,63,63,63,63,63],"por_Latn","on",["por_Latn"]],
   ["ro","Romanian","Română",1,"Latn","ltr","cldr",null,31,[63,63,63,63,63,31,63],"ron_Latn","on",["ron_Latn"]],
   ["si","Sinhala","සිංහල",1,"Sinh","ltr","cldr",null,31,[63,1,1,63,63,31,63],"sin_Sinh","on",["sin_Sinh"]],
@@ -335,11 +335,11 @@ export const EXCLUDED_ROWS: readonly ExcludedRow[] = [
 ];
 
 export const PROBED_ROWS: readonly ProbedRow[] = [
-  ["node","node v26.9.0 (ICU 78.3, CLDR 48.0)","2026-11-27T16:24:48.409Z"],
-  ["workerd","workerd 2026-11-12 (compatibility date 2026-11-12)","2026-11-27T16:25:02.877Z"],
-  ["chromium","chromium 158.0.8127.18","2026-11-27T16:25:18.526Z"],
-  ["webkit","webkit 27.2 (playwright webkit v2388)","2026-11-27T16:25:35.716Z"],
-  ["gecko","firefox 159.0","2026-11-27T16:25:56.775Z"],
+  ["node","node v26.9.0 (ICU 78.3, CLDR 48.0)","2026-11-30T14:10:58.826Z"],
+  ["workerd","workerd 2026-11-12 (compatibility date 2026-11-12)","2026-11-30T14:11:05.424Z"],
+  ["chromium","chromium 158.0.8127.18","2026-11-30T14:11:13.942Z"],
+  ["webkit","webkit 27.2 (playwright webkit v2388)","2026-11-30T14:11:24.752Z"],
+  ["gecko","firefox 159.0","2026-11-30T14:11:35.464Z"],
   ["hermes-ios","hermes {\"Bytecode Version\":99,\"Static Hermes\":true,\"JIT Enabled\":false,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"260318099.0.5\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on ios 26.5 (co.galanov.p57probe.app: ./react-native entry, generated loader, each language loaded alone; collator native)","2026-11-27T03:13:00.987Z"],
   ["hermes-android","hermes {\"Bytecode Version\":99,\"Static Hermes\":true,\"JIT Enabled\":false,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"260318099.0.5\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on android 36 (co.galanov.p57probe.app: ./react-native entry, generated loader, each language loaded alone; collator native)","2026-11-27T05:50:51.678Z"],
 ];
@@ -349,7 +349,7 @@ export const BROWSER_ALLOWLIST: Readonly<Record<string, readonly DataSet[]>> = {
   "de": ["plural","number","date","relativeTime","list"],
   "en": ["plural","number","date","relativeTime","list"],
   "es": ["plural","number","date","relativeTime","list"],
-  "fa": ["plural","number","relativeTime"],
+  "fa": ["plural","number","date","relativeTime"],
   "fr": ["plural","number","date","relativeTime","list"],
   "hi": ["plural","number","date","relativeTime"],
   "id": ["plural","number","date","relativeTime","list"],

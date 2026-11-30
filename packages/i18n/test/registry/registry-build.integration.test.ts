@@ -1,4 +1,7 @@
-/** The generator's alias, likely-subtag and parent-locale tables, against CLDR 48 and fixtures it does not contain, and its plural locales, against CLDR 48 and 49. */
+/**
+ * The generator's alias, likely-subtag and parent-locale tables, against CLDR 48 and fixtures it does not contain, and
+ * its plural locales and date calendars, against CLDR 48 and 49.
+ */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -6,6 +9,8 @@ import { readRegistrySource } from '../../scripts/registry/source.ts';
 import {
   CLDR_RELEASES,
   REGISTRY_YAML,
+  dateCalendars,
+  dateCalendarsOf,
   pluralLocales,
   pluralSignature,
   readCldrCore,
@@ -16,7 +21,8 @@ import {
   registryParentLocales,
 } from '../../scripts/registry-build.ts';
 import type { CldrCore } from '../../scripts/registry-build.ts';
-import { PLURAL_LOCALES } from '../../src/registry/format.generated.js';
+import { resolveFormatLocale } from '../../src/registry/format-locale.js';
+import { DATE_CALENDARS, PLURAL_LOCALES } from '../../src/registry/format.generated.js';
 import { ENGINES } from '../../src/registry/sets.js';
 import { PLURAL_EXCEPTIONS } from './plural-exceptions.ts';
 
@@ -195,5 +201,64 @@ describe('the plural locales (decisions.md PD-140)', () => {
   it('control: a language with no claim on record in one engine needs a plural locale', () => {
     const noRecord = { ...claims, node: { ...claims['node'], de: 'unclaimed' as const } };
     expect(Object.fromEntries(pluralLocales(source, cores, noRecord).locales)['de']).toBeDefined();
+  });
+});
+
+describe('the date calendars (decisions.md decision 83)', () => {
+  it('are fa and ps in the Persian calendar and th in the Buddhist, and azb dates as fa', () => {
+    expect(DATE_CALENDARS).toEqual({ fa: 'persian', ps: 'persian', th: 'buddhist' });
+    expect(resolveFormatLocale('azb', 'date')).toBe('fa');
+  });
+
+  it('are what the registry and every cldr-core release derive', () => {
+    expect(cores.map((c) => c.version)).toEqual(['48.0.0', '49.0.0']);
+    expect(dateCalendars(source, cores)).toEqual(DATE_CALENDARS);
+  });
+
+  /**
+   * A cldr-core with only these likely subtags and calendar preferences: every region not named prefers the
+   * Gregorian calendar, as CLDR's `001` does.
+   */
+  const stub = (version: string, likelySubtags: Record<string, string>, calendars: Record<string, string[]>): CldrCore => ({
+    ...core,
+    version,
+    likelySubtags,
+    calendarPreference: { '001': ['gregorian'], ...calendars },
+  });
+  const one = (locale: string, c: CldrCore): string | undefined => dateCalendarsOf([locale], [c])[locale];
+
+  it("takes the tag's own region first", () => {
+    // fa's likely region (IR) is given the Gregorian calendar, its own region (AF) the Persian.
+    expect(one('fa-AF', stub('s', { fa: 'fa-Arab-IR' }, { AF: ['persian', 'gregorian'] }))).toBe('persian');
+    // A regional tag whose language has no likely-subtags entry still has its region.
+    expect(one('zz-TH', stub('s', {}, { TH: ['buddhist', 'gregorian'] }))).toBe('buddhist');
+  });
+
+  it("takes the full tag's likely-subtags entry before its language's", () => {
+    // pa-Arab is likely in PK, pa in IN.
+    const c = stub('s', { pa: 'pa-Guru-IN', 'pa-Arab': 'pa-Arab-PK' }, { PK: ['persian', 'gregorian'] });
+    expect(one('pa-Arab', c)).toBe('persian');
+    expect(one('pa', c)).toBeUndefined();
+  });
+
+  it("takes the language's likely-subtags entry where the full tag has none", () => {
+    expect(one('zz-Latn', stub('s', { zz: 'zz-Latn-TH' }, { TH: ['buddhist', 'gregorian'] }))).toBe('buddhist');
+  });
+
+  it("adds no entry for a locale with no region, never falling back to und's", () => {
+    expect(one('zz', stub('s', { und: 'und-Latn-TH' }, { TH: ['buddhist', 'gregorian'] }))).toBeUndefined();
+  });
+
+  it('writes the calendar as its -u-ca- value, and leaves a Gregorian one out', () => {
+    const c = stub('s', {}, { ET: ['ethiopic-amete-alem'], US: ['gregorian', 'buddhist'] });
+    expect(dateCalendarsOf(['zz-ET', 'zz-US'], [c])).toEqual({ 'zz-ET': 'ethioaa' });
+  });
+
+  it('stops where two releases give a locale different calendars, naming the locale and both releases', () => {
+    const likely = { th: 'th-Thai-TH' };
+    const older = stub('48.0.0', likely, { TH: ['buddhist', 'gregorian'] });
+    const newer = stub('49.0.0', likely, { TH: ['gregorian', 'buddhist'] });
+    expect(() => dateCalendarsOf(['th'], [older, newer])).toThrow(/th: buddhist under cldr-core 48\.0\.0 and gregorian under 49\.0\.0/);
+    expect(dateCalendarsOf(['th'], [older, older])).toEqual({ th: 'buddhist' });
   });
 });

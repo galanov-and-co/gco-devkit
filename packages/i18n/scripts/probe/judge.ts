@@ -19,7 +19,9 @@
  *
  * A format-data set (number, date, relativeTime, list) the pinned FormatJS claims for the language must also print
  * what FormatJS prints on the same sample, else it is `mismatch`: such a set then formats through FormatJS in that
- * engine, so every runtime prints one CLDR release for it (decisions.md decision 83).
+ * engine, so every runtime prints one CLDR release for it (decisions.md decision 83). FormatJS prints only the
+ * Gregorian calendar, so the date set of a language whose date locale writes dates in another calendar
+ * (`DATE_CALENDARS`) is judged against CLDR alone, and keeps the engine's calendar where its Gregorian sample matches.
  *
  * What "the output matches" means per set:
  *
@@ -198,6 +200,7 @@ export function buildInputs(
  * raw output under a second default locale; without it no set is judged for moving with the default. The second
  * default must be of another language: two regions of one language (`ar-SA` and `ar-EG`) print mostly the same.
  * `formatjs` is the pinned FormatJS's raw output on the same inputs (`runFormatjs`); without it no set is held to it.
+ * `calendarDates` are the codes whose date set is not held to it, whose date locale `DATE_CALENDARS` names.
  */
 export function judge(
   raw: RawProbe,
@@ -206,6 +209,7 @@ export function judge(
   reference: RawProbe,
   second?: RawProbe,
   formatjs?: RawProbe,
+  calendarDates: ReadonlySet<string> = new Set(),
 ): Judged {
   const languageOf = (tag: string): string => (tag.split('-')[0] ?? tag).toLowerCase();
   if (second !== undefined && languageOf(second.defaultLocale) === languageOf(raw.defaultLocale)) {
@@ -248,7 +252,7 @@ export function judge(
     if (formatjs !== undefined && fj === undefined) throw new Error(`no FormatJS output for ${c}`);
     /** Whether the engine prints `printed` as the pinned FormatJS prints `asFormatjs`, where FormatJS claims the set. */
     const agrees = (set: 'number' | 'date' | 'relativeTime' | 'list', printed: string, asFormatjs: string): boolean =>
-      fj === undefined || !fj[set].claimed || printed === asFormatjs;
+      fj === undefined || !fj[set].claimed || (set === 'date' && calendarDates.has(c)) || printed === asFormatjs;
 
     {
       const samples = pluralSamples(cldr.pluralRules(c));
