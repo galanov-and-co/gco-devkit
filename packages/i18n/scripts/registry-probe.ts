@@ -9,8 +9,9 @@
  *     chrome-android --playwright <node_modules> --cdp <DevTools endpoint>
  *     formatjs       --formatjs <node_modules holding @formatjs/* and esbuild>
  *     fake-english|fake-root                 the negative controls: a fake Intl claiming every language
- *   Every engine but formatjs and the fakes is judged against the package's own pinned FormatJS: its number,
- *   date, relativeTime and list are usable only where they print what that FormatJS prints (decisions.md decision 83).
+ *   Every `run` engine but formatjs and the fakes is judged against the package's own pinned FormatJS: its
+ *   number, date, relativeTime and list are usable only where they print what that FormatJS prints (decisions.md
+ *   decision 83).
  *   node scripts/registry-probe.ts write --cldr <dir> <result.json>...
  *     one result per registry engine (node workerd chromium webkit gecko hermes-ios hermes-android); writes the
  *     registry fields and the committed verdicts, `registry/probe/<engine>.json`
