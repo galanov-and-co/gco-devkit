@@ -32,13 +32,13 @@ import { fileURLToPath } from 'node:url';
 import type { YAMLMap } from 'yaml';
 import { parse, parseDocument } from 'yaml';
 
+import { DATE_CALENDARS, FORMAT_PROXIES } from '../src/registry/format.generated.ts';
 import { cldrFlags, cldrFromSnapshot, loadCldr, pluralsOf, snapshotCldr } from './probe/cldr.ts';
 import type { Cldr, CldrSnapshot } from './probe/cldr.ts';
 import { SECOND_DEFAULT, runFake, runFormatjs, runNode, runNodeUnder, runPlaywright, runWorkerd } from './probe/engines.ts';
 import type { EngineRun } from './probe/engines.ts';
 import { USABLE, buildInputs, judge, verdictCounts } from './probe/judge.ts';
 import type { Verdict } from './probe/judge.ts';
-import { DATE_CALENDARS, FORMAT_PROXIES } from '../src/registry/format.generated.ts';
 import { CAPABILITY_SETS, DATA_SETS, ENGINES } from './registry/source.ts';
 import type { CapabilitySet, Engine } from './registry/source.ts';
 
