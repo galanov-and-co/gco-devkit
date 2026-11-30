@@ -63,8 +63,8 @@ with the product set, so `check --base` reads a base an older release synced.
 export { catalogFor } from '@galanov-and-co/i18n/workers';
 ```
 
-Every component names the same entry, whatever languages it ships. A module an i18n 3.x sync wrote naming the
-entry without the FormatJS classes, which 4.0.0 removed, is out of date for `check`, and `sync` rewrites it.
+Every component names the same entry, whatever languages it ships. A module naming the removed entry without the
+FormatJS classes is out of date for `check`, and `sync` rewrites it.
 
 A website gets the same file. Its server is a Worker script in SSR mode
 (Astro's Cloudflare adapter), where `src/i18n/server-t/ssr-workers.ts` imports `catalogFor` from it; a static
