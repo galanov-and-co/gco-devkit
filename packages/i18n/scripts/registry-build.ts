@@ -447,9 +447,10 @@ export function dateCalendarsOf(locales: readonly string[], cores: readonly Cldr
     const values = cores.map((core) => dateCalendar(locale, core));
     const differing = values.findIndex((value) => value !== values[0]);
     if (differing !== -1) {
+      const named = (value: string | undefined): string => value ?? 'no calendar other than the Gregorian';
       throw new Error(
-        `DATE_CALENDARS ${locale}: ${values[0] ?? 'gregorian'} under cldr-core ${cores[0]?.version ?? '?'} and ` +
-          `${values[differing] ?? 'gregorian'} under ${cores[differing]?.version ?? '?'}; the releases in CLDR_RELEASES ` +
+        `DATE_CALENDARS ${locale}: ${named(values[0])} under cldr-core ${cores[0]?.version ?? '?'} and ` +
+          `${named(values[differing])} under ${cores[differing]?.version ?? '?'}; the releases in CLDR_RELEASES ` +
           'must agree on a date calendar',
       );
     }
@@ -459,14 +460,16 @@ export function dateCalendarsOf(locales: readonly string[], cores: readonly Cldr
 }
 
 /**
- * The date calendars: per registry language that is its own date locale (its date set is not missing), the calendar
- * its dates are written in, where that is not Gregorian (`dateCalendarsOf`). A language whose date locale is another's
- * (azb formats dates as fa) adds no entry; it reads its date locale's.
+ * The date calendars: per date locale of a registry language, the calendar its dates are written in, where that is not
+ * Gregorian (`dateCalendarsOf`). A language's date locale is its `format_locale` where its date set is missing (azb
+ * dates as fa), else its own code, as `resolveFormatLocale(code, 'date')` resolves it.
  */
 export function dateCalendars(source: RegistrySource, cores: readonly CldrCore[]): Record<string, string> {
   const date = 1 << DATA_SETS.indexOf('date');
+  const dateLocale = (l: SourceLanguage): string =>
+    (missingMask(l) & date) !== 0 && l.formatLocale !== undefined ? l.formatLocale : l.code;
   return dateCalendarsOf(
-    source.languages.filter((l) => (missingMask(l) & date) === 0).map((l) => l.code),
+    [...new Set(source.languages.map(dateLocale))],
     cores,
   );
 }

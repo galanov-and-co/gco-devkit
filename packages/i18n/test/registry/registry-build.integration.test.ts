@@ -254,11 +254,20 @@ describe('the date calendars (decisions.md decision 83)', () => {
     expect(dateCalendarsOf(['zz-ET', 'zz-US'], [c])).toEqual({ 'zz-ET': 'ethioaa' });
   });
 
+  it("derives over each language's date locale: its format_locale where its date set is missing", () => {
+    // azb lacks a date set and dates as its format_locale; pointed at a Thai-region tag, that tag gets the entry.
+    const proxied = {
+      ...source,
+      languages: source.languages.map((l) => (l.code === 'azb' ? { ...l, formatLocale: 'zz-TH' } : l)),
+    };
+    expect(dateCalendars(proxied, [stub('s', {}, { TH: ['buddhist', 'gregorian'] })])).toEqual({ 'zz-TH': 'buddhist' });
+  });
+
   it('stops where two releases give a locale different calendars, naming the locale and both releases', () => {
     const likely = { th: 'th-Thai-TH' };
     const older = stub('48.0.0', likely, { TH: ['buddhist', 'gregorian'] });
     const newer = stub('49.0.0', likely, { TH: ['gregorian', 'buddhist'] });
-    expect(() => dateCalendarsOf(['th'], [older, newer])).toThrow(/th: buddhist under cldr-core 48\.0\.0 and gregorian under 49\.0\.0/);
+    expect(() => dateCalendarsOf(['th'], [older, newer])).toThrow(/th: buddhist under cldr-core 48\.0\.0 and no calendar other than the Gregorian under 49\.0\.0/);
     expect(dateCalendarsOf(['th'], [older, older])).toEqual({ th: 'buddhist' });
   });
 });
