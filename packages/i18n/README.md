@@ -1010,11 +1010,11 @@ pnpm -C probe-engines install --frozen-lockfile
 pnpm -C probe-engines exec playwright install chromium webkit firefox
 E="$PWD/probe-engines/node_modules"
 # cldr-json 48.0.0 (cldr-core, cldr-numbers-full, cldr-dates-full, cldr-misc-full), unpacked into $CLDR
-node scripts/registry-probe.ts run node --cldr "$CLDR" --formatjs node_modules --out node.json
-node scripts/registry-probe.ts run workerd --cldr "$CLDR" --formatjs node_modules --out workerd.json --workerd "$E/.bin/workerd" --compat <date>
-node scripts/registry-probe.ts run chromium --cldr "$CLDR" --formatjs node_modules --out chromium.json --playwright "$E"
-node scripts/registry-probe.ts run webkit --cldr "$CLDR" --formatjs node_modules --out webkit.json --playwright "$E"   # on macOS only
-# … gecko (with --formatjs too); Hermes on a simulator and an emulator, the app running against Metro, once per device language:
+node scripts/registry-probe.ts run node --cldr "$CLDR" --out node.json
+node scripts/registry-probe.ts run workerd --cldr "$CLDR" --out workerd.json --workerd "$E/.bin/workerd" --compat <date>
+node scripts/registry-probe.ts run chromium --cldr "$CLDR" --out chromium.json --playwright "$E"
+node scripts/registry-probe.ts run webkit --cldr "$CLDR" --out webkit.json --playwright "$E"   # on macOS only
+# … gecko; Hermes on a simulator and an emulator, the app running against Metro, once per device language:
 node scripts/probe/hermes-app.ts run ios --app <app id> --cldr "$CLDR" --out ios-1.json   # … ios-2, android-1, android-2
 node scripts/probe/hermes-app.ts judge --cldr "$CLDR" --out hermes-ios.json ios-1.json ios-2.json   # … hermes-android
 node scripts/registry-probe.ts write --cldr "$CLDR" node.json workerd.json … hermes-android.json

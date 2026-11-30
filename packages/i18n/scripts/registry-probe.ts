@@ -2,14 +2,14 @@
  * `pnpm -C packages/i18n registry:probe`: measure what each engine prints, and
  * write the registry's `plurals`, `cldr`, `capabilities` and `probed` from it.
  *
- *   node scripts/registry-probe.ts run <engine> --cldr <dir> --out <file> --formatjs <dir> [engine options]
+ *   node scripts/registry-probe.ts run <engine> --cldr <dir> --out <file> [engine options]
  *     node                                   this Node
  *     workerd        --workerd <bin> --compat <date>
  *     chromium|webkit|gecko  --playwright <node_modules holding playwright>
  *     chrome-android --playwright <node_modules> --cdp <DevTools endpoint>
  *     formatjs       --formatjs <node_modules holding @formatjs/* and esbuild>
- *   Every engine but formatjs and the fakes takes --formatjs too: its number, date, relativeTime and list are
- *   usable only where they print what the pinned FormatJS prints (decisions.md decision 83).
+ *   Every engine but formatjs and the fakes is judged against the package's own pinned FormatJS: its number,
+ *   date, relativeTime and list are usable only where they print what that FormatJS prints (decisions.md decision 83).
  *     fake-english|fake-root                 the negative controls: a fake Intl claiming every language
  *   node scripts/registry-probe.ts write --cldr <dir> <result.json>...
  *     one result per registry engine (node workerd chromium webkit gecko hermes-ios hermes-android); writes the
@@ -240,7 +240,7 @@ async function run(args: string[]): Promise<void> {
   const reference = runNode(codes, inputs).raw;
   // A native engine's format-data sets are held to the pinned FormatJS (decisions.md decision 83).
   const formatjs = ['node', 'workerd', 'chromium', 'webkit', 'gecko', 'chrome-android'].includes(engine)
-    ? await pinnedFormatjs(codes, inputs, { cldr, dir: option(args, 'formatjs') })
+    ? await pinnedFormatjs(codes, inputs, { cldr })
     : undefined;
   const started = performance.now();
   let result: EngineRun;
