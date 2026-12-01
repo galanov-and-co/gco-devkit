@@ -32,6 +32,32 @@ vi.mock('./scaffold/project-files/workspace.js', async (importOriginal) => {
   return { ...actual, planCatalog: vi.fn(actual.planCatalog) };
 });
 
+/**
+ * Scaffold pins a case sets in place of the live ones (`pinOnFloorLine`), so a case about a pin on its floor's release
+ * line keeps its meaning when a bump moves the live pin to a later line. Empty, the scaffold's catalog is as shipped.
+ */
+const scaffoldPins = vi.hoisted(() => new Map<string, string>());
+vi.mock('./dependencies/sources.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./dependencies/sources.js')>();
+  return {
+    ...actual,
+    getDependencySources: async () => {
+      const sources = await actual.getDependencySources();
+      return { ...sources, catalog: { ...sources.catalog, ...Object.fromEntries(scaffoldPins) } };
+    },
+  };
+});
+afterEach(() => {
+  scaffoldPins.clear();
+});
+
+/** Pin `name` in the scaffold's catalog to its needed floor's next minor, on the floor's release line: the pin. */
+function pinOnFloorLine(name: string): string {
+  const pin = semver.inc(NEEDED_FLOORS[name]!, 'minor')!;
+  scaffoldPins.set(name, pin);
+  return pin;
+}
+
 // Isolation: createProject seeds the wiki when a checkout is reachable, and the
 // GCO_WIKI_PATH fallback would point at the developer's REAL corpus. Unset it for
 // the whole file so these scaffolds never pollute the authoritative wiki.
@@ -3688,9 +3714,9 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
     expect((await catalogOf())['@cloudflare/vitest-plugin']).toBe(plugin);
   });
 
+  // i18n's needed floor is 3.6.1, pinned on its line: ^3.2.0 admits a release below it within that line.
   it('raises a first-party entry below its needed floor within its major, and reports the line', async () => {
-    const i18n = (await sources())['@galanov-and-co/i18n']!;
-    expect(semver.satisfies(i18n, `^${NEEDED_FLOORS['@galanov-and-co/i18n']}`)).toBe(true);
+    const i18n = pinOnFloorLine('@galanov-and-co/i18n');
     await writeCatalog((catalog) => {
       catalog['@galanov-and-co/i18n'] = '^3.2.0';
     });
@@ -3830,7 +3856,7 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
     await writeCatalog(() => undefined);
     await addDatabase('d1', 'main', { projectRoot: tmpDir });
     await addComponent('worker', 'api', { projectRoot: tmpDir, databases: [] });
-    const i18n = (await sources())['@galanov-and-co/i18n']!;
+    const i18n = pinOnFloorLine('@galanov-and-co/i18n');
     await editCatalog((catalog) => {
       catalog['@galanov-and-co/i18n'] = '3.4.1';
     });
@@ -3909,8 +3935,8 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
     ['^3.2.0', 'raises it to the pin'],
     ['^2.0.0', 'refuses it, leaving the project unchanged'],
   ])('checks the i18n a flagged worker already names when add i18n fills a piece: at %s it %s', async (range) => {
-    const i18n = (await sources())['@galanov-and-co/i18n']!;
-    expect(semver.satisfies(i18n, `^${NEEDED_FLOORS['@galanov-and-co/i18n']}`)).toBe(true);
+    const i18n = pinOnFloorLine('@galanov-and-co/i18n');
+    const line = semver.major(NEEDED_FLOORS['@galanov-and-co/i18n']!);
     await writeCatalog(() => undefined);
     const added = await addComponent('worker', 'api', { projectRoot: tmpDir, i18n: true });
     const workerPackage = path.join(tmpDir, added.component.path, 'package.json');
@@ -3924,7 +3950,7 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
 
     if (range === '^2.0.0') {
       await expect(addI18n('api', { projectRoot: tmpDir })).rejects.toThrow(
-        "  '@galanov-and-co/i18n': ^2.0.0 admits no @galanov-and-co/i18n 3.x\n",
+        `  '@galanov-and-co/i18n': ^2.0.0 admits no @galanov-and-co/i18n ${line}.x\n`,
       );
       expect(await treeOf(tmpDir)).toEqual(before);
     } else {

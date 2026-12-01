@@ -11,11 +11,37 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import semver from 'semver';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type DependencyOverride, overridesFor } from '../../dependencies/sources.js';
 import { getDependencySources } from '../../dependencies/sources.js';
 import { NEEDED_FLOORS } from '../../dependencies/needed-floors.js';
 import { applyCatalogPlan, ensureDependencyOverrides, ensurePostgresMigrateCatalog, planCatalog } from './workspace.js';
+
+/**
+ * Scaffold pins a row sets in place of the live ones (`pinOnFloorLine`), so a row about a pin on its floor's release
+ * line keeps its meaning when a bump moves the live pin to a later line. Empty, the scaffold's catalog is as shipped.
+ */
+const scaffoldPins = vi.hoisted(() => new Map<string, string>());
+vi.mock('../../dependencies/sources.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../dependencies/sources.js')>();
+  return {
+    ...actual,
+    getDependencySources: async () => {
+      const sources = await actual.getDependencySources();
+      return { ...sources, catalog: { ...sources.catalog, ...Object.fromEntries(scaffoldPins) } };
+    },
+  };
+});
+afterEach(() => {
+  scaffoldPins.clear();
+});
+
+/** Pin `name` in the scaffold's catalog to its needed floor's next minor, on the floor's release line: the pin. */
+function pinOnFloorLine(name: string): string {
+  const pin = semver.inc(NEEDED_FLOORS[name]!, 'minor')!;
+  scaffoldPins.set(name, pin);
+  return pin;
+}
 
 /** A worker calls for ESLint's minimatch floors; see `overridesFor`. */
 const WORKER = [{ type: 'worker' }];
@@ -191,13 +217,14 @@ describe('planCatalog and applyCatalogPlan', () => {
     expect(await readFile(wsPath, 'utf-8')).toBe(`packages:\n  - e2e\ncatalog:\n  vitest: ${await pin('vitest')}\n`);
   });
 
+  // i18n's needed floor is 3.6.1, and each row of this block pins it on that line (`pinOnFloorLine`): a range that
+  // admits a release below the floor within the floor's major is raised to the pin, whatever line the live pin is on.
   it.each([
     ['^3.2.0', 'a caret on the pin'],
     ["'>=3.0.0'", 'a caret on the pin'],
     ['~3.4.1', 'a caret on the pin'],
   ])('raises the first-party range %s below its floor within its major to %s', async (range) => {
-    expect(semver.satisfies(await pin('@galanov-and-co/i18n'), `^${NEEDED_FLOORS['@galanov-and-co/i18n']}`)).toBe(true);
-    const i18n = await pin('@galanov-and-co/i18n');
+    const i18n = pinOnFloorLine('@galanov-and-co/i18n');
     const { root, wsPath } = await workspaceWith(`catalog:\n  '@galanov-and-co/i18n': ${range}\n  zod: ^4.0.0\n`);
 
     const plan = await planCatalog(root, ['@galanov-and-co/i18n']);
@@ -217,17 +244,16 @@ describe('planCatalog and applyCatalogPlan', () => {
     ['@galanov-and-co/i18n-cli', "'^7.0.0-rc.1'"],
     ['@galanov-and-co/i18n', "'*'"],
   ])('raises %s at %s, which admits a release below its floor, to a caret on the pin', async (name, range) => {
-    expect(semver.satisfies(await pin(name), `^${NEEDED_FLOORS[name]}`)).toBe(true);
+    const pinned = pinOnFloorLine(name);
     const { root } = await workspaceWith(`catalog:\n  '${name}': ${range}\n`);
 
     const plan = await planCatalog(root, [name]);
 
-    expect(plan.changes).toEqual([{ name, range: `^${await pin(name)}`, previous: range.replace(/^'|'$/g, '') }]);
+    expect(plan.changes).toEqual([{ name, range: `^${pinned}`, previous: range.replace(/^'|'$/g, '') }]);
   });
 
   it("keeps a raised entry's trailing comment", async () => {
-    expect(semver.satisfies(await pin('@galanov-and-co/i18n'), `^${NEEDED_FLOORS['@galanov-and-co/i18n']}`)).toBe(true);
-    const i18n = await pin('@galanov-and-co/i18n');
+    const i18n = pinOnFloorLine('@galanov-and-co/i18n');
     const { root, wsPath } = await workspaceWith("catalog:\n  '@galanov-and-co/i18n': ^3.2.0 # pinned by hand\n");
 
     await applyCatalogPlan(root, await planCatalog(root, ['@galanov-and-co/i18n']));
@@ -236,8 +262,7 @@ describe('planCatalog and applyCatalogPlan', () => {
   });
 
   it('raises an exact first-party entry below its floor to the exact pin', async () => {
-    expect(semver.satisfies(await pin('@galanov-and-co/i18n'), `^${NEEDED_FLOORS['@galanov-and-co/i18n']}`)).toBe(true);
-    const i18n = await pin('@galanov-and-co/i18n');
+    const i18n = pinOnFloorLine('@galanov-and-co/i18n');
     const { root, wsPath } = await workspaceWith("catalog:\n  '@galanov-and-co/i18n': 3.4.1\n");
 
     const plan = await planCatalog(root, ['@galanov-and-co/i18n']);
@@ -282,13 +307,13 @@ describe('planCatalog and applyCatalogPlan', () => {
     ['@galanov-and-co/postgres-migrate', 'a prerelease of its floor', (floor: string) => `${floor}-beta.1`],
     ['@galanov-and-co/i18n', "a prerelease of its line's first release", (floor: string) => `${major(floor)}.0.0-rc.1`],
   ])('raises %s at %s to the exact pin', async (name, _, spell) => {
-    expect(semver.satisfies(await pin(name), `^${NEEDED_FLOORS[name]}`)).toBe(true);
+    const pinned = pinOnFloorLine(name);
     const range = spell(NEEDED_FLOORS[name]!);
     const { root } = await workspaceWith(`catalog:\n  '${name}': ${range}\n`);
 
     const plan = await planCatalog(root, [name]);
 
-    expect(plan).toEqual({ changes: [{ name, range: await pin(name), previous: range }], refusals: [] });
+    expect(plan).toEqual({ changes: [{ name, range: pinned, previous: range }], refusals: [] });
   });
 
   it.each([
