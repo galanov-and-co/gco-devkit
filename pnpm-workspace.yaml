@@ -62,6 +62,10 @@ overrides:
   "@eslint/config-array>minimatch": "^11.0.1"
   "@typescript-eslint/typescript-estree>minimatch": "^11.0.1"
   "@expo/fingerprint>minimatch": "^11.0.1"
+  # GHSA-37g9-w4hg-h9qr (ws, fixed 8.23.0 and 7.5.14): every miniflare release, 4.x latest
+  # and 5.x beta alike (under @cloudflare/vitest-pool-workers), pins ws exactly at 8.21.0, so
+  # no in-range update reaches the fix. RETIRE when miniflare declares ws >= 8.23.0.
+  "miniflare>ws": "^8.23.0"
 
 allowBuilds:
   esbuild: true
