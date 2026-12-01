@@ -12,7 +12,8 @@ const workspacePath = resolve(dirname(fileURLToPath(import.meta.url)), 'pnpm-wor
 // Temporary exact security exceptions, as [name@version, Date.parse(maturity instant)].
 // Remove an entry here and in pnpm-workspace.yaml once it matures.
 export const temporaryExceptions = new Map([
-  // GHSA-ghv9-86vm-4v8m (cross-spawn below 7.1.0, critical): 7.1.2 is the newest 7.x.
+  // GHSA-ghv9-86vm-4v8m (cross-spawn 7.0.x, critical), fixed in 7.1.0; GHSA-w3gc-668g-rf8f, fixed in 7.1.1.
+  // 7.1.2 is the newest 7.x.
   ['cross-spawn@7.1.2', Date.parse('2026-12-06T03:58:00Z')],
 ]);
 

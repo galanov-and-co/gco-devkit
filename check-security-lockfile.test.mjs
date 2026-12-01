@@ -8,7 +8,7 @@ const workspace = (entries) =>
 const IMPORT_X = 'eslint-plugin-import-x@4.18.1';
 const baseEntries = ['@galanov-and-co/*', IMPORT_X];
 const beforeMaturity = Date.parse('2026-11-12T00:00:00Z');
-// A fixture exception: the shipped list is empty, so the expiry logic is tested with its own.
+// A fixture exception with its own fixed instant, so the expiry logic is tested apart from the shipped list.
 const temporary = new Map([[IMPORT_X, Date.parse('2026-11-16T05:09:07Z')]]);
 const validate = (source, now) => validateWorkspace(source, now, temporary);
 
