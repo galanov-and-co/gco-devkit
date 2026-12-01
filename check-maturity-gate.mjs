@@ -10,8 +10,11 @@ import { fileURLToPath } from 'node:url';
 
 const workspacePath = resolve(dirname(fileURLToPath(import.meta.url)), 'pnpm-workspace.yaml');
 // Temporary exact security exceptions, as [name@version, Date.parse(maturity instant)].
-// None is open. Remove an entry here and in pnpm-workspace.yaml once it matures.
-export const temporaryExceptions = new Map();
+// Remove an entry here and in pnpm-workspace.yaml once it matures.
+export const temporaryExceptions = new Map([
+  // GHSA-ghv9-86vm-4v8m (cross-spawn below 7.1.0, critical): 7.1.2 is the newest 7.x.
+  ['cross-spawn@7.1.2', Date.parse('2026-12-06T03:58:00Z')],
+]);
 
 class GuardError extends Error {
   constructor(message, status = 1) {
@@ -56,6 +59,9 @@ export function validateWorkspace(source, now = Date.now(), temporary = temporar
   const required = '@galanov-and-co/*';
   const allowed = new Set([required]);
   for (const [name, maturity] of temporary) {
+    // An unparseable instant is NaN, which no comparison admits: stop without a verdict
+    // rather than let a typo decide the entry's fate.
+    if (Number.isNaN(maturity)) throw new GuardError(`unparseable maturity instant for ${name}`, 2);
     if (now < maturity) allowed.add(name);
     else if (entries.includes(name))
       throw new GuardError(`${name} matured and must be removed (gco-portfolio#170)`);
