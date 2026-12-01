@@ -351,29 +351,42 @@ const DATED_ROW =
  *
  * The script's `TEMPORARY` array is the list `check-maturity-gate.mjs` admits from, so it is
  * the list this rule admits from too: a second copy here would be a second place to forget.
- * A MISSING script declares no dated exemption, so the list is empty and every third-party
- * entry fails as before. A script that EXISTS but whose `TEMPORARY` block this strict reader
- * cannot read is a could-not-run, never a pass and never an empty list: reading zero rows
- * out of a block that holds some would turn every listed exemption into a finding the
- * reader never established, and reading rows out of a shape it does not know would admit
- * entries on a guess.
+ * It is read ONLY when the exclude carries an exact `name@version` beyond {@link PERMITTED}
+ * — `pending` names those entries; anything else beyond it is refused unread. A first-party-only exclude needs no dated list, so it passes whatever
+ * the script holds or lacks: a script scaffolded before the list existed, or one still in an
+ * older shape, keeps the result it had. Once an entry needs admitting, the reading is exact:
+ * a missing script, a missing `TEMPORARY`, or any shape this strict reader does not know is
+ * a could-not-run, never a pass and never an empty list. Reading zero rows out of a block
+ * that holds some would turn every listed exemption into a finding the reader never
+ * established, and reading rows out of a shape it does not know would admit entries on a
+ * guess.
  *
  * Accepted forms, and only these: `const TEMPORARY = [];` on one line, or
  * `const TEMPORARY = [` then one row per line —
  * `['<name>@<exact version>', Date.parse('<ISO instant>')],` — with blank lines and `//`
  * comment lines between rows, closed by `];` at column 0.
  */
-export function readDated(script: ScriptSource): DatedRead {
-  if (script.kind === 'absent') return { ok: true, rows: [] };
+export function readDated(script: ScriptSource, pending: string[]): DatedRead {
+  const blocked = ` Until it reads, ${pending.map((entry) => `\`${entry}\``).join(', ')} cannot be admitted.`;
   const fail = (detail: string, action: string, line?: number): DatedRead => ({
     ok: false,
-    problem: didNotRun(detail, action, line, GATE_SCRIPT),
+    problem: didNotRun(detail, action + blocked, line, GATE_SCRIPT),
   });
+  const shape =
+    "`const TEMPORARY = [` then one `['<name>@<exact version>', Date.parse('<ISO instant>')],` " +
+    'row per line, closed by `];` — or `const TEMPORARY = [];`';
+  if (script.kind === 'absent') {
+    return fail(
+      `${GATE_SCRIPT} is missing, so there is no dated list to admit an exclude entry from`,
+      `Restore ${GATE_SCRIPT} with the dated security exemptions declared as ${shape}, as the ` +
+        'create-gco-app template does, or remove the entry.',
+    );
+  }
   if (script.kind === 'error') {
     return fail(
       `cannot read ${GATE_SCRIPT} — ${script.message}`,
-      `Make ${GATE_SCRIPT} readable. Its \`TEMPORARY\` list decides which dated security ` +
-        'exemptions are admitted, and this check will not grade the exclude list without it.',
+      `Make ${GATE_SCRIPT} readable, its dated security exemptions declared as ${shape}. Its ` +
+        '`TEMPORARY` list decides which dated security exemptions are admitted.',
     );
   }
 
@@ -381,9 +394,6 @@ export function readDated(script: ScriptSource): DatedRead {
   const declarations = lines.flatMap((line, index) =>
     /^const TEMPORARY\b/.test(line) ? [index] : [],
   );
-  const shape =
-    "`const TEMPORARY = [` then one `['<name>@<exact version>', Date.parse('<ISO instant>')],` " +
-    'row per line, closed by `];` — or `const TEMPORARY = [];`';
   const [start] = declarations;
   if (start === undefined || declarations.length > 1) {
     return fail(
@@ -423,7 +433,7 @@ export function readDated(script: ScriptSource): DatedRead {
   }
   return fail(
     `the \`TEMPORARY\` list in ${GATE_SCRIPT} is never closed`,
-    'Close the array with `];` at column 0.',
+    `Close the array with \`];\` at column 0, so the list reads as ${shape}.`,
     start + 1,
   );
 }
@@ -593,11 +603,37 @@ function grade(source: string, script: ScriptSource, hasMobile: boolean): RuleRe
     ];
   }
 
-  // The dated list is read only here, where the exclude's contents are graded: outside an
-  // Expo project nothing in it is policed, so nothing in it can be admitted or refused.
-  const dated = readDated(script);
-  if (!dated.ok) return [dated.problem];
   const excludeLine = lineAt(source, offsetOf(excludeMatches[0] as RegExpMatchArray));
+  const beyond = (extra: string[]): RuleResult[] => [
+    issue(
+      `minimumReleaseAgeExclude carries ${extra.length} entr${extra.length === 1 ? 'y' : 'ies'} ` +
+        `beyond the first-party scope: ${extra.map((entry) => `\`${entry}\``).join(', ')}. ` +
+        `Each one exempts a package from the ${MINIMUM_RELEASE_AGE}-minute supply-chain cooldown`,
+      'Remove them. The Expo family is deliberately NOT exempt: adopt an SDK only once it is ' +
+        '>= 8 days old, at which point its whole blessed closure is mature and needs no ' +
+        'exemption. Widening this list is a security waiver governed by ' +
+        'portfolio/rules/mobile/security.md §5; the one other form it admits is a dated security ' +
+        `exemption (portfolio/rules/tech-stack.md §4), an exact \`name@version\` listed with its ` +
+        `removal instant in \`TEMPORARY\` in ${GATE_SCRIPT}. If you arrived here from ` +
+        'ERR_PNPM_NO_MATURE_MATCHING_VERSION, it has two causes, and widening this list fixes ' +
+        'neither: an exact catalog pin whose target is younger than the gate, fixed by lowering ' +
+        'that pin (the `expo` target among them); or an exact-pinned transitive child still ' +
+        'inside its release window, fixed by re-running the install once that window has ' +
+        'passed, never by changing the catalog.',
+      excludeLine,
+    ),
+  ];
+
+  // An entry that is not an exact `name@version` — a glob, a bare name, a range — can never
+  // be a dated exemption, whatever the script holds, so it is refused without reading the
+  // script. Only an exact entry needs the dated list, and only then is it read (see
+  // {@link readDated}): a first-party-only exclude passes whatever the script holds or lacks.
+  const pending = entries.filter((entry) => !PERMITTED.includes(entry));
+  const undatable = pending.filter((entry) => !EXACT_ENTRY.test(entry));
+  if (undatable.length > 0) return beyond(undatable);
+  const dated: DatedRead =
+    pending.length === 0 ? { ok: true, rows: [] } : readDated(script, pending);
+  if (!dated.ok) return [dated.problem];
 
   // Admit a listed entry only while `now` is provably before its instant. A missing, mistyped
   // or non-ISO instant parses to NaN, and `now >= NaN` is false: graded that way, such an
@@ -631,30 +667,10 @@ function grade(source: string, script: ScriptSource, hasMobile: boolean): RuleRe
   }
 
   const admitted = new Set(dated.rows.map((row) => row.entry));
-  const extra = entries.filter((entry) => !PERMITTED.includes(entry) && !admitted.has(entry));
+  const extra = pending.filter((entry) => !admitted.has(entry));
   const missing = PERMITTED.filter((entry) => !entries.includes(entry));
 
-  if (extra.length > 0) {
-    return [
-      issue(
-        `minimumReleaseAgeExclude carries ${extra.length} entr${extra.length === 1 ? 'y' : 'ies'} ` +
-          `beyond the first-party scope: ${extra.map((entry) => `\`${entry}\``).join(', ')}. ` +
-          `Each one exempts a package from the ${MINIMUM_RELEASE_AGE}-minute supply-chain cooldown`,
-        'Remove them. The Expo family is deliberately NOT exempt: adopt an SDK only once it is ' +
-          '>= 8 days old, at which point its whole blessed closure is mature and needs no ' +
-          'exemption. Widening this list is a security waiver governed by ' +
-          'portfolio/rules/mobile/security.md §5; the one other form it admits is a dated security ' +
-          `exemption (portfolio/rules/tech-stack.md §4), an exact \`name@version\` listed with its ` +
-          `removal instant in \`TEMPORARY\` in ${GATE_SCRIPT}. If you arrived here from ` +
-          'ERR_PNPM_NO_MATURE_MATCHING_VERSION, it has two causes, and widening this list fixes ' +
-          'neither: an exact catalog pin whose target is younger than the gate, fixed by lowering ' +
-          'that pin (the `expo` target among them); or an exact-pinned transitive child still ' +
-          'inside its release window, fixed by re-running the install once that window has ' +
-          'passed, never by changing the catalog.',
-        excludeLine,
-      ),
-    ];
-  }
+  if (extra.length > 0) return beyond(extra);
   if (missing.length > 0) {
     return [
       issue(

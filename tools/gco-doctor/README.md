@@ -26,9 +26,11 @@ whose `wrangler.toml` has no region, one scaffolded before create-gco-app 10, is
 with a mobile component or a catalog pinning `expo`, to the first-party scope and the dated
 security exemptions the project's own `scripts/check-maturity-gate.mjs` lists in `TEMPORARY`,
 as `['<name>@<exact version>', Date.parse('<ISO instant>')]` rows. A listed entry is admitted
-until its instant, then it is an error until it leaves both files. A missing script lists
-none. A `TEMPORARY` block this rule cannot read, or an instant `Date.parse` cannot read, is a
-check that did not run.
+until its instant, then it is an error until it leaves both files. The script is read only
+when the exclude carries an exact `name@version` beyond the first-party scope; a
+first-party-only exclude passes whatever the script holds. When it is read, a missing script,
+a `TEMPORARY` block this rule cannot read, or an instant `Date.parse` cannot read is a check
+that did not run.
 
 `goose-version` holds a Go service's goose library to the goose the project's Postgres
 database package runs. That one is the version in the installed

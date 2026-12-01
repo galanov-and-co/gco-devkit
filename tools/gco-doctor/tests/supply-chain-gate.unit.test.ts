@@ -626,7 +626,6 @@ describe("dated security exemptions — read from the project's own check-maturi
       ['const TEMPORARY = [', `  ['${entry}', '${instant}'],`, '];'],
     ],
     ['a one-line list with rows', [`const TEMPORARY = [['${entry}', Date.parse('${instant}')]];`]],
-    ['an unclosed list', ['const TEMPORARY = [', row(entry, instant)]],
     ['two declarations', ['const TEMPORARY = [];', 'const TEMPORARY = [];']],
   ])('an unreadable TEMPORARY block (%s) is DID NOT RUN', async (_label, body) => {
     at(before);
@@ -640,22 +639,72 @@ describe("dated security exemptions — read from the project's own check-maturi
     expect(results[0]?.file).toBe(GATE_SCRIPT);
   });
 
-  it('an unreadable TEMPORARY block is DID NOT RUN even with no dated entry in the exclude', async () => {
-    writeExpo(firstParty);
-    writeScript('const TEMPORARY = new Map([]);');
+  it('a list that is never closed is DID NOT RUN, from the never-closed branch', async () => {
+    at(before);
+    writeExpo(firstParty, entry);
+    fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
+    fs.writeFileSync(path.join(root, GATE_SCRIPT), `const TEMPORARY = [\n${row(entry, instant)}\n`);
 
-    expect(messages(await supplyChainGateRule.run(root, MOBILE))).toContain('DID NOT RUN');
+    const results = await supplyChainGateRule.run(root, MOBILE);
+
+    expect(results).toHaveLength(1);
+    expect(results[0]?.message).toContain('never closed');
   });
 
-  it('a missing script means no dated entries: the first-party scope passes, a dated entry fails', async () => {
+  it('a script that exists but cannot be read is DID NOT RUN, not an absent one', async () => {
     at(before);
-    writeExpo(firstParty);
-    expect(await supplyChainGateRule.run(root, MOBILE)).toEqual([]);
-
     writeExpo(firstParty, entry);
-    expect(messages(await supplyChainGateRule.run(root, MOBILE))).toContain(
-      'beyond the first-party scope',
-    );
+    fs.mkdirSync(path.join(root, GATE_SCRIPT), { recursive: true }); // EISDIR on read
+
+    const results = await supplyChainGateRule.run(root, MOBILE);
+
+    expect(results).toHaveLength(1);
+    expect(results[0]?.message).toContain(`cannot read ${GATE_SCRIPT}`);
+  });
+
+  it('every could-not-run names the row form and the entries it cannot admit', async () => {
+    at(before);
+    writeExpo(firstParty, entry);
+    writeScript('const TEMPORARY = new Map([', `  ['${entry}', '${instant}'],`, ']);');
+
+    const [result] = await supplyChainGateRule.run(root, MOBILE);
+
+    expect(result?.action).toContain("Date.parse('<ISO instant>')");
+    expect(result?.action).toContain(`\`${entry}\` cannot be admitted`);
+  });
+
+  describe('a first-party-only exclude never needs the dated list', () => {
+    it.each([
+      [
+        'the legacy Map shape',
+        ['const TEMPORARY = new Map([', `  ['fast-uri@3.1.9', '2026-10-26T23:05:26Z'],`, ']);'],
+      ],
+      ['no TEMPORARY at all (a pre-#1680 scaffold)', ['const OTHER = [];']],
+      ['a non-finite instant', ['const TEMPORARY = [', row(entry, 'next week'), '];']],
+    ])('passes with %s', async (_label, body) => {
+      writeExpo(firstParty);
+      writeScript(...body);
+
+      expect(await supplyChainGateRule.run(root, MOBILE)).toEqual([]);
+    });
+
+    it('passes with no script at all', async () => {
+      writeExpo(firstParty);
+
+      expect(await supplyChainGateRule.run(root, MOBILE)).toEqual([]);
+    });
+  });
+
+  it('a third-party entry with no script is DID NOT RUN', async () => {
+    at(before);
+    writeExpo(firstParty, entry);
+
+    const results = await supplyChainGateRule.run(root, MOBILE);
+
+    expect(results).toHaveLength(1);
+    expect(results[0]?.message).toContain('supply-chain gate check DID NOT RUN:');
+    expect(results[0]?.message).toContain(`${GATE_SCRIPT} is missing`);
+    expect(results[0]?.file).toBe(GATE_SCRIPT);
   });
 
   it("the template's empty list reads as no dated entries", async () => {
