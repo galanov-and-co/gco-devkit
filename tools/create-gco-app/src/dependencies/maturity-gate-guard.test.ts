@@ -3,8 +3,10 @@
  *
  * `templates/root/scripts/check-maturity-gate.mjs` is the gate a scaffolded
  * project runs as `deps:maturity-gate:check`: it grades `pnpm-workspace.yaml`'s
- * `minimumReleaseAge` and the single first-party entry permitted in
- * `minimumReleaseAgeExclude` (`mobile/security.md` §5).
+ * `minimumReleaseAge` and the first-party entry permitted in
+ * `minimumReleaseAgeExclude` (`mobile/security.md` §5), plus any dated security
+ * exemption its `TEMPORARY` list admits until the instant it clears the window
+ * (`tech-stack.md` §4).
  *
  * WHY THIS TEST DOES NOT SHIP WITH THE GUARD IT GRADES, WHICH IS THE ONE
  * NON-OBVIOUS THING HERE. The mobile template's gate tests DO ship — a generated
@@ -41,7 +43,7 @@
  * That row is what makes the claim true rather than aspirational.
  */
 import { execFile } from 'node:child_process';
-import { copyFile, mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -67,11 +69,26 @@ interface GateRun {
   stderr: string;
 }
 
-/** Lay out `<tmp>/scripts/check-maturity-gate.mjs` + `<tmp>/pnpm-workspace.yaml` and run it. */
-async function runGate(workspace: string): Promise<GateRun> {
+/** The shipped, empty dated-exemption list: the line a project edits to add one. */
+const EMPTY_TEMPORARY = 'const TEMPORARY = [];';
+
+/**
+ * Lay out `<tmp>/scripts/check-maturity-gate.mjs` + `<tmp>/pnpm-workspace.yaml` and run it. `temporary`, when given,
+ * replaces the shipped empty list's initialiser the way a project would fill it in.
+ */
+async function runGate(workspace: string, temporary?: string): Promise<GateRun> {
   const root = await mkdtemp(path.join(tmpdir(), 'cga-maturity-'));
   await mkdir(path.join(root, 'scripts'));
-  await copyFile(GUARD, path.join(root, 'scripts', 'check-maturity-gate.mjs'));
+  const guard = await readFile(GUARD, 'utf-8');
+  if (!guard.includes(EMPTY_TEMPORARY))
+    throw new Error(`${GUARD} no longer ships \`${EMPTY_TEMPORARY}\``);
+  await writeFile(
+    path.join(root, 'scripts', 'check-maturity-gate.mjs'),
+    temporary === undefined
+      ? guard
+      : guard.replace(EMPTY_TEMPORARY, `const TEMPORARY = ${temporary};`),
+    'utf-8',
+  );
   await writeFile(path.join(root, 'pnpm-workspace.yaml'), workspace, 'utf-8');
   try {
     const { stdout, stderr } = await execFileAsync(
@@ -93,7 +110,7 @@ describe('the emitted maturity-gate guard grades what it claims to', () => {
     // §1 positive evidence: exit 0 alone cannot tell "graded one entry" from
     // "found no entries and said nothing".
     expect(run.stdout).toContain('maturity gate armed at 10080 min');
-    expect(run.stdout).toContain('exactly 1 permitted entry: @galanov-and-co/*');
+    expect(run.stdout).toContain('carries 1 permitted entry: @galanov-and-co/*');
   });
 
   it('exits 1 — a FINDING — on an exemption beyond the first-party scope', async () => {
@@ -102,6 +119,64 @@ describe('the emitted maturity-gate guard grades what it claims to', () => {
     );
     expect(run.exitCode).toBe(1);
     expect(run.stderr).toContain('@expo/*');
+  });
+
+  describe('dated security exemptions (tech-stack.md §4)', () => {
+    const WITH_DATED = ARMED.replace(
+      "  - '@galanov-and-co/*'\n",
+      "  - '@galanov-and-co/*'\n  - 'cross-spawn@7.1.2'\n",
+    );
+    const FUTURE = "[['cross-spawn@7.1.2', Date.parse('2999-01-01T00:00:00Z')]]";
+    const PAST = "[['cross-spawn@7.1.2', Date.parse('2000-01-01T00:00:00Z')]]";
+
+    it('admits a listed entry before its instant', async () => {
+      const run = await runGate(WITH_DATED, FUTURE);
+      expect(run.exitCode, run.stderr).toBe(0);
+      expect(run.stdout).toContain(
+        'carries 2 permitted entries: @galanov-and-co/*, cross-spawn@7.1.2',
+      );
+    });
+
+    it('exits 1 at or after its instant, telling the reader to delete it from both files', async () => {
+      const run = await runGate(WITH_DATED, PAST);
+      expect(run.exitCode, run.stdout).toBe(1);
+      expect(run.stderr).toContain('past its removal instant');
+      expect(run.stderr).toContain('delete it here and in pnpm-workspace.yaml');
+      expect(run.stderr).toContain('cross-spawn@7.1.2 (cleared 2000-01-01T00:00:00.000Z)');
+    });
+
+    it.each([
+      ['a mistyped date', "Date.parse('2999-13-45')"],
+      ['a missing date', 'undefined'],
+      ['a plain string', "'2999-01-01T00:00:00Z'"],
+    ])(
+      'exits 2 — DID NOT RUN — on %s rather than admitting or expiring',
+      async (_label, instant) => {
+        const run = await runGate(WITH_DATED, `[['cross-spawn@7.1.2', ${instant}]]`);
+        expect(run.exitCode, run.stdout).toBe(2);
+        expect(run.stderr).toContain('unparseable removal instant for: cross-spawn@7.1.2');
+      },
+    );
+
+    it('still exits 1 on an unlisted third-party entry while another is listed', async () => {
+      const run = await runGate(
+        WITH_DATED.replace(
+          "  - 'cross-spawn@7.1.2'\n",
+          "  - 'cross-spawn@7.1.2'\n  - 'left-pad@1.3.0'\n",
+        ),
+        FUTURE,
+      );
+      expect(run.exitCode, run.stdout).toBe(1);
+      expect(run.stderr).toContain('carries 1 entry beyond the first-party scope');
+      expect(run.stderr).toContain('    - left-pad@1.3.0');
+      expect(run.stderr).not.toContain('    - cross-spawn@7.1.2');
+    });
+
+    it('exits 1 on the same entry when the list is empty, as before', async () => {
+      const run = await runGate(WITH_DATED);
+      expect(run.exitCode, run.stdout).toBe(1);
+      expect(run.stderr).toContain('    - cross-spawn@7.1.2');
+    });
   });
 
   it('exits 1 on a cooldown below the portfolio floor', async () => {
@@ -130,7 +205,7 @@ describe('the emitted maturity-gate guard grades what it claims to', () => {
       ARMED.replace("  - '@galanov-and-co/*'", "  - '@galanov-and-co/*'  # first-party"),
     );
     expect(run.exitCode, run.stderr).toBe(0);
-    expect(run.stdout).toContain('exactly 1 permitted entry: @galanov-and-co/*');
+    expect(run.stdout).toContain('carries 1 permitted entry: @galanov-and-co/*');
   });
 
   it('exits 2 when the exclude block continues past a column-0 comment', async () => {
@@ -150,7 +225,7 @@ describe('the emitted maturity-gate guard grades what it claims to', () => {
     const run = await runGate(ARMED.replace(/\n/g, '\r\n'));
     expect(run.exitCode, run.stderr).toBe(0);
     expect(run.stdout).toContain('maturity gate armed at 10080 min');
-    expect(run.stdout).toContain('exactly 1 permitted entry: @galanov-and-co/*');
+    expect(run.stdout).toContain('carries 1 permitted entry: @galanov-and-co/*');
   });
 
   it('exits 2 on a duplicated minimumReleaseAgeExclude rather than grading the first block', async () => {
@@ -190,7 +265,13 @@ describe('the emitted maturity-gate guard grades what it claims to', () => {
     // second error: right conclusion, wrong speaker. What matters to a reader is
     // that the file does not load, so neither copy is honoured.
     const run = await runGate(
-      ['minimumReleaseAge: 10080', 'minimumReleaseAge: 1', 'minimumReleaseAgeExclude:', "  - '@galanov-and-co/*'", ''].join('\n'),
+      [
+        'minimumReleaseAge: 10080',
+        'minimumReleaseAge: 1',
+        'minimumReleaseAgeExclude:',
+        "  - '@galanov-and-co/*'",
+        '',
+      ].join('\n'),
     );
     expect(run.exitCode, run.stdout).toBe(2);
     expect(run.stderr).toContain('pnpm cannot load this file');
@@ -227,7 +308,9 @@ describe('the emitted maturity-gate guard grades what it claims to', () => {
     // entries" is a different report from "could not read this shape". One of
     // those says the file lists no exemptions; the file plainly lists one.
     const run = await runGate(
-      ['minimumReleaseAge: 10080', "minimumReleaseAgeExclude: ['@galanov-and-co/*']", ''].join('\n'),
+      ['minimumReleaseAge: 10080', "minimumReleaseAgeExclude: ['@galanov-and-co/*']", ''].join(
+        '\n',
+      ),
     );
     expect(run.exitCode, run.stdout).toBe(2);
     expect(run.stderr).toContain('carries an inline value');
@@ -247,6 +330,6 @@ describe('the emitted maturity-gate guard grades what it claims to', () => {
       ].join('\n'),
     );
     expect(run.exitCode, run.stderr).toBe(0);
-    expect(run.stdout).toContain('exactly 1 permitted entry: @galanov-and-co/*');
+    expect(run.stdout).toContain('carries 1 permitted entry: @galanov-and-co/*');
   });
 });

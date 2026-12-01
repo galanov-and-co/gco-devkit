@@ -125,10 +125,16 @@ peerDependencyRules:
 
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
-  # THE ONLY PERMITTED ENTRY: the first-party scope. No Expo / React-Native
+  # THE ONLY STANDING ENTRY: the first-party scope. No Expo / React-Native
   # glob or exact name belongs here — the Expo family is gated
   # like everything else, and an SDK is adopted only once it is >= 8 days old, at
   # which point its whole blessed closure is mature and needs no exemption.
+  #
+  # The one other form is a dated security exemption (tech-stack.md §4): an
+  # exact `name@version` that fixes an advisory the scan reports, commented
+  # with that advisory and the date it clears the window, and listed with that
+  # instant in scripts/check-maturity-gate.mjs too. Past the instant the check
+  # fails until the entry is deleted from both files.
   #
   # Widening this list is a security waiver governed by
   # portfolio/rules/mobile/security.md §5, and `pnpm deps:maturity-gate:check`
