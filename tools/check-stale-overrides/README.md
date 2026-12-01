@@ -124,8 +124,8 @@ ever below it. A cap or hold-down would be reported `STALE` at exactly the momen
 it is doing its job, and `--apply` would delete it and raise the tree.
 
 So the run resolves the workspace **twice**: once with the overrides in place —
-the baseline — and once with them stripped. When any version the baseline
-resolves for the name is below any version the override-free tree resolves, the
+the baseline — and once without the overrides it judges. When any version the
+baseline resolves for the name is below any version that second tree resolves, the
 override is holding the package *down*, and both removable verdicts are withheld:
 
 ```
@@ -232,10 +232,9 @@ real cap — or any error keeps the run at `2`.
 ## Interrupt safety
 
 The overrides probe works by writing a **stripped** `pnpm-workspace.yaml` — no
-judged override and none of their justification comments; a skipped entry such as a `link:` stays in
-place — re-resolving, and
-restoring the original from a `.override-check-backup` copy. Two independent mechanisms
-cover that window.
+judged override and none of their justification comments; a skipped entry such as
+a `link:` stays in place — re-resolving, and restoring the original from a
+`.override-check-backup` copy. Two independent mechanisms cover that window.
 
 **1. `SIGINT` / `SIGTERM` handlers.** Their default disposition is *terminate*, which
 fires from the kernel mid-instruction and leaves the stripped file on disk. Installing a
