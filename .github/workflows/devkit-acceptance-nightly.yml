@@ -161,10 +161,12 @@ jobs:
       # allows no skip (harness/capabilities.ts). The live-stack setup deadline is a hang detector: four runners share
       # a box, and in a packed run of 2026-11-17 run-e2e-checks' image builds and `up` took the whole 20-minute default
       # on one fleet runner, so the fleet allows twice that. The fleet builds the stack's images three at a time: one at
-      # a time, the full-multi-stack setup took 1171-2361 s in 21 passing entries of 2026-11-30 to 12-01 (UTC) and hit
-      # the 2400 s deadline in 11 more. Three balances the batches (Go and migrate; both websites and worker-api; the
-      # three workers), and a pair has no CPU quota and a ~21 GiB memory ceiling, against a 3.9 GiB peak building all
-      # nine at once. The local default stays one, for a 4.8 GiB Docker Desktop VM (harness/live-stack-timeout.ts).
+      # a time, the full-multi-stack setup took 1171-2361 s (median 1947 s) in 21 entries whose setup passed, of
+      # 2026-11-30 to 12-01 (UTC); 10 more hit the 2400 s deadline and 1 more expired its 45-minute hook. Three balances
+      # the batches (Go and migrate; both websites and worker-api; the three workers). A pair has no CPU quota, and the
+      # four pairs share a 21.67 GiB memory group, 5.42 GiB guaranteed each (gco-infra runner-arm64-4x24-profile.yml),
+      # against a 3.9 GiB peak building all nine at once, so one batch of three fits inside the guarantee. The local
+      # default stays one, for a 4.8 GiB Docker Desktop VM (harness/live-stack-timeout.ts).
       - name: Run the entry's files
         env:
           LANE: ${{ matrix.lane }}
