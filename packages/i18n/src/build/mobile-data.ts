@@ -6,6 +6,7 @@
 import { resolveFormatLocale } from '../registry/format-locale.js';
 import type { DataSet } from '../registry/sets.js';
 import { localeChain } from '../shared/format-data.js';
+import { carriedDataId } from './carried-data.js';
 
 /** Resolves a module id to a file, throwing when there is none: an install's `require.resolve`. */
 export type ResolveModule = (id: string) => string;
@@ -47,21 +48,22 @@ export function pluralLookupPath(tag: string): string[] {
  * that exists along the path the runtime looks it up by. For plural rules that is {@link pluralLookupPath}. For the
  * formatters it is its format locale's `localeChain`, the lookup web and Worker data take (`kmr` reads `ku.js`, its
  * canonical alias's; gco-devkit#652). A pseudo tag goes by its own tag too, as the runtime formats it: FormatJS looks
- * `ar-XB` up as `ar`, never as its English source.
+ * `ar-XB` up as `ar`, never as its English source. Where the install has no file on that path, the first carried
+ * file along it, by its `@galanov-and-co/i18n/formatjs-data/` id (`carried-data.ts`, decision 78).
  */
 export function mobileDataFile(
   { pkg, set, tag }: { readonly pkg: string; readonly set: DataSet; readonly tag: string },
   resolve: ResolveModule,
   formatLocale: FormatLocale = resolveFormatLocale,
 ): string | undefined {
-  const candidates = pkg === MOBILE_PLURAL_PACKAGE ? pluralLookupPath(tag) : new Set([...localeChain(formatLocale(tag, set)), ...localeChain(tag)]);
-  for (const candidate of candidates) {
-    const id = `${pkg}/locale-data/${candidate}.js`;
+  const candidates = [...(pkg === MOBILE_PLURAL_PACKAGE ? pluralLookupPath(tag) : new Set([...localeChain(formatLocale(tag, set)), ...localeChain(tag)]))];
+  const ids = [...candidates.map((candidate) => `${pkg}/locale-data/${candidate}.js`), ...candidates.map((candidate) => carriedDataId(pkg, candidate))];
+  for (const id of ids) {
     try {
       resolve(id);
       return id;
     } catch {
-      // Not in this FormatJS release; try the next candidate.
+      // Not in this FormatJS release, nor carried; try the next candidate.
     }
   }
   return undefined;

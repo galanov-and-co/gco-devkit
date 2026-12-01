@@ -1,6 +1,6 @@
 /**
- * `./workers`, the entry that carries the FormatJS classes, formats a language workerd lacks data for as it did
- * before `./workers/lean` existed: `ne` (Tier 1) and `haw`, every set, pinned as printed at gco-devkit 4652c66f.
+ * `./workers`, the entry that carries the FormatJS classes, formats a language workerd lacks data for: `ne` (Tier 1)
+ * and `haw`, every set, pinned as printed at gco-devkit 4652c66f.
  */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';

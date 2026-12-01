@@ -1,25 +1,37 @@
-/** The generator's alias, likely-subtag and parent-locale tables, against CLDR 48 and fixtures it does not contain. */
+/**
+ * The generator's alias, likely-subtag and parent-locale tables, against CLDR 48 and fixtures it does not contain, and
+ * its plural locales and date calendars, against CLDR 48 and 49.
+ */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { readRegistrySource } from '../../scripts/registry/source.ts';
 import {
+  CLDR_RELEASES,
   REGISTRY_YAML,
+  dateCalendars,
+  dateCalendarsOf,
   pluralLocales,
   pluralSignature,
   readCldrCore,
+  readCldrCores,
   readPluralClaims,
   registryAliases,
   registryLikelySubtags,
   registryParentLocales,
 } from '../../scripts/registry-build.ts';
 import type { CldrCore } from '../../scripts/registry-build.ts';
-import { PLURAL_LOCALES } from '../../src/registry/format.generated.js';
+import { resolveFormatLocale } from '../../src/registry/format-locale.js';
+import { DATE_CALENDARS, PLURAL_LOCALES } from '../../src/registry/format.generated.js';
 import { ENGINES } from '../../src/registry/sets.js';
 import { PLURAL_EXCEPTIONS } from './plural-exceptions.ts';
 
 const source = readRegistrySource(readFileSync(REGISTRY_YAML, 'utf8'));
 const core = readCldrCore();
+/** Every release the plural locales are derived against (decision 81): CLDR 48, then 49. */
+const cores = readCldrCores();
+/** A code's plural signature under each of `cores`, as one string. */
+const signatures = (code: string): string => cores.map((c) => pluralSignature(code, c)).join(' | ');
 
 /** CLDR 48 with its language aliases replaced by `languageAliases`. */
 const withAliases = (languageAliases: Record<string, string>): CldrCore => ({ ...core, languageAliases });
@@ -94,7 +106,7 @@ describe('the plural locales (decisions.md PD-140)', () => {
   });
 
   it('name, for every plurals: cldr language some probed engine does not claim, a locale usable in every probed engine, but a pinned one', () => {
-    const { locales, unserved } = pluralLocales(source, core, claims);
+    const { locales, unserved } = pluralLocales(source, cores, claims);
     // A language with no plural locale is a pinned exception (`plural-exceptions.ts`) or a failure here.
     expect([...unserved].sort()).toEqual([...new Set(PLURAL_EXCEPTIONS.map((e) => e.code))].sort());
     expect(Object.fromEntries(locales)).toEqual(PLURAL_LOCALES);
@@ -105,31 +117,41 @@ describe('the plural locales (decisions.md PD-140)', () => {
     }
   });
 
+  it('a plural locale has the language\'s rules under every CLDR release the derivation reads', () => {
+    expect(cores.map((c) => c.version)).toEqual(['48.0.0', '49.0.0']);
+    expect(CLDR_RELEASES[0]).toBe('cldr-core');
+    const differing = Object.entries(PLURAL_LOCALES).flatMap(([code, locale]) =>
+      cores.filter((c) => pluralSignature(locale, c) !== pluralSignature(code, c)).map((c) => `${code} as ${locale} under ${c.version}`),
+    );
+    expect(differing).toEqual([]);
+    expect(Object.keys(PLURAL_LOCALES).length).toBeGreaterThan(0);
+  });
+
   it('take the candidate of the lowest tier, the first by code among several', () => {
     const tier = (code: string) => source.languages.find((l) => l.code === code)?.tier;
     const usable = (code: string) => ENGINES.every((engine) => claims[engine]?.[code] === 'usable');
     for (const [code, locale] of Object.entries(PLURAL_LOCALES)) {
-      const signature = pluralSignature(code, core);
-      const candidates = source.languages.filter((l) => l.plurals === 'cldr' && usable(l.code) && pluralSignature(l.code, core) === signature);
+      const signature = signatures(code);
+      const candidates = source.languages.filter((l) => l.plurals === 'cldr' && usable(l.code) && signatures(l.code) === signature);
       const lowest = Math.min(...candidates.map((l) => l.tier));
       expect(locale, code).toBe(candidates.filter((l) => l.tier === lowest).map((l) => l.code).sort()[0]);
     }
-    // Not vacuous: ny has candidates in three tiers and four in its lowest; tpi's lowest is Tier 0.
-    expect([PLURAL_LOCALES['ny'], tier('af'), tier('bg'), tier('ee')]).toEqual(['af', 1, 1, 2]);
+    // Not vacuous: ny has candidates in three tiers and two in its lowest; tpi's lowest is Tier 0.
+    expect([PLURAL_LOCALES['ny'], tier('ha'), tier('nb'), tier('ee')]).toEqual(['ha', 1, 1, 2]);
     expect([PLURAL_LOCALES['tpi'], tier('id'), tier('ja')]).toEqual(['id', 0, 0]);
   });
 
   it('control: the pick follows tier and code, not the registry\'s order', () => {
-    const pick = (languages: typeof source.languages) => Object.fromEntries(pluralLocales({ ...source, languages }, core, claims).locales)['ny'];
-    expect(pick([...source.languages].reverse())).toBe('af');
-    // ha, a candidate of af's tier, moved to Tier 0.
-    expect(pick(source.languages.map((l) => (l.code === 'ha' ? { ...l, tier: 0 as const } : l)))).toBe('ha');
+    const pick = (languages: typeof source.languages) => Object.fromEntries(pluralLocales({ ...source, languages }, cores, claims).locales)['ny'];
+    expect(pick([...source.languages].reverse())).toBe('ha');
+    // nb, a candidate of ha's tier, moved to Tier 0.
+    expect(pick(source.languages.map((l) => (l.code === 'nb' ? { ...l, tier: 0 as const } : l)))).toBe('nb');
   });
 
   it('control: a locale an engine claims but whose rules are not usable there is no candidate', () => {
     const named = PLURAL_LOCALES['ny']!;
     const moved = { ...claims, workerd: { ...claims['workerd'], [named]: 'claimed' as const } };
-    const renamed = Object.fromEntries(pluralLocales(source, core, moved).locales)['ny'];
+    const renamed = Object.fromEntries(pluralLocales(source, cores, moved).locales)['ny'];
     expect(renamed).toBeDefined();
     expect(renamed).not.toBe(named);
   });
@@ -164,20 +186,88 @@ describe('the plural locales (decisions.md PD-140)', () => {
     const onlyEnglish = Object.fromEntries(
       ENGINES.map((engine) => [engine, Object.fromEntries(source.languages.map((l) => [l.code, l.code === 'en' ? ('usable' as const) : ('unclaimed' as const)]))]),
     );
-    expect(pluralLocales(source, core, onlyEnglish).unserved).toContain('ny');
-    expect(pluralLocales(source, core, onlyEnglish).locales).toEqual([]);
+    expect(pluralLocales(source, cores, onlyEnglish).unserved).toContain('ny');
+    expect(pluralLocales(source, cores, onlyEnglish).locales).toEqual([]);
     const named = PLURAL_LOCALES['ny']!;
     const drifted: CldrCore = {
       ...core,
       plurals: { ...core.plurals, cardinal: { ...core.plurals.cardinal, [named]: core.plurals.cardinal['ru']! } },
     };
-    const renamed = Object.fromEntries(pluralLocales(source, drifted, claims).locales)['ny'];
+    const renamed = Object.fromEntries(pluralLocales(source, [drifted, ...cores.slice(1)], claims).locales)['ny'];
     expect(renamed).toBeDefined();
     expect(renamed).not.toBe(named);
   });
 
   it('control: a language with no claim on record in one engine needs a plural locale', () => {
     const noRecord = { ...claims, node: { ...claims['node'], de: 'unclaimed' as const } };
-    expect(Object.fromEntries(pluralLocales(source, core, noRecord).locales)['de']).toBeDefined();
+    expect(Object.fromEntries(pluralLocales(source, cores, noRecord).locales)['de']).toBeDefined();
+  });
+});
+
+describe('the date calendars (decisions.md decision 83)', () => {
+  it('are fa and ps in the Persian calendar and th in the Buddhist, and azb dates as fa', () => {
+    expect(DATE_CALENDARS).toEqual({ fa: 'persian', ps: 'persian', th: 'buddhist' });
+    expect(resolveFormatLocale('azb', 'date')).toBe('fa');
+  });
+
+  it('are what the registry and every cldr-core release derive', () => {
+    expect(cores.map((c) => c.version)).toEqual(['48.0.0', '49.0.0']);
+    expect(dateCalendars(source, cores)).toEqual(DATE_CALENDARS);
+  });
+
+  /**
+   * A cldr-core with only these likely subtags and calendar preferences: every region not named prefers the
+   * Gregorian calendar, as CLDR's `001` does.
+   */
+  const stub = (version: string, likelySubtags: Record<string, string>, calendars: Record<string, string[]>): CldrCore => ({
+    ...core,
+    version,
+    likelySubtags,
+    calendarPreference: { '001': ['gregorian'], ...calendars },
+  });
+  const one = (locale: string, c: CldrCore): string | undefined => dateCalendarsOf([locale], [c])[locale];
+
+  it("takes the tag's own region first", () => {
+    // fa's likely region (IR) is given the Gregorian calendar, its own region (AF) the Persian.
+    expect(one('fa-AF', stub('s', { fa: 'fa-Arab-IR' }, { AF: ['persian', 'gregorian'] }))).toBe('persian');
+    // A regional tag whose language has no likely-subtags entry still has its region.
+    expect(one('zz-TH', stub('s', {}, { TH: ['buddhist', 'gregorian'] }))).toBe('buddhist');
+  });
+
+  it("takes the full tag's likely-subtags entry before its language's", () => {
+    // pa-Arab is likely in PK, pa in IN.
+    const c = stub('s', { pa: 'pa-Guru-IN', 'pa-Arab': 'pa-Arab-PK' }, { PK: ['persian', 'gregorian'] });
+    expect(one('pa-Arab', c)).toBe('persian');
+    expect(one('pa', c)).toBeUndefined();
+  });
+
+  it("takes the language's likely-subtags entry where the full tag has none", () => {
+    expect(one('zz-Latn', stub('s', { zz: 'zz-Latn-TH' }, { TH: ['buddhist', 'gregorian'] }))).toBe('buddhist');
+  });
+
+  it("adds no entry for a locale with no region, never falling back to und's", () => {
+    expect(one('zz', stub('s', { und: 'und-Latn-TH' }, { TH: ['buddhist', 'gregorian'] }))).toBeUndefined();
+  });
+
+  it('writes the calendar as its -u-ca- value, and leaves a Gregorian one out', () => {
+    const c = stub('s', {}, { ET: ['ethiopic-amete-alem'], US: ['gregorian', 'buddhist'] });
+    expect(dateCalendarsOf(['zz-ET', 'zz-US'], [c])).toEqual({ 'zz-ET': 'ethioaa' });
+  });
+
+  it("derives over each language's date locale: its format_locale where its date set is missing", () => {
+    // azb lacks a date set and dates as its format_locale; pointed at a Thai-region tag, that tag gets the entry.
+    const proxied = {
+      ...source,
+      languages: source.languages.map((l) => (l.code === 'azb' ? { ...l, formatLocale: 'zz-TH' } : l)),
+    };
+    expect(dateCalendars(proxied, [stub('s', {}, { TH: ['buddhist', 'gregorian'] })])).toEqual({ 'zz-TH': 'buddhist' });
+  });
+
+  it('stops where two releases give a locale different calendars, naming the locale and both releases', () => {
+    const likely = { th: 'th-Thai-TH' };
+    const older = stub('48.0.0', likely, { TH: ['buddhist', 'gregorian'] });
+    const newer = stub('49.0.0', likely, { TH: ['gregorian', 'buddhist'] });
+    expect(() => dateCalendarsOf(['th'], [older, newer])).toThrow(/th: buddhist under cldr-core 48\.0\.0 and no calendar other than the Gregorian under 49\.0\.0/);
+    expect(dateCalendarsOf(['th'], [older, older])).toEqual({ th: 'buddhist' });
   });
 });

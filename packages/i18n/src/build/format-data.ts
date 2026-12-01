@@ -24,6 +24,7 @@ import { localeChain, registerFormatData } from '../shared/format-data.js';
 import type { FormatData, FormatJsClasses } from '../shared/format-data.js';
 import { toLocaleTag } from '../shared/locale.js';
 import { assertNoRootPattern } from '../shared/root-pattern.js';
+import { carriedDataFile } from './carried-data.js';
 
 /**
  * The file name, without extension, a browser page's FormatJS time-zone data is written under beside its format data
@@ -95,27 +96,53 @@ const PACKAGES: Readonly<Record<FormatDataSet, { pkg: string; name: string; name
   list: { pkg: '@formatjs/intl-listformat', name: 'ListFormat', named: false },
 };
 
+/** The file `readPayload` reads for `set` at `locale` from `from`'s install, and whether it is a carried one. */
+function payloadFile(set: FormatDataSet, locale: string, from: string | undefined): { file: string; carried: boolean } | undefined {
+  const { pkg } = PACKAGES[set];
+  const resolve = resolverFor(from);
+  const chain = localeChain(locale);
+  for (const candidate of chain) {
+    try {
+      return { file: resolve(`${pkg}/locale-data/${candidate}.js`), carried: false };
+    } catch {
+      // Not in this install; try the next candidate.
+    }
+  }
+  for (const candidate of chain) {
+    const file = carriedDataFile(pkg, candidate);
+    if (file !== undefined) return { file, carried: true };
+  }
+  return undefined;
+}
+
+/** The arguments a FormatJS `locale-data` file passes to `Intl.<name>.__addLocaleData`. */
+function runPayload(file: string, name: string): unknown[] {
+  const payload: unknown[] = [];
+  const Intl = { [name]: { __addLocaleData: (...data: unknown[]) => payload.push(...data) } };
+  vm.runInNewContext(readFileSync(file, 'utf8'), { Intl });
+  return payload;
+}
+
 /**
  * The payload of the first FormatJS `locale-data/<tag>.js` along `locale`'s chain (`kmr` reads `ku.js`), as the
- * arguments that file passes to `__addLocaleData`; empty when there is none, which the chain check then refuses. No entry exports it; tests read a locale's own data with it.
- * FormatJS is resolved from `from` (`resolverFor`).
+ * arguments that file passes to `__addLocaleData`; empty when there is none, which the chain check then refuses. No
+ * entry exports it; tests read a locale's own data with it. FormatJS is resolved from `from` (`resolverFor`). Where
+ * that install has no file on the chain, the first carried file along it is read (`carried-data.ts`, decision 78).
  */
 export function readPayload(set: FormatDataSet, locale: string, from?: string): unknown[] {
-  const { pkg, name } = PACKAGES[set];
-  const resolve = resolverFor(from);
-  for (const candidate of localeChain(locale)) {
-    let file: string;
-    try {
-      file = resolve(`${pkg}/locale-data/${candidate}.js`);
-    } catch {
-      continue;
-    }
-    const payload: unknown[] = [];
-    const Intl = { [name]: { __addLocaleData: (...data: unknown[]) => payload.push(...data) } };
-    vm.runInNewContext(readFileSync(file, 'utf8'), { Intl });
-    return payload;
-  }
-  return [];
+  const found = payloadFile(set, locale, from);
+  return found === undefined ? [] : runPayload(found.file, PACKAGES[set].name);
+}
+
+/**
+ * The payload `readPayload` reads for `set` at `locale` when it is a carried file's (`carried-data.ts`, decision 78),
+ * else `undefined`: what `gco-i18n`'s preflight registers into a component's own FormatJS classes and formats a
+ * sample with, since a carried file was written by an older FormatJS than the classes that load it. Exported from
+ * `./build`.
+ */
+export function carriedPayload(set: FormatDataSet, locale: string, from?: string): unknown[] | undefined {
+  const found = payloadFile(set, locale, from);
+  return found?.carried === true ? runPayload(found.file, PACKAGES[set].name) : undefined;
 }
 
 /**
@@ -193,7 +220,12 @@ export interface WriteFormatDataOptions {
 interface DateEntry {
   readonly locale: string;
   readonly data: {
-    readonly formats: { readonly gregory: Record<string, string> };
+    /** The calendars it formats, preferred first. */
+    readonly ca?: readonly string[];
+    /** Per calendar its skeletons' patterns; from 8.x an `iso8601` table beside `gregory`. */
+    readonly formats: { readonly gregory: Record<string, string>; readonly iso8601?: Record<string, string> };
+    /** From 8.x: per calendar its own names, styles and intervals, `iso8601` among them. */
+    readonly calendarData?: Record<string, unknown>;
     readonly intervalFormats: Record<string, unknown>;
     readonly timeZoneName?: Record<string, unknown>;
   };
@@ -295,9 +327,34 @@ const pick = (record: Record<string, unknown> | undefined, keep: (key: string) =
   Object.fromEntries(Object.entries(record ?? {}).filter(([key]) => keep(key)));
 
 /**
+ * `entry` without the ISO 8601 calendar's own patterns and data (`formats.iso8601`, `calendarData.iso8601`), which
+ * FormatJS holds from 8.x, unless the language prefers that calendar: elsewhere only `calendar: 'iso8601'` reads them,
+ * and without them FormatJS formats it with the Gregorian patterns, as before 8.x. Everything else is kept.
+ */
+function withoutIsoCalendar(entry: DateEntry): DateEntry {
+  const { ca, formats, calendarData } = entry.data;
+  if (ca?.[0] === 'iso8601') return entry;
+  const notIso = (calendar: string): boolean => calendar !== 'iso8601';
+  return {
+    ...entry,
+    data: {
+      ...entry.data,
+      formats: { ...pick(formats, notIso), gregory: formats.gregory },
+      ...(calendarData === undefined ? {} : { calendarData: pick(calendarData, notIso) }),
+    },
+  };
+}
+
+/** `data` with each date entry {@link withoutIsoCalendar}. */
+function withoutIsoCalendars(data: FormatData): FormatData {
+  return data.date === undefined ? data : { ...data, date: (data.date as DateEntry[]).map(withoutIsoCalendar) };
+}
+
+/**
  * Each of `files` with its date entries kept to what `KEPT_DATE_OPTIONS` print (a Worker's add-on languages): the
  * skeletons FormatJS chooses for them, the interval formats it pairs with those and with the styles, and the zone
- * names of UTC, the only zone FormatJS formats in a Worker beside offsets. Everything else is kept.
+ * names of UTC, the only zone FormatJS formats in a Worker beside offsets, each {@link withoutIsoCalendar}.
+ * Everything else is kept.
  */
 function keepDates(files: readonly FormatData[], from?: string): FormatData[] {
   const entries = files.flatMap((data) => (data.date ?? []) as DateEntry[]);
@@ -305,9 +362,10 @@ function keepDates(files: readonly FormatData[], from?: string): FormatData[] {
   const kept = new Map(
     entries.map((entry, index) => {
       const { skeletons, intervals } = keys[index] ?? { skeletons: [], intervals: [] };
-      const { formats, intervalFormats, timeZoneName } = entry.data;
+      const shed = withoutIsoCalendar(entry).data;
+      const { formats, intervalFormats, timeZoneName } = shed;
       const data = {
-        ...entry.data,
+        ...shed,
         formats: { ...formats, gregory: pick(formats.gregory, (skeleton) => skeletons.includes(skeleton)) },
         intervalFormats: pick(intervalFormats, (key) => intervals.includes(key)),
         timeZoneName: pick(timeZoneName, (zone) => UTC_ALIAS.test(zone)),
@@ -372,7 +430,7 @@ export function writeFormatData(
   }
   const written = read.map(({ tag, data }) => {
     const file = path.join(outDir, `${tag}.js`);
-    writeFileSync(file, browserModule(tag, data, options.timeZones === true));
+    writeFileSync(file, browserModule(tag, withoutIsoCalendars(data), options.timeZones === true));
     return file;
   });
   if (options.timeZones === true && read.some(({ data }) => data.date !== undefined)) {

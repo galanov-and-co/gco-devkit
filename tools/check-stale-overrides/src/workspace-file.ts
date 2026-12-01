@@ -97,15 +97,6 @@ export function serializeWorkspaceFile(doc: Document): string {
   return doc.toString();
 }
 
-/**
- * Drop the whole `overrides` key. Used only for the throwaway probe document —
- * the file is restored from its backup afterwards, so the block comment this
- * removes is never lost from the real file.
- */
-export function stripOverrides(doc: Document): void {
-  doc.delete('overrides');
-}
-
 /** Drop one `peerDependencyRules.allowedVersions` entry, and prune empty parents. */
 export function removeAllowedVersion(doc: Document, key: string): void {
   doc.deleteIn(['peerDependencyRules', 'allowedVersions', key]);

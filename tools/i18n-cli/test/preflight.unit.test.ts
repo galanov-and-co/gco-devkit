@@ -1,12 +1,17 @@
-import { browserFormatDataSets, writeFormatData } from '@galanov-and-co/i18n/build';
-import { formatDataSets, LANGUAGES, PSEUDO_LOCALES } from '@galanov-and-co/i18n/registry';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dropFormatData, getDateTimeFormat, registerFormatData, toLocaleTag } from '@galanov-and-co/i18n';
+import type { FormatJsClass } from '@galanov-and-co/i18n';
+import { browserFormatDataSets, carriedPayload, writeFormatData } from '@galanov-and-co/i18n/build';
+import { formatDataSets, LANGUAGES, PSEUDO_LOCALES, resolveFormatLocale } from '@galanov-and-co/i18n/registry';
+import type * as NodeFs from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { describe, expect, it, vi } from 'vitest';
 
 import { resolveSpec } from '../src/preflight/spec.js';
-import { DATA_PACKAGES, readsCatalogsOf, RUNTIME, TOOL, versionProblems, WRITTEN } from '../src/preflight/versions.js';
+import { carriedRefusal, DATA_PACKAGES, readsCatalogsOf, RUNTIME, TOOL, versionProblems, WRITTEN } from '../src/preflight/versions.js';
 import { formatReport } from '../src/problem.js';
 import { LOCK_FILE, readProduct, SPEC_FILE } from '../src/product.js';
 import { dateData, missingData } from '../src/sync/mobile.js';
@@ -266,6 +271,32 @@ describe('preflight', () => {
     }
   });
 
+  it('Versions: no FormatJS file is missing for the 12 that format as their format_locale or the four with carried data (decision 78)', () => {
+    const moved = ['ht', 'ny', 'dv', 'iu', 'ss', 've', 'nr', 'mni-Mtei', 'kaa-Latn', 'ltg', 'myv', 'skr', 'gn', 'pap', 'ts', 'tpi'];
+    expect(Object.fromEntries(moved.map((tag) => [tag, missingData(tag)]))).toEqual(Object.fromEntries(moved.map((tag) => [tag, []])));
+  });
+
+  it('Versions: a mobile app shipping pap syncs, its Intl loader requiring the carried files by their package ids (decision 78)', () => {
+    // pap has no locale-data file in the FormatJS majors on CLDR 49 but its plural rules; @galanov-and-co/i18n carries the rest.
+    expect(dateData('pap')).toBe('@galanov-and-co/i18n/formatjs-data/intl-datetimeformat/pap.js');
+    expect(missingData('pap')).toEqual([]);
+    const root = copyFixture('web-mobile-worker');
+    const spec = readJson<{ i18n: Record<string, unknown>; components: Record<string, unknown>[] }>(root, '.gco.spec.json');
+    spec.i18n['maxTier'] = 2;
+    spec.i18n['omit'] = [...(spec.i18n['omit'] as string[]), ...omitAllBut(2, 'pap')];
+    spec.components.find((c) => c['type'] === 'mobile')!['i18n'] = { maxTier: 0, add: ['pap'] };
+    writeJson(root, '.gco.spec.json', spec);
+    expect(runPreflight(root, 'sync')).toEqual([]);
+    runSync(root);
+    const intl = read(root, 'mobile/app/src/utils/i18n/intl-data.ts');
+    const loader = intl.slice(intl.indexOf("case 'pap':")).split('return;')[0] ?? '';
+    expect(loader.match(/require\(/g)).toHaveLength(5);
+    expect(loader).toContain("require('@formatjs/intl-pluralrules/locale-data/pap.js');");
+    for (const pkg of ['intl-numberformat', 'intl-datetimeformat', 'intl-relativetimeformat', 'intl-listformat']) {
+      expect(loader).toContain(`require('@galanov-and-co/i18n/formatjs-data/${pkg}/pap.js');`);
+    }
+  });
+
   it('Versions: refuses a web page or Worker that gets a FormatJS package’s data without installing it (PD-110)', () => {
     // web-only at tier 0: the page ships ar-XB outside production, which bundles ar's date and list data (PD-108).
     const root = copyFixture('web-only', { formatJs: false });
@@ -424,6 +455,192 @@ describe('preflight', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  describe('Versions: carried payloads', () => {
+    // pap's data is one @galanov-and-co/i18n carries (decision 78): the FormatJS majors on CLDR 49 ship none. Each
+    // product is fresh, since Node caches a resolution per requiring directory.
+    const real = (pkg: string): string => realpathSync(path.dirname(createRequire(import.meta.url).resolve(`@formatjs/${pkg}`)));
+    const date = real('intl-datetimeformat');
+    const version = readJson<{ version: string }>(date, 'package.json').version;
+    /**
+     * The pap problems `problemsOf` gives for a product whose component at `at` installs the tool's own FormatJS, its
+     * date package `dateInstall`'s.
+     */
+    const carried = (dateInstall: (dir: string) => void, at = 'mobile/app', problemsOf = versionProblems): string[] => {
+      const root = copyFixture('web-mobile-worker');
+      const spec = readJson<{ i18n: Record<string, unknown>; components: Record<string, unknown>[] }>(root, '.gco.spec.json');
+      spec.i18n['maxTier'] = 2;
+      spec.i18n['omit'] = [...(spec.i18n['omit'] as string[]), ...omitAllBut(2, 'pap')];
+      spec.components.find((c) => c['type'] === 'mobile')!['i18n'] = { maxTier: 0, add: ['pap'] };
+      writeJson(root, '.gco.spec.json', spec);
+      const scope = path.join(root, at, 'node_modules/@formatjs');
+      mkdirSync(scope, { recursive: true });
+      for (const pkg of ['intl-numberformat', 'intl-relativetimeformat', 'intl-listformat']) symlinkSync(real(pkg), path.join(scope, pkg));
+      dateInstall(path.join(scope, 'intl-datetimeformat'));
+      const product = readProduct(root);
+      return lines(problemsOf(product, resolveSpec(product, 'development').sets).filter((p) => p.language === 'pap'));
+    };
+    /** An intl-datetimeformat whose data has no month names, as a FormatJS that changed its date data's shape reads it. */
+    const monthless = (dir: string): void => {
+      mkdirSync(dir);
+      writeJson(dir, 'package.json', { name: '@formatjs/intl-datetimeformat', version, type: 'module', exports: { '.': './index.js' } });
+      write(
+        dir,
+        'index.js',
+        [
+          `import { DateTimeFormat as Real } from ${JSON.stringify(pathToFileURL(path.join(date, 'index.js')).href)};`,
+          'export class DateTimeFormat extends Real {',
+          '  static __addLocaleData(...entries) {',
+          '    return Real.__addLocaleData(...entries.map((entry) => ({ ...entry, data: { ...entry.data, month: undefined } })));',
+          '  }',
+          '}',
+          '',
+        ].join('\n'),
+      );
+    };
+    /** i18n's devDependency pins: the releases it tests its carried data on. */
+    const pins = readJson<{ devDependencies: Record<string, string> }>(fileURLToPath(new URL('../../../packages/i18n/', import.meta.url)), 'package.json').devDependencies;
+    /** The packages a web page and a mobile app shipping pap get data for, in the order the fix names them. */
+    const WEB = ['intl-datetimeformat', 'intl-numberformat', 'intl-relativetimeformat', 'intl-listformat'];
+    const MOBILE = ['intl-pluralrules', 'intl-numberformat', 'intl-datetimeformat', 'intl-relativetimeformat', 'intl-listformat'];
+    const named = (pkgs: readonly string[], pinOf: (pkg: string) => string): string => {
+      const items = pkgs.map((pkg) => `@formatjs/${pkg} ${pinOf(`@formatjs/${pkg}`)}`);
+      return `${items.slice(0, -1).join(', ')} and ${items.at(-1)!}`;
+    };
+    const refusal = (at: string, name: string, pinOf: (pkg: string) => string = (pkg) => pins[pkg]!): string =>
+      `${at}/package.json @formatjs/intl-datetimeformat: ${name} ships pap, whose date data @galanov-and-co/i18n carries; the installed @formatjs/intl-datetimeformat ${version} cannot format it (Cannot read properties of undefined (reading 'long')). | install ${named(at === 'website' ? WEB : MOBILE, pinOf)} exactly there, or stop ${name} shipping pap.`;
+
+    it('formats each carried payload a mobile app or a web page gets in its own FormatJS classes, and refuses one they cannot format, naming the exact release i18n tests it on', () => {
+      expect(carried((dir) => symlinkSync(date, dir))).toEqual([]);
+      // The fix names i18n's own devDependency pins with no caret: the refused install already satisfies ^8.2.0. It
+      // names every package the component gets data for, so following it makes sync write from the component's install.
+      expect(carried(monthless)).toEqual([refusal('mobile/app', 'app')]);
+      // A web page loads the carried payload sync writes with its own install's classes, so it is held the same way.
+      expect(carried((dir) => symlinkSync(date, dir), 'website')).toEqual([]);
+      expect(carried(monthless, 'website')).toEqual([refusal('website', 'web')]);
+    });
+
+    it('names the release pinned in the installed i18n package.json, not the tool\'s own FormatJS install', async () => {
+      // A published i18n whose devDependencies pin another release of intl-datetimeformat than the tool resolves.
+      vi.resetModules();
+      vi.doMock('node:fs', async (importOriginal) => {
+        const fs = await importOriginal<typeof NodeFs>();
+        const readFileSync = ((file: Parameters<typeof fs.readFileSync>[0], ...rest: unknown[]) => {
+          const text = (fs.readFileSync as (...args: unknown[]) => string | Buffer)(file, ...rest);
+          if (typeof file !== 'string' || path.basename(file) !== 'package.json') return text;
+          const json = JSON.parse(String(text)) as { name?: string; devDependencies?: Record<string, string> };
+          if (json.name !== '@galanov-and-co/i18n') return text;
+          json.devDependencies = { ...json.devDependencies, '@formatjs/intl-datetimeformat': '8.9.7' };
+          return JSON.stringify(json);
+        }) as typeof fs.readFileSync;
+        return { ...fs, default: { ...fs, readFileSync }, readFileSync };
+      });
+      try {
+        const stubbed = (await import('../src/preflight/versions.js')).versionProblems;
+        expect(carried(monthless, 'mobile/app', stubbed)).toEqual([
+          refusal('mobile/app', 'app', (pkg) => (pkg === '@formatjs/intl-datetimeformat' ? '8.9.7' : pins[pkg]!)),
+        ]);
+      } finally {
+        vi.doUnmock('node:fs');
+        vi.resetModules();
+      }
+    });
+
+    it('clears every refusal once the component installs exactly what the fix names, with i18n\'s pin below the tool\'s writer', async () => {
+      // A consumer: i18n's devDependency pin (8.1.0 here) is older than the tool's resolved writer (8.2.0), and the
+      // component installs date, number and relativeTime but not list, so sync writes its data from the tool's install.
+      expect(DATA_PACKAGES.find((e) => e.pkg === '@formatjs/intl-datetimeformat')!.version).toBe('8.2.0');
+      vi.resetModules();
+      vi.doMock('node:fs', async (importOriginal) => {
+        const fs = await importOriginal<typeof NodeFs>();
+        const readFileSync = ((file: Parameters<typeof fs.readFileSync>[0], ...rest: unknown[]) => {
+          const text = (fs.readFileSync as (...args: unknown[]) => string | Buffer)(file, ...rest);
+          if (typeof file !== 'string' || path.basename(file) !== 'package.json') return text;
+          const json = JSON.parse(String(text)) as { name?: string; devDependencies?: Record<string, string> };
+          if (json.name !== '@galanov-and-co/i18n') return text;
+          json.devDependencies = { ...json.devDependencies, '@formatjs/intl-datetimeformat': '8.1.0' };
+          return JSON.stringify(json);
+        }) as typeof fs.readFileSync;
+        return { ...fs, default: { ...fs, readFileSync }, readFileSync };
+      });
+      try {
+        const stubbed = (await import('../src/preflight/versions.js')).versionProblems;
+        const pinOf = (pkg: string): string => (pkg === '@formatjs/intl-datetimeformat' ? '8.1.0' : pins[pkg]!);
+        /**
+         * An intl-datetimeformat whose package.json says `release`: the real classes, and a copy of the real locale-data
+         * files `shipped` needs (a symlinked file would resolve outside this install).
+         */
+        const dateAt = (release: string, shipped: readonly string[]) => (dir: string): void => {
+          mkdirSync(path.join(dir, 'locale-data'), { recursive: true });
+          writeJson(dir, 'package.json', { ...readJson<Record<string, unknown>>(date, 'package.json'), version: release });
+          write(dir, 'index.js', `export * from ${JSON.stringify(pathToFileURL(path.join(date, 'index.js')).href)};\n`);
+          for (const id of shipped.map(dateData)) {
+            const file = id?.startsWith('@formatjs/intl-datetimeformat/locale-data/') === true ? id.slice('@formatjs/intl-datetimeformat/'.length) : undefined;
+            if (file !== undefined) writeFileSync(path.join(dir, file), readFileSync(path.join(date, file)));
+          }
+        };
+        /** Every problem under `at`, or on component `name`'s spec, for a product whose component there installs `install`'s packages. */
+        const probe = (at: string, name: string, install: (scope: string, shipped: readonly string[]) => void): string[] => {
+          const root = copyFixture('web-mobile-worker');
+          const spec = readJson<{ i18n: Record<string, unknown>; components: Record<string, unknown>[] }>(root, '.gco.spec.json');
+          spec.i18n['maxTier'] = 2;
+          spec.i18n['omit'] = [...(spec.i18n['omit'] as string[]), ...omitAllBut(2, 'pap')];
+          spec.components.find((c) => c['type'] === 'mobile')!['i18n'] = { maxTier: 0, add: ['pap'] };
+          writeJson(root, '.gco.spec.json', spec);
+          const scope = path.join(root, at, 'node_modules/@formatjs');
+          mkdirSync(scope, { recursive: true });
+          // The component's own i18n, which a mobile app's Intl loader requires the carried files from.
+          mkdirSync(path.join(root, at, 'node_modules/@galanov-and-co'));
+          symlinkSync(fileURLToPath(new URL('../../../packages/i18n', import.meta.url)), path.join(root, at, 'node_modules/@galanov-and-co/i18n'));
+          install(scope, resolveSpec(readProduct(root), 'development').sets!.components[name]!.shipped);
+          const product = readProduct(root);
+          const own = (p: { file: string; key?: string }): boolean => p.file.startsWith(`${at}/`) || p.key === `components.${name}.i18n`;
+          return lines(stubbed(product, resolveSpec(product, 'development').sets).filter(own));
+        };
+        for (const [at, name] of [['website', 'web'], ['mobile/app', 'app']] as const) {
+          // Step 1: a date install at the writer's release that cannot format pap's carried data, and no list install.
+          const first = probe(at, name, (scope) => {
+            for (const pkg of ['intl-numberformat', 'intl-relativetimeformat', ...(at === 'website' ? [] : ['intl-pluralrules'])]) {
+              symlinkSync(real(pkg), path.join(scope, pkg));
+            }
+            monthless(path.join(scope, 'intl-datetimeformat'));
+          });
+          expect(first).toEqual([refusal(at, name, pinOf)]);
+          // Step 2: install exactly the releases the fix names, and nothing else.
+          const fix = /\| install (.+) exactly there, or stop /.exec(first[0]!)![1]!;
+          const releases = fix.split(/, | and /).map((item) => item.split(' ') as [string, string]);
+          const second = probe(at, name, (scope, shipped) => {
+            for (const [pkg, release] of releases) {
+              const bare = pkg.slice('@formatjs/'.length);
+              if (bare === 'intl-datetimeformat') dateAt(release, shipped)(path.join(scope, bare));
+              else {
+                expect(readJson<{ version: string }>(real(bare), 'package.json').version).toBe(release);
+                symlinkSync(real(bare), path.join(scope, bare));
+              }
+            }
+          });
+          expect(second).toEqual([]);
+        }
+      } finally {
+        vi.doUnmock('node:fs');
+        vi.resetModules();
+      }
+    });
+
+    it('leaves no carried registration behind it', () => {
+      // carriedRefusal loads the class the way Node does from `dir`; i18n's formatter routes pap's dates to it while
+      // it is registered.
+      const dir = path.dirname(fileURLToPath(import.meta.url));
+      const { DateTimeFormat } = createRequire(path.join(dir, 'noop.js'))('@formatjs/intl-datetimeformat') as { DateTimeFormat: FormatJsClass };
+      const payload = carriedPayload('date', resolveFormatLocale('pap', 'date'));
+      expect(payload).toBeDefined();
+      registerFormatData('pap', { date: payload! }, { date: DateTimeFormat });
+      expect(getDateTimeFormat(toLocaleTag('pap'), { timeZone: 'UTC' })).toBeInstanceOf(DateTimeFormat);
+      dropFormatData('pap');
+      expect(carriedRefusal(dir, { tag: 'pap', set: 'date', pkg: '@formatjs/intl-datetimeformat', payload: payload! })).toBeUndefined();
+      expect(getDateTimeFormat(toLocaleTag('pap'), { timeZone: 'UTC' })).not.toBeInstanceOf(DateTimeFormat);
+    });
   });
 
   it('Spec: an unknown field, an unknown language, an excluded language in add and a widening component, at once', () => {

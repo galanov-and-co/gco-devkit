@@ -12,15 +12,13 @@
  * SSR, leaves the pseudo-locale pages and catalogs behind (decisions.md PD-114
  * and PD-115): the CI `pseudo-scan` action's dry run and scan, run here.
  *
- * It is also the Tier 0 SSR build: workerd formats every language of Tier 0
- * from its own `Intl`, so `gco-i18n sync` names the `catalogFor` without the
- * FormatJS classes in `src/i18n/catalog.ts` and each SSR server script carries
- * none of them (about 300 KB). `pnpm mode:ssr` puts the bundle-input gate
- * (`gco-i18n bundle-inputs`, on the inputs the build records) after the build,
- * which `gco-doctor` asks of a website on the Cloudflare adapter, and
- * `pnpm mode:static` takes it out again. `catalogFor` taken from the package
- * itself puts the classes back and the gate refuses the build, which is the
- * negative.
+ * It is also the Tier 0 SSR build: `gco-i18n sync` writes `src/i18n/catalog.ts`
+ * re-exporting `catalogFor` from `@galanov-and-co/i18n/workers`, so each SSR
+ * server script carries the FormatJS classes. `pnpm mode:ssr` puts the
+ * bundle-input gate (`gco-i18n bundle-inputs`, on the inputs the build records)
+ * after the build, which `gco-doctor` asks of a website on the Cloudflare
+ * adapter, and `pnpm mode:static` takes it out again. A build tool imported
+ * into the server script is refused by the gate, which is the negative.
  *
  * What it no longer owns, and where that went:
  *  - hydration probes and the catalog-parity guard: the template ships no
@@ -118,14 +116,8 @@ async function runOrThrow(
   return result.stdout;
 }
 
-/** Where the SSR variant of the server `t` takes `catalogFor` from: the module `gco-i18n sync` writes. */
-const SYNCED_IMPORT = "from '../catalog.ts'";
-
-/** What an SSR build's bundle-input gate prints when it passes on a Tier 0 website, and for each class it refuses. */
+/** What an SSR build's bundle-input gate prints once it read the inputs. */
 const GATE_READ = /bundle-inputs: (\d+) inputs read from \.astro\/bundle-inputs\.json, (\d+) refused/;
-const GATE_NAMES_LEAN =
-  'names "@galanov-and-co/i18n/workers/lean": the FormatJS classes are refused as inputs';
-const GATE_REFUSES_CLASS = "is a FormatJS class, and no language this Worker ships loads format data";
 const GATE_CALL = " && pnpm i18n:bundle-inputs";
 /** What the gate prints for each module of a build tool it refuses. */
 const GATE_REFUSES_TOOL = "is a build tool (vite, rolldown)";
@@ -388,22 +380,20 @@ describe("run — two-website i18n build artifacts [Phase 8 / run]", () => {
         // The Worker is Astro's: the build's Worker bundle step leaves it alone (`scripts/worker-bundle.ts`).
         expect(ssrBuild, `${website}: the SSR build ran the Worker bundle step`).toContain("worker:bundle: SSR mode");
         expect(existsSync(path.join(cwd, "dist/_worker")), `${website}: the SSR build wrote dist/_worker/`).toBe(false);
-        // No Tier 0 language loads format data in workerd: sync names the lean
-        // `catalogFor`, the gate read the server script's inputs and refused
-        // none, and the server script carries no FormatJS class.
+        // Sync names `./workers`, the gate read the server script's inputs and
+        // refused none, and the server script carries the FormatJS classes.
         expect(await readFile(path.join(cwd, "src/i18n/catalog.ts"), "utf-8")).toContain(
-          "from '@galanov-and-co/i18n/workers/lean';",
+          "from '@galanov-and-co/i18n/workers';",
         );
         const read = GATE_READ.exec(ssrBuild);
         expect(read, `${website}: the SSR build did not run the gate:\n${ssrBuild.slice(-2000)}`).not.toBeNull();
         expect(Number(read?.[1]), `${website}: the gate read an empty record`).toBeGreaterThan(0);
         expect(read?.[2]).toBe("0");
-        expect(ssrBuild).toContain(GATE_NAMES_LEAN);
         const server = path.join(cwd, "dist", website, "server");
         expect(
           await formatJsCarriers(server),
-          `${website}: the SSR server script carries FormatJS classes`,
-        ).toEqual([]);
+          `${website}: the SSR server script carries no FormatJS class`,
+        ).not.toEqual([]);
         // The sitemap under SSR: the build prerenders no page, so `scripts/server-pages.ts` lists each language's
         // page for it. It is the static build's, byte for byte, at the client assets' root.
         expect(
@@ -428,32 +418,6 @@ describe("run — two-website i18n build artifacts [Phase 8 / run]", () => {
             }
           } finally {
             await writeFile(page, original, "utf-8");
-          }
-          // The negative, in place and undone before the drift check below:
-          // `catalogFor` from the package itself brings the classes back, and
-          // the gate refuses the build, naming each of the four.
-          const variant = path.join(cwd, "src/i18n/server-t/ssr-workers.ts");
-          const source = await readFile(variant, "utf-8");
-          expect(source).toContain(SYNCED_IMPORT);
-          await writeFile(variant, source.replace(SYNCED_IMPORT, "from '@galanov-and-co/i18n/workers'"), "utf-8");
-          try {
-            const refused = await tryBuild(scaffold.projectDir, website);
-            expect(
-              await formatJsCarriers(server),
-              "catalogFor from the package: the server script still carries no FormatJS class",
-            ).not.toEqual([]);
-            expect(refused.exitCode, `catalogFor from the package: the build passed:\n${refused.output.slice(-2000)}`).not.toBe(0);
-            for (const formatter of ["datetimeformat", "listformat", "numberformat", "relativetimeformat"]) {
-              expect(
-                refused.output.split("\n").filter(
-                  (line) => line.includes(`/@formatjs/intl-${formatter}/`) && line.includes(GATE_REFUSES_CLASS),
-                ),
-                `the gate did not refuse @formatjs/intl-${formatter}:\n${refused.output.slice(-3000)}`,
-              ).not.toEqual([]);
-            }
-            expect(refused.output).toContain(GATE_NAMES_LEAN);
-          } finally {
-            await writeFile(variant, source, "utf-8");
           }
         }
         await runOrThrow(

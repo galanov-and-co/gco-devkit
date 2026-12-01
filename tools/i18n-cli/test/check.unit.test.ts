@@ -250,12 +250,12 @@ describe('check', () => {
     expect(lines(runCheck(root))).toEqual([`${file}: out of date: sync would write it differently. | run gco-i18n sync.`]);
   });
 
-  it.each(['workers/api', 'website'])("stale sync output: %s's catalogFor module naming the entry its languages no longer take", (component) => {
+  it.each(['workers/api', 'website'])("stale sync output: %s's catalogFor module naming another entry than ./workers", (component) => {
     const root = translatedFixture('web-mobile-worker');
     const file = `${component}/src/i18n/catalog.ts`;
-    expect(read(root, file)).toContain("from '@galanov-and-co/i18n/workers/lean';");
-    // As a sync before the set changed wrote it, with the hash that sync recorded.
-    const older = read(root, file).replace('/workers/lean', '/workers');
+    expect(read(root, file)).toContain("from '@galanov-and-co/i18n/workers';");
+    // A catalogFor module naming another entry, with its hash recorded as a sync's would be.
+    const older = read(root, file).replace("'@galanov-and-co/i18n/workers'", "'@galanov-and-co/i18n'");
     writeFileSync(path.join(root, file), older);
     const lock = readLock(path.join(root, 'i18n/translate.lock'));
     lock.files[file] = textHash(older);

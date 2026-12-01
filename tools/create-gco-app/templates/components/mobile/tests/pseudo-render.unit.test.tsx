@@ -21,7 +21,8 @@
  * registry of its own, the polyfill, then the app's own startup call,
  * `activate`, for that language and no other. Each set's output is compared
  * with Node's own ICU, captured before the polyfill, as the CLDR reference,
- * and the verdict must equal the registry's committed `hermes-ios` capability.
+ * and the verdict must equal the registry's committed `hermes-ios` and
+ * `hermes-android` capabilities: both run the same polyfill on the same data.
  * A runtime upgrade that adds or drops data turns it red. Only where the
  * registry measured Node itself as usable is Node a reference; the collator is
  * native on Hermes, not the polyfill, so jest cannot probe it.
@@ -299,10 +300,15 @@ function coldStart(tag: string): ColdStart {
  * The languages whose data a cold start in `tag` may hold in `set`: its own
  * and that of the locale the set formats as, each also as FormatJS
  * canonicalizes it (`kmr` is `ku`), and in the plural set `und`, CLDR root's
- * rules.
+ * rules, and the plural rules of every locale another set formats as, which
+ * its `NumberFormat` and `RelativeTimeFormat` select a plural form by (`ht`
+ * formats as `fr`).
  */
 function ownLanguages(tag: string, set: (typeof DATA_SETS)[number]): Set<string> {
-  const tags = [tag, resolveFormatLocale(tag, set)];
+  const tags =
+    set === 'plural'
+      ? [tag, ...DATA_SETS.map((each) => resolveFormatLocale(tag, each))]
+      : [tag, resolveFormatLocale(tag, set)];
   const language = (each: string): string => each.split('-')[0] ?? each;
   return new Set([
     ...(set === 'plural' ? ['und'] : []),
@@ -355,10 +361,12 @@ describe('Intl capabilities on Hermes', () => {
         if (!capabilities.node[set]) continue;
         judged += 1;
         const usable = app[set] === reference[set];
-        if (usable !== capabilities['hermes-ios'][set]) {
-          differ.push(
-            `${tag} ${set}: registry ${String(capabilities['hermes-ios'][set])}, probe ${String(usable)} (${app[set]} / ${reference[set]})`,
-          );
+        for (const engine of ['hermes-ios', 'hermes-android'] as const) {
+          if (usable !== capabilities[engine][set]) {
+            differ.push(
+              `${tag} ${set}: ${engine} ${String(capabilities[engine][set])}, probe ${String(usable)} (${app[set]} / ${reference[set]})`,
+            );
+          }
         }
       }
     }

@@ -8,14 +8,15 @@ import { readFileSync } from 'node:fs';
 
 import { SECOND_DEFAULT, runNode, runNodeUnder } from '../../scripts/probe/engines.ts';
 import { buildInputs } from '../../scripts/probe/judge.ts';
-import { CLDR_SNAPSHOT, REGISTRY_YAML, openCldr, registryCodes, toResult } from '../../scripts/registry-probe.ts';
+import { CLDR_SNAPSHOT, REGISTRY_YAML, openCldr, pinnedFormatjs, registryCodes, toResult } from '../../scripts/registry-probe.ts';
 
 const cldr = openCldr(CLDR_SNAPSHOT);
 const { codes, scripts } = registryCodes(readFileSync(REGISTRY_YAML, 'utf8'));
 const { inputs } = buildInputs(codes, scripts, cldr);
 const run = runNode(codes, inputs);
 const second = runNodeUnder(SECOND_DEFAULT.lcAll, codes, inputs);
-const live = toResult('node', run, { codes, cldr, reference: run.raw, wallMs: 0, second: second.raw });
+const formatjs = await pinnedFormatjs(codes, inputs, { cldr });
+const live = toResult('node', run, { codes, cldr, reference: run.raw, wallMs: 0, second: second.raw, formatjs });
 process.stdout.write(
   JSON.stringify({
     defaultLocale: run.raw.defaultLocale,

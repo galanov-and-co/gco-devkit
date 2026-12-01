@@ -32,14 +32,32 @@
  *   package at all;
  * - an open library release pull request for a component the catalog names, the component mapped through
  *   `.github/release-please-config.json`;
- * - a first-party catalog package with no component in `.github/release-please-config.json`.
+ * - a first-party catalog package with no component in `.github/release-please-config.json`;
+ * - the release PR's latest `CI` run (decision 82), read once the tree is: missing, on another head, in progress, or
+ *   unreadable; stale, its merge commit (`github.sha`, from its checkout step's `HEAD is now at` line) on a first parent
+ *   whose `tools/create-gco-app/` differs from `origin/main`'s, or not readable; its `expo-doctor semantics canary`
+ *   missing, not `success`, or with its link step not `skipped`; its cli-e2e shard missing, not `success`, or with
+ *   its registry-path evidence step not `success`. A job or step is found by its display name, and one not found is a
+ *   reason, never `skipped`.
+ *
+ * WHY THE RUN (decision 82). Every pull request but this one installs the checkout in cli.e2e and the expo-doctor
+ * canary, as the acceptance tiers do, so this PR's are the only registry installs of the pins the release ships. That
+ * proof is only as fresh as the PR's last `CI` event: a pin PR merged since changes `tools/create-gco-app/` on `main`
+ * and leaves the run stale. Each such reason names its remedy: a stale run or one that cannot be read, close and
+ * reopen the release PR; a red canary or cli.e2e, fix it in a PR to main, then close and reopen the release PR; a run
+ * in progress, wait.
  *
  * It posts `failure` on the head SHA it read when any holds and `success` when none does, the description the first
- * reason cut to the 140 characters GitHub accepts, and the log every reason. A failed read before it has the head SHA
- * (no token, or the list failing) posts nothing and exits 1. Once it has the head SHA, git exiting non-zero, a head
- * that does not merge cleanly into `origin/main`, or a catalog or manifest it cannot read, posts `error` and exits 1.
- * With no create-gco-app release pull request open it posts nothing: `decide` exits 0, and `--before-merge` exits 1,
- * since there is nothing to merge. `--before-merge` exits 0 only when it posted `success`.
+ * reason cut to the 140 characters GitHub accepts (each run reason's remedy falls inside them), and the log every
+ * reason. A failed read before it has the head SHA (no token, or the list failing) posts nothing and exits 1. Once it
+ * has the head SHA, git exiting non-zero, a head that does not merge cleanly into `origin/main`, or a catalog or
+ * manifest it cannot read, posts `error` and exits 1.
+ * With no create-gco-app release pull request open it posts nothing and reads no run: `decide` exits 0, and
+ * `--before-merge` exits 1, since there is nothing to merge. `--before-merge` exits 0 only when it posted `success`. It
+ * reads the run as plain `decide` does (decision 82), so the required status carries the run's reasons on every
+ * trigger, and the check before a merge refuses a run made before `main` last moved `tools/create-gco-app/`. A plain
+ * `decide` on a Release trigger or the cron while the release PR's `CI` run is in progress posts `failure`; that run's
+ * own completion decides again.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -53,6 +71,15 @@ export const RELEASE_BRANCH = `${RELEASE_PREFIX}${COMPONENT}`;
 export const CATALOG_PATH = 'tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml';
 export const RELEASE_CONFIG_PATH = '.github/release-please-config.json';
 export const DESCRIPTION_LIMIT = 140;
+/** The workflow whose latest run on the release PR the gate reads, and the jobs and steps it finds there by name. */
+export const CI_WORKFLOW_FILE = 'devkit-ci.yml';
+export const CANARY_JOB = 'expo-doctor semantics canary';
+export const LINK_STEP = "Link the checkout's first-party packages and install";
+export const CLI_E2E_JOB = 'Test shard (create-gco-app-cli-e2e)';
+export const EVIDENCE_STEP = "Check that cli.e2e installed from the registry";
+export const SCAFFOLDER_DIR = 'tools/create-gco-app';
+const STALE_REMEDY = 'close and reopen the release PR';
+const RED_REMEDY = 'fix it in a PR to main, then close and reopen the release PR';
 const MAIN = 'refs/remotes/origin/main';
 const SCOPE = '@galanov-and-co/';
 const WORKSPACE_PACKAGE = /^(packages|tools|configs)\/[^/]+\/package\.json$/;
@@ -198,6 +225,109 @@ function readTree(git, head) {
 }
 
 /**
+ * The reasons the release PR's latest `CI` run (decision 82) gives against the release, empty when it is fresh and
+ * green. Every PR but this one installs the checkout, so this run's cli.e2e shard and expo-doctor canary are the only
+ * registry installs of the pins the release ships. Each reason names its remedy: a stale run, or one that cannot be
+ * read, clears only on the release PR's next `CI` run; a red one is fixed on main first; a run in progress is waited
+ * for. A read that fails is a reason, never a pass; a job or step not found by its name is a reason, never `skipped`.
+ */
+function ciRunReasons(gh, git, head) {
+  const unread = (error) => [
+    `the release PR's latest CI run cannot be read; ${STALE_REMEDY}: ${firstLine(error)}`,
+  ];
+  let run;
+  try {
+    const listed = JSON.parse(
+      gh([
+        'api',
+        `repos/{owner}/{repo}/actions/workflows/${CI_WORKFLOW_FILE}/runs?branch=${RELEASE_BRANCH}&event=pull_request&per_page=1`,
+      ]),
+    );
+    if (!Array.isArray(listed?.workflow_runs)) throw new Error('the runs API returned no list');
+    run = listed.workflow_runs[0];
+  } catch (error) {
+    return unread(error);
+  }
+  if (run == null) return [`the release PR has no CI run; ${STALE_REMEDY}`];
+  const name = `CI run ${run.id}`;
+  if (run.head_sha !== head) {
+    return [`${name} is on ${String(run.head_sha).slice(0, 7)}, not the head ${head.slice(0, 7)}; wait for the head's CI run`];
+  }
+  if (run.status !== 'completed') return [`${name} is ${run.status}; wait for it to end`];
+
+  let jobs;
+  try {
+    jobs = gh([
+      'api',
+      '--paginate',
+      `repos/{owner}/{repo}/actions/runs/${run.id}/jobs?per_page=100`,
+      '--jq',
+      '.jobs[] | tojson',
+    ])
+      .split('\n')
+      .filter((line) => line.trim() !== '')
+      .map((line) => JSON.parse(line));
+  } catch (error) {
+    return unread(error);
+  }
+
+  const found = [];
+  /** The named step of the named job, after a reason for each that is missing or not `success`. */
+  const check = (jobName, stepName, stepOk, stepReason) => {
+    const job = jobs.find((j) => j.name === jobName);
+    if (job === undefined) {
+      found.push(`${name} has no job "${jobName}"; ${RED_REMEDY}`);
+      return undefined;
+    }
+    if (job.conclusion !== 'success') {
+      found.push(`${name}'s ${jobName} is ${job.conclusion ?? job.status}; ${RED_REMEDY}`);
+    }
+    const step = (job.steps ?? []).find((s) => s.name === stepName);
+    if (step === undefined) found.push(`${name}'s ${jobName} is missing a step; ${RED_REMEDY}: it has no step "${stepName}"`);
+    else if (step.conclusion !== stepOk) found.push(stepReason(step.conclusion));
+    return job;
+  };
+  const canary = check(
+    CANARY_JOB,
+    LINK_STEP,
+    'skipped',
+    (conclusion) =>
+      `${name}'s canary did not grade the registry install; ${RED_REMEDY}: it ran its step "${LINK_STEP}" (${conclusion})`,
+  );
+  const cliE2e = check(
+    CLI_E2E_JOB,
+    EVIDENCE_STEP,
+    'success',
+    (conclusion) =>
+      `${name} shows no evidence of cli.e2e's registry path; ${RED_REMEDY}: "${EVIDENCE_STEP}" is ${conclusion}`,
+  );
+
+  // Fresh: the merge commit the run checked out (`github.sha`) sits on a first parent whose tools/create-gco-app/ is
+  // origin/main's. The checkout step's log names it; the commits API gives its parents; git, fetched in full by
+  // readTree, gives both trees.
+  const logged = canary ?? cliE2e;
+  try {
+    if (logged === undefined) throw new Error(`neither "${CANARY_JOB}" nor "${CLI_E2E_JOB}" is in the run`);
+    const log = gh(['api', '--allow-escape-sequences', `repos/{owner}/{repo}/actions/jobs/${logged.id}/logs`]);
+    const merge = /HEAD is now at ([0-9a-f]{7,40}) /.exec(log)?.[1];
+    if (merge === undefined) throw new Error(`the log of "${logged.name}" has no "HEAD is now at" line`);
+    const parent = JSON.parse(gh(['api', `repos/{owner}/{repo}/commits/${merge}`]))?.parents?.[0]?.sha;
+    if (typeof parent !== 'string') throw new Error(`commit ${merge} has no parent`);
+    const tree = (ref) => git(['rev-parse', `${ref}:${SCAFFOLDER_DIR}`]).trim();
+    if (tree(parent) !== tree(MAIN)) {
+      found.push(
+        `${name} is stale: its base ${parent.slice(0, 7)}'s ${SCAFFOLDER_DIR}/ is not origin/main's; ${STALE_REMEDY}`,
+      );
+    }
+  } catch (error) {
+    found.push(
+      `the merge commit ${name} checked out cannot be read; ${STALE_REMEDY}: ${firstLine(error)}`,
+    );
+  }
+  return found;
+}
+
+/**
  * Decides and posts. `deps` carries the two commands and the environment; the CLI passes the real ones.
  * Returns the exit code.
  */
@@ -282,11 +412,12 @@ export function decide(args, deps) {
     return 1;
   }
 
-  const found = reasons({ ...tree, libraryReleases });
+  const found = [...reasons({ ...tree, libraryReleases }), ...ciRunReasons(gh, git, head)];
   for (const reason of found) log(`::error title=${CONTEXT}::${reason}`);
   const state = found.length === 0 ? 'success' : 'failure';
   const description =
-    found[0] ?? `every first-party pin equals main's version and no library release is pending`;
+    found[0] ??
+    `every first-party pin equals main's version, no library release is pending, and the latest CI run installed them`;
   if (!post(state, description)) return 1;
   return beforeMerge && state !== 'success' ? 1 : 0;
 }

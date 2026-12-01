@@ -3,7 +3,7 @@ import type { T } from '@galanov-and-co/i18n';
 // @ts-expect-error — `cloudflare:workers` resolves only under the Cloudflare adapter (run `pnpm mode:ssr`)
 import { env } from 'cloudflare:workers';
 
-// Written by `gco-i18n sync`: `catalogFor`, with the FormatJS classes only when a language shipped here needs them.
+// Written by `gco-i18n sync`: `catalogFor`, re-exported from `@galanov-and-co/i18n/workers`.
 import { catalogFor } from '../catalog.ts';
 import { USER_FACING_LOCALES } from '../locales.ts';
 import { cachedReader, lineFor, offerStrings, type ServerOffer } from '../offer.ts';

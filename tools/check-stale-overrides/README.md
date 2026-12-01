@@ -157,7 +157,7 @@ written the cap.
   `'js-yaml': '<5'` over a tree at 4.3.2 resolves 4.3.2 either way, so this tool
   holds no evidence it is a cap at all.
 - **Cross-override masking.** The baseline keeps *every* override and the probe
-  strips *every* override, so the two sides can differ by more than the entry
+  strips every override it judges, so the two sides can differ by more than the entry
   being judged. A floor on `y` whose newer line pulls in `x@4`, beside a cap
   `'x': '<4'`, makes both sides resolve `x` at 3.x — the guard sees no drop and
   the cap is graded `STALE`.
@@ -232,7 +232,8 @@ real cap — or any error keeps the run at `2`.
 ## Interrupt safety
 
 The overrides probe works by writing a **stripped** `pnpm-workspace.yaml` — no
-`overrides` key, no entries, none of their justification comments — re-resolving, and
+judged override and none of their justification comments; a skipped entry such as a `link:` stays in
+place — re-resolving, and
 restoring the original from a `.override-check-backup` copy. Two independent mechanisms
 cover that window.
 

@@ -22,9 +22,10 @@ import { cldrFlags, pluralsOf } from '../../scripts/probe/cldr.ts';
 import { SECOND_DEFAULT, runNode, runNodeUnder } from '../../scripts/probe/engines.ts';
 import { USABLE, buildInputs } from '../../scripts/probe/judge.ts';
 import type { Verdict } from '../../scripts/probe/judge.ts';
+import { hasFormatJsData } from '../../scripts/registry/format-resolve.ts';
 import { readRegistrySource } from '../../scripts/registry/source.ts';
-import { DATA_MODULE, FORMAT_MODULE, REGISTRY_YAML, browserAllowlist, generate, readCldrCore } from '../../scripts/registry-build.ts';
-import { CLDR_SNAPSHOT, PROBE_DIR, openCldr, registryCodes, toResult } from '../../scripts/registry-probe.ts';
+import { DATA_MODULE, FORMAT_MODULE, REGISTRY_YAML, browserAllowlist, generate, readCldrCores } from '../../scripts/registry-build.ts';
+import { CLDR_SNAPSHOT, PROBE_DIR, openCldr, pinnedFormatjs, registryCodes, toResult } from '../../scripts/registry-probe.ts';
 import type { CommittedProbe } from '../../scripts/registry-probe.ts';
 import { resolveFormatLocale } from '../../src/registry/format-locale.js';
 import { BROWSER_ALLOWLIST, LANGUAGES, PROBED, PSEUDO_LOCALES, getLanguage } from '../../src/registry/languages.js';
@@ -63,7 +64,7 @@ const PROBE_TIMEOUT_MS = 60_000;
 
 describe('the generated modules', () => {
   it('are what registry/languages.yaml generates (registry:check)', () => {
-    const modules = generate(yamlText, readCldrCore());
+    const modules = generate(yamlText, readCldrCores());
     for (const file of [DATA_MODULE, FORMAT_MODULE]) {
       expect(readFileSync(file, 'utf8'), `${path.basename(file)} is stale: run pnpm -C packages/i18n registry:build`).toBe(
         modules.get(file),
@@ -169,7 +170,7 @@ describe('capabilities', () => {
     );
   });
 
-  it("match what this Node prints now (the node column, re-probed live)", () => {
+  it("match what this Node prints now (the node column, re-probed live)", async () => {
     const node = committed.get('node');
     const { codes, scripts } = registryCodes(yamlText);
     const { inputs } = buildInputs(codes, scripts, cldr);
@@ -177,7 +178,8 @@ describe('capabilities', () => {
     expect(run.build, 'the node column was probed on another build: re-run registry:probe').toBe(node?.build);
     const second = runNodeUnder(SECOND_DEFAULT.lcAll, codes, inputs);
     expect(second.raw.defaultLocale).toBe(node?.secondDefaultLocale);
-    const live = toResult('node', run, { codes, cldr, reference: run.raw, wallMs: 0, second: second.raw });
+    const formatjs = await pinnedFormatjs(codes, inputs, { cldr });
+    const live = toResult('node', run, { codes, cldr, reference: run.raw, wallMs: 0, second: second.raw, formatjs });
     expect(live.moved).toEqual(node?.moved);
     const moved: string[] = [];
     for (const code of codes) {
@@ -284,8 +286,9 @@ function resolveAll(loads = appLoads): { refusals: string[]; counts: Map<Engine,
           refusals.push((error as Error).message);
         }
       }
-      if (language.cldr[set] && resolveFormatLocale(language.code, set) !== language.code) {
-        refusals.push(`${language.code}.${set}: CLDR has the data, yet it resolves to ${resolveFormatLocale(language.code, set)}`);
+      const own = language.cldr[set] && (set === 'plural' || hasFormatJsData(language.code, set));
+      if (own && resolveFormatLocale(language.code, set) !== language.code) {
+        refusals.push(`${language.code}.${set}: CLDR and FormatJS have the data, yet it resolves to ${resolveFormatLocale(language.code, set)}`);
       }
     }
   }
@@ -362,9 +365,11 @@ describe('format resolution in every engine', () => {
     expect(resolve(code, set, engine)).toBe('proxy gap');
   });
 
-  it('keeps a set CLDR has on the language when another set is proxied', () => {
-    expect(resolveFormatLocale('ny', 'number')).toBe('ny');
-    expect(resolveFormatLocale('ny', 'list')).toBe('ny');
+  it('proxies a set CLDR has where the pinned FormatJS lacks it, and keeps a carried language on its own tag', () => {
+    expect(getLanguage('ny')?.cldr.number).toBe(true);
+    expect(resolveFormatLocale('ny', 'number')).toBe('en');
+    expect(resolveFormatLocale('ny', 'list')).toBe('en');
+    expect(resolveFormatLocale('gn', 'number')).toBe('gn');
     expect(resolveFormatLocale('ace', 'list')).toBe('id');
   });
 });

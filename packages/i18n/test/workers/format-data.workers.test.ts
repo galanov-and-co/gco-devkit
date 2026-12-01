@@ -13,6 +13,7 @@ import { CatalogNotFoundError, I18nError } from '../../src/shared/errors.js';
 import { formatDate, formatDateToParts, getDateTimeFormat } from '../../src/shared/format/date.js';
 import { getPluralRules } from '../../src/shared/format/plural.js';
 import { formatRelativeTime } from '../../src/shared/format/relative-time.js';
+import * as shared from '../../src/shared/index.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
 import { heldCatalogBytes, resetCatalogCache } from '../../src/workers/catalog-for.js';
 import type { AssetsEnv, CatalogForOptions } from '../../src/workers/catalog-for.js';
@@ -31,6 +32,8 @@ import {
   zoneLabel,
   zoneRefusal,
 } from '../format-data/cases.ts';
+import { BENGALI_SCRIPT, CARRIED, HELD, KEPT_KEYS, MASKED, MEETEI, SOUTH_AFRICAN, samples } from '../format-data/formatjs-move-cases.ts';
+import type { Formatters } from '../format-data/formatjs-move-cases.ts';
 import type { WorkerAssets } from './assets.ts';
 
 declare module 'vitest' {
@@ -76,7 +79,9 @@ describe('catalogFor reads a language’s format data with its catalog', () => {
       perLanguage[code] = intlReads();
     }
     const written = new Set(inject('assets').formatDataWritten);
-    expect(written.size).toBe(113);
+    // 113 before decision 78: ht, ny, dv, iu, myv, ltg and skr now format every set as a locale workerd prints.
+    // 106 before decision 83: hi's list now formats through FormatJS.
+    expect(written.size).toBe(107);
     expect(perLanguage).toEqual(
       Object.fromEntries(LANGUAGES.map(({ code }) => [code, written.has(code) ? [`/_i18n/intl/${code}.json`] : []])),
     );
@@ -123,7 +128,7 @@ describe('the production path in workerd', () => {
     expect(formatDate(DAY, tag('new'), DATE_OPTIONS)).not.toMatch(/M\d\d/);
   });
 
-  it.each(['myv', 'tg'])('prints CLDR 48’s relative time of 3 days for %s, a workerd gap', async (code) => {
+  it.each(['ts', 'tg'])('prints CLDR 48’s relative time of 3 days for %s, a workerd gap', async (code) => {
     await load(code, { mode: 'production' });
     expect(reads).toContain(`/_i18n/intl/${code}.json`);
     expect(formatRelativeTime({ value: 3, unit: 'day' }, tag(code))).toBe(RELATIVE_THREE_DAYS[code]);
@@ -290,6 +295,35 @@ describe('date options outside KEPT_DATE_OPTIONS: refused in every language wher
       expect(refused(code), code).toThrow(`${code}: ${REFUSAL}`);
       await load(code, { mode: 'production' });
       expect(formatDate(LATE, tag(code), OUTSIDE), code).toBe(new Intl.DateTimeFormat(code, OUTSIDE).format(LATE));
+    }
+  });
+});
+
+describe('the FormatJS majors move in workerd, production mode (kept dates)', () => {
+  const workerd = shared as unknown as Formatters;
+  const kept = (printed: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(printed).filter(([key]) => KEPT_KEYS(key)));
+  const subset = (printed: Record<string, string>, expected: Readonly<Record<string, string>>): Record<string, string> =>
+    Object.fromEntries(Object.keys(expected).map((key) => [key, printed[key] ?? '(none)']));
+
+  it('the 12 print what their format_locale prints, South African numbers for ss, ve and nr, Meetei Mayek for mni-Mtei', async () => {
+    for (const [code, target] of Object.entries(MASKED)) {
+      await load(code, { mode: 'production' });
+      const printed = kept(samples(workerd, code));
+      expect(printed, code).toEqual(kept(samples(workerd, target)));
+      if (target === 'en-ZA') expect(subset(printed, SOUTH_AFRICAN), code).toEqual(SOUTH_AFRICAN);
+      if (code === 'mni-Mtei') {
+        expect(subset(printed, MEETEI)).toEqual(MEETEI);
+        expect(Object.values(printed).filter((p) => BENGALI_SCRIPT.test(p))).toEqual([]);
+      }
+    }
+  });
+
+  it('gn, pap, ts and tpi read their own files and print what they printed on the held majors', async () => {
+    for (const code of CARRIED) {
+      reads = [];
+      await load(code, { mode: 'production' });
+      expect(intlReads(), code).toEqual([`/_i18n/intl/${code}.json`]);
+      expect(subset(samples(workerd, code), kept(HELD[code])), code).toEqual(kept(HELD[code]));
     }
   });
 });

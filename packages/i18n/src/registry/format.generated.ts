@@ -5,11 +5,15 @@
 
 import type { FormatProxyRow } from './types.js';
 
-/** Per language CLDR lacks a data set for: its `format_locale`, and the mask of the sets it lacks. */
+/**
+ * Per language CLDR or the pinned FormatJS lacks a data set for: its `format_locale`, and the mask of the sets it
+ * lacks.
+ */
 export const FORMAT_PROXIES: Readonly<Record<string, FormatProxyRow>> = {
-  "ny": ["en",4],
-  "ss": ["en",4],
-  "ve": ["en",4],
+  "ht": ["fr",30],
+  "ny": ["en",30],
+  "ss": ["en-ZA",30],
+  "ve": ["en-ZA",30],
   "ace": ["id",31],
   "azb": ["fa",31],
   "bcl": ["fil",31],
@@ -17,26 +21,26 @@ export const FORMAT_PROXIES: Readonly<Record<string, FormatProxyRow>> = {
   "bjn": ["id",31],
   "crh-Latn": ["tr",31],
   "crs": ["fr",31],
-  "dv": ["en",4],
+  "dv": ["en",30],
   "fj": ["en",31],
   "fon": ["fr",31],
   "hmn": ["en",31],
   "iba": ["ms",31],
   "ilo": ["fil",31],
-  "iu": ["en",4],
-  "kaa-Latn": ["uz",4],
+  "iu": ["en",30],
+  "kaa-Latn": ["uz",30],
   "kbd": ["ru",31],
-  "ltg": ["lv",4],
+  "ltg": ["lv",30],
   "lus": ["en",31],
   "mad": ["id",31],
   "mh": ["en",31],
   "mhr": ["ru",31],
   "min": ["id",31],
-  "mni-Mtei": ["en",4],
-  "myv": ["ru",4],
+  "mni-Mtei": ["en-u-nu-mtei",30],
+  "myv": ["ru",30],
   "new": ["ne",31],
-  "nr": ["en",4],
-  "skr": ["ur",4],
+  "nr": ["en-ZA",30],
+  "skr": ["ur",30],
   "sm": ["en",31],
   "srn": ["nl",31],
   "tcy": ["kn",31],
@@ -61,18 +65,31 @@ export const PLURALS_OTHER: readonly string[] = ["ba","ht","mai","mi","qu","rw",
 
 /**
  * Per language some probed engine does not claim for `Intl.PluralRules`: a registry language whose CLDR plural rules
- * (cardinal, ordinal, range) are the language's and are usable, by the committed verdicts, in every probed engine;
+ * (cardinal, ordinal, range) are the language's under each cldr-core release in `CLDR_RELEASES` and are usable, by
+ * the committed verdicts, in every probed engine;
  * of several, the one of the lowest registry tier, then the first by code.
  */
 export const PLURAL_LOCALES: Readonly<Record<string, string>> = {
-  "kmr": "af",
-  "ny": "af",
-  "pap": "af",
-  "ss": "af",
-  "ts": "af",
-  "ve": "af",
-  "dv": "af",
+  "kmr": "ha",
+  "ny": "ha",
+  "pap": "ha",
+  "ss": "ha",
+  "ts": "ha",
+  "ve": "ha",
+  "dv": "ha",
   "iu": "sat",
-  "nr": "af",
+  "nr": "ha",
   "tpi": "id",
+};
+
+/**
+ * Per date locale (`resolveFormatLocale(code, 'date')`) whose calendar is not Gregorian: that calendar, as a
+ * `-u-ca-` value, the first in cldr-core's `calendarPreferenceData` for the locale's region (its own, else its
+ * likely subtags'), the same under each release in `CLDR_RELEASES`. The pinned FormatJS prints only the
+ * Gregorian calendar, so the probe judges these locales' date sets against CLDR alone (decision 83).
+ */
+export const DATE_CALENDARS: Readonly<Record<string, string>> = {
+  "fa": "persian",
+  "th": "buddhist",
+  "ps": "persian",
 };

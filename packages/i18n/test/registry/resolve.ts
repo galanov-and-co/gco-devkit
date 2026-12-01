@@ -2,32 +2,52 @@
  * How a data set of a registry language resolves in an engine (phase-5-registry.md "Format resolution"). Shared
  * by the registry test, which refuses what does not resolve, and the correctness suite, which formats what does.
  */
+import { formatLocaleRefusals } from '../../scripts/registry/format-resolve.ts';
 import { browserFormatDataSets, readPayload } from '../../src/build/format-data.js';
 import { formatDataSets } from '../../src/registry/format-data-sets.js';
 import { hasOtherOnlyPlurals, resolveFormatLocale } from '../../src/registry/format-locale.js';
-import { PLURAL_LOCALES } from '../../src/registry/format.generated.js';
+import { FORMAT_PROXIES, PLURAL_LOCALES } from '../../src/registry/format.generated.js';
 import { getLanguage } from '../../src/registry/languages.js';
-import { BROWSER_ENGINES } from '../../src/registry/sets.js';
+import { BROWSER_ENGINES, DATA_SETS } from '../../src/registry/sets.js';
 import type { DataSet, Engine, FormatDataSet } from '../../src/registry/sets.js';
 import { pluralRefusal } from './plural-exceptions.ts';
 
 /** An own gap: CLDR has the set, the engine does not print it. A proxy gap: the format_locale's own gap. */
 export type Way = 'ships' | 'proxy ships' | 'own gap' | 'proxy gap';
 
-/** How `set` of `code` resolves in `engine`, or a refusal naming the code and set. */
+/** Whether `code` keeps `set` on its own tag: CLDR has its data and, for a format set, the generated mask does not route it. */
+function ownsSet(code: string, set: DataSet): boolean {
+  const language = getLanguage(code);
+  if (!language?.cldr[set]) return false;
+  return set === 'plural' || ((FORMAT_PROXIES[code]?.[1] ?? 0) & (1 << DATA_SETS.indexOf(set))) === 0;
+}
+
+/**
+ * How `set` of `code` resolves in `engine`, or a refusal naming the code and set. A set CLDR or the pinned FormatJS
+ * lacks goes to the `format_locale`: a registry language that owns the set, or a tag outside the registry the pinned
+ * FormatJS resolves exactly (decision 78), which no engine was probed for and so is a gap everywhere.
+ */
 export function resolve(code: string, set: DataSet, engine: Engine): Way {
   const language = getLanguage(code);
   if (language === undefined) throw new Error(`${code} is not a registry language`);
-  if (language.cldr[set]) return language.capabilities[engine][set] ? 'ships' : 'own gap';
-  const proxy = language.formatLocale === undefined ? undefined : getLanguage(language.formatLocale);
+  if (ownsSet(code, set)) return language.capabilities[engine][set] ? 'ships' : 'own gap';
+  const target = language.formatLocale;
+  if (target === undefined) {
+    throw new Error(`${code}.${set}: CLDR or the pinned FormatJS has no ${set} data for ${code} and it declares no format_locale`);
+  }
+  if (resolveFormatLocale(code, set) !== target) {
+    throw new Error(`${code}.${set}: resolveFormatLocale gives ${resolveFormatLocale(code, set)}, not ${target}`);
+  }
+  const proxy = getLanguage(target);
   if (proxy === undefined) {
-    throw new Error(`${code}.${set}: CLDR has no ${set} data for ${code} and it declares no format_locale`);
+    const refusals = formatLocaleRefusals(target);
+    if (refusals.length > 0) {
+      throw new Error(`${code}.${set}: its format_locale ${target} is not a registry language, and the pinned FormatJS does not resolve it exactly (${refusals.join('; ')})`);
+    }
+    return 'proxy gap';
   }
-  if (!proxy.cldr[set]) {
-    throw new Error(`${code}.${set}: its format_locale ${proxy.code} has no CLDR ${set} data either`);
-  }
-  if (resolveFormatLocale(code, set) !== proxy.code) {
-    throw new Error(`${code}.${set}: resolveFormatLocale gives ${resolveFormatLocale(code, set)}, not ${proxy.code}`);
+  if (!ownsSet(target, set)) {
+    throw new Error(`${code}.${set}: its format_locale ${target} has no CLDR or FormatJS ${set} data either`);
   }
   return proxy.capabilities[engine][set] ? 'proxy ships' : 'proxy gap';
 }

@@ -10,12 +10,14 @@
  *   the probed builds, the browser allowlist, and the alias, likely-subtags and
  *   parent-locale tables the matcher reads, limited to the registry's languages;
  * - `src/registry/format.generated.ts` for `.`: the `format_locale` and missing data sets of each language CLDR
- *   lacks a set for, the languages whose plural rules are `other` only, and the plural locale of each language
- *   some probed engine does not claim for `Intl.PluralRules`.
+ *   or the pinned FormatJS install (with the carried files) lacks a set for, the languages whose plural rules are `other` only, and the plural locale of each language
+ *   some probed engine does not claim for `Intl.PluralRules`, and the date locales whose calendar is not Gregorian.
  *
  * The alias, likely-subtags and parent-locale tables come from the `cldr-core` devDependency, pinned to the CLDR the probe
- * judged against (`registry/probe/cldr.json`); a mismatch is refused. The plural locales come from its plural tables
- * and from the claims in `registry/probe/<engine>.json`.
+ * judged against (`registry/probe/cldr.json`); a mismatch is refused. The plural locales come from the plural tables of
+ * each release in `CLDR_RELEASES` (that one and newer ones, decision 81) and from the claims in
+ * `registry/probe/<engine>.json`; the date calendars from the likely subtags and calendar preferences of each release
+ * (decision 83).
  */
 
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -23,8 +25,9 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { BROWSER_ENGINES, CAPABILITY_SETS, DATA_SETS, ENGINES } from '../src/registry/sets.ts';
+import { BROWSER_ENGINES, CAPABILITY_SETS, DATA_SETS, ENGINES, FORMAT_DATA_SETS } from '../src/registry/sets.ts';
 import type { DataSet } from '../src/registry/sets.ts';
+import { hasFormatJsData } from './registry/format-resolve.ts';
 import { readRegistrySource } from './registry/source.ts';
 import type { RegistrySource, SourceLanguage } from './registry/source.ts';
 
@@ -35,7 +38,7 @@ export const FORMAT_MODULE = path.join(packageRoot, 'src', 'registry', 'format.g
 const PROBE_DIR = path.join(packageRoot, 'registry', 'probe');
 const CLDR_SNAPSHOT = path.join(PROBE_DIR, 'cldr.json');
 
-/** The three `cldr-core` supplemental tables the matcher reads. */
+/** The `cldr-core` supplemental tables the matcher, the plural locales and the date calendars read. */
 export interface CldrCore {
   readonly version: string;
   /** `likelySubtags.json`: `zh-TW` → `zh-Hant-TW`. */
@@ -50,15 +53,24 @@ export interface CldrCore {
     readonly ordinal: Readonly<Record<string, Readonly<Record<string, string>>>>;
     readonly ranges: Readonly<Record<string, Readonly<Record<string, string>>>>;
   };
+  /** `calendarPreferenceData.json`: per region, its calendars by preference (`TH` → `buddhist`, `gregorian`). */
+  readonly calendarPreference: Readonly<Record<string, readonly string[]>>;
 }
 
-export function readCldrCore(): CldrCore {
+/**
+ * The cldr-core releases the plural locales are derived against (decision 81): the pinned one first, the one the
+ * probe judged against, then each newer CLDR a probed engine may ship, installed under an npm alias.
+ */
+export const CLDR_RELEASES = ['cldr-core', 'cldr-core-49'] as const;
+
+/** The tables of one cldr-core release, by default the pinned one. */
+export function readCldrCore(release: (typeof CLDR_RELEASES)[number] = CLDR_RELEASES[0]): CldrCore {
   const require = createRequire(import.meta.url);
-  const version = (require('cldr-core/package.json') as { version: string }).version;
-  const likely = require('cldr-core/supplemental/likelySubtags.json') as {
+  const version = (require(`${release}/package.json`) as { version: string }).version;
+  const likely = require(`${release}/supplemental/likelySubtags.json`) as {
     supplemental: { likelySubtags: Record<string, string> };
   };
-  const aliases = require('cldr-core/supplemental/aliases.json') as {
+  const aliases = require(`${release}/supplemental/aliases.json`) as {
     supplemental: { metadata: { alias: { languageAlias: Record<string, { _replacement: string }> } } };
   };
   const languageAliases = Object.fromEntries(
@@ -67,7 +79,7 @@ export function readCldrCore(): CldrCore {
       _replacement.replaceAll('_', '-'),
     ]),
   );
-  const parents = require('cldr-core/supplemental/parentLocales.json') as {
+  const parents = require(`${release}/supplemental/parentLocales.json`) as {
     supplemental: { parentLocales: { parentLocale: Record<string, string> } };
   };
   const parentLocales = Object.fromEntries(
@@ -77,9 +89,12 @@ export function readCldrCore(): CldrCore {
     ]),
   );
   type Table = Record<string, Record<string, string>>;
-  const cardinal = require('cldr-core/supplemental/plurals.json') as { supplemental: { 'plurals-type-cardinal': Table } };
-  const ordinal = require('cldr-core/supplemental/ordinals.json') as { supplemental: { 'plurals-type-ordinal': Table } };
-  const ranges = require('cldr-core/supplemental/pluralRanges.json') as { supplemental: { plurals: Table } };
+  const cardinal = require(`${release}/supplemental/plurals.json`) as { supplemental: { 'plurals-type-cardinal': Table } };
+  const ordinal = require(`${release}/supplemental/ordinals.json`) as { supplemental: { 'plurals-type-ordinal': Table } };
+  const ranges = require(`${release}/supplemental/pluralRanges.json`) as { supplemental: { plurals: Table } };
+  const calendars = require(`${release}/supplemental/calendarPreferenceData.json`) as {
+    supplemental: { calendarPreferenceData: Record<string, string[]> };
+  };
   return {
     version,
     likelySubtags: likely.supplemental.likelySubtags,
@@ -90,6 +105,7 @@ export function readCldrCore(): CldrCore {
       ordinal: ordinal.supplemental['plurals-type-ordinal'],
       ranges: ranges.supplemental.plurals,
     },
+    calendarPreference: calendars.supplemental.calendarPreferenceData,
   };
 }
 
@@ -99,8 +115,9 @@ const mask = <K extends string>(sets: readonly K[], flags: Readonly<Record<K, bo
 const languageOf = (tag: string): string => tag.split('-')[0] ?? tag;
 
 /**
- * The browser allowlist: per Tier 0 language, the data sets every browser engine the
- * probe measured printed CLDR's data for. A language or set not listed loads its FormatJS data on the page.
+ * The browser allowlist: per Tier 0 language, the data sets every browser engine the probe measured printed CLDR's
+ * data and the pinned FormatJS's output for (a calendar-exception date set: CLDR's data alone). A language or set not
+ * listed loads its FormatJS data on the page.
  */
 export function browserAllowlist(source: RegistrySource): Record<string, DataSet[]> {
   return Object.fromEntries(
@@ -351,12 +368,13 @@ export function pluralSignature(code: string, core: CldrCore): string | undefine
 /**
  * The plural locale of each `plurals: cldr` language some probed engine does not claim for `Intl.PluralRules`:
  * of the registry languages whose plural rules are usable in every probed engine and whose
- * `pluralSignature` is the language's, the one of the lowest tier, the first by code among several. A widely
- * shipped language is the one an engine is least likely to drop. `unserved` lists the languages with no such locale.
+ * `pluralSignature` is the language's under each release in `cores` (`CLDR_RELEASES`, decision 81), the one of the
+ * lowest tier, the first by code among several. A widely shipped language is the one an engine is least likely to
+ * drop. `unserved` lists the languages with no such locale.
  */
 export function pluralLocales(
   source: RegistrySource,
-  core: CldrCore,
+  cores: readonly CldrCore[],
   claims: PluralClaims,
 ): { locales: (readonly [code: string, locale: string])[]; unserved: string[] } {
   const engines = Object.values(claims);
@@ -368,23 +386,106 @@ export function pluralLocales(
   const unserved: string[] = [];
   for (const language of withRules) {
     if (engines.every((claimed) => claimed[language.code] !== undefined && claimed[language.code] !== 'unclaimed')) continue;
-    const signature = pluralSignature(language.code, core);
-    const locale = signature === undefined ? undefined : usableEverywhere.find((l) => pluralSignature(l.code, core) === signature);
+    const signatures = cores.map((core) => pluralSignature(language.code, core));
+    const locale = signatures.includes(undefined)
+      ? undefined
+      : usableEverywhere.find((l) => cores.every((core, i) => pluralSignature(l.code, core) === signatures[i]));
     if (locale === undefined) unserved.push(language.code);
     else locales.push([language.code, locale.code]);
   }
   return { locales, unserved };
 }
 
-export function generateFormatModule(source: RegistrySource, core: CldrCore, claims: PluralClaims): string {
+/**
+ * The data sets `l` lacks, as a `DATA_SETS` mask: those CLDR has no data for (the probe's `cldr` flags), and each
+ * format set the pinned FormatJS install has no `locale-data` file for and no carried file covers (decision 78).
+ */
+function missingMask(l: SourceLanguage): number {
+  const cldrMissing = mask(DATA_SETS, l.cldr) ^ ((1 << DATA_SETS.length) - 1);
+  return FORMAT_DATA_SETS.reduce(
+    (bits, set) => (hasFormatJsData(l.code, set) ? bits : bits | (1 << DATA_SETS.indexOf(set))),
+    cldrMissing,
+  );
+}
+
+/** A tag's region subtag, uppercased; `undefined` where it has none before an extension. */
+function regionOf(tag: string): string | undefined {
+  for (const subtag of tag.split('-').slice(1)) {
+    if (subtag.length === 1) return undefined;
+    if (/^([a-z]{2}|\d{3})$/i.test(subtag)) return subtag.toUpperCase();
+  }
+  return undefined;
+}
+
+/** CLDR's calendar names whose BCP 47 `-u-ca-` value differs (UTS #35, Unicode Calendar Identifier). */
+const CALENDAR_VALUES: Readonly<Record<string, string>> = { gregorian: 'gregory', 'ethiopic-amete-alem': 'ethioaa' };
+
+/**
+ * The calendar `locale` writes dates in under `core`, as a `-u-ca-` value, where it is not Gregorian. The locale's
+ * calendar region is, in order: its own region; else the region of its entry in the likely subtags, the full tag's
+ * (`pa-Arab`) then its language's (`pa`); else none, and the locale has no calendar here. There is no `und` fallback:
+ * a language CLDR keeps no likely subtags for (`kmr`, `diq`) is not given the root's region. The region's first
+ * calendar in `calendarPreferenceData` decides, `001`'s for a region it does not list.
+ */
+function dateCalendar(locale: string, core: CldrCore): string | undefined {
+  const base = locale.split(/-[a-z0-9]-/i)[0] ?? locale;
+  const likely = core.likelySubtags[base] ?? core.likelySubtags[languageOf(base)];
+  const region = regionOf(base) ?? (likely === undefined ? undefined : regionOf(likely));
+  if (region === undefined) return undefined;
+  const first = (core.calendarPreference[region] ?? core.calendarPreference['001'])?.[0];
+  return first === undefined || first === 'gregorian' ? undefined : (CALENDAR_VALUES[first] ?? first);
+}
+
+/**
+ * Per locale of `locales` whose calendar is not Gregorian, that calendar as a `-u-ca-` value (`dateCalendar`). It must
+ * be the same under every release in `cores`, as the plural locales are; a locale where two releases differ stops the
+ * build, naming the locale and both releases.
+ */
+export function dateCalendarsOf(locales: readonly string[], cores: readonly CldrCore[]): Record<string, string> {
+  const calendars: Record<string, string> = {};
+  for (const locale of locales) {
+    const values = cores.map((core) => dateCalendar(locale, core));
+    const differing = values.findIndex((value) => value !== values[0]);
+    if (differing !== -1) {
+      const named = (value: string | undefined): string => value ?? 'no calendar other than the Gregorian';
+      throw new Error(
+        `DATE_CALENDARS ${locale}: ${named(values[0])} under cldr-core ${cores[0]?.version ?? '?'} and ` +
+          `${named(values[differing])} under ${cores[differing]?.version ?? '?'}; the releases in CLDR_RELEASES ` +
+          'must agree on a date calendar',
+      );
+    }
+    if (values[0] !== undefined) calendars[locale] = values[0];
+  }
+  return calendars;
+}
+
+/**
+ * The date calendars: per date locale of a registry language, the calendar its dates are written in, where that is not
+ * Gregorian (`dateCalendarsOf`). A language's date locale is its `format_locale` where its date set is missing (azb
+ * dates as fa), else its own code, as `resolveFormatLocale(code, 'date')` resolves it.
+ */
+export function dateCalendars(source: RegistrySource, cores: readonly CldrCore[]): Record<string, string> {
+  const date = 1 << DATA_SETS.indexOf('date');
+  const dateLocale = (l: SourceLanguage): string =>
+    (missingMask(l) & date) !== 0 && l.formatLocale !== undefined ? l.formatLocale : l.code;
+  return dateCalendarsOf(
+    [...new Set(source.languages.map(dateLocale))],
+    cores,
+  );
+}
+
+export function generateFormatModule(source: RegistrySource, cores: readonly CldrCore[], claims: PluralClaims): string {
   const proxies = source.languages
-    .map((l) => [l.code, l.formatLocale ?? null, mask(DATA_SETS, l.cldr) ^ ((1 << DATA_SETS.length) - 1)] as const)
+    .map((l) => [l.code, l.formatLocale ?? null, missingMask(l)] as const)
     .filter(([, , missing]) => missing !== 0);
   return [
     HEADER(''),
     "import type { FormatProxyRow } from './types.js';",
     '',
-    '/** Per language CLDR lacks a data set for: its `format_locale`, and the mask of the sets it lacks. */',
+    '/**',
+    ' * Per language CLDR or the pinned FormatJS lacks a data set for: its `format_locale`, and the mask of the sets it',
+    ' * lacks.',
+    ' */',
     `export const FORMAT_PROXIES: Readonly<Record<string, FormatProxyRow>> = {\n${proxies
       .map(([code, locale, missing]) => `  ${json(code)}: ${json([locale, missing])},`)
       .join('\n')}\n};`,
@@ -404,33 +505,51 @@ export function generateFormatModule(source: RegistrySource, core: CldrCore, cla
     '',
     '/**',
     ' * Per language some probed engine does not claim for `Intl.PluralRules`: a registry language whose CLDR plural rules',
-    ' * (cardinal, ordinal, range) are the language\'s and are usable, by the committed verdicts, in every probed engine;',
+    ' * (cardinal, ordinal, range) are the language\'s under each cldr-core release in `CLDR_RELEASES` and are usable, by',
+    ' * the committed verdicts, in every probed engine;',
     ' * of several, the one of the lowest registry tier, then the first by code.',
     ' */',
-    `export const PLURAL_LOCALES: Readonly<Record<string, string>> = {\n${pluralLocales(source, core, claims)
+    `export const PLURAL_LOCALES: Readonly<Record<string, string>> = {\n${pluralLocales(source, cores, claims)
       .locales.map(([code, locale]) => `  ${json(code)}: ${json(locale)},`)
+      .join('\n')}\n};`,
+    '',
+    '/**',
+    ' * Per date locale (`resolveFormatLocale(code, \'date\')`) whose calendar is not Gregorian: that calendar, as a',
+    " * `-u-ca-` value, the first in cldr-core's `calendarPreferenceData` for the locale's region (its own, else its",
+    ' * likely subtags\'), the same under each release in `CLDR_RELEASES`. The pinned FormatJS prints only the',
+    ' * Gregorian calendar, so the probe judges these locales\' date sets against CLDR alone (decision 83).',
+    ' */',
+    `export const DATE_CALENDARS: Readonly<Record<string, string>> = {\n${Object.entries(dateCalendars(source, cores))
+      .map(([locale, calendar]) => `  ${json(locale)}: ${json(calendar)},`)
       .join('\n')}\n};`,
     '',
   ].join('\n');
 }
 
-/** The generated modules, by path, for this source. */
-export function generate(yamlText: string, core: CldrCore, claims: PluralClaims = readPluralClaims()): Map<string, string> {
+/** Every release in `CLDR_RELEASES`, in its order: the pinned one first. */
+export const readCldrCores = (): CldrCore[] => CLDR_RELEASES.map((release) => readCldrCore(release));
+
+/** The generated modules, by path, for this source; `cores` as `readCldrCores` returns them, the pinned one first. */
+export function generate(yamlText: string, cores: readonly CldrCore[], claims: PluralClaims = readPluralClaims()): Map<string, string> {
   const source = readRegistrySource(yamlText);
+  const [core] = cores;
+  if (core === undefined) throw new Error('generate needs the pinned cldr-core');
   return new Map([
     [DATA_MODULE, generateDataModule(source, core)],
-    [FORMAT_MODULE, generateFormatModule(source, core, claims)],
+    [FORMAT_MODULE, generateFormatModule(source, cores, claims)],
   ]);
 }
 
 function main(): void {
   const check = process.argv.includes('--check');
-  const core = readCldrCore();
+  const cores = readCldrCores();
+  const [core] = cores;
+  if (core === undefined) throw new Error('CLDR_RELEASES lists no cldr-core');
   const snapshotVersion = (JSON.parse(readFileSync(CLDR_SNAPSHOT, 'utf8')) as { version: string }).version;
   if (snapshotVersion !== core.version) {
     throw new Error(`cldr-core is ${core.version}, the probe judged against CLDR ${snapshotVersion}; pin them together`);
   }
-  const modules = generate(readFileSync(REGISTRY_YAML, 'utf8'), core);
+  const modules = generate(readFileSync(REGISTRY_YAML, 'utf8'), cores);
   const stale: string[] = [];
   for (const [file, content] of modules) {
     if (check) {

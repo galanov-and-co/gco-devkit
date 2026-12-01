@@ -1,0 +1,17 @@
+FormatJS locale data (MIT, the FormatJS contributors; https://github.com/formatjs/formatjs) for gn, pap, ts and tpi,
+which the FormatJS majors on CLDR 49 no longer ship.
+
+Each <package>/<code>.js is that tarball's locale-data/<code>.js, copied byte for byte. Fetched with `npm pack` on
+2026-11-27; each tarball's sha512 matches the registry's dist.integrity:
+
+  @formatjs/intl-datetimeformat@7.9.0     sha512-C17ilxM6zJO1wAYDwoW4E0Oy8K6krEC7MjcZAArW/wEthBb3Lab0LBTh0G7liLOGEj74iCTWm2TYHtLv+SbtYg==
+  @formatjs/intl-numberformat@9.5.0       sha512-l2kTmIyUEw/peqc01A1Fz3WxJHsb9ntAUIgAe0016svJJa6TBxriGARfTzOOI5WvsDO1dWXHHQ7gkOv4gtHm2w==
+  @formatjs/intl-listformat@8.4.0         sha512-swZL3hgHN22Ga57H+GDT/PgQnF+eeAIj8irudwMupOJR4df5b1M67GwkrAOSJc+K6CdKxdArajrMlOcTLfg2wQ==
+  @formatjs/intl-relativetimeformat@12.4.0 sha512-sXYW00Zh2rodj2HguxY/IoXSsrru3YAIbvH+JeXPvpQs5ukS2eWwv3zvcPTWZyFzqSiwFiKAuPtdr/6kQn3u6g==
+
+LICENSE is the four tarballs' LICENSE.md, identical in each.
+
+These files call `Intl.<Class>.__addLocaleData`, so each is loaded after its FormatJS class: `registerFormatData`
+registers the payload `readPayload` reads from it, and a React Native app's `intl-data.ts` requires it after the
+polyfill module. A reader looks here only when the install has no file on the language's chain. Delete a language's
+files once upstream ships its data again.

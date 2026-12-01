@@ -3,7 +3,7 @@ import type { CatalogForOptions } from '@galanov-and-co/i18n/workers';
 import type { Context } from 'hono';
 
 import type { AppBindings, Env } from '../env.js';
-// Written by `gco-i18n sync`: `catalogFor` with the FormatJS classes only when a language this Worker ships needs them.
+// Written by `gco-i18n sync`: `catalogFor`, re-exported from `@galanov-and-co/i18n/workers`.
 import { catalogFor } from './catalog.js';
 import { negotiate } from './negotiate.js';
 

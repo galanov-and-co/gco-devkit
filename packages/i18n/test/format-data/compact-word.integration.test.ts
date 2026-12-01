@@ -56,10 +56,10 @@ describe.each(['React Native', 'web'])('Italian’s long compact thousand, on th
     expect(print(realm, cells)).toEqual(node);
   }, WALK_TIMEOUT_MS);
 
-  it('prints the word alone in percent too', () => {
+  it('prints the word alone in percent too, with the percent sign, as Node’s ICU prints it (gco-devkit#797)', () => {
     const cells = [9.995, 10, 10.49, -10].map((v) => [v, { ...LONG, style: 'percent' }] as const);
-    // Node prints `mille%` and `-mille%`: FormatJS composes compact percent without the percent sign (gco-devkit#797).
-    expect(print(realm, cells)).toEqual(['mille', 'mille', 'mille', '-mille']);
+    expect(print(realm, cells)).toEqual(['mille%', 'mille%', 'mille%', '-mille%']);
+    expect(print(realm, cells)).toEqual(cells.map(([value, options]) => new Intl.NumberFormat('it', options).format(value)));
   });
 
   it('prints the word alone from every formatter that reaches the pattern', () => {

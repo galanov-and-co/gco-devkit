@@ -41,7 +41,6 @@ import {
   removeAllowedVersion,
   removeOverride,
   serializeWorkspaceFile,
-  stripOverrides,
   WorkspaceFileError,
   type WorkspaceConfig,
 } from './workspace-file.js';
@@ -332,9 +331,11 @@ function checkOverrides(
   // the defect is back with a test suite that still passes.
   const baselineContents = baselinePresent.map((f) => io.readFile(f));
 
-  // Probe: re-resolve with the overrides gone, then read what the graph picks.
+  // Probe: re-resolve with the judged overrides gone, then read what the graph picks. A skipped entry (`link:`,
+  // `file:`, an unparseable key) stays: it is graded against nothing, and a `link:` removed would re-resolve the
+  // registry's release of a local package, whose peers need not be the tree's.
   const probe = parseWorkspaceFile(workspaceText);
-  stripOverrides(probe.doc);
+  for (const { key } of judgeable) removeOverride(probe.doc, key);
   io.writeFile(join(root, 'pnpm-workspace.yaml'), serializeWorkspaceFile(probe.doc));
 
   const outcome = io.resolve(root);
