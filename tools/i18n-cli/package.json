@@ -72,7 +72,7 @@
     "@galanov-and-co/config-typescript": "workspace:*",
     "@galanov-and-co/eslint-rules": "workspace:*",
     "@galanov-and-co/vitest-no-skips": "workspace:*",
-    "@types/node": "^24.0.0",
+    "@types/node": "^26.0.0",
     "eslint": "^10.0.0",
     "globals": "^17.0.0",
     "ignore": "5.3.1",
