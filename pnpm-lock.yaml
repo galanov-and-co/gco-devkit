@@ -831,7 +831,7 @@ importers:
         version: 17.14.0
       playwright-core:
         specifier: ^1.52.0
-        version: 1.59.1
+        version: 1.65.1
       typescript:
         specifier: ^6.0.0
         version: 6.0.3
@@ -7017,6 +7017,11 @@ packages:
   playwright-core@1.59.1:
     resolution: {integrity: sha512-HBV/RJg81z5BiiZ9yPzIiClYV/QMsDCKUyogwH9p3MCP6IYjUFu/MActgYAvK0oWyV9NlwM3GLBjADyWgydVyg==}
     engines: {node: '>=18'}
+    hasBin: true
+
+  playwright-core@1.65.1:
+    resolution: {integrity: sha512-hqPpz7blSMPxWVdoeE1yiBSzXsKiVOd2k+kjCvmUywD2GPO2Dd9HfcWnq9NN0GHbNZDFgZ9JfBFr+X5/BLo0qw==}
+    engines: {node: '>=20'}
     hasBin: true
 
   playwright@1.59.1:
@@ -14290,6 +14295,8 @@ snapshots:
   pkce-challenge@5.0.1: {}
 
   playwright-core@1.59.1: {}
+
+  playwright-core@1.65.1: {}
 
   playwright@1.59.1:
     dependencies:
