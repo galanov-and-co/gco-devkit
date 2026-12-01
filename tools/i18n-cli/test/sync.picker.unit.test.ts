@@ -153,6 +153,14 @@ describe('picker outputs: components on different sets', () => {
     return sync(product, ready, { components: names }).written;
   }
 
+  /**
+   * The timeout of the test below, whose `narrowed()` is the file's first sync of a Tier 1 product: it pays the process's
+   * cold FormatJS date work, and the scoped tests after it reuse it. On CI it took up to 27.0 s in 244 runs
+   * (gco-devkit#1416) and 32.4 s, timed out, on a release PR (gco-devkit#1533), syncing 78 languages; with 23 since
+   * gco-devkit#1536 it took 3.9 s. 75 s is over twice the slowest, as in `sync.unit.test.ts`.
+   */
+  const COLD_SYNC_TIMEOUT_MS = 75_000;
+
   it("types each component's names over its own set: the app's types do not name a website-only tag", () => {
     const root = narrowed();
     const sets = readJson<{ components: Record<string, { shipped: string[] }> }>(root, 'i18n/resolved-sets.json').components;
@@ -160,7 +168,7 @@ describe('picker outputs: components on different sets', () => {
     expect(webOnly.length).toBeGreaterThan(0);
     expect(read(root, 'website/src/i18n/messages.d.ts')).toContain(`'language.${webOnly[0]}'`);
     expect(read(root, 'mobile/app/src/utils/i18n/messages.d.ts')).not.toContain(`'language.${webOnly[0]}'`);
-  });
+  }, COLD_SYNC_TIMEOUT_MS);
 
   it.each([['web'], ['app']])('a sync scoped to %s writes what a whole sync wrote, and check stays clean', (name) => {
     const root = narrowed();
