@@ -26,6 +26,7 @@ import { readManifest } from '../src/manifest.js';
 import type { ProjectManifest } from '../src/manifest.js';
 import { expoBearingCatalogs } from '../src/rules/expo-notifier.js';
 import {
+  GATE_SCRIPT,
   MINIMUM_RELEASE_AGE,
   PERMITTED,
   stripInlineComment,
@@ -71,7 +72,6 @@ function manifest(components: ProjectManifest['spec']['components']): ProjectMan
 
 const MOBILE = manifest([{ name: 'app', type: 'mobile', path: 'mobile/app' }]);
 const NOT_MOBILE = manifest([{ name: 'api', type: 'worker', path: 'cloudflare/workers/api' }]);
-const NIGHTALE: ProjectManifest = { ...MOBILE, name: 'nightale' };
 
 function write(...lines: string[]): void {
   fs.writeFileSync(path.join(root, 'pnpm-workspace.yaml'), `${lines.join('\n')}\n`);
@@ -91,7 +91,8 @@ function messages(results: RuleResult[]): string {
   return results.map((r) => `${r.message} ${r.action}`).join('\n');
 }
 
-function writeNightale(...entries: string[]): void {
+/** An Expo project's workspace: armed, the given exclude entries, and a catalog pinning `expo`. */
+function writeExpo(...entries: string[]): void {
   write(
     'minimumReleaseAge: 10080',
     'minimumReleaseAgeExclude:',
@@ -506,107 +507,187 @@ describe('assertion 5 — positive evidence, named and not counted', () => {
   });
 });
 
-describe('Nightale security-fix maturity exceptions', () => {
+describe("dated security exemptions — read from the project's own check-maturity-gate.mjs", () => {
   const firstParty = '@galanov-and-co/*';
-  const temporary = [
-    ['fast-uri@3.1.9', '2026-10-26T23:05:26Z'],
-    ['body-parser@1.20.9', '2026-10-29T11:38:27Z'],
-    ['body-parser@2.4.0', '2026-10-29T11:39:38Z'],
-  ] as const;
+  const entry = 'cross-spawn@7.1.2';
+  const instant = '2026-12-06T03:58:00Z';
+  const before = new Date('2026-12-01T00:00:00Z');
 
-  it('accepts only the three exact entries before maturity and names each in positive evidence', async () => {
+  /** The template's shape: `const TEMPORARY = [` rows `];`, around the rest of a script. */
+  function writeScript(...body: string[]): void {
+    fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, GATE_SCRIPT),
+      [
+        "const PERMITTED = ['@galanov-and-co/*'];",
+        '',
+        ...body,
+        '',
+        'const MINIMUM_RELEASE_AGE = 10080;',
+        '',
+      ].join('\n'),
+    );
+  }
+
+  function writeDated(...rows: string[]): void {
+    writeScript('const TEMPORARY = [', ...rows, '];');
+  }
+
+  const row = (name: string, at: string): string => `  ['${name}', Date.parse('${at}')],`;
+
+  function at(time: Date | string): void {
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-10-24T00:00:00Z'));
-    writeNightale(firstParty, ...temporary.map(([entry]) => entry));
+    vi.setSystemTime(new Date(time));
+  }
 
-    expect(await supplyChainGateRule.run(root, NIGHTALE)).toEqual([]);
-    const evidence = logged.join('\n');
-    for (const entry of [firstParty, ...temporary.map(([name]) => name)]) {
-      expect(evidence).toContain(entry);
-    }
+  it('admits a listed entry before its instant and names it in positive evidence', async () => {
+    at(before);
+    writeExpo(firstParty, entry);
+    writeDated('  // GHSA-ghv9-86vm-4v8m: 7.1.2 is the newest 7.x.', '', row(entry, instant));
+
+    expect(await supplyChainGateRule.run(root, MOBILE)).toEqual([]);
+    expect(logged.join('\n')).toContain(entry);
+    expect(logged.join('\n')).toContain(firstParty);
   });
 
-  it.each(temporary)(
-    'rejects %s at its exact UTC maturity boundary, then passes when removed',
-    async (entry, expiry) => {
-      vi.useFakeTimers({ toFake: ['Date'] });
-      writeNightale(firstParty, entry);
+  it.each([
+    ['1 ms before the instant', Date.parse(instant) - 1, true],
+    ['at the instant', Date.parse(instant), false],
+    ['after the instant', Date.parse(instant) + 86_400_000, false],
+  ])('%s: admitted is %s', async (_label, now, admitted) => {
+    at(new Date(now));
+    writeExpo(firstParty, entry);
+    writeDated(row(entry, instant));
 
-      vi.setSystemTime(new Date(Date.parse(expiry) - 1));
-      expect(await supplyChainGateRule.run(root, NIGHTALE)).toEqual([]);
+    const results = await supplyChainGateRule.run(root, MOBILE);
 
-      vi.setSystemTime(new Date(expiry));
-      const expired = await supplyChainGateRule.run(root, NIGHTALE);
-      expect(expired).toHaveLength(1);
-      expect(messages(expired)).toContain(entry);
-      expect(messages(expired)).toContain(expiry);
+    if (admitted) {
+      expect(results).toEqual([]);
+      return;
+    }
+    expect(results).toHaveLength(1);
+    expect(results[0]?.severity).toBe('error');
+    expect(results[0]?.file).toBe('pnpm-workspace.yaml');
+    expect(results[0]?.message).toContain('past its removal instant');
+    expect(results[0]?.message).toContain(entry);
+    expect(results[0]?.message).toContain('2026-12-06T03:58:00.000Z');
+    expect(results[0]?.action).toContain(GATE_SCRIPT);
+    expect(results[0]?.action).toContain('pnpm-workspace.yaml');
+  });
 
-      writeNightale(firstParty);
-      expect(await supplyChainGateRule.run(root, NIGHTALE)).toEqual([]);
+  it('passes once an expired entry leaves the exclude, even if the script still lists it', async () => {
+    at(new Date(Date.parse(instant) + 1));
+    writeExpo(firstParty);
+    writeDated(row(entry, instant));
+
+    expect(await supplyChainGateRule.run(root, MOBILE)).toEqual([]);
+  });
+
+  it.each(['2026-13-45T00:00:00Z', 'next week', ''])(
+    'a non-finite instant %j is DID NOT RUN, never an exemption that never matures',
+    async (bad) => {
+      at(before);
+      writeExpo(firstParty, entry);
+      writeDated(row(entry, bad));
+
+      const results = await supplyChainGateRule.run(root, MOBILE);
+
+      expect(results).toHaveLength(1);
+      expect(results[0]?.message).toContain('supply-chain gate check DID NOT RUN:');
+      expect(results[0]?.message).toContain('unparseable removal instant');
+      expect(results[0]?.file).toBe(GATE_SCRIPT);
+    },
+  );
+
+  it.each(['cross-spawn@7.1.3', 'fast-uri@3.1.9', '@expo/*'])(
+    'an entry the script does not list (%s) fails',
+    async (unlisted) => {
+      at(before);
+      writeExpo(firstParty, unlisted);
+      writeDated(row(entry, instant));
+
+      const results = await supplyChainGateRule.run(root, MOBILE);
+
+      expect(results).toHaveLength(1);
+      expect(results[0]?.message).toContain('beyond the first-party scope');
+      expect(results[0]?.message).toContain(unlisted);
     },
   );
 
   it.each([
-    ['another project', { ...NIGHTALE, name: 'other' }],
-    ['another org', { ...NIGHTALE, spec: { ...NIGHTALE.spec, org: 'other' } }],
-    ['no mobile component', { ...NIGHTALE, spec: { ...NIGHTALE.spec, components: [] } }],
-  ])('rejects temporary entries for %s', async (_label, project) => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-10-24T00:00:00Z'));
-    writeNightale(firstParty, temporary[0][0]);
+    ['no TEMPORARY at all', ['const OTHER = [];']],
+    [
+      'the legacy Map shape',
+      ['const TEMPORARY = new Map([', `  ['${entry}', '${instant}'],`, ']);'],
+    ],
+    ['a row with a range', ['const TEMPORARY = [', row('cross-spawn@^7.1.2', instant), '];']],
+    [
+      'a row with a bare string instant',
+      ['const TEMPORARY = [', `  ['${entry}', '${instant}'],`, '];'],
+    ],
+    ['a one-line list with rows', [`const TEMPORARY = [['${entry}', Date.parse('${instant}')]];`]],
+    ['an unclosed list', ['const TEMPORARY = [', row(entry, instant)]],
+    ['two declarations', ['const TEMPORARY = [];', 'const TEMPORARY = [];']],
+  ])('an unreadable TEMPORARY block (%s) is DID NOT RUN', async (_label, body) => {
+    at(before);
+    writeExpo(firstParty, entry);
+    writeScript(...body);
 
-    const results = await supplyChainGateRule.run(root, project);
-    expect(messages(results)).toContain(temporary[0][0]);
+    const results = await supplyChainGateRule.run(root, MOBILE);
+
+    expect(results).toHaveLength(1);
+    expect(results[0]?.message).toContain('supply-chain gate check DID NOT RUN:');
+    expect(results[0]?.file).toBe(GATE_SCRIPT);
   });
 
-  it('requires an Expo-bearing catalog as well as Nightale mobile identity', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-10-24T00:00:00Z'));
+  it('an unreadable TEMPORARY block is DID NOT RUN even with no dated entry in the exclude', async () => {
+    writeExpo(firstParty);
+    writeScript('const TEMPORARY = new Map([]);');
+
+    expect(messages(await supplyChainGateRule.run(root, MOBILE))).toContain('DID NOT RUN');
+  });
+
+  it('a missing script means no dated entries: the first-party scope passes, a dated entry fails', async () => {
+    at(before);
+    writeExpo(firstParty);
+    expect(await supplyChainGateRule.run(root, MOBILE)).toEqual([]);
+
+    writeExpo(firstParty, entry);
+    expect(messages(await supplyChainGateRule.run(root, MOBILE))).toContain(
+      'beyond the first-party scope',
+    );
+  });
+
+  it("the template's empty list reads as no dated entries", async () => {
+    writeExpo(firstParty);
+    writeScript('const TEMPORARY = [];');
+
+    expect(await supplyChainGateRule.run(root, MOBILE)).toEqual([]);
+  });
+
+  it('the scope is unchanged: a non-Expo, non-mobile project never reads the script', async () => {
     write(
-      'minimumReleaseAge: 10080',
+      ...COMPLIANT.slice(0, 4),
       'minimumReleaseAgeExclude:',
       `  - '${firstParty}'`,
-      `  - '${temporary[0][0]}'`,
+      `  - '${entry}'`,
     );
+    writeScript('const TEMPORARY = new Map([]);');
 
-    expect(messages(await supplyChainGateRule.run(root, NIGHTALE))).toContain(temporary[0][0]);
+    expect(await supplyChainGateRule.run(root, NOT_MOBILE)).toEqual([]);
   });
 
-  it.each(['fast-uri@3.1.8', 'fast-uri@3.1.10', 'fast-uri@^3.1.9', 'fast-uri@*', '@expo/*'])(
-    'rejects unauthorized name, version, range or glob %s',
-    async (entry) => {
-      vi.useFakeTimers({ toFake: ['Date'] });
-      vi.setSystemTime(new Date('2026-10-24T00:00:00Z'));
-      writeNightale(firstParty, entry);
+  it('still requires the first-party scope and rejects a duplicate dated entry', async () => {
+    at(before);
+    writeDated(row(entry, instant));
 
-      expect(messages(await supplyChainGateRule.run(root, NIGHTALE))).toContain(entry);
-    },
-  );
-
-  it('still requires the first-party scope and rejects a duplicate approved entry', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-10-24T00:00:00Z'));
-    writeNightale(temporary[0][0]);
-    expect(messages(await supplyChainGateRule.run(root, NIGHTALE))).toContain(
+    writeExpo(entry);
+    expect(messages(await supplyChainGateRule.run(root, MOBILE))).toContain(
       'missing the first-party scope',
     );
 
-    writeNightale(firstParty, temporary[0][0], temporary[0][0]);
-    expect(messages(await supplyChainGateRule.run(root, NIGHTALE))).toContain('duplicate');
-  });
-
-  it('refuses malformed or duplicated YAML before grading the exception', async () => {
-    write(
-      'minimumReleaseAge: 10080',
-      'minimumReleaseAgeExclude:',
-      `  - '${firstParty}'`,
-      "  - 'fast-uri@3.1.9",
-    );
-    expect(messages(await supplyChainGateRule.run(root, NIGHTALE))).toContain('DID NOT RUN');
-
-    writeNightale(firstParty, temporary[0][0]);
-    fs.appendFileSync(path.join(root, 'pnpm-workspace.yaml'), "minimumReleaseAgeExclude: ['@expo/*']\n");
-    expect(messages(await supplyChainGateRule.run(root, NIGHTALE))).toContain('DID NOT RUN');
+    writeExpo(firstParty, entry, entry);
+    expect(messages(await supplyChainGateRule.run(root, MOBILE))).toContain('duplicate');
   });
 });
 

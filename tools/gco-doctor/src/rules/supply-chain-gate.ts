@@ -29,8 +29,9 @@ import { expoBearingCatalogs } from './expo-notifier.js';
  *   |                                                | fails first and the CLI exits
  *
  * ASSERTION 4 IS MOBILE-SCOPED, AND THAT SCOPING IS LOAD-BEARING. The strict
- * exclude-contents check enforces `portfolio/rules/mobile/security.md` §5 — normally
- * only the first-party scope, with one incident's exact dated Nightale fixes below —
+ * exclude-contents check enforces `portfolio/rules/mobile/security.md` §5 — the
+ * first-party scope, plus the dated security exemptions the project's own
+ * `scripts/check-maturity-gate.mjs` lists (see {@link readDated}) —
  * which does not reach a non-mobile repository;
  * `portfolio/rules/tech-stack.md` §4, the portfolio-wide rule that DOES reach it, states
  * no such constraint. Worse, `checks / Project Standards Check` is required in gco-iam
@@ -59,23 +60,18 @@ import { expoBearingCatalogs } from './expo-notifier.js';
 /** The standing entry permitted in `minimumReleaseAgeExclude` (mobile/security.md §5). */
 export const PERMITTED = ['@galanov-and-co/*'];
 
-/**
- * One incident's exact, temporary Nightale security fixes (gco-devkit#1075).
- * Each entry stops being accepted at the seven-day maturity instant. The bounded
- * exception and its removal are tracked by gco-portfolio#170; no package glob or
- * range is permitted here. A copied manifest identity cannot widen these entries.
- */
-const NIGHTALE_TEMPORARY = new Map([
-  ['fast-uri@3.1.9', '2026-10-26T23:05:26Z'],
-  ['body-parser@1.20.9', '2026-10-29T11:38:27Z'],
-  ['body-parser@2.4.0', '2026-10-29T11:39:38Z'],
-]);
-
 /** 7 days, in minutes — the portfolio-wide cooldown floor (tech-stack.md §4). */
 export const MINIMUM_RELEASE_AGE = 10080;
 
 /** The file this rule grades, relative to the project root. */
 const WORKSPACE = 'pnpm-workspace.yaml';
+
+/**
+ * The project's developer-local gate, relative to the project root. Its `TEMPORARY` list is
+ * the ONE place a dated security exemption is declared; this rule reads it rather than
+ * keeping a second copy, so the two gates cannot disagree about which entries are admitted.
+ */
+export const GATE_SCRIPT = 'scripts/check-maturity-gate.mjs';
 
 /**
  * The could-not-run prefix. It is asserted verbatim by the unit tests and by the plan:
@@ -128,10 +124,10 @@ function offsetOf(match: RegExpMatchArray): number {
   return match.index ?? 0;
 }
 
-function issue(message: string, action: string, line?: number): RuleResult {
+function issue(message: string, action: string, line?: number, file = WORKSPACE): RuleResult {
   return {
     resource: 'project',
-    file: WORKSPACE,
+    file,
     ...(line === undefined ? {} : { line }),
     message,
     action,
@@ -139,8 +135,8 @@ function issue(message: string, action: string, line?: number): RuleResult {
   };
 }
 
-function didNotRun(detail: string, action: string, line?: number): RuleResult {
-  return issue(`${DID_NOT_RUN} ${detail}`, action, line);
+function didNotRun(detail: string, action: string, line?: number, file = WORKSPACE): RuleResult {
+  return issue(`${DID_NOT_RUN} ${detail}`, action, line, file);
 }
 
 /**
@@ -328,6 +324,110 @@ function readExclude(source: string, matches: RegExpMatchArray[]): ExcludeRead {
   return { ok: true, entries };
 }
 
+/** One dated security exemption: an exact `name@version` and the instant it clears the window. */
+interface DatedRow {
+  entry: string;
+  instant: string;
+  clears: number;
+  line: number;
+}
+
+/** What `run` found at {@link GATE_SCRIPT}: its text, nothing, or a read error. */
+type ScriptSource =
+  { kind: 'source'; text: string } | { kind: 'absent' } | { kind: 'error'; message: string };
+
+type DatedRead = { ok: true; rows: DatedRow[] } | { ok: false; problem: RuleResult };
+
+/** An exact `name@version`: an optional scope, a name, and a full semver with no range operator. */
+const EXACT_ENTRY =
+  /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*@\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+
+/** `  ['<name>@<version>', Date.parse('<instant>')],` with an optional trailing `//` comment. */
+const DATED_ROW =
+  /^[ \t]+\[(['"])([^'"]*)\1,[ \t]*Date\.parse\((['"])([^'"]*)\3\)\],?[ \t]*(?:\/\/.*)?$/;
+
+/**
+ * Read the dated security exemptions from the project's own {@link GATE_SCRIPT}.
+ *
+ * The script's `TEMPORARY` array is the list `check-maturity-gate.mjs` admits from, so it is
+ * the list this rule admits from too: a second copy here would be a second place to forget.
+ * A MISSING script declares no dated exemption, so the list is empty and every third-party
+ * entry fails as before. A script that EXISTS but whose `TEMPORARY` block this strict reader
+ * cannot read is a could-not-run, never a pass and never an empty list: reading zero rows
+ * out of a block that holds some would turn every listed exemption into a finding the
+ * reader never established, and reading rows out of a shape it does not know would admit
+ * entries on a guess.
+ *
+ * Accepted forms, and only these: `const TEMPORARY = [];` on one line, or
+ * `const TEMPORARY = [` then one row per line —
+ * `['<name>@<exact version>', Date.parse('<ISO instant>')],` — with blank lines and `//`
+ * comment lines between rows, closed by `];` at column 0.
+ */
+export function readDated(script: ScriptSource): DatedRead {
+  if (script.kind === 'absent') return { ok: true, rows: [] };
+  const fail = (detail: string, action: string, line?: number): DatedRead => ({
+    ok: false,
+    problem: didNotRun(detail, action, line, GATE_SCRIPT),
+  });
+  if (script.kind === 'error') {
+    return fail(
+      `cannot read ${GATE_SCRIPT} — ${script.message}`,
+      `Make ${GATE_SCRIPT} readable. Its \`TEMPORARY\` list decides which dated security ` +
+        'exemptions are admitted, and this check will not grade the exclude list without it.',
+    );
+  }
+
+  const lines = script.text.replace(/\r\n/g, '\n').split('\n');
+  const declarations = lines.flatMap((line, index) =>
+    /^const TEMPORARY\b/.test(line) ? [index] : [],
+  );
+  const shape =
+    "`const TEMPORARY = [` then one `['<name>@<exact version>', Date.parse('<ISO instant>')],` " +
+    'row per line, closed by `];` — or `const TEMPORARY = [];`';
+  const [start] = declarations;
+  if (start === undefined || declarations.length > 1) {
+    return fail(
+      `${GATE_SCRIPT} carries ${declarations.length} top-level \`const TEMPORARY\` declarations — expected exactly one`,
+      `Declare the dated security exemptions once, as ${shape}, as the create-gco-app template does.`,
+      declarations[1] === undefined ? undefined : declarations[1] + 1,
+    );
+  }
+  const head = lines[start] ?? '';
+  if (/^const TEMPORARY = \[\];[ \t]*$/.test(head)) return { ok: true, rows: [] };
+  if (!/^const TEMPORARY = \[[ \t]*$/.test(head)) {
+    return fail(
+      `the \`TEMPORARY\` declaration in ${GATE_SCRIPT} is not in the form this check reads: ${JSON.stringify(head)}`,
+      `Write it as ${shape}, as the create-gco-app template does.`,
+      start + 1,
+    );
+  }
+
+  const rows: DatedRow[] = [];
+  for (let index = start + 1; index < lines.length; index += 1) {
+    const line = lines[index] ?? '';
+    if (/^\];[ \t]*$/.test(line)) return { ok: true, rows };
+    if (line.trim() === '' || line.trimStart().startsWith('//')) continue;
+    const row = DATED_ROW.exec(line);
+    const entry = row?.[2] ?? '';
+    if (row === null || !EXACT_ENTRY.test(entry)) {
+      return fail(
+        `unreadable row in the \`TEMPORARY\` list of ${GATE_SCRIPT}: ${JSON.stringify(line)}`,
+        `Write each dated security exemption as \`['<name>@<exact version>', Date.parse('<ISO instant>')],\`: ` +
+          'an exact version, never a range or a glob. This check reports the row it could not read ' +
+          'rather than guessing which exemption it declares.',
+        index + 1,
+      );
+    }
+    const instant = row[4] ?? '';
+    rows.push({ entry, instant, clears: Date.parse(instant), line: index + 1 });
+  }
+  return fail(
+    `the \`TEMPORARY\` list in ${GATE_SCRIPT} is never closed`,
+    'Close the array with `];` at column 0.',
+    start + 1,
+  );
+}
+
 /**
  * Grade a workspace file that was read successfully.
  *
@@ -345,7 +445,7 @@ function readExclude(source: string, matches: RegExpMatchArray[]): ExcludeRead {
  * project?" with ONE detector — {@link expoBearingCatalogs}, imported rather than
  * re-implemented — so they cannot drift apart again.
  */
-function grade(source: string, manifest: ProjectManifest, hasMobile: boolean): RuleResult[] {
+function grade(source: string, script: ScriptSource, hasMobile: boolean): RuleResult[] {
   // A named catalog pinning `expo` is a stronger signal than the manifest, because it is
   // the file the exemption actually lives in.
   const hasExpoCatalog = expoBearingCatalogs(source).length > 0;
@@ -493,18 +593,45 @@ function grade(source: string, manifest: ProjectManifest, hasMobile: boolean): R
     ];
   }
 
-  // Both manifest fields are self-declared, so they scope this one incident but
-  // do not authenticate a repository. Exact names, versions and UTC expiry are
-  // the security boundary even if another project copies the manifest identity.
-  const temporary =
-    hasMobile &&
-    hasExpoCatalog &&
-    manifest.name === 'nightale' &&
-    manifest.spec.org === 'galanov-and-co'
-      ? NIGHTALE_TEMPORARY
-      : new Map<string, string>();
+  // The dated list is read only here, where the exclude's contents are graded: outside an
+  // Expo project nothing in it is policed, so nothing in it can be admitted or refused.
+  const dated = readDated(script);
+  if (!dated.ok) return [dated.problem];
+  const excludeLine = lineAt(source, offsetOf(excludeMatches[0] as RegExpMatchArray));
 
-  const extra = entries.filter((entry) => !PERMITTED.includes(entry) && !temporary.has(entry));
+  // Admit a listed entry only while `now` is provably before its instant. A missing, mistyped
+  // or non-ISO instant parses to NaN, and `now >= NaN` is false: graded that way, such an
+  // entry would never mature and its exemption would stand forever. So a non-finite instant
+  // is a could-not-run, exactly as the template's script exits 2 on one.
+  const unparsed = dated.rows.filter((row) => !Number.isFinite(row.clears));
+  if (unparsed.length > 0) {
+    return [
+      didNotRun(
+        `unparseable removal instant for: ${unparsed.map((row) => `${row.entry} (${JSON.stringify(row.instant)})`).join(', ')}`,
+        "Give each dated security exemption an ISO instant `Date.parse` reads, e.g. `Date.parse('2026-01-31T00:00:00Z')`.",
+        unparsed[0]?.line,
+        GATE_SCRIPT,
+      ),
+    ];
+  }
+  const now = Date.now();
+  const matured = dated.rows.filter((row) => entries.includes(row.entry) && !(now < row.clears));
+  if (matured.length > 0) {
+    return [
+      issue(
+        'dated security exemption past its removal instant: ' +
+          matured
+            .map((row) => `\`${row.entry}\` (cleared ${new Date(row.clears).toISOString()})`)
+            .join(', '),
+        `Delete it from both \`TEMPORARY\` in ${GATE_SCRIPT} and \`minimumReleaseAgeExclude\` in ${WORKSPACE}: ` +
+          'the released version has cleared the window, so the gate now admits it on its own.',
+        excludeLine,
+      ),
+    ];
+  }
+
+  const admitted = new Set(dated.rows.map((row) => row.entry));
+  const extra = entries.filter((entry) => !PERMITTED.includes(entry) && !admitted.has(entry));
   const missing = PERMITTED.filter((entry) => !entries.includes(entry));
 
   if (extra.length > 0) {
@@ -516,13 +643,15 @@ function grade(source: string, manifest: ProjectManifest, hasMobile: boolean): R
         'Remove them. The Expo family is deliberately NOT exempt: adopt an SDK only once it is ' +
           '>= 8 days old, at which point its whole blessed closure is mature and needs no ' +
           'exemption. Widening this list is a security waiver governed by ' +
-          'portfolio/rules/mobile/security.md §5. If you arrived here from ' +
+          'portfolio/rules/mobile/security.md §5; the one other form it admits is a dated security ' +
+          `exemption (portfolio/rules/tech-stack.md §4), an exact \`name@version\` listed with its ` +
+          `removal instant in \`TEMPORARY\` in ${GATE_SCRIPT}. If you arrived here from ` +
           'ERR_PNPM_NO_MATURE_MATCHING_VERSION, it has two causes, and widening this list fixes ' +
           'neither: an exact catalog pin whose target is younger than the gate, fixed by lowering ' +
           'that pin (the `expo` target among them); or an exact-pinned transitive child still ' +
           'inside its release window, fixed by re-running the install once that window has ' +
           'passed, never by changing the catalog.',
-        lineAt(source, offsetOf(excludeMatches[0] as RegExpMatchArray)),
+        excludeLine,
       ),
     ];
   }
@@ -532,24 +661,7 @@ function grade(source: string, manifest: ProjectManifest, hasMobile: boolean): R
         `minimumReleaseAgeExclude is missing the first-party scope: ${missing.join(', ')}`,
         'First-party packages publish to a private registry and are consumed the day they are ' +
           `cut — gating them would gate the very releases this repository upgrades to. Add ${missing.join(', ')}.`,
-        lineAt(source, offsetOf(excludeMatches[0] as RegExpMatchArray)),
-      ),
-    ];
-  }
-
-  const now = Date.now();
-  const matured = entries.filter((entry) => {
-    const expiry = temporary.get(entry);
-    return expiry !== undefined && now >= Date.parse(expiry);
-  });
-  if (matured.length > 0) {
-    return [
-      issue(
-        'minimumReleaseAgeExclude retains matured temporary security fixes: ' +
-          matured.map((entry) => `\`${entry}\` (mature since ${temporary.get(entry)})`).join(', '),
-        'Remove the matured entries; their patched releases now satisfy the seven-day ' +
-          'gate. Track retirement in gco-portfolio#170.',
-        lineAt(source, offsetOf(excludeMatches[0] as RegExpMatchArray)),
+        excludeLine,
       ),
     ];
   }
@@ -562,6 +674,16 @@ function grade(source: string, manifest: ProjectManifest, hasMobile: boolean): R
       `entr${entries.length === 1 ? 'y' : 'ies'}: ${entries.join(', ')}`,
   );
   return [];
+}
+
+/** Read {@link GATE_SCRIPT}, telling an absent script (no dated list) from an unreadable one. */
+async function readScript(projectRoot: string): Promise<ScriptSource> {
+  try {
+    return { kind: 'source', text: await readFile(path.join(projectRoot, GATE_SCRIPT), 'utf-8') };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { kind: 'absent' };
+    return { kind: 'error', message: error instanceof Error ? error.message : String(error) };
+  }
 }
 
 export const supplyChainGateRule: Rule = {
@@ -595,6 +717,6 @@ export const supplyChainGateRule: Rule = {
     // checkout a perfectly valid `  - '@galanov-and-co/*'` would read as unparseable — a
     // could-not-run on a file that is not merely readable but correct. `\r` carries no
     // YAML meaning, so refusing it is refusing a spelling, not refusing an ambiguity.
-    return grade(source.replace(/\r\n/g, '\n'), manifest, hasMobile);
+    return grade(source.replace(/\r\n/g, '\n'), await readScript(projectRoot), hasMobile);
   },
 };
