@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addBinding, addComponent, addDatabase, addI18n, addI18nNotice, addSchema } from '../add.js';
 import type { AddBindingResult, AddComponentResult, AddDatabaseResult } from '../add.js';
 import { describePostgresMigrateCatalogChange } from '../scaffold/project-files/workspace.js';
+import { NEEDED_FLOORS } from '../dependencies/needed-floors.js';
 import { registerAdd } from './add.js';
 
 vi.mock('../add.js', () => ({
@@ -270,20 +271,21 @@ describe('add — the catalog lines it wrote', () => {
   });
 
   it('prints the lines add i18n wrote after its notice', async () => {
+    const floor = NEEDED_FLOORS['@galanov-and-co/i18n']!;
     vi.mocked(addI18n).mockResolvedValueOnce({
       projectRoot: '/p',
       component: { type: 'worker', name: 'api', path: 'edge/workers/api', i18n: true },
       changed: true,
       kept: [],
-      catalogChanges: [{ name: '@galanov-and-co/i18n', range: '3.9.0', previous: '3.4.1' }],
+      catalogChanges: [{ name: '@galanov-and-co/i18n', range: floor, previous: `${floor}-rc.1` }],
     });
 
     expect((await runAdd('i18n', 'api')).exitCode).toBe(0);
 
     expect(lines()).toEqual([
       '\nthe add i18n notice',
-      "  Raised the catalog's @galanov-and-co/i18n from 3.4.1 to 3.9.0, because this scaffold's templates need " +
-        '3.6.1 or later. Run `pnpm install`.',
+      `  Raised the catalog's @galanov-and-co/i18n from ${floor}-rc.1 to ${floor}, because this scaffold's templates ` +
+        `need ${floor} or later. Run \`pnpm install\`.`,
     ]);
   });
 

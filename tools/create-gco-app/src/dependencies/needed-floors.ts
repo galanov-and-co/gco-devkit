@@ -9,7 +9,7 @@ export const NEEDED_FLOORS: Readonly<Record<string, string>> = {
   '@galanov-and-co/d1-migrate': '2.1.0',
   '@galanov-and-co/eslint-rules': '4.0.0',
   '@galanov-and-co/gco-doctor': '5.0.0',
-  '@galanov-and-co/i18n': '3.6.1',
+  '@galanov-and-co/i18n': '4.0.0',
   '@galanov-and-co/i18n-cli': '7.0.0',
   '@galanov-and-co/openapi-toolkit': '2.2.0',
   '@galanov-and-co/postgres-migrate': '3.2.0',

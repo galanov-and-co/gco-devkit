@@ -62,6 +62,15 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     source: 'packages/i18n/package.json',
   },
   {
+    name: '@galanov-and-co/i18n',
+    floor: '4.0.0',
+    because:
+      'it is the first release whose `@formatjs/*` peers admit the majors this catalog pins (intl-datetimeformat 8, ' +
+      'intl-listformat 9, intl-numberformat 10, intl-pluralrules 7, intl-relativetimeformat 13); every 3.x release ' +
+      'peers the majors before them, which a project under `strictPeerDependencies` refuses',
+    source: 'packages/i18n/package.json',
+  },
+  {
     name: '@galanov-and-co/i18n-cli',
     floor: '7.0.0',
     because:

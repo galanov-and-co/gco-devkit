@@ -339,7 +339,7 @@ export async function planCatalog(projectRoot: string, names: Iterable<string>):
       continue;
     }
     // At or above the floor under either reading of prereleases: `^7` admits no prerelease, so none below 7.0.0, and
-    // `^3.99.0-beta.1` admits only prereleases above 3.6.1.
+    // `^<line>.99.0-beta.1` admits only prereleases above a floor on that line.
     if (
       floor === undefined ||
       semver.subset(current, `>=${floor}`) ||

@@ -31,6 +31,11 @@ function render(overrides: readonly DependencyOverride[]): string {
 
 const RENDERED_ENTRY = render(WORKER_FLOORS);
 
+const I18N = '@galanov-and-co/i18n';
+/** i18n's needed floor and its release line: the rows below spell i18n's ranges from them, not from a fixed major. */
+const I18N_FLOOR = NEEDED_FLOORS[I18N]!;
+const I18N_LINE = semver.major(I18N_FLOOR);
+
 /** The worker's floors other than {@link EDITED}, as bare `'selector': floor` lines at this indent. */
 function otherFloors(indent: string): string {
   return WORKER_FLOORS.filter((o) => o.selector !== EDITED)
@@ -162,6 +167,16 @@ describe('planCatalog and applyCatalogPlan', () => {
     return value;
   };
   const major = (version: string): number => Number(version.split('.')[0]);
+  /**
+   * The scaffold's pin of `name`, for a case that expects `add` to raise an entry to it: the pin must be on the needed
+   * floor's release line. A pin past that line fails here first, and the floor may then be stale: check its rows in
+   * `first-party-floors.test.ts`.
+   */
+  const pinOnFloorLine = async (name: string): Promise<string> => {
+    const value = await pin(name);
+    expect(semver.satisfies(value, `^${NEEDED_FLOORS[name]}`), `${name} ${value} is off its floor's line`).toBe(true);
+    return value;
+  };
 
   it("writes a missing name at the scaffold's value, a scoped one single-quoted, each in name order", async () => {
     const { root, wsPath } = await workspaceWith(
@@ -191,13 +206,14 @@ describe('planCatalog and applyCatalogPlan', () => {
     expect(await readFile(wsPath, 'utf-8')).toBe(`packages:\n  - e2e\ncatalog:\n  vitest: ${await pin('vitest')}\n`);
   });
 
+  // Each range admits a release below i18n's needed floor: a prerelease on the floor's line, or a release on the line
+  // before it as well as the floor's.
   it.each([
-    ['^3.2.0', 'a caret on the pin'],
-    ["'>=3.0.0'", 'a caret on the pin'],
-    ['~3.4.1', 'a caret on the pin'],
-  ])('raises the first-party range %s below its floor within its major to %s', async (range) => {
-    expect(semver.satisfies(await pin('@galanov-and-co/i18n'), `^${NEEDED_FLOORS['@galanov-and-co/i18n']}`)).toBe(true);
-    const i18n = await pin('@galanov-and-co/i18n');
+    [`^${I18N_LINE}.0.0-0`],
+    [`'>=${I18N_LINE - 1}.0.0'`],
+    [`'^${I18N_LINE - 1}.0.0 || ^${I18N_LINE}.0.0'`],
+  ])('raises the first-party range %s, which admits a release below its floor, to a caret on the pin', async (range) => {
+    const i18n = await pinOnFloorLine(I18N);
     const { root, wsPath } = await workspaceWith(`catalog:\n  '@galanov-and-co/i18n': ${range}\n  zod: ^4.0.0\n`);
 
     const plan = await planCatalog(root, ['@galanov-and-co/i18n']);
@@ -210,41 +226,42 @@ describe('planCatalog and applyCatalogPlan', () => {
     expect(await readFile(wsPath, 'utf-8')).toBe(`catalog:\n  '@galanov-and-co/i18n': ${written}\n  zod: ^4.0.0\n`);
   });
 
-  // i18n-cli's needed floor is 7.0.0 and i18n's 3.6.1: a range that admits a prerelease or a release below the floor
-  // is raised.
+  // A range that admits a prerelease or a release below the needed floor is raised.
   it.each([
     ['@galanov-and-co/i18n-cli', "'>=7.0.0-0'"],
     ['@galanov-and-co/i18n-cli', "'^7.0.0-rc.1'"],
     ['@galanov-and-co/i18n', "'*'"],
   ])('raises %s at %s, which admits a release below its floor, to a caret on the pin', async (name, range) => {
-    expect(semver.satisfies(await pin(name), `^${NEEDED_FLOORS[name]}`)).toBe(true);
+    const pinned = await pinOnFloorLine(name);
     const { root } = await workspaceWith(`catalog:\n  '${name}': ${range}\n`);
 
     const plan = await planCatalog(root, [name]);
 
-    expect(plan.changes).toEqual([{ name, range: `^${await pin(name)}`, previous: range.replace(/^'|'$/g, '') }]);
+    expect(plan.changes).toEqual([{ name, range: `^${pinned}`, previous: range.replace(/^'|'$/g, '') }]);
   });
 
   it("keeps a raised entry's trailing comment", async () => {
-    expect(semver.satisfies(await pin('@galanov-and-co/i18n'), `^${NEEDED_FLOORS['@galanov-and-co/i18n']}`)).toBe(true);
-    const i18n = await pin('@galanov-and-co/i18n');
-    const { root, wsPath } = await workspaceWith("catalog:\n  '@galanov-and-co/i18n': ^3.2.0 # pinned by hand\n");
+    const i18n = await pinOnFloorLine(I18N);
+    const { root, wsPath } = await workspaceWith(`catalog:\n  '${I18N}': ^${I18N_LINE}.0.0-0 # pinned by hand\n`);
 
     await applyCatalogPlan(root, await planCatalog(root, ['@galanov-and-co/i18n']));
 
     expect(await readFile(wsPath, 'utf-8')).toBe(`catalog:\n  '@galanov-and-co/i18n': ^${i18n} # pinned by hand\n`);
   });
 
+  // postgres-migrate's floor is past its line's first release, so an exact release on that line sits below it.
   it('raises an exact first-party entry below its floor to the exact pin', async () => {
-    expect(semver.satisfies(await pin('@galanov-and-co/i18n'), `^${NEEDED_FLOORS['@galanov-and-co/i18n']}`)).toBe(true);
-    const i18n = await pin('@galanov-and-co/i18n');
-    const { root, wsPath } = await workspaceWith("catalog:\n  '@galanov-and-co/i18n': 3.4.1\n");
+    const name = '@galanov-and-co/postgres-migrate';
+    const pinned = await pinOnFloorLine(name);
+    const exact = `${major(NEEDED_FLOORS[name]!)}.0.0`;
+    expect(semver.lt(exact, NEEDED_FLOORS[name]!)).toBe(true);
+    const { root, wsPath } = await workspaceWith(`catalog:\n  '${name}': ${exact}\n`);
 
-    const plan = await planCatalog(root, ['@galanov-and-co/i18n']);
+    const plan = await planCatalog(root, [name]);
     await applyCatalogPlan(root, plan);
 
-    expect(plan.changes).toEqual([{ name: '@galanov-and-co/i18n', range: i18n, previous: '3.4.1' }]);
-    expect(await readFile(wsPath, 'utf-8')).toBe(`catalog:\n  '@galanov-and-co/i18n': ${i18n}\n`);
+    expect(plan.changes).toEqual([{ name, range: pinned, previous: exact }]);
+    expect(await readFile(wsPath, 'utf-8')).toBe(`catalog:\n  '${name}': ${pinned}\n`);
   });
 
   // openapi-toolkit's floor is 2.2.0, on a line below the scaffold's pin: the raise stays in the floor's major.
@@ -282,18 +299,19 @@ describe('planCatalog and applyCatalogPlan', () => {
     ['@galanov-and-co/postgres-migrate', 'a prerelease of its floor', (floor: string) => `${floor}-beta.1`],
     ['@galanov-and-co/i18n', "a prerelease of its line's first release", (floor: string) => `${major(floor)}.0.0-rc.1`],
   ])('raises %s at %s to the exact pin', async (name, _, spell) => {
-    expect(semver.satisfies(await pin(name), `^${NEEDED_FLOORS[name]}`)).toBe(true);
+    const pinned = await pinOnFloorLine(name);
     const range = spell(NEEDED_FLOORS[name]!);
     const { root } = await workspaceWith(`catalog:\n  '${name}': ${range}\n`);
 
     const plan = await planCatalog(root, [name]);
 
-    expect(plan).toEqual({ changes: [{ name, range: await pin(name), previous: range }], refusals: [] });
+    expect(plan).toEqual({ changes: [{ name, range: pinned, previous: range }], refusals: [] });
   });
 
   it.each([
-    ['@galanov-and-co/i18n', '^3.6.1'],
-    ['@galanov-and-co/i18n', '^4.0.0'],
+    [I18N, `^${I18N_FLOOR}`],
+    // A caret on a later line than the floor's is newer.
+    [I18N, `^${I18N_LINE + 1}.0.0`],
     ['@galanov-and-co/gco-doctor', '^5.0.0'],
     ['@galanov-and-co/openapi-toolkit', '^2.2.0'],
     // An exact prerelease on a later line than the floor's is newer.
@@ -301,7 +319,7 @@ describe('planCatalog and applyCatalogPlan', () => {
     ['@galanov-and-co/i18n', "'link:../gco-devkit/packages/i18n'"],
     ['vitest', "'workspace:*'"],
     // A prerelease newer than the floor is newer, not below it.
-    ['@galanov-and-co/i18n', '^3.99.0-beta.1'],
+    [I18N, `^${I18N_LINE}.99.0-beta.1`],
     // A short range admits no prerelease, so none below the floor.
     ['@galanov-and-co/i18n-cli', "'^7'"],
     ['@galanov-and-co/i18n-cli', "'>=7'"],
@@ -342,7 +360,7 @@ describe('planCatalog and applyCatalogPlan', () => {
       'catalog:\n' +
       "  '@galanov-and-co/d1-migrate': ^" + `${d1 - 1}.0.0\n` +
       "  '@galanov-and-co/gco-doctor': ^4.0.0\n" +
-      "  '@galanov-and-co/i18n': ^3.0.0\n" +
+      `  '${I18N}': ^${I18N_LINE}.0.0-0\n` +
       `  vitest: ^${vitest - 1}.0.0\n`;
     const { root } = await workspaceWith(content);
 
@@ -360,7 +378,9 @@ describe('planCatalog and applyCatalogPlan', () => {
   it.each([
     ['vitest', 'a range bounded below its line', (v: number) => `'>=${v - 1}.0.0 <${v}.0.0'`],
     ['vitest', 'a bare number below its line', (v: number) => `${v - 1}`],
-    ['@galanov-and-co/i18n', "'<3.0.0', not raising it across a line", () => "'<3.0.0'"],
+    [I18N, 'a range below its line, not raising it across a line', (v: number) => `'<${v}.0.0'`],
+    [I18N, 'a caret on the line before, as a project made before its floor holds', (v: number) => `^${v - 1}.2.0`],
+    [I18N, 'a tilde on the line before', (v: number) => `~${v - 1}.4.1`],
     ['@galanov-and-co/postgres-migrate', 'a range admitting no 2.x', () => '^1.0.0'],
     ['@galanov-and-co/postgres-migrate', 'an exact prerelease below 2.0.0', () => '2.0.0-beta.1'],
     ['@galanov-and-co/postgres-migrate', "'<2.0.0'", () => "'<2.0.0'"],
@@ -438,15 +458,13 @@ describe('planCatalog and applyCatalogPlan', () => {
 
   // postgres-migrate keeps decision 40's raise from a range that admits only 2.x: its message names what the raise costs.
   it('raises a postgres-migrate range that admits only 2.x to a caret on the pin, not refusing it', async () => {
-    expect(semver.satisfies(await pin('@galanov-and-co/postgres-migrate'), `^${NEEDED_FLOORS['@galanov-and-co/postgres-migrate']}`)).toBe(true);
+    const pinned = await pinOnFloorLine('@galanov-and-co/postgres-migrate');
     const { root } = await workspaceWith("catalog:\n  '@galanov-and-co/postgres-migrate': ^2.0.1\n");
 
     const plan = await planCatalog(root, ['@galanov-and-co/postgres-migrate']);
 
     expect(plan).toEqual({
-      changes: [
-        { name: '@galanov-and-co/postgres-migrate', range: `^${await pin('@galanov-and-co/postgres-migrate')}`, previous: '^2.0.1' },
-      ],
+      changes: [{ name: '@galanov-and-co/postgres-migrate', range: `^${pinned}`, previous: '^2.0.1' }],
       refusals: [],
     });
   });
@@ -454,12 +472,13 @@ describe('planCatalog and applyCatalogPlan', () => {
   // An exact 2.x release or prerelease from 2.0.0 on is raised from 2.x; `2.0.0-beta.1` sorts below 2.0.0 and stays
   // refused.
   it.each(['2.0.0', '2.5.0-beta.1'])('raises postgres-migrate at exactly %s to the exact pin, not refusing it', async (exact) => {
+    const pinned = await pinOnFloorLine('@galanov-and-co/postgres-migrate');
     const { root } = await workspaceWith(`catalog:\n  '@galanov-and-co/postgres-migrate': ${exact}\n`);
 
     const plan = await planCatalog(root, ['@galanov-and-co/postgres-migrate']);
 
     expect(plan).toEqual({
-      changes: [{ name: '@galanov-and-co/postgres-migrate', range: await pin('@galanov-and-co/postgres-migrate'), previous: exact }],
+      changes: [{ name: '@galanov-and-co/postgres-migrate', range: pinned, previous: exact }],
       refusals: [],
     });
   });
