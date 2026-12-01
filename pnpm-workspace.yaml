@@ -22,6 +22,12 @@ minimumReleaseAgeExclude:
   # not add a vendor glob or a new third-party version without a separate security
   # review.
   - "@galanov-and-co/*"
+  # Dated security exemption: cross-spawn 7.1.0 fixes GHSA-ghv9-86vm-4v8m (critical,
+  # command injection on Windows), which osv-scan reports against 7.0.6, and 7.1.1 fixes
+  # GHSA-w3gc-668g-rf8f (a quoted command name slipping past 7.1.0's batch-file check);
+  # 7.1.2 is the newest 7.x. Remove after 2026-12-06T03:58:00Z, when 7.1.2 clears the
+  # seven-day window.
+  - "cross-spawn@7.1.2"
 
 # GHSA-4q55-j62x-fr9h, GHSA-hx4r-w6wj-j8fg, GHSA-j22f-vq7h-c4qm, GHSA-mcm9-63f2-9j32,
 # GHSA-r9w8-h9r3-54w4, GHSA-wf3x-273g-mvxv and GHSA-x5rw-q4pp-hg5g (2026-10-01, fixed
