@@ -8,7 +8,7 @@ const workspace = (entries) =>
 const IMPORT_X = 'eslint-plugin-import-x@4.18.1';
 const baseEntries = ['@galanov-and-co/*', IMPORT_X];
 const beforeMaturity = Date.parse('2026-11-12T00:00:00Z');
-// A fixture exception: the shipped list is empty, so the expiry logic is tested with its own.
+// A fixture exception with its own fixed instant, so the expiry logic is tested apart from the shipped list.
 const temporary = new Map([[IMPORT_X, Date.parse('2026-11-16T05:09:07Z')]]);
 const validate = (source, now) => validateWorkspace(source, now, temporary);
 
@@ -67,11 +67,28 @@ test('maturity guard fails closed on malformed or duplicate policy keys', () => 
   );
 });
 
-test('the shipped exception list is empty, so a retired exact entry is refused', () => {
-  assert.equal(temporaryExceptions.size, 0);
-  assert.deepEqual(validateWorkspace(workspace(['@galanov-and-co/*'])), ['@galanov-and-co/*']);
+test('maturity guard stops without a verdict on an unparseable instant', () => {
+  const typo = new Map([[IMPORT_X, Date.parse('2026-11-31T25:00:00Z')]]);
+  for (const entries of [['@galanov-and-co/*'], baseEntries]) {
+    assert.throws(
+      () => validateWorkspace(workspace(entries), beforeMaturity, typo),
+      (error) => error.status === 2 && /unparseable maturity instant/.test(error.message),
+    );
+  }
+});
+
+test('the shipped exception list holds only the dated cross-spawn fix', () => {
+  const CROSS_SPAWN = 'cross-spawn@7.1.2';
+  const clears = Date.parse('2026-12-06T03:58:00Z');
+  assert.deepEqual([...temporaryExceptions], [[CROSS_SPAWN, clears]]);
+  const shipped = ['@galanov-and-co/*', CROSS_SPAWN];
+  assert.deepEqual(validateWorkspace(workspace(shipped), clears - 1), shipped);
+  assert.throws(() => validateWorkspace(workspace(shipped), clears), /cross-spawn@7\.1\.2 matured/);
+  assert.deepEqual(validateWorkspace(workspace(['@galanov-and-co/*']), clears), [
+    '@galanov-and-co/*',
+  ]);
   assert.throws(
-    () => validateWorkspace(workspace(baseEntries)),
+    () => validateWorkspace(workspace(baseEntries), clears - 1),
     /extra \[eslint-plugin-import-x@4\.18\.1\]/,
   );
 });
