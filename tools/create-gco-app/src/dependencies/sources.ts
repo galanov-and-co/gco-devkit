@@ -211,9 +211,11 @@ const anyComponentOrDatabase = (
 ): boolean => components.length > 0 || databases.length > 0;
 
 const MINIMATCH_REASON =
-  'minimatch 11.0.1 is the first release clear of GHSA-g3hv-75wg-m249 (inefficient regular ' +
-  'expression complexity, all versions below 11.0.1), and no 10.x fix exists. The parent ranges ' +
-  'admit 10 only. Scoped to parents that call nothing minimatch 11 removed (`makeRe`, ' +
+  'minimatch 11.0.8 is the first release clear of GHSA-g3hv-75wg-m249 (inefficient regular ' +
+  'expression complexity, below 11.0.1), GHSA-cf2h-pxjq-68xw (quadratic wildcard compile time, ' +
+  '11.0.0 below 11.0.7), GHSA-hqmv-qgp3-jx75 (pattern cache memory exhaustion, 11.0.3 below ' +
+  '11.0.8) and GHSA-c859-jr93-m5j4 (`escape()` mismatch, 7.4.0 below 11.0.8), and no 10.x fix ' +
+  'exists. The parent ranges admit 10 only. Scoped to parents that call nothing minimatch 11 removed (`makeRe`, ' +
   '`Minimatch#regexp`, `AST`, `debug`): a bare `minimatch` key would also move ' +
   'eslint-plugin-import-x 4.17.1, which calls `makeRe` (gco-devkit#1172).';
 
@@ -225,19 +227,19 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
   ...['eslint@10', '@eslint/config-array@0.23', '@typescript-eslint/typescript-estree'].map(
     (parent): DependencyOverride => ({
       selector: `${parent}>minimatch`,
-      floor: '^11.0.1',
+      floor: '^11.0.8',
       reason: MINIMATCH_REASON,
-      expiry: `retire when a fresh, gated, override-free scaffold resolves ${parent} with minimatch >= 11.0.1.`,
+      expiry: `retire when a fresh, gated, override-free scaffold resolves ${parent} with minimatch >= 11.0.8.`,
       appliesTo: anyComponentOrDatabase,
     }),
   ),
   {
     selector: '@expo/fingerprint>minimatch',
-    floor: '^11.0.1',
+    floor: '^11.0.8',
     reason: MINIMATCH_REASON,
     expiry:
       'retire when a fresh, gated, override-free scaffold with a mobile app resolves ' +
-      '@expo/fingerprint with minimatch >= 11.0.1.',
+      '@expo/fingerprint with minimatch >= 11.0.8.',
     appliesTo: (components) => components.some((c) => c.type === 'mobile'),
   },
   // The mobile app's Jest 30 and Sentry parents, which declare glob below 14:
@@ -270,11 +272,12 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
   {
     // `@7`: test-exclude 6 in the same tree calls minimatch 3's default export.
     selector: 'test-exclude@7>minimatch',
-    floor: '^11.0.1',
+    floor: '^11.0.8',
     reason: MINIMATCH_REASON,
     expiry:
       'retire when a fresh, gated, override-free scaffold with a mobile app resolves no minimatch ' +
-      'from 7.0.0 below 11.0.1 (GHSA-g3hv-75wg-m249) as a direct dependency of any test-exclude; ' +
+      'from 7.0.0 below 11.0.8 (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4) as a direct dependency ' +
+      'of any test-exclude; ' +
       'the minimatch 3 of test-exclude 6 is outside that range, and the minimatch 9 that glob 10 ' +
       'brings under test-exclude 7 belongs to the glob floor. test-exclude 7.0.2 and 8.0.0 both ' +
       'declare minimatch ^10.2.2, inside it, so a parent move to test-exclude 8 re-scopes this ' +
@@ -290,6 +293,20 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
       'in-range update reaches the fix.',
     expiry: 'retire when a satori release in the catalog range declares fflate >= 0.7.5.',
     appliesTo: (components) => components.some((c) => c.type === 'website'),
+  },
+  {
+    // Version-scoped, not `miniflare>ws`: a `name@range` key is one the weekly
+    // checker can grade, so it reports this floor STALE once miniflare moves.
+    selector: 'ws@8',
+    floor: '^8.23.0',
+    reason:
+      'ws 8.23.0 is the first 8.x clear of GHSA-37g9-w4hg-h9qr (unbounded automatic pong ' +
+      'responses, 8.0.0 below 8.23.0). miniflare, which wrangler brings, pins ws 8.21.0 ' +
+      'exactly, so no in-range update reaches the fix.',
+    expiry: 'retire when the miniflare the catalog wrangler depends on declares ws >= 8.23.0.',
+    appliesTo: (components, databases) =>
+      components.some((c) => c.type === 'website' || c.type === 'worker') ||
+      databases.some((d) => d.type === 'd1'),
   },
 ];
 
@@ -317,6 +334,11 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
  * only parents are satori, a website devDependency, and satori's
  * @shuding/opentype.js, whose ^0.7.3 admits the fix and takes it from the same
  * resolution, so the floor arrives with a website only.
+ *
+ * The ws floor: read on 2026-12-02 from the manifests. The website, worker and
+ * D1 templates each declare `wrangler`; the catalog's wrangler 4.164.0 depends
+ * on miniflare 5.20261117.0-beta, which pins ws 8.21.0, as does the newest,
+ * 5.20261129.0-beta. Go, Postgres and mobile declare no wrangler.
  */
 export function overridesFor(
   components: readonly { type: string }[],

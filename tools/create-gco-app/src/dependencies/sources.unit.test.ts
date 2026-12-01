@@ -202,23 +202,25 @@ describe('dependency sources', () => {
   });
 
   // gco-devkit#1172. GHSA-g3hv-75wg-m249 affects every minimatch below 11.0.1,
-  // and the parents' ranges admit 10 at most. The parents are named, and
+  // and GHSA-cf2h-pxjq-68xw, GHSA-hqmv-qgp3-jx75 and GHSA-c859-jr93-m5j4 every
+  // 11.x below 11.0.8; the parents' ranges admit 10 at most. The parents are named, and
   // eslint and config-array by major, because two consumers cannot take 11:
   // eslint-plugin-import-x 4.17.1 imports `makeRe`, which 11 removed, and a
   // mobile app's eslint 9 → config-array 0.21 and test-exclude 6 call minimatch
   // 3's default export.
-  it('floors minimatch at 11.0.1 under the ESLint, Expo and test-exclude 7 parents only', () => {
+  it('floors minimatch at 11.0.8 under the ESLint, Expo and test-exclude 7 parents only', () => {
     const minimatch = DEPENDENCY_OVERRIDES.filter((o) => o.selector.endsWith('>minimatch'));
     expect(minimatch.map((o) => [o.selector, o.floor])).toEqual([
-      ['eslint@10>minimatch', '^11.0.1'],
-      ['@eslint/config-array@0.23>minimatch', '^11.0.1'],
-      ['@typescript-eslint/typescript-estree>minimatch', '^11.0.1'],
-      ['@expo/fingerprint>minimatch', '^11.0.1'],
-      ['test-exclude@7>minimatch', '^11.0.1'],
+      ['eslint@10>minimatch', '^11.0.8'],
+      ['@eslint/config-array@0.23>minimatch', '^11.0.8'],
+      ['@typescript-eslint/typescript-estree>minimatch', '^11.0.8'],
+      ['@expo/fingerprint>minimatch', '^11.0.8'],
+      ['test-exclude@7>minimatch', '^11.0.8'],
     ]);
     for (const { floor } of minimatch) {
       expect(semver.satisfies('10.2.6', floor)).toBe(false);
-      expect(semver.satisfies('11.0.1', floor)).toBe(true);
+      expect(semver.satisfies('11.0.7', floor)).toBe(false);
+      expect(semver.satisfies('11.0.8', floor)).toBe(true);
     }
     // Non-vacuity of the parent ranges: the mobile app's eslint 9 line stays out.
     expect(semver.satisfies('10.14.0', '10')).toBe(true);
@@ -231,7 +233,8 @@ describe('dependency sources', () => {
   // lockfile-only resolution per shape. ESLint's minimatch: every component and
   // every database lints with ESLint 10, a bare root does not. @expo/fingerprint,
   // and the Jest and Sentry glob parents: a mobile app only. fflate: a website
-  // only, through satori.
+  // only, through satori. ws 8: a website, a worker or a D1, through wrangler's
+  // miniflare.
   const ESLINT = [
     'eslint@10>minimatch',
     '@eslint/config-array@0.23>minimatch',
@@ -247,16 +250,23 @@ describe('dependency sources', () => {
     'test-exclude@7>minimatch',
   ];
   const SATORI = ['satori>fflate'];
+  const WRANGLER = ['ws@8'];
   it.each([
     ['nothing', [], [], []],
     ['a postgres database alone', [], [{ type: 'postgres' }], ESLINT],
-    ['a d1 database alone', [], [{ type: 'd1' }], ESLINT],
-    ['a d1 and a postgres database', [], [{ type: 'postgres' }, { type: 'd1' }], ESLINT],
-    ['a worker alone', [{ type: 'worker' }], [], ESLINT],
-    ['a worker and a d1 database', [{ type: 'worker' }], [{ type: 'd1' }], ESLINT],
+    ['a d1 database alone', [], [{ type: 'd1' }], [...ESLINT, ...WRANGLER]],
+    ['a d1 and a postgres database', [], [{ type: 'postgres' }, { type: 'd1' }], [...ESLINT, ...WRANGLER]],
+    ['a worker alone', [{ type: 'worker' }], [], [...ESLINT, ...WRANGLER]],
+    ['a worker and a d1 database', [{ type: 'worker' }], [{ type: 'd1' }], [...ESLINT, ...WRANGLER]],
     ['a mobile app alone', [{ type: 'mobile' }], [], [...ESLINT, ...EXPO]],
-    ['a website and a postgres database', [{ type: 'website' }], [{ type: 'postgres' }], [...ESLINT, ...SATORI]],
-    ['a go service and a d1 database', [{ type: 'go' }], [{ type: 'd1' }], ESLINT],
+    [
+      'a website and a postgres database',
+      [{ type: 'website' }],
+      [{ type: 'postgres' }],
+      [...ESLINT, ...SATORI, ...WRANGLER],
+    ],
+    ['a go service and a d1 database', [{ type: 'go' }], [{ type: 'd1' }], [...ESLINT, ...WRANGLER]],
+    ['a go service alone', [{ type: 'go' }], [], ESLINT],
   ] as const)('overridesFor %s', (_label, components, databases, selectors) => {
     expect(overridesFor(components, databases).map((o) => o.selector)).toEqual(selectors);
   });

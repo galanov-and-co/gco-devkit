@@ -96,7 +96,7 @@ describe('ensureDependencyOverrides', () => {
   // become two, stacked blank lines collapse), so a pass that always wrote would
   // reformat a project's hand-kept workspace on every `add`.
   it('does not rewrite a workspace that already carries every floor, however it is formatted', async () => {
-    const original = `packages:\n    - e2e\n\n\noverrides:\n    '${EDITED}':   ^11.0.1\n${otherFloors('    ')}`;
+    const original = `packages:\n    - e2e\n\n\noverrides:\n    '${EDITED}':   ^11.0.8\n${otherFloors('    ')}`;
     const { root, wsPath } = await workspaceWith(original);
 
     await ensureDependencyOverrides(root, WORKER, []);
