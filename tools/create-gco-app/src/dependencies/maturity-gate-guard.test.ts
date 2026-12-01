@@ -72,23 +72,28 @@ interface GateRun {
 /** The shipped, empty dated-exemption list: the line a project edits to add one. */
 const EMPTY_TEMPORARY = 'const TEMPORARY = [];';
 
+/** The guard's one clock read: the line a test pins to put `now` exactly on an instant. */
+const CLOCK = 'const now = Date.now();';
+
+/** Replace `line` in the guard, failing loudly if the shipped guard no longer carries it. */
+function patch(guard: string, line: string, replacement: string): string {
+  if (!guard.includes(line)) throw new Error(`${GUARD} no longer ships \`${line}\``);
+  return guard.replace(line, replacement);
+}
+
 /**
  * Lay out `<tmp>/scripts/check-maturity-gate.mjs` + `<tmp>/pnpm-workspace.yaml` and run it. `temporary`, when given,
- * replaces the shipped empty list's initialiser the way a project would fill it in.
+ * replaces the shipped empty list's initialiser the way a project would fill it in; `now`, when given, pins the
+ * guard's clock to that epoch-millisecond value.
  */
-async function runGate(workspace: string, temporary?: string): Promise<GateRun> {
+async function runGate(workspace: string, temporary?: string, now?: number): Promise<GateRun> {
   const root = await mkdtemp(path.join(tmpdir(), 'cga-maturity-'));
   await mkdir(path.join(root, 'scripts'));
-  const guard = await readFile(GUARD, 'utf-8');
-  if (!guard.includes(EMPTY_TEMPORARY))
-    throw new Error(`${GUARD} no longer ships \`${EMPTY_TEMPORARY}\``);
-  await writeFile(
-    path.join(root, 'scripts', 'check-maturity-gate.mjs'),
-    temporary === undefined
-      ? guard
-      : guard.replace(EMPTY_TEMPORARY, `const TEMPORARY = ${temporary};`),
-    'utf-8',
-  );
+  let guard = await readFile(GUARD, 'utf-8');
+  if (temporary !== undefined)
+    guard = patch(guard, EMPTY_TEMPORARY, `const TEMPORARY = ${temporary};`);
+  if (now !== undefined) guard = patch(guard, CLOCK, `const now = ${now};`);
+  await writeFile(path.join(root, 'scripts', 'check-maturity-gate.mjs'), guard, 'utf-8');
   await writeFile(path.join(root, 'pnpm-workspace.yaml'), workspace, 'utf-8');
   try {
     const { stdout, stderr } = await execFileAsync(
@@ -143,6 +148,17 @@ describe('the emitted maturity-gate guard grades what it claims to', () => {
       expect(run.stderr).toContain('past its removal instant');
       expect(run.stderr).toContain('delete it here and in pnpm-workspace.yaml');
       expect(run.stderr).toContain('cross-spawn@7.1.2 (cleared 2000-01-01T00:00:00.000Z)');
+    });
+
+    it('exits 1 at exactly its instant, and admits it one millisecond before', async () => {
+      // The boundary belongs to expiry: admission is `now < instant`, never `now <= instant`.
+      const instant = Date.parse('2026-06-01T00:00:00Z');
+      const listed = `[['cross-spawn@7.1.2', ${instant}]]`;
+      const at = await runGate(WITH_DATED, listed, instant);
+      expect(at.exitCode, at.stdout).toBe(1);
+      expect(at.stderr).toContain('cross-spawn@7.1.2 (cleared 2026-06-01T00:00:00.000Z)');
+      const before = await runGate(WITH_DATED, listed, instant - 1);
+      expect(before.exitCode, before.stderr).toBe(0);
     });
 
     it.each([
