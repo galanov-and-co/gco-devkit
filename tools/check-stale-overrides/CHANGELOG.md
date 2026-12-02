@@ -1,5 +1,21 @@
 # Changelog
 
+## [3.1.2](https://github.com/galanov-and-co/gco-devkit/compare/check-stale-overrides-v3.1.1...check-stale-overrides-v3.1.2) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **i18n:** @galanov-and-co/i18n's FormatJS peer ranges move to the new majors: @formatjs/intl-datetimeformat ^8.2.0, @formatjs/intl-numberformat ^10.1.0, @formatjs/intl-relativetimeformat ^13.0.3, @formatjs/intl-listformat ^9.1.0 and @formatjs/intl-pluralrules ^7.1.0. Twelve languages now format as their format_locale. The @galanov-and-co/i18n/workers/lean export is removed, with FormatClassesMissingError, the build entry's LEAN_WORKERS_ENTRY and syncedCatalogForEntry, and the bundle-input reasons formatjs-class and lean-entry; the build entry's FULL_WORKERS_ENTRY is WORKERS_ENTRY. Import catalogFor from @galanov-and-co/i18n/workers, or run gco-i18n sync, which writes it so.
+
+### Features
+
+* **i18n:** move FormatJS to the CLDR 49 majors ([#1623](https://github.com/galanov-and-co/gco-devkit/issues/1623)) ([2157ad2](https://github.com/galanov-and-co/gco-devkit/commit/2157ad2d4b31f433277851d3b7758ddc6b200ea8))
+
+
+### Documentation
+
+* **check-stale-overrides:** the probe's second resolve drops only the judged overrides ([#1678](https://github.com/galanov-and-co/gco-devkit/issues/1678)) ([7cb3911](https://github.com/galanov-and-co/gco-devkit/commit/7cb3911cc59d347865fe42b33f0b6129b06215d6))
+
 ## [3.1.1](https://github.com/galanov-and-co/gco-devkit/compare/check-stale-overrides-v3.1.0...check-stale-overrides-v3.1.1) (2026-11-25)
 
 
