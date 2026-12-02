@@ -386,7 +386,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       // contains every one of its own strings.
       const output = withoutCommandEcho(result.output);
       expect(output).toContain('maturity gate armed at 10080 min');
-      expect(output).toContain('carries exactly 1 permitted entry: @galanov-and-co/*');
+      expect(output).toContain('carries 1 permitted entry: @galanov-and-co/*');
     },
     6 * 60_000,
   );
