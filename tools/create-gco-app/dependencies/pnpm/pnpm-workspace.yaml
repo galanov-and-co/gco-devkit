@@ -6,7 +6,7 @@ catalog:
   '@astrojs/svelte': 9.1.6
   '@axe-core/playwright': 4.14.0
   '@cloudflare/vitest-plugin': 1.8.4
-  '@cloudflare/workers-types': 5.20261117.1
+  '@cloudflare/workers-types': 5.20261123.1
   '@commitlint/cli': 21.2.4
   '@commitlint/config-conventional': 21.2.4
   '@eslint-community/eslint-plugin-eslint-comments': 4.8.1
@@ -149,7 +149,7 @@ catalog:
   uniwind: 1.13.2
   vite: 8.3.8
   vitest: 5.1.0
-  wrangler: 4.164.0
+  wrangler: 4.168.0
   zod: 4.6.7
 
 # Two named catalogs for the mobile (Expo/React Native) component type, split by
