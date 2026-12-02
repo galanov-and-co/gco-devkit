@@ -3757,7 +3757,6 @@
       "scaffolder|src/dependencies/floor-peers.unit.test.ts > the needed floors' peers admit the catalog's pins > '@galanov-and-co/i18n-cli' '7.0.0' peers '@galanov-and-co/agent-codex' at '^1.0.0', admitting the catalog pin",
       "scaffolder|src/dependencies/floor-peers.unit.test.ts > the needed floors' peers admit the catalog's pins > checks every @formatjs peer of i18n's floor against a catalog pin",
       "scaffolder|src/dependencies/floor-peers.unit.test.ts > the needed floors' peers admit the catalog's pins > holds a peer entry for exactly the needed floors, each at its floor",
-      "scaffolder|src/dependencies/floor-peers.unit.test.ts > the needed floors' peers admit the catalog's pins > holds the peers of each floor at its package's current release as its package.json publishes them",
       "scaffolder|src/dependencies/maturity-gate-guard.test.ts > the emitted maturity-gate guard grades what it claims to > exits 0 on the shipped policy, naming what it read",
       "scaffolder|src/dependencies/maturity-gate-guard.test.ts > the emitted maturity-gate guard grades what it claims to > exits 1 on a cooldown below the portfolio floor",
       "scaffolder|src/dependencies/maturity-gate-guard.test.ts > the emitted maturity-gate guard grades what it claims to > exits 1 — a FINDING — on an exemption beyond the first-party scope",

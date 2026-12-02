@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isDeepStrictEqual } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import semver from 'semver';
@@ -16,8 +15,11 @@ import { NEEDED_FLOORS } from './needed-floors.js';
  * WHY A VENDORED TABLE. A floor names a published release, whose `package.json` never changes, so its peers are copied
  * here once. Reading them from the release tag (`git show i18n-v4.0.0:packages/i18n/package.json`) needs the tags, and
  * CI checks out shallow, without them; the npm registry needs the network. Each entry is the release's peers as
- * published: `workspace:^x` is written as `^x`, the form pnpm publishes. To refresh an entry after raising a floor:
- * `git show <package>-v<floor>:<dir>/package.json`, its `peerDependencies`, with `workspace:` dropped.
+ * published: `workspace:^x` is written as `^x`, the form pnpm publishes. To write an entry when a floor is raised, take
+ * the `peerDependencies` of `git show <package>-v<floor>:<dir>/package.json`, with `workspace:` dropped; that is the
+ * one check the entry needs, since the release never changes. Never check the table against the workspace's
+ * `package.json`: main's `version` equals the last release while its peers can carry unreleased edits, so such a check
+ * goes red on a routine peer change and turns green only by copying unpublished peers into a published release's row.
  */
 const FLOOR_PEERS: Readonly<Record<string, { version: string; peers: Readonly<Record<string, string>> }>> = {
   '@galanov-and-co/d1-migrate': { version: '2.1.0', peers: {} },
@@ -49,20 +51,8 @@ const FLOOR_PEERS: Readonly<Record<string, { version: string; peers: Readonly<Re
   '@galanov-and-co/postgres-migrate': { version: '3.2.0', peers: {} },
 };
 
-/** Where each first-party package lives in this repository, for the check against its current `package.json`. */
-const SOURCES: Readonly<Record<string, string>> = {
-  '@galanov-and-co/d1-migrate': 'tools/d1-migrate',
-  '@galanov-and-co/eslint-rules': 'packages/eslint-rules',
-  '@galanov-and-co/gco-doctor': 'tools/gco-doctor',
-  '@galanov-and-co/i18n': 'packages/i18n',
-  '@galanov-and-co/i18n-cli': 'tools/i18n-cli',
-  '@galanov-and-co/openapi-toolkit': 'packages/openapi-toolkit',
-  '@galanov-and-co/postgres-migrate': 'tools/postgres-migrate',
-};
-
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TOOL = path.resolve(HERE, '../..');
-const REPO = path.resolve(TOOL, '../..');
 
 const catalog = (
   parse(readFileSync(path.join(TOOL, 'dependencies/pnpm/pnpm-workspace.yaml'), 'utf8')) as {
@@ -96,23 +86,5 @@ describe("the needed floors' peers admit the catalog's pins", () => {
     );
     expect(formatjs.length).toBeGreaterThan(0);
     expect(formatjs.filter((peer) => catalog[peer] === undefined)).toEqual([]);
-  });
-
-  // A floor at its package's current release is checked against that package.json, so the copy cannot drift from the
-  // source it was taken from while the two are one release. One test, not one per package: which packages sit at
-  // their floor changes with each release, and a per-package row would rename inventory IDs in a release PR.
-  it("holds the peers of each floor at its package's current release as its package.json publishes them", () => {
-    const drift = Object.entries(FLOOR_PEERS).flatMap(([name, { version, peers }]) => {
-      const current = JSON.parse(readFileSync(path.join(REPO, SOURCES[name]!, 'package.json'), 'utf8')) as {
-        version: string;
-        peerDependencies?: Record<string, string>;
-      };
-      if (current.version !== version) return [];
-      const published = Object.fromEntries(
-        Object.entries(current.peerDependencies ?? {}).map(([peer, range]) => [peer, range.replace(/^workspace:/, '')]),
-      );
-      return isDeepStrictEqual(published, peers) ? [] : [{ name, published, copied: peers }];
-    });
-    expect(drift).toEqual([]);
   });
 });
