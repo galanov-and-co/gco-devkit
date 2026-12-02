@@ -264,6 +264,28 @@ describe('planCatalog and applyCatalogPlan', () => {
     expect(await readFile(wsPath, 'utf-8')).toBe(`catalog:\n  '${name}': ${pinned}\n`);
   });
 
+  // postgres-migrate's floor is past its line's first minor, so a caret on that line's first release and a tilde on
+  // the minor before the floor's each admit real releases below it, on its line.
+  it.each([
+    ['a caret on its line', (floor: semver.SemVer) => `^${floor.major}.0.0`],
+    ['a tilde on the minor before its floor', (floor: semver.SemVer) => `~${floor.major}.${floor.minor - 1}.0`],
+  ])('raises postgres-migrate at %s, which admits a release below its floor, to a caret on the pin', async (_, spell) => {
+    const name = '@galanov-and-co/postgres-migrate';
+    const pinned = await pinOnFloorLine(name);
+    const floor = new semver.SemVer(NEEDED_FLOORS[name]!);
+    expect(floor.minor).toBeGreaterThan(0);
+    const range = spell(floor);
+    expect(semver.minVersion(range)!.major).toBe(floor.major);
+    expect(semver.lt(semver.minVersion(range)!, floor)).toBe(true);
+    const { root, wsPath } = await workspaceWith(`catalog:\n  '${name}': ${range}\n`);
+
+    const plan = await planCatalog(root, [name]);
+    await applyCatalogPlan(root, plan);
+
+    expect(plan).toEqual({ changes: [{ name, range: `^${pinned}`, previous: range }], refusals: [] });
+    expect(await readFile(wsPath, 'utf-8')).toBe(`catalog:\n  '${name}': ^${pinned}\n`);
+  });
+
   // openapi-toolkit's floor is 2.2.0, on a line below the scaffold's pin: the raise stays in the floor's major.
   it.each([
     ['^2.0.0', '^2.2.0'],
