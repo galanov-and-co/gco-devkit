@@ -336,9 +336,10 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
  * resolution, so the floor arrives with a website only.
  *
  * The ws floor: read on 2026-12-02 from the manifests. The website, worker and
- * D1 templates each declare `wrangler`; the catalog's wrangler 4.164.0 depends
- * on miniflare 5.20261117.0-beta, which pins ws 8.21.0, as does the newest,
- * 5.20261129.0-beta. Go, Postgres and mobile declare no wrangler.
+ * D1 templates each declare `wrangler`; the catalog's wrangler 4.168.0 depends
+ * on miniflare 5.20261123.1-beta, which pins ws 8.21.0, as do 5.20261117.0-beta
+ * (under the catalog's vitest-plugin 1.8.4, through its wrangler 4.164.0) and
+ * the newest, 5.20261129.0-beta. Go, Postgres and mobile declare no wrangler.
  */
 export function overridesFor(
   components: readonly { type: string }[],
