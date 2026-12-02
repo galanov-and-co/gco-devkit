@@ -3574,6 +3574,19 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
   const major = (version: string): number => Number(version.split('.')[0]);
   /** The link every refusal names: the upgrade how-to's section for the running create-gco-app's major. */
   const SECTION = `${UPGRADE_HOWTO_URL}#to-create-gco-app-${major(createGcoAppPackage.version)}`;
+  const I18N = '@galanov-and-co/i18n';
+  /** i18n's needed floor's release line: the cases below spell i18n's ranges from it, not from a fixed major. */
+  const I18N_LINE = semver.major(NEEDED_FLOORS[I18N]!);
+  /**
+   * The scaffold's i18n pin, for a case that expects `add` to raise an entry to it: the pin must be on the needed
+   * floor's release line. A pin past that line fails here first, and the floor may then be stale: check its rows in
+   * `first-party-floors.test.ts`.
+   */
+  const i18nPinOnFloorLine = async (): Promise<string> => {
+    const value = (await sources())[I18N]!;
+    expect(semver.satisfies(value, `^${NEEDED_FLOORS[I18N]}`), `${I18N} ${value} is off its floor's line`).toBe(true);
+    return value;
+  };
 
   /** The scaffold's whole default catalog, as `create` renders it, with `edit` applied to its entries. */
   async function writeCatalog(edit: (catalog: Record<string, string>) => void): Promise<void> {
@@ -3688,16 +3701,17 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
     expect((await catalogOf())['@cloudflare/vitest-plugin']).toBe(plugin);
   });
 
+  // A caret on a prerelease of the floor's line's first release admits a release below the floor within its major.
   it('raises a first-party entry below its needed floor within its major, and reports the line', async () => {
-    const i18n = (await sources())['@galanov-and-co/i18n']!;
-    expect(semver.satisfies(i18n, `^${NEEDED_FLOORS['@galanov-and-co/i18n']}`)).toBe(true);
+    const i18n = await i18nPinOnFloorLine();
+    const below = `^${I18N_LINE}.0.0-0`;
     await writeCatalog((catalog) => {
-      catalog['@galanov-and-co/i18n'] = '^3.2.0';
+      catalog[I18N] = below;
     });
 
     const result = await addComponent('worker', 'api', { projectRoot: tmpDir, i18n: true });
 
-    expect(result.catalogChanges).toEqual([{ name: '@galanov-and-co/i18n', range: `^${i18n}`, previous: '^3.2.0' }]);
+    expect(result.catalogChanges).toEqual([{ name: I18N, range: `^${i18n}`, previous: below }]);
     expect((await catalogOf())['@galanov-and-co/i18n']).toBe(`^${i18n}`);
   });
 
@@ -3830,9 +3844,10 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
     await writeCatalog(() => undefined);
     await addDatabase('d1', 'main', { projectRoot: tmpDir });
     await addComponent('worker', 'api', { projectRoot: tmpDir, databases: [] });
-    const i18n = (await sources())['@galanov-and-co/i18n']!;
+    const i18n = await i18nPinOnFloorLine();
+    const below = `${I18N_LINE}.0.0-rc.1`;
     await editCatalog((catalog) => {
-      catalog['@galanov-and-co/i18n'] = '3.4.1';
+      catalog[I18N] = below;
     });
     const before = await treeOf(tmpDir);
     const formatjs = (await sources())['@formatjs/intl-datetimeformat']!;
@@ -3848,7 +3863,7 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
 
     await writeFile(path.join(tmpDir, WORKSPACE), before[WORKSPACE]!, 'utf-8');
     const given = await addI18n('api', { projectRoot: tmpDir });
-    expect(given.catalogChanges).toEqual([{ name: '@galanov-and-co/i18n', range: i18n, previous: '3.4.1' }]);
+    expect(given.catalogChanges).toEqual([{ name: I18N, range: i18n, previous: below }]);
 
     const bound = await addBinding('api', { kind: 'd1', to: 'main' }, { projectRoot: tmpDir });
     expect(bound.catalogChanges).toEqual([]);
@@ -3904,13 +3919,12 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
   }, 240_000);
 
   // The worker's `package.json` already names i18n, and the merge leaves that line as it is; the part `add i18n` writes
-  // still needs the floor.
+  // still needs the floor. A caret on the line before the floor's is what a project made before that line holds.
   it.each([
-    ['^3.2.0', 'raises it to the pin'],
-    ['^2.0.0', 'refuses it, leaving the project unchanged'],
-  ])('checks the i18n a flagged worker already names when add i18n fills a piece: at %s it %s', async (range) => {
-    const i18n = (await sources())['@galanov-and-co/i18n']!;
-    expect(semver.satisfies(i18n, `^${NEEDED_FLOORS['@galanov-and-co/i18n']}`)).toBe(true);
+    [`^${I18N_LINE}.0.0-0`, 'raises it to the pin'],
+    [`^${I18N_LINE - 1}.2.0`, 'refuses it, leaving the project unchanged'],
+  ])('checks the i18n a flagged worker already names when add i18n fills a piece: at %s it %s', async (range, outcome) => {
+    const i18n = await i18nPinOnFloorLine();
     await writeCatalog(() => undefined);
     const added = await addComponent('worker', 'api', { projectRoot: tmpDir, i18n: true });
     const workerPackage = path.join(tmpDir, added.component.path, 'package.json');
@@ -3922,15 +3936,15 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
     });
     const before = await treeOf(tmpDir);
 
-    if (range === '^2.0.0') {
+    if (outcome.startsWith('refuses')) {
       await expect(addI18n('api', { projectRoot: tmpDir })).rejects.toThrow(
-        "  '@galanov-and-co/i18n': ^2.0.0 admits no @galanov-and-co/i18n 3.x\n",
+        `  '${I18N}': ${range} admits no ${I18N} ${I18N_LINE}.x\n`,
       );
       expect(await treeOf(tmpDir)).toEqual(before);
     } else {
       const given = await addI18n('api', { projectRoot: tmpDir });
-      expect(given.catalogChanges).toEqual([{ name: '@galanov-and-co/i18n', range: `^${i18n}`, previous: range }]);
-      expect((await catalogOf())['@galanov-and-co/i18n']).toBe(`^${i18n}`);
+      expect(given.catalogChanges).toEqual([{ name: I18N, range: `^${i18n}`, previous: range }]);
+      expect((await catalogOf())[I18N]).toBe(`^${i18n}`);
     }
   }, 240_000);
 
