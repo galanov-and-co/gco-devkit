@@ -1,5 +1,53 @@
 # Changelog
 
+## [10.0.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v9.0.1...create-gco-app-v10.0.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* **i18n:** @galanov-and-co/i18n's FormatJS peer ranges move to the new majors: @formatjs/intl-datetimeformat ^8.2.0, @formatjs/intl-numberformat ^10.1.0, @formatjs/intl-relativetimeformat ^13.0.3, @formatjs/intl-listformat ^9.1.0 and @formatjs/intl-pluralrules ^7.1.0. Twelve languages now format as their format_locale. The @galanov-and-co/i18n/workers/lean export is removed, with FormatClassesMissingError, the build entry's LEAN_WORKERS_ENTRY and syncedCatalogForEntry, and the bundle-input reasons formatjs-class and lean-entry; the build entry's FULL_WORKERS_ENTRY is WORKERS_ENTRY. Import catalogFor from @galanov-and-co/i18n/workers, or run gco-i18n sync, which writes it so.
+* **eslint-rules:** `schema-ownership` no longer accepts `schemaPackage`. Pass `schemaPaths: ["<package>/schema"]` instead. ESLint refuses the old option at config load.
+* `add` and `dev` refuse a worker without `src/worker.generated.ts` or one closed bindings region in `wrangler.toml`, and a workflow file create-gco-app writes that lacks its marks, naming each file; `create` runs the same check on its own output. For a worker, `add binding` takes the kind, `add binding <worker> d1 <db>`, and the two-argument form is refused with that fix. A worker test's `applyMigrations` takes the binding name (`applyMigrations('DB_MAIN')`) instead of the database. gco-doctor's `binding-parity` check now fails a project whose generated file or region binds a D1 binding name the manifest does not, or lacks one it does.
+* **create-gco-app:** a worker's "databases" in .gco.spec.json is replaced by "bindings": [{ "kind": "d1", "to": "<database>" }], one entry per database. create-gco-app and gco-doctor refuse a worker that still has "databases" and print its replacement. Every create-gco-app add and dev command also refuses a duplicate component or database name and a recorded path that is not a directory.
+
+### Features
+
+* **create-gco-app:** add keeps the project catalog sufficient for the files it writes ([#1655](https://github.com/galanov-and-co/gco-devkit/issues/1655)) ([915f5c5](https://github.com/galanov-and-co/gco-devkit/commit/915f5c54bb0fb2565d2b93205f19cad6e814eead))
+* **create-gco-app:** bind workers through typed bindings ([#1540](https://github.com/galanov-and-co/gco-devkit/issues/1540)) ([c2cc08f](https://github.com/galanov-and-co/gco-devkit/commit/c2cc08fbdc2e9e0982c532a920063b17f9f959b1))
+* **create-gco-app:** exact-pin guards and Renovate records ([#1413](https://github.com/galanov-and-co/gco-devkit/issues/1413)) ([7f2554e](https://github.com/galanov-and-co/gco-devkit/commit/7f2554eb190d93f0fd6d9a860b625df65ab61655))
+* **create-gco-app:** export each D1 schema from its source, with no build step ([#1665](https://github.com/galanov-and-co/gco-devkit/issues/1665)) ([2c30908](https://github.com/galanov-and-co/gco-devkit/commit/2c309089272723ef3e7f24e2ae649ab3ff589ebb))
+* **create-gco-app:** gate create-gco-app's release PR and declare orval beside the toolkit ([#1401](https://github.com/galanov-and-co/gco-devkit/issues/1401)) ([9fb56b7](https://github.com/galanov-and-co/gco-devkit/commit/9fb56b70b8d58df7cdc7bffbdb67cd2611fc147d))
+* **create-gco-app:** mobile language sheet replaces the languages screen ([#1438](https://github.com/galanov-and-co/gco-devkit/issues/1438)) ([511aaca](https://github.com/galanov-and-co/gco-devkit/commit/511aaca6e11571c3e9343e8ded16727c8ebc06d2))
+* **create-gco-app:** render the website's suggestion line on the server in SSR mode ([#1619](https://github.com/galanov-and-co/gco-devkit/issues/1619)) ([3630af0](https://github.com/galanov-and-co/gco-devkit/commit/3630af0d096c19ba612d21c65b18c6c32a9818b2))
+* **eslint-rules:** check every D1 binding and schema path a worker has ([#1643](https://github.com/galanov-and-co/gco-devkit/issues/1643)) ([6300de9](https://github.com/galanov-and-co/gco-devkit/commit/6300de9fe45c90886ff09961272e63731f0531a2))
+* generate each worker's bindings and check their parity ([#1595](https://github.com/galanov-and-co/gco-devkit/issues/1595)) ([a72218a](https://github.com/galanov-and-co/gco-devkit/commit/a72218a402717d4c9ed51327c45007e3eef695b5))
+* **i18n:** move FormatJS to the CLDR 49 majors ([#1623](https://github.com/galanov-and-co/gco-devkit/issues/1623)) ([2157ad2](https://github.com/galanov-and-co/gco-devkit/commit/2157ad2d4b31f433277851d3b7758ddc6b200ea8))
+* workers opt in to i18n ([#1620](https://github.com/galanov-and-co/gco-devkit/issues/1620)) ([065d850](https://github.com/galanov-and-co/gco-devkit/commit/065d8504bfb610638581e22a724fa96cf40ea959))
+
+
+### Bug Fixes
+
+* **create-gco-app:** admit dated security exemptions in the scaffolded maturity gate ([#1680](https://github.com/galanov-and-co/gco-devkit/issues/1680)) ([ad1a943](https://github.com/galanov-and-co/gco-devkit/commit/ad1a943d80619db3729dd7927cd1609c75fd547a))
+* **create-gco-app:** drop the expired basic-ftp osv-scanner ignores from the scaffold ([#1667](https://github.com/galanov-and-co/gco-devkit/issues/1667)) ([7863c3e](https://github.com/galanov-and-co/gco-devkit/commit/7863c3ec423b3055c4fe505fe6fb5c1a01c572eb))
+* **create-gco-app:** give workers D1 sessions, a supported compat date and a D1 migrations journal ([#1656](https://github.com/galanov-and-co/gco-devkit/issues/1656)) ([c8d2a98](https://github.com/galanov-and-co/gco-devkit/commit/c8d2a98ee255694a7968b7eeb628cfac06e15416))
+* **create-gco-app:** match a page to its longest wildcard budget ([#1555](https://github.com/galanov-and-co/gco-devkit/issues/1555)) ([9436ece](https://github.com/galanov-and-co/gco-devkit/commit/9436ecea8d21205b822068083da272dbb4828400))
+* **create-gco-app:** raise wrangler to 4.164.0 so an SSR website builds ([#1548](https://github.com/galanov-and-co/gco-devkit/issues/1548)) ([193e090](https://github.com/galanov-and-co/gco-devkit/commit/193e090ff08366be2a3eef220bc77bb3ca67c2c1))
+* **create-gco-app:** raise wrangler to 4.168.0 so an SSR website meets the vite-plugin peer ([#1699](https://github.com/galanov-and-co/gco-devkit/issues/1699)) ([4f01b41](https://github.com/galanov-and-co/gco-devkit/commit/4f01b4108792cbd276f0547950aeb94243329daf))
+* **create-gco-app:** read each website a11y page once settled, held to a Node deadline ([#1660](https://github.com/galanov-and-co/gco-devkit/issues/1660)) ([b44816e](https://github.com/galanov-and-co/gco-devkit/commit/b44816ede72371ab7b0420d978e90fd5dbb143fe))
+* **create-gco-app:** run component CI when a root install input changes ([#1645](https://github.com/galanov-and-co/gco-devkit/issues/1645)) ([b2ae940](https://github.com/galanov-and-co/gco-devkit/commit/b2ae940c9427560e6daa85a64c91bf913d20a67b))
+* **create-gco-app:** run pnpm peers check on every mode switch and in the doctor CI job ([#1559](https://github.com/galanov-and-co/gco-devkit/issues/1559)) ([da544a7](https://github.com/galanov-and-co/gco-devkit/commit/da544a748ca4d041b1200be463f54033d3035871))
+* **create-gco-app:** run the acceptance inventory check in quality:local ([#1556](https://github.com/galanov-and-co/gco-devkit/issues/1556)) ([0b1ecd7](https://github.com/galanov-and-co/gco-devkit/commit/0b1ecd7c30a5cc6a5bdab7ca9222917fe6726998))
+* **create-gco-app:** settle website VRT pages on load and fonts, not networkidle ([#1657](https://github.com/galanov-and-co/gco-devkit/issues/1657)) ([b24716e](https://github.com/galanov-and-co/gco-devkit/commit/b24716e837c728533cc69ec230cc1ec61fd392b7))
+* **create-gco-app:** SSR template gaps: page checks read the built Worker, sitemap, build-tool gate ([#1608](https://github.com/galanov-and-co/gco-devkit/issues/1608)) ([1274120](https://github.com/galanov-and-co/gco-devkit/commit/127412024923868e6eba1c0df5cd162ccb48df32))
+* **create-gco-app:** start each Go test binary's Postgres under a reaper lock ([#1464](https://github.com/galanov-and-co/gco-devkit/issues/1464)) ([49558fd](https://github.com/galanov-and-co/gco-devkit/commit/49558fdbf2689ba33686e668bc97fdc3ee931996))
+* **deploy:** deploy SSR websites through the shared release reusables ([#1609](https://github.com/galanov-and-co/gco-devkit/issues/1609)) ([963e12e](https://github.com/galanov-and-co/gco-devkit/commit/963e12ef3bccada16457fc57e16a6fcaa7f4edd4))
+* **deps:** clear the 2026-12-01 minimatch, ws, node-forge and terser advisories ([#1694](https://github.com/galanov-and-co/gco-devkit/issues/1694)) ([8a6a4b0](https://github.com/galanov-and-co/gco-devkit/commit/8a6a4b0c8ebd3744572835161f2812e9ea611d91))
+
+
+### Performance Improvements
+
+* **website-ci:** render the served pages once per run and read them again in the page checks ([#1627](https://github.com/galanov-and-co/gco-devkit/issues/1627)) ([6252339](https://github.com/galanov-and-co/gco-devkit/commit/62523396809407a44301b51de01ba7675773db64))
+
 ## [9.0.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v9.0.0...create-gco-app-v9.0.1) (2026-11-21)
 
 
