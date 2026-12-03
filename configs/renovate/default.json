@@ -59,6 +59,13 @@
       "schedule": ["at any time"]
     },
     {
+      "description": "Move the `@formatjs/intl-*` majors with `@galanov-and-co/i18n` and `@galanov-and-co/i18n-cli` in one PR. i18n-cli 7 depends on i18n `^3`, so a product that took the FormatJS majors with i18n 4 but i18n-cli 7 would write its format data through i18n 3, and the 16 languages whose data those majors dropped would fail. The group holds nothing back: the caps below decide which FormatJS majors it can carry (gco-devkit#1513).",
+      "matchPackageNames": ["@formatjs/intl-*", "@galanov-and-co/i18n", "@galanov-and-co/i18n-cli"],
+      "matchUpdateTypes": ["major"],
+      "groupName": "formatjs with i18n",
+      "groupSlug": "formatjs-i18n"
+    },
+    {
       "description": "Give `@playwright/test` and `playwright-core` their own PR, out of 'npm non-major dependencies'. These two keys move only after the runner images (gco-infra's `gco-runner` `ARG PLAYWRIGHT_VERSION`, and `vrt-runner`) carry their browser revisions, which `setup-browser-cache`'s `assert-baked-browsers` enforces: a Playwright ahead of the image fails every browser job with `PLAYWRIGHT / RUNNER-IMAGE SKEW`, and in the npm group that took every other npm update red with it. No `matchUpdateTypes`, so no Playwright update of any type joins the npm group. `@playwright/cli` is not here: it carries its own nested `playwright-core`, and the `playwright` binary the guard runs comes from `@playwright/test`. This rule must sit after the npm group rule: later packageRules win.",
       "matchManagers": ["npm"],
       "matchPackageNames": ["@playwright/test", "playwright-core"],
@@ -122,29 +129,29 @@
       "allowedVersions": "<2.4.0"
     },
     {
-      "description": "Hold `@formatjs/intl-datetimeformat` on 7.x; the four rules after this one hold listformat on 8.x, numberformat on 9.x, pluralrules on 6.x and relativetimeformat on 12.x. The next majors, first published 2026-10-31, follow CLDR 49: datetimeformat, listformat, numberformat and relativetimeformat each go from 766 locale files to 657, and 16 languages in the i18n registry print from the removed data (ht, ny, pap, ss, ts, ve, dv, gn, iu, kaa-Latn, ltg, mni-Mtei, myv, nr, skr, tpi), so `@galanov-and-co/i18n` fails on them with `FormatJS has no number data`. pluralrules 7 removes nothing but stays with the others: no 7.x pins the `@formatjs/bigdecimal` 0.2.7 that the held datetimeformat and numberformat pin. THESE CAPS MUST LIVE IN THE SHARED PRESET, NOT IN A REPOSITORY'S OWN renovate.json: every scaffolded product that declares one of these packages pins it in its own catalog and extends this preset. SUPPRESSION, SO IT CARRIES A RETIREMENT CONDITION (`tools/check-stale-overrides/src/renovate.ts`): revisit all five together when FormatJS restores the data, when an advisory lands on a held line, or when the owner chooses otherwise (gco-devkit#1513). Retire them only when the `packages/i18n` and `tools/i18n-cli` suites pass on the new majors with every registry language's data. `check-stale-overrides` reads these entries but reports a cap as needed while any newer major exists, so it never signals that the data came back.",
+      "description": "Hold `@formatjs/intl-datetimeformat` on 8.x; the four rules after this one hold listformat on 9.x, numberformat on 10.x, pluralrules on 7.x and relativetimeformat on 13.x. The next majors are unmeasured (gco-wiki decisions.md, decision 78): these lines are the releases `@galanov-and-co/i18n` 4 and `@galanov-and-co/i18n-cli` 8 were measured and tested on. Those lines dropped the locale data of 16 i18n registry languages that the majors before them carried, so a next major may drop more, and `@galanov-and-co/i18n` would then fail on a language with `FormatJS has no number data`. The `formatjs with i18n` group rule moves the five majors with i18n and i18n-cli in one PR, and a group holds nothing back, so these caps are what stop an unmeasured major. THESE CAPS MUST LIVE IN THE SHARED PRESET, NOT IN A REPOSITORY'S OWN renovate.json: every scaffolded product that declares one of these packages pins it in its own catalog and extends this preset. SUPPRESSION, SO IT CARRIES A RETIREMENT CONDITION (`tools/check-stale-overrides/src/renovate.ts`): revisit all five together when their next majors publish, by measuring them as decision 78 measured these, when an advisory lands on a held line, or when the owner chooses otherwise (gco-devkit#1513). Raise them only when the `packages/i18n` and `tools/i18n-cli` suites pass on the next majors with every registry language's data. `check-stale-overrides` reads these entries: it reports each cap as stale until its next major publishes, since the cap then holds nothing yet, and as needed once one exists; nothing runs it on this file unattended.",
       "matchPackageNames": ["@formatjs/intl-datetimeformat"],
-      "allowedVersions": "<8"
-    },
-    {
-      "description": "Hold `@formatjs/intl-listformat` on 8.x: the reason and the retirement condition are on the `@formatjs/intl-datetimeformat` rule above.",
-      "matchPackageNames": ["@formatjs/intl-listformat"],
       "allowedVersions": "<9"
     },
     {
-      "description": "Hold `@formatjs/intl-numberformat` on 9.x: the reason and the retirement condition are on the `@formatjs/intl-datetimeformat` rule above.",
-      "matchPackageNames": ["@formatjs/intl-numberformat"],
+      "description": "Hold `@formatjs/intl-listformat` on 9.x: the reason and the retirement condition are on the `@formatjs/intl-datetimeformat` rule above.",
+      "matchPackageNames": ["@formatjs/intl-listformat"],
       "allowedVersions": "<10"
     },
     {
-      "description": "Hold `@formatjs/intl-pluralrules` on 6.x: the reason and the retirement condition are on the `@formatjs/intl-datetimeformat` rule above.",
-      "matchPackageNames": ["@formatjs/intl-pluralrules"],
-      "allowedVersions": "<7"
+      "description": "Hold `@formatjs/intl-numberformat` on 10.x: the reason and the retirement condition are on the `@formatjs/intl-datetimeformat` rule above.",
+      "matchPackageNames": ["@formatjs/intl-numberformat"],
+      "allowedVersions": "<11"
     },
     {
-      "description": "Hold `@formatjs/intl-relativetimeformat` on 12.x: the reason and the retirement condition are on the `@formatjs/intl-datetimeformat` rule above.",
+      "description": "Hold `@formatjs/intl-pluralrules` on 7.x: the reason and the retirement condition are on the `@formatjs/intl-datetimeformat` rule above.",
+      "matchPackageNames": ["@formatjs/intl-pluralrules"],
+      "allowedVersions": "<8"
+    },
+    {
+      "description": "Hold `@formatjs/intl-relativetimeformat` on 13.x: the reason and the retirement condition are on the `@formatjs/intl-datetimeformat` rule above.",
       "matchPackageNames": ["@formatjs/intl-relativetimeformat"],
-      "allowedVersions": "<13"
+      "allowedVersions": "<14"
     },
     {
       "description": "Hold `typescript` below 7, except on a specifier whose first number is 7 or above with only `^`, `~`, `=`, `v`, `>` or spaces before it. `typescript-eslint` (peers `<6.1.0`), `@astrojs/check`, `@astrojs/svelte`, `svelte-check`, `openapi-typescript` and `@galanov-and-co/config-typescript` (peers `^5.0.0 || ^6.0.0`) do not admit 7, and every repository on this preset that declares `typescript` also declares `typescript-eslint`. `matchCurrentValue` leaves out a specifier of that shape, so a package on one (freerun's `checks/oci`, `checks/github` and `checks/receiver`) keeps its in-line updates; a plain `<7` cap stops them. Any other specifier stays held, even on a 7.x lockfile, such as `>=6.0.0` or `<8`. The matcher reads only that first number, so `>6` stays held and `^10 || ^6` is left out. SUPPRESSION, SO IT CARRIES A RETIREMENT CONDITION (`tools/check-stale-overrides/src/renovate.ts`): retire it when each package above admits 7, config-typescript's through a release that widens its peer (gco-devkit#1513). Nothing signals that: `check-stale-overrides` reports this cap as needed while any 7.x exists. Renovate proposes 7 at its first run inside the repository's Renovate schedule (Mondays, UTC) after this rule goes.",

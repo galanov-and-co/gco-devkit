@@ -848,11 +848,11 @@ describe('scanner image pins — Renovate reachability', () => {
     // that would fail skips catalog and lockfile changes. Retiring a cap removes its
     // row here, in the same PR.
     const CAPS: Record<string, string> = {
-      '@formatjs/intl-datetimeformat': '<8',
-      '@formatjs/intl-listformat': '<9',
-      '@formatjs/intl-numberformat': '<10',
-      '@formatjs/intl-pluralrules': '<7',
-      '@formatjs/intl-relativetimeformat': '<13',
+      '@formatjs/intl-datetimeformat': '<9',
+      '@formatjs/intl-listformat': '<10',
+      '@formatjs/intl-numberformat': '<11',
+      '@formatjs/intl-pluralrules': '<8',
+      '@formatjs/intl-relativetimeformat': '<14',
       typescript: '<7',
       stylelint: '<18',
       'stylelint-config-standard': '<41',
@@ -864,7 +864,9 @@ describe('scanner image pins — Renovate reachability', () => {
       matchPackageNames?: string[];
       matchDepNames?: string[];
       matchCurrentValue?: string;
+      matchUpdateTypes?: string[];
       allowedVersions?: string;
+      groupName?: string;
     }
 
     const readRules = async (): Promise<CapRule[]> => {
@@ -893,6 +895,27 @@ describe('scanner image pins — Renovate reachability', () => {
           ? ['allowedVersions', 'matchCurrentValue', 'matchPackageNames']
           : ['allowedVersions', 'matchPackageNames'],
       );
+    });
+
+    // i18n-cli 7 depends on i18n `^3`, so a product that took the FormatJS majors without i18n 4 and
+    // i18n-cli 8 would write its format data through i18n 3. One PR moves the three together.
+    it('moves the FormatJS majors, i18n and i18n-cli in one group', async () => {
+      const rules = await readRules();
+      const members = ['@formatjs/intl-*', '@galanov-and-co/i18n', '@galanov-and-co/i18n-cli'];
+      const groups = rules.filter((rule) =>
+        members.some(
+          (name) => rule.matchPackageNames?.includes(name) === true && rule.groupName !== undefined,
+        ),
+      );
+      expect(groups).toHaveLength(1);
+      const [group] = groups;
+      expect(group?.matchPackageNames).toEqual(members);
+      expect(group?.matchUpdateTypes).toEqual(['major']);
+      expect(
+        Object.keys(group ?? {})
+          .filter((key) => key !== 'description')
+          .sort(),
+      ).toEqual(['groupName', 'groupSlug', 'matchPackageNames', 'matchUpdateTypes']);
     });
 
     it('sets allowedVersions on no other rule but eslint and osv-scanner', async () => {
