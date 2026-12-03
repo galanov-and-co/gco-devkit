@@ -2502,6 +2502,8 @@
       "scaffolder|acceptance/tests/inventory.unit.test.ts > the acceptance listing collect keeps (gco-devkit#1340) > takes --base and --acceptance-listing in either order, each once",
       "scaffolder|acceptance/tests/inventory.unit.test.ts > the inventory > counts a test ID listed twice as its own line",
       "scaffolder|acceptance/tests/inventory.unit.test.ts > the inventory > lists a test the host gates off, under the same ID on every host",
+      "scaffolder|acceptance/tests/inventory.unit.test.ts > the inventory > lists cli.e2e's linked install proof under { GCO_CLI_E2E_INSTALL: 'registry' }, as on every other PR",
+      "scaffolder|acceptance/tests/inventory.unit.test.ts > the inventory > lists cli.e2e's linked install proof under { GITHUB_HEAD_REF: 'release-please--branches--main--components--create-gco-app' }, as on every other PR",
       "scaffolder|acceptance/tests/inventory.unit.test.ts > the inventory > matches the committed inventory line for line when nothing changed",
       "scaffolder|acceptance/tests/inventory.unit.test.ts > the inventory > reads every vitest config in the package, the contract config included",
       "scaffolder|acceptance/tests/inventory.unit.test.ts > the inventory > shows a deleted test as one removed line",
