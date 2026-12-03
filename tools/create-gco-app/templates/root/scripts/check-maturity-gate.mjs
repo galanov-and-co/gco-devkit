@@ -37,7 +37,11 @@ const PERMITTED = ['@galanov-and-co/*'];
  * `['pkg@1.2.3', Date.parse('2026-01-31T00:00:00Z')]`. Past that instant the check fails, so the entry leaves both
  * this list and `pnpm-workspace.yaml`: the gate then admits the version on its own.
  */
-const TEMPORARY = [];
+const TEMPORARY = [
+  // GHSA-ghv9-86vm-4v8m (cross-spawn 7.0.x, critical), fixed in 7.1.0; GHSA-w3gc-668g-rf8f, fixed in 7.1.1.
+  // 7.1.2 is the newest 7.x.
+  ['cross-spawn@7.1.2', Date.parse('2026-12-06T03:58:00Z')],
+];
 
 /** 7 days, in minutes — the portfolio-wide cooldown floor (tech-stack.md §4). */
 const MINIMUM_RELEASE_AGE = 10080;

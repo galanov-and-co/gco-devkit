@@ -41,8 +41,12 @@ import {
   type GeneratedScaffold,
 } from '../harness/index.js';
 
-/** The whole permitted exemption set (portfolio/rules/mobile/security.md §5). */
-const PERMITTED_EXEMPTIONS = ['@galanov-and-co/*'];
+/**
+ * The whole permitted exemption set (portfolio/rules/mobile/security.md §5): the
+ * first-party scope, and the dated security exemption the template carries until
+ * cross-spawn 7.1.2 clears the window (tech-stack.md §4).
+ */
+const PERMITTED_EXEMPTIONS = ['@galanov-and-co/*', 'cross-spawn@7.1.2'];
 
 /**
  * Entries the emitted list carried before full gating. Each is named so a
@@ -112,7 +116,7 @@ describe('structure — workspace maturity gate (mobile-only, create + add) [str
         );
       });
 
-      it('exempts the first-party scope and NOTHING else', async () => {
+      it('exempts the first-party scope and its dated security exemptions, NOTHING else', async () => {
         expect((await workspace()).minimumReleaseAgeExclude).toEqual(PERMITTED_EXEMPTIONS);
       });
 

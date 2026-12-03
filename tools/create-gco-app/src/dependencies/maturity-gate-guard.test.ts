@@ -46,14 +46,20 @@ import { execFile } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
+import { parse as parseYaml } from 'yaml';
+import { renderTemplate } from '../engine/template.js';
+import { fixtureContext } from '../engine/template-fixture.js';
 
 const execFileAsync = promisify(execFile);
 
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const GUARD = path.join(PACKAGE_ROOT, 'templates', 'root', 'scripts', 'check-maturity-gate.mjs');
+const WORKSPACE_TEMPLATE = path.join(PACKAGE_ROOT, 'templates', 'root', 'pnpm-workspace.yaml.eta');
+/** gco-devkit's own guard, whose dated list CI fails on once an entry matures. */
+const DEVKIT_GUARD = path.resolve(PACKAGE_ROOT, '../../check-maturity-gate.mjs');
 
 /** The smallest workspace the guard grades: the two keys it reads, nothing else. */
 const ARMED = [
@@ -69,29 +75,30 @@ interface GateRun {
   stderr: string;
 }
 
-/** The shipped, empty dated-exemption list: the line a project edits to add one. */
-const EMPTY_TEMPORARY = 'const TEMPORARY = [];';
+/** The shipped dated-exemption list, declaration to closing `];`: what a case replaces with its own. */
+const SHIPPED_TEMPORARY = /^const TEMPORARY = \[[\s\S]*?^\];$/m;
 
 /** The guard's one clock read: the line a test pins to put `now` exactly on an instant. */
 const CLOCK = 'const now = Date.now();';
 
 /** Replace `line` in the guard, failing loudly if the shipped guard no longer carries it. */
-function patch(guard: string, line: string, replacement: string): string {
-  if (!guard.includes(line)) throw new Error(`${GUARD} no longer ships \`${line}\``);
+function patch(guard: string, line: string | RegExp, replacement: string): string {
+  const found = typeof line === 'string' ? guard.includes(line) : line.test(guard);
+  if (!found) throw new Error(`${GUARD} no longer ships \`${String(line)}\``);
   return guard.replace(line, replacement);
 }
 
 /**
  * Lay out `<tmp>/scripts/check-maturity-gate.mjs` + `<tmp>/pnpm-workspace.yaml` and run it. `temporary`, when given,
- * replaces the shipped empty list's initialiser the way a project would fill it in; `now`, when given, pins the
- * guard's clock to that epoch-millisecond value.
+ * replaces the shipped list's initialiser, so a case grades its own list apart from the shipped one; `now`, when
+ * given, pins the guard's clock to that epoch-millisecond value.
  */
 async function runGate(workspace: string, temporary?: string, now?: number): Promise<GateRun> {
   const root = await mkdtemp(path.join(tmpdir(), 'cga-maturity-'));
   await mkdir(path.join(root, 'scripts'));
   let guard = await readFile(GUARD, 'utf-8');
   if (temporary !== undefined)
-    guard = patch(guard, EMPTY_TEMPORARY, `const TEMPORARY = ${temporary};`);
+    guard = patch(guard, SHIPPED_TEMPORARY, `const TEMPORARY = ${temporary};`);
   if (now !== undefined) guard = patch(guard, CLOCK, `const now = ${now};`);
   await writeFile(path.join(root, 'scripts', 'check-maturity-gate.mjs'), guard, 'utf-8');
   await writeFile(path.join(root, 'pnpm-workspace.yaml'), workspace, 'utf-8');
@@ -107,6 +114,50 @@ async function runGate(workspace: string, temporary?: string, now?: number): Pro
     return { exitCode: e.code ?? -1, stdout: e.stdout ?? '', stderr: e.stderr ?? '' };
   }
 }
+
+/** One `['<entry>', Date.parse('<instant>')],` row of the shipped guard's `TEMPORARY` list. */
+const SHIPPED_ROW = /^[ \t]+\['([^']+)', Date\.parse\('([^']+)'\)\],?/gm;
+
+describe('the shipped dated security exemption (GHSA-ghv9-86vm-4v8m)', () => {
+  // cross-spawn 7.0.6 is what a gated fresh scaffold resolves for every `^7` parent range, and
+  // osv-scan reports it critical; 7.1.2 is younger than the window until this instant.
+  const CROSS_SPAWN = 'cross-spawn@7.1.2';
+  const CLEARS = Date.parse('2026-12-06T03:58:00Z');
+
+  async function renderedWorkspace(): Promise<string> {
+    return renderTemplate(WORKSPACE_TEMPLATE, fixtureContext);
+  }
+
+  it('the rendered workspace exempts the first-party scope and the dated cross-spawn fix', async () => {
+    const ws = parseYaml(await renderedWorkspace()) as { minimumReleaseAgeExclude?: string[] };
+    expect(ws.minimumReleaseAgeExclude).toEqual(['@galanov-and-co/*', CROSS_SPAWN]);
+  });
+
+  it('the shipped guard admits the rendered workspace until the instant, and fails from it', async () => {
+    const workspace = await renderedWorkspace();
+    const before = await runGate(workspace, undefined, CLEARS - 1);
+    expect(before.exitCode, before.stderr).toBe(0);
+    expect(before.stdout).toContain(
+      `carries 2 permitted entries: @galanov-and-co/*, ${CROSS_SPAWN}`,
+    );
+    const at = await runGate(workspace, undefined, CLEARS);
+    expect(at.exitCode, at.stdout).toBe(1);
+    expect(at.stderr).toContain(`${CROSS_SPAWN} (cleared 2026-12-06T03:58:00.000Z)`);
+  });
+
+  it("lists only entries gco-devkit's own guard lists, at the same instant", async () => {
+    // devkit's CI runs its own guard, which fails once an entry matures, so its removal there
+    // turns this row red until the template's copy goes in the same change.
+    const shipped = [...(await readFile(GUARD, 'utf-8')).matchAll(SHIPPED_ROW)].map(
+      ([, entry, instant]) => [entry ?? '', Date.parse(instant ?? '')] as const,
+    );
+    expect(shipped).toEqual([[CROSS_SPAWN, CLEARS]]);
+    const { temporaryExceptions } = (await import(pathToFileURL(DEVKIT_GUARD).href)) as {
+      temporaryExceptions: Map<string, number>;
+    };
+    for (const [entry, instant] of shipped) expect(temporaryExceptions.get(entry)).toBe(instant);
+  });
+});
 
 describe('the emitted maturity-gate guard grades what it claims to', () => {
   it('exits 0 on the shipped policy, naming what it read', async () => {
@@ -188,8 +239,8 @@ describe('the emitted maturity-gate guard grades what it claims to', () => {
       expect(run.stderr).not.toContain('    - cross-spawn@7.1.2');
     });
 
-    it('exits 1 on the same entry when the list is empty, as before', async () => {
-      const run = await runGate(WITH_DATED);
+    it('exits 1 on the same entry when the list is empty', async () => {
+      const run = await runGate(WITH_DATED, '[]');
       expect(run.exitCode, run.stdout).toBe(1);
       expect(run.stderr).toContain('    - cross-spawn@7.1.2');
     });

@@ -133,11 +133,9 @@ minimumReleaseAgeExclude:
   # The one other form is a dated security exemption (tech-stack.md §4): an
   # exact `name@version` that fixes an advisory the scan reports, commented
   # with that advisory and the date it clears the window, and listed with that
-  # instant in scripts/check-maturity-gate.mjs too. Past the instant the check
-  # fails until the entry is deleted from both files. That form works only in a
-  # project with no mobile component and no Expo catalog: in one that has
-  # either, gco-doctor's supply-chain-gate still refuses every third-party
-  # entry (galanov-and-co/gco-devkit#1681).
+  # instant in scripts/check-maturity-gate.mjs too. Past the instant the check,
+  # and gco-doctor's supply-chain-gate, which reads the same list, fail until the
+  # entry is deleted from both files.
   #
   # Widening this list is a security waiver governed by
   # portfolio/rules/mobile/security.md §5, and `pnpm deps:maturity-gate:check`
@@ -151,3 +149,9 @@ minimumReleaseAgeExclude:
   # names and its parent, and re-run the install once the window has passed,
   # never changing the catalog.
   - '@galanov-and-co/*'
+  # Dated security exemption: cross-spawn 7.1.0 fixes GHSA-ghv9-86vm-4v8m
+  # (critical, command injection on Windows), which osv-scan reports against
+  # 7.0.6, and 7.1.1 fixes GHSA-w3gc-668g-rf8f (a quoted command name slipping
+  # past 7.1.0's batch-file check); 7.1.2 is the newest 7.x. Remove after
+  # 2026-12-06T03:58:00Z, when 7.1.2 clears the seven-day window.
+  - 'cross-spawn@7.1.2'
