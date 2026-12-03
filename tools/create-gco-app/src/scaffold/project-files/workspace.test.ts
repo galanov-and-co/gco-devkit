@@ -35,6 +35,9 @@ const I18N = '@galanov-and-co/i18n';
 /** i18n's needed floor and its release line: the rows below spell i18n's ranges from them, not from a fixed major. */
 const I18N_FLOOR = NEEDED_FLOORS[I18N]!;
 const I18N_LINE = semver.major(I18N_FLOOR);
+const I18N_CLI = '@galanov-and-co/i18n-cli';
+/** i18n-cli's release line: its rows below are spelled from it, so a floor raised to a new major moves no row. */
+const I18N_CLI_LINE = semver.major(NEEDED_FLOORS[I18N_CLI]!);
 
 /** The worker's floors other than {@link EDITED}, as bare `'selector': floor` lines at this indent. */
 function otherFloors(indent: string): string {
@@ -228,8 +231,8 @@ describe('planCatalog and applyCatalogPlan', () => {
 
   // A range that admits a prerelease or a release below the needed floor is raised.
   it.each([
-    ['@galanov-and-co/i18n-cli', "'>=7.0.0-0'"],
-    ['@galanov-and-co/i18n-cli', "'^7.0.0-rc.1'"],
+    [I18N_CLI, `'>=${I18N_CLI_LINE}.0.0-0'`],
+    [I18N_CLI, `'^${I18N_CLI_LINE}.0.0-rc.1'`],
     ['@galanov-and-co/i18n', "'*'"],
   ])('raises %s at %s, which admits a release below its floor, to a caret on the pin', async (name, range) => {
     const pinned = await pinOnFloorLine(name);
@@ -299,18 +302,18 @@ describe('planCatalog and applyCatalogPlan', () => {
     expect(plan.changes).toEqual([{ name: '@galanov-and-co/openapi-toolkit', range: raised, previous: range }]);
   });
 
-  // gco-doctor's floor is 5.0.0 and the scaffold pins a later major: an entry that admits 4.x and 5.x but nothing later
-  // is raised within the floor's line.
-  it.each([["'^4.0.0 || ^5.0.0'"], ["'>=4.0.0 <6.0.0'"]])(
-    "raises gco-doctor %s to a caret on its floor when the pin's major is past the floor's",
+  // An entry that admits the line before the floor's and the floor's line but nothing later is raised within the
+  // floor's line.
+  it.each([["'^1.0.0 || ^2.0.0'"], ["'>=1.0.0 <3.0.0'"]])(
+    "raises openapi-toolkit %s to a caret on its floor when the pin's major is past the floor's",
     async (range) => {
-      expect(major(await pin('@galanov-and-co/gco-doctor'))).toBeGreaterThan(5);
-      const { root } = await workspaceWith(`catalog:\n  '@galanov-and-co/gco-doctor': ${range}\n`);
+      expect(major(await pin('@galanov-and-co/openapi-toolkit'))).toBeGreaterThan(2);
+      const { root } = await workspaceWith(`catalog:\n  '@galanov-and-co/openapi-toolkit': ${range}\n`);
 
-      const plan = await planCatalog(root, ['@galanov-and-co/gco-doctor']);
+      const plan = await planCatalog(root, ['@galanov-and-co/openapi-toolkit']);
 
       expect(plan.changes).toEqual([
-        { name: '@galanov-and-co/gco-doctor', range: '^5.0.0', previous: range.replace(/^'|'$/g, '') },
+        { name: '@galanov-and-co/openapi-toolkit', range: '^2.2.0', previous: range.replace(/^'|'$/g, '') },
       ]);
     },
   );
@@ -334,18 +337,17 @@ describe('planCatalog and applyCatalogPlan', () => {
     [I18N, `^${I18N_FLOOR}`],
     // A caret on a later line than the floor's is newer.
     [I18N, `^${I18N_LINE + 1}.0.0`],
-    ['@galanov-and-co/gco-doctor', '^5.0.0'],
     ['@galanov-and-co/openapi-toolkit', '^2.2.0'],
     // An exact prerelease on a later line than the floor's is newer.
-    ['@galanov-and-co/gco-doctor', '6.0.0-beta.1'],
+    ['@galanov-and-co/openapi-toolkit', '3.0.0-beta.1'],
     ['@galanov-and-co/i18n', "'link:../gco-devkit/packages/i18n'"],
     ['vitest', "'workspace:*'"],
     // A prerelease newer than the floor is newer, not below it.
     [I18N, `^${I18N_LINE}.99.0-beta.1`],
     // A short range admits no prerelease, so none below the floor.
-    ['@galanov-and-co/i18n-cli', "'^7'"],
-    ['@galanov-and-co/i18n-cli', "'>=7'"],
-    ['@galanov-and-co/gco-doctor', '5'],
+    [I18N_CLI, `'^${I18N_CLI_LINE}'`],
+    [I18N_CLI, `'>=${I18N_CLI_LINE}'`],
+    [I18N_CLI, `${I18N_CLI_LINE}`],
   ])('leaves %s at %s', async (name, range) => {
     const content = `catalog:\n  '${name}': ${range}\n`;
     const { root, wsPath } = await workspaceWith(content);
@@ -378,10 +380,11 @@ describe('planCatalog and applyCatalogPlan', () => {
   it('refuses an entry, first- or third-party, that admits no version of the major the written files need', async () => {
     const vitest = major(await pin('vitest'));
     const d1 = major(NEEDED_FLOORS['@galanov-and-co/d1-migrate']!);
+    const doctor = major(NEEDED_FLOORS['@galanov-and-co/gco-doctor']!);
     const content =
       'catalog:\n' +
       "  '@galanov-and-co/d1-migrate': ^" + `${d1 - 1}.0.0\n` +
-      "  '@galanov-and-co/gco-doctor': ^4.0.0\n" +
+      "  '@galanov-and-co/gco-doctor': ^" + `${doctor - 1}.0.0\n` +
       `  '${I18N}': ^${I18N_LINE}.0.0-0\n` +
       `  vitest: ^${vitest - 1}.0.0\n`;
     const { root } = await workspaceWith(content);
@@ -390,7 +393,7 @@ describe('planCatalog and applyCatalogPlan', () => {
 
     expect(plan.refusals).toEqual([
       { name: 'vitest', current: `^${vitest - 1}.0.0`, line: `${vitest}` },
-      { name: '@galanov-and-co/gco-doctor', current: '^4.0.0', line: '5' },
+      { name: '@galanov-and-co/gco-doctor', current: `^${doctor - 1}.0.0`, line: `${doctor}` },
       { name: '@galanov-and-co/d1-migrate', current: `^${d1 - 1}.0.0`, line: `${d1}` },
     ]);
   });
@@ -513,7 +516,7 @@ describe('planCatalog and applyCatalogPlan', () => {
     expect(await readFile(wsPath, 'utf-8')).toBe(content);
   });
 
-  // The scaffold pins openapi-toolkit and gco-doctor on a later line than their floors: an entry that admits a release
+  // The scaffold pins openapi-toolkit on a later line than its floor: an entry that admits a release
   // on a later line than its floor's is left, neither narrowed to the floor's line nor raised to the pin's.
   it.each([
     ['@galanov-and-co/openapi-toolkit', "'*'"],
@@ -521,7 +524,6 @@ describe('planCatalog and applyCatalogPlan', () => {
     ['@galanov-and-co/openapi-toolkit', "'^2.0.0 || ^4.0.0'"],
     ['@galanov-and-co/openapi-toolkit', "'^2.0.0 || ^3.0.0'"],
     ['@galanov-and-co/openapi-toolkit', "'>=2.0.0 <4.0.0'"],
-    ['@galanov-and-co/gco-doctor', "'>=4.0.0'"],
   ])("leaves %s at %s, which admits a release on a later line than its floor's", async (name, range) => {
     const scaffolded = await pin(name);
     expect(major(scaffolded)).toBeGreaterThan(major(NEEDED_FLOORS[name]!));
