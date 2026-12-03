@@ -185,6 +185,7 @@ import path from 'node:path';
 import { readFile, readdir, rm } from 'node:fs/promises';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  androidStringResource,
   cleanupDir,
   countEslintFiles,
   countEslintRule,
@@ -1158,9 +1159,13 @@ function mobileChecks(
           expect(strings[tag]?.ios, `${tag}: InfoPlist.strings`).toBe(
             `"${ios.name}" = "${mutations.mobileNativeString('ios', tag)}";`,
           );
-          expect(strings[tag]?.android, `${tag}: strings.xml`).toContain(
-            `<string name="${android.name}">"${mutations.mobileNativeString('android', tag)}"</string>`,
-          );
+          // The text Android shows, not its spelling: `@expo/config-plugins`
+          // 58.0.13 wrapped every value in quotes, 58.0.14 escapes it instead
+          // (gco-devkit#1713).
+          expect(
+            androidStringResource(strings[tag]?.android ?? '', android.name),
+            `${tag}: strings.xml <string name="${android.name}">`,
+          ).toBe(mutations.mobileNativeString('android', tag));
         }
       },
       20 * 60_000,
