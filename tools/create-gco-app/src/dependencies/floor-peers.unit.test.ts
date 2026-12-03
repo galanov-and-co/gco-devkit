@@ -24,7 +24,7 @@ import { NEEDED_FLOORS } from './needed-floors.js';
 const FLOOR_PEERS: Readonly<Record<string, { version: string; peers: Readonly<Record<string, string>> }>> = {
   '@galanov-and-co/d1-migrate': { version: '2.1.0', peers: {} },
   '@galanov-and-co/eslint-rules': { version: '4.0.0', peers: { eslint: '^9.39.0 || ^10.0.0' } },
-  '@galanov-and-co/gco-doctor': { version: '5.0.0', peers: {} },
+  '@galanov-and-co/gco-doctor': { version: '7.0.0', peers: {} },
   '@galanov-and-co/i18n': {
     version: '4.0.0',
     peers: {
@@ -40,7 +40,7 @@ const FLOOR_PEERS: Readonly<Record<string, { version: string; peers: Readonly<Re
     },
   },
   '@galanov-and-co/i18n-cli': {
-    version: '7.0.0',
+    version: '8.0.0',
     peers: {
       '@galanov-and-co/agent': '^1.0.0',
       '@galanov-and-co/agent-claude': '^1.0.0',

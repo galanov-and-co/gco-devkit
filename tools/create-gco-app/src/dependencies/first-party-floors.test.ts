@@ -80,6 +80,14 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     source: 'tools/i18n-cli/package.json',
   },
   {
+    name: '@galanov-and-co/i18n-cli',
+    floor: '8.0.0',
+    because:
+      'from 8.0.0 it localizes a worker only with `"i18n": true`, as the templates write it, and skips the ' +
+      'rest, so a worker carrying no catalog gets no i18n outputs',
+    source: 'tools/i18n-cli/package.json',
+  },
+  {
     name: '@galanov-and-co/postgres-migrate',
     floor: '3.0.0',
     because:
@@ -116,6 +124,21 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     because:
       'from 5.0.0 it reads a `website` component, the only web component the templates write, with the ' +
       '`gco-website-*` reusables and `website-path`, and refuses a `frontend` one',
+    source: 'tools/gco-doctor/package.json',
+  },
+  {
+    name: '@galanov-and-co/gco-doctor',
+    floor: '6.0.0',
+    because: "from 6.0.0 it reads a worker's `bindings`, the only form the templates write, and refuses `databases`",
+    source: 'tools/gco-doctor/package.json',
+  },
+  {
+    name: '@galanov-and-co/gco-doctor',
+    floor: '7.0.0',
+    because:
+      'from 7.0.0 its `binding-parity` check holds `src/worker.generated.ts` and the `wrangler.toml` bindings region ' +
+      'the templates write to the manifest, and its bundle-input and pseudo-locale wiring rules skip a worker ' +
+      'without `"i18n": true`, which the templates write only on a worker that carries a catalog',
     source: 'tools/gco-doctor/package.json',
   },
   {
