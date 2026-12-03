@@ -3805,13 +3805,14 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
   });
 
   it('names every entry a major behind at once', async () => {
+    const cli = major(NEEDED_FLOORS['@galanov-and-co/i18n-cli']!);
     await writeCatalog((catalog) => {
-      catalog['@galanov-and-co/i18n-cli'] = '^6.0.0';
+      catalog['@galanov-and-co/i18n-cli'] = `^${cli - 1}.0.0`;
       catalog['@galanov-and-co/openapi-toolkit'] = '^1.0.0';
     });
 
     await expect(addComponent('worker', 'api', { projectRoot: tmpDir, i18n: true })).rejects.toThrow(
-      "  '@galanov-and-co/i18n-cli': ^6.0.0 admits no @galanov-and-co/i18n-cli 7.x\n" +
+      `  '@galanov-and-co/i18n-cli': ^${cli - 1}.0.0 admits no @galanov-and-co/i18n-cli ${cli}.x\n` +
         "  '@galanov-and-co/openapi-toolkit': ^1.0.0 admits no @galanov-and-co/openapi-toolkit 2.x\n",
     );
   });
