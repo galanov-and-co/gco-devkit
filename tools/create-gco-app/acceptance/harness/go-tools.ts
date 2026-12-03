@@ -12,6 +12,7 @@
 
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
+import { GO_NETWORK_TRIES, goNetworkRetryPause, isGoNetworkFailure } from '../../src/scaffold/go-network.js';
 import { runCommand } from './exec.js';
 
 /**
@@ -86,25 +87,11 @@ export async function installGoTools(
   return env;
 }
 
-/** How many times {@link goInstall} runs `go install`, and the pause before each retry. */
-export const GO_INSTALL_TRIES = 3;
-export const GO_INSTALL_RETRY_MS = [5_000, 15_000] as const;
-
-/**
- * Output of a `go install` that failed to reach the module proxy or the checksum database, not to
- * build: the TLS handshake timeout to sum.golang.org that turned a shard red (gco-devkit#1590); a
- * connection reset, refused, timed out or unreachable; an i/o timeout or a client deadline; a DNS
- * lookup that found no host, met a misbehaving server or failed temporarily; or a proxy 502, 503 or
- * 504. The compiler's own "unexpected EOF" is left out on purpose: it is a build error.
- */
-const NETWORK_FAILURE =
-  /TLS handshake timeout|connection reset by peer|connection refused|connection timed out|network is unreachable|i\/o timeout|context deadline exceeded|no such host|server misbehaving|Temporary failure in name resolution|\b50[234] (?:Bad Gateway|Service Unavailable|Gateway Timeout)\b/;
-
 const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * `go install <spec>`, retried after a pause when it failed on the network ({@link NETWORK_FAILURE}),
- * up to {@link GO_INSTALL_TRIES} runs. Throws at once on any other failure, a build error included,
+ * `go install <spec>`, retried after a pause when it failed on the network (`isGoNetworkFailure`, shared
+ * with `runGoModTidy`), up to `GO_NETWORK_TRIES` runs. Throws at once on any other failure, a build error included,
  * and on a run the timeout killed: eight more minutes would not make it pass.
  */
 export async function goInstall(
@@ -118,9 +105,9 @@ export async function goInstall(
       timeout: 8 * 60_000,
     });
     if (result.exitCode === 0) return;
-    const network = !result.timedOut && NETWORK_FAILURE.test(result.output);
-    if (network && attempt < GO_INSTALL_TRIES) {
-      const pause = GO_INSTALL_RETRY_MS[attempt - 1] ?? GO_INSTALL_RETRY_MS[1];
+    const network = !result.timedOut && isGoNetworkFailure(result.output);
+    if (network && attempt < GO_NETWORK_TRIES) {
+      const pause = goNetworkRetryPause(attempt);
       console.log(`[go-tools] go install ${spec} failed on the network (try ${attempt}); retrying in ${pause} ms`);
       await sleep(pause);
       continue;

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { GO_NETWORK_RETRY_MS, GO_NETWORK_TRIES } from '../../src/scaffold/go-network.js';
 import type { CommandResult, runCommand } from './exec.js';
-import { GO_INSTALL_RETRY_MS, GO_INSTALL_TRIES, GO_TOOLS, goInstall } from './go-tools.js';
+import { GO_TOOLS, goInstall } from './go-tools.js';
 
 const SPEC = GO_TOOLS['golangci-lint'];
 
@@ -42,23 +43,11 @@ describe('goInstall retries a network failure and nothing else (gco-devkit#1590)
     await goInstall(SPEC, run, sleep);
     expect(run).toHaveBeenCalledTimes(2);
     expect(run.mock.calls[1]).toEqual(run.mock.calls[0]);
-    expect(sleep.mock.calls).toEqual([[GO_INSTALL_RETRY_MS[0]]]);
+    expect(sleep.mock.calls).toEqual([[GO_NETWORK_RETRY_MS[0]]]);
   });
 
-  it.each([
-    ['a connection reset', 'read tcp 10.0.0.2:51234->142.250.0.1:443: read: connection reset by peer'],
-    ['an i/o timeout', 'dial tcp 142.250.0.1:443: i/o timeout'],
-    ['a refused connection', 'dial tcp 142.250.0.1:443: connect: connection refused'],
-    ['an unresolved host', 'dial tcp: lookup proxy.golang.org: no such host'],
-    ['a client deadline', 'Get "https://proxy.golang.org/x/@v/list": context deadline exceeded'],
-    ['a proxy 502', 'reading https://proxy.golang.org/x/@v/v1.0.0.zip: 502 Bad Gateway'],
-    ['a proxy 503', 'reading https://proxy.golang.org/x/@v/v1.0.0.zip: 503 Service Unavailable'],
-    ['a proxy 504', 'reading https://proxy.golang.org/x/@v/v1.0.0.zip: 504 Gateway Timeout'],
-    ['a SERVFAIL lookup', 'dial tcp: lookup sum.golang.org on 127.0.0.53:53: server misbehaving'],
-    ['an EAI_AGAIN lookup', 'dial tcp: lookup proxy.golang.org: Temporary failure in name resolution'],
-    ['a read on a connection that timed out', 'read tcp 10.0.0.2:51234->142.250.0.1:443: read: connection timed out'],
-    ['an unreachable network', 'dial tcp [2607:f8b0::1]:443: connect: network is unreachable'],
-  ])('retries %s', async (_name, output) => {
+  it('retries the HTTP/2 stream reset gco-devkit#1704 met on sum.golang.org', async () => {
+    const output = 'reading https://sum.golang.org/tile/8/0/x218/326: stream error: stream ID 57; INTERNAL_ERROR; received from peer';
     const run = fakeRun(result(1, `go: ${SPEC}: ${output}`), result(0, ''));
     const sleep = fakeSleep();
     await goInstall(SPEC, run, sleep);
@@ -107,19 +96,13 @@ describe('goInstall retries a network failure and nothing else (gco-devkit#1590)
     expect(sleep).not.toHaveBeenCalled();
   });
 
-  it(`gives up after ${GO_INSTALL_TRIES} network failures, backing off between them, and says so`, async () => {
+  it(`gives up after ${GO_NETWORK_TRIES} network failures, backing off between them, and says so`, async () => {
     const run = fakeRun(result(1, TLS_TIMEOUT), result(1, TLS_TIMEOUT), result(1, TLS_TIMEOUT), result(0, ''));
     const sleep = fakeSleep();
     await expect(goInstall(SPEC, run, sleep)).rejects.toThrow(
-      `go install ${SPEC} failed (exit 1) after ${GO_INSTALL_TRIES} tries on a network error:\n${TLS_TIMEOUT}`,
+      `go install ${SPEC} failed (exit 1) after ${GO_NETWORK_TRIES} tries on a network error:\n${TLS_TIMEOUT}`,
     );
-    expect(run).toHaveBeenCalledTimes(GO_INSTALL_TRIES);
-    expect(sleep.mock.calls).toEqual(GO_INSTALL_RETRY_MS.map((ms) => [ms]));
-  });
-
-  it('pins three tries and the backoff between them', () => {
-    expect(GO_INSTALL_TRIES).toBe(3);
-    expect(GO_INSTALL_RETRY_MS).toEqual([5_000, 15_000]);
-    expect(GO_INSTALL_RETRY_MS).toHaveLength(GO_INSTALL_TRIES - 1);
+    expect(run).toHaveBeenCalledTimes(GO_NETWORK_TRIES);
+    expect(sleep.mock.calls).toEqual(GO_NETWORK_RETRY_MS.map((ms) => [ms]));
   });
 });
