@@ -55,6 +55,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { normalizeGateReasons } from '../acceptance/harness/capabilities.js';
+import { INSTALL_MODE_VARIABLE } from '../acceptance/harness/cli-e2e-install-mode.js';
 import { ledgerProblems, REQUIRED_CI_STEPS, requiredForSelection, type Ledger } from '../acceptance/harness/ledger.js';
 import { generatedFileHashes } from '../acceptance/harness/structural.js';
 import { runRowKeys } from '../acceptance/harness/run.js';
@@ -134,11 +135,18 @@ export async function listTests(config: string, env: NodeJS.ProcessEnv = {}): Pr
   }
 }
 
+/**
+ * cli.e2e registers one of two install proofs by `cliE2eInstallMode`, which reads the head ref and
+ * `GCO_CLI_E2E_INSTALL`. Every listing clears both, so the inventory holds the linked proof on every host and every
+ * PR, create-gco-app's release PR included. The release gate, not the inventory, requires the registry proof.
+ */
+const INSTALL_MODE_LIST_ENV = { GITHUB_HEAD_REF: '', [INSTALL_MODE_VARIABLE]: '' } as const;
+
 /** Write `config`'s listing, skipped tests included, to `out`; it rejects on a collection error. */
 async function listAll(config: string, env: NodeJS.ProcessEnv, out: string): Promise<void> {
   await run('pnpm', ['exec', 'tsx', path.join('scripts', 'vitest-list-all.ts'), config, out], {
     cwd: PACKAGE_ROOT,
-    env: { ...process.env, ...env },
+    env: { ...process.env, ...INSTALL_MODE_LIST_ENV, ...env },
     maxBuffer: 256 * 1024 * 1024,
   });
 }

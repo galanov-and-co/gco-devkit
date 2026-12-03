@@ -11,7 +11,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { chmod, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
   ACCEPTANCE_LIST_ENV,
   acceptanceTests,
@@ -31,7 +31,9 @@ import {
   VITEST_CONFIGS,
   withCommittedRenames,
 } from '../../scripts/acceptance-inventory.js';
+import { RELEASE_BRANCH } from '../../scripts/release-gate.mjs';
 import { runGoModTidy } from '../../src/scaffold/go-mod-tidy.js';
+import { INSTALL_MODE_VARIABLE } from '../harness/cli-e2e-install-mode.js';
 import { SCAFFOLD_LIST_PATH } from '../selection.js';
 import { generateViaCreate } from '../harness/generate.js';
 import { ledgerProblems, type Ledger, type LedgerEntry } from '../harness/ledger.js';
@@ -79,6 +81,23 @@ describe('the inventory', () => {
         `${file} > is gated off (<gate>)`,
         `${file} > runs`,
       ]);
+    },
+    60_000,
+  );
+
+  it.each<Record<string, string>>([
+    { GITHUB_HEAD_REF: RELEASE_BRANCH },
+    { [INSTALL_MODE_VARIABLE]: 'registry' },
+  ])(
+    "lists cli.e2e's linked install proof under %o, as on every other PR",
+    async (env) => {
+      onTestFinished(() => {
+        vi.unstubAllEnvs();
+      });
+      for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+      const config = path.join('acceptance', 'inventory', 'fixtures', 'install-mode.config.ts');
+      const file = path.join('acceptance', 'inventory', 'fixtures', 'install-mode.fixture.ts');
+      expect(await listTests(config)).toEqual([`${file} > installs (linked)`]);
     },
     60_000,
   );
