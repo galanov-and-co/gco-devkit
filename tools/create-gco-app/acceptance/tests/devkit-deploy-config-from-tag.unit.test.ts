@@ -171,9 +171,9 @@ describe('the staging validate-inputs step refuses a tag that does not exist', (
 
 describe('environments are declared on the deploy jobs (D9)', () => {
   it.each([
-    [PRODUCTION, 'deploy-frontend-production', 'production'],
-    [STAGING, 'deploy-frontend-staging', 'staging'],
-    [WORKERS, 'deploy', '${{ inputs.environment }}'],
+    [PRODUCTION, 'deploy-frontend-production', '${{ inputs.github-environment }}'],
+    [STAGING, 'deploy-frontend-staging', '${{ inputs.github-environment }}'],
+    [WORKERS, 'deploy', '${{ inputs.github-environment || inputs.environment }}'],
     [RELEASE_STAGING, 'deploy', '${{ inputs.environment }}'],
   ])('%s job %s declares environment %s', (rel, jobId, expected) => {
     expect(workflow(rel).jobs[jobId]?.environment).toBe(expected);

@@ -43,6 +43,14 @@ on:
         description: 'Sentry project slug — public config, declared as an explicit input so the contract is validated and self-documenting (feed it from vars.SENTRY_PROJECT)'
         required: true
         type: string
+      github-environment:
+        description: >-
+          The GitHub environment the reading jobs bind, whose secrets they read: `prod`
+          or `stg` once the caller holds its copies there. Separate from the EAS environment. Empty (default) binds
+          the `environment` input, as before.
+        required: false
+        type: string
+        default: ''
     secrets:
       EXPO__CI__RW_TOKEN:
         required: false
@@ -80,7 +88,7 @@ jobs:
     #   Both are hand-rotated organisation secrets, unbounded until somebody rotates them.
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    environment: ${{ inputs.environment }}
+    environment: ${{ inputs.github-environment || inputs.environment }}
     defaults:
       run:
         working-directory: ${{ inputs.service-path }}
@@ -206,7 +214,7 @@ jobs:
     #   passing a store review.
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment: ${{ inputs.environment }}
+    environment: ${{ inputs.github-environment || inputs.environment }}
     defaults:
       run:
         working-directory: ${{ inputs.service-path }}

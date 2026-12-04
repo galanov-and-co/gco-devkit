@@ -34,7 +34,7 @@ import {
 } from '../harness/ci-secrets.js';
 
 describe('devkit reusable workflows — the published caller↔callee contract', () => {
-  it('interface extraction is real — gco-mobile-deploy declares its 6 inputs + 3 secrets', async () => {
+  it('interface extraction is real — gco-mobile-deploy declares its 7 inputs + 3 secrets', async () => {
     const iface = await interfaceFor(
       'galanov-and-co/gco-devkit/.github/workflows/gco-mobile-deploy.yml@v1',
     );
@@ -43,6 +43,7 @@ describe('devkit reusable workflows — the published caller↔callee contract',
     // config (portfolio/rules/secrets.md §2) fed from the caller's `vars.*`.
     expect([...iface!.inputs.keys()].sort()).toEqual([
       'environment',
+      'github-environment',
       'publish-ota',
       'sentry-org',
       'sentry-project',
