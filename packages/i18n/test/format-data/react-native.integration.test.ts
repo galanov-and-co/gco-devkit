@@ -18,7 +18,9 @@ const TSX = path.resolve(here, '../../node_modules/.bin/tsx');
 
 describe('the ./react-native entry in a fresh realm', () => {
   it('prints CLDR 48’s relative time of 3 days for Hermes’ 7, and selects uz-Cyrl’s and sr-Latn’s own plurals', () => {
-    const printed = JSON.parse(execFileSync(TSX, [path.join(here, 'react-native-realm.ts')], { encoding: 'utf8' })) as unknown;
+    // The host's default locale is pinned: a number resolves to it (below), and Node reads it from LC_ALL.
+    const env = { ...process.env, LC_ALL: 'en_US.UTF-8', LANG: 'en_US.UTF-8' };
+    const printed = JSON.parse(execFileSync(TSX, [path.join(here, 'react-native-realm.ts')], { encoding: 'utf8', env })) as unknown;
     const expected = {
       ...Object.fromEntries(
         ['ba', 'tg', 'tt', 'szl', 'tyv', 'uz-Cyrl'].map((code) => [code, RELATIVE_THREE_DAYS[code]]),
@@ -36,9 +38,10 @@ describe('the ./react-native entry in a fresh realm', () => {
         ['one', 'few', 'other', 'one'],
       ],
       // Shapes the lookup subclass passes through untouched, resolved as FormatJS resolves them: an array-like's and a
-      // sparse array's uz-Cyrl by lookup, and a number (no locales) to the default, CLDR root's rules the entry
-      // registers, whatever data is loaded after it (ru's first here).
-      'resolved array-like, sparse, number': ['uz', 'uz', 'und'],
+      // sparse array's uz-Cyrl by lookup, and a number (no locales) to the host's default locale, whose data is
+      // loaded (en's, a fraction case's), as ECMA-402's DefaultLocale and the engines do; FormatJS's own default, the
+      // CLDR root rules the entry registers as `und`, only where the host's has no data.
+      'resolved array-like, sparse, number': ['uz', 'uz', 'en-US'],
       // The operand repair: each fraction selects what Node's ICU does (asserted below).
       fractions: Object.fromEntries(FRACTION_CASES.map(([label, , , , , rule]) => [label, rule])),
     };

@@ -742,8 +742,9 @@ tag, each cut back one subtag at a time. FormatJS's default best fit can pick an
 does not minimize first: Node and Chrome resolve `pt-Latn-PT` to `pt`, where 0 selects `one`; on React Native it takes
 `pt-PT`'s rules, where 0 selects `other`.
 
-A tag with no plural file on that path takes CLDR root's rules, `other` for every count, which the entry registers as
-FormatJS's default locale. FormatJS has no file for a language without CLDR plural rules (`ba`), and its
+A tag with no plural file on that path takes the rules of the device's default locale where that locale's plural
+file is loaded, as ECMA-402's default locale and the engines do, and otherwise CLDR root's rules, `other` for every
+count, which the entry registers as FormatJS's default locale. FormatJS has no file for a language without CLDR plural rules (`ba`), and its
 `RelativeTimeFormat` and `NumberFormat` select a plural form through `Intl.PluralRules`: without a default they throw
 in an app started cold in such a language. They build that `Intl.PluralRules` with the locale they format as, so a
 language whose numbers or relative times format as another's (`kbd` as `ru`) needs that locale's plural file too;
