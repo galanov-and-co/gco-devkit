@@ -415,10 +415,12 @@ languages, measured in Node.
 In `production` an add-on language prints other options as a kept set (`keptFallback` in
 `src/shared/format/kept-dates.ts`). Of the kept sets holding every field `dateFields` counts in the options (each field
 option, each style's fields and `Intl`'s default year, month and day, without a day period asked beside a zone name and
-another field, and then with the clock's day period for an hour on a 12-hour clock), it takes:
+another field, and then with the clock's day period for an hour on a 12-hour clock), and, for a day period asked with
+no hour, only those printing one on every clock (asking for no hour, or for an hour on a 12-hour clock), it takes:
 
 1. the one keeping the clock: the same `hour12` or `hourCycle` (any 24-hour one for `hour12: false`, `h23` or `h24`),
-   else a 12-hour one for a 12-hour ask; the language's own clock when the options ask for no hour;
+   else a 12-hour one for a 12-hour ask; the language's own clock when the options ask for no hour (a 12-hour one for
+   a day period with no hour where no kept set without an hour holds the other fields);
 2. then the one losing the fewest of the forms asked: a numeric year printed with two digits, a month asked in words
    printed as a number, and a weekday, month, era or day period asked in words printed narrower (`long`, then `short`,
    then `narrow`; a style's fields count as long where it prints them in words: `dateStyle: 'full'`'s weekday and
@@ -434,9 +436,12 @@ another field, and then with the clock's day period for an hour on a 12-hour clo
   digits, a `short` zone name), on seven clocks where an hour is asked: no era, fraction of a second or zone name not
   asked for, nor a day period not asked for beside an hour on a 24-hour or the language's own clock, and every field
   `dateFields` counts, which `test/format-data/kept-dates.integration.test.ts` checks each kept set prints in every
-  add-on language;
+  add-on language, a day period beside an hour where its clock is 12-hour (the language's own where that is `h11` or
+  `h12`), never on a 24-hour one;
 - over every combination of fields on every clock, the clock asked for (step 1), but a 12-hour one for `h11` or `h12`
-  beside an era or fractions of a second, and for a day period with a zone name alone;
+  beside an era or fractions of a second, and for a day period asked with no hour;
+- over every combination of fields on every clock, a day period asked with no hour taken to a kept set printing one
+  on every clock: `{dayPeriod}` alone prints a long date with its weekday and a long day period;
 - over every combination of fields with a `numeric` year and a `short` month, on every clock, neither the four-digit
   year nor the month in words lost (step 2);
 - over every combination of fields with each field in words long, and again short, on every clock, none narrower than

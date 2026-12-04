@@ -17,7 +17,7 @@ import { runWithInputFile, writeFormatData } from '../../src/build/format-data.j
 import { formatDataSets } from '../../src/registry/format-data-sets.js';
 import { LANGUAGES } from '../../src/registry/languages.js';
 import { getDateTimeFormat } from '../../src/shared/format/date.js';
-import { KEPT_DATE_OPTIONS, dateFields, isKeptDateShape, keptFallback } from '../../src/shared/format/kept-dates.js';
+import { KEPT_DATE_OPTIONS, clockOf, dateFields, isKeptDateShape, keptFallback } from '../../src/shared/format/kept-dates.js';
 import { dropFormatData, registerFormatData } from '../../src/shared/format-data.js';
 import type { FormatData } from '../../src/shared/format-data.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
@@ -72,16 +72,32 @@ function registerKept(code: string): void {
   registerFormatData(code, { date: data.date ?? [] }, { date: DateTimeFormat }, { keptDates: true });
 }
 
+/** Whether `code`'s own clock, its `{hour: 'numeric'}` hour cycle as registered, is a 12-hour one (`h11` or `h12`). */
+const ownTwelve = (code: string): boolean => ['h11', 'h12'].includes(getDateTimeFormat(toLocaleTag(code), { hour: 'numeric', timeZone: 'UTC' }).resolvedOptions().hourCycle ?? '');
+const TWELVE = new Set(['hour12', 'h11', 'h12']);
+/**
+ * Whether `options` must print a day period, by the clock: beside an hour, exactly where its clock is 12-hour (the
+ * language's own where it asks for none, `twelve`); with no hour, wherever it asks for one.
+ */
+function periodDue(options: Intl.DateTimeFormatOptions, twelve: boolean): boolean {
+  const fields = dateFields(options);
+  if (!fields.has('hour')) return options.dayPeriod !== undefined;
+  const clock = clockOf(options);
+  return TWELVE.has(clock) || (clock === 'own' && twelve);
+}
+
 /** What each of `shapes` prints in `codes` in production, in UTC, part by part, and what it prints in the reference process. */
-function partsOf(codes: readonly string[], shapes: readonly Intl.DateTimeFormatOptions[]): { cases: KeptCase[]; worker: Parts[]; reference: Parts[] } {
+function partsOf(codes: readonly string[], shapes: readonly Intl.DateTimeFormatOptions[]): { cases: KeptCase[]; worker: Parts[]; reference: Parts[]; twelve: Set<string> } {
+  const twelve = new Set<string>();
   const worker = codes.flatMap((code) => {
     registerKept(code);
+    if (ownTwelve(code)) twelve.add(code);
     const parts = shapeCases([code], shapes).map((c) => partsPrinted(getDateTimeFormat(toLocaleTag(c.code), { ...c.options, timeZone: c.zone }), c));
     dropFormatData(code);
     return parts;
   });
   const reference = JSON.parse(runWithInputFile(CHILD, { codes, deep: [], wide: false, shapes }, WALK_TIMEOUT_MS)) as Parts[];
-  return { cases: shapeCases(codes, shapes), worker, reference };
+  return { cases: shapeCases(codes, shapes), worker, reference, twelve };
 }
 type Parts = [string, string][];
 
@@ -115,19 +131,20 @@ function widthIn(own: Names, field: string, value: string): number {
 }
 
 /**
- * What a shape printed in production differs from 3.1.0 in, of what it must not: a field it asks for that 3.1.0 printed
- * (the day period beside an hour it asks for included, the hour's own), a day period beside an hour it asks for where
- * 3.1.0 printed none or the reverse (the clock), a year 3.1.0 printed in four digits in fewer, and a field 3.1.0 printed
- * in words (weekday, month, era, day period) in a narrower width or as a number, by `own`'s names. Two exceptions: no
- * kept set asks for a long era, so it prints short; and where the fallback is `dateStyle: 'full'`, `ak` prints its
- * weekday short and `wo` its month.
+ * What a shape printed in production differs from 3.1.0 in, of what it must not: a field other than the day period it
+ * asks for that 3.1.0 printed, a day period judged by the clock (`periodDue`: beside an hour, printed exactly on a
+ * 12-hour clock, the language's own where `twelve`; with no hour, printed wherever asked), a year 3.1.0 printed in four
+ * digits in fewer, and a field 3.1.0 printed in words (weekday, month, era, day period) in a narrower width or as a
+ * number, by `own`'s names. Two exceptions: no kept set asks for a long era, so it prints short; and where the fallback
+ * is `dateStyle: 'full'`, `ak` prints its weekday short and `wo` its month.
  */
-function changed(code: string, options: Intl.DateTimeFormatOptions, worker: Parts, reference: Parts, own: Names): string[] {
-  const asked = new Set([...dateFields(options), ...(options.hour === undefined ? [] : ['dayPeriod'])]);
+function changed(code: string, options: Intl.DateTimeFormatOptions, worker: Parts, reference: Parts, own: Names, twelve: boolean): string[] {
+  const asked = new Set([...dateFields(options)].filter((field) => field !== 'dayPeriod'));
   const printed = new Set(worker.map(([type]) => type));
   const found = reference.filter(([type]) => asked.has(type) && !printed.has(type)).map(([type]) => `lacks ${type}`);
-  const period = (parts: Parts): boolean => valueOf(parts, 'dayPeriod') !== undefined;
-  if (options.hour !== undefined && period(worker) !== period(reference)) found.push(period(worker) ? 'adds a day period' : 'drops the day period');
+  const period = valueOf(worker, 'dayPeriod') !== undefined;
+  const due = periodDue(options, twelve);
+  if (dateFields(options).has('hour') ? period !== due : due && !period) found.push(period ? 'adds a day period' : 'lacks dayPeriod');
   const [year, was] = [valueOf(worker, 'year'), valueOf(reference, 'year')];
   if (year !== undefined && was !== undefined && digitsIn(year) < digitsIn(was)) found.push(`year ${was} as ${year}`);
   const inWordsAsked = dateFields(options);
@@ -194,7 +211,7 @@ describe('every kept option set, in Armenian, Nepali and Pashto', () => {
   });
 });
 
-describe('the shapes products write, in production, in every add-on language, print every field they ask for that 3.1.0 printed, with a day period beside an hour where 3.1.0 printed one', () => {
+describe('the shapes products write, in production, in every add-on language, print every field they ask for that 3.1.0 printed, with a day period beside an hour on a 12-hour clock', () => {
   it('sweeps the 80 shapes products write, 28 of them kept', () => {
     expect(PRODUCT_SHAPES).toHaveLength(80);
     expect(PRODUCT_SHAPES.map((options, index) => (isKeptDateShape(options) ? index : -1)).filter((index) => index >= 0)).toEqual([
@@ -205,12 +222,12 @@ describe('the shapes products write, in production, in every add-on language, pr
   it.each(GROUPS.map((codes) => [codes.join(' '), codes] as const))(
     'the shapes products write: every field asked for, the clock’s day period, a four-digit year, each field in words in its width: %s',
     (_, codes) => {
-      const { cases, worker, reference } = partsOf(codes, PRODUCT_SHAPES);
+      const { cases, worker, reference, twelve } = partsOf(codes, PRODUCT_SHAPES);
       expect(reference).toHaveLength(cases.length);
       expect(worker).toHaveLength(cases.length);
       const wrong: string[] = [];
       cases.forEach((c, index) => {
-        const found = changed(c.code, c.options, worker[index] ?? [], reference[index] ?? [], namesOf(c.code));
+        const found = changed(c.code, c.options, worker[index] ?? [], reference[index] ?? [], namesOf(c.code), twelve.has(c.code));
         if (found.length > 0 && wrong.length < 10) wrong.push(`${c.code} ${JSON.stringify(c.options)} ${String(c.at)}: ${found.join(', ')}`);
       });
       expect(wrong).toEqual([]);
@@ -224,9 +241,12 @@ describe('the shapes products write, in production, in every add-on language, pr
       const missing: string[] = [];
       for (const code of codes) {
         registerKept(code);
+        const twelve = ownTwelve(code);
         for (const c of shapeCases([code], KEPT_DATE_OPTIONS)) {
           const printed = fieldsPrinted(getDateTimeFormat(toLocaleTag(code), { ...c.options, timeZone: c.zone }), c);
-          const lacks = [...dateFields(c.options)].filter((field) => !printed.includes(field));
+          // A day period is judged by the clock: beside an hour on a 24-hour clock it prints none.
+          const due = (field: string): boolean => field !== 'dayPeriod' || periodDue(c.options, twelve);
+          const lacks = [...dateFields(c.options)].filter((field) => due(field) && !printed.includes(field));
           if (lacks.length > 0 && missing.length < 10) missing.push(`${code} ${JSON.stringify(c.options)} ${String(c.at)}: lacks ${lacks.join(', ')}`);
         }
         dropFormatData(code);

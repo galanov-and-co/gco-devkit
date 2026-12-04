@@ -179,7 +179,16 @@ export function dateFields(options: Intl.DateTimeFormatOptions | undefined): Set
   return asked;
 }
 
-const CLAIMED = KEPT_DATE_OPTIONS.map((options) => ({ options, fields: dateFields(options), clock: clockOf(options) }));
+/**
+ * Whether a kept set prints its day period on every clock: it asks for no hour, or its hour is on a 12-hour clock. A
+ * day period beside an hour on the language's own clock prints only where that clock is 12-hour.
+ */
+const everyClock = (fields: ReadonlySet<string>, clock: string): boolean => fields.has('dayPeriod') && (!fields.has('hour') || TWELVE.has(clock));
+const CLAIMED = KEPT_DATE_OPTIONS.map((options) => {
+  const fields = dateFields(options);
+  const clock = clockOf(options);
+  return { options, fields, clock, everyClock: everyClock(fields, clock) };
+});
 const fallbacks = new Map<string, Intl.DateTimeFormatOptions>();
 
 /** The option values each style prints a field in: a style shares the option's value (`medium` a short month). */
@@ -242,6 +251,8 @@ function narrowest(asked: ReadonlySet<string>, options: Intl.DateTimeFormatOptio
   let best: { options: Intl.DateTimeFormatOptions; rank: number[] } | undefined;
   for (const claimed of CLAIMED) {
     if (![...asked].every((field) => claimed.fields.has(field))) continue;
+    // A day period asked without an hour needs a set that prints one on every clock.
+    if (asked.has('dayPeriod') && !asked.has('hour') && !claimed.everyClock) continue;
     const candidate = { options: claimed.options, rank: rank(claimed) };
     if (best === undefined || before(candidate.rank, best.rank)) best = candidate;
   }
@@ -261,7 +272,9 @@ function before(a: readonly number[], b: readonly number[]): boolean {
  * option values, then the first ({@link narrowest}); with `options`' zone, calendar and numbering system. It may add
  * fields, but no era, fractions of a second or zone name not asked for, nor a day period not asked for beside an hour
  * on a 24-hour or the language's own clock; it drops no field `dateFields` counts, and keeps the clock, but a 12-hour
- * one for `h11` or `h12` beside an era or fractions of a second and for a day period with a zone name alone. The widest
+ * one for `h11` or `h12` beside an era or fractions of a second and for a day period asked with no hour where no kept
+ * set without an hour holds the rest. A day period asked with no hour takes only a kept set printing one on every
+ * clock: one asking for no hour, or for an hour on a 12-hour clock. The widest
  * kept sets hold each combination of those three on the language's clock, a 12-hour one and a 24-hour one, those
  * without a zone name on the language's and the 24-hour clock also with a day period, so the fewest fields leaves out
  * the ones not asked for.
