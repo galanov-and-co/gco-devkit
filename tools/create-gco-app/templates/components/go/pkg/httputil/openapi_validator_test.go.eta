@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
@@ -484,18 +485,18 @@ func TestOpenAPIValidation_AuthenticatedValidBodyReachesHandler(t *testing.T) {
 
 // specPatterns are the patterns oapi-codegen registers for spec: one
 // "<METHOD> <path>" per operation. That is the spec path verbatim only for a
-// path other than "/" with plain `{name}` parameters; oapi-codegen rewrites
-// the rest (see TestOpenAPIValidation_RootPathIsCheckedAsTheMuxServesIt), so
-// a spec holding one is refused here rather than given a pattern the
-// generated handler would never register. Such specs list their patterns by
-// hand as an apiMux.
+// path not ending in "/" whose parameters are plain `{name}`s with a Go
+// identifier for a name; oapi-codegen rewrites the rest (see
+// TestOpenAPIValidation_RootPathIsCheckedAsTheMuxServesIt), so a spec holding
+// one is refused here rather than given a pattern the generated handler would
+// never register. Such specs list their patterns by hand as an apiMux.
 func specPatterns(t *testing.T, spec *openapi3.T) []string {
 	t.Helper()
 
 	var patterns []string
 	for path, item := range spec.Paths.Map() {
-		require.NotEqual(t, "/", path, "oapi-codegen does not register \"/\" verbatim; list the patterns by hand")
-		require.NotRegexp(t, `\{[.;?]|\*\}`, path, "oapi-codegen does not register %q verbatim; list the patterns by hand", path)
+		require.False(t, strings.HasSuffix(path, "/"), "oapi-codegen does not register %q verbatim; list the patterns by hand", path)
+		require.NotRegexp(t, `\{([^}]*[^A-Za-z0-9_}]|[0-9])`, path, "oapi-codegen does not register %q verbatim; list the patterns by hand", path)
 		for method := range item.Operations() {
 			patterns = append(patterns, method+" "+path)
 		}
@@ -865,7 +866,7 @@ func loadRootSpec(t *testing.T, guarded bool) *openapi3.T {
 	return spec
 }
 
-// rootPatterns are what oapi-codegen v2.6.0's stdhttp template registers for
+// rootPatterns are what oapi-codegen v2.9.0's stdhttp template registers for
 // loadRootSpec, written out rather than derived: its SwaggerUriToStdHttpUri
 // (pkg/codegen/utils.go) turns "/", which as a pattern matches every path,
 // into "/{$}", which matches "/" alone.
@@ -939,19 +940,22 @@ func TestOpenAPIValidation_RootPathIsCheckedAsTheMuxServesIt(t *testing.T) {
 
 // A path parameter decorated with a style prefix or an explode suffix
 // (`{id*}`, `{.id}`, `{;id}`) is registered by oapi-codegen as the plain
-// `{id}`, so the middleware matches it as that and validates it under its name.
+// `{id}`, and one whose name is no Go identifier (`{item-id}`) under that name
+// with each other rune made `_` (`{item_id}`), so the middleware matches it as
+// that and validates it under its spec name.
 func TestOpenAPIValidation_DecoratedPathParameterMatchesAsThePlainOne(t *testing.T) {
-	for _, c := range []struct{ path, pattern string }{
-		{"/files/{id*}", "GET /files/{id}"},
-		{"/files/{.id}", "GET /files/{id}"},
-		{"/files/{;id}", "GET /files/{id}"},
+	for _, c := range []struct{ path, param, pattern string }{
+		{"/files/{id*}", "id", "GET /files/{id}"},
+		{"/files/{.id}", "id", "GET /files/{id}"},
+		{"/files/{;id}", "id", "GET /files/{id}"},
+		{"/files/{item-id}", "item-id", "GET /files/{item_id}"},
 	} {
 		t.Run(c.path, func(t *testing.T) {
 			spec := loadHealthSpec(t)
 			spec.Paths.Set(c.path, &openapi3.PathItem{Get: &openapi3.Operation{
 				OperationID: "getFile",
 				Parameters: openapi3.Parameters{
-					{Value: openapi3.NewPathParameter("id").WithSchema(openapi3.NewStringSchema().WithMaxLength(3))},
+					{Value: openapi3.NewPathParameter(c.param).WithSchema(openapi3.NewStringSchema().WithMaxLength(3))},
 				},
 				Responses: openapi3.NewResponses(
 					openapi3.WithStatus(200, &openapi3.ResponseRef{Value: &openapi3.Response{Description: ptr("OK")}}),
@@ -962,11 +966,37 @@ func TestOpenAPIValidation_DecoratedPathParameterMatchesAsThePlainOne(t *testing
 
 			res := api.serve(t, httputil.OpenAPIValidationOptions{}, request(http.MethodGet, "/server/files/abc"))
 			assertPasses(t, res)
-			assert.Equal(t, "abc", res.itemID)
+			if c.param == "id" {
+				assert.Equal(t, "abc", res.itemID)
+			}
 
 			res = api.serve(t, httputil.OpenAPIValidationOptions{}, request(http.MethodGet, "/server/files/abcd"))
 			assert.False(t, res.calledNext)
 			assert.Equal(t, http.StatusUnprocessableEntity, res.status)
 		})
 	}
+}
+
+// A spec path ending in "/" is that path alone, as oapi-codegen registers it
+// ("/files/{id}/{$}"): a path below it is the mux's 404, never checked
+// against the operation (whose id it would fail).
+func TestOpenAPIValidation_TrailingSlashPathIsThatPathAlone(t *testing.T) {
+	spec := loadHealthSpec(t)
+	spec.Paths.Set("/files/{id}/", &openapi3.PathItem{Get: &openapi3.Operation{
+		OperationID: "getFile",
+		Parameters: openapi3.Parameters{
+			{Value: openapi3.NewPathParameter("id").WithSchema(openapi3.NewStringSchema().WithMaxLength(3))},
+		},
+		Responses: openapi3.NewResponses(
+			openapi3.WithStatus(200, &openapi3.ResponseRef{Value: &openapi3.Response{Description: ptr("OK")}}),
+		),
+	}})
+	require.NoError(t, spec.Validate(t.Context()))
+	api := apiMux{spec: spec, patterns: []string{"GET /health", "GET /files/{id}/{$}"}}
+
+	res := api.serve(t, httputil.OpenAPIValidationOptions{}, request(http.MethodGet, "/server/files/abc/"))
+	assertPasses(t, res)
+	assert.Equal(t, "abc", res.itemID)
+
+	assertRefusedAsNoRoute(t, api.serve(t, httputil.OpenAPIValidationOptions{}, request(http.MethodGet, "/server/files/abcd/more")))
 }

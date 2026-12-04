@@ -23,7 +23,7 @@ import { runCommand } from './exec.js';
 export const GO_TOOLS = {
   goimports: 'golang.org/x/tools/cmd/goimports@v0.33.0',
   'golangci-lint': 'github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.8',
-  'oapi-codegen': 'github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.6.0',
+  'oapi-codegen': 'github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0',
   sqlc: 'github.com/sqlc-dev/sqlc/cmd/sqlc@v1.29.0',
 } as const;
 
