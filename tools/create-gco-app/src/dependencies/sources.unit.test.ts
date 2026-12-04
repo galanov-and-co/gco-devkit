@@ -106,9 +106,10 @@ describe('dependency sources', () => {
     expect(misses).toEqual([]);
   });
 
-  // Three hand-kept copies name the FormatJS packages/i18n's suites ran on: its devDependencies, this catalog and the
-  // i18n README's "FormatJS versions tested". The README must name exactly the devDependency versions, and every
-  // catalog entry must be that exact version, so a scaffolded app installs what was tested.
+  // Four copies name the FormatJS packages/i18n's suites ran on: its devDependencies, this catalog, the i18n README's
+  // "FormatJS versions tested" and the shared Renovate preset's ties. The README must name exactly the devDependency
+  // versions, and every catalog entry and tie must be that exact version, so a scaffolded app installs what was tested
+  // and a product's Renovate moves it to nothing else.
   it('keeps the catalog FormatJS and the i18n README on the versions packages/i18n tests', async () => {
     const sources = await getDependencySources();
     const tested = Object.fromEntries(
@@ -142,6 +143,41 @@ describe('dependency sources', () => {
       if (!isExactVersion(pin) || pin !== version) drift.push(`${name}: catalog ${pin}, packages/i18n tests ${version}`);
     }
     expect(drift).toEqual([]);
+
+    // The fourth copy: the shared preset ties each product's FormatJS that carries locale data at or below the tested
+    // release (`allowedVersions: "<=x.y.z"`), and gco-devkit's own renovate.json moves those literals through a regex
+    // manager in the `formatjs` group. Each tie must equal the devDependency, and that manager must read all five.
+    const presetText = await readFile(path.join(REPO_ROOT, 'configs/renovate/default.json'), 'utf-8');
+    const preset = JSON.parse(presetText) as {
+      packageRules: { matchPackageNames?: string[]; allowedVersions?: string }[];
+    };
+    const ties: Record<string, string> = {};
+    for (const rule of preset.packageRules) {
+      const tie = /^<=(\d+\.\d+\.\d+)$/.exec(rule.allowedVersions ?? '')?.[1];
+      const [name] = rule.matchPackageNames ?? [];
+      if (tie !== undefined && name?.startsWith('@formatjs/intl-')) ties[name] = tie;
+    }
+    const localeData = [
+      '@formatjs/intl-datetimeformat',
+      '@formatjs/intl-listformat',
+      '@formatjs/intl-numberformat',
+      '@formatjs/intl-pluralrules',
+      '@formatjs/intl-relativetimeformat',
+    ];
+    expect(ties).toEqual(Object.fromEntries(localeData.map((name) => [name, tested[name]])));
+
+    const own = JSON.parse(await readFile(path.join(REPO_ROOT, 'renovate.json'), 'utf-8')) as {
+      customManagers: { managerFilePatterns: string[]; matchStrings: string[] }[];
+    };
+    const manager = own.customManagers.find((m) => m.managerFilePatterns.includes('/^configs/renovate/default\\.json$/'));
+    expect(manager).toBeDefined();
+    const read: Record<string, string | undefined> = {};
+    for (const source of manager?.matchStrings ?? []) {
+      for (const m of presetText.matchAll(new RegExp(source, 'g'))) {
+        read[m.groups?.['depName'] ?? '(no depName)'] = m.groups?.['currentValue'];
+      }
+    }
+    expect(read).toEqual(ties);
   });
 
   // GHSA-px8p-9vwx-vf98 is fixed in fflate 0.7.5, and every satori from 0.33.5

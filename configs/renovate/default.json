@@ -148,6 +148,66 @@
       "allowedVersions": "<14"
     },
     {
+      "description": "Hold a product's FormatJS packages that carry locale data at or below the releases `packages/i18n` tests (its devDependencies, which the create-gco-app catalog pins): `portfolio/rules/mobile/security.md` \u00a75. Renovate then moves a product's exact pin only to the tested release, in `npm non-major dependencies` (or `formatjs with i18n` on a major), and never to a patch nothing here tested. gco-devkit's own copies are left out by file, so its `formatjs` group still moves the tested releases, and that group moves these literals with them (renovate.json's regex manager). `!pnpm-lock.yaml`: Renovate matches `matchFileNames` against the lock file too, and a package file the negations exclude would otherwise match through its lock file.",
+      "matchFileNames": [
+        "!tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml",
+        "!packages/i18n/package.json",
+        "!tools/i18n-cli/package.json",
+        "!configs/renovate/default.json",
+        "!pnpm-lock.yaml"
+      ],
+      "matchPackageNames": ["@formatjs/intl-datetimeformat"],
+      "allowedVersions": "<=8.2.0"
+    },
+    {
+      "description": "Hold a product's `@formatjs/intl-listformat` at or below the release `packages/i18n` tests: the reason is on the `@formatjs/intl-datetimeformat` rule above.",
+      "matchFileNames": [
+        "!tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml",
+        "!packages/i18n/package.json",
+        "!tools/i18n-cli/package.json",
+        "!configs/renovate/default.json",
+        "!pnpm-lock.yaml"
+      ],
+      "matchPackageNames": ["@formatjs/intl-listformat"],
+      "allowedVersions": "<=9.1.0"
+    },
+    {
+      "description": "Hold a product's `@formatjs/intl-numberformat` at or below the release `packages/i18n` tests: the reason is on the `@formatjs/intl-datetimeformat` rule above.",
+      "matchFileNames": [
+        "!tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml",
+        "!packages/i18n/package.json",
+        "!tools/i18n-cli/package.json",
+        "!configs/renovate/default.json",
+        "!pnpm-lock.yaml"
+      ],
+      "matchPackageNames": ["@formatjs/intl-numberformat"],
+      "allowedVersions": "<=10.1.0"
+    },
+    {
+      "description": "Hold a product's `@formatjs/intl-pluralrules` at or below the release `packages/i18n` tests: the reason is on the `@formatjs/intl-datetimeformat` rule above.",
+      "matchFileNames": [
+        "!tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml",
+        "!packages/i18n/package.json",
+        "!tools/i18n-cli/package.json",
+        "!configs/renovate/default.json",
+        "!pnpm-lock.yaml"
+      ],
+      "matchPackageNames": ["@formatjs/intl-pluralrules"],
+      "allowedVersions": "<=7.1.0"
+    },
+    {
+      "description": "Hold a product's `@formatjs/intl-relativetimeformat` at or below the release `packages/i18n` tests: the reason is on the `@formatjs/intl-datetimeformat` rule above.",
+      "matchFileNames": [
+        "!tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml",
+        "!packages/i18n/package.json",
+        "!tools/i18n-cli/package.json",
+        "!configs/renovate/default.json",
+        "!pnpm-lock.yaml"
+      ],
+      "matchPackageNames": ["@formatjs/intl-relativetimeformat"],
+      "allowedVersions": "<=13.0.3"
+    },
+    {
       "description": "Turn off updates of the five `@formatjs/intl-*` packages that carry locale data in every repository on this preset but gco-devkit. intl-datetimeformat 8.2.2 changes what dates print (gco-wiki decisions.md, decision 87): the `@galanov-and-co/i18n` releases before the one that re-baselines the package to it are tested on 8.2.0, and their suites reject 8.2.2. This rule sets `enabled` and no `allowedVersions`, so no `allowedVersions` rule before or after it loosens it, and a product stays on the pins it has. gco-devkit takes 8.2.2 with that change on Renovate's `renovate/create-gco-app-formatjs`, so the rule leaves it out. Temporary, with a retirement condition: remove this rule once that `@galanov-and-co/i18n` release is published to GitHub Packages and the FormatJS ties in this file are on `main`. It carries no `allowedVersions`, so `check-stale-overrides` does not grade it.",
       "matchPackageNames": [
         "@formatjs/intl-datetimeformat",
