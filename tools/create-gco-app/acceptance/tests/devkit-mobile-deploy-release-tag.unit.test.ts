@@ -44,7 +44,7 @@ function guard(lane: string, releaseTag: string, version: string, compare = 'ide
   chmodSync(path.join(bin, 'gh'), 0o755);
   const result = spawnSync('bash', ['-e', '-c', step?.run ?? 'exit 99'], {
     env: {
-      PATH: `${bin}:${process.env.PATH}`,
+      PATH: `${bin}:${process.env['PATH']}`,
       RELEASE_TAG: releaseTag,
       VERSION: version,
       GITHUB_REPOSITORY: 'galanov-and-co/app',
@@ -73,7 +73,7 @@ describe('gco-mobile-deploy builds the release tag a main dispatch names', () =>
     const steps = workflow.jobs[lane]?.steps ?? [];
     const checkouts = steps.filter((s) => (s.uses ?? '').startsWith('actions/checkout@'));
     expect(checkouts).toHaveLength(1);
-    expect(checkouts[0]?.with?.ref).toBe(CHECKOUT_REF);
+    expect(checkouts[0]?.with?.['ref']).toBe(CHECKOUT_REF);
     // The guard runs before the checkout, so a mismatched tag builds nothing.
     const at = (name?: string) => steps.findIndex((s) => s.name === name);
     expect(at(GUARD)).toBeGreaterThanOrEqual(0);
