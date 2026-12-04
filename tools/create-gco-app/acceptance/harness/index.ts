@@ -222,6 +222,9 @@ export {
   type ScaffoldCiAnalysis,
 } from './workflows.js';
 
+// The string aapt2 compiles from a `strings.xml` element, however the writer spelled it.
+export { androidStringResource } from './android-string.js';
+
 // §6.5 — gobwas-faithful glob matcher for lefthook glob sanity.
 export { gobwasMatch, gobwasToRegExp, countGobwasMatches } from './glob.js';
 

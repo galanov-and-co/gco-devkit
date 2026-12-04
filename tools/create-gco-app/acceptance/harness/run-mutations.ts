@@ -1933,10 +1933,17 @@ export async function mutateMobileTokenEntryImport(
   );
 }
 
-/** The OS strings {@link mutateMobileNativeKeys} adds: the key's name on its platform, and its English. */
+/**
+ * The OS strings {@link mutateMobileNativeKeys} adds: the key's name on its platform, and its English.
+ *
+ * The Android name carries an apostrophe, which `strings.xml` must escape or quote: unescaped, aapt2
+ * refuses the file and the Android build stops, as it would for a translated `L'appli`. So the row
+ * that reads it back fails on a writer that stops escaping (gco-devkit#1713). `gco-i18n sync` passes
+ * it through to `native-strings/<tag>.json` unchanged.
+ */
 export const MOBILE_NATIVE_KEYS = {
   ios: { name: 'CFBundleDisplayName', english: 'Acme Rides iOS' },
-  android: { name: 'app_name', english: 'Acme Rides Android' },
+  android: { name: 'app_name', english: "Acme's Rides Android" },
 } as const;
 
 /** The value {@link mutateMobileNativeKeys} writes for `platform` in the language `tag`. */
