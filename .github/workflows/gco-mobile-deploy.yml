@@ -143,17 +143,30 @@ jobs:
       # Full history: "Create Sentry release" sets commits with `--auto`, which walks back
       # from HEAD to the previous release's commit. At the default depth of 1 every release
       # after an app's first one fails (gco-devkit#994). Pinned by devkit-deploy-routing.unit.test.ts.
-      # Before the checkout, so a tag of another version builds and labels nothing.
-      - name: Refuse a release tag of another version
+      # Before the checkout, so a tag of another version, or one off `main`, builds and labels nothing. Tags are not
+      # protected: a tag on an unreviewed commit would otherwise run with the `prod` Expo token, which `prod`'s
+      # `main`-only deployment branches exist to prevent. Reads the compare API with the built-in token
+      # (`contents: read`).
+      - name: Refuse a release tag of another version or off main
         working-directory: ${{ github.workspace }}
         env:
           RELEASE_TAG: ${{ inputs.release-tag }}
           VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -n "$RELEASE_TAG" ] && [[ "$RELEASE_TAG" != *"-v$VERSION" ]]; then
+          [ -n "$RELEASE_TAG" ] || exit 0
+          if [[ "$RELEASE_TAG" != *"-v$VERSION" ]]; then
             echo "::error::release-tag $RELEASE_TAG is not version $VERSION's tag. Nothing was built or published."
             exit 1
           fi
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...refs/tags/$RELEASE_TAG" --jq .status)
+          case "$status" in
+            behind | identical) ;;
+            *)
+              echo "::error::release-tag $RELEASE_TAG is not on main (compare status: ${status:-none}). Nothing was built or published."
+              exit 1
+              ;;
+          esac
 
       - name: Checkout
         uses: actions/checkout@v7
@@ -279,17 +292,30 @@ jobs:
             exit 1
           fi
 
-      # Before the checkout, so a tag of another version builds and labels nothing.
-      - name: Refuse a release tag of another version
+      # Before the checkout, so a tag of another version, or one off `main`, builds and labels nothing. Tags are not
+      # protected: a tag on an unreviewed commit would otherwise run with the `prod` Expo token, which `prod`'s
+      # `main`-only deployment branches exist to prevent. Reads the compare API with the built-in token
+      # (`contents: read`).
+      - name: Refuse a release tag of another version or off main
         working-directory: ${{ github.workspace }}
         env:
           RELEASE_TAG: ${{ inputs.release-tag }}
           VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -n "$RELEASE_TAG" ] && [[ "$RELEASE_TAG" != *"-v$VERSION" ]]; then
+          [ -n "$RELEASE_TAG" ] || exit 0
+          if [[ "$RELEASE_TAG" != *"-v$VERSION" ]]; then
             echo "::error::release-tag $RELEASE_TAG is not version $VERSION's tag. Nothing was built or published."
             exit 1
           fi
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...refs/tags/$RELEASE_TAG" --jq .status)
+          case "$status" in
+            behind | identical) ;;
+            *)
+              echo "::error::release-tag $RELEASE_TAG is not on main (compare status: ${status:-none}). Nothing was built or published."
+              exit 1
+              ;;
+          esac
 
       - name: Checkout
         uses: actions/checkout@v7

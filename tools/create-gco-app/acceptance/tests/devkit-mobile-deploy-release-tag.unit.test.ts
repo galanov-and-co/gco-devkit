@@ -6,7 +6,8 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { describe, expect, it } from 'vitest';
@@ -15,7 +16,7 @@ import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 const FILE = path.join(DEVKIT_ROOT, '.github', 'workflows', 'gco-mobile-deploy.yml');
 const LANES = ['store-release', 'ota-update'] as const;
 const CHECKOUT_REF = "${{ inputs.release-tag && format('refs/tags/{0}', inputs.release-tag) || '' }}";
-const GUARD = 'Refuse a release tag of another version';
+const GUARD = 'Refuse a release tag of another version or off main';
 
 interface Step {
   name?: string;
@@ -31,13 +32,32 @@ interface Workflow {
 
 const workflow = parseYaml(readFileSync(FILE, 'utf-8')) as Workflow;
 
-/** The guard's script run as the runner runs it, with the inputs it reads. */
-function guard(lane: string, releaseTag: string, version: string) {
+/**
+ * The guard's script run as the runner runs it, with the inputs it reads, and a `gh` on PATH that answers the compare
+ * API with `compare` and records its arguments.
+ */
+function guard(lane: string, releaseTag: string, version: string, compare = 'identical') {
   const step = workflow.jobs[lane]?.steps.find((s) => s.name === GUARD);
-  return spawnSync('bash', ['-e', '-c', step?.run ?? 'exit 99'], {
-    env: { PATH: process.env.PATH, RELEASE_TAG: releaseTag, VERSION: version },
+  const bin = mkdtempSync(path.join(tmpdir(), 'mobile-deploy-gh-'));
+  const calls = path.join(bin, 'calls');
+  writeFileSync(path.join(bin, 'gh'), `#!/bin/bash\necho "$*" >> '${calls}'\necho '${compare}'\n`);
+  chmodSync(path.join(bin, 'gh'), 0o755);
+  const result = spawnSync('bash', ['-e', '-c', step?.run ?? 'exit 99'], {
+    env: {
+      PATH: `${bin}:${process.env.PATH}`,
+      RELEASE_TAG: releaseTag,
+      VERSION: version,
+      GITHUB_REPOSITORY: 'galanov-and-co/app',
+    },
     encoding: 'utf-8',
   });
+  let ghCalls = '';
+  try {
+    ghCalls = readFileSync(calls, 'utf-8');
+  } catch {
+    // no call made
+  }
+  return { ...result, ghCalls };
 }
 
 describe('gco-mobile-deploy builds the release tag a main dispatch names', () => {
@@ -61,6 +81,7 @@ describe('gco-mobile-deploy builds the release tag a main dispatch names', () =>
     expect(steps[at(GUARD)]?.env).toEqual({
       RELEASE_TAG: '${{ inputs.release-tag }}',
       VERSION: '${{ inputs.version }}',
+      GH_TOKEN: '${{ github.token }}',
     });
   });
 
@@ -72,5 +93,20 @@ describe('gco-mobile-deploy builds the release tag a main dispatch names', () =>
     expect(other.stdout).toContain('::error::');
     // A suffix match alone would take `…-v11.4.5` for 1.4.5.
     expect(guard(lane, 'mobile-app-v11.4.5', '1.4.5').status).not.toBe(0);
+  });
+
+  it.each(LANES)('%s: the guard refuses a tag whose commit is not on main', (lane) => {
+    for (const compare of ['behind', 'identical']) {
+      const ok = guard(lane, 'mobile-app-v1.4.5', '1.4.5', compare);
+      expect(ok.status).toBe(0);
+      expect(ok.ghCalls).toContain('repos/galanov-and-co/app/compare/main...refs/tags/mobile-app-v1.4.5');
+    }
+    for (const compare of ['ahead', 'diverged', '']) {
+      const off = guard(lane, 'mobile-app-v1.4.5', '1.4.5', compare);
+      expect(off.status).not.toBe(0);
+      expect(off.stdout).toContain('is not on main');
+    }
+    // No tag named: the dispatch ref is built, and the API is not asked.
+    expect(guard(lane, '', '1.4.5', 'diverged').ghCalls).toBe('');
   });
 });
