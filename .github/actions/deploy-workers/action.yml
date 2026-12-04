@@ -307,6 +307,7 @@ runs:
         VERSION_ID: ${{ steps.read-back.outputs.version-id }}
         TARGETS: ${{ steps.read-back.outputs.targets }}
         ROUTES: ${{ steps.guard-post.outputs.routes }}
+        COMMAND: ${{ steps.guard-pre.outputs.command }}
       run: |
         echo "## Service Deployment" >> "$GITHUB_STEP_SUMMARY"
         echo "**Service:** $SERVICE_PATH" >> "$GITHUB_STEP_SUMMARY"
@@ -314,7 +315,14 @@ runs:
         echo "**Wrangler:** $WRANGLER_SPEC" >> "$GITHUB_STEP_SUMMARY"
         echo "**Version:** $VERSION_ID (100%)" >> "$GITHUB_STEP_SUMMARY"
         echo "**Routes:** ${ROUTES:-(none declared; live routes not compared)}" >> "$GITHUB_STEP_SUMMARY"
-        echo "**Targets:** ${TARGETS:-(none: versions deploy publishes no targets; routes above)}" >> "$GITHUB_STEP_SUMMARY"
+        # Only `versions deploy` publishes no targets by design; `wrangler deploy` with no route,
+        # crons or workers.dev publishes none either.
+        if [ "$COMMAND" = versions ]; then
+          NO_TARGETS='(none: versions deploy publishes no targets; routes above)'
+        else
+          NO_TARGETS='(none published)'
+        fi
+        echo "**Targets:** ${TARGETS:-$NO_TARGETS}" >> "$GITHUB_STEP_SUMMARY"
 
     - name: Publish dry-run summary
       if: inputs.dry-run == 'true'

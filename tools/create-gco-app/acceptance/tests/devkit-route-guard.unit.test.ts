@@ -10,8 +10,8 @@
  * - the script's command line once per mode, so the step's `::error::` text, exit code
  *   and `routes` output are what CI would see.
  *
- * nightale's web `wrangler.toml` is copied in verbatim (origin/main 2bc7447): staging gives its
- * one route, and production, which declares none, passes with no route. nightale's `api` config
+ * nightale's web `wrangler.toml` is copied in with comments trimmed (origin/main 2bc7447): staging
+ * gives its one route, and production, which declares none, passes with no route. nightale's `api` config
  * (main 64bc2d2, trimmed to what the guard reads) holds routes and legacy `[[migrations]]` and
  * takes the path it always took; a Durable Object host with no route, a class, a `scheduled`
  * handler and `triggers.crons` passes.
