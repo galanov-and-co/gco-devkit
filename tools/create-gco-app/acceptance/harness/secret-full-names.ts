@@ -4,7 +4,9 @@
  *
  * Two gco-devkit releases carried the move. In the first, every `gco-*` reusable that declared a renamed secret also
  * declared its full name, both `required: false`, and read `secrets.<FULL> || secrets.<OLD>`, so each consumer
- * moved on its own. The second dropped the old names: a reusable declares and reads the full name alone.
+ * moved on its own. The second dropped the old names: a reusable declares and reads the full name alone. The second
+ * kept one fallback, `CLOUDFLARE_API_TOKEN` in the Cloudflare deploy reusables, until hub plan step 13.6(b), which
+ * dropped it too. The checks still take a `kept` list, so a fallback kept for a later move is held to one shape.
  *
  * A leaf: `yaml` alone, so the default `pnpm test` imports nothing that builds a scaffold.
  */
@@ -36,31 +38,6 @@ export const SECRET_NAME_INPUTS: Readonly<Record<string, string>> = {
   CLOUDFLARE_API_TOKEN: 'cloudflare-api-token-secret',
   CLOUDFLARE_ACCOUNT_ID: 'cloudflare-account-id-secret',
 };
-
-/**
- * The old names the second release keeps as a fallback, each in exactly the reusables listed, until the hub plan
- * step named. `CLOUDFLARE__CI__WORKERS_RW_TOKEN` is shared only with the repositories selected for it, so a repository
- * outside that list (any new scaffold) reads an empty token without `|| secrets.CLOUDFLARE_API_TOKEN`.
- */
-export const KEPT = {
-  step: '13.6(b)',
-  files: {
-    CLOUDFLARE_API_TOKEN: [
-      'gco-frontend-deploy-production.yml',
-      'gco-frontend-deploy-staging.yml',
-      'gco-release-deploy-staging.yml',
-      'gco-website-deploy-production.yml',
-      'gco-website-deploy-staging.yml',
-      'gco-workers-deploy.yml',
-    ],
-  } as Readonly<Record<string, readonly string[]>>,
-} as const;
-
-/** The old names `KEPT` allows in the reusable `file`. */
-export const keptIn = (file: string): string[] =>
-  Object.entries(KEPT.files)
-    .filter(([, files]) => files.includes(file))
-    .map(([old]) => old);
 
 /** The one read shape a kept old name may take: its full name, or the input naming it, then the old name. */
 const keptReads = (old: string): string[] => {
