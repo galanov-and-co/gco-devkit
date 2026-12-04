@@ -56,7 +56,8 @@ function compare(codes: readonly string[], deep: readonly string[]): Compared {
   const worker = codes.flatMap((code) => {
     const data = JSON.parse(readFileSync(path.join(dir, `${code}.json`), 'utf8')) as FormatData;
     registerFormatData(code, { date: data.date ?? [] }, { date: DateTimeFormat });
-    expect(Object.keys((DateTimeFormat as unknown as { tzData: object }).tzData)).toEqual([]);
+    // No time-zone data loaded: `tzData` holds only the `Etc/GMT±N` zones FormatJS 8.2.2 starts with.
+    expect(Object.keys((DateTimeFormat as unknown as { tzData: object }).tzData).filter((zone) => !/^Etc\/GMT[+-]\d{1,2}$/u.test(zone))).toEqual([]);
     const printings = keptCases([code], KEPT_DATE_OPTIONS, deep).map((c) => printed(getDateTimeFormat(toLocaleTag(c.code), { ...c.options, timeZone: c.zone }), c));
     dropFormatData(code);
     return printings;

@@ -456,7 +456,8 @@ So a date set that formats through FormatJS never guesses a zone:
 - A date given no `timeZone` is formatted in the engine's own zone, passed explicitly.
 - UTC, its IANA names in any case (`Etc/UTC`, `Etc/GMT`, `GMT`, `Etc/UCT`, `UCT`, `Etc/Zulu`, `Zulu`,
   `Etc/Universal`, `Universal`) and offsets (`+04:00`) format through FormatJS alone, with no time-zone data.
-- Any other zone FormatJS's time-zone data does not hold, every zone where none is loaded, formats **split**: the
+- Any other zone FormatJS's time-zone data does not hold, every zone where none is loaded (the `Etc/GMT±N` zones
+  FormatJS holds before any is added among them), formats **split**: the
   engine's own `Intl` gives the wall-clock time in the zone and FormatJS writes it out as UTC. Where FormatJS would
   print the zone's name (`timeZoneName`, `timeStyle` `full` or `long`), the engine's offset label stands in its place
   (`GMT+7`, `GMT-3:30`, `GMT+0`). The wall time follows the engine's zone rules.

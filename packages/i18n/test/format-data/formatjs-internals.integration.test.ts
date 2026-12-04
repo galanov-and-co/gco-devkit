@@ -4,7 +4,7 @@
  * static `localeData` and `availableLocales`, and frees `DateTimeFormat`'s module-private `rawLocaleData` and
  * `processedLocales` entries by adding a small entry under the locale, which replaces them and every `localeData` key
  * that held the old one. A Worker formats a zone FormatJS has no data for split, which it reads off the static
- * `tzData` being empty.
+ * `tzData` holding no zone but the 26 `Etc/GMT±N` ones FormatJS 8.2.2 starts with.
  */
 import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
 import ListFormat from '@formatjs/intl-listformat';
@@ -103,9 +103,10 @@ describe('DateTimeFormat’s module-private maps', () => {
 });
 
 describe('DateTimeFormat’s time-zone data', () => {
-  it('is a static object, empty until __addTZData: what the split reads', () => {
+  it('is a static object holding only the 26 Etc/GMT±N zones until __addTZData: what the split reads', () => {
     const { tzData } = DateTimeFormat as unknown as { tzData: unknown };
     expect(tzData).toBeTypeOf('object');
-    expect(Object.keys(tzData as object)).toEqual([]);
+    const hours = [...Array.from({ length: 12 }, (_, i) => `+${12 - i}`), ...Array.from({ length: 14 }, (_, i) => `-${i + 1}`)];
+    expect(Object.keys(tzData as object)).toEqual(hours.map((hour) => `Etc/GMT${hour}`));
   });
 });
