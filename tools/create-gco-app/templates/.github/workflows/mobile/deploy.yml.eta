@@ -11,8 +11,8 @@ name: Mobile - Deploy
 # the project (choose via the service-path input), mirroring worker/go deploys.
 #
 # Binaries build on EAS infrastructure (portfolio/rules/mobile/tech-stack.md §2) — the reusable needs the
-# EXPO__CI__RW_TOKEN and SENTRY__CI__RW_TOKEN secrets, both shared org secrets reached via
-# `secrets: inherit`.
+# EXPO__CI__RW_TOKEN and SENTRY__CI__RW_TOKEN secrets, reached via `secrets: inherit`: the Expo token from this
+# repository's `prod` environment, which the deploy job binds, the Sentry token from the organization.
 #
 # SENTRY_ORG and SENTRY_PROJECT are both PUBLIC CONFIG
 # (portfolio/rules/secrets.md §2) and both travel as INPUTS below, but they sit
@@ -51,6 +51,11 @@ on:
         description: 'Released marketing version (e.g., 1.2.0). Must match a release-please tag.'
         required: true
         type: string
+      release-tag:
+        description: 'Release tag to build (e.g., mobile-app-v1.2.0), dispatched from main. Empty builds main.'
+        required: false
+        type: string
+        default: ''
       publish-ota:
         description: 'OTA update (JS/assets only) instead of a store build. Store release is the default — leave unchecked unless shipping an urgent JS-only fix.'
         required: false
@@ -76,4 +81,6 @@ jobs:
       sentry-org: ${{ vars.SENTRY_ORG }}
       sentry-project: ${{ vars.SENTRY_PROJECT }}
       github-environment: prod
+      # `prod` takes deploys from `main` alone, so the dispatch is from `main` and the build checks out the tag.
+      release-tag: ${{ inputs.release-tag }}
     secrets: inherit
