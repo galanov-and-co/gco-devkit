@@ -359,7 +359,8 @@ handled one of two ways:
   FormatJS packages, so a FormatJS release that drops or restores a language's file shows as `registry:check` drift.
 - **Carried.** gn, pap, ts and tpi keep their own data: `vendor/formatjs-data/<package>/<code>.js` holds the files of
   intl-datetimeformat 7.9.0, intl-numberformat 9.5.0, intl-listformat 8.4.0 and intl-relativetimeformat 12.4.0, byte
-  for byte (`vendor/formatjs-data/SOURCE`). `writeFormatData`, `loadFormatData` and `mobileLocaleData` read one only
+  for byte but for the date files' day-period-only skeletons, listed last as 8.2.2's own data lists them
+  (`vendor/formatjs-data/SOURCE`). `writeFormatData`, `loadFormatData` and `mobileLocaleData` read one only
   where the install has no file on the language's chain. A React Native app requires one through the package's export,
   `@galanov-and-co/i18n/formatjs-data/<package>/<code>.js`, after the polyfill. `carriedPayload(set, locale, from)`
   (`./build`) returns a carried payload where one is read; `gco-i18n`'s preflight registers each one a component gets
