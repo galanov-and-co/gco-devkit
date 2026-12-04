@@ -480,7 +480,7 @@ describe('pre mode', () => {
     expect(result.lines).toEqual([
       'Worker: nightale-web-production (--env production)',
       'Declared: no route. Live routes are read only in declared zones, so none are read.',
-      'Live routes already match.',
+      'No route declared, so live routes were not compared.',
       'Deploy: wrangler deploy (no route declared, so no zone names the account whose cron schedules and workers.dev state would be read).',
     ]);
     expect(requests).toEqual([]);
@@ -748,17 +748,17 @@ describe('a config with no route', () => {
       expect(result.lines).toEqual([
         `Worker: host-${env} (--env ${env})`,
         'Declared: no route. Live routes are read only in declared zones, so none are read.',
-        'Live routes already match.',
+        'No route declared, so live routes were not compared.',
         'Deploy: wrangler deploy (1 Durable Object export(s) declared).',
       ]);
       expect(requests).toEqual([]);
     },
   );
 
-  it('a host, post: passes with no route to match', async () => {
+  it('a host, post: passes, saying live routes were not compared', async () => {
     const result = await run('post', 'production', host('host-post'));
     expect(result.routes).toEqual([]);
-    expect(result.lines.at(-1)).toBe('Live routes match the declared routes.');
+    expect(result.lines.at(-1)).toBe('No route declared, so live routes were not compared.');
     expect(requests).toEqual([]);
   });
 
@@ -778,6 +778,18 @@ describe('a config with no route', () => {
     const none = TWO_ENVS.replace('routes = [ { pattern = "example.com/*", zone_name = "example.com" } ]\n', '');
     const result = await run('pre', 'production', config('prod-drop-all', none));
     expect(result.command).toBe('deploy');
+    expect(result.lines).toContain('No route declared, so live routes were not compared.');
+    expect(result.lines).not.toContain('Live routes already match.');
+    expect(requests).toEqual([]);
+  });
+
+  it('limit, post: a route still bound to a Worker that now declares none is not reported, and no match is claimed', async () => {
+    zones['example.com'] = { id: 'z1', routes: [{ pattern: 'example.com/*', script: 'w-production' }] };
+    const none = TWO_ENVS.replace('routes = [ { pattern = "example.com/*", zone_name = "example.com" } ]\n', '');
+    const result = await run('post', 'production', config('prod-drop-all-post', none));
+    expect(result.routes).toEqual([]);
+    expect(result.lines.at(-1)).toBe('No route declared, so live routes were not compared.');
+    expect(result.lines).not.toContain('Live routes match the declared routes.');
     expect(requests).toEqual([]);
   });
 

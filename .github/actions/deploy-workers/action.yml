@@ -184,12 +184,14 @@ runs:
     # (`command` = versions; route-guard.mjs lists what it compares: routes, cron schedules,
     # workers.dev state, and what only `wrangler deploy` applies), the deploy is
     # `wrangler versions upload` then `wrangler versions deploy <id>@100%`. Neither writes a
-    # trigger. `wrangler deploy` always PUTs the Worker's routes, even unchanged ones, so a
-    # deploy token that holds Workers Scripts Edit and only Workers Routes Read is refused on
-    # that PUT after the upload (gco-platform staging-leg run 41750120590). Anything else
-    # (`command` = deploy) still runs `wrangler deploy`, which needs Workers Routes Edit; where
-    # routes change only through an admin path, that path runs first and this deploy then
-    # reads the routes unchanged.
+    # trigger. `wrangler deploy` PUTs the Worker's routes whenever the config declares any,
+    # even unchanged ones, so a deploy token that holds Workers Scripts Edit and only Workers
+    # Routes Read is refused on that PUT after the upload (gco-platform staging-leg run
+    # 41750120590). Anything else (`command` = deploy) still runs `wrangler deploy`, which then
+    # needs Workers Routes Edit; where routes change only through an admin path, that path runs
+    # first and this deploy then reads the routes unchanged. A config that declares no route
+    # always takes `wrangler deploy`, which then writes no route, so its earlier routes stay
+    # bound.
     #
     # On the deploy path a route publish refused with Cloudflare's authentication error (code
     # 10000) is named. The match is on the routes call, because a refused upload also returns
@@ -281,7 +283,8 @@ runs:
         WRANGLER_CONFIG: ${{ steps.target.outputs.config }}
       run: node "$GITHUB_ACTION_PATH/read-back.mjs"
 
-    # Live must now equal declared; a route wrangler's fallback left behind is named.
+    # Live must now equal declared; a route wrangler's fallback left behind is named. A config
+    # that declares no route is not compared (route-guard.mjs says why).
     - name: Check routes after the deploy
       id: guard-post
       if: inputs.dry-run != 'true'
