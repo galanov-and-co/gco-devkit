@@ -49,11 +49,15 @@ const BOUND_BY_ENVIRONMENT = new Set(['gco-release-deploy-staging.yml']);
 interface Job {
   environment?: unknown;
 }
+interface Input {
+  required?: boolean;
+  type?: string;
+  default?: string;
+}
 interface Workflow {
   on: {
-    workflow_call?: {
-      inputs?: Record<string, { required?: boolean; type?: string; default?: string }>;
-    };
+    workflow_call?: { inputs?: Record<string, Input> };
+    workflow_dispatch?: { inputs?: Record<string, Input> } | null;
   };
   jobs: Record<string, Job>;
 }
@@ -79,6 +83,16 @@ const readsMoving = (jobText: string) =>
 const reusables = readdirSync(WORKFLOWS).filter(
   (f) => /^gco-.*\.yml$/.test(f) && !f.startsWith('gco-frontend-'),
 );
+/** Each job that reads a moving secret, with the environment it binds: what the binding cases hold to `binding`. */
+function boundEnvironments(text: string): Record<string, unknown> {
+  const jobs = (parseYaml(text) as Workflow).jobs;
+  return Object.fromEntries(
+    Object.entries(jobTexts(text))
+      .filter(([, jobText]) => readsMoving(jobText))
+      .map(([name]) => [name, jobs[name]?.environment]),
+  );
+}
+
 const readers = reusables.filter((file) => Object.values(jobTexts(read(file))).some(readsMoving));
 
 describe('every gco-* reusable job reading a moving secret binds the caller-named GitHub environment', () => {
@@ -101,11 +115,19 @@ describe('every gco-* reusable job reading a moving secret binds the caller-name
   );
 
   it.each(Object.keys(DEFAULTS))('%s binds it on every job that reads a moving secret', (file) => {
-    const jobs = (parseYaml(read(file)) as Workflow).jobs;
-    const reading = Object.entries(jobTexts(read(file))).filter(([, text]) => readsMoving(text));
-    expect(reading.length).toBeGreaterThan(0);
-    for (const [name] of reading)
-      expect({ [name]: jobs[name]?.environment }).toEqual({ [name]: binding(file) });
+    const bound = boundEnvironments(read(file));
+    expect(Object.keys(bound).length).toBeGreaterThan(0);
+    for (const [name, environment] of Object.entries(bound))
+      expect({ [name]: environment }).toEqual({ [name]: binding(file) });
+  });
+
+  it('gives a dispatched production deploy the same github-environment default', () => {
+    const on = (parseYaml(read('gco-website-deploy-production.yml')) as Workflow).on;
+    expect(on.workflow_dispatch?.inputs?.['github-environment']).toMatchObject({
+      required: false,
+      type: 'string',
+      default: 'production',
+    });
   });
 
   it('binds gco-release-deploy-staging.yml by its environment input, apart from its wrangler environment', () => {
@@ -120,12 +142,10 @@ describe('every gco-* reusable job reading a moving secret binds the caller-name
       'environment: ${{ inputs.github-environment }}',
       'environment: staging',
     );
-    const jobs = (parseYaml(drifted) as Workflow).jobs;
-    const reading = Object.entries(jobTexts(drifted)).filter(([, text]) => readsMoving(text));
+    const bound = Object.values(boundEnvironments(drifted));
+    expect(bound.length).toBeGreaterThan(0);
     expect(
-      reading.some(
-        ([name]) => jobs[name]?.environment !== binding('gco-website-deploy-staging.yml'),
-      ),
-    ).toBe(true);
+      bound.every((environment) => environment === binding('gco-website-deploy-staging.yml')),
+    ).toBe(false);
   });
 });

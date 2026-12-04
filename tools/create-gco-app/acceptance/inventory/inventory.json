@@ -1450,6 +1450,7 @@
       "scaffolder|acceptance/tests/devkit-github-environment-input.unit.test.ts > every gco-* reusable job reading a moving secret binds the caller-named GitHub environment > gco-website-deploy-staging.yml declares an optional string github-environment defaulting to \"staging\"",
       "scaffolder|acceptance/tests/devkit-github-environment-input.unit.test.ts > every gco-* reusable job reading a moving secret binds the caller-named GitHub environment > gco-workers-deploy.yml binds it on every job that reads a moving secret",
       "scaffolder|acceptance/tests/devkit-github-environment-input.unit.test.ts > every gco-* reusable job reading a moving secret binds the caller-named GitHub environment > gco-workers-deploy.yml declares an optional string github-environment defaulting to \"\"",
+      "scaffolder|acceptance/tests/devkit-github-environment-input.unit.test.ts > every gco-* reusable job reading a moving secret binds the caller-named GitHub environment > gives a dispatched production deploy the same github-environment default",
       "scaffolder|acceptance/tests/devkit-go-openapi-codegen-check.unit.test.ts > go openapi-codegen-check > fails on drift, names the drifted files, and restores pkg/api",
       "scaffolder|acceptance/tests/devkit-go-openapi-codegen-check.unit.test.ts > go openapi-codegen-check > passes on no drift, leaves pkg/api as it was and removes its snapshot",
       "scaffolder|acceptance/tests/devkit-go-openapi-codegen-check.unit.test.ts > go openapi-codegen-check > removes pkg/api when it was absent and codegen created it",
