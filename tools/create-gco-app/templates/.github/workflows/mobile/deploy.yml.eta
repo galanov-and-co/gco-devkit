@@ -75,4 +75,5 @@ jobs:
       publish-ota: ${{ inputs.publish-ota }}
       sentry-org: ${{ vars.SENTRY_ORG }}
       sentry-project: ${{ vars.SENTRY_PROJECT }}
+      github-environment: prod
     secrets: inherit

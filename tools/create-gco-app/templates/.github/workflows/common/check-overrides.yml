@@ -12,6 +12,8 @@ permissions:
 jobs:
   check-overrides:
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-check-overrides.yml@v1
+    with:
+      github-environment: prod
     # CI reads @galanov-and-co/* from GitHub Packages with the GH__CI__PACKAGES_R_TOKEN
     # organization secret. `inherit` is the transport — the reusable declares it.
     secrets: inherit
