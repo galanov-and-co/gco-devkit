@@ -56,6 +56,20 @@ describe('FormatJS’s locale fields, on each of the four classes', () => {
   });
 });
 
+describe('a language FormatJS holds under its canonical form (kmr, under the engine’s ku)', () => {
+  it('date: dropFormatData frees it under both, and FormatJS claims neither', () => {
+    const Class = DateTimeFormat as unknown as Internals;
+    const aliased = (keys: Iterable<string>): string[] => [...keys].filter((key) => /^(?:kmr|ku)(?:-|$)/u.test(key));
+    expect(Intl.getCanonicalLocales('kmr')).toEqual(['ku']);
+    registerFormatData('kmr', readFormatData('kmr', ['date']), { date: Class as unknown as FormatJsClass });
+    expect(aliased(Object.keys(Class.localeData))).not.toEqual([]);
+    dropFormatData('kmr');
+    expect(aliased(Object.keys(Class.localeData))).toEqual([]);
+    expect(aliased(Class.availableLocales)).toEqual([]);
+    expect(Class.supportedLocalesOf(['kmr', 'ku'])).toEqual([]);
+  });
+});
+
 describe('DateTimeFormat’s module-private maps', () => {
   it('adding a locale again replaces the parsed data at every localeData key that held it', () => {
     const Class = DateTimeFormat as unknown as Internals;

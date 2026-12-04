@@ -79,8 +79,18 @@ export function localeChain(locale: string): string[] {
   return out;
 }
 
-/** `locale` without its `-u-` extension: `en-u-nu-mtei` → `en`, the key FormatJS holds its data under. */
+/** `locale` without its `-u-` extension: `en-u-nu-mtei` → `en`. */
 export const withoutUnicodeKeys = (locale: string): string => locale.replace(/-u(?:-[0-9a-z]{2,8})+$/iu, '');
+
+/**
+ * The key FormatJS holds `locale`'s data under and its constructor looks the locale up by: its canonical form less any
+ * `-u-` key (`ku` for `kmr` in V8 and Gecko; WebKit keeps `kmr`). FormatJS 8.2.2's `__addLocaleData` adds data under
+ * this form alone, where 8.2.0 added it under the tag it was given too.
+ */
+export const dataKey = (locale: string): string => {
+  const bare = withoutUnicodeKeys(locale);
+  return Intl.getCanonicalLocales(bare)[0] ?? bare;
+};
 
 /** The part of FormatJS's date data for a locale that `servesWithoutConstructing` reads. */
 interface DateData {
@@ -91,22 +101,19 @@ interface DateData {
 }
 
 /**
- * Whether `Class` formats `locale` with data it holds under `locale` itself (less any `-u-` key), read without
- * constructing a formatter.
+ * Whether `Class` formats `locale` with data it holds for `locale`, read without constructing a formatter.
  * Only the date set is read: a FormatJS `DateTimeFormat` construction parses the locale's whole pattern table (about
  * 12 ms and 4 MiB per language), and the other sets' constructions are cheap. Registration adds every
- * entry under `locale`, so a non-empty payload always leaves data there. FormatJS looks `locale` up by the engine's
- * canonical form (`ku` for `kmr` in V8), so data must be held under that form too; and data without Gregorian patterns
- * (whose `iso8601` the constructor refuses) is left to the constructor. Anything else is constructed.
+ * entry under `locale`, so a non-empty payload always leaves data under its {@link dataKey}, the form FormatJS looks
+ * `locale` up by; data without Gregorian patterns (whose `iso8601` the constructor refuses) is left to the
+ * constructor. Anything else is constructed.
  */
 function servesWithoutConstructing(set: FormatDataSet, Class: FormatJsClass, locale: string): boolean {
   const { localeData } = Class;
   if (set !== 'date' || localeData === undefined) return false;
-  const dataLocale = withoutUnicodeKeys(locale);
-  return [dataLocale, ...Intl.getCanonicalLocales(dataLocale)].every((form) => {
-    const data = Object.hasOwn(localeData, form) ? (localeData[form] as DateData | undefined) : undefined;
-    return (data?.ca?.length ?? 0) > 0 && data?.formats !== undefined && Object.hasOwn(data.formats, 'gregory');
-  });
+  const key = dataKey(locale);
+  const data = Object.hasOwn(localeData, key) ? (localeData[key] as DateData | undefined) : undefined;
+  return (data?.ca?.length ?? 0) > 0 && data?.formats !== undefined && Object.hasOwn(data.formats, 'gregory');
 }
 
 /** The locale a formatter `Class` constructs for `locale` resolves to, or `no locale` when construction throws. */
@@ -198,14 +205,18 @@ const RELEASED_DATE = {
 };
 
 /**
- * Frees what `Class` holds for `locale`: every `localeData` key holding its data (the locale, the regions FormatJS
+ * Frees what `Class` holds for `locale`, under `locale` or, where it holds nothing there, its {@link dataKey} (8.2.2
+ * holds `kmr`'s data under `ku` alone): every `localeData` key holding that data (the locale, the regions FormatJS
  * defaults it to, the truncations it filled) leaves `localeData` and `availableLocales`, so FormatJS no longer
- * formats in it. A date locale first has its data replaced by {@link RELEASED_DATE}.
+ * formats in it. A date locale first has its data replaced by {@link RELEASED_DATE}. Data already freed under either
+ * is left as it is: adding the released entry again would claim the locale once more.
  */
 function release(set: FormatDataSet, Class: FormatJsClass, locale: string): void {
-  if (set === 'date') Class.__addLocaleData({ locale, data: RELEASED_DATE });
   const { localeData = {}, availableLocales } = Class;
-  const held = localeData[locale];
+  const key = Object.hasOwn(localeData, locale) ? locale : dataKey(locale);
+  if (!Object.hasOwn(localeData, key)) return;
+  if (set === 'date') Class.__addLocaleData({ locale: key, data: RELEASED_DATE });
+  const held = localeData[key];
   if (held === undefined) return;
   for (const key of Object.keys(localeData)) {
     if (localeData[key] !== held) continue;
