@@ -43,6 +43,14 @@ on:
         description: 'Sentry project slug — public config, declared as an explicit input so the contract is validated and self-documenting (feed it from vars.SENTRY_PROJECT)'
         required: true
         type: string
+      release-tag:
+        description: >-
+          The release tag to build, e.g. `mobile-app-v1.2.0`, for a dispatch from `main`: the `prod` environment
+          holding the Expo token takes deploys from `main` alone, so a dispatch on the tag itself is refused there.
+          It must be `version`'s tag. Empty (default) builds the dispatch ref, as before.
+        required: false
+        type: string
+        default: ''
       github-environment:
         description: >-
           The GitHub environment the reading jobs bind, whose secrets they read: `prod`
@@ -135,9 +143,22 @@ jobs:
       # Full history: "Create Sentry release" sets commits with `--auto`, which walks back
       # from HEAD to the previous release's commit. At the default depth of 1 every release
       # after an app's first one fails (gco-devkit#994). Pinned by devkit-deploy-routing.unit.test.ts.
+      # Before the checkout, so a tag of another version builds and labels nothing.
+      - name: Refuse a release tag of another version
+        working-directory: ${{ github.workspace }}
+        env:
+          RELEASE_TAG: ${{ inputs.release-tag }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [ -n "$RELEASE_TAG" ] && [[ "$RELEASE_TAG" != *"-v$VERSION" ]]; then
+            echo "::error::release-tag $RELEASE_TAG is not version $VERSION's tag. Nothing was built or published."
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.release-tag && format('refs/tags/{0}', inputs.release-tag) || '' }}
           fetch-depth: 0
 
       - name: Setup Node & pnpm
@@ -258,8 +279,22 @@ jobs:
             exit 1
           fi
 
+      # Before the checkout, so a tag of another version builds and labels nothing.
+      - name: Refuse a release tag of another version
+        working-directory: ${{ github.workspace }}
+        env:
+          RELEASE_TAG: ${{ inputs.release-tag }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [ -n "$RELEASE_TAG" ] && [[ "$RELEASE_TAG" != *"-v$VERSION" ]]; then
+            echo "::error::release-tag $RELEASE_TAG is not version $VERSION's tag. Nothing was built or published."
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release-tag && format('refs/tags/{0}', inputs.release-tag) || '' }}
 
       - name: Setup Node & pnpm
         uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
