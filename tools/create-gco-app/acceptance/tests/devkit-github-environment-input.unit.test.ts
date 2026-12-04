@@ -28,8 +28,6 @@ const MOVING = [
 /** Each reusable's `github-environment` default: the GitHub environment its reading jobs bound before the input. */
 const DEFAULTS: Record<string, string> = {
   'gco-check-overrides.yml': '',
-  'gco-frontend-deploy-production.yml': 'production',
-  'gco-frontend-deploy-staging.yml': 'staging',
   'gco-issues-schema-verify.yml': '',
   'gco-mobile-deploy.yml': '',
   'gco-release.yml': '',
@@ -52,7 +50,11 @@ interface Job {
   environment?: unknown;
 }
 interface Workflow {
-  on: { workflow_call?: { inputs?: Record<string, { required?: boolean; type?: string; default?: string }> } };
+  on: {
+    workflow_call?: {
+      inputs?: Record<string, { required?: boolean; type?: string; default?: string }>;
+    };
+  };
   jobs: Record<string, Job>;
 }
 
@@ -61,7 +63,10 @@ function jobTexts(text: string): Record<string, string> {
   const body = text.slice(text.search(/^jobs:\s*$/m));
   const starts = [...body.matchAll(/^ {2}([A-Za-z0-9_-]+):\s*$/gm)];
   return Object.fromEntries(
-    starts.map((match, i) => [match[1]!, body.slice(match.index, starts[i + 1]?.index ?? body.length)]),
+    starts.map((match, i) => [
+      match[1]!,
+      body.slice(match.index, starts[i + 1]?.index ?? body.length),
+    ]),
   );
 }
 
@@ -69,26 +74,38 @@ function jobTexts(text: string): Record<string, string> {
 const readsMoving = (jobText: string) =>
   MOVING.some((name) => jobText.includes(`secrets.${name}`)) || jobText.includes('secrets[inputs.');
 
-const reusables = readdirSync(WORKFLOWS).filter((f) => /^gco-.*\.yml$/.test(f));
+/** The `gco-frontend-deploy-*` twins are left out: `devkit-website-frontend-pair.unit.test.ts` holds each equal to
+ * its website reusable, which this file checks. */
+const reusables = readdirSync(WORKFLOWS).filter(
+  (f) => /^gco-.*\.yml$/.test(f) && !f.startsWith('gco-frontend-'),
+);
 const readers = reusables.filter((file) => Object.values(jobTexts(read(file))).some(readsMoving));
 
 describe('every gco-* reusable job reading a moving secret binds the caller-named GitHub environment', () => {
   it('finds the readers, and names each one', () => {
     // A scan that found nothing would pass every assertion below.
-    expect(readers.length).toBeGreaterThanOrEqual(8);
-    expect(readers.filter((file) => !BOUND_BY_ENVIRONMENT.has(file)).sort()).toEqual(Object.keys(DEFAULTS).sort());
+    expect(readers.length).toBeGreaterThanOrEqual(7);
+    expect(readers.filter((file) => !BOUND_BY_ENVIRONMENT.has(file)).sort()).toEqual(
+      Object.keys(DEFAULTS).sort(),
+    );
   });
 
-  it.each(Object.entries(DEFAULTS))('%s declares an optional string github-environment defaulting to %j', (file, d) => {
-    const input = (parseYaml(read(file)) as Workflow).on.workflow_call?.inputs?.['github-environment'];
-    expect(input).toMatchObject({ required: false, type: 'string', default: d });
-  });
+  it.each(Object.entries(DEFAULTS))(
+    '%s declares an optional string github-environment defaulting to %j',
+    (file, d) => {
+      const input = (parseYaml(read(file)) as Workflow).on.workflow_call?.inputs?.[
+        'github-environment'
+      ];
+      expect(input).toMatchObject({ required: false, type: 'string', default: d });
+    },
+  );
 
   it.each(Object.keys(DEFAULTS))('%s binds it on every job that reads a moving secret', (file) => {
     const jobs = (parseYaml(read(file)) as Workflow).jobs;
     const reading = Object.entries(jobTexts(read(file))).filter(([, text]) => readsMoving(text));
     expect(reading.length).toBeGreaterThan(0);
-    for (const [name] of reading) expect({ [name]: jobs[name]?.environment }).toEqual({ [name]: binding(file) });
+    for (const [name] of reading)
+      expect({ [name]: jobs[name]?.environment }).toEqual({ [name]: binding(file) });
   });
 
   it('binds gco-release-deploy-staging.yml by its environment input, apart from its wrangler environment', () => {
@@ -105,6 +122,10 @@ describe('every gco-* reusable job reading a moving secret binds the caller-name
     );
     const jobs = (parseYaml(drifted) as Workflow).jobs;
     const reading = Object.entries(jobTexts(drifted)).filter(([, text]) => readsMoving(text));
-    expect(reading.some(([name]) => jobs[name]?.environment !== binding('gco-website-deploy-staging.yml'))).toBe(true);
+    expect(
+      reading.some(
+        ([name]) => jobs[name]?.environment !== binding('gco-website-deploy-staging.yml'),
+      ),
+    ).toBe(true);
   });
 });
