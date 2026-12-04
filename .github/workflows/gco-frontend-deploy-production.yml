@@ -38,6 +38,13 @@ on:
         required: false
         type: boolean
         default: false
+      github-environment:
+        description: >-
+          The GitHub environment the deploy job binds, whose secrets it reads (hub host plan 13.6(b)): `prod` or
+          `stg` once the caller holds its copies there. Separate from the wrangler environment. Default `production`.
+        required: false
+        type: string
+        default: 'production'
     secrets:
       CLOUDFLARE__CI__WORKERS_RW_TOKEN:
         required: false
@@ -77,6 +84,13 @@ on:
         required: false
         type: boolean
         default: false
+      github-environment:
+        description: >-
+          The GitHub environment the deploy job binds, whose secrets it reads (hub host plan 13.6(b)): `prod` or
+          `stg` once the caller holds its copies there. Separate from the wrangler environment. Default `production`.
+        required: false
+        type: string
+        default: 'production'
 
 permissions:
   contents: read
@@ -388,7 +402,7 @@ jobs:
     runs-on: ubuntu-latest
     # An environment with no protection rules: the deployment is recorded per environment, and a
     # later per-environment token is a secrets-only change.
-    environment: production
+    environment: ${{ inputs.github-environment }}
     # §13, derived. Measured with the guard, read-back and verify steps: one run, 56 s (nightale staging, run
     #   37111240386, 2026-10-03, through the staging reusable, which runs the same steps). Excluded: the 1516 s
     #   timeout kill before it (run 37109602142, job 111164819230), a fixed defect: the `wrangler tail` grandchild

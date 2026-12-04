@@ -69,6 +69,14 @@ on:
         required: false
         type: string
         default: CLOUDFLARE__CI_PROD__ACCOUNT_ID
+      github-environment:
+        description: >-
+          The GitHub environment the reading jobs bind, whose secrets they read (hub host plan 13.1b, 13.6(b)): `prod`
+          or `stg` once the caller holds its copies there. Separate from the wrangler environment. Empty (default) binds
+          the `environment` input, as before.
+        required: false
+        type: string
+        default: ''
     secrets:
       CLOUDFLARE__CI__WORKERS_RW_TOKEN:
         required: false
@@ -216,7 +224,7 @@ jobs:
     runs-on: ubuntu-latest
     # An environment with no protection rules: the deployment is recorded per environment, and a
     # later per-environment token is a secrets-only change.
-    environment: ${{ inputs.environment }}
+    environment: ${{ inputs.github-environment || inputs.environment }}
     # §13, derived. Measured with the route check: one run, 79 s (gco-iam staging, run 37125932557, 2026-10-03);
     #   before it, the longest was 65 s (n=4 gco-iam runs, 2026-08-13 to 2026-08-28). Departs from 2 x measured (5):
     #   one success exercises no wait. Analytic bound of each step at its limits, in minutes: the job's other steps
@@ -350,7 +358,7 @@ jobs:
     runs-on: ubuntu-latest
     # An environment with no protection rules: the deployment is recorded per environment, and a
     # later per-environment token is a secrets-only change.
-    environment: ${{ inputs.environment }}
+    environment: ${{ inputs.github-environment || inputs.environment }}
     # §13, derived. Measured with the guard and read-back steps: one run, 42 s (gco-iam staging, run 37125932557,
     #   2026-10-03); before them, the longest was 46 s (n=11 successful Cloudflare deploy jobs in nightale and
     #   gco-iam, 2026-08-28 to 2026-10-03). Departs from 2 x measured (5): one success exercises no retry or wait.

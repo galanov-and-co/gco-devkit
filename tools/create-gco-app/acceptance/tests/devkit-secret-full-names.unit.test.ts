@@ -233,7 +233,7 @@ describe('gco-workers-deploy.yml reads its Cloudflare secrets by a name its call
       .filter(([, job]) => JSON.stringify(job.steps ?? []).includes('secrets[inputs.'))
       .map(([id, job]) => {
         expect(job.environment, `${id} indexes secrets without binding an environment`).toBe(
-          '${{ inputs.environment }}',
+          '${{ inputs.github-environment || inputs.environment }}',
         );
         return id;
       });

@@ -2,6 +2,14 @@ name: Check Stale Overrides
 
 on:
   workflow_call:
+    inputs:
+      github-environment:
+        description: >-
+          The GitHub environment open-pr binds, whose secrets it reads (hub host plan 13.1b): `prod` once the caller
+          holds its copy there. Empty (default) binds none, as before.
+        required: false
+        type: string
+        default: ''
     secrets:
       GH__CI__PACKAGES_R_TOKEN:
         description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
@@ -119,6 +127,7 @@ jobs:
     #   repository, `contents: write` and `pull-requests: write`. The built-in token is read-only. Callers pass
     #   `secrets: inherit`, which Portfolio Secrets §4 allows only while every job here is GitHub-hosted.
     runs-on: ubuntu-latest
+    environment: ${{ inputs.github-environment }}
     # No run history, so derived per reusable-workflows §13. Shared steps (set up, runner identity, checkout and their
     # teardown) measured on nightale's check-overrides: n=4, 2026-10-27 to 2026-11-17, at most 6 s each, 30 s for five.
     # Analytic bound for the rest: setup-node 45 s, download 15 s, guard 5 s, mint 10 s, create-pull-request 45 s.

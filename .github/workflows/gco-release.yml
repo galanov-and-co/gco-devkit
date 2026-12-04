@@ -17,6 +17,13 @@ on:
         required: false
         type: string
         default: '.release-please-manifest.json'
+      github-environment:
+        description: >-
+          The GitHub environment the release-please job binds, whose secrets it reads (hub host plan 13.1b): `prod` once the caller
+          holds its copy there. Empty (default) binds none, as before.
+        required: false
+        type: string
+        default: ''
     secrets:
       GH__CI__RELEASE_PLEASE_RW_TOKEN:
         required: false
@@ -50,6 +57,7 @@ jobs:
     #   workflow-level block also grants `contents: write` — that one expires with
     #   the job. Either alone pins this job.
     runs-on: ubuntu-latest
+    environment: ${{ inputs.github-environment }}
     timeout-minutes: 10
     outputs:
       releases_created: ${{ steps.release.outputs.releases_created }}
