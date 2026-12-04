@@ -13,8 +13,9 @@
  * release's config from deploy-target.mjs, read with no environment (empty: wrangler.toml with
  * ENVIRONMENT).
  *
- * Both modes refuse a config the guard cannot check: no route at all, a `custom_domain`, a
- * route given by `zone_id` or as a bare string, and a declared pattern another script holds.
+ * Both modes refuse a config the guard cannot check: a `custom_domain`, a route given by
+ * `zone_id` or as a bare string, and a declared pattern another script holds. A config with no
+ * route passes (a Durable Object host serves its callers' bindings, not a route).
  *
  * `pre` lists the live routes of every declared zone and compares those bound to this
  * script with the declared set. On production (`production` or `prod`, per
@@ -42,7 +43,9 @@
  * `post` requires live to equal declared. wrangler's zone-API fallback adds routes and never
  * deletes them, so a removed route can survive the deploy; that case names the route to
  * delete. Only the declared zones are read: a route in a zone the config has dropped
- * entirely is not seen.
+ * entirely is not seen. A config that declares no route is not compared with live routes at
+ * all, and `wrangler deploy` with no route publishes none, leaving the Worker's earlier
+ * routes bound.
  */
 
 import { appendFileSync } from 'node:fs';
@@ -80,17 +83,11 @@ export function readRoutes(read, configPath, env) {
 
 /**
  * Splits declared routes into the checkable `{ pattern, zone_name }` pairs and the reasons
- * the rest are refused. An empty input is itself refused.
+ * the rest are refused. An empty input gives neither.
  */
 export function checkForms(routes) {
   const ok = [];
   const errors = [];
-  if (routes.length === 0) {
-    errors.push(
-      'declares no route, so the deploy would succeed while serving nothing. ' +
-        'Add a `routes` entry with `pattern` and `zone_name` for this environment.',
-    );
-  }
   for (const route of routes) {
     if (typeof route === 'string') {
       errors.push(
@@ -296,7 +293,12 @@ export async function runGuard({
   const accounts = new Set();
   const live = await listLiveRoutes(declared, { fetch, token, base, accounts });
   const diff = diffRoutes(declared, live, script);
-  const lines = [`Worker: ${script} (${source})`, `Declared: ${list(declared)}`];
+  const lines = [
+    `Worker: ${script} (${source})`,
+    declared.length > 0
+      ? `Declared: ${list(declared)}`
+      : 'Declared: no route. Live routes are read only in declared zones, so none are read.',
+  ];
   if (diff.foreign.length > 0) {
     throw new GuardError(
       diff.foreign
@@ -321,6 +323,11 @@ export async function runGuard({
     }
     lines.push(changed ? 'The deploy applies this difference.' : 'Live routes already match.');
     let reason = deployReason({ changed, config });
+    if (reason === undefined && declared.length === 0) {
+      // `wrangler deploy` with no route publishes none, so it needs no Workers Routes Edit.
+      reason =
+        'no route declared, so no zone names the account whose cron schedules and workers.dev state would be read';
+    }
     if (reason === undefined) {
       if (accounts.size !== 1) {
         throw new GuardError(

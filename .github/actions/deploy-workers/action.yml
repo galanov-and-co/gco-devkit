@@ -163,9 +163,9 @@ runs:
         WRANGLER_SPEC: ${{ steps.wrangler.outputs.spec }}
       run: bash "$GITHUB_ACTION_PATH/install-wrangler-reader.sh"
 
-    # Fails before anything uploads on a config with no route, a custom domain, a zone_id
-    # or bare-string route, a pattern another Worker holds, or a production route change
-    # the dispatch did not declare with `route-change`. Writes `command`, the deploy the
+    # Fails before anything uploads on a custom domain, a zone_id or bare-string route, a
+    # pattern another Worker holds, or a production route change the dispatch did not
+    # declare with `route-change`; a config with no route passes. Writes `command`, the deploy the
     # next step runs (route-guard.mjs says when each is chosen).
     - name: Check routes before the deploy
       id: guard-pre
